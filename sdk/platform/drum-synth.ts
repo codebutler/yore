@@ -8,7 +8,7 @@
 // Lives HERE, under sdk/platform/, because every voice needs a live
 // AudioContext/AudioNode — lib-dom types, which #627's end state confines to
 // this directory. It sat at js/apps/amp/drum-synth.ts on
-// tsconfig.drivers.json's ledger until #877; a `tsconfig.nodom.json`
+// old DOM-driver ledger until #877; a `tsconfig.nodom.json`
 // registration was never an option for it (the no-DOM lib, es2022+webworker,
 // declares no Web Audio types at all), so the file had to leave js/apps/ to
 // come off that ledger.

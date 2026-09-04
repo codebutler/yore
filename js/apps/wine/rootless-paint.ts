@@ -1,9 +1,12 @@
 // rootless-paint.ts — thin main-thread client for rootless-paint-worker.ts.
-// Spawns one module worker per rootless-host instance; transfers OffscreenCanvas
+// Spawns one module worker per rootless-host instance; transfers canvas surfaces
 // handles and BGRA frames so the main thread never runs putImageData (#859).
 
+import { postCanvasToWorker, type CanvasWorkerTarget } from "../../../sdk/platform/canvas.ts";
+import type { CanvasWorkerTransfer } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+
 export interface RootlessPaintClient {
-  adopt(hwnd: number, canvas: OffscreenCanvas, w: number, h: number): void;
+  adopt(hwnd: number, canvas: CanvasWorkerTransfer, w: number, h: number): void;
   /** `pixels` is copied+transferred — safe to pass a view into a reused scratch. */
   flush(
     hwnd: number,
@@ -39,7 +42,7 @@ export function createRootlessPaintClient(): RootlessPaintClient {
 
   return {
     adopt(hwnd, canvas, w, h) {
-      getWorker().postMessage({ type: "adopt", hwnd, canvas, w, h }, [canvas]);
+      postCanvasToWorker(getWorker() as CanvasWorkerTarget, canvas, { type: "adopt", hwnd, w, h });
     },
     flush(hwnd, x, y, w, h, pitch, pixels) {
       // Own copy: wm-servicer reuses one scratch across rounds; queued flushes

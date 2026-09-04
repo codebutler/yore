@@ -15,24 +15,29 @@
 import { PetRecord } from "./apps/egg/graveyard";
 import { EggState } from "./apps/egg/state";
 import { GrooveState } from "./apps/groove/store";
+import {
+  readLocalStorage,
+  removeLocalStorage,
+  writeLocalStorage,
+} from "../sdk/platform/storage.ts";
 
 function safeGet(k: string) {
   try {
-    return localStorage.getItem(k);
+    return readLocalStorage(k);
   } catch {
     return null;
   }
 }
 function safeSet(k: string, v: string) {
   try {
-    localStorage.setItem(k, v);
+    writeLocalStorage(k, v);
   } catch {
     /* quota / private mode */
   }
 }
 function safeRemove(k: string) {
   try {
-    localStorage.removeItem(k);
+    removeLocalStorage(k);
   } catch {}
 }
 

@@ -45,16 +45,13 @@ export function createCamDriver(
   camera: CameraSource,
   cb: CamCallbacks,
 ): CamDriver {
-  const outCtx = outSurface.ctx();
+  const out = outSurface.cameraSurface();
   // object-fit: contain output canvas, full-bleed. image-rendering flips per
   // filter (chunky filters want pixelated, PHOTO/CRT want smooth).
 
   // Hidden but laid out so frame delivery doesn't pause — the data source
   // for every filter, never shown directly.
-  const samplerCtx = samplerSurface.ctx();
-
-  const out = { canvas: outCtx.canvas, ctx: outCtx };
-  const sampler = { canvas: samplerCtx.canvas, ctx: samplerCtx };
+  const sampler = samplerSurface.cameraSurface();
 
   const state = {
     active: false,
@@ -156,7 +153,7 @@ export function createCamDriver(
     }
     updateFps();
     const tag = state.noBg ? (mediapipe.getMask() ? "NO BG · " : "NO BG LOADING · ") : "";
-    setStatus(`${tag}${out.canvas.width}×${out.canvas.height} · ${state.fps}fps`);
+    setStatus(`${tag}${out.width}×${out.height} · ${state.fps}fps`);
   }
 
   function updateFps(): void {
@@ -199,8 +196,7 @@ export function createCamDriver(
     tick(); // grab the current frame (loop is ~55ms stale otherwise)
     const stamp = timestampName();
     const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
-    const blob = await outCtx.canvas.convertToBlob({ type: "image/jpeg", quality: 0.9 });
-    const body = await blobToDataUrl(blob);
+    const body = out.snapshot().src;
     await vfsWrite(filePath, { type: "image", creator: "paint", body });
     setStatus(`SAVED ${pathBase(filePath)}`);
   }
@@ -251,13 +247,4 @@ function timestampName(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-}
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error ?? new Error("failed to read blob"));
-    reader.readAsDataURL(blob);
-  });
 }

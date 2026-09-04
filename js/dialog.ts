@@ -9,22 +9,23 @@
 //   const ok = await customDialog({ title: 'Pick one', body: someWidget });
 //
 // Per-window concurrency: each window can host one sheet (tracked on
-// win._cbSheet) and there's one full-screen slot (screenDialog). Opening
+// handle-keyed sheet state) and there's one full-screen slot (screenDialog). Opening
 // a dialog cancels the prior one on the SAME target (same window, or the
 // full-screen slot).
 
 import { pushHandler } from "./keyboard.ts";
-import { type WindowEl } from "./window-manager/window-el.ts";
+import type { KeySample } from "../sdk/platform/input.ts";
 import { windowAt, type WindowHandle } from "../sdk/platform/window.ts";
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
+import type { StyleSheetResource } from "../sdk/platform/renderer/stylesheets.ts";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
-// (hosted in a fixed-position toolkit div — see window-manager/dialog-host.js),
+// (hosted in a fixed-position toolkit div by the platform renderer),
 // a parented one is `sheet: parentWin`. The frame/chrome comes from the
 // renderer-owned window-frame rules (`.yore-dialog`/
 // `.yore-run-dialog` selectors, epic #420 dialogs PR4); the teardown (host
-// removal, dim removal, inert restore) is owned by window-manager/dialog-host.js
+// removal, dim removal, inert restore) is owned by the platform renderer.
 // and lands in the frame handle's modal/sheet policy state. This module only adds
 // button/Esc/Enter resolution.
 //
@@ -77,15 +78,10 @@ function focusFirstDialogField(semanticBody: WidgetNode | null): boolean {
 }
 
 // Concurrency: one full-screen modal at a time (this slot); one sheet per
-// parent window (tracked on parentWin._cbSheet). Each slot holds { reject }.
+// parent window. Keep the slot keyed by the semantic handle so dialogs do not
+// stamp renderer-private state onto a native frame.
 let screenDialog: { reject: () => void } | null = null;
-
-// A parent window carrying this module's per-window sheet slot. `_cbSheet`
-// is required-but-undefinable (not optional) so the field stays in scope on a
-// value narrowed back to plain WindowEl.
-type DialogParentWin = WindowEl & {
-  _cbSheet: { reject: () => void } | null | undefined;
-};
+const sheetDialogs = new WeakMap<WindowHandle, { reject: () => void }>();
 
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
@@ -118,7 +114,7 @@ function openDialog({
   mode?: string;
   parent?: unknown;
   cancel?: boolean;
-  styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
+  styles?: Array<StyleSheetResource | Promise<StyleSheetResource>>;
   windowClass?: string;
   growBody?: boolean;
   primaryEnabled?: boolean;
@@ -156,18 +152,17 @@ function openDialog({
     // be active makes the dialog look like it belongs to an unrelated window.
     // `parent` arrives either as a raw window element (js/ callers) or as the
     // interned `WindowHandle` an app got from `elementWindow()`; `windowAt`
-    // accepts both and rejects anything that isn't a window frame itself —
-    // exactly the old `isWindowEl` guard, handle-aware.
-    let parentWin = (windowAt(parent ?? null)?.node() ?? null) as DialogParentWin | null;
+    // accepts both and rejects anything that isn't a window frame itself.
+    let parentWin = windowAt(parent ?? null);
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;
-    if (parentWin && !document.body.contains(parentWin)) {
+    if (parentWin && !parentWin.isConnected()) {
       parentWin = null;
     }
     // Concurrency: replace any existing dialog on the same target.
     if (parentWin) {
-      if (parentWin._cbSheet) parentWin._cbSheet.reject();
+      sheetDialogs.get(parentWin)?.reject();
     } else if (screenDialog) screenDialog.reject();
 
     const defaultTitle = mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert";
@@ -184,7 +179,7 @@ function openDialog({
       settled = true;
       offKeys?.();
       if (parentWin) {
-        if (parentWin._cbSheet === slot) parentWin._cbSheet = null;
+        if (sheetDialogs.get(parentWin) === slot) sheetDialogs.delete(parentWin);
       } else if (screenDialog === slot) screenDialog = null;
       // The sheet/modal teardown owns the window widget tree. It must run
       // before resolution so a sheet's genie animation can capture live content.
@@ -198,7 +193,7 @@ function openDialog({
         finish();
       }
     }
-    if (parentWin) parentWin._cbSheet = slot;
+    if (parentWin) sheetDialogs.set(parentWin, slot);
     else screenDialog = slot;
 
     // Wire the primary-button handle. `primaryEnabled` seeds the state a
@@ -326,13 +321,8 @@ function openDialog({
         // which is never `.active` but IS the focus while its sheet is open. The
         // sheet must consume Esc here, or it would fall through to the parent's
         // own Escape handler and close the parent out from under the sheet.
-        offKeys = pushHandler("yore-dialog", (e: { key: string }) => {
-          if (
-            parentWin &&
-            !parentWin.classList.contains("active") &&
-            !parentWin.hasAttribute("no-activate")
-          )
-            return false;
+        offKeys = pushHandler("yore-dialog", (e: KeySample) => {
+          if (parentWin && !parentWin.flag("active") && parentWin.canActivate()) return false;
           if (e.key === "Escape") {
             resolveWith(cancelValue);
             return true;
@@ -439,7 +429,7 @@ export function customDialog({
   extraButtons?: { label: string; value: unknown }[];
   parent?: unknown;
   cancel?: boolean;
-  styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
+  styles?: Array<StyleSheetResource | Promise<StyleSheetResource>>;
   windowClass?: string;
   growBody?: boolean;
   primaryEnabled?: boolean;
@@ -513,7 +503,7 @@ export function progressDialog({
   // Captured from the dynamic window-actions import (static import would cycle:
   // window-actions.js imports confirmDialog from here). destroyWindowGroup
   // removes the floating window WITHOUT re-entering its close-action policy.
-  let destroyFn: ((w: unknown) => void) | null = null;
+  let destroyFn: ((w: WindowHandle) => void) | null = null;
 
   function teardown() {
     if (settled) return;
@@ -528,7 +518,7 @@ export function progressDialog({
 
   Promise.all([import("./app-mount.ts"), import("./window-actions.ts"), loadToolkit()]).then(
     ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
-      destroyFn = destroyWindowGroup;
+      destroyFn = (frame) => destroyWindowGroup(frame);
       const { Box, Label, Button, Progress } = tk;
       const mobile = isMobile();
 

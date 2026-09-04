@@ -131,14 +131,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .objectFit("contain")
     .bg(hex("#000"))
     .imageRendering("auto");
-  const sampler = new Canvas({ willReadFrequently: true })
-    .absolute()
-    .top(0)
-    .left(0)
-    .w(1)
-    .h(1)
-    .opacity(0)
-    .noPointer();
+  const sampler = new Canvas().absolute().top(0).left(0).w(1).h(1).opacity(0).noPointer();
   const camera = new CameraSource();
   const host = new Box()
     .grow()

@@ -68,7 +68,7 @@
 //                   the handle's modal policy state; Esc / backdrop route
 //                   through the handle's dialog-dismiss action (set by the
 //                   dialog helper). See
-//                   window-manager/dialog-host.js's `hostModal`.
+//                   the platform renderer's modal host capability.
 //   sheet         — a yore-window (the value) to attach this window to as a
 //                   sheet: appended to #content, dims the parent's body
 //                   (inert), and follows its geometry. Dismiss-on-parent-gone
@@ -229,7 +229,7 @@ import { CELL } from "./state.ts";
 import { isMobile } from "./mobile.ts";
 import { maximizeWindow, bindWindowFrameActions } from "./window-actions.ts";
 import { bindWindowFrame } from "./window-manager/index.ts";
-import { hostModal, createModalHost, attachSheet } from "./window-manager/dialog-host.ts";
+import { hostModal, createModalHost, attachSheet } from "../sdk/platform/renderer/dialog-host.ts";
 import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import type { DocumentCfg } from "./document-window.ts";
@@ -237,6 +237,13 @@ import { desktopRoot, type WindowHandle } from "../sdk/platform/window.ts";
 
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
+import type { StyleSheetResource } from "../sdk/platform/renderer/stylesheets.ts";
+import { desktopFontsLoaded } from "../sdk/platform/renderer/desktop-bootstrap.ts";
+import { viewport } from "../sdk/platform/viewport.ts";
+import {
+  registerSemanticWindow,
+  semanticWindowForHandle,
+} from "./window-manager/semantic-window.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
 // in the header comment above. Kept permissive (all optional except app +
@@ -267,14 +274,14 @@ export interface WindowManifest {
   sticky?: boolean;
   alwaysOnTop?: boolean;
   modal?: boolean;
-  sheet?: HTMLElement | WindowHandle | SemanticWindow | null;
+  sheet?: WindowHandle | SemanticWindow | null;
   layeredBase?: boolean;
   classNames?: string;
   trayId?: string;
   aspectBody?: string;
   exactInitialSize?: boolean;
-  minWidth?: number;
-  minHeight?: number;
+  minWidth?: number | "content";
+  minHeight?: number | "content";
   width?: number | null;
   height?: number | null;
   center?: boolean;
@@ -282,12 +289,16 @@ export interface WindowManifest {
   userClosed?: boolean;
   group?: string;
   groupLead?: boolean;
+  /** Show the close control on a subordinate cluster member. */
+  independentClose?: boolean;
+  /** Mobile separator rendered between stacked cluster members. */
+  mobileClusterSeparator?: "subtle" | "strong";
   dockTo?: string;
   dockSide?: "left" | "right" | "top" | "bottom";
   dockAlign?: "start" | "center" | "end";
   dockFitHeight?: boolean | string;
   dockFitWidth?: boolean;
-  onClose?: (win?: WindowHandle) => void;
+  onClose?: (win: WindowHandle) => void | Promise<void>;
   /** Legacy no-op — shadow isolation is mandatory now, but callers still
    *  pass the flag. Accepted so those manifests keep type-checking. */
   isolated?: boolean;
@@ -296,10 +307,10 @@ export interface WindowManifest {
   instanceKey?: string | number | null;
   rememberGeom?: boolean;
   body?: BodyNode | Promise<BodyNode> | (() => BodyNode | Promise<BodyNode>);
-  styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
+  styles?: Array<StyleSheetResource | Promise<StyleSheetResource>>;
   /** Post-mount semantic setup. Native frame and ShadowRoot ownership stay
    *  inside the renderer; callers receive only typed window capabilities. */
-  setup?: (win: WindowHandle, window: SemanticWindow) => unknown;
+  setup?: (win: WindowHandle, appWindow: SemanticWindow) => unknown;
 }
 
 // Cascade tracker for lazy-mounted windows. Each new window without an
@@ -396,13 +407,16 @@ export function clearInstanceCache(appId: string, instanceKey?: string | number 
 // All live yore-windows for an app, across every instanceKey. Skips
 // pending mounts and detached entries. Used by apps that need to walk
 // every open instance (e.g. flushing all paint canvases on pagehide).
-export function getAllInstanceWindows(appId: string): WindowHandle[] {
-  const out: WindowHandle[] = [];
+export function getAllInstanceWindows(appId: string): SemanticWindow[] {
+  const out: SemanticWindow[] = [];
   const prefix = appId + ":";
   for (const [key, entry] of cachedWindows) {
     if (key !== appId && !key.startsWith(prefix)) continue;
     if (!entry || isPending(entry)) continue;
-    if (entry.isConnected()) out.push(entry);
+    if (entry.isConnected()) {
+      const appWindow = semanticWindowForHandle(entry);
+      if (appWindow) out.push(appWindow);
+    }
   }
   return out;
 }
@@ -441,13 +455,13 @@ async function doMountWindow(manifest: WindowManifest) {
     import("../sdk/gui/reactive.ts"),
     import("../sdk/platform/renderer/dom-renderer.ts"),
     import("../sdk/platform/renderer/window-frame-renderer.ts"),
-    import("./app-styles.ts"),
+    import("../sdk/platform/renderer/app-styles.ts"),
   ]);
   const sheets = await appStyles.resolveAppSheets(manifest.styles, {
     layeredBase: manifest.layeredBase,
   });
   const visible = reactive.signal(false);
-  const window = new windowModule.Window({
+  const appWindow = new windowModule.Window({
     visible,
     frame: {
       // `name` is the window's identity attribute (NOT `title` — HTML's
@@ -457,6 +471,8 @@ async function doMountWindow(manifest: WindowManifest) {
       labelSuffix: manifest.labelSuffix,
       group: manifest.group,
       groupLead: manifest.groupLead,
+      independentClose: manifest.independentClose,
+      mobileClusterSeparator: manifest.mobileClusterSeparator,
       minId: manifest.minId,
       dockTo: manifest.dockTo,
       dockSide: manifest.dockSide,
@@ -503,7 +519,7 @@ async function doMountWindow(manifest: WindowManifest) {
       ? await (rawBody as Promise<BodyNode>)
       : (rawBody as BodyNode);
   const appendBodyPart = (part: BodyPart): void => {
-    if (part) window.child(part);
+    if (part) appWindow.child(part);
   };
   if (Array.isArray(resolvedBody)) {
     for (const part of resolvedBody) appendBodyPart(part);
@@ -511,9 +527,13 @@ async function doMountWindow(manifest: WindowManifest) {
 
   const modalHost = manifest.modal ? createModalHost() : null;
   const renderer = new rendererModule.DomWidgetRenderer();
-  const mounted = window.mount(renderer, modalHost ?? desktopRoot());
-  const frame = renderer.applicationWindow(window.id);
-  window.configure({
+  const mounted = appWindow.mount(renderer, modalHost ?? desktopRoot());
+  const frame = renderer.applicationWindow(appWindow.id);
+  // Every mounted frame has one semantic identity, including system-owned
+  // windows whose caller does not use the toolkit bridge. This lets the
+  // app-facing registry return semantic Window values uniformly.
+  registerSemanticWindow(appWindow, frame);
+  appWindow.configure({
     app: manifest.app,
     classNames: manifest.classNames,
     instanceKey: manifest.instanceKey,
@@ -521,7 +541,11 @@ async function doMountWindow(manifest: WindowManifest) {
     startClosed: manifest.startClosed,
     userClosed: manifest.userClosed,
   });
-  if (manifest.onClose) frame.setCloseAction((win) => manifest.onClose?.(win));
+  if (manifest.onClose) {
+    frame.setCloseAction((win) => {
+      if (win) manifest.onClose?.(win);
+    });
+  }
   const syncVisible = () =>
     visible.set(frame.isConnected() && !frame.flag("minimized") && !frame.flag("closed"));
   frame.onFlagsChange(syncVisible);
@@ -592,15 +616,11 @@ async function doMountWindow(manifest: WindowManifest) {
 
   if (manifest.modal) {
     // Modal: host inside a plain, fixed-position toolkit div (see
-    // window-manager/dialog-host.js's `hostModal` header for the full
+    // platform renderer's `hostModal` implementation for the full
     // mechanism — no native <dialog> is involved). The host is created
-    // FIRST and handed to mountToContent as the shadow's final resting
-    // parent, so the window's shadow root attaches directly into its real
-    // home — no detached-fragment scratch mount + reparent needed (that
-    // dance only existed to satisfy native <dialog>'s call-order
-    // requirement around showModal(), which no longer applies). Teardown +
-    // dismiss wiring lands on the window so the close path (and the dialog
-    // helper) can reach it.
+    // FIRST so the renderer realizes the frame directly in its final host.
+    // Teardown and dismiss wiring stays on window policy state so the close
+    // path and dialog helper can reach it.
     const host = modalHost!;
     frame.setModalTeardown(hostModal(frame, host, { onDismiss: () => frame.dialogDismiss() }));
     // Permanent html-in-canvas host for the modal window too (no-op when
@@ -608,7 +628,7 @@ async function doMountWindow(manifest: WindowManifest) {
     // this path; since #874 W2 the frame mounts mechanics-only and the
     // wrap is mount policy, done here.
     try {
-      const hc = await import("./html-canvas.ts");
+      const hc = await import("../sdk/platform/compositor.ts");
       if (hc.hostsEnabled()) hc.wrapWindow(frame);
     } catch {
       /* hosts optional */
@@ -619,7 +639,7 @@ async function doMountWindow(manifest: WindowManifest) {
     // host. (The frame used to ALSO schedule its own deferred wrap, which
     // raced this one; #874 W2 made this the only wrap site.)
     try {
-      const hc = await import("./html-canvas.ts");
+      const hc = await import("../sdk/platform/compositor.ts");
       if (hc.hostsEnabled()) hc.wrapWindow(frame);
     } catch {
       /* hosts optional */
@@ -655,12 +675,12 @@ async function doMountWindow(manifest: WindowManifest) {
   // window's dock subtree through drags, and the window-manager (bound LAST
   // so its wobble decoration releases after the cluster policy settles a
   // drop) owns z/registry/activation/clamp/snap.
-  bindWindowFrameActions(window, frame);
+  bindWindowFrameActions(appWindow, frame);
   if (manifest.group) {
     const { bindClusterDrag } = await import("./window-manager/cluster.ts");
-    bindClusterDrag(window, frame);
+    bindClusterDrag(appWindow, frame);
   }
-  bindWindowFrame(window, frame);
+  bindWindowFrame(appWindow, frame);
 
   // Document-menu click handler. The titlebar is realized synchronously during
   // mount, so the semantic title is already in the DOM by this point.
@@ -735,9 +755,10 @@ async function doMountWindow(manifest: WindowManifest) {
       frame.setFrame({ left: seed.left, top: seed.top });
       const offSize = frame.observeSize((w, h) => {
         if (!w || !h) return;
+        const screen = viewport();
         frame.setFrame({
-          left: snap(Math.max(0, (globalThis.innerWidth - w) / 2)),
-          top: snap(Math.max(0, (globalThis.innerHeight - h) / 2)),
+          left: snap(Math.max(0, (screen.width - w) / 2)),
+          top: snap(Math.max(0, (screen.height - h) / 2)),
         });
         offSize();
       });
@@ -762,10 +783,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // (genie owns appear). Re-running the fade-in reflow here would put
   // opacity back to 0 for a frame if anything re-added the class — just
   // ensure `.visible` and leave the warp alone.
-  const contentEl = document.getElementById("content");
-  if (contentEl && contentEl.classList.contains("fonts-loaded")) {
-    window.reveal(!!manifest.sheet);
-  }
+  if (desktopFontsLoaded()) appWindow.reveal(!!manifest.sheet);
   // Mobile: every window opens maximized — regular apps and utility
   // dialogs alike. CE-style chrome assumes the foreground window owns
   // the screen, and floating utility popovers on a phone read as broken
@@ -774,7 +792,7 @@ async function doMountWindow(manifest: WindowManifest) {
     maximizeWindow(frame);
   }
   if (typeof manifest.setup === "function") {
-    await manifest.setup(frame, window);
+    await manifest.setup(frame, appWindow);
   }
   return frame;
 }

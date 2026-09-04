@@ -28,7 +28,7 @@
 // stdlib glue can wrap them in the {__err:{code, message}} envelope every
 // other stdlib host method already uses.
 
-import type { FrameGeom } from "../../sdk/platform/window.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 const WINDOWED_KINDS = new Set(["app"]);
@@ -37,19 +37,9 @@ const WINDOWED_KINDS = new Set(["app"]);
 // via JSON, so fields are only trusted after the null checks).
 type WinRef = { app?: string | null; id?: unknown } | null | undefined;
 
-// Window surface the dispatcher reads. Real call sites pass interned
-// WindowHandles; tests pass duck-typed stubs with the same methods.
-type DispatchWin = {
-  instanceKey(): string | undefined;
-  label(): string;
-  name(): string;
-  app(): string | null;
-  group(): string | null;
-  flag(name: "minimized" | "active" | "closed"): boolean;
-  setTitle(title: string): void;
-  setFrame(geom: FrameGeom): void;
-  screenRect(): { left: number; top: number; width: number; height: number };
-};
+// Window surface the dispatcher reads. The real registry hands out semantic
+// toolkit Windows; tests provide the same semantic test doubles.
+type DispatchWin = Window;
 
 // The injected dependency shapes (method syntax on purpose — the real
 // modules' narrower signatures stay assignable).
@@ -143,7 +133,7 @@ const scriptIds = new WeakMap<object, string>();
 export function ensureWindowId(win: DispatchWin | null | undefined) {
   if (!win) return null;
   const instanceKey = win.instanceKey();
-  if (instanceKey) return instanceKey;
+  if (instanceKey != null) return instanceKey;
   const existing = scriptIds.get(win);
   if (existing) return existing;
   const id = "w_" + Math.random().toString(36).slice(2, 10);
@@ -155,14 +145,14 @@ export function ensureWindowId(win: DispatchWin | null | undefined) {
 // the Wren side into a Win class (see stdlib/app.wren). `label()` already
 // falls back to `name()`.
 function snapshotWindow(win: DispatchWin) {
-  const r = win.screenRect();
+  const r = win.frame();
   return {
     id: ensureWindowId(win),
     app: win.app() || null,
     label: win.label() || "",
     group: win.group(),
-    minimized: win.flag("minimized"),
-    focused: win.flag("active"),
+    minimized: win.frameState().minimized,
+    focused: win.frameState().active,
     bounds: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
   };
 }
@@ -255,7 +245,8 @@ export function createAppDispatcher({
     if (!win) return;
     // flag("closed") covers a hidden window still mid-fade (hideWindowGroup
     // adds minimized only after the fade-out completes).
-    if (win.flag("minimized") || win.flag("closed")) {
+    const state = win.frameState();
+    if (state.minimized || state.closed) {
       const restore = wm.restoreWindow || (await import("../window-actions.ts")).restoreWindow;
       restore(win);
     } else {
@@ -269,10 +260,10 @@ export function createAppDispatcher({
   function frontWindowOf(id: string) {
     if (wm.frontmostWindow) {
       const w = wm.frontmostWindow(id);
-      if (w && !w.flag("closed")) return w;
+      if (w && !w.frameState().closed) return w;
     }
     const wins = registry.appWindows(id);
-    return wins.find((w) => w.flag("active")) || wins[wins.length - 1] || null;
+    return wins.find((w) => w.frameState().active) || wins[wins.length - 1] || null;
   }
 
   // Resolve an explicit `opts.window` selector — a stable window id
@@ -353,7 +344,7 @@ export function createAppDispatcher({
     // are already foreground by virtue of starting.
     if (WINDOWED_KINDS.has(entry.kind || "")) {
       const wins = registry.appWindows(id);
-      const first = wins.find((w) => !w.flag("minimized")) || wins[0];
+      const first = wins.find((w) => !w.frameState().minimized) || wins[0];
       if (first) wm.activateWindow(first);
     }
   }
@@ -441,13 +432,12 @@ export function createAppDispatcher({
     // depends on a bunch of UI plumbing we don't want at app-dispatch
     // load time.
     const wa = await import("../window-actions.ts");
-    const wins = await import("../windows.ts");
     switch (method) {
       case "close":
         await wa.closeWindow(win);
         return null;
       case "focus":
-        wins.activateWindow(win);
+        wm.activateWindow(win);
         return null;
       case "minimize":
         wa.minimizeWindow(win);
@@ -470,16 +460,17 @@ export function createAppDispatcher({
     await gate(ref?.app || "", "window.set");
     switch (prop) {
       case "title": {
-        if (typeof win.setTitle !== "function") {
-          fail("WINDOW_PROP_READ_ONLY", `${ref?.app}#${ref?.id} doesn't support retitling`);
-        }
-        win.setTitle(value as string); // validateWindowSet proved string
+        if (typeof value !== "string") fail("BAD_ARGS", "title must be a string");
+        win.title(value);
         break;
       }
       case "bounds": {
-        const [x, y, w, h] = (value as number[]).map((n) => Math.round(n));
+        if (!Array.isArray(value) || !value.every((entry) => typeof entry === "number")) {
+          fail("BAD_ARGS", "bounds must be numbers");
+        }
+        const [x, y, w, h] = value.map((n) => Math.round(n));
         const pos = wm.clampToViewport ? wm.clampToViewport(win, x, y) : { left: x, top: y };
-        win.setFrame({ left: pos.left, top: pos.top, width: w, height: h });
+        win.setGeometry({ left: pos.left, top: pos.top, width: w, height: h });
         break;
       }
       default:

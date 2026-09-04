@@ -10,6 +10,8 @@ import { toggleAppVisibility } from "../app-registry.ts";
 import { isMobile } from "../mobile.ts";
 import { computed, signal } from "../../sdk/gui/reactive.ts";
 import { Box, Span, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
+import { isPageHidden, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";
+import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -29,10 +31,10 @@ function fmtDate(d: Date) {
 
 export function createClock(): Box {
   const mobile = isMobile();
-  const narrowQuery = matchMedia("(max-width: 640px)");
-  const narrowViewport = signal(narrowQuery.matches);
-  const updateNarrowViewport = (event: MediaQueryListEvent) => narrowViewport.set(event.matches);
-  narrowQuery.addEventListener("change", updateNarrowViewport);
+  const narrowViewport = signal(mediaConditionMatches("(max-width: 640px)"));
+  const stopNarrowViewport = onMediaConditionChange("(max-width: 640px)", (matches) =>
+    narrowViewport.set(matches),
+  );
   const time = new Span()
     .nowrap()
     .weight(500)
@@ -64,7 +66,7 @@ export function createClock(): Box {
       toggleAppVisibility("clock");
       return { type: "consume" };
     });
-  clock.own(() => narrowQuery.removeEventListener("change", updateNarrowViewport));
+  clock.own(stopNarrowViewport);
 
   let timer: ReturnType<typeof setInterval> | null = null;
   const tick = () => {
@@ -83,15 +85,15 @@ export function createClock(): Box {
       timer = null;
     }
   };
-  const onVisibilityChange = () => {
-    if (document.hidden) stop();
+  const visibilityChanged = (hidden: boolean) => {
+    if (hidden) stop();
     else start();
   };
-  document.addEventListener("visibilitychange", onVisibilityChange);
+  const stopVisibility = onVisibilityChange(visibilityChanged);
   clock.own(() => {
     stop();
-    document.removeEventListener("visibilitychange", onVisibilityChange);
+    stopVisibility();
   });
-  start();
+  if (!isPageHidden()) start();
   return clock;
 }

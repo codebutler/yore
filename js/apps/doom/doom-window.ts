@@ -6,12 +6,12 @@
 // off-thread PROXY_TO_PTHREAD build resolves the pthread-owned
 // OffscreenCanvas by that id), specialHTMLTargets/getElementById wiring,
 // the boot-time focus grab + refocus guard, and the glue teardown
-// choreography — lives in `sdk/platform/engine-host.ts` (`EngineHost`),
+// choreography — lives in the platform engine capability,
 // which this file drives through its typed, DOM-free surface only.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The stage and picker are direct Widget composition;
-// only EngineHost owns the vendor SDL canvas.
+// which owns the vendor SDL canvas.
 // engine.ts (wasm boot/teardown state machine, also DOM-free now) is
 // imported for its real types; net.js (Trystero + WebSocket polyfill) and
 // buzz-bridge.js stay `.js`/`.ts` program modules.
@@ -32,10 +32,12 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
-import { setDevHook } from "../../../sdk/platform/dom.ts";
-import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
-import { registerEngineSurface } from "../../../sdk/platform/engine-surface-registry.ts";
-import { createDoomEngine, type DoomMode } from "../../../sdk/platform/vendors/doom.ts";
+import { setDevHook } from "../../../sdk/platform/dev-hooks.ts";
+import { readVfsTree } from "../../wasm-fs/index.ts";
+import type {
+  DoomBootPolicy,
+  DoomMode,
+} from "../../../sdk/platform/renderer/engine-surface-contract.ts";
 import * as net from "./net.ts";
 
 // One lobby match row (net.js is checkJs:false — typed at the seam).
@@ -65,11 +67,9 @@ export function createDoomDriver(container: Box): DoomDriver {
     .items("center")
     .justify("center");
   container.child(stage);
-  const registration = registerEngineSurface({
-    create: createDoomEngine,
-    parent: { boot: bootEngineWhenReady, shutdown: shutdownDoomEngine },
-  });
-  const engineSurface = new EngineSurface(registration.id)
+  const engineSurface = new EngineSurface("doom", {
+    doom: { prepare: bootEngineWhenReady, shutdown: async () => {} },
+  })
     .absolute()
     .inset(0)
     .park()
@@ -212,7 +212,6 @@ export function createDoomDriver(container: Box): DoomDriver {
   // place. Reset by teardown().
   let bootMode: string | null = null;
   let bootStarted = false;
-  let shutdownPromise: Promise<void> | null = null;
   // Match-list polling stop — active only while on the "join" sub-screen.
   let joinScanStop: (() => void) | null = null;
   let matchRows: Box[] = [];
@@ -357,8 +356,8 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   renderMatches([]);
 
-  async function bootEngineWhenReady(host: EngineHost, mode: DoomMode): Promise<boolean> {
-    if (bootStarted) return false;
+  async function bootEngineWhenReady(mode: DoomMode): Promise<DoomBootPolicy | null> {
+    if (bootStarted) return null;
     // Only one classic-script SDL engine (DOOM/ScummVM/TIC-80) can run at a
     // time — they share emscripten's window globals. Claim the slot
     // synchronously so a concurrent launch is refused, not booted over us.
@@ -370,7 +369,7 @@ export function createDoomDriver(container: Box): DoomDriver {
           title: "Can't start DOOM",
           parent: null, // centered screen modal, not a sheet on the running emulator
         });
-        return false;
+        return null;
       }
       throw e;
     }
@@ -384,13 +383,13 @@ export function createDoomDriver(container: Box): DoomDriver {
     try {
       stopJoinScan();
 
-      let probe: Response;
+      let probe;
       try {
         probe = await fetch("vendor/doom/doom.wasm", { method: "HEAD" });
       } catch {
-        return false;
+        return null;
       }
-      if (!probe.ok) return false;
+      if (!probe.ok) return null;
 
       // Mode → chocolate-doom args. The -wss URL is a stub; net.js' polyfill
       // intercepts WebSocket construction so the actual URL is meaningless.
@@ -398,20 +397,22 @@ export function createDoomDriver(container: Box): DoomDriver {
       if (mode === "host") extraArgs = ["-server", "-wss", "ws://router/"];
       if (mode === "join") extraArgs = ["-connect", "1", "-wss", "ws://router/"];
 
-      const engine = await import("./engine.ts");
       // User WADs from /Home/Games only in single-player — netplay peers must
-      // agree on game data, so MP always boots the shareware WAD.
-      await engine.bootEngine({
-        host,
-        extraArgs,
-        useUserWads: mode === "sp",
-      });
+      // agree on game data, so MP always boots the shareware WAD. The platform
+      // vendor owns the native host and performs the actual engine boot.
       placeholderEmpty.display("none");
       modesPlaceholder.display("none");
-      // Pull focus to the canvas so SDL2 sees the very next keydown.
-      queueMicrotask(() => host.focus());
       running = true;
-      return true;
+      const userWads =
+        mode === "sp"
+          ? await readVfsTree("/Home/Games", {
+              filter: (rel: string) => rel.toLowerCase().endsWith(".wad"),
+            }).catch((error: unknown) => {
+              console.warn("[doom] /Home/Games WAD import failed:", error);
+              return [];
+            })
+          : [];
+      return { extraArgs, useUserWads: mode === "sp", userWads };
     } finally {
       if (!running) {
         bootStarted = false;
@@ -421,27 +422,15 @@ export function createDoomDriver(container: Box): DoomDriver {
     }
   }
 
-  async function shutdownDoomEngine(): Promise<void> {
-    return (shutdownPromise ??= import("./engine.ts")
-      .then(({ shutdownEngine }) => shutdownEngine())
-      .finally(() => {
-        shutdownPromise = null;
-      }));
-  }
-
   async function teardown(): Promise<void> {
     stopJoinScan();
-    try {
-      // shutdownEngine releases the emulator slot internally (see engine.ts).
-      await shutdownDoomEngine();
-    } catch (e) {
-      console.warn("[doom] quit teardown failed:", e);
-    }
+    // The platform owns native engine teardown; app policy only releases its
+    // slot and leaves the network session.
+    engineSurface.dispose();
+    releaseSlot("doom");
     await net.leaveLobby?.();
     await net.leaveMatch?.();
     net.uninstallPolyfill?.();
-    engineSurface.dispose();
-    registration.dispose();
     bootMode = null;
     bootStarted = false;
   }

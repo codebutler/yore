@@ -41,8 +41,9 @@ import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createPcmStream } from "../../../sdk/platform/audio.ts";
-import type { Dispose } from "../../../sdk/platform/dom.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
+import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -129,7 +130,7 @@ export async function bootEngine({
 
     // The canvas can only ever be transferred once. The window driver builds a
     // fresh retained Canvas for every boot/retry.
-    const offscreen = host.transferToWorker(640, 480);
+    const transfer = host.transferToWorker(640, 480);
     const worker = new Worker(WORKER_URL);
 
     // ── VFS servicer: the worker's /vfs VFSFS client blocks on Atomics.wait
@@ -189,19 +190,15 @@ export async function bootEngine({
       console.warn("[scummvm worker]", e.message);
     };
 
-    worker.postMessage(
-      {
-        type: "boot",
-        canvas: offscreen,
-        base: BASE,
-        sab, // SHARED (not transferred); the OffscreenCanvas is transferred
-        args: ["--savepath=/saves", "--config=/saves/scummvm.ini"],
-        games: GAMES.map((g) => ({ id: g.id, files: g.files })),
-        dataFiles: DATA_FILES,
-        defaultIni: defaultIni(),
-      },
-      [offscreen],
-    );
+    postCanvasToWorker(worker, transfer, {
+      type: "boot",
+      base: BASE,
+      sab, // SHARED (not transferred); the platform transfers the canvas
+      args: ["--savepath=/saves", "--config=/saves/scummvm.ini"],
+      games: GAMES.map((g) => ({ id: g.id, files: g.files })),
+      dataFiles: DATA_FILES,
+      defaultIni: defaultIni(),
+    });
 
     // ── input forwarding: typed samples here → injected into SDL in the worker ──
     const cleanups: Dispose[] = [];

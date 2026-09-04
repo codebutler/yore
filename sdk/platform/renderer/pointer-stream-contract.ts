@@ -35,6 +35,8 @@ export interface PointerStreamOpts {
   readonly onMove?: (sample: PointerSample) => void;
   readonly onUp?: (sample: PointerSample) => void;
   readonly onCancel?: (sample: PointerSample) => void;
+  /** Fires when the pointer leaves the browser document. */
+  readonly onLeave?: () => void;
   readonly onClick?: (sample: PointerSample) => void;
   readonly onContextMenu?: (sample: PointerSample) => void;
 }

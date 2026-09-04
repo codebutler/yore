@@ -14,7 +14,7 @@
 
 import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.ts";
 import { escapeHtml, isHtmlPath } from "../../markdown.ts";
-import { SCROLLBAR_CSS } from "../../base-sheet.ts";
+import { SCROLLBAR_CSS } from "../../../sdk/platform/renderer/base-styles.ts";
 import {
   resolveHost,
   hostnameFor,

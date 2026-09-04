@@ -49,13 +49,15 @@ export class MenuRow extends Box {
   }
 
   private renderState(): void {
-    const background = this.highlighted
-      ? accentColor(0.32)
-      : this.open || (this.current && !this.indicatorKind)
-        ? accentColor(0.18)
-        : this.hovered && !this.hoverSuppressed && !this.indicatorKind
-          ? accentColor(0.1)
-          : transparentColor();
+    const background = this.open
+      ? accentColor(0.18)
+      : this.highlighted
+        ? accentColor(0.32)
+        : this.current && !this.indicatorKind
+          ? accentColor(0.18)
+          : this.hovered && !this.hoverSuppressed && !this.indicatorKind
+            ? accentColor(0.1)
+            : transparentColor();
     this.bg(background);
     if (this.highlighted) this.outline(accentColor(0.7), 1, -1);
     else this.noOutline();

@@ -3,7 +3,7 @@
 // sticky (mounting, geometry persistence, the color/pin/rename/delete
 // context menu, dual-adopted window CSS) is window lifecycle driven by
 // index.ts (DOM-free) + stickies-window.ts (also DOM-free, over the
-// sdk/platform/dom.ts seams) — this file only builds the body and exposes a
+// focused platform seams) — this file only builds the body and exposes a
 // small imperative handle for index.ts to drive.
 //
 // Colors: the paper/ink/line custom properties (--sticky-paper,

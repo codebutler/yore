@@ -71,8 +71,9 @@ console.log("===== END GUEST CONSOLE =====");
 // Get the compositor and drive a couple of frame-pumps so a painted commit lands.
 try {
   await page.evaluate(async () => {
-    const mod = await import("/js/linux/wayland-compositor.ts");
-    window.__comp = await mod.getWaylandCompositor();
+    const mod = await import("/sdk/platform/vendors/wayland/compositor.ts");
+    const host = await import("/js/linux/wayland-window-host.ts");
+    window.__comp = await mod.getWaylandCompositor(host.waylandWindowHost);
   });
 } catch (e) {
   console.log("no compositor module:", e.message);

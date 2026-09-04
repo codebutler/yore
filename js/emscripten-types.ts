@@ -2,7 +2,7 @@
 // by pc's classic-script engine drivers (DOOM/ScummVM/TIC-80/DOSBox/
 // ClassiCube — js/apps/<name>/engine.ts). No runtime code: every export here
 // is an `interface`/`type`, so importing this module is free under any
-// tsconfig (root, drivers, nodom) and can never desync the boot graph.
+// tsconfig (root and nodom) and can never desync the boot graph.
 //
 // These types describe the untyped classic-script globals the vendored
 // emscripten glue produces — see .claude/rules/sdl-emscripten.md for the
@@ -34,35 +34,9 @@ export interface EmscriptenFS {
   trackingDelegate?: Record<string, unknown>;
 }
 
-/** emscripten's internal window/document/canvas listener table (see
- * wasm-canvas.js's `dropEngineEventListeners`, which calls this). */
+/** emscripten's internal window/document/canvas listener table. The
+ * platform EngineHost consumes this during teardown while the glue still
+ * owns the engine globals. */
 export interface EmscriptenJSEvents {
   removeAllEventListeners?(): void;
-}
-
-/** The boot-time config object handed to an emscripten factory/classic
- * script (`Module = {...}` / `createXModule({...})`). `FS` is intentionally
- * OPTIONAL here: the runtime attaches it to this same object once boot
- * starts, so it doesn't exist yet when the literal is first built but IS
- * present by the time `preRun` actually executes. */
-export interface EmscriptenModuleConfig {
-  canvas?: HTMLCanvasElement;
-  arguments?: string[];
-  locateFile?: (path: string, prefix: string) => string;
-  preRun?: () => void;
-  print?: (text: string) => void;
-  printErr?: (text: string) => void;
-  setStatus?: (text: string) => void;
-  monitorRunDependencies?: () => void;
-  onAbort?: (what: unknown) => void;
-  FS?: EmscriptenFS;
-}
-
-/** The resolved Module instance a boot promise/factory resolves with —
- * unlike the config, `FS` is guaranteed present here. */
-export interface EmscriptenModuleInstance {
-  canvas?: HTMLCanvasElement;
-  FS: EmscriptenFS;
-  pauseMainLoop?: () => void;
-  JSEvents?: EmscriptenJSEvents;
 }

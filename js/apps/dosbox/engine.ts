@@ -26,12 +26,10 @@ import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import * as vfs from "../../vfs/index.ts";
-import {
-  onGlobalPointerStream,
-  type PointerSample,
-  type Dispose,
-} from "../../../sdk/platform/dom.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
+import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -94,7 +92,7 @@ export async function bootEngine({
     // backend renders directly into the transferred OffscreenCanvas — this
     // engine never draws a frame itself, so it needs the canvas only for
     // input coordinates/focus, not a 2d context.
-    const offscreen = host.transferToWorker(640, 400);
+    const transfer = host.transferToWorker(640, 400);
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -187,13 +185,13 @@ export async function bootEngine({
     };
     worker.onerror = (ev: ErrorEvent) => console.warn("[dosbox worker]", ev.message);
 
-    const bootMsg: Record<string, unknown> = { type: "boot", canvas: offscreen, base: BASE };
+    const bootMsg: Record<string, unknown> = { type: "boot", base: BASE };
     if (persistent) bootMsg.sab = sab; // SHARED (not transferred)
     if (persistent) bootMsg.mount = true;
     if (program && "zipBytes" in program) bootMsg.program = { zipBytes: program.zipBytes };
     else if (program)
       bootMsg.program = { bytes: program.bytes, name: program.name, run: program.run };
-    worker.postMessage(bootMsg, [offscreen]);
+    postCanvasToWorker(worker, transfer, bootMsg);
 
     // ── input forwarding: platform samples here → injected into SDL in the worker ──
     const buttons = [false, false, false]; // left, middle, right

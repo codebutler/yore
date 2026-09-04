@@ -1,11 +1,10 @@
 // Execute a button link. Task 4 wires card/rel; Task 8 adds url/file.
 
-import { PresentWin } from "./present.ts";
 import type { SlideLink } from "./slide-types.ts";
-import { slideWindowInstanceKey } from "./slide-window.ts";
+import { slideWindowInstanceKey, type SlideWin } from "./slide-window.ts";
 import { getWindowInstance } from "../../window-manager/window-instance.ts";
 
-export async function executeLink(win: PresentWin, link: SlideLink) {
+export async function executeLink(win: SlideWin, link: SlideLink) {
   if (!link) return;
   const entry = getWindowInstance(win, slideWindowInstanceKey);
   if (!entry) return;

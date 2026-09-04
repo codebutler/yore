@@ -56,6 +56,7 @@ import {
 import { EXE_COMPANION_REMOTES } from "./companions.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
 import { hlpBootInput, loadWinHlp32 } from "./hlp-open.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 const RUNTIME_DLL_BASE = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
 
@@ -294,7 +295,7 @@ export function create() {
     // Per-instance group so Calc + Notepad don't share one taskbar cluster /
     // z-stack, and sibling guest windows can independent-stack within it.
     const group = "wine-" + wineInstanceToken(String(entry.id ?? entry.path));
-    let winRef: unknown = null;
+    let primaryWindow: Window | null = null;
     let instRef: WineWindowInstance | null = null;
     const { win, value } = await mountToolkitInstanceWindow<WineWindowInstance>(
       {
@@ -318,11 +319,12 @@ export function create() {
         // doesn't flash a huge empty window box).
         width: useBoxed ? 480 : 380,
         height: useBoxed ? 320 : 150,
-        onClose: (w: unknown) => {
+        onClose: (w) => {
           if (!instRef?.driver.requestClose()) destroyWindowGroup(w);
         },
       },
       (window) => {
+        primaryWindow = window;
         // Native/CSD hands the frame to the guest at adoption and never
         // updates the Yore title after that, so keep it the bare program label —
         // it's what the taskbar button shows for the rest of the session.
@@ -339,7 +341,7 @@ export function create() {
             onStatus: (m: string) => view.setStatus(m),
             onAdopted: () => {
               view.clearLoading();
-              if (winRef) showWindowGroup(winRef);
+              if (primaryWindow) showWindowGroup(primaryWindow);
             },
             onFailed: (message: string) => {
               try {
@@ -347,11 +349,11 @@ export function create() {
               } catch {
                 /* ignore */
               }
-              if (winRef) destroyWindowGroup(winRef);
+              if (primaryWindow) destroyWindowGroup(primaryWindow);
               void alertDialog(message, { title: useBoxed ? "BoxedWine" : "Wine" });
             },
             setTitle: (t: string) => window.title(t),
-            getPrimaryWin: () => winRef,
+            getPrimaryWin: () => primaryWindow,
           };
           driver = useBoxed
             ? createBoxedWineDriver(view.host, cbs, {
@@ -367,7 +369,6 @@ export function create() {
         return { driver: driver!, booted: false };
       },
     );
-    winRef = win;
     const inst = value;
     instRef = inst;
     onWindowClose(win, () => {

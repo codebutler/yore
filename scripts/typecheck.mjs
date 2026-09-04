@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Parallel runner for `bun run typecheck`.
 //
-// The typecheck gate is five independent `tsc` projects (jsconfig, tsconfig,
-// drivers, app nodom, GUI nodom) plus a handful of cheap textual gates. Running the
+// The typecheck gate is four independent `tsc` projects (jsconfig, tsconfig,
+// app nodom, GUI nodom) plus a handful of cheap textual gates. Running the
 // tscs serially was ~27s locally / ~33s on CI's sm runners; overlapping them
 // (bounded by CPU count so a 2-vCPU xs runner doesn't thrash) cuts that to
 // ~16s on 4 cores. The textual gates stay serial afterwards — they are
@@ -45,10 +45,9 @@ const heavy = [
   // Force Bun to run TypeScript 7's ESM launcher; the system Node may be too old.
   () => run("bun", ["--bun", "tsc", "-p", "jsconfig.json"]),
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.json"]),
-  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.drivers.json"]),
-  // check-app-nodom.mjs shells out to `tsc -p tsconfig.nodom.json` and
-  // filters diagnostics — treat it as a fourth tsc peer, not a light gate.
+  // check-app-nodom.mjs shells out to `tsc -p tsconfig.nodom.json`.
   () => run("bun", ["scripts/check-app-nodom.mjs"]),
+  () => run("bun", ["scripts/check-programs-nodom.mjs"]),
   () => run("bun", ["scripts/check-gui-nodom.mjs"]),
 ];
 
@@ -65,6 +64,9 @@ const light = [
   ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],
   ["bun", ["scripts/check-platform-imports.mjs"]],
+  ["bun", ["scripts/check-app-platform-dom.mjs"]],
+  ["bun", ["scripts/check-app-structural-dom.mjs"]],
+  ["bun", ["scripts/check-app-canvas-facade.mjs"]],
   ["bun", ["scripts/check-deprecated-widget-el.mjs"]],
   ["bun", ["scripts/check-sharedjs-dom.mjs"]],
   ["bun", ["scripts/check-vnet-route-names.mjs"]],

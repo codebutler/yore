@@ -47,10 +47,10 @@ import { VsockMux } from "./vsock-mux.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
 import {
   onGlobalKeys,
-  type Dispose,
   type KeySample,
   type PointerSample,
-} from "../../../../sdk/platform/dom.ts";
+} from "../../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../../sdk/platform/lifecycle.ts";
 import { readSystemClipboard, writeSystemClipboardRaw } from "../../../clipboard.ts";
 import type {
   Backend,
@@ -60,6 +60,7 @@ import type {
   SettingsField,
   VmHandle,
 } from "./backend-types.ts";
+import type { CanvasPixels } from "../../../../sdk/platform/renderer/canvas-values-contract.ts";
 
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
@@ -187,7 +188,7 @@ type WorkerToHost =
       total?: number;
       fileName?: string;
     }
-  | { type: "frame"; bitmap: ImageBitmap; resized?: boolean }
+  | { type: "frame"; width: number; height: number; pixels: Uint8ClampedArray; resized?: boolean }
   | SaveResult
   | SaveDiskResult
   | MediaResult
@@ -369,15 +370,18 @@ export const qemuBackend: Backend = {
           else onProgress({ loaded: m.loaded || 0, total: m.total, fileName: m.fileName });
           break;
         case "frame": {
-          const bmp = m.bitmap;
-          if (m.resized && (curW !== bmp.width || curH !== bmp.height)) {
-            curW = bmp.width;
-            curH = bmp.height;
+          const pixels: CanvasPixels = {
+            width: m.width,
+            height: m.height,
+            data: m.pixels,
+          };
+          if (m.resized && (curW !== pixels.width || curH !== pixels.height)) {
+            curW = pixels.width;
+            curH = pixels.height;
             cv.setBacking(curW, curH);
             screen.setSize(curW, curH);
           }
-          blit.drawImageBitmap(bmp, 0, 0);
-          bmp.close();
+          blit.blitPixels(pixels, 0, 0);
           break;
         }
         case "save-result": {

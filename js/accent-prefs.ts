@@ -19,6 +19,14 @@
 //
 // Kept DOM-light so it imports clean under `bun test`.
 
+import { setDevHook } from "../sdk/platform/dev-hooks.ts";
+import {
+  onLocalStorageKeyChange,
+  readLocalStorage,
+  writeLocalStorage,
+} from "../sdk/platform/storage.ts";
+import { applyShellAccent } from "../sdk/platform/theme.ts";
+
 export type AccentId = "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "gray";
 
 export const DEFAULT_ACCENT: AccentId = "blue";
@@ -57,19 +65,13 @@ export function parseAccentId(value: string | null | undefined): AccentId {
 
 function load(): AccentId {
   if (cached !== undefined) return cached;
-  let id = DEFAULT_ACCENT;
-  try {
-    id = parseAccentId(localStorage.getItem(ACCENT_KEY));
-  } catch {
-    // no localStorage (headless tests) — stay at the default
-  }
+  const id = parseAccentId(readLocalStorage(ACCENT_KEY));
   cached = id;
   return id;
 }
 
 function apply(id: AccentId): void {
-  if (typeof document === "undefined") return;
-  document.documentElement.setAttribute("data-accent", id);
+  applyShellAccent(id);
 }
 
 export function accentId(): AccentId {
@@ -79,11 +81,7 @@ export function accentId(): AccentId {
 export function setAccent(id: AccentId | string): AccentId {
   const next = parseAccentId(id);
   cached = next;
-  try {
-    localStorage.setItem(ACCENT_KEY, next);
-  } catch {
-    // ignore
-  }
+  writeLocalStorage(ACCENT_KEY, next);
   apply(next);
   return next;
 }
@@ -94,12 +92,8 @@ export function setAccent(id: AccentId | string): AccentId {
 export function applyStoredAccent(): AccentId {
   const id = load();
   apply(id);
-  try {
-    const raw = localStorage.getItem(ACCENT_KEY);
-    if (raw != null && raw !== id) localStorage.setItem(ACCENT_KEY, id);
-  } catch {
-    // ignore
-  }
+  const raw = readLocalStorage(ACCENT_KEY);
+  if (raw !== null && raw !== id) writeLocalStorage(ACCENT_KEY, id);
   return id;
 }
 
@@ -107,16 +101,9 @@ export function accentList(): ReadonlyArray<{ id: AccentId; label: string }> {
   return ACCENT_SWATCHES.map(({ id, label }) => ({ id, label }));
 }
 
-if (typeof window !== "undefined") {
+applyStoredAccent();
+onLocalStorageKeyChange(ACCENT_KEY, () => {
+  cached = undefined;
   applyStoredAccent();
-  window.addEventListener("storage", (e) => {
-    if (e.key !== ACCENT_KEY) return;
-    cached = undefined;
-    applyStoredAccent();
-  });
-  (window as typeof window & { yoreAccent?: unknown }).yoreAccent = {
-    get: accentId,
-    set: setAccent,
-    list: accentList,
-  };
-}
+});
+setDevHook("yoreAccent", { get: accentId, set: setAccent, list: accentList });

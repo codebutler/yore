@@ -19,8 +19,7 @@ import { followById } from "./follow-by-id.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
-// mountWindow stamps setTitle on the window element; type it locally
-// (WindowEl doesn't declare it).
+// mountWindow stamps setTitle on the renderer-owned frame; type it locally.
 type PropsWin = WindowHandle;
 
 // The slice of a VFS entry this window reads (structural — callers pass

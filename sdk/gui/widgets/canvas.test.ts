@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
-import { rgbColor } from "./widget.ts";
+import { accentColor, rgbColor } from "./widget.ts";
+import type { CanvasPixels } from "../../platform/renderer/canvas-values-contract.ts";
 
 test("Canvas retains sectors, ordered dither, and text as closed scene data", () => {
-  const ink = rgbColor(24, 72, 144);
+  const ink = accentColor(0.8);
   const paper = rgbColor(250, 250, 248);
   const canvas = new Canvas()
     .backing(320, 240)
@@ -24,12 +25,21 @@ test("Canvas retains sectors, ordered dither, and text as closed scene data", ()
         fillOpacity: 0.45,
       },
       {
+        type: "rectangle",
+        origin: [20, 20],
+        size: [240, 36],
+        fill: paper,
+        stroke: ink,
+        strokeWidth: 1,
+      },
+      {
         type: "text",
         at: [160, 120],
         text: "Documents",
         color: ink,
         size: 14,
         family: "display",
+        weight: "bold",
         align: "center",
       },
     ]);
@@ -48,9 +58,17 @@ test("Canvas retains sectors, ordered dither, and text as closed scene data", ()
               innerRadius: 32,
               outerRadius: 96,
               dither: { density: 0.625 },
+              fill: { token: "accent", opacity: 0.8 },
               fillOpacity: 0.45,
             },
-            { type: "text", text: "Documents", family: "display", align: "center" },
+            { type: "rectangle", stroke: { token: "accent", opacity: 0.8 } },
+            {
+              type: "text",
+              text: "Documents",
+              family: "display",
+              weight: "bold",
+              align: "center",
+            },
           ],
         },
       },
@@ -79,37 +97,90 @@ test("Canvas routes semantic resize samples without exposing a rendering context
   canvas.dispose();
 });
 
-test("Canvas claims imperative drawing through renderer commands", () => {
+test("Canvas claims narrow pixel blitting through renderer commands", () => {
   const renderer = new RecordingRenderer();
-  const context = {} as OffscreenCanvasRenderingContext2D;
-  const canvas = new Canvas({ willReadFrequently: true }).backing(160, 90);
+  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) } as CanvasPixels;
+  const canvas = new Canvas().backing(160, 90);
   renderer.commandResults.push(
-    { type: "canvas-context", context },
     { type: "none" },
     { type: "canvas-client-box", box: { width: 320, height: 180, dpr: 2 } },
-    { type: "canvas-style", value: "10 20 30" },
   );
   canvas.mount(renderer, "imperative-canvas");
 
-  expect(canvas.ctx()).toBe(context);
+  canvas.blitTarget().blitPixels(pixels, 0, 0);
   expect(canvas.clientBox()).toEqual({ width: 320, height: 180, dpr: 2 });
-  expect(canvas.computedStyle("--c-accent")).toBe("10 20 30");
   expect(renderer.commands).toEqual([
     {
       type: "canvas-surface",
       id: canvas.id,
-      action: { type: "context", willReadFrequently: true },
-    },
-    {
-      type: "canvas-surface",
-      id: canvas.id,
-      action: { type: "set-backing", width: 160, height: 90 },
+      action: { type: "blit-pixels", data: pixels, x: 0, y: 0 },
     },
     { type: "canvas-surface", id: canvas.id, action: { type: "client-box" } },
+  ]);
+  canvas.dispose();
+});
+
+test("Canvas exposes Paint operations as a closed pixel-editor capability", () => {
+  const renderer = new RecordingRenderer();
+  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) } satisfies CanvasPixels;
+  const canvas = new Canvas().backing(32, 24);
+  renderer.commandResults.push(
+    { type: "none" },
+    { type: "none" },
+    { type: "none" },
+    { type: "canvas-color", color: "#112233" },
+    { type: "canvas-pixels", pixels },
+    { type: "none" },
+    { type: "none" },
     {
-      type: "canvas-surface",
-      id: canvas.id,
-      action: { type: "computed-style", property: "--c-accent" },
+      type: "canvas-image",
+      image: { type: "image", src: "data:image/png;base64,AA==", width: 32, height: 24 },
+    },
+  );
+  canvas.mount(renderer, "pixel-editor");
+  const editor = canvas.pixelEditor();
+  editor.fill("#ffffff");
+  editor.stampLine(1, 2, 3, 4, "#000000", 1);
+  editor.strokeRect(1, 2, 3, 4, "#000000", 1);
+  expect(editor.pickColor(0, 0)).toBe("#112233");
+  expect(editor.readPixels()).toBe(pixels);
+  editor.clear();
+  editor.overlayPixels(pixels);
+  expect(editor.snapshot().width).toBe(32);
+  expect(renderer.commands.map((command) => command.action.type)).toEqual([
+    "pixel-fill",
+    "pixel-stamp-line",
+    "pixel-stroke-rect",
+    "pixel-pick-color",
+    "pixel-read",
+    "pixel-clear",
+    "pixel-overlay",
+    "pixel-snapshot",
+  ]);
+  canvas.dispose();
+});
+
+test("Canvas routes text metrics and camera overlays through closed commands", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  renderer.commandResults.push({ type: "canvas-text-width", width: 137.25 }, { type: "none" });
+  canvas.mount(renderer, "semantic-canvas");
+
+  expect(canvas.measureText("MINES", 20, "display", "bold")).toBe(137.25);
+  canvas.cameraSurface().overlay(accentColor(0.35), "screen", { step: 2, height: 1 });
+  expect(renderer.commands.map((command) => command.action)).toEqual([
+    {
+      type: "measure-text",
+      text: "MINES",
+      size: 20,
+      family: "display",
+      weight: "bold",
+    },
+    {
+      type: "camera-overlay",
+      color: { token: "accent", opacity: 0.35 },
+      composite: "screen",
+      scanlines: { step: 2, height: 1 },
     },
   ]);
   canvas.dispose();

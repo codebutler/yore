@@ -22,9 +22,9 @@ import {
   Box as IconStroke,
   signal,
 } from "../../sdk/gui/toolkit.ts";
-import type { Signal } from "../../sdk/gui/toolkit.ts";
+import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../bus.ts";
-import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
+import { listSemanticWindows, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
 import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.ts";
 import { APPS, appPath } from "../app-registry.ts";
 import { glyphForApp, glyphFromName } from "../icon-glyph.ts";
@@ -36,17 +36,18 @@ import {
   unpinFromQuickLaunch,
   findPinByTarget,
 } from "./quick-launch.ts";
-import { hostsEnabled as canPreview } from "../html-canvas.ts";
 import { attachPreview } from "./task-preview.ts";
-import { isOnCurrentWorkspace } from "../virtual-desktops.ts";
+import { previewCaptureEnabled as canPreview } from "../window-manager/window-preview.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
-import { isWindowClosed, isWindowEl, type WindowEl } from "../window-manager/window-el.ts";
 import { taskButtonControlId, taskButtonIdentity } from "./window-identity.ts";
 import { toggleShowDesktop } from "./show-desktop.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
+import { onWindowResize } from "../../sdk/platform/display.ts";
+import { scheduleFrame, type Dispose } from "../../sdk/platform/scheduling.ts";
 
 type TaskModel = {
   readonly identity: string;
-  readonly win: WindowEl;
+  readonly win: Window;
   readonly title: Signal<string>;
   readonly glyph: Signal<GlyphSpec | null>;
   readonly pressed: Signal<boolean>;
@@ -57,7 +58,7 @@ type TaskModel = {
   wanted: boolean;
   leaving: boolean;
   leaveTimer: ReturnType<typeof setTimeout> | null;
-  enterFrame: number | null;
+  enterFrame: Dispose | null;
   button: Box | null;
 };
 
@@ -68,31 +69,26 @@ class SwitcherSurface extends Surface {
     this.fixed().z(1000);
   }
 }
-function isLead(win: WindowEl) {
-  if (win.hasAttribute("no-task-button")) {
+function isLead(win: Window) {
+  const state = win.frameState();
+  if (!win.showsInTaskbar()) {
     if (!isMobile()) return false;
-    if (win.classList.contains("minimized")) return false;
+    if (state.minimized) return false;
   }
-  if (isWindowClosed(win)) return false;
-  if (!isOnCurrentWorkspace(win)) return false;
-  const group = win.getAttribute("group");
-  return !group || win.hasAttribute("group-lead");
+  if (state.closed || !win.isOnCurrentWorkspace()) return false;
+  const group = win.group();
+  return !group || win.isGroupLead();
 }
 
-function titleFor(win: WindowEl) {
-  return (
-    win.getAttribute("task-label") ||
-    win.getAttribute("label") ||
-    win.getAttribute("name") ||
-    "Window"
-  );
+function titleFor(win: Window) {
+  return win.taskLabel() || win.label() || win.name() || "Window";
 }
 
-function glyphForWindow(win: WindowEl): GlyphSpec | null {
-  const iconImg = win.getAttribute("data-icon-img");
+function glyphForWindow(win: Window): GlyphSpec | null {
+  const iconImg = win.iconImage();
   if (iconImg) return { avatarImg: iconImg };
-  const icon = win.getAttribute("icon");
-  return (icon && glyphFromName(icon)) || glyphForApp(win.getAttribute("app") ?? "");
+  const icon = win.icon();
+  return (icon && glyphFromName(icon)) || glyphForApp(win.app() ?? "");
 }
 
 function openContextMenu(
@@ -103,11 +99,13 @@ function openContextMenu(
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
 
-async function openButtonContextMenu(x: number, y: number, win: WindowEl) {
-  const minimized = win.classList.contains("minimized");
-  const maximized = win.classList.contains("maximized");
-  const active = win.classList.contains("active");
-  const appId = win.getAttribute("app");
+async function openButtonContextMenu(x: number, y: number, model: TaskModel) {
+  const win = model.win;
+  const state = win.frameState();
+  const minimized = state.minimized;
+  const maximized = state.maximized ?? false;
+  const active = state.active;
+  const appId = win.app();
   const pinTarget = appId ? appPath(appId) : null;
   const pinned = pinTarget ? await isQlPinned(pinTarget) : false;
   const items: Array<{
@@ -118,18 +116,18 @@ async function openButtonContextMenu(x: number, y: number, win: WindowEl) {
   }> = [
     {
       label: "Restore",
-      action: () => (minimized ? restoreWindow(win) : bringToFront(win)),
+      action: () => (minimized ? restoreWindow(win) : win.activate()),
       disabled: active && !minimized && !maximized,
     },
     {
       label: "Minimize",
       action: () => minimizeWindow(win),
-      disabled: !win.hasAttribute("no-minimize") ? minimized : true,
+      disabled: !win.canMinimize() ? true : minimized,
     },
     {
       label: maximized ? "Unmaximize" : "Maximize",
       action: () => toggleMaximize(win),
-      disabled: win.hasAttribute("no-maximize"),
+      disabled: !win.canMaximize(),
     },
   ];
   if (pinTarget) {
@@ -155,15 +153,16 @@ async function openButtonContextMenu(x: number, y: number, win: WindowEl) {
   items.push({
     label: "Close",
     action: () => closeWindow(win),
-    disabled: win.hasAttribute("no-close"),
+    disabled: !win.canClose(),
   });
   openContextMenu(x, y, items);
 }
 
-function clickButton(win: WindowEl) {
-  if (win.classList.contains("minimized")) restoreWindow(win);
-  else if (win.classList.contains("active")) minimizeWindow(win);
-  else bringToFront(win);
+function clickButton(model: TaskModel) {
+  const state = model.win.frameState();
+  if (state.minimized) restoreWindow(model.win);
+  else if (state.active) minimizeWindow(model.win);
+  else model.win.activate();
 }
 
 function collapseDrawerRow(row: Box, onCollapsed: () => void): void {
@@ -182,11 +181,10 @@ function collapseDrawerRow(row: Box, onCollapsed: () => void): void {
 function updateModel(model: TaskModel) {
   model.title.set(titleFor(model.win));
   model.glyph.set(glyphForWindow(model.win));
-  model.pressed.set(
-    model.win.classList.contains("active") && !model.win.classList.contains("minimized"),
-  );
-  model.minimized.set(model.win.classList.contains("minimized"));
-  model.attention.set(model.win.hasAttribute("attention"));
+  const state = model.win.frameState();
+  model.pressed.set(state.active && !state.minimized);
+  model.minimized.set(state.minimized);
+  model.attention.set(model.win.attention());
 }
 
 function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box {
@@ -251,9 +249,9 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
         );
     }),
   );
-  button.onClick(() => clickButton(model.win));
+  button.onClick(() => clickButton(model));
   button.onRightClick((e) => {
-    void openButtonContextMenu(e.x, e.y, model.win);
+    void openButtonContextMenu(e.x, e.y, model);
   });
   button.own(effect(() => button.ariaLabel(model.title.get())));
   if (canPreview()) attachPreview(button, () => model.win);
@@ -272,12 +270,12 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
         .opacity(expanded ? 1 : 0);
     }),
   );
-  model.enterFrame = requestAnimationFrame(() => {
+  model.enterFrame = scheduleFrame(() => {
     model.enterFrame = null;
     if (model.wanted) model.expanded.set(true);
   });
   slot.own(() => {
-    if (model.enterFrame !== null) cancelAnimationFrame(model.enterFrame);
+    model.enterFrame?.();
     if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
     model.enterFrame = null;
     model.leaveTimer = null;
@@ -285,18 +283,19 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
   return slot;
 }
 
-function activeWindow(wins: WindowEl[]) {
+function activeWindow(wins: Window[]) {
   return (
-    wins.find((w) => w.classList.contains("active") && !w.classList.contains("minimized")) ||
-    wins.find((w) => !w.classList.contains("minimized")) ||
+    wins.find((w) => {
+      const state = w.frameState();
+      return state.active && !state.minimized;
+    }) ||
+    wins.find((w) => !w.frameState().minimized) ||
     null
   );
 }
 
 export function createTaskButtons(): Box {
-  const narrowQuery = matchMedia("(max-width: 640px)");
-  const narrowViewport = signal(narrowQuery.matches);
-  const updateNarrowViewport = (event: MediaQueryListEvent) => narrowViewport.set(event.matches);
+  const narrowViewport = signal(viewport().width <= 640);
   const root = new Box()
     .controlId("yore-tasks")
     .flexRow()
@@ -369,15 +368,12 @@ export function createTaskButtons(): Box {
     effect(() => taskStrip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
   );
   root.child(taskStrip);
-  narrowQuery.addEventListener("change", updateNarrowViewport);
-  root.own(() => narrowQuery.removeEventListener("change", updateNarrowViewport));
-
   const switcherLabel = signal("—");
   const switcherGlyph = signal<GlyphSpec | null>(null);
   const switcherHasAnyWindow = signal(false);
   const switcherHasWindow = signal(false);
   const switcherCloseLabel = signal("Close window");
-  let switcherActiveWin: WindowEl | null = null;
+  let switcherActiveModel: TaskModel | null = null;
   const switcher = new Box()
     .controlId("yore-task-switcher")
     .flexRow()
@@ -441,7 +437,7 @@ export function createTaskButtons(): Box {
     ])
     .onClick((event) => {
       event.consume();
-      if (switcherActiveWin) closeWindow(switcherActiveWin);
+      if (switcherActiveModel) closeWindow(switcherActiveModel.win);
     });
   switcherClose.own(effect(() => switcherClose.ariaLabel(switcherCloseLabel.get())));
   const switcherTitle = new Span()
@@ -464,7 +460,7 @@ export function createTaskButtons(): Box {
         .exit({ opacity: 0, translateY: -4 }, 140)
         .then(() => current.surface.dispose());
   };
-  const renderDrawer = (wins: WindowEl[]) => {
+  const renderDrawer = (wins: Window[]) => {
     if (!drawer) return;
     if (!wins.length && drawerOpen.get()) {
       closeDrawer();
@@ -497,7 +493,7 @@ export function createTaskButtons(): Box {
       ])
       .scrollY();
     const items = signal<TaskModel[]>(
-      (listWindows() as WindowEl[])
+      listSemanticWindows()
         .filter(isLead)
         .map((win) => taskModels.get(taskButtonIdentity(win)))
         .filter((model): model is TaskModel => !!model),
@@ -535,8 +531,8 @@ export function createTaskButtons(): Box {
           .selected(model.pressed, (s) => s.bg(accentColor(0.12)))
           .active((s) => s.bg(accentColor(0.18)))
           .onClick(() => {
-            if (win.classList.contains("minimized")) restoreWindow(win);
-            else bringToFront(win);
+            if (win.frameState().minimized) restoreWindow(win);
+            else win.activate();
             closeDrawer();
           });
         const icon = new Glyph(model.glyph.get(), {
@@ -592,7 +588,7 @@ export function createTaskButtons(): Box {
   switcher.onClick(() => openDrawer());
 
   const reconcile = () => {
-    const wins = (listWindows() as WindowEl[]).filter(isLead);
+    const wins = listSemanticWindows().filter(isLead);
     const live = new Set<string>();
     for (const win of wins) {
       const identity = taskButtonIdentity(win);
@@ -661,7 +657,10 @@ export function createTaskButtons(): Box {
     for (const id of ids) if (!next.includes(id)) next.push(id);
     order.set(next);
     if (mobile) {
-      switcherActiveWin = activeWindow(wins);
+      const switcherActiveWin = activeWindow(wins);
+      switcherActiveModel = switcherActiveWin
+        ? (taskModels.get(taskButtonIdentity(switcherActiveWin)) ?? null)
+        : null;
       switcherHasAnyWindow.set(wins.length > 0);
       switcherHasWindow.set(switcherActiveWin !== null);
       switcherCloseLabel.set(
@@ -680,15 +679,7 @@ export function createTaskButtons(): Box {
   };
 
   root.own(busOn(TOPIC_WINDOWS_CHANGED, reconcile));
-  const observer = new MutationObserver((records) => {
-    if (records.some((record) => isWindowEl(record.target))) reconcile();
-  });
-  observer.observe(document.body, {
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["label", "task-label", "icon", "data-icon-img", "attention", "class"],
-  });
-  root.own(() => observer.disconnect());
+  root.own(onWindowResize(() => narrowViewport.set(viewport().width <= 640)));
   root.own(() => closeDrawer());
   reconcile();
   return root;

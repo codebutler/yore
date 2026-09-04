@@ -7,18 +7,20 @@
 // themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
 
 import { mountWindow, type WindowManifest } from "./app-mount.ts";
+import type { DocumentCfg } from "./document-window.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.ts";
 import { on as busOn } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import { styleSheet } from "../sdk/gui/style-rule.ts";
+import { styleSheet } from "../sdk/platform/renderer/style-rule.ts";
 import { adoptStyleSheetResources } from "../sdk/platform/renderer/stylesheets.ts";
 import {
   hasSurfaceStyleProvider,
   setSurfaceStyleProvider,
 } from "../sdk/platform/renderer/dom-renderer.ts";
-import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
+import { windowAt, windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
+import { semanticWindowHandle, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 import { browserPersistentValueStore } from "../sdk/platform/renderer/browser-persistent-storage.ts";
 import { setPersistentValueStore } from "../sdk/platform/renderer/persistent-storage.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
@@ -46,7 +48,7 @@ adoptStyleSheetResources([styleSheet()]);
 // only request the finite `layered-base` surface style scope.
 if (!hasSurfaceStyleProvider()) {
   setSurfaceStyleProvider(() =>
-    import("./app-styles.ts").then((module) => module.layeredBaseSheets()),
+    import("../sdk/platform/renderer/app-styles.ts").then((module) => module.layeredBaseSheets()),
   );
 }
 
@@ -82,16 +84,11 @@ export interface ToolkitWindowOpts {
   exactInitialSize?: boolean;
   width?: number;
   height?: number;
-  minWidth?: number;
-  minHeight?: number;
+  minWidth?: number | "content";
+  minHeight?: number | "content";
   // Tray-resident apps: the × hides the window (keeping services alive) rather
   // than quitting. The toolkit app supplies no DOM — gui-app wires it.
   hideOnClose?: boolean;
-  /** Shadow-adopted sheets (mountWindow's `styles`). Toolkit apps normally
-   *  pass nothing here because widgets carry presentation through modifiers.
-   *  The escape hatch remains for DOM-owning drivers that host classic shared components
-   *  (filer-window.ts's folder-view/path-bar sheets). */
-  styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
 }
 
 // Per-app lifecycle hooks, each receiving the per-window value `build` returned.
@@ -120,45 +117,48 @@ export interface ToolkitAppHooks<T> {
 // per live window when the registry tears the app down.
 export function toolkitApp<T>(
   opts: ToolkitWindowOpts,
-  build: (window: Window) => T,
+  build: (appWindow: Window) => T,
   hooks: ToolkitAppHooks<T> = {},
 ) {
   // Keyed by the yore-window element; weak so a closed window's value is GC'd.
-  const instances = new WeakMap<WindowHandle, T>();
+  const instances = new WeakMap<Window, T>();
 
   async function show() {
-    const win = await mountWindow({
+    const nativeWindow = await mountWindow({
       ...opts,
       layeredBase: true,
       onClose: opts.hideOnClose ? hide : undefined,
-      setup(win: CbWindow, window: Window) {
-        const value = build(window);
-        instances.set(win, value);
-        if (hooks.onClose) onWindowClose(win, () => hooks.onClose?.(value));
+      setup(_win: CbWindow, appWindow: Window) {
+        const value = build(appWindow);
+        instances.set(appWindow, value);
+        if (hooks.onClose) onWindowClose(appWindow, () => hooks.onClose?.(value));
       },
     });
+    const win = semanticWindowForHandle(nativeWindow);
+    if (!win) throw new Error("mounted toolkit window has no semantic identity");
     showWindowGroup(win);
     const value = instances.get(win);
     if (value !== undefined) await hooks.onShow?.(value);
   }
   function hide() {
     for (const w of appWindows(opts.app)) {
-      const value = instances.get(windowHandle(w));
+      const value = instances.get(w);
       if (value !== undefined) hooks.onHide?.(value);
       hideWindowGroup(w);
     }
   }
   function isVisible() {
-    return appWindows(opts.app).some((w) => !w.flag("minimized"));
+    return appWindows(opts.app).some((w) => !w.frameState().minimized);
   }
   function active(): T | undefined {
     const w = frontmostWindow(opts.app);
-    return w ? instances.get(windowHandle(w)) : undefined;
+    const semantic = w ? semanticWindowForHandle(windowHandle(w)) : null;
+    return semantic ? instances.get(semantic) : undefined;
   }
   function onQuit() {
     if (!hooks.onQuit) return;
     for (const w of appWindows(opts.app)) {
-      const value = instances.get(windowHandle(w));
+      const value = instances.get(w);
       if (value !== undefined) hooks.onQuit(value);
     }
   }
@@ -184,13 +184,11 @@ export function toolkitApp<T>(
 // bridge — keyed by the unique win, never collides) and replayed on a
 // cache hit instead of re-running `build`.
 //
-// Returns `{ win, value }` — the value for app .ts code (DOM-free per the
-// no-DOM gate), the raw win for the DOM-owning `dom-host.js` sibling that
-// actually needs it (geometry observers, dataset colors, contextmenu
-// wiring — see js/apps/stickies/dom-host.js for the reference caller).
+// Returns `{ win, value }` — the value for app code and the typed semantic
+// window-policy handle. No native frame crosses this boundary.
 // Per-instance values key off the same interned semantic handle returned to
 // callers, so cache hits retain identity without exposing the native frame.
-const instanceValues = new WeakMap<WindowHandle, unknown>();
+const instanceValues = new WeakMap<Window, unknown>();
 
 export interface ToolkitInstanceWindowOpts {
   app: string;
@@ -199,8 +197,8 @@ export interface ToolkitInstanceWindowOpts {
   label?: string;
   width?: number;
   height?: number;
-  minWidth?: number;
-  minHeight?: number;
+  minWidth?: number | "content";
+  minHeight?: number | "content";
   minimized?: boolean;
   noResize?: boolean;
   noMaximize?: boolean;
@@ -209,26 +207,19 @@ export interface ToolkitInstanceWindowOpts {
   sticky?: boolean;
   /** Structural chrome variant (mountWindow's `skin`) — e.g. "paper" for
    *  Stickies' borderless note look. Passed straight through; must reach
-   *  mountWindow at construction time (see window-surface.ts). */
+   *  mountWindow at construction time. */
   skin?: string;
   rememberGeom?: boolean;
-  /** Shadow-adopted sheets (mountWindow's `styles`) — for the rare
-   *  instance-window app that still needs real CSS (pseudo-elements a
-   *  toolkit widget can't express — Stickies' scrollbar thumb color). */
-  styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
   /** Override the × button (mountWindow's `onClose`) — e.g. Stickies
    *  routes it through a delete-confirmation flow instead of destroying
    *  the window outright. */
-  onClose?: (win: unknown) => void | Promise<void>;
+  onClose?: (win: Window) => void | Promise<void>;
   /** File-backed document editors (Text, Page, Sheet, Paint) opt into the
    *  shared document-window chrome + lifecycle (titlebar menu, drafts,
    *  promotion, recents, rename-follow, close prompts). Passed straight to
    *  `mountWindow` (app-mount.js wires the chrome from it — see
-   *  `.claude/rules/document-windows.md`); the toolkit treats it as opaque.
-   *  The view drives the lifecycle (markDocumentEdited/followById/
-   *  window history/version policy through its typed app-local driver over the
-   *  opaque win handle, same seam as filer/machines. */
-  document?: unknown;
+   *  `.claude/rules/document-windows.md`). */
+  document?: DocumentCfg;
   /** Isolated-window flag passed through to mountWindow (document editors
    *  always isolate). */
   isolated?: boolean;
@@ -236,20 +227,27 @@ export interface ToolkitInstanceWindowOpts {
 
 export async function mountToolkitInstanceWindow<T>(
   opts: ToolkitInstanceWindowOpts,
-  build: (window: Window) => T,
-): Promise<{ win: WindowHandle; value: T }> {
-  const win = await mountWindow({
+  build: (appWindow: Window) => T,
+): Promise<{ win: Window; value: T }> {
+  const manifest: WindowManifest = {
     ...opts,
     layeredBase: true,
-    setup(win: CbWindow, window: Window) {
-      instanceValues.set(win, build(window));
+    onClose: opts.onClose
+      ? (nativeWindow) => {
+          const appWindow = semanticWindowForHandle(nativeWindow);
+          if (appWindow) return opts.onClose?.(appWindow);
+        }
+      : undefined,
+    setup(_win: CbWindow, appWindow: Window) {
+      instanceValues.set(appWindow, build(appWindow));
     },
-    // `document` is opaque to the toolkit (typed `unknown` above); app-mount
-    // wires the DocumentCfg. Cast past WindowManifest's concrete `document`.
-  } as WindowManifest);
+  };
+  const win = await mountWindow(manifest);
+  const appWindow = semanticWindowForHandle(win);
+  if (!appWindow) throw new Error("mounted toolkit window has no semantic identity");
   return {
-    win,
-    value: instanceValues.get(win) as T,
+    win: appWindow,
+    value: instanceValues.get(appWindow) as T,
   };
 }
 
@@ -263,22 +261,35 @@ export async function mountToolkitInstanceWindow<T>(
 // before that window's teardown proceeds (TOPIC_BEFORE_CLOSE only fires when the
 // close wasn't cancelled, so a dismissed close-confirmation never triggers `fn`).
 //
-// Signature takes/hands back an OPAQUE `unknown` handle (not `Element`) — the
-// no-DOM-typed callers this seam exists for (scribe, terminal) pass their own
-// structural window-handle type straight through with no cast; the DOM cast
-// lives here, once, at this platform boundary.
+// The callback receives the same typed window identity supplied by the caller.
+// Native frame lookup stays inside the platform/window-manager boundary.
 const closeWired = new WeakSet<object>();
 
-export function onWindowClose(win: unknown, fn: (win: unknown) => void): void {
-  if (typeof win !== "object" || win === null) return;
+export function onWindowClose(win: Window, fn: (win: Window) => void): void {
   if (closeWired.has(win)) return;
   closeWired.add(win);
-  const target = windowHandle(win);
+  const target = semanticWindowHandle(win);
+  if (!target) throw new Error("onWindowClose: window is not mounted");
   const off = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-    if (windowHandle(closingWin) !== target) return;
+    if (windowAt(closingWin) !== target) return;
     off();
     fn(win);
   });
+}
+
+/** Subscribe to semantic close events for every mounted window of one app. */
+export function onAppWindowClose(app: string, fn: (win: Window) => void): () => void {
+  return busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+    const handle = windowAt(closingWin);
+    const semantic = handle ? semanticWindowForHandle(handle) : null;
+    if (semantic?.app() === app) fn(semantic);
+  });
+}
+
+/** The most recently focused semantic window for an app, including minimized windows. */
+export function frontmostAppWindow(app: string): Window | null {
+  const handle = frontmostWindow(app);
+  return handle ? semanticWindowForHandle(handle) : null;
 }
 
 // A generic semantic-window mount for AD-HOC / sheet / secondary
@@ -291,19 +302,76 @@ export function onWindowClose(win: unknown, fn: (win: unknown) => void): void {
 // mountToolkitInstanceWindow it does NOT remember `build`'s value across a cache
 // hit — use that one when the built value must survive caching. Returns
 // `{ win, value }` returns the semantic window identity plus the built value.
+export interface ToolkitAdHocWindowOpts {
+  app: string;
+  title: string;
+  label?: string;
+  labelSuffix?: string;
+  minId?: string;
+  minimized?: boolean;
+  noResize?: boolean;
+  resizeY?: boolean;
+  noClose?: boolean;
+  noMinimize?: boolean;
+  noMaximize?: boolean;
+  noTitlebar?: boolean;
+  dragAnywhere?: boolean;
+  noActivate?: boolean;
+  noTaskButton?: boolean;
+  utility?: boolean;
+  compact?: boolean;
+  skin?: string;
+  sticky?: boolean;
+  alwaysOnTop?: boolean;
+  modal?: boolean;
+  sheet?: Window | null;
+  trayId?: string;
+  aspectBody?: string;
+  exactInitialSize?: boolean;
+  minWidth?: number | "content";
+  minHeight?: number | "content";
+  width?: number | null;
+  height?: number | null;
+  center?: boolean;
+  startClosed?: boolean;
+  userClosed?: boolean;
+  group?: string;
+  groupLead?: boolean;
+  independentClose?: boolean;
+  mobileClusterSeparator?: "subtle" | "strong";
+  dockTo?: string;
+  dockSide?: "left" | "right" | "top" | "bottom";
+  dockAlign?: "start" | "center" | "end";
+  dockFitHeight?: boolean | string;
+  dockFitWidth?: boolean;
+  onClose?: (win: Window) => void | Promise<void>;
+  isolated?: boolean;
+  document?: DocumentCfg | null;
+  singleton?: boolean;
+  instanceKey?: string | number | null;
+  rememberGeom?: boolean;
+}
+
 export async function mountToolkitWindow<T>(
-  manifest: Record<string, unknown>,
-  build: (window: Window) => T,
-): Promise<{ win: WindowHandle; value: T | undefined }> {
+  manifest: ToolkitAdHocWindowOpts,
+  build: (appWindow: Window) => T,
+): Promise<{ win: Window; value: T | undefined }> {
   let value: T | undefined;
-  const win = await mountWindow({
+  const windowManifest: WindowManifest = {
     ...manifest,
     layeredBase: true,
-    setup(_win: CbWindow, window: Window) {
-      value = build(window);
+    onClose: manifest.onClose
+      ? (nativeWindow) => {
+          const appWindow = semanticWindowForHandle(nativeWindow);
+          if (appWindow) return manifest.onClose?.(appWindow);
+        }
+      : undefined,
+    setup(_nativeWindow: CbWindow, appWindow: Window) {
+      value = build(appWindow);
     },
-    // `manifest` is a caller-supplied Record — app/title/etc. are validated at
-    // the caller. Cast to the concrete WindowManifest the mount expects.
-  } as unknown as WindowManifest);
-  return { win, value };
+  };
+  const win = await mountWindow(windowManifest);
+  const appWindow = semanticWindowForHandle(win);
+  if (!appWindow) throw new Error("mounted toolkit window has no semantic identity");
+  return { win: appWindow, value };
 }

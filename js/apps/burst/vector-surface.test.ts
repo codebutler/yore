@@ -1,61 +1,71 @@
 import { expect, test } from "bun:test";
 import { createVectorSurface } from "./vector-surface.ts";
 
-test("vector surface preserves Burst gradient and filter attributes", () => {
+test("vector surface stores semantic shapes without renderer vocabulary", () => {
   const surface = createVectorSurface();
-  const gradient = surface.el("linearGradient", { id: "gradient", x1: "-50%", x2: "200%" });
-  gradient.appendChild(surface.el("stop", { offset: 0.5, "stop-color": "#123456" }));
-  const filter = surface.el("filter", {
-    id: "shadow",
-    x: "-50%",
-    y: "-50%",
-    width: "200%",
-    height: "200%",
-  });
-  const shape = surface.el("rect", { x: 1, y: 2, width: 3, height: 4 });
-  shape.setAttribute("filter", "url(#shadow)");
-  surface.content.replaceChildren(gradient, filter, shape);
+  surface.setContent(
+    [
+      {
+        kind: "rectangle",
+        x: 1,
+        y: 2,
+        width: 3,
+        height: 4,
+        paint: { type: "solid", color: "#123456" },
+        stroke: { color: "#456789", width: 2 },
+      },
+    ],
+    640,
+    480,
+  );
 
   expect(surface.content.nodes).toEqual([
     {
-      tag: "linearGradient",
-      attrs: { id: "gradient", x1: "-50%", x2: "200%" },
-      children: [{ tag: "stop", attrs: { offset: 0.5, "stop-color": "#123456" } }],
-    },
-    {
-      tag: "filter",
-      attrs: {
-        id: "shadow",
-        x: "-50%",
-        y: "-50%",
-        width: "200%",
-        height: "200%",
-      },
-    },
-    {
-      tag: "rect",
-      attrs: { x: 1, y: 2, width: 3, height: 4, filter: "url(#shadow)" },
+      kind: "rectangle",
+      x: 1,
+      y: 2,
+      width: 3,
+      height: 4,
+      paint: { type: "solid", color: "#123456" },
+      stroke: { color: "#456789", width: 2 },
     },
   ]);
 });
 
-test("vector surface converts Burst datasets into private keys and semantic hits", () => {
+test("vector surface keeps semantic hit targets on overlay nodes", () => {
   const surface = createVectorSurface();
-  const object = surface.el("text", {});
-  object.dataset.id = "42";
-  object.textContent = "Burst";
-  const handle = surface.el("rect", {});
-  handle.dataset.handle = "se";
-  const rotate = surface.el("circle", {});
-  rotate.dataset.rotate = "1";
-  const anchor = surface.el("rect", {});
-  anchor.dataset.anchor = "3";
-  const control = surface.el("circle", {});
-  control.dataset.hpt = "2:1";
-  surface.content.replaceChildren(object);
-  surface.overlay.replaceChildren(handle, rotate, anchor, control);
+  surface.setOverlay(
+    [
+      { kind: "rectangle", x: 0, y: 0, width: 4, height: 4, hit: { key: "se", kind: "handle" } },
+      {
+        kind: "ellipse",
+        cx: 8,
+        cy: 8,
+        radiusX: 3,
+        radiusY: 3,
+        hit: { key: "rotate", kind: "rotate" },
+      },
+      {
+        kind: "rectangle",
+        x: 1,
+        y: 1,
+        width: 2,
+        height: 2,
+        hit: { key: "3", kind: "anchor", anchor: 3 },
+      },
+      {
+        kind: "ellipse",
+        cx: 1,
+        cy: 1,
+        radiusX: 2,
+        radiusY: 2,
+        hit: { key: "2:1", kind: "control", hpt: { index: 2, which: 1 } },
+      },
+    ],
+    640,
+    480,
+  );
 
-  expect(surface.content.nodes[0]).toMatchObject({ tag: "text", key: "42", text: "Burst" });
   expect(surface.overlay.nodes.map((node) => node.hit)).toEqual([
     { key: "se", kind: "handle" },
     { key: "rotate", kind: "rotate" },

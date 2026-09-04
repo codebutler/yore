@@ -419,7 +419,7 @@ export function createFlashConsoleSurface(
     movie = { name, started: false };
     refreshStatus();
     const thisMovie = movie;
-    framePost = frames.boot("js/apps/flash/player.html", (data) => {
+    framePost = frames.boot("sdk/platform/vendors/flash/player.html", (data) => {
       const msg = data as { type?: string; message?: unknown } | null;
       if (msg?.type === "player-ready") {
         framePost?.post({ cmd: "load", name: thisMovie.name, swf: buf }, [buf]);

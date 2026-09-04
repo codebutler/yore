@@ -10,9 +10,6 @@
 // Widgets own a semantic tree, never a native element. The renderer owns DOM
 // mechanics, and the semantic Window owns typed title, key, and frame commands.
 
-import { styleKeyframes, type StyleMap as RuleStyleMap, type Keyframes } from "./style-rule.ts";
-import { prefersReducedMotion } from "./motion-preference.ts";
-
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
 export { prefersDark } from "./color-scheme.ts";
@@ -48,7 +45,6 @@ export {
   type TerminalViewport,
 } from "./widgets/terminal-surface.ts";
 export { Article } from "./widgets/article.ts";
-export { ContentFrame } from "./widgets/content-frame.ts";
 export { StatusToggle } from "./widgets/status-toggle.ts";
 export { StatTile } from "./widgets/stat-tile.ts";
 export { Radio } from "./widgets/radio.ts";
@@ -212,26 +208,63 @@ export {
   type PressSample,
 } from "./widgets/widget.ts";
 export type {
+  CanvasDither,
+  CanvasDitherSpec,
+  CanvasFill,
+  CanvasGradientStop,
+  CanvasLinearGradientValue,
+  CanvasRadialGradientValue,
+  CanvasConicGradientValue,
+  CanvasCameraSurface,
+  CanvasImage,
+  CanvasPixels,
+  CanvasPixelEditor,
+  CanvasWorkerTransfer,
+  CanvasClip,
+  CanvasGroup,
+  CanvasEllipse,
+  CanvasImagePrimitive,
+  CanvasPath,
+  CanvasPathCommand,
+  CanvasPixelsPrimitive,
+  CanvasTransform,
+  CanvasShadow,
   CanvasPrimitive,
   VectorCanvasAction,
   VectorCanvasBounds,
+  VectorCanvasColorStop,
   VectorCanvasDoubleClick,
+  VectorCanvasEffect,
   VectorCanvasHit,
   VectorCanvasModifiers,
+  VectorCanvasNode,
   VectorCanvasPointerSample,
+  VectorCanvasPaint,
+  VectorCanvasPathPoint,
   VectorCanvasState,
-  VectorCanvasSvgAttributes,
-  VectorCanvasSvgNode,
-  VectorCanvasSvgTag,
+  VectorCanvasStroke,
   VectorCanvasTextEdit,
   VectorCanvasTextEditor,
+  VectorCanvasTransform,
   CodeEditorCollaborationId,
   CodeEditorLanguage,
   CodeEditorSelection,
-  EngineSurfaceId,
+  DoomBootPolicy,
+  DoomMode,
+  DoomSurfaceController,
+  EngineSurfaceController,
+  EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
+  GeckoPromptReply,
+  GeckoPromptRequest,
+  GeckoContextMenuActions,
+  GeckoContextMenuFlags,
+  GeckoContextMenuInfo,
+  GeckoContextMenuRequest,
+  GeckoSocket,
+  GeckoSurfaceController,
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
@@ -268,6 +301,7 @@ export type {
   SlideObjectChange,
   SlidePaintChange,
   SlidePaintTool,
+  SlideResult,
   SlideSelectionChange,
   SlideState,
   SlideTextEdit,
@@ -282,48 +316,3 @@ export type {
 export type { WindowFrameKeyInfo as WindowKeyInfo } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
-
-// ── animation: the public seams (Widget.transition/enter/exit/play live on
-// the class above; these two are the free-function half of the surface —
-// keyframe registration and a raw frame tween). No raw CSS string ever
-// crosses into app code: `keyframes()` takes typed frame objects (the
-// same `StyleMap` shape styleRule() itself uses), and `rafTween`
-// takes plain data, never a DOM `Keyframe`/`KeyframeAnimationOptions` type —
-// deliberately, so a toolkit app (compiled DOM-free under
-// tsconfig.nodom.json's webworker-only lib) can call them without needing
-// lib.dom's Web Animations types to resolve. The DOM types only appear
-// inside this file's OWN implementation, which the no-DOM gate ignores
-// (scripts/check-app-nodom.mjs only fails on diagnostics under js/apps/).
-
-/** Register a typed `@keyframes` block once in the shared styleRule sheet —
- *  content-deduped (see `keyframesRegisteredName` in style-rule.ts). Returns
- *  a `Keyframes` handle whose `.name` is the ACTUAL registered animation
- *  name (content-hashed, not the raw `name` argument) — pass the handle to
- *  `Widget.play()`, or reference `.name` in a `styleRule()` `animation`
- *  value for a CSS-state-driven loop (Throbber's hover/loading spin). */
-export function keyframes(name: string, frames: Record<string, RuleStyleMap>): Keyframes {
-  return styleKeyframes(name, frames);
-}
-export type { Keyframes } from "./style-rule.ts";
-
-/** A raw rAF-driven tween: calls `onFrame(t)` once per frame with `t` going
- *  0 → 1 over `ms` milliseconds, resolving after the final frame. For
- *  driving something no CSS/WAAPI primitive fits (a canvas-drawn easing, a
- *  scroll-position tween coupled to app state). Under prefers-reduced-motion,
- *  fires `onFrame(1)` once (the settled end state) and resolves immediately. */
-export function rafTween(o: { ms: number; onFrame: (t: number) => void }): Promise<void> {
-  if (prefersReducedMotion()) {
-    o.onFrame(1);
-    return Promise.resolve();
-  }
-  return new Promise((resolve) => {
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / o.ms);
-      o.onFrame(t);
-      if (t < 1) requestAnimationFrame(step);
-      else resolve();
-    };
-    requestAnimationFrame(step);
-  });
-}

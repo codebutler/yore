@@ -4,6 +4,8 @@
 // every call site.
 
 import type { WindowHandle } from "../../sdk/platform/window.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { nativeWindowHandle } from "./semantic-window.ts";
 
 declare const instanceType: unique symbol;
 
@@ -20,31 +22,35 @@ export function createWindowInstanceKey<T extends object>(name: string): WindowI
 }
 
 export function getWindowInstance<T extends object>(
-  handle: WindowHandle,
+  handle: WindowHandle | Window,
   key: WindowInstanceKey<T>,
 ): T | undefined {
-  return instances.get(handle)?.get(key as unknown as WindowInstanceKey<object>) as T | undefined;
+  return instances
+    .get(nativeWindowHandle(handle))
+    ?.get(key as unknown as WindowInstanceKey<object>) as T | undefined;
 }
 
 export function setWindowInstance<T extends object>(
-  handle: WindowHandle,
+  handle: WindowHandle | Window,
   key: WindowInstanceKey<T>,
   value: T,
 ): void {
-  let values = instances.get(handle);
+  const native = nativeWindowHandle(handle);
+  let values = instances.get(native);
   if (!values) {
     values = new Map();
-    instances.set(handle, values);
+    instances.set(native, values);
   }
   values.set(key as unknown as WindowInstanceKey<object>, value);
 }
 
 export function deleteWindowInstance<T extends object>(
-  handle: WindowHandle,
+  handle: WindowHandle | Window,
   key: WindowInstanceKey<T>,
 ): void {
-  const values = instances.get(handle);
+  const native = nativeWindowHandle(handle);
+  const values = instances.get(native);
   if (!values) return;
   values.delete(key as unknown as WindowInstanceKey<object>);
-  if (values.size === 0) instances.delete(handle);
+  if (values.size === 0) instances.delete(native);
 }

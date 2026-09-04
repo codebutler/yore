@@ -3,7 +3,7 @@
 // The curtain covers (and disables) the desktop until the user proceeds.
 //
 // The login + warning panels are mountWindow MODAL windows (hosted in the
-// toolkit modal host — js/window-manager/dialog-host.js's `hostModal`, a
+// toolkit modal host — the platform renderer's `hostModal`, a
 // plain fixed-position div reimplementing backdrop/focus-trap/Esc; there is
 // no native <dialog> anywhere in the codebase — epic #420 dialogs PR2)
 // rendered on top of the opaque curtain — so boot/login uses the same modal
@@ -18,21 +18,31 @@ import { isMobile } from "./mobile.ts";
 import { loadOrCreate, setScreenName, current } from "./identity.ts";
 import { pushHandler } from "./keyboard.ts";
 
-// js/keyboard.ts's pushHandler handler type is mid-conversion (a call-site
-// union) — retype to the real contract: (e) => true consumes the key.
-const pushKeyHandler = pushHandler as unknown as (
-  name: string,
-  handler: (e: { key: string }) => boolean,
-) => () => void;
 import { autogenScreenName } from "./screen-names.ts";
 import { mountWindow } from "./app-mount.ts";
-import { importCss } from "./css-import.ts";
+import { importCss } from "../sdk/platform/renderer/css-import.ts";
 import { loginChime, logoutChime } from "./system-sounds.ts";
 import { confirmDialog } from "./dialog.ts";
 import { lockScreen } from "./screensaver-orchestrator.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
+import {
+  dismissBootCurtain,
+  mountBootCurtain as mountBootCurtainSurface,
+  mountEnteringBootCurtain,
+  type BootCurtain,
+} from "../sdk/platform/renderer/boot-curtain.ts";
+import {
+  readLocalStorage,
+  readSessionStorage,
+  removeSessionStorage,
+  resetBrowserStorage,
+  writeLocalStorage,
+  writeSessionStorage,
+} from "../sdk/platform/storage.ts";
+import { reloadPage } from "../sdk/platform/lifecycle.ts";
+import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
 // widgets (see loadToolkit() below) — every visual property is a fluent
@@ -61,45 +71,25 @@ const MOBILE_WARN_KEY = "yore.boot.mobileWarningDismissed";
 // pristine, nothing-running login screen rather than a soft re-auth overlay.
 const LOGGED_OUT_KEY = "yore.session.loggedOut";
 
-let bootCurtain: HTMLDivElement | null = null;
+let bootCurtain: BootCurtain | null = null;
 
 function isLoggedOut() {
-  try {
-    return sessionStorage.getItem(LOGGED_OUT_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return readSessionStorage(LOGGED_OUT_KEY) === "1";
 }
 
 function clearLoggedOut() {
-  try {
-    sessionStorage.removeItem(LOGGED_OUT_KEY);
-  } catch {}
+  removeSessionStorage(LOGGED_OUT_KEY);
 }
 
 // Synchronously mount the opaque boot curtain. Called at the very top of
 // the bootstrap so the desktop builds behind it with no flash.
 export function mountBootCurtain() {
-  bootCurtain = document.createElement("div");
-  bootCurtain.className = "boot-curtain visible";
-  document.body.appendChild(bootCurtain);
+  bootCurtain = mountBootCurtainSurface();
   return bootCurtain;
 }
 
-function removeCurtain(c: HTMLDivElement) {
-  c.classList.add("closing");
-  setTimeout(() => c.remove(), 220);
-}
-
 function makeCurtain() {
-  const c = document.createElement("div");
-  c.className = "boot-curtain fade-in";
-  document.body.appendChild(c);
-  requestAnimationFrame(() => {
-    c.classList.remove("fade-in");
-    c.classList.add("visible");
-  });
-  return c;
+  return mountEnteringBootCurtain();
 }
 
 // Mount a boot panel as a modal window (shared chrome + native-dialog backdrop)
@@ -173,7 +163,7 @@ function dialogButtonsBox(Box: Toolkit["Box"]) {
 export function showLogin({
   required = true,
   curtain = null,
-}: { required?: boolean; curtain?: HTMLDivElement | null } = {}) {
+}: { required?: boolean; curtain?: BootCurtain | null } = {}) {
   const ownCurtain = !curtain;
   const c = curtain || makeCurtain();
   // Log Off path: play the logoff chime the moment we put the curtain up,
@@ -332,7 +322,7 @@ export function showLogin({
         }
         if (off) off();
         win?.takeModalTeardown()?.(); // close the login modal
-        if (ownCurtain) removeCurtain(c); // Log Off: lift its own curtain
+        if (ownCurtain) dismissBootCurtain(c); // Log Off: lift its own curtain
         // boot: leave the curtain for runBootSession to lift
         resolve();
       };
@@ -355,7 +345,7 @@ export function showLogin({
         onDismiss: required ? null : () => finish(false),
       }).then((w) => {
         win = w;
-        off = pushKeyHandler("boot-login", (e: { key: string }) => {
+        off = pushHandler("boot-login", (e) => {
           if (e.key === "Enter") {
             if (!logOn.isDisabled()) finish(true);
             return true;
@@ -366,7 +356,7 @@ export function showLogin({
           }
           return false;
         });
-        requestAnimationFrame(() => {
+        scheduleFrame(() => {
           input.selectAll();
         });
       });
@@ -378,32 +368,8 @@ export function showLogin({
 // localStorage / sessionStorage) and reload to a pristine first-run boot.
 // This drops the identity, every app's stored data, prefs, recents — the lot.
 async function factoryReset() {
-  try {
-    if (typeof indexedDB.databases === "function") {
-      const dbs = await indexedDB.databases();
-      await Promise.all(
-        dbs.map((d) => {
-          const name = d.name;
-          return (
-            name &&
-            new Promise<void>((res) => {
-              const r = indexedDB.deleteDatabase(name);
-              r.onsuccess = r.onerror = r.onblocked = () => res();
-            })
-          );
-        }),
-      );
-    }
-  } catch (e) {
-    console.error("factoryReset: IndexedDB wipe failed", e);
-  }
-  try {
-    localStorage.clear();
-  } catch {}
-  try {
-    sessionStorage.clear();
-  } catch {}
-  location.reload();
+  await resetBrowserStorage();
+  reloadPage();
 }
 
 // "Log Off pc" dialog — the Win2000-style shut-down panel. A dropdown of
@@ -477,7 +443,7 @@ export function showLogOffDialog() {
       const close = () => {
         if (off) off();
         win?.takeModalTeardown()?.();
-        removeCurtain(c);
+        dismissBootCurtain(c);
       };
       const finish = async (commit: boolean) => {
         if (finished) return;
@@ -499,7 +465,7 @@ export function showLogOffDialog() {
         onDismiss: () => finish(false),
       }).then((w) => {
         win = w;
-        off = pushKeyHandler("boot-logoff", (e: { key: string }) => {
+        off = pushHandler("boot-logoff", (e) => {
           if (e.key === "Enter") {
             finish(true);
             return true;
@@ -510,18 +476,14 @@ export function showLogOffDialog() {
           }
           return false;
         });
-        requestAnimationFrame(() => ok.focus());
+        scheduleFrame(() => ok.focus());
       });
     });
   });
 }
 
 function mobileWarningDismissed() {
-  try {
-    return localStorage.getItem(MOBILE_WARN_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return readLocalStorage(MOBILE_WARN_KEY) === "1";
 }
 
 // Retro "your display may be too small" notice. Single OK button plus an
@@ -558,9 +520,7 @@ function showMobileWarning() {
         if (finished) return;
         finished = true;
         if (cb.isChecked()) {
-          try {
-            localStorage.setItem(MOBILE_WARN_KEY, "1");
-          } catch {}
+          writeLocalStorage(MOBILE_WARN_KEY, "1");
         }
         if (off) off();
         win?.takeModalTeardown()?.();
@@ -575,14 +535,14 @@ function showMobileWarning() {
         onDismiss: finish,
       }).then((w) => {
         win = w;
-        off = pushKeyHandler("boot-mobile-warning", (e: { key: string }) => {
+        off = pushHandler("boot-mobile-warning", (e) => {
           if (e.key === "Enter" || e.key === "Escape") {
             finish();
             return true;
           }
           return false;
         });
-        requestAnimationFrame(() => ok.focus());
+        scheduleFrame(() => ok.focus());
       });
     });
   });
@@ -631,7 +591,7 @@ export async function runBootSession() {
 // main.js after the system is brought up post-login.
 export function revealDesktop() {
   if (bootCurtain) {
-    removeCurtain(bootCurtain);
+    dismissBootCurtain(bootCurtain);
     bootCurtain = null;
   }
 }
@@ -649,9 +609,7 @@ export function revealDesktop() {
 // The curtain + delay lets onQuit's async flushes (and the chime) run a beat
 // before the reload cuts them.
 async function logOff() {
-  try {
-    sessionStorage.setItem(LOGGED_OUT_KEY, "1");
-  } catch {}
+  writeSessionStorage(LOGGED_OUT_KEY, "1");
   makeCurtain();
   logoutChime();
   try {
@@ -666,5 +624,5 @@ async function logOff() {
   } catch (e) {
     console.error("logOff: quit-all failed", e);
   }
-  setTimeout(() => location.reload(), 450);
+  setTimeout(reloadPage, 450);
 }

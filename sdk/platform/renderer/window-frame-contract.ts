@@ -44,6 +44,10 @@ export interface WindowFrameOptions {
   readonly labelSuffix?: string;
   readonly group?: string;
   readonly groupLead?: boolean;
+  /** Show the close control on a subordinate cluster member. */
+  readonly independentClose?: boolean;
+  /** Mobile separator rendered between stacked cluster members. */
+  readonly mobileClusterSeparator?: "subtle" | "strong";
   readonly minId?: string;
   readonly dockTo?: string;
   readonly dockSide?: "top" | "bottom" | "left" | "right";
@@ -94,6 +98,49 @@ export interface WindowFrameIdentity {
   readonly userClosed?: boolean;
 }
 
+/** Renderer-owned appearance and stacking policy for a mounted window. */
+export interface WindowFrameAppearance {
+  readonly clientDecorated?: boolean;
+  readonly independentStack?: boolean;
+  readonly detached?: boolean;
+  readonly group?: string | null;
+  readonly groupLead?: boolean;
+  readonly independentClose?: boolean;
+  readonly mobileClusterSeparator?: "subtle" | "strong" | null;
+  readonly icon?: string | null;
+  readonly iconImage?: string | null;
+  readonly taskLabel?: string | null;
+}
+
+/** Read-only state exposed to programs without exposing the frame host. */
+export interface WindowFrameState {
+  readonly visible: boolean;
+  readonly minimized: boolean;
+  readonly active: boolean;
+  readonly closed: boolean;
+  readonly maximized?: boolean;
+  readonly taskButtonHidden?: boolean;
+  /** Value-level taskbar/workspace policy state. */
+  readonly attention?: boolean;
+  readonly offDesktop?: boolean;
+}
+
+/** The finite palette consumed by the paper window skin and note body. */
+export interface WindowFramePaperPalette {
+  readonly accent: string;
+  readonly paper: string;
+  readonly ink: string;
+  readonly lineColor: string;
+  readonly thumb: string;
+}
+
+/** Coordinates and cancellation for a window-level context-menu gesture. */
+export interface WindowFrameContextSample {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly preventDefault: () => void;
+}
+
 export interface WindowFrameKeyInfo {
   readonly key: string;
   readonly ctrl: boolean;
@@ -102,6 +149,7 @@ export interface WindowFrameKeyInfo {
   readonly shift: boolean;
   readonly inText: boolean;
   readonly inLocalControl?: boolean;
+  readonly preventDefault: () => void;
 }
 
 export type WindowFrameKeyHandler = (event: WindowFrameKeyInfo) => boolean | void;
@@ -164,6 +212,9 @@ export type WindowFrameBooleanSource = () => boolean;
 /** Commands a renderer can execute for the frame host. */
 export type WindowFrameCommand =
   | { readonly type: "configure"; readonly identity: WindowFrameIdentity }
+  | { readonly type: "set-appearance"; readonly appearance: WindowFrameAppearance }
+  | { readonly type: "set-owner"; readonly ownerId: number | null }
+  | { readonly type: "detach" }
   | { readonly type: "reveal"; readonly sheetOwnsAppear: boolean }
   | { readonly type: "set-geometry"; readonly geometry: WindowFrameGeometry }
   | {
@@ -173,11 +224,22 @@ export type WindowFrameCommand =
       readonly durationMs: number;
     }
   | { readonly type: "read-frame" }
+  | { readonly type: "read-state" }
+  | { readonly type: "set-geometry-persistence-key"; readonly key: string | null }
+  | { readonly type: "set-paper-color"; readonly colorId: string | null }
+  | { readonly type: "read-paper-color" }
+  | { readonly type: "set-paper-palette"; readonly palette: WindowFramePaperPalette }
+  | { readonly type: "read-pinned" }
+  | { readonly type: "set-pinned"; readonly pinned: boolean }
+  | {
+      readonly type: "on-context-menu";
+      readonly handler: (sample: WindowFrameContextSample) => void;
+    }
+  | { readonly type: "set-visibility"; readonly visible: boolean }
   | { readonly type: "set-title"; readonly title: string | null }
   | { readonly type: "set-key-handler"; readonly handler: WindowFrameKeyHandler | null }
   | { readonly type: "begin-title-edit"; readonly edit: WindowFrameTitleEdit }
   | { readonly type: "set-body-size"; readonly width: number; readonly height: number }
-  | { readonly type: "apply-height"; readonly height: number }
   | { readonly type: "activate" }
   | { readonly type: "set-active"; readonly active: boolean }
   | { readonly type: "toggle-collapse" }
@@ -190,6 +252,10 @@ export type WindowFrameCommand =
 export type WindowFrameCommandResult =
   | { readonly type: "none" }
   | { readonly type: "frame"; readonly frame: WindowFrameRect }
+  | { readonly type: "state"; readonly state: WindowFrameState }
+  | { readonly type: "paper-color"; readonly colorId: string | null }
+  | { readonly type: "pinned"; readonly pinned: boolean }
+  | { readonly type: "dispose"; readonly dispose: WindowFrameDispose }
   | { readonly type: "completion"; readonly completion: Promise<void> }
   | { readonly type: "title-edit"; readonly dispose: WindowFrameDispose };
 

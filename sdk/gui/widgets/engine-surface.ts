@@ -3,7 +3,8 @@
 
 import type {
   EngineSurfaceAction,
-  EngineSurfaceId,
+  EngineSurfaceController,
+  EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
@@ -14,9 +15,9 @@ import { Widget } from "./widget.ts";
 export class EngineSurface extends Widget {
   #state: EngineSurfaceState;
 
-  constructor(registration: EngineSurfaceId) {
+  constructor(kind: EngineSurfaceKind, controller?: EngineSurfaceController) {
     super("engine-surface");
-    this.#state = { registration, parked: false };
+    this.#state = { kind, parked: false, ...(controller ? { controller } : {}) };
     this.content({ engineSurface: this.#state });
     this.grow().minW(0).minH(0).relative().clip();
   }

@@ -285,10 +285,15 @@ export function createFolderView(opts: {
         configure: (tile) => configureGridTile(entry, tile, grid),
         onOpen: () => onOpen(entry),
         onContext: ({ x, y }) =>
-          openIconMenu(x, y, entry, {
-            onOpen: (en) => onOpen(en as FolderEntry),
-            onRename: (onCommit) => label.beginRename({ onCommit }),
-          }),
+          openIconMenu(
+            x,
+            y,
+            { ...entry, id: entry.path, type: entry.type || "file" },
+            {
+              onOpen: (en) => onOpen(en as FolderEntry),
+              onRename: (onCommit) => label.beginRename({ onCommit }),
+            },
+          ),
       });
     }
 
@@ -506,10 +511,15 @@ export function createFolderView(opts: {
         }
       })
       .onRowContextMenu((entry, _index, event) => {
-        openIconMenu(event.x, event.y, entry, {
-          onOpen: (value) => onOpen(value as FolderEntry),
-          onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
-        });
+        openIconMenu(
+          event.x,
+          event.y,
+          { ...entry, id: entry.path, type: entry.type || "file" },
+          {
+            onOpen: (value) => onOpen(value as FolderEntry),
+            onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
+          },
+        );
       })
       .onEmptyContextMenu((event) => {
         openFolderMenu(event.x, event.y, currentPath, {

@@ -6,11 +6,23 @@
 
 export type Dispose = () => void;
 
+/** The shared closed keyboard value delivered to every broker handler. */
 export interface KeyInput {
+  readonly kind: "down" | "up";
   readonly key: string;
-  readonly metaKey: boolean;
-  readonly ctrlKey: boolean;
-  readonly altKey: boolean;
+  readonly code: string;
+  readonly keyCode: number;
+  readonly location: number;
+  readonly repeat: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly inText: boolean;
+  readonly inLocalControl?: boolean;
+  readonly composing: boolean;
+  preventDefault(): void;
+  consume(): void;
 }
 
 export type KeyHandler = (event: KeyInput) => boolean | void;
@@ -31,6 +43,12 @@ export function registerKeyboardBroker(value: KeyboardBroker): void {
   for (const request of pending) {
     if (!request.cancelled) request.dispose = value(request.name, request.handler);
   }
+  pending.clear();
+}
+
+/** Reset the broker between tests without changing runtime registration semantics. */
+export function resetKeyboardBrokerForTest(): void {
+  broker = null;
   pending.clear();
 }
 

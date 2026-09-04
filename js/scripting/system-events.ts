@@ -18,8 +18,8 @@ import { subscribe as vfsSubscribe } from "../vfs/index.ts";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../window-actions.ts";
 import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.ts";
 import { listOwnedTopics } from "./dictionary.ts";
-import { isWindowEl } from "../window-manager/window-el.ts";
 import { windowAt } from "../../sdk/platform/window.ts";
+import { TOPIC_WINDOW_OPENED } from "../window-manager/index.ts";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).
@@ -122,26 +122,11 @@ export function installScriptingBridges() {
     }),
   );
 
-  // window.opened — no existing internal topic fires when a window
-  // appears (registerWindow only emits the coarse cb.processes.changed
-  // tick). MutationObserver on document.body with subtree catches every
-  // window arrival — they mount into #content for normal windows and
-  // into a <dialog> for modal/sheet windows; both descend from body. A
-  // window is either a `<yore-window>` custom element or a renderer-owned
-  // `.yore-window` frame (isWindowEl is tag-agnostic since Phase 3b/3c).
-  if (typeof MutationObserver !== "undefined") {
-    const mo = new MutationObserver((records) => {
-      for (const rec of records) {
-        for (const node of rec.addedNodes) {
-          if (isWindowEl(node)) {
-            busEmit("window.opened", snapshotWindow(node));
-          }
-        }
-      }
-    });
-    mo.observe(document.body, { childList: true, subtree: true });
-    unsubs.push(() => mo.disconnect());
-  }
+  unsubs.push(
+    busOn(TOPIC_WINDOW_OPENED, (winRaw: unknown) => {
+      busEmit("window.opened", snapshotWindow(winRaw));
+    }),
+  );
 
   // app.changed — coarse process-roster tick
   unsubs.push(

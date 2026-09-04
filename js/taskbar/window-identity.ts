@@ -1,16 +1,9 @@
-import type { WindowEl } from "../window-manager/window-el.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
-const identities = new WeakMap<WindowEl, string>();
-
-export function taskButtonIdentity(win: WindowEl): string {
-  let identity = identities.get(win);
-  if (!identity) {
-    identity = crypto.randomUUID();
-    identities.set(win, identity);
-  }
-  return identity;
+export function taskButtonIdentity(win: Window): string {
+  return String(win.id);
 }
 
-export function taskButtonControlId(win: WindowEl): string {
+export function taskButtonControlId(win: Window): string {
   return `yore-task-button-${taskButtonIdentity(win)}`;
 }

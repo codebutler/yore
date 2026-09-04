@@ -20,15 +20,6 @@ import {
   type Widget,
 } from "../sdk/gui/toolkit.ts";
 
-interface BrokerKey {
-  readonly key: string;
-}
-
-const pushKeyHandler = pushHandler as unknown as (
-  name: string,
-  handler: (event: BrokerKey) => boolean,
-) => () => void;
-
 const MAX_COMPLETIONS = 8;
 
 interface Completion {
@@ -244,7 +235,7 @@ function initializePathBar(
     if (editMode) return;
     editMode = true;
     renderCrumbs();
-    offEdit = pushKeyHandler("path-bar-edit", (event) => {
+    offEdit = pushHandler("path-bar-edit", (event) => {
       if (event.key === "ArrowDown") {
         if (!listbox || completions.length === 0) return false;
         highlightIndex = (highlightIndex + 1) % completions.length;

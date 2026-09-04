@@ -21,24 +21,32 @@
 //     offers "End Program" / "Wait" instead of the desktop dying with it.
 //
 // Message contract: ./worker/protocol.ts (frozen, imported by both sides).
-// DOM-typed, zero `any`, registered in tsconfig.drivers.json (which also
-// exempts it from the no-DOM gate).
+// Browser realization is isolated to platform capabilities; this app-side
+// shell carries only semantic toolkit values and closed worker messages.
 
-import { Canvas, type Box } from "../../../sdk/gui/toolkit.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/dom.ts";
-import { windowHandle } from "../../../sdk/platform/window.ts";
+import { Canvas, Surface, type Box, type Window } from "../../../sdk/gui/toolkit.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
+import { onWindowResize } from "../../../sdk/platform/display.ts";
+import { openExternal } from "../../../sdk/platform/external-navigation.ts";
+import {
+  readLocalStorage,
+  readLocalStoragePrefix,
+  removeLocalStorage,
+  writeLocalStorage,
+} from "../../../sdk/platform/storage.ts";
 import { mountToolkitWindow } from "../../gui-app.ts";
 import {
   closeWindow,
   minimizeWindow,
   restoreWindow,
   showWindowGroup,
-  TOPIC_WINDOW_CLOSED,
 } from "../../window-actions.ts";
-import { bringToFront, removeFromActiveStack } from "../../window-manager/index.ts";
+import { activeWindowGroup, bringToFront, workingArea } from "../../window-manager/index.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
+import { createWineAudioBridge } from "../../../sdk/platform/audio-bridge.ts";
+import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import type { CanvasWorkerTransfer } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { readBlob, write as vfsWrite } from "../../vfs/index.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
@@ -64,13 +72,12 @@ import {
   type WineCallbacks,
   type WineDriver,
 } from "./wine-common.ts";
-import { on as busOn, emit as busEmit } from "../../bus.ts";
+import { on as busOn } from "../../bus.ts";
 import type * as VnetModule from "../../vnet/index.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,
-  type AudioOp,
   type BootMessage,
   type DropdownMessage,
   type ExitedMessage,
@@ -140,11 +147,10 @@ function ensureApiTable(): Promise<unknown> {
 // it). This is the guest's screen size in native mode. (Replicates the
 // unexported helper in wine-window.ts — both files are DOM drivers.)
 function desktopSize(): { w: number; h: number } {
-  const taskbar = document.querySelector("#yore-taskbar");
-  const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
+  const area = workingArea();
   return {
-    w: Math.max(320, window.innerWidth),
-    h: Math.max(240, window.innerHeight - taskH),
+    w: Math.max(320, area.width),
+    h: Math.max(240, area.height),
   };
 }
 
@@ -159,7 +165,7 @@ interface ShellView {
   primary: boolean;
   canvas: Canvas | null;
   host: Box | null;
-  winEl: HTMLElement | null;
+  window: Window | null;
   setTitle: (t: string) => void;
   lastW: number;
   lastH: number;
@@ -172,7 +178,7 @@ interface ShellView {
   minimized: boolean;
   /** Watches the Yore window's `.minimized` class so a user taskbar restore is
    *  relayed to the guest (restore-request). Live only while minimized. */
-  restoreObserver: MutationObserver | null;
+  restoreObserver: (() => void) | null;
 }
 
 export function createWineWorkerDriver(
@@ -211,12 +217,14 @@ export function createWineWorkerDriver(
   const views = new Map<number, ShellView>();
   let bootSettle: { resolve: () => void; reject: (err: Error) => void } | null = null;
   let onResize: (() => void) | null = null;
+  let disposeResize: (() => void) | null = null;
 
   // The dropdown-menu float: a fixed body-mounted canvas the WORKER paints
   // into (its control transfers with the boot message). The shell only
   // positions/sizes it; w/h track the last dropdown message's logical size —
   // like the views, the element's own width/height are stale after transfer.
-  let dropdown: { el: HTMLCanvasElement; w: number; h: number; unwire: () => void } | null = null;
+  let dropdown: { host: Surface; canvas: Canvas; w: number; h: number; unwire: () => void } | null =
+    null;
 
   // Watchdog state (armed on "running"): the worker heartbeats every
   // HEARTBEAT_MS while its run loop is alive; a gap over WATCHDOG_TIMEOUT_MS
@@ -315,16 +323,19 @@ export function createWineWorkerDriver(
   }
 
   function transferCanvas(view: ShellView, canvas: Canvas): void {
-    const off = canvas.transferToWorker(view.lastW, view.lastH);
-    post({ type: "canvas", hwnd: view.hwnd, canvas: off }, [off]);
+    const transfer = canvas.transferToWorker(view.lastW, view.lastH);
+    if (!worker) throw new Error("Wine worker is not running");
+    postCanvasToWorker(worker, transfer, { type: "canvas", hwnd: view.hwnd });
   }
 
   // Click-to-raise among sibling Wine windows (WM group stacking otherwise
   // freezes z by shadow/position — Amp wants that; Wine windows don't).
-  function stampStackAttrs(winEl: HTMLElement, primary: boolean): void {
-    winEl.setAttribute("group", group);
-    winEl.setAttribute("independent-stack", "");
-    if (primary) winEl.setAttribute("group-lead", "");
+  function stampStackPolicy(window: Window, primary: boolean): void {
+    window.appearance({
+      group,
+      independentStack: true,
+      groupLead: primary,
+    });
   }
 
   // Guest caption hilite rides Yore activation of this instance's group.
@@ -332,8 +343,8 @@ export function createWineWorkerDriver(
   // Yore app (or another Wine instance) is frontmost.
   let hostFocused: boolean | null = null;
   function syncHostFocus(): void {
-    const active = document.querySelector(".yore-window.active");
-    const focused = active?.getAttribute("group") === group;
+    const activeGroup = activeWindowGroup();
+    const focused = activeGroup === group;
     if (hostFocused === focused) return;
     const prev = hostFocused;
     hostFocused = focused;
@@ -341,7 +352,7 @@ export function createWineWorkerDriver(
       console.log(
         `[wine-focus] hostFocus ${prev}→${focused}` +
           (prev === null ? " (initial)" : ` → ${focused ? "RESUME" : "SUSPEND"}`) +
-          ` active=${active?.getAttribute("app")}/${active?.getAttribute("group")}`,
+          ` activeGroup=${activeGroup}`,
       );
     }
     if (prev === null) return; // initial sample — don't suspend a fresh boot
@@ -355,8 +366,7 @@ export function createWineWorkerDriver(
     host.child(canvas);
     view.canvas = canvas;
     view.host = host;
-    const primaryWin = cb.getPrimaryWin();
-    view.winEl = primaryWin ? windowHandle(primaryWin).node() : null;
+    view.window = cb.getPrimaryWin();
     view.setTitle = native ? () => {} : cb.setTitle;
     transferCanvas(view, canvas);
     view.unwire = wireViewInput(view);
@@ -364,10 +374,8 @@ export function createWineWorkerDriver(
     if (!native) view.setTitle(view.title || exeName);
     // Native: strip Yore's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.
-    if (view.winEl) {
-      if (native) view.winEl.classList.add("wl-csd");
-      stampStackAttrs(view.winEl, true);
-    }
+    view.window?.appearance({ clientDecorated: native });
+    if (view.window) stampStackPolicy(view.window, true);
     fitView(view);
     positionNative(view);
     syncHostFocus();
@@ -395,6 +403,7 @@ export function createWineWorkerDriver(
           : { onClose: () => post({ type: "close-request", hwnd }) }),
       },
       (window) => {
+        view.window = window;
         if (!native) {
           window.title(view.title || exeName);
           view.setTitle = (t) => window.title(t);
@@ -423,12 +432,10 @@ export function createWineWorkerDriver(
         closeWindow(el);
         return;
       }
-      const winEl = el.node();
-      view.winEl = winEl;
       // Native: strip Yore's own frame so only the guest's Win98 decoration
       // shows — the compositor's CSD class.
-      if (native) winEl.classList.add("wl-csd");
-      stampStackAttrs(winEl, false);
+      view.window?.appearance({ clientDecorated: native });
+      if (view.window) stampStackPolicy(view.window, false);
       view.unwire = wireViewInput(view);
       fitView(view);
       positionNative(view);
@@ -444,7 +451,7 @@ export function createWineWorkerDriver(
       primary: m.primary,
       canvas: null,
       host: null,
-      winEl: null,
+      window: null,
       setTitle: () => {},
       lastW: m.w,
       lastH: m.h,
@@ -469,17 +476,17 @@ export function createWineWorkerDriver(
   // the taskbar posts restore-request back so the guest un-minimizes and paints.
 
   function stopRestoreWatch(view: ShellView): void {
-    view.restoreObserver?.disconnect();
+    view.restoreObserver?.();
     view.restoreObserver = null;
   }
 
   function watchRestore(view: ShellView): void {
-    const winEl = view.winEl;
-    if (!winEl) return;
+    const window = view.window;
+    if (!window) return;
     stopRestoreWatch(view);
-    let wasMin = winEl.classList.contains("minimized");
-    const obs = new MutationObserver(() => {
-      const isMin = winEl.classList.contains("minimized");
+    let wasMin = window.frameState().minimized;
+    const off = busOn(TOPIC_WINDOWS_CHANGED, () => {
+      const isMin = window.frameState().minimized;
       // .minimized present → absent while we still consider it minimized = the
       // user restored it from the taskbar. Ask the guest to un-minimize.
       if (wasMin && !isMin && view.minimized) {
@@ -489,15 +496,14 @@ export function createWineWorkerDriver(
       }
       wasMin = isMin;
     });
-    obs.observe(winEl, { attributes: true, attributeFilter: ["class"] });
-    view.restoreObserver = obs;
+    view.restoreObserver = off;
   }
 
   function onViewMinimize(hwnd: number): void {
     const view = views.get(hwnd);
-    if (!view || view.minimized || !view.winEl) return;
+    if (!view || view.minimized || !view.window) return;
     view.minimized = true;
-    minimizeWindow(view.winEl);
+    minimizeWindow(view.window);
     watchRestore(view);
   }
 
@@ -508,7 +514,7 @@ export function createWineWorkerDriver(
     // Disconnect first: restoreWindow() removes .minimized, which would
     // otherwise trip the observer into a redundant restore-request.
     stopRestoreWatch(view);
-    if (view.winEl?.classList.contains("minimized")) restoreWindow(view.winEl);
+    if (view.window?.frameState().minimized) restoreWindow(view.window);
   }
 
   function destroyView(view: ShellView): void {
@@ -523,30 +529,29 @@ export function createWineWorkerDriver(
     if (view.primary) {
       // The primary frame belongs to index.ts's instance window: closing it
       // ends the app session (registry maybeQuit runs teardown).
-      if (view.winEl && exited) closeWindow(view.winEl);
-    } else if (view.winEl) {
+      if (view.window && exited) closeWindow(view.window);
+    } else if (view.window) {
       // Guest hwnd is already gone — remove THIS host only. closeWindow would
       // hideSingleWindow (secondaries lack group-lead): ghost panel, no
       // focusPrevious. destroyWindowGroup would tear down the whole wine-*
       // cluster including Calculator. Hard-remove + raise a survivor so the
       // owner regains host focus (and guest NC paint follows via host-focus /
       // front-hwnd invalidate).
-      const win = view.winEl;
-      win.classList.remove("visible", "active");
-      removeFromActiveStack(win);
-      win.remove();
-      busEmit(TOPIC_WINDOW_CLOSED, win);
+      const window = view.window;
+      if (window) {
+        window.detach();
+      }
     }
     views.delete(view.hwnd);
     const survivor = [...views.values()].find(
       (v) =>
-        v.winEl?.isConnected &&
+        v.window &&
+        !v.window.frameState().closed &&
         !v.minimized &&
-        !v.winEl.classList.contains("minimized") &&
-        !v.winEl.dataset.closed,
+        !v.window.frameState().minimized,
     );
-    if (survivor?.winEl) {
-      bringToFront(survivor.winEl);
+    if (survivor?.window) {
+      bringToFront(survivor.window);
       syncHostFocus();
     }
   }
@@ -554,16 +559,16 @@ export function createWineWorkerDriver(
   // Size the Yore window so its body exactly fits the view's content region
   // (the tracked lastW/lastH — the canvas attrs are unreadable post-transfer).
   function fitView(view: ShellView): void {
-    const { winEl, host: hostBox, canvas } = view;
+    const { window, host: hostBox, canvas } = view;
     if (!canvas) return;
     canvas.w(view.lastW).h(view.lastH);
-    if (!winEl || !hostBox) return; // secondary still mounting — refit lands then
+    if (!window || !hostBox) return; // secondary still mounting — refit lands then
     const hostRect = hostBox.measure();
-    const dw = winEl.offsetWidth - hostRect.width;
-    const dh = winEl.offsetHeight - hostRect.height;
-    if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
-      winEl.style.width = view.lastW + dw + "px";
-      winEl.style.height = view.lastH + dh + "px";
+    const frame = window.rect();
+    const dw = frame.width - hostRect.width;
+    const dh = frame.height - hostRect.height;
+    if (dw >= 0 && dh >= 0 && frame.width > 0) {
+      window.setGeometry({ width: view.lastW + dw, height: view.lastH + dh });
       view.fitted = true;
     }
   }
@@ -573,9 +578,8 @@ export function createWineWorkerDriver(
   // (#content is fixed inset:0, so its child windows' left/top ARE viewport
   // coordinates.) The worker streams view-position during caption drags.
   function positionNative(view: ShellView): void {
-    if (!native || !view.winEl) return;
-    view.winEl.style.left = view.lastX + "px";
-    view.winEl.style.top = view.lastY + "px";
+    if (!native || !view.window) return;
+    view.window.setGeometry({ left: view.lastX, top: view.lastY });
   }
 
   // ── Input forwarding (DOM half of wine-window.ts's wireViewInput) ────────
@@ -593,11 +597,11 @@ export function createWineWorkerDriver(
     // lastW/lastH — cv.width is stale after transferControlToOffscreen.
     const coords = (clientX: number, clientY: number): { x: number; y: number; abs?: boolean } => {
       if (native) {
-        const content = document.getElementById("content");
-        const origin = content?.getBoundingClientRect();
         return {
-          x: Math.round(clientX - (origin?.left ?? 0)),
-          y: Math.round(clientY - (origin?.top ?? 0)),
+          // The desktop content root is fixed at the viewport origin. Keep
+          // this mapping in value space; the DOM geometry belongs to Canvas.
+          x: Math.round(clientX),
+          y: Math.round(clientY),
           abs: true,
         };
       }
@@ -696,63 +700,51 @@ export function createWineWorkerDriver(
   // (the protocol's dropdown surface id) in float-local device px — the worker
   // adds its own guest anchor.
 
-  function createDropdownFloat(): OffscreenCanvas {
-    const el = document.createElement("canvas");
-    // Menu z-band (yore-window scheme: windows 100–700, modal/menus 800) so the
-    // dropdown floats above its own window and any sibling. pixelated keeps
-    // the Win98 bitmap crisp when the surface is scaled.
-    el.style.cssText =
-      "position:fixed;z-index:800;image-rendering:pixelated;" +
-      "box-shadow:2px 2px 5px rgb(0 0 0 / 0.35);display:none;";
-    document.body.appendChild(el);
+  function createDropdownFloat(): CanvasWorkerTransfer {
+    const host = new Surface({ shadow: false }).fixed().inset(0).z(800).pointerEvents("none");
+    const canvas = new Canvas().absolute().pixelated().pointerEvents("auto").display("none");
+    host.child(canvas).open();
 
-    // Float-local device px via the TRACKED logical size (the element's own
-    // width/height are stale after the transfer, same as the views).
-    const local = (e: MouseEvent): { x: number; y: number } => {
-      const rect = el.getBoundingClientRect();
+    const local = (p: PointerSample): { x: number; y: number } => {
+      const rect = canvas.clientRect();
       const d = dropdown!;
       return {
-        x: Math.round(((e.clientX - rect.left) * d.w) / Math.max(1, rect.width)),
-        y: Math.round(((e.clientY - rect.top) * d.h) / Math.max(1, rect.height)),
+        x: Math.round(((p.clientX - rect.left) * d.w) / Math.max(1, rect.width)),
+        y: Math.round(((p.clientY - rect.top) * d.h) / Math.max(1, rect.height)),
       };
     };
-    const onMove = (e: MouseEvent): void => {
-      post({ type: "input", hwnd: 0, kind: "move", ...local(e) });
+    const onMove = (p: PointerSample): void => {
+      post({ type: "input", hwnd: 0, kind: "move", ...local(p) });
     };
-    const onDown = (e: MouseEvent): void => {
-      e.preventDefault();
-      post({ type: "input", hwnd: 0, kind: "down", ...local(e), button: e.button });
+    const onDown = (p: PointerSample): void => {
+      p.preventDefault();
+      post({ type: "input", hwnd: 0, kind: "down", ...local(p), button: p.button });
     };
-    const onUp = (e: MouseEvent): void => {
-      e.preventDefault();
-      post({ type: "input", hwnd: 0, kind: "up", ...local(e), button: e.button });
+    const onUp = (p: PointerSample): void => {
+      p.preventDefault();
+      post({ type: "input", hwnd: 0, kind: "up", ...local(p), button: p.button });
     };
-    el.addEventListener("mousemove", onMove);
-    el.addEventListener("mousedown", onDown);
-    el.addEventListener("mouseup", onUp);
+    canvas.onPointerStream({ onMove, onDown, onUp, onContextMenu: (p) => p.preventDefault() });
     dropdown = {
-      el,
+      host,
+      canvas,
       w: 1,
       h: 1,
-      unwire: () => {
-        el.removeEventListener("mousemove", onMove);
-        el.removeEventListener("mousedown", onDown);
-        el.removeEventListener("mouseup", onUp);
-      },
+      unwire: () => {},
     };
-    return el.transferControlToOffscreen();
+    return canvas.transferToWorker(1, 1);
   }
 
   function onDropdown(m: DropdownMessage): void {
     const d = dropdown;
     if (!d) return;
     if (!m.visible) {
-      d.el.style.display = "none";
+      d.canvas.display("none");
       return;
     }
     const view = views.get(m.ownerHwnd ?? 0);
     if (!view?.canvas) {
-      d.el.style.display = "none";
+      d.canvas.display("none");
       return;
     }
     // dx/dy are the dropdown anchor's offset from the OWNER view's canvas
@@ -762,21 +754,22 @@ export function createWineWorkerDriver(
     const scale = rect.width / Math.max(1, view.lastW);
     d.w = m.w ?? d.w;
     d.h = m.h ?? d.h;
-    d.el.style.left = rect.left + (m.dx ?? 0) * scale + "px";
-    d.el.style.top = rect.top + (m.dy ?? 0) * scale + "px";
-    d.el.style.width = d.w * scale + "px";
-    d.el.style.height = d.h * scale + "px";
-    d.el.style.display = "block";
+    d.canvas
+      .left(rect.left + (m.dx ?? 0) * scale)
+      .top(rect.top + (m.dy ?? 0) * scale)
+      .w(d.w * scale)
+      .h(d.h * scale)
+      .display("block");
   }
 
   function hideDropdownFloat(): void {
-    if (dropdown) dropdown.el.style.display = "none";
+    if (dropdown) dropdown.canvas.display("none");
   }
 
   function removeDropdownFloat(): void {
     if (!dropdown) return;
     dropdown.unwire();
-    dropdown.el.remove();
+    dropdown.host.close();
     dropdown = null;
   }
 
@@ -830,7 +823,7 @@ export function createWineWorkerDriver(
     worker?.terminate();
     exited = true;
     running = false;
-    releaseAudio();
+    audio.dispose();
     hideDropdownFloat();
     for (const view of Array.from(views.values())) destroyView(view);
     if (!primaryAssigned) failWithoutWindow("The program stopped responding.");
@@ -845,7 +838,7 @@ export function createWineWorkerDriver(
     running = false;
     disarmWatchdog();
     hangHooks.delete(hangHook);
-    releaseAudio();
+    audio.dispose();
     hideDropdownFloat();
     // A program that never opened a window (failed to load or exited
     // immediately) leaves the primary window orphaned — and in native mode it
@@ -864,7 +857,7 @@ export function createWineWorkerDriver(
     running = false;
     disarmWatchdog();
     hangHooks.delete(hangHook);
-    releaseAudio();
+    audio.dispose();
     hideDropdownFloat();
     failWithoutWindow(message);
     for (const view of Array.from(views.values())) destroyView(view);
@@ -882,7 +875,7 @@ export function createWineWorkerDriver(
     if (failed) return;
     failed = true;
     const w = cb.getPrimaryWin();
-    if (w) closeWindow(w as Element);
+    if (w) w.detach();
     void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
   }
 
@@ -904,198 +897,15 @@ export function createWineWorkerDriver(
   // gain into getMasterGain() so system volume/mute apply and teardown can
   // silence everything with one disconnect.
 
-  const audioNodes = new Map<number, AudioNode>();
-  const audioBuffers = new Map<number, AudioBuffer>();
-  /** Source ids whose worker proxy asked for an ended notification. */
-  const audioWatched = new Set<number>();
-  /** source id → buffer id, so a finished source releases its buffer (the
-   *  vendored code creates one buffer per source — streamed PCM otherwise
-   *  accumulates decoded chunks forever). */
-  const audioSrcBuf = new Map<number, number>();
-  let wineMaster: GainNode | null = null;
-  let audioTimeTimer: ReturnType<typeof setInterval> | null = null;
-  let audioUnlockWired = false;
-
-  function postAudioTime(): void {
-    const ctx = getAudioCtx() as AudioContext | null;
-    if (!ctx) return;
-    post({
-      type: "audio-time",
-      ctxTime: ctx.currentTime,
-      state: ctx.state === "running" ? "running" : "suspended",
-    });
-  }
-
-  function audioCtxReady(): AudioContext | null {
-    ensureAudio();
-    const ctx = getAudioCtx() as AudioContext | null;
-    if (!ctx) return null;
-    if (!wineMaster) {
-      wineMaster = ctx.createGain();
-      const master = getMasterGain() as GainNode | null;
-      wineMaster.connect(master ?? ctx.destination);
-      audioTimeTimer = setInterval(postAudioTime, 1000);
-    }
-    // Autoplay policy: a suspended context resumes on the next real gesture
-    // (guest audio calls arrive async, outside any user-activation window).
-    if (ctx.state === "suspended" && !audioUnlockWired) {
-      audioUnlockWired = true;
-      const unlock = (): void => {
-        void ctx.resume().then(postAudioTime);
-        window.removeEventListener("pointerdown", unlock, true);
-        window.removeEventListener("keydown", unlock, true);
-      };
-      window.addEventListener("pointerdown", unlock, true);
-      window.addEventListener("keydown", unlock, true);
-    }
-    return ctx;
-  }
-
-  function releaseAudio(): void {
-    if (audioTimeTimer) {
-      clearInterval(audioTimeTimer);
-      audioTimeTimer = null;
-    }
-    try {
-      wineMaster?.disconnect();
-    } catch {
-      /* already disconnected */
-    }
-    wineMaster = null;
-    audioNodes.clear();
-    audioBuffers.clear();
-    audioWatched.clear();
-    audioSrcBuf.clear();
-  }
-
-  function applyAudioOps(ops: AudioOp[]): void {
-    const ctx = audioCtxReady();
-    if (!ctx || !wineMaster) return;
-    for (const o of ops) {
-      try {
-        switch (o.op) {
-          case "node": {
-            const node =
-              o.kind === "gain"
-                ? ctx.createGain()
-                : o.kind === "osc"
-                  ? ctx.createOscillator()
-                  : o.kind === "src"
-                    ? ctx.createBufferSource()
-                    : typeof ctx.createStereoPanner === "function"
-                      ? ctx.createStereoPanner()
-                      : ctx.createGain(); // no panner support — pan sets no-op
-            audioNodes.set(o.id, node);
-            // Every source self-releases when it finishes (streaming PCM
-            // creates one source per chunk — without this they'd pile up in
-            // the map forever); watched ones also notify the worker proxy.
-            if (node instanceof AudioScheduledSourceNode) {
-              const id = o.id;
-              node.onended = () => {
-                audioNodes.delete(id);
-                const bufId = audioSrcBuf.get(id);
-                audioSrcBuf.delete(id);
-                if (bufId !== undefined) audioBuffers.delete(bufId);
-                if (audioWatched.delete(id)) post({ type: "audio-ended", node: id });
-              };
-            }
-            break;
-          }
-          case "buffer": {
-            if (!o.channels.length || !o.channels[0].length) break;
-            const buf = ctx.createBuffer(o.channels.length, o.channels[0].length, o.rate);
-            o.channels.forEach((ch, i) => buf.copyToChannel(ch, i));
-            audioBuffers.set(o.id, buf);
-            break;
-          }
-          case "srcbuf": {
-            const src = audioNodes.get(o.id);
-            const buf = audioBuffers.get(o.buf);
-            if (src instanceof AudioBufferSourceNode && buf) {
-              src.buffer = buf;
-              audioSrcBuf.set(o.id, o.buf);
-            }
-            break;
-          }
-          case "prop": {
-            const node = audioNodes.get(o.id);
-            if (node instanceof OscillatorNode && o.prop === "type") {
-              node.type = o.value as OscillatorType;
-            } else if (node instanceof AudioBufferSourceNode && o.prop === "loop") {
-              node.loop = !!o.value;
-            }
-            break;
-          }
-          case "param": {
-            const node = audioNodes.get(o.id) as unknown as Record<string, AudioParam> | undefined;
-            const p = node?.[o.param];
-            if (!(p instanceof AudioParam)) break;
-            if (o.method === "value") p.value = o.args[0];
-            else if (o.method === "setValueAtTime") p.setValueAtTime(o.args[0], o.args[1]);
-            else if (o.method === "linearRampToValueAtTime") {
-              p.linearRampToValueAtTime(o.args[0], o.args[1]);
-            } else if (o.method === "exponentialRampToValueAtTime") {
-              p.exponentialRampToValueAtTime(Math.max(1e-4, o.args[0]), o.args[1]);
-            } else if (o.method === "cancelScheduledValues") p.cancelScheduledValues(o.args[0]);
-            break;
-          }
-          case "connect": {
-            const from = audioNodes.get(o.id);
-            const to = o.target === 0 ? wineMaster : audioNodes.get(o.target);
-            if (from && to) from.connect(to);
-            break;
-          }
-          case "disconnect":
-            // Disconnect is terminal in the vendored code (dead MIDI note
-            // nodes, closed device masters) — drop the ref so a long session
-            // doesn't accumulate thousands of per-note nodes.
-            audioNodes.get(o.id)?.disconnect();
-            audioNodes.delete(o.id);
-            break;
-          case "start": {
-            const node = audioNodes.get(o.id);
-            if (node instanceof AudioScheduledSourceNode) {
-              if (o.when === null) node.start();
-              else node.start(Math.max(0, o.when));
-            }
-            break;
-          }
-          case "stop": {
-            const node = audioNodes.get(o.id);
-            if (node instanceof AudioScheduledSourceNode) {
-              if (o.when === null) node.stop();
-              else node.stop(Math.max(0, o.when));
-            }
-            break;
-          }
-          case "watch-ended":
-            audioWatched.add(o.id);
-            break;
-          case "resume":
-            void ctx.resume();
-            break;
-        }
-      } catch (e) {
-        console.warn("[wine] audio op failed:", o.op, e);
-      }
-    }
-    postAudioTime();
-  }
+  // Web Audio is renderer-owned; the app sends only the closed worker protocol.
+  const audio = createWineAudioBridge({
+    onTime: ({ ctxTime, state }) => post({ type: "audio-time", ctxTime, state }),
+    onEnded: (node) => post({ type: "audio-ended", node }),
+  });
 
   async function handleAudioDecode(id: number, bytes: Uint8Array): Promise<void> {
-    const ctx = audioCtxReady();
-    if (!ctx) {
-      post({ type: "audio-decoded", id, ok: false, duration: 0 });
-      return;
-    }
-    try {
-      const copy = bytes.slice(); // decodeAudioData detaches its input
-      const buf = await ctx.decodeAudioData(copy.buffer);
-      audioBuffers.set(id, buf);
-      post({ type: "audio-decoded", id, ok: true, duration: buf.duration });
-    } catch {
-      post({ type: "audio-decoded", id, ok: false, duration: 0 });
-    }
+    const duration = await audio.decode(id, bytes);
+    post({ type: "audio-decoded", id, ok: duration !== null, duration: duration ?? 0 });
   }
 
   // ── File dialog bridges (guest Open/Save Upload/Download buttons) ────────
@@ -1247,12 +1057,8 @@ export function createWineWorkerDriver(
         // Registry/INI write-through — validate the prefix main-side so a
         // compromised worker can't write arbitrary localStorage keys.
         if (/^(reg:|ini:)/.test(m.key)) {
-          try {
-            if (m.value === null) window.localStorage.removeItem(m.key);
-            else window.localStorage.setItem(m.key, m.value);
-          } catch {
-            /* quota / disabled storage — the guest registry just won't persist */
-          }
+          if (m.value === null) removeLocalStorage(m.key);
+          else writeLocalStorage(m.key, m.value);
         }
         break;
       case "open-url": {
@@ -1263,11 +1069,11 @@ export function createWineWorkerDriver(
         } catch {
           /* malformed — ignore */
         }
-        if (proto === "http:" || proto === "https:") window.open(m.url, "_blank", "noopener");
+        if (proto === "http:" || proto === "https:") openExternal(m.url);
         break;
       }
       case "audio-ops":
-        applyAudioOps(m.ops);
+        audio.apply(m.ops);
         break;
       case "audio-decode":
         void handleAudioDecode(m.id, m.bytes);
@@ -1323,22 +1129,14 @@ export function createWineWorkerDriver(
         onFatal(e.message ? `Worker error: ${e.message}` : "The Wine worker crashed.");
       };
 
-      const dropdownOffscreen = createDropdownFloat();
+      const dropdownTransfer = createDropdownFloat();
 
       // Seed the worker-local registry store from the persisted reg:/ini:
       // keys; writes stream back via storage-set.
-      const storageSeed: Record<string, string> = {};
-      try {
-        const ls = window.localStorage;
-        for (let i = 0; i < ls.length; i++) {
-          const key = ls.key(i);
-          if (!key || !/^(reg:|ini:)/.test(key)) continue;
-          const value = ls.getItem(key);
-          if (value !== null) storageSeed[key] = value;
-        }
-      } catch {
-        /* disabled storage — boot with an empty registry */
-      }
+      const storageSeed = {
+        ...readLocalStoragePrefix("reg:"),
+        ...readLocalStoragePrefix("ini:"),
+      };
 
       // #660 write-through: a writable exe folder gets a live servicer over a
       // shared SAB; the worker persists guest writes synchronously through it
@@ -1391,14 +1189,14 @@ export function createWineWorkerDriver(
       const screen = native ? desktopSize() : { w: GUEST_W, h: GUEST_H };
       if (native) {
         onResize = () => post({ type: "screen-resize", ...desktopSize() });
-        window.addEventListener("resize", onResize);
+        disposeResize = onWindowResize(onResize);
       }
 
       // Absolute URL bases: the worker's fetches resolve against ITS script
       // URL (js/apps/wine/worker/), not the page, so hand it page-anchored
       // absolute bases. This module lives at js/apps/wine/ → three levels up
       // to the repo root (mirrors wine-window.ts's runtimeDllBase).
-      const msg: BootMessage = {
+      const msg: Omit<BootMessage, "dropdownCanvas"> = {
         type: "boot",
         name: input.name,
         bytes: input.bytes,
@@ -1421,21 +1219,14 @@ export function createWineWorkerDriver(
         storageSeed,
         vendorBase: new URL("../../../vendor/wine-assembly/", import.meta.url).href,
         runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
-        dropdownCanvas: dropdownOffscreen,
         // Opt-in guest/host API tracing: localStorage["yore.wine.verbose"]="1"
-        verbose: (() => {
-          try {
-            return localStorage.getItem("yore.wine.verbose") === "1";
-          } catch {
-            return false;
-          }
-        })(),
+        verbose: readLocalStorage("yore.wine.verbose") === "1",
         cursorDebug,
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder
       // can be 100+ MB). Dedupe buffers — siblings may share one — and skip
       // non-ArrayBuffer backings (a SharedArrayBuffer isn't transferable).
-      const transfers: Transferable[] = [dropdownOffscreen];
+      const transfers: Transferable[] = [];
       const seen = new Set<ArrayBufferLike>();
       const addBuf = (b: Uint8Array): void => {
         if (b.buffer instanceof ArrayBuffer && !seen.has(b.buffer)) {
@@ -1445,7 +1236,7 @@ export function createWineWorkerDriver(
       };
       addBuf(input.bytes);
       for (const s of input.siblings) addBuf(s.bytes);
-      w.postMessage(msg, transfers);
+      postCanvasBindingsToWorker(w, msg, { dropdownCanvas: dropdownTransfer }, transfers);
       running = true;
       hangHooks.add(hangHook);
 
@@ -1513,9 +1304,12 @@ export function createWineWorkerDriver(
     unsubHostCache?.();
     unsubHostCache = null;
     hangHooks.delete(hangHook);
-    releaseAudio();
-    if (onResize) {
-      window.removeEventListener("resize", onResize);
+    audio.dispose();
+    if (disposeResize) {
+      // The resize capability is owned by the boot lifecycle; its disposer is
+      // retained below when the native screen is active.
+      disposeResize();
+      disposeResize = null;
       onResize = null;
     }
     removeDropdownFloat();
@@ -1523,7 +1317,7 @@ export function createWineWorkerDriver(
       stopRestoreWatch(view);
       view.unwire?.();
       view.unwire = null;
-      if (!view.primary && view.winEl) closeWindow(view.winEl);
+      if (!view.primary && view.window) closeWindow(view.window);
       views.delete(view.hwnd);
     }
     running = false;

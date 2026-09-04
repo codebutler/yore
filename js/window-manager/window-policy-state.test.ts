@@ -1,13 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { windowHandle } from "../../sdk/platform/window.ts";
 import {
+  applyWindowDocumentDirty,
   clearWindowPolicyState,
   getWindowClosePrompt,
   getWindowDocumentClickTimer,
   getWindowHistory,
   getWindowRevert,
+  isWindowDocumentEdited,
   setWindowClosePrompt,
   setWindowDocumentClickTimer,
+  setWindowDocumentDirtyApplier,
+  setWindowDocumentEdited,
   setWindowHistory,
   setWindowRevert,
 } from "./window-policy-state.ts";
@@ -48,5 +52,24 @@ describe("window policy state", () => {
     expect(getWindowHistory(handle)).toBeNull();
     expect(getWindowRevert(handle)).toBeNull();
     expect(getWindowClosePrompt(handle)).toBeNull();
+    expect(isWindowDocumentEdited(handle)).toBe(false);
+    expect(applyWindowDocumentDirty(handle)).toBeNull();
+  });
+
+  test("keeps document dirty bookkeeping off the renderer-owned window", async () => {
+    const nativeWindow = {};
+    const handle = windowHandle(nativeWindow);
+    let applied = 0;
+
+    setWindowDocumentEdited(handle, true);
+    setWindowDocumentDirtyApplier(handle, async () => {
+      applied++;
+    });
+
+    expect(isWindowDocumentEdited(handle)).toBe(true);
+    await applyWindowDocumentDirty(handle);
+    expect(applied).toBe(1);
+    expect(nativeWindow).not.toHaveProperty("_documentEdited");
+    expect(nativeWindow).not.toHaveProperty("_documentApplyDirty");
   });
 });

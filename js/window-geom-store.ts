@@ -8,6 +8,8 @@
 // Apps with their own geometry storage (Stickies persists into the VFS
 // record) opt out via `rememberGeom: false` in the mount manifest.
 
+import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+
 const STORAGE_KEY = "yore.window-geoms";
 
 type GeomRecord = { left: number; top: number; width: number; height: number };
@@ -16,7 +18,7 @@ function readAll(): Record<string, GeomRecord | undefined> {
   try {
     // JSON.parse("null") → null → {}: same result the untyped
     // JSON.parse(null) coercion produced for a missing key.
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") || {};
+    return JSON.parse(readLocalStorage(STORAGE_KEY) ?? "null") || {};
   } catch {
     return {};
   }
@@ -24,7 +26,7 @@ function readAll(): Record<string, GeomRecord | undefined> {
 
 function writeAll(all: Record<string, GeomRecord | undefined>) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+    writeLocalStorage(STORAGE_KEY, JSON.stringify(all));
   } catch {
     /* private mode, quota, etc. */
   }

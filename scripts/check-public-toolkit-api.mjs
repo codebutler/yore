@@ -23,6 +23,13 @@ import {
 const root = process.cwd();
 const toolkitPath = "sdk/gui/toolkit.ts";
 const nativeTypes = new Set([
+  "CanvasGradient",
+  "CanvasPattern",
+  "CanvasRenderingContext2D",
+  "ImageBitmap",
+  "ImageData",
+  "OffscreenCanvas",
+  "OffscreenCanvasRenderingContext2D",
   "CSSStyleDeclaration",
   "CSSStyleSheet",
   "Document",
@@ -38,6 +45,49 @@ const nativeTypes = new Set([
   "ResizeObserver",
   "ShadowRoot",
   "Window",
+]);
+const forbiddenCanvasFacadeMembers = new Set([
+  "fillStyle",
+  "strokeStyle",
+  "globalAlpha",
+  "globalCompositeOperation",
+  "save",
+  "restore",
+  "reset",
+  "setTransform",
+  "translate",
+  "scale",
+  "rotate",
+  "clearRect",
+  "fillRect",
+  "strokeRect",
+  "beginPath",
+  "closePath",
+  "moveTo",
+  "lineTo",
+  "arc",
+  "ellipse",
+  "fill",
+  "stroke",
+  "clip",
+  "quadraticCurveTo",
+  "bezierCurveTo",
+  "createLinearGradient",
+  "createRadialGradient",
+  "createConicGradient",
+  "createPattern",
+  "drawImage",
+  "getImageData",
+  "putImageData",
+]);
+const forbiddenWindowCompatibilityMembers = new Set([
+  "applyHeight",
+  "flag",
+  "onGeomSettled",
+  "setFlags",
+  "setFrame",
+  "setKeyHandler",
+  "setTitle",
 ]);
 
 const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
@@ -170,8 +220,30 @@ function signatureFindings(exportName, declaration) {
         if (/retained/i.test(node.text)) {
           findings.add(`${exportName}|${location}|retained|${node.text}`);
         }
-        if (nativeTypes.has(node.text)) {
+        const symbol = checker.getSymbolAtLocation(node);
+        const semanticWindow =
+          node.text === "Window" &&
+          symbol
+            ?.getDeclarations?.()
+            ?.some((candidate) =>
+              candidate
+                .getSourceFile()
+                .fileName.replaceAll("\\", "/")
+                .endsWith("sdk/gui/widgets/window.ts"),
+            );
+        if (nativeTypes.has(node.text) && !semanticWindow) {
           findings.add(`${exportName}|${location}|dom|${node.text}`);
+        }
+        if (node.text === "CanvasPainter") {
+          for (const declaration of resolvedDeclarations(symbol)) {
+            if (!ts.isInterfaceDeclaration(declaration)) continue;
+            for (const member of declaration.members) {
+              const memberName = declarationName(member);
+              if (memberName && forbiddenCanvasFacadeMembers.has(memberName)) {
+                findings.add(`${exportName}|${location}|canvas-facade|${memberName}`);
+              }
+            }
+          }
         }
       }
       ts.forEachChild(node, visit);
@@ -198,6 +270,14 @@ for (const exported of publicExports) {
   }
 
   for (const declaration of resolvedDeclarations(exported)) {
+    if (name === "Window" && ts.isClassDeclaration(declaration)) {
+      for (const member of declaration.members) {
+        const memberName = declarationName(member);
+        if (memberName && forbiddenWindowCompatibilityMembers.has(memberName)) {
+          failures.push(`legacy Window compatibility member: ${memberName}`);
+        }
+      }
+    }
     for (const finding of signatureFindings(name, declaration)) {
       if (!ALLOWED_PUBLIC_SIGNATURE_FINDINGS.has(finding)) {
         failures.push(`new public signature finding: ${finding}`);

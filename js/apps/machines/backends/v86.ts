@@ -42,10 +42,10 @@ import { registerVmName } from "../../../vnet/vm-names.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
 import {
   onGlobalKeys,
-  type Dispose,
   type KeySample,
   type PointerSample,
-} from "../../../../sdk/platform/dom.ts";
+} from "../../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../../sdk/platform/lifecycle.ts";
 import type {
   Backend,
   ImageAsset,
@@ -54,6 +54,7 @@ import type {
   SettingsField,
   VmHandle,
 } from "./backend-types.ts";
+import type { CanvasPixels } from "../../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { packFromV86State, unpackToV86State } from "../disk-overlay.ts";
 
 // Distinct tap-port MAC per booted v86 guest, in the project's
@@ -159,7 +160,7 @@ type WorkerToHost =
       total?: number;
       fileName?: string;
     }
-  | { type: "frame"; bitmap: ImageBitmap; resized?: boolean }
+  | { type: "frame"; width: number; height: number; pixels: Uint8ClampedArray; resized?: boolean }
   | { type: "net-send"; frame: Uint8Array }
   | { type: "serial-out"; uart: number; data: Uint8Array }
   | { type: "vserial-out"; port: number; data: Uint8Array }
@@ -367,18 +368,21 @@ export const v86Backend: Backend = {
           }
           break;
         case "frame": {
-          const bmp = m.bitmap;
-          if (m.resized && (curW !== bmp.width || curH !== bmp.height)) {
+          const pixels: CanvasPixels = {
+            width: m.width,
+            height: m.height,
+            data: m.pixels,
+          };
+          if (m.resized && (curW !== pixels.width || curH !== pixels.height)) {
             // Setting the width/height ATTRIBUTES mutates them, which
             // fitWindowToGuest observes to re-fit the window on a guest
             // resolution change.
-            curW = bmp.width;
-            curH = bmp.height;
+            curW = pixels.width;
+            curH = pixels.height;
             cv.setBacking(curW, curH);
             screen.setSize(curW, curH);
           }
-          blit.drawImageBitmap(bmp, 0, 0);
-          bmp.close();
+          blit.blitPixels(pixels, 0, 0);
           break;
         }
         case "net-send":

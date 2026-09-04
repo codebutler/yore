@@ -12,6 +12,9 @@ import {
   TOPIC_SCREENSAVER_ACTIVE,
 } from "./screensaver-runner.ts";
 import { saverIdleSuppressed, saverOptedOut } from "./boot-flags.ts";
+import { onIdleResetActivity } from "../sdk/platform/input.ts";
+import { isPageHidden, onVisibilityChange } from "../sdk/platform/lifecycle.ts";
+import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 
 // Re-export the runtime's surface so existing importers of this module keep
 // working (buzz subscribes to screensaverActive; others read the flags).
@@ -38,11 +41,7 @@ const STORAGE_KEY = "yore.saver";
 // Flip localStorage["yore.saver.debug"]="1" to log every arm/start/block.
 
 function dbg(...args: unknown[]) {
-  try {
-    if (localStorage.getItem("yore.saver.debug") === "1") console.log("[saver]", ...args);
-  } catch {
-    /* private mode */
-  }
+  if (readLocalStorage("yore.saver.debug") === "1") console.log("[saver]", ...args);
 }
 
 interface SaverState {
@@ -80,7 +79,7 @@ function pickRandomSaver() {
 
 function loadConfig() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readLocalStorage(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
@@ -91,17 +90,13 @@ function loadConfig() {
 }
 
 function saveConfig() {
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        timeoutSec: state.timeoutSec,
-        enabled: state.enabled,
-      }),
-    );
-  } catch {
-    // quota / private mode — non-fatal
-  }
+  writeLocalStorage(
+    STORAGE_KEY,
+    JSON.stringify({
+      timeoutSec: state.timeoutSec,
+      enabled: state.enabled,
+    }),
+  );
 }
 
 // ── Idle timer ───────────────────────────────────────────────────────
@@ -131,7 +126,7 @@ function armIdleTimer() {
     dbg("armIdleTimer: skip, empty pool");
     return;
   }
-  if (document.hidden) {
+  if (isPageHidden()) {
     dbg("armIdleTimer: skip, document hidden");
     return;
   }
@@ -167,18 +162,12 @@ function startSaver(id: string, { isPreview = false } = {}): boolean {
 // dismisses on any of these, and armIdleTimer no-ops anyway.)
 
 function installIdleListeners() {
-  const opts = { capture: true, passive: true };
   const reset = () => {
     if (!isSaverActive()) armIdleTimer();
   };
-  window.addEventListener("pointermove", reset, opts);
-  window.addEventListener("pointerdown", reset, opts);
-  window.addEventListener("wheel", reset, opts);
-  window.addEventListener("touchstart", reset, opts);
-  window.addEventListener("keydown", reset, opts);
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) clearIdleTimer();
+  onIdleResetActivity(reset);
+  onVisibilityChange((hidden) => {
+    if (hidden) clearIdleTimer();
     else armIdleTimer();
   });
 }

@@ -1,6 +1,8 @@
 // js/nostr/relays.ts — bootstrap relay + Blossom defaults (standard Nostr,
 // not a pc-specific pool). Users' kind 10002 / 10063 override when known.
 
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+
 /** Public relays NDK connects to until NIP-65 outbox takes over. */
 export const DEFAULT_RELAYS: readonly string[] = [
   "wss://relay.damus.io",
@@ -20,7 +22,7 @@ const RELAY_PREF_KEY = "yore.nostr.relays";
 /** Local override of bootstrap relays (also published as kind 10002). */
 export function userRelays(): string[] {
   try {
-    const raw = localStorage.getItem(RELAY_PREF_KEY);
+    const raw = readLocalStorage(RELAY_PREF_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string") && parsed.length) {
@@ -35,10 +37,7 @@ export function userRelays(): string[] {
 
 export function setUserRelays(urls: string[]): void {
   const cleaned = urls.map((u) => String(u || "").trim()).filter(Boolean);
-  localStorage.setItem(
-    RELAY_PREF_KEY,
-    JSON.stringify(cleaned.length ? cleaned : [...DEFAULT_RELAYS]),
-  );
+  writeLocalStorage(RELAY_PREF_KEY, JSON.stringify(cleaned.length ? cleaned : [...DEFAULT_RELAYS]));
 }
 
 /** Normalize a typed relay URL (bare hostnames get wss://); null when it

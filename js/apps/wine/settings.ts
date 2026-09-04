@@ -10,8 +10,13 @@
 //               guest's own Win98 caption/border are never drawn. (Real
 //               Wine's default under X11/macOS.)
 //
-// Persisted in localStorage so it's a user preference, not a rebuild. Kept
-// DOM-free (localStorage only) so the module stays bun-importable.
+// Persisted as a user preference through the platform storage capability.
+
+import {
+  readLocalStorage,
+  removeLocalStorage,
+  writeLocalStorage,
+} from "../../../sdk/platform/storage.ts";
 
 export type WineDecorations = "managed" | "native";
 
@@ -19,22 +24,11 @@ const KEY = "yore.wine.decorations";
 const DEFAULT: WineDecorations = "native";
 
 export function wineDecorations(): WineDecorations {
-  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
-  try {
-    return ls?.getItem(KEY) === "managed" ? "managed" : DEFAULT;
-  } catch {
-    return DEFAULT;
-  }
+  return readLocalStorage(KEY) === "managed" ? "managed" : DEFAULT;
 }
 
 export function setWineDecorations(mode: WineDecorations): void {
-  const ls = (globalThis as { localStorage?: { setItem(k: string, v: string): void } })
-    .localStorage;
-  try {
-    ls?.setItem(KEY, mode);
-  } catch {
-    /* private mode / disabled storage — falls back to default next read */
-  }
+  writeLocalStorage(KEY, mode);
 }
 
 // ── Cursor-pipeline debug logging ───────────────────────────────────────────
@@ -44,23 +38,13 @@ export function setWineDecorations(mode: WineDecorations): void {
 // and post drops. For diagnosing "the cursor didn't change" reports.
 
 export function wineCursorDebug(): boolean {
-  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
-  try {
-    return ls?.getItem("yore.wine.cursorDebug") === "1";
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.wine.cursorDebug") === "1";
 }
 
 // localStorage["yore.wine.focusDebug"] = "1" → narrate host-focus edges
 // ([wine-focus] lines) when the Wine group loses/gains Yore activation.
 export function wineFocusDebug(): boolean {
-  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
-  try {
-    return ls?.getItem("yore.wine.focusDebug") === "1";
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.wine.focusDebug") === "1";
 }
 
 // ── Engine selection (assembly vs BoxedWine) ────────────────────────────────
@@ -79,29 +63,12 @@ export const WINE_ENGINE_OPTIONS: ReadonlyArray<{ value: WineEngine; label: stri
 ];
 
 export function wineEngine(): WineEngine {
-  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
-  try {
-    return ls?.getItem(ENGINE_KEY) === "boxed" ? "boxed" : "assembly";
-  } catch {
-    return "assembly";
-  }
+  return readLocalStorage(ENGINE_KEY) === "boxed" ? "boxed" : "assembly";
 }
 
 export function setWineEngine(engine: WineEngine): void {
-  const ls = (
-    globalThis as {
-      localStorage?: {
-        setItem(k: string, v: string): void;
-        removeItem(k: string): void;
-      };
-    }
-  ).localStorage;
-  try {
-    if (engine === "assembly") ls?.removeItem(ENGINE_KEY);
-    else ls?.setItem(ENGINE_KEY, engine);
-  } catch {
-    /* private mode */
-  }
+  if (engine === "assembly") removeLocalStorage(ENGINE_KEY);
+  else writeLocalStorage(ENGINE_KEY, engine);
 }
 
 /** One-line hint for the catalog status bar. */

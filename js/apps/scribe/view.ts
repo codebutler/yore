@@ -184,6 +184,7 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
   return new ToolButton()
     .child(new Icon("book"))
     .child(new Span("Dictionary"))
+    .bg(transparent())
     .tooltip("Toggle the Dictionary panel")
     .selected(open, (s) => s.bg(accent(0.15)).color(accent(1)))
     .onClick(() => onClick());

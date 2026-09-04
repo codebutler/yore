@@ -1,7 +1,30 @@
-import { expect, test } from "bun:test";
-import { registerKeyboardBroker, pushKeyboardHandler, type KeyInput } from "./keyboard.ts";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+  registerKeyboardBroker,
+  pushKeyboardHandler,
+  resetKeyboardBrokerForTest,
+  type KeyInput,
+} from "./keyboard.ts";
 
-const key: KeyInput = { key: "Escape", metaKey: false, ctrlKey: false, altKey: false };
+const key: KeyInput = {
+  kind: "down",
+  key: "Escape",
+  code: "Escape",
+  keyCode: 27,
+  location: 0,
+  repeat: false,
+  shift: false,
+  alt: false,
+  ctrl: false,
+  meta: false,
+  inText: false,
+  composing: false,
+  preventDefault: () => {},
+  consume: () => {},
+};
+
+beforeEach(() => resetKeyboardBrokerForTest());
+afterEach(() => resetKeyboardBrokerForTest());
 
 test("keyboard handlers queue, can be cancelled, and bind when a broker arrives", () => {
   const calls: string[] = [];

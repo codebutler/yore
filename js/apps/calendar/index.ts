@@ -33,6 +33,7 @@ import { buildView } from "./views/index.ts";
 import type { CalEvent } from "./views/common.ts";
 import { buildCalendarEditorView } from "./editor-view.ts";
 import { createEditorDriver } from "./calendar-editor-window.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 // Mail-renderer registration — module-level so it survives across Calendar
 // launches (Calendar registering its invite-card renderer with Mail is a
@@ -238,7 +239,7 @@ export function create() {
     parent: CalendarEventRecord,
     isRecurring: boolean,
     instanceOriginalStart: number | undefined,
-    win: unknown,
+    win: Window,
   ): Promise<void> {
     try {
       if (isRecurring && instanceOriginalStart != null) {

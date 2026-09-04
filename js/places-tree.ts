@@ -336,7 +336,9 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
     }
     if (!entry) return;
     const { openIconMenu } = await import("./icon-menu.ts");
-    await openIconMenu(x, y, entry, { onOpen: () => onOpen((entry as { path: string }).path) });
+    if (typeof entry !== "object" || entry === null) return;
+    const value = entry as { id: string; type: string; path: string };
+    await openIconMenu(x, y, value, { onOpen: () => onOpen(value.path) });
   }
 
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;

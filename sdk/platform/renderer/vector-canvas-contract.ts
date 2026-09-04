@@ -1,101 +1,126 @@
-// Renderer-neutral contract for a value-backed SVG vector canvas.
+// Renderer-neutral contract for a value-backed vector drawing surface.
+//
+// This is intentionally a domain vocabulary. Applications describe shapes,
+// paint, text, and input targets; the renderer decides whether those become
+// SVG, a native canvas, or another implementation. Native element names,
+// attributes, namespaces, and tree mutation APIs must not cross this seam.
 
-export type VectorCanvasSvgTag =
-  | "g"
-  | "defs"
-  | "linearGradient"
-  | "radialGradient"
-  | "stop"
-  | "filter"
-  | "feDropShadow"
-  | "feGaussianBlur"
-  | "feColorMatrix"
-  | "feComponentTransfer"
-  | "feFuncR"
-  | "feFuncG"
-  | "feFuncB"
-  | "clipPath"
-  | "mask"
-  | "rect"
-  | "circle"
-  | "ellipse"
-  | "line"
-  | "path"
-  | "polygon"
-  | "polyline"
-  | "text"
-  | "textPath"
-  | "tspan"
-  | "image";
+export type VectorCanvasPaint =
+  | { readonly type: "solid"; readonly color: string }
+  | {
+      readonly type: "linear-gradient";
+      readonly angle: number;
+      readonly stops: readonly VectorCanvasColorStop[];
+    }
+  | { readonly type: "radial-gradient"; readonly stops: readonly VectorCanvasColorStop[] };
 
-export interface VectorCanvasSvgAttributes {
-  readonly x?: number | string;
-  readonly y?: number | string;
-  readonly x1?: number | string;
-  readonly y1?: number | string;
-  readonly x2?: number | string;
-  readonly y2?: number | string;
-  readonly cx?: number | string;
-  readonly cy?: number | string;
-  readonly r?: number | string;
-  readonly rx?: number | string;
-  readonly ry?: number | string;
-  readonly width?: number | string;
-  readonly height?: number | string;
-  readonly d?: number | string;
-  readonly points?: number | string;
-  readonly viewBox?: number | string;
-  readonly fill?: number | string;
-  readonly stroke?: number | string;
-  readonly "stroke-width"?: number | string;
-  readonly "stroke-linecap"?: number | string;
-  readonly "stroke-linejoin"?: number | string;
-  readonly opacity?: number | string;
-  readonly "fill-opacity"?: number | string;
-  readonly "stroke-opacity"?: number | string;
-  readonly transform?: number | string;
-  readonly preserveAspectRatio?: number | string;
-  readonly "font-family"?: number | string;
-  readonly "font-size"?: number | string;
-  readonly "font-weight"?: number | string;
-  readonly "text-anchor"?: number | string;
-  readonly startOffset?: number | string;
-  readonly "dominant-baseline"?: number | string;
-  readonly href?: number | string;
-  readonly id?: number | string;
-  readonly in?: number | string;
-  readonly stdDeviation?: number | string;
-  readonly "flood-color"?: number | string;
-  readonly "flood-opacity"?: number | string;
-  readonly result?: number | string;
-  readonly type?: number | string;
-  readonly values?: number | string;
-  readonly slope?: number | string;
-  readonly "fill-rule"?: number | string;
-  readonly "stroke-dasharray"?: number | string;
-  readonly "clip-path"?: number | string;
-  readonly mask?: number | string;
-  readonly dy?: number | string;
-  readonly offset?: number | string;
-  readonly gradientUnits?: number | string;
-  readonly gradientTransform?: number | string;
-  readonly "stop-color"?: number | string;
-  readonly "stop-opacity"?: number | string;
-  readonly filterUnits?: number | string;
-  readonly filter?: number | string;
-  readonly "color-interpolation-filters"?: number | string;
+export interface VectorCanvasColorStop {
+  readonly offset: number;
+  readonly color: string;
 }
 
-export interface VectorCanvasSvgNode {
-  readonly tag: VectorCanvasSvgTag;
-  /** A caller-owned semantic key. It is kept in a private renderer map and
-   * never written into the DOM. */
+export interface VectorCanvasStroke {
+  readonly color: string;
+  readonly width: number;
+  readonly alignment?: "center" | "inside" | "outside";
+  readonly cap?: "butt" | "round" | "square";
+  readonly join?: "miter" | "round" | "bevel";
+  readonly dash?: readonly number[];
+}
+
+export type VectorCanvasEffect =
+  | {
+      readonly type: "shadow";
+      readonly color: string;
+      readonly blur: number;
+      readonly dx: number;
+      readonly dy: number;
+    }
+  | { readonly type: "glow"; readonly color: string; readonly blur: number }
+  | { readonly type: "blur"; readonly amount: number }
+  | { readonly type: "adjust"; readonly brightness: number; readonly saturation: number };
+
+export type VectorCanvasTransform =
+  | { readonly type: "rotate"; readonly degrees: number; readonly cx: number; readonly cy: number }
+  | {
+      readonly type: "scale";
+      readonly x: number;
+      readonly y: number;
+      readonly sx: number;
+      readonly sy: number;
+    };
+
+export interface VectorCanvasPathPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly handleIn?: readonly [number, number];
+  readonly handleOut?: readonly [number, number];
+}
+
+interface VectorCanvasNodeBase {
+  /** A caller-owned semantic key retained by the renderer for hit testing. */
   readonly key?: string;
   readonly hit?: VectorCanvasHit;
-  readonly attrs?: VectorCanvasSvgAttributes;
-  readonly text?: string;
-  readonly children?: readonly VectorCanvasSvgNode[];
+  readonly paint?: VectorCanvasPaint;
+  readonly stroke?: VectorCanvasStroke;
+  readonly effects?: readonly VectorCanvasEffect[];
+  readonly opacity?: number;
+  readonly transform?: VectorCanvasTransform;
 }
+
+export type VectorCanvasNode =
+  | (VectorCanvasNodeBase & {
+      readonly kind: "group";
+      readonly children: readonly VectorCanvasNode[];
+    })
+  | (VectorCanvasNodeBase & {
+      readonly kind: "rectangle";
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly radius?: number;
+    })
+  | (VectorCanvasNodeBase & {
+      readonly kind: "ellipse";
+      readonly cx: number;
+      readonly cy: number;
+      readonly radiusX: number;
+      readonly radiusY: number;
+    })
+  | (VectorCanvasNodeBase & {
+      readonly kind: "line";
+      readonly x1: number;
+      readonly y1: number;
+      readonly x2: number;
+      readonly y2: number;
+    })
+  | (VectorCanvasNodeBase & {
+      readonly kind: "path";
+      readonly points?: readonly VectorCanvasPathPoint[];
+      readonly rings?: readonly (readonly { readonly x: number; readonly y: number }[])[];
+      readonly closed?: boolean;
+      readonly evenOdd?: boolean;
+    })
+  | (VectorCanvasNodeBase & {
+      readonly kind: "image";
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly source: string;
+    })
+  | (VectorCanvasNodeBase & {
+      readonly kind: "text";
+      readonly x: number;
+      readonly y: number;
+      readonly value: string;
+      readonly fontFamily: string;
+      readonly fontSize: number;
+      readonly fontWeight?: number;
+      readonly alignment?: "left" | "center" | "right";
+      readonly lineHeight?: number;
+    });
 
 export type VectorCanvasHitKind = "rotate" | "handle" | "anchor" | "control";
 
@@ -153,8 +178,8 @@ export interface VectorCanvasState {
   readonly height: number;
   /** Optional logical coordinates independent of the painted pixel size. */
   readonly viewBox?: VectorCanvasBounds;
-  readonly content: readonly VectorCanvasSvgNode[];
-  readonly overlay: readonly VectorCanvasSvgNode[];
+  readonly content: readonly VectorCanvasNode[];
+  readonly overlay: readonly VectorCanvasNode[];
   readonly cursor?: "default" | "crosshair";
   readonly textEditor?: VectorCanvasTextEditor;
   readonly appearance?: "plain" | "checker";
@@ -169,7 +194,13 @@ export interface VectorCanvasBounds {
 
 export type VectorCanvasAction =
   | { readonly type: "focus" }
-  | { readonly type: "measure"; readonly key: string };
+  | { readonly type: "measure"; readonly key: string }
+  | { readonly type: "export-svg" }
+  | {
+      readonly type: "export-png";
+      readonly scale: number;
+      readonly region?: VectorCanvasBounds;
+    };
 
 export interface VectorCanvasTextEdit {
   readonly key: string;

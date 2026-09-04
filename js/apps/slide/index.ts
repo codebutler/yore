@@ -3,11 +3,10 @@
 // is the DOM-free lifecycle (the no-DOM gate): every yore-window handle is the
 // opaque `SlideWin` handle (slide-window.ts), the same posture as text/paint/
 // page. The toolbar/paint-toolbar/statusbar window is toolkit widgets
-// (view.ts); the card stage + author/paint/play machinery lives in the
-// slide-window.ts DOM driver behind one `.hostEl()` host. Pure data is
-// model.js; pure helpers slide-model.ts; render.js/rich.js/link.js/
-// transition.js/script.js/share.js/present.js stay .js (they read the
-// shared `entry`). Mirrors the document-editor spine (see
+// (view.ts); the card stage + author/paint/play/presentation machinery lives
+// in the renderer behind the public Slide widget. Pure data is model.js;
+// pure helpers slide-model.ts; link.ts/script.ts/share.ts stay app policy
+// and consume only semantic Slide events. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import {
@@ -18,11 +17,10 @@ import {
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
-import { on as busOn } from "../../bus.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
+import { onAppWindowClose, mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
@@ -39,6 +37,7 @@ import {
 import { pathLabel } from "./slide-model.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
+import type { DocumentCfg } from "../../document-window.ts";
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
@@ -88,10 +87,10 @@ async function ensureParentFolders(path: string): Promise<void> {
 }
 
 function liveSlides(): SlideWin[] {
-  return getAllInstanceWindows("slide") as SlideWin[];
+  return getAllInstanceWindows("slide");
 }
 function isWinVisible(win: SlideWin): boolean {
-  return !win.flag("minimized") && !win.flag("closed");
+  return !win.isMinimized() && !win.isClosed();
 }
 
 interface SlideDraftBody {
@@ -144,7 +143,7 @@ function attachDriver(entry: SlideEntry): Promise<void> {
 }
 
 export function create() {
-  const slideDocumentCfg = {
+  const slideDocumentCfg: DocumentCfg = {
     type: "slide",
     appLabel: "Slide",
     fileIcon: "px-card",
@@ -153,13 +152,14 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf"],
-      build: (win: SlideWin) =>
-        getWindowInstance(win, slideWindowInstanceKey)?.driver?.exportPdf() ?? null,
+      async build(win: SlideWin) {
+        return (await getWindowInstance(win, slideWindowInstanceKey)?.driver?.exportPdf()) ?? null;
+      },
     },
     extraMenuItems: (win: SlideWin) => {
       const entry = getWindowInstance(win, slideWindowInstanceKey);
       return [
-        { type: "separator" },
+        { separator: true },
         {
           label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
@@ -228,7 +228,7 @@ export function create() {
     entry.view.setShareStatus(s as Parameters<SlideViewHandle["setShareStatus"]>[0]);
     entry.shareInfo?.update(s);
     if (s.role !== "peer") return;
-    if (s.hostDocName) entry.win.setTitle(s.hostDocName);
+    if (s.hostDocName) entry.win.title(s.hostDocName);
   }
 
   function onShareStopped(entry: SlideEntry): void {
@@ -259,7 +259,7 @@ export function create() {
         ),
     );
     const view = value as SlideViewHandle;
-    const mountedWin = win as unknown as SlideWin;
+    const mountedWin = win;
     const entry = newEntry(null, mountedWin, view);
     entry.isPeer = true;
     setWindowInstance(mountedWin, slideWindowInstanceKey, entry);
@@ -289,7 +289,7 @@ export function create() {
             }
             entry.shareInfo = null;
             try {
-              entry.win.setFlags({ closed: true });
+              entry.win.setVisibility(false);
             } catch {
               /* ignore */
             }
@@ -323,9 +323,10 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: SlideWin) => {
+    beforeCloseUnsub = onAppWindowClose("slide", (win) => {
       const entry = getWindowInstance(win, slideWindowInstanceKey);
-      if (!entry || win.app() !== "slide") return;
+      if (!entry) return;
+      entry.driver?.stopPresentation();
       entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -346,12 +347,10 @@ export function create() {
     if (!target) {
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (liveSlides().length === 0) {
-        const opened = await restoreDrafts(
-          slideDocumentCfg as unknown as Parameters<typeof restoreDrafts>[0],
-        );
+        const opened = await restoreDrafts(slideDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(slideDocumentCfg as unknown as Parameters<typeof createDraft>[0]);
+      target = await createDraft(slideDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -383,7 +382,7 @@ export function create() {
           slideViewOpts(() => entryRef),
         ),
     );
-    const mountedWin = win as unknown as SlideWin;
+    const mountedWin = win;
     if (!getWindowInstance(mountedWin, slideWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
@@ -417,7 +416,7 @@ export function create() {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        entry.win.title(pathLabel(newPath));
       },
       onGone: () => {
         entry.unfollow?.();
@@ -455,6 +454,7 @@ export function create() {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
       }
+      entry?.driver?.stopPresentation();
     }
     try {
       beforeCloseUnsub?.();
@@ -471,7 +471,7 @@ export function create() {
   // scripting verb can reach it.
   function frontStack(): SlideEntry {
     const wins = liveSlides().filter(isWinVisible);
-    const win = wins.find((w) => w.flag("active")) || wins[wins.length - 1];
+    const win = wins.find((w) => w.isActive()) || wins[wins.length - 1];
     if (!win) {
       throw new YoreError("No Slide stack window is open", "APP_NOT_RUNNING");
     }

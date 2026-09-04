@@ -19,7 +19,7 @@ import {
   transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { hostsEnabled } from "../../html-canvas.ts";
+import { hostsEnabled } from "../../../sdk/platform/compositor.ts";
 import { fxEnabled, setFxEnabled, type FxName } from "../../window-effects/prefs.ts";
 import { snapEnabled, setSnapEnabled } from "../../window-snap-prefs.ts";
 import { ACCENT_SWATCHES, accentId, setAccent, type AccentId } from "../../accent-prefs.ts";

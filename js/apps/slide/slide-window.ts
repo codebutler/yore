@@ -42,7 +42,6 @@ import { mapSlideDocument } from "./slide-adapter.ts";
 import type { SlideBackground, SlideCard, SlideLink, SlideObj, SlideStack } from "./slide-types.ts";
 import { SAVE_DEBOUNCE_MS, stripSlideNav, truncate, UNDO_MAX } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
-import type { PresentWin } from "./present.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
 
@@ -105,7 +104,8 @@ export interface SlideDriver {
   openJumpMenu(bounds: { left: number; bottom: number }): void;
   startPlay(): void;
   startPresentation(): void;
-  exportPdf(): Promise<unknown>;
+  stopPresentation(): void;
+  exportPdf(): Promise<Uint8Array>;
   applyCollab(): Promise<void>;
 }
 
@@ -175,6 +175,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   let selectedId: string | null = null;
   let playScripts: { dispose(): void; run(source: string): unknown } | null = null;
   let playScriptsPromise: Promise<{ dispose(): void; run(source: string): unknown }> | null = null;
+  let presentationScripts: { dispose(): void; run(source: string): unknown } | null = null;
+  let presentationScriptsPromise: Promise<{
+    dispose(): void;
+    run(source: string): unknown;
+  }> | null = null;
+  let presentationActive = false;
 
   const paintColorInput = new Input({ bare: true })
     .type("color")
@@ -631,7 +637,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const frame = entry.win.frame();
     const oldSize = { width: frame.width, height: frame.height };
     const stack = entry.stack!;
-    entry.win.setFrame({ width: stack.width + 16, height: stack.height + 44 });
+    entry.win.setGeometry({ width: stack.width + 16, height: stack.height + 44 });
     const playState = {
       stop: (): void => {
         if (entry.playState !== playState) return;
@@ -639,7 +645,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         currentScripts?.dispose();
         playScripts = null;
         playScriptsPromise = null;
-        entry.win.setFrame({ width: oldSize.width, height: oldSize.height });
+        entry.win.setGeometry({ width: oldSize.width, height: oldSize.height });
         entry.playState = null;
         sync();
       },
@@ -656,6 +662,35 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       else playScripts = session;
       return session;
     });
+  }
+
+  function startPresentation(): void {
+    if (presentationActive || !entry.stack) return;
+    const stack = entry.stack;
+    presentationActive = true;
+    host.startPresentation(mapSlideDocument(stack), stack.current);
+    presentationScriptsPromise = import("./script.ts").then(({ createScriptSession }) => {
+      const session = createScriptSession({
+        go: (index: number) => {
+          gotoCard(index, false);
+          host.navigatePresentation(index);
+        },
+        count: stack.cards.length,
+        current: () => stack.current,
+      });
+      if (!presentationActive) session.dispose();
+      else presentationScripts = session;
+      return session;
+    });
+  }
+
+  function stopPresentation(): void {
+    if (!presentationActive) return;
+    presentationActive = false;
+    presentationScripts?.dispose();
+    presentationScripts = null;
+    presentationScriptsPromise = null;
+    host.stopPresentation();
   }
 
   const ready = (async () => {
@@ -707,19 +742,26 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         const object = objectOf(entry, link.id, link.layer);
         if (!object?.link) return;
         const target = object.link;
-        if (!entry.playState) return;
+        if (!entry.playState && !presentationActive) return;
         if (target.kind === "rel") {
-          gotoCard(relTarget(target.dir, entry.stack!.current, entry.stack!.cards.length), false);
+          const next = relTarget(target.dir, entry.stack!.current, entry.stack!.cards.length);
+          gotoCard(next, false);
+          if (presentationActive) host.navigatePresentation(next);
         } else if (target.kind === "card") {
           gotoCard(target.index, false);
+          if (presentationActive) host.navigatePresentation(target.index);
         } else if (target.kind === "script") {
-          void playScriptsPromise?.then((session) => {
-            if (entry.playState) session.run(target.src);
+          const sessionPromise = entry.playState ? playScriptsPromise : presentationScriptsPromise;
+          void sessionPromise?.then((session) => {
+            if (entry.playState || presentationActive) session.run(target.src);
           });
-        } else void executeLink(entry.win as PresentWin, target);
+        } else void executeLink(entry.win, target);
       })
       .onPlayNavigation((navigation) => gotoCard(navigation.card, false))
-      .onPlayStop(() => entry.playState?.stop())
+      .onPlayStop(() => {
+        if (presentationActive) stopPresentation();
+        else entry.playState?.stop();
+      })
       .onHistory((action) =>
         action.type === "undo" ? !!entry.history?.undo() : !!entry.history?.redo(),
       );
@@ -755,15 +797,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     },
     openJumpMenu,
     startPlay,
-    startPresentation: () => {
-      void import("./present.ts").then(({ startPresentation }) =>
-        startPresentation(entry.win as PresentWin),
-      );
-    },
+    startPresentation,
+    stopPresentation,
     exportPdf: async () => {
-      if (!entry.stack) return null;
-      const { exportPresentationPdf } = await import("./present.ts");
-      return exportPresentationPdf(entry.stack);
+      if (!entry.stack) return new Uint8Array();
+      return host.exportPdf(mapSlideDocument(entry.stack));
     },
     applyCollab: async () => {
       selectedId = null;
@@ -784,7 +822,6 @@ async function imageDimensions(src: string): Promise<{ w: number; h: number }> {
   try {
     const image = await decodeImage(src);
     const size = { w: image.width, h: image.height };
-    image.close();
     return size.w > 0 && size.h > 0 ? size : { w: 200, h: 150 };
   } catch {
     return { w: 200, h: 150 };

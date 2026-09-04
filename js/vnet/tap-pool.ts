@@ -8,7 +8,7 @@ type FrameStream = { readable: ReadableStream; writable: WritableStream };
 // is a bun-tested leaf); summarizes an ethernet II IPv4 TCP/UDP frame by hand.
 function poolDbgOn(): boolean {
   try {
-    return localStorage.getItem("yore.vnet.wanDebug") === "1";
+    return readLocalStorage("yore.vnet.wanDebug") === "1";
   } catch {
     return false;
   }
@@ -148,3 +148,4 @@ export function makeSlot<T extends FrameStream>(
     },
   };
 }
+import { readLocalStorage } from "../../sdk/platform/storage.ts";

@@ -9,13 +9,40 @@ bun run visual:shell:compare -- \
   --before-url http://127.0.0.1:8101/ \
   --after-url http://127.0.0.1:8100/ \
   --out /tmp/pc-shell-compare
+
+# Compare every app-registry entry (74 windows + 17 full-screen visuals).
+bun run visual:shell:compare -- \
+  --before-url http://127.0.0.1:8101/ \
+  --after-url http://127.0.0.1:8100/ \
+  --out /tmp/pc-shell-apps --apps all --scenes apps
 ```
 
 This captures matching cold taskbar, Start menu/submenu, hover, rich context-menu, Butler, and toolbar scenes. It also compares a geometry/style manifest, avoiding false conclusions from selector-crop differences. Use `bun run visual:shell:capture -- --url <url> --out <tmp-dir> --session <name>` for one side only.
 
+To compare the bounded secondary/system inventory (each scene reloads the page,
+collects page errors, performs a real pointer/keyboard interaction, and checks
+that Escape/cleanup removes the window), use `--scenes secondary`:
+
+```sh
+bun run visual:shell:compare -- \
+  --before-url http://127.0.0.1:8101/ \
+  --after-url http://127.0.0.1:8100/ \
+  --out /tmp/pc-secondary-compare --scenes secondary
+```
+
+The inventory covers Properties, Run (including suggestions), file picker,
+alert/confirm/prompt, Mail compose, and Calendar’s event editor. `--scenes all`
+includes these secondary scenes after the shell scenes; `--scenes apps` remains
+the registry-app matrix.
+
 For fast app-specific migration checks, append `--apps amp,sheet --scenes apps`.
-Document apps receive deterministic scratch paths, multi-window apps select a
-stable primary window, and each app scene reloads into isolated UI state.
+To exercise the complete page registry, use `--apps all --scenes apps`; the
+capture inventories every registered app (currently 91) and records a
+pass/fail disposition for every id in `manifest.json`. Windowed `kind:'app'`
+entries retain visible-window marking and target crops. `kind:'game'`,
+`kind:'wallpaper'`, and `kind:'saver'` entries use the registry's visual launch
+semantics, wait for an active visual, and capture the whole desktop before
+stopping it. Every app reloads into isolated UI state.
 
 Catches per-app styling regressions (e.g. from the shadow-DOM isolation
 work) by launching **every** window — app windows *and* secondary/system
@@ -57,21 +84,22 @@ The report is sorted by severity: **size** (window dims changed) → **diff**
 
 ## What it captures
 
-- **Phase 1** — every `kind:'app'`/`'game'` window via the registry's
-  `openApp(id)`.
-- **Phase 2** — a scene catalog of windows that only open on interaction,
-  driven with **mock data**: Mail compose, Calendar editor, Buddies
-  IM/Get-Info/Prefs/Away/Invite, Properties, Run, file picker, Quick Look,
-  alert/confirm/prompt dialogs, plain and icon-rich context menus, the Start
-  menu in root and expanded-submenu states, and the share-info dialog.
+- **Phase 1** — selected registry apps via `openApp(id)`. Use
+  `--apps all --scenes apps` to inventory all 91 entries: windowed apps are
+  target-cropped, while games, wallpapers, and savers are whole-desktop scenes.
+- **Phase 2** — a bounded secondary/system catalog driven with **mock data**:
+  Mail compose, Calendar editor, Properties, Run (and suggestions), file picker,
+  alert/confirm/prompt dialogs, plus the shell-only Quick Look and context-menu
+  scenes above. Every secondary scene is isolated by reload, records page errors,
+  exercises pointer/keyboard focus, and verifies lifecycle cleanup.
 - **Optional desktop view** — `--desktop 1` writes `<name>__desktop.png` after
   the target crop, using the same state and viewport. Use it for shell changes;
   target crops alone cannot catch taskbar alignment or floater anchoring.
 
-Add a scene by appending to `SCENES` in `shoot-windows.mjs`: `{ name, open }`
-where `open` runs in the page (import the module + call its opener), plus
-either `win:true` (screenshot the newest `yore-window`) or `shoot:'<selector>'`
-(for a `document.body` floater).
+The retired Playwright gallery's `SCENES` list is retained as a historical
+scene inventory only. Add agent-browser secondary coverage to the
+`secondaryScenes` list in `capture-shell.mjs`; each entry supplies its opener,
+target marker, interaction checks, and cleanup policy.
 
 ## How it boots cleanly
 
@@ -109,6 +137,10 @@ changes** and static-UI apps.
   `--accent`).
 - `capture-shell.mjs` — deterministic agent-browser shell capture plus geometry/style manifest.
 - `compare-shell.mjs` — paired agent-browser capture and manifest/PNG comparison.
+  Pass `--apps all --scenes apps` to compare the complete registry matrix;
+  status/kind disposition changes are reported alongside geometry changes.
+  Butler's package-dependent body pixels are marked `pixelCompare:false` while
+  its semantic frame/chevron geometry and styles remain manifest-checked.
 - `png-diff.mjs` — pixelmatch diff → diff images + `report.html`.
 - `inline-report.mjs` — self-contained shareable report.
 - `run.sh` — worktree per rev → `dev-server.py` → shoot → diff.

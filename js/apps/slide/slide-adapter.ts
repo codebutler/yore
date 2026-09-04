@@ -105,7 +105,7 @@ function mapRuns(value: unknown): readonly SlideTextRun[] | undefined {
       ...(underline ? { underline: true } : {}),
     });
   }
-  // render.ts uses plain content when rich text has no formatting.  Omitting
+  // The renderer uses plain content when rich text has no formatting. Omitting
   // runs here preserves that exact behavior for legacy unformatted records.
   return formatted && runs.length ? runs : undefined;
 }

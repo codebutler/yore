@@ -11,20 +11,19 @@ import "./bsod.ts";
 // run before any consumer reads the class. long-press.js is gated by it.
 import "./mobile.ts";
 import "./long-press.ts";
-import "./tooltip.ts";
 
 // Meta-tracker must register its window-capture key listeners BEFORE
 // the keyboard broker (which can stopImmediatePropagation chord keys).
 // Module-load order = listener-registration order on the same node.
 import "./meta-tracker.ts";
-import { installCursorPaths } from "./cursor-paths.ts";
-import { installDocumentBaseSheets } from "./base-sheet.ts";
+import { installCursorPaths } from "../sdk/platform/cursor-paths.ts";
+import { installDocumentBaseSheets } from "../sdk/platform/renderer/base-styles.ts";
 import "./accent-prefs.ts";
 import "./canvas-grid.ts";
 import "./keyboard.ts";
 import "./anim-speed.ts";
-import { installDesktopHost } from "./html-canvas.ts";
-import { initWindows } from "./windows.ts";
+import { installDesktopHost } from "../sdk/platform/compositor.ts";
+import { init as initWindows } from "./window-manager/index.ts";
 import { initTaskbar } from "./taskbar/index.ts";
 import { initDesktop } from "./desktop/index.ts";
 import { initDesktopContextMenu } from "./desktop/context-menu.ts";
@@ -40,10 +39,16 @@ import { installScriptingBridges } from "./scripting/system-events.ts";
 import { mountBootCurtain, runBootSession, revealDesktop } from "./boot-session.ts";
 import { initNetwork } from "./network/tray.ts";
 import { init as initVFS } from "./vfs/index.ts";
-import { WINDOW_SEL } from "./window-manager/window-el.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.ts";
 import { installAwareness } from "./awareness.ts";
+import { readLocalStorage } from "../sdk/platform/storage.ts";
+import { canPickHostDirectory } from "../sdk/platform/files.ts";
+import {
+  installFontReadyReveal,
+  notifyDesktopHostLayoutChanged,
+  prepareGridHighlightTitles,
+} from "../sdk/platform/renderer/desktop-bootstrap.ts";
 // Install base.css + icons.css into the document FIRST, before anything
 // else runs — synchronous <style> insertion positioned BEFORE the main.css
 // <link>, so the cascade order matches the old @import chain exactly and
@@ -81,7 +86,7 @@ async function startSession() {
   // contract; app-styles remains lazy until the first isolated surface needs it.
   const { setSurfaceStyleProvider } = await import("../sdk/platform/renderer/dom-renderer.ts");
   setSurfaceStyleProvider(() =>
-    import("./app-styles.ts").then((module) => module.layeredBaseSheets()),
+    import("../sdk/platform/renderer/app-styles.ts").then((module) => module.layeredBaseSheets()),
   );
 
   // Taskbar must mount before eager apps so Egg can register its tray
@@ -104,7 +109,7 @@ async function startSession() {
   // turned it off in the TCP/IP control panel. Gate on the persisted flag here
   // so a boot where the user turned it off doesn't pull in the tcpip stack at
   // all. (Key mirrors ENABLED_KEY in js/vnet/index.js.) Fire-and-forget.
-  if (localStorage.getItem("yore.vnet.enabled") !== "0") {
+  if (readLocalStorage("yore.vnet.enabled") !== "0") {
     import("./vnet/index.ts").then((vnet) => vnet.restore());
   }
 
@@ -113,7 +118,7 @@ async function startSession() {
   // root. Permission is NOT requested here (no user gesture at boot) —
   // the first double-click into a volume re-authorizes. Chromium-only;
   // the feature gate keeps the module out of other browsers' boot.
-  if ("showDirectoryPicker" in window) {
+  if (canPickHostDirectory()) {
     import("./vfs/host-mount.ts").then((m) => m.remountRemembered());
   }
 
@@ -143,20 +148,12 @@ async function startSession() {
 
   // Auto-set window title from inner card-title text for any grid-highlight
   // element that doesn't already have one. Used by the canvas-grid hover label.
-  document.querySelectorAll(".grid-highlight").forEach((elem) => {
-    const el = elem as HTMLElement;
-    if (!el.title) {
-      const t = el.querySelector(".card-title");
-      if (t) el.title = t.textContent ?? "";
-    }
-  });
+  prepareGridHighlightTitles();
 
   initWindows();
   initDesktop();
   // Desktop icons may change yore-desktop's box — refresh absolute pins.
-  if (document.documentElement.dataset.htmlCanvasHosts) {
-    window.dispatchEvent(new Event("resize"));
-  }
+  notifyDesktopHostLayoutChanged();
   initDesktopContextMenu();
   initWindowShortcuts();
   initVirtualDesktops();
@@ -172,12 +169,7 @@ async function startSession() {
 // and only become visible once #content carries `fonts-loaded` (see
 // app-mount.js), so this gate has to be in place before runBootSession mounts
 // the login window. The 500ms batch reveal then catches any fade-in windows.
-document.fonts.ready.then(() => {
-  document.getElementById("content")?.classList.add("fonts-loaded");
-  setTimeout(() => {
-    document.querySelectorAll(`${WINDOW_SEL}.fade-in`).forEach((el) => el.classList.add("visible"));
-  }, 500);
-});
+installFontReadyReveal();
 
 // Gate the system on login: show the boot session (mobile warning + login),
 // THEN build the desktop behind the still-up curtain, THEN reveal it. Invite-

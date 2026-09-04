@@ -6,7 +6,7 @@
 // tsconfig.nodom.json. The backend composes a retained Canvas and draws through
 // its renderer-owned surface; no native node is handed to app code.
 
-import { Canvas } from "../../../../sdk/gui/toolkit.ts";
+import { Canvas, rgbColor } from "../../../../sdk/gui/toolkit.ts";
 import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
@@ -47,23 +47,22 @@ export const mockBackend: Backend = {
     const overlaySize = diskOverlay instanceof Blob ? diskOverlay.size : 0;
     (globalThis as { __mockLastDiskOverlaySize?: number }).__mockLastDiskOverlaySize = overlaySize;
 
-    const source = new OffscreenCanvas(320, 200);
-    const ctx = source.getContext("2d");
-    if (!ctx) throw new Error("mock backend: 2d context unavailable");
-    const draw = ctx;
-    const blit = cv.blitTarget();
     let cdStatus: string | null = null;
     function renderFrame(): void {
-      draw.fillStyle = "#000";
-      draw.fillRect(0, 0, 320, 200);
-      draw.fillStyle = "#3f6";
-      draw.font = "16px monospace";
-      draw.fillText(`MOCK VM: ${profile.name}`, 12, 30);
-      if (overlaySize > 0) draw.fillText(`overlay: ${overlaySize}b`, 12, 50);
-      if (cdStatus) draw.fillText(cdStatus, 12, 70);
-      const bitmap = source.transferToImageBitmap();
-      blit.drawImageBitmap(bitmap, 0, 0);
-      bitmap.close();
+      const text = (value: string, y: number) => ({
+        type: "text" as const,
+        at: [12, y] as [number, number],
+        text: value,
+        color: rgbColor(51, 255, 102),
+        size: 16,
+        family: "mono" as const,
+      });
+      cv.scene([
+        { type: "rectangle", origin: [0, 0], size: [320, 200], fill: rgbColor(0, 0, 0) },
+        text(`MOCK VM: ${profile.name}`, 30),
+        ...(overlaySize > 0 ? [text(`overlay: ${overlaySize}b`, 50)] : []),
+        ...(cdStatus ? [text(cdStatus, 70)] : []),
+      ]);
     }
     renderFrame();
     let paused = false;

@@ -27,7 +27,7 @@ import type {
   EngineSurfaceState,
 } from "./engine-surface-contract.ts";
 import type { MediaPlayerAction } from "./media-player-contract.ts";
-import type { CameraFrame, CameraSourceAction } from "./camera-source-contract.ts";
+import type { CameraFrame, CameraSourceAction, DrawableFrame } from "./camera-source-contract.ts";
 import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
@@ -64,6 +64,7 @@ import type {
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
+  SlideResult,
   SlideSelectionChange,
   SlideState,
   SlideTextEdit,
@@ -77,6 +78,15 @@ import type {
   VectorCanvasTextEdit,
 } from "./vector-canvas-contract.ts";
 import type { WindowFrameOptions } from "./window-frame-contract.ts";
+import type { CanvasImage, CanvasPixels, CanvasWorkerTransfer } from "./canvas-values-contract.ts";
+export type {
+  CanvasDither,
+  CanvasCameraSurface,
+  CanvasImage,
+  CanvasPixels,
+  CanvasPixelEditor,
+  CanvasWorkerTransfer,
+} from "./canvas-values-contract.ts";
 import type {
   WindowFrameCommand,
   WindowFrameCommandResult,
@@ -84,11 +94,23 @@ import type {
 } from "./window-frame-contract.ts";
 export type {
   EngineSurfaceAction,
-  EngineSurfaceId,
+  DoomBootPolicy,
+  DoomMode,
+  DoomSurfaceController,
+  EngineSurfaceController,
+  EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
   EngineSurfaceState,
+  GeckoPromptReply,
+  GeckoPromptRequest,
+  GeckoContextMenuActions,
+  GeckoContextMenuFlags,
+  GeckoContextMenuInfo,
+  GeckoContextMenuRequest,
+  GeckoSocket,
+  GeckoSurfaceController,
 } from "./engine-surface-contract.ts";
 export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
 export type {
@@ -96,7 +118,6 @@ export type {
   CameraFrame,
   CameraSourceAction,
   DrawableFrame,
-  FrameTarget,
 } from "./camera-source-contract.ts";
 export type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 export type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
@@ -175,6 +196,7 @@ export type {
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
+  SlideResult,
   SlideSelectionChange,
   SlideState,
   SlideTextEdit,
@@ -184,17 +206,21 @@ export type {
 export type {
   VectorCanvasAction,
   VectorCanvasBounds,
+  VectorCanvasColorStop,
   VectorCanvasDoubleClick,
+  VectorCanvasEffect,
   VectorCanvasHit,
   VectorCanvasHitKind,
   VectorCanvasModifiers,
+  VectorCanvasNode,
   VectorCanvasPointerSample,
+  VectorCanvasPaint,
+  VectorCanvasPathPoint,
   VectorCanvasState,
-  VectorCanvasSvgAttributes,
-  VectorCanvasSvgNode,
-  VectorCanvasSvgTag,
+  VectorCanvasStroke,
   VectorCanvasTextEdit,
   VectorCanvasTextEditor,
+  VectorCanvasTransform,
 } from "./vector-canvas-contract.ts";
 export type { GlyphComposite, GlyphIcon, GlyphSpec } from "./glyph-contract.ts";
 export type { WebViewMessage } from "./web-view-contract.ts";
@@ -210,6 +236,7 @@ export type {
   WindowFrameCommand,
   WindowFrameCommandHandler,
   WindowFrameCommandResult,
+  WindowFrameAppearance,
   WindowFrameDispose,
   WindowFrameEvent,
   WindowFrameEventSink,
@@ -223,6 +250,7 @@ export type {
   WindowFramePositionClamp,
   WindowFrameRect,
   WindowFrameStyleResource,
+  WindowFrameState,
   WindowFrameTitleEdit,
   WindowGestureEnd,
   WindowResizeStart,
@@ -433,29 +461,91 @@ export type ThemeColor =
     }
   | RgbColor;
 
+/** Renderer-neutral gradient values. The renderer creates native gradients
+ * only while realizing these retained scene values. */
+export interface CanvasGradientStop {
+  readonly offset: number;
+  readonly color: ThemeColor;
+}
+
+export interface CanvasLinearGradientValue {
+  readonly type: "linear-gradient";
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+  readonly stops: readonly CanvasGradientStop[];
+}
+
+export interface CanvasRadialGradientValue {
+  readonly type: "radial-gradient";
+  readonly center: readonly [number, number];
+  readonly radius: readonly [number, number];
+  readonly stops: readonly CanvasGradientStop[];
+}
+
+export interface CanvasConicGradientValue {
+  readonly type: "conic-gradient";
+  readonly angle: number;
+  readonly center: readonly [number, number];
+  readonly stops: readonly CanvasGradientStop[];
+}
+
+export type CanvasFill =
+  | ThemeColor
+  | CanvasLinearGradientValue
+  | CanvasRadialGradientValue
+  | CanvasConicGradientValue;
+
+export interface CanvasShadow {
+  readonly color: ThemeColor;
+  readonly blur: number;
+  readonly offset?: readonly [number, number];
+}
+
+export interface CanvasDitherSpec {
+  readonly density: number;
+  readonly surface: ThemeColor;
+}
+
 export interface CanvasLine {
   readonly type: "line";
   readonly from: readonly [number, number];
   readonly to: readonly [number, number];
-  readonly color: RgbColor;
+  readonly color: ThemeColor;
   readonly width?: number;
   readonly cap?: "butt" | "round" | "square";
+  readonly shadow?: CanvasShadow;
 }
 
 export interface CanvasRectangle {
   readonly type: "rectangle";
   readonly origin: readonly [number, number];
   readonly size: readonly [number, number];
-  readonly fill: RgbColor;
+  readonly fill: CanvasFill;
+  readonly stroke?: ThemeColor;
+  readonly strokeWidth?: number;
+  readonly dither?: CanvasDitherSpec;
+  readonly shadow?: CanvasShadow;
 }
 
 export interface CanvasCircle {
   readonly type: "circle";
   readonly center: readonly [number, number];
   readonly radius: number;
-  readonly fill?: RgbColor;
-  readonly stroke?: RgbColor;
+  readonly fill?: CanvasFill;
+  readonly stroke?: CanvasFill;
   readonly strokeWidth?: number;
+  readonly shadow?: CanvasShadow;
+}
+
+export interface CanvasEllipse {
+  readonly type: "ellipse";
+  readonly center: readonly [number, number];
+  readonly radius: readonly [number, number];
+  readonly rotation?: number;
+  readonly fill?: CanvasFill;
+  readonly stroke?: CanvasFill;
+  readonly strokeWidth?: number;
+  readonly shadow?: CanvasShadow;
 }
 
 export interface CanvasSector {
@@ -467,12 +557,12 @@ export interface CanvasSector {
   readonly startAngle: number;
   /** Radians clockwise from 12 o'clock. */
   readonly endAngle: number;
-  readonly fill: RgbColor;
+  readonly fill: CanvasFill;
   readonly dither?: {
     readonly density: number;
-    readonly surface: RgbColor;
+    readonly surface: ThemeColor;
   };
-  readonly stroke?: RgbColor;
+  readonly stroke?: ThemeColor;
   readonly strokeWidth?: number;
   readonly fillOpacity?: number;
 }
@@ -481,19 +571,99 @@ export interface CanvasText {
   readonly type: "text";
   readonly at: readonly [number, number];
   readonly text: string;
-  readonly color: RgbColor;
+  readonly color: ThemeColor;
   readonly size: number;
   readonly family?: "ui" | "mono" | "display";
+  readonly weight?: "normal" | "bold" | number;
   readonly align?: "left" | "center" | "right";
   readonly baseline?: "top" | "middle" | "alphabetic" | "bottom";
+  readonly shadow?: CanvasShadow;
+}
+
+/** A closed path value. Commands are data, rather than methods on a path
+ * object, so paths can be retained, serialized, and rendered off-thread. */
+export type CanvasPathCommand =
+  | { readonly type: "move" | "line"; readonly to: readonly [number, number] }
+  | {
+      readonly type: "quadratic";
+      readonly control: readonly [number, number];
+      readonly to: readonly [number, number];
+    }
+  | {
+      readonly type: "cubic";
+      readonly control1: readonly [number, number];
+      readonly control2: readonly [number, number];
+      readonly to: readonly [number, number];
+    }
+  | {
+      readonly type: "arc";
+      readonly center: readonly [number, number];
+      readonly radius: number;
+      readonly startAngle: number;
+      readonly endAngle: number;
+      readonly anticlockwise?: boolean;
+    }
+  | { readonly type: "close" };
+
+export interface CanvasPath {
+  readonly type: "path";
+  readonly commands: readonly CanvasPathCommand[];
+  readonly fill?: CanvasFill;
+  readonly stroke?: CanvasFill;
+  readonly strokeWidth?: number;
+  readonly cap?: "butt" | "round" | "square";
+  readonly join?: "miter" | "round" | "bevel";
+  readonly fillRule?: "nonzero" | "evenodd";
+  readonly shadow?: CanvasShadow;
+}
+
+export interface CanvasImagePrimitive {
+  readonly type: "image";
+  readonly image: CanvasImage;
+  readonly origin: readonly [number, number];
+  readonly size?: readonly [number, number];
+  readonly source?: readonly [number, number, number, number];
+  readonly opacity?: number;
+  readonly pixelated?: boolean;
+}
+
+export interface CanvasPixelsPrimitive {
+  readonly type: "pixels";
+  readonly pixels: CanvasPixels;
+  readonly origin: readonly [number, number];
+}
+
+export interface CanvasTransform {
+  readonly translate?: readonly [number, number];
+  readonly scale?: readonly [number, number];
+  readonly rotate?: number;
+}
+
+export interface CanvasClip {
+  readonly type: "rectangle";
+  readonly origin: readonly [number, number];
+  readonly size: readonly [number, number];
+}
+
+export interface CanvasGroup {
+  readonly type: "group";
+  readonly children: readonly CanvasPrimitive[];
+  readonly transform?: CanvasTransform;
+  readonly clip?: CanvasClip;
+  readonly opacity?: number;
 }
 
 export type CanvasPrimitive =
   | CanvasLine
   | CanvasRectangle
   | CanvasCircle
+  | CanvasEllipse
   | CanvasSector
-  | CanvasText;
+  | CanvasText
+  | CanvasPath
+  | CanvasImagePrimitive
+  | CanvasPixelsPrimitive
+  | CanvasGroup;
 
 export interface CanvasSceneState {
   readonly width: number;
@@ -524,27 +694,91 @@ export interface CanvasClientBox {
 }
 
 export type CanvasSurfaceAction =
-  | {
-      readonly type: "context";
-      readonly willReadFrequently?: boolean;
-    }
   | { readonly type: "set-backing"; readonly width: number; readonly height: number }
   | { readonly type: "fit-backing" }
   | { readonly type: "client-box" }
-  | { readonly type: "computed-style"; readonly property: string }
+  | {
+      readonly type: "measure-text";
+      readonly text: string;
+      readonly size: number;
+      readonly family?: "ui" | "mono" | "display";
+      readonly weight?: "normal" | "bold" | number;
+    }
   | { readonly type: "transfer-to-worker"; readonly width: number; readonly height: number }
   | {
-      readonly type: "blit-image-bitmap";
-      readonly bitmap: ImageBitmap;
+      readonly type: "blit-image";
+      readonly image: CanvasImage;
       readonly x: number;
       readonly y: number;
     }
   | {
-      readonly type: "put-image-data";
-      readonly data: ImageData;
+      readonly type: "blit-pixels";
+      readonly data: CanvasPixels;
       readonly x: number;
       readonly y: number;
+      readonly dirty?: readonly [number, number, number, number];
     }
+  | {
+      readonly type: "camera-sample";
+      readonly frame: DrawableFrame;
+      readonly width: number;
+      readonly height: number;
+    }
+  | {
+      readonly type: "camera-frame";
+      readonly frame: DrawableFrame;
+      readonly width: number;
+      readonly height: number;
+      readonly mirror: boolean;
+    }
+  | {
+      readonly type: "camera-overlay";
+      readonly color: ThemeColor;
+      readonly composite?: "source-over" | "screen";
+      readonly scanlines?: { readonly step: number; readonly height: number };
+    }
+  | { readonly type: "camera-snapshot" }
+  | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
+  | { readonly type: "pixel-resize"; readonly width: number; readonly height: number }
+  | { readonly type: "pixel-clear" }
+  | { readonly type: "pixel-fill"; readonly color: string }
+  | {
+      readonly type: "pixel-stamp-line";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly color: string;
+      readonly size: number;
+    }
+  | {
+      readonly type: "pixel-stroke-rect";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly color: string;
+      readonly size: number;
+    }
+  | {
+      readonly type: "pixel-stroke-ellipse";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly color: string;
+      readonly size: number;
+    }
+  | {
+      readonly type: "pixel-flood-fill";
+      readonly x: number;
+      readonly y: number;
+      readonly color: string;
+    }
+  | { readonly type: "pixel-pick-color"; readonly x: number; readonly y: number }
+  | { readonly type: "pixel-read" }
+  | { readonly type: "pixel-overlay"; readonly pixels: CanvasPixels }
+  | { readonly type: "pixel-snapshot" }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" };
 
@@ -1240,15 +1474,17 @@ export type RenderResult =
   | { readonly type: "terminal-size"; readonly size: TerminalSurfaceSize }
   | { readonly type: "terminal-marks"; readonly marks: readonly TerminalMark[] }
   | { readonly type: "terminal-viewport"; readonly viewport: TerminalViewport }
-  | {
-      readonly type: "canvas-context";
-      readonly context: OffscreenCanvasRenderingContext2D;
-    }
   | { readonly type: "canvas-client-box"; readonly box: CanvasClientBox }
-  | { readonly type: "canvas-style"; readonly value: string }
-  | { readonly type: "canvas-transfer"; readonly canvas: OffscreenCanvas }
+  | { readonly type: "canvas-text-width"; readonly width: number }
+  | { readonly type: "canvas-transfer"; readonly transfer: CanvasWorkerTransfer }
+  | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
+  | { readonly type: "canvas-color"; readonly color: string }
+  | { readonly type: "canvas-image"; readonly image: CanvasImage }
   | { readonly type: "camera-frame"; readonly frame: CameraFrame }
   | { readonly type: "vector-canvas-measure"; readonly bounds: VectorCanvasBounds | null }
+  | { readonly type: "vector-canvas-svg"; readonly source: string }
+  | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
+  | { readonly type: "slide"; readonly result: SlideResult }
   | { readonly type: "pdf-viewer-surface"; readonly surface: PdfViewerSurface };
 
 export interface EventModifiers {

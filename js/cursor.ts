@@ -6,14 +6,14 @@
 // preventDefault — see canvas-grid.js's pointermove note) and right
 // up through click handlers.
 
+import { onGlobalPointerPosition } from "../sdk/platform/input.ts";
+
 let x = 0,
   y = 0;
-function track(e: { clientX: number; clientY: number }) {
-  x = e.clientX;
-  y = e.clientY;
-}
-window.addEventListener("pointermove", track, { capture: true, passive: true });
-window.addEventListener("pointerdown", track, { capture: true, passive: true });
+onGlobalPointerPosition((position) => {
+  x = position.x;
+  y = position.y;
+});
 
 export function cursorPosition() {
   return { x, y };

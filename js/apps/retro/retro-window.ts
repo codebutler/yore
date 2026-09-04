@@ -1,16 +1,15 @@
 // retro-window.ts — the driver for Retro (the multi-system console emulator).
 // The toolkit view (view.ts) builds the menubar (File / Emulation / Help) +
 // statusbar chrome and hands this file the retained stage Box; this file owns
-// the launch view and a fresh retained ContentFrame per ROM (EmulatorJS can't
+// the launch view and a fresh WebView per ROM (EmulatorJS can't
 // hot-swap), driven entirely through WebView's same-origin message channel.
 //
 // DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
 // tsconfig.nodom.json. Its stage, launch view, and frame are direct retained
 // Widget composition. The renderer privately owns iframe creation/removal and
 // verifies both origin and source window before delivering a message value to
-// ContentFrame. player.ts (the GUEST half, running inside the iframe as its own
-// compilation root) remains registered independently in tsconfig.drivers.json
-// and shares its postMessage/remote-fetch guard with flash/player.ts.
+// WebView. The guest document and EmulatorJS glue live under
+// sdk/platform/vendors, wholly below the application boundary.
 
 import { alertDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
@@ -19,7 +18,7 @@ import { entryFilename } from "../../file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
 import {
   Box,
-  ContentFrame,
+  WebView,
   Icon,
   Span,
   hexColor as hex,
@@ -27,6 +26,7 @@ import {
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WebViewMessage } from "../../../sdk/platform/renderer/types.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
 interface SystemDef {
@@ -61,16 +61,9 @@ export interface RetroMenuItem {
 const RECENT_KEY = "yore.retro.recent";
 const MAX_RECENT = 8;
 
-// No-DOM app code (tsconfig.nodom.json's webworker lib has no `localStorage`),
-// so the global is read through a minimal structural cast — same pattern as
-// executor/wine/terminal's stores — rather than `any`.
-const g = globalThis as {
-  localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
-};
-
 function loadRecents(): string[] {
   try {
-    const v = JSON.parse(g.localStorage?.getItem(RECENT_KEY) || "[]");
+    const v = JSON.parse(readLocalStorage(RECENT_KEY) || "[]");
     return Array.isArray(v) ? v.filter((p: unknown) => typeof p === "string") : [];
   } catch {
     return [];
@@ -78,11 +71,7 @@ function loadRecents(): string[] {
 }
 
 function saveRecents(paths: string[]): void {
-  try {
-    g.localStorage?.setItem(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
-  } catch {
-    // Quota / private mode — recents are a nicety, not state.
-  }
+  writeLocalStorage(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
 }
 
 interface Game {
@@ -146,7 +135,7 @@ export function createRetroDriver(
   stage.child(launch);
   container.child(stage);
 
-  let frame: ContentFrame | null = null;
+  let frame: WebView | null = null;
   let game: Game | null = null;
 
   function clearFrame(): void {
@@ -156,16 +145,16 @@ export function createRetroDriver(
     frame = null;
   }
 
-  function bootFrame(src: string, onMessage: (message: WebViewMessage) => void): ContentFrame {
+  function bootFrame(src: string, onMessage: (message: WebViewMessage) => void): WebView {
     clearFrame();
-    const next = new ContentFrame()
+    const next = new WebView()
       .absolute()
       .inset(0)
       .fill()
       .noBorder()
       .display("block")
       .onMessage(onMessage)
-      .src(src);
+      .source(src);
     frame = next;
     stage.child(next);
     return next;
@@ -235,7 +224,7 @@ export function createRetroDriver(
     // retained frame. Replacing it disposes both its event route and renderer
     // attachment, so a stale document cannot deliver to the new game.
     const thisGame = game;
-    const thisFrame = bootFrame("js/apps/retro/player.html", (data) => {
+    const thisFrame = bootFrame("sdk/platform/vendors/emulatorjs/player.html", (data) => {
       if (!isMessageRecord(data)) return;
       if (data.type === "player-ready") {
         thisFrame.postMessage(

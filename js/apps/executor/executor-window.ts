@@ -16,7 +16,7 @@
 // with the module's home moved off the page. Framed mode transfers the
 // visible Canvas Widget's rendering control to the worker via its one-time
 // `transferToWorker()` operation — a genuinely
-// different shape from `sdk/platform/engine-host.ts`'s `EngineHost.boot()`;
+// different shape from the platform engine capability's boot operation;
 // the retained Canvas capability owns that worker handoff directly.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
@@ -56,12 +56,11 @@ import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
 import { workingArea } from "../../window-manager/index.ts";
-import {
-  onGlobalPointerStream,
-  type PointerSample,
-  type Dispose,
-} from "../../../sdk/platform/dom.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
+import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -181,18 +180,8 @@ export interface ExecutorInstance extends ExecutorDriver {
   raise(): void;
 }
 
-// localStorage via a structural cast — the no-DOM gate's webworker lib has
-// no localStorage on globalThis, same posture as settings.ts/index.ts.
-type MaybeStorage = { localStorage?: { getItem(k: string): string | null } };
-function localStorageGet(key: string): string | null {
-  try {
-    return (globalThis as MaybeStorage).localStorage?.getItem(key) ?? null;
-  } catch {
-    return null; // private mode / disabled storage
-  }
-}
 function debugFlag(key: string): boolean {
-  return localStorageGet(key) === "1";
+  return readLocalStorage(key) === "1";
 }
 
 /** Frameless mode mounts NO screen window: omit hostWidget and no page-side
@@ -521,7 +510,7 @@ export function createExecutorDriver(
     if (debugFlag("yore.executor.netDebug")) env.YORE_MACTCP_DEBUG = "1";
     // localStorage["yore.executor.netSelfTest"]="<host>:<port>:<msg>" → the
     // in-engine MacTCP boot self-test (#711). Test harness only.
-    const selftest = localStorageGet("yore.executor.netSelfTest");
+    const selftest = readLocalStorage("yore.executor.netSelfTest");
     if (selftest) {
       const [sHost, sPort, ...sMsg] = selftest.split(":");
       env.YORE_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
@@ -657,13 +646,12 @@ export function createExecutorDriver(
         vfsDebug: debugFlag("yore.executor.vfsDebug"),
         scrapText: getClipboardText(),
       };
-      const transfer: Transferable[] = [];
+      let canvasTransfer: ReturnType<Canvas["transferToWorker"]> | null = null;
       if (canvasEl) {
-        const offscreen = canvasEl.transferToWorker(SCREEN_W, SCREEN_H);
-        bootMsg.canvas = offscreen;
-        transfer.push(offscreen);
+        canvasTransfer = canvasEl.transferToWorker(SCREEN_W, SCREEN_H);
       }
-      w.postMessage(bootMsg, transfer);
+      if (canvasTransfer) postCanvasToWorker(w, canvasTransfer, bootMsg);
+      else w.postMessage(bootMsg);
 
       // Yore clipboard → guest Scrap mirror: the guest's paste reads the
       // worker-cached text synchronously, so push it whenever it changes.

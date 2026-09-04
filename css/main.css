@@ -88,7 +88,7 @@
 /* The retired taskbar, Quick Launch, and Start-menu sheets are not imported
    here. Their retained Widget trees own component styling through fluent
    modifiers. sdk/gui/taskbar.ts retains only document/media rules that cannot
-   attach to one Widget; js/tooltip.ts owns the desktop-wide tooltip floater. */
+   attach to one Widget; the DOM renderer owns the desktop-wide tooltip floater. */
 /* yore-desktop-icon.css used to @import here. Shell-migration epic #420,
    desktop phase D2: it split in two (zero selector overlap between the
    halves) — the desktop-only chrome (yore-desktop/yore-desktop-icon +

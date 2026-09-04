@@ -24,17 +24,12 @@ import {
   type NickEntry,
 } from "../nicks.ts";
 import { parseIrcLine, encodeIrcLine, createLineBuffer } from "./framing.ts";
+import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
 
 const SERVER = "buzz.internal";
 
 function dbg(...args: unknown[]): void {
-  try {
-    if (globalThis.localStorage?.getItem("yore.buzz.ircDebug") === "1") {
-      console.log("[buzz-irc]", ...args);
-    }
-  } catch {
-    /* */
-  }
+  if (readLocalStorage("yore.buzz.ircDebug") === "1") console.log("[buzz-irc]", ...args);
 }
 
 export async function handleIrcConnection(socket: TcpConn): Promise<void> {

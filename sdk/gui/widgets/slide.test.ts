@@ -108,3 +108,25 @@ test("Slide routes commands and semantic renderer events", () => {
     card: 0,
   });
 });
+
+test("Slide keeps presentation and PDF capabilities behind typed commands", async () => {
+  const renderer = new RecordingRenderer();
+  const slide = new Slide(document);
+  slide.mount(renderer, "slide");
+  renderer.commandResults.push({ type: "none" }, { type: "none" }, { type: "none" });
+  renderer.commandResults.push({
+    type: "slide",
+    result: { type: "bytes-task", value: Promise.resolve(new Uint8Array([37, 80, 68, 70])) },
+  });
+
+  slide.startPresentation(document, 1).navigatePresentation(2).stopPresentation();
+  const bytes = await slide.exportPdf(document);
+
+  expect(bytes).toEqual(new Uint8Array([37, 80, 68, 70]));
+  expect(renderer.commands.map((command) => command.action)).toEqual([
+    { type: "start-presentation", document, card: 1 },
+    { type: "navigate-presentation", card: 2 },
+    { type: "stop-presentation" },
+    { type: "export-pdf", document },
+  ]);
+});

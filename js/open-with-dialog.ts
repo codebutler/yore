@@ -6,7 +6,7 @@
 // files. This replaces the old silent browser-download fallback in
 // file-opener.js — an unknown double-click now asks instead of downloading.
 
-import { APPS } from "./app-registry.ts";
+import { APPS, type AppManifest } from "./app-registry.ts";
 import { customDialog } from "./dialog.ts";
 import {
   openEntryWith,
@@ -24,20 +24,12 @@ import {
   foregroundColor as fg,
   inputColor as bgInput,
 } from "../sdk/gui/toolkit.ts";
+import { downloadUrl } from "../sdk/platform/files.ts";
 
 // APPS' registry-entry shape varies per app (opens/openMimes/openExts/
 // secondaryOpens are declared ad hoc per entry, not a uniform interface) —
 // index it loosely here rather than fighting the giant inferred union.
-interface AppRegistryEntry {
-  kind?: string;
-  label?: string;
-  icon?: string | null;
-  opens?: unknown[];
-  openMimes?: unknown[];
-  openExts?: unknown[];
-  secondaryOpens?: unknown[];
-}
-const AppsMap: Record<string, AppRegistryEntry> = APPS;
+const AppsMap: Record<string, AppManifest> = APPS;
 
 // Apps that can structurally open a file — anything declaring a file-handler
 // binding. Self-opening kinds (wallpaper/saver) never open files.
@@ -72,13 +64,7 @@ async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name
   const { readURL } = await import("./vfs/index.ts");
   const url = await readURL(entry.path).catch(() => null);
   if (!url) return;
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = entry.origName || entry.name || "file";
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  downloadUrl(url, entry.origName || entry.name || "file");
 }
 
 // Show the picker for `entry`. Candidate handlers (default + secondary) sort

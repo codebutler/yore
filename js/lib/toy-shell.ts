@@ -29,9 +29,9 @@
 //                         toolbar/statusbar instead. Game-over/pause
 //                         modals stay on-canvas in both modes — they're a
 //                         play-area concern, not chrome.
-//   surface              — CanvasSurface: ctx()/setBacking()/clientBox()/
-//                         fitBackingToClientBox()/dpr(), CSS-px sized, DPR
-//                         transform already applied. Never the element.
+//   surface              — CanvasSurface: semantic pixels, setBacking(),
+//                         clientBox(), fitBackingToClientBox(), and dpr().
+//                         Never the element or a drawing context.
 //   getWidth()          — playfield width in CSS px
 //   getHeight()         — playfield height in CSS px
 //   onResize(fn)        — register a fn that fires when playfield size changes
@@ -58,14 +58,20 @@
 //                         quit) to flush listeners & remove the canvas
 
 import {
-  keySampleFrom,
   onGlobalPointerStream,
   type Dispose,
   type KeySample,
   type PointerStreamOpts,
 } from "../../sdk/platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../../sdk/platform/canvas.ts";
-import { Box, Canvas, StatusBar, Toolbar } from "../../sdk/gui/toolkit.ts";
+import {
+  accentColor,
+  Box,
+  Canvas,
+  foregroundColor,
+  StatusBar,
+  Toolbar,
+} from "../../sdk/gui/toolkit.ts";
 import type { WindowFrameKeyInfo } from "../../sdk/platform/renderer/window-frame-contract.ts";
 import { mountWidget } from "../../sdk/platform/widget-mount.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
@@ -89,21 +95,22 @@ import type {
 // makeWindowedHost as the one existing native-canvas ownership boundary.
 export function buildToyShell(): ToyShellFrame {
   const wrapper = new Box().flexCol().wFull().h("100%").minH(0);
-  const toolbar = new Toolbar();
+  const toolbar = new Toolbar().borderBottom(accentColor(0.25)).bg(accentColor(0.03));
   const area = new Box().relative().grow().minH(0).clip();
-  const statusbar = new StatusBar().gap(12);
+  const statusbar = new StatusBar()
+    .gap(12)
+    .borderTop(accentColor(0.25))
+    .bg(accentColor(0.05))
+    .color(foregroundColor(0.85));
   wrapper.child(toolbar).child(area).child(statusbar);
   return { wrapper, toolbar, area, statusbar };
 }
 
 // Shared by both host builders: resize the backing store to the canvas's
-// CSS box × dpr and re-apply the draw transform (fitBackingToClientBox
-// resets it), so games always draw in CSS px. Returns the box so a caller
+// CSS box × dpr. Returns the box so a caller
 // can cache it (avoids a layout read on every getWidth()/getHeight() call).
 function applyCanvasTransform(surface: CanvasSurface): CanvasBox {
-  const box = surface.fitBackingToClientBox();
-  surface.ctx().setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
-  return box;
+  return surface.fitBackingToClientBox();
 }
 
 function toObstacle(r: {
@@ -182,7 +189,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
       fillObstacleMask(buf, cell, cols, rows, selectors);
     },
     registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose {
-      const off = pushHandler(name, (e) => fn(keySampleFrom(e, "down")));
+      const off = pushHandler(name, (e) => fn(e));
       cleanups.push(off);
       return off;
     },

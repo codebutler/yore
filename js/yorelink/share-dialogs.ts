@@ -17,9 +17,8 @@
 // button and Escape hide it — same as toggling the chip — so it can be
 // reopened from the statusbar; only the session ending tears it down.
 
-import { mountWindow } from "../app-mount.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.ts";
-import { on as busOn } from "../bus.ts";
+import { destroyWindowGroup, showWindowGroup, hideWindowGroup } from "../window-actions.ts";
+import { mountToolkitWindow, onAppWindowClose } from "../gui-app.ts";
 import { copyText } from "../clipboard.ts";
 import {
   Box,
@@ -31,8 +30,8 @@ import {
   foregroundColor as fg,
   inputColor as input,
   warningColor as warning,
+  type Window,
 } from "../../sdk/gui/toolkit.ts";
-import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
 // (js/yorelink/y-session.ts's `participants()`).
@@ -43,7 +42,7 @@ interface Participant {
 }
 
 /**
- * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: unknown, onStop?: () => void }} opts
+ * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: Window, onStop?: () => void }} opts
  */
 
 export function makeShareInfo({
@@ -56,13 +55,12 @@ export function makeShareInfo({
   app: string;
   role: "host" | "peer";
   link: string;
-  // Opaque document-window handle (a `yore-window`/toolkit window instance
-  // from the calling app) — only ever reference-compared against the value
-  // TOPIC_BEFORE_CLOSE fires with, never called upon here.
-  parentWin?: unknown;
+  // Semantic document-window identity from the calling app. The shared
+  // lifecycle helper translates the app's close event to this identity.
+  parentWin?: Window;
   onStop?: () => void;
 }) {
-  let win: WindowHandle | null = null;
+  let win: Window | null = null;
   let listEl: Box | null = null;
   let headingEl: Box | null = null;
   let shown = false;
@@ -144,27 +142,32 @@ export function makeShareInfo({
     renderHeading();
     renderList();
 
-    const mounted = await mountWindow({
-      app,
-      title: "YoreLink",
-      utility: true,
-      noMinimize: true,
-      noMaximize: true,
-      noResize: true,
-      noTaskButton: true,
-      isolated: true,
-      width: 260,
-      height: 260,
-      body: root,
-      // The × hides (like toggling the chip), it doesn't end the session —
-      // reopen from the statusbar. Real teardown happens in close().
-      onClose: () => hide(),
-    });
-    win = mounted;
+    const mounted = await mountToolkitWindow(
+      {
+        app,
+        title: "YoreLink",
+        utility: true,
+        noMinimize: true,
+        noMaximize: true,
+        noResize: true,
+        noTaskButton: true,
+        isolated: true,
+        width: 260,
+        height: 260,
+        // The × hides (like toggling the chip), it doesn't end the session —
+        // reopen from the statusbar. Real teardown happens in close().
+        onClose: () => hide(),
+      },
+      (dialog) => {
+        dialog.child(root);
+        return null;
+      },
+    );
+    win = mounted.win;
     shown = true;
     // Parent/child: the dialog dies with its document window.
     if (parentWin)
-      parentUnsub = busOn(TOPIC_BEFORE_CLOSE, (w: unknown) => {
+      parentUnsub = onAppWindowClose(app, (w) => {
         if (w === parentWin) destroy();
       });
     let copiedTimer: number | null = null;
@@ -185,7 +188,7 @@ export function makeShareInfo({
         console.error("[share-info] onStop threw:", e);
       }
     });
-    mounted.setKeyHandler((e) => {
+    win?.onKey((e) => {
       if (e.key === "Escape") {
         hide();
         return true;
@@ -233,7 +236,7 @@ export function makeShareInfo({
     shown = false;
     if (w) {
       try {
-        w.remove();
+        destroyWindowGroup(w);
       } catch {}
     }
   }

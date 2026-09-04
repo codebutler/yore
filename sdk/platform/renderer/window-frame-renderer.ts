@@ -5,17 +5,20 @@
 import type {
   WindowFrameCommand,
   WindowFrameCommandResult,
+  WindowFrameAppearance,
   WindowFrameEventSink,
   WindowFrameGeometry,
   WindowFrameIdentity,
   WindowFrameOptions,
+  WindowFramePaperPalette,
   WindowFramePositionClamp,
   WindowFrameRect,
+  WindowFrameState,
   WindowFrameStyleResource,
   WindowFrameTitleEdit,
 } from "./window-frame-contract.ts";
 import { snapToCell, snapWithElastic } from "./window-frame-math.ts";
-import { windowHandle } from "../window.ts";
+import { windowHandle, type WindowHandle } from "../window.ts";
 
 const FRAME_Z_BANDS = { sticky: 50, windowBase: 100, alwaysOnTop: 700 } as const;
 
@@ -203,7 +206,7 @@ yore-resize {
  * host window must contribute no chrome — the background/border/box-shadow
  * would otherwise show through those transparent margins as a white "double
  * frame" around the guest window. The wayland compositor shell tags the
- * mounted window POST-mount (js/linux/wayland-compositor.js adds .wl-csd),
+ * mounted window POST-mount (js/linux/wayland-window-host.ts adds .wl-csd),
  * and the frame background/border/shadow are committed INLINE at
  * construction, so these need !important to win — same reasoning as the
  * paper-skin .active rules above. (Mirrors css/yore-window.css's
@@ -308,11 +311,14 @@ html.mobile .yore-window > yore-body::after {
 html.mobile .yore-window[group]:not([group-lead]):not([group="amp"]) {
   display: none !important;
 }
-/* Visible separator between stacked Amp cluster members on mobile — chrome
- * is hidden so without this each member's bounds blur into the next, and
- * the empty Viz panel reads as "Viz isn't showing up". */
-html.mobile .yore-window[group="amp"]:not([group-lead]) {
+/* A cluster member may request a visible mobile separator. The frame owns
+ * the lowering so apps don't need selectors that reach outside their body. */
+html.mobile .yore-window[mobile-cluster-separator="subtle"] {
   border-top: 1px solid rgb(var(--c-accent) / 0.35) !important;
+  border-bottom-width: 0;
+}
+html.mobile .yore-window[mobile-cluster-separator="strong"] {
+  border-top: 1px solid rgb(var(--c-accent) / 0.55) !important;
   border-bottom-width: 0;
 }
 /* ---- Group-clustered windows (classic yore-window.css parity — this block
@@ -334,6 +340,9 @@ html.mobile .yore-window[group="amp"]:not([group-lead]) {
 .yore-window[group]:not([group-lead]) yore-maximize {
   display: none;
 }
+.yore-window[group]:not([group-lead])[independent-close] yore-close {
+  display: block;
+}
 .yore-window[data-dock-side="bottom"][data-edge-covered]:not([data-detached]) {
   border-top-width: 0 !important;
 }
@@ -354,8 +363,7 @@ html.mobile .yore-window[group="amp"]:not([group-lead]) {
  * unlike the classic yore-body, which only flipped to a flex column on
  * mobile. What's genuinely mobile-only is how its CHILDREN size: on mobile
  * the app body must fill the maximized window without depending on
- * height policy (which bypasses entirely on mobile — see the apply-height
- * below — and doesn't know about per-app toolbar classes like
+ * height policy, which doesn't know about per-app toolbar classes like
  * .yore-filer-toolbar). yore-toolbar and yore-statusbar keep their natural size;
  * everything else stretches. NOTE: like the settling-transition rule in
  * js/app-styles.js's embedded window-body sheet, the ".yore-window-body >
@@ -442,7 +450,7 @@ html.yore-window-dragging * {
  * below, which no widget call can reach, are left here). The classic
  * "html.mobile .yore-dialog.open"/".closing { transform: none }" rules are NOT
  * carried forward: .open/.closing are stamped only on
- * .yore-modal-host/.yore-dialog-sheet-dim by js/window-manager/dialog-host.js,
+ * .yore-modal-host/.yore-dialog-sheet-dim by the platform dialog renderer,
  * never on the .yore-dialog window itself, so that class combination never
  * occurs — dead even in the classic sheet — and the base rule below already
  * sets transform: none unconditionally. */
@@ -492,6 +500,52 @@ html.mobile .yore-dialog yore-close::after {
 
 const styleResources = new WeakMap<WindowFrameStyleResource, readonly CSSStyleSheet[]>();
 let nextStyleResource = 1;
+
+type WindowFrameOwnerBridge = (window: WindowHandle, owner: WindowHandle | null) => void;
+let ownerBridge: WindowFrameOwnerBridge | null = null;
+type WindowFrameDetachBridge = (window: WindowHandle) => void;
+let detachBridge: WindowFrameDetachBridge | null = null;
+type DesktopPointerBridge = () => void;
+let desktopPointerBridge: DesktopPointerBridge | null = null;
+
+/** Install the host window manager's ownership policy at the DOM boundary. */
+export function registerWindowFrameOwnerBridge(bridge: WindowFrameOwnerBridge): void {
+  ownerBridge = bridge;
+}
+
+/** Apply ownership without importing shell policy into the renderer. */
+export function applyWindowFrameOwner(window: HTMLElement, owner: HTMLElement | null): void {
+  ownerBridge?.(windowHandle(window), owner ? windowHandle(owner) : null);
+}
+
+/** Install host lifecycle cleanup at the DOM boundary. */
+export function registerWindowFrameDetachBridge(bridge: WindowFrameDetachBridge): void {
+  detachBridge = bridge;
+}
+
+/** Let the host manager perform registry/stack cleanup before removal. */
+export function applyWindowFrameDetach(window: HTMLElement): void {
+  detachBridge?.(windowHandle(window));
+}
+
+/** Keep desktop-click deactivation in the native renderer boundary. */
+export function registerDesktopPointerBridge(bridge: DesktopPointerBridge): void {
+  desktopPointerBridge = bridge;
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (
+      target.closest(
+        ".yore-window, #yore-taskbar, #yore-start-menu, yore-desktop-icon, yore-surface, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim",
+      )
+    )
+      return;
+    desktopPointerBridge?.();
+  });
+}
 
 function ensureFrameStyles(): void {
   if (document.head.querySelector("style[data-yore-window-frame]") !== null) return;
@@ -553,6 +607,84 @@ function setIdentity(element: HTMLElement, identity: WindowFrameIdentity): void 
   if (identity.userClosed) element.dataset.userClosed = "1";
 }
 
+function setAppearance(element: HTMLElement, appearance: WindowFrameAppearance): void {
+  if (appearance.clientDecorated !== undefined)
+    element.classList.toggle("wl-csd", appearance.clientDecorated);
+  if (appearance.independentStack !== undefined)
+    element.toggleAttribute("independent-stack", appearance.independentStack);
+  if (appearance.detached !== undefined) {
+    if (appearance.detached) {
+      element.dataset.detached = "1";
+    } else {
+      delete element.dataset.detached;
+    }
+  }
+  if (appearance.group !== undefined) {
+    if (appearance.group == null) {
+      element.removeAttribute("group");
+      delete element.dataset.group;
+    } else {
+      element.setAttribute("group", appearance.group);
+      element.dataset.group = appearance.group;
+    }
+  }
+  if (appearance.groupLead !== undefined) {
+    element.toggleAttribute("group-lead", appearance.groupLead);
+    if (appearance.groupLead) element.dataset.groupLead = "1";
+    else delete element.dataset.groupLead;
+  }
+  if (appearance.independentClose !== undefined)
+    element.toggleAttribute("independent-close", appearance.independentClose);
+  if (appearance.mobileClusterSeparator !== undefined) {
+    if (appearance.mobileClusterSeparator == null) {
+      element.removeAttribute("mobile-cluster-separator");
+      delete element.dataset.mobileClusterSeparator;
+    } else {
+      element.setAttribute("mobile-cluster-separator", appearance.mobileClusterSeparator);
+      element.dataset.mobileClusterSeparator = appearance.mobileClusterSeparator;
+    }
+  }
+  if (appearance.icon !== undefined) {
+    if (appearance.icon == null) element.removeAttribute("icon");
+    else element.setAttribute("icon", appearance.icon);
+  }
+  if (appearance.iconImage !== undefined) {
+    if (appearance.iconImage == null) delete element.dataset.iconImg;
+    else element.dataset.iconImg = appearance.iconImage;
+  }
+  if (appearance.taskLabel !== undefined) {
+    if (appearance.taskLabel == null) delete element.dataset.taskLabel;
+    else element.dataset.taskLabel = appearance.taskLabel;
+  }
+}
+
+function frameState(element: HTMLElement): WindowFrameState {
+  return {
+    visible: element.classList.contains("visible"),
+    minimized: element.classList.contains("minimized"),
+    active: element.classList.contains("active"),
+    closed: !!element.dataset.closed,
+    maximized: element.classList.contains("maximized"),
+    taskButtonHidden: element.hasAttribute("no-task-button"),
+    attention: element.hasAttribute("attention"),
+    offDesktop: element.classList.contains("yore-ws-hidden"),
+  };
+}
+
+function setPaperPalette(element: HTMLElement, palette: WindowFramePaperPalette): void {
+  element.style.setProperty("--c-accent", palette.accent);
+  element.style.setProperty("--sticky-paper", palette.paper);
+  element.style.setProperty("--sticky-ink", palette.ink);
+  element.style.setProperty("--sticky-line-color", palette.lineColor);
+  element.style.setProperty("--paper-thumb", palette.thumb);
+}
+
+function setPaperColor(element: HTMLElement, colorId: string | null): void {
+  if (colorId == null) delete element.dataset.color;
+  else element.dataset.color = colorId;
+  element.setAttribute("skin", "paper");
+}
+
 function setLeadingLabel(element: HTMLElement, value: string): void {
   const first = element.firstChild;
   if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = value;
@@ -573,6 +705,8 @@ export class DomWindowFrameAttachment {
   private drag: { x: number; y: number; frame: WindowFrameRect } | null = null;
   private resize: { x: number; y: number; frame: WindowFrameRect } | null = null;
   private collapseDispose: (() => void) | null = null;
+  private motionGeneration = 0;
+  private motionPreviousTransition: string | null = null;
   private resizeMetrics: {
     minWidth: number;
     minHeight: number;
@@ -596,6 +730,11 @@ export class DomWindowFrameAttachment {
     }
     if (options.groupLead) element.setAttribute("group-lead", "");
     if (options.groupLead) element.dataset.groupLead = "1";
+    if (options.independentClose) element.setAttribute("independent-close", "");
+    if (options.mobileClusterSeparator) {
+      element.setAttribute("mobile-cluster-separator", options.mobileClusterSeparator);
+      element.dataset.mobileClusterSeparator = options.mobileClusterSeparator;
+    }
     if (options.minId) {
       element.setAttribute("min-id", options.minId);
       element.dataset.minId = options.minId;
@@ -904,12 +1043,23 @@ export class DomWindowFrameAttachment {
       case "configure":
         setIdentity(this.element, command.identity);
         return { type: "none" };
+      case "set-appearance":
+        setAppearance(this.element, command.appearance);
+        return { type: "none" };
+      case "set-owner":
+        // Ownership is resolved by the DOM renderer, which has the mounted
+        // semantic-id → native-node table. This attachment only accepts the
+        // command as part of the closed frame protocol.
+        return { type: "none" };
+      case "detach":
+        return { type: "none" };
       case "reveal":
         if (!command.sheetOwnsAppear || this.element.classList.contains("fade-in"))
           void this.element.offsetWidth;
         this.element.classList.add("visible");
         return { type: "none" };
       case "set-geometry":
+        this.cancelMotion();
         setGeometry(this.element, command.geometry);
         return { type: "none" };
       case "move-to":
@@ -919,6 +1069,33 @@ export class DomWindowFrameAttachment {
         };
       case "read-frame":
         return { type: "frame", frame: frameOf(this.element) };
+      case "read-state":
+        return { type: "state", state: frameState(this.element) };
+      case "set-geometry-persistence-key":
+        windowHandle(this.element).setGeomKey(command.key);
+        return { type: "none" };
+      case "set-paper-color":
+        setPaperColor(this.element, command.colorId);
+        return { type: "none" };
+      case "read-paper-color":
+        return { type: "paper-color", colorId: this.element.dataset.color ?? null };
+      case "set-paper-palette":
+        setPaperPalette(this.element, command.palette);
+        return { type: "none" };
+      case "read-pinned":
+        return { type: "pinned", pinned: this.element.hasAttribute("sticky") };
+      case "set-pinned":
+        this.element.toggleAttribute("sticky", command.pinned);
+        this.element.toggleAttribute("no-task-button", command.pinned);
+        return { type: "none" };
+      case "on-context-menu":
+        return {
+          type: "dispose",
+          dispose: windowHandle(this.element).onContextMenu(command.handler),
+        };
+      case "set-visibility":
+        this.element.classList.toggle("visible", command.visible);
+        return { type: "none" };
       case "set-title":
         this.element.setAttribute("label", command.title ?? "");
         if (this.titleLabel) setLeadingLabel(this.titleLabel, command.title ?? "");
@@ -946,10 +1123,6 @@ export class DomWindowFrameAttachment {
         }
         return { type: "none" };
       }
-      case "apply-height":
-        if (this.options.mobile) return { type: "none" };
-        setGeometry(this.element, { height: command.height });
-        return { type: "none" };
       case "activate":
         this.eventSink({ type: "intent", intent: { type: "activate" } });
         return { type: "none" };
@@ -1033,21 +1206,40 @@ export class DomWindowFrameAttachment {
   private moveTo(left: number, top: number, durationMs: number): Promise<void> {
     const duration = Math.max(0, Number.isFinite(durationMs) ? durationMs : 0);
     if (duration === 0) {
+      this.cancelMotion();
       setGeometry(this.element, { left, top });
       return Promise.resolve();
     }
+    this.cancelMotion();
+    const generation = ++this.motionGeneration;
     const previous = this.element.style.getPropertyValue("transition");
+    this.motionPreviousTransition = previous;
     this.element.style.setProperty(
       "transition",
       `left ${duration}ms ease-in-out, top ${duration}ms ease-in-out`,
     );
-    requestAnimationFrame(() => setGeometry(this.element, { left, top }));
+    requestAnimationFrame(() => {
+      if (this.motionGeneration === generation) setGeometry(this.element, { left, top });
+    });
     return new Promise((resolve) => {
       setTimeout(() => {
+        if (this.motionGeneration !== generation) {
+          resolve();
+          return;
+        }
         this.element.style.setProperty("transition", previous);
+        this.motionPreviousTransition = null;
         resolve();
       }, duration + 30);
     });
+  }
+
+  private cancelMotion(): void {
+    this.motionGeneration++;
+    if (this.motionPreviousTransition !== null) {
+      this.element.style.setProperty("transition", this.motionPreviousTransition);
+      this.motionPreviousTransition = null;
+    }
   }
 
   private beginTitleEdit(edit: WindowFrameTitleEdit): () => void {
@@ -1090,6 +1282,7 @@ export class DomWindowFrameAttachment {
   }
 
   dispose(): void {
+    this.cancelMotion();
     this.titleEditDispose?.();
     this.collapseDispose?.();
     for (const dispose of this.listeners.splice(0)) dispose();

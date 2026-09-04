@@ -20,7 +20,8 @@
 // sub-stepped 6× per frame so the ball can't tunnel; ball speed is clamped after
 // each sub-step.
 
-import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
+import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import {
   Box,
   Canvas,
@@ -28,6 +29,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
+import type { CanvasPrimitive, ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -136,12 +138,12 @@ function flipperTip(
 }
 
 interface Palette {
-  accent: string;
-  accentDim: string;
-  accentSoft: string;
-  fg: string;
-  fgDim: string;
-  fgSoft: string;
+  accent: ThemeColor;
+  accentDim: ThemeColor;
+  accentSoft: ThemeColor;
+  fg: ThemeColor;
+  fgDim: ThemeColor;
+  fgSoft: ThemeColor;
 }
 
 export interface PinballKey {
@@ -200,8 +202,6 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
       if (state.phase === "gameover") startNewGame();
     });
   stage.child(overlay);
-  let ctx: OffscreenCanvasRenderingContext2D | null = null;
-
   let rafId: number | null = null;
   let lastT = 0;
   let palette: Palette | null = null;
@@ -460,108 +460,123 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
   // ── Render ─────────────────────────────────────────────────────────
 
   function readPalette(): Palette {
-    const accent = (canvasEl.computedStyle("--c-accent") || "180 180 200").trim();
-    const fg = (canvasEl.computedStyle("--c-fg") || "230 230 230").trim();
     return {
-      accent: `rgb(${accent})`,
-      accentDim: `rgb(${accent} / 0.35)`,
-      accentSoft: `rgb(${accent} / 0.18)`,
-      fg: `rgb(${fg})`,
-      fgDim: `rgb(${fg} / 0.55)`,
-      fgSoft: `rgb(${fg} / 0.25)`,
+      accent: accent(1),
+      accentDim: accent(0.35),
+      accentSoft: accent(0.18),
+      fg: fg(1),
+      fgDim: fg(0.55),
+      fgSoft: fg(0.25),
     };
   }
 
   function render(): void {
-    if (!ctx) ctx = canvasEl.ctx();
     if (!palette) palette = readPalette();
     const p = palette;
-
-    ctx.clearRect(0, 0, PF_W, PF_H);
-
-    ctx.fillStyle = p.accentSoft;
-    ctx.fillRect(PLUNGER_LANE_X, 0, PLUNGER_LANE_W, PF_H);
-
-    ctx.strokeStyle = p.accent;
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
+    const primitives: CanvasPrimitive[] = [];
+    primitives.push({
+      type: "rectangle",
+      origin: [PLUNGER_LANE_X, 0],
+      size: [PLUNGER_LANE_W, PF_H],
+      fill: p.accentSoft,
+    });
     for (const w of walls) {
-      ctx.beginPath();
-      ctx.moveTo(w.ax, w.ay);
-      ctx.lineTo(w.bx, w.by);
-      ctx.stroke();
+      primitives.push({
+        type: "line",
+        from: [w.ax, w.ay],
+        to: [w.bx, w.by],
+        color: p.accent,
+        width: 3,
+        cap: "round",
+      });
     }
-
-    ctx.strokeStyle = p.fg;
-    ctx.lineWidth = 6;
     for (const s of slings) {
-      ctx.beginPath();
-      ctx.moveTo(s.ax, s.ay);
-      ctx.lineTo(s.bx, s.by);
-      ctx.stroke();
+      primitives.push({
+        type: "line",
+        from: [s.ax, s.ay],
+        to: [s.bx, s.by],
+        color: p.fg,
+        width: 6,
+        cap: "round",
+      });
     }
 
     for (const b of bumpers) {
-      ctx.fillStyle = p.accentSoft;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = p.accent;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      primitives.push({
+        type: "circle",
+        center: [b.x, b.y],
+        radius: b.r,
+        fill: p.accentSoft,
+        stroke: p.accent,
+        strokeWidth: 2,
+      });
     }
 
     const now = performance.now();
     state.flashes = state.flashes.filter((f) => f.until > now);
     for (const f of state.flashes) {
       const t = (f.until - now) / 140;
-      ctx.strokeStyle = p.fg;
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = t;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r + (1 - t) * 10, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      primitives.push({
+        type: "circle",
+        center: [f.x, f.y],
+        radius: f.r + (1 - t) * 10,
+        stroke: fg(t),
+        strokeWidth: 2,
+      });
     }
 
-    drawFlipper(LEFT_PIVOT, state.leftAngle, true);
-    drawFlipper(RIGHT_PIVOT, state.rightAngle, false);
-
-    ctx.fillStyle = p.fg;
-    ctx.beginPath();
-    ctx.arc(state.bx, state.by, BALL_R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = p.accentSoft;
-    ctx.beginPath();
-    ctx.arc(state.bx - 2, state.by - 2, BALL_R * 0.45, 0, Math.PI * 2);
-    ctx.fill();
+    drawFlipper(primitives, LEFT_PIVOT, state.leftAngle, true);
+    drawFlipper(primitives, RIGHT_PIVOT, state.rightAngle, false);
+    primitives.push({
+      type: "circle",
+      center: [state.bx, state.by],
+      radius: BALL_R,
+      fill: p.fg,
+    });
+    primitives.push({
+      type: "circle",
+      center: [state.bx - 2, state.by - 2],
+      radius: BALL_R * 0.45,
+      fill: p.accentSoft,
+    });
 
     if (state.phase === "plunger") {
       const x = PLUNGER_LANE_X + PLUNGER_LANE_W / 2;
-      ctx.strokeStyle = p.fgDim;
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(x, PF_H - 6);
-      ctx.lineTo(x, PF_H - 6 - 30 * (1 - state.charge));
-      ctx.stroke();
+      primitives.push({
+        type: "line",
+        from: [x, PF_H - 6],
+        to: [x, PF_H - 6 - 30 * (1 - state.charge)],
+        color: p.fgDim,
+        width: 6,
+        cap: "round",
+      });
     }
+    canvasEl.scene(primitives, PF_W, PF_H);
   }
 
   // Only called from render(), after its `!ctx`/`!palette` guards — assert.
-  function drawFlipper(pivot: { x: number; y: number }, angle: number, leftSide: boolean): void {
+  function drawFlipper(
+    primitives: CanvasPrimitive[],
+    pivot: { x: number; y: number },
+    angle: number,
+    leftSide: boolean,
+  ): void {
     const tip = flipperTip(pivot, angle, leftSide);
-    const c = ctx!;
-    c.strokeStyle = palette!.fg;
-    c.lineWidth = FLIPPER_THICKNESS;
-    c.lineCap = "round";
-    c.beginPath();
-    c.moveTo(pivot.x, pivot.y);
-    c.lineTo(tip.x, tip.y);
-    c.stroke();
-    c.fillStyle = palette!.accent;
-    c.beginPath();
-    c.arc(pivot.x, pivot.y, 3, 0, Math.PI * 2);
-    c.fill();
+    const p = palette!;
+    primitives.push({
+      type: "line",
+      from: [pivot.x, pivot.y],
+      to: [tip.x, tip.y],
+      color: p.fg,
+      width: FLIPPER_THICKNESS,
+      cap: "round",
+    });
+    primitives.push({
+      type: "circle",
+      center: [pivot.x, pivot.y],
+      radius: 3,
+      fill: p.accent,
+    });
   }
 
   // ── Input ──────────────────────────────────────────────────────────

@@ -7,14 +7,11 @@ import { entryFilename } from "../../file-handlers.ts";
 import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import type { FlashConsole, FlashConsoleState } from "../../../sdk/gui/toolkit.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 const MOVIE_EXTS = ["swf", "spl"];
 const RECENT_KEY = "yore.flash.recent";
 const MAX_RECENT = 8;
-
-const storage = globalThis as {
-  localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
-};
 
 export interface FlashMenuItem {
   label?: string;
@@ -40,7 +37,7 @@ export interface FlashDriver {
 
 function loadRecents(): string[] {
   try {
-    const value = JSON.parse(storage.localStorage?.getItem(RECENT_KEY) || "[]");
+    const value = JSON.parse(readLocalStorage(RECENT_KEY) || "[]");
     return Array.isArray(value)
       ? value.filter((path: unknown): path is string => typeof path === "string")
       : [];
@@ -50,11 +47,7 @@ function loadRecents(): string[] {
 }
 
 function saveRecents(paths: string[]): void {
-  try {
-    storage.localStorage?.setItem(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
-  } catch {
-    // Recents are optional in private/quota-constrained storage.
-  }
+  writeLocalStorage(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
 }
 
 function isMovieFilename(name: string): boolean {

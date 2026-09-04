@@ -36,8 +36,13 @@ export default {
   id: "sam",
   label: "SAM — 1982 retro robot",
   // Apply a preset (speed/pitch/throat/mouth); rebuilds on next render.
-  configure(cfg: { speed: number; pitch: number; throat: number; mouth: number }) {
-    voice = { ...DEFAULT_VOICE, ...cfg };
+  configure(cfg: Readonly<Record<string, string | number | undefined>>) {
+    voice = {
+      speed: Number(cfg.speed ?? DEFAULT_VOICE.speed),
+      pitch: Number(cfg.pitch ?? DEFAULT_VOICE.pitch),
+      throat: Number(cfg.throat ?? DEFAULT_VOICE.throat),
+      mouth: Number(cfg.mouth ?? DEFAULT_VOICE.mouth),
+    };
     sam = null;
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number, lowpass?: number } | null>} */

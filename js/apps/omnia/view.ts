@@ -491,7 +491,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // Alt+←/→/Home are named actions (so scripting can dispatch them too);
   // the Escape-dismisses-popover branch needs the live "is a popover open?"
   // check the keymap's chord table can't express, so the actual key routing
-  // stays a single raw window.onKey handler — `win.setKeyHandler` is a
+  // stays a single raw window.onKey handler — `win.onKey` is a
   // one-slot seam (js/window-manager/index.js), so a separate `cx.bindKeys`
   // call here would silently steal it back from this handler (or vice
   // versa) rather than composing with it.

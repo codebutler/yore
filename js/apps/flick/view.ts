@@ -22,7 +22,7 @@ import {
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import { storage } from "../../app-state.ts";
 import { readURL as vfsReadURL } from "../../vfs/index.ts";

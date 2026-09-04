@@ -171,6 +171,11 @@ export interface AppCreateSpec {
   icon?: string | null;
 }
 
+export interface CreatableFile extends AppCreateSpec {
+  readonly appId: string;
+  readonly icon: string | null;
+}
+
 // One registry entry — the manifest fields documented in the header
 // comment above. Extra app-specific fields (scriptClass, events, …)
 // ride along untyped via the index signature.
@@ -488,46 +493,34 @@ const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 //
 // Every running app gets a ProcessRecord owned by this module. The record
 // is the authoritative roster of resources the app holds: windows, tray
-// icons, intervals, timeouts, RAFs, listeners, observers, bus subs,
+// icons, intervals, timeouts, scheduled frames,
 // custom teardowns. Apps acquire resources through the `proc.*` helpers
 // returned by getProc(id) so the registry can guarantee clean teardown
 // on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
 import { emit as busEmit, on as busOn } from "./bus.ts";
-import { WindowHandle, windowAt, windowHandle } from "../sdk/platform/window.ts";
+import { WindowHandle } from "../sdk/platform/window.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
+import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
+import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 
-// bus.emit's payload is optional at runtime; js/bus.ts is mid-conversion
-// and its inferred signature demands one — retype locally for the two
-// payload-less signals this module fires.
-const emitSignal = busEmit as (topic: string, payload?: unknown) => void;
 import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./window-actions.ts";
 
 export const TOPIC_PROCESSES_CHANGED = "yore.processes.changed";
 export const TOPIC_SERVICES_CHANGED = "yore.services.changed";
-
-// One tracked addEventListener registration (see getProc().addListener).
-interface TrackedListener {
-  target: EventTarget;
-  type: string;
-  handler: EventListener;
-  opts?: boolean | AddEventListenerOptions;
-}
 
 class ProcessRecord {
   id: string;
   entry: AppManifest | undefined;
   module: AppModule | null;
   instance: AppInstance | null;
-  windows: Set<HTMLElement>;
+  windows: Set<WindowHandle>;
   // Tray registrations are value identities owned by the tray widget layer;
   // keeping DOM elements here would couple process lifetime to one renderer.
   tray: Map<object, (() => void) | null>;
   intervals: Set<number>;
   timeouts: Set<number>;
-  rafIds: Set<number>;
-  listeners: Set<TrackedListener>;
-  observers: Set<{ disconnect: () => void }>;
-  unsubs: Set<() => void>;
+  frames: Set<() => void>;
   teardowns: Set<() => void>;
   _quitting: boolean;
 
@@ -540,10 +533,7 @@ class ProcessRecord {
     this.tray = new Map();
     this.intervals = new Set();
     this.timeouts = new Set();
-    this.rafIds = new Set();
-    this.listeners = new Set();
-    this.observers = new Set();
-    this.unsubs = new Set();
+    this.frames = new Set();
     this.teardowns = new Set();
     this._quitting = false; // guards quitApp re-entrancy (see quitApp)
   }
@@ -553,8 +543,7 @@ class ProcessRecord {
     // unregisterWindow) leave detached refs in the Set; isConnected
     // catches those instead of trusting them as alive.
     for (const w of this.windows) {
-      const handle = windowHandle(w);
-      if (handle.isConnected() && !handle.flag("closed")) return true;
+      if (w.isConnected() && !w.flag("closed")) return true;
     }
     return false;
   }
@@ -562,8 +551,7 @@ class ProcessRecord {
     if (this.hasLiveWindow()) return true;
     if (this.tray.size) return true;
     if (this.intervals.size || this.timeouts.size) return true;
-    if (this.rafIds.size || this.listeners.size) return true;
-    if (this.observers.size || this.unsubs.size) return true;
+    if (this.frames.size) return true;
     if (this.teardowns.size) return true;
     if (VISUAL_KINDS.has(this.entry?.kind ?? "") && this.instance) {
       try {
@@ -576,7 +564,7 @@ class ProcessRecord {
   }
   // Should the app keep running once its last window has closed? Only an
   // EXPLICIT background presence counts — a live window, a tray icon, or an
-  // active visual. Background getProc resources (timers/listeners/observers)
+  // active visual. Background getProc resources (timers/frame callbacks)
   // deliberately do NOT: when × closes the last window, those get released
   // by the sweep rather than pinning a window-less, trayless record alive
   // forever (the "shows as running after close" bug in issue #90). Distinct
@@ -612,7 +600,7 @@ function ensureRecord(id: string) {
 }
 
 function notifyProcessesChanged() {
-  emitSignal(TOPIC_PROCESSES_CHANGED);
+  busEmit(TOPIC_PROCESSES_CHANGED);
 }
 
 // Per-app handle. Apps stash this at module scope and use it for every
@@ -659,56 +647,19 @@ export function getProc(id: string) {
       ensureRecord(id).timeouts.delete(tid);
     },
 
-    rAF(fn: (now: number) => void) {
+    scheduleFrame(fn: (now: number) => void) {
       const rec = ensureRecord(id);
-      const rid = requestAnimationFrame((t) => {
-        rec.rafIds.delete(rid);
-        fn(t);
+      let cancelNative = () => {};
+      const cancel = () => {
+        cancelNative();
+        rec.frames.delete(cancel);
+      };
+      cancelNative = scheduleFrame((time) => {
+        rec.frames.delete(cancel);
+        fn(time);
       });
-      rec.rafIds.add(rid);
-      return rid;
-    },
-    cancelRAF(rid: number) {
-      cancelAnimationFrame(rid);
-      ensureRecord(id).rafIds.delete(rid);
-    },
-
-    addListener(
-      target: EventTarget,
-      type: string,
-      handler: EventListener,
-      opts?: boolean | AddEventListenerOptions,
-    ) {
-      const rec = ensureRecord(id);
-      target.addEventListener(type, handler, opts);
-      const entry = { target, type, handler, opts };
-      rec.listeners.add(entry);
-      return () => {
-        target.removeEventListener(type, handler, opts);
-        rec.listeners.delete(entry);
-      };
-    },
-
-    // Register a pre-constructed observer (MutationObserver, ResizeObserver,
-    // IntersectionObserver) so kill() can disconnect it. App still calls
-    // observer.observe(target, opts) — wrapping that would hide the
-    // target-list, which apps sometimes need.
-    observe<T extends { disconnect: () => void }>(observer: T): T {
-      ensureRecord(id).observers.add(observer);
-      return observer;
-    },
-
-    onBus(topic: string, fn: (payload: unknown) => void) {
-      const rec = ensureRecord(id);
-      const unsub = busOn(topic, fn);
-      const wrapped = () => {
-        try {
-          unsub();
-        } catch {}
-        rec.unsubs.delete(wrapped);
-      };
-      rec.unsubs.add(wrapped);
-      return wrapped;
+      rec.frames.add(cancel);
+      return cancel;
     },
 
     registerTeardown(fn: () => void) {
@@ -721,17 +672,27 @@ export function getProc(id: string) {
 
 // Registry-internal hooks for window + tray auto-registration. Imported
 // by app-mount.js and taskbar/tray.js, not by app code.
-export function registerWindow(id: string, win: HTMLElement | WindowHandle) {
+export function registerWindow(id: string, win: WindowHandle) {
   if (!id || !win) return;
-  const winEl = win instanceof WindowHandle ? win.node() : win;
-  ensureRecord(id).windows.add(winEl);
+  ensureRecord(id).windows.add(win);
   notifyProcessesChanged();
 }
-export function unregisterWindow(id: string, winEl: HTMLElement) {
+export function unregisterWindow(id: string, win: WindowHandle) {
   const rec = processes.get(id);
   if (!rec) return;
-  rec.windows.delete(winEl);
+  rec.windows.delete(win);
   notifyProcessesChanged();
+}
+
+/** Native frame roster reserved for registry/window-manager policy. */
+function systemWindowHandles(id: string): WindowHandle[] {
+  const rec = processes.get(id);
+  if (!rec) return [];
+  const out: WindowHandle[] = [];
+  for (const handle of rec.windows) {
+    if (handle.isConnected() && !handle.flag("closed")) out.push(handle);
+  }
+  return out;
 }
 
 // All live (mounted, not closed) yore-windows for an app. Covers cached
@@ -740,26 +701,20 @@ export function unregisterWindow(id: string, winEl: HTMLElement) {
 // to every open instance" — broadcast events, flush state, etc. — and
 // for the focus-existing-or-mount-new pattern when they choose not to
 // rely on the cache.
-export function appWindows(id: string): WindowHandle[] {
-  const rec = processes.get(id);
-  if (!rec) return [];
-  const out: WindowHandle[] = [];
-  for (const w of rec.windows) {
-    const handle = windowHandle(w);
-    if (handle.isConnected() && !handle.flag("closed")) out.push(handle);
+export function appWindows(id: string): Window[] {
+  const out: Window[] = [];
+  for (const handle of systemWindowHandles(id)) {
+    const semanticWindow = semanticWindowForHandle(handle);
+    if (semanticWindow) out.push(semanticWindow);
   }
   return out;
 }
 /** True when the app has at least one open (connected, not closed) window
  *  that isn't minimized. */
 export function isAppWindowVisible(id: string): boolean {
-  return appWindows(id).some((w) => !w.flag("minimized"));
+  return appWindows(id).some((w) => !w.frameState().minimized);
 }
 
-/** @deprecated Use `appWindows` — it already returns interned WindowHandles. */
-export function appWindowHandles(id: string): WindowHandle[] {
-  return appWindows(id);
-}
 export function registerTrayIcon(trayId: string, token: object, onOwnerTeardown?: () => void) {
   const ownerId = trayOwnerFor(trayId);
   if (!ownerId || !token) return;
@@ -857,7 +812,7 @@ export async function quitApp(id: string) {
   if (!rec || rec._quitting) return;
   rec._quitting = true;
   // Lead/ungrouped windows only — closeWindow handles cluster members.
-  const leads = appWindows(id).filter((w) => !w.group() || w.clusterLead());
+  const leads = systemWindowHandles(id).filter((w) => !w.group() || w.clusterLead());
   for (const w of leads) {
     let closed = false;
     try {
@@ -913,9 +868,9 @@ export function maybeQuit(id: string) {
 // intentionally walked individually so one failing teardown doesn't
 // skip the rest.
 function sweepRecord(rec: ProcessRecord, id: string) {
-  for (const winEl of rec.windows) {
+  for (const win of rec.windows) {
     try {
-      winEl.remove();
+      win.remove();
     } catch {}
   }
   for (const onOwnerTeardown of rec.tray.values()) {
@@ -933,26 +888,11 @@ function sweepRecord(rec: ProcessRecord, id: string) {
       clearTimeout(tid);
     } catch {}
   }
-  for (const rid of rec.rafIds) {
+  for (const cancel of rec.frames) {
     try {
-      cancelAnimationFrame(rid);
-    } catch {}
-  }
-  for (const l of rec.listeners) {
-    try {
-      l.target.removeEventListener(l.type, l.handler, l.opts);
-    } catch {}
-  }
-  for (const obs of rec.observers) {
-    try {
-      obs.disconnect();
-    } catch {}
-  }
-  for (const fn of rec.unsubs) {
-    try {
-      fn();
+      cancel();
     } catch (e) {
-      console.error("[registry] unsub threw:", id, e);
+      console.error("[registry] frame cancellation threw:", id, e);
     }
   }
   for (const fn of rec.teardowns) {
@@ -997,7 +937,7 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     return false;
   }
 
-  const wasVisible = windows.some((win) => !win.flag("minimized"));
+  const wasVisible = windows.some((win) => !win.frameState().minimized);
   const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
   const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());
 
@@ -1037,9 +977,9 @@ function unloadVisual(id: string) {
   } catch (e) {
     console.error("[registry] stop threw:", id, e);
   }
-  for (const rid of rec.rafIds) {
+  for (const cancel of rec.frames) {
     try {
-      cancelAnimationFrame(rid);
+      cancel();
     } catch {}
   }
   for (const tid of rec.intervals) {
@@ -1050,21 +990,6 @@ function unloadVisual(id: string) {
   for (const tid of rec.timeouts) {
     try {
       clearTimeout(tid);
-    } catch {}
-  }
-  for (const l of rec.listeners) {
-    try {
-      l.target.removeEventListener(l.type, l.handler, l.opts);
-    } catch {}
-  }
-  for (const obs of rec.observers) {
-    try {
-      obs.disconnect();
-    } catch {}
-  }
-  for (const fn of rec.unsubs) {
-    try {
-      fn();
     } catch {}
   }
   for (const fn of rec.teardowns) {
@@ -1084,11 +1009,10 @@ function unloadVisual(id: string) {
 // cycles. Hidden windows (minimize, or a tray app's onClose) stay
 // connected and remain registered for re-show. Defer maybeQuit one tick so
 // every cluster member is settled before it re-checks.
-busOn(TOPIC_WINDOW_CLOSED, (winRaw: unknown) => {
-  const win = windowAt(winRaw);
-  const id = win?.app();
-  if (!win || !id) return;
-  if (!win.isConnected()) unregisterWindow(id, win.node());
+busOn<WindowHandle>(TOPIC_WINDOW_CLOSED, (win) => {
+  const id = win.app();
+  if (!id) return;
+  if (!win.isConnected()) unregisterWindow(id, win);
   setTimeout(() => maybeQuit(id), 0);
 });
 
@@ -1106,10 +1030,7 @@ export function listRunningProcesses() {
       icon: entry?.icon || null,
       kind: entry?.kind || "app",
       isVisual: VISUAL_KINDS.has(entry?.kind ?? ""),
-      windowCount: [...rec.windows].filter((w) => {
-        const handle = windowHandle(w);
-        return handle.isConnected() && !handle.flag("closed");
-      }).length,
+      windowCount: [...rec.windows].filter((w) => w.isConnected() && !w.flag("closed")).length,
       hasTray: rec.tray.size > 0,
     });
   }
@@ -1154,7 +1075,7 @@ export function listActiveServices() {
 }
 
 export function notifyServicesChanged() {
-  emitSignal(TOPIC_SERVICES_CHANGED);
+  busEmit(TOPIC_SERVICES_CHANGED);
 }
 
 // Public alias — file-opener.js shares this cache so opening a file via
@@ -1404,8 +1325,8 @@ export function appPath(id: string) {
 //
 // Result shape: [{ appId, label, type, defaultName, defaultRecord,
 //                  create? (optional async override), icon? }, ...]
-export function creatableFiles() {
-  const out = [];
+export function creatableFiles(): CreatableFile[] {
+  const out: CreatableFile[] = [];
   for (const [appId, app] of Object.entries(APPS)) {
     if (!Array.isArray(app.creates)) continue;
     for (const spec of app.creates) {

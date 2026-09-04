@@ -18,7 +18,11 @@ import type { CtlSeams } from "../guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
 import { serveGuestFs } from "./guest-fs.ts";
 import { syncGuestFilesystems } from "./guest-sync.ts";
-import { getWaylandCompositor, type WaylandCompositor } from "./wayland-compositor.ts";
+import {
+  getWaylandCompositor,
+  type WaylandCompositor,
+} from "../../sdk/platform/vendors/wayland/compositor.ts";
+import { waylandWindowHost } from "./wayland-window-host.ts";
 import * as vfs from "../vfs/index.ts";
 import * as vnet from "../vnet/index.ts";
 import { wrapNetForDebug } from "./net-debug.ts";
@@ -251,7 +255,7 @@ export function createKernelService(
     const baseVfs = opts.vfs || vfs;
     // Pre-warm Greenfield so the synchronous wayland bridge (below) has a
     // resolved compositor by the time the guest first speaks Wayland.
-    getWaylandCompositor()
+    getWaylandCompositor(waylandWindowHost)
       .then((c) => {
         compositorReady = c;
       })
@@ -382,7 +386,7 @@ export function createKernelService(
         nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
         vfs: baseVfs,
         onLog: (t) => {
-          if (typeof window !== "undefined" && getDevHook("__linuxWlDebug")) {
+          if (getDevHook("__linuxWlDebug")) {
             console.debug(t);
           }
           if (!bootDone && typeof t === "string" && t.startsWith("[worker error]")) {
@@ -468,7 +472,7 @@ export function createKernelService(
         wire(compositorReady);
       } else {
         // Compositor may resolve slightly after boot; install when it's ready.
-        getWaylandCompositor()
+        getWaylandCompositor(waylandWindowHost)
           .then((c) => {
             if (typeof h.pushIn === "function") wire(c);
           })
@@ -757,7 +761,7 @@ export function createKernelService(
       // boot pre-warm started it, so await the resolved instance here.
       if (!compositorReady) {
         try {
-          compositorReady = await getWaylandCompositor();
+          compositorReady = await getWaylandCompositor(waylandWindowHost);
         } catch (e) {
           console.error("[linux] Greenfield load failed; Wayland apps unavailable", e);
           throw e;

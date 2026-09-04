@@ -3,8 +3,6 @@
 // vendored engine lifecycle behind the renderer injection boundary.
 
 import { Box, EngineSurface, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
-import { registerEngineSurface } from "../../../sdk/platform/engine-surface-registry.ts";
-import { createTuxRacerEngine } from "../../../sdk/platform/vendors/tuxracer.ts";
 
 export interface TuxRacerDriver {
   boot(): Promise<void>;
@@ -12,8 +10,7 @@ export interface TuxRacerDriver {
 }
 
 export function createTuxRacerDriver(host: Box): TuxRacerDriver {
-  const registration = registerEngineSurface({ create: createTuxRacerEngine });
-  const surface = new EngineSurface(registration.id).fill().bg(hex("#000"));
+  const surface = new EngineSurface("tuxracer").fill().bg(hex("#000"));
   host.child(surface);
   let disposed = false;
 
@@ -26,7 +23,6 @@ export function createTuxRacerDriver(host: Box): TuxRacerDriver {
       if (disposed) return;
       disposed = true;
       surface.dispose();
-      registration.dispose();
     },
   };
 }

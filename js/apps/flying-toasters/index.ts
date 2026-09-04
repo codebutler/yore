@@ -8,10 +8,8 @@
 // Items snap to pixel coords on render (sharp pixels, no blur) but
 // motion is at sub-pixel precision so it stays smooth.
 //
-// DOM-free: ctx passed as unknown, cast to OffscreenCanvasRenderingContext2D
-// (webworker-lib type legal under no-DOM gate).
-
-import { registerLayer } from "../../canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
+import { hexColor, rgbColor } from "../../../sdk/gui/toolkit.ts";
 
 const SPAWN_RATE_HZ = 0.9; // expected items per second
 const MAX_ITEMS = 14;
@@ -25,6 +23,7 @@ const TOAST_RATIO = 0.3; // fraction of items that are lone toast
 // the sky has small/large mixed in (parallax cue).
 const SPRITE_W = 44;
 const SPRITE_H = 30;
+const wingStroke = rgbColor(0, 0, 0, 0.25);
 
 interface ToastItem {
   x: number;
@@ -33,13 +32,6 @@ interface ToastItem {
   kind: "toast" | "toaster";
   wingPhase: number;
   wingHz: number;
-}
-
-interface LayerFrame {
-  ctx: unknown;
-  dt: number;
-  W: number;
-  H: number;
 }
 
 function spawn(W: number, H: number): ToastItem {
@@ -67,40 +59,74 @@ function spawn(W: number, H: number): ToastItem {
 
 // ── Sprites ──────────────────────────────────────────────────────────
 
-function drawToaster(
-  ctx: OffscreenCanvasRenderingContext2D,
-  x: number,
-  y: number,
-  scale: number,
-  flap: number,
-) {
+function drawToaster(add: GridDrawState["add"], x: number, y: number, scale: number, flap: number) {
   const px = (n: number) => Math.round(n);
   const s = scale;
   x = Math.round(x);
   y = Math.round(y);
 
   // Body: window silver with a darker bottom band.
-  ctx.fillStyle = "#cfd6dc";
-  ctx.fillRect(x, y + px(6 * s), px(32 * s), px(20 * s));
-  ctx.fillStyle = "#9aa3ad";
-  ctx.fillRect(x, y + px(22 * s), px(32 * s), px(4 * s));
+  add(
+    {
+      type: "rectangle",
+      origin: [x, y + px(6 * s)],
+      size: [px(32 * s), px(20 * s)],
+      fill: hexColor("#cfd6dc"),
+    },
+    {
+      type: "rectangle",
+      origin: [x, y + px(22 * s)],
+      size: [px(32 * s), px(4 * s)],
+      fill: hexColor("#9aa3ad"),
+    },
+  );
 
   // Slot on top.
-  ctx.fillStyle = "#181b22";
-  ctx.fillRect(x + px(3 * s), y + px(5 * s), px(26 * s), px(3 * s));
+  add({
+    type: "rectangle",
+    origin: [x + px(3 * s), y + px(5 * s)],
+    size: [px(26 * s), px(3 * s)],
+    fill: hexColor("#181b22"),
+  });
 
   // Two bread slices peeking up out of the slot.
-  ctx.fillStyle = "#d8a050";
-  ctx.fillRect(x + px(5 * s), y + px(0), px(10 * s), px(7 * s));
-  ctx.fillRect(x + px(17 * s), y + px(0), px(10 * s), px(7 * s));
+  add(
+    {
+      type: "rectangle",
+      origin: [x + px(5 * s), y],
+      size: [px(10 * s), px(7 * s)],
+      fill: hexColor("#d8a050"),
+    },
+    {
+      type: "rectangle",
+      origin: [x + px(17 * s), y],
+      size: [px(10 * s), px(7 * s)],
+      fill: hexColor("#d8a050"),
+    },
+  );
   // Bread crust shading.
-  ctx.fillStyle = "#a87530";
-  ctx.fillRect(x + px(5 * s), y + px(0), px(10 * s), px(1 * s));
-  ctx.fillRect(x + px(17 * s), y + px(0), px(10 * s), px(1 * s));
+  add(
+    {
+      type: "rectangle",
+      origin: [x + px(5 * s), y],
+      size: [px(10 * s), px(1 * s)],
+      fill: hexColor("#a87530"),
+    },
+    {
+      type: "rectangle",
+      origin: [x + px(17 * s), y],
+      size: [px(10 * s), px(1 * s)],
+      fill: hexColor("#a87530"),
+    },
+  );
 
   // Lever / knob on the right side.
-  ctx.fillStyle = "#4a4f57";
-  ctx.fillRect(x + px(28 * s), y + px(14 * s), px(3 * s), px(7 * s));
+  add({
+    type: "rectangle",
+    origin: [x + px(28 * s), y + px(14 * s)],
+    size: [px(3 * s), px(7 * s)],
+    fill: hexColor("#4a4f57"),
+  });
 
   // Wings — one on each side, flapping synchronously like a bird.
   // `flap` ∈ [-1, 1] modulates the wing-tip vertical offset.
@@ -109,71 +135,82 @@ function drawToaster(
   const bodyMidY = y + px(13 * s); // wing-root center
   const wingHalf = px(3 * s); // wing-root vertical half-thickness
 
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = "rgba(0,0,0,0.25)";
-  ctx.lineWidth = 1;
-
   // Left wing
-  ctx.beginPath();
-  ctx.moveTo(x, bodyMidY - wingHalf);
-  ctx.lineTo(x - wingLen, bodyMidY - wingHalf - px(2 * s) + wingTipDy);
-  ctx.lineTo(x - wingLen, bodyMidY + wingHalf - px(2 * s) + wingTipDy);
-  ctx.lineTo(x, bodyMidY + wingHalf);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  add({
+    type: "path",
+    commands: [
+      { type: "move", to: [x, bodyMidY - wingHalf] },
+      { type: "line", to: [x - wingLen, bodyMidY - wingHalf - px(2 * s) + wingTipDy] },
+      { type: "line", to: [x - wingLen, bodyMidY + wingHalf - px(2 * s) + wingTipDy] },
+      { type: "line", to: [x, bodyMidY + wingHalf] },
+      { type: "close" },
+    ],
+    fill: hexColor("#ffffff"),
+    stroke: wingStroke,
+    strokeWidth: 1,
+  });
 
   // Right wing (mirrored across the body)
   const rx = x + px(32 * s);
-  ctx.beginPath();
-  ctx.moveTo(rx, bodyMidY - wingHalf);
-  ctx.lineTo(rx + wingLen, bodyMidY - wingHalf - px(2 * s) + wingTipDy);
-  ctx.lineTo(rx + wingLen, bodyMidY + wingHalf - px(2 * s) + wingTipDy);
-  ctx.lineTo(rx, bodyMidY + wingHalf);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  add({
+    type: "path",
+    commands: [
+      { type: "move", to: [rx, bodyMidY - wingHalf] },
+      { type: "line", to: [rx + wingLen, bodyMidY - wingHalf - px(2 * s) + wingTipDy] },
+      { type: "line", to: [rx + wingLen, bodyMidY + wingHalf - px(2 * s) + wingTipDy] },
+      { type: "line", to: [rx, bodyMidY + wingHalf] },
+      { type: "close" },
+    ],
+    fill: hexColor("#ffffff"),
+    stroke: wingStroke,
+    strokeWidth: 1,
+  });
 }
 
-function drawToast(
-  ctx: OffscreenCanvasRenderingContext2D,
-  x: number,
-  y: number,
-  scale: number,
-  flap: number,
-) {
+function drawToast(add: GridDrawState["add"], x: number, y: number, scale: number, flap: number) {
   const px = (n: number) => Math.round(n);
   const s = scale;
   x = Math.round(x);
   y = Math.round(y);
 
   // Toast slice.
-  ctx.fillStyle = "#d8a050";
-  ctx.fillRect(x, y + px(4 * s), px(22 * s), px(18 * s));
+  add({
+    type: "rectangle",
+    origin: [x, y + px(4 * s)],
+    size: [px(22 * s), px(18 * s)],
+    fill: hexColor("#d8a050"),
+  });
   // Crust shading on top + bottom.
-  ctx.fillStyle = "#a87530";
-  ctx.fillRect(x, y + px(4 * s), px(22 * s), px(2 * s));
-  ctx.fillRect(x, y + px(20 * s), px(22 * s), px(2 * s));
+  add(
+    {
+      type: "rectangle",
+      origin: [x, y + px(4 * s)],
+      size: [px(22 * s), px(2 * s)],
+      fill: hexColor("#a87530"),
+    },
+    {
+      type: "rectangle",
+      origin: [x, y + px(20 * s)],
+      size: [px(22 * s), px(2 * s)],
+      fill: hexColor("#a87530"),
+    },
+  );
 
   // Wings (single pair, larger).
   const wingTipDy = px(5 * s * flap);
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.moveTo(x, y + px(8 * s));
-  ctx.lineTo(x - px(14 * s), y + px(6 * s) + wingTipDy);
-  ctx.lineTo(x - px(14 * s), y + px(12 * s) + wingTipDy);
-  ctx.lineTo(x, y + px(14 * s));
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = "rgba(0,0,0,0.25)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x, y + px(8 * s));
-  ctx.lineTo(x - px(14 * s), y + px(6 * s) + wingTipDy);
-  ctx.moveTo(x, y + px(14 * s));
-  ctx.lineTo(x - px(14 * s), y + px(12 * s) + wingTipDy);
-  ctx.stroke();
+  add({
+    type: "path",
+    commands: [
+      { type: "move", to: [x, y + px(8 * s)] },
+      { type: "line", to: [x - px(14 * s), y + px(6 * s) + wingTipDy] },
+      { type: "line", to: [x - px(14 * s), y + px(12 * s) + wingTipDy] },
+      { type: "line", to: [x, y + px(14 * s)] },
+      { type: "close" },
+    ],
+    fill: hexColor("#ffffff"),
+    stroke: wingStroke,
+    strokeWidth: 1,
+  });
 }
 
 export function create() {
@@ -202,10 +239,8 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx: ctxUntyped, dt, W, H }: LayerFrame) {
+  function draw({ add, dt, W, H }: GridDrawState) {
     if (!state) return;
-    // Cast ctx to webworker-lib type (legal under no-DOM gate)
-    const ctx = ctxUntyped as OffscreenCanvasRenderingContext2D;
     const s = state;
 
     // Spawn (probabilistic).
@@ -231,8 +266,8 @@ export function create() {
       }
 
       const flap = Math.sin(it.wingPhase);
-      if (it.kind === "toaster") drawToaster(ctx, it.x, it.y, it.scale, flap);
-      else drawToast(ctx, it.x, it.y, it.scale, flap);
+      if (it.kind === "toaster") drawToaster(add, it.x, it.y, it.scale, flap);
+      else drawToast(add, it.x, it.y, it.scale, flap);
     }
   }
 

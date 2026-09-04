@@ -31,6 +31,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
+import { isWindowDocumentEdited } from "../../window-manager/window-policy-state.ts";
 import {
   SAVE_DEBOUNCE_MS,
   countDoc,
@@ -42,9 +43,7 @@ import {
 /** The yore-window handle as this app uses it. `DocWin` is the document-window
  *  layer's own typed shape — document history/version policy is installed by
  *  the owning lifecycle, never re-declared locally. */
-export interface PageWin extends DocWin {
-  setTitle: (label: string) => void;
-}
+export interface PageWin extends DocWin {}
 
 // Structural slices of the collab seam (share.ts).
 export interface PageShareModule {
@@ -333,7 +332,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
         appId: "page",
         path: entry.path,
         title: pathLabel(entry.path) || "Page",
-        dirty: !!entry.win._documentEdited,
+        dirty: isWindowDocumentEdited(entry.win),
         text: surface.plainText(),
         selection: surface.selectedText() || null,
       });

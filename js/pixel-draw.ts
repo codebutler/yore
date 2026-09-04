@@ -10,18 +10,14 @@
 //   - All coordinates are integer pixels.
 //   - `size` is the brush thickness in pixels (>= 1).
 
-/** The structural slice of a 2D context these primitives touch — satisfied by
- *  BOTH `CanvasRenderingContext2D` (DOM drivers — Slide) and the webworker-lib
- *  `OffscreenCanvasRenderingContext2D` (DOM-free callers holding a platform
- *  `Canvas.context()` — Paint, #627 Phase 5 stage 6), so one signature serves
- *  either side of the platform boundary without a cast. Every name here exists
- *  in both the `dom` and `webworker` libs. */
+/** The renderer-neutral drawing subset used by the pixel algorithms. */
 export interface Pixel2D {
-  fillStyle: string | CanvasGradient | CanvasPattern;
-  fillRect(x: number, y: number, w: number, h: number): void;
-  getImageData(sx: number, sy: number, sw: number, sh: number): ImageData;
-  putImageData(imagedata: ImageData, dx: number, dy: number): void;
-  readonly canvas: { readonly width: number; readonly height: number };
+  fillStyle: unknown;
+  fillRect(x: number, y: number, width: number, height: number): void;
+  getImageData(x: number, y: number, width: number, height: number): { data: Uint8ClampedArray };
+  putImageData(imageData: { data: Uint8ClampedArray }, x: number, y: number): void;
+  readonly width: number;
+  readonly height: number;
 }
 
 // Bresenham-style stroke from (x0,y0) to (x1,y1). Stamps a filled
@@ -104,8 +100,8 @@ export function strokeEllipse(
 // 4-connected flood fill on `ctx`. Reads the whole ImageData once, scans
 // the matching region with a span-based iterative stack, writes back.
 export function floodFill(ctx: Pixel2D, x: number, y: number, targetHex: string) {
-  const W = ctx.canvas.width;
-  const H = ctx.canvas.height;
+  const W = ctx.width;
+  const H = ctx.height;
   if (x < 0 || y < 0 || x >= W || y >= H) return;
   const img = ctx.getImageData(0, 0, W, H);
   const data = img.data;

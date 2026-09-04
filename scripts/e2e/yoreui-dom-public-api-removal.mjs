@@ -232,9 +232,9 @@ try {
         const { showWindowGroup } = await import("/js/window-actions.ts");
         const { win } = await mountToolkitWindow(
           { app: "yore-e2e", title: "Semantic Window", width: 420, height: 300 },
-          (chrome) => chrome.root.child(new Box().text("Semantic body")),
+          (appWindow) => appWindow.child(new Box().text("Semantic body")),
         );
-        win.setFrame({ left: 250, top: 160, width: 420, height: 300 });
+        win.setGeometry({ left: 250, top: 160, width: 420, height: 300 });
         win.setIcon("px-calculator");
         showWindowGroup(win);
         window.__yoreWindowProbe = win;
@@ -764,7 +764,7 @@ try {
       const { customDialog } = await import("/js/dialog.ts");
       const { win } = await mountToolkitWindow(
         { app: "yore-sheet-parent", title: "Sheet Parent", width: 440, height: 300 },
-        (chrome) => chrome.root.child(new Box().text("Parent body")),
+        (appWindow) => appWindow.child(new Box().text("Parent body")),
       );
       showWindowGroup(win);
       window.__yoreSheetParent = win;
@@ -802,7 +802,7 @@ try {
       const { Box } = await import("/sdk/gui/toolkit.ts");
       const { showWindowGroup } = await import("/js/window-actions.ts");
       const make = (manifest, text) =>
-        mountToolkitWindow(manifest, (chrome) => chrome.root.child(new Box().text(text)));
+        mountToolkitWindow(manifest, (appWindow) => appWindow.child(new Box().text(text)));
       const lead = await make(
         {
           app: "yore-cluster",
@@ -826,8 +826,8 @@ try {
         },
         "Child body",
       );
-      lead.win.setFrame({ left: 180, top: 180, width: 320, height: 220 });
-      child.win.setFrame({ left: 500, top: 180, width: 240, height: 220 });
+      lead.win.setGeometry({ left: 180, top: 180, width: 320, height: 220 });
+      child.win.setGeometry({ left: 500, top: 180, width: 240, height: 220 });
       showWindowGroup(lead.win);
       window.__yoreClusterLead = lead.win;
     });
@@ -919,13 +919,12 @@ try {
 
     await page.evaluate(async () => {
       const { createWineRootlessHost } = await import("/js/apps/wine/rootless-host.ts");
-      const win = window.__yoreNativeGuest;
       window.__yoreWineProbe = { adopted: 0, outbound: 0 };
       const host = createWineRootlessHost({
         mode: "native",
         appId: "wine-e2e",
         getPrimaryHostEl: () => window.__yoreNativeBody,
-        getPrimaryWin: () => win.node(),
+        getPrimaryWin: () => document.querySelector('.yore-window[app="wine-e2e"]'),
         onHostToGuest: () => window.__yoreWineProbe.outbound++,
         onAdopted: () => window.__yoreWineProbe.adopted++,
       });

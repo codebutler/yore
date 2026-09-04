@@ -1,19 +1,19 @@
 // Renderer-injected native surface for the vendored DOOM engine. The app owns
 // mode/network policy; this adapter owns the SDL canvas and EngineHost.
 
-import { createEngineHostOnCanvas, type EngineHost } from "../engine-host.ts";
-import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-surface-registry.ts";
-
-export type DoomMode = "sp" | "host" | "join";
+import { createEngineHostOnCanvas } from "../engine-host.ts";
+import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-surface.ts";
+import { bootEngine, shutdownEngine } from "./doom-engine.ts";
+import type { DoomBootPolicy, DoomMode } from "../renderer/engine-surface-contract.ts";
 
 export interface DoomEngineController {
-  boot(host: EngineHost, mode: DoomMode): Promise<boolean>;
+  prepare(mode: DoomMode): Promise<DoomBootPolicy | null>;
   shutdown(): Promise<void>;
 }
 
 function controllerFrom(handlers: EngineSurfaceHandlers): DoomEngineController {
-  const controller = handlers.parent as DoomEngineController | undefined;
-  if (!controller?.boot || !controller.shutdown) {
+  const controller = handlers.controller?.doom;
+  if (!controller?.prepare || !controller.shutdown) {
     throw new Error("DOOM engine surface requires an injected controller");
   }
   return controller;
@@ -56,7 +56,17 @@ export function createDoomEngine(
     }
     lastMode = modeFromUrl(url);
     handlers.onOverlay("Starting DOOM…");
-    booting = controller.boot(host, lastMode);
+    const policy = await controller.prepare(lastMode);
+    if (!policy) {
+      handlers.onStatus("Idle");
+      return;
+    }
+    booting = bootEngine({
+      host,
+      extraArgs: [...(policy.extraArgs ?? [])],
+      useUserWads: policy.useUserWads,
+      userWads: policy.userWads,
+    }).then(() => true);
     let running: boolean;
     try {
       running = await booting;
@@ -84,7 +94,10 @@ export function createDoomEngine(
         () => undefined,
         () => undefined,
       );
-      void (settled ?? Promise.resolve()).then(() => controller.shutdown());
+      void (settled ?? Promise.resolve()).then(async () => {
+        await shutdownEngine();
+        await controller.shutdown();
+      });
     },
   };
 }

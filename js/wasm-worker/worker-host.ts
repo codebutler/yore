@@ -67,7 +67,6 @@ export async function startEngine({
   const diskSAB = new SharedArrayBuffer(diskBytes.length);
   new Uint8Array(diskSAB).set(diskBytes);
 
-  const ctx = canvas.ctx();
   // Pre-allocated pixel buffer avoids a ~700KB GC-pressuring allocation every frame.
   const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
   const worker = new Worker(new URL("./emulator-worker.ts", import.meta.url), {
@@ -129,7 +128,7 @@ export async function startEngine({
         const pixelCount = screenW * screenH * 4;
         pixelBuf.set(frame.subarray(0, pixelCount));
         const img = new ImageData(pixelBuf.subarray(0, pixelCount), screenW, screenH);
-        ctx.putImageData(img, 0, 0);
+        canvas.blitPixels(img, 0, 0);
       }
     }
     raf = requestAnimationFrame(tick);

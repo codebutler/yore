@@ -3,9 +3,8 @@
 // CodeEditor (CodeMirror, language:null = plain) split against a live
 // markdown/html preview, with a yore-statusbar (line/col + word/char counts, a
 // preview-toggle eye, and the collab share-status chip) — all in view.ts. This
-// file is the DOM-free lifecycle (the no-DOM gate): every yore-window handle it
-// touches is typed only as the local `WinHandle` structural interface (never
-// a real DOM element type), the same posture as stickies' index.ts. Pure
+// file is the DOM-free lifecycle (the no-DOM gate): every yore-window uses the
+// shared typed document-window policy handle. Pure
 // logic lives in text-model.ts; the
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
@@ -21,12 +20,17 @@ import {
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
-import { frontmostWindow } from "../../window-manager/index.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { markDocumentEdited, type DocWin } from "../../document-window.ts";
+import {
+  frontmostAppWindow,
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../gui-app.ts";
+import type { MenuItem } from "../../../sdk/gui/menu.ts";
+import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../document-window.ts";
 import { clearDocumentContext, setDocumentContext } from "../../awareness-state.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import * as share from "./share.ts";
@@ -40,13 +44,17 @@ import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
 import { splitSpeechChunks } from "../../tts/chunk.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
 } from "../../window-manager/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
+import {
+  isWindowDocumentEdited,
+  setWindowHistory,
+  setWindowRevert,
+} from "../../window-manager/window-policy-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -62,9 +70,7 @@ import {
 // tsconfig.nodom.json — no real DOM type is available here). Mirrors
 // gui-app.ts's CbWindow plus the document-window fields app-mount.js
 // stamps the shared document-window fields on it.
-interface WinHandle extends DocWin {
-  _documentEdited?: boolean;
-}
+type WinHandle = DocWin;
 
 interface TextEntry {
   win: WinHandle;
@@ -103,10 +109,10 @@ async function ensureParentFolders(path: string): Promise<void> {
 }
 
 function liveTexts(): WinHandle[] {
-  return getAllInstanceWindows("text") as WinHandle[];
+  return getAllInstanceWindows("text");
 }
 function isWinVisible(win: WinHandle): boolean {
-  return !win.flag("minimized") && !win.flag("closed");
+  return !win.isMinimized() && !win.isClosed();
 }
 
 // js/tts/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
@@ -123,7 +129,7 @@ interface VoiceEngineGroup {
 }
 
 export function create() {
-  const textDocumentCfg = {
+  const textDocumentCfg: DocumentCfg = {
     type: "txt",
     appLabel: "Text",
     fileIcon: "px-file-text",
@@ -135,32 +141,34 @@ export function create() {
       async build(win: WinHandle, format: string) {
         const text = getWindowInstance(win, textWindowInstanceKey)?.view.editor.getValue() ?? "";
         if (format === "md") return text; // already plain text / markdown
-        const { pdfFromText } = await import("../../export-pdf.ts");
+        const { pdfFromText } = await import("../../../sdk/platform/vendors/pdf-export.ts");
         return pdfFromText(text);
       },
     },
-    extraMenuItems: (win: WinHandle) => {
+    extraMenuItems: (win: WinHandle): MenuItem[] => {
       const entry = getWindowInstance(win, textWindowInstanceKey);
       return [
-        { type: "separator" },
+        { separator: true },
         {
           label: speakingEntry === entry ? "Stop Speaking" : "Speak",
           action: () => (speakingEntry === entry ? stopSpeaking() : entry && speakDocument(entry)),
         },
         {
           label: "Voice",
-          items: groupedEngines().flatMap(({ group, engines }: VoiceEngineGroup) => [
+          items: groupedEngines().flatMap<MenuItem>(({ group, engines }: VoiceEngineGroup) => [
             { header: group },
-            ...engines.map((e: VoiceEngineOption) => ({
-              label: e.short,
-              indicator: "radio",
-              trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
-              current: e.id === preferredEngine(),
-              action: () => setPreferredEngine(e.id),
-            })),
+            ...engines.map(
+              (e: VoiceEngineOption): MenuItem => ({
+                label: e.short,
+                indicator: "radio",
+                trailingIconName: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+                current: e.id === preferredEngine(),
+                action: () => setPreferredEngine(e.id),
+              }),
+            ),
           ]),
         },
-        { type: "separator" },
+        { separator: true },
         {
           label: entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
@@ -209,9 +217,9 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: WinHandle) => {
+    beforeCloseUnsub = onAppWindowClose("text", (win) => {
       const entry = entryOf(win);
-      if (!entry || win.app() !== "text") return;
+      if (!entry || win?.app() !== "text") return;
       if (entry === speakingEntry) stopSpeaking();
       flushSave(entry);
       entry.unfollow?.();
@@ -253,10 +261,10 @@ export function create() {
       // Cold launch: restore every persisted draft as its own window.
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (getAllInstanceWindows("text").length === 0) {
-        const opened = await restoreDrafts(textDocumentCfg as Parameters<typeof restoreDrafts>[0]);
+        const opened = await restoreDrafts(textDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(textDocumentCfg as Parameters<typeof createDraft>[0]);
+      target = await createDraft(textDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -294,7 +302,7 @@ export function create() {
           viewOpts(() => entryRef),
         ),
     );
-    const mountedWin = win as unknown as WinHandle;
+    const mountedWin = win;
 
     // First mount only (cache hits skip straight through — the registry is set).
     if (!getWindowInstance(mountedWin, textWindowInstanceKey)) {
@@ -399,7 +407,7 @@ export function create() {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        entry.win.title(pathLabel(newPath));
         applyWritability(entry);
         // A rename can change the extension (notes.txt → notes.md), so
         // re-evaluate syntax highlighting AND preview eligibility.
@@ -463,13 +471,13 @@ export function create() {
     if (awarenessTimer) clearTimeout(awarenessTimer);
     awarenessTimer = setTimeout(() => {
       awarenessTimer = null;
-      const front = frontmostWindow("text") as WinHandle | null;
+      const front = frontmostAppWindow("text");
       if (!front || front !== entry.win || !isWinVisible(entry.win)) return;
       setDocumentContext({
         appId: "text",
         path: entry.path,
         title: pathLabel(entry.path) || "Text",
-        dirty: !!entry.win._documentEdited,
+        dirty: isWindowDocumentEdited(entry.win),
         text: entry.view.editor.getValue(),
         selection: null,
       });
@@ -477,7 +485,7 @@ export function create() {
   }
 
   function syncAwarenessFocus(): void {
-    const front = frontmostWindow("text") as WinHandle | null;
+    const front = frontmostAppWindow("text");
     const entry = front && isWinVisible(front) ? entryOf(front) : undefined;
     if (entry) publishAwareness(entry);
     else clearDocumentContext("text");
@@ -546,7 +554,7 @@ export function create() {
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
     if (hostDocName && entry.path !== hostDocName) {
-      entry.win.setTitle(hostDocName);
+      entry.win.title(hostDocName);
       entry.path = hostDocName;
       entry.view.editor.language(languageForPath(hostDocName));
       syncPreview(entry);
@@ -617,7 +625,7 @@ export function create() {
         }),
     );
     if (!view) return;
-    const mountedWin = win as unknown as WinHandle;
+    const mountedWin = win;
     const entry: TextEntry = {
       win: mountedWin,
       view,
@@ -665,7 +673,7 @@ export function create() {
           /* ignore */
         }
         try {
-          entry.win.setFlags({ closed: true });
+          entry.win.setVisibility(false);
         } catch {
           /* ignore */
         }
@@ -735,11 +743,11 @@ export function create() {
   // minimized-only Text is still running — APP_NOT_RUNNING only when there is
   // truly no live window.
   function frontEntry(): TextEntry {
-    const wins = liveTexts().filter((w) => !w.flag("closed"));
-    const front = frontmostWindow("text") as WinHandle | null;
+    const wins = liveTexts().filter((w) => !w.isClosed());
+    const front = frontmostAppWindow("text");
     const win =
       (front && wins.includes(front) ? front : null) ||
-      wins.find((w) => w.flag("active")) ||
+      wins.find((w) => w.isActive()) ||
       wins[wins.length - 1];
     if (!win) {
       throw new YoreError("No Text window is open", "APP_NOT_RUNNING");
@@ -752,7 +760,7 @@ export function create() {
   async function newDoc(args: { text?: string } = {}): Promise<string> {
     bindLifecycleListeners();
     const { createDraft } = await import("../../document-window.ts");
-    const target = await createDraft(textDocumentCfg as Parameters<typeof createDraft>[0]);
+    const target = await createDraft(textDocumentCfg);
     await show(target);
     const text = typeof args.text === "string" ? args.text : "";
     if (text) {

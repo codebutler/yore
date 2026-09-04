@@ -10,7 +10,7 @@
 // screen into vm-view's host element, fitting the window to the guest's
 // resolution, and finding the manager window by its `name` attribute all
 // live in screen-host.ts too — also DOM-free now (#627 Phase 3 §3), driven
-// entirely through sdk/platform/dom.ts's opaque-handle helpers. The reactive
+// entirely through focused platform and semantic-window helpers. The reactive
 // window lives in view.ts/gallery-view.ts/vm-view.ts.
 
 import {
@@ -19,7 +19,8 @@ import {
   mountToolkitInstanceWindow,
   onWindowClose,
 } from "../../gui-app.ts";
-import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { acquireResourceLock, type ResourceLock } from "../../resource-lock.ts";
@@ -71,7 +72,7 @@ import {
 } from "../../vnet/reach-policy.ts";
 import { listProxyDnsZones } from "../../vnet/proxy/index.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
@@ -102,7 +103,7 @@ export function createMachines() {
   const running = new Map<
     string,
     {
-      win: unknown;
+      win: Window;
       handle: () => VmHandle | null;
       powerOff: () => void;
       /** Cross-tab exclusive claim on this VM's disk/snapshot — released on power-off. */
@@ -954,15 +955,18 @@ export function createMachines() {
     // disk/snapshot flush so a waiting tab can't load a pre-flush overlay.
     // Registered before boot() so a failed start still frees the lock when
     // the user dismisses the window (release is idempotent).
-    const unsubLock = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-      if (closingWin !== win) return;
-      unsubLock();
+    onWindowClose(win, () => {
       stopAutosave(id);
       void persistVm(id, handle, {
         mode: "final",
         lock,
         destroy: true,
       }).catch((err) => console.error("[machines] power-off failed", err));
+      const runningVm = running.get(id);
+      if (runningVm?.win !== win) return;
+      running.delete(id);
+      syncNetPoll();
+      refresh();
     });
 
     try {
@@ -1028,19 +1032,6 @@ export function createMachines() {
     startDiskAutosave(id, () => handle);
     await markBooted(id, Date.now());
 
-    // Drop from `running` + refresh the manager on close. Disk/snapshot flush
-    // + cross-tab lock release live in `unsubLock` above (registered before
-    // boot so a failed start still cleans up). bus dispatches in subscription
-    // order — lock/flush runs first, then this. Fires on both the × button
-    // and a programmatic closeWindow(win) (Power Off).
-    const unsubRunning = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-      if (closingWin !== win) return;
-      unsubRunning();
-      stopAutosave(id);
-      running.delete(id);
-      syncNetPoll();
-      refresh();
-    });
     refresh();
 
     showWindowGroup(win);

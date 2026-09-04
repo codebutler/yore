@@ -44,7 +44,6 @@
 
 import { APPS, iconForType } from "./app-registry.ts";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
-import { setWidgetGlyphProvider } from "../sdk/platform/renderer/dom-renderer.ts";
 import type {
   GlyphComposite,
   GlyphIcon,
@@ -155,50 +154,6 @@ export async function glyphForPath(path: string) {
   return glyphForEntry(entry);
 }
 
-// ── Painter ───────────────────────────────────────────────────────────
-
-// Build a glyph wrap div ready to mount. Single source of truth for
-// the icon-container shape used across desktop / Filer / Info /
-// Quick Look / Start menu — see the `.yore-glyph` rules in base.css.
-//
-// Opts:
-//   className   surface-specific size class (yore-filer-glyph, …)
-//   isAlias     true → corner ↗ badge (.yore-alias-glyph)
-//   isShared    true → corner share badge (.yore-shared-glyph)
-//   syncStatus  "syncing" | "syncing-up" | "syncing-down" → .yore-syncing-glyph
-//               (beats isShared; alias still wins)
-//
-// A falsy glyph resolves to the generic file glyph, so every surface always
-// renders a real icon — there is no anonymous placeholder box.
-//
-// Returns the wrap element.
-export function createGlyph(
-  glyph: GlyphSpec | null | undefined,
-  opts: {
-    className?: string;
-    isAlias?: boolean;
-    isShared?: boolean;
-    syncStatus?: string | null;
-  } = {},
-) {
-  const { className, isAlias, isShared, syncStatus } = opts;
-  const el = document.createElement("div");
-  el.className = className ? `yore-glyph ${className}` : "yore-glyph";
-  const syncing = !!syncStatus && syncStatus !== "idle";
-  if (isAlias) el.classList.add("yore-alias-glyph");
-  else if (syncing) el.classList.add("yore-syncing-glyph");
-  else if (isShared) el.classList.add("yore-shared-glyph");
-  paintGlyph(el, glyph || GENERIC_GLYPH);
-  return el;
-}
-
-/** Patch syncing / shared overlay classes on an existing glyph wrap. */
-export function setGlyphSyncStatus(el: HTMLElement, syncStatus: string | null | undefined) {
-  const syncing = !!syncStatus && syncStatus !== "idle";
-  el.classList.toggle("yore-syncing-glyph", syncing && !el.classList.contains("yore-alias-glyph"));
-  if (syncing) el.classList.remove("yore-shared-glyph");
-}
-
 // Progressive upgrade for `file` entries: identify content through the
 // detection chain (type-detect.js — VFS plugins first, then libmagic; async
 // + cached) and repaint the container once known. Two tiers:
@@ -213,16 +168,6 @@ export function setGlyphSyncStatus(el: HTMLElement, syncStatus: string | null | 
 // Fire-and-forget — callers paint the sync glyph first, this swaps it in
 // place when detection lands. type-detect is dynamically imported so the
 // WASI host stays out of the desktop's eager boot graph.
-export function upgradeGlyphWhenDetected(
-  container: HTMLElement,
-  entry: GlyphEntry | null | undefined,
-) {
-  upgradeGlyphSpecWhenDetected(entry, (spec) => {
-    while (container.firstChild) container.removeChild(container.firstChild);
-    paintGlyph(container, spec);
-  });
-}
-
 /** Resolve the same progressive file-type upgrade without exposing or
  *  retaining a browser element. Retained glyph widgets use this value-only
  *  form and update their opaque glyph spec in place. */
@@ -263,58 +208,3 @@ function runDetectionUpgrade(entry: GlyphEntry, apply: (spec: GlyphSpec) => void
     })
     .catch(() => {});
 }
-
-export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | undefined) {
-  if (!glyph) return false;
-  if (typeof glyph === "string") {
-    const g = document.createElement("span");
-    g.className = "px-icon " + glyph;
-    container.appendChild(g);
-    return true;
-  }
-  if (glyph.img) {
-    const im = document.createElement("img");
-    im.className = "yore-blueprint-img";
-    im.src = glyph.img;
-    im.alt = "";
-    container.appendChild(im);
-    return true;
-  }
-  if (glyph.avatarImg) {
-    const im = document.createElement("img");
-    im.className = "yore-avatar-img";
-    im.src = glyph.avatarImg;
-    im.alt = "";
-    container.appendChild(im);
-    return true;
-  }
-  if (glyph.fileImg) {
-    const im = document.createElement("img");
-    im.className = "yore-file-icon-img";
-    im.src = glyph.fileImg;
-    im.alt = "";
-    container.appendChild(im);
-    return true;
-  }
-  if ("base" in glyph) {
-    const b = document.createElement("span");
-    b.className = "px-icon " + glyph.base;
-    container.appendChild(b);
-  }
-  if (glyph.inside) {
-    const i = document.createElement("span");
-    i.className = "yore-glyph-inside px-icon " + glyph.inside;
-    container.appendChild(i);
-  }
-  if (glyph.overlay) {
-    const o = document.createElement("span");
-    o.className = "yore-glyph-overlay px-icon " + glyph.overlay;
-    container.appendChild(o);
-  }
-  return true;
-}
-
-// Shell glyphs (Start Menu, Quick Look) can render before the first toolkit
-// app imports gui-app.ts. Register at the glyph system itself so their first
-// retained paint never depends on an unrelated app having opened already.
-setWidgetGlyphProvider((element, spec) => paintGlyph(element, spec));

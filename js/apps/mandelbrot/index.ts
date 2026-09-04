@@ -22,14 +22,12 @@
 
 import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
-import {
-  onGlobalPointerStream,
-  onWindowResize,
-  viewport,
-  type Dispose,
-  type PointerSample,
-} from "../../../sdk/platform/dom.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
+import { onWindowResize } from "../../../sdk/platform/display.ts";
+import { viewport } from "../../../sdk/platform/viewport.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import { Canvas, Surface } from "../../../sdk/gui/toolkit.ts";
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
@@ -70,8 +68,8 @@ export function create() {
   let active = false;
   let paused = false;
   let canvas: Canvas | null = null;
-  let ctx: OffscreenCanvasRenderingContext2D | null = null;
-  let imageData: ImageData | null = null;
+  let blit: ReturnType<Canvas["blitTarget"]> | null = null;
+  let imageData: CanvasPixels | null = null;
   let rafId: number | null = null;
   let surface: Surface | null = null;
   let unregisterKey: Dispose | null = null;
@@ -116,7 +114,7 @@ export function create() {
     surface?.close();
     surface = null;
     canvas = null;
-    ctx = null;
+    blit = null;
     iterBuf = mask = cellAlpha = imageData = null;
   }
 
@@ -150,8 +148,8 @@ export function create() {
     cols = Math.max(2, Math.ceil(box.width / SIM_SCALE));
     rows = Math.max(2, Math.ceil(box.height / SIM_SCALE));
     canvas.setBacking(cols, rows);
-    ctx = canvas.ctx();
-    imageData = ctx.createImageData(cols, rows);
+    blit = canvas.blitTarget();
+    imageData = { width: cols, height: rows, data: new Uint8ClampedArray(cols * rows * 4) };
     const N = cols * rows;
     iterBuf = new Float32Array(N);
     mask = new Uint8Array(N);
@@ -241,7 +239,7 @@ export function create() {
   }
 
   function render() {
-    if (!ctx || !imageData || !iterBuf || !mask || !cellAlpha) return;
+    if (!blit || !imageData || !iterBuf || !mask || !cellAlpha) return;
     const isDark = prefersDark();
     // Two color stops: deep accent for cells near the boundary (high iter
     // count), light accent for cells that escape fast. Light-mode "deep"
@@ -297,7 +295,7 @@ export function create() {
       data[off + 2] = b;
       data[off + 3] = a;
     }
-    ctx.putImageData(imageData, 0, 0);
+    blit.blitPixels(imageData, 0, 0);
   }
 
   function advanceCamera() {
@@ -354,7 +352,7 @@ export function create() {
   }
 
   function attach() {
-    unregisterKey = pushHandler("mandelbrot", (e: { key: string }) => {
+    unregisterKey = pushHandler("mandelbrot", (e) => {
       if (e.key === "Escape") {
         stop();
         return true;

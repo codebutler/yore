@@ -2,7 +2,8 @@
 
 Applies to any app that runs an emscripten-compiled SDL engine in a
 yore-window (`js/apps/doom/`, `js/apps/scummvm/`, `js/apps/tic80/`;
-shared helpers in `js/wasm-canvas.js`, `js/wasm-fs/`). Most of this
+shared engine capability in `sdk/platform/engine-host.ts`, VFS helpers in
+`js/wasm-fs/`). Most of this
 was diagnosed in PR #196/#201 (DOOM shadow-DOM port), PR #209 (ScummVM
 display / close-crash / resize), and PR #205 (TIC-80 sizing / input /
 relaunch). Read this BEFORE porting a new engine or debugging one.
@@ -35,7 +36,7 @@ reads the CSS size back.
 - **Why external sizing used to be forbidden:** yore-windows carry a
   `.fade-in scale(0.98)` transform, so `getBoundingClientRect` returned
   fractional sizes and SDL spiraled into a mis-sized (even 0×0) window.
-  `adaptShadowCanvas` (js/wasm-canvas.js) fixes this by reporting the
+  `EngineHost`'s canvas adapter fixes this by reporting the
   transform-free `offsetWidth/offsetHeight`; with it installed,
   external sizing is safe. Don't use external sizing without it.
 - HiDPI: SDL multiplies the backing store by `devicePixelRatio` in
@@ -131,7 +132,7 @@ is a window property, shared by ALL emscripten apps. Consequences:
   timers → `pauseMainLoop` → final IDBFS flush → close the SDL audio
   context (`m.SDL2.audioContext`) → replace the canvas with a clone
   (drops SDL's canvas-side listeners) → remove the `<script>` →
-  `dropEngineEventListeners()` (js/wasm-canvas.js) → set
+  `EngineHost.teardown()` drops the tracked listener set → set
   `ABORT`/`calledRun` → delete `window.Module`. Engines can't be
   re-instantiated in place; relaunch loads everything fresh.
 - **The window/document SDL listeners DON'T leak harmlessly — drop them.**

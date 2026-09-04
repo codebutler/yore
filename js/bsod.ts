@@ -1,42 +1,35 @@
-// Blue Screen of Death for uncaught exceptions. Hooks the global `error`
-// and `unhandledrejection` events. First fault wins — subsequent faults are
-// swallowed so a recursive blow-up doesn't strobe the screen. Dismiss with
-// ESC; dismissal reloads the page (classic NT behavior). Other keys and
-// mouse clicks don't dismiss so the stack trace stays selectable for copying.
-//
-// The screen is intentionally outside the theme — solid NT blue regardless
-// of light/dark mode. Sits above everything (saver + lock included) at a
-// dedicated z-index so it's visible even mid-screensaver.
+// Blue Screen of Death for uncaught exceptions. First fault wins; ESC reloads.
 
+import { Box, CodeBlock, Paragraph, Surface } from "../sdk/gui/toolkit.ts";
+import { writeClipboardText } from "../sdk/platform/clipboard.ts";
 import { setDevHook } from "../sdk/platform/dev-hooks.ts";
+import { hasSelectedText } from "../sdk/platform/input.ts";
+import {
+  onBrowserFault,
+  onUnhandledError,
+  pageOrigin,
+  reloadPage,
+} from "../sdk/platform/lifecycle.ts";
 
 let shown = false;
+let activeSurface: Surface | null = null;
 
-function fileLine(filename: string, lineno: number, colno: number) {
+function fileLine(filename: string, line: number, column: number): string {
   if (!filename) return "";
-  const short = filename.replace(location.origin + "/", "");
-  const pos = lineno ? `:${lineno}${colno ? ":" + colno : ""}` : "";
-  return short + pos;
+  const short = filename.replace(pageOrigin() + "/", "");
+  const position = line ? `:${line}${column ? ":" + column : ""}` : "";
+  return short + position;
 }
 
-function format(err: Error, source: string) {
-  const name = err?.name || "Error";
-  const message = err?.message || String(err ?? "Unknown error");
-  const stack = err?.stack || "";
-  // Strip "ErrorName: message" prefix the engine prepends to .stack so we
-  // don't repeat it under the headline.
+function format(error: Error, source: string) {
+  const name = error.name || "Error";
+  const message = error.message || String(error ?? "Unknown error");
+  const stack = error.stack || "";
   const cleanStack = stack.startsWith(name) ? stack.split("\n").slice(1).join("\n") : stack;
   return { name, message, stack: cleanStack, source };
 }
 
-function el(tag: string, className?: string | null, text?: string | null) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
-}
-
-function bsod({
+function showBlueScreen({
   name,
   message,
   stack,
@@ -46,105 +39,77 @@ function bsod({
   message: string;
   stack: string;
   source: string;
-}) {
+}): void {
   if (shown) return;
   shown = true;
 
-  const root = el("div");
-  root.id = "bsod";
-  root.tabIndex = -1;
-
-  const inner = el("div", "bsod-inner");
-  inner.appendChild(el("div", "bsod-header", "Yore"));
-
-  inner.appendChild(
-    el(
-      "p",
-      null,
-      "A problem has been detected and the desktop has been shut down to " +
-        "prevent damage to your computer.",
-    ),
-  );
-
-  const nameEl = el("p", "bsod-stop bsod-copy", name.toUpperCase());
-  inner.appendChild(nameEl);
-
   const stopLines = [`*** ${message}`];
   if (source) stopLines.push(`*** ${source}`);
-  const stopEl = el("p", "bsod-stop bsod-copy", stopLines.join("\n"));
-  inner.appendChild(stopEl);
-
-  const stackEl = stack ? el("pre", "bsod-stack bsod-copy", stack) : null;
-  if (stackEl) inner.appendChild(stackEl);
-
-  const promptEl = el("p", "bsod-prompt", "Press ESC to continue _");
-  inner.appendChild(promptEl);
-
   const fullText = [name.toUpperCase(), stopLines.join("\n"), stack].filter(Boolean).join("\n\n");
-  const copyables = [nameEl, stopEl, stackEl].filter((n): n is HTMLElement => Boolean(n));
-  let promptResetTimer: ReturnType<typeof setTimeout> | undefined;
-  for (const target of copyables) {
-    target.addEventListener("click", async () => {
-      if (window.getSelection()?.toString()) return;
-      try {
-        await navigator.clipboard.writeText(fullText);
-      } catch {
-        return;
-      }
-      const original = promptEl.textContent;
-      promptEl.textContent = "Copied to clipboard _";
-      clearTimeout(promptResetTimer);
-      promptResetTimer = setTimeout(() => {
-        promptEl.textContent = original;
-      }, 1200);
-    });
+  const prompt = new Paragraph("Press ESC to continue _");
+  let promptResetTimer: ReturnType<typeof setTimeout> | null = null;
+  const copy = async (): Promise<void> => {
+    if (hasSelectedText() || !(await writeClipboardText(fullText))) return;
+    prompt.text("Copied to clipboard _");
+    if (promptResetTimer) clearTimeout(promptResetTimer);
+    promptResetTimer = setTimeout(() => prompt.text("Press ESC to continue _"), 1200);
+  };
+
+  const inner = new Box()
+    .child(new Box().text("Yore"))
+    .child(
+      new Paragraph(
+        "A problem has been detected and the desktop has been shut down to " +
+          "prevent damage to your computer.",
+      ),
+    )
+    .child(new Paragraph(name.toUpperCase()).onClick(copy))
+    .child(new Paragraph(stopLines.join("\n")).onClick(copy));
+  if (stack) {
+    inner.child(new CodeBlock(stack).font("inherit").onClick(copy));
   }
+  inner.child(prompt);
 
-  root.appendChild(inner);
-  document.body.appendChild(root);
-  root.focus();
-
-  root.addEventListener("keydown", (e: { key: string }) => {
-    if (e.key !== "Escape") return;
-    root.remove();
-    shown = false;
-    location.reload();
-  });
+  const surface = new Surface({ shadow: false })
+    .controlId("bsod")
+    .tabIndex(-1)
+    .child(inner)
+    .onKeyEvent((event) => {
+      if (event.kind !== "down" || event.key !== "Escape") return;
+      if (promptResetTimer) clearTimeout(promptResetTimer);
+      activeSurface?.close();
+      activeSurface = null;
+      shown = false;
+      reloadPage();
+      return { type: "consume" };
+    })
+    .open();
+  activeSurface = surface;
+  surface.focus();
 }
 
-window.addEventListener("error", (e) => {
-  // "ResizeObserver loop completed with undelivered notifications" is a benign
-  // browser notice (not an error — `e.error` is null), fired when a RO callback
-  // resizes its own observed element so not all notifications land in one frame;
-  // the browser silently defers the rest to the next frame and recovers. It is
-  // NOT a fault, so it must never trigger the screen of death — CodeMirror
-  // measuring itself inside a freshly-sized SplitView pane (Text/Weave) trips it.
-  if (!e.error && typeof e.message === "string" && e.message.includes("ResizeObserver loop")) {
-    return;
-  }
+onBrowserFault((fault) => {
+  if (!fault.error && fault.message.includes("ResizeObserver loop")) return;
   try {
-    bsod(
+    showBlueScreen(
       format(
-        e.error || new Error(e.message || "Script error"),
-        fileLine(e.filename, e.lineno, e.colno),
+        fault.error ?? new Error(fault.message || "Script error"),
+        fileLine(fault.filename, fault.line, fault.column),
       ),
     );
   } catch {
-    /* never let the screen-of-death itself blow up */
+    // Never let the screen-of-death itself trigger another fault.
   }
 });
 
-window.addEventListener("unhandledrejection", (e) => {
+onUnhandledError((error) => {
   try {
-    const r = e.reason;
-    const err = r instanceof Error ? r : new Error(String(r ?? "Unhandled rejection"));
-    bsod(format(err, "unhandled promise rejection"));
+    showBlueScreen(format(error, "unhandled promise rejection"));
   } catch {
-    /* ditto */
+    // Never let the screen-of-death itself trigger another fault.
   }
 });
 
-// Manual trigger for testing. From DevTools: __bsod() or __bsod('boom').
-setDevHook("__bsod", (msg = "Manually triggered BSOD") => {
-  bsod(format(new Error(msg), "console.__bsod()"));
+setDevHook("__bsod", (message = "Manually triggered BSOD") => {
+  showBlueScreen(format(new Error(message), "console.__bsod()"));
 });

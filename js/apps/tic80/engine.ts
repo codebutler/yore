@@ -40,12 +40,10 @@ import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { routeByTopSegment } from "../../sync-fs/route-backing.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createPcmStream } from "../../../sdk/platform/audio.ts";
-import {
-  onGlobalPointerStream,
-  type Dispose,
-  type PointerSample,
-} from "../../../sdk/platform/dom.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
+import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../../", import.meta.url).href;
@@ -86,7 +84,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // The canvas surface is handed off whole: TIC-80 renders into the
     // transferred OffscreenCanvas inside the worker, so this thread needs the
     // element only for input coordinates and focus, never a 2d context.
-    const offscreen = host.transferToWorker(240, 136);
+    const transfer = host.transferToWorker(240, 136);
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -165,7 +163,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     worker.onerror = (e: ErrorEvent) => console.warn("[tic80 worker]", e.message);
 
     // The SAB is SHARED (not transferred); the OffscreenCanvas is transferred.
-    worker.postMessage({ type: "boot", canvas: offscreen, base: BASE, sab }, [offscreen]);
+    postCanvasToWorker(worker, transfer, { type: "boot", base: BASE, sab });
 
     // ── input forwarding: platform samples here → injected into SDL in the worker ──
     const buttons = [false, false, false]; // left, middle, right

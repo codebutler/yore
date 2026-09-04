@@ -53,33 +53,14 @@ import { presentProactiveTip } from "./proactive-present.ts";
 import type { ButlerViewHandle } from "./view.ts";
 import type { ButlerSettingsHandle } from "./settings-view.ts";
 import type { ModelMessage, JSONValue } from "ai";
-
-// index.ts is DOM-free (no-DOM gate, tsconfig.nodom.json's webworker-only
-// lib), so `addEventListener`/`removeEventListener` on globalThis need a
-// structural view instead of the real (dom-lib) Window type — this file only
-// ever listens for "unhandledrejection" (the engine-error race in
-// streamReply below).
-interface UnhandledRejectionTarget {
-  addEventListener?(
-    type: "unhandledrejection",
-    listener: (ev: PromiseRejectionEvent) => void,
-  ): void;
-  removeEventListener?(
-    type: "unhandledrejection",
-    listener: (ev: PromiseRejectionEvent) => void,
-  ): void;
-}
-const g = globalThis as unknown as UnhandledRejectionTarget;
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { onUnhandledRejection } from "../../../sdk/platform/lifecycle.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 const TRAY_ID = "butler";
 
 function proactiveDebug(...args: unknown[]): void {
-  try {
-    const g = globalThis as unknown as { localStorage?: { getItem(k: string): string | null } };
-    if (g.localStorage?.getItem("yore.butler.proactiveDebug") === "1") {
-      console.log("[butler-proactive]", ...args);
-    }
-  } catch {
-    /* ignore */
+  if (readLocalStorage("yore.butler.proactiveDebug") === "1") {
+    console.log("[butler-proactive]", ...args);
   }
 }
 
@@ -90,11 +71,7 @@ export function create() {
   let abort: AbortController | null = null;
   let proactive: ProactiveHandle | null = null;
 
-  // Opaque yore-window handle (see gui-app.ts's mountToolkitWindow) — passed
-  // straight through to showWindowGroup/hideWindowGroup, never touched
-  // directly, so it's genuinely opaque data rather than a DOM type this
-  // DOM-free module can't reference under the no-DOM gate.
-  let settingsWin: unknown = null;
+  let settingsWin: Window | null = null;
   let settingsHandle: ButlerSettingsHandle | null = null;
   let settingsPromise: Promise<void> | null = null;
 
@@ -458,7 +435,7 @@ export function create() {
           noResize: true,
           width: 320,
           height: 420,
-          onClose: () => hideWindowGroup(settingsWin),
+          onClose: (window) => hideWindowGroup(window),
         },
         (window) =>
           buildButlerSettingsView(window, {
@@ -476,11 +453,14 @@ export function create() {
             onProactive: applyProactive,
             onProactiveVoice: applyProactiveVoice,
             onResetDismissed: resetDismissedTips,
-            onClose: () => hideWindowGroup(settingsWin),
+            onClose: () => {
+              if (settingsWin) hideWindowGroup(settingsWin);
+            },
           }),
       );
       settingsWin = win;
-      settingsHandle = value as ButlerSettingsHandle;
+      if (!value) throw new Error("settings window mounted without its view");
+      settingsHandle = value;
     })();
     return settingsPromise;
   }
@@ -497,7 +477,7 @@ export function create() {
       proactive: readProactiveMode(),
       proactiveVoice: prefs.proactiveVoice !== false,
     });
-    showWindowGroup(settingsWin);
+    if (settingsWin) showWindowGroup(settingsWin);
   }
 
   function applyProactive(mode: ButlerProactiveMode): void {
@@ -800,11 +780,13 @@ export function create() {
 
     let acc = "";
     let lastError: unknown = null;
-    let onRejection: ((e: PromiseRejectionEvent) => void) | null = null;
+    let rejectEngine!: (reason?: unknown) => void;
     const engineFailed = new Promise<never>((_, reject) => {
-      onRejection = (ev) => reject(ev.reason ?? new Error("inference engine error"));
-      g.addEventListener?.("unhandledrejection", onRejection);
+      rejectEngine = reject;
     });
+    const stopWatchingRejections = onUnhandledRejection((reason) =>
+      rejectEngine(reason ?? new Error("inference engine error")),
+    );
     try {
       const messagesForModel = store.messagesForModel();
       const systemForModel = buildSystemContent();
@@ -838,7 +820,7 @@ export function create() {
       console.error("[butler] stream failed", e);
       lastError = e;
     } finally {
-      if (onRejection) g.removeEventListener?.("unhandledrejection", onRejection);
+      stopWatchingRejections();
     }
 
     store.setGenerating(false);

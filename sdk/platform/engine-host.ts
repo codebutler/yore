@@ -15,13 +15,11 @@
 // (never `any`) to read engine-specific fields.
 //
 // This module absorbs:
-//   - the DOM half of `js/wasm-canvas.ts` (adaptShadowCanvas,
-//     installCanvasRefocus, routeWindowTitle, dropEngineEventListeners) —
-//     those stay in wasm-canvas.ts for the not-yet-ported engines
-//     (ScummVM/TIC-80) that still call them directly as a classic DOM
-//     driver; this file re-implements the same fixes as EngineHost methods
-//     so a *ported* (nodom) engine app never touches wasm-canvas.ts (which
-//     is DOM-typed) at all.
+//   - the DOM half of the retired `js/wasm-canvas.ts` (adaptShadowCanvas,
+//     installCanvasRefocus, routeWindowTitle, dropEngineEventListeners). The
+//     EngineHost methods below are now the single engine-facing capability,
+//     so every engine gets the same registration, focus, title, and teardown
+//     behavior without a shared program-side DOM adapter.
 //   - the DOM half of DOOM's old `engine.ts`/`doom-window.ts` (canvas
 //     creation/attrs/contextmenu, the boot-time focus grab + refocus
 //     guard, the teardown choreography: pauseMainLoop, PThread hook,
@@ -158,7 +156,8 @@ export interface EngineBootOpts {
   /** Window-global factory name for a MODULARIZE build (DOOM:
    *  "createDoomModule"). Required when `mode` is "modularize". */
   factoryName?: string;
-  /** SDL_SetWindowTitle → the yore-window titlebar (was wasm-canvas.ts's
+  /** SDL_SetWindowTitle → the yore-window titlebar (formerly
+   *  wasm-canvas.ts's
    *  `routeWindowTitle`). Omit to leave the browser tab title alone. */
   windowTitle?: { format?(title: string): string };
 }
@@ -280,7 +279,7 @@ export function setGlueEnv(key: string, value: string): void {
   if (env) env[key] = value;
 }
 
-// ── internal DOM helpers (ports of js/wasm-canvas.ts's fixes) ───────────
+// ── internal DOM helpers for the engine capability ─────────────────────
 
 function registerSpecialHTMLTargets(id: string, el: HTMLElement): void {
   const sht = (window as unknown as { specialHTMLTargets?: Record<string, HTMLElement> })

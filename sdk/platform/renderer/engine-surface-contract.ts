@@ -1,6 +1,120 @@
-// Value-only retained contract for an injected browser/engine canvas.
+// Closed semantic contract for renderer-owned engine surfaces.
 
-export type EngineSurfaceId = string & { readonly __engineSurfaceId: unique symbol };
+/** Built-in engine realizations. The renderer owns the native surface and
+ * vendor lifecycle for each kind; programs select a semantic capability. */
+export type EngineSurfaceKind = "doom" | "classicube" | "tuxracer" | "gecko";
+export type DoomMode = "sp" | "host" | "join";
+
+/** App policy supplied to an engine without exposing its native host. */
+export interface DoomSurfaceController {
+  readonly prepare: (mode: DoomMode) => Promise<DoomBootPolicy | null>;
+  readonly shutdown: () => Promise<void>;
+}
+
+export interface DoomBootPolicy {
+  readonly extraArgs?: readonly string[];
+  readonly useUserWads?: boolean;
+  readonly userWads?: readonly { readonly path: string; readonly bytes: Uint8Array }[];
+}
+
+export interface EngineSurfaceController {
+  readonly doom?: DoomSurfaceController;
+  readonly gecko?: GeckoSurfaceController;
+}
+
+export interface GeckoSocket {
+  readonly send: (bytes: Uint8Array) => void;
+  readonly close: () => void;
+  onData: ((bytes: Uint8Array) => void) | null;
+  onClose: ((error: boolean) => void) | null;
+}
+
+export interface GeckoPromptRequest {
+  readonly kind: "alert" | "confirm" | "prompt" | "confirmEx" | "userPass";
+  readonly title?: string;
+  readonly message?: string;
+  readonly defaultValue?: string;
+  readonly flags?: number;
+  readonly button0?: string;
+  readonly button1?: string;
+  readonly button2?: string;
+  readonly user?: string;
+  readonly pass?: string;
+}
+
+export interface GeckoPromptReply {
+  readonly ok: boolean;
+  readonly value?: string;
+  readonly button?: number;
+  readonly user?: string;
+  readonly pass?: string;
+}
+
+export interface GeckoContextMenuFlags {
+  readonly link?: boolean;
+  readonly image?: boolean;
+  readonly media?: boolean;
+  readonly selection?: boolean;
+  readonly editable?: boolean;
+}
+
+export interface GeckoContextMenuInfo {
+  readonly x: number;
+  readonly y: number;
+  readonly pageUrl: string;
+  readonly canBack: boolean;
+  readonly canForward: boolean;
+  readonly flags: GeckoContextMenuFlags;
+  readonly linkUrl?: string;
+  readonly linkText?: string;
+  readonly imageUrl?: string;
+  readonly imageAlt?: string;
+  readonly mediaUrl?: string;
+  readonly selectionText?: string;
+  readonly pageEngineUrl?: string;
+  readonly linkEngineUrl?: string;
+  readonly imageEngineUrl?: string;
+  readonly mediaEngineUrl?: string;
+}
+
+export interface GeckoContextMenuActions {
+  readonly back: () => void;
+  readonly forward: () => void;
+  readonly reload: () => void;
+  readonly selectAll: () => void;
+  readonly copyText: (text: string) => void;
+  readonly cut: () => void;
+  readonly paste: () => void;
+  readonly navigate: (displayUrl: string) => void;
+  readonly newWindow: (displayUrl: string) => void;
+  readonly saveUrl: (displayUrl: string) => void;
+}
+
+/** A context-menu request crosses the engine boundary without a DOM target. */
+export interface GeckoContextMenuRequest {
+  readonly info: GeckoContextMenuInfo;
+  readonly point: { readonly x: number; readonly y: number };
+}
+
+export interface GeckoSurfaceController {
+  readonly resources: () => Promise<{
+    readonly bundleUrl: string;
+    readonly wasmUrl: string;
+    readonly compressed: boolean;
+  }>;
+  readonly connect: (host: string, port: number) => Promise<GeckoSocket>;
+  readonly zones: () => readonly string[];
+  readonly warmGateway?: () => Promise<void>;
+  readonly onPrompt?: (request: GeckoPromptRequest) => Promise<GeckoPromptReply>;
+  readonly onContextMenu?: (
+    request: GeckoContextMenuRequest,
+    actions: GeckoContextMenuActions,
+  ) => void;
+  readonly keyboardHandler?: (
+    name: string,
+    handler: (event: { readonly key: string }) => boolean | void,
+  ) => () => void;
+}
 
 export type EngineSurfaceLocation =
   | {
@@ -17,8 +131,9 @@ export type EngineSurfaceLocation =
 export type EngineSurfaceLocationChange = "same" | "redirect" | "navigate" | "seed";
 
 export interface EngineSurfaceState {
-  readonly registration: EngineSurfaceId;
+  readonly kind: EngineSurfaceKind;
   readonly parked: boolean;
+  readonly controller?: EngineSurfaceController;
 }
 
 export interface EngineSurfaceLoad {

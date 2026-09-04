@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { VectorCanvas } from "./vector-canvas.ts";
-import { sanitizeVectorCanvasAttributes } from "../../platform/vector-canvas-surface.ts";
+import { isSafeVectorCanvasImageSource } from "../../platform/vector-canvas-surface.ts";
 
-test("VectorCanvas stores closed SVG scene values", () => {
+test("VectorCanvas stores closed semantic scene values", () => {
   const canvas = new VectorCanvas({
     width: 320,
     height: 240,
@@ -11,10 +11,28 @@ test("VectorCanvas stores closed SVG scene values", () => {
     appearance: "plain",
     cursor: "crosshair",
     content: [
-      { tag: "rect", key: "shape", attrs: { x: 4, y: 8, width: 20, height: 10, fill: "red" } },
-      { tag: "text", text: "hello" },
+      {
+        kind: "rectangle",
+        key: "shape",
+        x: 4,
+        y: 8,
+        width: 20,
+        height: 10,
+        paint: { type: "solid", color: "red" },
+      },
+      { kind: "text", x: 0, y: 0, value: "hello", fontFamily: "sans-serif", fontSize: 12 },
     ],
-    overlay: [{ tag: "circle", key: "handle", hit: { key: "handle", kind: "handle" } }],
+    overlay: [
+      {
+        kind: "ellipse",
+        cx: 2,
+        cy: 2,
+        radiusX: 2,
+        radiusY: 2,
+        key: "handle",
+        hit: { key: "handle", kind: "handle" },
+      },
+    ],
   });
   expect(canvas.snapshot().state.content.vectorCanvas).toMatchObject({
     width: 320,
@@ -69,13 +87,27 @@ test("VectorCanvas routes semantic events and measure commands", () => {
   ]);
 });
 
-test("VectorCanvas sanitizes external resources while preserving local SVG values", () => {
-  expect(
-    sanitizeVectorCanvasAttributes({
-      fill: "url(https://evil.invalid/p.svg)",
-      stroke: "url(#local-filter)",
-      href: "https://evil.invalid/image.png",
-      "stop-color": "#fff",
-    }),
-  ).toEqual({ stroke: "url(#local-filter)", "stop-color": "#fff" });
+test("VectorCanvas exports through renderer-owned capabilities", async () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new VectorCanvas();
+  canvas.mount(renderer, "canvas");
+  renderer.commandResults.push(
+    { type: "vector-canvas-svg", source: "<svg/>" },
+    { type: "vector-canvas-png", dataUrl: Promise.resolve("data:image/png;base64,AA==") },
+  );
+
+  expect(canvas.exportSvg()).toBe("<svg/>");
+  expect(await canvas.exportPng({ scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } })).toBe(
+    "data:image/png;base64,AA==",
+  );
+  expect(renderer.commands.map((command) => command.action)).toEqual([
+    { type: "export-svg" },
+    { type: "export-png", scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } },
+  ]);
+});
+
+test("VectorCanvas accepts only embedded image resources", () => {
+  expect(isSafeVectorCanvasImageSource("https://evil.invalid/image.png")).toBe(false);
+  expect(isSafeVectorCanvasImageSource("data:text/html;base64,PHNjcmlwdD4=")).toBe(false);
+  expect(isSafeVectorCanvasImageSource("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
 });

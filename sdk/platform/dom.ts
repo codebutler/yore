@@ -1,10 +1,16 @@
-// sdk/platform/dom.ts — shared browser mechanics and typed event projections.
+// sdk/platform/dom.ts — legacy aggregate for DOM-owning infrastructure.
+//
+// Application code uses the focused capability modules under sdk/platform
+// (input, lifecycle, display, files, and so on); the #950 app gate prevents
+// this broad adapter from becoming an application dependency again. The
+// aggregate remains for DOM-owning infrastructure that still needs several
+// element-scoped mechanics together.
 //
 // Widget owns its HTMLElement directly. This module contains the reusable DOM
 // operations needed by imperative owners and projects browser events into the
 // existing value-level samples used by DOM-free callers.
 
-import { windowAt, windowHandle, type WindowHandle } from "./window.ts";
+import { windowHandle, type WindowHandle } from "./window.ts";
 import type { ClientHintNavigator } from "./types/browser.ts";
 import type {
   PointerSample,
@@ -919,47 +925,6 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
   return () => {
     for (const d of disposers) d();
   };
-}
-
-// ── opaque pc-window handles (#627 Phase 3 §2 — the toy-shell seam) ──────
-// `mountWindow()`/`getSingletonWindow()` (js/app-mount.ts) hand back a real
-// window element, typed DOM-side as `WindowEl` — but a DOM-free composer
-// (`js/lib/toy-shell.ts`) only ever holds it as `unknown` and must still
-// reach its ONE non-HTMLElement-shaped capability: the window-ACTIVATION-scoped key
-// route (`setKeyHandler`, pushed/popped onto the
-// keyboard broker as the window becomes/stops being the active app window —
-// NOT plain DOM focus, so `onElementKeys` is not a substitute). The cast lives
-// here, once, so toy-shell never names `KeyboardEvent`.
-
-/** Register (or, passing `null`, clear) a `KeySample`-based handler on an
- *  opaque pc-window handle. */
-export function setOpaqueWindowKeyHandler(
-  win: unknown,
-  fn: ((k: KeySample) => boolean | void) | null,
-): void {
-  const handle = windowAt(win);
-  if (!handle) return;
-  handle.setKeyHandler(
-    fn
-      ? (event) =>
-          fn({
-            kind: "down",
-            key: event.key,
-            code: "",
-            keyCode: 0,
-            location: 0,
-            repeat: false,
-            shift: event.shift,
-            alt: event.alt,
-            ctrl: event.ctrl,
-            meta: event.meta,
-            inText: event.inText,
-            composing: false,
-            preventDefault: event.preventDefault,
-            consume: event.preventDefault,
-          })
-      : null,
-  );
 }
 
 /** Append an `HTMLElement` directly to `document.body` — the body-mounted-floater

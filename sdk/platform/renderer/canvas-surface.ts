@@ -1,13 +1,31 @@
-// Renderer-private imperative canvas capability. GUI code sees only the
-// OffscreenCanvas drawing surface; the native canvas element never crosses
-// this boundary.
+// Renderer-private realization of the Canvas pixel and worker capabilities.
+// Native canvas objects never cross this boundary.
 
-import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult } from "./types.ts";
+import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult, ThemeColor } from "./types.ts";
+import type { CanvasImage } from "./canvas-values-contract.ts";
+import { registerCanvasWorkerTransfer } from "../canvas.ts";
+import { drawableFrameSource } from "../camera-frame.ts";
+import { floodFill, pickColor, stampLine, strokeEllipse, strokeRect } from "./pixel-editor.ts";
+
+function resolveCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
+  if ("rgb" in value)
+    return `rgb(${value.rgb[0]} ${value.rgb[1]} ${value.rgb[2]} / ${value.opacity})`;
+  if ("mix" in value)
+    return `color-mix(in srgb, ${resolveCanvasColor(element, value.mix[0])} ${value.ratio * 100}%, ${resolveCanvasColor(element, value.mix[1])})`;
+  const styles = getComputedStyle(element);
+  if ("opacity" in value && "token" in value) {
+    const name =
+      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
+    const channels = styles.getPropertyValue(`--c-${name}`).trim();
+    return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
+  }
+  if (value.token === "inherit") return styles.color;
+  return styles.getPropertyValue(`--bg-${value.token}`).trim() || "transparent";
+}
 
 export class DomCanvasSurface {
   readonly #element: HTMLCanvasElement;
   #offscreen: OffscreenCanvas | null = null;
-  #context: OffscreenCanvasRenderingContext2D | null = null;
   #workerOwned = false;
   #refocusDispose: (() => void) | null = null;
   #refocusPending = false;
@@ -44,11 +62,6 @@ export class DomCanvasSurface {
 
   command(action: CanvasSurfaceAction): RenderResult {
     switch (action.type) {
-      case "context":
-        return {
-          type: "canvas-context",
-          context: this.#ensureContext(action.willReadFrequently),
-        };
       case "set-backing":
         this.#setBacking(action.width, action.height);
         return { type: "none" };
@@ -61,13 +74,19 @@ export class DomCanvasSurface {
       }
       case "client-box":
         return { type: "canvas-client-box", box: this.#clientBox() };
-      case "computed-style":
-        return {
-          type: "canvas-style",
-          value: getComputedStyle(this.#element).getPropertyValue(action.property),
-        };
+      case "measure-text": {
+        const context = this.#ensureNativeContext();
+        const family =
+          action.family === "mono"
+            ? "'Geist Mono', monospace"
+            : action.family === "display"
+              ? "'VT323', monospace"
+              : "system-ui, sans-serif";
+        context.font = `${action.weight ?? "normal"} ${action.size}px ${family}`;
+        return { type: "canvas-text-width", width: context.measureText(action.text).width };
+      }
       case "transfer-to-worker": {
-        if (this.#offscreen || this.#context || this.#nativeContext || this.#workerOwned) {
+        if (this.#offscreen || this.#nativeContext || this.#workerOwned) {
           throw new Error("Canvas: rendering control was already claimed");
         }
         const canvas = this.#element.transferControlToOffscreen();
@@ -75,14 +94,193 @@ export class DomCanvasSurface {
         canvas.height = Math.max(1, Math.floor(action.height));
         this.#offscreen = canvas;
         this.#workerOwned = true;
-        return { type: "canvas-transfer", canvas };
+        const transfer = {
+          type: "canvas-worker-transfer" as const,
+          width: canvas.width,
+          height: canvas.height,
+        };
+        registerCanvasWorkerTransfer(transfer, canvas);
+        return { type: "canvas-transfer", transfer };
       }
-      case "blit-image-bitmap":
-        this.#ensureNativeContext().drawImage(action.bitmap, action.x, action.y);
+      case "blit-image":
+        this.#ensureNativeContext().drawImage(materializeImage(action.image), action.x, action.y);
         return { type: "none" };
-      case "put-image-data":
-        this.#ensureNativeContext().putImageData(action.data, action.x, action.y);
+      case "blit-pixels":
+        const data = action.data;
+        const imageData = new ImageData(new Uint8ClampedArray(data.data), data.width, data.height);
+        const context = this.#ensureNativeContext();
+        if (action.dirty) {
+          const [dirtyX, dirtyY, dirtyWidth, dirtyHeight] = action.dirty;
+          context.putImageData(
+            imageData,
+            action.x,
+            action.y,
+            dirtyX,
+            dirtyY,
+            dirtyWidth,
+            dirtyHeight,
+          );
+        } else {
+          context.putImageData(imageData, action.x, action.y);
+        }
         return { type: "none" };
+      case "pixel-resize":
+        this.#setBacking(action.width, action.height);
+        return { type: "none" };
+      case "pixel-fill": {
+        const context = this.#ensureNativeContext();
+        context.fillStyle = action.color;
+        context.fillRect(0, 0, this.#element.width, this.#element.height);
+        return { type: "none" };
+      }
+      case "pixel-clear":
+        this.#ensureNativeContext().clearRect(0, 0, this.#element.width, this.#element.height);
+        return { type: "none" };
+      case "pixel-stamp-line":
+        stampLine(
+          this.#ensureNativeContext(),
+          action.x0,
+          action.y0,
+          action.x1,
+          action.y1,
+          action.color,
+          action.size,
+        );
+        return { type: "none" };
+      case "pixel-stroke-rect":
+        strokeRect(
+          this.#ensureNativeContext(),
+          action.x0,
+          action.y0,
+          action.x1,
+          action.y1,
+          action.color,
+          action.size,
+        );
+        return { type: "none" };
+      case "pixel-stroke-ellipse":
+        strokeEllipse(
+          this.#ensureNativeContext(),
+          action.x0,
+          action.y0,
+          action.x1,
+          action.y1,
+          action.color,
+          action.size,
+        );
+        return { type: "none" };
+      case "pixel-flood-fill":
+        floodFill(this.#ensureNativeContext(), action.x, action.y, action.color);
+        return { type: "none" };
+      case "pixel-pick-color":
+        return {
+          type: "canvas-color",
+          color: pickColor(this.#ensureNativeContext(), action.x, action.y),
+        };
+      case "pixel-read": {
+        const context = this.#ensureNativeContext();
+        const image = context.getImageData(0, 0, this.#element.width, this.#element.height);
+        return {
+          type: "canvas-pixels",
+          pixels: {
+            width: this.#element.width,
+            height: this.#element.height,
+            data: new Uint8ClampedArray(image.data),
+          },
+        };
+      }
+      case "pixel-overlay": {
+        const context = this.#ensureNativeContext();
+        const overlay = document.createElement("canvas");
+        overlay.width = action.pixels.width;
+        overlay.height = action.pixels.height;
+        const overlayContext = overlay.getContext("2d");
+        if (!overlayContext) throw new Error("Canvas: pixel overlay unavailable");
+        overlayContext.putImageData(
+          new ImageData(
+            new Uint8ClampedArray(action.pixels.data),
+            action.pixels.width,
+            action.pixels.height,
+          ),
+          0,
+          0,
+        );
+        context.drawImage(overlay, 0, 0);
+        return { type: "none" };
+      }
+      case "pixel-snapshot": {
+        const src = this.#element.toDataURL("image/png");
+        return {
+          type: "canvas-image",
+          image: { type: "image", src, width: this.#element.width, height: this.#element.height },
+        };
+      }
+      case "camera-sample": {
+        const width = Math.max(1, Math.floor(action.width));
+        const height = Math.max(1, Math.floor(action.height));
+        this.#setBacking(width, height);
+        const context = this.#ensureNativeContext();
+        context.save();
+        context.translate(width, 0);
+        context.scale(-1, 1);
+        context.drawImage(drawableFrameSource(action.frame), 0, 0, width, height);
+        context.restore();
+        const image = context.getImageData(0, 0, width, height);
+        return {
+          type: "canvas-pixels",
+          pixels: { width, height, data: new Uint8ClampedArray(image.data) },
+        };
+      }
+      case "camera-frame": {
+        const width = Math.max(1, Math.floor(action.width));
+        const height = Math.max(1, Math.floor(action.height));
+        this.#setBacking(width, height);
+        const context = this.#ensureNativeContext();
+        context.save();
+        if (action.mirror) {
+          context.translate(width, 0);
+          context.scale(-1, 1);
+        }
+        context.drawImage(drawableFrameSource(action.frame), 0, 0, width, height);
+        context.restore();
+        return { type: "none" };
+      }
+      case "camera-overlay": {
+        const context = this.#ensureNativeContext();
+        context.save();
+        context.globalCompositeOperation = action.composite ?? "source-over";
+        context.fillStyle = resolveCanvasColor(this.#element, action.color);
+        if (action.scanlines) {
+          for (let y = 0; y < this.#element.height; y += action.scanlines.step)
+            context.fillRect(0, y, this.#element.width, action.scanlines.height);
+        } else {
+          context.fillRect(0, 0, this.#element.width, this.#element.height);
+        }
+        context.restore();
+        return { type: "none" };
+      }
+      case "camera-snapshot": {
+        const src = this.#element.toDataURL("image/jpeg", 0.9);
+        return {
+          type: "canvas-image",
+          image: { type: "image", src, width: this.#element.width, height: this.#element.height },
+        };
+      }
+      case "camera-mask": {
+        const context = this.#ensureNativeContext();
+        const width = this.#element.width;
+        context.save();
+        context.globalCompositeOperation = "destination-in";
+        context.translate(width, 0);
+        context.scale(-1, 1);
+        context.drawImage(drawableFrameSource(action.mask), 0, 0, width, this.#element.height);
+        context.restore();
+        context.globalCompositeOperation = "destination-over";
+        context.fillStyle = "#00b140";
+        context.fillRect(0, 0, width, this.#element.height);
+        context.globalCompositeOperation = "source-over";
+        return { type: "none" };
+      }
       case "request-pointer-lock":
         if (!this.#isPointerLocked()) this.#element.requestPointerLock?.();
         return { type: "none" };
@@ -92,21 +290,8 @@ export class DomCanvasSurface {
     }
   }
 
-  #ensureContext(willReadFrequently = false): OffscreenCanvasRenderingContext2D {
-    if (this.#workerOwned || this.#nativeContext) {
-      throw new Error("Canvas: rendering control was already claimed");
-    }
-    if (this.#context) return this.#context;
-    const canvas = this.#element.transferControlToOffscreen();
-    const context = canvas.getContext("2d", { willReadFrequently });
-    if (!context) throw new Error("Canvas: 2d context unavailable");
-    this.#offscreen = canvas;
-    this.#context = context;
-    return context;
-  }
-
   #ensureNativeContext(): CanvasRenderingContext2D {
-    if (this.#offscreen || this.#context || this.#workerOwned) {
+    if (this.#offscreen || this.#workerOwned) {
       throw new Error("Canvas: rendering control was already claimed");
     }
     if (!this.#nativeContext) {
@@ -177,4 +362,9 @@ export class DomCanvasSurface {
       };
     });
   }
+}
+function materializeImage(image: CanvasImage): CanvasImageSource {
+  const native = new Image();
+  native.src = image.src;
+  return native;
 }

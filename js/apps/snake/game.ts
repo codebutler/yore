@@ -7,7 +7,8 @@
 
 import { CELL } from "../../state.ts";
 import type { ToyHost } from "../../lib/toy-shell-types.ts";
-import type { KeySample } from "../../../sdk/platform/dom.ts";
+import type { KeySample } from "../../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 
 const TICK_MS = 110;
 
@@ -142,65 +143,113 @@ export function createGame(
   }
 
   function draw(showDead = false) {
-    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
-    const snakeColor = dark ? "rgba(140, 195, 255, 0.92)" : "rgba(40, 70, 140, 0.88)";
-    const foodColor = "#ff5252";
-    const headColor = dark ? "rgba(200, 230, 255, 1)" : "rgba(20, 50, 120, 1)";
-
-    ctx.clearRect(0, 0, W, H);
+    const snakeColor = dark ? rgbColor(140, 195, 255, 0.92) : rgbColor(40, 70, 140, 0.88);
+    const foodColor = rgbColor(255, 82, 82);
+    const headColor = dark ? rgbColor(200, 230, 255) : rgbColor(20, 50, 120);
+    const primitives: CanvasPrimitive[] = [];
 
     const pulse = 1 + 0.15 * Math.sin(Date.now() / 150);
     const fs = (CELL - 2) * pulse;
     if (food) {
       const fx = food[0] * CELL + (CELL - fs) / 2;
       const fy = food[1] * CELL + (CELL - fs) / 2;
-      ctx.fillStyle = foodColor;
-      ctx.fillRect(fx, fy, fs, fs);
+      primitives.push({ type: "rectangle", origin: [fx, fy], size: [fs, fs], fill: foodColor });
     }
 
     snake.forEach((s, i) => {
-      ctx.fillStyle = i === 0 ? headColor : snakeColor;
-      ctx.fillRect(s[0] * CELL + 1, s[1] * CELL + 1, CELL - 2, CELL - 2);
+      primitives.push({
+        type: "rectangle",
+        origin: [s[0] * CELL + 1, s[1] * CELL + 1],
+        size: [CELL - 2, CELL - 2],
+        fill: i === 0 ? headColor : snakeColor,
+      });
     });
 
     // Score panel is only drawn in wallpaper mode — windowed mode shows
     // it in the surrounding yore-statusbar instead (see app.ts).
     if (!host.isWindowed) {
-      ctx.fillStyle = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
-      ctx.fillRect(20, 20, 180, 36);
-      ctx.strokeStyle = dark ? "rgba(140, 195, 255, 0.6)" : "rgba(40, 70, 140, 0.55)";
-      ctx.strokeRect(20.5, 20.5, 180, 36);
-      ctx.fillStyle = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
-      ctx.font = '20px "VT323", monospace';
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText("SNAKE · SCORE " + score, 32, 38);
+      primitives.push({
+        type: "rectangle",
+        origin: [20, 20],
+        size: [180, 36],
+        fill: dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9),
+        stroke: dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55),
+      });
+      primitives.push({
+        type: "text",
+        at: [32, 38],
+        text: "SNAKE · SCORE " + score,
+        color: dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9),
+        size: 20,
+        family: "display",
+        baseline: "middle",
+      });
     }
 
     if (showDead) {
-      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = dark ? "rgba(200, 225, 255, 0.98)" : "rgba(40, 60, 120, 0.95)";
-      ctx.textAlign = "center";
-      ctx.font = '64px "VT323", monospace';
-      ctx.fillText("GAME OVER", W / 2, H / 2 - 30);
-      ctx.font = '28px "VT323", monospace';
-      ctx.fillText("Score: " + score, W / 2, H / 2 + 16);
-      ctx.font = '20px "VT323", monospace';
-      ctx.fillText("SPACE to restart  ·  ESC to quit", W / 2, H / 2 + 56);
+      primitives.push({
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 - 30],
+        text: "GAME OVER",
+        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        size: 64,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 16],
+        text: "Score: " + score,
+        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        size: 28,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 56],
+        text: "SPACE to restart  ·  ESC to quit",
+        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        size: 20,
+        family: "display",
+        align: "center",
+      });
     } else if (paused) {
-      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.4)" : "rgba(255, 255, 255, 0.4)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = dark ? "rgba(200, 225, 255, 0.98)" : "rgba(40, 60, 120, 0.95)";
-      ctx.textAlign = "center";
-      ctx.font = '64px "VT323", monospace';
-      ctx.fillText("PAUSED", W / 2, H / 2 - 10);
-      ctx.font = '20px "VT323", monospace';
-      ctx.fillText("SPACE to resume", W / 2, H / 2 + 36);
+      primitives.push({
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: dark ? rgbColor(0, 0, 0, 0.4) : rgbColor(255, 255, 255, 0.4),
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 - 10],
+        text: "PAUSED",
+        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        size: 64,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 36],
+        text: "SPACE to resume",
+        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        size: 20,
+        family: "display",
+        align: "center",
+      });
     }
+    host.surface.scene(primitives, W, H);
   }
 
   host.registerKeyHandler("snake", (k: KeySample) => {

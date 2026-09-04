@@ -76,7 +76,20 @@ export interface SlideState {
   readonly editable: boolean;
 }
 
-export type SlideAction = { readonly type: "focus" };
+export type SlideAction =
+  | { readonly type: "focus" }
+  | {
+      readonly type: "start-presentation";
+      readonly document: SlideDocument;
+      readonly card: number;
+    }
+  | { readonly type: "navigate-presentation"; readonly card: number }
+  | { readonly type: "stop-presentation" }
+  | { readonly type: "export-pdf"; readonly document: SlideDocument };
+
+export type SlideResult =
+  | { readonly type: "none" }
+  | { readonly type: "bytes-task"; readonly value: Promise<Uint8Array> };
 
 export type SlideObjectChange =
   | {

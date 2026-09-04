@@ -1,0 +1,107 @@
+import { mountWindow } from "../app-mount.ts";
+import { Canvas } from "../../sdk/gui/toolkit.ts";
+import {
+  closeWindow,
+  minimizeWindow,
+  maximizeWindow,
+  unmaximizeWindow,
+} from "../window-actions.ts";
+import { workingArea } from "../window-manager/index.ts";
+import { getResizingWindow } from "../state.ts";
+import type {
+  WaylandKeySample,
+  WaylandMountedWindow,
+  WaylandPointerSample,
+  WaylandSurfaceView,
+  WaylandWindowHost,
+} from "../../sdk/platform/vendors/wayland/contract.ts";
+
+function surfaceFor(canvas: Canvas): WaylandSurfaceView {
+  let backingWidth = 1;
+  let backingHeight = 1;
+  let blit: ReturnType<Canvas["blitTarget"]> | null = null;
+  return {
+    clientRect: () => canvas.measure(),
+    backingSize: () => ({ width: backingWidth, height: backingHeight }),
+    setBacking(width, height) {
+      backingWidth = width;
+      backingHeight = height;
+      canvas.backing(width, height);
+    },
+    blitPixels(pixels) {
+      (blit ??= canvas.blitTarget()).blitPixels(pixels, 0, 0);
+    },
+    onPointer(handler: (sample: WaylandPointerSample) => void) {
+      canvas.onPointer((event) => {
+        handler({
+          phase: event.phase,
+          pointerId: event.pointerId,
+          button: event.button,
+          clientX: event.clientX,
+          clientY: event.clientY,
+        });
+      });
+    },
+    onKey(handler: (sample: WaylandKeySample) => void) {
+      canvas.onKeyEvent((event) => {
+        handler({
+          kind: event.kind,
+          key: event.key,
+          code: event.code,
+          location: event.location ?? 0,
+          repeat: event.repeat,
+          modifiers: event.modifiers,
+        });
+      });
+    },
+    focus: () => canvas.focus(),
+    capturePointer: (pointerId) => canvas.capturePointer(pointerId),
+    releasePointer: (pointerId) => canvas.releasePointer(pointerId),
+    setDragBlocked: (blocked) => {
+      if (blocked) canvas.noDrag();
+      else canvas.interactions({ dragBlock: undefined });
+    },
+    dispose: () => {},
+  };
+}
+
+export const waylandWindowHost: WaylandWindowHost = {
+  async mountToplevel(options): Promise<WaylandMountedWindow> {
+    const canvas = new Canvas()
+      .backing(1, 1)
+      .display("block")
+      .pixelated()
+      .wFull()
+      .hFull()
+      .tabIndex(-1)
+      .noOutline();
+    if (options.clientDecorated) canvas.noDrag();
+    const surface = surfaceFor(canvas);
+    let mounted: WaylandMountedWindow | null = null;
+    const mountedWindow = await mountWindow({
+      app: "linux",
+      instanceKey: options.instanceKey,
+      title: options.title,
+      width: 320,
+      height: 240,
+      noTitlebar: options.clientDecorated,
+      noResize: options.clientDecorated,
+      noTaskButton: options.hideFromTaskbar,
+      body: canvas,
+      setup(win) {
+        win.setClientDecorated(options.clientDecorated);
+        mounted = { window: win, surface };
+      },
+    });
+    return mounted ?? { window: mountedWindow, surface };
+  },
+  maximize: maximizeWindow,
+  unmaximize: unmaximizeWindow,
+  minimize: minimizeWindow,
+  close: closeWindow,
+  isResizing: (handle) => getResizingWindow() === handle,
+  workingArea: () => {
+    const area = workingArea();
+    return { width: area.width, height: area.height };
+  },
+};

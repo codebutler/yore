@@ -654,9 +654,8 @@ describe("migrate-toolkit-class-imports", () => {
       "export function resetRetainedIdsForTest(): void {}",
       "export class DomRetainedRenderer {}",
       "export function setRetainedGlyphProvider(): void {}",
-      "export function setRetainedTooltipProvider(): void {}",
       "export function use(node: RetainedNode, handler: RetainedEventHandler): MountedTree<RetainedNode, RetainedSnapshot> {",
-      "  resetRetainedIdsForTest(); setRetainedGlyphProvider(); setRetainedTooltipProvider();",
+      "  resetRetainedIdsForTest(); setRetainedGlyphProvider();",
       "  return new MountedTree();",
       "}",
       "// RetainedNode bindRetained retainedEach mountRetained mountRetainedRoot",
@@ -682,14 +681,13 @@ describe("migrate-toolkit-class-imports", () => {
       "resetWidgetIdsForTest",
       "DomWidgetRenderer",
       "setWidgetGlyphProvider",
-      "setWidgetTooltipProvider",
     ];
     for (const name of expected) expect(output).toContain(name);
     expect(output).toContain(
       "// RetainedNode bindRetained retainedEach mountRetained mountRetainedRoot",
     );
     expect(output).toContain('const text = "RetainedNode";');
-    expect(result.get(resolve("kernel.ts")).changes).toHaveLength(32);
+    expect(result.get(resolve("kernel.ts")).changes).toHaveLength(30);
     expect(
       migrateKernelTerminologySources(new Map([["kernel.ts", output]]), { tracked: false }).get(
         resolve("kernel.ts"),

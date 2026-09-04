@@ -16,13 +16,14 @@ import {
   Span,
   FieldLabel,
   accentColor as accent,
+  foregroundColor as foreground,
   windowColor as bgWindow,
   transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import { isMobile } from "../../mobile.ts";
 import { VOICES } from "./drums.ts";
@@ -100,7 +101,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   const playBtn = new ToolButton()
     .tooltip("Play/Stop")
     .ariaLabel("Play or stop")
-    .noBorder()
+    .border(foreground(0.9), 0)
+    .bg(transparent())
     .child(
       new Icon("play")
         .size(11)

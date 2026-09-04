@@ -6,16 +6,18 @@
 import { stripMarkup } from "./text.ts";
 import { parseWav } from "./wav.ts";
 
-let speakToWav: ((t: string, o?: object) => ArrayBuffer | null) | null = null;
+let speakToWav:
+  | ((t: string, o?: Readonly<Record<string, string | number | undefined>>) => ArrayBuffer | null)
+  | null = null;
 
 // meSpeak voice options (e.g. { variant: 'f2' } / { variant: 'whisper' }),
 // set by configure() so the registry's eSpeak variants share this engine.
-let opts = {};
+let opts: Readonly<Record<string, string | number | undefined>> = {};
 
 export default {
   id: "espeak",
   label: "eSpeak — classic synth",
-  configure(cfg: {}) {
+  configure(cfg: Readonly<Record<string, string | number | undefined>>) {
     opts = cfg || {};
   },
   // Pull in the heavy meSpeak bundle once, on first use.

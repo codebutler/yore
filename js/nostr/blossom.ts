@@ -7,12 +7,13 @@ import { recordUpload, markUploadDeleted, getUpload, type UploadAuditRow } from 
 import { DEFAULT_BLOSSOM_SERVERS } from "./relays.ts";
 import { isMockNostrEnabled } from "./mock.ts";
 import { localOriginUpload } from "./local-upload.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const enc = new TextEncoder();
 
 export function blossomServers(): string[] {
   try {
-    const raw = localStorage.getItem("yore.nostr.blossomServers");
+    const raw = readLocalStorage("yore.nostr.blossomServers");
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) return parsed;
@@ -24,7 +25,7 @@ export function blossomServers(): string[] {
 }
 
 export function setBlossomServers(urls: string[]): void {
-  localStorage.setItem("yore.nostr.blossomServers", JSON.stringify(urls));
+  writeLocalStorage("yore.nostr.blossomServers", JSON.stringify(urls));
 }
 
 async function sha256Hex(buf: ArrayBuffer): Promise<string> {

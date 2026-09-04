@@ -7,10 +7,9 @@
 // the recursive Find walk driving the toolkit SearchField. view.ts builds
 // the reactive chrome; this file is the only place that creates/destroys
 // the adopted DOM-owning children — but every DOM touch now goes through the
-// `Host` handle's own methods (`.clear`) or `sdk/platform`'s opaque-window
-// seams (`setOpaqueWindowKeyHandler`/`windowHandle(win).onDisconnect`) or a
-// window-manager seam that already accepts `unknown`
-// (`isWindowMinimized`/`activateWindow`/`showWindowGroup`/`minimizeWindow`) —
+// `Host` handle's own methods (`.clear`) or the semantic Window's typed
+// operations. Window-manager operations handle cross-window policy
+// (`showWindowGroup`/`minimizeAllWindows`) —
 // this file never names a DOM type, reads `.el`/`.raw`, or calls
 // `wrapUnknown` itself. Checked with the no-DOM lib by tsconfig.nodom.json.
 //
@@ -18,15 +17,13 @@
 // no component-specific adopted stylesheet.
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { appWindows } from "../../app-registry.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
 } from "../../vfs/index.ts";
-import { activateWindow, listWindowHandles } from "../../window-manager/index.ts";
-import { isWindowMinimized } from "../../window-manager/window-el.ts";
-import { showWindowGroup } from "../../window-actions.ts";
+import { showWindowGroup, minimizeAllWindows } from "../../window-actions.ts";
 import { openEntry as openFileEntry } from "../../file-opener.ts";
 import { followById } from "../../follow-by-id.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.ts";
@@ -34,9 +31,7 @@ import { glyphForPath } from "../../icon-glyph.ts";
 import { createFolderView } from "../../folder-view.ts";
 import type { FolderViewHandle } from "../../folder-view.ts";
 import { PathBar } from "../../path-bar.ts";
-import { effect } from "../../../sdk/gui/toolkit.ts";
-import { setOpaqueWindowKeyHandler } from "../../../sdk/platform/dom.ts";
-import { windowHandle, type WindowHandle } from "../../../sdk/platform/window.ts";
+import { effect, type Window } from "../../../sdk/gui/toolkit.ts";
 import { buildFilerView, refreshTreeWidget } from "./view.ts";
 import { clearFilerWindowState, filerWindowState, type FilerWindowState } from "./window-state.ts";
 import {
@@ -64,8 +59,8 @@ interface FilerEntry {
 // PathBar is a Widget and composes directly into the view. FolderView remains
 // the separate DOM-owned listing boundary.
 
-function findFilerForId(id: string): unknown | null {
-  for (const win of appWindows("filer")) {
+function findFilerForId(id: string): Window | null {
+  for (const win of getAllInstanceWindows("filer")) {
     if (filerWindowState(win).currentId === id) return win;
   }
   return null;
@@ -92,17 +87,17 @@ export async function openFiler(path = "/"): Promise<unknown> {
 
   const existing = findFilerForId(startId);
   if (existing) {
-    if (isWindowMinimized(existing)) showWindowGroup(existing);
-    else activateWindow(existing);
+    if (existing.isMinimized()) showWindowGroup(existing);
+    else existing.activate();
     return existing;
   }
 
   // `win`/`view` are populated once mountToolkitInstanceWindow resolves
   // below, but createTreeStore's initial populate (and any followById
   // callback registered before then) can fire before that `await` returns —
-  // guard every callback that touches them. `win` is an opaque window
-  // handle throughout (never typed as a DOM element).
-  let win: WindowHandle | null = null;
+  // guard every callback that touches them. `win` is the semantic Window
+  // throughout (never a DOM element or native frame).
+  let win: Window | null = null;
   let state: FilerWindowState | null = null;
   let view: ReturnType<typeof buildFilerView> | null = null;
 
@@ -172,7 +167,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
 
   state.currentId = startId;
   state.currentPath = startPath;
-  windowHandle(handle.win).setGeomKey(`filer:${start.id}`);
+  handle.win.setGeometryPersistenceKey(`filer:${start.id}`);
 
   function refreshTree(): void {
     if (!view) return;
@@ -219,7 +214,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     filer.currentPath = path;
     if (id) {
       filer.currentId = id;
-      windowHandle(handle.win).setGeomKey(`filer:${id}`);
+      handle.win.setGeometryPersistenceKey(`filer:${id}`);
     }
 
     pathBar?.dispose();
@@ -347,17 +342,17 @@ export async function openFiler(path = "/"): Promise<unknown> {
   bindFollow(start.id);
 
   // Window key handler — arrow-key grid nav, Enter/Space (open / Quick
-  // Look), Ctrl/Cmd+F. `KeySample`-based (sdk/platform/dom.ts), replacing
+  // Look), Ctrl/Cmd+F. The semantic window key sample replaces
   // the classic index.js key handler's raw KeyboardEvent + DOM query: the
   // selected entry now comes from `folderView.getSelection()` +
   // `lastEntries` instead of `.yore-folder-view-tile.is-selected`.
-  setOpaqueWindowKeyHandler(win, (k) => {
-    if ((k.meta || k.ctrl) && !k.shift && !k.alt && (k.key === "f" || k.key === "F")) {
+  win.onKey((key) => {
+    if ((key.meta || key.ctrl) && !key.shift && !key.alt && (key.key === "f" || key.key === "F")) {
       view!.findVisible.set(true);
       return true;
     }
-    if (k.inText) return false;
-    if (k.key === "Enter" && !k.meta && !k.ctrl && !k.alt && !k.shift) {
+    if (key.inText) return false;
+    if (key.key === "Enter" && !key.meta && !key.ctrl && !key.alt && !key.shift) {
       const entry = selectedEntry();
       if (entry) {
         void openEntryTile(entry);
@@ -365,7 +360,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       }
       return false;
     }
-    if ((k.key === " " || k.code === "Space") && !k.meta && !k.ctrl && !k.alt && !k.shift) {
+    if (key.key === " " && !key.meta && !key.ctrl && !key.alt && !key.shift) {
       if (isQuickLookOpen()) {
         closeQuickLook();
         return true;
@@ -381,11 +376,11 @@ export async function openFiler(path = "/"): Promise<unknown> {
     }
     const consumed =
       folderView?.handleArrowKey({
-        metaKey: k.meta,
-        ctrlKey: k.ctrl,
-        altKey: k.alt,
-        shiftKey: k.shift,
-        key: k.key,
+        metaKey: key.meta,
+        ctrlKey: key.ctrl,
+        altKey: key.alt,
+        shiftKey: key.shift,
+        key: key.key,
       }) ?? false;
     if (consumed && isQuickLookOpen()) {
       const p = selectedPath();
@@ -419,7 +414,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     await refresh(current, filer.currentId ?? undefined);
   });
 
-  windowHandle(win).onDisconnect(() => {
+  win.own(() => {
     unfollow?.();
     unsub();
     tree.destroy();
@@ -427,7 +422,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
   });
 
   showWindowGroup(win);
-  activateWindow(win);
+  win.activate();
   return win;
 }
 
@@ -435,8 +430,5 @@ export const moveToTrash = vfsMoveToTrash;
 
 // "Filer.showDesktop()" scripting verb — minimise every visible window.
 export async function showDesktop(): Promise<void> {
-  const { minimizeWindow } = await import("../../window-actions.ts");
-  for (const w of listWindowHandles()) {
-    if (!w.flag("minimized")) minimizeWindow(w);
-  }
+  minimizeAllWindows();
 }

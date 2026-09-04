@@ -17,18 +17,15 @@ import {
   foregroundColor as fg,
   fr,
   px,
-  type CanvasSize,
+  rgbColor,
+  type CanvasPrimitive,
+  type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
-import { ditherPattern } from "../../../sdk/gui/dither.ts";
 import { formatBytes, PERF_FRAME_BUF, type PerfSample, type PerfNumbers } from "./store.ts";
 import { startPerfMonitor } from "./sys-driver.ts";
 
 const FRAME_BUF = PERF_FRAME_BUF;
 const CPU_MAX_MS = 50;
-// Fills are Bayer halftones (sdk/gui/dither.ts — the usage-sunburst look);
-// each mark keeps a solid cap line so the reading edge stays crisp.
-const DITHER_DENSITY = 0.5;
-
 type Sample = PerfSample;
 type Numbers = PerfNumbers;
 
@@ -53,39 +50,40 @@ export function buildPerformanceTab(): Box {
 
   const cpu = buildPanel(
     "CPU (frame time)",
-    (ctx, size) => {
-      const s = sample.get();
-      drawVMeter(ctx, size, Math.min(1, s.shownFrameTime / CPU_MAX_MS), cpuColor(s.shownFrameTime));
-    },
-    (ctx, size) => {
-      const s = sample.get();
+    computed(() =>
+      drawVMeter(
+        72,
+        96,
+        Math.min(1, sample.get().shownFrameTime / CPU_MAX_MS),
+        cpuColor(sample.get().shownFrameTime),
+      ),
+    ),
+    computed(() =>
       drawSpark(
-        ctx,
-        size,
-        s,
+        320,
+        96,
+        sample.get(),
         (v) => v.frames,
         (v) => v / CPU_MAX_MS,
         cpuColor,
-      );
-    },
+      ),
+    ),
   );
   const mem = buildPanel(
     "Memory",
-    (ctx, size) => {
-      const s = sample.get();
-      drawVMeter(ctx, size, s.shownHeapPct, memColor(s.shownHeapPct));
-    },
-    (ctx, size) => {
-      const s = sample.get();
+    computed(() =>
+      drawVMeter(72, 96, sample.get().shownHeapPct, memColor(sample.get().shownHeapPct)),
+    ),
+    computed(() =>
       drawSpark(
-        ctx,
-        size,
-        s,
+        320,
+        96,
+        sample.get(),
         (v) => v.memHist,
         (v) => v,
         memColor,
-      );
-    },
+      ),
+    ),
   );
 
   cpu.stats.bindText(
@@ -148,8 +146,8 @@ interface PerfPanel {
 }
 function buildPanel(
   title: string,
-  paintMeter: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
-  paintSpark: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
+  meter: { get(): readonly CanvasPrimitive[] },
+  sparkScene: ReadSignal<readonly CanvasPrimitive[]>,
 ): PerfPanel {
   // .mon-perf-vmeter / .mon-perf-spark — accent-.06 face, accent-.2 border.
   const vmeter = new Canvas()
@@ -158,14 +156,16 @@ function buildPanel(
     .boxBorder()
     .bg(accent(0.06))
     .border(accent(0.2))
-    .paint(paintMeter);
+    .backing(72, 96)
+    .bindScene(meter);
   const spark = new Canvas()
     .wFull()
     .h(96)
     .boxBorder()
     .bg(accent(0.06))
     .border(accent(0.2))
-    .paint(paintSpark);
+    .backing(320, 96)
+    .bindScene(sparkScene);
   // .mon-perf-row — 72px meter track + 1fr spark.
   const row = new Box()
     .gridTracks([px(72), fr(1)])
@@ -179,61 +179,63 @@ function buildPanel(
   return { panel, stats };
 }
 
-function cpuColor(ft: number): string {
+function cpuColor(ft: number) {
   return ft < 20
-    ? "rgba(80, 200, 120, 0.75)"
+    ? rgbColor(80, 200, 120, 0.75)
     : ft < 33
-      ? "rgba(220, 180, 80, 0.85)"
-      : "rgba(220, 80, 80, 0.9)";
+      ? rgbColor(220, 180, 80, 0.85)
+      : rgbColor(220, 80, 80, 0.9);
 }
-function memColor(pct: number): string {
+function memColor(pct: number) {
   return pct < 0.5
-    ? "rgba(80, 160, 220, 0.75)"
+    ? rgbColor(80, 160, 220, 0.75)
     : pct < 0.8
-      ? "rgba(220, 180, 80, 0.85)"
-      : "rgba(220, 80, 80, 0.9)";
+      ? rgbColor(220, 180, 80, 0.85)
+      : rgbColor(220, 80, 80, 0.9);
 }
 
 function drawVMeter(
-  ctx: OffscreenCanvasRenderingContext2D,
-  size: CanvasSize,
+  w: number,
+  h: number,
   pct: number,
-  color: string,
-): void {
-  const { w, h } = size;
-  ctx.clearRect(0, 0, w, h);
+  color: ReturnType<typeof cpuColor>,
+): readonly CanvasPrimitive[] {
+  const primitives: CanvasPrimitive[] = [];
   const bh = Math.max(0, Math.min(1, pct)) * h;
-  ctx.fillStyle = ditherPattern(ctx, color, DITHER_DENSITY) ?? color;
-  ctx.fillRect(2, h - bh, w - 4, bh);
-  if (bh > 2) {
-    ctx.fillStyle = color;
-    ctx.fillRect(2, h - bh, w - 4, 2);
-  }
+  if (bh > 0)
+    primitives.push({ type: "rectangle", origin: [2, h - bh], size: [w - 4, bh], fill: color });
+  if (bh > 2)
+    primitives.push({
+      type: "rectangle",
+      origin: [2, h - bh],
+      size: [w - 4, 2],
+      fill: { ...color, opacity: 1 },
+    });
   // Tick lines at 25/50/75% — Task Manager style (classic color kept).
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
-  ctx.lineWidth = 1;
   for (const r of [0.25, 0.5, 0.75]) {
     const y = h - r * h;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
+    primitives.push({
+      type: "line",
+      from: [0, y],
+      to: [w, y],
+      color: rgbColor(255, 255, 255, 0.15),
+    });
   }
+  return primitives;
 }
 
 function drawSpark(
-  ctx: OffscreenCanvasRenderingContext2D,
-  size: CanvasSize,
+  w: number,
+  h: number,
   s: Sample,
   buf: (s: Sample) => Float32Array,
   valueToPct: (v: number) => number,
-  colorFor: (v: number) => string,
-): void {
-  const { w, h } = size;
-  ctx.clearRect(0, 0, w, h);
+  colorFor: (v: number) => ReturnType<typeof cpuColor>,
+): readonly CanvasPrimitive[] {
+  const primitives: CanvasPrimitive[] = [];
   const arr = buf(s);
   const n = Math.min(FRAME_BUF, s.frameCount);
-  if (n === 0) return;
+  if (n === 0) return primitives;
   const barW = w / FRAME_BUF;
   for (let i = 0; i < n; i++) {
     const idx = (s.frameIdx - n + i + FRAME_BUF) % FRAME_BUF;
@@ -242,11 +244,21 @@ function drawSpark(
     const bh = Math.max(0, Math.min(1, r)) * h;
     const color = colorFor(v);
     const bw = Math.max(1, barW - 0.5);
-    ctx.fillStyle = ditherPattern(ctx, color, DITHER_DENSITY) ?? color;
-    ctx.fillRect(i * barW, h - bh, bw, bh);
+    if (bh > 0)
+      primitives.push({
+        type: "rectangle",
+        origin: [i * barW, h - bh],
+        size: [bw, bh],
+        fill: color,
+      });
     if (bh > 1) {
-      ctx.fillStyle = color;
-      ctx.fillRect(i * barW, h - bh, bw, 1);
+      primitives.push({
+        type: "rectangle",
+        origin: [i * barW, h - bh],
+        size: [bw, 1],
+        fill: { ...color, opacity: 1 },
+      });
     }
   }
+  return primitives;
 }

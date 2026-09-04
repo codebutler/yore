@@ -68,7 +68,7 @@ async function openArchiver(path?: string): Promise<unknown> {
 }
 
 function findVisibleWin() {
-  return getAllInstanceWindows("archiver").find((w) => !w.flag("minimized")) ?? null;
+  return getAllInstanceWindows("archiver").find((w) => !w.isMinimized()) ?? null;
 }
 
 export function show(path?: string): Promise<unknown> {

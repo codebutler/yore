@@ -29,10 +29,11 @@ import type {
 } from "./protocol.ts";
 
 type PostFn = (msg: WorkerToMain, transfer?: Transferable[]) => void;
+export interface WorkerAudioContextValue {}
 
 export interface WorkerAudio {
   /** Install as the worker-global `AudioContext` (shim.ts). */
-  AudioContextClass: new (opts?: { sampleRate?: number }) => unknown;
+  AudioContextClass: new (opts?: { sampleRate?: number }) => WorkerAudioContextValue;
   /** Protocol reply handlers (guest-main dispatch). */
   onTime(ctxTime: number, state: "running" | "suspended"): void;
   onEnded(node: number): void;
@@ -308,9 +309,7 @@ export function createWorkerAudio(post: PostFn): WorkerAudio {
   }
 
   return {
-    AudioContextClass: AudioContextProxy as unknown as new (opts?: {
-      sampleRate?: number;
-    }) => unknown,
+    AudioContextClass: AudioContextProxy,
     onTime(ctxTime, st) {
       synced = true;
       baseCtxTime = ctxTime;

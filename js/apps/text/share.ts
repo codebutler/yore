@@ -11,7 +11,7 @@
 // per-character caret coords math). All gone — y-codemirror owns those.
 
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
-import type { WindowHandle } from "../../../sdk/platform/window.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   createCodeEditorCollaboration,
   type CodeEditorCollaboration,
@@ -32,7 +32,7 @@ interface ShareEntry {
     getValue(): string;
     collaboration(id: CodeEditorCollaborationId | null): void;
   };
-  win?: WindowHandle;
+  win?: Window;
 }
 
 interface ShareHooks {

@@ -35,3 +35,20 @@ export function onColorSchemeChange(handler: () => void): Dispose {
 export function prefersReducedMotion(): boolean {
   return mediaQuery("(prefers-reduced-motion: reduce)")?.matches ?? false;
 }
+
+/** Read a named browser media condition as a boolean value. */
+export function mediaConditionMatches(query: string): boolean {
+  return mediaQuery(query)?.matches ?? false;
+}
+
+/** Observe a named browser media condition without exposing its native query object. */
+export function onMediaConditionChange(
+  query: string,
+  handler: (matches: boolean) => void,
+): Dispose {
+  const result = mediaQuery(query);
+  if (!result?.addEventListener) return () => {};
+  const listener = () => handler(result.matches);
+  result.addEventListener("change", listener);
+  return () => result.removeEventListener?.("change", listener);
+}

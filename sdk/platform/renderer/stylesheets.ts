@@ -19,13 +19,15 @@ export interface StyleResourceHost {
 }
 
 const rules = new Map<StyleSheetResource, string[]>();
-let ruleSink: StyleRuleSink = { insert: () => {} };
 const pendingResources = new Set<StyleSheetResource>();
-let resourceHost: StyleResourceHost = {
+const defaultRuleSink: StyleRuleSink = { insert: () => {} };
+const defaultResourceHost: StyleResourceHost = {
   adopt(resources) {
     for (const resource of resources) pendingResources.add(resource);
   },
 };
+let ruleSink: StyleRuleSink = defaultRuleSink;
+let resourceHost: StyleResourceHost = defaultResourceHost;
 
 export function createStyleSheetResource(id: string, cssText?: string): StyleSheetResource {
   return Object.freeze(cssText === undefined ? { id } : { id, cssText });
@@ -64,4 +66,13 @@ export function setStyleResourceHost(next: StyleResourceHost): void {
     pendingResources.clear();
     resourceHost.adopt(resources);
   }
+}
+
+/** Reset renderer capability state for isolated tests. Runtime callers should
+ * install capabilities with setStyleRuleSink/setStyleResourceHost instead. */
+export function resetStyleSheetStateForTest(): void {
+  rules.clear();
+  pendingResources.clear();
+  ruleSink = defaultRuleSink;
+  resourceHost = defaultResourceHost;
 }

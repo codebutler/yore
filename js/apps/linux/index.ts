@@ -14,7 +14,7 @@
 import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../app-registry.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { Icon } from "../../../sdk/gui/toolkit.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import * as tray from "../../taskbar/tray.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openEntry } from "../../file-opener.ts";

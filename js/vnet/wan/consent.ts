@@ -17,6 +17,7 @@ import { customDialog } from "../../dialog.ts";
 import { Box, Para, Select, Span, signal } from "../../../sdk/gui/toolkit.ts";
 import { loadWanPrefs, saveWanPrefs } from "./config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 const OFFERED_KEY = "yore.vnet.uplinkOffered";
 
@@ -24,7 +25,7 @@ const OFFERED_KEY = "yore.vnet.uplinkOffered";
 export function uplinkConsentDecided(): boolean {
   try {
     if (loadWanPrefs().enabled) return true;
-    return localStorage.getItem(OFFERED_KEY) === "1";
+    return readLocalStorage(OFFERED_KEY) === "1";
   } catch {
     return true; // storage blocked → fail closed (never nag)
   }
@@ -32,7 +33,7 @@ export function uplinkConsentDecided(): boolean {
 
 function markOffered(): void {
   try {
-    localStorage.setItem(OFFERED_KEY, "1");
+    writeLocalStorage(OFFERED_KEY, "1");
   } catch {
     /* storage blocked — the session guard in index.ts still prevents re-prompts */
   }

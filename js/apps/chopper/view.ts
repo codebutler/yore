@@ -115,6 +115,8 @@ export function buildChopperView(window: Window): ChopperView {
       .textShadow(accent(0.4), 0, 0, 4);
     const toolbar = new Toolbar()
       .gap(6)
+      .borderBottom(accent(0.25))
+      .bg(accent(0.03))
       .children([newGameButton, pauseButton, muteButton])
       .child(new Box().growAuto())
       .child(
@@ -363,6 +365,9 @@ export function buildChopperView(window: Window): ChopperView {
     const base = valueStat("BASE", "1000");
     const statusbar = new StatusBar()
       .gap(12)
+      .borderTop(accent(0.25))
+      .bg(accent(0.05))
+      .color(fg(0.85))
       .selectable()
       .children([
         barStat("HP", hpFill),

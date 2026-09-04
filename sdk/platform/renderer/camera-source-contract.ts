@@ -8,12 +8,10 @@ export interface CameraConstraints {
   readonly audio?: boolean;
 }
 
-export interface FrameTarget {
-  drawImage(source: unknown, ...coordinates: number[]): void;
-}
-
+export const drawableFrame: unique symbol = Symbol("drawable-frame");
 export interface DrawableFrame {
-  drawTo(target: FrameTarget, ...coordinates: number[]): void;
+  readonly type: "drawable-frame";
+  readonly [drawableFrame]: true;
 }
 
 export interface CameraFrame extends DrawableFrame {

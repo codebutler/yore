@@ -27,6 +27,7 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
+import type { CanvasPrimitive } from "../../../sdk/platform/renderer/types.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -73,8 +74,11 @@ export interface SequencerHandle {
 
 // Deterministic-but-distinct hue per track index. Golden-angle spacing
 // keeps adjacent tracks visually separable.
-function colorFor(idx: number): string {
-  return `hsl(${(idx * 137.5) % 360} 60% 55%)`;
+function colorFor(idx: number) {
+  const hue = ((idx * 137.5) % 360) / 60;
+  const x = Math.round(180 + 50 * Math.cos(hue));
+  const y = Math.round(150 + 50 * Math.sin(hue));
+  return rgb(x, y, 220);
 }
 
 // The retained paint API accepts closed RGB values rather than CSS color
@@ -212,46 +216,53 @@ export function mountSequencer(host: Box): SequencerHandle {
   function renderCanvas(state: SeqState): void {
     const { midi, tracks } = state;
     const dur = midi.duration || 1;
-    const dpr = canvas.dpr();
     const cssW = Math.max(1, Math.ceil(dur * PX_PER_SEC));
     // Match the canvas height to the actual track grid so labels line up
     // 1:1 with note rows even when the scroll pane is taller (extra space
     // shows as background below the last row).
     const cssH = Math.max(ROW_HEIGHT, tracks.length * ROW_HEIGHT);
-    canvas
-      .w(cssW)
-      .h(cssH)
-      .backing(Math.round(cssW * dpr), Math.round(cssH * dpr));
-    const c = canvas.context();
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.clearRect(0, 0, cssW, cssH);
+    canvas.w(cssW).h(cssH).resolution("device");
+    const primitives: CanvasPrimitive[] = [];
 
     // Row striping for legibility.
-    c.fillStyle = "rgba(0, 0, 0, 0.045)";
     for (let i = 0; i < tracks.length; i++) {
-      if (i % 2 === 0) c.fillRect(0, i * ROW_HEIGHT, cssW, ROW_HEIGHT);
+      if (i % 2 === 0)
+        primitives.push({
+          type: "rectangle",
+          origin: [0, i * ROW_HEIGHT],
+          size: [cssW, ROW_HEIGHT],
+          fill: rgb(0, 0, 0, 0.045),
+        });
     }
 
     // Bar-line ticks every second so the eye reads tempo even without
     // an explicit ruler. Subtle so they don't compete with notes.
-    c.fillStyle = "rgba(0, 0, 0, 0.06)";
     for (let s = 1; s * PX_PER_SEC < cssW; s++) {
-      c.fillRect(s * PX_PER_SEC, 0, 1, cssH);
+      primitives.push({
+        type: "rectangle",
+        origin: [s * PX_PER_SEC, 0],
+        size: [1, cssH],
+        fill: rgb(0, 0, 0, 0.06),
+      });
     }
 
     const noteH = Math.max(2, ROW_HEIGHT - ROW_GAP * 2);
     for (let i = 0; i < tracks.length; i++) {
       const t = tracks[i];
       const isMuted = state.muted.has(i);
-      c.fillStyle = colorFor(i);
-      c.globalAlpha = isMuted ? 0.2 : 1;
       for (const note of t.notes) {
         const x = note.time * PX_PER_SEC;
         const w = Math.max(1, note.duration * PX_PER_SEC);
-        c.fillRect(x, i * ROW_HEIGHT + ROW_GAP, w, noteH);
+        const fill = colorFor(i);
+        primitives.push({
+          type: "rectangle",
+          origin: [x, i * ROW_HEIGHT + ROW_GAP],
+          size: [w, noteH],
+          fill: { rgb: fill.rgb, opacity: fill.opacity * (isMuted ? 0.2 : 1) },
+        });
       }
-      c.globalAlpha = 1;
     }
+    canvas.scene(primitives, cssW, cssH);
   }
 
   // Place the playhead overlay at PLAYHEAD_FRAC across the scroll pane.

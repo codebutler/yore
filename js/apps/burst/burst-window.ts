@@ -40,7 +40,7 @@ import {
   addStyle,
 } from "./model.ts";
 import { serialize, parse } from "./serialize.ts";
-import { renderDoc, drawSelection, drawPathEdit, pathData } from "./render.ts";
+import { renderDoc, drawSelection, drawPathEdit, pathGeometry } from "./render.ts";
 import { createVectorSurface, type VectorSurfaceBuilder } from "./vector-surface.ts";
 import { createPanelsView, type BurstPanelsCallbacks, type BurstPanelsHandle } from "./panels.ts";
 import type {
@@ -57,19 +57,18 @@ import type {
   BurstStyle,
   BurstSymbol,
 } from "./burst-types.ts";
+import type { VectorCanvasNode } from "../../../sdk/platform/renderer/vector-canvas-contract.ts";
 import {
   type Box,
   type VectorCanvas,
   type VectorCanvasDoubleClick,
   type VectorCanvasPointerSample,
   type VectorCanvasTextEdit,
+  type WindowKeyInfo,
 } from "../../../sdk/gui/toolkit.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
-import type { WindowKeySample } from "../../../sdk/platform/window.ts";
-import { isTextInput } from "../../keyboard.ts";
-import { activateWindow } from "../../windows.ts";
 import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { promptDialog } from "../../dialog.ts";
@@ -190,7 +189,7 @@ export function createBurstDriver(
     .onVectorDoubleClick((click) => onDoubleClick(entry, click))
     .onTextEdit((edit) => onTextEdit(entry, edit));
 
-  entry.win.setKeyHandler((e) => onKey(entry, e));
+  entry.win.onKey((e) => onKey(entry, e));
 
   const ready = (async () => {
     await loadDoc(entry);
@@ -216,7 +215,7 @@ export function createBurstDriver(
   const driver: BurstDriver = {
     ready,
     pickTool(tool) {
-      activateWindow(entry.win);
+      entry.win.activate();
       setTool(entry, tool);
     },
     toggleSnap() {
@@ -224,7 +223,7 @@ export function createBurstDriver(
       entry.view.setSnap(entry.snap);
     },
     placeImage() {
-      activateWindow(entry.win);
+      entry.win.activate();
       placeImage(entry);
     },
     exitSymbolEdit() {
@@ -361,19 +360,19 @@ function renderAll(entry: BurstEntry): void {
 
 function renderCanvasOnly(entry: BurstEntry): void {
   const surface = createVectorSurface();
-  renderDoc(surface.content, entry.doc, surface);
+  renderDoc(surface, entry.doc);
   if (entry.pen) {
     drawPenPreview(entry, surface);
   } else if (entry.tool === "subselect") {
     const obj = selectedObj(entry);
     if (obj?.kind === "path") {
-      drawPathEdit(surface.overlay, entry.doc, obj, 1, surface);
+      drawPathEdit(surface, entry.doc, obj, 1);
     } else {
-      drawSelection(surface.overlay, entry.doc, [], null, 1, entry.doc.slices, surface);
+      drawSelection(surface, entry.doc, [], null, 1, entry.doc.slices);
     }
   } else {
     const objs = entry.tool === "select" ? selectedObjs(entry) : [];
-    drawSelection(surface.overlay, entry.doc, objs, entry.marquee, 1, entry.doc.slices, surface);
+    drawSelection(surface, entry.doc, objs, entry.marquee, 1, entry.doc.slices);
   }
   const editing = entry.editing;
   entry.view.canvas.scene(
@@ -424,8 +423,10 @@ async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> 
   });
   if (!target) return;
   try {
-    const { toPNGRegion } = await import("./export.ts");
-    const body = await toPNGRegion(entry.doc, slice, 2);
+    const body = await entry.view.canvas.exportPng({
+      scale: 2,
+      region: { x: slice.x, y: slice.y, width: slice.w, height: slice.h },
+    });
     const { write: vfsWrite } = await import("../../vfs/index.ts");
     await vfsWrite(target, { type: "image", creator: "burst", body });
   } catch (err) {
@@ -443,49 +444,55 @@ function applyStyleToSelection(entry: BurstEntry, style: BurstStyle): void {
 }
 
 function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void {
-  const overlay = surface.overlay;
   const doc = entry.doc;
-  overlay.setAttribute("width", String(doc.width));
-  overlay.setAttribute("height", String(doc.height));
-  overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
   const pts = entry.pen!.points;
-  const frag = surface.createFragment();
-  const line = (x1: number, y1: number, x2: number, y2: number, color: string) => {
-    return surface.el("line", { x1, y1, x2, y2, stroke: color, "stroke-width": 1 });
-  };
+  const nodes: VectorCanvasNode[] = [];
+  const line = (x1: number, y1: number, x2: number, y2: number, color: string) => ({
+    kind: "line" as const,
+    x1,
+    y1,
+    x2,
+    y2,
+    stroke: { color, width: 1 },
+  });
   if (pts.length) {
-    const path = surface.el("path", {
-      d: pathData({ points: pts, closed: false }),
-      fill: "none",
-      stroke: "#1e90ff",
-      "stroke-width": 1,
-    });
-    frag.appendChild(path);
+    const path = {
+      ...pathGeometry({ points: pts, closed: false }),
+      paint: { type: "solid" as const, color: "none" },
+      stroke: { color: "#1e90ff", width: 1 },
+    } as VectorCanvasNode;
+    nodes.push(path);
     const lastPt = pts[pts.length - 1];
     const cursor = entry.pen!.cursor;
-    if (cursor) frag.appendChild(line(lastPt.x, lastPt.y, cursor.x, cursor.y, "#9ec5ff"));
+    if (cursor) nodes.push(line(lastPt.x, lastPt.y, cursor.x, cursor.y, "#9ec5ff"));
     for (const p of pts) {
-      if (p.h2) frag.appendChild(line(p.x, p.y, p.h2[0], p.h2[1], "#1e90ff"));
-      if (p.h1) frag.appendChild(line(p.x, p.y, p.h1[0], p.h1[1], "#1e90ff"));
+      if (p.h2) nodes.push(line(p.x, p.y, p.h2[0], p.h2[1], "#1e90ff"));
+      if (p.h1) nodes.push(line(p.x, p.y, p.h1[0], p.h1[1], "#1e90ff"));
       for (const h of [p.h1, p.h2]) {
         if (!h) continue;
-        frag.appendChild(surface.el("circle", { cx: h[0], cy: h[1], r: 3, fill: "#1e90ff" }));
+        nodes.push({
+          kind: "ellipse",
+          cx: h[0],
+          cy: h[1],
+          radiusX: 3,
+          radiusY: 3,
+          paint: { type: "solid", color: "#1e90ff" },
+        });
       }
     }
     for (const p of pts) {
-      frag.appendChild(
-        surface.el("rect", {
-          x: p.x - 3,
-          y: p.y - 3,
-          width: 6,
-          height: 6,
-          fill: "#ffffff",
-          stroke: "#1e90ff",
-        }),
-      );
+      nodes.push({
+        kind: "rectangle",
+        x: p.x - 3,
+        y: p.y - 3,
+        width: 6,
+        height: 6,
+        paint: { type: "solid", color: "#ffffff" },
+        stroke: { color: "#1e90ff", width: 1 },
+      });
     }
   }
-  overlay.replaceChildren(frag);
+  surface.setOverlay(nodes, doc.width, doc.height);
 }
 
 function statusText(entry: BurstEntry): string {
@@ -532,7 +539,7 @@ function maybeSnap(entry: BurstEntry, v: number): number {
 // ── Pointer interaction ───────────────────────────────────────────────
 function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   if (e.button !== 0) return;
-  activateWindow(entry.win);
+  entry.win.activate();
   if (entry.readOnly) return; // peers follow the host's view, no editing
   const p = e;
 
@@ -917,9 +924,7 @@ async function blobToDataURL(blob: Blob): Promise<string> {
 
 async function imageSize(src: string): Promise<{ w: number; h: number }> {
   const bitmap = await decodeImage(src);
-  const size = { w: bitmap.width || 100, h: bitmap.height || 100 };
-  bitmap.close();
-  return size;
+  return { w: bitmap.width || 100, h: bitmap.height || 100 };
 }
 
 // ── Persistence ───────────────────────────────────────────────────────
@@ -1173,8 +1178,8 @@ function ungroupSelection(entry: BurstEntry): void {
   scheduleSave(entry);
 }
 
-function onKey(entry: BurstEntry, e: WindowKeySample): boolean {
-  if (isTextInput(e)) return false;
+function onKey(entry: BurstEntry, e: WindowKeyInfo): boolean {
+  if (e.inText) return false;
   if (entry.symbolEdit && e.key === "Escape") {
     exitSymbolEdit(entry);
     return true;

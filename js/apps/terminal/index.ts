@@ -12,7 +12,6 @@
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
 import { appWindows } from "../../app-registry.ts";
-import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
@@ -21,11 +20,8 @@ import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
 import { setWindowClosePrompt } from "../../window-manager/window-policy-state.ts";
 
-// Window handle type with properties this file accesses — a DOM-free
-// structural interface (never HTMLElement); its one member is optional, so
-// `mountToolkitWindow`'s opaque `win` return assigns to it directly with no
-// cast (window-manager's `isWindowMinimized` covers everything else this
-// file used to read off the handle).
+// `mountToolkitWindow` returns the semantic toolkit Window. Terminal only
+// reads its typed frame state and routes policy operations through gui-app.
 export function create() {
   // Live drivers, for the force-quit teardown path (normal closes tear down via
   // onWindowClose below). Not keyed by DOM — this file can't hold DOM handles.
@@ -174,12 +170,12 @@ export function create() {
 
   function hide(): void {
     for (const w of appWindows("terminal")) {
-      if (!isWindowMinimized(w)) hideWindowGroup(w);
+      if (!w.frameState().minimized) hideWindowGroup(w);
     }
   }
 
   function isVisible(): boolean {
-    return appWindows("terminal").some((w) => !isWindowMinimized(w));
+    return appWindows("terminal").some((w) => !w.frameState().minimized);
   }
 
   function onQuit(): void {

@@ -1,16 +1,22 @@
-// Retained Canvas widget (#950). Declarative scenes remain closed value data;
-// imperative drawing goes through a renderer-private OffscreenCanvas surface.
+// Canvas widget (#950). Declarative scenes remain closed value data; pixel
+// editing goes through a renderer-owned bitmap capability.
 
 import type {
   CanvasClientBox,
   CanvasPrimitive,
   CanvasSurfaceAction,
   CanvasSurfaceState,
-  PaintState,
   Rect,
   RenderResult,
 } from "../../platform/renderer/types.ts";
-import { effect, signal, type ReadSignal } from "../reactive.ts";
+import type {
+  CanvasImage,
+  CanvasPixels,
+  CanvasWorkerTransfer,
+  CanvasCameraSurface,
+  CanvasPixelEditor,
+} from "../../platform/renderer/canvas-values-contract.ts";
+import { effect, type ReadSignal } from "../reactive.ts";
 import { Widget } from "./widget.ts";
 
 export interface CanvasSize {
@@ -24,11 +30,16 @@ export interface CanvasPointer {
 }
 
 export interface CanvasBlitTarget {
-  putImageData(data: ImageData, x: number, y: number): void;
-  drawImageBitmap(bitmap: ImageBitmap, x: number, y: number): void;
+  blitPixels(
+    data: CanvasPixels,
+    x: number,
+    y: number,
+    dirty?: readonly [number, number, number, number],
+  ): void;
+  blitImage(image: CanvasImage, x: number, y: number): void;
 }
 
-type CanvasMode = "unset" | "scene" | "imperative" | "blit" | "worker";
+type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "worker";
 
 export class Canvas extends Widget {
   #width = 300;
@@ -39,26 +50,15 @@ export class Canvas extends Widget {
   #resolution: "fixed" | "device" = "fixed";
   #primitives: readonly CanvasPrimitive[] = [];
   #mode: CanvasMode = "unset";
-  #context: OffscreenCanvasRenderingContext2D | null = null;
-  #contextOptions: { readonly willReadFrequently?: boolean };
-  #size = signal<CanvasSize>({ w: 0, h: 0 });
+  #blit: CanvasBlitTarget | null = null;
   #pointerLocked = false;
+  #camera: CanvasCameraSurface | null = null;
+  #pixel: CanvasPixelEditor | null = null;
 
-  constructor(contextOptions: { readonly willReadFrequently?: boolean } = {}) {
+  constructor() {
     super("canvas");
-    this.#contextOptions = contextOptions;
     this.#commitSurface();
     this.imageRendering("auto");
-    this.onResize(({ width, height }) => {
-      if (this.#fixed) {
-        this.#size.set({ w: this.#width, h: this.#height });
-      } else if (this.#mode === "imperative") {
-        const box = this.fitBackingToClientBox();
-        this.#size.set({ w: box.width, h: box.height });
-      } else {
-        this.#size.set({ w: width, h: height });
-      }
-    });
     this.onCanvasPointerLockEvent((event) => {
       this.#pointerLocked = event.locked;
     });
@@ -68,11 +68,13 @@ export class Canvas extends Widget {
     this.#width = Math.max(1, Math.floor(width));
     this.#height = Math.max(1, Math.floor(height));
     this.#fixed = true;
-    this.#size.set({ w: this.#width, h: this.#height });
     this.#commitSurface();
     if (this.#mode === "scene") this.#commitScene();
-    if (this.lifecycle === "mounted" && (this.#mode === "imperative" || this.#mode === "blit")) {
+    if (this.lifecycle === "mounted" && this.#mode === "blit") {
       this.#write({ type: "set-backing", width: this.#width, height: this.#height });
+    }
+    if (this.lifecycle === "mounted" && this.#mode === "pixel") {
+      this.#write({ type: "pixel-resize", width: this.#width, height: this.#height });
     }
     return this;
   }
@@ -100,12 +102,14 @@ export class Canvas extends Widget {
     return this.#commitSurface();
   }
 
-  scene(primitives: readonly CanvasPrimitive[]): this {
-    if (this.#mode === "imperative" || this.#mode === "blit" || this.#mode === "worker") {
-      throw new Error("Canvas: an imperative surface cannot become a retained scene");
+  scene(primitives: readonly CanvasPrimitive[], width = this.#width, height = this.#height): this {
+    if (this.#mode === "blit" || this.#mode === "worker") {
+      throw new Error("Canvas: a pixel or worker surface cannot become a retained scene");
     }
     this.#mode = "scene";
     this.#primitives = primitives;
+    this.#width = Math.max(1, Math.floor(width));
+    this.#height = Math.max(1, Math.floor(height));
     return this.#commitScene();
   }
 
@@ -113,24 +117,7 @@ export class Canvas extends Widget {
     return this.own(effect(() => this.scene(primitives.get())));
   }
 
-  context(): OffscreenCanvasRenderingContext2D {
-    if (this.#mode === "scene" || this.#mode === "blit" || this.#mode === "worker") {
-      throw new Error("Canvas: rendering control was already claimed");
-    }
-    this.#mode = "imperative";
-    if (this.#context) return this.#context;
-    const result = this.#write({ type: "context", ...this.#contextOptions });
-    if (result.type !== "canvas-context") throw new Error("renderer returned no canvas context");
-    this.#context = result.context;
-    if (this.#fixed) this.#write({ type: "set-backing", width: this.#width, height: this.#height });
-    return result.context;
-  }
-
-  ctx(): OffscreenCanvasRenderingContext2D {
-    return this.context();
-  }
-
-  transferToWorker(width: number, height: number): OffscreenCanvas {
+  transferToWorker(width: number, height: number): CanvasWorkerTransfer {
     if (this.#mode !== "unset") throw new Error("Canvas: rendering control was already claimed");
     const result = this.#write({ type: "transfer-to-worker", width, height });
     if (result.type !== "canvas-transfer") throw new Error("renderer returned no canvas transfer");
@@ -138,8 +125,7 @@ export class Canvas extends Widget {
     this.#fixed = true;
     this.#width = width;
     this.#height = height;
-    this.#size.set({ w: width, h: height });
-    return result.canvas;
+    return result.transfer;
   }
 
   blitTarget(): CanvasBlitTarget {
@@ -148,13 +134,118 @@ export class Canvas extends Widget {
     }
     this.#mode = "blit";
     return {
-      putImageData: (data, x, y) => {
-        this.#expectNone(this.#write({ type: "put-image-data", data, x, y }));
+      blitPixels: (data, x, y, dirty) => {
+        this.#expectNone(this.#write({ type: "blit-pixels", data, x, y, dirty }));
       },
-      drawImageBitmap: (bitmap, x, y) => {
-        this.#expectNone(this.#write({ type: "blit-image-bitmap", bitmap, x, y }));
+      blitImage: (image, x, y) => {
+        this.#expectNone(this.#write({ type: "blit-image", image, x, y }));
       },
     };
+  }
+
+  /** Write a complete semantic pixel frame without exposing a drawing API. */
+  blitPixels(
+    data: CanvasPixels,
+    x: number,
+    y: number,
+    dirty?: readonly [number, number, number, number],
+  ): void {
+    (this.#blit ??= this.blitTarget()).blitPixels(data, x, y, dirty);
+  }
+
+  /** Claim a renderer-owned pixel editor for semantic brush operations. */
+  pixelEditor(): CanvasPixelEditor {
+    if (this.#mode !== "unset" && this.#mode !== "pixel")
+      throw new Error("Canvas: rendering control was already claimed");
+    this.#mode = "pixel";
+    const width = () => this.#width;
+    const height = () => this.#height;
+    this.#pixel ??= {
+      get width() {
+        return width();
+      },
+      get height() {
+        return height();
+      },
+      resize: (w, h) => this.backing(w, h),
+      clear: () => this.#expectNone(this.#write({ type: "pixel-clear" })),
+      fill: (color) => this.#expectNone(this.#write({ type: "pixel-fill", color })),
+      stampLine: (x0, y0, x1, y1, color, size) =>
+        this.#expectNone(this.#write({ type: "pixel-stamp-line", x0, y0, x1, y1, color, size })),
+      strokeRect: (x0, y0, x1, y1, color, size) =>
+        this.#expectNone(this.#write({ type: "pixel-stroke-rect", x0, y0, x1, y1, color, size })),
+      strokeEllipse: (x0, y0, x1, y1, color, size) =>
+        this.#expectNone(
+          this.#write({ type: "pixel-stroke-ellipse", x0, y0, x1, y1, color, size }),
+        ),
+      floodFill: (x, y, color) =>
+        this.#expectNone(this.#write({ type: "pixel-flood-fill", x, y, color })),
+      pickColor: (x, y) => {
+        const result = this.#write({ type: "pixel-pick-color", x, y });
+        if (result.type !== "canvas-color") throw new Error("renderer returned no pixel color");
+        return result.color;
+      },
+      readPixels: () => {
+        const result = this.#write({ type: "pixel-read" });
+        if (result.type !== "canvas-pixels") throw new Error("renderer returned no pixel data");
+        return result.pixels;
+      },
+      writePixels: (pixels) =>
+        this.#expectNone(this.#write({ type: "blit-pixels", data: pixels, x: 0, y: 0 })),
+      overlayPixels: (pixels) => this.#expectNone(this.#write({ type: "pixel-overlay", pixels })),
+      blitImage: (image, x, y) =>
+        this.#expectNone(this.#write({ type: "blit-image", image, x, y })),
+      snapshot: () => {
+        const result = this.#write({ type: "pixel-snapshot" });
+        if (result.type !== "canvas-image") throw new Error("renderer returned no pixel image");
+        return result.image;
+      },
+    };
+    return this.#pixel;
+  }
+
+  cameraSurface(): CanvasCameraSurface {
+    if (this.#mode === "worker" || this.#mode === "blit")
+      throw new Error("Canvas: rendering control was already claimed");
+    const width = () => this.#width;
+    const height = () => this.#height;
+    this.#camera ??= {
+      get width() {
+        return width();
+      },
+      get height() {
+        return height();
+      },
+      resize: (width, height) => {
+        this.backing(width, height);
+      },
+      sample: (frame, width, height) => {
+        const result = this.#write({ type: "camera-sample", frame, width, height });
+        if (result.type !== "canvas-pixels") throw new Error("renderer returned no camera pixels");
+        return result.pixels;
+      },
+      show: (frame, width, height, mirror = true) => {
+        this.#write({ type: "camera-frame", frame, width, height, mirror });
+      },
+      overlay: (color, composite = "source-over", scanlines) => {
+        this.#expectNone(this.#write({ type: "camera-overlay", color, composite, scanlines }));
+      },
+      writePixels: (pixels) => {
+        this.#expectNone(this.#write({ type: "blit-pixels", data: pixels, x: 0, y: 0 }));
+      },
+      snapshot: () => {
+        const result = this.#write({ type: "camera-snapshot" });
+        if (result.type !== "canvas-image") throw new Error("renderer returned no camera image");
+        return result.image;
+      },
+      applyMask: (mask) => {
+        this.#expectNone(this.#write({ type: "camera-mask", mask }));
+      },
+      scene: (primitives, width, height) => {
+        this.scene(primitives, width, height);
+      },
+    };
+    return this.#camera;
   }
 
   requestPointerLock(): this {
@@ -193,10 +284,15 @@ export class Canvas extends Widget {
     return this.measure();
   }
 
-  computedStyle(property: string): string {
-    const result = this.#write({ type: "computed-style", property });
-    if (result.type !== "canvas-style") throw new Error("renderer returned no canvas style");
-    return result.value;
+  measureText(
+    text: string,
+    size: number,
+    family: "ui" | "mono" | "display" = "ui",
+    weight: "normal" | "bold" | number = "normal",
+  ): number {
+    const result = this.#write({ type: "measure-text", text, size, family, weight });
+    if (result.type !== "canvas-text-width") throw new Error("renderer returned no text width");
+    return result.width;
   }
 
   fitBackingToClientBox(): CanvasClientBox {
@@ -205,54 +301,6 @@ export class Canvas extends Widget {
     const result = this.#write({ type: "fit-backing" });
     if (result.type !== "canvas-client-box") throw new Error("renderer returned no canvas box");
     return result.box;
-  }
-
-  override paint(changes: Partial<PaintState>): this;
-  override paint(fn: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void): this;
-  override paint(
-    value:
-      | Partial<PaintState>
-      | ((ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void),
-  ): this {
-    if (typeof value !== "function") return super.paint(value);
-    if (this.#mode === "scene" || this.#mode === "blit" || this.#mode === "worker") {
-      throw new Error("Canvas: rendering control was already claimed");
-    }
-    this.#mode = "imperative";
-    return this.own(
-      effect(() => {
-        const size = this.#size.get();
-        if (!size.w || this.lifecycle !== "mounted") return;
-        const context = this.context();
-        const dpr = this.#fixed ? 1 : this.clientBox().dpr;
-        context.setTransform(dpr, 0, 0, dpr, 0, 0);
-        value(context, size);
-      }),
-    );
-  }
-
-  onFrame(
-    fn: (dt: number, ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
-  ): this {
-    if (this.#mode === "scene" || this.#mode === "blit" || this.#mode === "worker") {
-      throw new Error("Canvas: rendering control was already claimed");
-    }
-    this.#mode = "imperative";
-    let frame = 0;
-    let last = performance.now();
-    const draw = (now: number): void => {
-      const size = this.#size.get();
-      if (size.w && this.lifecycle === "mounted") {
-        const context = this.context();
-        const dpr = this.#fixed ? 1 : this.clientBox().dpr;
-        context.setTransform(dpr, 0, 0, dpr, 0, 0);
-        fn(Math.min((now - last) / 1000, 0.1), context, size);
-      }
-      last = now;
-      frame = requestAnimationFrame(draw);
-    };
-    frame = requestAnimationFrame(draw);
-    return this.own(() => cancelAnimationFrame(frame));
   }
 
   onPointerMove(fn: (point: CanvasPointer) => void): this {

@@ -40,8 +40,8 @@ export interface ObstacleRect extends Rect {
  *  `makeWallpaperHost` and `makeWindowedHost` return this shape; the
  *  windowed variant's obstacle queries are always empty. */
 export interface ToyHost {
-  /** Draw surface — `ctx()`/`setBacking()`/`fitBackingToClientBox()`/
-   *  `clientBox()`/`dpr()`. Never the canvas element itself. */
+  /** Draw surface — semantic pixel blits plus backing-store and box values.
+   * Never the canvas element or a native drawing context. */
   readonly surface: CanvasSurface;
   readonly isWindowed: boolean;
   getWidth(): number;

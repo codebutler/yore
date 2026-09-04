@@ -14,7 +14,8 @@ import type {
   ToyGameHandle,
   ObstacleRect,
 } from "../../lib/toy-shell-types.ts";
-import type { KeySample } from "../../../sdk/platform/dom.ts";
+import type { KeySample } from "../../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 
 const GCELL = CELL * 4;
 const CHOMPER_SPEED = 180;
@@ -435,20 +436,17 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
 
   function render() {
     if (!state) return;
-    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
-    const chomperColor = "rgba(255, 220, 60, 0.95)";
-    const ghostColor = dark ? "rgba(255, 110, 110, 0.92)" : "rgba(200, 60, 60, 0.9)";
-    const pelletColor = dark ? "rgba(110, 180, 245, 0.4)" : "rgba(50, 95, 175, 0.4)";
-    const textColor = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
-    const panelBg = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
-    const panelBorder = dark ? "rgba(140, 195, 255, 0.6)" : "rgba(40, 70, 140, 0.55)";
+    const chomperColor = rgbColor(255, 220, 60, 0.95);
+    const ghostColor = dark ? rgbColor(255, 110, 110, 0.92) : rgbColor(200, 60, 60, 0.9);
+    const pelletColor = dark ? rgbColor(110, 180, 245, 0.4) : rgbColor(50, 95, 175, 0.4);
+    const textColor = dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9);
+    const panelBg = dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9);
+    const panelBorder = dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55);
+    const primitives: CanvasPrimitive[] = [];
 
-    ctx.clearRect(0, 0, W, H);
-
-    ctx.fillStyle = pelletColor;
     for (const key of state.pellets) {
       const ci = key.indexOf(",");
       const col = +key.slice(0, ci);
@@ -456,56 +454,108 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
       if (isWallCell(col, row, state.obstacles)) continue;
       const x = col * GCELL + PELLET_INSET;
       const y = row * GCELL + PELLET_INSET;
-      ctx.fillRect(x, y, PELLET_SIZE, PELLET_SIZE);
+      primitives.push({
+        type: "rectangle",
+        origin: [x, y],
+        size: [PELLET_SIZE, PELLET_SIZE],
+        fill: pelletColor,
+      });
     }
 
-    ctx.fillStyle = chomperColor;
-    ctx.beginPath();
-    ctx.arc(state.chomper.x, state.chomper.y, CHOMPER_R, 0, Math.PI * 2);
-    ctx.fill();
+    primitives.push({
+      type: "circle",
+      center: [state.chomper.x, state.chomper.y],
+      radius: CHOMPER_R,
+      fill: chomperColor,
+    });
 
-    ctx.fillStyle = ghostColor;
     for (let i = 0; i < state.ghosts.length; i++) {
       const g = state.ghosts[i];
-      ctx.beginPath();
-      ctx.arc(g.x, g.y, GHOST_R, 0, Math.PI * 2);
-      ctx.fill();
+      primitives.push({ type: "circle", center: [g.x, g.y], radius: GHOST_R, fill: ghostColor });
     }
 
     // Score panel: wallpaper mode only — windowed mode uses yore-statusbar.
     if (!host.isWindowed) {
-      ctx.fillStyle = panelBg;
-      ctx.fillRect(20, 20, 260, 36);
-      ctx.strokeStyle = panelBorder;
-      ctx.strokeRect(20.5, 20.5, 260, 36);
-      ctx.fillStyle = textColor;
-      ctx.font = '20px "VT323", monospace';
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText("CHOMP · " + state.score + " / " + state.totalPellets, 32, 38);
+      primitives.push({
+        type: "rectangle",
+        origin: [20, 20],
+        size: [260, 36],
+        fill: panelBg,
+        stroke: panelBorder,
+      });
+      primitives.push({
+        type: "text",
+        at: [32, 38],
+        text: "CHOMP · " + state.score + " / " + state.totalPellets,
+        color: textColor,
+        size: 20,
+        family: "display",
+        align: "left",
+        baseline: "middle",
+      });
     }
 
     if (state.phase === "gameover" || state.phase === "won") {
-      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = textColor;
-      ctx.textAlign = "center";
-      ctx.font = '64px "VT323", monospace';
-      ctx.fillText(state.phase === "won" ? "CLEARED!" : "GAME OVER", W / 2, H / 2 - 30);
-      ctx.font = '28px "VT323", monospace';
-      ctx.fillText("Score: " + state.score, W / 2, H / 2 + 16);
-      ctx.font = '20px "VT323", monospace';
-      ctx.fillText("Space to restart  ·  ESC to quit", W / 2, H / 2 + 56);
+      primitives.push({
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 - 30],
+        text: state.phase === "won" ? "CLEARED!" : "GAME OVER",
+        color: textColor,
+        size: 64,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 16],
+        text: "Score: " + state.score,
+        color: textColor,
+        size: 28,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 56],
+        text: "Space to restart  ·  ESC to quit",
+        color: textColor,
+        size: 20,
+        family: "display",
+        align: "center",
+      });
     } else if (paused) {
-      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.4)" : "rgba(255, 255, 255, 0.4)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = textColor;
-      ctx.textAlign = "center";
-      ctx.font = '64px "VT323", monospace';
-      ctx.fillText("PAUSED", W / 2, H / 2 - 10);
-      ctx.font = '20px "VT323", monospace';
-      ctx.fillText("SPACE to resume", W / 2, H / 2 + 36);
+      primitives.push({
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: dark ? rgbColor(0, 0, 0, 0.4) : rgbColor(255, 255, 255, 0.4),
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 - 10],
+        text: "PAUSED",
+        color: textColor,
+        size: 64,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 36],
+        text: "SPACE to resume",
+        color: textColor,
+        size: 20,
+        family: "display",
+        align: "center",
+      });
     }
+    host.surface.scene(primitives, W, H);
   }
 
   function loop(now: number) {

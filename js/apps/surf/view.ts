@@ -51,13 +51,12 @@ import {
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { registerEngineSurface } from "../../../sdk/platform/engine-surface-registry.ts";
+import { createGeckoController } from "../../gecko/controller.ts";
 import { isMobile } from "../../mobile.ts";
 import { storage } from "../../app-state.ts";
 import { escapeHtml, wrapPageDoc } from "../../markdown.ts";
 import { getServers, onServersChanged, onReady } from "../../net-web/index.ts";
 import { networkState } from "../../network/index.ts";
-import { createGeckoEngine } from "../../gecko/index.ts";
 import type { ReverseUrl } from "../../gecko/url.ts";
 import type { LocationChangeKind } from "../../gecko/poller.ts";
 import {
@@ -613,12 +612,7 @@ function surfView(
   // Gecko engine surface (#875). Injected factory keeps sdk/ free of js/ imports.
   // Absolute-fill pageSurface (same as the iframe) so the canvas isn't sized
   // to an intrinsic stub height. Starts parked; loadInEngine unparks.
-  const engineRegistration = registerEngineSurface({
-    create: createGeckoEngine,
-    parent: cx.window,
-  });
-  onCleanup(() => engineRegistration.dispose());
-  const engineView = new EngineSurface(engineRegistration.id)
+  const engineView = new EngineSurface("gecko", { gecko: createGeckoController(cx.window) })
     .absolute()
     .inset(0)
     .onStatus((msg) => {

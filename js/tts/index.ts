@@ -13,7 +13,12 @@
 // several apps can speak independently (hoisted from js/apps/butler/).
 
 import { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES } from "./voices/index.ts";
-import type { LegacyAudioWindow } from "../../sdk/platform/types/browser.ts";
+import {
+  createSpeechAudio,
+  type SpeechAudio,
+  type SpeechPlayback,
+} from "../../sdk/platform/speech.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 export { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES };
 
@@ -23,17 +28,13 @@ export { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES };
 const PREF_KEY = "yore.tts.engine";
 
 export function preferredEngine() {
-  try {
-    const id = localStorage.getItem(PREF_KEY);
-    if (id) return engineEntry(id).id; // normalizes unknown ids
-  } catch {}
+  const id = readLocalStorage(PREF_KEY);
+  if (id) return engineEntry(id).id; // normalizes unknown ids
   return DEFAULT_ENGINE;
 }
 
 export function setPreferredEngine(id: string) {
-  try {
-    localStorage.setItem(PREF_KEY, engineEntry(id).id);
-  } catch {}
+  writeLocalStorage(PREF_KEY, engineEntry(id).id);
 }
 
 // System-wide speaking rate (0.5–2, 1 = the engine's natural pace).
@@ -50,17 +51,13 @@ export function clampRate(r: string | number) {
 }
 
 export function preferredRate() {
-  try {
-    const raw = localStorage.getItem(RATE_KEY);
-    if (raw != null) return clampRate(raw);
-  } catch {}
+  const raw = readLocalStorage(RATE_KEY);
+  if (raw != null) return clampRate(raw);
   return 1;
 }
 
 export function setPreferredRate(r: number) {
-  try {
-    localStorage.setItem(RATE_KEY, String(clampRate(r)));
-  } catch {}
+  writeLocalStorage(RATE_KEY, String(clampRate(r)));
 }
 
 // Synthesis result every voice engine's render() resolves to.
@@ -73,21 +70,19 @@ interface RenderResult {
 // Structural shape of a loaded voice engine module's default export. Entries
 // vary (configure/load are both optional — see voices/index.ts), so this is
 // the seam that gives the loaded module a single real type here.
+type TtsConfig = Readonly<Record<string, string | number | undefined>>;
+
 interface TtsEngine {
   id: string;
   label: string;
-  configure?(cfg: unknown): void;
+  configure?(cfg: TtsConfig): void;
   load?(): Promise<void>;
   render(text: string): Promise<RenderResult | null>;
 }
 
 export function createVoice() {
-  let ctx: AudioContext | null = null;
-  let analyser: AnalyserNode | null = null;
-  let lowpass: BiquadFilterNode | null = null;
-  let gain: GainNode | null = null;
-  let source: AudioBufferSourceNode | null = null;
-  let waveBuf: Uint8Array<ArrayBuffer> | null = null;
+  const audio: SpeechAudio = createSpeechAudio();
+  let activePlayback: SpeechPlayback | null = null;
   let playStartedAt = 0;
   let playDuration = 0;
   // Cumulative-energy curve of the current utterance, bucketed by time
@@ -126,30 +121,6 @@ export function createVoice() {
   // one keeps the rate it started with). Apps sync it from preferredRate().
   let rate = 1;
 
-  function ensureCtx() {
-    if (ctx) return ctx;
-    const AC = window.AudioContext || (window as LegacyAudioWindow).webkitAudioContext;
-    if (!AC) throw new Error("Web Audio is not supported by this browser");
-    ctx = new AC();
-    analyser = ctx.createAnalyser();
-    // 512 samples ≈ 23ms at 22050Hz — short enough that the mouth tracks
-    // syllables, long enough to read as a waveform rather than noise.
-    analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.6;
-    // Gentle low-pass: tames the high-frequency grit of the cruder synths
-    // (SAM especially). Cutoff is set per-utterance from the engine's
-    // `lowpass` hint (Nyquist = effectively off) in speak().
-    lowpass = ctx.createBiquadFilter();
-    lowpass.type = "lowpass";
-    lowpass.frequency.value = ctx.sampleRate / 2;
-    gain = ctx.createGain();
-    gain.gain.value = 1;
-    lowpass.connect(analyser);
-    analyser.connect(gain);
-    gain.connect(ctx.destination);
-    return ctx;
-  }
-
   // Lazily import + warm the engine for `id`, memoized in enginePromise so
   // repeated speak()s don't re-import. Resolves to the engine object. A
   // registry entry may carry a `config` (e.g. a SAM preset or eSpeak
@@ -158,12 +129,13 @@ export function createVoice() {
   function loadEngine(id: string): Promise<TtsEngine> {
     const entry = engineEntry(id);
     engineId = entry.id;
-    const config: unknown = (entry as { config?: unknown }).config;
-    const loadModule = entry.load as () => Promise<{ default: TtsEngine }>;
+    const config = "config" in entry ? entry.config : undefined;
+    const loadModule = entry.load;
     enginePromise = loadModule().then(async (mod) => {
       const engine = mod.default;
-      if (engine.configure) engine.configure(config);
-      if (engine.load) await engine.load();
+      if ("configure" in engine && typeof engine.configure === "function" && config)
+        engine.configure(config);
+      if ("load" in engine && typeof engine.load === "function") await engine.load();
       return engine;
     });
     return enginePromise;
@@ -224,51 +196,40 @@ export function createVoice() {
       return false;
     }
     const { pcm, sampleRate } = result;
-    const audio = ensureCtx();
-    if (audio.state === "suspended") audio.resume().catch(() => {});
     energyLUT = buildEnergyLUT(pcm);
-    // Engine-specified low-pass cutoff (Hz), else Nyquist = pass-through.
-    (lowpass as BiquadFilterNode).frequency.value = result.lowpass || audio.sampleRate / 2;
-    const buf = audio.createBuffer(1, pcm.length, sampleRate);
-    buf.getChannelData(0).set(pcm);
-    const src = audio.createBufferSource();
-    src.buffer = buf;
-    src.playbackRate.value = rate;
-    src.connect(lowpass as BiquadFilterNode);
-    source = src;
-    // Wall-clock duration — rate stretches/shrinks it, and progress()/the
-    // fallback timer pace off this, so both stay in sync with what's heard.
-    const duration = pcm.length / sampleRate / rate;
 
     return new Promise((resolve) => {
       let done = false;
       let timer = 0;
+      let playback: SpeechPlayback | null = null;
       const finish = () => {
         if (done) return;
         done = true;
         if (timer) clearTimeout(timer);
-        if (source === src) source = null;
-        try {
-          src.stop();
-        } catch {
-          /* already stopped/ended */
-        }
-        try {
-          src.disconnect();
-        } catch {
-          /* already disconnected */
+        if (playback) {
+          if (playback === activePlayback) activePlayback = null;
+          playback.stop();
+          playback.disconnect();
         }
         onEnd?.();
         resolve(true);
       };
-      src.onended = finish;
-      timer = setTimeout(finish, duration * 1000 + 300);
-      // Pace the caller's text reveal off the real audio clock (set just
-      // before start), not wall-clock — see progress().
-      playDuration = duration;
-      playStartedAt = audio.currentTime;
-      onStart?.(duration);
-      src.start();
+      playback = audio.play(
+        pcm,
+        sampleRate,
+        rate,
+        result.lowpass,
+        (duration) => {
+          // Pace the caller's text reveal off the real audio clock (set just
+          // before start), not wall-clock — see progress().
+          playDuration = duration;
+          playStartedAt = audio.currentTime();
+          onStart?.(duration);
+        },
+        finish,
+      );
+      activePlayback = playback;
+      timer = setTimeout(finish, playback.duration * 1000 + 300);
     });
   }
 
@@ -277,23 +238,18 @@ export function createVoice() {
   // wake gesture (post model-load), by which point a freshly-created
   // context would start suspended — so prime it on the click instead.
   function unlock() {
-    const audio = ensureCtx();
-    if (audio.state === "suspended") audio.resume().catch(() => {});
+    audio.unlock();
   }
 
   function stop() {
-    const s = source;
-    if (!s) return;
-    source = null;
-    try {
-      s.stop(); // → onended → finish() resolves the pending speak promise
-    } catch {
-      /* already stopped */
-    }
+    const current = activePlayback;
+    if (!current) return;
+    activePlayback = null;
+    current.stop(); // → onended → finish() resolves the pending speak promise
   }
 
   function isSpeaking() {
-    return !!source;
+    return !!activePlayback;
   }
 
   // Fraction (0..1) of the utterance's *speech* emitted so far — not raw
@@ -301,8 +257,8 @@ export function createVoice() {
   // the cumulative-energy curve, so the reveal pauses during silence
   // (trailing padding, comma pauses) and tracks the actual talking. 1 = idle.
   function progress() {
-    if (!ctx || !source || !playDuration) return source ? 0 : 1;
-    const t = Math.max(0, Math.min(1, (ctx.currentTime - playStartedAt) / playDuration));
+    if (!activePlayback || !playDuration) return activePlayback ? 0 : 1;
+    const t = Math.max(0, Math.min(1, (audio.currentTime() - playStartedAt) / playDuration));
     if (!energyLUT) return t;
     const x = t * ENERGY_BUCKETS;
     const i = Math.min(ENERGY_BUCKETS - 1, x | 0);
@@ -312,24 +268,12 @@ export function createVoice() {
   // Current time-domain waveform (0..255 centered on 128) into a reused
   // buffer, or null before the first utterance (no analyser yet).
   function getWaveform() {
-    if (!analyser) return null;
-    if (!waveBuf || waveBuf.length !== analyser.fftSize) {
-      waveBuf = new Uint8Array(analyser.fftSize);
-    }
-    analyser.getByteTimeDomainData(waveBuf);
-    return waveBuf;
+    return audio.waveform();
   }
 
   function dispose() {
     stop();
-    if (ctx) {
-      ctx.close().catch(() => {});
-      ctx = null;
-      analyser = null;
-      lowpass = null;
-      gain = null;
-    }
-    waveBuf = null;
+    audio.dispose();
   }
 
   return {

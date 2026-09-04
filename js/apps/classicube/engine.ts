@@ -3,8 +3,6 @@
 // resize wiring, and vendored engine lifecycle.
 
 import { Box, EngineSurface, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
-import { registerEngineSurface } from "../../../sdk/platform/engine-surface-registry.ts";
-import { createClassicubeEngine } from "../../../sdk/platform/vendors/classicube.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
 
 export interface ClassicubeDriverCallbacks {
@@ -22,8 +20,7 @@ export function createClassicubeDriver(
   host: Box,
   callbacks: ClassicubeDriverCallbacks,
 ): ClassicubeDriver {
-  const registration = registerEngineSurface({ create: createClassicubeEngine });
-  const surface = new EngineSurface(registration.id)
+  const surface = new EngineSurface("classicube")
     .fill()
     .bg(hex("#000"))
     .onStatus((message) => {
@@ -45,7 +42,6 @@ export function createClassicubeDriver(
       if (disposed) return;
       disposed = true;
       surface.dispose();
-      registration.dispose();
       releaseSlot("classicube");
     },
   };

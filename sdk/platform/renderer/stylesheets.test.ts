@@ -1,12 +1,16 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   adoptStyleSheetResources,
   createStyleSheetResource,
   registerStyleRule,
   registeredStyleRules,
+  resetStyleSheetStateForTest,
   setStyleResourceHost,
   setStyleRuleSink,
 } from "./stylesheets.ts";
+
+beforeEach(() => resetStyleSheetStateForTest());
+afterEach(() => resetStyleSheetStateForTest());
 
 test("stylesheet rules are deduplicated and replayed when a sink is installed", () => {
   const resource = createStyleSheetResource(`test-rules-${Date.now()}`);

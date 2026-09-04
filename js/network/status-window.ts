@@ -297,10 +297,10 @@ async function ensureModal() {
 /** Open the Status window (called by the tray, and by the visual harness). */
 export async function openStatusWindow() {
   userOpenedModal = true;
-  await ensureModal();
+  const frame = await ensureModal();
   updateModalForState();
-  showWindowGroup(modalWin);
-  return modalWin;
+  showWindowGroup(frame);
+  return frame;
 }
 
 export function hideStatusWindow() {

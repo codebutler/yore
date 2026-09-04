@@ -2,7 +2,7 @@
 // Game Gear) on the sdk/gui toolkit. DOM-free lifecycle (the no-DOM gate):
 // windowing goes through toolkitApp, the menubar (File / Emulation / Help) +
 // statusbar are widgets (view.ts), and the game stage — the launch view, the
-// retained EmulatorJS frame (player.html + player.ts), and the postMessage
+// retained EmulatorJS frame (whose player document is renderer-owned), and the postMessage
 // bridge — is composed in retro-window.ts. The emulation engine is vendored
 // EmulatorJS.
 

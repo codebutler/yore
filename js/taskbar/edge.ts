@@ -15,7 +15,8 @@ import { storage } from "../app-state.ts";
 import { emit } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
 import { signal, type ReadSignal } from "../../sdk/gui/reactive.ts";
-import type { Dispose } from "../../sdk/platform/dom.ts";
+import type { Dispose } from "../../sdk/platform/display.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
 
 interface TaskbarBounds {
   rect(): { readonly width: number; readonly height: number };
@@ -43,8 +44,7 @@ export function getEdge(): TaskbarEdge {
 // Nearest screen edge for a viewport point — used by the drag handler to
 // pick a dock target as the cursor moves.
 export function edgeForPoint(x: number, y: number): TaskbarEdge {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+  const { width: w, height: h } = viewport();
   const dist = { left: x, right: w - x, top: y, bottom: h - y };
   const edges = Object.keys(dist) as (keyof typeof dist)[];
   return edges.reduce((a, b) => (dist[b] < dist[a] ? b : a));

@@ -1,14 +1,14 @@
 // Burst — vector + bitmap graphics studio (Fireworks-inspired), on the sdk/gui
 // toolkit. One window per open `burst` file, keyed by VFS inode (survives
 // renames via followById). This file is the DOM-free lifecycle (the no-DOM
-// gate): every raw yore-window handle is treated through `BurstWinHandle`, a
-// structural (non-DOM) interface listing just the properties this file
-// touches — never a real DOM type, same posture as text/paint/slide. The
+// gate): every app window is the semantic `Window` object returned by the
+// toolkit mount API. The controller uses only its typed window operations —
+// never a real DOM type, same posture as text/paint/slide. The
 // tool toolbox / symbol banner / statusbar window (view.ts), vector canvas,
 // and Properties/Layers rail (panels.ts) are toolkit widgets. The controller
 // exchanges only scene values and semantic events with the vector canvas.
 // Pure data + geometry is model.js; serialize.js/boolean.js/share.js stay
-// .js — render.ts/export.ts are DOM-typed drivers (issue #554 PR-B3e).
+// .js. Vector export is a capability of the renderer-owned canvas.
 // Mirrors the document-editor spine (see .claude/rules/gui-apps.md §
 // "Porting a file-backed document editor").
 
@@ -19,11 +19,10 @@ import {
   isWritablePath,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
-import { on as busOn } from "../../bus.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../gui-app.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildBurstView, type BurstViewHandle, type BurstViewOpts } from "./view.ts";
@@ -37,9 +36,9 @@ import {
 } from "./burst-window.ts";
 import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
 import type * as Share from "./share.ts";
-import { windowHandle } from "../../../sdk/platform/window.ts";
 import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
+import type { DocumentCfg } from "../../document-window.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
 // module-namespace/`BurstShareEntry` are each narrower, independently-typed
@@ -51,8 +50,6 @@ function asShareEntry(entry: BurstEntry): BurstShareEntry {
 function asShareModule(mod: typeof Share): BurstShareModule {
   return mod as unknown as BurstShareModule;
 }
-
-type BurstWinHandle = BurstWin;
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
@@ -69,11 +66,11 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function liveBursts(): BurstWinHandle[] {
-  return getAllInstanceWindows("burst") as unknown as BurstWinHandle[];
+function liveBursts(): BurstWin[] {
+  return getAllInstanceWindows("burst");
 }
-function isWinVisible(win: BurstWinHandle): boolean {
-  return !win.flag("minimized") && !win.flag("closed");
+function isWinVisible(win: BurstWin): boolean {
+  return !win.isMinimized() && !win.isClosed();
 }
 
 function pathLabel(path: string): string {
@@ -81,9 +78,9 @@ function pathLabel(path: string): string {
   return base.replace(/\.[^.]+$/, "") || "Burst";
 }
 
-function newEntry(path: string | null, win: BurstWinHandle, view: BurstViewHandle): BurstEntry {
+function newEntry(path: string | null, win: BurstWin, view: BurstViewHandle): BurstEntry {
   return {
-    win: win as unknown as BurstWin,
+    win,
     view,
     driver: null,
     path,
@@ -121,7 +118,7 @@ function attachDriver(entry: BurstEntry): Promise<void> {
 }
 
 export function create() {
-  const burstDocumentCfg = {
+  const burstDocumentCfg: DocumentCfg = {
     type: "burst",
     appLabel: "Burst",
     fileIcon: "px-shapes",
@@ -130,17 +127,18 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["png", "svg"],
-      async build(win: BurstWinHandle, format: string) {
-        const doc = getWindowInstance(windowHandle(win), burstWindowInstanceKey)?.driver?.getDoc();
-        if (!doc) return null;
-        const { toPNG, toSVGString } = await import("./export.ts");
-        return format === "png" ? toPNG(doc, 2) : toSVGString(doc);
+      async build(win: BurstWin, format: string) {
+        const entry = getWindowInstance(win, burstWindowInstanceKey);
+        if (!entry?.driver?.getDoc()) return null;
+        return format === "png"
+          ? entry.view.canvas.exportPng({ scale: 2 })
+          : entry.view.canvas.exportSvg();
       },
     },
-    extraMenuItems: (win: BurstWinHandle) => {
-      const entry = getWindowInstance(windowHandle(win), burstWindowInstanceKey);
+    extraMenuItems: (win: BurstWin) => {
+      const entry = getWindowInstance(win, burstWindowInstanceKey);
       return [
-        { type: "separator" },
+        { separator: true },
         {
           label: entry?.share ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
@@ -199,7 +197,7 @@ export function create() {
     entry.shareInfo?.update(s);
     if (s.role !== "peer") return;
     // Peer windows have no file — title them with the host's document name.
-    if (s.hostDocName) entry.win.setTitle(s.hostDocName);
+    if (s.hostDocName) entry.win.title(s.hostDocName);
   }
 
   function onShareStop(entry: BurstEntry): void {
@@ -213,7 +211,7 @@ export function create() {
     entry.shareInfo = null;
     if (entry.isPeer) {
       try {
-        entry.win.setFlags({ closed: true });
+        entry.win.setVisibility(false);
       } catch {
         /* ignore */
       }
@@ -249,11 +247,10 @@ export function create() {
         ),
     );
     const view = value as BurstViewHandle;
-    const winHandle = win as unknown as BurstWinHandle;
-    const entry = newEntry(null, winHandle, view);
+    const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
-    setWindowInstance(windowHandle(winHandle), burstWindowInstanceKey, entry);
+    setWindowInstance(win, burstWindowInstanceKey, entry);
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {
@@ -295,9 +292,9 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: BurstWinHandle) => {
-      const entry = getWindowInstance(windowHandle(win), burstWindowInstanceKey);
-      if (!entry || win.app() !== "burst") return;
+    beforeCloseUnsub = onAppWindowClose("burst", (win) => {
+      const entry = getWindowInstance(win, burstWindowInstanceKey);
+      if (!entry) return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       entry.driver?.flushSave();
       entry.unfollow?.();
@@ -308,7 +305,7 @@ export function create() {
     });
     unbindPageHide = onPageHide(() => {
       for (const win of liveBursts())
-        getWindowInstance(windowHandle(win), burstWindowInstanceKey)?.driver?.flushSave();
+        getWindowInstance(win, burstWindowInstanceKey)?.driver?.flushSave();
     });
   }
 
@@ -318,10 +315,10 @@ export function create() {
     if (!target) {
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (liveBursts().length === 0) {
-        const opened = await restoreDrafts(burstDocumentCfg as Parameters<typeof restoreDrafts>[0]);
+        const opened = await restoreDrafts(burstDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(burstDocumentCfg as Parameters<typeof createDraft>[0]);
+      target = await createDraft(burstDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -355,11 +352,11 @@ export function create() {
           burstViewOpts(() => entryRef),
         ),
     );
-    const mountedWin = win as unknown as BurstWinHandle;
-    if (!getWindowInstance(windowHandle(mountedWin), burstWindowInstanceKey)) {
+    const mountedWin = win;
+    if (!getWindowInstance(mountedWin, burstWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
-      setWindowInstance(windowHandle(mountedWin), burstWindowInstanceKey, entry);
+      setWindowInstance(mountedWin, burstWindowInstanceKey, entry);
       entryRef = entry;
       await attachDriver(entry);
       wireOwnerWindow(entry);
@@ -381,7 +378,7 @@ export function create() {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        entry.win.title(pathLabel(newPath));
       },
       onGone: () => {
         entry.unfollow?.();
@@ -393,7 +390,7 @@ export function create() {
   function hide(): void {
     for (const win of liveBursts()) {
       if (isWinVisible(win)) {
-        getWindowInstance(windowHandle(win), burstWindowInstanceKey)?.driver?.flushSave();
+        getWindowInstance(win, burstWindowInstanceKey)?.driver?.flushSave();
         hideWindowGroup(win);
       }
     }
@@ -409,7 +406,7 @@ export function create() {
 
   function onQuit(): void {
     for (const win of liveBursts()) {
-      const entry = getWindowInstance(windowHandle(win), burstWindowInstanceKey);
+      const entry = getWindowInstance(win, burstWindowInstanceKey);
       if (entry?.share && entry.shareMod) {
         try {
           entry.shareMod.stopSharing(entry);

@@ -12,8 +12,8 @@
 // window lifecycle, transfers each hwnd Canvas to rootless-paint-worker, and
 // never calls getContext / putImageData / holds ImageData for guest surfaces.
 //
-// DOM-typed, zero `any`, registered in tsconfig.drivers.json (exempt from the
-// no-DOM gate). Assembly protocol adapter comes later; BoxedWine yorewm is first.
+// Browser realization is isolated to platform capabilities; this host carries
+// only semantic toolkit values and closed protocol messages. Assembly protocol adapter comes later; BoxedWine yorewm is first.
 
 import {
   closeWindow,
@@ -31,10 +31,9 @@ import {
 } from "./yorewm-abi.ts";
 import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
 import { createRootlessPaintClient } from "./rootless-paint.ts";
-import { clearWindowOwner, setWindowOwner } from "../../window-manager/index.ts";
-import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/dom.ts";
-import { windowHandle } from "../../../sdk/platform/window.ts";
+import { Box, Canvas, type Window } from "../../../sdk/gui/toolkit.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 
 export type WineRootlessMode = "native" | "managed";
 
@@ -52,7 +51,7 @@ export interface WineRootlessHostOpts {
    * host element lives in a shadow root so parentElement walks can't reach
    * the window (Assembly uses the same callback).
    */
-  getPrimaryWin?: () => unknown;
+  getPrimaryWin?: () => Window | null;
   /** Registry / mount app id (default "wine"). */
   appId?: string;
   /** Optional strace hook for paint adopt/flush (BoxedWine launch diagnosis). */
@@ -96,7 +95,7 @@ interface HostView {
   /** True once the OffscreenCanvas has been handed to the paint worker. */
   paintReady: boolean;
   host: Box | null;
-  winEl: HTMLElement | null;
+  window: Window | null;
   setTitle: (t: string) => void;
   lastW: number;
   lastH: number;
@@ -139,27 +138,12 @@ const MAX_QUEUED_FLUSH = 16;
  * pairs this with the /dev/yorewm READ counters — see wm-servicer's stats()).
  */
 function inputDebug(): boolean {
-  try {
-    return (
-      (globalThis as { localStorage?: Storage }).localStorage?.getItem("yore.wine.bwInputDebug") ===
-      "1"
-    );
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.wine.bwInputDebug") === "1";
 }
 
 /** Diagnostic A/B (#859): drop GPU upload only — forwarded to the paint worker. */
 function skipBlitUpload(): boolean {
-  try {
-    return (
-      (globalThis as { localStorage?: Storage }).localStorage?.getItem(
-        "yore.wine.skipBlitUpload",
-      ) === "1"
-    );
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.wine.skipBlitUpload") === "1";
 }
 
 function keepForBrowser(e: {
@@ -174,16 +158,6 @@ function keepForBrowser(e: {
   if (e.modifiers.ctrl && (vk === 187 || vk === 189 || vk === 48)) return true;
   if (e.modifiers.alt && vk === 115) return true;
   return false;
-}
-
-function winSetTitle(winEl: HTMLElement | null, title: string): void {
-  const w = winEl as (HTMLElement & { setTitle?: (t: string) => void }) | null;
-  w?.setTitle?.(title);
-}
-
-/** Taskbar button text (js/taskbar/task-buttons.ts reads `label`). */
-function setWindowLabel(winEl: HTMLElement | null, title: string): void {
-  if (winEl && title) winEl.setAttribute("label", title);
 }
 
 const DEFAULT_W = 320;
@@ -292,35 +266,32 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   }
 
   function fitView(view: HostView): void {
-    const { winEl, host: hostBox, canvas } = view;
+    const { window, host: hostBox, canvas } = view;
     if (!canvas) return;
     canvas.w(view.lastW).h(view.lastH);
-    if (!winEl || !hostBox) return;
+    if (!window || !hostBox) return;
     // Native/CSD: the guest bitmap IS the frame — size the chromeless Yore
     // window to the HWND exactly. Measuring titlebar/border deltas here left
     // grey gutters (boot size 820×660 vs SkiFree 800×800).
     if (view.chromeless) {
-      winEl.style.width = view.lastW + "px";
-      winEl.style.height = view.lastH + "px";
+      window.setGeometry({ width: view.lastW, height: view.lastH });
       hostBox.w(view.lastW).h(view.lastH);
       return;
     }
     const hostRect = hostBox.measure();
-    const dw = winEl.offsetWidth - hostRect.width;
-    const dh = winEl.offsetHeight - hostRect.height;
-    if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
-      winEl.style.width = view.lastW + dw + "px";
-      winEl.style.height = view.lastH + dh + "px";
+    const frame = window.rect();
+    const dw = frame.width - hostRect.width;
+    const dh = frame.height - hostRect.height;
+    if (dw >= 0 && dh >= 0 && frame.width > 0) {
+      window.setGeometry({ width: view.lastW + dw, height: view.lastH + dh });
     } else {
-      winEl.style.width = view.lastW + "px";
-      winEl.style.height = view.lastH + "px";
+      window.setGeometry({ width: view.lastW, height: view.lastH });
     }
   }
 
   function positionNative(view: HostView): void {
-    if (!native || !view.winEl) return;
-    view.winEl.style.left = view.lastX + "px";
-    view.winEl.style.top = view.lastY + "px";
+    if (!native || !view.window) return;
+    view.window.setGeometry({ left: view.lastX, top: view.lastY });
   }
 
   function wireViewInput(view: HostView): () => void {
@@ -332,11 +303,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
     const coords = (clientX: number, clientY: number): { x: number; y: number; abs?: boolean } => {
       if (native) {
-        const content = document.getElementById("content");
-        const origin = content?.getBoundingClientRect();
         return {
-          x: Math.round(clientX - (origin?.left ?? 0)),
-          y: Math.round(clientY - (origin?.top ?? 0)),
+          x: Math.round(clientX),
+          y: Math.round(clientY),
           abs: true,
         };
       }
@@ -363,13 +332,12 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const dragMove = (p: PointerSample): void => {
       if (!dragging) return;
       p.preventDefault();
-      if (captionDrag && view.winEl) {
+      if (captionDrag && view.window) {
         const nx = Math.round(captionDrag.origX + (p.clientX - captionDrag.grabX));
         const ny = Math.round(captionDrag.origY + (p.clientY - captionDrag.grabY));
         view.lastX = nx;
         view.lastY = ny;
-        view.winEl.style.left = nx + "px";
-        view.winEl.style.top = ny + "px";
+        view.window.setGeometry({ left: nx, top: ny });
         if (inputDebug())
           console.log(`[wine-input] chrome move hwnd=${hwnd.toString(16)} ${nx},${ny}`);
         opts.onHostToGuest(encodeChrome({ hwnd, action: "move", x: nx, y: ny }));
@@ -476,13 +444,12 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const canvas = makeCanvas(view);
     host.clearChildren().child(canvas);
     view.host = host;
-    const primaryWin = opts.getPrimaryWin?.();
-    view.winEl = primaryWin ? windowHandle(primaryWin).node() : null;
+    view.window = opts.getPrimaryWin?.() ?? null;
     if (!native) {
-      view.setTitle = (t) => winSetTitle(view.winEl, t);
+      view.setTitle = (t) => view.window?.title(t);
       if (view.title) view.setTitle(view.title);
     }
-    if (native && view.winEl) view.winEl.classList.add("wl-csd");
+    view.window?.appearance({ clientDecorated: native });
     bindCanvas(view, canvas);
     fitView(view);
     positionNative(view);
@@ -529,17 +496,17 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
           ...(chromeless ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
         },
         (window) => {
+          view.window = window;
           if (!chromeless) {
             window.title(view.title || appId);
             view.setTitle = (t) => {
               window.title(t);
-              setWindowLabel(view.winEl, t);
             };
           } else {
             // Chromeless/CSD: the guest paints its own caption, but the task
             // button still reads the `label` attribute — keep it in sync so a
             // retitle (WM_SETTEXT) shows up in the taskbar.
-            view.setTitle = (t) => setWindowLabel(view.winEl, t);
+            view.setTitle = (t) => window.title(t);
           }
           const frame = buildGuestFrame(window, chromeless);
           {
@@ -557,9 +524,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         closeWindow(el);
         return;
       }
-      const winEl = el.node();
-      view.winEl = winEl;
-      if (chromeless) winEl.classList.add("wl-csd");
+      view.window?.appearance({ clientDecorated: chromeless });
       // Guest ownership (dialogs, menus, popups) becomes a real WM relation:
       // the owned window stacks above its owner and stays there through every
       // later activation. A one-shot zIndex bump here was not enough — the WM
@@ -585,15 +550,15 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
    * completes the link.
    */
   function linkOwner(view: HostView): void {
-    if (!view.winEl) return;
+    if (!view.window) return;
     if (!view.owner) {
       // Win32 dropped ownership (or never had it) — the WM must forget too,
       // or a window keeps being pinned above one it no longer belongs to.
-      clearWindowOwner(view.winEl);
+      view.window.owner(null);
       return;
     }
-    const ownerWin = views.get(view.owner)?.winEl;
-    if (ownerWin) setWindowOwner(view.winEl, ownerWin);
+    const ownerWin = views.get(view.owner)?.window;
+    if (ownerWin) view.window.owner(ownerWin);
   }
 
   function destroyView(view: HostView): void {
@@ -610,9 +575,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       }
       view.canvas = null;
       view.host = null;
-    } else if (view.winEl) {
-      closeWindow(view.winEl);
-      view.winEl = null;
+    } else if (view.window) {
+      closeWindow(view.window);
+      view.window = null;
     }
     views.delete(view.hwnd);
   }
@@ -679,7 +644,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       canvas: null,
       paintReady: false,
       host: null,
-      winEl: null,
+      window: null,
       setTitle: () => {},
       lastW: w,
       lastH: h,
@@ -719,11 +684,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function applyFullscreen(hwnd: number, enter: boolean): void {
     const v = views.get(hwnd);
-    if (!v?.winEl) return;
+    if (!v?.window) return;
     // Phase 3 DirectDraw policy: one maximized Yore window (still a real
     // .yore-window), not a nested multi-app desktop.
-    if (enter) maximizeWindow(v.winEl);
-    else unmaximizeWindow(v.winEl);
+    if (enter) maximizeWindow(v.window);
+    else unmaximizeWindow(v.window);
   }
 
   function applyCursor(name: string): void {
@@ -739,8 +704,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   function handleGuestMessage(msg: DecodedYoreMessage): void {
     if (disposed) return;
     try {
-      const ls = (globalThis as { localStorage?: Storage }).localStorage;
-      if (ls?.getItem("yore.wine.bwWmDebug") === "1") {
+      if (readLocalStorage("yore.wine.bwWmDebug") === "1") {
         if (msg.type === "CREATE") {
           console.log(`yorewm: CREATE id=${msg.hwnd} ${msg.w}x${msg.h} "${msg.title || ""}"`);
         } else if (msg.type === "SURFACE_FLUSH") {
@@ -878,8 +842,8 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
           view.host?.remove(view.canvas);
           view.canvas.dispose();
         }
-      } else if (view.winEl) {
-        closeWindow(view.winEl);
+      } else if (view.window) {
+        closeWindow(view.window);
       }
       views.delete(view.hwnd);
     }

@@ -8,11 +8,7 @@ import { openMenu, type MenuItem } from "../../../../sdk/gui/menu.ts";
 import { loadAppModule } from "../../../app-registry.ts";
 import { showConsole, reload, listScripts, setEnabled, SCRIPTS_DIR } from "./index.ts";
 
-export async function openScriptsMenu(anchor: {
-  left?: number;
-  bottom?: number;
-  getBoundingClientRect?: () => { left: number; bottom: number };
-}) {
+export async function openScriptsMenu(anchor: { left: number; bottom: number }) {
   const items: MenuItem[] = [
     { label: "Show Console", action: () => void showConsole() },
     { label: "Reload Scripts", action: () => void reload() },
@@ -35,13 +31,9 @@ export async function openScriptsMenu(anchor: {
       });
     }
   }
-  // `anchor` may be a DOM element (classic callers) or a plain
-  // { left, bottom } bounds object (the toolkit buddy-list view, which has no
-  // element to hand us — it anchors from the click's ClickInfo bounds).
-  const rect = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
   openMenu({
-    x: rect.left,
-    y: rect.bottom,
+    x: anchor.left,
+    y: anchor.bottom,
     items,
   });
 }

@@ -36,7 +36,7 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 // semantic toolkit instances.
 import { detectEntry, type Detection } from "./type-detect.ts";
 import { pushHandler } from "./keyboard.ts";
-import { SCROLLBAR_CSS } from "./base-sheet.ts";
+import { SCROLLBAR_CSS } from "../sdk/platform/renderer/base-styles.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).
@@ -60,7 +60,10 @@ type QlDetection = Detection;
 // A mounted body widget — every renderer returns one of these (toolkit
 // widgets satisfy it structurally).
 type Engine = Awaited<ReturnType<typeof loadEngine>>;
-type QlBodyWidget = InstanceType<Engine["Box"]> | InstanceType<Engine["Img"]>;
+type QlBodyWidget =
+  | InstanceType<Engine["Box"]>
+  | InstanceType<Engine["Img"]>
+  | InstanceType<Engine["WebView"]>;
 type Shell = {
   surface: InstanceType<Engine["Overlay"]>;
   panel: InstanceType<Engine["Box"]>;
@@ -70,13 +73,6 @@ type Shell = {
   body: InstanceType<Engine["Box"]>;
   bodyContent: QlBodyWidget | null;
 };
-
-// keyboard.ts's pushHandler signature is over-inferred from its many call
-// sites — retype it structurally at the import seam.
-const pushKeyHandler = pushHandler as unknown as (
-  name: string,
-  handler: (e: KeyboardEvent) => boolean,
-) => () => void;
 
 const TEXT_PREVIEW_BYTES = 64 * 1024;
 
@@ -124,7 +120,7 @@ export async function openQuickLook(entry: QlEntry) {
   }
   if (!shell) {
     shell = s;
-    keyOff = pushKeyHandler("quick-look", (e) => {
+    keyOff = pushHandler("quick-look", (e) => {
       if (e.key === "Escape" || e.key === " " || e.code === "Space") {
         closeQuickLook();
         return true;
@@ -177,7 +173,7 @@ function buildEnginePromise() {
     Box: tk.Box,
     Img: tk.Img,
     Glyph: tk.Glyph,
-    ContentFrame: tk.ContentFrame,
+    WebView: tk.WebView,
     accent: tk.accentColor,
     fg: tk.foregroundColor,
     autoLength: tk.autoLength,
@@ -558,7 +554,7 @@ function injectQuickLookChrome(html: string) {
 }
 
 async function renderPage(entry: QlEntry, tk: Engine) {
-  const { Box, ContentFrame, fg } = tk;
+  const { Box, WebView, fg } = tk;
   const wrap = new Box().flexRow();
   wrap.w("100%");
   wrap.h("60vh");
@@ -591,7 +587,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
       wrap.text("Cannot load: " + (err as Error).message);
     }
   } else {
-    const frame = new ContentFrame();
+    const frame = new WebView();
     frame.sandbox("allow-same-origin");
     // Render into srcdoc (not src=) so we can inject the shared token +
     // scrollbar stylesheets — the glimpsed page then gets the desktop's custom
@@ -604,9 +600,9 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     try {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);
-      frame.srcdoc(injectQuickLookChrome(await res.text()));
+      frame.document(injectQuickLookChrome(await res.text()));
     } catch {
-      frame.src(entry.file);
+      frame.source(entry.file);
     }
     wrap.child(frame);
   }

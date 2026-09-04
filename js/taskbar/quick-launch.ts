@@ -16,6 +16,7 @@ import type { GlyphSpec } from "../icon-glyph.ts";
 import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";
 import {
   Box,
   Glyph,
@@ -193,9 +194,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
   const models = signal<PinModel[]>([]);
   const activeCount = signal(0);
   const bootstrapping = signal(true);
-  const narrowQuery = matchMedia("(max-width: 640px)");
-  const narrowViewport = signal(narrowQuery.matches);
-  const updateNarrowViewport = (event: MediaQueryListEvent) => narrowViewport.set(event.matches);
+  const narrowViewport = signal(mediaConditionMatches("(max-width: 640px)"));
   let revision = 0;
   let disposed = false;
 
@@ -410,8 +409,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     }),
   );
   host.child(stripHost);
-  narrowQuery.addEventListener("change", updateNarrowViewport);
-  host.own(() => narrowQuery.removeEventListener("change", updateNarrowViewport));
+  host.own(onMediaConditionChange("(max-width: 640px)", (matches) => narrowViewport.set(matches)));
   host.own(vfsSubscribe(PIN_DIR, () => void rebuild()));
   host.own(() => {
     disposed = true;

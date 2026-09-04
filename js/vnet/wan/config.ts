@@ -12,6 +12,7 @@ import {
   providerIdForUrl,
   type CustomEndpoint,
 } from "./providers.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 // wan0 is an L3 TUN (a routed interface), NOT a host on the LAN. These two
 // constants are its internal identity, never advertised to guests (the guest's
@@ -52,7 +53,7 @@ const DEFAULT_PREFS: WanPrefs = { enabled: false, provider: DEFAULT_PROVIDER_ID 
 
 export function loadWanPrefs(): WanPrefs {
   try {
-    const raw = localStorage.getItem(WAN_STORE_KEY);
+    const raw = readLocalStorage(WAN_STORE_KEY);
     if (!raw) return { ...DEFAULT_PREFS };
     const parsed = JSON.parse(raw) as Partial<WanPrefs> & { url?: string };
     // Migrate the legacy { enabled, url } shape to a provider id.
@@ -88,7 +89,7 @@ export function loadWanPrefs(): WanPrefs {
 
 export function saveWanPrefs(prefs: WanPrefs): void {
   try {
-    localStorage.setItem(WAN_STORE_KEY, JSON.stringify(prefs));
+    writeLocalStorage(WAN_STORE_KEY, JSON.stringify(prefs));
   } catch {
     // storage unavailable — the in-memory config still drives the session
   }

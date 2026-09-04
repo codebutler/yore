@@ -111,9 +111,9 @@ async function saveWineDebugTrace(tag = "wine-debug") {
     const downloadPromise = page.waitForEvent("download", { timeout: 300000 });
     await page.evaluate(
       async ({ guestPath, outputName, contentType }) => {
-        const read = window.yoreWineDebugRead;
-        if (typeof read !== "function") throw new Error("yoreWineDebugRead is unavailable");
-        const bytes = await read(guestPath);
+        const { readBoxedWineDebugFile } =
+          await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+        const bytes = await readBoxedWineDebugFile(guestPath);
         const href = URL.createObjectURL(new Blob([bytes], { type: contentType }));
         const a = document.createElement("a");
         a.href = href;
@@ -594,10 +594,9 @@ if (MIRC_OPEN_CONNECT) {
   await page.evaluate(() => performance.mark("mirc-connect-profile-start"));
   if (MIRC_PROFILE) {
     await page.evaluate(async () => {
-      if (typeof window.yoreWineProfileStart !== "function") {
-        throw new Error("yoreWineProfileStart is unavailable");
-      }
-      await window.yoreWineProfileStart();
+      const { controlBoxedWineProfile } =
+        await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+      await controlBoxedWineProfile("start");
     });
   }
   console.log("PROFILE: opening mIRC Connect/Options dialog with Alt+O…");
@@ -614,10 +613,9 @@ if (MIRC_OPEN_CONNECT) {
   await page.evaluate(() => performance.mark("mirc-connect-profile-end"));
   if (MIRC_PROFILE) {
     await page.evaluate(async () => {
-      if (typeof window.yoreWineProfileStop !== "function") {
-        throw new Error("yoreWineProfileStop is unavailable");
-      }
-      await window.yoreWineProfileStop();
+      const { controlBoxedWineProfile } =
+        await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+      await controlBoxedWineProfile("stop");
     });
   }
   await isAlive("after Connect/Options materialized", 300000);
@@ -634,7 +632,13 @@ if (MIRC_OPEN_CONNECT) {
       null,
       { timeout: 300000 },
     );
-    if (MIRC_PROFILE) await page.evaluate(() => window.yoreWineProfileStart());
+    if (MIRC_PROFILE) {
+      await page.evaluate(async () => {
+        const { controlBoxedWineProfile } =
+          await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+        await controlBoxedWineProfile("start");
+      });
+    }
     const repeatStart = Date.now();
     console.log("PROFILE: reopening the same Connect/Options dialog with Alt+O…");
     await page.keyboard.press("Alt+o");
@@ -647,7 +651,13 @@ if (MIRC_OPEN_CONNECT) {
       { timeout: 300000 },
     );
     console.log(`PROFILE: second Connect/Options materialized in ${Date.now() - repeatStart}ms`);
-    if (MIRC_PROFILE) await page.evaluate(() => window.yoreWineProfileStop());
+    if (MIRC_PROFILE) {
+      await page.evaluate(async () => {
+        const { controlBoxedWineProfile } =
+          await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+        await controlBoxedWineProfile("stop");
+      });
+    }
     await saveWineDebugTrace("wine-debug-connect-second");
   }
 }

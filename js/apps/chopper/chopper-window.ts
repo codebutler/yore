@@ -1,5 +1,5 @@
-// Chopper's retained driver. Game state, AI, networking, audio, and imperative
-// canvas drawing remain here; every visible surface and input mechanic is a
+// Chopper's retained driver. Game state, AI, networking, audio, and scene
+// emission remain here; every visible surface and input mechanic is a
 // semantic retained widget owned by view.ts.
 
 import { getProc } from "../../app-registry.ts";
@@ -23,6 +23,7 @@ import {
   onPeerLeft,
 } from "./net.ts";
 import type { ChopperMenuAction, ChopperView } from "./view.ts";
+import { accentColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
 
 const STATE_HZ = 20;
 
@@ -83,8 +84,6 @@ export function createChopperDriver(
   options: ChopperDriverOptions,
 ): ChopperDriver {
   const proc = getProc("chopper");
-  let context: OffscreenCanvasRenderingContext2D | null = view.battlefield.context();
-  let radarContext: OffscreenCanvasRenderingContext2D | null = view.radar.context();
   const initialCanvas = view.battlefield.fitBackingToClientBox();
   view.radar.fitBackingToClientBox();
   const canvasSize = { w: initialCanvas.width, h: initialCanvas.height };
@@ -99,7 +98,7 @@ export function createChopperDriver(
   let input: ChopperInput | null = null;
   let alerts: ChopperAlerts | null = null;
   let theme: ChopperTheme | null = null;
-  let rafId: number | null = null;
+  let cancelScheduledFrame: (() => void) | null = null;
   let lastT = 0;
   let paused = false;
   let currentDifficulty = "armor-alley";
@@ -389,10 +388,10 @@ export function createChopperDriver(
   }
 
   function startLoop(): void {
-    if (rafId !== null) return;
+    if (cancelScheduledFrame !== null) return;
     lastT = performance.now();
     const tick = (now: number): void => {
-      rafId = proc.rAF(tick);
+      cancelScheduledFrame = proc.scheduleFrame(tick);
       if (!options.isVisible()) {
         lastT = now;
         return;
@@ -441,9 +440,24 @@ export function createChopperDriver(
 
       const viewSide = match?.role === "joiner" ? "enemy" : "player";
       updateCamera(viewSide);
-      if (!context || !radarContext || !theme) return;
-      renderFrame(context, current as never, camera, theme, viewSide);
-      renderRadar(radarContext, current as never, camera, theme, viewSide);
+      if (!theme) return;
+      view.battlefield.scene(
+        renderFrame(current as never, camera, theme, viewSide, canvasSize.w, canvasSize.h),
+        canvasSize.w,
+        canvasSize.h,
+      );
+      view.radar.scene(
+        renderRadar(
+          current as never,
+          camera,
+          theme,
+          viewSide,
+          view.radar.clientBox().width,
+          view.radar.clientBox().height,
+        ),
+        view.radar.clientBox().width,
+        view.radar.clientBox().height,
+      );
       updateStatusbar(viewSide);
       for (const alert of current.state.alerts) alerts?.push(alert);
       current.state.alerts.length = 0;
@@ -467,21 +481,19 @@ export function createChopperDriver(
       }
       if (match && current.state.over && overlayVisible) refreshRematchVoteUI();
     };
-    rafId = proc.rAF(tick);
+    cancelScheduledFrame = proc.scheduleFrame(tick);
   }
 
   function stopLoop(): void {
-    if (rafId === null) return;
-    proc.cancelRAF(rafId);
-    rafId = null;
+    if (cancelScheduledFrame === null) return;
+    cancelScheduledFrame();
+    cancelScheduledFrame = null;
   }
 
   alerts = createAlerts((text) => view.setAlert(text), { onPush: () => sound.pip() });
   game = newGame({ difficulty: currentDifficulty });
   ai = newAI(game, currentDifficulty);
-  const foreground = view.battlefield.computedStyle("--c-fg").trim() || "230 230 230";
-  const accent = view.battlefield.computedStyle("--c-accent").trim() || "180 180 200";
-  theme = createTheme(foreground, accent);
+  theme = createTheme(foregroundColor(), accentColor());
 
   input = attachInput(view.battlefield, {
     getCamera: () => camera,
@@ -531,8 +543,6 @@ export function createChopperDriver(
       clearRematchTimers();
       game = null;
       ai = null;
-      context = null;
-      radarContext = null;
     },
   };
 }

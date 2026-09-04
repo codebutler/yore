@@ -23,7 +23,10 @@ import type {
   SlideState,
   SlideTextEdit,
   SlideTextRun,
+  SlideResult,
+  SlideMode,
 } from "./renderer/slide-contract.ts";
+import { pdfBytesFromElementPages } from "./pdf-raster.ts";
 
 const ERASER = "#ffffff";
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -80,6 +83,40 @@ const CARD_CSS = `
 .slide-obj-shape > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 `;
 
+const PRESENTATION_CSS = `
+.slide-present-overlay {
+  position: fixed; inset: 0; background: #000; z-index: 10000;
+  display: flex; align-items: center; justify-content: center;
+  cursor: var(--cursor-default);
+}
+.slide-present-overlay .slide-card {
+  position: relative; background: #fff; transform-origin: center center; overflow: hidden;
+}
+.slide-present-overlay .slide-card canvas.slide-paint { position: absolute; inset: 0; image-rendering: pixelated; }
+.slide-present-overlay .slide-obj { position: absolute; box-sizing: border-box; }
+.slide-present-overlay .slide-obj-text {
+  padding: 4px 6px; font: 14px/1.3 'VT323', monospace;
+  color: rgb(var(--c-fg)); overflow: hidden;
+}
+.slide-present-overlay .slide-obj-button {
+  display: flex; align-items: center; justify-content: center; background: var(--bg-button);
+  border: 1px solid rgb(var(--c-fg) / 0.4); border-radius: 4px;
+  font: 14px/1 'VT323', monospace; color: rgb(var(--c-fg)); user-select: none;
+  cursor: var(--cursor-pointer);
+}
+.slide-present-overlay .slide-obj-shape > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+`;
+
+let presentationCssInstalled = false;
+
+function installPresentationCss(): void {
+  if (presentationCssInstalled) return;
+  presentationCssInstalled = true;
+  const style = document.createElement("style");
+  style.textContent = PRESENTATION_CSS;
+  document.head.append(style);
+}
+
 export interface SlideSurfaceCallbacks {
   readonly onSelectionChange?: (change: SlideSelectionChange) => void;
   readonly onObjectChange?: (change: SlideObjectChange) => void;
@@ -104,6 +141,15 @@ interface DragCleanup {
   (): void;
 }
 
+interface Presentation {
+  readonly overlay: HTMLDivElement;
+  readonly card: HTMLDivElement;
+  readonly document: SlideDocument;
+  index: number;
+  onKey: (event: KeyboardEvent) => void;
+  onResize: () => void;
+}
+
 export class DomSlideSurface {
   readonly #host: HTMLElement;
   readonly #callbacks: SlideSurfaceCallbacks;
@@ -126,6 +172,7 @@ export class DomSlideSurface {
   #paintSnapshot: ImageData | null = null;
   #disposed = false;
   #cleanup: Array<() => void> = [];
+  #presentation: Presentation | null = null;
 
   constructor(host: HTMLElement, state: SlideState, callbacks: SlideSurfaceCallbacks = {}) {
     this.#host = host;
@@ -172,9 +219,20 @@ export class DomSlideSurface {
     this.#lastMode = state.mode;
   }
 
-  command(action: SlideAction): void {
-    if (this.#disposed) return;
+  command(action: SlideAction): SlideResult {
+    if (this.#disposed) return { type: "none" };
     if (action.type === "focus") this.#card.focus();
+    else if (action.type === "start-presentation")
+      this.#startPresentation(action.document, action.card);
+    else if (action.type === "navigate-presentation") this.#navigatePresentation(action.card);
+    else if (action.type === "stop-presentation") this.#stopPresentation();
+    else if (action.type === "export-pdf") {
+      return {
+        type: "bytes-task",
+        value: this.#exportPdf(action.document),
+      };
+    }
+    return { type: "none" };
   }
 
   focus(): void {
@@ -184,6 +242,7 @@ export class DomSlideSurface {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#stopPresentation(false);
     this.#stopEditing();
     this.#dragCancel?.();
     this.#dragCancel = null;
@@ -193,6 +252,157 @@ export class DomSlideSurface {
 
   #document(): SlideDocument {
     return this.#state.document;
+  }
+
+  #renderPresentationCard(
+    target: HTMLDivElement,
+    slideDocument: SlideDocument,
+    index: number,
+  ): Promise<void> {
+    const card = slideDocument.cards[index];
+    if (!card) return Promise.resolve();
+    const background = slideDocument.backgrounds.find(
+      (candidate) => candidate.id === card.backgroundId,
+    );
+    target.style.width = slideDocument.width + "px";
+    target.style.height = slideDocument.height + "px";
+    target.replaceChildren();
+    const paints = [
+      this.#appendPaint(
+        target,
+        background?.paint,
+        slideDocument.width,
+        slideDocument.height,
+        "background",
+      ),
+    ];
+    for (const object of background?.objects ?? [])
+      target.append(this.#objectElement(object, "background", "present"));
+    paints.push(
+      this.#appendPaint(target, card.paint, slideDocument.width, slideDocument.height, "card"),
+    );
+    for (const object of card.objects)
+      target.append(this.#objectElement(object, "card", "present"));
+    return Promise.all(paints).then(() => {});
+  }
+
+  #playPresentationTransition(card: HTMLElement, effect: string): void {
+    if (!effect || effect === "none") return;
+    const frames: Keyframe[] =
+      effect === "dissolve"
+        ? [{ opacity: 0 }, { opacity: 1 }]
+        : effect === "wipe"
+          ? [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }]
+          : effect === "iris"
+            ? [{ clipPath: "circle(0% at 50% 50%)" }, { clipPath: "circle(75% at 50% 50%)" }]
+            : [];
+    if (!frames.length) return;
+    try {
+      void card.animate(frames, { duration: 320, easing: "ease-out" });
+    } catch {
+      /* Web Animations unavailable — fall back to an instant cut. */
+    }
+  }
+
+  #navigatePresentation(index: number): void {
+    const presentation = this.#presentation;
+    if (!presentation) return;
+    const next = Math.max(0, Math.min(Math.floor(index), presentation.document.cards.length - 1));
+    if (next === presentation.index) return;
+    presentation.index = next;
+    this.#renderPresentationCard(presentation.card, presentation.document, next);
+    this.#playPresentationTransition(
+      presentation.card,
+      presentation.document.cards[next]?.transition ?? "none",
+    );
+    this.#callbacks.onPlayNavigation?.({ card: next });
+  }
+
+  #startPresentation(slideDocument: SlideDocument, card: number): void {
+    this.#stopPresentation(false);
+    if (!slideDocument.cards.length) return;
+    installPresentationCss();
+    const overlay = document.createElement("div");
+    overlay.className = "slide-present-overlay";
+    const presentationCard = document.createElement("div");
+    presentationCard.className = "slide-card";
+    overlay.append(presentationCard);
+    document.body.append(overlay);
+    const presentation: Presentation = {
+      overlay,
+      card: presentationCard,
+      document: slideDocument,
+      index: Math.max(0, Math.min(Math.floor(card), slideDocument.cards.length - 1)),
+      onKey: () => {},
+      onResize: () => {},
+    };
+    presentation.onResize = () => {
+      const scaleX = window.innerWidth / slideDocument.width;
+      const scaleY = window.innerHeight / slideDocument.height;
+      presentationCard.style.transform = `scale(${Math.min(scaleX, scaleY) * 0.95})`;
+    };
+    presentation.onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") this.#stopPresentation();
+      else if (event.key === "ArrowRight" || event.key === " ")
+        this.#navigatePresentation(presentation.index + 1);
+      else if (event.key === "ArrowLeft") this.#navigatePresentation(presentation.index - 1);
+      else if (event.key === "Home") this.#navigatePresentation(0);
+      else if (event.key === "End") this.#navigatePresentation(slideDocument.cards.length - 1);
+    };
+    this.#presentation = presentation;
+    void this.#renderPresentationCard(presentationCard, slideDocument, presentation.index);
+    presentation.onResize();
+    window.addEventListener("resize", presentation.onResize);
+    window.addEventListener("keydown", presentation.onKey);
+    presentationCard.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const button = target?.closest<HTMLElement>(".slide-obj-button");
+      if (!button?.dataset.id) return;
+      this.#callbacks.onPlayLink?.({
+        id: button.dataset.id,
+        layer: button.dataset.layer === "background" ? "background" : "card",
+      });
+    });
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) this.#stopPresentation();
+    });
+  }
+
+  #stopPresentation(emit = true): void {
+    const presentation = this.#presentation;
+    if (!presentation) return;
+    window.removeEventListener("resize", presentation.onResize);
+    window.removeEventListener("keydown", presentation.onKey);
+    presentation.overlay.remove();
+    this.#presentation = null;
+    if (emit) {
+      this.#callbacks.onPlayNavigation?.({ card: presentation.index });
+      this.#callbacks.onPlayStop?.({});
+    }
+  }
+
+  async #exportPdf(slideDocument: SlideDocument): Promise<Uint8Array> {
+    installPresentationCss();
+    const holder = document.createElement("div");
+    holder.className = "slide-present-overlay";
+    holder.style.cssText =
+      "position:absolute;left:-100000px;top:0;display:block;pointer-events:none;background:#fff;";
+    document.body.append(holder);
+    const pages: HTMLDivElement[] = [];
+    try {
+      for (let index = 0; index < slideDocument.cards.length; index++) {
+        const page = document.createElement("div");
+        page.className = "slide-card";
+        holder.append(page);
+        // Paint images are loaded asynchronously by the renderer; wait for
+        // both layers before handing the connected page to html2canvas.
+        await this.#renderPresentationCard(page, slideDocument, index);
+        pages.push(page);
+      }
+      return await pdfBytesFromElementPages(pages, { background: "#ffffff" });
+    } finally {
+      holder.remove();
+    }
   }
 
   #currentCard(): SlideCard | undefined {
@@ -223,10 +433,10 @@ export class DomSlideSurface {
     this.#card.style.width = width + "px";
     this.#card.style.height = height + "px";
     this.#card.replaceChildren();
-    this.#appendPaint(this.#card, background?.paint, width, height, "background");
+    void this.#appendPaint(this.#card, background?.paint, width, height, "background");
     for (const object of background?.objects ?? [])
       this.#card.append(this.#objectElement(object, "background"));
-    this.#appendPaint(this.#card, card.paint, width, height, "card");
+    void this.#appendPaint(this.#card, card.paint, width, height, "card");
     for (const object of card.objects) this.#card.append(this.#objectElement(object, "card"));
     this.#formatBar.style.display = "none";
     this.#syncSelection();
@@ -246,21 +456,34 @@ export class DomSlideSurface {
     width: number,
     height: number,
     layer: SlideLayer,
-  ): void {
+  ): Promise<void> {
     const canvas = document.createElement("canvas");
     canvas.className = "slide-paint";
     canvas.dataset.layer = layer;
     canvas.width = width;
     canvas.height = height;
-    if (dataUrl) {
-      const image = new Image();
-      image.onload = () => canvas.getContext("2d")?.drawImage(image, 0, 0);
-      image.src = dataUrl;
+    if (!dataUrl) {
+      target.append(canvas);
+      return Promise.resolve();
     }
+    const loaded = new Promise<void>((resolve) => {
+      const image = new Image();
+      image.onload = () => {
+        canvas.getContext("2d")?.drawImage(image, 0, 0);
+        resolve();
+      };
+      image.onerror = () => resolve();
+      image.src = dataUrl;
+    });
     target.append(canvas);
+    return loaded;
   }
 
-  #objectElement(object: SlideObject, layer: SlideLayer): HTMLElement {
+  #objectElement(
+    object: SlideObject,
+    layer: SlideLayer,
+    mode: SlideMode = this.#state.mode,
+  ): HTMLElement {
     const element = document.createElement("div");
     element.className = "slide-obj slide-obj-" + object.kind;
     element.dataset.id = object.id;
@@ -285,7 +508,7 @@ export class DomSlideSurface {
       image.style.objectFit = "fill";
       element.append(image);
     } else element.append(this.#shapeSvg(object));
-    if (this.#state.mode === "author") {
+    if (mode === "author") {
       const handle = document.createElement("div");
       handle.className = "slide-resize";
       element.append(handle);

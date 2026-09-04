@@ -30,6 +30,7 @@ import { formatIp, parseIpv6Text } from "./wan/codecs.ts";
 import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
 import { createAddrLearner, type AddrLearner, type AddrLearnEntry } from "./addr-learn.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 import { resolveVmLabel } from "./vm-names.ts";
 import { adaptByteStream, type HostSocket } from "./host-socket.ts";
 import * as services from "./services.ts";
@@ -224,7 +225,7 @@ let tapPool: Array<ReturnType<typeof makeSlot<TapInterface>>> = [];
 
 function loadConfig() {
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    const raw = readLocalStorage(STORE_KEY);
     const cfg = raw ? { ...DEFAULT_CONFIG, ...JSON.parse(raw) } : { ...DEFAULT_CONFIG };
     // Migration: a stored gatewayCidr6 equal to the pre-keyed default is
     // treated as "auto" (the user never chose it) — see config.ts.
@@ -274,19 +275,19 @@ function wanUla6Bytes(cidr6Text: string): Uint8Array {
 }
 function persist() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(config));
+    writeLocalStorage(STORE_KEY, JSON.stringify(config));
   } catch {}
 }
 function loadEnabledPref() {
   try {
-    return localStorage.getItem(ENABLED_KEY) !== "0";
+    return readLocalStorage(ENABLED_KEY) !== "0";
   } catch {
     return true;
   }
 }
 function persistEnabled(val: boolean) {
   try {
-    localStorage.setItem(ENABLED_KEY, val ? "1" : "0");
+    writeLocalStorage(ENABLED_KEY, val ? "1" : "0");
   } catch {}
 }
 function announce() {

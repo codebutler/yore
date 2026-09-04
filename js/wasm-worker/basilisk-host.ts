@@ -108,7 +108,6 @@ export async function startBasiliskEngine({
 
   const audio = createAudioBridge();
 
-  const ctx = canvas.ctx();
   const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
 
   const worker = new Worker(new URL("./basilisk-worker.ts", import.meta.url), {
@@ -221,7 +220,7 @@ export async function startBasiliskEngine({
         const pixelCount = screenW * screenH * 4;
         pixelBuf.set(frame.subarray(0, pixelCount));
         const img = new ImageData(pixelBuf.subarray(0, pixelCount), screenW, screenH);
-        ctx.putImageData(img, 0, 0);
+        canvas.blitPixels(img, 0, 0);
       }
     }
     raf = requestAnimationFrame(tick);

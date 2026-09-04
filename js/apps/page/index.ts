@@ -1,10 +1,8 @@
 // Page — rich-text word processor on the sdk/gui toolkit. One window per open
 // file, keyed by VFS inode (survives renames via followById). This file is the
-// DOM-free lifecycle (the no-DOM gate): every yore-window handle is typed
-// `unknown` (never introspected as a DOM element) and narrowed to a local
-// structural `WinHandle` at each point of use, the same opaque-handle posture
-// as text/paint document towards a DOM boundary — just spelled with a real
-// type instead of `any`. The two format toolbars + statusbar window are
+// DOM-free lifecycle (the no-DOM gate): every yore-window is represented by
+// the typed semantic policy handle shared by the document apps. The two format
+// toolbars + statusbar window are
 // toolkit widgets (view.ts); the editing surface is
 // `sdk/platform/rich-text.ts`'s `RichTextSurface`, wired by driver.ts —
 // which, since #627 Phase 5 stage 2, is DOM-FREE like this file (the old
@@ -20,23 +18,20 @@ import {
   isWritablePath,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
-import { on as busOn } from "../../bus.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
+import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../gui-app.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import { createPageDriver, pageWindowInstanceKey, type PageEntry, type PageWin } from "./driver.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
-import { windowHandle } from "../../../sdk/platform/window.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../awareness-state.ts";
+import type { DocumentCfg } from "../../document-window.ts";
 import type * as ShareModule from "./share.ts";
-
-type WinHandle = PageWin;
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
 // off a share-status callback.
@@ -71,17 +66,16 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function livePages(): unknown[] {
+function livePages(): PageWin[] {
   return getAllInstanceWindows("page");
 }
-function isWinVisible(win: unknown): boolean {
-  const w = win as WinHandle;
-  return !w.flag("minimized") && !w.flag("closed");
+function isWinVisible(win: PageWin): boolean {
+  return !win.isMinimized() && !win.isClosed();
 }
 
-function newEntry(path: string | null, win: unknown, view: PageViewHandle): PageEntry {
+function newEntry(path: string | null, win: PageWin, view: PageViewHandle): PageEntry {
   return {
-    win: win as PageWin,
+    win,
     view,
     driver: null,
     id: null,
@@ -105,7 +99,7 @@ function attachDriver(entry: PageEntry): Promise<void> {
 }
 
 export function create() {
-  const pageDocumentCfg = {
+  const pageDocumentCfg: DocumentCfg = {
     type: "page",
     appLabel: "Page",
     fileIcon: "px-file-text",
@@ -114,8 +108,8 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf", "html", "md"],
-      async build(win: unknown, format: string) {
-        const entry = getWindowInstance(windowHandle(win), pageWindowInstanceKey);
+      async build(win, format: string) {
+        const entry = getWindowInstance(win, pageWindowInstanceKey);
         const surface = entry?.surface;
         if (!surface) return null;
         if (format === "pdf") {
@@ -131,8 +125,8 @@ export function create() {
         return toMarkdown(surface.getNodes());
       },
     },
-    extraMenuItems: (win: unknown) => {
-      const entry = getWindowInstance(windowHandle(win), pageWindowInstanceKey);
+    extraMenuItems: (win) => {
+      const entry = getWindowInstance(win, pageWindowInstanceKey);
       return [
         { separator: true },
         {
@@ -200,7 +194,7 @@ export function create() {
     entry.view.setShareStatus({ role: role as "host" | "peer", state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
-    if (hostDocName && entry.win) entry.win.setTitle(hostDocName);
+    if (hostDocName && entry.win) entry.win.title(hostDocName);
     const editable = state === "connected";
     entry.surface?.setEditable(editable);
     entry.view.setBanner(
@@ -242,7 +236,7 @@ export function create() {
     const view = value as PageViewHandle;
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
-    setWindowInstance(windowHandle(win), pageWindowInstanceKey, entry);
+    setWindowInstance(win, pageWindowInstanceKey, entry);
     entryRef = entry;
     await attachDriver(entry);
     (async () => {
@@ -269,7 +263,7 @@ export function create() {
           }
           entry.shareInfo = null;
           try {
-            entry.win.setFlags({ closed: true });
+            entry.win.setVisibility(false);
           } catch {
             /* ignore */
           }
@@ -301,10 +295,9 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
-      const w = win as WinHandle;
-      const entry = getWindowInstance(windowHandle(w), pageWindowInstanceKey);
-      if (!entry || w.app() !== "page") return;
+    beforeCloseUnsub = onAppWindowClose("page", (w) => {
+      const entry = getWindowInstance(w, pageWindowInstanceKey);
+      if (!entry) return;
       entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -316,7 +309,7 @@ export function create() {
     });
     unbindPageHide = onPageHide(() => {
       for (const win of livePages())
-        getWindowInstance(windowHandle(win), pageWindowInstanceKey)?.driver?.flushSave();
+        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
     });
   }
 
@@ -361,21 +354,18 @@ export function create() {
           pageViewOpts(() => entryRef),
         ),
     );
-    const mountedWin = win as unknown as WinHandle;
-    if (!getWindowInstance(windowHandle(mountedWin), pageWindowInstanceKey)) {
+    const mountedWin = win;
+    if (!getWindowInstance(mountedWin, pageWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
-      setWindowInstance(windowHandle(mountedWin), pageWindowInstanceKey, entry);
+      setWindowInstance(mountedWin, pageWindowInstanceKey, entry);
       entryRef = entry;
       await attachDriver(entry);
       wireOwnerWindow(entry);
     }
-    await getWindowInstance(windowHandle(mountedWin), pageWindowInstanceKey)?.driver?.ready;
+    await getWindowInstance(mountedWin, pageWindowInstanceKey)?.driver?.ready;
     showWindowGroup(mountedWin);
-    setTimeout(
-      () => getWindowInstance(windowHandle(mountedWin), pageWindowInstanceKey)?.driver?.focus(),
-      80,
-    );
+    setTimeout(() => getWindowInstance(mountedWin, pageWindowInstanceKey)?.driver?.focus(), 80);
   }
 
   function wireOwnerWindow(entry: PageEntry): void {
@@ -393,7 +383,7 @@ export function create() {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        entry.win.title(pathLabel(newPath));
         entry.driver?.applyWritability();
       },
       onGone: () => {
@@ -406,7 +396,7 @@ export function create() {
   function hide(): void {
     for (const win of livePages()) {
       if (isWinVisible(win)) {
-        getWindowInstance(windowHandle(win), pageWindowInstanceKey)?.driver?.flushSave();
+        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
         hideWindowGroup(win);
       }
     }

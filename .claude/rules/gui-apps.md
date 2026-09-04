@@ -5,7 +5,7 @@ path (template.html + style.css + DOM code) is **fully retired** — no app
 remains on it, and the `check-classic-path` gate (wired into `bun run
 typecheck`) fails CI if a `customElements.define`, a per-app template.html/
 style.css, or a `loadTemplate`/template-loader use reappears. Every file of a
-new app is `.ts` — stores, helpers, everything, not just the view (`manifest.js`
+new app is `.ts` — stores, helpers, everything, not just the view (`manifest.ts`
 is the one `.js`, a registry-loaded literal). The root `tsconfig.json` strictly
 checks all `.ts` under `js/` automatically, so a breaking change to the toolkit
 or any imported seam FAILS `bun run typecheck` instead of surfacing at runtime —
@@ -16,15 +16,16 @@ Read this BEFORE writing a new app or porting an existing one.
 ## The mental model: Solid is the engine, GPUI is the steering wheel
 
 You write GPUI-shaped code — fluent widget builders composed inside a view
-setup function — and SolidJS's reactive core updates the retained DOM in place
-underneath. There is **no re-render**: `render`/`notify` does not exist here.
-A view runs ONCE; signals surgically update the tree, so hover, focus, caret,
-and scroll always survive an update.
+setup function — and the retained renderer applies semantic state patches in
+place underneath. There is **no re-render**: `render`/`notify` does not exist
+here. A view runs ONCE; signals surgically update the retained tree, so hover,
+focus, caret, and scroll survive an update.
 
 ```
 vendor/solid            ← reactive engine (nothing imports this directly)
 sdk/gui/reactive.ts     ← the seam: signal/computed/effect + owner tree
-sdk/gui/toolkit.ts      ← widget CLASSES + reactive bindings (owns all DOM)
+sdk/gui/toolkit.ts      ← widget classes + reactive bindings (no browser API)
+sdk/platform/renderer/ ← private DOM/native realization
 sdk/gui/view.ts         ← mountView + cx (views are FUNCTIONS)
 js/gui-app.ts           ← the one bridge to pc's yore-window machinery
 js/apps/<name>/         ← your app: index.ts (lifecycle) + view.ts (UI)
@@ -43,25 +44,22 @@ Three code kinds, one rule each:
 
 ```
 js/apps/<name>/
-  manifest.js   — module: () => import("./index.ts")   (no styles/template keys)
+  manifest.ts   — module: () => import("./index.ts")   (no styles/template keys)
   index.ts      — lifecycle-only: create() → toolkitApp(opts, build, hooks)
-  view.ts       — the UI: <name>View(cx) setup fn + build<Name>View(chrome)
+  view.ts       — the UI: <name>View(cx) setup fn + build<Name>View(window)
   store.ts, …   — any model/helper modules: ALSO .ts (the whole app is strict-
                   checked; remember .ts↔.ts imports use explicit .ts extensions)
-  help.md       — unchanged from the classic app model
+  help.md       — app help
 ```
 
 - NO `template.html`, NO `style.css`. The toolkit is zero-CSS: styling is
   fluent methods resolved to inline style; pseudo-states are JS-composed
   refinements (`.hover(s => s.bg(...))`), not CSS rules.
-- **MANDATORY: add the app's `.ts` files to `tsconfig.nodom.json`'s `files`
-  list.** That's the no-DOM gate (`scripts/check-app-nodom.mjs`, wired into
-  `bun run typecheck`) — it compiles app code with lib `es2022+webworker`
-  (no `dom`), so any DOM API use is a compile error. Forgetting this silently
-  exempts your app from the gate. The ONE exception is a DOM driver
-  (`<name>-window.ts` etc.): it registers in **`tsconfig.drivers.json`**
-  instead (real `dom` lib, strict, zero `any`), and that same `files` list is
-  what exempts it from the no-DOM gate — see the `.hostEl()` bullet below.
+- **Every app file is covered automatically.** `tsconfig.nodom.json` includes
+  all `js/apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
+  exceptions. `tsconfig.drivers.json` is deleted. If app code needs a native
+  implementation, add a typed capability contract and put its realization in
+  `sdk/platform/renderer/` or `sdk/platform/vendors/`.
 - `index.ts` stays thin: window opts + hooks + scripting verbs. All UI in
   view.ts.
 
@@ -74,87 +72,31 @@ HTMLElement — using it fails the gate). What you use instead:
   `new Widget("span")` / `new Widget("yore-sidebar-item")` are banned in
   `js/apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
   wired into `bun run typecheck`). Generic containers are `Box` (div) and
-  `Span` (inline); text semantics are `Para`, `Heading(level)`, `Bold`,
+  `Span` (inline); text semantics are `Para`/`Paragraph`, `Heading(level)`, `Bold`,
   `InlineCode`, `CodeBlock`, `Article`; forms are `Form`/`Fieldset`/`Legend`/
   `FieldLabel`; tabular markup is the `Table` family (Table/TableHead/
   TableBody/TableRow/TableHeaderCell/TableCell — `each()` takes a `TableBody`
   as its reactive host). If the element you need has no named widget, ADD ONE
   to the toolkit — never work around the gate.
-- **Window title / keys / focus-raise** → `WindowChrome`
-  (`sdk/gui/window-chrome.ts`, exposed as `cx.chrome`):
-  `setTitle`, `onKey` (KeyInfo carries `shift` + `inText` — the host computes
-  "is a text input focused" so apps never read activeElement), `activate()`.
+- **Window title / keys / focus-raise** → the semantic `Window` exposed as
+  `cx.window`: `title`, `onKey` (the key sample carries modifiers and
+  `inText`), `activate`, geometry commands, and typed frame events. Apps never
+  receive a frame host or renderer handle.
 - **Popups/menus/dialogs** → `sdk/gui/menu.ts` (`openMenu`/`openContextMenu`)
   / `js/dialog.js` as usual; anchor from the `ClickInfo` bounds the event
   carries (`onClick((e) => openMenu({ x: e.left, y: e.bottom, … }))`) — never
   from a held element.
-- **Canvas** → the `Canvas` widget: the imperative handle is a genuine
-  `OffscreenCanvasRenderingContext2D` (a webworker-lib type — legal under the
-  gate). `.paint(fn)` is reactive (re-runs on signal change + resize, draws in
-  CSS px, dpr pre-scaled); `.onFrame(fn)` is the rAF loop.
-- **An irreducibly-DOM body → ONE `.hostEl()` host + an app-local `-window.ts`
-  driver.** When a window's body is a big imperative surface the toolkit
-  doesn't model — a raw multi-canvas paint stack, an emscripten engine canvas,
-  a getUserMedia video pipeline, a live contenteditable with Range surgery — do
-  NOT try to express it as widgets. The view builds the CHROME as widgets
-  (toolbar, palette, statusbar) and hands out *one* empty host `Box` via
-  `.hostEl((el) => …)`. **The handout is a real type — `HostEl`** (a branded
-  opaque handle from `sdk/platform/dom.ts`), **not `unknown`.** Hold it, pass it
-  to a platform seam or your driver; reading a property off it or casting it to
-  a DOM type is a compile error, in every tsconfig. Do NOT re-declare a
-  structural stand-in (`interface ImgSrcEl { src: string }`) to get at the
-  element — that is a DOM type with the name filed off, it passes the no-DOM
-  gate while doing exactly what the gate forbids, and the fix is a toolkit seam
-  (chirp had two; they became `Img.bindAttr("src", …)` + `Img.onLoad`).
-  Full principle: **`.claude/rules/platform-layering.md`**.
-  An app-local **`<name>-window.ts` driver** owns that element and
-  all its DOM. Drivers are **DOM-typed, zero `any`**: register the file in
-  **`tsconfig.drivers.json`'s `files` list** (a standalone strict unit with the
-  real `dom` lib — the old `const g: any = globalThis` dodge is retired and
-  `typescript/no-explicit-any` is at ERROR for driver files in `.oxlintrc.json`).
-  That same `files` list is the no-DOM gate's exemption list —
-  `scripts/check-app-nodom.mjs` ignores diagnostics in exactly those files, so
-  a driver is exempt from the gate precisely because it's dom-typed and
-  checked by the drivers unit instead (do NOT also list it in
-  `tsconfig.nodom.json`). Inside the driver: **unwrap the `HostEl` ONCE at
-  entry through platform's typed seam** — `const wrap = elOfHost(host);`
-  (`js/apps/paint/paint-window.ts` is the reference) — then use real DOM types
-  (`HTMLCanvasElement`, `CanvasRenderingContext2D`, `PointerEvent`, …) from
-  there on. The old recipe was `const host = hostEl as HTMLElement`; the brand
-  rejects that cast now, which is the point — "where DOM ownership begins" is a
-  checked boundary rather than a convention. Keep the driver's EXPORTED seam
-  typed-opaque (`HostEl` params, structural interfaces for `.js` seams) so the
-  DOM-free view/index that import it stay clean under the no-DOM gate.
-  **`unknown` is NOT the way to do that** — it permits forgery, is
-  undiscoverable, and defers the contract to a runtime throw. The tree still
-  has plenty of it (177 DOM-handle-shaped `unknown` params across `js/` +
-  `sdk/`, 27 exported `sdk/platform/**` functions with one — measured on this
-  branch; see `platform-layering.md` for the commands and the burn-down). That
-  is **debt being paid down, not a pattern to copy**: a `HostEl` is assignable
-  to `unknown`, so the unconverted seams keep working while the frontier only
-  ever advances.
-  Type `.js` seams (engine glue, model modules) with small structural
-  interfaces at the import site rather than `any`. This is the seam for the
-  heavy imperative half of a port — reference drivers:
-  `machines/screen-host.ts` (guest screen),
-  `text/text-window.ts` (the `window` pagehide residue),
-  `burst/burst-window.ts` (SVG editor + structural model typing). The
-  `.hostEl()` boundary is where "toolkit widgets" ends and "the app's own DOM"
-  begins — draw it at the single region that genuinely can't be widgets, not
-  around chrome that can.
-- **A platform CAPABILITY bound to a widget you already composed** →
-  `Widget.attachPlatform((el) => attachX(el, …))`, the TYPED counterpart to
-  `.hostEl()`. The `El` goes to the platform attach function and never to the
-  caller, so the app gets the capability's own typed surface instead of an
-  `unknown` it has to cast. Page's rich-text body is the reference use
-  (`view.editorHost.attachPlatform((el) => attachRichText(el, …))` →
-  `RichTextEditor`). When ONE widget wants a capability, own it inside that
-  widget instead (`Input` owns its `TextField`); `attachPlatform` is for a
-  capability the toolkit hasn't wrapped yet — a generic `RichTextBody` widget
-  is deliberately deferred until Slide and Burst prove the shape (#862).
-- **OS chrome custom elements** (yore-sidebar etc.) → wrapped by toolkit widgets;
-  the custom-element *registration* import lives in `js/gui-app.ts` (the DOM
-  boundary), never in sdk/ or the app.
+- **Canvas/graphics** → `Canvas`/`VectorCanvas` closed value APIs. Apps submit
+  semantic scenes, pixels, or domain commands; they never receive a canvas,
+  context, bitmap, pattern, or transferable. Add a reusable primitive when the
+  closed vocabulary is missing one—do not mirror a native 2D context behind a
+  renamed interface.
+- **Native/vendor behavior** → a first-class capability widget with a narrow
+  domain contract. Rich text, code editing, media, web views, cameras,
+  spreadsheets, slides, engines/emulators, PDF, and similar integrations are
+  realized only below `sdk/platform/`. No `hostEl`, `attachPlatform`, generic
+  host, structural browser stand-in, cast through `unknown`, or app-local DOM
+  driver is permitted.
 - Network (`fetch`), timers, `js/` service modules (stores, bus, vfs) — fine,
   they're not DOM. Keep stores importable headless per the bun-test rule.
 
@@ -211,7 +153,7 @@ unwound into stores — the audit that closed it is the reference for what
   by hand almost certainly exists: a data grid (`DataTable`), a tree
   (`Tree`), a resizable split (`SplitView`), a tabbed pane (`TabbedPane`), a
   search field (`SearchField`), a select-list (`SelectList`), a sidebar rail
-  (`Sidebar`), a sandboxed iframe (`ContentFrame`) or in-process HTML host
+  (`Sidebar`), a sandboxed browser/document surface (`WebView`) or in-process HTML host
   (`HtmlView`). Hand-rolling one that exists is a defect (internals' first port
   hand-rolled a `TreeView` + a bespoke table that both already existed — it was
   rejected and redone). If it genuinely doesn't exist, ADD it to the toolkit
@@ -240,11 +182,9 @@ unwound into stores — the audit that closed it is the reference for what
   / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
   strip — terminal's tab bar is the reference; put the primitive on the host
   + each item, mutate the signal in `onReorder`, don't hand-roll DnD),
-  `ContentFrame` (a
-  sandboxed iframe owning `.sandbox()`/`.src()`/`.srcdoc()` — link/form
-  interception that needs `contentDocument` stays app-specific, wired off
-  the inherited `.hostEl()` escape hatch; weave/help/surf's preview,
-  article, and page frames), `Segmented` (filter tabs on a Signal),
+  `WebView` (a renderer-owned sandboxed document surface with typed
+  navigation/message events and no frame/document handout), `Segmented`
+  (filter tabs on a Signal),
   `ViewToggle` (the classic `.yore-view-toggle` icon-only list/icons segmented
   pair — bordered/tinted frame, 28px flat buttons, a divider between them;
   Filer's toolbar and the file picker's topbar — promoted off Filer's
@@ -274,7 +214,7 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`, `LcdDevice`
+  `each`/`bindWidget`, `Listbox`, `VirtualList`, `Canvas`, `VectorCanvas`, `LcdDevice`
   (a retained handheld shell whose screen accepts closed canvas-scene values
   and whose buttons emit A/B/C domain actions),
   `AssistantCharacter` (renderer-owned assistant sprite, gestures, sleep state,
@@ -319,8 +259,8 @@ unwound into stores — the audit that closed it is the reference for what
   `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
   always consumed — for rendered-markdown links; help's article pane); for
   NON-UI, script-free HTML content you render yourself, as opposed to
-  `ContentFrame`'s sandboxed iframe for foreign/untrusted content or content
-  that must run its own scripts — omnia's reader and help's articles (#510).
+  `WebView` for sandboxed/foreign content or content that must run its own
+  scripts — omnia's reader and help's articles (#510).
   Sit it inside an ordinary `scrollY()` Box so the app-shadow custom
   scrollbar applies for free — no iframe, no injected scrollbar CSS),
   `WebView` (a real browser-engine surface — injected `createGeckoEngine`
@@ -367,20 +307,14 @@ unwound into stores — the audit that closed it is the reference for what
   surf's, the default bordered face for omnia/help; issue #438's P2 item —
   surf/omnia/help are the consumers, converted in the same PR that added it.
   Mail/calendar's folder rail is a DIFFERENT shape already served by
-  `Sidebar`, not this widget — don't reach for NavGroup there). **Window frame
-  (`sdk/gui/window-surface.ts`, shell-migration epic Phase 3a):** `WindowSurface`
-  — a plain-element reproduction of the `yore-window` custom element (frame,
-  titlebar, close/minimize/maximize/collapse buttons, resize handle, drag/
-  resize/collapse/activate behaviors) as a toolkit widget, `Box`-based (not
-  `Surface` — a window mounts into `#content`, not `document.body`). **Live
-  since Phase 3c: `mountWindow` now builds every window as a `WindowSurface`
-  `.yore-window` div — the `yore-window` custom element is deleted.** Do not
-  construct `WindowSurface` from app code — it's plumbing for the
-  window-manager layer, not an app-facing widget like the ones above; apps
-  still mount via `mountWindow`/`toolkitApp` and the API is unchanged.
+  `Sidebar`, not this widget — don't reach for NavGroup there). **Window:**
+  `Window` is the semantic application-window root. Its titlebar, controls,
+  body, resize affordance, and typed frame commands/events are retained state;
+  the DOM renderer privately realizes the native frame. Apps receive and
+  compose `Window`, never a `WindowSurface`, chrome facade, or native handle.
   (agent-browser: the live window selector is `.yore-window[app="<id>"]`, not the
   retired `yore-window[app="<id>"]`; body content is still reached via
-  `win.$root`.) **Card games (`sdk/gui/card-table.ts`, #627 Phase 4 / #864):**
+  semantic accessibility state, not `win.$root`.) **Card games (`sdk/gui/card-table.ts`, #627 Phase 4 / #864):**
   `CardTable` — the retained card scene (pile frames, card faces, the
   pointer-capture stack drag, FLIP/deal/flip/waterfall animations, the
   bottom-center status line) as ONE widget; the pure slot/fan/hit math lives
@@ -512,16 +446,10 @@ worked examples; every rule below cost a byte-diff to learn.
   `.yore-mini-btn` row (11px / 2px 6px / min-width 0) ported at the full
   ToolButton face (14px / 3px 10px / minW 28) overflowed Amp's fixed-width
   lead window and clipped the last button — mirror the classic metrics.
-- **Port the classic sheet's `:host` blocks too — they're load-bearing, not
-  boilerplate.** A classic shadow-adopted style.css may carry `:host`-scoped
-  restatements of chrome CSS that can't reach into shadow roots (Amp's
-  `:host ::-webkit-scrollbar { width/height: 10px }` compact-scrollbar block,
-  restating a yore-window.css light-DOM rule). Dropping them during the
-  translation into a driver's BODY_CSS silently regresses to browser defaults
-  (16px scrollbars). Related harness trap: the headless shell COMPUTES
-  `::-webkit-scrollbar` styles but never PAINTS them — verifying scrollbar
-  size needs agent-browser with native scrollbars enabled, measuring
-  `offsetWidth - clientWidth` (see CLAUDE.md's agent-browser notes).
+- **Preserve renderer-owned chrome metrics.** App code must not carry `:host`,
+  selector, class, or scrollbar CSS forward. Express the durable requirement
+  through a named recipe/typed modifier and verify native-control geometry with
+  agent-browser as described in CLAUDE.md.
 - **Fixed-height windows: make a flexible region absorb the slack.** Ported
   rows rarely match classic row heights to the pixel; in a fixed-height
   manifest window the difference pools as dead space under the last row.
@@ -532,17 +460,15 @@ worked examples; every rule below cost a byte-diff to learn.
   classic rev before changing the port — often the classic behaves
   identically and the probe's assumption is wrong (hideWindowGroup sets
   `dataset.closed` synchronously; `.minimized` lands only after the
-  fade-out). Use real keys (`page.keyboard`) on the focused element.
+  fade-out). Use real agent-browser key input on the focused element.
 - **Mechanics checklist**: write view.ts + index.ts; manifest `module: () =>
-  import("./index.ts")`; `git rm` index.js/template.html/style.css; register
-  view.ts/index.ts in `tsconfig.nodom.json` (a DOM driver goes in
-  `tsconfig.drivers.json` instead); pass through the classic
+  import("./index.ts")`; delete index.js/template.html/style.css; pass through the classic
   mountWindow flags (`utility`/`noMinimize`/…) via toolkitApp opts; for
   `noResize` windows omit width/height when the classic had none (they
   shrink-to-fit — the 600×420 fallback only hits resizable windows); if the
-  app owned rules in a shared `css/` file, trim what moved into the view.
-  A port that adds a DOM driver registers view/index in `tsconfig.nodom.json`
-  but the driver in `tsconfig.drivers.json` (see the `.hostEl()` bullet).
+  app owned rules in a shared `css/` file, replace them with typed toolkit
+  state or an opaque renderer-owned recipe. Every app file is automatically
+  covered by the no-DOM gate; there is no driver escape list.
 - **Empty-state rows inside an `each()` list**: drive the list from a
   computed that substitutes a module-level sentinel item when empty and
   branch in the render fn (folders/ports/leases in the settings ports).
@@ -552,15 +478,14 @@ worked examples; every rule below cost a byte-diff to learn.
 ## Porting a file-backed document editor (the toolkit spine)
 
 Text, Page, Sheet, Paint, and Burst share ONE shape on the toolkit — a
-DOM-free `index.ts` lifecycle over the shared document-window machinery, a
-`view.ts` that builds the chrome as widgets, and (when the body is heavy) a
-`<name>-window.ts` driver behind a `.hostEl()` host. **`js/apps/text/` is the
-reference**; a new editor mirrors it almost line-for-line, only the body
-differs. Don't re-derive this — copy the spine and swap the body.
+DOM-free `index.ts` lifecycle over the shared document-window machinery and a
+`view.ts` that builds the chrome from widgets/capabilities. **`js/apps/text/`
+is the reference**; a new editor mirrors its lifecycle, while choosing the
+appropriate semantic editor capability for its body.
 
-- **`index.ts` is DOM-free and mirrors `text/index.ts`.** Every `yore-window`
-  handle it touches is an opaque `any` (never a DOM type), same posture as
-  stickies. It owns: the `<app>DocumentCfg` literal (`type`/`appLabel`/
+- **`index.ts` is DOM-free and mirrors `text/index.ts`.** Every window value it
+  touches is the semantic toolkit `Window`, never `any`, `unknown`, or a
+  renderer handle. It owns: the `<app>DocumentCfg` literal (`type`/`appLabel`/
   `fileIcon`/`draftBody`/`open`/`exporter`/`extraMenuItems`), `create()`
   returning `{ show, hide, isVisible, openFile, openUrl?, onQuit }`, the
   draft flow (`restoreDrafts` on cold launch → `createDraft` only if it
@@ -568,15 +493,15 @@ differs. Don't re-derive this — copy the spine and swap the body.
 - **Mount with `mountToolkitInstanceWindow`, NOT `toolkitApp`.** Document
   editors are one-window-per-file (`instanceKey: <inode>`), so use
   `mountToolkitInstanceWindow({ app, instanceKey: id, title, label,
-  document: <cfg>, isolated: true, minimized: true, width, height }, (chrome)
-  => build<App>View(chrome, viewOpts(...)))`. The `document:` + `isolated`
+  document: <cfg>, isolated: true, minimized: true, width, height }, (window)
+  => build<App>View(window, viewOpts(...)))`. The `document:` + `isolated`
   passthrough is what stamps the shared titlebar menu / drafts / rename-follow
   chrome (see `.claude/rules/document-windows.md`); the toolkit treats
-  `document` as opaque and app-mount wires it. Cache hits skip re-init: guard
-  first-mount work on `if (!mountedWin._instance)`.
+  `document` as typed policy and app-mount wires it. Cache hits skip re-init;
+  use the typed window-instance registry rather than frame expandos.
 - **The circular-inference trap.** The view's callbacks must resolve the entry
-  off a mutable holder, NOT the still-initializing `win`: `let entryRef; … (chrome)
-  => buildView(chrome, viewOpts(() => entryRef))`, then set `entryRef = entry`
+  off a mutable holder, NOT the still-initializing `win`: `let entryRef; … (window)
+  => buildView(window, viewOpts(() => entryRef))`, then set `entryRef = entry`
   after mount. Referencing `win` inside `build` tangles TS7022/7024 inference.
 - **`markDocumentEdited(win)` on the FIRST local mutation only** (the dirty
   flag / close-prompt driver). Remote collab applies must NOT flip it — gate on
@@ -600,16 +525,14 @@ differs. Don't re-derive this — copy the spine and swap the body.
   verified host is present. Forward the WHOLE status payload — never
   destructure-and-rebuild (drops `hostDocName`/`participants`; see
   `.claude/rules/yorelink.md`).
-- **Lifecycle teardown**: `TOPIC_BEFORE_CLOSE` (filtered to this app) flushes
+- **Lifecycle teardown**: the typed semantic close lifecycle flushes
   the save, unfollows, clears timers, and stops any active share; a
-  `pagehide` flush (the one genuine `window` global — park it in
-  `<name>-window.ts` behind a callback) covers reload/tab-close. Register both
+  platform page-lifecycle capability covers reload/tab-close. Register both
   once in a `bindLifecycleListeners()` guarded by a module-instance flag.
-- **The body split**: plain-text (Text) uses the `CodeEditor` widget +
-  `.setCollab()` directly — no driver. A heavy body (Paint's canvas stack,
-  Page's contenteditable) goes in a `<name>-window.ts` driver behind one
-  `.hostEl()` host (see the ".hostEl() host + driver" seam above); the view
-  still owns the toolbar/palette/statusbar as widgets.
+- **The body split**: plain-text uses `CodeEditor`; Page uses
+  `RichTextEditor`; Paint/Burst use closed graphics capabilities; Sheet/Slide
+  use their domain widgets. Native editor/canvas/vendor state stays in the
+  renderer implementation, never an app `-window.ts` DOM driver.
 
 ## Verification (not optional)
 
@@ -675,20 +598,12 @@ differs. Don't re-derive this — copy the spine and swap the body.
   `document:`/`isolated`, drafts, `win._history`/`_revert`, followById,
   collab via `ShareStatus` + peer windows. Copy it for Page/Sheet/Slide/Paint/
   Burst; only the body changes.
-- **cam / classicube** — the `.hostEl()` + `<name>-window.ts` DOM-driver
-  pattern for a body the toolkit can't model (video/canvas pipeline, WebGL
-  engine): chrome as widgets, the one irreducible surface behind a single
-  host handed to a DOM-typed, zero-`any` driver registered in
-  `tsconfig.drivers.json` (which also exempts it from the no-DOM gate).
-  Machines' guest screen used to be a third example here but is now fully
-  DOM-free (#627 Phase 3 §3) — `screen-host.ts` and every backend
-  (`js/apps/machines/backends/*.ts`) drive their canvases entirely through
-  `sdk/platform/dom.ts`/`engine-host.ts`/`pointer-lock.ts` opaque handles
-  instead of an app-local DOM driver; `js/wasm-worker/`'s SAB-blit harness
-  (`worker-host.ts`/`basilisk-host.ts`) is the one remaining DOM-typed layer,
-  outside `js/apps/` entirely (it takes platform's `El` directly, rather than a
-  `.hostEl()` handout — both are real types, so this is a convenience, not a
-  layering difference).
+- **cam / classicube / machines / emulator apps** — reference the capability
+  pattern: app chrome and state are semantic widgets, while media, canvas,
+  WebGL, worker transfer, input capture, and vendor lifecycle are owned by a
+  typed renderer/platform implementation. An app may select a capability and
+  send domain values; it may not hold a generic host, native canvas, context,
+  event, or worker-transfer object.
 
 ## Prioritization (Eric's standing directive)
 

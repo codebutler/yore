@@ -6,6 +6,11 @@
 // PC↔system boundary we want.
 
 import { isInternalUrl, toExternalLink, fromExternalLink } from "./url-schemes.ts";
+import {
+  installPortableLinkClipboard,
+  readClipboardText,
+  writeClipboardText,
+} from "../sdk/platform/clipboard.ts";
 
 // Mirror of the last text pc copied (programmatically via copyText or via a
 // selection copy). The system clipboard can't be read synchronously (it's
@@ -29,63 +34,29 @@ export function getClipboardText() {
 /** Read the system clipboard as plain text — best-effort (permission-gated,
  *  async, unavailable in some contexts). Resolves null on any failure. */
 export async function readSystemClipboard(): Promise<string | null> {
-  try {
-    return (await navigator.clipboard?.readText()) ?? null;
-  } catch {
-    return null;
-  }
+  return readClipboardText();
 }
 
 /** Write raw text to the system clipboard, verbatim (no internal-URL wrap —
  *  see `copyText` for that). Best-effort; swallows failures. */
 export async function writeSystemClipboardRaw(text: string): Promise<void> {
-  try {
-    await navigator.clipboard?.writeText(text);
-  } catch {
-    /* ignore */
-  }
+  await writeClipboardText(text);
 }
 
 // Copy `text`, wrapping a bare internal URL into its portable web link.
 export async function copyText(text: string) {
   lastCopied = text;
   const out = isInternalUrl(text) ? toExternalLink(text) : text;
-  try {
-    await navigator.clipboard.writeText(out);
-  } catch (e) {
-    console.warn("[clipboard] writeText failed:", e);
-  }
+  if (!(await writeClipboardText(out))) console.warn("[clipboard] writeText failed");
 }
 
 export function initClipboard() {
-  // Ctrl/Cmd-C over a selection that is exactly an internal URL → wrap.
-  document.addEventListener("copy", (e) => {
-    const sel = String(window.getSelection?.() ?? "").trim();
-    if (sel) lastCopied = sel; // mirror selection copies too
-    if (!sel || !isInternalUrl(sel)) return;
-    e.clipboardData?.setData("text/plain", toExternalLink(sel));
-    e.preventDefault();
-  });
-
-  // Paste of an external web link → insert the unwrapped internal URL.
-  document.addEventListener("paste", (e) => {
-    const pasted = e.clipboardData?.getData("text/plain") ?? "";
-    const inner = fromExternalLink(pasted.trim());
-    if (!inner) return;
-    const el = e.target;
-    const field = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el : null;
-    const editable = field || (el instanceof HTMLElement && el.isContentEditable);
-    if (!editable) return;
-    e.preventDefault();
-    if (el instanceof HTMLElement && el.isContentEditable) {
-      document.execCommand("insertText", false, inner);
-    } else if (field) {
-      const start = field.selectionStart ?? field.value.length;
-      const end = field.selectionEnd ?? field.value.length;
-      field.value = field.value.slice(0, start) + inner + field.value.slice(end);
-      const caret = start + inner.length;
-      field.setSelectionRange(caret, caret);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+  installPortableLinkClipboard({
+    isInternal: isInternalUrl,
+    toExternal: toExternalLink,
+    fromExternal: fromExternalLink,
+    onCopied(text) {
+      lastCopied = text;
+    },
   });
 }

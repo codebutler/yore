@@ -451,7 +451,7 @@ function wireMenuKeyboard(
       onClose();
       return true;
     }
-    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key.length === 1 && !e.meta && !e.ctrl && !e.alt) {
       const labels = items.map((it) => it.label);
       const jump = jumpToLetter(labels, active, e.key);
       if (jump == null) return false;

@@ -16,7 +16,7 @@ const cli = join(root, "node_modules", ".bin", "agent-browser");
 
 function usage(message) {
   throw new Error(
-    `${message}\nUsage: bun scripts/visual/compare-shell.mjs --before-url URL --after-url URL --out DIR [--apps ID[,ID...]] [--scenes all|apps]`,
+    `${message}\nUsage: bun scripts/visual/compare-shell.mjs --before-url URL --after-url URL --out DIR [--user NAME] [--apps ID[,ID...]|all] [--scenes all|apps|secondary]`,
   );
 }
 
@@ -28,7 +28,7 @@ function parseArgs(argv) {
     const key = token.slice(2);
     if (key === "help") {
       console.log(
-        "Usage: compare-shell.mjs --before-url URL --after-url URL --out DIR [--apps ID[,ID...]] [--scenes all|apps]",
+        "Usage: compare-shell.mjs --before-url URL --after-url URL --out DIR [--user NAME] [--apps ID[,ID...]|all] [--scenes all|apps|secondary]",
       );
       process.exit(0);
     }
@@ -47,6 +47,7 @@ function parseArgs(argv) {
     out: resolve(args.out),
     beforeSession: args["before-session"],
     afterSession: args["after-session"],
+    user: args.user,
     apps: args.apps,
     scenes: args.scenes,
   };
@@ -67,9 +68,9 @@ function sessionId(prefix) {
   return result.stdout.trim();
 }
 
-function capture(url, out, session, apps, scenes) {
+function capture(url, out, session, user, apps, scenes) {
   mkdirSync(out, { recursive: true });
-  const captureArgs = ["--url", url, "--out", out, "--session", session];
+  const captureArgs = ["--url", url, "--out", out, "--session", session, "--user", user];
   if (apps) captureArgs.push("--apps", apps);
   if (scenes) captureArgs.push("--scenes", scenes);
   const result = spawnSync(process.execPath, [captureScript, ...captureArgs], {
@@ -181,6 +182,22 @@ function compareManifests(beforePath, afterPath) {
       }
     }
   }
+  const appIds = [
+    ...new Set([...Object.keys(before.apps || {}), ...Object.keys(after.apps || {})]),
+  ].sort();
+  for (const id of appIds) {
+    const beforeApp = before.apps?.[id];
+    const afterApp = after.apps?.[id];
+    if (!beforeApp || !afterApp) {
+      mismatches.push(`apps/${id}: disposition ${beforeApp ? "removed" : "added"}`);
+      continue;
+    }
+    if (beforeApp.kind !== afterApp.kind || beforeApp.status !== afterApp.status) {
+      mismatches.push(
+        `apps/${id}: ${beforeApp.kind}/${beforeApp.status} → ${afterApp.kind}/${afterApp.status}`,
+      );
+    }
+  }
   return { before, after, mismatches };
 }
 
@@ -194,11 +211,15 @@ function main() {
   ensureVisualDependencies();
   const beforeSession = args.beforeSession || sessionId("pc-visual-before");
   const afterSession = args.afterSession || sessionId("pc-visual-after");
+  // Every comparison gets a fresh filesystem/profile namespace, shared by the
+  // two revisions. Reusing the default account made package-install state from
+  // an earlier run leak into only one side of later comparisons.
+  const user = args.user || `Visual-${process.pid}-${Date.now().toString(36)}`;
 
   console.log(`before: ${args.before}\nsession: ${beforeSession}`);
-  capture(args.before, beforeDir, beforeSession, args.apps, args.scenes);
+  capture(args.before, beforeDir, beforeSession, user, args.apps, args.scenes);
   console.log(`after: ${args.after}\nsession: ${afterSession}`);
-  capture(args.after, afterDir, afterSession, args.apps, args.scenes);
+  capture(args.after, afterDir, afterSession, user, args.apps, args.scenes);
   console.log("running PNG diff");
   runPngDiff(beforeDir, afterDir, diffDir);
 

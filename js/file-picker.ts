@@ -59,8 +59,10 @@ import { customDialog } from "./dialog.ts";
 import { createFolderView } from "./folder-view.ts";
 import { PathBar } from "./path-bar.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
+import type { KeySample } from "../sdk/platform/input.ts";
 // Type-only — erased at runtime, so the lazy-toolkit boot rule below holds.
 import type { Input as InputWidget } from "../sdk/gui/toolkit.ts";
+import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 
 // File Picker is loaded on demand by its callers; it is not part of the
 // pre-service-worker boot graph. Its heavier toolkit/store dependencies are
@@ -89,13 +91,11 @@ function selectableTypesFor(mode: string, accept: string[] | undefined) {
 }
 
 function loadView(): "list" | "icons" {
-  const v = localStorage.getItem(VIEW_KEY);
+  const v = readLocalStorage(VIEW_KEY);
   return v === "list" ? "list" : "icons";
 }
 function saveView(v: string) {
-  try {
-    localStorage.setItem(VIEW_KEY, v);
-  } catch {}
+  writeLocalStorage(VIEW_KEY, v);
 }
 
 export interface PickPathOpts {
@@ -425,10 +425,7 @@ export async function pickPath({
   // the keyboard broker BEFORE customDialog opens, so the dialog's own
   // handler (Enter=confirm / Escape=cancel) sits above us and wins those
   // keys; we only claim the arrows it leaves unhandled.
-  // Cast: js/keyboard.ts's pushHandler still carries a call-site-union
-  // handler type mid-conversion; the real contract is (e: KeyboardEvent) =>
-  // boolean | void, which this handler satisfies.
-  const keyNavHandler = (e: KeyboardEvent) => {
+  const keyNavHandler = (e: KeySample) => {
     if (isTextInput(e)) return false;
     if (
       e.key !== "ArrowUp" &&
@@ -439,10 +436,7 @@ export async function pickPath({
       return false;
     return view.handleArrowKey(e);
   };
-  const offKeyNav = pushHandler(
-    "file-picker-nav",
-    keyNavHandler as Parameters<typeof pushHandler>[1],
-  );
+  const offKeyNav = pushHandler("file-picker-nav", keyNavHandler);
 
   const dlg = customDialog({
     title: title || defaultTitleFor(mode),

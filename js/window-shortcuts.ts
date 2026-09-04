@@ -9,18 +9,19 @@
 // menus push above this, so they only see the keys we don't claim.
 
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { activateWindow } from "./window-manager/index.ts";
+import { activateWindow, listWindowHandles } from "./window-manager/index.ts";
 import { minimizeWindow } from "./window-actions.ts";
-import { WINDOW_SEL, type WindowEl } from "./window-manager/window-el.ts";
+import type { WindowHandle } from "../sdk/platform/window.ts";
 
 function activeWindow() {
-  return document.querySelector<WindowEl>(`${WINDOW_SEL}.active`);
+  // Read the active presentation flag, matching the old `.active` query.
+  // `activeWindowHandle()` intentionally follows focus history and may still
+  // return a window after a desktop click has stripped its active marker.
+  return listWindowHandles().find((w) => w.flag("active")) ?? null;
 }
 
-function visibleWindows() {
-  return [...document.querySelectorAll<WindowEl>(WINDOW_SEL)].filter(
-    (w) => !w.classList.contains("minimized"),
-  );
+function visibleWindows(): WindowHandle[] {
+  return listWindowHandles().filter((w) => !w.flag("minimized"));
 }
 
 function cycleWindow(direction: number) {
@@ -36,7 +37,7 @@ export function initWindowShortcuts() {
   pushHandler("window-shortcuts", (e) => {
     // Cmd (mac) or Ctrl (linux/win) modifies the shortcut keys. We never
     // claim plain letters here — those should reach the active app.
-    const mod = e.metaKey || e.ctrlKey;
+    const mod = e.meta || e.ctrl;
 
     if (!mod) return false;
 
@@ -45,7 +46,7 @@ export function initWindowShortcuts() {
     // Linux/Win, yield to a focused text surface (terminal, editor, input)
     // so those keys reach the app. Cmd (mac) never produces a control char,
     // so Cmd+H / Cmd+M still minimize while typing — matching macOS.
-    const ctrlInText = e.ctrlKey && isTextInput(e);
+    const ctrlInText = e.ctrl && isTextInput(e);
 
     // Cmd+H / Ctrl+H → minimize active window. Mirrors macOS "Hide"
     // (Cmd+H), and unlike Cmd+W it doesn't fight the browser's native
@@ -214,7 +215,7 @@ let enginePromise: ReturnType<typeof buildEngine> | null = null;
 function buildEngine() {
   return Promise.all([
     import("../sdk/gui/toolkit.ts"),
-    import("./app-styles.ts"),
+    import("../sdk/platform/renderer/app-styles.ts"),
     import("../sdk/platform/renderer/dom-renderer.ts"),
   ]).then(([tk, styles, renderer]) => {
     if (!renderer.hasSurfaceStyleProvider()) {

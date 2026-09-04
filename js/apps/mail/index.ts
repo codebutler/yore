@@ -8,9 +8,10 @@
 // too) and stay .js. openCompose is re-exported as the registry-level "compose
 // mail" intent (loadAppModule("mail").openCompose(...)).
 
-import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
+import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../address-book.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { toggleAppVisibility, loadAppModule } from "../../app-registry.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import {
@@ -42,7 +43,7 @@ import {
 } from "../../mail/net.ts";
 import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
 import { signEnvelope, newMsgId } from "../../mail/protocol.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { ensureTray, updateUnread } from "./tray.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
 import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
@@ -280,7 +281,7 @@ export function create() {
   // ── compose windows (per session, no cache) ─────────────────────────────────
   interface ComposeEntry {
     sessionId: string;
-    win: unknown;
+    win: Window;
     cview: ComposeViewHandle;
     draftId: string | null;
     msgId: string;
@@ -360,7 +361,13 @@ export function create() {
       setRecipient(entry, to, toName || "");
     }
     if (draftId) await loadDraftInto(entry, draftId);
-    bindComposeClose();
+    onWindowClose(win, () => {
+      flushDraft(entry, true).catch((e) => console.error("[mail] flush on close:", e));
+      entry.rosterUnsub?.();
+      entry.rosterUnsub = null;
+      entry.cview.dispose();
+      composeWindows.delete(entry.sessionId);
+    });
     showWindowGroup(win);
     setTimeout(() => cview.focusBody(), 80);
   }
@@ -581,26 +588,6 @@ export function create() {
     if (entry.win) hideWindowGroup(entry.win);
     entry.cview.dispose();
     composeWindows.delete(entry.sessionId);
-  }
-
-  let composeCloseWired = false;
-  function bindComposeClose(): void {
-    if (composeCloseWired) return;
-    composeCloseWired = true;
-    busUnsubs.push(
-      busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
-        for (const entry of composeWindows.values()) {
-          if (entry.win === win) {
-            flushDraft(entry, true).catch((e) => console.error("[mail] flush on close:", e));
-            entry.rosterUnsub?.();
-            entry.rosterUnsub = null;
-            entry.cview.dispose();
-            composeWindows.delete(entry.sessionId);
-            return;
-          }
-        }
-      }),
-    );
   }
 
   // ── app instance ────────────────────────────────────────────────────────────

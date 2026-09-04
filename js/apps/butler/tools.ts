@@ -50,13 +50,11 @@ export const TOOLS = {
       const open = listRunningProcesses()
         .filter((p) => p.id !== "butler" && p.windowCount > 0)
         .map((p) => {
-          const windows = appWindows(p.id)
-            .filter((w) => w.isConnected() && !w.flag("closed"))
-            .map((w) => ({
-              id: ensureWindowId(w),
-              title: w.label() || w.name() || p.label,
-              minimized: w.flag("minimized"),
-            }));
+          const windows = appWindows(p.id).map((w) => ({
+            id: ensureWindowId(w),
+            title: w.label() || w.name() || p.label,
+            minimized: w.frameState().minimized,
+          }));
           return { app: p.id, label: p.label, windows };
         });
       return JSON.stringify(open);
@@ -159,15 +157,15 @@ export const TOOLS = {
     }),
     execute: async ({ app, verb, args, window: windowSel }) => {
       const registry = await import("../../app-registry.ts");
-      const { activateWindow } = await import("../../windows.ts");
+      const { activateWindow } = await import("../../window-manager/index.ts");
       const { restoreWindow } = await import("../../window-actions.ts");
-      const { frontmostWindow } = await import("../../window-manager/index.ts");
+      const { frontmostAppWindow } = await import("../../gui-app.ts");
       const { createAppDispatcher } = await import("../../wren/app-dispatch.ts");
       const dictionary = await import("../../scripting/dictionary.ts");
       const { safeJsonable } = await import("../../scripting/safe-jsonable.ts");
       const dispatch = createAppDispatcher({
         registry,
-        wm: { activateWindow, restoreWindow, frontmostWindow },
+        wm: { activateWindow, restoreWindow, frontmostWindow: frontmostAppWindow },
         serialize: safeJsonable,
         dictionary: {
           getVerbDecl: dictionary.getVerbDecl,

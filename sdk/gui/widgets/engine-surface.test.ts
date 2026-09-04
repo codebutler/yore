@@ -1,17 +1,15 @@
 import { expect, test } from "bun:test";
-import type { EngineSurfaceId } from "../../platform/renderer/types.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { EngineSurface } from "./engine-surface.ts";
 
 test("EngineSurface keeps injection identity and lifecycle behind closed commands", () => {
   const renderer = new RecordingRenderer();
-  const registration = "engine-surface-test" as EngineSurfaceId;
-  const surface = new EngineSurface(registration).park();
+  const surface = new EngineSurface("gecko").park();
   surface.mount(renderer, "surf");
 
   expect(surface.snapshot()).toMatchObject({
     kind: "engine-surface",
-    state: { content: { engineSurface: { registration, parked: true } } },
+    state: { content: { engineSurface: { kind: "gecko", parked: true } } },
   });
 
   surface.unpark().load({ url: "yore://alice/", pubkey: "abcd" }).reload().back().forward();
@@ -29,7 +27,7 @@ test("EngineSurface keeps injection identity and lifecycle behind closed command
 
 test("EngineSurface reports only value-shaped browser chrome events", () => {
   const renderer = new RecordingRenderer();
-  const surface = new EngineSurface("engine-surface-events" as EngineSurfaceId);
+  const surface = new EngineSurface("gecko");
   const calls: unknown[] = [];
   surface
     .onStatus((message) => calls.push(["status", message]))

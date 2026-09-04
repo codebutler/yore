@@ -22,8 +22,10 @@ import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import { openEntry } from "./file-opener.ts";
 import { glyphForEntry, glyphFromName } from "./icon-glyph.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.ts";
-import { importCss } from "./css-import.ts";
+import { importCss } from "../sdk/platform/renderer/css-import.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
+import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
+import { viewport } from "../sdk/platform/viewport.ts";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -277,16 +279,15 @@ export async function openRunDialog(initialValue = "") {
 
   bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
 
-  // Bare Input, no toolkit chrome — the adopted base sheet's
-  // `input[type="text"]` rule (font/size/letter-spacing/color/bg/border/
-  // padding/box-sizing) out-specifies `.yore-run-input`'s own resting
-  // declarations at every overlapping property (0-1-1 beats 0-1-0), so the
-  // base face is what actually painted at rest; only `.yore-run-input:focus`'s
-  // border-color + box-shadow (a :focus-qualified class selector beats the
-  // base's plain `input:focus`) ever won. "Port what painted", not "fix".
-  const input = new Input({ bare: true }).w("100%").focusStyle((s) => {
-    s.border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1);
-  });
+  // Main's generated focus refinement leaves this input borderless at rest
+  // and restores a one-pixel accent border while focused. Keep that odd but
+  // visible behavior: moving focus to Browse reduces the frame by two pixels.
+  const input = new Input({ bare: true })
+    .w("100%")
+    .focusStyle((s) => {
+      s.border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1);
+    })
+    .noBorder();
   input.spellcheck(false);
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);
@@ -409,9 +410,7 @@ export async function openRunDialog(initialValue = "") {
           }
         },
         canDismissOutside: ({ x, y }) => {
-          if (document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim")) {
-            return false;
-          }
+          if (hasOpenModalLayer()) return false;
           const rect = activeWin?.screenRect();
           return (
             !rect ||
@@ -517,8 +516,8 @@ export async function openRunDialog(initialValue = "") {
     onClose: () => close(),
   });
   activeWin = win;
-  // Anchor bottom-left, just above the taskbar. Under permanent html-canvas
-  // hosts, left/top live on the `yore-win-host` — poking `win.style` is a no-op
+  // Anchor bottom-left, just above the taskbar. Under permanent compositor
+  // hosts, left/top live on the host — styling the semantic window is a no-op
   // (and mountWindow may already have cascaded a top-left seed).
   {
     const { windowHandle } = await import("../sdk/platform/window.ts");
@@ -526,10 +525,8 @@ export async function openRunDialog(initialValue = "") {
     const h = frame.offsetSize().height || 121;
     frame.setFrame({
       left: 16,
-      // Main positioned while its body was still 2px short, then finished at
-      // the stable 124px frame height. Retained mounting is synchronous, so
-      // preserve the resulting 54px bottom offset explicitly.
-      top: Math.max(8, window.innerHeight - h - 54),
+      // Preserve main's 56px bottom offset explicitly.
+      top: Math.max(8, viewport().height - h - 56),
     });
   }
   // Run is a normal window for focus purposes: bring it to the front + make it
@@ -560,7 +557,7 @@ export async function openRunDialog(initialValue = "") {
 export function initRunDialog() {
   pushHandler("run-dialog-launcher", (e) => {
     if (e.key !== "F2") return false;
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+    if (e.meta || e.ctrl || e.alt || e.shift) return false;
     if (isTextInput(e)) return false;
     openRunDialog();
     return true;

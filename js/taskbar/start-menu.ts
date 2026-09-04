@@ -28,7 +28,8 @@ import { openEntry, type OpenableEntry } from "../file-opener.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
 import { showLogOffDialog } from "../boot-session.ts";
 import { TOPIC_META_TAP } from "../meta-tracker.ts";
-import { isInputCaptured } from "../input-capture.ts";
+import { isAppInputCaptured, onGlobalKeys } from "../../sdk/platform/input.ts";
+import type { KeySample } from "../../sdk/platform/input.ts";
 import { on as busOn } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
 import { getEdge } from "./edge.ts";
@@ -44,6 +45,10 @@ import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
 import { SafeZone, jumpToLetter } from "../../sdk/gui/menu.ts";
 import { adoptStartMenuStyles } from "../../sdk/gui/taskbar.ts";
+import { mediaConditionMatches } from "../../sdk/platform/preferences.ts";
+import { controlBounds } from "../../sdk/platform/display.ts";
+import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
+import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
 
 interface VfsEntry {
   type?: string;
@@ -94,12 +99,12 @@ interface StartMenuKeyboardRow {
 }
 
 interface KeyboardModule {
-  pushHandler(name: string, handler: (event: KeyboardEvent) => boolean | void): Dispose;
+  pushHandler(name: string, handler: (event: KeySample) => boolean | void): Dispose;
 }
 
 let keyboardPromise: Promise<KeyboardModule> | null = null;
 function loadKeyboard(): Promise<KeyboardModule> {
-  return (keyboardPromise ??= import("../keyboard.ts") as Promise<KeyboardModule>);
+  return (keyboardPromise ??= import("../keyboard.ts"));
 }
 
 function wireStartMenuKeyboard(
@@ -147,7 +152,7 @@ function wireStartMenuKeyboard(
       } else if (event.key === "Tab") {
         onClose();
         return true;
-      } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
         const jump = jumpToLetter(
           items.map((item) => item.label),
           active,
@@ -454,7 +459,7 @@ async function showSubmenu(
   if (token !== openToken || main?.lifecycle !== "mounted" || parent.lifecycle !== "mounted")
     return;
   const mobile = isMobile();
-  const narrow = !mobile && matchMedia("(max-width: 640px)").matches;
+  const narrow = !mobile && mediaConditionMatches("(max-width: 640px)");
   const surface = new StartMenuSurface().controlId(`yore-start-submenu-${depth}`).top(0).left(0);
   const content = new Box()
     .flexCol()
@@ -700,7 +705,7 @@ export async function toggleStartMenu() {
   const sideText = ((await getIdentity()) as { hostname?: string }).hostname || "";
   if (token !== openToken) return;
   const mobile = isMobile();
-  const narrow = !mobile && matchMedia("(max-width: 640px)").matches;
+  const narrow = !mobile && mediaConditionMatches("(max-width: 640px)");
   const surface = new StartMenuSurface()
     .controlId("yore-start-menu")
     .top(0)
@@ -773,10 +778,9 @@ export async function toggleStartMenu() {
   openState.set(true);
   const placeMainSurface = () => {
     if (mobile) return;
-    const btn = document.querySelector("#yore-start-button");
-    if (!btn) return;
-    const r = btn.getBoundingClientRect();
-    const bar = document.querySelector("#yore-taskbar")?.getBoundingClientRect() || r;
+    const r = controlBounds("yore-start-button");
+    if (!r) return;
+    const bar = controlBounds("yore-taskbar") || r;
     const size = surface.rect();
     const edge = getEdge();
     const placement =
@@ -809,7 +813,7 @@ export async function toggleStartMenu() {
     surface.left(placed.left).top(placed.top);
   };
   placeMainSurface();
-  requestAnimationFrame(() => {
+  scheduleFrame(() => {
     if (token === openToken && main === surface && surface.lifecycle === "mounted")
       placeMainSurface();
   });
@@ -832,30 +836,27 @@ export function initStartMenu(): Dispose {
   const toggle = () => void toggleStartMenu();
   const close = () => closeStartMenu();
   const offMeta = busOn(TOPIC_META_TAP, toggle);
-  const onToggle = () => toggle();
-  const onClose = () => close();
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
-      return;
-    const target = document.activeElement as HTMLElement | null;
+  const offClose = onStartMenuCloseRequest(close);
+  const offKeys = onGlobalKeys((event) => {
     if (
-      target &&
-      (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      event.kind !== "down" ||
+      event.key !== "Escape" ||
+      !event.ctrl ||
+      event.meta ||
+      event.alt ||
+      event.shift
     )
       return;
-    if (isInputCaptured()) return;
+    if (event.inText) return;
+    if (isAppInputCaptured()) return;
     event.preventDefault();
     toggle();
-  };
-  document.addEventListener("yore-start:toggle", onToggle);
-  document.addEventListener("yore-start:close", onClose);
-  document.addEventListener("keydown", onKey);
+  });
   return () => {
     ++openToken;
     offMeta();
-    document.removeEventListener("yore-start:toggle", onToggle);
-    document.removeEventListener("yore-start:close", onClose);
-    document.removeEventListener("keydown", onKey);
+    offClose();
+    offKeys();
     closeMenus();
   };
 }

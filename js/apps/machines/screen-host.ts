@@ -2,18 +2,17 @@
 // `boot()` composes a retained Canvas or TerminalSurface) into vm-view's
 // retained `screenHost`, and fitting the
 // yore-window to the guest's native resolution afterward. Also the one lookup
-// that finds the "Machines" manager window among the app's live handles by
-// `WindowHandle.name()`, for the gallery sheet's `sheet:` anchor.
+// that finds the "Machines" manager window among the app's live windows by
+// `Window.name()`, for the gallery sheet's `sheet:` anchor.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The screen container arrives as a `Host` handle
-// (`host.query`, `sdk/platform/dom.ts`); the yore-window is a WindowHandle
-// resized through `setFrame(...)` — neither side of this file names a DOM type.
+// (`host.query`); the yore-window is a semantic Window
+// resized through `setGeometry(...)` — neither side of this file names a DOM type.
 
-import { appWindows } from "../../app-registry.ts";
-import { viewport } from "../../../sdk/platform/dom.ts";
-import type { Box } from "../../../sdk/gui/toolkit.ts";
-import { windowHandle } from "../../../sdk/platform/window.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
+import { viewport } from "../../../sdk/platform/viewport.ts";
+import type { Box, Window } from "../../../sdk/gui/toolkit.ts";
 import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";
 
 // The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the
@@ -33,8 +32,8 @@ interface VmBackend {
  *  keyed). `mountWindow` sets a window's name from its manifest title, so
  *  the manager is the one titled "Machines". Used as the gallery sheet's
  *  `sheet:` anchor. */
-export function findManagerWindow(): unknown {
-  for (const w of appWindows("machines")) {
+export function findManagerWindow(): Window | null {
+  for (const w of getAllInstanceWindows("machines")) {
     if (w.name() === "Machines") return w;
   }
   return null;
@@ -47,9 +46,9 @@ export function findManagerWindow(): unknown {
 // sizing from backends/screen.ts scales the screen to contain within the
 // host, so it's never clipped or scrolled. Ported from the classic
 // vm-window.js. `win` is an opaque yore-window handle, resized through
-// `windowHandle(win).setFrame(...)`; guest geometry comes from the backend's
+// `win.setGeometry(...)`; guest geometry comes from the backend's
 // value-only GuestDisplay channel.
-function fitWindowToGuest(win: unknown, display: GuestDisplay): void {
+function fitWindowToGuest(win: Window, display: GuestDisplay): void {
   const CHROME_W = 6; // borders
   const CHROME_H = 58; // toolbar + statusbar + borders
   const apply = ({ width: gw, height: gh }: { width: number; height: number }) => {
@@ -57,7 +56,7 @@ function fitWindowToGuest(win: unknown, display: GuestDisplay): void {
     const vp = viewport();
     const w = Math.min(gw + CHROME_W, Math.round(vp.width * 0.95));
     const h = Math.min(gh + CHROME_H, Math.round(vp.height * 0.92));
-    windowHandle(win).setFrame({ width: w, height: h });
+    win.setGeometry({ width: w, height: h });
   };
   apply(display.size());
   display.onSizeChange(apply);
@@ -70,13 +69,13 @@ function fitWindowToGuest(win: unknown, display: GuestDisplay): void {
  */
 export async function bootGuestScreen(
   host: Box,
-  winEl: unknown,
+  winEl: Window,
   backend: unknown,
   profile: unknown,
   savedState: unknown,
   onProgress?: (p: BootProgress) => void,
   diskOverlay?: unknown,
-): Promise<unknown> {
+): Promise<VmHandle> {
   const handle = await (backend as VmBackend).boot(
     host,
     profile,

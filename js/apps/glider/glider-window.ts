@@ -5,7 +5,7 @@
 // 512×342 1-bit canvas, the game-over/pause overlay, the physics step, the
 // rAF loop, and the keyboard input — lives here, expressed entirely through
 // retained Box/Canvas widgets plus the value-only input helpers in
-// `sdk/platform/dom.ts`.
+// `sdk/platform/input.ts`.
 // No DOM type is named anywhere in this file — it's checked
 // DOM-free by tsconfig.nodom.json, same gate as every other toolkit app. (It
 // used to be a
@@ -18,7 +18,8 @@
 // / renderGame — which internally drive rooms.ts / entities.ts / sprites.ts) and
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
-import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
+import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, Label, hexColor as hex, rgbColor as rgb } from "../../../sdk/gui/toolkit.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
@@ -60,8 +61,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
   const canvasEl = new Canvas().w(W).h(H).pixelated().bg(hex("#fff"));
   stage.child(canvasEl);
   canvasEl.setBacking(W, H);
-  const ctx = canvasEl.ctx();
-  ctx.imageSmoothingEnabled = false;
+  // Rendering is retained by game.ts; no native canvas capability crosses this driver.
 
   const overlay = new Box()
     .absolute()
@@ -192,7 +192,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    renderGame(game, ctx, W, H, prefersDark());
+    canvasEl.scene(renderGame(game, W, H, prefersDark()), W, H);
     syncHud();
   }
 

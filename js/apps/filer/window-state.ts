@@ -2,7 +2,7 @@
 // platform window handle instead of storing private expandos on the renderer's
 // host element.
 
-import type { WindowHandle } from "../../../sdk/platform/window.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 export interface FilerWindowState {
   currentId: string | null;
@@ -10,17 +10,17 @@ export interface FilerWindowState {
   selectedPaths: Set<string>;
 }
 
-const states = new WeakMap<WindowHandle, FilerWindowState>();
+const states = new WeakMap<Window, FilerWindowState>();
 
-export function filerWindowState(handle: WindowHandle): FilerWindowState {
-  let state = states.get(handle);
+export function filerWindowState(window: Window): FilerWindowState {
+  let state = states.get(window);
   if (!state) {
     state = { currentId: null, currentPath: null, selectedPaths: new Set<string>() };
-    states.set(handle, state);
+    states.set(window, state);
   }
   return state;
 }
 
-export function clearFilerWindowState(handle: WindowHandle): void {
-  states.delete(handle);
+export function clearFilerWindowState(window: Window): void {
+  states.delete(window);
 }

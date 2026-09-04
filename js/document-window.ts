@@ -43,17 +43,24 @@ import {
   restoreVersionById,
 } from "./vfs/index.ts";
 import { openMenu, type MenuItem } from "../sdk/gui/menu.ts";
-import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
+import { windowHandle, type WindowHandle, type WindowTitleRect } from "../sdk/platform/window.ts";
+import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
+import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 import { confirmDialog, promptDialog, alertDialog } from "./dialog.ts";
 import { pickPath } from "./file-picker.ts";
 import { destroyWindowGroup, setWindowDirty } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
 import { getInstanceWindow } from "./app-mount.ts";
 import { buildExportMenuItem } from "./doc-export.ts";
+import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 import {
   getWindowDocumentClickTimer,
   getWindowHistory,
   getWindowRevert,
+  applyWindowDocumentDirty,
+  isWindowDocumentEdited,
+  setWindowDocumentDirtyApplier,
+  setWindowDocumentEdited,
   setWindowClosePrompt,
   setWindowDocumentClickTimer,
 } from "./window-manager/window-policy-state.ts";
@@ -64,10 +71,8 @@ import {
 // touches the fields below, so a single loose interface (rather than a
 // per-app one like page/driver.ts's PageWin) is the right level of typing
 // here: this module is app-agnostic plumbing, not a Page-specific driver.
-export type DocWin = WindowHandle & {
-  _documentEdited?: boolean;
-  _documentApplyDirty?: () => Promise<void>;
-};
+export type DocWin = SemanticWindow;
+type WindowIdentity = DocWin | WindowHandle;
 
 // Optional export catalogue (see js/doc-export.ts's file header for the
 // full opt-in contract) — `formats` lists the format ids to offer (or
@@ -89,13 +94,7 @@ export interface DocumentCfg {
   draftBody?: unknown | (() => unknown);
   open: (path: string) => unknown;
   exporter?: ExporterCfg;
-  extraMenuItems?: (win: DocWin) => Array<
-    // `separator` is boolean (not the literal `true`) so an app's inferred
-    // `{ separator: true }` literal — which TS widens to boolean in an array —
-    // assigns without per-app `as const` annotations.
-    | { type?: string; separator: boolean; label?: undefined; action?: undefined }
-    | { type?: string; label: string; action: () => Promise<void> | void; separator?: undefined }
-  >;
+  extraMenuItems?: (win: DocWin) => MenuItem[];
 }
 
 function basename(p: string) {
@@ -197,11 +196,11 @@ export async function createDraft(documentCfg: DocumentCfg) {
 // showing. Reads dataset.instanceKey (the inode) and resolves to a
 // path via vfs.pathFor — survives renames/moves without callbacks.
 // Returns null if the window has no instanceKey or the inode is gone.
-export async function currentPath(win: DocWin): Promise<string | null> {
+export async function currentPath(win: WindowIdentity): Promise<string | null> {
   const id = win.instanceKey();
   if (!id) return null;
   try {
-    return await pathForId(id);
+    return await pathForId(String(id));
   } catch {
     return null;
   }
@@ -216,13 +215,12 @@ export async function currentPath(win: DocWin): Promise<string | null> {
 export async function openDocumentMenu(
   win: DocWin,
   documentCfg: DocumentCfg,
-  anchorEl: { getBoundingClientRect: () => DOMRect },
+  anchor: WindowTitleRect,
 ) {
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
   const draft = isDraftPath(documentCfg, path);
   const recents = loadRecents(documentCfg).filter((p) => p !== path);
-  const rect = anchorEl.getBoundingClientRect();
   const items: MenuItem[] = [
     { label: "New", action: () => doNew(documentCfg) },
     { label: "Open…", action: () => doOpen(documentCfg) },
@@ -272,7 +270,7 @@ export async function openDocumentMenu(
     let versions: VersionRow[] = [];
     if (inode) {
       try {
-        versions = await listVersionsById(inode);
+        versions = await listVersionsById(String(inode));
       } catch {}
     }
     const revertEnabled = revert.enabled ? !!revert.enabled() : true;
@@ -292,26 +290,22 @@ export async function openDocumentMenu(
   // produces the same menu as before.
   if (typeof documentCfg.extraMenuItems === "function") {
     const extras = documentCfg.extraMenuItems(win);
-    for (const item of extras) {
-      if (item.type === "separator" || item.separator) items.push({ separator: true });
-      else items.push(item); // openMenu row schema (label/action/items/current/…)
-    }
+    for (const item of extras) items.push(item);
   }
-  openMenu({ x: rect.left, y: rect.bottom, items });
+  openMenu({ x: anchor.left, y: anchor.bottom, items });
 }
 
 /** Install the complete document-window behavior from the semantic frame
  * handle. Native title-label mechanics remain private to this DOM owner. */
 export function installDocumentWindow(handle: WindowHandle, documentCfg: DocumentCfg): void {
-  const win = handle as DocWin;
-  installDocumentClose(win, documentCfg);
-  installDocumentRename(win, documentCfg);
+  const win = semanticWindowForHandle(handle);
+  if (!win) throw new Error("document window is not mounted");
+  installDocumentClose(handle, documentCfg);
+  installDocumentRename(handle, documentCfg);
   installDocumentDirtyTracking(win, documentCfg);
-  const title = handle.node().querySelector("yore-titlebar > yore-title");
-  if (!title) return;
-  title.addEventListener("click", (event) => {
-    event.stopPropagation();
-    if (title.querySelector("yore-title-label[contenteditable]")) return;
+  handle.onTitleClick(() => {
+    const title = handle.titleRect();
+    if (!title) return;
     const priorTimer = getWindowDocumentClickTimer(win);
     if (priorTimer) clearTimeout(priorTimer);
     const timer = setTimeout(() => {
@@ -436,14 +430,15 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   // any other edited draft. If the source was clean (untouched draft
   // or saved file), the duplicate is just a copy of on-disk content —
   // nothing to lose on close.
-  if (!win.flag("dirty")) return;
+  if (!isWindowDocumentEdited(win)) return;
   try {
     const s = await vfsStat(target);
     const appId = win.app() ?? "";
     // s is never null here (the duplicate was just written); the assertion
     // keeps the pre-conversion throw-into-catch behavior for the impossible case.
     const newWin = getInstanceWindow(appId, s!.id);
-    if (newWin) markDocumentEdited(windowHandle(newWin) as DocWin);
+    const semantic = newWin ? semanticWindowForHandle(windowHandle(newWin)) : null;
+    if (semantic) markDocumentEdited(semantic);
   } catch (e) {
     console.warn("[document] mark duplicate edited failed:", e);
   }
@@ -464,14 +459,14 @@ export function isDraftPath(documentCfg: DocumentCfg, path: string | null): path
 // the return value is 0.
 // A draft that survived a tab/system restart wasn't necessarily
 // "untouched" — the user may well have typed real work into it before
-// the reload. _documentEdited lives only in memory, so without this
+// the reload. The handle-keyed edited flag lives only in memory, so without this
 // queue every restored draft would be treated as clean on open and
 // then silently hard-deleted on close. Data loss.
 //
 // Bridge: at restore time we compare each draft's body to the app's
 // default draftBody.body. Differences mean the user edited it before
 // the restart — record the inode id here so installDocumentDirtyTracking
-// can flip _documentEdited back on after the window mounts.
+// can restore the edited flag after the window mounts.
 const pendingRestoredEdited = new Set();
 
 function defaultDraftBody(documentCfg: DocumentCfg) {
@@ -517,13 +512,13 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
 // file and proceeds with the normal hide. For windows whose document has
 // been Moved out of the drafts folder, both hooks are no-ops so the
 // default close behavior applies.
-export function installDocumentClose(win: DocWin, documentCfg: DocumentCfg) {
+export function installDocumentClose(win: WindowHandle, documentCfg: DocumentCfg) {
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(win);
     if (!isDraftPath(documentCfg, path)) return true;
     // Untouched draft → silently delete on close. The user never typed
     // anything; nothing to lose.
-    if (!win._documentEdited) return true;
+    if (!isWindowDocumentEdited(win)) return true;
     const ok = await confirmDialog("Delete this draft?", {
       title: "Close Draft",
       okLabel: "Delete",
@@ -538,7 +533,7 @@ export function installDocumentClose(win: DocWin, documentCfg: DocumentCfg) {
         // Untouched drafts had nothing in them — hard-delete keeps the
         // trash clean. Edited drafts go to /Trash/ so the user can
         // recover from an accidental Delete.
-        if (win._documentEdited) await vfsMoveToTrash(path);
+        if (isWindowDocumentEdited(win)) await vfsMoveToTrash(path);
         else await vfsRemove(path);
       } catch (e) {
         console.warn("[document] delete failed:", e);
@@ -567,20 +562,20 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
   if (!id) return;
   const apply = async () => {
     const path = await currentPath(win);
-    const dirty = isDraftPath(documentCfg, path) && !!win._documentEdited;
+    const dirty = isDraftPath(documentCfg, path) && isWindowDocumentEdited(win);
     setWindowDirty(win, dirty);
     noteRecent(documentCfg, path);
   };
-  win._documentApplyDirty = apply;
+  setWindowDocumentDirtyApplier(win, apply);
   // Any draft restored with user-typed content (see restoreDrafts) gets
   // its edited flag back on so close still prompts instead of silently
   // hard-deleting work that survived the reload.
-  if (pendingRestoredEdited.has(id)) {
-    pendingRestoredEdited.delete(id);
-    win._documentEdited = true;
+  if (pendingRestoredEdited.has(String(id))) {
+    pendingRestoredEdited.delete(String(id));
+    setWindowDocumentEdited(win, true);
   }
   apply();
-  followById(id, {
+  followById(String(id), {
     onPath: apply,
     onGone: () => setWindowDirty(win, false),
   });
@@ -592,15 +587,13 @@ function recentsKey(documentCfg: DocumentCfg) {
 }
 function loadRecents(documentCfg: DocumentCfg): string[] {
   try {
-    return JSON.parse(localStorage.getItem(recentsKey(documentCfg)) || "[]");
+    return JSON.parse(readLocalStorage(recentsKey(documentCfg)) || "[]");
   } catch {
     return [];
   }
 }
 function saveRecents(documentCfg: DocumentCfg, list: string[]) {
-  try {
-    localStorage.setItem(recentsKey(documentCfg), JSON.stringify(list));
-  } catch {}
+  writeLocalStorage(recentsKey(documentCfg), JSON.stringify(list));
 }
 function noteRecent(documentCfg: DocumentCfg, path: string | null) {
   if (!path || isDraftPath(documentCfg, path)) return;
@@ -616,9 +609,9 @@ function noteRecent(documentCfg: DocumentCfg, path: string | null) {
 // data-dirty. Subsequent calls are no-ops, so wiring it into a hot
 // input handler is fine.
 export function markDocumentEdited(win: DocWin) {
-  if (!win || win._documentEdited) return;
-  win._documentEdited = true;
-  win._documentApplyDirty?.();
+  if (!win || isWindowDocumentEdited(win)) return;
+  setWindowDocumentEdited(win, true);
+  void applyWindowDocumentDirty(win);
 }
 
 const DOCUMENTS_ROOT = "/Home/Documents";
@@ -648,17 +641,9 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
 // the file stops being a draft and the close-prompt no longer fires.
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
-export function installDocumentRename(win: DocWin, documentCfg: DocumentCfg) {
-  const labelEl = win
-    .node()
-    .querySelector<HTMLElement>("yore-titlebar > yore-title > yore-title-label");
-  if (!labelEl) return;
-  labelEl.addEventListener(
-    "dblclick",
-    async (e: { stopPropagation: () => void; preventDefault: () => void }) => {
-      if (labelEl.isContentEditable) return;
-      e.stopPropagation();
-      e.preventDefault();
+export function installDocumentRename(win: WindowHandle, documentCfg: DocumentCfg) {
+  win.onTitleDoubleClick(() => {
+    void (async () => {
       // Cancel the deferred single-click → menu open scheduled in
       // app-mount, so the menu never appears when the user is dbl-
       // clicking to rename.
@@ -669,79 +654,43 @@ export function installDocumentRename(win: DocWin, documentCfg: DocumentCfg) {
       }
       const renamePath = await currentPath(win);
       if (!renamePath || !isWritablePath(renamePath)) return;
-      beginRename(win, documentCfg, labelEl);
-    },
-  );
+      beginRename(win, documentCfg);
+    })();
+  });
 }
 
-function beginRename(win: DocWin, documentCfg: DocumentCfg, labelEl: HTMLElement) {
-  const originalText = labelEl.textContent || "";
+function beginRename(win: WindowHandle, documentCfg: DocumentCfg) {
+  const originalText = win.label();
   // Strip the leading dirty marker ("• ") so the user edits the bare
   // filename. The app's own updateTitle re-adds the marker if needed
   // after the rename completes.
   const editingFrom = originalText.replace(/^•\s*/, "");
-  labelEl.textContent = editingFrom;
-  labelEl.setAttribute("contenteditable", "plaintext-only");
-
-  const sel = window.getSelection();
-  const range = document.createRange();
-  range.selectNodeContents(labelEl);
-  sel?.removeAllRanges();
-  sel?.addRange(range);
-  labelEl.focus();
-
-  let committed = false;
-  const cleanup = () => {
-    labelEl.removeAttribute("contenteditable");
-    labelEl.removeEventListener("keydown", onKey);
-    labelEl.removeEventListener("blur", onBlur);
-  };
-  const cancel = () => {
-    if (committed) return;
-    committed = true;
-    labelEl.textContent = originalText;
-    cleanup();
-  };
-  const commit = async () => {
-    if (committed) return;
-    committed = true;
-    cleanup();
-    const next = (labelEl.textContent || "").trim();
-    if (!next || next === editingFrom || next.includes("/")) {
-      labelEl.textContent = originalText;
-      return;
-    }
-    const path = await currentPath(win);
-    if (!path) {
-      labelEl.textContent = originalText;
-      return;
-    }
-    try {
-      if (isDraftPath(documentCfg, path)) {
-        await promoteDraftToDocuments(documentCfg, path, next);
-      } else {
-        const parent = dirname(path);
-        await vfsMove(path, `${parent === "/" ? "" : parent}/${next}`);
+  win.beginTitleEdit({
+    initial: editingFrom,
+    onCancel: () => {},
+    onCommit: async (next) => {
+      if (!next || next === editingFrom || next.includes("/")) {
+        win.setTitle(originalText);
+        return;
       }
-      // followById in the app fires updateTitle, which rewrites the
-      // label. No manual textContent set needed here.
-    } catch (e) {
-      console.warn("[document] rename failed:", e);
-      labelEl.textContent = originalText;
-    }
-  };
-  const onKey = (e: { key: string; preventDefault: () => void }) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commit();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      cancel();
-    }
-  };
-  const onBlur = () => {
-    commit();
-  };
-  labelEl.addEventListener("keydown", onKey);
-  labelEl.addEventListener("blur", onBlur);
+      const path = await currentPath(win);
+      if (!path) {
+        win.setTitle(originalText);
+        return;
+      }
+      try {
+        if (isDraftPath(documentCfg, path)) {
+          await promoteDraftToDocuments(documentCfg, path, next);
+        } else {
+          const parent = dirname(path);
+          await vfsMove(path, `${parent === "/" ? "" : parent}/${next}`);
+        }
+        // followById in the app fires updateTitle, which rewrites the
+        // label. No manual textContent set needed here.
+      } catch (e) {
+        console.warn("[document] rename failed:", e);
+        win.setTitle(originalText);
+      }
+    },
+  });
 }

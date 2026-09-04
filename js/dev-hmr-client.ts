@@ -1,6 +1,8 @@
 // Vite-only HMR transport. The custom server plugin classifies file changes
 // and sends app updates here; production never includes this module.
 
+import { reloadPage } from "../sdk/platform/lifecycle.ts";
+
 interface HotContext {
   on(event: "yore:app-update", callback: (data: { id: string; revision: number }) => void): void;
 }
@@ -17,7 +19,7 @@ hot?.on("yore:app-update", ({ id, revision }) => {
       .then(([nextModule, { hotReplaceApp }]) => hotReplaceApp(id, nextModule))
       .catch((error) => {
         console.error("[hmr] app replacement failed", error);
-        location.reload();
+        reloadPage();
       });
   }, 0);
 });

@@ -19,6 +19,7 @@ import type {
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
+  SlideResult,
   SlideSelectionChange,
   SlideState,
   SlideTextEdit,
@@ -43,6 +44,7 @@ export type {
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
+  SlideResult,
   SlideSelectionChange,
   SlideState,
   SlideTextEdit,
@@ -123,6 +125,12 @@ export class Slide extends Widget {
     return this.invokeRenderer({ type: "slide", id: this.id, action });
   }
 
+  #result(action: SlideAction): SlideResult {
+    const response = this.invokeRenderer({ type: "slide", id: this.id, action });
+    if (response.type !== "slide") throw new Error("renderer returned no slide result");
+    return response.result;
+  }
+
   document(document: SlideDocument): this {
     const next = copyDocument(document);
     return this.#setState({
@@ -172,6 +180,27 @@ export class Slide extends Widget {
   override focus(): this {
     this.#command({ type: "focus" });
     return this;
+  }
+
+  startPresentation(document: SlideDocument, card = 0): this {
+    this.#command({ type: "start-presentation", document: copyDocument(document), card });
+    return this;
+  }
+
+  navigatePresentation(card: number): this {
+    this.#command({ type: "navigate-presentation", card });
+    return this;
+  }
+
+  stopPresentation(): this {
+    this.#command({ type: "stop-presentation" });
+    return this;
+  }
+
+  exportPdf(document: SlideDocument): Promise<Uint8Array> {
+    const result = this.#result({ type: "export-pdf", document: copyDocument(document) });
+    if (result.type !== "bytes-task") throw new Error("renderer returned no Slide PDF task");
+    return result.value;
   }
 
   onSelectionChange(handler: (change: SlideSelectionChange) => void): this {

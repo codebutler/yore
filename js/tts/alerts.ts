@@ -10,6 +10,7 @@
 // time (a new alert supersedes the previous announcement).
 
 import { createVoice, preferredEngine, preferredRate } from "./index.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const PREFS_KEY = "yore.tts.alerts";
 
@@ -32,7 +33,7 @@ export const DEFAULT_ALERT_PREFS: Readonly<AlertPrefs> = Object.freeze({
 
 export function alertPrefs(): AlertPrefs {
   try {
-    const raw = localStorage.getItem(PREFS_KEY);
+    const raw = readLocalStorage(PREFS_KEY);
     if (raw) return { ...DEFAULT_ALERT_PREFS, ...JSON.parse(raw) };
   } catch {}
   return { ...DEFAULT_ALERT_PREFS };
@@ -41,7 +42,7 @@ export function alertPrefs(): AlertPrefs {
 export function setAlertPrefs(patch: Partial<AlertPrefs>) {
   const next = { ...alertPrefs(), ...patch };
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+    writeLocalStorage(PREFS_KEY, JSON.stringify(next));
   } catch {}
   return next;
 }

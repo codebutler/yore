@@ -4,12 +4,12 @@
 import { mountToolkitWindow, onWindowClose } from "../../../gui-app.ts";
 import { showWindowGroup } from "../../../window-actions.ts";
 import { update as updateTray } from "../../../taskbar/tray.ts";
-import type { WindowHandle } from "../../../../sdk/platform/window.ts";
+import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { buildConsoleView, type ConsoleViewHandle } from "./console-view.ts";
 
 const LINE_CAP = 1000;
 const lines: { text: string; isError: boolean }[] = [];
-let consoleWin: WindowHandle | null = null;
+let consoleWin: Window | null = null;
 let consoleView: ConsoleViewHandle | null = null;
 let consoleMount: Promise<void> | null = null;
 let scriptCount = 0;

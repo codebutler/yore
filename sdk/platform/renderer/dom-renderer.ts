@@ -6,6 +6,8 @@
 
 import type {
   CanvasSceneState,
+  CanvasPrimitive,
+  CanvasFill,
   CameraSourceAction,
   CodeEditorAction,
   ContentState,
@@ -65,17 +67,27 @@ import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/
 import { createPdfPageHost } from "../vendors/pdfjs.ts";
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
-import { styleSheet } from "../../gui/style-rule.ts";
 import { installDomStyles, resolveStyleSheetResource } from "./dom-styles.ts";
+import { toolkitStyleSheet } from "./toolkit-styles.ts";
+import { createStyleSheetResource } from "./stylesheets.ts";
 import { shouldRouteAtRoot } from "./event-routing.ts";
-import { DomWindowFrameAttachment } from "./window-frame-renderer.ts";
+import {
+  applyWindowFrameDetach,
+  applyWindowFrameOwner,
+  DomWindowFrameAttachment,
+} from "./window-frame-renderer.ts";
 import { windowHandle, type WindowHandle } from "../window.ts";
 import { registerWidgetMount } from "../widget-mount.ts";
+import { attachDomTooltip, installDomTooltips } from "./dom-tooltips.ts";
+import { paintGlyph } from "./glyph-painter.ts";
+import { ModalHost, modalHostElement } from "./dialog-host.ts";
 
 type SurfaceStyleProvider = () => readonly CSSStyleSheet[] | Promise<readonly CSSStyleSheet[]>;
 let surfaceStyleProvider: SurfaceStyleProvider | null = null;
+let emptyToolkitStyleSheet: ReturnType<typeof createStyleSheetResource> | null = null;
 
 installDomStyles();
+installDomTooltips();
 
 export function hasSurfaceStyleProvider(): boolean {
   return surfaceStyleProvider !== null;
@@ -222,6 +234,7 @@ const RETAINED_CSS = `
 [data-yore-recipe="tool-button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .2); }
 [data-yore-recipe="tool-button"][aria-pressed="true"] { background:rgb(var(--c-accent) / .22); border-color:rgb(var(--c-accent) / .7); }
 [data-yore-recipe="tool-button"]:disabled { opacity:.4; cursor:var(--cursor-default, default); pointer-events:none; }
+[data-yore-recipe="tool-button"]:disabled:has(> .px-icon) { background:var(--bg-button) !important; }
 [data-yore-recipe="button"] { box-sizing:border-box; min-width:72px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 12px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font-family:inherit; font-size:14px; letter-spacing:.05em; line-height:18px; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .1); }
 [data-yore-recipe="button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .18); }
@@ -386,7 +399,10 @@ function applySurfaceStyles(tree: DomTree, attachment: Attachment): void {
   }
 
   const rendererSheet = rendererStyleSheet();
-  const coreSheets = [resolveStyleSheetResource(styleSheet()), rendererSheet];
+  const toolkitSheet =
+    toolkitStyleSheet() ??
+    (emptyToolkitStyleSheet ??= createStyleSheetResource("gui-style-rules-empty"));
+  const coreSheets = [resolveStyleSheetResource(toolkitSheet), rendererSheet];
   const generation = ++attachment.surfaceStyleGeneration;
   const provider = attachment.surfaceStyles === "layered-base" ? surfaceStyleProvider : null;
   attachment.surfaceStyleReady = provider === null && attachment.surfaceStyles !== "layered-base";
@@ -451,10 +467,8 @@ function isWebViewMessage(value: unknown): value is WebViewMessage {
   return Object.values(value).every(isWebViewMessage);
 }
 
-let retainedGlyphProvider: ((element: HTMLElement, spec: GlyphSpec | null) => void) | null = null;
-let retainedTooltipProvider:
-  | ((element: HTMLElement, text: string | null) => void | (() => void))
-  | null = null;
+let retainedGlyphProvider: ((element: HTMLElement, spec: GlyphSpec | null) => void) | null =
+  paintGlyph;
 
 export function setWidgetGlyphProvider(
   provider: (element: HTMLElement, spec: GlyphSpec | null) => void,
@@ -466,19 +480,6 @@ export function setWidgetGlyphProvider(
         continue;
       attachment.element.replaceChildren();
       provider(attachment.element, attachment.glyphSpec);
-    }
-  }
-}
-
-export function setWidgetTooltipProvider(
-  provider: (element: HTMLElement, text: string | null) => void | (() => void),
-): void {
-  retainedTooltipProvider = provider;
-  for (const tree of mountedTrees) {
-    for (const attachment of tree.attachments.values()) {
-      if (attachment.tooltipText === null) continue;
-      attachment.tooltipDispose?.();
-      attachment.tooltipDispose = provider(attachment.element, attachment.tooltipText) || null;
     }
   }
 }
@@ -509,7 +510,12 @@ class DomTree {
         const attachment = this.attachments.get(id);
         if (!attachment?.interactions.resize) continue;
         const bounds = attachment.element.getBoundingClientRect();
-        this.events({ type: "resize", id, width: bounds.width, height: bounds.height });
+        this.events({
+          type: "resize",
+          id,
+          width: bounds.width,
+          height: bounds.height,
+        });
       }
     });
   }
@@ -527,12 +533,17 @@ class DomTree {
 const mountedTrees = new Set<DomTree>();
 
 /** Resolve a mounted semantic Window at the DOM policy boundary. */
-export function applicationWindowHandle(id: WidgetId): WindowHandle | null {
+function applicationWindowElement(id: WidgetId): HTMLElement | null {
   for (const tree of mountedTrees) {
     const attachment = tree.attachments.get(id);
-    if (attachment?.windowFrame) return windowHandle(attachment.element);
+    if (attachment?.windowFrame) return attachment.element;
   }
   return null;
+}
+
+export function applicationWindowHandle(id: WidgetId): WindowHandle | null {
+  const element = applicationWindowElement(id);
+  return element ? windowHandle(element) : null;
 }
 
 function ensurePortalRoot(tree: DomTree): HTMLElement {
@@ -811,6 +822,27 @@ function rgbColor(value: RgbColor): string {
   return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
 }
 
+function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
+  if ("rgb" in value) return rgbColor(value);
+  const styles = getComputedStyle(element);
+  if ("opacity" in value) {
+    const name =
+      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
+    const channels = styles.getPropertyValue(`--c-${name}`).trim();
+    return channels ? `rgb(${channels} / ${value.opacity})` : color(value);
+  }
+  if ("token" in value) {
+    if (value.token === "inherit") return styles.color;
+    return styles.getPropertyValue(`--bg-${value.token}`).trim() || color(value);
+  }
+  const probe = element.ownerDocument.createElement("span");
+  probe.style.color = color(value);
+  element.ownerDocument.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
+}
+
 const CANVAS_DITHER = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
@@ -826,12 +858,13 @@ const offscreenCanvases = new WeakMap<
 
 function canvasDither(
   context: Canvas2dContext,
-  foreground: RgbColor,
+  foreground: ThemeColor,
   density: number,
-  surface: RgbColor,
+  surface: ThemeColor,
+  resolveColor: (value: ThemeColor) => string,
 ): CanvasPattern | null {
   const coverage = Math.max(0, Math.min(1, density));
-  const key = `${rgbColor(foreground)}|${coverage}|${rgbColor(surface)}`;
+  const key = `${resolveColor(foreground)}|${coverage}|${resolveColor(surface)}`;
   const cached = canvasDitherCache.get(key);
   if (cached) return cached;
   const tile = document.createElement("canvas");
@@ -842,7 +875,7 @@ function canvasDither(
   for (let y = 0; y < 4; y++) {
     for (let x = 0; x < 4; x++) {
       tileContext.fillStyle =
-        CANVAS_DITHER[y][x] / 16 < coverage ? rgbColor(foreground) : rgbColor(surface);
+        CANVAS_DITHER[y][x] / 16 < coverage ? resolveColor(foreground) : resolveColor(surface);
       tileContext.fillRect(x, y, 1, 1);
     }
   }
@@ -870,6 +903,8 @@ function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefi
   if (element.width !== backingWidth) element.width = backingWidth;
   if (element.height !== backingHeight) element.height = backingHeight;
   element.style.display = "block";
+  if (!element.style.width) element.style.width = `${width}px`;
+  if (!element.style.height) element.style.height = `${height}px`;
   element.style.imageRendering = scene.pixelated ? "pixelated" : "auto";
   const visibleContext = element.getContext("2d");
   if (!visibleContext) return;
@@ -894,81 +929,277 @@ function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefi
   }
   context.setTransform(scale, 0, 0, scale, 0, 0);
   context.clearRect(0, 0, width, height);
+  const colorCache = new Map<ThemeColor, string>();
+  const resolveColor = (value: ThemeColor) => {
+    const cached = colorCache.get(value);
+    if (cached) return cached;
+    const resolved = resolvedCanvasColor(element, value);
+    colorCache.set(value, resolved);
+    return resolved;
+  };
   for (const primitive of scene.primitives) {
-    context.beginPath();
-    if (primitive.type === "line") {
-      context.lineCap = primitive.cap ?? "butt";
-      context.lineWidth = primitive.width ?? 1;
-      context.strokeStyle = rgbColor(primitive.color);
-      context.moveTo(...primitive.from);
-      context.lineTo(...primitive.to);
-      context.stroke();
-      continue;
-    }
-    if (primitive.type === "rectangle") {
-      context.fillStyle = rgbColor(primitive.fill);
-      context.fillRect(...primitive.origin, ...primitive.size);
-      continue;
-    }
-    if (primitive.type === "circle") {
-      context.arc(...primitive.center, primitive.radius, 0, Math.PI * 2);
-      if (primitive.fill) {
-        context.fillStyle = rgbColor(primitive.fill);
-        context.fill();
-      }
-      if (primitive.stroke) {
-        context.lineWidth = primitive.strokeWidth ?? 1;
-        context.strokeStyle = rgbColor(primitive.stroke);
-        context.stroke();
-      }
-      continue;
-    }
-    if (primitive.type === "sector") {
-      const halfTurn = Math.PI / 2;
-      context.arc(
-        ...primitive.center,
-        primitive.outerRadius,
-        primitive.startAngle - halfTurn,
-        primitive.endAngle - halfTurn,
-      );
-      context.arc(
-        ...primitive.center,
-        primitive.innerRadius,
-        primitive.endAngle - halfTurn,
-        primitive.startAngle - halfTurn,
-        true,
-      );
-      context.closePath();
-      context.fillStyle =
-        (primitive.dither &&
-          canvasDither(
-            context,
-            primitive.fill,
-            primitive.dither.density,
-            primitive.dither.surface,
-          )) ||
-        rgbColor(primitive.fill);
-      context.globalAlpha = primitive.fillOpacity ?? 1;
-      context.fill();
-      context.globalAlpha = 1;
-      if (primitive.stroke) {
-        context.lineWidth = primitive.strokeWidth ?? 1;
-        context.strokeStyle = rgbColor(primitive.stroke);
-        context.stroke();
-      }
-      continue;
-    }
-    context.font = `${primitive.size}px ${canvasFont(primitive.family)}`;
-    context.textAlign = primitive.align ?? "left";
-    context.textBaseline = primitive.baseline ?? "alphabetic";
-    context.fillStyle = rgbColor(primitive.color);
-    context.fillText(primitive.text, ...primitive.at);
+    drawCanvasPrimitive(context, primitive, resolveColor, (value) =>
+      resolveCanvasFill(context, value, resolveColor),
+    );
   }
   if (offscreen) {
     visibleContext.setTransform(1, 0, 0, 1, 0, 0);
     visibleContext.clearRect(0, 0, backingWidth, backingHeight);
     visibleContext.drawImage(offscreen, 0, 0);
   }
+}
+
+/** Render a semantic scene into the shell's background canvas. The canvas node
+ * is resolved inside the DOM renderer; callers submit only scene values. */
+export function renderCanvasScene(targetId: string, scene: CanvasSceneState): void {
+  const element = document.getElementById(targetId);
+  if (element instanceof HTMLCanvasElement) drawCanvas(element, scene);
+}
+
+/** Measure semantic canvas text for shell animations that need collision or
+ * layout geometry before submitting their scene. */
+export function measureCanvasText(targetId: string, text: string, size: number): number {
+  const element = document.getElementById(targetId);
+  if (!(element instanceof HTMLCanvasElement)) return text.length * size * 0.6;
+  const context = element.getContext("2d");
+  if (!context) return text.length * size * 0.6;
+  context.font = `${size}px system-ui, sans-serif`;
+  return context.measureText(text).width;
+}
+
+function drawCanvasPrimitive(
+  context: Canvas2dContext,
+  primitive: CanvasPrimitive,
+  resolveColor: (value: ThemeColor) => string,
+  resolveFill: (value: CanvasFill) => string | CanvasGradient,
+): void {
+  context.save();
+  if ("shadow" in primitive && primitive.shadow) {
+    context.shadowColor = resolveColor(primitive.shadow.color);
+    context.shadowBlur = primitive.shadow.blur;
+    context.shadowOffsetX = primitive.shadow.offset?.[0] ?? 0;
+    context.shadowOffsetY = primitive.shadow.offset?.[1] ?? 0;
+  }
+  drawCanvasPrimitiveBody(context, primitive, resolveColor, resolveFill);
+  context.restore();
+}
+
+function drawCanvasPrimitiveBody(
+  context: Canvas2dContext,
+  primitive: CanvasPrimitive,
+  resolveColor: (value: ThemeColor) => string,
+  resolveFill: (value: CanvasFill) => string | CanvasGradient,
+): void {
+  if (primitive.type === "group") {
+    context.save();
+    if (primitive.opacity !== undefined) context.globalAlpha *= primitive.opacity;
+    if (primitive.transform?.translate) context.translate(...primitive.transform.translate);
+    if (primitive.transform?.scale) context.scale(...primitive.transform.scale);
+    if (primitive.transform?.rotate !== undefined) context.rotate(primitive.transform.rotate);
+    if (primitive.clip) {
+      context.beginPath();
+      context.rect(...primitive.clip.origin, ...primitive.clip.size);
+      context.clip();
+    }
+    for (const child of primitive.children)
+      drawCanvasPrimitive(context, child, resolveColor, resolveFill);
+    context.restore();
+    return;
+  }
+  if (primitive.type === "image") {
+    const image = new Image();
+    image.src = primitive.image.src;
+    context.save();
+    if (primitive.opacity !== undefined) context.globalAlpha = primitive.opacity;
+    if (primitive.pixelated !== undefined) context.imageSmoothingEnabled = !primitive.pixelated;
+    if (primitive.source && primitive.size)
+      context.drawImage(image, ...primitive.source, ...primitive.origin, ...primitive.size);
+    else if (primitive.size) context.drawImage(image, ...primitive.origin, ...primitive.size);
+    else context.drawImage(image, ...primitive.origin);
+    context.restore();
+    return;
+  }
+  if (primitive.type === "pixels") {
+    context.putImageData(
+      new ImageData(
+        new Uint8ClampedArray(primitive.pixels.data),
+        primitive.pixels.width,
+        primitive.pixels.height,
+      ),
+      ...primitive.origin,
+    );
+    return;
+  }
+  context.beginPath();
+  if (primitive.type === "line") {
+    context.lineCap = primitive.cap ?? "butt";
+    context.lineWidth = primitive.width ?? 1;
+    context.strokeStyle = resolveColor(primitive.color);
+    context.moveTo(...primitive.from);
+    context.lineTo(...primitive.to);
+    context.stroke();
+    return;
+  }
+  if (primitive.type === "rectangle") {
+    context.fillStyle =
+      primitive.dither && !("type" in primitive.fill)
+        ? canvasDither(
+            context,
+            primitive.fill,
+            primitive.dither.density,
+            primitive.dither.surface,
+            resolveColor,
+          ) || resolveFill(primitive.fill)
+        : resolveFill(primitive.fill);
+    context.fillRect(...primitive.origin, ...primitive.size);
+    if (primitive.stroke) {
+      const strokeWidth = primitive.strokeWidth ?? 1;
+      context.lineWidth = strokeWidth;
+      context.strokeStyle = resolveColor(primitive.stroke);
+      context.strokeRect(
+        primitive.origin[0] + strokeWidth / 2,
+        primitive.origin[1] + strokeWidth / 2,
+        primitive.size[0],
+        primitive.size[1],
+      );
+    }
+    return;
+  }
+  if (primitive.type === "circle") {
+    context.arc(...primitive.center, primitive.radius, 0, Math.PI * 2);
+    if (primitive.fill) {
+      context.fillStyle = resolveFill(primitive.fill);
+      context.fill();
+    }
+    if (primitive.stroke) {
+      context.lineWidth = primitive.strokeWidth ?? 1;
+      context.strokeStyle = resolveFill(primitive.stroke);
+      context.stroke();
+    }
+    return;
+  }
+  if (primitive.type === "ellipse") {
+    context.ellipse(
+      ...primitive.center,
+      primitive.radius[0],
+      primitive.radius[1],
+      primitive.rotation ?? 0,
+      0,
+      Math.PI * 2,
+    );
+    if (primitive.fill) {
+      context.fillStyle = resolveFill(primitive.fill);
+      context.fill();
+    }
+    if (primitive.stroke) {
+      context.lineWidth = primitive.strokeWidth ?? 1;
+      context.strokeStyle = resolveFill(primitive.stroke);
+      context.stroke();
+    }
+    return;
+  }
+  if (primitive.type === "sector") {
+    const halfTurn = Math.PI / 2;
+    context.arc(
+      ...primitive.center,
+      primitive.outerRadius,
+      primitive.startAngle - halfTurn,
+      primitive.endAngle - halfTurn,
+    );
+    context.arc(
+      ...primitive.center,
+      primitive.innerRadius,
+      primitive.endAngle - halfTurn,
+      primitive.startAngle - halfTurn,
+      true,
+    );
+    context.closePath();
+    context.fillStyle =
+      (primitive.dither &&
+        !("type" in primitive.fill) &&
+        canvasDither(
+          context,
+          primitive.fill,
+          primitive.dither.density,
+          primitive.dither.surface,
+          resolveColor,
+        )) ||
+      resolveFill(primitive.fill);
+    context.globalAlpha = primitive.fillOpacity ?? 1;
+    context.fill();
+    context.globalAlpha = 1;
+    if (primitive.stroke) {
+      context.lineWidth = primitive.strokeWidth ?? 1;
+      context.strokeStyle = resolveFill(primitive.stroke);
+      context.stroke();
+    }
+    return;
+  }
+  if (primitive.type === "path") {
+    if (primitive.cap) context.lineCap = primitive.cap;
+    if (primitive.join) context.lineJoin = primitive.join;
+    for (const command of primitive.commands) {
+      if (command.type === "move") context.moveTo(...command.to);
+      else if (command.type === "line") context.lineTo(...command.to);
+      else if (command.type === "quadratic")
+        context.quadraticCurveTo(...command.control, ...command.to);
+      else if (command.type === "cubic")
+        context.bezierCurveTo(...command.control1, ...command.control2, ...command.to);
+      else if (command.type === "arc")
+        context.arc(
+          ...command.center,
+          command.radius,
+          command.startAngle,
+          command.endAngle,
+          command.anticlockwise,
+        );
+      else context.closePath();
+    }
+    if (primitive.fill) {
+      context.fillStyle = resolveFill(primitive.fill);
+      context.fill(primitive.fillRule ?? "nonzero");
+    }
+    if (primitive.stroke) {
+      context.lineWidth = primitive.strokeWidth ?? 1;
+      context.strokeStyle = resolveFill(primitive.stroke);
+      context.stroke();
+    }
+    return;
+  }
+  context.font = `${primitive.weight ?? "normal"} ${primitive.size}px ${canvasFont(primitive.family)}`;
+  context.textAlign = primitive.align ?? "left";
+  context.textBaseline = primitive.baseline ?? "alphabetic";
+  context.fillStyle = resolveColor(primitive.color);
+  context.fillText(primitive.text, ...primitive.at);
+}
+
+function resolveCanvasFill(
+  context: Canvas2dContext,
+  value: CanvasFill,
+  resolveColor: (value: ThemeColor) => string,
+): string | CanvasGradient {
+  if (!("type" in value)) return resolveColor(value);
+  if (value.type === "linear-gradient") {
+    const gradient = context.createLinearGradient(...value.from, ...value.to);
+    for (const stop of value.stops) gradient.addColorStop(stop.offset, resolveColor(stop.color));
+    return gradient;
+  }
+  if (value.type === "conic-gradient") {
+    const gradient = context.createConicGradient(value.angle, ...value.center);
+    for (const stop of value.stops) gradient.addColorStop(stop.offset, resolveColor(stop.color));
+    return gradient;
+  }
+  const [radiusX, radiusY] = value.radius;
+  const gradient = context.createRadialGradient(
+    value.center[0],
+    value.center[1],
+    0,
+    value.center[0],
+    value.center[1],
+    Math.max(radiusX, radiusY),
+  );
+  for (const stop of value.stops) gradient.addColorStop(stop.offset, resolveColor(stop.color));
+  return gradient;
 }
 
 function linearGradient(value: PaintState["linearGradient"]): string | undefined {
@@ -1881,10 +2112,8 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     const text = changes.tooltip ?? null;
     attachment.tooltipText = text;
     setAttribute(element, "title", changes.tooltip);
-    if (retainedTooltipProvider) {
-      const dispose = retainedTooltipProvider(element, text);
-      if (!attachment.tooltipDispose && dispose) attachment.tooltipDispose = dispose;
-    }
+    attachment.tooltipDispose?.();
+    attachment.tooltipDispose = attachDomTooltip(element, text);
   }
   if ("canvasScene" in changes && element instanceof HTMLCanvasElement)
     drawCanvas(element, changes.canvasScene);
@@ -2094,7 +2323,11 @@ function applyInteractions(
           if (tree.stopped) return;
           const entry = entries.at(-1);
           if (entry)
-            tree.events({ type: "visibility", id: attachment.id, visible: entry.isIntersecting });
+            tree.events({
+              type: "visibility",
+              id: attachment.id,
+              visible: entry.isIntersecting,
+            });
         },
         { root: root.element, rootMargin: `${observation.marginPx}px` },
       );
@@ -2250,6 +2483,13 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       style.textContent = RETAINED_CSS;
       const windowContent = document.createElement("div");
       windowContent.dataset.yoreWindowContent = "";
+      windowContent.style.boxSizing = "border-box";
+      windowContent.style.display = "flex";
+      windowContent.style.flexDirection = "column";
+      windowContent.style.flex = "1 1 auto";
+      windowContent.style.width = "100%";
+      windowContent.style.minWidth = "0";
+      windowContent.style.minHeight = "0";
       contentRoot.append(style, windowContent);
       attachment.windowContent = windowContent;
     }
@@ -2274,7 +2514,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         });
       },
       onSelectionChange: (selection) => {
-        tree.events({ type: "code-editor-selection", id: attachment.id, selection });
+        tree.events({
+          type: "code-editor-selection",
+          id: attachment.id,
+          selection,
+        });
       },
       onFocus: () => {
         tree.events({ type: "code-editor-focus", id: attachment.id });
@@ -2288,7 +2532,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     if (!state) throw new Error("sheet requires initial state");
     const surface = new DomSheetSurface(attachment.element, state, {
       onSelectionChange: (change) => {
-        tree.events({ type: "sheet-selection-change", id: attachment.id, change });
+        tree.events({
+          type: "sheet-selection-change",
+          id: attachment.id,
+          change,
+        });
       },
       onCellCommit: (commit) => {
         tree.events({ type: "sheet-cell-commit", id: attachment.id, commit });
@@ -2306,7 +2554,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         tree.events({ type: "sheet-fill", id: attachment.id, fill });
       },
       onHistory: (action) => {
-        const response = tree.events({ type: "sheet-history", id: attachment.id, action });
+        const response = tree.events({
+          type: "sheet-history",
+          id: attachment.id,
+          action,
+        });
         return response.type === "consume" || response.type === "prevent-default";
       },
     });
@@ -2318,16 +2570,28 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     if (!state) throw new Error("slide requires initial state");
     const surface = new DomSlideSurface(attachment.element, state, {
       onSelectionChange: (change) => {
-        tree.events({ type: "slide-selection-change", id: attachment.id, change });
+        tree.events({
+          type: "slide-selection-change",
+          id: attachment.id,
+          change,
+        });
       },
       onObjectChange: (change) => {
         tree.events({ type: "slide-object-change", id: attachment.id, change });
       },
       onImageRequest: (request) => {
-        tree.events({ type: "slide-image-request", id: attachment.id, request });
+        tree.events({
+          type: "slide-image-request",
+          id: attachment.id,
+          request,
+        });
       },
       onObjectEditRequest: (request) => {
-        tree.events({ type: "slide-object-edit-request", id: attachment.id, request });
+        tree.events({
+          type: "slide-object-edit-request",
+          id: attachment.id,
+          request,
+        });
       },
       onTextEdit: (edit) => {
         tree.events({ type: "slide-text-edit", id: attachment.id, edit });
@@ -2336,14 +2600,22 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         tree.events({ type: "slide-paint-change", id: attachment.id, change });
       },
       onHistory: (action) => {
-        const response = tree.events({ type: "slide-history", id: attachment.id, action });
+        const response = tree.events({
+          type: "slide-history",
+          id: attachment.id,
+          action,
+        });
         return response.type === "consume" || response.type === "prevent-default";
       },
       onPlayLink: (link) => {
         tree.events({ type: "slide-play-link", id: attachment.id, link });
       },
       onPlayNavigation: (navigation) => {
-        tree.events({ type: "slide-play-navigation", id: attachment.id, navigation });
+        tree.events({
+          type: "slide-play-navigation",
+          id: attachment.id,
+          navigation,
+        });
       },
       onPlayStop: (stop) => {
         tree.events({ type: "slide-play-stop", id: attachment.id, stop });
@@ -2357,11 +2629,23 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     if (!state) throw new Error("vector canvas requires initial state");
     const surface = new VectorCanvasSurface(attachment.element, state, {
       onPointer: (sample) =>
-        tree.events({ type: "vector-canvas-pointer", id: attachment.id, sample }),
+        tree.events({
+          type: "vector-canvas-pointer",
+          id: attachment.id,
+          sample,
+        }),
       onDoubleClick: (click) =>
-        tree.events({ type: "vector-canvas-double-click", id: attachment.id, click }),
+        tree.events({
+          type: "vector-canvas-double-click",
+          id: attachment.id,
+          click,
+        }),
       onTextEdit: (edit) =>
-        tree.events({ type: "vector-canvas-text-edit", id: attachment.id, edit }),
+        tree.events({
+          type: "vector-canvas-text-edit",
+          id: attachment.id,
+          edit,
+        }),
     });
     attachment.vectorCanvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
@@ -2371,7 +2655,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     if (!state) throw new Error("retained engine surface requires initial state");
     const surface = new EngineSurface(attachment.element, state, {
       onStatus: (message) => {
-        tree.events({ type: "engine-surface-status", id: attachment.id, message });
+        tree.events({
+          type: "engine-surface-status",
+          id: attachment.id,
+          message,
+        });
       },
       onLocation: (location, change) => {
         tree.events({
@@ -2385,7 +2673,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         tree.events({ type: "engine-surface-title", id: attachment.id, title });
       },
       onNewWindow: (url) => {
-        tree.events({ type: "engine-surface-new-window", id: attachment.id, url });
+        tree.events({
+          type: "engine-surface-new-window",
+          id: attachment.id,
+          url,
+        });
       },
     });
     attachment.engineSurface = surface;
@@ -2420,7 +2712,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         tree.events({ type: "terminal-clipboard", id: attachment.id, text });
       },
       onNotification: (notification) => {
-        tree.events({ type: "terminal-notification", id: attachment.id, notification });
+        tree.events({
+          type: "terminal-notification",
+          id: attachment.id,
+          notification,
+        });
       },
       onLink: (url) => {
         tree.events({ type: "terminal-link", id: attachment.id, url });
@@ -2432,7 +2728,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         tree.events({ type: "terminal-viewport", id: attachment.id, viewport });
       },
       onKey: (key) => {
-        const response = tree.events({ type: "terminal-key", id: attachment.id, key });
+        const response = tree.events({
+          type: "terminal-key",
+          id: attachment.id,
+          key,
+        });
         return response.type !== "consume" && response.type !== "prevent-default";
       },
     };
@@ -2556,7 +2856,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
       if (isWebViewMessage(event.data)) {
-        tree.events({ type: "web-view-message", id: attachment.id, message: event.data });
+        tree.events({
+          type: "web-view-message",
+          id: attachment.id,
+          message: event.data,
+        });
       }
     };
     frame.addEventListener("load", onLoad);
@@ -2596,7 +2900,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     if (!profile) throw new Error("retained rich-text editor requires a profile");
     attachment.richTextProfile = profile;
     const allowCustomLink = (href: string): boolean => {
-      const response = tree.events({ type: "rich-text-url-policy", id: attachment.id, href });
+      const response = tree.events({
+        type: "rich-text-url-policy",
+        id: attachment.id,
+        href,
+      });
       return response.type === "rich-text-url-policy" && response.allowed;
     };
     const surface = attachRichText(attachment.element, richTextOptions(profile, allowCustomLink));
@@ -2606,14 +2914,26 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         tree.events({ type: "rich-text-input", id: attachment.id, sample });
       }),
       surface.onPaste((sample) => {
-        const response = tree.events({ type: "rich-text-paste", id: attachment.id, sample });
+        const response = tree.events({
+          type: "rich-text-paste",
+          id: attachment.id,
+          sample,
+        });
         return response.type === "rich-text-paste" ? response.verdict : "default";
       }),
       surface.onSelectionChange((selection) => {
-        tree.events({ type: "rich-text-selection", id: attachment.id, selection });
+        tree.events({
+          type: "rich-text-selection",
+          id: attachment.id,
+          selection,
+        });
       }),
       surface.onLinkClick((href) => {
-        const response = tree.events({ type: "rich-text-link", id: attachment.id, href });
+        const response = tree.events({
+          type: "rich-text-link",
+          id: attachment.id,
+          href,
+        });
         return response.type !== "ignored";
       }),
       surface.onEmbedClick((embed) => {
@@ -2624,7 +2944,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         });
       }),
       surface.onEmbedGeometry((geometry) => {
-        tree.events({ type: "rich-text-embed-geometry", id: attachment.id, geometry });
+        tree.events({
+          type: "rich-text-embed-geometry",
+          id: attachment.id,
+          geometry,
+        });
       }),
       () => surface.dispose(),
     );
@@ -2642,10 +2966,11 @@ function placeBefore(parent: Node, child: HTMLElement, before: ChildNode | null)
     child.isConnected &&
     "moveBefore" in parent
   ) {
-    (parent as HTMLElement & { moveBefore(child: Node, before: Node | null): void }).moveBefore(
-      child,
-      before,
-    );
+    (
+      parent as HTMLElement & {
+        moveBefore(child: Node, before: Node | null): void;
+      }
+    ).moveBefore(child, before);
   } else parent.insertBefore(child, before);
 }
 
@@ -2851,25 +3176,46 @@ function richTextCommand(
   if (!surface || !profile) throw new Error("rich-text command requires a rich-text attachment");
   switch (action.type) {
     case "read-html":
-      return { type: "rich-text", result: { type: "string", value: surface.getHtml() } };
+      return {
+        type: "rich-text",
+        result: { type: "string", value: surface.getHtml() },
+      };
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };
     case "read-offset-text":
-      return { type: "rich-text", result: { type: "string", value: surface.getText() } };
+      return {
+        type: "rich-text",
+        result: { type: "string", value: surface.getText() },
+      };
     case "read-plain-text":
-      return { type: "rich-text", result: { type: "string", value: surface.plainText() } };
+      return {
+        type: "rich-text",
+        result: { type: "string", value: surface.plainText() },
+      };
     case "read-length":
-      return { type: "rich-text", result: { type: "number", value: surface.length() } };
+      return {
+        type: "rich-text",
+        result: { type: "number", value: surface.length() },
+      };
     case "read-nodes":
-      return { type: "rich-text", result: { type: "nodes", value: surface.getNodes() } };
+      return {
+        type: "rich-text",
+        result: { type: "nodes", value: surface.getNodes() },
+      };
     case "read-selection":
-      return { type: "rich-text", result: { type: "selection", value: surface.selection() } };
+      return {
+        type: "rich-text",
+        result: { type: "selection", value: surface.selection() },
+      };
     case "set-selection":
       surface.select(action.selection);
       return { type: "none" };
     case "read-selected-text":
-      return { type: "rich-text", result: { type: "string", value: surface.selectedText() } };
+      return {
+        type: "rich-text",
+        result: { type: "string", value: surface.selectedText() },
+      };
     case "format":
       surface.format(action.command, action.value);
       return { type: "none" };
@@ -2890,7 +3236,10 @@ function richTextCommand(
       surface.insertInline(action.html, action.at);
       return { type: "none" };
     case "read-link":
-      return { type: "rich-text", result: { type: "link", value: surface.linkAt(action.at) } };
+      return {
+        type: "rich-text",
+        result: { type: "link", value: surface.linkAt(action.at) },
+      };
     case "set-link":
       surface.setLink(action.range, { href: action.href, text: action.text });
       return { type: "none" };
@@ -2966,7 +3315,10 @@ function richTextCommand(
       surface.focus();
       return { type: "none" };
     case "read-host-rect":
-      return { type: "rich-text", result: { type: "rect", value: surface.hostRect() } };
+      return {
+        type: "rich-text",
+        result: { type: "rect", value: surface.hostRect() },
+      };
     case "print":
       printRichText(profile, surface.contentHost());
       return { type: "none" };
@@ -2975,7 +3327,9 @@ function richTextCommand(
         type: "rich-text",
         result: {
           type: "bytes-task",
-          value: pdfBytesFromTallElement(surface.contentHost(), { background: "#ffffff" }),
+          value: pdfBytesFromTallElement(surface.contentHost(), {
+            background: "#ffffff",
+          }),
         },
       };
   }
@@ -3248,7 +3602,9 @@ function installEventRouting(
     }
     const exported = result.export;
     if (exported && exported.bytes.byteLength > 0) {
-      const blob = new Blob([Uint8Array.from(exported.bytes).buffer], { type: exported.mime });
+      const blob = new Blob([Uint8Array.from(exported.bytes).buffer], {
+        type: exported.mime,
+      });
       const url = URL.createObjectURL(blob);
       source.fileDragBlobUrl = url;
       data.setData(
@@ -3636,7 +3992,12 @@ function windowTitleLabelCommand(
     restoreChildren();
     if (outcome.type === "cancel") setLeadingText(element, priorText);
     attachment.titleLabelEditCancel = null;
-    if (emit) tree.events({ type: "window-title-label-edit", id: attachment.id, outcome });
+    if (emit)
+      tree.events({
+        type: "window-title-label-edit",
+        id: attachment.id,
+        outcome,
+      });
   };
   const commit = () => finish({ type: "commit", value: leadingText(element).trim() }, true);
   const cancel = (emit: boolean) => finish({ type: "cancel" }, emit);
@@ -3661,16 +4022,21 @@ function windowTitleLabelCommand(
   element.focus();
 }
 
-export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree> {
+export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot | ModalHost, DomTree> {
   readonly #trees = new Map<WidgetId, DomTree>();
 
-  mount(root: RenderSnapshot, target: EventRouteRoot, events: WidgetEventSink): DomTree {
+  mount(
+    root: RenderSnapshot,
+    target: EventRouteRoot | ModalHost,
+    events: WidgetEventSink,
+  ): DomTree {
+    const nativeTarget = target instanceof ModalHost ? modalHostElement(target) : target;
     const styleElement = document.createElement("style");
     styleElement.textContent = RETAINED_CSS;
-    target.append(styleElement);
-    const tree = new DomTree(root.id, target, events, styleElement);
+    nativeTarget.append(styleElement);
+    const tree = new DomTree(root.id, nativeTarget, events, styleElement);
     const rootAttachment = realize(tree, root);
-    target.append(rootAttachment.element);
+    nativeTarget.append(rootAttachment.element);
     installEventRouting(tree, rootAttachment.element);
     mountedTrees.add(tree);
     this.#trees.set(root.id, tree);
@@ -3769,7 +4135,10 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
         element.scrollTo({ left: command.left, top: command.top });
         return { type: "none" };
       case "scroll-to-end":
-        element.scrollTo({ left: element.scrollLeft, top: element.scrollHeight });
+        element.scrollTo({
+          left: element.scrollLeft,
+          top: element.scrollHeight,
+        });
         return { type: "none" };
       case "read-text-selection": {
         const text = textControl(control);
@@ -3816,7 +4185,25 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
       case "window-frame":
         if (!current.windowFrame)
           throw new Error("window-frame command requires an application window");
-        return { type: "window-frame", result: current.windowFrame.command(command.command) };
+        if (command.command.type === "set-owner") {
+          const owner =
+            command.command.ownerId === null
+              ? null
+              : applicationWindowElement(command.command.ownerId as WidgetId);
+          if (command.command.ownerId !== null && !owner)
+            throw new Error("window owner is not mounted");
+          applyWindowFrameOwner(current.element, owner ?? null);
+          return { type: "window-frame", result: { type: "none" } };
+        }
+        if (command.command.type === "detach") {
+          applyWindowFrameDetach(current.element);
+          current.element.remove();
+          return { type: "window-frame", result: { type: "none" } };
+        }
+        return {
+          type: "window-frame",
+          result: current.windowFrame.command(command.command),
+        };
       case "rich-text":
         return richTextCommand(current, command.action);
       case "code-editor": {
@@ -3841,8 +4228,10 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
         return { type: "none" };
       case "slide":
         if (!current.slideSurface) throw new Error("slide command requires a slide surface");
-        current.slideSurface.command(command.action);
-        return { type: "none" };
+        return {
+          type: "slide",
+          result: current.slideSurface.command(command.action),
+        };
       case "vector-canvas":
         if (!current.vectorCanvasSurface)
           throw new Error("vector canvas command requires a vector canvas surface");
@@ -3870,7 +4259,12 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
             fixed: false,
             pixelated: false,
           },
-          (locked) => tree.events({ type: "canvas-pointer-lock", id: current.id, locked }),
+          (locked) =>
+            tree.events({
+              type: "canvas-pointer-lock",
+              id: current.id,
+              locked,
+            }),
         );
         return current.canvasSurface.command(command.action);
       }

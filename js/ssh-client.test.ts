@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseSshArgv } from "./ssh-client.ts";
+import { createSshReadQueue, parseSshArgv } from "./ssh-client.ts";
 
 describe("parseSshArgv", () => {
   test("user@host", () => {
@@ -33,5 +33,24 @@ describe("parseSshArgv", () => {
     expect(parseSshArgv(["ssh"])).toBeNull();
     expect(parseSshArgv(["ssh", "-h"])).toBeNull();
     expect(parseSshArgv(["ssh", "a", "b"])).toBeNull();
+  });
+});
+
+describe("createSshReadQueue", () => {
+  test("keeps byte order and resolves a pending reader", async () => {
+    const queue = createSshReadQueue();
+    const pending = queue.read();
+    queue.feed(new Uint8Array([1, 2]));
+    queue.feed(new Uint8Array([3]));
+    expect(await pending).toEqual(new Uint8Array([1, 2]));
+    expect(await queue.read()).toEqual(new Uint8Array([3]));
+  });
+
+  test("turns EOF into a null read", async () => {
+    const queue = createSshReadQueue();
+    const pending = queue.read();
+    queue.eof();
+    expect(await pending).toBeNull();
+    expect(await queue.read()).toBeNull();
   });
 });

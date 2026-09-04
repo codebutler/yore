@@ -4,7 +4,7 @@
 import { jsPDF, html2canvas } from "../../vendor/pdf/pdf.mjs";
 
 interface PdfDoc {
-  addPage(): void;
+  addPage(format?: string, orientation?: string): void;
   addImage(
     image: HTMLCanvasElement,
     format: string,
@@ -14,6 +14,7 @@ interface PdfDoc {
     height: number,
   ): void;
   output(type: "arraybuffer"): ArrayBuffer;
+  internal: { readonly pageSize: { getWidth(): number; getHeight(): number } };
 }
 
 interface PdfCtor {
@@ -46,6 +47,44 @@ async function awaitImages(element: HTMLElement): Promise<void> {
           }),
     ),
   );
+}
+
+/** Rasterize each connected element as a separate letter-sized PDF page. */
+export async function pdfBytesFromElementPages(
+  elements: readonly HTMLElement[],
+  opts: { readonly background?: string; readonly scale?: number } = {},
+): Promise<Uint8Array> {
+  let doc: PdfDoc | null = null;
+  for (const element of elements) {
+    await awaitImages(element);
+    const canvas = await rasterize(element, {
+      backgroundColor: opts.background ?? "#ffffff",
+      scale: opts.scale ?? 2,
+      useCORS: true,
+      logging: false,
+    });
+    const landscape = canvas.width > canvas.height;
+    if (!doc)
+      doc = new JsPdf({
+        unit: "pt",
+        format: "letter",
+        orientation: landscape ? "landscape" : "portrait",
+      });
+    else doc.addPage("letter", landscape ? "landscape" : "portrait");
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const availableWidth = pageWidth - MARGIN * 2;
+    const availableHeight = pageHeight - MARGIN * 2;
+    const ratio = Math.min(
+      availableWidth / Math.max(1, canvas.width),
+      availableHeight / Math.max(1, canvas.height),
+    );
+    const width = canvas.width * ratio;
+    const height = canvas.height * ratio;
+    doc.addImage(canvas, "JPEG", (pageWidth - width) / 2, (pageHeight - height) / 2, width, height);
+  }
+  if (!doc) doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
+  return new Uint8Array(doc.output("arraybuffer"));
 }
 
 export async function pdfBytesFromTallElement(

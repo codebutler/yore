@@ -26,36 +26,6 @@ import { sniffMagic } from "./magic.ts";
 import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
 import type { ExternalDropFile } from "../sdk/gui/toolkit.ts";
 
-// True iff a DataTransfer is carrying OS files (the "Files" type is
-// stamped by the browser for cross-origin file drags).
-export function dataTransferHasFiles(dt: { types?: ArrayLike<string> } | null | undefined) {
-  if (!dt || !dt.types) return false;
-  for (const t of Array.from(dt.types)) if (t === "Files") return true;
-  return false;
-}
-
-// Walk a DataTransfer's items list and return the dropped File objects.
-// The bytes are copied into userFS at import time, so no live OS handle
-// is retained (see the module header). Returns File[].
-export function extractDropFiles(dataTransfer: DataTransfer): File[] {
-  if (!dataTransfer) return [];
-  const out: File[] = [];
-  const items = dataTransfer.items;
-  if (items && items.length) {
-    for (const item of items) {
-      if (item.kind !== "file") continue;
-      const file = item.getAsFile();
-      if (file) out.push(file);
-    }
-    return out;
-  }
-  // Fallback for legacy DataTransfer.files.
-  if (dataTransfer.files) {
-    for (const file of dataTransfer.files) out.push(file);
-  }
-  return out;
-}
-
 // Map a magic-sniffed kind to a pixelarticon glyph class — used as a
 // fallback for the catch-all `file` type where there's no per-type
 // curated glyph. Image/audio/video/note get their glyphs from

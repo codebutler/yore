@@ -9,47 +9,44 @@
 // stack, and file opening. This file is checked under the no-DOM gate
 // (tsconfig.nodom.json — lib omits "dom", so HTMLElement/Element/KeyboardEvent/
 // AudioContext etc. don't exist here); window identity is the interned
-// WindowHandle from mountToolkitWindow, key events are WindowKeySample, and
-// audio/MIDI/backend instances stay on local structural interfaces
-// (AmpAudioEl/AmpMidiInfo/AmpBackend) instead of naming a real DOM type. All
+// semantic Window from mountToolkitWindow, key events are WindowKeyInfo, and
+// audio/MIDI/backend instances use typed platform/domain capabilities. All
 // UI lives in view.ts and all imperative surfaces in amp-window.ts. No
 // module-level mutable state — create() builds a fresh instance per launch.
 
-import { mountToolkitWindow } from "../../gui-app.ts";
+import { mountToolkitWindow, onAppWindowClose } from "../../gui-app.ts";
 import {
   showWindowGroup,
   hideWindowGroup,
   hideSingleWindow,
   showSingleWindow,
   unmaximizeWindow,
-  TOPIC_BEFORE_CLOSE,
 } from "../../window-actions.ts";
 import {
   onLayout,
   setWindowGeom,
   seedWindowSize,
   reflowCluster,
-  TOPIC_WINDOWS_CHANGED,
 } from "../../window-manager/index.ts";
-import { on as busOn } from "../../bus.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../audio.ts";
 import {
   ensureAudio,
-  getAudioCtx,
-  getMasterGain,
-  getAnalyserFFT,
+  audioState,
+  resumeAudio,
+  readFrequencyData,
 } from "../../../sdk/platform/audio.ts";
+import { createAudioMedia, type AudioMedia } from "../../../sdk/platform/media.ts";
 import { isMobile } from "../../mobile.ts";
 import { pickPath } from "../../file-picker.ts";
 import { list as vfsList, stat as vfsStat } from "../../vfs/index.ts";
+import type { VfsEntry } from "../../vfs/entries.ts";
 import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { Icon } from "../../../sdk/gui/toolkit.ts";
-import { windowAt, type WindowHandle, type WindowKeySample } from "../../../sdk/platform/window.ts";
+import { Icon, type Window, type WindowKeyInfo } from "../../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { setMusic, clearMusic } from "../../activity.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
-import { createBackend } from "./backend.ts";
+import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
 import {
   BACKEND_OPTIONS,
   formatTime,
@@ -60,7 +57,7 @@ import {
 } from "./amp-model.ts";
 import type { Track } from "./amp-model.ts";
 import { createAmpStore } from "./store.ts";
-import { adoptClusterChrome, createAmpDriver } from "./amp-window.ts";
+import { createAmpDriver } from "./amp-window.ts";
 import { buildControlsView, buildPlaylistView, buildSequencerView, buildVizView } from "./view.ts";
 import type { PanelId } from "./store.ts";
 
@@ -78,26 +75,6 @@ const PANEL_TITLE: Record<PanelId, string> = {
   sequencer: "Sequencer",
 };
 
-// ── Structural types (no-DOM gate: no HTMLElement/Element/KeyboardEvent/
-// AudioContext/AudioNode names may appear in this file) ─────────────────────
-
-// The subset of a real HTMLAudioElement the audio-file playback path reads.
-interface AmpAudioEl {
-  src: string;
-  currentTime: number;
-  duration: number;
-  preload: string;
-  play(): Promise<void>;
-  pause(): void;
-  addEventListener(type: string, listener: () => void): void;
-}
-
-// The slice of the parsed @tonejs/midi payload (js/midi-playback.ts) this
-// file reads directly.
-interface AmpMidiInfo {
-  duration: number;
-}
-
 // window-manager/index.js's workingArea() rect, as onLayout hands it.
 interface AmpWorkArea {
   top: number;
@@ -106,34 +83,6 @@ interface AmpWorkArea {
   bottom: number;
   width: number;
   height: number;
-}
-
-// The active MIDI backend — one of FluidSynthBackend / SoundfontBackend /
-// HybridBackend (js/apps/amp/backend.ts's createBackend()). Their concrete
-// signatures reference AudioContext/AudioNode and per-backend parsed-MIDI
-// shapes, none of which are declared under this file's no-DOM lib — so
-// audioCtx/destination/midi payloads stay opaque here, matching how
-// getAudioCtx()/getMasterGain() (untyped sdk/platform/audio.ts) already
-// resolve under this compilation. midiArrayBuffer stays a real ArrayBuffer (available in
-// the "es2022" lib, no DOM needed).
-interface AmpBackend {
-  playing: boolean;
-  init(audioCtx: unknown, destination: unknown): Promise<void>;
-  dispose?(): void;
-  loadMidi(midi: unknown, midiArrayBuffer: ArrayBuffer, file?: string): Promise<void>;
-  isReady(midi?: unknown): boolean;
-  play(fromSec: number): Promise<void>;
-  pause(): void;
-  stop(): void;
-  seek(toSec: number): void;
-  getPositionSec(): number;
-  getLatencySec?(): number;
-  setChannelMuted?(channel: number, muted: boolean): void;
-  getCatChannels?(): number[];
-}
-
-async function loadBackend(name: string): Promise<AmpBackend> {
-  return (await createBackend(name)) as unknown as AmpBackend;
 }
 
 // The entry shape openFile/openFilePicker/openAudioEntry read (a VFS record)
@@ -150,26 +99,40 @@ interface AmpOpenEntry {
   path?: string;
 }
 
-export function create() {
-  adoptClusterChrome();
+function openEntryFromVfs(entry: VfsEntry): AmpOpenEntry {
+  const text = (key: string): string | undefined => {
+    const value = entry[key];
+    return typeof value === "string" ? value : undefined;
+  };
+  return {
+    kind: text("kind"),
+    file: text("file"),
+    title: text("title"),
+    artist: text("artist"),
+    name: text("name"),
+    origName: text("origName"),
+    path: text("path"),
+  };
+}
 
+export function create() {
   const store = createAmpStore();
 
   // Window handles (opaque).
-  let leadWin: WindowHandle | null = null;
-  let vizWin: WindowHandle | null = null;
-  let playlistWin: WindowHandle | null = null;
-  let seqWin: WindowHandle | null = null;
-  const panelWinFor = (id: PanelId): WindowHandle | null =>
+  let leadWin: Window | null = null;
+  let vizWin: Window | null = null;
+  let playlistWin: Window | null = null;
+  let seqWin: Window | null = null;
+  const panelWinFor = (id: PanelId): Window | null =>
     id === "viz" ? vizWin : id === "playlist" ? playlistWin : seqWin;
 
   // Non-reactive playback plumbing.
   let backend: AmpBackend | null = null;
   let backendInitPromise: Promise<void> | null = null;
-  let midi: AmpMidiInfo | null = null;
+  let midi: AmpMidi | null = null;
   let midiBuffer: ArrayBuffer | null = null;
   let skipToSec = 0;
-  let audioEl: AmpAudioEl | null = null;
+  let audioEl: AudioMedia | null = null;
   let loadPromise: Promise<void> | null = null;
   let progressLoop: { stop(): void } | null = null;
 
@@ -210,8 +173,8 @@ export function create() {
     if (backendInitPromise) return backendInitPromise;
     ensureAudio();
     backendInitPromise = (async () => {
-      if (!backend) backend = await loadBackend(store.backendName.get());
-      await backend.init(getAudioCtx(), getMasterGain());
+      if (!backend) backend = await createBackend(store.backendName.get());
+      await backend.init();
     })();
     return backendInitPromise;
   }
@@ -266,8 +229,8 @@ export function create() {
       }
     }
     store.setBackend(name, soundfontUrl);
-    const next = await loadBackend(name);
-    await next.init(getAudioCtx(), getMasterGain());
+    const next = await createBackend(name);
+    await next.init();
     backend = next;
     backendInitPromise = Promise.resolve();
 
@@ -326,11 +289,7 @@ export function create() {
     if (store.currentItem.get()?.file === item.file) return;
     playerStop();
     if (audioEl) {
-      try {
-        audioEl.src = "";
-      } catch {
-        /* best-effort */
-      }
+      audioEl.dispose();
       audioEl = null;
       store.audioMode.set(false);
     }
@@ -358,7 +317,7 @@ export function create() {
       );
       loadPromise
         .then(syncSequencerCatChannels)
-        .catch((e: unknown) => console.warn("backend loadMidi failed:", e));
+        .catch((e) => console.warn("backend loadMidi failed:", e));
     } catch (e) {
       driver.setPlaylistLoading(item.file, false);
       driver.setNowPlaying("Failed to load: " + item.file);
@@ -390,8 +349,7 @@ export function create() {
     }
     if (!midi || store.playing.get()) return;
     ensureAudio();
-    const audioCtx = getAudioCtx()!;
-    if (audioCtx.state === "suspended") await audioCtx.resume();
+    if (audioState() === "suspended") await resumeAudio();
 
     if (!backendInitPromise || !backend || !backend.isReady(midi)) driver.setNowPlaying("Loading…");
     try {
@@ -435,7 +393,7 @@ export function create() {
   function playerStop(): void {
     if (audioEl) {
       audioEl.pause();
-      audioEl.currentTime = 0;
+      audioEl.seek(0);
     } else if (backend) backend.stop();
     store.playing.set(false);
     driver.seekSetValue(0);
@@ -484,7 +442,7 @@ export function create() {
     if (audioEl) {
       const dur = audioEl.duration || 0;
       const clamped = Math.max(0, Math.min(dur, sec));
-      audioEl.currentTime = clamped;
+      audioEl.seek(clamped);
       driver.seekSetValue(secondsToMs(clamped));
       updateTimeReadout(clamped);
       return;
@@ -589,7 +547,7 @@ export function create() {
   }
   let lastTrayPlaying: boolean | null = null;
   function refreshTrayPlayingState(): void {
-    const isHidden = !leadWin || leadWin.flag("closed");
+    const isHidden = !leadWin || leadWin.isClosed();
     const shouldShow = !!(store.playing.get() && isHidden);
     if (shouldShow === lastTrayPlaying) return;
     lastTrayPlaying = shouldShow;
@@ -599,12 +557,12 @@ export function create() {
   let trayEqBuf: Uint8Array<ArrayBuffer> | null = null;
   function updateTrayEqBars(): void {
     if (!lastTrayPlaying) return;
-    const analyser = getAnalyserFFT();
-    if (!analyser) return;
-    if (!trayEqBuf || trayEqBuf.length !== analyser.frequencyBinCount) {
-      trayEqBuf = new Uint8Array(analyser.frequencyBinCount);
+    const frequencies = readFrequencyData();
+    if (!frequencies) return;
+    if (!trayEqBuf || trayEqBuf.length !== frequencies.length) {
+      trayEqBuf = new Uint8Array(frequencies.length);
     }
-    analyser.getByteFrequencyData(trayEqBuf);
+    trayEqBuf.set(frequencies);
     const peak = (lo: number, hi: number): number => {
       let m = 0;
       for (let i = lo; i <= hi && i < trayEqBuf!.length; i++)
@@ -624,7 +582,7 @@ export function create() {
   function togglePanel(id: PanelId): void {
     const win = panelWinFor(id);
     if (!win) return;
-    const isHidden = win.flag("minimized") || win.flag("closed");
+    const isHidden = win.isMinimized() || win.isClosed();
     if (isHidden) showSingleWindow(win);
     else hideSingleWindow(win);
     syncPanelStates();
@@ -632,13 +590,13 @@ export function create() {
   function syncPanelStates(): void {
     for (const id of ["viz", "playlist", "sequencer"] as PanelId[]) {
       const win = panelWinFor(id);
-      const open = !!win && !win.flag("minimized") && !win.flag("closed");
+      const open = !!win && !win.isMinimized() && !win.isClosed();
       store.panelOpen[id].set(open);
     }
   }
 
   // ── keyboard ────────────────────────────────────────────────────────────
-  function onPlayerKey(e: WindowKeySample): boolean {
+  function onPlayerKey(e: WindowKeyInfo): boolean {
     if (e.meta || e.ctrl || e.alt || e.inText) return false;
     switch (e.key) {
       case " ":
@@ -721,6 +679,8 @@ export function create() {
           compact: true,
           width: PLAYER_W,
           height: VIZ_H,
+          independentClose: true,
+          mobileClusterSeparator: "strong",
           dockTo: "Amp",
           dockSide: "bottom",
         },
@@ -740,6 +700,8 @@ export function create() {
           compact: true,
           width: PLAYLIST_W,
           height: PLAYLIST_H,
+          independentClose: true,
+          mobileClusterSeparator: "subtle",
           dockTo: "Amp",
           dockSide: "right",
           dockFitHeight: true,
@@ -759,6 +721,8 @@ export function create() {
           compact: true,
           width: PLAYER_W,
           height: SEQUENCER_H,
+          independentClose: true,
+          mobileClusterSeparator: "subtle",
           dockTo: "Viz",
           dockSide: "bottom",
           dockFitWidth: false,
@@ -773,10 +737,10 @@ export function create() {
     seqWin = seq.win;
 
     // Re-layout the sequencer grid when its window's geometry settles
-    // (drag/resize end) — the platform handle's onGeomSettled replaced the
+    // (drag/resize end) — the platform handle's onGeometryChange replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
-    seqWin.onGeomSettled(() => driver.seqRelayout());
-    leadWin.setKeyHandler((e) => onPlayerKey(e));
+    seqWin.onGeometryChange(() => driver.seqRelayout());
+    leadWin.onKey((e) => onPlayerKey(e));
 
     const { restoreClusterDocks, restoreClusterOpenState } =
       await import("../../window-manager/cluster.ts");
@@ -791,12 +755,12 @@ export function create() {
   function installLayout(): void {
     function layoutMobile(wa: AmpWorkArea): void {
       for (const w of [leadWin, vizWin, playlistWin, seqWin]) {
-        if (w?.flag("maximized")) unmaximizeWindow(w);
+        if (w) unmaximizeWindow(w);
       }
       const ctrlH = 132;
       const isOpen = (id: PanelId): boolean => {
         const el = panelWinFor(id);
-        return !!el && !el.flag("closed") && !el.flag("minimized");
+        return !!el && !el.isClosed() && !el.isMinimized();
       };
       const subs = (["viz", "playlist", "sequencer"] as PanelId[]).filter(isOpen);
       const free = Math.max(0, wa.height - ctrlH);
@@ -815,9 +779,9 @@ export function create() {
 
     let mobileLastWA: AmpWorkArea | null = null;
     if (isMobile()) {
-      busOn(TOPIC_WINDOWS_CHANGED, () => {
+      relayoutMobile = () => {
         if (mobileLastWA) layoutMobile(mobileLastWA);
-      });
+      };
     }
 
     onLayout(({ wa, snap }: { wa: AmpWorkArea; snap: (v: number) => number }) => {
@@ -841,6 +805,8 @@ export function create() {
 
   // ── lifecycle ────────────────────────────────────────────────────────────
   let mounted = false;
+  let relayoutMobile: (() => void) | null = null;
+  let removePanelCloseListener: (() => void) | null = null;
   async function ensureMounted(): Promise<void> {
     if (mounted) return;
     mounted = true;
@@ -850,11 +816,11 @@ export function create() {
     setDisplayState("stopped");
     if (!store.currentItem.get()) driver.setNowPlaying("— No file —");
     // Subordinate panels can be closed via their own × — resync toggles.
-    busOn(TOPIC_BEFORE_CLOSE, (closedWinRaw: unknown) => {
-      const closedWin = windowAt(closedWinRaw);
-      if (closedWin && closedWin.group() === "amp") {
-        queueMicrotask(syncPanelStates);
-      }
+    removePanelCloseListener = onAppWindowClose("amp", () => {
+      queueMicrotask(() => {
+        syncPanelStates();
+        relayoutMobile?.();
+      });
     });
   }
 
@@ -866,6 +832,7 @@ export function create() {
   async function show(): Promise<void> {
     await ensureMounted();
     ensureTrayIcon();
+    if (!leadWin) return;
     showWindowGroup(leadWin);
     syncPanelStates();
     refreshTrayPlayingState();
@@ -877,19 +844,23 @@ export function create() {
   }
 
   function isVisible(): boolean {
-    return !!(leadWin && !leadWin.flag("minimized"));
+    return !!(leadWin && !leadWin.isMinimized());
   }
 
   function onQuit(): void {
+    removePanelCloseListener?.();
+    removePanelCloseListener = null;
     try {
       if (store.playing.get()) playerPause();
     } catch {
       /* ignore */
     }
+    audioEl?.dispose();
+    audioEl = null;
     driver.teardown();
     for (const w of [leadWin, vizWin, playlistWin, seqWin]) {
       try {
-        w?.remove();
+        w?.detach();
       } catch {
         /* ignore */
       }
@@ -922,7 +893,8 @@ export function create() {
     if (!path) return;
     let entry: AmpOpenEntry | undefined;
     try {
-      entry = ((await vfsStat(path)) as AmpOpenEntry | null) ?? undefined;
+      const record = await vfsStat(path);
+      entry = record ? openEntryFromVfs(record) : undefined;
     } catch (e) {
       console.error("[amp] stat failed for", path, e);
       return;
@@ -959,35 +931,33 @@ export function create() {
       console.error("[amp] readURL failed:", e);
       return;
     }
-    audioEl.src = url;
+    audioEl.source(url);
     store.currentItem.set({ file: path, title: nowPlayingTitle(entry) });
     driver.setNowPlaying(nowPlayingTitle(entry));
     refreshTrayLabel();
     await playerPlay();
   }
 
-  function createAudioElement(): AmpAudioEl {
-    const AudioCtor = (globalThis as unknown as { Audio: new () => AmpAudioEl }).Audio;
-    const el = new AudioCtor();
-    el.preload = "metadata";
-    el.addEventListener("loadedmetadata", () => {
-      const dur = el.duration || 0;
+  function createAudioElement(): AudioMedia {
+    const media = createAudioMedia();
+    media.onLoadedMetadata(() => {
+      const dur = media.duration || 0;
       driver.seekSetMax(secondsToMs(dur));
       driver.seekSetValue(0);
       updateTimeReadout(0);
     });
-    el.addEventListener("timeupdate", () => {
+    media.onTimeUpdate(() => {
       if (driver.seekIsScrubbing()) return;
-      driver.seekSetValue(secondsToMs(el.currentTime));
-      updateTimeReadout(el.currentTime);
+      driver.seekSetValue(secondsToMs(media.currentTime));
+      updateTimeReadout(media.currentTime);
     });
-    el.addEventListener("ended", () => {
+    media.onEnded(() => {
       store.playing.set(false);
       setDisplayState("stopped");
       refreshTrayPlayingState();
       publishActivity();
     });
-    return el;
+    return media;
   }
 
   return { show, hide, isVisible, mount, onQuit, openFile };

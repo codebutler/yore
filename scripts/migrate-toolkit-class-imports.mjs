@@ -93,7 +93,6 @@ export const KERNEL_TERMINOLOGY_RENAMES = new Map([
   ["resetRetainedIdsForTest", "resetWidgetIdsForTest"],
   ["DomRetainedRenderer", "DomWidgetRenderer"],
   ["setRetainedGlyphProvider", "setWidgetGlyphProvider"],
-  ["setRetainedTooltipProvider", "setWidgetTooltipProvider"],
 ]);
 const KERNEL_DECLARATION_PATHS = new Map([
   ...[
@@ -113,9 +112,10 @@ const KERNEL_DECLARATION_PATHS = new Map([
     "RetainedEventResponse",
     "RetainedEventSink",
   ].map((name) => [name, "sdk/platform/renderer/types.ts"]),
-  ...["DomRetainedRenderer", "setRetainedGlyphProvider", "setRetainedTooltipProvider"].map(
-    (name) => [name, "sdk/platform/renderer/dom-renderer.ts"],
-  ),
+  ...["DomRetainedRenderer", "setRetainedGlyphProvider"].map((name) => [
+    name,
+    "sdk/platform/renderer/dom-renderer.ts",
+  ]),
 ]);
 const MOUNT_API_RENAMES = new Map([
   ["mountRetainedRoot", "mountWidgetRoot"],

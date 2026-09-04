@@ -132,7 +132,12 @@ function pumpFrame() {
       const resized = w !== lastW || h !== lastH;
       lastW = w;
       lastH = h;
-      self.postMessage({ type: "frame", bitmap, resized }, [bitmap]);
+      // The host receives a renderer-neutral pixel value. The worker may use
+      // ImageBitmap internally for efficient staging, but that implementation
+      // object never crosses into app code.
+      const pixels = new Uint8ClampedArray(staging.data);
+      bitmap.close();
+      self.postMessage({ type: "frame", width: w, height: h, pixels, resized }, [pixels.buffer]);
       if (!firstFrameSent) {
         firstFrameSent = true;
         // The guest has painted — the BootProgress seam's "loaded" moment.

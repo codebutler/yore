@@ -1,8 +1,13 @@
 // Renderer-private native realization for the retained EngineSurface widget.
 
-import { engineSurfaceRegistration, type EngineSurfaceEngine } from "./engine-surface-registry.ts";
+import { createClassicubeEngine } from "./vendors/classicube.ts";
+import { createDoomEngine } from "./vendors/doom.ts";
+import { createGeckoEngine } from "./vendors/gecko.ts";
+import { createTuxRacerEngine } from "./vendors/tuxracer.ts";
 import type {
   EngineSurfaceAction,
+  EngineSurfaceController,
+  EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
   EngineSurfaceState,
@@ -16,6 +21,27 @@ export interface EngineSurfaceCallbacks {
   ) => void;
   readonly onTitle: (title: string) => void;
   readonly onNewWindow: (url: string) => void;
+}
+
+export interface EngineSurfaceHandlers {
+  readonly onStatus: (message: string) => void;
+  readonly onOverlay: (message: string | null) => void;
+  readonly onLocation: (
+    location: EngineSurfaceLocation,
+    change: EngineSurfaceLocationChange,
+  ) => void;
+  readonly onTitle: (title: string) => void;
+  readonly onNewWindow: (url: string) => void;
+  readonly controller?: EngineSurfaceController;
+}
+
+export interface EngineSurfaceEngine {
+  load(options: EngineSurfaceLoad): Promise<void>;
+  reload(): Promise<void>;
+  back?: () => Promise<void>;
+  forward?: () => Promise<void>;
+  resize(width: number, height: number): Promise<void>;
+  dispose(): void;
 }
 
 export class EngineSurface {
@@ -72,8 +98,8 @@ export class EngineSurface {
   }
 
   update(state: EngineSurfaceState): void {
-    if (state.registration !== this.#state.registration) {
-      throw new Error("an engine-surface registration cannot change after realization");
+    if (state.kind !== this.#state.kind) {
+      throw new Error("an engine-surface kind cannot change after realization");
     }
     const parkedChanged = state.parked !== this.#state.parked;
     this.#state = state;
@@ -122,8 +148,14 @@ export class EngineSurface {
     const height = Math.max(1, this.host.clientHeight || this.#canvas.clientHeight);
     this.#canvas.width = width;
     this.#canvas.height = height;
-    const registration = engineSurfaceRegistration(this.#state.registration);
-    this.#engine = registration.create(this.#canvas, {
+    const create = {
+      doom: createDoomEngine,
+      classicube: createClassicubeEngine,
+      tuxracer: createTuxRacerEngine,
+      gecko: createGeckoEngine,
+    }[this.#state.kind];
+    if (!create) throw new Error(`unsupported engine surface kind: ${this.#state.kind}`);
+    this.#engine = create(this.#canvas, {
       onStatus: (message) => this.callbacks.onStatus(message),
       onOverlay: (message) => {
         if (message == null) {
@@ -141,6 +173,7 @@ export class EngineSurface {
       onLocation: (location, change) => this.callbacks.onLocation(location, change),
       onTitle: (title) => this.callbacks.onTitle(title),
       onNewWindow: (url) => this.callbacks.onNewWindow(url),
+      controller: this.#state.controller,
     });
     return this.#engine;
   }

@@ -3,7 +3,7 @@
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
 // the net recv handlers that route incoming actions into store.ts, the manifest
 // bus-event mirroring, the tray icon, and browser online/offline + disconnection
-// detection. Window identity is the interned WindowHandle from
+// detection. Window identity is the semantic Window object from
 // mountToolkitWindow / mountToolkitInstanceWindow; all UI lives in the view
 // files. No module-level mutable state — create() builds a fresh instance per
 // launch (the factory-closure rule).
@@ -15,7 +15,7 @@ import {
   hideWindowGroup,
   requestAttention,
 } from "../../window-actions.ts";
-import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/dom.ts";
+import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/lifecycle.ts";
 import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
@@ -79,7 +79,7 @@ import type { ScriptsStorage } from "./scripts/index.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
-import type { WindowHandle } from "../../../sdk/platform/window.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { createBuzzStore, type RosterRec } from "./store.ts";
 import { buildBuddyListView, type BuddyListHandle } from "./buddy-list-view.ts";
 import { buildImView } from "./im-window-view.ts";
@@ -94,7 +94,7 @@ import {
   type PrefsSnapshot,
 } from "./dialogs.ts";
 
-type WinHandle = WindowHandle;
+type WinHandle = Window;
 
 const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
 const ERROR_MESSAGES: Record<string, string> = {
@@ -130,8 +130,8 @@ export function create() {
   const store = createBuzzStore();
   let signedOn = false;
 
-  // Window handles (hand-cached singletons + instance maps). mountToolkitWindow
-  // / mountToolkitInstanceWindow return the interned WindowHandle; visibility
+  // Window objects (hand-cached singletons + instance maps). mountToolkitWindow
+  // / mountToolkitInstanceWindow return semantic Window objects; visibility
   // and attention go through flag() / requestAttention, not dataset/classList.
   let signonWin: WinHandle | null = null;
   let signonHandle: SignonHandle | null = null;
@@ -180,7 +180,7 @@ export function create() {
     signonPromise = (async () => {
       const id = await loadIdentity();
       const initialName = id.screenName || autogenScreenName();
-      const { win, value } = await mountToolkitWindow(
+      const { win, value } = await mountToolkitWindow<SignonHandle>(
         {
           app: "buzz",
           title: "Sign On",
@@ -194,13 +194,14 @@ export function create() {
         (window) => buildSignonView(window, { onSignOn: doSignOn, initialName }),
       );
       signonWin = win;
-      signonHandle = value as SignonHandle;
+      signonHandle = value ?? null;
     })();
     return signonPromise;
   }
 
   async function showSignon(): Promise<void> {
     await ensureSignon();
+    if (!signonWin) return;
     signonHandle?.reset();
     showWindowGroup(signonWin);
     signonHandle?.focus();
@@ -253,7 +254,7 @@ export function create() {
     if (buddyHandle) return;
     if (buddyPromise) return buddyPromise;
     buddyPromise = (async () => {
-      const { win, value } = await mountToolkitWindow(
+      const { win, value } = await mountToolkitWindow<BuddyListHandle>(
         {
           app: "buzz",
           title: "Buzz",
@@ -274,13 +275,14 @@ export function create() {
           }),
       );
       buddyWin = win;
-      buddyHandle = value as BuddyListHandle;
+      buddyHandle = value ?? null;
     })();
     return buddyPromise;
   }
 
   async function showBuddyList(): Promise<void> {
     await ensureBuddyList();
+    if (!buddyWin) return;
     await store.refreshBuddies();
     store.refreshRoster();
     showWindowGroup(buddyWin);
@@ -518,7 +520,9 @@ export function create() {
           noMaximize: true,
           noTaskButton: true,
           noResize: true,
-          onClose: () => hideWindowGroup(prefsWin),
+          onClose: () => {
+            if (prefsWin) hideWindowGroup(prefsWin);
+          },
         },
         (window) =>
           buildPrefsView(window, {
@@ -529,17 +533,19 @@ export function create() {
               await setPref("soundsEnabled", next.soundsEnabled);
               await setPref("sendReadReceipts", next.sendReadReceipts);
               await setPref("shareActivity", next.shareActivity);
-              hideWindowGroup(prefsWin);
+              if (prefsWin) hideWindowGroup(prefsWin);
               await broadcastPresence();
             },
-            onClose: () => hideWindowGroup(prefsWin),
+            onClose: () => {
+              if (prefsWin) hideWindowGroup(prefsWin);
+            },
           }),
       );
       prefsWin = win;
       prefsHandle = value ?? null;
     }
     prefsHandle?.refresh();
-    showWindowGroup(prefsWin);
+    if (prefsWin) showWindowGroup(prefsWin);
   }
 
   async function openAwayDialog(): Promise<void> {
@@ -552,7 +558,9 @@ export function create() {
           minimized: true,
           noMaximize: true,
           noResize: true,
-          onClose: () => hideWindowGroup(awayWin),
+          onClose: () => {
+            if (awayWin) hideWindowGroup(awayWin);
+          },
         },
         (window) =>
           buildAwayView(window, {
@@ -560,16 +568,18 @@ export function create() {
             onConfirm: async (message) => {
               await setPref("awayMessage", message);
               await setMyStatus("away", message);
-              hideWindowGroup(awayWin);
+              if (awayWin) hideWindowGroup(awayWin);
             },
-            onClose: () => hideWindowGroup(awayWin),
+            onClose: () => {
+              if (awayWin) hideWindowGroup(awayWin);
+            },
           }),
       );
       awayWin = win;
       awayHandle = value ?? null;
     }
     awayHandle?.refresh();
-    showWindowGroup(awayWin);
+    if (awayWin) showWindowGroup(awayWin);
     awayHandle?.focus();
   }
 
@@ -583,18 +593,22 @@ export function create() {
           minimized: true,
           noMaximize: true,
           noResize: true,
-          onClose: () => hideWindowGroup(joinWin),
+          onClose: () => {
+            if (joinWin) hideWindowGroup(joinWin);
+          },
         },
         (window) =>
           buildJoinChatView(window, {
             onJoin: (slug, pw) => void openRoomWindow(slug, pw),
-            onClose: () => hideWindowGroup(joinWin),
+            onClose: () => {
+              if (joinWin) hideWindowGroup(joinWin);
+            },
           }),
       );
       joinWin = win;
       joinHandle = value ?? null;
     }
-    showWindowGroup(joinWin);
+    if (joinWin) showWindowGroup(joinWin);
     joinHandle?.focus();
   }
 
@@ -764,7 +778,7 @@ export function create() {
       if (!win || isNew) {
         await openImWindow(rec.pubkey, { focus: false, front: false });
         requestAttention(imWins.get(rec.pubkey)!);
-      } else if (!(win.flag("active") && !win.flag("minimized"))) {
+      } else if (!(win.isActive() && !win.isMinimized())) {
         requestAttention(win);
       }
       // net.ts's ActionRecv types peerId as plain `string`, but its own SELF
@@ -926,7 +940,7 @@ export function create() {
       try {
         imViews.get(pubkey)?.dispose();
         hideWindowGroup(win);
-        win.destroy();
+        win.detach();
       } catch {}
     }
     imWins.clear();
@@ -935,7 +949,7 @@ export function create() {
       try {
         roomViews.get(slug)?.dispose();
         hideWindowGroup(win);
-        win.destroy();
+        win.detach();
       } catch {}
     }
     roomWins.clear();
@@ -1071,8 +1085,7 @@ export function create() {
 
   // ── public surface ──────────────────────────────────────────────────────────
   function isVisible(): boolean {
-    const shown = (w: WinHandle | null): boolean =>
-      !!(w && !w.flag("minimized") && !w.flag("closed"));
+    const shown = (w: WinHandle | null): boolean => !!(w && !w.isMinimized() && !w.isClosed());
     return shown(signonWin) || shown(buddyWin);
   }
 

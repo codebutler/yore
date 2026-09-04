@@ -1,5 +1,5 @@
 // Private DOM realization for VectorCanvas. The public contract carries only
-// closed SVG values and semantic input samples; node maps and native controls
+// closed vector values and semantic input samples; node maps and native controls
 // stay inside this module.
 
 import type {
@@ -8,101 +8,22 @@ import type {
   VectorCanvasDoubleClick,
   VectorCanvasHit,
   VectorCanvasModifiers,
+  VectorCanvasNode,
+  VectorCanvasEffect,
+  VectorCanvasPaint,
   VectorCanvasPointerSample,
   VectorCanvasState,
-  VectorCanvasSvgAttributes,
-  VectorCanvasSvgNode,
   VectorCanvasTextEdit,
 } from "./renderer/types.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 const SAFE_IMAGE = /^data:image\/(?:gif|jpe?g|png|webp|avif);base64,[a-z0-9+/]+=*$/i;
-const TAGS = new Set([
-  "g",
-  "defs",
-  "linearGradient",
-  "radialGradient",
-  "stop",
-  "filter",
-  "feDropShadow",
-  "feGaussianBlur",
-  "feColorMatrix",
-  "feComponentTransfer",
-  "feFuncR",
-  "feFuncG",
-  "feFuncB",
-  "clipPath",
-  "mask",
-  "rect",
-  "circle",
-  "ellipse",
-  "line",
-  "path",
-  "polygon",
-  "polyline",
-  "text",
-  "textPath",
-  "image",
-  "tspan",
-]);
-const ATTRS = new Set([
-  "x",
-  "y",
-  "x1",
-  "y1",
-  "x2",
-  "y2",
-  "cx",
-  "cy",
-  "r",
-  "rx",
-  "ry",
-  "width",
-  "height",
-  "d",
-  "points",
-  "viewBox",
-  "fill",
-  "stroke",
-  "stroke-width",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "opacity",
-  "fill-opacity",
-  "stroke-opacity",
-  "transform",
-  "preserveAspectRatio",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "text-anchor",
-  "startOffset",
-  "dominant-baseline",
-  "href",
-  "id",
-  "in",
-  "stdDeviation",
-  "flood-color",
-  "flood-opacity",
-  "result",
-  "type",
-  "values",
-  "slope",
-  "fill-rule",
-  "stroke-dasharray",
-  "clip-path",
-  "mask",
-  "dy",
-  "offset",
-  "gradientUnits",
-  "gradientTransform",
-  "stop-color",
-  "stop-opacity",
-  "filterUnits",
-  "filter",
-  "color-interpolation-filters",
-]);
+
+/** Pure security predicate shared with the renderer contract test. */
+export function isSafeVectorCanvasImageSource(source: string): boolean {
+  return SAFE_IMAGE.test(source);
+}
 
 export interface VectorCanvasSurfaceCallbacks {
   readonly onPointer?: (sample: VectorCanvasPointerSample) => void;
@@ -124,27 +45,37 @@ function pointerType(value: string): VectorCanvasPointerSample["pointerType"] {
   return value === "mouse" || value === "touch" || value === "pen" ? value : "unknown";
 }
 
-function safeAttr(name: string, value: unknown): string | null {
-  if (!ATTRS.has(name) || value === undefined || value === null) return null;
-  if (name === "href") return typeof value === "string" && SAFE_IMAGE.test(value) ? value : null;
-  if (typeof value === "number") return Number.isFinite(value) ? String(value) : null;
-  if (typeof value !== "string" || [...value].some((char) => char.charCodeAt(0) < 0x20))
-    return null;
-  if (["fill", "stroke", "filter", "clip-path", "mask"].includes(name) && /url\(/i.test(value))
-    return /^url\(#[A-Za-z_][A-Za-z0-9_.:-]*\)$/.test(value) ? value : null;
-  return value;
+function setOn(element: Element, name: string, value: number | string): void {
+  if (typeof value === "number" && !Number.isFinite(value)) return;
+  if (typeof value === "string" && [...value].some((char) => char.charCodeAt(0) < 0x20)) return;
+  element.setAttribute(name, String(value));
 }
 
-/** Pure sanitization seam used by the DOM writer and security tests. */
-export function sanitizeVectorCanvasAttributes(
-  attrs: VectorCanvasSvgAttributes,
-): VectorCanvasSvgAttributes {
-  const result: Record<string, number | string> = {};
-  for (const [name, value] of Object.entries(attrs)) {
-    const sanitized = safeAttr(name, value);
-    if (sanitized !== null) result[name] = sanitized;
+function pathData(node: Extract<VectorCanvasNode, { kind: "path" }>): string {
+  if (node.rings) {
+    return node.rings
+      .filter((ring) => ring.length > 0)
+      .map(
+        (ring) =>
+          `M ${ring[0].x} ${ring[0].y} ${ring
+            .slice(1)
+            .map((point) => `L ${point.x} ${point.y}`)
+            .join(" ")} Z`,
+      )
+      .join(" ");
   }
-  return result as VectorCanvasSvgAttributes;
+  const points = node.points ?? [];
+  if (!points.length) return "";
+  let result = `M ${points[0].x} ${points[0].y}`;
+  const segments = node.closed ? points.length : points.length - 1;
+  for (let index = 0; index < segments; index++) {
+    const start = points[index];
+    const end = points[(index + 1) % points.length];
+    const c1 = start.handleOut ?? [start.x, start.y];
+    const c2 = end.handleIn ?? [end.x, end.y];
+    result += ` C ${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${end.x} ${end.y}`;
+  }
+  return node.closed ? `${result} Z` : result;
 }
 
 export class VectorCanvasSurface {
@@ -215,19 +146,29 @@ export class VectorCanvasSurface {
     action: VectorCanvasAction,
   ):
     | { readonly type: "vector-canvas-measure"; readonly bounds: VectorCanvasBounds | null }
+    | { readonly type: "vector-canvas-svg"; readonly source: string }
+    | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
     | { readonly type: "none" } {
     if (this.#disposed) return { type: "none" };
     if (action.type === "focus") {
       this.#overlay.focus();
       return { type: "none" };
     }
-    const target = this.#keys.get(action.key);
-    if (!target || !(target instanceof SVGGraphicsElement))
-      return { type: "vector-canvas-measure", bounds: null };
-    const box = target.getBBox();
+    if (action.type === "measure") {
+      const target = this.#keys.get(action.key);
+      if (!target || !(target instanceof SVGGraphicsElement))
+        return { type: "vector-canvas-measure", bounds: null };
+      const box = target.getBBox();
+      return {
+        type: "vector-canvas-measure",
+        bounds: { x: box.x, y: box.y, width: box.width, height: box.height },
+      };
+    }
+    const source = this.#serializeContent();
+    if (action.type === "export-svg") return { type: "vector-canvas-svg", source };
     return {
-      type: "vector-canvas-measure",
-      bounds: { x: box.x, y: box.y, width: box.width, height: box.height },
+      type: "vector-canvas-png",
+      dataUrl: this.#rasterize(source, action.scale, action.region),
     };
   }
 
@@ -244,7 +185,60 @@ export class VectorCanvasSurface {
     return svg;
   }
 
-  #renderTree(svg: SVGSVGElement, nodes: readonly VectorCanvasSvgNode[]): void {
+  #serializeContent(): string {
+    const svg = this.#content.cloneNode(true) as SVGSVGElement;
+    svg.setAttribute("xmlns", SVG_NS);
+    svg.setAttribute("xmlns:xlink", XLINK_NS);
+    const body = new XMLSerializer().serializeToString(svg);
+    return `<?xml version="1.0" encoding="UTF-8"?>\n${body}`;
+  }
+
+  #rasterize(source: string, requestedScale: number, region?: VectorCanvasBounds): Promise<string> {
+    const scale = Number.isFinite(requestedScale) && requestedScale > 0 ? requestedScale : 1;
+    const crop = region ?? {
+      x: 0,
+      y: 0,
+      width: this.#state.width,
+      height: this.#state.height,
+    };
+    const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    return new Promise<string>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(crop.width * scale));
+          canvas.height = Math.max(1, Math.round(crop.height * scale));
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("VectorCanvas PNG export requires a 2D canvas context");
+          context.drawImage(
+            image,
+            crop.x,
+            crop.y,
+            crop.width,
+            crop.height,
+            0,
+            0,
+            canvas.width,
+            canvas.height,
+          );
+          resolve(canvas.toDataURL("image/png"));
+        } catch (error) {
+          reject(error);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("VectorCanvas SVG could not be rasterized"));
+      };
+      image.src = url;
+    });
+  }
+
+  #renderTree(svg: SVGSVGElement, nodes: readonly VectorCanvasNode[]): void {
     svg.replaceChildren();
     if (svg === this.#content) this.#keys.clear();
     svg.setAttribute("width", String(Math.max(1, finite(this.#state.width, 1))));
@@ -259,31 +253,278 @@ export class VectorCanvasSurface {
       "viewBox",
       `${finite(viewBox.x)} ${finite(viewBox.y)} ${Math.max(1, finite(viewBox.width, 1))} ${Math.max(1, finite(viewBox.height, 1))}`,
     );
+    const defs = document.createElementNS(SVG_NS, "defs");
+    svg.append(defs);
     for (const node of nodes) {
-      const element = this.#node(node);
+      const element = this.#node(node, defs);
       if (element) svg.append(element);
     }
   }
 
-  #node(node: VectorCanvasSvgNode): SVGElement | null {
-    if (!TAGS.has(node.tag)) return null;
-    const element = document.createElementNS(SVG_NS, node.tag) as SVGElement;
+  #node(node: VectorCanvasNode, defs: SVGDefsElement): SVGElement | null {
+    const tag = node.kind === "group" ? "g" : node.kind === "rectangle" ? "rect" : node.kind;
+    const element = document.createElementNS(SVG_NS, tag) as SVGElement;
     this.#nodes.set(element, node.hit ?? null);
     if (node.key) this.#keys.set(node.key, element);
-    for (const [name, attr] of Object.entries(sanitizeVectorCanvasAttributes(node.attrs ?? {}))) {
-      if (name === "href") element.setAttributeNS(XLINK_NS, "href", attr);
-      else element.setAttribute(name, attr);
+    const set = (name: string, value: number | string): void => {
+      if (typeof value === "number" && !Number.isFinite(value)) return;
+      if (typeof value === "string" && [...value].some((char) => char.charCodeAt(0) < 0x20)) return;
+      element.setAttribute(name, String(value));
+    };
+    if (node.kind === "rectangle") {
+      set("x", node.x);
+      set("y", node.y);
+      set("width", node.width);
+      set("height", node.height);
+      if (node.radius !== undefined) {
+        set("rx", node.radius);
+        set("ry", node.radius);
+      }
+    } else if (node.kind === "ellipse") {
+      set("cx", node.cx);
+      set("cy", node.cy);
+      set("rx", node.radiusX);
+      set("ry", node.radiusY);
+    } else if (node.kind === "line") {
+      set("x1", node.x1);
+      set("y1", node.y1);
+      set("x2", node.x2);
+      set("y2", node.y2);
+    } else if (node.kind === "path") {
+      set("d", pathData(node));
+      if (node.evenOdd) set("fill-rule", "evenodd");
+    } else if (node.kind === "image") {
+      if (isSafeVectorCanvasImageSource(node.source)) {
+        set("x", node.x);
+        set("y", node.y);
+        set("width", node.width);
+        set("height", node.height);
+        element.setAttributeNS("http://www.w3.org/1999/xlink", "href", node.source);
+      } else return null;
+    } else if (node.kind === "text") {
+      set("x", node.x);
+      set("y", node.y + node.fontSize);
+      set("font-family", node.fontFamily);
+      set("font-size", node.fontSize);
+      if (node.fontWeight !== undefined) set("font-weight", node.fontWeight);
+      if (node.alignment)
+        set(
+          "text-anchor",
+          node.alignment === "center" ? "middle" : node.alignment === "right" ? "end" : "start",
+        );
+      const lines = node.value.split("\n");
+      if (lines.length === 1) element.append(document.createTextNode(lines[0]));
+      else
+        lines.forEach((line, index) => {
+          const span = document.createElementNS(SVG_NS, "tspan");
+          setOn(span, "x", node.x);
+          if (index > 0) setOn(span, "dy", node.fontSize * (node.lineHeight ?? 1.2));
+          span.append(document.createTextNode(line));
+          element.append(span);
+        });
     }
     if (
-      node.text !== undefined &&
-      (node.tag === "text" || node.tag === "tspan" || node.tag === "textPath")
-    )
-      element.append(document.createTextNode(node.text));
-    for (const child of node.children ?? []) {
-      const childElement = this.#node(child);
-      if (childElement) element.append(childElement);
+      (node.kind === "rectangle" || node.kind === "ellipse" || node.kind === "path") &&
+      node.stroke?.alignment &&
+      node.stroke.alignment !== "center"
+    ) {
+      return this.#alignedStrokeNode(element, node, defs);
+    }
+    if (node.paint) this.#paint(element, node.paint, defs, node.key ?? "node");
+    if (node.stroke) {
+      setOn(element, "stroke", node.stroke.color);
+      setOn(element, "stroke-width", node.stroke.width);
+      if (node.stroke.cap) setOn(element, "stroke-linecap", node.stroke.cap);
+      if (node.stroke.join) setOn(element, "stroke-linejoin", node.stroke.join);
+      if (node.stroke.dash?.length) setOn(element, "stroke-dasharray", node.stroke.dash.join(" "));
+    }
+    if (node.opacity !== undefined) set("opacity", node.opacity);
+    if (node.transform?.type === "rotate")
+      set(
+        "transform",
+        `rotate(${node.transform.degrees} ${node.transform.cx} ${node.transform.cy})`,
+      );
+    if (node.transform?.type === "scale")
+      set(
+        "transform",
+        `translate(${node.transform.x} ${node.transform.y}) scale(${node.transform.sx} ${node.transform.sy})`,
+      );
+    if (node.effects?.length) this.#effects(element, node.effects, defs, node.key ?? "node");
+    if (node.kind === "group") {
+      for (const child of node.children) {
+        const childElement = this.#node(child, defs);
+        if (childElement) element.append(childElement);
+      }
     }
     return element;
+  }
+
+  #alignedStrokeNode(
+    geometry: SVGElement,
+    node: Extract<VectorCanvasNode, { kind: "rectangle" | "ellipse" | "path" }>,
+    defs: SVGDefsElement,
+  ): SVGElement {
+    const stroke = node.stroke!;
+    const key = (node.key ?? "node").replace(/[^A-Za-z0-9_.-]/g, "-");
+    const group = document.createElementNS(SVG_NS, "g");
+    this.#nodes.set(group, node.hit ?? null);
+    if (node.key) this.#keys.set(node.key, group);
+
+    const fill = geometry;
+    if (node.paint) this.#paint(fill, node.paint, defs, `${key}-fill`);
+    group.append(fill);
+
+    const outline = geometry.cloneNode(false) as SVGElement;
+    setOn(outline, "fill", "none");
+    setOn(outline, "stroke", stroke.color);
+    setOn(outline, "stroke-width", stroke.width * 2);
+    if (stroke.cap) setOn(outline, "stroke-linecap", stroke.cap);
+    if (stroke.join) setOn(outline, "stroke-linejoin", stroke.join);
+    if (stroke.dash?.length) setOn(outline, "stroke-dasharray", stroke.dash.join(" "));
+
+    if (stroke.alignment === "inside") {
+      const clip = document.createElementNS(SVG_NS, "clipPath");
+      clip.id = `vector-stroke-clip-${key}`;
+      clip.append(geometry.cloneNode(false));
+      defs.append(clip);
+      setOn(outline, "clip-path", `url(#${clip.id})`);
+    } else {
+      const box = this.#geometryBounds(node);
+      const pad = stroke.width + 2;
+      const mask = document.createElementNS(SVG_NS, "mask");
+      mask.id = `vector-stroke-mask-${key}`;
+      const backdrop = document.createElementNS(SVG_NS, "rect");
+      setOn(backdrop, "x", box.x - pad);
+      setOn(backdrop, "y", box.y - pad);
+      setOn(backdrop, "width", box.width + pad * 2);
+      setOn(backdrop, "height", box.height + pad * 2);
+      setOn(backdrop, "fill", "white");
+      mask.append(backdrop);
+      const hole = geometry.cloneNode(false) as SVGElement;
+      setOn(hole, "fill", "black");
+      mask.append(hole);
+      defs.append(mask);
+      setOn(outline, "mask", `url(#${mask.id})`);
+    }
+    group.append(outline);
+
+    if (node.opacity !== undefined) setOn(group, "opacity", node.opacity);
+    if (node.transform?.type === "rotate")
+      setOn(
+        group,
+        "transform",
+        `rotate(${node.transform.degrees} ${node.transform.cx} ${node.transform.cy})`,
+      );
+    if (node.effects?.length) this.#effects(group, node.effects, defs, key);
+    return group;
+  }
+
+  #geometryBounds(
+    node: Extract<VectorCanvasNode, { kind: "rectangle" | "ellipse" | "path" }>,
+  ): VectorCanvasBounds {
+    if (node.kind === "rectangle") {
+      return { x: node.x, y: node.y, width: node.width, height: node.height };
+    }
+    if (node.kind === "ellipse") {
+      return {
+        x: node.cx - node.radiusX,
+        y: node.cy - node.radiusY,
+        width: node.radiusX * 2,
+        height: node.radiusY * 2,
+      };
+    }
+    const points = node.rings?.flat() ?? node.points ?? [];
+    if (!points.length) return { x: 0, y: 0, width: 0, height: 0 };
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+  }
+
+  #paint(element: SVGElement, paint: VectorCanvasPaint, defs: SVGDefsElement, key: string): void {
+    if (paint.type === "solid") {
+      setOn(element, "fill", paint.color);
+      return;
+    }
+    const id = `vector-paint-${key.replace(/[^A-Za-z0-9_.-]/g, "-")}`;
+    const gradient = document.createElementNS(
+      SVG_NS,
+      paint.type === "linear-gradient" ? "linearGradient" : "radialGradient",
+    );
+    gradient.id = id;
+    if (paint.type === "linear-gradient") {
+      const rad = (paint.angle * Math.PI) / 180;
+      const dx = Math.cos(rad) / 2;
+      const dy = Math.sin(rad) / 2;
+      setOn(gradient, "x1", 0.5 - dx);
+      setOn(gradient, "y1", 0.5 - dy);
+      setOn(gradient, "x2", 0.5 + dx);
+      setOn(gradient, "y2", 0.5 + dy);
+    }
+    for (const stop of paint.stops) {
+      const child = document.createElementNS(SVG_NS, "stop");
+      setOn(child, "offset", stop.offset);
+      setOn(child, "stop-color", stop.color);
+      gradient.append(child);
+    }
+    defs.append(gradient);
+    setOn(element, "fill", `url(#${id})`);
+  }
+
+  #effects(
+    element: SVGElement,
+    effects: readonly VectorCanvasEffect[],
+    defs: SVGDefsElement,
+    key: string,
+  ): void {
+    const filter = document.createElementNS(SVG_NS, "filter");
+    filter.id = `vector-effect-${key.replace(/[^A-Za-z0-9_.-]/g, "-")}`;
+    setOn(filter, "x", "-50%");
+    setOn(filter, "y", "-50%");
+    setOn(filter, "width", "200%");
+    setOn(filter, "height", "200%");
+    let previous = "SourceGraphic";
+    effects.forEach((effect, index) => {
+      const result = `effect-${index}`;
+      if (effect.type === "shadow" || effect.type === "glow") {
+        const node = document.createElementNS(SVG_NS, "feDropShadow");
+        setOn(node, "in", previous);
+        setOn(node, "dx", effect.type === "glow" ? 0 : effect.dx);
+        setOn(node, "dy", effect.type === "glow" ? 0 : effect.dy);
+        setOn(node, "stdDeviation", effect.blur);
+        setOn(node, "flood-color", effect.color);
+        setOn(node, "result", result);
+        filter.append(node);
+      } else if (effect.type === "blur") {
+        const node = document.createElementNS(SVG_NS, "feGaussianBlur");
+        setOn(node, "in", previous);
+        setOn(node, "stdDeviation", effect.amount);
+        setOn(node, "result", result);
+        filter.append(node);
+      } else {
+        const saturation = document.createElementNS(SVG_NS, "feColorMatrix");
+        const saturationResult = `${result}-saturation`;
+        setOn(saturation, "in", previous);
+        setOn(saturation, "type", "saturate");
+        setOn(saturation, "values", effect.saturation);
+        setOn(saturation, "result", saturationResult);
+        filter.append(saturation);
+        const brightness = document.createElementNS(SVG_NS, "feComponentTransfer");
+        setOn(brightness, "in", saturationResult);
+        setOn(brightness, "result", result);
+        for (const channel of ["R", "G", "B"] as const) {
+          const transfer = document.createElementNS(SVG_NS, `feFunc${channel}`);
+          setOn(transfer, "type", "linear");
+          setOn(transfer, "slope", effect.brightness);
+          brightness.append(transfer);
+        }
+        filter.append(brightness);
+      }
+      previous = result;
+    });
+    defs.append(filter);
+    setOn(element, "filter", `url(#${filter.id})`);
   }
 
   #hit(target: EventTarget | null): VectorCanvasHit | null {

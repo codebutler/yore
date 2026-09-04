@@ -54,25 +54,3 @@ export function adoptWhenRooted(element: HTMLElement, css: string): Dispose {
   observer.observe(element);
   return () => observer.disconnect();
 }
-
-export function setLeadingText(element: HTMLElement, text: string): void {
-  const first = element.firstChild;
-  if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = text;
-  else element.insertBefore(document.createTextNode(text), first);
-}
-
-export function leadingText(element: HTMLElement): string {
-  const first = element.firstChild;
-  return first?.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
-}
-
-export function selectLeadingText(element: HTMLElement): void {
-  const first = element.firstChild;
-  if (first?.nodeType !== Node.TEXT_NODE) return;
-  const selection = window.getSelection();
-  if (!selection) return;
-  const range = document.createRange();
-  range.selectNodeContents(first);
-  selection.removeAllRanges();
-  selection.addRange(range);
-}

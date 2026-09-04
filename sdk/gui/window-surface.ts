@@ -80,6 +80,15 @@ import { WindowTitleBar } from "./internal/window-frame/title-bar.ts";
 import { WindowTitleChevron } from "./internal/window-frame/title-chevron.ts";
 import { WindowTitleIcon } from "./internal/window-frame/title-icon.ts";
 import { WindowTitleLabel } from "./internal/window-frame/title-label.ts";
+import {
+  accentColor,
+  buttonColor,
+  foregroundColor,
+  mixColor,
+  percent,
+  px,
+  rgbColor,
+} from "./widgets/widget.ts";
 import { toggleRootClass, type Dispose } from "../platform/dom.ts";
 import {
   windowHandle,
@@ -1014,8 +1023,8 @@ export class WindowSurface extends Box {
         .padX(isPaper ? 6 : 10)
         .h(compact ? 12 : 18)
         .lineHeight(compact ? "12px" : "18px")
-        .color(isPaper ? "rgb(var(--c-accent))" : "rgb(var(--c-fg) / 0.75)")
-        .bg(isPaper ? "color-mix(in srgb, rgb(var(--c-accent)) 22%, white)" : "var(--bg-button)")
+        .color(isPaper ? accentColor() : foregroundColor(0.75))
+        .bg(isPaper ? mixColor(accentColor(), 0.22, rgbColor(255, 255, 255)) : buttonColor())
         .maxW(isPaper ? "calc(100% - 32px)" : "calc(100% - 100px)")
         .ellipsis();
       // Paper's title pill is absolutely centered (a left-anchored yore-close
@@ -1024,9 +1033,9 @@ export class WindowSurface extends Box {
       // verbatim.
       if (isPaper) {
         titleSpan.absolute().left("50%").noPointer();
-        titleSpan.translate("-50%");
+        titleSpan.translate(percent(-50), px(0));
       }
-      if (!opts.document) titleSpan.upper();
+      if (!opts.document) titleSpan.uppercase();
       // Document-window chrome: file glyph + label + down chevron, with the
       // title itself acting as a click target (wired in app-mount, exactly
       // as it was for a real yore-window). `data-document-title` opts the

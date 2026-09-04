@@ -131,8 +131,6 @@ const categories = [
     ceilings: {
       "sdk/gui/internal/legacy/widget.ts": 19,
       "sdk/gui/menu.ts": 0,
-      "sdk/gui/internal/window-frame/title-label.ts": 2,
-      "sdk/gui/internal/window-frame/title.ts": 1,
       "sdk/gui/window-surface.ts": 24,
     },
   },
@@ -157,8 +155,7 @@ const categories = [
       "sdk/gui/style-rule.ts": 3,
       "sdk/gui/taskbar.ts": 2,
       "sdk/gui/internal/window-frame/body-content.ts": 2,
-      "sdk/gui/internal/window-frame/support.ts": 16,
-      "sdk/gui/internal/window-frame/title-label.ts": 1,
+      "sdk/gui/internal/window-frame/support.ts": 10,
       "sdk/gui/window-surface.ts": 13,
     },
   },

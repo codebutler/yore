@@ -150,6 +150,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "outside-press") return "outsidePress";
   if (type === "context-press") return "contextPress";
   if (type === "key") return "keyboard";
+  if (type === "window-title-label-edit") return "windowTitleLabelEdit";
   if (type === "rich-text-input") return "richTextInput";
   if (type === "rich-text-paste") return "richTextPaste";
   if (type === "rich-text-selection") return "richTextSelection";
@@ -341,6 +342,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("focus", handler, phase);
+  }
+
+  onWindowTitleLabelEditEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "window-title-label-edit" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("window-title-label-edit", handler, phase);
   }
 
   onLinkEvent(

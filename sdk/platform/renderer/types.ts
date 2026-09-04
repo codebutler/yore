@@ -205,6 +205,8 @@ export type WidgetKind =
   | "window-maximize"
   | "window-collapse"
   | "window-resize"
+  | "window-title"
+  | "window-title-label"
   | "box"
   | "row"
   | "column"
@@ -802,6 +804,10 @@ export interface ContentState {
   /** Renderer-owned body surface configuration. */
   readonly surface?: SurfaceState;
   readonly text?: string;
+  /** Leading title text, kept separate from semantic suffix children. */
+  readonly windowTitleLabel?: string;
+  /** Marks a document-title pill whose double-click is reserved for rename. */
+  readonly documentTitle?: boolean;
   readonly elementId?: string;
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   readonly icon?: string;
@@ -976,6 +982,7 @@ export interface InteractionState {
   readonly wheel?: boolean;
   readonly keyboard?: boolean;
   readonly focus?: boolean;
+  readonly windowTitleLabelEdit?: boolean;
   readonly scroll?: boolean;
   readonly resize?: boolean;
   readonly visibility?: { readonly root: WidgetId; readonly marginPx: number };
@@ -1124,6 +1131,13 @@ export type RenderCommand =
   | { readonly type: "capture-pointer"; readonly id: WidgetId; readonly pointerId: number }
   | { readonly type: "release-pointer"; readonly id: WidgetId; readonly pointerId: number }
   | { readonly type: "write-clipboard"; readonly id: WidgetId; readonly text: string }
+  | {
+      readonly type: "window-title-label";
+      readonly id: WidgetId;
+      readonly action:
+        | { readonly type: "begin-edit"; readonly initial: string }
+        | { readonly type: "cancel-edit" };
+    }
   | { readonly type: "rich-text"; readonly id: WidgetId; readonly action: RichTextAction }
   | { readonly type: "code-editor"; readonly id: WidgetId; readonly action: CodeEditorAction }
   | {
@@ -1247,6 +1261,13 @@ export type WidgetEvent =
       readonly modifiers: EventModifiers;
     }
   | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
+  | {
+      readonly type: "window-title-label-edit";
+      readonly id: WidgetId;
+      readonly outcome:
+        | { readonly type: "commit"; readonly value: string }
+        | { readonly type: "cancel" };
+    }
   | { readonly type: "link"; readonly id: WidgetId; readonly href: string }
   | { readonly type: "image-load"; readonly id: WidgetId }
   | { readonly type: "image-error"; readonly id: WidgetId }

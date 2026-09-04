@@ -1,13 +1,12 @@
-import { Widget } from "../legacy/widget.ts";
+import { Widget } from "../../widgets/widget.ts";
 
 /** Native title pill used by WindowSurface's titlebar. */
 export class WindowTitle extends Widget {
   constructor() {
-    super("yore-title");
+    super("window-title");
   }
 
   documentTitle(): this {
-    this.node.setAttribute("data-document-title", "");
-    return this;
+    return this.content({ documentTitle: true }).noDrag();
   }
 }

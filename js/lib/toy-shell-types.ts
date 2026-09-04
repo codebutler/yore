@@ -23,7 +23,7 @@
 
 import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
 import type { KeySample, PointerStreamOpts, Rect, Dispose } from "../../sdk/platform/dom.ts";
-import type { Box, StatusBar, Toolbar } from "../../sdk/gui/toolkit.ts";
+import type { Box, StatusBar, Toolbar, Window } from "../../sdk/gui/toolkit.ts";
 
 /** A desktop obstacle as the toy-shell host hands it out: a plain `Rect` (the
  *  DOM-free `left/top/right/bottom/width/height`, no `.el`) PLUS a stable `id`
@@ -90,9 +90,8 @@ export interface MakeWallpaperHostOpts {
 
 export interface MakeWindowedHostOpts {
   area: Box;
-  /** The opaque pc-window handle `mountWindow()`/`getSingletonWindow()`
-   *  hand back — never unwrapped by the caller (#627 Phase 3 §2). */
-  win: unknown;
+  /** The semantic application window that owns the playfield. */
+  win: Window;
   pointerEvents?: "auto" | "none";
 }
 

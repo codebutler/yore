@@ -59,7 +59,6 @@
 
 import {
   keySampleFrom,
-  setOpaqueWindowKeyHandler,
   onGlobalPointerStream,
   type Dispose,
   type KeySample,
@@ -67,6 +66,7 @@ import {
 } from "../../sdk/platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../../sdk/platform/canvas.ts";
 import { Box, Canvas, StatusBar, Toolbar } from "../../sdk/gui/toolkit.ts";
+import type { WindowFrameKeyInfo } from "../../sdk/platform/renderer/window-frame-contract.ts";
 import { mountWidget } from "../../sdk/platform/widget-mount.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { pushHandler } from "../keyboard.ts";
@@ -220,7 +220,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
 //
 // Caller (the per-app entry point) handles yore-window mounting; this just
 // wires the canvas + DPR + listeners onto the `area` widget buildToyShell()
-// handed out, plus the opaque window handle the mount already produced.
+// handed out, plus the semantic window that owns the host.
 export function makeWindowedHost({
   area,
   win,
@@ -270,10 +270,28 @@ export function makeWindowedHost({
       buf.fill(0);
     },
     registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose {
-      // The window's key route auto-pushes/pops on activation, so the
-      // game's keys only fire when the window is the active app window.
-      setOpaqueWindowKeyHandler(win, fn);
-      const off = () => setOpaqueWindowKeyHandler(win, null);
+      // The semantic window frame owns activation-scoped key routing. Convert
+      // its renderer-neutral key value into the game host's platform sample at
+      // this one program/platform seam.
+      const handler = (event: WindowFrameKeyInfo) =>
+        fn({
+          kind: "down",
+          key: event.key,
+          code: "",
+          keyCode: 0,
+          location: 0,
+          repeat: false,
+          shift: event.shift,
+          alt: event.alt,
+          ctrl: event.ctrl,
+          meta: event.meta,
+          inText: event.inText,
+          composing: false,
+          preventDefault() {},
+          consume() {},
+        });
+      win.onKey(handler);
+      const off = () => win.onKey(null);
       cleanups.push(off);
       return off;
     },

@@ -1,11 +1,11 @@
 import { Span as TitleSpan } from "../../widgets/span.ts";
 import { Widget } from "../../widgets/widget.ts";
 import type { Dispose } from "../../widget-kernel.ts";
-import type { TitleEditOpts } from "../../../platform/window.ts";
+import type { WindowFrameTitleEdit } from "../../../platform/renderer/window-frame-contract.ts";
 
 /** Editable native title label used by document windows. */
 export class WindowTitleLabel extends Widget {
-  #edit: TitleEditOpts | null = null;
+  #edit: WindowFrameTitleEdit | null = null;
 
   constructor(label: string, suffixText?: string) {
     super("window-title-label");
@@ -26,7 +26,7 @@ export class WindowTitleLabel extends Widget {
     this.content({ windowTitleLabel: label });
   }
 
-  beginEdit(opts: TitleEditOpts): Dispose {
+  beginEdit(opts: WindowFrameTitleEdit): Dispose {
     this.invokeRenderer({
       type: "window-title-label",
       id: this.id,

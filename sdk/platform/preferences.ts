@@ -1,0 +1,37 @@
+// Renderer-neutral user preference capabilities.
+//
+// The concrete browser media-query adapter lives here, below the GUI package.
+// Its public values are plain booleans and disposers; no MediaQueryList or
+// other browser object crosses the platform boundary.
+
+export type Dispose = () => void;
+
+interface MediaQueryListLike {
+  readonly matches: boolean;
+  addEventListener?: (type: "change", listener: () => void) => void;
+  removeEventListener?: (type: "change", listener: () => void) => void;
+}
+
+interface PreferenceEnvironment {
+  matchMedia?: (query: string) => MediaQueryListLike;
+}
+
+function mediaQuery(query: string): MediaQueryListLike | null {
+  const environment = globalThis as typeof globalThis & PreferenceEnvironment;
+  return environment.matchMedia?.(query) ?? null;
+}
+
+export function prefersDarkMode(): boolean {
+  return mediaQuery("(prefers-color-scheme: dark)")?.matches ?? false;
+}
+
+export function onColorSchemeChange(handler: () => void): Dispose {
+  const query = mediaQuery("(prefers-color-scheme: dark)");
+  if (!query?.addEventListener) return () => {};
+  query.addEventListener("change", handler);
+  return () => query.removeEventListener?.("change", handler);
+}
+
+export function prefersReducedMotion(): boolean {
+  return mediaQuery("(prefers-reduced-motion: reduce)")?.matches ?? false;
+}

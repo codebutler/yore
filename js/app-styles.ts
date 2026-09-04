@@ -111,6 +111,7 @@ import {
   layeredIconsSheet,
   layeredScrollbarSheet,
 } from "./base-sheet.ts";
+import { resolveStyleSheetResource } from "../sdk/platform/renderer/dom-styles.ts";
 
 // The app-body chrome rules, verbatim from the retired css/window-body.css
 // (see the module header above for why this one moved to a constructed
@@ -473,7 +474,7 @@ export function appBaseSheets() {
       iconsSheet(),
       scrollbarSheet(),
       windowBodySheet(),
-      import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
+      import("../sdk/gui/style-rule.ts").then((m) => resolveStyleSheetResource(m.styleSheet())),
     ]);
   }
   return basePromise;
@@ -500,7 +501,7 @@ export function layeredBaseSheets() {
       layeredIconsSheet(LEGACY_BASE_LAYER),
       layeredScrollbarSheet(LEGACY_BASE_LAYER),
       layeredWindowBodySheet(LEGACY_BASE_LAYER),
-      import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
+      import("../sdk/gui/style-rule.ts").then((m) => resolveStyleSheetResource(m.styleSheet())),
     ]);
   }
   return layeredBasePromise;

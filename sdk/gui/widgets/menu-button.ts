@@ -5,7 +5,7 @@ import { Span } from "./span.ts";
 import { ToolButton } from "./tool-button.ts";
 import type { PressSample } from "./widget.ts";
 
-export type MenuButtonItems = readonly unknown[] | Promise<readonly unknown[]>;
+export type MenuButtonItems = readonly MenuItem[] | Promise<readonly MenuItem[]>;
 
 /** A toolbar button that owns an anchored popup menu. */
 export class MenuButton extends ToolButton {
@@ -56,7 +56,7 @@ export class MenuButton extends ToolButton {
     if (request !== this.#request || !this.#open) return;
     this.#handle = openMenu({
       anchor: event.bounds,
-      items: items as MenuItem[],
+      items: [...items],
       onClose: () => {
         if (request !== this.#request) return;
         this.#handle = null;

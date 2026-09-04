@@ -7,6 +7,7 @@
 
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   FlashConsole,
   MenuButton,
@@ -18,9 +19,9 @@ import {
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 export interface FlashViewOpts {
-  fileMenuItems(): unknown[];
-  movieMenuItems(): unknown[];
-  helpMenuItems(): unknown[];
+  fileMenuItems(): MenuItem[];
+  movieMenuItems(): MenuItem[];
+  helpMenuItems(): MenuItem[];
 }
 
 export interface FlashView {

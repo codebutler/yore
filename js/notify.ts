@@ -1,5 +1,5 @@
 // Shared transient desktop notifications. The complete surface is ordinary
-// YoreUI composition; only the final body mount crosses into platform DOM.
+// YoreUI composition; the renderer owns the final screen-level mount.
 
 import {
   Box,
@@ -14,7 +14,7 @@ import {
   rgbColor as rgb,
 } from "../sdk/gui/toolkit.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
-import { mountWidgetToDocumentBody } from "../sdk/platform/widget-portal.ts";
+import { mountWidget } from "../sdk/platform/widget-mount.ts";
 
 export interface NotificationAction {
   label: string;
@@ -36,7 +36,7 @@ function ensureContainer(): Box {
     .gap(8)
     .items("end")
     .pointerEvents("none");
-  unmountContainer = mountWidgetToDocumentBody(container);
+  unmountContainer = mountWidget(container);
   return container;
 }
 

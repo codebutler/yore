@@ -199,6 +199,11 @@ export type {
 export type { GlyphComposite, GlyphIcon, GlyphSpec } from "./glyph-contract.ts";
 export type { WebViewMessage } from "./web-view-contract.ts";
 export type {
+  PointerSample,
+  PointerStreamCtl,
+  PointerStreamOpts,
+} from "./pointer-stream-contract.ts";
+export type {
   WindowDragMove,
   WindowDragStart,
   WindowFrameBooleanSource,

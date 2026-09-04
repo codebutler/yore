@@ -14,19 +14,19 @@
 // selectors, `@media` keys for breakpoints) compiles to real CSS text via
 // vendored stylis (compile → prefixer/stringify middleware → serialize —
 // the same pipeline emotion/styled-components use), gets hashed for a
-// stable, deduped class name, and is inserted into ONE constructable
-// stylesheet shared BY REFERENCE into `document.adoptedStyleSheets` and
-// every app window's shadow root (see js/gui-app.ts + js/app-styles.js) —
+// stable, deduped class name, and is inserted into ONE renderer stylesheet
+// shared BY REFERENCE into the page host and every app window's root (see
+// js/gui-app.ts + js/app-styles.ts) —
 // so a class emitted from any window is instantly stylable in every other
 // adopter, and future windows pick up the whole accumulated sheet for free.
 //
 // Two layers, so the pure half stays bun-testable (bun has no
-// CSSStyleSheet/document — see CLAUDE.md's bun-test rule: a module under
+// native stylesheet/page host — see CLAUDE.md's bun-test rule: a module under
 // test must import cleanly headless):
 //   PURE  — cssText / hashRule / keyframesText. No DOM reference is ever
-//           EXECUTED at module load; `CSSStyleSheet`/`document` only appear
-//           inside functions the pure tests never call.
-//   DOM   — styleRule / styleSheet. Construct + mutate the one shared sheet.
+//           EXECUTED at module load; native operations stay behind the
+//           renderer capability.
+//   RENDERER — styleRule / styleSheet. Register + mutate the one shared resource.
 //
 // Layer scheme (mandatory — later toolkit work depends on this priority
 // order being fixed from the start): a rule's declarations are routed into
@@ -48,6 +48,11 @@ import {
   middleware,
   prefixer,
 } from "../../vendor/stylis/stylis.mjs";
+import {
+  createStyleSheetResource,
+  registerStyleRule,
+  type StyleSheetResource,
+} from "../platform/renderer/stylesheets.ts";
 
 // ---------------------------------------------------------------------------
 // PURE — no DOM reference is ever *executed* here; safe to `bun test`.
@@ -164,7 +169,7 @@ export function keyframesText(name: string, frames: Record<string, StyleMap>): s
  *  `@-webkit-keyframes NAME{...}` and `@keyframes NAME{...}`. The prefixer
  *  middleware unconditionally duplicates `@keyframes` (part of the mandated
  *  pipeline — see the `keyframesText` test), so the combined string is TWO
- *  top-level rules concatenated; `CSSStyleSheet.insertRule()` accepts only
+ *  top-level rules concatenated; native stylesheet insertion accepts only
  *  ONE rule per call, so the DOM half (`styleKeyframes`) needs them apart.
  *  Pure string split (no DOM) — safe because "@-webkit-keyframes" never
  *  contains the substring "@keyframes " (the character right after `@` is
@@ -197,7 +202,7 @@ export function keyframesRegisteredName(name: string, frames: Record<string, Sty
 /** Build a CSS `transition` shorthand value: one "<prop> <ms>ms <ease>"
  *  clause per comma-separated property in `props`. Pure string logic,
  *  extracted so `Widget.transition()`'s output is bun-testable without a
- *  real CSSStyleSheet. */
+ *  real renderer stylesheet. */
 export function transitionValue(props: string, ms: number, ease: string): string {
   return props
     .split(",")
@@ -228,34 +233,34 @@ function partitionByLayer(styleObj: StyleMap): Partial<Record<Layer, StyleMap>> 
 }
 
 // ---------------------------------------------------------------------------
-// DOM — constructs/mutates the one shared CSSStyleSheet. Never executed at
+// RENDERER — registers rules for the one shared stylesheet resource. Never executed at
 // module load (only from inside styleRule/styleSheet), so importing this
 // module stays headless-safe.
 
 const classForSource = new Map<string, string>();
-let sheet: CSSStyleSheet | null = null;
+let sheet: StyleSheetResource | null = null;
 let orderDeclared = false;
 
 /** The one shared stylesheet every `styleRule` class lives in. Adopt it BY
- *  REFERENCE — `document.adoptedStyleSheets` (js/gui-app.ts) and every app
- *  window's shadow root base sheets (js/app-styles.js `appBaseSheets()`) —
+ *  REFERENCE — the page host (js/gui-app.ts) and every app
+ *  window's root base sheets (js/app-styles.ts `appBaseSheets()`) —
  *  so a class inserted from any window is instantly visible in every other
  *  adopter, including windows that already mounted (cache hits) before this
- *  call: mutating an adopted CSSStyleSheet applies live everywhere it's
+ *  call: mutating the shared renderer resource applies live everywhere it's
  *  referenced. Idempotent — repeated calls return the same instance. */
-export function styleSheet(): CSSStyleSheet {
+export function styleSheet(): StyleSheetResource {
   if (!sheet) {
-    sheet = new CSSStyleSheet();
+    sheet = createStyleSheetResource("gui-style-rules");
     orderDeclared = false;
   }
   if (!orderDeclared) {
     // Pre-declares layer PRIORITY (first-mention order), independent of the
     // order rules are later inserted into each layer.
-    sheet.insertRule(`@layer ${LAYER_ORDER.join(", ")};`, sheet.cssRules.length);
+    registerStyleRule(sheet, `@layer ${LAYER_ORDER.join(", ")};`);
     // Widget layout is commonly an inline flex/grid declaration, which wins
     // over Chromium's UA `[hidden] { display: none }`. Keep `hidden` semantic
-    // and authoritative across the document and every toolkit shadow root.
-    sheet.insertRule(`[hidden] { display: none !important; }`, sheet.cssRules.length);
+    // and authoritative across the page and every toolkit root.
+    registerStyleRule(sheet, `[hidden] { display: none !important; }`);
     // Central prefers-reduced-motion gate, CSS half (the JS half — enter/
     // exit/play/animate/rafTween in sdk/gui/toolkit.ts — has its own
     // matchMedia check for imperative motion). EVERY styleRule/keyframes
@@ -276,7 +281,8 @@ export function styleSheet(): CSSStyleSheet {
     // `transition`/`animation` inline outside this file's own enter/exit
     // (which already jump straight to the end state under reduced motion
     // and never start a transition).
-    sheet.insertRule(
+    registerStyleRule(
+      sheet,
       `@media (prefers-reduced-motion: reduce) {
         [class*="yore-"], [class*="yore-"] * {
           animation-duration: 0.001ms !important;
@@ -285,7 +291,6 @@ export function styleSheet(): CSSStyleSheet {
           transition-delay: 0ms !important;
         }
       }`,
-      sheet.cssRules.length,
     );
     orderDeclared = true;
   }
@@ -313,8 +318,8 @@ export function styleKeyframes(name: string, frames: Record<string, StyleMap>): 
     const css = keyframesText(registeredName, frames);
     const [webkitRule, standardRule] = splitKeyframesRules(css);
     const target = styleSheet();
-    target.insertRule(webkitRule, target.cssRules.length);
-    target.insertRule(standardRule, target.cssRules.length);
+    registerStyleRule(target, webkitRule);
+    registerStyleRule(target, standardRule);
   }
   return { name: registeredName };
 }
@@ -338,7 +343,7 @@ export function styleRule(styleObj: StyleMap): string {
     if (!bucket) continue;
     const css = cssText(`.${className}`, bucket);
     if (!css) continue;
-    target.insertRule(`@layer ${layer} { ${css} }`, target.cssRules.length);
+    registerStyleRule(target, `@layer ${layer} { ${css} }`);
   }
   return className;
 }

@@ -19,9 +19,6 @@ const WALL_SPEED = 700;
 const TARGET_PCT = 0.75;
 const START_LIVES = 3;
 const LIFE_BONUS_PER_LEVEL = 1;
-const POINTER_GUARD =
-  ".yore-window, #yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
-
 const CELL_OPEN = 0;
 const CELL_WALL = 2;
 const CELL_CAPTURED = 3;
@@ -578,7 +575,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
       // Wallpaper mode: canvas is pointer-events:none, so pointers land on real
       // desktop chrome — skip those so a window/button click doesn't drop a
       // wall. Windowed mode scopes the stream to the canvas already.
-      if (!host.isWindowed && e.hits(POINTER_GUARD)) return;
+      if (!host.isWindowed && e.overInteractiveChrome) return;
       if (e.button !== 0) return;
       if (game.phase === "play") {
         if (game.wall) return;

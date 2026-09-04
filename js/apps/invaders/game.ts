@@ -16,12 +16,9 @@ import type {
 import type { PointerSample } from "../../../sdk/platform/dom.ts";
 
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
-// across the dock/watermark. The windowed host ignores selectors (always
-// returns empty), so this is a no-op in app mode but reasonable as default.
+// across the dock/watermark. The windowed host scopes pointer events to its
+// own surface, so the semantic desktop-chrome flag is false in app mode.
 const INVADERS_OBSTACLES = [".yore-window:not(.minimized)"];
-const POINTER_GUARD =
-  ".yore-window, #yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
-
 const PIXEL = 4;
 const ALIEN_COUNT = 24;
 const ALIEN_W = 8 * PIXEL;
@@ -443,7 +440,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     // Wallpaper mode: the canvas is pointer-events:none, so pointers land on
     // real desktop chrome — skip those so a click on a window/button doesn't
     // fire the cannon. Windowed mode scopes the stream to the canvas already.
-    if (!host.isWindowed && e.hits(POINTER_GUARD)) return;
+    if (!host.isWindowed && e.overInteractiveChrome) return;
     if (e.button !== 0) return;
     if (game.phase === "play") {
       if (game.bullets.length === 0) {

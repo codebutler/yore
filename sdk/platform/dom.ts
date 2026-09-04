@@ -4,12 +4,22 @@
 // operations needed by imperative owners and projects browser events into the
 // existing value-level samples used by DOM-free callers.
 
-import { windowHandle, type WindowHandle } from "./window.ts";
+import { windowAt, windowHandle, type WindowHandle } from "./window.ts";
 import type { ClientHintNavigator } from "./types/browser.ts";
+import type {
+  PointerSample,
+  PointerStreamCtl,
+  PointerStreamOpts,
+} from "./renderer/pointer-stream-contract.ts";
 
 export { setDevHook } from "./dev-hooks.ts";
 
 export type Dispose = () => void;
+export type {
+  PointerSample,
+  PointerStreamCtl,
+  PointerStreamOpts,
+} from "./renderer/pointer-stream-contract.ts";
 
 // The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal (not imported) so `sdk/platform/`
@@ -17,6 +27,26 @@ export type Dispose = () => void;
 // `engine-host.ts`'s private copy; keep both in sync if the window frame's
 // class ever changes.
 const TK_WINDOW_SEL = ".yore-window";
+
+/** Resolve the one pointer-routing fact wallpaper games need without exposing
+ * a selector or composed DOM path to their value-level input contract. */
+function overInteractiveChrome(event: Event): boolean {
+  return event.composedPath().some((node) => {
+    if (!(node instanceof Element)) return false;
+    const tag = node.tagName.toLowerCase();
+    return (
+      node.classList.contains("yore-window") ||
+      node.id === "yore-taskbar" ||
+      tag === "yore-desktop-icon" ||
+      tag === "a" ||
+      tag === "button" ||
+      tag === "input" ||
+      tag === "textarea" ||
+      tag === "select" ||
+      tag === "label"
+    );
+  });
+}
 
 /** A layout rectangle, in CSS pixels relative to the viewport — the DOM-free
  *  shape of `getBoundingClientRect()`. The toolkit anchors menus/click-info to
@@ -28,54 +58,6 @@ export interface Rect {
   readonly bottom: number;
   readonly width: number;
   readonly height: number;
-}
-
-/** A single pointer observation delivered by `onElementDrag` / `onElementPointerStream`
- *  — plain data, never a raw `PointerEvent` (the toolkit and everything above
- *  it are DOM-free). `button` mirrors `PointerEvent.button` (0 left / 1 middle
- *  / 2 right) — `onDrag`'s own gesture is always left-button and ignores it,
- *  but `onPointerStream` callers that must tell buttons apart (a game routing
- *  left-click to "fire" and right-click to "bomb") need it on the sample
- *  itself. `preventDefault()` lets a caller suppress the browser's default
- *  action for one specific sample (e.g. a right-button down that shouldn't
- *  arm the context menu) without ever naming `PointerEvent`. */
-export interface PointerSample {
-  readonly pointerId: number;
-  readonly button: number;
-  readonly clientX: number;
-  readonly clientY: number;
-  /** Relative motion since the previous move event on this target (the raw
-   *  `MouseEvent.movementX`/`movementY`) — meaningful WITHOUT a pointer lock
-   *  too (an ordinary mousemove always reports it), unlike
-   *  `pointer-lock.ts`'s `onDelta`, which is scoped to a LOCKED element and
-   *  document-wide. A seamless/absolute tracking surface (Machines' v86/qemu
-   *  guest screens) reads this directly instead of re-deriving deltas from
-   *  consecutive `clientX`/`clientY` samples. */
-  readonly movementX: number;
-  readonly movementY: number;
-  readonly shift: boolean;
-  readonly alt: boolean;
-  /** ctrl/meta modifiers — added for ScummVM's mouse-forward-to-worker path
-   *  (the guest reads them on mouse events, not just keys). */
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  /** Mirrors `MouseEvent.detail` — the click-count a multi-click gesture
-   *  carries (1 = single, 2 = double, …); a guest protocol that forwards
-   *  raw mouse events (DOSBox) needs this alongside the coordinates. */
-  readonly detail: number;
-  readonly pointerType: "mouse" | "touch" | "pen";
-  preventDefault(): void;
-  /** `preventDefault()` + `stopPropagation()` in one call — a wallpaper game
-   *  marking a pointer "handled" so the desktop underneath (whose chrome the
-   *  pointer-events:none canvas lets the event reach) doesn't also act on it,
-   *  and so a right-button `onContextMenu` suppresses the native menu. Same
-   *  idiom as `KeySample.consume()`. */
-  consume(): void;
-  /** Composed-path closest test — true when the pointer landed on (or inside)
-   *  an element matching `selector`, false otherwise. A wallpaper game skips
-   *  pointers that hit real desktop chrome (`hits(".yore-window, #yore-taskbar, …")`)
-   *  without ever naming a DOM node; pierces shadow roots. */
-  hits(selector: string): boolean;
 }
 
 /** One key transition (keydown or keyup) from `onElementKeys` or the module-level
@@ -164,49 +146,7 @@ export interface WheelSample {
  *  "firing" flag) needs so it can never get stuck on. Without `capture`, move
  *  only fires while the pointer is physically over the element, same as a
  *  plain DOM listener. */
-/** Per-gesture control handed to `PointerStreamOpts.onDown` — see its doc. */
-export interface PointerStreamCtl {
-  capture(): void;
-}
 const NOOP_STREAM_CTL: PointerStreamCtl = { capture: () => {} };
-
-export interface PointerStreamOpts {
-  capture?: boolean;
-  /** `onGlobalPointerStream` only. Binds the down/move/up/cancel trio on
-   *  `document` in the CAPTURE phase instead of the default `window` bubble
-   *  phase — so a handler runs BEFORE every downstream listener in the path
-   *  and its `consume()` (stopPropagation) actually swallows the event for
-   *  them. A wallpaper that has to beat the desktop's own mouse handling (and
-   *  not merely observe it at the last node in the path) opts in here. */
-  phase?: "capture";
-  /** `onGlobalPointerStream` only. Uses the legacy MOUSE event family
-   *  (`mousedown`/`mousemove`/`mouseup`) instead of pointer events for the
-   *  down/move/up trio. Two behaviors differ and a caller may depend on
-   *  either: `preventDefault()` on a `mousemove` suppresses text selection
-   *  (a `pointermove` has no such default action), and some browsers cancel
-   *  the whole gesture when `preventDefault()` is called on a `pointerdown`.
-   *  `onCancel` has no mouse counterpart and stays on `pointercancel`. */
-  family?: "mouse";
-  /** `ctl.capture()` takes pointer capture for THIS pointer only — the
-   *  conditional-capture gesture shape (a card table that captures when the
-   *  press lands on a draggable card but must leave a press on an overlay
-   *  button alone — a blanket `capture: true` would retarget the button's
-   *  click to the stream element and break it). Element-scoped streams only;
-   *  the global stream passes a no-op. */
-  onDown?(p: PointerSample, ctl: PointerStreamCtl): void;
-  onMove?(p: PointerSample): void;
-  onUp?(p: PointerSample): void;
-  onCancel?(p: PointerSample): void;
-  /** A completed primary/secondary click (`click` event — down+up on the same
-   *  target). Distinct from `onDown` so a game can act on release, and so a
-   *  wallpaper stream can listen capture-phase to beat the desktop. */
-  onClick?(p: PointerSample): void;
-  /** A context-menu request (`contextmenu` event, right button). `consume()`
-   *  suppresses the native/desktop menu — the reason this can't be folded into
-   *  an `onDown` with `button === 2` (the menu fires on its own event). */
-  onContextMenu?(p: PointerSample): void;
-}
-
 // Shared KeyboardEvent → KeySample / WheelEvent → WheelSample conversions,
 // used by both the element-scoped (`onElementKeys`/`onWheel`) and module-level
 // (`onGlobalKeys`) listeners below. The cast from `Event` lives HERE, once,
@@ -297,12 +237,12 @@ export function pointerSampleFrom(e: MouseEvent): PointerSample {
     meta: e.metaKey,
     detail: e.detail,
     pointerType,
+    overInteractiveChrome: overInteractiveChrome(e),
     preventDefault: () => e.preventDefault(),
     consume: () => {
       e.preventDefault();
       e.stopPropagation();
     },
-    hits: (sel) => e.composedPath().some((n) => n instanceof Element && n.matches(sel)),
   };
 }
 
@@ -725,9 +665,7 @@ export function pickLocalFile(accept: string, onFile: (file: File) => void): voi
  *  layer, listbox dropdowns) clamps against this to keep from spilling off the
  *  edge, and hand-rolling `window.innerWidth` at each of those sites is exactly
  *  the raw-DOM reach this seam exists to absorb. */
-export function viewport(): { width: number; height: number } {
-  return { width: window.innerWidth, height: window.innerHeight };
-}
+export { viewport } from "./viewport.ts";
 
 /** The current `devicePixelRatio` (1 when the platform reports none) — the
  *  DOM-free read a backing-store sizing driver needs to pick a crisp
@@ -798,9 +736,7 @@ export function wordAtPoint(x: number, y: number): string {
  *  (`prefers-color-scheme: dark`) — the DOM-free read of a one-shot
  *  `matchMedia` query (a paper/skin re-apply reads this at the moment it
  *  needs the current scheme, e.g. stickies' `applyPaperProps`). */
-export function prefersDarkMode(): boolean {
-  return !!globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches;
-}
+export { prefersDarkMode, onColorSchemeChange, prefersReducedMotion } from "./preferences.ts";
 
 /** Fires `fn()` whenever the OS/browser dark/light preference FLIPS — does
  *  NOT fire immediately with the current state (same posture as a raw
@@ -808,18 +744,6 @@ export function prefersDarkMode(): boolean {
  *  `prefersDarkMode()` for the initial read). The DOM-free replacement for a
  *  nodom-checked module's own `MediaQueryList` listener. Returns a disposer;
  *  a no-op disposer if `matchMedia` isn't available. */
-export function onColorSchemeChange(fn: () => void): Dispose {
-  const mq = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
-  if (!mq?.addEventListener) return () => {};
-  mq.addEventListener("change", fn);
-  return () => mq.removeEventListener("change", fn);
-}
-
-/** Whether the OS/browser asks applications to reduce non-essential motion. */
-export function prefersReducedMotion(): boolean {
-  return !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
-
 /** Schedule `cb` on the browser's idle queue (`requestIdleCallback`) when
  *  available, falling back to a same-turn `setTimeout` otherwise — the
  *  DOM-free replacement for a nodom-checked module's own capability probe
@@ -959,9 +883,9 @@ export function onWindowNetworkEvents(fn: () => void): Dispose {
  *  in the CAPTURE phase so a handler can `consume()` before the desktop's own
  *  bubble-phase context-menu/click handlers run. `capture`
  *  (setPointerCapture) has no meaning without an owning element and is ignored
- *  here. Each sample's `hits(selector)` resolves against the real element under
- *  the pointer (the canvas being transparent), the DOM-free replacement for the
- *  games' old `e.target.closest(chromeSelector)` desktop-chrome guard. */
+ *  here. Each sample reports the semantic `overInteractiveChrome` fact resolved
+ *  against the real element under the pointer (the canvas being transparent),
+ *  replacing the games' old `e.target.closest(chromeSelector)` guard. */
 export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
   const disposers: Dispose[] = [];
   const bind = (
@@ -1002,14 +926,10 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
 // window element, typed DOM-side as `WindowEl` — but a DOM-free composer
 // (`js/lib/toy-shell.ts`) only ever holds it as `unknown` and must still
 // reach its ONE non-HTMLElement-shaped capability: the window-ACTIVATION-scoped key
-// route (CbWindow/WindowSurface's `setKeyHandler`, pushed/popped onto the
+// route (`setKeyHandler`, pushed/popped onto the
 // keyboard broker as the window becomes/stops being the active app window —
 // NOT plain DOM focus, so `onElementKeys` is not a substitute). The cast lives
 // here, once, so toy-shell never names `KeyboardEvent`.
-
-interface KeyHandlerHost {
-  setKeyHandler(fn: ((e: KeyboardEvent) => boolean | void) | null): void;
-}
 
 /** Register (or, passing `null`, clear) a `KeySample`-based handler on an
  *  opaque pc-window handle. */
@@ -1017,8 +937,28 @@ export function setOpaqueWindowKeyHandler(
   win: unknown,
   fn: ((k: KeySample) => boolean | void) | null,
 ): void {
-  (win as KeyHandlerHost).setKeyHandler(
-    fn ? (e) => fn(keySampleFrom(e, e.type === "keyup" ? "up" : "down")) : null,
+  const handle = windowAt(win);
+  if (!handle) return;
+  handle.setKeyHandler(
+    fn
+      ? (event) =>
+          fn({
+            kind: "down",
+            key: event.key,
+            code: "",
+            keyCode: 0,
+            location: 0,
+            repeat: false,
+            shift: event.shift,
+            alt: event.alt,
+            ctrl: event.ctrl,
+            meta: event.meta,
+            inText: event.inText,
+            composing: false,
+            preventDefault: event.preventDefault,
+            consume: event.preventDefault,
+          })
+      : null,
   );
 }
 

@@ -17,14 +17,14 @@ import type {
   ThemeColor,
   WidgetKind,
 } from "../../platform/renderer/types.ts";
+import type {
+  PointerSample as StreamPointerSample,
+  PointerStreamOpts,
+} from "../../platform/renderer/pointer-stream-contract.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
 import { prefersReducedMotion } from "../motion-preference.ts";
 import { WidgetNode } from "../widget-kernel.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
-import type {
-  PointerSample as PlatformPointerSample,
-  PointerStreamOpts,
-} from "../../platform/dom.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 export type PressSample = PressEvent &
@@ -1555,7 +1555,7 @@ export class Widget extends WidgetNode {
     const sample = (
       event: PointerSample,
       request: (response: WidgetEventResponse) => void,
-    ): PlatformPointerSample => ({
+    ): StreamPointerSample => ({
       pointerId: event.pointerId,
       button: event.button,
       clientX: event.clientX,
@@ -1568,9 +1568,9 @@ export class Widget extends WidgetNode {
       meta: event.modifiers.meta,
       detail: event.detail ?? 1,
       pointerType: event.pointerType === "unknown" ? "mouse" : event.pointerType,
+      overInteractiveChrome: false,
       preventDefault: () => request({ type: "prevent-default" }),
       consume: () => request({ type: "consume" }),
-      hits: () => false,
     });
     this.onPointer((event) => {
       let response: WidgetEventResponse | undefined;
@@ -1601,13 +1601,13 @@ export class Widget extends WidgetNode {
           meta: event.meta,
           detail: 1,
           pointerType: "mouse",
+          overInteractiveChrome: false,
           preventDefault: () => {
             response = { type: "prevent-default" };
           },
           consume: () => {
             response = { type: "consume" };
           },
-          hits: () => false,
         });
         if (response?.type === "prevent-default") event.preventDefault();
         if (response?.type === "consume") event.consume();
@@ -1629,13 +1629,13 @@ export class Widget extends WidgetNode {
           meta: event.modifiers.meta,
           detail: 1,
           pointerType: "mouse",
+          overInteractiveChrome: false,
           preventDefault: () => {
             response = { type: "prevent-default" };
           },
           consume: () => {
             response = { type: "consume" };
           },
-          hits: () => false,
         });
         return response ?? { type: "prevent-default" };
       });

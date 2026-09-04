@@ -8,6 +8,10 @@ import {
   getSortedRowModel,
 } from "../../vendor/tanstack-table/tanstack-table.mjs";
 import type { ColumnDef, Table, TableState, Updater } from "@tanstack/table-core";
+import {
+  readPersistentValue,
+  writePersistentValue,
+} from "../platform/renderer/persistent-storage.ts";
 
 export interface TableGridModelColumn<T> {
   readonly id: string;
@@ -64,7 +68,7 @@ interface PersistSnapshot {
 
 function readPersist(key: string): PersistSnapshot | null {
   try {
-    const raw = localStorage.getItem(PERSIST_PREFIX + key);
+    const raw = readPersistentValue(PERSIST_PREFIX + key);
     return raw ? (JSON.parse(raw) as PersistSnapshot) : null;
   } catch {
     return null;
@@ -73,7 +77,7 @@ function readPersist(key: string): PersistSnapshot | null {
 
 function writePersist(key: string, snapshot: PersistSnapshot): void {
   try {
-    localStorage.setItem(PERSIST_PREFIX + key, JSON.stringify(snapshot));
+    writePersistentValue(PERSIST_PREFIX + key, JSON.stringify(snapshot));
   } catch {
     // Persistence is best-effort when storage is unavailable or full.
   }

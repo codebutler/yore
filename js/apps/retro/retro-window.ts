@@ -54,7 +54,7 @@ export interface RetroMenuItem {
   action?: () => void;
   separator?: boolean;
   disabled?: boolean;
-  indicator?: string;
+  indicator?: "check" | "radio";
   current?: boolean;
 }
 

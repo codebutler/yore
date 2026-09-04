@@ -144,7 +144,7 @@ yore-resize {
  * Reproduces the .active-dependent rules the old css/yore-window.css's
  * yore-window[skin="paper"] block used to carry (that file — and the
  * yore-window custom element it styled — was deleted once the wayland
- * compositor's guest windows became WindowSurfaces too; this FRAME_CSS block
+ * compositor's guest windows became renderer-owned frames too; this FRAME_CSS block
  * is now the sole surviving copy of the frame half). The shadow-adopted
  * scrollbar half still lives in js/app-styles.js's embedded window-body
  * sheet's [skin="paper"] :host-context rules. */
@@ -354,7 +354,7 @@ html.mobile .yore-window[group="amp"]:not([group-lead]) {
  * unlike the classic yore-body, which only flipped to a flex column on
  * mobile. What's genuinely mobile-only is how its CHILDREN size: on mobile
  * the app body must fill the maximized window without depending on
- * applyHeight (which bypasses entirely on mobile — see applyHeight()
+ * height policy (which bypasses entirely on mobile — see the apply-height
  * below — and doesn't know about per-app toolbar classes like
  * .yore-filer-toolbar). yore-toolbar and yore-statusbar keep their natural size;
  * everything else stretches. NOTE: like the settling-transition rule in
@@ -406,7 +406,7 @@ html.yore-window-dragging * {
  * parent), so drop the grab cursor the window titlebar carries. */
 .yore-window.yore-dialog yore-titlebar { cursor: var(--cursor-default); }
 
-/* No roll-up affordance on a dialog — WindowSurface always stamps a
+/* No roll-up affordance on a dialog — the frame always stamps a
  * yore-collapse button, so suppress it. Close is the only chrome button
  * (minimize/maximize are suppressed at mount via noMinimize/noMaximize). */
 .yore-window.yore-dialog yore-collapse { display: none; }

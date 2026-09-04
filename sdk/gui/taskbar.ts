@@ -1,8 +1,12 @@
 // Toolkit-owned taskbar styles. Widget roots carry their base, state, edge,
 // and mobile styling through fluent modifiers; this sheet contains only the
-// document/media rules that cannot be expressed on one retained Widget.
+// page/media rules that cannot be expressed on one toolkit Widget.
 
 import { styleSheet } from "./style-rule.ts";
+import {
+  adoptStyleSheetResources,
+  createStyleSheetResource,
+} from "../platform/renderer/stylesheets.ts";
 
 let adopted = false;
 let startMenuAdopted = false;
@@ -36,31 +40,25 @@ const START_MENU_CSS = `
   }
 }
 `;
+const TASKBAR_STYLES = createStyleSheetResource("taskbar", TASKBAR_CSS);
+const START_MENU_STYLES = createStyleSheetResource("start-menu", START_MENU_CSS);
 
 /**
- * Adopts the taskbar's document/media CSS onto `document.adoptedStyleSheets`.
+ * Publishes the taskbar's page/media CSS as a renderer stylesheet resource.
  * Idempotent — safe to call from multiple import sites; only constructs and
  * pushes the sheet once.
  */
 export function adoptTaskbarStyles(): void {
   if (adopted) return;
   adopted = true;
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(TASKBAR_CSS);
   const widgetStyles = styleSheet();
-  document.adoptedStyleSheets = [
-    ...document.adoptedStyleSheets,
-    ...(!document.adoptedStyleSheets.includes(widgetStyles) ? [widgetStyles] : []),
-    sheet,
-  ];
+  adoptStyleSheetResources([widgetStyles, TASKBAR_STYLES]);
 }
 
-/** Adopts the Start menu's document/media CSS. Widget-local styles remain
+/** Publishes the Start menu's page/media CSS. Widget-local styles remain
  * owned by the retained Start menu tree. */
 export function adoptStartMenuStyles(): void {
   if (startMenuAdopted) return;
   startMenuAdopted = true;
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(START_MENU_CSS);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  adoptStyleSheetResources([START_MENU_STYLES]);
 }

@@ -34,6 +34,9 @@ import {
 import { createTaskButtons } from "./task-buttons.ts";
 import { createTray, flushPending as flushTray } from "./tray.ts";
 import { initVolume } from "./volume.ts";
+import { installDomStyles } from "../../sdk/platform/renderer/dom-styles.ts";
+
+installDomStyles();
 
 export function initTaskbar(): Widget {
   adoptTaskbarStyles();

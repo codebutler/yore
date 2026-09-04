@@ -17,11 +17,12 @@ import {
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import type { MenuItem } from "../../../sdk/gui/menu.ts";
 
 export interface RetroViewOpts {
-  fileMenuItems(): unknown[];
-  emulationMenuItems(): unknown[];
-  helpMenuItems(): unknown[];
+  fileMenuItems(): MenuItem[];
+  emulationMenuItems(): MenuItem[];
+  helpMenuItems(): MenuItem[];
 }
 
 export interface RetroView {

@@ -133,14 +133,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     // desktop chrome (windows, dock, buttons) — those should go to the chrome,
     // not the game. Windowed mode scopes the stream to the canvas, so any click
     // there always launches (matching the old `target === canvas` exception).
-    if (
-      !host.isWindowed &&
-      e.hits(
-        ".yore-window, #yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label",
-      )
-    ) {
-      return;
-    }
+    if (!host.isWindowed && e.overInteractiveChrome) return;
     if (game.phase === "aim") {
       const a = -Math.PI / 2 + ((Math.random() - 0.5) * Math.PI) / 3;
       const s = game.ball.speed;

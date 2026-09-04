@@ -66,12 +66,16 @@ import { createPdfPageHost } from "../vendors/pdfjs.ts";
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
 import { styleSheet } from "../../gui/style-rule.ts";
+import { installDomStyles, resolveStyleSheetResource } from "./dom-styles.ts";
 import { shouldRouteAtRoot } from "./event-routing.ts";
 import { DomWindowFrameAttachment } from "./window-frame-renderer.ts";
 import { windowHandle, type WindowHandle } from "../window.ts";
+import { registerWidgetMount } from "../widget-mount.ts";
 
 type SurfaceStyleProvider = () => readonly CSSStyleSheet[] | Promise<readonly CSSStyleSheet[]>;
 let surfaceStyleProvider: SurfaceStyleProvider | null = null;
+
+installDomStyles();
 
 export function hasSurfaceStyleProvider(): boolean {
   return surfaceStyleProvider !== null;
@@ -382,7 +386,7 @@ function applySurfaceStyles(tree: DomTree, attachment: Attachment): void {
   }
 
   const rendererSheet = rendererStyleSheet();
-  const coreSheets = [styleSheet(), rendererSheet];
+  const coreSheets = [resolveStyleSheetResource(styleSheet()), rendererSheet];
   const generation = ++attachment.surfaceStyleGeneration;
   const provider = attachment.surfaceStyles === "layered-base" ? surfaceStyleProvider : null;
   attachment.surfaceStyleReady = provider === null && attachment.surfaceStyles !== "layered-base";
@@ -3925,3 +3929,8 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
     tree.attachments.clear();
   }
 }
+
+registerWidgetMount((root) => {
+  const mounted = root.mount(new DomWidgetRenderer(), document.body);
+  return () => mounted.dispose();
+});

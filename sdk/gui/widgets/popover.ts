@@ -1,7 +1,7 @@
 // Retained anchored popover widget (#950).
 
-import { viewport } from "../../platform/dom.ts";
-import { mountWidgetToDocumentBody } from "../../platform/widget-portal.ts";
+import { viewport } from "../../platform/viewport.ts";
+import { mountWidget } from "../../platform/widget-mount.ts";
 import {
   Z_BANDS,
   computePlacement,
@@ -10,19 +10,8 @@ import {
   type ZBand,
 } from "../floating-layer.ts";
 import { prefersReducedMotion } from "../motion-preference.ts";
+import { pushKeyboardHandler } from "../../platform/keyboard.ts";
 import { Widget } from "./widget.ts";
-
-interface KeyboardModule {
-  pushHandler(
-    name: string,
-    handler: (event: { readonly key: string }) => boolean | void,
-  ): () => void;
-}
-
-let keyboardPromise: Promise<KeyboardModule> | null = null;
-function loadKeyboard(): Promise<KeyboardModule> {
-  return (keyboardPromise ??= import("../../../js/keyboard.ts") as Promise<KeyboardModule>);
-}
 
 export interface PopoverOptions {
   readonly anchor: Bounds;
@@ -60,7 +49,7 @@ export class Popover extends Widget {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root popover can open as an overlay");
     }
-    this.#unmountOverlay = mountWidgetToDocumentBody(this);
+    this.#unmountOverlay = mountWidget(this);
     this.#wireEscape();
     this.#place();
     return this;
@@ -108,14 +97,13 @@ export class Popover extends Widget {
   #wireEscape(): void {
     let unregister: (() => void) | null = null;
     let cancelled = false;
-    void loadKeyboard().then((keyboard) => {
-      if (cancelled || this.#closed) return;
-      unregister = keyboard.pushHandler("popover", (event) => {
+    if (!cancelled && !this.#closed) {
+      unregister = pushKeyboardHandler("popover", (event) => {
         if (event.key !== "Escape") return;
         this.close();
         return true;
       });
-    });
+    }
     this.own(() => {
       cancelled = true;
       unregister?.();

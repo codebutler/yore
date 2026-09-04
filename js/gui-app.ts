@@ -13,11 +13,14 @@ import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
+import { adoptStyleSheetResources } from "../sdk/platform/renderer/stylesheets.ts";
 import {
   hasSurfaceStyleProvider,
   setSurfaceStyleProvider,
 } from "../sdk/platform/renderer/dom-renderer.ts";
 import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
+import { browserPersistentValueStore } from "../sdk/platform/renderer/browser-persistent-storage.ts";
+import { setPersistentValueStore } from "../sdk/platform/renderer/persistent-storage.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
 // EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
@@ -36,9 +39,7 @@ import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 // taken control of the page (gui-app.ts is only ever reached via a
 // manifest's lazy `module: () => import("./index.ts")` thunk, never a
 // static import from js/main.js — see CLAUDE.md's TypeScript section).
-if (!document.adoptedStyleSheets.includes(styleSheet())) {
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, styleSheet()];
-}
+adoptStyleSheetResources([styleSheet()]);
 
 // Body-mounted semantic surfaces use the same layered shared cascade as
 // toolkit application windows. The provider is renderer-internal; callers
@@ -50,6 +51,8 @@ if (!hasSurfaceStyleProvider()) {
 }
 
 type CbWindow = WindowHandle;
+
+setPersistentValueStore(browserPersistentValueStore());
 
 export interface ToolkitWindowOpts {
   app: string;
@@ -223,7 +226,7 @@ export interface ToolkitInstanceWindowOpts {
    *  `mountWindow` (app-mount.js wires the chrome from it — see
    *  `.claude/rules/document-windows.md`); the toolkit treats it as opaque.
    *  The view drives the lifecycle (markDocumentEdited/followById/
-   *  win._history/win._revert) through its typed app-local driver over the
+   *  window history/version policy through its typed app-local driver over the
    *  opaque win handle, same seam as filer/machines. */
   document?: unknown;
   /** Isolated-window flag passed through to mountWindow (document editors

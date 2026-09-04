@@ -3,9 +3,9 @@
 //
 // Shell-migration epic #420, desktop phase D2. `<yore-desktop>` /
 // `<yore-desktop-icon>` are already plain elements, not registered custom
-// elements (js/desktop/index.js, `document.createElement("yore-desktop-icon")`)
+// elements (js/desktop/index.js, `createElement("yore-desktop-icon")`)
 // — this phase relocates their CSS into a toolkit-tier constructed
-// CSSStyleSheet, adopted onto `document`
+// semantic stylesheet resource, adopted by the active renderer
 // exactly once, instead of a real `@import`.
 //
 // ── Why a SPLIT, not one wholesale relocation ──
@@ -16,8 +16,7 @@
 //   - shared tile behavior rules (`.yore-tile-rename` +
 //     `:focus`) painted by js/icon-tile.js on THREE surfaces: the desktop
 //     (light DOM, reached by this sheet already), and Filer's + the file
-//     picker's shadow-DOM tile grids (which a document-adopted sheet can
-//     NEVER reach — shadow roots don't inherit document.adoptedStyleSheets).
+//     picker's isolated tile grids (which a page-level sheet can NEVER reach).
 //     Those rules moved to js/icon-tile.js's own `TILE_CSS` /
 //     `iconTileSheet()` instead, so Filer/picker can adopt them into their
 //     own shadow roots exactly as they used to adopt yore-desktop-icon.css.
@@ -54,7 +53,7 @@
 // RELATIVE order (base.css's installDocumentBaseSheets() runs at
 // js/main.js's very top, long before initDesktop() ever calls
 // adoptDesktopStyles()) still puts `.yore-desktop-glyph` after `.yore-glyph` in
-// adoptedStyleSheets — same winner as before the move, source order simply
+// renderer stylesheet adoption — same winner as before the move, source order simply
 // shifted from "real sheet beats adopted sheet" to "later-adopted sheet
 // beats earlier-adopted sheet" (verified in Verification below by
 // getComputedStyle on a desktop icon's glyph box).
@@ -72,6 +71,11 @@
 // flashes. Desktop icon stamping is async regardless, so there is no added
 // startup delay from awaiting style adoption here.
 
+import {
+  adoptStyleSheetResources,
+  createStyleSheetResource,
+} from "../platform/renderer/stylesheets.ts";
+
 let adopted = false;
 
 const DESKTOP_CSS = `
@@ -84,7 +88,7 @@ yore-desktop {
   inset: 0;
   z-index: var(--z-desktop);
   /* Receive pointerdown so the rubber-band marquee can be scoped here
-     rather than at the document level (where it would fight every other
+     rather than at the page level (where it would fight every other
      chrome surface). Windows / taskbar / menus stack above us via
      z-index so they still get their own clicks. Cursor stays the
      default arrow at rest — wireMarquee toggles body.yore-marquee-active
@@ -143,15 +147,14 @@ body:has(.yore-window.active) yore-desktop-icon.is-selected {
 }
 
 `;
+const DESKTOP_STYLES = createStyleSheetResource("desktop-icons", DESKTOP_CSS);
 
 /**
- * Adopts the desktop-icon CSS onto `document.adoptedStyleSheets`. Idempotent
+ * Publishes the desktop-icon CSS resource. Idempotent
  * — safe to call more than once (only the first call does anything).
  */
 export function adoptDesktopStyles(): void {
   if (adopted) return;
   adopted = true;
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(DESKTOP_CSS);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  adoptStyleSheetResources([DESKTOP_STYLES]);
 }

@@ -106,9 +106,7 @@ const categories = [
     files: guiFiles,
     hit: (node) =>
       isCallNamed(node, new Set(["querySelector", "querySelectorAll", "closest", "matches"])),
-    ceilings: {
-      "sdk/gui/internal/window-frame/support.ts": 2,
-    },
+    ceilings: {},
   },
   {
     name: "attribute-shaped GUI operation",
@@ -134,22 +132,13 @@ const categories = [
     name: "native browser type in GUI",
     files: guiFiles,
     hit: (node) => ts.isIdentifier(node) && NATIVE_TYPES.has(node.text),
-    ceilings: {
-      "sdk/gui/desktop.ts": 1,
-      "sdk/gui/menu.ts": 0,
-      "sdk/gui/style-rule.ts": 3,
-      "sdk/gui/taskbar.ts": 2,
-      "sdk/gui/internal/window-frame/support.ts": 10,
-    },
+    ceilings: {},
   },
   {
     name: "native listener in GUI",
     files: guiFiles,
     hit: (node) => isCallNamed(node, new Set(["addEventListener", "removeEventListener"])),
-    ceilings: {
-      "sdk/gui/menu.ts": 0,
-      "sdk/gui/internal/window-frame/support.ts": 4,
-    },
+    ceilings: {},
   },
 ];
 
@@ -226,9 +215,7 @@ for (const statement of source(toolkitPath).statements) {
     ts.isInterfaceDeclaration(statement) &&
     (statement.name.text === "WindowChrome" || statement.name.text === "KeyInfo")
   ) {
-    failures.push(
-      `renderer-neutral window contract: ${statement.name.text} must live in sdk/gui/window-chrome.ts`,
-    );
+    failures.push(`renderer-neutral window contract: forbidden legacy ${statement.name.text}`);
   }
 }
 
@@ -243,7 +230,7 @@ for (const file of guiFiles) {
   );
   if (widgetClasses.length > 1) {
     failures.push(
-      `retained widget modules: ${path} exports multiple widget classes (${widgetClasses
+      `widget modules: ${path} exports multiple widget classes (${widgetClasses
         .map((statement) => statement.name?.text)
         .join(", ")})`,
     );

@@ -2,24 +2,13 @@
 
 import { Surface, type SurfaceOptions } from "./surface.ts";
 import type { PressSample } from "./widget.ts";
+import { pushKeyboardHandler } from "../../platform/keyboard.ts";
 
 export interface OverlayOptions extends SurfaceOptions {
   /** Close when Escape reaches this overlay's keyboard-broker slot. */
   readonly dismissOnEscape?: boolean;
   /** Called when a configured dismissal trigger fires. */
   readonly onDismiss?: () => void;
-}
-
-interface KeyboardBroker {
-  pushHandler(
-    name: string,
-    handler: (event: { readonly key: string }) => boolean | void,
-  ): () => void;
-}
-
-let keyboardPromise: Promise<KeyboardBroker> | null = null;
-function loadKeyboard(): Promise<KeyboardBroker> {
-  return (keyboardPromise ??= import("../../../js/keyboard.ts") as Promise<KeyboardBroker>);
 }
 
 export class Overlay extends Surface {
@@ -79,14 +68,13 @@ export class Overlay extends Surface {
 
   #wireEscape(): void {
     let cancelled = false;
-    void loadKeyboard().then((keyboard) => {
-      if (cancelled || this.#escapeCancelled || this.lifecycle !== "mounted") return;
-      this.#unregisterEscape = keyboard.pushHandler("overlay", (event) => {
+    if (!cancelled && !this.#escapeCancelled && this.lifecycle === "mounted") {
+      this.#unregisterEscape = pushKeyboardHandler("overlay", (event) => {
         if (event.key !== "Escape") return;
         this.#options.onDismiss?.();
         return true;
       });
-    });
+    }
     this.own(() => {
       cancelled = true;
       this.#unregisterEscape?.();

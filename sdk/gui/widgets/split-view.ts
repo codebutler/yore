@@ -5,7 +5,10 @@ import type {
   WidgetEventResponse,
   ThemeColor,
 } from "../../platform/renderer/types.ts";
-import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
+import {
+  readPersistentValue,
+  writePersistentValue,
+} from "../../platform/renderer/persistent-storage.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
 import { Box } from "./box.ts";
 import { type DragSample, Widget, percent, px, accentColor } from "./widget.ts";
@@ -132,7 +135,7 @@ export class SplitView extends Box {
 
   #storedPx(): number | null {
     const raw = this.#opts.persistKey
-      ? readLocalStorage(`yore-splitter.${this.#opts.persistKey}`)
+      ? readPersistentValue(`yore-splitter.${this.#opts.persistKey}`)
       : null;
     const stored = raw === null ? Number.NaN : Number.parseFloat(raw);
     if (Number.isFinite(stored)) return this.#clampPx(stored);
@@ -140,7 +143,7 @@ export class SplitView extends Box {
   }
 
   #storedRatio(): number {
-    const raw = this.#opts.persistKey ? readLocalStorage(this.#opts.persistKey) : null;
+    const raw = this.#opts.persistKey ? readPersistentValue(this.#opts.persistKey) : null;
     const stored = raw === null ? Number.NaN : Number.parseFloat(raw);
     return this.#clampRatio(Number.isFinite(stored) ? stored : (this.#opts.defaultRatio ?? 0.5));
   }
@@ -188,9 +191,9 @@ export class SplitView extends Box {
     if (!key) return;
     if (this.#mode === "px") {
       if (this.#currentPx !== null)
-        writeLocalStorage(`yore-splitter.${key}`, String(this.#currentPx));
+        writePersistentValue(`yore-splitter.${key}`, String(this.#currentPx));
     } else {
-      writeLocalStorage(key, this.#currentRatio.toFixed(4));
+      writePersistentValue(key, this.#currentRatio.toFixed(4));
     }
   }
 

@@ -6,7 +6,7 @@
 // adoption. Overlay adds the common full-viewport backdrop and dismissal
 // policy used by screen-level transient UI.
 
-import { mountWidgetToDocumentBody } from "../../platform/widget-portal.ts";
+import { mountWidget } from "../../platform/widget-mount.ts";
 import { Widget } from "./widget.ts";
 
 export interface SurfaceOptions {
@@ -35,7 +35,7 @@ export class Surface extends Widget {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root surface can open");
     }
-    this.#mounted = mountWidgetToDocumentBody(this);
+    this.#mounted = mountWidget(this);
     return this;
   }
 

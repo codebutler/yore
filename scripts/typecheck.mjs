@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Parallel runner for `bun run typecheck`.
 //
-// The typecheck gate is four independent `tsc` projects (jsconfig, tsconfig,
-// drivers, nodom) plus a handful of cheap textual gates. Running the four
+// The typecheck gate is five independent `tsc` projects (jsconfig, tsconfig,
+// drivers, app nodom, GUI nodom) plus a handful of cheap textual gates. Running the
 // tscs serially was ~27s locally / ~33s on CI's sm runners; overlapping them
 // (bounded by CPU count so a 2-vCPU xs runner doesn't thrash) cuts that to
 // ~16s on 4 cores. The textual gates stay serial afterwards — they are
@@ -49,6 +49,7 @@ const heavy = [
   // check-app-nodom.mjs shells out to `tsc -p tsconfig.nodom.json` and
   // filters diagnostics — treat it as a fourth tsc peer, not a light gate.
   () => run("bun", ["scripts/check-app-nodom.mjs"]),
+  () => run("bun", ["scripts/check-gui-nodom.mjs"]),
 ];
 
 const light = [

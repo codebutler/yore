@@ -18,7 +18,7 @@ import { enterSaverMode, exitSaverMode } from "./canvas-grid.ts";
 import { pushHandler } from "./keyboard.ts";
 import { property as busProperty } from "./bus.ts";
 import { ScreensaverBackdrop } from "../sdk/gui/toolkit.ts";
-import { mountWidgetToDocumentBody } from "../sdk/platform/widget-portal.ts";
+import { mountWidget } from "../sdk/platform/widget-mount.ts";
 
 async function closeAllMenus() {
   const m = await import("../sdk/gui/menu.ts");
@@ -82,7 +82,7 @@ export function isInputShielded() {
 function ensureBackdrop() {
   if (backdrop) return backdrop;
   backdrop = new ScreensaverBackdrop();
-  mountWidgetToDocumentBody(backdrop);
+  mountWidget(backdrop);
   return backdrop;
 }
 

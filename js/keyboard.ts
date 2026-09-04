@@ -35,6 +35,7 @@
 // contract.
 
 import type { KeySample } from "../sdk/platform/dom.ts";
+import { registerKeyboardBroker } from "../sdk/platform/keyboard.ts";
 
 type KeyHandler = (e: KeyboardEvent) => boolean | void;
 
@@ -111,3 +112,14 @@ if (typeof window !== "undefined") {
   (window as unknown as { __kbStack: () => string[] }).__kbStack = () =>
     stack.map((s) => s.name).reverse();
 }
+
+registerKeyboardBroker((name, handler) =>
+  pushHandler(name, (event) =>
+    handler({
+      key: event.key,
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+    }),
+  ),
+);

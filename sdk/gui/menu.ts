@@ -18,8 +18,8 @@
 // `is-highlighted`, `has-submenu`, …) are shadow-sealed engine-internal detail
 // with no external reader — free to change.
 //
-// sdk/gui stays decoupled from js/: the keyboard broker is reached via a
-// runtime dynamic import(). Surface style adoption is renderer-owned.
+// sdk/gui stays decoupled from js/: keyboard handling is a value-only platform
+// capability. Surface style adoption is renderer-owned.
 
 import { Box } from "./widgets/box.ts";
 import { Icon } from "./widgets/icon.ts";
@@ -37,24 +37,8 @@ import {
   type Placement,
   type ZBand,
 } from "./floating-layer.ts";
-import { viewport } from "../platform/dom.ts";
-
-interface KeyboardModule {
-  pushHandler(
-    name: string,
-    handler: (e: {
-      key: string;
-      metaKey: boolean;
-      ctrlKey: boolean;
-      altKey: boolean;
-    }) => boolean | void,
-  ): () => void;
-}
-
-let keyboardPromise: Promise<KeyboardModule> | null = null;
-function loadKeyboard(): Promise<KeyboardModule> {
-  return (keyboardPromise ??= import("../../js/keyboard.ts") as Promise<KeyboardModule>);
-}
+import { viewport } from "../platform/viewport.ts";
+import { pushKeyboardHandler } from "../platform/keyboard.ts";
 // ── Public types ──
 
 export interface MenuItem {
@@ -415,70 +399,68 @@ function wireMenuKeyboard(
     moveListeners.push(() => {});
   });
 
-  const unregisterBroker = pendingKeyboard((kb) =>
-    kb.pushHandler("context-menu", (e) => {
-      if (e.key === "Escape") {
-        onClose();
-        return true;
-      }
-      if (e.key === "ArrowDown") {
-        active = (active + 1) % items.length;
-        applyHighlight(items, active);
-        return true;
-      }
-      if (e.key === "ArrowUp") {
-        active = (active - 1 + items.length) % items.length;
-        applyHighlight(items, active);
-        return true;
-      }
-      if (e.key === "Home") {
-        active = 0;
-        applyHighlight(items, active);
-        return true;
-      }
-      if (e.key === "End") {
-        active = items.length - 1;
-        applyHighlight(items, active);
-        return true;
-      }
-      if (e.key === "ArrowRight") {
-        const it = items[active];
-        if (it?.expand) {
-          it.expand();
-          return true;
-        }
-        return false;
-      }
-      if (e.key === "ArrowLeft") {
-        if (opts.onLeft) {
-          opts.onLeft();
-          return true;
-        }
-        return false;
-      }
-      if (e.key === "Enter" || e.key === " ") {
-        const ret = items[active].activate();
-        // A selected leaf dismisses the whole menu stack, just like the
-        // pointer path in buildRow. Escape/ArrowLeft still close only the
-        // current submenu level so keyboard users can walk back up.
-        if (ret !== false) (opts.onActivateClose ?? onClose)();
-        return true;
-      }
-      if (e.key === "Tab") {
-        onClose();
-        return true;
-      }
-      if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        const labels = items.map((it) => it.label);
-        const jump = jumpToLetter(labels, active, e.key);
-        if (jump == null) return false;
-        active = jump;
-        applyHighlight(items, active);
+  const unregisterBroker = pushKeyboardHandler("context-menu", (e) => {
+    if (e.key === "Escape") {
+      onClose();
+      return true;
+    }
+    if (e.key === "ArrowDown") {
+      active = (active + 1) % items.length;
+      applyHighlight(items, active);
+      return true;
+    }
+    if (e.key === "ArrowUp") {
+      active = (active - 1 + items.length) % items.length;
+      applyHighlight(items, active);
+      return true;
+    }
+    if (e.key === "Home") {
+      active = 0;
+      applyHighlight(items, active);
+      return true;
+    }
+    if (e.key === "End") {
+      active = items.length - 1;
+      applyHighlight(items, active);
+      return true;
+    }
+    if (e.key === "ArrowRight") {
+      const it = items[active];
+      if (it?.expand) {
+        it.expand();
         return true;
       }
       return false;
-    }),
-  );
+    }
+    if (e.key === "ArrowLeft") {
+      if (opts.onLeft) {
+        opts.onLeft();
+        return true;
+      }
+      return false;
+    }
+    if (e.key === "Enter" || e.key === " ") {
+      const ret = items[active].activate();
+      // A selected leaf dismisses the whole menu stack, just like the
+      // pointer path in buildRow. Escape/ArrowLeft still close only the
+      // current submenu level so keyboard users can walk back up.
+      if (ret !== false) (opts.onActivateClose ?? onClose)();
+      return true;
+    }
+    if (e.key === "Tab") {
+      onClose();
+      return true;
+    }
+    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const labels = items.map((it) => it.label);
+      const jump = jumpToLetter(labels, active, e.key);
+      if (jump == null) return false;
+      active = jump;
+      applyHighlight(items, active);
+      return true;
+    }
+    return false;
+  });
 
   return () => {
     for (const off of moveListeners) off();
@@ -493,21 +475,6 @@ function applyHighlight(items: KbRow[], idx: number): void {
     item.setHighlighted(highlighted);
   }
   items[idx]?.row.scrollIntoView();
-}
-
-/** A broker registration that resolves from cache (a microtask in every real
- *  run) but tolerates the handler being unregistered before it lands. */
-function pendingKeyboard(register: (kb: KeyboardModule) => () => void): () => void {
-  let unregister: (() => void) | null = null;
-  let cancelled = false;
-  void loadKeyboard().then((kb) => {
-    if (cancelled) return;
-    unregister = register(kb);
-  });
-  return () => {
-    cancelled = true;
-    unregister?.();
-  };
 }
 
 // ── DOM engine ──

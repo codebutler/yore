@@ -5,7 +5,7 @@
 import ts from "typescript-api";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { basename, join } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 const root = process.cwd();
 const widgetsPath = join(root, "sdk/gui/widgets");
@@ -20,6 +20,13 @@ function parse(path) {
     true,
     ts.ScriptKind.TS,
   );
+}
+
+function isLegacyClassImport(importingPath, specifier) {
+  const resolved = specifier.startsWith(".")
+    ? relative(root, resolve(dirname(importingPath), specifier))
+    : specifier;
+  return legacyClassModule.test(resolved.replaceAll("\\", "/"));
 }
 
 function isExported(node) {
@@ -59,6 +66,7 @@ if (tracked.status !== 0) {
   findings.push(`could not inspect legacy toolkit consumers: ${tracked.stderr.trim()}`);
 } else {
   for (const path of tracked.stdout.split("\0").filter((entry) => /\.tsx?$/.test(entry))) {
+    if (path.startsWith("sdk/gui/internal/legacy/")) continue;
     const absolute = join(root, path);
     if (!existsSync(absolute)) continue;
     const source = parse(absolute);
@@ -66,7 +74,7 @@ if (tracked.status !== 0) {
       if (
         ts.isImportDeclaration(node) &&
         ts.isStringLiteral(node.moduleSpecifier) &&
-        legacyClassModule.test(node.moduleSpecifier.text)
+        isLegacyClassImport(absolute, node.moduleSpecifier.text)
       ) {
         legacyClassImports += 1;
       } else if (
@@ -74,7 +82,7 @@ if (tracked.status !== 0) {
         node.expression.kind === ts.SyntaxKind.ImportKeyword &&
         node.arguments.length === 1 &&
         ts.isStringLiteral(node.arguments[0]) &&
-        legacyClassModule.test(node.arguments[0].text)
+        isLegacyClassImport(absolute, node.arguments[0].text)
       ) {
         legacyClassImports += 1;
       }

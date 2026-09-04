@@ -1,0 +1,31 @@
+js/window-effects/genie-state.ts
+  s_0599f212d2213c::t_fa1e1536a58881 1-22
+js/window-manager/window-state.ts
+  s_0599f212d2213c::t_4526acae0d7ead 1-6,8-17,19-29
+  s_0599f212d2213c::t_d994dcd7742d70 7
+  s_0599f212d2213c::t_fa1e1536a58881 18
+js/window-actions.ts
+  s_0599f212d2213c::t_53d6ab668153d2 338-341,428-431,439,441,486-489
+  s_0599f212d2213c::t_f2f09a6e7b63a4 50,497-502
+  s_0599f212d2213c::t_e138125a103005 580,583-585,591,593,603-606,883,886,931,951,1076
+  s_0599f212d2213c::t_4ff34663e1c13d 1061-1066
+  s_0599f212d2213c::t_2fb0e068e3e785 85-88
+  s_0599f212d2213c::t_fa1e1536a58881 51-54,190,224,264,782
+  s_0599f212d2213c::t_9b8338e7af7ed8 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "4a5b56556f260e78a7ecff5bd6788ee16a461e5c",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

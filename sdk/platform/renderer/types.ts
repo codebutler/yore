@@ -308,7 +308,7 @@ export interface Insets {
 
 export interface LayoutState {
   readonly boxSizing?: "border-box" | "content-box";
-  readonly mode?: "block" | "row" | "column" | "grid" | "stack";
+  readonly mode?: "block" | "row" | "column" | "grid" | "stack" | "contents";
   readonly inline?: boolean;
   readonly position?: "relative" | "absolute" | "fixed";
   readonly inset?: Insets;

@@ -16,6 +16,15 @@
 //   25–30 Curved / warped (SVG textPath along arcs and waves)
 
 import { customDialog } from "./dialog.ts";
+import {
+  Box,
+  Button,
+  Input,
+  Span,
+  VectorCanvas,
+  type VectorCanvasState,
+  type VectorCanvasSvgNode,
+} from "../sdk/gui/toolkit.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const DEFAULT_TEXT = "FancyText";
@@ -579,78 +588,100 @@ export function renderFancyTextMarkup(text: string, styleId: number | string): s
 
 // ── Picker dialog ────────────────────────────────────────────────────
 
+function svgNodeToVector(node: SVGElement): VectorCanvasSvgNode | null {
+  const attrs: Record<string, string> = {};
+  for (const name of node.getAttributeNames()) attrs[name] = node.getAttribute(name) ?? "";
+  const children: VectorCanvasSvgNode[] = [];
+  for (const child of Array.from(node.children)) {
+    const converted = svgNodeToVector(child as SVGElement);
+    if (converted) children.push(converted);
+  }
+  const text =
+    node.childNodes.length === 1 && node.firstChild?.nodeType === Node.TEXT_NODE
+      ? (node.textContent ?? "")
+      : undefined;
+  return {
+    tag: node.localName as VectorCanvasSvgNode["tag"],
+    attrs,
+    children,
+    ...(text === undefined ? {} : { text }),
+  };
+}
+
+function previewScene(style: FancyTextStyle, text: string): VectorCanvasState {
+  const svg = style.render(text || DEFAULT_TEXT);
+  const viewBox = svg.getAttribute("viewBox")?.split(/\s+/).map(Number) ?? [0, 0, 200, 100];
+  const root = svgNodeToVector(svg);
+  const sourceWidth = viewBox[2] || 200;
+  const sourceHeight = viewBox[3] || 100;
+  const width = 300;
+  const height = (sourceHeight / sourceWidth) * width;
+  return {
+    width,
+    height,
+    viewBox: { x: viewBox[0] || 0, y: viewBox[1] || 0, width: sourceWidth, height: sourceHeight },
+    appearance: "plain",
+    content: root?.children ?? [],
+    overlay: [],
+  };
+}
+
 export async function openFancyTextPicker({ initialText = "", initialStyle = null } = {}) {
-  const wrap = document.createElement("div");
-  wrap.className = "ft-picker";
-
-  const label = document.createElement("label");
-  label.className = "ft-label";
-  label.textContent = "Your Text";
-  wrap.appendChild(label);
-
-  const input = document.createElement("input");
-  input.className = "ft-text";
-  input.type = "text";
-  input.value = initialText || "";
-  input.placeholder = DEFAULT_TEXT;
-  wrap.appendChild(input);
-
-  const grid = document.createElement("div");
-  grid.className = "ft-grid";
-  wrap.appendChild(grid);
+  const wrap = new Box().controlId("ft-picker").block().w(406);
+  const label = new Span("Your Text").controlId("ft-label");
+  const input = new Input()
+    .controlId("ft-text")
+    .value(initialText || "")
+    .placeholder(DEFAULT_TEXT)
+    .flat()
+    .inlineBlock()
+    .w(139)
+    .h(24);
+  const grid = new Box().controlId("ft-grid").block();
+  wrap.children([label, input, grid]);
 
   let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0].id;
   let acceptDialog = () => {};
-  const tiles = new Map();
+  const tiles = new Map<number, Button>();
 
   function buildTile(style: FancyTextStyle) {
-    const tile = document.createElement("button");
-    tile.type = "button";
-    tile.className = "ft-tile";
-    tile.dataset.style = String(style.id);
-    tile.title = style.name;
-    tile.addEventListener("click", () => selectTile(style.id));
-    tile.addEventListener("dblclick", () => {
+    const scene = previewScene(style, input.getValue());
+    const canvas = new VectorCanvas(scene).flexNone().w(scene.width).h(scene.height);
+    const tile = new Button()
+      .controlId(`ft-tile-${style.id}`)
+      .tooltip(style.name)
+      .minW(0)
+      .vAlign("top");
+    tile.child(canvas);
+    tile.onPress(() => selectTile(style.id));
+    canvas.onVectorDoubleClick(() => {
       selectTile(style.id);
       acceptDialog();
     });
-    grid.appendChild(tile);
+    grid.child(tile);
     tiles.set(style.id, tile);
-    renderTile(style.id);
-  }
-
-  function renderTile(id: number) {
-    const tile = tiles.get(id);
-    if (!tile) return;
-    const style = FANCY_TEXT_STYLES.find((s) => s.id === id);
-    if (!style) return;
-    while (tile.firstChild) tile.removeChild(tile.firstChild);
-    const svg = style.render(input.value || DEFAULT_TEXT);
-    // Tiles size the SVG to fit via CSS — width:100%, height:auto.
-    svg.removeAttribute("width");
-    svg.removeAttribute("height");
-    svg.style.width = "100%";
-    svg.style.height = "100%";
-    tile.appendChild(svg);
-    tile.dataset.active = String(id === selectedId);
   }
 
   function selectTile(id: number) {
     selectedId = id;
-    for (const tileId of tiles.keys()) {
-      tiles.get(tileId).dataset.active = String(tileId === id);
-    }
   }
 
   for (const style of FANCY_TEXT_STYLES) buildTile(style);
 
-  input.addEventListener("input", () => {
-    for (const id of tiles.keys()) renderTile(id);
+  input.onInput((value) => {
+    for (const style of FANCY_TEXT_STYLES) {
+      const tile = tiles.get(style.id);
+      const canvas = tile?.childNodes[0];
+      if (canvas instanceof VectorCanvas) {
+        const scene = previewScene(style, value);
+        canvas.scene(scene).w(scene.width).h(scene.height);
+      }
+    }
   });
 
   const dialog = customDialog({ title: "Insert FancyText", body: wrap });
   acceptDialog = dialog.primary.accept;
   const ok = await dialog;
   if (!ok) return null;
-  return { text: input.value || DEFAULT_TEXT, styleId: selectedId };
+  return { text: input.getValue() || DEFAULT_TEXT, styleId: selectedId };
 }

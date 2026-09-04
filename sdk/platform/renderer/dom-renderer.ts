@@ -469,7 +469,7 @@ class DomTree {
 
   constructor(
     readonly rootId: WidgetId,
-    readonly target: Element,
+    readonly target: EventRouteRoot,
     readonly events: WidgetEventSink,
     readonly styleElement: HTMLStyleElement,
   ) {
@@ -1018,9 +1018,11 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
             : "flex"
           : mode === "grid"
             ? "grid"
-            : changes.inline
-              ? "inline-block"
-              : "block",
+            : mode === "contents"
+              ? "contents"
+              : changes.inline
+                ? "inline-block"
+                : "block",
     );
     setStyle(
       style,
@@ -3574,8 +3576,8 @@ function windowTitleLabelCommand(
   element.focus();
 }
 
-export class DomWidgetRenderer implements WidgetRenderer<Element, DomTree> {
-  mount(root: RenderSnapshot, target: Element, events: WidgetEventSink): DomTree {
+export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree> {
+  mount(root: RenderSnapshot, target: EventRouteRoot, events: WidgetEventSink): DomTree {
     const styleElement = document.createElement("style");
     styleElement.textContent = RETAINED_CSS;
     target.append(styleElement);

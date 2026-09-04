@@ -67,8 +67,7 @@
 // drives a yore-window today drives a WindowSurface unchanged.
 
 import { Box } from "./internal/legacy/box.ts";
-import { Widget } from "./internal/legacy/widget.ts";
-import { WidgetNode } from "./widget-kernel.ts";
+import type { WidgetNode } from "./widget-kernel.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell, snapWithElastic } from "./drag-math.ts";
 import { WindowBodyContent } from "./internal/window-frame/body-content.ts";
@@ -91,6 +90,7 @@ import {
   transparentColor,
 } from "./widgets/widget.ts";
 import { toggleRootClass, type Dispose } from "../platform/dom.ts";
+import { DomWidgetRenderer } from "../platform/renderer/dom-renderer.ts";
 import {
   windowHandle,
   desktopRoot,
@@ -1442,32 +1442,15 @@ export class WindowSurface extends Box {
    *  connect", which has no toolkit analog (widgets compose via `.child()`
    *  after construction) — this is the seam a 3c caller / this file's own
    *  verification harness uses to put content in the window. */
-  body(w: Widget | WidgetNode): this {
+  body(w: WidgetNode): this {
     this.bodyContent.child(w);
     return this;
   }
 
-  /** Add either a toolkit body or a raw DOM node at the host boundary. The
-   * shell keeps the legacy Widget check here so app-mount does not need to
-   * import a private widget implementation just to classify old callers. */
-  appendBody(part: unknown): this {
+  /** Add a semantic toolkit body at the window boundary. */
+  appendBody(part: WidgetNode): this {
     if (!part) return this;
-    if (part instanceof Widget || part instanceof WidgetNode) return this.body(part);
-    this.appendBodyNode(part);
-    return this;
-  }
-
-  /** Append a raw DOM node (not a toolkit Widget) into the body shadow root,
-   *  or queue it until `mountToContent` attaches the shadow. This is the
-   *  seam the CLASSIC (non-toolkit) `mountWindow` bridge (js/app-mount.js)
-   *  uses to host a legacy app's arbitrary body Node(s) — those apps predate
-   *  the toolkit and hand mountWindow a raw Element/DocumentFragment, not a
-   *  `Widget`. No disposal wiring (unlike `body(widget)`) since a raw node
-   *  has no `.dispose()` contract; the classic app owns its own teardown.
-   *  Typed `unknown` (the raw-body escape hatch survives, its TYPE doesn't
-   *  cross this layer — Decision 7); resolved to a node right here. */
-  appendBodyNode(node: unknown): void {
-    this.bodyContent.appendNative(node);
+    return this.body(part);
   }
 
   /** Mount into the desktop root (or a caller-supplied container — the
@@ -1490,7 +1473,8 @@ export class WindowSurface extends Box {
     const shadow = this.bodyHost.attachShadow({ mode: "open" });
     if (this._appSheets) shadow.adoptedStyleSheets = this._appSheets;
     this._contentRoot = shadow;
-    this.bodyContent.mountIn(shadow);
+    const bodyTree = this.bodyContent.mount(new DomWidgetRenderer(), shadow);
+    this.own(() => bodyTree.dispose());
     (container ?? desktopRoot()).appendChild(this.node);
     return this;
   }

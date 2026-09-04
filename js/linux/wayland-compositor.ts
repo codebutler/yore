@@ -42,6 +42,7 @@ import type {
   AppContext,
 } from "../../vendor/greenfield/greenfield.d.mts";
 import { mountWindow } from "../app-mount.ts";
+import { Canvas } from "../../sdk/gui/toolkit.ts";
 import {
   closeWindow,
   minimizeWindow,
@@ -141,8 +142,9 @@ export type WaylandCompositor = {
  */
 type SurfaceRecord = {
   win: WindowHandle | null;
-  canvas: HTMLCanvasElement | null;
+  canvas: Canvas | HTMLCanvasElement | null;
   ctx: CanvasRenderingContext2D | null;
+  blit: ReturnType<Canvas["blitTarget"]> | null;
   pending:
     | {
         bitmap: ImageBitmap;
@@ -331,16 +333,15 @@ async function boot() {
     const csd = csdFor(key, record);
     record._csd = csd;
 
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    canvas.style.display = "block";
-    canvas.style.imageRendering = "pixelated";
-    canvas.style.width = "100%";
-    canvas.style.height = "100%";
-    canvas.tabIndex = -1;
-    canvas.style.outline = "none";
-    if (csd) canvas.setAttribute("data-no-drag", "");
+    const canvas = new Canvas()
+      .backing(1, 1)
+      .display("block")
+      .pixelated()
+      .wFull()
+      .hFull()
+      .tabIndex(-1)
+      .noOutline();
+    if (csd) canvas.noDrag();
 
     mountWindow({
       app: "linux",
@@ -364,10 +365,9 @@ async function boot() {
         // Tag the host so WindowSurface's FRAME_CSS drops its own
         // frame/background/shadow when the guest owns its decorations.
         win.setClientDecorated(csd);
-        const ctx = canvas.getContext("2d");
         record.win = win;
         record.canvas = canvas;
-        record.ctx = ctx;
+        record.blit = canvas.blitTarget();
         wireInput(record);
         wireLifecycle(record);
         // Drain any frames that arrived before the window finished mounting.
@@ -399,6 +399,7 @@ async function boot() {
       win: null,
       canvas: null,
       ctx: null,
+      blit: null,
       pending: [],
       cs: compositorSurface,
       clientId: compositorSurface.client?.id,
@@ -419,10 +420,12 @@ async function boot() {
   function surfaceCoords(record: SurfaceRecord, ev: { clientX: number; clientY: number }) {
     const { canvas } = record;
     if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
+    const rect = canvas instanceof Canvas ? canvas.measure() : canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
-    const sx = ((ev.clientX - rect.left) / rect.width) * canvas.width;
-    const sy = ((ev.clientY - rect.top) / rect.height) * canvas.height;
+    const backingWidth = record._bufW ?? (canvas instanceof Canvas ? 1 : canvas.width);
+    const backingHeight = record._bufH ?? (canvas instanceof Canvas ? 1 : canvas.height);
+    const sx = ((ev.clientX - rect.left) / rect.width) * backingWidth;
+    const sy = ((ev.clientY - rect.top) / rect.height) * backingHeight;
     return { x: sx, y: sy };
   }
 
@@ -430,6 +433,116 @@ async function boot() {
     const { canvas, cs } = record;
     if (!canvas || !cs) return;
     const actions = session.userShell.actions;
+
+    if (canvas instanceof Canvas) {
+      canvas.onPointer((ev) => {
+        if (ev.phase === "enter") {
+          try {
+            actions.activateSurface?.(cs);
+          } catch (e) {
+            console.debug("[wayland] activateSurface failed", String(e));
+          }
+          return;
+        }
+        if (ev.phase === "move") {
+          if (record._moving && record.win && record._moveAnchor) {
+            record.win.setFrame({
+              left: ev.clientX - record._moveAnchor.x,
+              top: ev.clientY - record._moveAnchor.y,
+            });
+            return;
+          }
+          if (record._resizing && record.win && record._resizeStart) {
+            const s = record._resizeStart;
+            const g = computeResizeGeometry(
+              s,
+              record._resizeEdges ?? 0,
+              ev.clientX - s.px,
+              ev.clientY - s.py,
+            );
+            record.win.setFrame({ width: g.w, height: g.h, left: g.left, top: g.top });
+            scheduleConfigureGuestSize(record, g.w, g.h, true);
+            return;
+          }
+          const p = surfaceCoords(record, ev);
+          if (p) {
+            try {
+              actions.pointerMotion(cs, p.x, p.y);
+            } catch (e) {
+              console.debug("[wayland] pointerMotion failed", String(e));
+            }
+          }
+          return;
+        }
+        if (ev.phase === "down") {
+          try {
+            actions.activateSurface?.(cs);
+          } catch (e) {
+            console.debug("[wayland] activateSurface failed", String(e));
+          }
+          canvas.focus();
+          const code = toButtonCode(ev.button);
+          if (code === null) return;
+          canvas.capturePointer(ev.pointerId);
+          try {
+            actions.pointerButton(cs, code, false);
+          } catch (e) {
+            console.debug("[wayland] pointerButton failed", String(e));
+          }
+          return;
+        }
+        if (ev.phase === "up") {
+          const code = toButtonCode(ev.button);
+          record._moving = false;
+          if (record._resizing) {
+            record._resizing = false;
+            if (record._cfgRaf) {
+              cancelAnimationFrame(record._cfgRaf);
+              record._cfgRaf = 0;
+            }
+            if (record.win) {
+              const size = record.win.offsetSize();
+              configureGuestSize(record, size.width, size.height, false);
+            }
+          }
+          if (code === null) return;
+          canvas.releasePointer(ev.pointerId);
+          try {
+            actions.pointerButton(cs, code, true);
+          } catch (e) {
+            console.debug("[wayland] pointerButton failed", String(e));
+          }
+          return;
+        }
+        if (ev.phase === "leave") {
+          try {
+            actions.pointerLeave?.(cs);
+          } catch (e) {
+            console.debug("[wayland] pointerLeave failed", String(e));
+          }
+        }
+      });
+      canvas.onKeyEvent((ev) => {
+        try {
+          actions.notifyKey(
+            new KeyboardEvent(ev.kind === "down" ? "keydown" : "keyup", {
+              key: ev.key,
+              code: ev.code,
+              location: ev.location,
+              repeat: ev.repeat,
+              shiftKey: ev.modifiers.shift,
+              altKey: ev.modifiers.alt,
+              ctrlKey: ev.modifiers.ctrl,
+              metaKey: ev.modifiers.meta,
+            }),
+            ev.kind === "down",
+          );
+        } catch (e) {
+          console.debug("[wayland] notifyKey failed", String(e));
+        }
+      });
+      return;
+    }
 
     canvas.addEventListener("pointermove", (ev: { clientX: number; clientY: number }) => {
       // Interactive move in progress (CSD window dragged via xdg_toplevel.move):
@@ -612,7 +725,10 @@ async function boot() {
   // the next idle paint), so its rect is the true content size.
   function configureGuestToBody(record: SurfaceRecord) {
     if (!record?.canvas) return;
-    const rect = record.canvas.getBoundingClientRect();
+    const rect =
+      record.canvas instanceof Canvas
+        ? record.canvas.measure()
+        : record.canvas.getBoundingClientRect();
     configureGuestSize(record, rect.width, rect.height, false);
   }
 
@@ -643,7 +759,10 @@ async function boot() {
       const stopObserving = win.observeSize(() => {
         if (!resizeInProgress(record)) return;
         if (record._geomInset) resetCanvasFill(record);
-        const r = record.canvas?.getBoundingClientRect();
+        const r =
+          record.canvas instanceof Canvas
+            ? record.canvas.measure()
+            : record.canvas?.getBoundingClientRect();
         if (r && r.width >= 1 && r.height >= 1) {
           scheduleConfigureGuestSize(record, r.width, r.height, true);
         }
@@ -725,6 +844,7 @@ async function boot() {
       win: null,
       canvas,
       ctx: canvas.getContext("2d"),
+      blit: null,
       pending: null,
       cs: undefined,
       isPopup: true,
@@ -745,9 +865,12 @@ async function boot() {
     const parentRec = record.parentKey ? surfaces.get(record.parentKey) : undefined;
     const anchor = parentRec?.canvas;
     if (!anchor || !record.canvas) return;
-    const r = anchor.getBoundingClientRect();
-    const sx = r.width / (anchor.width || 1); // CSS px per buffer px
-    const sy = r.height / (anchor.height || 1);
+    if (!(record.canvas instanceof HTMLCanvasElement)) return;
+    const r = anchor instanceof Canvas ? anchor.measure() : anchor.getBoundingClientRect();
+    const bw = parentRec?._bufW ?? (anchor instanceof Canvas ? 1 : anchor.width);
+    const bh = parentRec?._bufH ?? (anchor instanceof Canvas ? 1 : anchor.height);
+    const sx = r.width / (bw || 1); // CSS px per buffer px
+    const sy = r.height / (bh || 1);
     record.canvas.style.left = r.left + (parent?.dx ?? 0) * sx + "px";
     record.canvas.style.top = r.top + (parent?.dy ?? 0) * sy + "px";
     record._scale = { sx, sy };
@@ -774,7 +897,7 @@ async function boot() {
         mapToplevel(key);
       }
     }
-    if (!record.ctx) {
+    if (!record.ctx && !record.blit) {
       // Window still mounting — queue the latest frame (coalesce to one).
       if (record.pending) record.pending = [content];
       return;
@@ -783,7 +906,7 @@ async function boot() {
       positionPopupOverlay(record, content.parent);
       paintSurface(record, content);
       const s = record._scale || { sx: 1, sy: 1 };
-      if (record.canvas) {
+      if (record.canvas instanceof HTMLCanvasElement) {
         record.canvas.style.width = record.canvas.width * s.sx + "px";
         record.canvas.style.height = record.canvas.height * s.sy + "px";
       }
@@ -957,7 +1080,7 @@ async function boot() {
     record._stopResizeObservation?.();
     if (record.isPopup) {
       // A popup's "win" is its overlay canvas, not a yore-window — just remove it.
-      record.canvas?.remove();
+      if (record.canvas instanceof HTMLCanvasElement) record.canvas.remove();
       return;
     }
     if (record.win) {
@@ -1273,7 +1396,9 @@ function applyDecorationChrome(record: SurfaceRecord, csd: boolean) {
   const win = record.win;
   if (!win) return;
   win.setClientDecorated(csd);
-  record.canvas?.toggleAttribute("data-no-drag", csd);
+  if (record.canvas instanceof Canvas) {
+    record.canvas.interactions({ dragBlock: csd ? true : undefined });
+  } else record.canvas?.toggleAttribute("data-no-drag", csd);
   try {
     if (typeof localStorage !== "undefined" && localStorage.getItem("yore.linux.wlDebug") === "1") {
       console.debug("[linux-wl] chrome", { csd, title: win.label() });
@@ -1299,14 +1424,21 @@ function paintSurface(
   const { bitmap, width, height } = content;
   const w = width || bitmap.width;
   const h = height || bitmap.height;
-  const { canvas, ctx } = record;
-  if (!canvas || !ctx) return;
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
+  const { canvas, ctx, blit } = record;
+  if (!canvas) return;
+  if (canvas instanceof Canvas) {
+    if (!blit) return;
+    canvas.backing(w, h);
+    blit.drawImageBitmap(bitmap, 0, 0);
+  } else {
+    if (!ctx) return;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(bitmap, 0, 0);
   }
-  ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(bitmap, 0, 0);
   record._bufW = w;
   record._bufH = h;
   if (content.geometry) record._geometry = content.geometry;
@@ -1341,12 +1473,26 @@ function resetCanvasFill(record: SurfaceRecord) {
   const { win, canvas } = record;
   if (!canvas) return;
   win?.setBodyOverflow("");
-  canvas.style.position = "";
-  canvas.style.flex = "";
-  canvas.style.left = "";
-  canvas.style.top = "";
-  canvas.style.width = "100%";
-  canvas.style.height = "100%";
+  if (canvas instanceof Canvas) {
+    canvas
+      .layout({
+        position: undefined,
+        grow: undefined,
+        shrink: undefined,
+        basis: undefined,
+        left: undefined,
+        top: undefined,
+      })
+      .wFull()
+      .hFull();
+  } else {
+    canvas.style.position = "";
+    canvas.style.flex = "";
+    canvas.style.left = "";
+    canvas.style.top = "";
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
+  }
   record._geomInset = false;
 }
 
@@ -1405,12 +1551,16 @@ function applyWindowGeometry(
 
   if (inset && geometry) {
     win.setBodyOverflow("visible");
-    canvas.style.position = "absolute";
-    canvas.style.flex = "none";
-    canvas.style.left = -geometry.x + "px";
-    canvas.style.top = -geometry.y + "px";
-    canvas.style.width = bw + "px";
-    canvas.style.height = bh + "px";
+    if (canvas instanceof Canvas) {
+      canvas.absolute().flexNone().left(-geometry.x).top(-geometry.y).w(Number(bw)).h(Number(bh));
+    } else {
+      canvas.style.position = "absolute";
+      canvas.style.flex = "none";
+      canvas.style.left = -geometry.x + "px";
+      canvas.style.top = -geometry.y + "px";
+      canvas.style.width = bw + "px";
+      canvas.style.height = bh + "px";
+    }
     record._geomInset = true;
   } else if (record._geomInset) {
     // Geometry grew back to the full buffer (or was cleared) — undo the inset and

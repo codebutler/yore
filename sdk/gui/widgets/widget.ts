@@ -526,7 +526,7 @@ export class Widget extends WidgetNode {
     return this.layout({ height: length(value) });
   }
 
-  display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid"): this {
+  display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid" | "contents"): this {
     if (value === "none") return this.hidden();
     this.hidden(false);
     const mode = this.state.layout.mode;
@@ -540,6 +540,7 @@ export class Widget extends WidgetNode {
         : this.inlineFlex();
     }
     if (value === "grid") return this.layout({ mode: "grid" });
+    if (value === "contents") return this.layout({ mode: "contents" });
     return this;
   }
 

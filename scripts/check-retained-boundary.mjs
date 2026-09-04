@@ -153,7 +153,6 @@ const categories = [
       "sdk/gui/menu.ts": 0,
       "sdk/gui/style-rule.ts": 3,
       "sdk/gui/taskbar.ts": 2,
-      "sdk/gui/internal/window-frame/body-content.ts": 2,
       "sdk/gui/internal/window-frame/support.ts": 10,
       "sdk/gui/window-surface.ts": 13,
     },

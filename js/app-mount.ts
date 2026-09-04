@@ -212,7 +212,7 @@
 // `instanceKey` at mount time. This gives Finder-style semantics: the
 // folder you opened gets restored; the folder you're currently viewing
 // gets saved when you resize.
-//   body          — Node or () => Node — the window body. Required.
+//   body          — Widget or () => Widget — the window body. Required.
 //   setup         — optional async (win) => void. Runs once per actual
 //                   mount, after the window is in the DOM. Use for
 //                   event-listener wiring + initial render. With
@@ -238,9 +238,9 @@ import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 // The manifest shape mountWindow accepts — one field per documented option
 // in the header comment above. Kept permissive (all optional except app +
 // title + body come from real call sites) since legacy .js callers are
-// loosely checked. `Node` and semantic toolkit widgets are accepted so
-// callers hand ownership to the mount boundary without unwrapping them.
-type BodyPart = Node | WidgetNode | null | undefined;
+// loosely checked. Bodies are semantic widgets so ownership crosses the
+// mount boundary without exposing or classifying native nodes.
+type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
 export interface WindowManifest {
   app: string;
@@ -554,13 +554,9 @@ async function doMountWindow(manifest: WindowManifest) {
     });
   }
 
-  // Resolve the body before mounting the shadow root. body can be a Node, HTMLElement,
-  // Widget, an array of those, a function returning one, or a Promise
-  // (template loaders are async). The surface owns Widgets; appendBodyNode
-  // queues native nodes until
-  // `mountToContent` attaches the shadow (below), mirroring yore-window's old
-  // "append light-DOM children before connect, connectedCallback wraps them
-  // in <yore-body>" timing.
+  // Resolve the semantic body before mounting the shadow root. A body can be
+  // one Widget, an array of Widgets, a function returning either, or a Promise.
+  // The surface owns the resulting widget tree.
   const rawBody = typeof manifest.body === "function" ? manifest.body() : manifest.body;
   const resolvedBody =
     rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"

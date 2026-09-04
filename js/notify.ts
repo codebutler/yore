@@ -84,7 +84,9 @@ function buildToast(opts: { title?: string } = {}): {
     .opacity(0)
     .translate(0, 6)
     .motion(["opacity", "transform"], 150);
-  if (opts.title) toast.child(new Bold(opts.title).mB(2).color(accent()));
+  // The native toast title was a block-level div. Keep that geometry here;
+  // Bold is inline by default because most app copy composes it into a line.
+  if (opts.title) toast.child(new Bold(opts.title).display("block").mB(2).color(accent()));
   const body = new Span().preWrap();
   toast.child(body);
   host.child(toast);

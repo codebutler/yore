@@ -42,6 +42,7 @@ const TAGS = new Set([
   "polygon",
   "polyline",
   "text",
+  "textPath",
   "image",
   "tspan",
 ]);
@@ -76,6 +77,7 @@ const ATTRS = new Set([
   "font-size",
   "font-weight",
   "text-anchor",
+  "startOffset",
   "dominant-baseline",
   "href",
   "id",
@@ -171,11 +173,14 @@ export class VectorCanvasSurface {
     this.#style = document.createElement("style");
     this.#style.textContent = `
       .vector-canvas-scroll { position:relative; flex:1; min-width:0; min-height:0; overflow:auto; display:flex; align-items:center; justify-content:center; padding:16px; background:rgb(var(--c-fg) / .06); }
+      .vector-canvas-scroll[data-appearance="plain"] { overflow:visible; padding:0; background:transparent; align-items:stretch; justify-content:stretch; }
       .vector-canvas-stage { position:relative; flex:none; background-color:#fff;
         background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),
           linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);
         background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; box-shadow:0 1px 6px rgb(0 0 0 / .25); }
+      .vector-canvas-stage[data-appearance="plain"] { background:transparent; box-shadow:none; }
       .vector-canvas-stage > svg { display:block; shape-rendering:geometricPrecision; outline:none; }
+      .vector-canvas-stage[data-appearance="plain"] > svg { shape-rendering:auto; }
       .vector-canvas-stage > svg + svg { position:absolute; inset:0; touch-action:none; }
       .vector-canvas-editor { position:absolute; margin:0; padding:0; resize:none; overflow:hidden; border:1px dashed rgb(var(--c-accent) / .8);
         background:rgb(255 255 255 / .85); color:inherit; line-height:1.3; outline:none; white-space:pre; }
@@ -196,6 +201,8 @@ export class VectorCanvasSurface {
   update(state: VectorCanvasState): void {
     if (this.#disposed) return;
     this.#state = state;
+    this.#scroll.dataset.appearance = state.appearance ?? "checker";
+    this.#stage.dataset.appearance = state.appearance ?? "checker";
     this.#stage.style.cursor = state.cursor ?? "default";
     this.#stage.style.width = `${Math.max(1, finite(state.width, 1))}px`;
     this.#stage.style.height = `${Math.max(1, finite(state.height, 1))}px`;
@@ -242,9 +249,15 @@ export class VectorCanvasSurface {
     if (svg === this.#content) this.#keys.clear();
     svg.setAttribute("width", String(Math.max(1, finite(this.#state.width, 1))));
     svg.setAttribute("height", String(Math.max(1, finite(this.#state.height, 1))));
+    const viewBox = this.#state.viewBox ?? {
+      x: 0,
+      y: 0,
+      width: this.#state.width,
+      height: this.#state.height,
+    };
     svg.setAttribute(
       "viewBox",
-      `0 0 ${Math.max(1, finite(this.#state.width, 1))} ${Math.max(1, finite(this.#state.height, 1))}`,
+      `${finite(viewBox.x)} ${finite(viewBox.y)} ${Math.max(1, finite(viewBox.width, 1))} ${Math.max(1, finite(viewBox.height, 1))}`,
     );
     for (const node of nodes) {
       const element = this.#node(node);
@@ -261,7 +274,10 @@ export class VectorCanvasSurface {
       if (name === "href") element.setAttributeNS(XLINK_NS, "href", attr);
       else element.setAttribute(name, attr);
     }
-    if (node.text !== undefined && (node.tag === "text" || node.tag === "tspan"))
+    if (
+      node.text !== undefined &&
+      (node.tag === "text" || node.tag === "tspan" || node.tag === "textPath")
+    )
       element.append(document.createTextNode(node.text));
     for (const child of node.children ?? []) {
       const childElement = this.#node(child);
@@ -282,19 +298,25 @@ export class VectorCanvasSurface {
 
   #point(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.#content.getBoundingClientRect();
+    const viewBox = this.#state.viewBox ?? {
+      x: 0,
+      y: 0,
+      width: this.#state.width,
+      height: this.#state.height,
+    };
     return {
       x: Math.max(
-        0,
+        viewBox.x,
         Math.min(
-          this.#state.width,
-          ((clientX - rect.left) * this.#state.width) / Math.max(1, rect.width),
+          viewBox.x + viewBox.width,
+          viewBox.x + ((clientX - rect.left) * viewBox.width) / Math.max(1, rect.width),
         ),
       ),
       y: Math.max(
-        0,
+        viewBox.y,
         Math.min(
-          this.#state.height,
-          ((clientY - rect.top) * this.#state.height) / Math.max(1, rect.height),
+          viewBox.y + viewBox.height,
+          viewBox.y + ((clientY - rect.top) * viewBox.height) / Math.max(1, rect.height),
         ),
       ),
     };

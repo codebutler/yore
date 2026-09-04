@@ -7,6 +7,8 @@ test("VectorCanvas stores closed SVG scene values", () => {
   const canvas = new VectorCanvas({
     width: 320,
     height: 240,
+    viewBox: { x: 10, y: 20, width: 640, height: 480 },
+    appearance: "plain",
     cursor: "crosshair",
     content: [
       { tag: "rect", key: "shape", attrs: { x: 4, y: 8, width: 20, height: 10, fill: "red" } },
@@ -17,6 +19,8 @@ test("VectorCanvas stores closed SVG scene values", () => {
   expect(canvas.snapshot().state.content.vectorCanvas).toMatchObject({
     width: 320,
     height: 240,
+    viewBox: { x: 10, y: 20, width: 640, height: 480 },
+    appearance: "plain",
     cursor: "crosshair",
   });
   canvas.scene({ width: 100, height: 80, content: [], overlay: [] });

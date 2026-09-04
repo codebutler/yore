@@ -24,6 +24,7 @@ export type VectorCanvasSvgTag =
   | "polygon"
   | "polyline"
   | "text"
+  | "textPath"
   | "tspan"
   | "image";
 
@@ -58,6 +59,7 @@ export interface VectorCanvasSvgAttributes {
   readonly "font-size"?: number | string;
   readonly "font-weight"?: number | string;
   readonly "text-anchor"?: number | string;
+  readonly startOffset?: number | string;
   readonly "dominant-baseline"?: number | string;
   readonly href?: number | string;
   readonly id?: number | string;
@@ -149,10 +151,13 @@ export interface VectorCanvasTextEditor {
 export interface VectorCanvasState {
   readonly width: number;
   readonly height: number;
+  /** Optional logical coordinates independent of the painted pixel size. */
+  readonly viewBox?: VectorCanvasBounds;
   readonly content: readonly VectorCanvasSvgNode[];
   readonly overlay: readonly VectorCanvasSvgNode[];
   readonly cursor?: "default" | "crosshair";
   readonly textEditor?: VectorCanvasTextEditor;
+  readonly appearance?: "plain" | "checker";
 }
 
 export interface VectorCanvasBounds {

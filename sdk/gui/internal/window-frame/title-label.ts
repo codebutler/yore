@@ -3,7 +3,7 @@ import { Widget } from "../../widgets/widget.ts";
 import type { Dispose } from "../../widget-kernel.ts";
 import type { WindowFrameTitleEdit } from "../../../platform/renderer/window-frame-contract.ts";
 
-/** Editable native title label used by document windows. */
+/** Editable semantic title label used by document windows. */
 export class WindowTitleLabel extends Widget {
   #edit: WindowFrameTitleEdit | null = null;
 

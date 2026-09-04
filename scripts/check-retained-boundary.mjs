@@ -1,10 +1,9 @@
 #!/usr/bin/env bun
 // #950 Stage-0 retained-boundary gate.
 //
-// The renderer contract is a closed semantic vocabulary. Existing GUI-native
-// implementation debt is frozen behind exact, delete-only per-file ceilings:
-// a new file or added occurrence fails, and removing an occurrence also fails
-// until its ceiling is lowered in the same reviewed change.
+// The renderer contract is a closed semantic vocabulary. GUI implementation
+// code must construct widgets from semantic kinds; tag-bearing superclass
+// construction is forbidden everywhere in the GUI package.
 
 import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -50,6 +49,32 @@ function isCallNamed(node, names) {
   return ts.isCallExpression(node) && names.has(propertyName(node.expression));
 }
 
+function directlyExtendsWidget(node) {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (!ts.isClassDeclaration(parent)) continue;
+    return (parent.heritageClauses ?? []).some(
+      (clause) =>
+        clause.token === ts.SyntaxKind.ExtendsKeyword &&
+        clause.types.some(
+          (type) => ts.isIdentifier(type.expression) && type.expression.text === "Widget",
+        ),
+    );
+  }
+  return false;
+}
+
+const contract = source(contractPath);
+const widgetKinds = new Set();
+for (const statement of contract.statements) {
+  if (!ts.isTypeAliasDeclaration(statement) || statement.name.text !== "WidgetKind") continue;
+  const members = ts.isUnionTypeNode(statement.type) ? statement.type.types : [statement.type];
+  for (const member of members) {
+    if (ts.isLiteralTypeNode(member) && ts.isStringLiteralLike(member.literal)) {
+      widgetKinds.add(member.literal.text);
+    }
+  }
+}
+
 const NATIVE_TYPES = new Set([
   "CSSStyleDeclaration",
   "CSSStyleSheet",
@@ -69,21 +94,16 @@ const NATIVE_TYPES = new Set([
 
 const categories = [
   {
-    name: "tag-bearing superclass construction",
+    name: "arbitrary tag-bearing Widget construction",
     files: legacyGuiFiles,
     hit: (node) =>
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.SuperKeyword &&
       node.arguments.length > 0 &&
-      ts.isStringLiteralLike(node.arguments[0]),
-    ceilings: {
-      "sdk/gui/menu.ts": 0,
-      "sdk/gui/internal/window-frame/resize-handle.ts": 1,
-      "sdk/gui/internal/window-frame/title-bar.ts": 1,
-      "sdk/gui/internal/window-frame/title-chevron.ts": 1,
-      "sdk/gui/internal/window-frame/title-label.ts": 1,
-      "sdk/gui/internal/window-frame/title.ts": 1,
-    },
+      ts.isStringLiteralLike(node.arguments[0]) &&
+      directlyExtendsWidget(node) &&
+      !widgetKinds.has(node.arguments[0].text),
+    ceilings: {},
   },
   {
     name: "attachPlatform compatibility handoff",
@@ -168,7 +188,6 @@ for (const category of categories) {
   }
 }
 
-const contract = source(contractPath);
 const contractFailures = [];
 const FORBIDDEN_KEYS = new Set([
   "attribute",
@@ -244,5 +263,5 @@ if (failures.length) {
 }
 
 console.log(
-  `✓ retained-boundary gate: closed semantic renderer contract; ${categories.length} native/compatibility inventories frozen behind delete-only ceilings.`,
+  `✓ retained-boundary gate: closed semantic renderer contract; ${categories.length} zero-invariant inventories clean.`,
 );

@@ -9,7 +9,7 @@ const WINDOW_CONTROL_KINDS = new Set<WidgetKind>([
   "window-collapse",
 ]);
 
-/** Native titlebar widget and its collapse gesture wiring. */
+/** Semantic titlebar widget and its collapse gesture wiring. */
 export class WindowTitleBar extends Widget {
   constructor() {
     super("window-titlebar");

@@ -1,5 +1,5 @@
 // window-surface.ts — a plain-element reproduction of the `yore-window` custom
-// element (js/components/yore-window.js) as a toolkit widget.
+// element (js/components/yore-window.js) as the private browser frame owner.
 //
 // Phase 3a of the shell-migration epic. This file is a NON-BREAKING
 // foundation: nothing in the app constructs a `WindowSurface` yet — no
@@ -16,8 +16,8 @@
 // so they escape a window's stacking context. A yore-window is the opposite:
 // `position: absolute` inside `#content` (the desktop
 // surface), sharing that container's stacking context with every other
-// window and the desktop background/icons. `WindowSurface` therefore extends
-// `Box` and shares only `floating-layer.ts`'s z-band vocabulary, which tracks
+// window and the desktop background/icons. `WindowSurface` therefore owns its
+// frame element directly and shares only `floating-layer.ts`'s z-band vocabulary, which tracks
 // yore-window's own scheme (desktop 10,
 // sticky 50, windowBase 100, alwaysOnTop 700, modal 800, taskbar 1000) —
 // reusing the table instead of restating the numbers a third time.
@@ -62,11 +62,9 @@
 // `.yore-window` instead of the `yore-window` tag. `.visible` is deliberately
 // NOT added automatically anywhere in this file — exactly like yore-window,
 // where `app-mount.js` (not the element itself) decides when to flip it
-// (fonts-loaded batch reveal vs. immediate post-boot reveal). The `el`
-// field is public, so the same `el.classList.add("visible")` line that
-// drives a yore-window today drives a WindowSurface unchanged.
+// (fonts-loaded batch reveal vs. immediate post-boot reveal). Mount policy
+// flips the semantic handle's visible flag exactly as it did before.
 
-import { Box } from "./internal/legacy/box.ts";
 import type { WidgetNode } from "./widget-kernel.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell, snapWithElastic } from "./drag-math.ts";
@@ -89,7 +87,12 @@ import {
   rgbColor,
   transparentColor,
 } from "./widgets/widget.ts";
-import { toggleRootClass, type Dispose } from "../platform/dom.ts";
+import {
+  onElementDrag,
+  toggleRootClass,
+  type Dispose,
+  type PointerSample,
+} from "../platform/dom.ts";
 import { DomWidgetRenderer } from "../platform/renderer/dom-renderer.ts";
 import {
   windowHandle,
@@ -731,22 +734,16 @@ export interface WindowMountIdentity {
 
 /** A plain-element reproduction of `<yore-window>` (js/components/yore-window.js)
  *  — the frame + titlebar + resize + drag/resize/collapse/activate behaviors,
- *  as a toolkit widget. See the file header for the full parity/deviation
+ *  as the private browser frame owner. See the file header for the full parity/deviation
  *  ledger; the short version (updated for Phase 3c, the mountWindow cutover):
  *   - API parity: `setKeyHandler`, `$root`, `setTitle`, `setBodySize`,
  *     `applyHeight`, `activate`, `toggleCollapse` match yore-window's names
- *     and semantics. `js/app-mount.js`'s `doMountWindow` installs thin
- *     forwarding wrappers for all of these directly on `surface.el`
- *     (`el.setTitle = (l) => surface.setTitle(l)`, etc., plus a `$root`
- *     getter) — see that file's `bindWindowElementApi` — so the DOM node
- *     handed back to app code (`mountWindow`'s return value) behaves exactly
- *     like the old `<yore-window>` custom element for every call site that
- *     does `win.setKeyHandler(...)` / `win.$root` / … without holding a
- *     `WindowSurface` reference at all.
+ *     and semantics. The platform `WindowHandle` is the value returned to
+ *     callers; private element methods remain only as its implementation seam.
  *   - Instance-state seams: `_contentRoot`, `_appSheets` stay fields on the
  *     `WindowSurface` instance (app-mount.js sets `surface._appSheets`
  *     directly — it holds the surface, not just the element). `_keyHandler`
- *     lives as a plain expando on `this.el` instead (not a class field) —
+ *     lives as a plain expando on the private frame element (not a class field) —
  *     `js/window-manager/index.js`'s `syncActiveAppHandler` reads
  *     `lead._keyHandler` off the raw DOM element it found via
  *     `querySelectorAll(WINDOW_SEL)`, so the handler has to be reachable
@@ -784,19 +781,20 @@ export interface WindowMountIdentity {
  *     edit) — only the OUTER `yore-window` root token needed fixing, every
  *     descendant-tag selector kept matching for free.
  *   - The elastic sub-cell drag/resize feel is reproduced via
- *     `drag-math.ts`'s `snapWithElastic` (through `Widget.draggable`'s
- *     `snap` option), applied directly to the eased position/size.
+ *     `drag-math.ts`'s `snapWithElastic`, applied directly to the eased position/size.
  *     yore-window instead keeps the DOM at the pure snapped value and layers
  *     a separate `transform: translate()` for the sub-cell wobble, reset
  *     with a `.settling` transition on drop. Same motion curve, simpler
  *     DOM — see `wireDrag`/`wireResize`.
  */
-export class WindowSurface extends Box {
+export class WindowSurface {
   readonly name: string;
   _appSheets: CSSStyleSheet[] | null;
   _contentRoot: ShadowRoot | null = null;
   _instance: unknown = null;
 
+  private readonly node = document.createElement("div");
+  private disposers: Dispose[] = [];
   private opts: WindowSurfaceOptions;
   private titlebarEl: WindowTitleBar | null = null;
   private bodyHost: HTMLElement;
@@ -825,7 +823,6 @@ export class WindowSurface extends Box {
   private snapToGrid: (() => boolean) | null = null;
 
   constructor(opts: WindowSurfaceOptions) {
-    super();
     this.own(() => this.bodyContent.dispose());
     this.opts = opts;
     this.name = opts.name;
@@ -894,10 +891,11 @@ export class WindowSurface extends Box {
     if (opts.dragAnywhere) this.node.setAttribute("drag-anywhere", "");
     this.node.setAttribute("label", opts.label ?? opts.name);
 
-    this.absolute();
-    this.flexCol();
-    this.boxBorder();
-    this.clip();
+    this.setInline("position", "absolute");
+    this.setInline("display", "flex");
+    this.setInline("flex-direction", "column");
+    this.setInline("box-sizing", "border-box");
+    this.setInline("overflow", "hidden");
     // Frame border as LONGHANDS, not the `border` shorthand. Chrome serializes
     // `border: 1px solid rgb(var(--c-accent) / α)` as empty longhands in the
     // style attribute; any getAttribute("style") → mutate → setAttribute
@@ -912,8 +910,8 @@ export class WindowSurface extends Box {
     this.setInline("border-right", frameBorder);
     this.setInline("border-left", frameBorder);
     this.setInline("border-bottom-width", "0");
-    this.bg("var(--bg-window)");
-    this.shadow("2px 2px 0 rgb(var(--c-accent) / 0.2)");
+    this.setInline("background", "var(--bg-window)");
+    this.setInline("box-shadow", "2px 2px 0 rgb(var(--c-accent) / 0.2)");
 
     // No hardcoded width fallback: leave the box unsized (shrink-to-fit,
     // like a real yore-window with no inline width) when the caller doesn't
@@ -1068,7 +1066,7 @@ export class WindowSurface extends Box {
       collapseBtn.onClick(() => this.collapseIntentE.emit());
       tb.child(collapseBtn);
 
-      this.child(tb);
+      this.mountFrameWidget(tb);
 
       // Titlebar double-click = the collapse intent too (window-shading).
       // Delegated so the composed path resolves correctly; presses on the
@@ -1106,7 +1104,7 @@ export class WindowSurface extends Box {
         .h(10)
         .cursor(opts.resizeY ? "ns-resize" : "nwse-resize")
         .z(10);
-      this.child(r);
+      this.mountFrameWidget(r);
       this.wireResize(r);
     }
 
@@ -1207,26 +1205,27 @@ export class WindowSurface extends Box {
   }
 
   // ── mountWindow return-value parity ──────────────────────────────────
-  // `js/app-mount.js`'s `doMountWindow` returns `this.el` (not the
-  // `WindowSurface` wrapper) so every existing call site that holds the
-  // object `mountWindow()` resolves to — 50+ across js/apps/** — keeps
+  // `js/app-mount.js`'s `doMountWindow` returns the interned WindowHandle, so
+  // every existing call site that holds the object `mountWindow()` resolves to keeps
   // calling `win.setKeyHandler(...)` / `win.$root` / `win.setTitle(...)` /
   // `win.setBodySize(...)` / `win.applyHeight(...)` / `win.toggleCollapse()`
   // exactly like it did against a real `<yore-window>` custom element, with
-  // no awareness a `WindowSurface` wrapper exists underneath. This installs
+  // no awareness of the private frame owner. This installs
   // thin forwarders once, at construction. `activate()` isn't forwarded as
   // a method most apps call (yore-window exposed it mainly for yore-close/yore-
   // collapse's delegator, which WindowSurface doesn't use) but IS forwarded
   // for the rare direct caller (js/window-manager `activateWindow` back-
   // compat alias, dock.js).
   private bindElementApi(): void {
-    const el = this.node as WindowElement & Record<string, unknown>;
-    el.setKeyHandler = (fn: (e: KeyboardEvent) => boolean | void) => this.setKeyHandler(fn);
-    el.setTitle = (label: string | null | undefined) => this.setTitle(label);
-    el.setBodySize = (w: number, h: number) => this.setBodySize(w, h);
-    el.applyHeight = (h: number) => this.applyHeight(h);
-    el.activate = () => this.activate();
-    el.toggleCollapse = () => this.toggleCollapse();
+    const el = this.node as WindowElement;
+    Object.assign(el, {
+      setKeyHandler: (fn: (e: KeyboardEvent) => boolean | void) => this.setKeyHandler(fn),
+      setTitle: (label: string | null | undefined) => this.setTitle(label),
+      setBodySize: (w: number, h: number) => this.setBodySize(w, h),
+      applyHeight: (h: number) => this.applyHeight(h),
+      activate: () => this.activate(),
+      toggleCollapse: () => this.toggleCollapse(),
+    });
     Object.defineProperty(el, "$root", {
       configurable: true,
       get: () => this.$root,
@@ -1242,28 +1241,38 @@ export class WindowSurface extends Box {
     this.node.style.setProperty(prop, value);
   }
 
+  private own(dispose: Dispose): this {
+    this.disposers.push(dispose);
+    return this;
+  }
+
+  private mountFrameWidget(widget: WidgetNode): void {
+    const mounted = widget.mount(new DomWidgetRenderer(), this.node);
+    this.own(() => mounted.dispose());
+  }
+
   // ── Frame geometry (hosts-aware) ─────────────────────────────────────
   // Permanent html-in-canvas hosts own left/top/width/height/z-index on the
   // host canvas, not the `.yore-window` child. Route every frame write through
   // the platform window handle's `setFrame` so drag/resize/z-order keep
   // working whether or not hosts are installed — no CSSOM patching.
-  override left(v: number | string): this {
+  left(v: number | string): this {
     windowHandle(this.node).setFrame({ left: v });
     return this;
   }
-  override top(v: number | string): this {
+  top(v: number | string): this {
     windowHandle(this.node).setFrame({ top: v });
     return this;
   }
-  override w(v: number | string): this {
+  w(v: number | string): this {
     windowHandle(this.node).setFrame({ width: v });
     return this;
   }
-  override h(v: number | string): this {
+  h(v: number | string): this {
     windowHandle(this.node).setFrame({ height: v });
     return this;
   }
-  override z(n: number): this {
+  z(n: number): this {
     windowHandle(this.node).setFrame({ zIndex: n });
     return this;
   }
@@ -1271,7 +1280,7 @@ export class WindowSurface extends Box {
   // ── Public API (yore-window parity) ──────────────────────────────────
 
   /** Same contract as CbWindow.setKeyHandler: the caller declares its
-   *  handler once, stored as a plain expando on `this.el` (NOT a class
+   *  handler once, stored as a plain expando on the private frame element (NOT a class
    *  field — `js/window-manager/index.js`'s `syncActiveAppHandler` reads
    *  `lead._keyHandler` off the raw DOM element it found via
    *  `querySelectorAll(WINDOW_SEL)`, so the handler must be reachable from
@@ -1507,7 +1516,7 @@ export class WindowSurface extends Box {
     );
   }
 
-  // ── Drag ── (Widget.draggable() primitive + drag-math's snap — see the
+  // ── Drag ── (platform pointer-drag primitive + drag-math's snap — see the
   // class doc comment for how the motion differs from yore-window's separate
   // transform-overlay technique)
   //
@@ -1621,14 +1630,33 @@ export class WindowSurface extends Box {
       "yore-resize",
       "[data-no-drag]",
     ].join(", ");
-    this.draggable({
-      ignore,
-      snap: () => (this.snapToGrid?.() ? CELL : 0),
-      cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
-      onStart: (info) => start(info.x, info.y),
-      onMove: (info) => move(info.dx, info.dy),
-      onEnd: end,
-    });
+    let startX = 0;
+    let startY = 0;
+    const delta = (sample: PointerSample): { x: number; y: number } => {
+      const dx = sample.clientX - startX;
+      const dy = sample.clientY - startY;
+      if (!this.snapToGrid?.()) return { x: dx, y: dy };
+      return {
+        x: snapWithElastic(dx, CELL).eased,
+        y: snapWithElastic(dy, CELL).eased,
+      };
+    };
+    this.own(
+      onElementDrag(this.node, {
+        ignoreSelector: ignore,
+        cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
+        onStart: (sample) => {
+          startX = sample.clientX;
+          startY = sample.clientY;
+          start(startX, startY);
+        },
+        onMove: (sample) => {
+          const next = delta(sample);
+          move(next.x, next.y);
+        },
+        onEnd: end,
+      }),
+    );
   }
 
   // ── Resize ── (semantic drag stream + the shared elastic snap math)
@@ -1726,5 +1754,10 @@ export class WindowSurface extends Box {
     this.node.style.setProperty("width", prev.winW);
     this.node.style.setProperty("height", prev.winH);
     return { w, h };
+  }
+
+  dispose(): void {
+    for (const dispose of this.disposers.splice(0)) dispose();
+    this.node.remove();
   }
 }

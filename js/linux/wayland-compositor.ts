@@ -771,7 +771,7 @@ async function boot() {
     }
     // Destroy the pc window directly, bypassing our own close-action override
     // (which routes through closeClient) so we never re-enter it. closeWindow →
-    // _closeAction → … would loop forever otherwise.
+    // the close-action override → … would loop forever otherwise.
     const destroyNow = () => {
       win.setCloseAction(null);
       closeWindow(win);
@@ -1222,7 +1222,7 @@ async function boot() {
   // The guest closed a ctx vfd (its Wayland client exited — window ×, or the app
   // quit on its own). Tear down the server-side Greenfield client and close any pc
   // windows backed by its surfaces. This is the prompt teardown path: without it
-  // the client lingered until win._closeAction's 2s safety timeout, and Greenfield
+  // the client lingered until the close-action safety timeout, and Greenfield
   // kept emitting events (pointer, etc.) to the dead ctx (the "recv for unknown
   // vfd_id" flood). clientId is the guest ctx vfd_id, which is also the Greenfield
   // client id (guestClientFor keys the createClient id off it).

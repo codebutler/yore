@@ -289,7 +289,7 @@ Mirrors Paint's wiring exactly (the research grounded this):
 
 - **Mount** with `instanceKey: stat.id`, `document: burstDocumentCfg`,
   `styles: [styleSheet]`, `body: () => loadTemplate("js/apps/burst/template.html", "tpl-burst")`,
-  `setup(win, root)` → build `entry`, stash on `win._instance`, wire canvas.
+  `setup(win, root)` → build `entry`, register it by the window handle, wire canvas.
 - **Save** (debounced ~600ms): `markDocumentEdited(win)` on first mutation, then
   `writeById(entry.id, { type: "burst", creator: "burst", body: serialize(entry.doc) })`.
   Flush on `TOPIC_BEFORE_CLOSE` and `pagehide`.

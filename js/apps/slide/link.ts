@@ -2,12 +2,16 @@
 
 import { PresentWin } from "./present.ts";
 import type { SlideLink } from "./slide-types.ts";
+import { slideWindowInstanceKey } from "./slide-window.ts";
+import { getWindowInstance } from "../../window-manager/window-instance.ts";
 
 export async function executeLink(win: PresentWin, link: SlideLink) {
   if (!link) return;
-  const { stack } = win._instance;
+  const entry = getWindowInstance(win, slideWindowInstanceKey);
+  if (!entry) return;
+  const { stack } = entry;
   if (link.kind === "card") {
-    win._instance.goto(link.index);
+    entry.goto(link.index);
     return;
   }
   if (!stack) return;
@@ -23,15 +27,15 @@ export async function executeLink(win: PresentWin, link: SlideLink) {
             : link.dir === "last"
               ? stack.cards.length - 1
               : i;
-    win._instance.goto(target);
+    entry.goto(target);
     return;
   }
   if (link.kind === "script") {
     const { runScript } = await import("./script.ts");
     await runScript(link.src, {
-      go: (i: number) => win._instance.goto(i),
+      go: (i: number) => entry.goto(i),
       count: stack.cards.length,
-      current: () => win._instance.stack?.current ?? 0,
+      current: () => entry.stack?.current ?? 0,
     });
     return;
   }

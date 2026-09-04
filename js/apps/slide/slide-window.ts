@@ -44,12 +44,9 @@ import { SAVE_DEBOUNCE_MS, stripSlideNav, truncate, UNDO_MAX } from "./slide-mod
 import type { SlideViewHandle } from "./view.ts";
 import type { PresentWin } from "./present.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
+import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
 
-export interface SlideWin extends DocWin {
-  _instance?: SlideEntry;
-  _history?: DocWin["_history"];
-  _revert?: DocWin["_revert"];
-}
+export interface SlideWin extends DocWin {}
 
 export interface SlideShareModule {
   isSharing(entry: SlideEntry): boolean;
@@ -84,6 +81,8 @@ export interface SlideEntry {
   playState: { stop: () => void } | null;
   ready?: Promise<void>;
 }
+
+export const slideWindowInstanceKey = createWindowInstanceKey<SlideEntry>("slide");
 
 export interface SlideDriver {
   ready: Promise<void>;

@@ -23,6 +23,8 @@ import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
 import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
+import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { serializeStack } from "./model.ts";
@@ -32,6 +34,7 @@ import {
   type SlideEntry,
   type SlideWin,
   type SlideShareModule,
+  slideWindowInstanceKey,
 } from "./slide-window.ts";
 import { pathLabel } from "./slide-model.ts";
 import type { SlideShareEntry } from "./share.ts";
@@ -150,10 +153,11 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf"],
-      build: (win: SlideWin) => win._instance?.driver?.exportPdf() ?? null,
+      build: (win: SlideWin) =>
+        getWindowInstance(win, slideWindowInstanceKey)?.driver?.exportPdf() ?? null,
     },
     extraMenuItems: (win: SlideWin) => {
-      const entry = win._instance;
+      const entry = getWindowInstance(win, slideWindowInstanceKey);
       return [
         { type: "separator" },
         {
@@ -258,7 +262,7 @@ export function create() {
     const mountedWin = win as unknown as SlideWin;
     const entry = newEntry(null, mountedWin, view);
     entry.isPeer = true;
-    mountedWin._instance = entry;
+    setWindowInstance(mountedWin, slideWindowInstanceKey, entry);
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {
@@ -320,7 +324,7 @@ export function create() {
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: SlideWin) => {
-      const entry = win._instance;
+      const entry = getWindowInstance(win, slideWindowInstanceKey);
       if (!entry || win.app() !== "slide") return;
       entry.driver?.flushSave();
       entry.unfollow?.();
@@ -331,7 +335,8 @@ export function create() {
       if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
     });
     unbindPageHide = onPageHide(() => {
-      for (const win of liveSlides()) win._instance?.driver?.flushSave();
+      for (const win of liveSlides())
+        getWindowInstance(win, slideWindowInstanceKey)?.driver?.flushSave();
     });
   }
 
@@ -379,10 +384,10 @@ export function create() {
         ),
     );
     const mountedWin = win as unknown as SlideWin;
-    if (!mountedWin._instance) {
+    if (!getWindowInstance(mountedWin, slideWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
-      mountedWin._instance = entry;
+      setWindowInstance(mountedWin, slideWindowInstanceKey, entry);
       entryRef = entry;
       await attachDriver(entry);
       wireOwnerWindow(entry);
@@ -393,10 +398,12 @@ export function create() {
   // Owner-window wiring (not peer windows): the document menu's Undo/Redo +
   // "Revert to ▸", and cross-source rename following.
   function wireOwnerWindow(entry: SlideEntry): void {
-    entry.win._history = entry.history;
-    entry.win._revert = {
+    setWindowHistory(entry.win, entry.history);
+    setWindowRevert(entry.win, {
       enabled: () => !entry.shareMod?.isSharing(entry) && isWritablePath(entry.path!),
-      flush: () => entry.driver?.flushSave(),
+      flush: async () => {
+        await entry.driver?.flushSave();
+      },
       apply: async () => {
         const { readById } = await import("../../vfs/index.ts");
         const { parseStack } = await import("./model.ts");
@@ -405,7 +412,7 @@ export function create() {
         entry.driver?.gotoCard(entry.stack.current);
         entry.history?.sync();
       },
-    };
+    });
     entry.unfollow = followById(entry.id as string, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
@@ -422,7 +429,7 @@ export function create() {
   function hide(): void {
     for (const win of liveSlides()) {
       if (isWinVisible(win)) {
-        win._instance?.driver?.flushSave();
+        getWindowInstance(win, slideWindowInstanceKey)?.driver?.flushSave();
         hideWindowGroup(win);
       }
     }
@@ -443,7 +450,7 @@ export function create() {
       /* ignore */
     }
     for (const win of liveSlides()) {
-      const entry = win._instance;
+      const entry = getWindowInstance(win, slideWindowInstanceKey);
       if (entry?.saveTimer) {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
@@ -460,41 +467,42 @@ export function create() {
   }
 
   // ── Scripting verbs (manifest `verbs:`) — act on the frontmost stack ──────
-  // Return type guarantees `_instance` is present (unlike SlideWin's optional
-  // field) — every live/visible Slide window has already run attachDriver by
-  // the time a scripting verb can reach it.
-  function frontStack(): SlideWin & { _instance: SlideEntry } {
+  // Every live/visible Slide window has already run attachDriver by the time a
+  // scripting verb can reach it.
+  function frontStack(): SlideEntry {
     const wins = liveSlides().filter(isWinVisible);
     const win = wins.find((w) => w.flag("active")) || wins[wins.length - 1];
     if (!win) {
       throw new YoreError("No Slide stack window is open", "APP_NOT_RUNNING");
     }
-    return win as SlideWin & { _instance: SlideEntry };
+    const entry = getWindowInstance(win, slideWindowInstanceKey);
+    if (!entry) throw new YoreError("Slide stack has no application state", "APP_NOT_RUNNING");
+    return entry;
   }
 
   function next(): void {
-    const win = frontStack();
-    win._instance.driver!.gotoCard(win._instance.stack!.current + 1);
+    const entry = frontStack();
+    entry.driver!.gotoCard(entry.stack!.current + 1);
   }
   function previous(): void {
-    const win = frontStack();
-    win._instance.driver!.gotoCard(win._instance.stack!.current - 1);
+    const entry = frontStack();
+    entry.driver!.gotoCard(entry.stack!.current - 1);
   }
   function first(): void {
-    frontStack()._instance.driver!.gotoCard(0);
+    frontStack().driver!.gotoCard(0);
   }
   function last(): void {
-    const win = frontStack();
-    win._instance.driver!.gotoCard(win._instance.stack!.cards.length - 1);
+    const entry = frontStack();
+    entry.driver!.gotoCard(entry.stack!.cards.length - 1);
   }
   function goTo({ card }: { card: number }): void {
-    frontStack()._instance.driver!.gotoCard(card - 1);
+    frontStack().driver!.gotoCard(card - 1);
   }
   function count(): number {
-    return frontStack()._instance.stack!.cards.length;
+    return frontStack().stack!.cards.length;
   }
   function current(): number {
-    return frontStack()._instance.stack!.current + 1;
+    return frontStack().stack!.current + 1;
   }
 
   return {

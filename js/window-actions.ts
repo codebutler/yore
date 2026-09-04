@@ -47,6 +47,7 @@ import {
 } from "./window-manager/window-el.ts";
 import { WindowHandle, windowHandle } from "../sdk/platform/window.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-manager/window-state.ts";
+import { getWindowClosePrompt } from "./window-manager/window-policy-state.ts";
 import {
   clearGenieSnapshot,
   genieSnapshot,
@@ -474,8 +475,8 @@ export function destroyWindowGroup(winEl: unknown) {
   // closing by any generic path (× button, closeWindow, killApp) removes the
   // yore-window but leaves the backdrop/dim behind. dialog.js's own buttons call
   // these teardowns directly; this covers every other close path.
-  win._modalTeardown?.();
-  win._sheetTeardown?.();
+  windowHandle(win).takeModalTeardown()?.();
+  windowHandle(win).takeSheetTeardown()?.();
   const members = clusterMembers(win);
   // Compiz burn, on top of (never instead of) the normal fade-and-remove —
   // see igniteClose. Must run BEFORE .visible comes off: the snapshot is the
@@ -522,7 +523,7 @@ function notifyWindowClosed(win: WindowEl) {
 // Close the window the X button is part of. Confirms first if the
 // cluster has unsaved changes (so TOPIC_BEFORE_CLOSE listeners don't fire on
 // a cancelled close), fires the topic, then destroys the window (or runs
-// the app's _closeAction override). The dialog is async, so a dirty
+// the app's close-policy override). The dialog is async, so a dirty
 // cluster defers the rest of the close until the user responds.
 //
 // Returns Promise<boolean>: true if the close proceeded, false if the
@@ -538,12 +539,13 @@ export function closeWindow(winOrChild: unknown) {
   const isSubordinate = win.hasAttribute("group") && !win.hasAttribute("group-lead");
   const finish = () => {
     busEmit(TOPIC_BEFORE_CLOSE, win);
-    // Apps override the default DESTROY by setting _closeAction at mount
+    // Apps override the default DESTROY by setting a close action at mount
     // time (mountWindow's onClose option): Amp quits the whole app;
     // tray-resident apps (Mail, Calendar, Egg, …) hide so they keep
     // running in the background; document apps delete their draft first.
-    if (typeof win._closeAction === "function") {
-      win._closeAction(win);
+    const closeAction = windowHandle(win).closeAction();
+    if (typeof closeAction === "function") {
+      closeAction(windowHandle(win));
       return;
     }
     // Closing a subordinate cluster panel just hides that one panel (the
@@ -551,12 +553,13 @@ export function closeWindow(winOrChild: unknown) {
     if (isSubordinate) hideSingleWindow(win);
     else destroyWindowGroup(win);
   };
-  // _closePrompt is authoritative when set — it represents the app's
+  // The close prompt is authoritative when set — it represents the app's
   // own confirm-on-close (e.g. document windows asking "delete this
   // draft?"). Skip the generic dirty-cluster discard-changes prompt so
   // the user doesn't get asked twice for the same gesture.
-  if (typeof win._closePrompt === "function") {
-    return win._closePrompt().then((ok) => {
+  const closePrompt = getWindowClosePrompt(windowHandle(win));
+  if (closePrompt) {
+    return closePrompt().then((ok) => {
       if (ok) finish();
       return !!ok;
     });
@@ -902,7 +905,7 @@ export function maximizeWindow(winEl: unknown) {
     // yore-statusbar selectors don't match per-app toolbars (e.g.
     // .yore-filer-toolbar), so the math undershoots and the grid renders
     // half-size. Skip it; flex layout sizes correctly without help.
-    if (!isMobile() && typeof win.applyHeight === "function") win.applyHeight(wa.height);
+    if (!isMobile()) windowHandle(win).applyHeight(wa.height);
   };
   // Warm-bitmap morph when permanent hosts are up (desktop only); instant
   // otherwise.
@@ -959,7 +962,7 @@ export function snapWindow(win: unknown, region: string) {
     width: r.width,
     height: r.height,
   });
-  if (!isMobile() && typeof w.applyHeight === "function") w.applyHeight(r.height);
+  if (!isMobile()) windowHandle(w).applyHeight(r.height);
   bringToFront(w);
 }
 
@@ -967,7 +970,7 @@ export function snapWindow(win: unknown, region: string) {
 // The window frame (sdk/gui/window-surface.ts) is pure mechanics: its
 // titlebar buttons emit INTENTS and this module — which owns what close/
 // minimize/maximize/snap actually mean (the dirty-check + before-close
-// emit + `_closeAction` override, the FLIP morph, the pre-max rect stash)
+// emit + close-policy override, the FLIP morph, the pre-max rect stash)
 // — binds them at mount time, called from app-mount's `doMountWindow`.
 // The frame used to lazy-import these functions itself; the dependency now
 // points the right way.
@@ -1070,8 +1073,8 @@ function restoreWindowRect(win: WindowEl) {
     width: r.width || null,
     height: r.height || null,
   });
-  if (typeof win.applyHeight === "function" && r.height) {
-    win.applyHeight(parseFloat(r.height) || win.offsetHeight);
+  if (!isMobile() && r.height) {
+    windowHandle(win).applyHeight(parseFloat(r.height) || win.offsetHeight);
   }
   animationState(win).preMaxRect = null;
 }

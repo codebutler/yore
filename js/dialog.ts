@@ -22,10 +22,10 @@ import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a fixed-position toolkit div — see window-manager/dialog-host.js),
 // a parented one is `sheet: parentWin`. The frame/chrome comes from the
-// window-frame FRAME_CSS rules in sdk/gui/window-surface.ts (`.yore-dialog`/
+// renderer-owned window-frame rules (`.yore-dialog`/
 // `.yore-run-dialog` selectors, epic #420 dialogs PR4); the teardown (host
 // removal, dim removal, inert restore) is owned by window-manager/dialog-host.js
-// and lands on win._modalTeardown / win._sheetTeardown. This module only adds
+// and lands in the frame handle's modal/sheet policy state. This module only adds
 // button/Esc/Enter resolution.
 //
 // Body construction: the message body, button row, prompt/date fields, and
@@ -512,7 +512,7 @@ export function progressDialog({
   let pendingFrac: number | null | undefined;
   // Captured from the dynamic window-actions import (static import would cycle:
   // window-actions.js imports confirmDialog from here). destroyWindowGroup
-  // removes the floating window WITHOUT re-entering closeWindow → _closeAction.
+  // removes the floating window WITHOUT re-entering its close-action policy.
   let destroyFn: ((w: unknown) => void) | null = null;
 
   function teardown() {
@@ -582,7 +582,7 @@ export function progressDialog({
           return;
         }
         // Titlebar-× → cancel (destroyWindowGroup in teardown avoids the
-        // closeWindow → _closeAction recursion). No global Esc handler: this
+        // closeWindow recursion). No global Esc handler: this
         // is a non-modal floating window, so it must not swallow Escape from
         // the rest of the (still-usable) desktop — Cancel / × are the outs.
         win.setCloseAction(() => doCancel());

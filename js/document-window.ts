@@ -50,6 +50,13 @@ import { destroyWindowGroup, setWindowDirty } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
 import { getInstanceWindow } from "./app-mount.ts";
 import { buildExportMenuItem } from "./doc-export.ts";
+import {
+  getWindowDocumentClickTimer,
+  getWindowHistory,
+  getWindowRevert,
+  setWindowClosePrompt,
+  setWindowDocumentClickTimer,
+} from "./window-manager/window-policy-state.ts";
 
 // Shared structural shape of the yore-window/yore-window handle every document
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
@@ -58,25 +65,8 @@ import { buildExportMenuItem } from "./doc-export.ts";
 // per-app one like page/driver.ts's PageWin) is the right level of typing
 // here: this module is app-agnostic plumbing, not a Page-specific driver.
 export type DocWin = WindowHandle & {
-  // Return types are `unknown` (not void) so app history managers whose
-  // undo()/redo() report success (boolean) and whose flush/apply resolve a
-  // value assign without a wrapper; this module only calls and awaits them.
-  _history?: {
-    canUndo: () => boolean;
-    undo: () => unknown;
-    canRedo: () => boolean;
-    redo: () => unknown;
-  } | null;
-  _revert?: {
-    enabled?: () => boolean;
-    flush?: () => unknown;
-    apply?: () => unknown;
-  };
   _documentEdited?: boolean;
   _documentApplyDirty?: () => Promise<void>;
-  _closePrompt?: () => Promise<boolean>;
-  _closeAction?: (win?: unknown) => unknown;
-  _docClickTimer?: ReturnType<typeof setTimeout> | null;
 };
 
 // Optional export catalogue (see js/doc-export.ts's file header for the
@@ -247,10 +237,10 @@ export async function openDocumentMenu(
     { separator: true },
   ];
   // Undo/Redo — present for any document app that has installed a history
-  // manager on win._history (js/undo-history.js). Disabled state is read
+  // manager on the window's history policy. Disabled state is read
   // live when the menu opens; apps gate it (e.g. off during a Share
   // session) through the manager's enabled() predicate.
-  const history = win._history;
+  const history = getWindowHistory(win);
   if (history) {
     items.push(
       { label: "Undo", disabled: !history.canUndo(), action: () => history.undo() },
@@ -269,14 +259,15 @@ export async function openDocumentMenu(
   if (exportItem) items.push(exportItem);
   items.push({ label: "Duplicate", disabled: !path, action: () => doDuplicate(win, documentCfg) });
   // Revert to ▸ — VFS version history (see js/vfs/user-fs.js header). Shown
-  // only for apps that installed win._revert = { enabled?, flush?, apply }:
+  // only for apps that installed a version-history policy:
   //   enabled() — live predicate, e.g. off during a collab session (a
   //               whole-doc restore would clobber peers).
   //   flush()   — await the app's pending debounced save so the latest
   //               keystrokes are captured as a version before reverting
   //               (and a stale timer can't clobber the restore after it).
   //   apply()   — reload the restored record into the live editor.
-  if (win._revert) {
+  const revert = getWindowRevert(win);
+  if (revert) {
     const inode = win.instanceKey();
     let versions: VersionRow[] = [];
     if (inode) {
@@ -284,7 +275,7 @@ export async function openDocumentMenu(
         versions = await listVersionsById(inode);
       } catch {}
     }
-    const revertEnabled = win._revert.enabled ? !!win._revert.enabled() : true;
+    const revertEnabled = revert.enabled ? !!revert.enabled() : true;
     items.push({
       label: "Revert to",
       disabled: !revertEnabled || versions.length === 0,
@@ -321,11 +312,13 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
   title.addEventListener("click", (event) => {
     event.stopPropagation();
     if (title.querySelector("yore-title-label[contenteditable]")) return;
-    if (win._docClickTimer) clearTimeout(win._docClickTimer);
-    win._docClickTimer = setTimeout(() => {
-      win._docClickTimer = null;
+    const priorTimer = getWindowDocumentClickTimer(win);
+    if (priorTimer) clearTimeout(priorTimer);
+    const timer = setTimeout(() => {
+      setWindowDocumentClickTimer(win, null);
       void openDocumentMenu(win, documentCfg, title);
     }, 250);
+    setWindowDocumentClickTimer(win, timer);
   });
 }
 
@@ -346,9 +339,9 @@ interface VersionRow {
 
 async function doRevert(win: DocWin, inode: string, vid: number) {
   try {
-    await win._revert?.flush?.();
+    await getWindowRevert(win)?.flush?.();
     await restoreVersionById(inode, vid);
-    await win._revert?.apply?.();
+    await getWindowRevert(win)?.apply?.();
     // Reverted content is user-chosen content — an untouched draft that
     // gets reverted has earned the close-prompt.
     markDocumentEdited(win);
@@ -525,7 +518,7 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
 // been Moved out of the drafts folder, both hooks are no-ops so the
 // default close behavior applies.
 export function installDocumentClose(win: DocWin, documentCfg: DocumentCfg) {
-  win._closePrompt = async () => {
+  setWindowClosePrompt(win, async () => {
     const path = await currentPath(win);
     if (!isDraftPath(documentCfg, path)) return true;
     // Untouched draft → silently delete on close. The user never typed
@@ -537,8 +530,8 @@ export function installDocumentClose(win: DocWin, documentCfg: DocumentCfg) {
       cancelLabel: "Cancel",
     });
     return !!ok;
-  };
-  win._closeAction = async () => {
+  });
+  win.setCloseAction(async () => {
     const path = await currentPath(win);
     if (isDraftPath(documentCfg, path)) {
       try {
@@ -551,11 +544,11 @@ export function installDocumentClose(win: DocWin, documentCfg: DocumentCfg) {
         console.warn("[document] delete failed:", e);
       }
     }
-    // closeWindow already ran the draft-delete prompt (_closePrompt) and
+    // closeWindow already ran the draft-delete prompt and
     // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
-    // editor) before invoking _closeAction, so destroy the window now.
+    // editor) before invoking the close action, so destroy the window now.
     destroyWindowGroup(win);
-  };
+  });
 }
 
 // Drafts are inherently unsaved — the red close-button tint and the
@@ -669,9 +662,10 @@ export function installDocumentRename(win: DocWin, documentCfg: DocumentCfg) {
       // Cancel the deferred single-click → menu open scheduled in
       // app-mount, so the menu never appears when the user is dbl-
       // clicking to rename.
-      if (win._docClickTimer) {
-        clearTimeout(win._docClickTimer);
-        win._docClickTimer = null;
+      const priorTimer = getWindowDocumentClickTimer(win);
+      if (priorTimer) {
+        clearTimeout(priorTimer);
+        setWindowDocumentClickTimer(win, null);
       }
       const renamePath = await currentPath(win);
       if (!renamePath || !isWritablePath(renamePath)) return;

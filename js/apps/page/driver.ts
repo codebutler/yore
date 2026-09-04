@@ -30,6 +30,7 @@ import {
   type RichTextFormatCommand,
 } from "../../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
+import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
 import {
   SAVE_DEBOUNCE_MS,
   countDoc,
@@ -39,9 +40,8 @@ import {
 } from "./page-model.ts";
 
 /** The yore-window handle as this app uses it. `DocWin` is the document-window
- *  layer's own typed shape — Decision 6 is explicit that `_history`/`_revert`
- *  are CONSUMED from there, never re-declared locally (a local copy silently
- *  drifts from what `js/document-window.ts` actually calls). */
+ *  layer's own typed shape — document history/version policy is installed by
+ *  the owning lifecycle, never re-declared locally. */
 export interface PageWin extends DocWin {
   setTitle: (label: string) => void;
 }
@@ -95,6 +95,8 @@ export interface PageEntry {
   scheduleSaveOnFind?: () => void;
   scheduleSaveOnFloat?: () => void;
 }
+
+export const pageWindowInstanceKey = createWindowInstanceKey<PageEntry>("page");
 
 export interface PageDriver {
   ready: Promise<void>;

@@ -36,8 +36,9 @@ import type { FolderViewHandle } from "../../folder-view.ts";
 import { PathBar } from "../../path-bar.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import { setOpaqueWindowKeyHandler } from "../../../sdk/platform/dom.ts";
-import { windowHandle } from "../../../sdk/platform/window.ts";
+import { windowHandle, type WindowHandle } from "../../../sdk/platform/window.ts";
 import { buildFilerView, refreshTreeWidget } from "./view.ts";
+import { clearFilerWindowState, filerWindowState, type FilerWindowState } from "./window-state.ts";
 import {
   createNav,
   createTreeStore,
@@ -48,20 +49,6 @@ import {
 } from "./store.ts";
 
 const FIND_DEBOUNCE_MS = 180;
-
-// Minimal, DOM-lib-independent view of the members this DOM-free driver
-// touches DIRECTLY on a yore-window element (same posture as stickies/page/
-// paint/sheet's WinHandle) — window lifecycle (activate/show/minimized-check/
-// key handler) goes through the opaque-`unknown`-accepting window-manager/
-// window-actions/platform seams instead, so this is just the handful of
-// Filer-specific expando reads/writes.
-interface FilerWin {
-  _filerCurrentId?: string | null;
-  _filerCurrentPath?: string | null;
-  _filerSelectedPaths?: Set<string>;
-  _geomKey?: string | null;
-  setIcon(icon: string | null): void;
-}
 
 // A recursive-Find/folder-listing row's structural slice (payload typing
 // across Filer/VFS is a separate burn-down). The index signature matches
@@ -79,7 +66,7 @@ interface FilerEntry {
 
 function findFilerForId(id: string): unknown | null {
   for (const win of appWindows("filer")) {
-    if ((win as FilerWin)._filerCurrentId === id) return win;
+    if (filerWindowState(win).currentId === id) return win;
   }
   return null;
 }
@@ -114,9 +101,9 @@ export async function openFiler(path = "/"): Promise<unknown> {
   // below, but createTreeStore's initial populate (and any followById
   // callback registered before then) can fire before that `await` returns —
   // guard every callback that touches them. `win` is an opaque window
-  // handle throughout (never typed as a DOM element); expando reads/writes
-  // go through the local `FilerWin` cast at the point of use.
-  let win: unknown = null;
+  // handle throughout (never typed as a DOM element).
+  let win: WindowHandle | null = null;
+  let state: FilerWindowState | null = null;
   let view: ReturnType<typeof buildFilerView> | null = null;
 
   const tree = createTreeStore({ onChange: () => refreshTree() });
@@ -130,9 +117,9 @@ export async function openFiler(path = "/"): Promise<unknown> {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         if (!win) return;
-        const w = win as FilerWin;
-        w._filerCurrentPath = newPath;
-        refresh(newPath, w._filerCurrentId ?? undefined);
+        const filer = state!;
+        filer.currentPath = newPath;
+        refresh(newPath, filer.currentId ?? undefined);
       },
       onGone: () => recoverFromGone(),
     });
@@ -179,24 +166,17 @@ export async function openFiler(path = "/"): Promise<unknown> {
         initialPath: startPath,
       }),
   );
-  // Filer, like stickies' index.ts, hangs ad hoc per-window state off the
-  // raw window handle through the local FilerWin cast.
   win = handle.win;
+  state = filerWindowState(win);
   view = handle.value;
 
-  const w0 = win as FilerWin;
-  w0._filerCurrentId = startId;
-  w0._filerCurrentPath = startPath;
-  w0._geomKey = `filer:${start.id}`;
+  state.currentId = startId;
+  state.currentPath = startPath;
+  windowHandle(handle.win).setGeomKey(`filer:${start.id}`);
 
   function refreshTree(): void {
     if (!view) return;
-    refreshTreeWidget(
-      view.tree,
-      tree.roots(),
-      tree.expanded(),
-      (win as FilerWin)._filerCurrentPath ?? "",
-    );
+    refreshTreeWidget(view.tree, tree.roots(), tree.expanded(), state?.currentPath ?? "");
   }
 
   function closeFind(): void {
@@ -233,13 +213,13 @@ export async function openFiler(path = "/"): Promise<unknown> {
 
   async function refresh(path: string, id?: string): Promise<void> {
     path = normalizePath(path);
-    const w = win as FilerWin;
     const v = view!;
-    const selectedPaths = new Set<string>(w._filerSelectedPaths || []);
-    w._filerCurrentPath = path;
+    const filer = state!;
+    const selectedPaths = new Set<string>(filer.selectedPaths);
+    filer.currentPath = path;
     if (id) {
-      w._filerCurrentId = id;
-      w._geomKey = `filer:${id}`;
+      filer.currentId = id;
+      windowHandle(handle.win).setGeomKey(`filer:${id}`);
     }
 
     pathBar?.dispose();
@@ -266,7 +246,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       entries: findEntries,
       onOpen: openEntryTile,
       onSelectionChange: (paths: Set<string>) => {
-        w._filerSelectedPaths = paths;
+        filer.selectedPaths = paths;
       },
       onListChange: (entries: unknown[]) => {
         lastEntries = entries as FilerEntry[];
@@ -283,7 +263,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     v.root.title(pathLabel(path));
     v.findScopeText.set("in " + pathLabel(path));
     const winIcon = path === "/" ? "px-computer" : (await glyphForPath(path)) || "px-folder";
-    w.setIcon(typeof winIcon === "string" ? winIcon : "px-folder");
+    win!.setIcon(typeof winIcon === "string" ? winIcon : "px-folder");
     await tree.setCurrentPath(path);
     refreshTree();
   }
@@ -325,7 +305,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       folderView?.setEntries(null);
       return;
     }
-    const root = (win as FilerWin)._filerCurrentPath ?? "";
+    const root = state?.currentPath ?? "";
     const active = () => token === findToken;
     walkFind(
       root,
@@ -422,30 +402,28 @@ export async function openFiler(path = "/"): Promise<unknown> {
   // When the current folder's inode is removed entirely, walk up to the
   // nearest still-existing ancestor and prune dead ids from history.
   async function recoverFromGone(): Promise<void> {
-    const w = win as FilerWin;
-    const { path: p, history: keep } = await recoverPath(
-      w._filerCurrentPath ?? "",
-      nav.historyIds(),
-    );
-    nav.replaceHistory(keep.length ? keep : [w._filerCurrentId!]);
+    const filer = state!;
+    const { path: p, history: keep } = await recoverPath(filer.currentPath ?? "", nav.historyIds());
+    nav.replaceHistory(keep.length ? keep : [filer.currentId!]);
     nav.navigate(p, { replace: true });
   }
 
   // Broad VFS subscription for child updates inside the visible folder —
   // move events on the current folder itself are handled by followById.
   const unsub = vfsSubscribe("/", async (evt: { path?: string; kind?: string; id?: string }) => {
-    const w = win as FilerWin;
-    const current = w._filerCurrentPath;
+    const filer = state!;
+    const current = filer.currentPath;
     if (!current || !evt.path) return;
     if (!evt.path.startsWith(current) && !current.startsWith(evt.path)) return;
-    if (evt.kind === "move" && evt.id === w._filerCurrentId) return;
-    await refresh(current, w._filerCurrentId ?? undefined);
+    if (evt.kind === "move" && evt.id === filer.currentId) return;
+    await refresh(current, filer.currentId ?? undefined);
   });
 
   windowHandle(win).onDisconnect(() => {
     unfollow?.();
     unsub();
     tree.destroy();
+    clearFilerWindowState(win!);
   });
 
   showWindowGroup(win);

@@ -850,7 +850,7 @@ function teardownApp(id: string) {
 // (tray icon, timers, listeners) and drops the record.
 //
 // _quitting guards re-entrancy: amp wires onClose: () => quitApp('amp'),
-// so closeWindow → _closeAction → quitApp would loop forever otherwise.
+// so closeWindow → close policy → quitApp would loop forever otherwise.
 // The inner call no-ops; the outer quit's teardownApp removes the window.
 export async function quitApp(id: string) {
   const rec = processes.get(id);

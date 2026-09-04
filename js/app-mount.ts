@@ -50,8 +50,8 @@
 //                   read smaller but which are otherwise normal windows.
 //   skin          — structural chrome variant (string, e.g. "paper" for
 //                   Stickies' borderless note look). See
-//                   sdk/gui/window-surface.ts's `.yore-window[skin="paper"]`
-//                   paper-skin metrics/CSS (`FRAME_CSS`) + js/app-styles.js's
+//                   the renderer-owned `.yore-window[skin="paper"]`
+//                   frame metrics/CSS + js/app-styles.ts's
 //                   embedded window-body sheet's shadow-adopted paper-skin
 //                   scrollbar rules.
 //   alwaysOnTop   — mark as an always-on-top window (boolean). Pinned
@@ -65,14 +65,16 @@
 //                   focus trap, and Esc are all reimplemented mechanism (no
 //                   native <dialog>/showModal() involved). yore-window still
 //                   provides all chrome. The teardown fn lands on
-//                   win._modalTeardown; Esc / backdrop route to
-//                   win._onDialogDismiss (set by the dialog helper). See
+//                   the handle's modal policy state; Esc / backdrop route
+//                   through the handle's dialog-dismiss action (set by the
+//                   dialog helper). See
 //                   window-manager/dialog-host.js's `hostModal`.
 //   sheet         — a yore-window (the value) to attach this window to as a
 //                   sheet: appended to #content, dims the parent's body
 //                   (inert), and follows its geometry. Dismiss-on-parent-gone
-//                   routes to win._onDialogDismiss; teardown lands on
-//                   win._sheetTeardown. Mutually exclusive with `modal`.
+//                   routes through the handle's dialog-dismiss action;
+//                   teardown is held in the handle's sheet policy state.
+//                   Mutually exclusive with `modal`.
 //   layeredBase   — toolkit windows only (set by js/gui-app.ts, never by an
 //                   app manifest directly): adopts `layeredBaseSheets()`
 //                   (js/app-styles.js) instead of the default `appBaseSheets()`
@@ -182,8 +184,8 @@
 //                   peer pubkey for IM windows, etc.). Calling
 //                   mountWindow again with the same key returns the
 //                   existing yore-window. Attach per-window state to
-//                   win._instance in the setup callback so it's
-//                   accessible on cache hits. Use for apps where a
+//                   the handle-keyed window instance registry in the setup
+//                   callback so it is accessible on cache hits. Use for apps where a
 //                   stable identity (file, peer) maps to a window.
 //   (neither)     — Fresh yore-window every call. No caching, no
 //                   deduplication. Use for apps where each Start-menu
@@ -206,8 +208,8 @@
 // persisted.
 //
 // Apps whose window identity drifts after mount (Filer navigates between
-// folders within a single window) can override the *save* key by setting
-// `win._geomKey` on the live window — the geom-changed listener reads it
+// folders within a single window) can override the *save* key through the
+// live window handle — the geom-changed listener reads it
 // dynamically and falls back to the initial cache key. Restore still uses
 // `instanceKey` at mount time. This gives Finder-style semantics: the
 // folder you opened gets restored; the folder you're currently viewing
@@ -285,7 +287,7 @@ export interface WindowManifest {
   dockAlign?: "start" | "center" | "end";
   dockFitHeight?: boolean | string;
   dockFitWidth?: boolean;
-  onClose?: (win?: unknown) => unknown;
+  onClose?: (win?: WindowHandle) => void;
   /** Legacy no-op — shadow isolation is mandatory now, but callers still
    *  pass the flag. Accepted so those manifests keep type-checking. */
   isolated?: boolean;
@@ -519,7 +521,7 @@ async function doMountWindow(manifest: WindowManifest) {
     startClosed: manifest.startClosed,
     userClosed: manifest.userClosed,
   });
-  if (manifest.onClose) frame.setCloseAction(manifest.onClose);
+  if (manifest.onClose) frame.setCloseAction((win) => manifest.onClose?.(win));
   const syncVisible = () =>
     visible.set(frame.isConnected() && !frame.flag("minimized") && !frame.flag("closed"));
   frame.onFlagsChange(syncVisible);
@@ -695,8 +697,8 @@ async function doMountWindow(manifest: WindowManifest) {
     frame.onGeomSettled(() => {
       if (frame.flag("maximized") || frame.flag("snapped")) return;
       // Apps with drifting identity (Filer navigating between folders)
-      // can override the save key by setting win._geomKey. Falls back
-      // to the initial cache-derived key.
+      // can override the save key through the frame handle. Falls back to
+      // the initial cache-derived key.
       const saveKey = frame.geomKey() || pKey;
       const px = frame.frame();
       const size = frame.offsetSize();

@@ -12,45 +12,8 @@
 
 import { windowAt, windowHandle } from "../../sdk/platform/window.ts";
 
-/** A mounted window's `.yore-window` host element, including the methods and
- *  transitional expando fields stamped onto that specific element. Keeping
- *  the shape here prevents every HTMLElement in the project from pretending
- *  to be a window. Every member is optional, so a plain HTMLElement
- *  (querySelector result, registry entry) remains assignable unchanged. */
-export interface WindowEl extends HTMLElement {
-  setKeyHandler?: (fn: ((e: KeyboardEvent) => boolean | void) | null) => void;
-  applyHeight?: (h: number) => void;
-  $root?: DocumentFragment | HTMLElement | ShadowRoot;
-  setTitle?: (label: string) => void;
-  setBodySize?: (w: number, h: number) => void;
-  _appSheets?: CSSStyleSheet[];
-  _contentRoot?: ShadowRoot | HTMLElement;
-  _instance?: unknown;
-  _history?: {
-    canUndo: () => boolean;
-    undo: () => unknown;
-    canRedo: () => boolean;
-    redo: () => unknown;
-  } | null;
-  _docClickTimer?: ReturnType<typeof setTimeout> | null;
-  _geomKey?: string | null;
-  _closePrompt?: () => Promise<boolean>;
-  _filerCurrentId?: string | null;
-  _filerCurrentPath?: string | null;
-  _filerRefresh?: () => void;
-  _suppressClick?: boolean;
-  _closeAction?: (win?: unknown) => unknown;
-  /** Raise + focus (taskbar restore path — see js/windows.ts's openWindow). */
-  activate?: () => void;
-  /** Dialog-helper dismiss hook (Esc / backdrop-click routes here). */
-  _onDialogDismiss?: () => void;
-  _modalTeardown?: () => void | Promise<void>;
-  /** May return a Promise that resolves when the close animation finishes. */
-  _sheetTeardown?: () => void | Promise<void>;
-  /** App key handler (the renderer stores it here; the WM's
-   *  activation path bridges it onto the keyboard broker stack). */
-  _keyHandler?: ((e: KeyboardEvent) => boolean | void) | null;
-}
+/** A mounted window's renderer-owned `.yore-window` host element. */
+export interface WindowEl extends HTMLElement {}
 
 /** CSS selector fragment matching a renderer-owned `.yore-window` host div.
  *  Compose with an attribute/class/pseudo-class suffix, e.g.

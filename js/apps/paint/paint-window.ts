@@ -32,6 +32,7 @@ import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { activateWindow } from "../../windows.ts";
+import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
 import { newStrokeId } from "./strokes.ts";
 import type { PaintViewHandle } from "./view.ts";
 import {
@@ -48,13 +49,11 @@ import {
 } from "./paint-model.ts";
 
 // The yore-window handle as Paint uses it — the shared document-window shape
-// (js/document-window.ts's DocWin carries dataset/_history/_revert; no local
+// (js/document-window.ts's DocWin carries document policy state externally; no local
 // redeclaration) plus the members Paint drives that DocWin leaves optional or
-// doesn't model (`_instance` has no shared home yet — it moves onto #874 W6's
-// window-state accessors when those land).
-export interface PaintWin extends DocWin {
-  _instance?: PaintEntry;
-}
+// doesn't model Paint's per-window application record; that record lives in
+// the handle-keyed window instance registry.
+export interface PaintWin extends DocWin {}
 
 // Structural slice of the lazily-imported collab module (./share.ts) the
 // driver calls through — index.ts stashes the module on entry.shareMod.
@@ -117,6 +116,8 @@ export interface PaintEntry {
   unfollow: (() => void) | null;
   ready?: Promise<void>;
 }
+
+export const paintWindowInstanceKey = createWindowInstanceKey<PaintEntry>("paint");
 
 export interface PaintDriver {
   ready: Promise<void>;

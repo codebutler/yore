@@ -57,12 +57,12 @@
 // a seam. (W2 landed `onGeomSettled`'s listener registry + `emitGeomSettled`,
 // `onDisconnect`, and `desktopRoot()` — the frame inversion consumes all
 // three. The gesture/INTENT value events live on the frame widget itself,
-// `sdk/gui/window-surface.ts`, where the policy binders subscribe at mount.)
+// the semantic Window widget, where policy binders subscribe at mount.)
 
 import { pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
 
-/** The class a mounted window's frame element carries (a `WindowSurface`'s
- *  `.yore-window` div — the `<yore-window>` custom element is retired).
+/** The class carried by a renderer-owned application-window frame (the
+ *  `<yore-window>` custom element is retired).
  *  Deliberately private: the tree-wide `document.querySelectorAll(WINDOW_SEL)`
  *  callers still import the selector from `js/window-manager/window-el.ts`,
  *  because turning those queries into registry reads is W3's job and moving
@@ -122,22 +122,8 @@ export interface WindowFlags {
   maximized: boolean;
   /** Snapped/tiled to a screen region (see `snapRegion`). */
   snapped: boolean;
-  /**
-   * Window-shaded — rolled up to its titlebar (`WindowSurface.toggleCollapse`).
-   *
-   * The saved pre-collapse height that expanding restores (`WindowSurface`'s
-   * `data-collapsed-from-height`) deliberately gets NO typed field here, unlike
-   * `snapRegion`. It is not a state the window is IN; it is the value needed to
-   * LEAVE one — the exact role `_preMaxRect` plays for maximize/snap, which is
-   * likewise absent from this enumeration (it is a `WindowEl` expando, and the
-   * expandos become handle-keyed WeakMaps in W6 — see the module header). The
-   * region, by contrast, earns a field because two OTHER modules read it
-   * (`js/window-actions.ts`'s same-region toggle, the window-manager's re-tile);
-   * the collapse height has exactly one reader — the frame's own
-   * `toggleCollapse`, which writes and consumes it within one animation. Giving
-   * it a platform accessor with no caller would be guessing at a shape W5/W6
-   * will settle when it unifies this with `_preMaxRect`'s restore bookkeeping.
-   */
+  /** Window-shaded — rolled up to its titlebar. Restore geometry is private
+   *  renderer/policy state rather than a flag exposed to programs. */
   collapsed: boolean;
   /** Faded in and painting — the `.fade-in.visible` pair; a window without it
    *  rests at `opacity: 0`. */
@@ -267,6 +253,36 @@ export interface WindowKeySample {
  *  entry points (`windowHandle()` and `WindowHandle._mint`) consult and
  *  populate THIS map, so duplicate minting is impossible by construction. */
 const handles = new WeakMap<object, WindowHandle>();
+
+type WindowCloseAction = (window?: WindowHandle) => void;
+type Teardown = () => void | Promise<void>;
+
+interface WindowPolicyState {
+  keyHandler: ((event: WindowKeySample) => boolean | void) | null;
+  closeAction: WindowCloseAction | null;
+  dialogDismiss: (() => void) | null;
+  modalTeardown: Teardown | undefined;
+  sheetTeardown: Teardown | undefined;
+  geomKey: string | undefined;
+}
+
+const policyStates = new WeakMap<WindowHandle, WindowPolicyState>();
+
+function policyState(handle: WindowHandle): WindowPolicyState {
+  let state = policyStates.get(handle);
+  if (!state) {
+    state = {
+      keyHandler: null,
+      closeAction: null,
+      dialogDismiss: null,
+      modalTeardown: undefined,
+      sheetTeardown: undefined,
+      geomKey: undefined,
+    };
+    policyStates.set(handle, state);
+  }
+  return state;
+}
 
 /**
  * One mounted desktop window, as everything above `sdk/platform/` sees it.
@@ -518,6 +534,11 @@ export class WindowHandle {
     }
   }
 
+  /** Set the outer frame height used by desktop maximize/snap policy. */
+  applyHeight(height: number): void {
+    this.setFrame({ height });
+  }
+
   /** Move the authored desktop frame with an optional typed transition. */
   moveTo(left: number, top: number, durationMs = 0): Promise<void> {
     const duration = Math.max(0, Number.isFinite(durationMs) ? durationMs : 0);
@@ -645,36 +666,12 @@ export class WindowHandle {
 
   /** Install the program-level key handler without exposing KeyboardEvent. */
   setKeyHandler(handler: ((event: WindowKeySample) => boolean | void) | null): void {
-    const frame = this.win as HTMLElement & {
-      _keyHandler?: ((event: KeyboardEvent) => boolean | void) | null;
-      setKeyHandler?: (handler: ((event: KeyboardEvent) => boolean | void) | null) => void;
-    };
-    const nativeHandler = handler
-      ? (event: KeyboardEvent) => {
-          const target = event.composedPath()[0];
-          const inText =
-            target instanceof HTMLElement &&
-            (target.matches("input, textarea, select") || target.isContentEditable);
-          const inLocalControl = event
-            .composedPath()
-            .some(
-              (candidate) =>
-                candidate instanceof Element && candidate.hasAttribute("data-yore-local-keys"),
-            );
-          return handler({
-            key: event.key,
-            ctrl: event.ctrlKey,
-            meta: event.metaKey,
-            alt: event.altKey,
-            shift: event.shiftKey,
-            inText,
-            inLocalControl,
-            preventDefault: () => event.preventDefault(),
-          });
-        }
-      : null;
-    if (frame.setKeyHandler) frame.setKeyHandler(nativeHandler);
-    else frame._keyHandler = nativeHandler;
+    policyState(this).keyHandler = handler;
+  }
+
+  /** The semantic broker callback installed by the owning program. */
+  keyHandler(): ((event: WindowKeySample) => boolean | void) | null {
+    return policyState(this).keyHandler;
   }
 
   /** Activate/raise through the frame owner's installed policy hook. */
@@ -720,42 +717,41 @@ export class WindowHandle {
     else delete this.win.dataset.iconImg;
   }
 
-  setCloseAction(action: ((win?: unknown) => unknown) | null): void {
-    (
-      this.win as HTMLElement & { _closeAction?: ((win?: unknown) => unknown) | null }
-    )._closeAction = action;
+  setCloseAction(action: WindowCloseAction | null): void {
+    policyState(this).closeAction = action;
+  }
+
+  closeAction(): WindowCloseAction | null {
+    return policyState(this).closeAction;
   }
 
   setDialogDismissAction(action: (() => void) | null): void {
-    (this.win as HTMLElement & { _onDialogDismiss?: (() => void) | null })._onDialogDismiss =
-      action;
+    policyState(this).dialogDismiss = action;
   }
 
   dialogDismiss(): void {
-    (this.win as HTMLElement & { _onDialogDismiss?: () => void })._onDialogDismiss?.();
+    policyState(this).dialogDismiss?.();
   }
 
-  setModalTeardown(teardown: (() => void | Promise<void>) | undefined): void {
-    (this.win as HTMLElement & { _modalTeardown?: () => void | Promise<void> })._modalTeardown =
-      teardown;
+  setModalTeardown(teardown: Teardown | undefined): void {
+    policyState(this).modalTeardown = teardown;
   }
 
-  takeModalTeardown(): (() => void | Promise<void>) | undefined {
-    const frame = this.win as HTMLElement & { _modalTeardown?: () => void | Promise<void> };
-    const teardown = frame._modalTeardown;
-    frame._modalTeardown = undefined;
+  takeModalTeardown(): Teardown | undefined {
+    const state = policyState(this);
+    const teardown = state.modalTeardown;
+    state.modalTeardown = undefined;
     return teardown;
   }
 
-  setSheetTeardown(teardown: (() => void | Promise<void>) | undefined): void {
-    (this.win as HTMLElement & { _sheetTeardown?: () => void | Promise<void> })._sheetTeardown =
-      teardown;
+  setSheetTeardown(teardown: Teardown | undefined): void {
+    policyState(this).sheetTeardown = teardown;
   }
 
-  takeSheetTeardown(): (() => void | Promise<void>) | undefined {
-    const frame = this.win as HTMLElement & { _sheetTeardown?: () => void | Promise<void> };
-    const teardown = frame._sheetTeardown;
-    frame._sheetTeardown = undefined;
+  takeSheetTeardown(): Teardown | undefined {
+    const state = policyState(this);
+    const teardown = state.sheetTeardown;
+    state.sheetTeardown = undefined;
     return teardown;
   }
 
@@ -768,13 +764,11 @@ export class WindowHandle {
   }
 
   setGeomKey(key: string | null): void {
-    const frame = this.win as HTMLElement & { _geomKey?: string };
-    if (key == null) delete frame._geomKey;
-    else frame._geomKey = key;
+    policyState(this).geomKey = key == null ? undefined : key;
   }
 
   geomKey(): string | undefined {
-    return (this.win as HTMLElement & { _geomKey?: string })._geomKey;
+    return policyState(this).geomKey;
   }
 
   onFlagsChange(fn: () => void): Dispose {

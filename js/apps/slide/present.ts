@@ -16,12 +16,13 @@ import { playTransition } from "./transition.ts";
 import { createScriptSession } from "./script.ts";
 import { importCss } from "../../css-import.ts";
 
-import type { SlideEntry, SlideWin } from "./slide-window.ts";
+import { slideWindowInstanceKey, type SlideWin } from "./slide-window.ts";
+import { getWindowInstance } from "../../window-manager/window-instance.ts";
 import type { SlideBackground, SlideLink, SlideObj, SlideStack } from "./slide-types.ts";
 
 // The window handle startPresentation actually needs: a mounted Slide
-// window whose `_instance` holds the live entry (goto/stack).
-export type PresentWin = SlideWin & { _instance: SlideEntry };
+// A mounted Slide window whose registry record holds the live entry.
+export type PresentWin = SlideWin;
 
 // The overlay is appended to <body>, outside the slide window's shadow root,
 // so its CSS must be global — not the shadow-adopted style.css. Adopt the
@@ -48,7 +49,10 @@ async function ensureOverlayCss(): Promise<void> {
 
 export function startPresentation(win: PresentWin): void {
   void ensureOverlayCss();
-  const { stack } = win._instance;
+  const entry = getWindowInstance(win, slideWindowInstanceKey);
+  if (!entry) return;
+  const liveEntry = entry;
+  const { stack } = liveEntry;
   if (!stack) return;
   let idx = stack.current;
 
@@ -145,7 +149,7 @@ export function startPresentation(win: PresentWin): void {
     window.removeEventListener("resize", fit);
     scripts.dispose();
     overlay.remove();
-    win._instance.goto(idx);
+    liveEntry.goto(idx);
   }
   overlay.addEventListener("click", (e: MouseEvent) => {
     if (e.target === overlay) close();

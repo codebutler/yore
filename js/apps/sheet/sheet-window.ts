@@ -37,10 +37,9 @@ import {
   insertFancyText,
   editFancyTextById,
 } from "./sheet-images.ts";
+import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
 
-export interface SheetWin extends DocWin {
-  _instance?: SheetEntry;
-}
+export interface SheetWin extends DocWin {}
 
 export interface SheetShareModule {
   isSharing(entry: SheetEntry): boolean;
@@ -76,6 +75,8 @@ export interface SheetEntry {
   recordHistory: () => void;
   applyCollab: () => void;
 }
+
+export const sheetWindowInstanceKey = createWindowInstanceKey<SheetEntry>("sheet");
 
 export interface SheetDriver {
   ready: Promise<void>;

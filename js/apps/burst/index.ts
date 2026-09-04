@@ -33,9 +33,13 @@ import {
   type BurstWin,
   type BurstShareModule,
   type BurstDoc,
+  burstWindowInstanceKey,
 } from "./burst-window.ts";
 import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
 import type * as Share from "./share.ts";
+import { windowHandle } from "../../../sdk/platform/window.ts";
+import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
+import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
 // module-namespace/`BurstShareEntry` are each narrower, independently-typed
@@ -127,14 +131,14 @@ export function create() {
     exporter: {
       formats: ["png", "svg"],
       async build(win: BurstWinHandle, format: string) {
-        const doc = win._instance?.driver?.getDoc();
+        const doc = getWindowInstance(windowHandle(win), burstWindowInstanceKey)?.driver?.getDoc();
         if (!doc) return null;
         const { toPNG, toSVGString } = await import("./export.ts");
         return format === "png" ? toPNG(doc, 2) : toSVGString(doc);
       },
     },
     extraMenuItems: (win: BurstWinHandle) => {
-      const entry = win._instance;
+      const entry = getWindowInstance(windowHandle(win), burstWindowInstanceKey);
       return [
         { type: "separator" },
         {
@@ -249,7 +253,7 @@ export function create() {
     const entry = newEntry(null, winHandle, view);
     entry.isPeer = true;
     entry.readOnly = true;
-    winHandle._instance = entry;
+    setWindowInstance(windowHandle(winHandle), burstWindowInstanceKey, entry);
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {
@@ -292,7 +296,7 @@ export function create() {
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: BurstWinHandle) => {
-      const entry = win._instance;
+      const entry = getWindowInstance(windowHandle(win), burstWindowInstanceKey);
       if (!entry || win.app() !== "burst") return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       entry.driver?.flushSave();
@@ -303,7 +307,8 @@ export function create() {
       }
     });
     unbindPageHide = onPageHide(() => {
-      for (const win of liveBursts()) win._instance?.driver?.flushSave();
+      for (const win of liveBursts())
+        getWindowInstance(windowHandle(win), burstWindowInstanceKey)?.driver?.flushSave();
     });
   }
 
@@ -351,10 +356,10 @@ export function create() {
         ),
     );
     const mountedWin = win as unknown as BurstWinHandle;
-    if (!mountedWin._instance) {
+    if (!getWindowInstance(windowHandle(mountedWin), burstWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
-      mountedWin._instance = entry;
+      setWindowInstance(windowHandle(mountedWin), burstWindowInstanceKey, entry);
       entryRef = entry;
       await attachDriver(entry);
       wireOwnerWindow(entry);
@@ -363,15 +368,15 @@ export function create() {
   }
 
   // Owner-window wiring (not peer windows): the document menu's Undo/Redo +
-  // "Revert to ▸", and cross-source rename following. (win._history also gets
+  // "Revert to ▸", and cross-source rename following. (The history policy also gets
   // reassigned by the driver on symbol enter/exit — a scratch undo stack.)
   function wireOwnerWindow(entry: BurstEntry): void {
-    entry.win._history = entry.driver?.getHistory();
-    entry.win._revert = {
+    setWindowHistory(entry.win, entry.driver?.getHistory() ?? null);
+    setWindowRevert(entry.win, {
       enabled: () => !entry.share && isWritablePath(entry.path!),
       flush: () => entry.driver?.flushSave(),
       apply: () => entry.driver?.revertApply(),
-    };
+    });
     entry.unfollow = followById(entry.id as string, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
@@ -388,7 +393,7 @@ export function create() {
   function hide(): void {
     for (const win of liveBursts()) {
       if (isWinVisible(win)) {
-        win._instance?.driver?.flushSave();
+        getWindowInstance(windowHandle(win), burstWindowInstanceKey)?.driver?.flushSave();
         hideWindowGroup(win);
       }
     }
@@ -404,7 +409,7 @@ export function create() {
 
   function onQuit(): void {
     for (const win of liveBursts()) {
-      const entry = win._instance;
+      const entry = getWindowInstance(windowHandle(win), burstWindowInstanceKey);
       if (entry?.share && entry.shareMod) {
         try {
           entry.shareMod.stopSharing(entry);

@@ -17,7 +17,7 @@
 // close cleanup goes through gui-app.ts's `onWindowClose`. DOM-free (#627
 // Phase 3): the window handle (`win`) this file holds per entry is never a
 // DOM type — it's narrowed to the local `ScribeWin` structural interface
-// (only the members this file actually drives — `_instance`/`setTitle`) via
+// (only the members this file actually drives) via
 // a single opaque-handle cast, same posture as `text/index.ts`'s `WinHandle`.
 // `isWinVisible`/close-cleanup route through the window-manager's DOM-free
 // `isWindowMinimized`/`isWindowClosed` seams instead of reading
@@ -47,6 +47,12 @@ import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import { pathLabel } from "./store.ts";
+import { windowHandle } from "../../../sdk/platform/window.ts";
+import {
+  createWindowInstanceKey,
+  getWindowInstance,
+  setWindowInstance,
+} from "../../window-manager/window-instance.ts";
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -56,9 +62,7 @@ type History = ReturnType<typeof createHistory>;
 // The window handle as Scribe uses it — a DOM-free structural interface
 // (never HTMLElement) naming only the members this file actually reads/
 // writes off the opaque handle `mountToolkitWindow` hands back.
-interface ScribeWin extends DocWin {
-  _instance?: ScribeEntry;
-}
+interface ScribeWin extends DocWin {}
 
 interface ScribeEntry {
   win: ScribeWin;
@@ -75,6 +79,8 @@ interface ScribeEntry {
   unfollow: (() => void) | null;
   ready: Promise<void> | null;
 }
+
+const scribeWindowInstanceKey = createWindowInstanceKey<ScribeEntry>("scribe");
 
 function isWinVisible(win: unknown): boolean {
   return !isWindowMinimized(win) && !isWindowClosed(win);
@@ -110,16 +116,12 @@ export function create() {
     // "Save as Droplet" — move the script into /Home/Library/Scripts/
     // Droplets/ and register it as a launchable pseudo-app (issue #60). The
     // move is inode-preserving, so this window follows via followById.
-    // `win` is the shared document-window's opaque `DocWin`; narrow it to
-    // the local `ScribeWin` shape (same single-cast posture as `paint`/
-    // `sheet`'s `extraMenuItems`) since only Scribe's own handle carries
-    // `_instance`.
     extraMenuItems: (win: unknown) => [
       { separator: true },
       {
         label: "Save as Droplet",
         action: async () => {
-          const entry = (win as ScribeWin)._instance;
+          const entry = getWindowInstance(windowHandle(win), scribeWindowInstanceKey);
           if (!entry) return;
           flushSave(entry);
           try {
@@ -143,7 +145,7 @@ export function create() {
   // the old shared TOPIC_BEFORE_CLOSE subscription filtered by app id.
   function wireCloseCleanup(win: ScribeWin): void {
     onWindowClose(win, (closingWin) => {
-      const entry = (closingWin as ScribeWin)._instance;
+      const entry = getWindowInstance(windowHandle(closingWin), scribeWindowInstanceKey);
       if (!entry) return;
       flushSave(entry);
       entry.unfollow?.();
@@ -227,7 +229,7 @@ export function create() {
       ready: null,
     };
     entry = created;
-    mountedWin._instance = created;
+    setWindowInstance(windowHandle(mountedWin), scribeWindowInstanceKey, created);
     wireCloseCleanup(mountedWin);
     const opened = created;
     const ready = wireScribeWindow(opened);
@@ -240,7 +242,7 @@ export function create() {
   function hide(): void {
     for (const win of liveScribes()) {
       if (isWinVisible(win)) {
-        flushSave(win._instance);
+        flushSave(getWindowInstance(windowHandle(win), scribeWindowInstanceKey));
         hideWindowGroup(win);
       }
     }

@@ -4,7 +4,7 @@
 //   - focus / activation stack + key-handler stack bridge
 //   - geometry: initial layout, clampToViewport, viewport-resize listener
 //
-// Per-window DOM behavior (drag, resize, collapse, applyHeight) stays in
+// Per-window DOM behavior (drag, resize, collapse) stays in
 // yore-window.js — that's element-bound gesture handling. The WM owns the
 // stateful, cross-window concerns.
 //
@@ -15,8 +15,10 @@ import { CELL } from "../state.ts";
 import { pushHandler } from "../keyboard.ts";
 import { emit as busEmit } from "../bus.ts";
 import { snapEnabled } from "../window-snap-prefs.ts";
+import { isMobile } from "../mobile.ts";
 import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
-import { WindowHandle, windowHandle } from "../../sdk/platform/window.ts";
+import { WindowHandle, windowHandle, type WindowKeySample } from "../../sdk/platform/window.ts";
+import { clearWindowPolicyState } from "./window-policy-state.ts";
 // Type-only: the frame widget's intent/gesture surface. The runtime object
 // arrives as `bindWindowFrame`'s parameter — no runtime edge into sdk/gui.
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -206,6 +208,7 @@ export function unregisterWindow(winOrHandle: WindowEl | WindowHandle) {
   if (!windows.has(win)) return;
   windows.delete(win);
   stopObservingWindowState(win);
+  clearWindowPolicyState(windowHandle(win));
   emitChange();
 }
 
@@ -597,11 +600,33 @@ function syncActiveAppHandler(win: WindowEl) {
     activeAppHandler.unregister();
     activeAppHandler = null;
   }
-  const fn = lead && lead._keyHandler;
+  const fn = lead ? windowHandle(lead).keyHandler() : null;
   if (typeof fn === "function") {
+    const nativeAdapter = (event: KeyboardEvent) => {
+      const target = event.composedPath()[0];
+      const inText =
+        target instanceof HTMLElement &&
+        (target.matches("input, textarea, select") || target.isContentEditable);
+      const inLocalControl = event
+        .composedPath()
+        .some(
+          (candidate) =>
+            candidate instanceof Element && candidate.hasAttribute("data-yore-local-keys"),
+        );
+      return fn({
+        key: event.key,
+        ctrl: event.ctrlKey,
+        meta: event.metaKey,
+        alt: event.altKey,
+        shift: event.shiftKey,
+        inText,
+        inLocalControl,
+        preventDefault: () => event.preventDefault(),
+      } satisfies WindowKeySample);
+    };
     activeAppHandler = {
       win: lead,
-      unregister: pushHandler("app:" + (lead.getAttribute("name") || "window"), fn),
+      unregister: pushHandler("app:" + (lead.getAttribute("name") || "window"), nativeAdapter),
     };
   }
 }
@@ -689,7 +714,7 @@ function reapplyMaximized() {
       width: wa.width,
       height: wa.height,
     });
-    if (typeof win.applyHeight === "function") win.applyHeight(wa.height);
+    if (!isMobile()) windowHandle(win).applyHeight(wa.height);
   }
   for (const win of document.querySelectorAll<WindowEl>(`${WINDOW_SEL}.snapped:not(.minimized)`)) {
     const r = snapRectFor(windowHandle(win).snapRegion() || "", wa);
@@ -700,7 +725,7 @@ function reapplyMaximized() {
       width: r.width,
       height: r.height,
     });
-    if (typeof win.applyHeight === "function") win.applyHeight(r.height);
+    if (!isMobile()) windowHandle(win).applyHeight(r.height);
   }
 }
 

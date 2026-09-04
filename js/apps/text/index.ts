@@ -41,6 +41,12 @@ import { splitSpeechChunks } from "../../tts/chunk.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { onPageHide } from "../../../sdk/platform/dom.ts";
+import {
+  createWindowInstanceKey,
+  getWindowInstance,
+  setWindowInstance,
+} from "../../window-manager/window-instance.ts";
+import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -55,22 +61,9 @@ import {
 // Opaque yore-window handle this DOM-free file touches (checked under
 // tsconfig.nodom.json — no real DOM type is available here). Mirrors
 // gui-app.ts's CbWindow plus the document-window fields app-mount.js
-// stamps on it (`_instance`, `_history`, `_revert` — see
-// .claude/rules/document-windows.md).
+// stamps the shared document-window fields on it.
 interface WinHandle extends DocWin {
   _documentEdited?: boolean;
-  _instance?: TextEntry;
-  _history?: {
-    canUndo(): boolean;
-    canRedo(): boolean;
-    undo(): void;
-    redo(): void;
-  };
-  _revert?: {
-    enabled(): boolean;
-    flush(): void | Promise<void>;
-    apply(): Promise<void>;
-  };
 }
 
 interface TextEntry {
@@ -89,6 +82,8 @@ interface TextEntry {
   unfollow: (() => void) | null;
   shareInfo: ReturnType<typeof makeShareInfo> | null;
 }
+
+const textWindowInstanceKey = createWindowInstanceKey<TextEntry>("text");
 
 // mkdir each segment of the parent chain so a lazy-created scratch file can land
 // in a nested folder that doesn't exist yet.
@@ -138,14 +133,14 @@ export function create() {
     exporter: {
       formats: ["pdf", "md"],
       async build(win: WinHandle, format: string) {
-        const text = (win._instance as TextEntry | undefined)?.view.editor.getValue() ?? "";
+        const text = getWindowInstance(win, textWindowInstanceKey)?.view.editor.getValue() ?? "";
         if (format === "md") return text; // already plain text / markdown
         const { pdfFromText } = await import("../../export-pdf.ts");
         return pdfFromText(text);
       },
     },
     extraMenuItems: (win: WinHandle) => {
-      const entry = win._instance as TextEntry | undefined;
+      const entry = getWindowInstance(win, textWindowInstanceKey);
       return [
         { type: "separator" },
         {
@@ -209,7 +204,7 @@ export function create() {
   let windowsUnsub: (() => void) | null = null;
   let unbindPageHide: (() => void) | null = null;
   function entryOf(win: WinHandle | null | undefined): TextEntry | undefined {
-    return win?._instance;
+    return win ? getWindowInstance(win, textWindowInstanceKey) : undefined;
   }
 
   function bindLifecycleListeners(): void {
@@ -301,8 +296,8 @@ export function create() {
     );
     const mountedWin = win as unknown as WinHandle;
 
-    // First mount only (cache hits skip straight through — _instance is set).
-    if (!mountedWin._instance) {
+    // First mount only (cache hits skip straight through — the registry is set).
+    if (!getWindowInstance(mountedWin, textWindowInstanceKey)) {
       const initial = await readFileBody(id, startPath);
       view.editor.setValue(initial);
       const entry: TextEntry = {
@@ -318,7 +313,7 @@ export function create() {
         unfollow: null,
         shareInfo: null,
       };
-      mountedWin._instance = entry;
+      setWindowInstance(mountedWin, textWindowInstanceKey, entry);
       entryRef = entry;
       wireOwnerWindow(entry);
     }
@@ -368,10 +363,10 @@ export function create() {
     // Seed the editor's language/read-only for the loaded file.
     entry.view.editor.language(languageForPath(entry.path));
 
-    // Document menu Undo/Redo route through win._history. Disabled during a
+    // Document menu Undo/Redo route through the window history policy. Disabled during a
     // share session — Y.UndoManager owns undo then (reachable via Mod-Z), and a
     // whole-doc CM undo would clobber remote peers.
-    entry.win._history = {
+    setWindowHistory(entry.win, {
       canUndo: () => !isSharing(entry) && entry.view.editor.canUndo(),
       canRedo: () => !isSharing(entry) && entry.view.editor.canRedo(),
       undo: () => {
@@ -380,12 +375,12 @@ export function create() {
       redo: () => {
         if (!isSharing(entry)) entry.view.editor.redo();
       },
-    };
+    });
 
     // Document menu "Revert to ▸" (VFS version history). Disabled while collab
     // is live. setValue suppresses onChange, so applying the restored body
     // doesn't schedule a save of its own (the record already holds it).
-    entry.win._revert = {
+    setWindowRevert(entry.win, {
       enabled: () => !isSharing(entry) && isWritablePath(entry.path!),
       flush: () => flushSave(entry),
       apply: async () => {
@@ -394,7 +389,7 @@ export function create() {
         updateStatus(entry);
         renderPreview(entry);
       },
-    };
+    });
 
     applyWritability(entry);
     updateStatus(entry);
@@ -637,7 +632,7 @@ export function create() {
       unfollow: null,
       shareInfo: null,
     };
-    mountedWin._instance = entry;
+    setWindowInstance(mountedWin, textWindowInstanceKey, entry);
     entryRef = entry;
     updateStatus(entry);
     showWindowGroup(mountedWin);
@@ -749,7 +744,9 @@ export function create() {
     if (!win) {
       throw new YoreError("No Text window is open", "APP_NOT_RUNNING");
     }
-    return win._instance!;
+    const entry = getWindowInstance(win, textWindowInstanceKey);
+    if (!entry) throw new YoreError("Text window has no application state", "APP_NOT_RUNNING");
+    return entry;
   }
 
   async function newDoc(args: { text?: string } = {}): Promise<string> {
@@ -760,7 +757,7 @@ export function create() {
     const text = typeof args.text === "string" ? args.text : "";
     if (text) {
       const entry = liveTexts()
-        .map((w) => w._instance as TextEntry)
+        .map((w) => getWindowInstance(w, textWindowInstanceKey))
         .find((e) => e && e.path === target);
       if (entry) {
         entry.view.editor.setValue(text); // suppresses onChange → save explicitly

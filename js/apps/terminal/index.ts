@@ -19,16 +19,13 @@ import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
+import { setWindowClosePrompt } from "../../window-manager/window-policy-state.ts";
 
 // Window handle type with properties this file accesses — a DOM-free
 // structural interface (never HTMLElement); its one member is optional, so
 // `mountToolkitWindow`'s opaque `win` return assigns to it directly with no
 // cast (window-manager's `isWindowMinimized` covers everything else this
 // file used to read off the handle).
-interface TerminalWindow {
-  _closePrompt?: () => Promise<boolean>;
-}
-
 export function create() {
   // Live drivers, for the force-quit teardown path (normal closes tear down via
   // onWindowClose below). Not keyed by DOM — this file can't hold DOM handles.
@@ -142,8 +139,7 @@ export function create() {
     // Close kills the shells; warn first if more than one is running. Cast
     // `win` ONCE into the local `TerminalWindow` view here (at the point
     // it's produced) rather than inline at each use site.
-    const term = win as TerminalWindow;
-    term._closePrompt = async () => {
+    setWindowClosePrompt(win, async () => {
       const n = inst.store.count();
       if (n <= 1) return true;
       return Boolean(
@@ -152,7 +148,7 @@ export function create() {
           okLabel: "Close",
         }),
       );
-    };
+    });
     // TOPIC_BEFORE_CLOSE fires while the window is still in the DOM — SIGHUP
     // every shell + dispose its renderer there.
     onWindowClose(win, () => {

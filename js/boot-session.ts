@@ -105,7 +105,7 @@ function makeCurtain() {
 // Mount a boot panel as a modal window (shared chrome + native-dialog backdrop)
 // on top of the opaque curtain. `body` + `buttons` are mounted Widgets; the
 // returned window's teardown is on
-// win._modalTeardown. Dismiss hooks (Esc/backdrop/×) route to onDismiss unless
+// the handle's modal policy state. Dismiss hooks (Esc/backdrop/×) route to onDismiss unless
 // null (a required panel can't be dismissed except by its own action). noClose
 // hides the titlebar × button.
 function mountPanel({

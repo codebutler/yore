@@ -74,6 +74,8 @@ import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.t
 import { pickPath } from "../../file-picker.ts";
 import { promptDialog } from "../../dialog.ts";
 import type { BurstViewHandle } from "./view.ts";
+import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
+import { setWindowHistory } from "../../window-manager/window-policy-state.ts";
 
 export type {
   BurstBox,
@@ -121,9 +123,7 @@ export interface BurstShareInfo {
 }
 // The yore-window handle as Burst uses it (methods/state are stamped by
 // app-mount / index.ts and are deliberately local to window-shaped values).
-export interface BurstWin extends DocWin {
-  _instance?: BurstEntry;
-}
+export interface BurstWin extends DocWin {}
 
 // The shared mutable per-window record. share.js reads .share/.serializeDoc/.win.
 export interface BurstEntry {
@@ -161,6 +161,8 @@ export interface BurstEntry {
   _nudgeAt?: number;
   ready?: Promise<void>;
 }
+
+export const burstWindowInstanceKey = createWindowInstanceKey<BurstEntry>("burst");
 
 export interface BurstDriver {
   ready: Promise<void>;
@@ -205,7 +207,7 @@ export function createBurstDriver(
       },
       max: UNDO_LIMIT,
     });
-    entry.win._history = entry.history;
+    setWindowHistory(entry.win, entry.history);
     setTool(entry, "select");
     renderAll(entry);
   })();
@@ -1119,7 +1121,7 @@ function enterSymbolEdit(entry: BurstEntry, instance: BurstObj): void {
     },
     max: UNDO_LIMIT,
   });
-  entry.win._history = entry.history;
+  setWindowHistory(entry.win, entry.history);
   entry.view.setEditBanner(symbol.name);
   renderAll(entry);
 }
@@ -1132,7 +1134,7 @@ function exitSymbolEdit(entry: BurstEntry): void {
   se.mainDoc.nextId = Math.max(se.mainDoc.nextId, entry.doc.nextId);
   entry.doc = se.mainDoc;
   entry.history = se.mainHistory;
-  entry.win._history = entry.history;
+  setWindowHistory(entry.win, entry.history);
   entry.activeLayerId = se.mainActiveLayerId;
   entry.symbolEdit = null;
   entry.selectedIds = new Set();

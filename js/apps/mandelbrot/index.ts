@@ -29,8 +29,7 @@ import {
   type Dispose,
   type PointerSample,
 } from "../../../sdk/platform/dom.ts";
-import { mountWidgetToDocumentBody } from "../../../sdk/platform/widget-portal.ts";
-import { Canvas } from "../../../sdk/gui/toolkit.ts";
+import { Canvas, Surface } from "../../../sdk/gui/toolkit.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
@@ -74,7 +73,7 @@ export function create() {
   let ctx: OffscreenCanvasRenderingContext2D | null = null;
   let imageData: ImageData | null = null;
   let rafId: number | null = null;
-  let disposeMount: Dispose | null = null;
+  let surface: Surface | null = null;
   let unregisterKey: Dispose | null = null;
   let unregisterPointer: Dispose | null = null;
   let unregisterResize: Dispose | null = null;
@@ -114,10 +113,8 @@ export function create() {
       rafId = null;
     }
     detach();
-    if (disposeMount) {
-      disposeMount();
-      disposeMount = null;
-    }
+    surface?.close();
+    surface = null;
     canvas = null;
     ctx = null;
     iterBuf = mask = cellAlpha = imageData = null;
@@ -136,12 +133,12 @@ export function create() {
       .z(10000)
       .pointerEvents("none")
       .willChange("transform");
+    surface = new Surface({ shadow: false }).child(canvas).open();
     // will-change: transform promotes the canvas to its own GPU layer.
     // Without it, the sim-resolution canvas (much smaller than its CSS
     // box) sometimes failed to composite at all on this page — pixels
     // were in the backing store but never blitted to the screen. The
     // hint is essentially free here since we repaint every frame anyway.
-    disposeMount = mountWidgetToDocumentBody(canvas);
   }
 
   function allocate() {

@@ -31,8 +31,7 @@ import { buildExecutorView } from "./view.ts";
 import { onWindowResize, type PointerSample, type Dispose } from "../../../sdk/platform/dom.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import { dataUrlFromImageData } from "../../../sdk/platform/canvas.ts";
-import { mountWidgetToDocumentBody } from "../../../sdk/platform/widget-portal.ts";
-import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
+import { Canvas, Surface } from "../../../sdk/gui/toolkit.ts";
 
 // ── wasm ABI (byte-for-byte sync with vendor/executor yorebridge.cpp) ──────
 
@@ -800,8 +799,7 @@ export function createRootlessCompositor(
   // ── the dropdown-menu overlay (full-desktop, while a menu is down) ─────
 
   let overlay: {
-    host: Box;
-    detach: Dispose;
+    host: Surface;
     canvases: { canvas: Canvas; l: number; t: number; w: number; h: number }[];
   } | null = null;
 
@@ -810,7 +808,7 @@ export function createRootlessCompositor(
     // Above every Yore window (the documented full-desktop overlay band) and
     // capturing ALL pointer input while a menu is tracked — MenuSelect owns
     // the mouse, exactly like the real Mac.
-    const host = new Box()
+    const host = new Surface({ shadow: false })
       .controlId("executor-menu-overlay")
       .fixed()
       .inset(0)
@@ -827,17 +825,16 @@ export function createRootlessCompositor(
       onContextMenu: (p) => p.preventDefault(),
     });
     applyGuestCursor(host);
-    const detach = mountWidgetToDocumentBody(host);
+    host.open();
     overlay = {
       host,
-      detach,
       canvases: [],
     };
   }
 
   function dropOverlay(): void {
     if (!overlay) return;
-    overlay.detach();
+    overlay.host.close();
     overlay = null;
   }
 
@@ -886,7 +883,7 @@ export function createRootlessCompositor(
 
   // ── cursor bridge: classic 16×16 cursor → CSS cursor on our surfaces ──
 
-  function applyGuestCursor(widget: Box | Canvas): void {
+  function applyGuestCursor(widget: Surface | Canvas): void {
     if (guestCursor.type === "named") widget.cursor(guestCursor.value);
     else widget.cursorImage(guestCursor.image, guestCursor.hotspot, "default");
   }

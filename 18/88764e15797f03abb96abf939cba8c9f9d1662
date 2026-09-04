@@ -1,0 +1,22 @@
+sdk/gui/window-surface.ts
+  s_0599f212d2213c::t_d4293dbdc4ecab 2,19-20,65-66,737,741-742,746,784,1208-1209,1213,1283,1519
+  s_0599f212d2213c::t_7196996e8f63a7 1220
+  s_0599f212d2213c::t_ea1b7d4800a2c1 1221-1228
+  s_0599f212d2213c::t_da0d06bd7eb41a 90-95,790,796-797,894-898,913-914,1069,1107,1244-1253,1259,1263,1267,1271,1275,1633-1659,1758-1762
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "1888764e15797f03abb96abf939cba8c9f9d1662",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

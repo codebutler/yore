@@ -84,10 +84,12 @@ yore-titlebar:active {
   background: color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button));
 }
 .yore-window[data-dirty] yore-close:active {
-  background: color-mix(in srgb, rgb(200, 60, 60) 38%, var(--bg-button));
+  background: color-mix(in srgb, rgb(200, 60, 60) 38%, var(--bg-button)) !important;
 }
 .yore-window[data-dirty] yore-close {
-  background: color-mix(in srgb, rgb(200, 60, 60) 28%, var(--bg-button));
+  /* WinButton supplies the neutral fill inline, so the semantic dirty state
+   * must win that declaration while leaving clean close buttons untouched. */
+  background: color-mix(in srgb, rgb(200, 60, 60) 28%, var(--bg-button)) !important;
 }
 .yore-window[data-dirty] yore-close::after {
   background-color: rgb(200, 60, 60);

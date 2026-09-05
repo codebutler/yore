@@ -19,7 +19,8 @@ test("window frame styles are renderer-owned semantic resources", () => {
   expect(WINDOW_FRAME_CSS).toContain("img/icons/hackernoon/regular/expand.svg");
   expect(WINDOW_FRAME_CSS).not.toContain("/sdk/img/");
   expect(WINDOW_FRAME_CSS).toContain(".yore-window[data-dirty] yore-close");
-  expect(WINDOW_FRAME_CSS).toContain("rgb(200, 60, 60) 28%");
+  expect(WINDOW_FRAME_CSS).toContain("rgb(200, 60, 60) 28%, var(--bg-button)) !important");
+  expect(WINDOW_FRAME_CSS).toContain("rgb(200, 60, 60) 38%, var(--bg-button)) !important");
 });
 
 test("unknown style resource ids do not resolve", () => {

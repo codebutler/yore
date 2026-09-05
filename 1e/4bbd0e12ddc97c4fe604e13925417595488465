@@ -1,0 +1,28 @@
+sdk/platform/renderer/sheet-layout.ts
+  s_0599f212d2213c::t_30470bc1ec052e 1-47,49-63
+  s_0599f212d2213c::t_e013dc3bd6f8f1 48
+js/folder-view.ts
+  s_0599f212d2213c::t_8bd73a1c6b19cc 646-648
+sdk/platform/renderer/dialog-host.ts
+  s_0599f212d2213c::t_30470bc1ec052e 7,47,50-82,206-207,214-219,221-225,232-233,236-238,241,244-248,250,252-253,257-266,271-272,274-281,283
+  s_0599f212d2213c::t_8bd73a1c6b19cc 220,226-231
+  s_0599f212d2213c::t_46225feec17cee 4,234-235,267
+sdk/platform/renderer/sheet-layout.test.ts
+  s_0599f212d2213c::t_30470bc1ec052e 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "1e4bbd0e12ddc97c4fe604e13925417595488465",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

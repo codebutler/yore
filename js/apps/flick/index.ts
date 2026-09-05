@@ -9,7 +9,15 @@ import { buildFlickView, type FlickEntry, type FlickView } from "./view.ts";
 
 export function create() {
   const app = toolkitApp<FlickView>(
-    { app: "flick", title: "Flick", label: "Flick", singleton: true, minimized: true },
+    {
+      app: "flick",
+      title: "Flick",
+      label: "Flick",
+      singleton: true,
+      minimized: true,
+      width: 600,
+      height: 420,
+    },
     (window) => buildFlickView(window),
     {
       // Plain launches autoplay the default movie (Star Wars asciimation).

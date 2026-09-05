@@ -3,7 +3,9 @@ import {
   hasWindowFrameStyles,
   registerWindowFrameStyles,
   WINDOW_DRAG_BLOCK_SELECTOR,
+  WINDOW_DRAG_START_DISTANCE,
   WINDOW_FRAME_CSS,
+  windowDragStarted,
 } from "./window-frame-renderer.ts";
 
 test("window frame styles are renderer-owned semantic resources", () => {
@@ -19,6 +21,9 @@ test("unknown style resource ids do not resolve", () => {
   expect(hasWindowFrameStyles({ id: "missing" } as never)).toBe(false);
 });
 
-test("document titles are excluded from native frame dragging", () => {
-  expect(WINDOW_DRAG_BLOCK_SELECTOR).toContain("[data-document-title]");
+test("document titles can distinguish clicks from native frame drags", () => {
+  expect(WINDOW_DRAG_BLOCK_SELECTOR).not.toContain("[data-document-title]");
+  expect(windowDragStarted(WINDOW_DRAG_START_DISTANCE - 1, 0)).toBe(false);
+  expect(windowDragStarted(WINDOW_DRAG_START_DISTANCE, 0)).toBe(true);
+  expect(windowDragStarted(3, 3)).toBe(true);
 });

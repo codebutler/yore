@@ -27,7 +27,6 @@ interface WindowPolicyState {
   history: WindowHistory | null;
   revert: WindowRevert | null;
   closePrompt: WindowClosePrompt | null;
-  docClickTimer: ReturnType<typeof setTimeout> | null;
   documentEdited: boolean;
   applyDocumentDirty: (() => Promise<void>) | null;
 }
@@ -41,7 +40,6 @@ function stateFor(handle: WindowHandle): WindowPolicyState {
       history: null,
       revert: null,
       closePrompt: null,
-      docClickTimer: null,
       documentEdited: false,
       applyDocumentDirty: null,
     };
@@ -77,19 +75,6 @@ export function getWindowClosePrompt(handle: WindowIdentity): WindowClosePrompt 
   return policyByWindow.get(nativeWindowHandle(handle))?.closePrompt ?? null;
 }
 
-export function getWindowDocumentClickTimer(
-  handle: WindowIdentity,
-): ReturnType<typeof setTimeout> | null {
-  return policyByWindow.get(nativeWindowHandle(handle))?.docClickTimer ?? null;
-}
-
-export function setWindowDocumentClickTimer(
-  handle: WindowIdentity,
-  timer: ReturnType<typeof setTimeout> | null,
-): void {
-  stateFor(nativeWindowHandle(handle)).docClickTimer = timer;
-}
-
 export function isWindowDocumentEdited(handle: WindowIdentity): boolean {
   return policyByWindow.get(nativeWindowHandle(handle))?.documentEdited ?? false;
 }
@@ -110,8 +95,5 @@ export function applyWindowDocumentDirty(handle: WindowIdentity): Promise<void> 
 }
 
 export function clearWindowPolicyState(handle: WindowHandle): void {
-  const state = policyByWindow.get(handle);
-  if (!state) return;
-  if (state.docClickTimer) clearTimeout(state.docClickTimer);
   policyByWindow.delete(handle);
 }

@@ -22,12 +22,17 @@ import { windowHandle, type WindowHandle } from "../window.ts";
 
 const FRAME_Z_BANDS = { sticky: 50, windowBase: 100, alwaysOnTop: 700 } as const;
 
-/** Native descendants that own pointer interaction instead of starting a
- * window drag. Keep the document-title marker here: its click opens the
- * document menu, and pointer capture by the frame retargets that click to the
- * window before it can reach the title listener. */
+/** Native descendants that always own pointer interaction instead of starting
+ * a window drag. Document titles deliberately are not in this list: their
+ * click-versus-drag intent is resolved by the movement threshold below. */
 export const WINDOW_DRAG_BLOCK_SELECTOR =
-  "input,textarea,button,select,[contenteditable],yore-resize,[data-no-drag],[data-document-title]";
+  "input,textarea,button,select,[contenteditable],yore-resize,[data-no-drag]";
+
+export const WINDOW_DRAG_START_DISTANCE = 4;
+
+export function windowDragStarted(deltaX: number, deltaY: number): boolean {
+  return Math.hypot(deltaX, deltaY) >= WINDOW_DRAG_START_DISTANCE;
+}
 
 export const WINDOW_FRAME_CSS = `
 .yore-window.fade-in {
@@ -389,12 +394,11 @@ html.mobile .yore-window > .yore-window-body > yore-statusbar {
   flex: 0 0 auto;
 }
 
-/* Drag-anywhere cursor override: while a drag-anywhere window is being
- * dragged, wireDrag() below adds .yore-window-dragging to <html>. Force the
- * grabbing cursor on every element so the visual cursor stays grabbing
- * regardless of pointer-capture quirks that freeze the captured-element
- * cursor at pointerdown time. Mirrors the identical rule in the deleted
- * css/yore-window.css. */
+/* Active window-drag cursor override. wireDrag() adds
+ * .yore-window-dragging to <html> only after pointer movement crosses the
+ * drag threshold. Force the grabbing cursor globally so an interactive
+ * document title starts with its pointer cursor but switches to grabbing for
+ * the actual drag, even after pointer capture moves away from the title. */
 html.yore-window-dragging,
 html.yore-window-dragging * {
   cursor: var(--cursor-grabbing) !important;
@@ -709,7 +713,18 @@ export class DomWindowFrameAttachment {
   private titleEditDispose: (() => void) | null = null;
   private dragClamp: WindowFramePositionClamp | null = null;
   private snapSource: (() => boolean) | null = null;
-  private drag: { x: number; y: number; frame: WindowFrameRect } | null = null;
+  private pendingDrag: {
+    pointerId: number;
+    x: number;
+    y: number;
+    frame: WindowFrameRect;
+  } | null = null;
+  private drag: {
+    pointerId: number;
+    x: number;
+    y: number;
+    frame: WindowFrameRect;
+  } | null = null;
   private resize: { x: number; y: number; frame: WindowFrameRect } | null = null;
   private collapseDispose: (() => void) | null = null;
   private motionGeneration = 0;
@@ -897,20 +912,36 @@ export class DomWindowFrameAttachment {
         return;
       if (target.closest(WINDOW_DRAG_BLOCK_SELECTOR)) return;
       const pointer = event as PointerEvent;
-      this.drag = { x: pointer.clientX, y: pointer.clientY, frame: frameOf(this.element) };
-      this.element.style.transition = "none";
-      this.element.classList.add("dragging");
-      if (this.options.dragAnywhere) document.documentElement.classList.add("yore-window-dragging");
-      this.eventSink({
-        type: "drag-start",
-        gesture: { pointer: { x: pointer.clientX, y: pointer.clientY }, frame: this.drag.frame },
-      });
-      this.element.setPointerCapture?.(pointer.pointerId);
-      event.preventDefault();
+      this.pendingDrag = {
+        pointerId: pointer.pointerId,
+        x: pointer.clientX,
+        y: pointer.clientY,
+        frame: frameOf(this.element),
+      };
     });
     this.listen(this.element, "pointermove", (event) => {
-      if (!this.drag) return;
       const pointer = event as PointerEvent;
+      if (!this.drag) {
+        const pending = this.pendingDrag;
+        if (!pending || pending.pointerId !== pointer.pointerId) return;
+        const deltaX = pointer.clientX - pending.x;
+        const deltaY = pointer.clientY - pending.y;
+        if (!windowDragStarted(deltaX, deltaY)) return;
+        this.pendingDrag = null;
+        this.drag = pending;
+        this.element.style.transition = "none";
+        this.element.classList.add("dragging");
+        document.documentElement.classList.add("yore-window-dragging");
+        this.eventSink({
+          type: "drag-start",
+          gesture: {
+            pointer: { x: pending.x, y: pending.y },
+            frame: pending.frame,
+          },
+        });
+        this.element.setPointerCapture?.(pointer.pointerId);
+      }
+      if (this.drag.pointerId !== pointer.pointerId) return;
       const shouldSnap = !!this.snapSource?.();
       const dx = pointer.clientX - this.drag.x;
       const dy = pointer.clientY - this.drag.y;
@@ -928,8 +959,13 @@ export class DomWindowFrameAttachment {
       event.preventDefault();
     });
     this.listen(this.element, "pointerup", (event) => {
-      if (!this.drag) return;
       const pointer = event as PointerEvent;
+      if (this.pendingDrag?.pointerId === pointer.pointerId) {
+        this.pendingDrag = null;
+        return;
+      }
+      if (!this.drag) return;
+      if (this.drag.pointerId !== pointer.pointerId) return;
       const current = frameOf(this.element);
       const next = this.snapSource?.()
         ? { left: snapToCell(current.left, 10), top: snapToCell(current.top, 10) }
@@ -939,14 +975,25 @@ export class DomWindowFrameAttachment {
       this.element.style.transition = "";
       this.element.classList.remove("dragging");
       this.element.classList.add("settling");
-      if (this.options.dragAnywhere)
-        document.documentElement.classList.remove("yore-window-dragging");
+      document.documentElement.classList.remove("yore-window-dragging");
       this.element.classList.remove("snapped");
       delete this.element.dataset.snapRegion;
       setTimeout(() => this.element.classList.remove("settling"), 200);
       this.eventSink({ type: "drag-end", gesture: { frame: frameOf(this.element) } });
       this.eventSink({ type: "geometry-settled", frame: frameOf(this.element) });
       this.element.releasePointerCapture?.(pointer.pointerId);
+    });
+    this.listen(this.element, "pointercancel", (event) => {
+      const pointer = event as PointerEvent;
+      if (this.pendingDrag?.pointerId === pointer.pointerId) this.pendingDrag = null;
+      if (this.drag?.pointerId !== pointer.pointerId) return;
+      this.drag = null;
+      this.element.style.transition = "";
+      this.element.classList.remove("dragging");
+      document.documentElement.classList.remove("yore-window-dragging");
+      const frame = frameOf(this.element);
+      this.eventSink({ type: "drag-end", gesture: { frame } });
+      this.eventSink({ type: "geometry-settled", frame });
     });
   }
 
@@ -1287,6 +1334,9 @@ export class DomWindowFrameAttachment {
 
   dispose(): void {
     this.cancelMotion();
+    this.pendingDrag = null;
+    this.drag = null;
+    document.documentElement.classList.remove("yore-window-dragging");
     this.titleEditDispose?.();
     this.collapseDispose?.();
     for (const dispose of this.listeners.splice(0)) dispose();

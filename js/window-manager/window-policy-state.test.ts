@@ -4,12 +4,10 @@ import {
   applyWindowDocumentDirty,
   clearWindowPolicyState,
   getWindowClosePrompt,
-  getWindowDocumentClickTimer,
   getWindowHistory,
   getWindowRevert,
   isWindowDocumentEdited,
   setWindowClosePrompt,
-  setWindowDocumentClickTimer,
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
   setWindowHistory,
@@ -37,18 +35,20 @@ describe("window policy state", () => {
     expect(getWindowClosePrompt(handle)).toBe(prompt);
   });
 
-  test("clearing policy state cancels its document-menu timer", async () => {
+  test("clearing policy state drops every document policy", () => {
     const handle = windowHandle({});
-    let opened = false;
-    const timer = setTimeout(() => {
-      opened = true;
-    }, 0);
-    setWindowDocumentClickTimer(handle, timer);
+    setWindowHistory(handle, {
+      canUndo: () => true,
+      undo: () => {},
+      canRedo: () => false,
+      redo: () => {},
+    });
+    setWindowRevert(handle, { enabled: () => true });
+    setWindowClosePrompt(handle, async () => true);
+    setWindowDocumentEdited(handle, true);
+    setWindowDocumentDirtyApplier(handle, async () => undefined);
     clearWindowPolicyState(handle);
-    await new Promise((resolve) => setTimeout(resolve, 10));
 
-    expect(opened).toBe(false);
-    expect(getWindowDocumentClickTimer(handle)).toBeNull();
     expect(getWindowHistory(handle)).toBeNull();
     expect(getWindowRevert(handle)).toBeNull();
     expect(getWindowClosePrompt(handle)).toBeNull();

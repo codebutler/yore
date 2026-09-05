@@ -42,7 +42,7 @@ import {
   listVersionsById,
   restoreVersionById,
 } from "./vfs/index.ts";
-import { openMenu, type MenuItem } from "../sdk/gui/menu.ts";
+import { closeAllMenus, openMenu, type MenuItem } from "../sdk/gui/menu.ts";
 import { windowHandle, type WindowHandle, type WindowTitleRect } from "../sdk/platform/window.ts";
 import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
 import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
@@ -54,7 +54,6 @@ import { getInstanceWindow } from "./app-mount.ts";
 import { buildExportMenuItem } from "./doc-export.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 import {
-  getWindowDocumentClickTimer,
   getWindowHistory,
   getWindowRevert,
   applyWindowDocumentDirty,
@@ -62,7 +61,6 @@ import {
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
   setWindowClosePrompt,
-  setWindowDocumentClickTimer,
 } from "./window-manager/window-policy-state.ts";
 
 // Shared structural shape of the yore-window/yore-window handle every document
@@ -216,6 +214,7 @@ export async function openDocumentMenu(
   win: DocWin,
   documentCfg: DocumentCfg,
   anchor: WindowTitleRect,
+  shouldOpen: () => boolean = () => true,
 ) {
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
@@ -292,7 +291,7 @@ export async function openDocumentMenu(
     const extras = documentCfg.extraMenuItems(win);
     for (const item of extras) items.push(item);
   }
-  openMenu({ x: anchor.left, y: anchor.bottom, items });
+  if (shouldOpen()) openMenu({ x: anchor.left, y: anchor.bottom, items });
 }
 
 /** Install the complete document-window behavior from the semantic frame
@@ -300,19 +299,19 @@ export async function openDocumentMenu(
 export function installDocumentWindow(handle: WindowHandle, documentCfg: DocumentCfg): void {
   const win = semanticWindowForHandle(handle);
   if (!win) throw new Error("document window is not mounted");
+  let menuRequest = 0;
   installDocumentClose(handle, documentCfg);
-  installDocumentRename(handle, documentCfg);
+  installDocumentRename(handle, documentCfg, () => {
+    menuRequest++;
+    closeAllMenus();
+  });
   installDocumentDirtyTracking(win, documentCfg);
-  handle.onTitleClick(() => {
+  handle.onTitleClick((clickCount) => {
+    if (clickCount > 1) return;
     const title = handle.titleRect();
     if (!title) return;
-    const priorTimer = getWindowDocumentClickTimer(win);
-    if (priorTimer) clearTimeout(priorTimer);
-    const timer = setTimeout(() => {
-      setWindowDocumentClickTimer(win, null);
-      void openDocumentMenu(win, documentCfg, title);
-    }, 250);
-    setWindowDocumentClickTimer(win, timer);
+    const request = ++menuRequest;
+    void openDocumentMenu(win, documentCfg, title, () => request === menuRequest);
   });
 }
 
@@ -641,17 +640,14 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
 // the file stops being a draft and the close-prompt no longer fires.
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
-export function installDocumentRename(win: WindowHandle, documentCfg: DocumentCfg) {
+export function installDocumentRename(
+  win: WindowHandle,
+  documentCfg: DocumentCfg,
+  onStart: () => void = () => undefined,
+) {
   win.onTitleDoubleClick(() => {
+    onStart();
     void (async () => {
-      // Cancel the deferred single-click → menu open scheduled in
-      // app-mount, so the menu never appears when the user is dbl-
-      // clicking to rename.
-      const priorTimer = getWindowDocumentClickTimer(win);
-      if (priorTimer) {
-        clearTimeout(priorTimer);
-        setWindowDocumentClickTimer(win, null);
-      }
       const renamePath = await currentPath(win);
       if (!renamePath || !isWritablePath(renamePath)) return;
       beginRename(win, documentCfg);

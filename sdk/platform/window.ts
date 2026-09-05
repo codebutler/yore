@@ -909,13 +909,13 @@ export class WindowHandle {
   }
 
   /** Observe title clicks without handing a native event to policy code. */
-  onTitleClick(fn: () => void): Dispose {
+  onTitleClick(fn: (clickCount: number) => void): Dispose {
     const title = this.win.querySelector<HTMLElement>("yore-titlebar > yore-title");
     if (!title) return () => {};
     const listener = (event: MouseEvent) => {
       event.stopPropagation();
       if (this.win.querySelector("yore-title-label[contenteditable]")) return;
-      fn();
+      fn(event.detail);
     };
     title.addEventListener("click", listener);
     return () => title.removeEventListener("click", listener);

@@ -1,6 +1,6 @@
 // Semantic IconGrid widget (#950).
 
-import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
+import type { PaintState, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import {
   type ContextPressSample,
@@ -65,7 +65,18 @@ interface IconGridMarquee {
   readonly startX: number;
   readonly startY: number;
   readonly initialSelection: ReadonlySet<string>;
+  readonly restingCursor: PaintState["cursor"];
   dragged: boolean;
+}
+
+const MARQUEE_CELL_PX = 10;
+
+function snapToGrid(value: number, origin: number): number {
+  return Math.round((value - origin) / MARQUEE_CELL_PX) * MARQUEE_CELL_PX + origin;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
 }
 
 const ICON_GRID_DIRECTIONS: Readonly<Record<string, "left" | "right" | "up" | "down" | undefined>> =
@@ -246,6 +257,7 @@ export class IconGrid extends Widget {
         startX: event.startX,
         startY: event.startY,
         initialSelection: new Set(this.#selection),
+        restingCursor: this.state.paint.cursor,
         dragged: false,
       };
       this.append(overlay);
@@ -258,13 +270,36 @@ export class IconGrid extends Widget {
       this.#finishMarquee();
       return { type: "consume" };
     }
-    if (Math.hypot(event.deltaX, event.deltaY) >= 3) {
+    if (event.phase === "move" && Math.hypot(event.deltaX, event.deltaY) >= 3) {
+      if (!marquee.dragged) this.cursor("crosshair");
       marquee.dragged = true;
       const root = this.measure();
-      const left = Math.max(root.left, Math.min(marquee.startX, event.clientX));
-      const right = Math.min(root.right, Math.max(marquee.startX, event.clientX));
-      const top = Math.max(root.top, Math.min(marquee.startY, event.clientY));
-      const bottom = Math.min(root.bottom, Math.max(marquee.startY, event.clientY));
+      const left = clamp(
+        snapToGrid(
+          clamp(Math.min(marquee.startX, event.clientX), root.left, root.right),
+          root.left,
+        ),
+        root.left,
+        root.right,
+      );
+      const right = clamp(
+        snapToGrid(
+          clamp(Math.max(marquee.startX, event.clientX), root.left, root.right),
+          root.left,
+        ),
+        root.left,
+        root.right,
+      );
+      const top = clamp(
+        snapToGrid(clamp(Math.min(marquee.startY, event.clientY), root.top, root.bottom), root.top),
+        root.top,
+        root.bottom,
+      );
+      const bottom = clamp(
+        snapToGrid(clamp(Math.max(marquee.startY, event.clientY), root.top, root.bottom), root.top),
+        root.top,
+        root.bottom,
+      );
       marquee.overlay
         .left(left - root.left)
         .top(top - root.top)
@@ -300,6 +335,7 @@ export class IconGrid extends Widget {
     const marquee = this.#marquee;
     if (!marquee) return;
     this.#marquee = null;
+    if (marquee.dragged) this.paint({ cursor: marquee.restingCursor });
     marquee.overlay.dispose();
   }
 }

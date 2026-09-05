@@ -1,31 +1,23 @@
-import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
 
-const RADIO_OFF_ICON = new URL("../../../img/icons/pixelarticons/circle.svg", import.meta.url).href;
-const RADIO_ON_ICON = new URL("../../../img/icons/yore/radio-on.svg", import.meta.url).href;
-const CHECK_OFF_ICON = new URL("../../../img/icons/pixelarticons/checkbox.svg", import.meta.url)
-  .href;
-const CHECK_ON_ICON = new URL("../../../img/icons/pixelarticons/checkbox-on.svg", import.meta.url)
-  .href;
-
-export class MenuIndicator extends Box {
+export class MenuIndicator extends Icon {
   constructor(
     private readonly indicatorKind: "radio" | "check",
     current: boolean,
   ) {
-    super();
+    super(indicatorName(indicatorKind, current));
     this.flexNone().w("0.9em").h("0.9em");
     this.setCurrent(current);
   }
 
   setCurrent(current: boolean): this {
-    const url =
-      this.indicatorKind === "radio"
-        ? current
-          ? RADIO_ON_ICON
-          : RADIO_OFF_ICON
-        : current
-          ? CHECK_ON_ICON
-          : CHECK_OFF_ICON;
-    return this.mask(url).opacity(current ? 1 : this.indicatorKind === "radio" ? 0.35 : 0.45);
+    return this.name(indicatorName(this.indicatorKind, current)).opacity(
+      current ? 1 : this.indicatorKind === "radio" ? 0.35 : 0.45,
+    );
   }
+}
+
+function indicatorName(kind: "radio" | "check", current: boolean): string {
+  if (kind === "radio") return current ? "radio-on" : "circle";
+  return current ? "checkbox-on" : "checkbox";
 }

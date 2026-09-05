@@ -26,7 +26,6 @@ import { Icon } from "./widgets/icon.ts";
 import { Span } from "./widgets/span.ts";
 import { accentColor, em, foregroundColor, type Widget } from "./widgets/widget.ts";
 import type { ThemeColor } from "../platform/renderer/types.ts";
-import { MenuGlyph } from "./widgets/menu-glyph.ts";
 import { MenuIndicator } from "./widgets/menu-indicator.ts";
 import { MenuRow } from "./widgets/menu-row.ts";
 import { MenuSurface } from "./widgets/menu-surface.ts";
@@ -479,7 +478,6 @@ function applyHighlight(items: KbRow[], idx: number): void {
 
 // ── DOM engine ──
 
-const CHECK_ICON = new URL("../../img/icons/pixelarticons/check.svg", import.meta.url).href;
 function toBounds(a: Bounds): Bounds {
   return { left: a.left, top: a.top, right: a.right, bottom: a.bottom };
 }
@@ -732,7 +730,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     const indicator = new MenuIndicator(it.indicator, !!it.current);
     row.setIndicator(indicator).child(indicator);
   } else if (it.current) {
-    row.child(new MenuGlyph(null, CHECK_ICON).mL(6).opacity(0.7));
+    row.child(new Icon("check").flexNone().w(14).h(14).mL(6).opacity(0.7));
   }
 
   ctrl.rows.push({ item: it, row });

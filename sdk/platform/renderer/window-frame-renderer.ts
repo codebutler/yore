@@ -80,6 +80,15 @@ yore-titlebar:active {
 :is(yore-close, yore-minimize, yore-maximize, yore-collapse):active {
   background: color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button));
 }
+.yore-window[data-dirty] yore-close:active {
+  background: color-mix(in srgb, rgb(200, 60, 60) 38%, var(--bg-button));
+}
+.yore-window[data-dirty] yore-close {
+  background: color-mix(in srgb, rgb(200, 60, 60) 28%, var(--bg-button));
+}
+.yore-window[data-dirty] yore-close::after {
+  background-color: rgb(200, 60, 60);
+}
 :is(yore-close, yore-minimize, yore-maximize, yore-collapse)::after,
 :is(yore-close, yore-minimize, yore-maximize, yore-collapse)::before {
   content: "";
@@ -93,8 +102,8 @@ yore-titlebar:active {
 yore-close::after {
   inset: 0;
   background-color: rgb(var(--c-fg));
-  mask: url(${new URL("../../img/icons/pixelarticons/close.svg", import.meta.url).href}) center/contain no-repeat;
-  -webkit-mask: url(${new URL("../../img/icons/pixelarticons/close.svg", import.meta.url).href}) center/contain no-repeat;
+  mask: url(${new URL("../../../img/icons/pixelarticons/close.svg", import.meta.url).href}) center/contain no-repeat;
+  -webkit-mask: url(${new URL("../../../img/icons/pixelarticons/close.svg", import.meta.url).href}) center/contain no-repeat;
 }
 yore-minimize::after {
   left: 2px;
@@ -106,8 +115,8 @@ yore-minimize::after {
 yore-maximize::after {
   inset: 1px;
   background-color: currentColor;
-  mask: url(${new URL("../../img/icons/hackernoon/regular/expand.svg", import.meta.url).href}) center/contain no-repeat;
-  -webkit-mask: url(${new URL("../../img/icons/hackernoon/regular/expand.svg", import.meta.url).href}) center/contain no-repeat;
+  mask: url(${new URL("../../../img/icons/hackernoon/regular/expand.svg", import.meta.url).href}) center/contain no-repeat;
+  -webkit-mask: url(${new URL("../../../img/icons/hackernoon/regular/expand.svg", import.meta.url).href}) center/contain no-repeat;
 }
 yore-collapse::after {
   left: 2px;

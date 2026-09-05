@@ -15,6 +15,11 @@ test("window frame styles are renderer-owned semantic resources", () => {
   expect(WINDOW_FRAME_CSS).toContain(".yore-window.fade-in.visible:not(.active)");
   expect(WINDOW_FRAME_CSS).toContain("yore-titlebar");
   expect(WINDOW_FRAME_CSS).toContain("yore-resize");
+  expect(WINDOW_FRAME_CSS).toContain("img/icons/pixelarticons/close.svg");
+  expect(WINDOW_FRAME_CSS).toContain("img/icons/hackernoon/regular/expand.svg");
+  expect(WINDOW_FRAME_CSS).not.toContain("/sdk/img/");
+  expect(WINDOW_FRAME_CSS).toContain(".yore-window[data-dirty] yore-close");
+  expect(WINDOW_FRAME_CSS).toContain("rgb(200, 60, 60) 28%");
 });
 
 test("unknown style resource ids do not resolve", () => {

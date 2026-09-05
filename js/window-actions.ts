@@ -56,6 +56,16 @@ function finishTarget(host: WindowEffectsHost, win: WindowHandle): void {
   host.clearMinimizeTarget(win);
 }
 
+function finishPlainMinimize(win: WindowHandle): void {
+  for (const member of clusterMembers(win)) {
+    if (member.flag("userClosed")) continue;
+    member.setFlags({ minimized: true, active: false });
+    removeFromActiveStack(member);
+    notifyWindowDeactivated(member);
+  }
+  focusPrevious();
+}
+
 export function showWindowGroup(
   value: WindowIdentity,
   { bringToFront: shouldBringToFront = true } = {},
@@ -216,16 +226,7 @@ export function minimizeWindow(value: WindowIdentity): void {
     const target = host.minimizeTarget(win);
     if (!target) {
       busEmit(TOPIC_BEFORE_MINIMIZE, win);
-      if (isMobile()) {
-        for (const member of clusterMembers(win)) {
-          if (!member.flag("userClosed")) {
-            member.setFlags({ minimized: true, active: false });
-            removeFromActiveStack(member);
-            notifyWindowDeactivated(member);
-          }
-        }
-        focusPrevious();
-      } else hideWindowGroup(win);
+      finishPlainMinimize(win);
       return;
     }
     busEmit(TOPIC_BEFORE_MINIMIZE, win);

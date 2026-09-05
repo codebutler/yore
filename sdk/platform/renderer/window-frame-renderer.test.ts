@@ -32,3 +32,12 @@ test("document titles can distinguish clicks from native frame drags", () => {
   expect(windowDragStarted(WINDOW_DRAG_START_DISTANCE, 0)).toBe(true);
   expect(windowDragStarted(3, 3)).toBe(true);
 });
+
+test("inactive title pills blend into the titlebar while dialogs remain filled", () => {
+  expect(WINDOW_FRAME_CSS).toContain(`.yore-window:not(.active) yore-title {
+  background: none !important;
+}`);
+  expect(WINDOW_FRAME_CSS).toContain(
+    ".yore-window.yore-run-dialog:not(.active) yore-title { background: var(--bg-button) !important; }",
+  );
+});

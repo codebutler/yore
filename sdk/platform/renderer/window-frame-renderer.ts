@@ -71,6 +71,9 @@ yore-titlebar:active {
 .yore-window:not(.active) yore-titlebar {
   background: none !important;
 }
+.yore-window:not(.active) yore-title {
+  background: none !important;
+}
 :is(yore-close, yore-minimize, yore-maximize, yore-collapse) {
   display: block;
   position: relative;
@@ -460,7 +463,7 @@ html.yore-window-dragging * {
   ) !important;
 }
 .yore-window.yore-dialog:not(.active) yore-title,
-.yore-window.yore-run-dialog:not(.active) yore-title { background: var(--bg-button); }
+.yore-window.yore-run-dialog:not(.active) yore-title { background: var(--bg-button) !important; }
 
 /* Mobile: dialogs become full-screen windows — phone-sized screens have no
  * room for a centered popover that's smaller than the viewport. The dialog

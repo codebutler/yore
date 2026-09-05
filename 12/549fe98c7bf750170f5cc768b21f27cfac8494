@@ -1,0 +1,36 @@
+js/apps/amp/amp-window.test.ts
+  s_0599f212d2213c::t_e4564aad43c72e 1-23
+js/apps/amp/amp-window.ts
+  s_0599f212d2213c::t_e4564aad43c72e 109-117
+sdk/platform/renderer/dom-renderer.ts
+  s_0599f212d2213c::t_2180f33a39946a 1734,1876-1885
+  s_3397b381f96711::t_28a5c0e5cb7604 1886-1887
+sdk/platform/renderer/dom-renderer.test.ts
+  s_0599f212d2213c::t_637f6c3ce84189 2
+  s_0599f212d2213c::t_2180f33a39946a 17-22
+  s_0599f212d2213c::t_4afe59e4df23db 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "12549fe98c7bf750170f5cc768b21f27cfac8494",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_3397b381f96711": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57cda863-edc2-40ab-9840-ed498a66c291",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

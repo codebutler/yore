@@ -75,11 +75,29 @@ test("enter restores the exact resting paint state after its opening frame", asy
   const box = new Box().transformOrigin("left", "top");
   box.mount(renderer, "root");
 
-  box.enter({ opacity: 0, scale: 0.94 }, 0);
+  box.enter({ opacity: 0, scale: 0.94 }, 120);
+
+  expect(renderer.batches.at(-1)).toMatchObject([
+    {
+      type: "paint",
+      changes: {
+        motion: undefined,
+        opacity: 0,
+        transform: { originX: "left", originY: "top", scaleX: 0.94, scaleY: 0.94 },
+      },
+    },
+  ]);
+
   await Promise.resolve();
 
   expect(box.state.paint.opacity).toBeUndefined();
   expect(box.state.paint.transform).toEqual({ originX: "left", originY: "top" });
+  expect(box.state.paint.motion).toEqual({
+    properties: ["opacity", "transform"],
+    durationMs: 120,
+    easing: "ease-out",
+    delayMs: 0,
+  });
 });
 
 test("flex shorthand accepts unitless zero as a typed zero-length basis", () => {

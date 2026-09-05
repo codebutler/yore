@@ -555,12 +555,12 @@ async function showSubmenu(
         ownerRect.right + sub.width <= workingArea().right ? "right" : "left",
       );
   if (mobile) surface.enter({ translateX: percent(100) }, 180);
-  else if (narrow) surface.enter({ opacity: 0, translateX: px(-6) }, 140);
+  else if (narrow) surface.enter({ opacity: 0, translateX: px(-8) }, 120);
   else
     surface
       .left(placed.left)
       .top(placed.top)
-      .enter({ opacity: 0, translateX: px(-6) }, 140);
+      .enter({ opacity: 0, translateX: px(-8) }, 120);
   if (cursor && !mobile) {
     safeZone.begin({
       rect: {

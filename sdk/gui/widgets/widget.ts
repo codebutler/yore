@@ -989,7 +989,12 @@ export class Widget extends WidgetNode {
         ? []
         : ["transform" as const]),
     ];
-    this.motion(properties, durationMs, "ease-out");
+    // Commit the opening frame without a transition. If motion and the
+    // offset/hidden state arrive in the same renderer patch, a mounted widget
+    // transitions from its visible resting state toward the opening frame and
+    // the reveal on the next frame merely reverses that transition. In
+    // practice the intended entrance then appears to snap into place.
+    this.paint({ motion: undefined });
     if (from.opacity !== undefined) this.opacity(from.opacity);
     if (from.scale !== undefined) this.scale(from.scale);
     if (from.translateX !== undefined || from.translateY !== undefined) {
@@ -1010,6 +1015,7 @@ export class Widget extends WidgetNode {
     }
     afterCommittedFrame(() => {
       if (this.lifecycle === "disposed") return;
+      this.motion(properties, durationMs, "ease-out");
       if (from.opacity !== undefined) this.paint({ opacity: restingOpacity });
       if (
         from.scale !== undefined ||

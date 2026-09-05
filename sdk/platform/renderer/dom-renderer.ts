@@ -1731,7 +1731,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(style, "mask", mask);
   }
   if ("scrollbar" in changes) {
-    setStyle(style, "scrollbar-width", changes.scrollbar);
+    setStyle(style, "scrollbar-width", scrollbarWidthStyleValue(changes.scrollbar));
     setAttribute(element, "data-yore-scrollbar", changes.scrollbar);
   }
   if ("typography" in changes) {
@@ -1871,6 +1871,18 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("states" in changes) applyNamedPaintStates(element, changes.states);
   if ("recipe" in changes) setAttribute(element, "data-yore-recipe", changes.recipe);
+}
+
+/** Keep the classic WebKit scrollbar skin authoritative for the compact
+ * variant. Chromium gives a non-auto `scrollbar-width` declaration precedence
+ * over `::-webkit-scrollbar`, which turns our custom 10px rail into the native
+ * overlay scrollbar. The semantic data marker still selects the exact compact
+ * dimensions in SCROLLBAR_CSS. `none` remains native too for engines that do
+ * not expose the WebKit pseudo-elements. */
+export function scrollbarWidthStyleValue(
+  value: PaintState["scrollbar"],
+): "auto" | "none" | undefined {
+  return value === "thin" ? undefined : value;
 }
 
 function applyPaintRefinement(

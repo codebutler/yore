@@ -106,7 +106,15 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // ── now-playing marquee ─────────────────────────────────────────────────
   function attachNowPlaying(host: Box): void {
-    host.displayFont().size(16).lineHeight(1.1).align("left").color(fg(0.9)).nowrap().wFull();
+    host
+      .displayFont()
+      .size(16)
+      .lineHeight(1.1)
+      .align("left")
+      .color(fg(0.9))
+      .nowrap()
+      .wFull()
+      .clip();
     nowPlayingHost = host;
     wireContextMenu(host);
   }

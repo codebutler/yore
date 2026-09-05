@@ -78,17 +78,15 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .onContext((d) => {
       if (d.kind !== "root" && d.id) opts.onTreeContext(d.id, d.x, d.y);
     });
-  // Matches the classic yore-filer-sidebar / yore-tree.yore-filer-tree rules
-  // (css/filer/style.css, now retired): 168px default width (overridden
-  // once a persisted "yore-splitter.filer.sidebar.w" value exists — a prior
-  // resize), accent(.03) tint background, 4px vertical padding.
+  // The sidebar wrapper owns width and tint only. The tree itself runs flush
+  // from the toolbar divider to the status bar, so its scrollbar and rows do
+  // not start or stop inside an artificial padded gutter.
   const treeBox = new Box()
     .flexCol()
     .flex("0 0 168px")
     .minH(0)
     .minW(0)
     .bg(accentColor(0.03))
-    .padY(4)
     .child(tree);
 
   // View-mode toggle — the shared ViewToggle widget (shell-migration epic

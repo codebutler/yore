@@ -48,6 +48,7 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
   expect(nodes).toContain(view.pathBarBox);
   expect(nodes).toContain(view.bodyHost);
   expect(nodes.some((node) => node.state.semantics.role === "separator")).toBe(true);
+  expect(view.tree.parent?.state.layout.padding).toBeUndefined();
 
   expect(view.findVisible.get()).toBe(false);
   renderer.emit(press(view.findButton.id));

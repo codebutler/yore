@@ -1,0 +1,28 @@
+js/lib/toy-shell.ts
+  s_0599f212d2213c::t_8b644388183f33 98
+sdk/platform/renderer/dom-renderer.ts
+  s_0599f212d2213c::t_f2bd82bf8c3cb7 243
+scripts/visual/capture-shell.mjs
+  s_0599f212d2213c::t_0c9d1b2b1c60bd 37-43,1261-1265
+sdk/platform/renderer/dom-renderer.test.ts
+  s_0599f212d2213c::t_b17cadc6bc547d 2,10-16
+  s_0599f212d2213c::t_146d939dc67155 17
+sdk/platform/renderer/window-frame-renderer.ts
+  s_0599f212d2213c::t_240015fb1013b7 935-939
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "11132696086daf9bede8e42c634a002550ebc9ae",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

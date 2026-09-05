@@ -1,0 +1,25 @@
+sdk/platform/renderer/desktop-icons.ts
+  s_0599f212d2213c::t_f8502807ddd642 10,120-125,431-436,485
+sdk/platform/renderer/desktop-marquee.ts
+  s_0599f212d2213c::t_f8502807ddd642 1-138
+sdk/platform/renderer/shell-styles.ts
+  s_0599f212d2213c::t_f8502807ddd642 38-44
+sdk/platform/renderer/desktop-marquee.test.ts
+  s_0599f212d2213c::t_f8502807ddd642 1-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "86cfa1ee676fd8e061c91ba1135b579a4fa84884",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

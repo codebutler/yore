@@ -1,0 +1,23 @@
+sdk/platform/renderer/dom-renderer.ts
+  s_0599f212d2213c::t_15b6f64db24ddd 895-899,912-913,962-965
+sdk/platform/renderer/dom-renderer.test.ts
+  s_0599f212d2213c::t_15b6f64db24ddd 2-7,29-68,70-71
+  s_0599f212d2213c::t_97565291436efe 69
+  s_0599f212d2213c::t_902d7d9f7a5f19 72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "5f8dca7aec74328e485bf183ef7d2ccc6000b20d",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

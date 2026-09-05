@@ -95,7 +95,7 @@ import type {
 // makeWindowedHost as the one existing native-canvas ownership boundary.
 export function buildToyShell(): ToyShellFrame {
   const wrapper = new Box().flexCol().wFull().h("100%").minH(0);
-  const toolbar = new Toolbar().borderBottom(accentColor(0.25)).bg(accentColor(0.03));
+  const toolbar = new Toolbar();
   const area = new Box().relative().grow().minH(0).clip();
   const statusbar = new StatusBar()
     .gap(12)

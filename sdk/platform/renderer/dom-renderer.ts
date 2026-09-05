@@ -240,6 +240,7 @@ const RETAINED_CSS = `
 [data-yore-recipe="button"] { box-sizing:border-box; min-width:72px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 12px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font-family:inherit; font-size:14px; letter-spacing:.05em; line-height:18px; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .1); }
 [data-yore-recipe="button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .18); }
+[data-yore-recipe="button"]:focus-visible { outline:2px solid rgb(var(--c-accent)); outline-offset:-2px; }
 [data-yore-recipe="button"]:disabled, [data-yore-recipe="tint-button"]:disabled { opacity:.4; cursor:var(--cursor-not-allowed, not-allowed); pointer-events:none; }
 [data-yore-recipe="tint-button"] { box-sizing:border-box; min-width:0; border:1px solid rgb(var(--c-accent) / .35); border-radius:0; padding:4px 12px; background:rgb(var(--c-accent) / .08); color:rgb(var(--c-fg) / .9); font-family:inherit; font-size:13px; letter-spacing:.05em; line-height:normal; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="tint-button"]:hover:not(:disabled), [data-yore-recipe="tint-button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .18); }

@@ -1,10 +1,19 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   renderCanvasScene,
   scrollbarWidthStyleValue,
   windowControlTag,
   windowFrameTag,
 } from "./dom-renderer.ts";
+
+const rendererSource = readFileSync(new URL("./dom-renderer.ts", import.meta.url), "utf8");
+
+test("standard buttons retain the classic keyboard-only focus ring", () => {
+  expect(rendererSource).toContain(
+    '[data-yore-recipe="button"]:focus-visible { outline:2px solid rgb(var(--c-accent)); outline-offset:-2px; }',
+  );
+});
 
 test("window-control lowering keeps the four native frame tags exact", () => {
   expect(windowControlTag("window-close")).toBe("yore-close");

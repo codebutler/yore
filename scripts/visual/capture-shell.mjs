@@ -34,6 +34,13 @@ const APP_WINDOW_IDS = {
 const APP_WINDOW_SELECTORS = {
   linux: "[app='terminal'], [data-app='terminal'], .yore-window[app='terminal']",
 };
+// Some launchers create a primary app window and then asynchronously mount a
+// companion. Wait for that companion before choosing/activating the primary,
+// otherwise a timing difference can make the two revisions capture different
+// focus/stacking states (Linux's installer is the reference case).
+const APP_READY_WINDOW_IDS = {
+  linux: "installer",
+};
 
 const SELECTORS = {
   taskbar: "#yore-taskbar, yore-taskbar, yore-surface#yore-taskbar, .yore-taskbar",
@@ -1251,6 +1258,11 @@ async function main() {
             // primary window so both revisions capture the same surface.
             runner.run(["wait", "500"]);
             if (plan.mode === "window") {
+              const readyWindowId = APP_READY_WINDOW_IDS[appId];
+              if (readyWindowId) {
+                waitForAppWindowVisible(readyWindowId);
+                waitForStableAppWindow(readyWindowId);
+              }
               waitFor(visibleAppWindowExpression(appId));
               if (!evalPage(visibleAppWindowExpression(appId, true))) {
                 throw new Error(`visible top-level window not found for app ${appId}`);

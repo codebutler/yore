@@ -932,6 +932,11 @@ export class DomWindowFrameAttachment {
       )
         return;
       if (target.closest(WINDOW_DRAG_BLOCK_SELECTOR)) return;
+      // A titlebar drag moves the window without becoming the focused
+      // control.  Preventing the pointer's focus default preserves the
+      // active field/button just as the legacy drag gesture did; the
+      // threshold below still lets document-title clicks open their menu.
+      event.preventDefault();
       const pointer = event as PointerEvent;
       this.pendingDrag = {
         pointerId: pointer.pointerId,

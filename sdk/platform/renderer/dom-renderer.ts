@@ -892,7 +892,11 @@ function canvasFont(family: "ui" | "mono" | "display" | undefined): string {
   return "system-ui, sans-serif";
 }
 
-function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefined): void {
+function drawCanvas(
+  element: HTMLCanvasElement,
+  scene: CanvasSceneState | undefined,
+  syncCssSize = false,
+): void {
   if (!scene) {
     element.getContext("2d")?.clearRect(0, 0, element.width, element.height);
     return;
@@ -905,8 +909,8 @@ function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefi
   if (element.width !== backingWidth) element.width = backingWidth;
   if (element.height !== backingHeight) element.height = backingHeight;
   element.style.display = "block";
-  if (!element.style.width) element.style.width = `${width}px`;
-  if (!element.style.height) element.style.height = `${height}px`;
+  if (syncCssSize || !element.style.width) element.style.width = `${width}px`;
+  if (syncCssSize || !element.style.height) element.style.height = `${height}px`;
   element.style.imageRendering = scene.pixelated ? "pixelated" : "auto";
   const visibleContext = element.getContext("2d");
   if (!visibleContext) return;
@@ -955,7 +959,10 @@ function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefi
  * is resolved inside the DOM renderer; callers submit only scene values. */
 export function renderCanvasScene(targetId: string, scene: CanvasSceneState): void {
   const element = document.getElementById(targetId);
-  if (element instanceof HTMLCanvasElement) drawCanvas(element, scene);
+  // Shell canvases use the scene's dimensions as their viewport-sized layout
+  // contract. App Canvas widgets keep the default path above, where explicit
+  // widget layout remains authoritative instead of being overwritten here.
+  if (element instanceof HTMLCanvasElement) drawCanvas(element, scene, true);
 }
 
 /** Measure semantic canvas text for shell animations that need collision or

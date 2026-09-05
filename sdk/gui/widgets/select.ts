@@ -3,18 +3,10 @@
 import type { MenuHandle, MenuItem } from "../menu.ts";
 import { effect, signal, untrack, type ReadSignal } from "../reactive.ts";
 import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
 import { isSelectOption, type SelectEntry } from "./select-types.ts";
 import { percent, accentColor, foregroundColor } from "./widget.ts";
-
-const SELECT_CHEVRON_URL = new URL(
-  "../../../img/icons/pixelarticons/chevron-down-2.svg",
-  import.meta.url,
-).href;
-const SELECT_SUBTLE_CHEVRON_URL = new URL(
-  "../../../img/icons/pixelarticons/chevron-down.svg",
-  import.meta.url,
-).href;
 
 export class Select extends Box {
   readonly #entries = signal<readonly SelectEntry[]>([]);
@@ -22,7 +14,7 @@ export class Select extends Box {
   readonly #open = signal(false);
   readonly #changeHandlers: Array<(value: string) => void> = [];
   readonly #label: Span;
-  readonly #caret: Span;
+  readonly #caret: Icon;
   #handle: MenuHandle | null = null;
   #disabled = false;
   #popupStyle: "select" | "context" = "select";
@@ -31,7 +23,7 @@ export class Select extends Box {
   constructor(entries: readonly SelectEntry[] = []) {
     super("select");
     this.#label = new Span().noPointer();
-    this.#caret = new Span()
+    this.#caret = new Icon("chevron-down-2")
       .absolute()
       .right(3)
       .top(percent(50))
@@ -39,8 +31,7 @@ export class Select extends Box {
       .w(14)
       .h(14)
       .noPointer()
-      .opacity(0.55)
-      .mask(SELECT_CHEVRON_URL);
+      .opacity(0.55);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
       .selected(this.#open, (style) => style.outline(accentColor(0.6), 1, -1))
       .onClick((event) => this.#toggle(event.bounds))
@@ -80,7 +71,7 @@ export class Select extends Box {
       .h(11)
       .color(foregroundColor(0.55))
       .opacity(1)
-      .mask(SELECT_SUBTLE_CHEVRON_URL);
+      .name("chevron-down");
     return this;
   }
 

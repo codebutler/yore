@@ -1143,7 +1143,8 @@ const ICONS_CSS = `
 .px-calendar-2    { --icon: url(../img/icons/pixelarticons/calendar-2.svg); }
 .px-calendar      { --icon: url(../img/icons/pixelarticons/calendar.svg); }
 .px-calendar-weeks { --icon: url(../img/icons/pixelarticons/calendar-weeks.svg); }
-.px-more-h        { --icon: url(../img/icons/pixelarticons/more-horizontal.svg); }
+.px-more-h,
+.px-more-horizontal { --icon: url(../img/icons/pixelarticons/more-horizontal.svg); }
 
 /* Chat / rooms */
 .px-crown         { --icon: url(../img/icons/pixelarticons/crown.svg); }
@@ -1209,6 +1210,8 @@ const ICONS_CSS = `
 .px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
 .px-arrow-up      { --icon: url(../img/icons/pixelarticons/arrow-up.svg); }
 .px-file          { --icon: url(../img/icons/pixelarticons/file.svg); }
+.px-app           { --icon: url(../img/icons/pixelarticons/app-windows.svg); }
+.px-frame         { --icon: url(../img/icons/pixelarticons/frame.svg); }
 .px-file-text     { --icon: url(../img/icons/pixelarticons/file-text.svg); }
 .px-eye           { --icon: url(../img/icons/pixelarticons/eye.svg); }
 .px-eye-off       { --icon: url(../img/icons/pixelarticons/eye-off.svg); }

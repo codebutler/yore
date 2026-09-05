@@ -74,7 +74,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .bg(hex("#1a1c2c"))
     .color(hex("#94b0c2"))
     .children([
-      new Icon("cartridge").w(44).h(44).opacity(0.85),
+      new Icon("tic80").w(44).h(44).opacity(0.85),
       new Span("Booting TIC-80…").m(0).size(18).letterSpacing(0.04),
     ]);
   const errorMsg = new Span("TIC-80 failed to start.")

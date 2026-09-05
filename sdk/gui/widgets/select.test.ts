@@ -13,8 +13,8 @@ test("Select binds a non-first value into its custom trigger and visible label",
   expect(select.snapshot().children).toMatchObject([
     { kind: "text-run", state: { content: { text: "Second" } } },
     {
-      kind: "text-run",
-      state: { paint: { maskImage: expect.stringContaining("chevron-down-2.svg") } },
+      kind: "icon",
+      state: { content: { icon: "chevron-down-2" } },
     },
   ]);
 
@@ -52,9 +52,9 @@ test("Select preserves its subtle caret and disabled trigger contracts", () => {
             height: { unit: "px", value: 11 },
           },
           paint: {
-            maskImage: expect.stringContaining("chevron-down.svg"),
             opacity: 1,
           },
+          content: { icon: "chevron-down" },
         },
       },
     ],

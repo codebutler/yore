@@ -7,6 +7,7 @@
 
 import type { ExternalDropFile, GlyphSpec } from "./types.ts";
 import { paintGlyph } from "./glyph-painter.ts";
+import { wireDesktopMarquee } from "./desktop-marquee.ts";
 type Dispose = () => void;
 
 export interface DesktopArea {
@@ -112,6 +113,12 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
   const select = (id: string, additive = false): void => {
     if (!additive) selected.clear();
     selected.add(id);
+    for (const item of mounted)
+      item.element.classList.toggle("is-selected", selected.has(item.element.dataset.id || ""));
+  };
+
+  const selectMany = (ids: ReadonlySet<string>): void => {
+    selected = new Set(ids);
     for (const item of mounted)
       item.element.classList.toggle("is-selected", selected.has(item.element.dataset.id || ""));
   };
@@ -421,6 +428,12 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
     install() {
       if (!root || installed) return () => {};
       installed = true;
+      const disposeMarquee = wireDesktopMarquee({
+        root,
+        items: () =>
+          mounted.map((item) => ({ id: item.element.dataset.id || "", element: item.element })),
+        select: selectMany,
+      });
       const outside = (event: Event): void => {
         const target = event.target as HTMLElement | null;
         if (!target?.closest("yore-desktop-icon")) {
@@ -469,6 +482,7 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
       window.addEventListener("resize", resize);
       return () => {
         installed = false;
+        disposeMarquee();
         document.removeEventListener("pointerdown", outside);
         document.removeEventListener("dragover", dragover);
         document.removeEventListener("drop", drop);

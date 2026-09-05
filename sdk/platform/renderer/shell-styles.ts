@@ -35,6 +35,13 @@ yore-desktop-icon.drop-target {
   background: rgb(var(--c-accent) / 0.28);
   outline: 1px dashed rgb(var(--c-accent) / 0.8);
 }
+[data-yore-system="selection-marquee"] {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border: 1px dashed rgb(var(--c-accent) / 0.7);
+  background: rgb(var(--c-accent) / 0.12);
+}
 yore-desktop-icon.is-selected {
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);

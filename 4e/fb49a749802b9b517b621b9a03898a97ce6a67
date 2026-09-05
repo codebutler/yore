@@ -1,0 +1,23 @@
+vite.config.mts
+  s_0599f212d2213c::t_4b82871f505a10 53-67
+  s_0599f212d2213c::t_214183b024af67 50-52
+  s_0599f212d2213c::t_12ea30914981c3 7-13,27-39,44,46,133
+js/apps/flick/index.ts
+  s_0599f212d2213c::t_3250cbc320b120 12-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "4efb49a749802b9b517b621b9a03898a97ce6a67",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

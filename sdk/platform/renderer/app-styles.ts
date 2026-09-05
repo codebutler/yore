@@ -80,8 +80,8 @@
 //                        `css/window-body.css` itself is deleted — this
 //                        module is the sole surviving copy.
 //   - scrollbar.css (js/base-sheet.js, `scrollbarSheet()`) — the custom
-//                        webkit scrollbar look (16px + the 10px
-//                        .yore-scroll-thin variant). Lives in base-sheet.js,
+//                        webkit scrollbar look (16px + the semantic 10px
+//                        thin variant). Lives in base-sheet.js,
 //                        not this module, because — like base.css/icons.css
 //                        — it also needs DOCUMENT-level adoption
 //                        (installDocumentBaseSheets()); see that module's

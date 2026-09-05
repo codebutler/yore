@@ -1387,7 +1387,7 @@ const ICONS_CSS = `
 const BASE_CSS_ABS = absolutizeUrls(BASE_CSS, `${CSS_DIR}base.css`);
 const ICONS_CSS_ABS = absolutizeUrls(ICONS_CSS, `${CSS_DIR}icons.css`);
 
-// The custom webkit scrollbar look (16px + the 10px `.yore-scroll-thin`
+// The custom webkit scrollbar look (16px + the semantic 10px thin
 // variant), verbatim from the retired `css/scrollbar.css` — the third file
 // absorbed into this module (shell-migration epic #420 close-out, alongside
 // base.css/icons.css above). It joins them here rather than living in
@@ -1491,6 +1491,25 @@ export const SCROLLBAR_CSS = `
 ::-webkit-scrollbar-button:horizontal:end:increment {
     border-top: 1px solid rgb(var(--c-accent) / 0.4);
     border-left: 1px solid rgb(var(--c-accent) / 0.4);
+}
+
+/* Semantic small-scrollbar variant. The renderer stamps this finite marker
+   for Widget.thinScrollbar(), preserving the custom WebKit face while using
+   the same compact 10px gutter and buttons as the classic implementation. */
+[data-yore-scrollbar="thin"]::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:start:decrement,
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:end:increment {
+    height: 10px;
+}
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:start:decrement,
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:end:increment {
+    width: 10px;
+}
+[data-yore-scrollbar="none"]::-webkit-scrollbar {
+    display: none;
 }
 
 /* Dark-mode scrollbar tweaks: alpha-tweaked variants + embedded-SVG chevron
@@ -1664,7 +1683,7 @@ export function layeredScrollbarSheet(layerName: string) {
 // other yore-*.css file — hoisting it up here too is safe for the same reason
 // icons.css's hoist was: verified (grep of every css/ file + sdk/gui/*.ts)
 // that nothing else in the chain declares an equal-specificity rule for
-// `::-webkit-scrollbar`/`.yore-scroll-thin` and its descendants — the one
+// `::-webkit-scrollbar`/the semantic thin-scrollbar marker and descendants — the one
 // compound near-miss, css/yore-path-bar.css's
 // `.yore-path-bar-crumb-scroll::-webkit-scrollbar`, out-specifies the bare
 // pseudo-element regardless of source order, so it was never a real tie.

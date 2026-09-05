@@ -1728,7 +1728,10 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(style, "-webkit-mask", mask);
     setStyle(style, "mask", mask);
   }
-  if ("scrollbar" in changes) setStyle(style, "scrollbar-width", changes.scrollbar);
+  if ("scrollbar" in changes) {
+    setStyle(style, "scrollbar-width", changes.scrollbar);
+    setAttribute(element, "data-yore-scrollbar", changes.scrollbar);
+  }
   if ("typography" in changes) {
     const typography = changes.typography;
     setStyle(

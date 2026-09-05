@@ -39,6 +39,9 @@ test("inactive title pills blend into the titlebar while dialogs remain filled",
   background: none !important;
 }`);
   expect(WINDOW_FRAME_CSS).toContain(
+    "[data-document-title]:has(yore-title-label[contenteditable])",
+  );
+  expect(WINDOW_FRAME_CSS).toContain(
     ".yore-window.yore-run-dialog:not(.active) yore-title { background: var(--bg-button) !important; }",
   );
 });

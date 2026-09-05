@@ -74,6 +74,13 @@ yore-titlebar:active {
 .yore-window:not(.active) yore-title {
   background: none !important;
 }
+[data-document-title]:has(yore-title-label[contenteditable]) {
+  /* Rename mode is text editing, not a menu affordance. Preserve the classic
+   * behavior by suppressing document-title hover/press washes until editing
+   * ends, while leaving the ordinary title background intact. */
+  --yore-hover-background: var(--bg-button) !important;
+  --yore-pressed-background: var(--bg-button) !important;
+}
 :is(yore-close, yore-minimize, yore-maximize, yore-collapse) {
   display: block;
   position: relative;

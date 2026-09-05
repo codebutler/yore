@@ -642,9 +642,10 @@ export function createFolderView(opts: {
     destroyed = true;
     renderGeneration += 1;
     iconGrid = null;
-    body?.dispose();
     body = null;
-    root.clearChildren();
+    // The window/dialog renderer may already have disposed the owned widget
+    // tree before the caller's async cleanup resumes. Widget disposal is
+    // deliberately idempotent; mutating children first is not.
     root.dispose();
   }
 

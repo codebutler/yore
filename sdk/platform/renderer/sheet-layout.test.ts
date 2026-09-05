@@ -1,0 +1,24 @@
+import { expect, test } from "bun:test";
+import { sheetLayout } from "./sheet-layout.ts";
+
+test("a large sheet moves its parent up and inward while staying attached", () => {
+  expect(
+    sheetLayout(
+      { left: 16, top: 455, width: 360, height: 122 },
+      { width: 600, height: 460 },
+      { left: 0, top: 0, right: 1280, bottom: 605 },
+      20,
+    ),
+  ).toEqual({ parentLeft: 132, parentTop: 113, sheetLeft: 12, sheetTop: 133 });
+});
+
+test("a fitting sheet leaves its parent in place", () => {
+  expect(
+    sheetLayout(
+      { left: 300, top: 100, width: 400, height: 180 },
+      { width: 300, height: 200 },
+      { left: 0, top: 0, right: 1000, bottom: 700 },
+      20,
+    ),
+  ).toEqual({ parentLeft: 300, parentTop: 100, sheetLeft: 350, sheetTop: 120 });
+});

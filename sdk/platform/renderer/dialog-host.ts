@@ -1,8 +1,10 @@
 // Browser dialog realization. Native hosts are kept below the semantic shell.
 
 import { pushKeyboardHandler } from "../keyboard.ts";
+import { disposeWindowHost, windowHostOf } from "../compositor.ts";
 import { viewport } from "../viewport.ts";
 import { type WindowHandle } from "../window.ts";
+import { sheetLayout } from "./sheet-layout.ts";
 
 const DIALOG_HOST_CSS = `
 .yore-modal-host {
@@ -42,8 +44,41 @@ const DIALOG_HOST_CSS = `
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
 }
-.yore-window.yore-dialog-sheet .yore-window-titlebar { display: none !important; }
+.yore-window.yore-dialog-sheet yore-titlebar { display: none !important; }
 `;
+
+const SHEET_SLIDE_MS = 180;
+const sheetSlideTokens = new WeakMap<WindowHandle, object>();
+
+function titlebarHeight(frame: WindowHandle): number {
+  return frame._platformElement().querySelector<HTMLElement>("yore-titlebar")?.offsetHeight ?? 0;
+}
+
+function cancelSheetSlide(frame: WindowHandle): void {
+  sheetSlideTokens.delete(frame);
+}
+
+function slideFrame(frame: WindowHandle, left: number, top: number, duration: number): void {
+  const from = frame.liveFrame();
+  const started = performance.now();
+  const token = {};
+  sheetSlideTokens.set(frame, token);
+  const step = (now: number) => {
+    if (sheetSlideTokens.get(frame) !== token) return;
+    const t = Math.min(1, (now - started) / Math.max(1, duration));
+    const eased = 1 - Math.pow(1 - t, 3);
+    frame.setFrame({
+      left: from.left + (left - from.left) * eased,
+      top: from.top + (top - from.top) * eased,
+    });
+    if (t < 1) requestAnimationFrame(step);
+    else {
+      frame.setFrame({ left, top });
+      sheetSlideTokens.delete(frame);
+    }
+  };
+  step(started);
+}
 
 let dialogHostStyleSheet: CSSStyleSheet | null = null;
 function ensureDialogHostStyles(): void {
@@ -168,40 +203,82 @@ export function attachSheet(
   const dim = document.createElement("div");
   dim.className = "yore-dialog-sheet-dim";
   sheetOpen++;
-  (nativeFrame.parentNode ?? document.body).insertBefore(dim, nativeFrame);
+  const sheetFrame = windowHostOf(nativeFrame) ?? nativeFrame;
+  (sheetFrame.parentNode ?? document.body).insertBefore(dim, sheetFrame);
   nativeFrame.classList.add("yore-dialog-sheet");
   const body = nativeParent.querySelector<HTMLElement>("yore-body");
   if (body) body.inert = true;
   const down = () => options.onDismiss?.();
   dim.addEventListener("mousedown", down);
   requestAnimationFrame(() => dim.classList.add("open"));
+
+  // A sheet remains visually joined to the bottom of its parent's titlebar.
+  // If the pair does not fit, move the parent and restore its original
+  // position when the sheet closes. This is the behavior the semantic
+  // renderer migration accidentally dropped from the former sheet host.
+  const original = parent.frame();
+  let placedForWidth = 0;
+  let placedForHeight = 0;
+  const place = () => {
+    const parentRect = parent.frame();
+    const sheetRect = frame.frame();
+    if (!parentRect.width || !parentRect.height || !sheetRect.width || !sheetRect.height) return;
+    if (
+      Math.abs(sheetRect.width - placedForWidth) < 0.5 &&
+      Math.abs(sheetRect.height - placedForHeight) < 0.5
+    )
+      return;
+    placedForWidth = sheetRect.width;
+    placedForHeight = sheetRect.height;
+    const layout = sheetLayout(original, sheetRect, areaProvider(), titlebarHeight(parent));
+    if (layout.parentLeft !== original.left || layout.parentTop !== original.top) {
+      slideFrame(parent, layout.parentLeft, layout.parentTop, SHEET_SLIDE_MS);
+    }
+  };
+
   let raf = 0;
   const pin = () => {
+    place();
     const p = parent.frame(),
       s = frame.frame(),
-      a = areaProvider();
-    const left = Math.max(
-      a.left + 12,
-      Math.min(a.right - s.width - 12, p.left + (p.width - s.width) / 2),
-    );
-    const top = Math.max(a.top + 12, Math.min(a.bottom - s.height - 12, p.top + 28));
-    frame.setFrame({ left, top });
+      titleHeight = titlebarHeight(parent);
+    const left = Math.round(p.left + p.width / 2 - s.width / 2);
+    const top = Math.round(p.top + titleHeight);
+    const zIndex = Number.parseInt(parent.frameStyle().zIndex, 10) || 0;
+    frame.setFrame({ left, top, zIndex });
     dim.style.left = `${p.left}px`;
-    dim.style.top = `${p.top + 24}px`;
+    dim.style.top = `${p.top + titleHeight}px`;
     dim.style.width = `${p.width}px`;
-    dim.style.height = `${Math.max(0, p.height - 24)}px`;
+    dim.style.height = `${Math.max(0, p.height - titleHeight)}px`;
+    dim.style.zIndex = String(zIndex);
     raf = requestAnimationFrame(pin);
   };
   pin();
-  return () =>
-    new Promise<void>((resolve) => {
+  const parentObserver = new MutationObserver(() => {
+    if (!parent.isConnected()) options.onDismiss?.();
+  });
+  parentObserver.observe(nativeParent.parentNode ?? document.body, { childList: true });
+
+  let tearingDown = false;
+  return () => {
+    if (tearingDown) return Promise.resolve();
+    tearingDown = true;
+    parentObserver.disconnect();
+    return new Promise<void>((resolve) => {
       if (raf) cancelAnimationFrame(raf);
       dim.removeEventListener("mousedown", down);
       if (body) body.inert = false;
+      cancelSheetSlide(parent);
+      slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS);
       dim.classList.add("closing");
-      setTimeout(() => dim.remove(), 140);
-      nativeFrame.classList.remove("yore-dialog-sheet");
-      sheetOpen = Math.max(0, sheetOpen - 1);
-      setTimeout(resolve, 180);
+      nativeFrame.classList.remove("visible");
+      nativeFrame.style.opacity = "0";
+      setTimeout(() => {
+        dim.remove();
+        disposeWindowHost(nativeFrame);
+        sheetOpen = Math.max(0, sheetOpen - 1);
+        resolve();
+      }, SHEET_SLIDE_MS);
     });
+  };
 }

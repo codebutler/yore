@@ -14,6 +14,7 @@ export function create() {
       minimized: true,
       noMinimize: true,
       noMaximize: true,
+      noResize: true,
       utility: true,
       width: 240,
       height: 420,

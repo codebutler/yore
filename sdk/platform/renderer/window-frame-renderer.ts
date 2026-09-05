@@ -22,6 +22,13 @@ import { windowHandle, type WindowHandle } from "../window.ts";
 
 const FRAME_Z_BANDS = { sticky: 50, windowBase: 100, alwaysOnTop: 700 } as const;
 
+/** Native descendants that own pointer interaction instead of starting a
+ * window drag. Keep the document-title marker here: its click opens the
+ * document menu, and pointer capture by the frame retargets that click to the
+ * window before it can reach the title listener. */
+export const WINDOW_DRAG_BLOCK_SELECTOR =
+  "input,textarea,button,select,[contenteditable],yore-resize,[data-no-drag],[data-document-title]";
+
 export const WINDOW_FRAME_CSS = `
 .yore-window.fade-in {
   opacity: 0;
@@ -888,10 +895,7 @@ export class DomWindowFrameAttachment {
         target.closest("yore-close,yore-minimize,yore-maximize,yore-collapse")
       )
         return;
-      if (
-        target.closest("input,textarea,button,select,[contenteditable],yore-resize,[data-no-drag]")
-      )
-        return;
+      if (target.closest(WINDOW_DRAG_BLOCK_SELECTOR)) return;
       const pointer = event as PointerEvent;
       this.drag = { x: pointer.clientX, y: pointer.clientY, frame: frameOf(this.element) };
       this.element.style.transition = "none";

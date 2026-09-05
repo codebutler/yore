@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   hasWindowFrameStyles,
   registerWindowFrameStyles,
+  WINDOW_DRAG_BLOCK_SELECTOR,
   WINDOW_FRAME_CSS,
 } from "./window-frame-renderer.ts";
 
@@ -16,4 +17,8 @@ test("window frame styles are renderer-owned semantic resources", () => {
 
 test("unknown style resource ids do not resolve", () => {
   expect(hasWindowFrameStyles({ id: "missing" } as never)).toBe(false);
+});
+
+test("document titles are excluded from native frame dragging", () => {
+  expect(WINDOW_DRAG_BLOCK_SELECTOR).toContain("[data-document-title]");
 });

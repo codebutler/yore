@@ -81,6 +81,7 @@ import { registerWidgetMount } from "../widget-mount.ts";
 import { attachDomTooltip, installDomTooltips } from "./dom-tooltips.ts";
 import { paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
+import { installDomWindowEffects, registerDomWindowEffectIdentity } from "./dom-window-effects.ts";
 
 type SurfaceStyleProvider = () => readonly CSSStyleSheet[] | Promise<readonly CSSStyleSheet[]>;
 let surfaceStyleProvider: SurfaceStyleProvider | null = null;
@@ -88,6 +89,7 @@ let emptyToolkitStyleSheet: ReturnType<typeof createStyleSheetResource> | null =
 
 installDomStyles();
 installDomTooltips();
+installDomWindowEffects();
 
 export function hasSurfaceStyleProvider(): boolean {
   return surfaceStyleProvider !== null;
@@ -2479,6 +2481,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
+  if (attachment.windowFrame) {
+    registerDomWindowEffectIdentity(windowHandle(attachment.element), String(snapshot.id));
+  }
   if (contentRoot) {
     if (snapshot.kind === "window-body") {
       const style = document.createElement("style");

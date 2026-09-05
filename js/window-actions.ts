@@ -147,7 +147,8 @@ export function destroyWindowGroup(value: WindowIdentity): void {
   win.takeModalTeardown()?.();
   win.takeSheetTeardown()?.();
   const members = clusterMembers(win);
-  effects().burn(members);
+  const host = effects();
+  if (host.hostsEnabled() && fxEnabled("burn") && !isMobile()) host.burn(members);
   for (const member of members) {
     member.setFlags({ closed: true, visible: false, active: false });
     removeFromActiveStack(member);

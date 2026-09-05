@@ -576,8 +576,8 @@ export class WindowHandle {
     const transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
     if (spec.direction === "minimize") {
       this.applyTransition(`transform ${spec.durationMs}ms ease`);
-      this.applyTransform(transform);
       this.forceFrameLayout();
+      this.applyTransform(transform);
     } else {
       this.applyTransition("none");
       this.applyTransform(transform);

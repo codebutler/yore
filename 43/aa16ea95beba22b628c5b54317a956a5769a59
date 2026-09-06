@@ -1,0 +1,25 @@
+sdk/gui/widget-kernel.test.ts
+  s_0599f212d2213c::t_c2982105444075 158-194
+sdk/gui/widget-kernel.ts
+  s_0599f212d2213c::t_c2982105444075 1344-1352
+sdk/platform/canvas.ts
+  s_0599f212d2213c::t_b09efda5dbef86 121
+sdk/platform/canvas.test.ts
+  s_0599f212d2213c::t_c2982105444075 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "43aa16ea95beba22b628c5b54317a956a5769a59",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

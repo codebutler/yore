@@ -1,0 +1,49 @@
+js/boot-session.ts
+  s_c3b6ea9ab7a35c::t_faba58ae2160a6 418,433
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_cad6521ab01cad 47,138-143
+  s_3825bc450ed306::t_1ca4c3198118a0 144-147
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_64c52b60180981 41
+scripts/e2e/retained-paragraphs.mjs
+  s_c3b6ea9ab7a35c::t_3086777e8eda11 55-58,87-89
+  s_c3b6ea9ab7a35c::t_3cdb181488ba26 50,86,90-91
+  s_c3b6ea9ab7a35c::t_85c5021ddc89c9 109
+  s_c3b6ea9ab7a35c::t_eac0549283e36d 1-49,52-54,60-85,92-93,102-108,110-114
+  s_c3b6ea9ab7a35c::t_d58bd43685b6e4 94-101
+  s_c3b6ea9ab7a35c::t_71725e64605033 51,59
+js/vnet/wan/consent.ts
+  s_c3b6ea9ab7a35c::t_64c52b60180981 19
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_7ff1a472bc01d0 169
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_903c1cd3fa98c2 83
+js/apps/executor/hub-view.ts
+  s_c3b6ea9ab7a35c::t_faba58ae2160a6 34,177-180,212,249
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_7ff1a472bc01d0 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "be7f621bb49ea8bd34af8baa50dad8d99966d28d",
+  "prompts": {},
+  "sessions": {
+    "s_3825bc450ed306": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a059ad-3931-7e82-bdce-db01482f6f49",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

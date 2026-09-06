@@ -1,0 +1,63 @@
+js/apps/calendar/views/month.ts
+  s_c3b6ea9ab7a35c::t_88e806597cdb9e 14-22,59-60,83-87,100,132-133,141
+  s_c3b6ea9ab7a35c::t_d221af00d94b08 13
+js/apps/calendar/view.ts
+  s_c3b6ea9ab7a35c::t_799d959aeb4d5c 8-9,15,19-21,23-24,26,28,42,55,58,95,143,155-160
+  s_c3b6ea9ab7a35c::t_99e64ac992df99 161
+js/apps/calendar/views/week.ts
+  s_c3b6ea9ab7a35c::t_88e806597cdb9e 11-20,64,67,73,106,113-119,140-144,156,159,217-218,225,258-260,271
+  s_c3b6ea9ab7a35c::t_86c1d32516b1ee 170
+  s_c3b6ea9ab7a35c::t_903f25ff77d351 10
+scripts/e2e/retained-calendar.mjs
+  s_c3b6ea9ab7a35c::t_f82f7d795a5a0d 1-89,92-95,97-101,107-112,177,190-205,207-209
+  s_c3b6ea9ab7a35c::t_cbee08cc0694b1 90-91,96,102-106
+  s_c3b6ea9ab7a35c::t_9cd93efddc2cf9 113-129,131-136
+  s_c3b6ea9ab7a35c::t_1bfbe21fb28df8 137,150-151,163,170-174,185-187
+  s_c3b6ea9ab7a35c::t_5068051494aaf5 130,138-149,152-162,164-169,175-176,178-184,188-189,206
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_9fb6e7ef3b8804 4,20,92-93,105,118-119,156-157,243,248,259,337,349,364
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_fc86e3722399ce 784-785,792-793
+  s_c3b6ea9ab7a35c::t_10d4b0cf24aeac 380,382
+  s_c3b6ea9ab7a35c::t_bd86bafb427757 779-783,786-791,794-797
+  s_c3b6ea9ab7a35c::t_0ec4eaa0700fde 381
+js/apps/calendar/views/day.ts
+  s_c3b6ea9ab7a35c::t_88e806597cdb9e 4
+js/apps/calendar/views/agenda.ts
+  s_c3b6ea9ab7a35c::t_88e806597cdb9e 9-18,80,96
+js/apps/calendar/index.ts
+  s_c3b6ea9ab7a35c::t_a8ffa815936a40 8,178,201
+  s_c3b6ea9ab7a35c::t_799d959aeb4d5c 107
+js/apps/calendar/calendar-window.ts
+  s_c3b6ea9ab7a35c::t_799d959aeb4d5c 1,31,117
+js/apps/calendar/views/index.ts
+  s_c3b6ea9ab7a35c::t_88e806597cdb9e 9
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_10d4b0cf24aeac 959
+  s_c3b6ea9ab7a35c::t_bd86bafb427757 673-677,887-891
+  s_c3b6ea9ab7a35c::t_e2c49bc35e7055 892-893
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_bd86bafb427757 203,374-383,529
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_bd86bafb427757 664-673,865-872,933
+  s_c3b6ea9ab7a35c::t_83468288119cdd 663,934
+js/apps/calendar/editor-view.ts
+  s_c3b6ea9ab7a35c::t_a8ffa815936a40 5-6,9-10,12,14,16,28,32,35,64,73-78
+  s_c3b6ea9ab7a35c::t_c0d7713c4514ff 79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "6ad274715bac696a9a6d925a75d4184235a1a026",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

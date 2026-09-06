@@ -1,0 +1,51 @@
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_4ccad95b7ddd3c 2044-2047
+  s_c3b6ea9ab7a35c::t_2e66ea64a67cff 35,51,71,418,1705,1770-1783,2048-2053,2839-2840
+sdk/gui/retained.ts
+  s_c3b6ea9ab7a35c::t_4c2226b00dc7a2 148-149,435-447
+  s_c3b6ea9ab7a35c::t_8cfd2667d429c0 448
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_4ccad95b7ddd3c 133
+  s_c3b6ea9ab7a35c::t_f2f687f10b1950 134-135,415
+scripts/e2e/retained-terminal-surface.mjs
+  s_c3b6ea9ab7a35c::t_4ccad95b7ddd3c 65-70
+  s_c3b6ea9ab7a35c::t_fd1f2af04a11d4 1-31,34-64,71-88,92-100
+  s_c3b6ea9ab7a35c::t_83c3225b83190f 32-33
+  s_c3b6ea9ab7a35c::t_52935b30d261aa 89-91
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_f2f687f10b1950 79-82,129
+js/apps/machines/backends/tinyemu.ts
+  s_c3b6ea9ab7a35c::t_6aa830d492e40d 10-11,14-15
+  s_c3b6ea9ab7a35c::t_20413c6938c14f 24,118-120,124,126-134,171,205,209,230-231,312
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_4b26ccc190909b 14,577-629
+  s_c3b6ea9ab7a35c::t_b42a5da1b7ebda 630-631
+sdk/gui/widgets/terminal-surface.ts
+  s_c3b6ea9ab7a35c::t_bd92ec5e48350a 1-54
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_b744949690a790 32-36,55-59,149,666,825-826,918-922,942,1084-1089
+sdk/platform/renderer/terminal-surface-contract.ts
+  s_c3b6ea9ab7a35c::t_bd92ec5e48350a 1-19
+sdk/platform/vendors/xterm-terminal.ts
+  s_c3b6ea9ab7a35c::t_fe598fd14373d6 156-163,168-170
+.claude/rules/gui-apps.md
+  s_c3b6ea9ab7a35c::t_ef97051b2a5ab1 262-264
+sdk/platform/terminal-surface.ts
+  s_c3b6ea9ab7a35c::t_bd92ec5e48350a 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "f5139e3e557b60b8f124865a5c693350a64ced16",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

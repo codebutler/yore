@@ -1,0 +1,52 @@
+scripts/e2e/retained-beacon.mjs
+  s_c3b6ea9ab7a35c::t_f3213141d41a99 17-38,42-45,132
+  s_c3b6ea9ab7a35c::t_e4a5ba989f4f55 108-114
+  s_c3b6ea9ab7a35c::t_461a4a3bc8b026 1-16,46-64,85,122,139-149,151-155,214-215,217-219,226-227,229-242
+  s_c3b6ea9ab7a35c::t_37a31ab14473fa 135-138
+  s_c3b6ea9ab7a35c::t_8474a4e4df76e8 65-84,175-212
+  s_c3b6ea9ab7a35c::t_b8c135641ab8a3 39-41,131,150,164-166,174,220-224
+  s_c3b6ea9ab7a35c::t_7baec7be2f7238 86-107,115-121
+  s_c3b6ea9ab7a35c::t_8bc9c35b6b7f29 124
+  s_c3b6ea9ab7a35c::t_1afb7791fbd390 123,125-126,128-130,133-134,171-173,213
+  s_c3b6ea9ab7a35c::t_894427d8e52a68 127,170
+  s_c3b6ea9ab7a35c::t_7edf695f5856d3 156-163,167-168
+  s_c3b6ea9ab7a35c::t_8704150a21c9ad 169,216,225,228
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_566457f80185c0 504,798,805
+  s_c3b6ea9ab7a35c::t_f89de18e22100a 1012,1014-1015,1035
+  s_c3b6ea9ab7a35c::t_ad44cb19c40a6e 499-503
+  s_c3b6ea9ab7a35c::t_a741ae5d614cb4 870
+  s_c3b6ea9ab7a35c::t_b8c135641ab8a3 734,776
+  s_c3b6ea9ab7a35c::t_5ab7d9e791f3ff 846-848
+  s_c3b6ea9ab7a35c::t_64c1126e0250cf 496,790
+  s_c3b6ea9ab7a35c::t_dc7f15b6ef7052 29,52-53,55,530,550,765,767,807,844
+  s_c3b6ea9ab7a35c::t_bdb17818972015 50-51,493-495,564,581,627,666,676,680,701-702,745-746,770,775,819-820,835,881,917,920
+  s_c3b6ea9ab7a35c::t_94e22647dc14b2 54,249-250
+  s_c3b6ea9ab7a35c::t_16da35604ae9ee 792-794,797
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_566457f80185c0 83
+  s_c3b6ea9ab7a35c::t_a741ae5d614cb4 82,84-86
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_b8c135641ab8a3 3523,3548
+  s_c3b6ea9ab7a35c::t_a741ae5d614cb4 3489-3492,3494-3500,3524,3529,3549,3551
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_9cfe1e4e760f84 1545-1577
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_a741ae5d614cb4 291-292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "57160c6c3db7c20b2f34e72f09898ed97397070d",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

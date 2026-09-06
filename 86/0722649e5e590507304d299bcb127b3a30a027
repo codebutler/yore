@@ -1,0 +1,51 @@
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_9618d91e8596b9 192
+sdk/gui/widgets/spacer.ts
+  s_c3b6ea9ab7a35c::t_9618d91e8596b9 8-11
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_9618d91e8596b9 14
+js/apps/solitaire/view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 19
+scripts/e2e/retained-butler-settings.mjs
+  s_c3b6ea9ab7a35c::t_1bb6b41f892ab5 30-32,110-131
+js/apps/butler/settings-view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 12
+js/apps/tama/view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 14
+js/apps/hearts/view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 17
+js/apps/page/view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 21
+js/apps/text/view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 19
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 29
+js/apps/mail/compose-view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 15
+js/apps/scribe/view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 19
+js/apps/usage/view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 14
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_1bb6b41f892ab5 83
+js/apps/settings-yorenet/status-view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 19
+js/apps/wine/catalog-view.ts
+  s_c3b6ea9ab7a35c::t_bb6501f2175870 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "860722649e5e590507304d299bcb127b3a30a027",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

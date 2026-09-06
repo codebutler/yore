@@ -1,0 +1,45 @@
+js/mail/preview-renderers.ts
+  s_c3b6ea9ab7a35c::t_c8e0b031cb6e1e 10-12
+  s_c3b6ea9ab7a35c::t_35fb0f16bed5bc 13
+js/apps/mail/index.ts
+  s_c3b6ea9ab7a35c::t_34f0977685ac4c 107-109
+js/apps/mail/view.ts
+  s_c3b6ea9ab7a35c::t_141faa6c1e4208 201
+  s_c3b6ea9ab7a35c::t_8e5c82bd57a6b3 119
+  s_c3b6ea9ab7a35c::t_35fb0f16bed5bc 11-12,20,23-24,27,266
+  s_c3b6ea9ab7a35c::t_34f0977685ac4c 33,50,64,314-316
+  s_c3b6ea9ab7a35c::t_c8e0b031cb6e1e 5-7
+  s_c3b6ea9ab7a35c::t_0fcb2ff4afaca4 120
+  s_c3b6ea9ab7a35c::t_4b7819f69f9456 317
+scripts/e2e/retained-mail-split-view.mjs
+  s_c3b6ea9ab7a35c::t_775f8d3bedfb4e 14-18
+  s_c3b6ea9ab7a35c::t_746c4e312a31e2 80-83
+  s_c3b6ea9ab7a35c::t_2ee1f83e1d1400 1-13,19-65,71-78,85,87-111
+  s_c3b6ea9ab7a35c::t_c8b09e86ccdff2 66-70
+  s_c3b6ea9ab7a35c::t_a45e9db246ecc6 79,84
+  s_c3b6ea9ab7a35c::t_150e54b8acb89b 86
+js/apps/mail/mail-window.ts
+  s_c3b6ea9ab7a35c::t_35fb0f16bed5bc 8
+  s_c3b6ea9ab7a35c::t_141faa6c1e4208 26,34,44
+  s_c3b6ea9ab7a35c::t_c8e0b031cb6e1e 1-4,22-23
+js/apps/calendar/invite-card.ts
+  s_c3b6ea9ab7a35c::t_35fb0f16bed5bc 19,24-26,58,91-92,139,149,151
+  s_c3b6ea9ab7a35c::t_c8e0b031cb6e1e 14-16
+  s_c3b6ea9ab7a35c::t_2a7448eae378da 59-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "ba9ba64e3e8f013a515c82b7d44d7f706c36c6f7",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

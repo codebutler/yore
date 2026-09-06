@@ -1,0 +1,28 @@
+js/lib/toy-shell-types.ts
+  s_c3b6ea9ab7a35c::t_3e10dfc99ec13f 26-28
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_3e10dfc99ec13f 15
+js/lib/toy-shell.ts
+  s_c3b6ea9ab7a35c::t_3e10dfc99ec13f 69-72
+scripts/e2e/retained-toy-shell.mjs
+  s_c3b6ea9ab7a35c::t_ea70366e171704 58-60
+  s_c3b6ea9ab7a35c::t_f334edb5385f00 56
+  s_c3b6ea9ab7a35c::t_6773b12b235f5a 57
+  s_c3b6ea9ab7a35c::t_82c11b8d36235f 61-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "173899726f7ef3171c48ffaf34bc30ab839d307a",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

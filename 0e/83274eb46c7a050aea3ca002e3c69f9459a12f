@@ -1,0 +1,34 @@
+js/apps/mail/view.ts
+  s_0599f212d2213c::t_88f1b2b60cb2a5 254
+  s_0599f212d2213c::t_775d4ce5cce29d 103-104,163,179,182,186,236
+js/apps/internals/view-network.ts
+  s_0599f212d2213c::t_775d4ce5cce29d 149,155
+js/apps/executor/compat-view.ts
+  s_0599f212d2213c::t_775d4ce5cce29d 28-31,47,50,52,54,56,62,69,82,98,140,177,231
+scripts/check-retained-boundary.mjs
+  s_0599f212d2213c::t_18864c16687bc1 146
+js/apps/omnia/reader-host.ts
+  s_0599f212d2213c::t_775d4ce5cce29d 6,13
+js/apps/cards/view.ts
+  s_0599f212d2213c::t_775d4ce5cce29d 27,64-65,90
+scripts/check-gui-dom.mjs
+  s_0599f212d2213c::t_89bd8bf526828b 6,57
+scripts/check-deprecated-widget-el.mjs
+  s_0599f212d2213c::t_e185e07b115c34 2-3,5,21,26-30,40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "0e83274eb46c7a050aea3ca002e3c69f9459a12f",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

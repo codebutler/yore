@@ -1,0 +1,193 @@
+sdk/gui/widgets/panel.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 4
+sdk/gui/widgets/list-row.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 5
+sdk/gui/widgets/stack.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3
+sdk/gui/window-surface.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 70
+sdk/gui/widgets/surface.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+js/apps/hearts/view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2,10
+sdk/gui/widgets/lcd-device.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3
+js/dialog.ts
+  s_0599f212d2213c::t_f2ceafad72b273 56-58,206-207
+  s_0599f212d2213c::t_db73489975f5ed 209
+sdk/gui/widgets/data-table.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 5
+scripts/check-public-toolkit-api-allowlist.mjs
+  s_0599f212d2213c::t_6b5bd3219506e0 61-62
+js/apps/butler/view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3,12
+js/components/seek-bar.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+sdk/platform/widget-desktop-icon.ts
+  s_0599f212d2213c::t_c640f8f0b77844 4,7
+js/apps/executor/rootless-window.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 34,830
+js/apps/machines/view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3,11
+js/boot-session.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 34
+js/apps/buzz/scripts/console-view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3,10
+sdk/gui/widgets/tabbed-pane.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 4
+sdk/gui/toolkit.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 49,846,1692
+sdk/gui/widgets/web-view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+sdk/gui/internal/reactive.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 9
+sdk/gui/widget-kernel.test.ts
+  s_0599f212d2213c::t_2d8de47e687138 18,138,225,229
+  s_0599f212d2213c::t_e49cca39a20cfe 9-14
+sdk/platform/widget-portal.ts
+  s_0599f212d2213c::t_c640f8f0b77844 4,7
+  s_0599f212d2213c::t_2d8de47e687138 1
+docs/app-isolation.md
+  s_0599f212d2213c::t_a824002752a1a5 214
+sdk/gui/widgets/button.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3
+sdk/gui/widgets/listbox.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 4,84
+js/apps/machines/settings-view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2,11
+js/apps/buzz/buddy-list-view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3,12
+sdk/gui/window-chrome.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 6,38
+js/desktop/index.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 68,330
+scripts/check-retained-widget-layout.mjs
+  s_0599f212d2213c::t_63b767508ac736 37,39,42-45,97,111
+js/gui-app.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 118
+sdk/gui/widgets/widget.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 22
+sdk/gui/widgets/list.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 5
+js/preview-stamp.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 6,25
+js/app-mount.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 237,442
+sdk/gui/bind-keyed.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+sdk/gui/bind-widget.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+sdk/gui/widgets/engine-surface.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3
+sdk/gui/widgets/form.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+js/gecko/popup-host.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 11,54
+js/apps/archiver/view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3,12
+sdk/gui/widgets/input.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+sdk/gui/widgets/ghost-button.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+sdk/gui/widgets/media-player.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+js/notify.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 16-17,39
+sdk/gui/widgets/canvas.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+sdk/gui/widgets/virtual-list.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 4
+js/screensaver-runner.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 21,85
+sdk/gui/widgets/code-editor.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+js/apps/butler/settings-view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3,11
+scripts/migrate-toolkit-class-imports.test.js
+  s_0599f212d2213c::t_08f412a39df80c 804,806-807,834-835,838,855-860,868-873
+  s_0599f212d2213c::t_e6a97f3dc63de1 892,904
+  s_0599f212d2213c::t_8ef5241cf1e5f2 915
+  s_0599f212d2213c::t_ed0f238233c49b 768-803,805,808-833,836-837,839-854,861-867,874-882
+sdk/gui/widgets/rich-text-editor.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+js/apps/machines/download-view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3,11
+sdk/platform/widget-preview-stamp.ts
+  s_0599f212d2213c::t_2d8de47e687138 1,11
+  s_0599f212d2213c::t_c640f8f0b77844 3,6
+sdk/gui/widget-kernel.ts
+  s_0599f212d2213c::t_2d8de47e687138 1-1054
+js/icon-tile.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 42-44,236,328
+sdk/gui/widgets/surface.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 9,35
+sdk/gui/card-table.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3
+scripts/migrate-toolkit-class-imports.mjs
+  s_0599f212d2213c::t_9929dd6c931446 2691-2697
+  s_0599f212d2213c::t_1299ec2c5955af 2609
+  s_0599f212d2213c::t_f86b0e1001317f 2755,2757,2780
+  s_0599f212d2213c::t_529ca7b01198fb 1109,1114-1117
+  s_0599f212d2213c::t_a6d10f0af59e77 139-148,2702
+  s_0599f212d2213c::t_2058b4ab8800f6 1110-1113,1118-1119
+  s_0599f212d2213c::t_f2a94acfdaf8de 975-999
+  s_0599f212d2213c::t_e7f65d71b49ee0 1017,1168-1178,1180-1194
+  s_0599f212d2213c::t_ef6aa2c2b6ac06 101
+  s_0599f212d2213c::t_b1752ffeac8107 114-131
+  s_0599f212d2213c::t_0cb407ae15d934 132-136,138
+  s_0599f212d2213c::t_0becaa50dec959 137,2723-2725
+  s_0599f212d2213c::t_8bfbe2c7ebd9ab 285,296,307,313,327-328,337-338,341-350,360
+  s_0599f212d2213c::t_d5d4fe8d7fe562 935,938,945,949
+  s_0599f212d2213c::t_9da3baacbc314f 893-908
+  s_0599f212d2213c::t_0da1f96231cbbe 1179
+  s_0599f212d2213c::t_a419bf43e6b7d4 1195,2614,2689-2690,2698-2701,2703-2722,2726
+  s_0599f212d2213c::t_78070958dcecba 929-930
+  s_0599f212d2213c::t_9dd08db6706031 1015-1016,1037-1038,1052,1055,1075,1205
+  s_0599f212d2213c::t_6102204681bbdd 1196-1197
+  s_0599f212d2213c::t_9174519957abef 2727-2728
+sdk/gui/each.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+sdk/gui/view.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 17,187
+js/apps/text/view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3,11
+sdk/gui/widgets/select-list.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 4
+sdk/gui/widgets/assistant-character.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2
+sdk/platform/widget-selection-marquee.ts
+  s_0599f212d2213c::t_2d8de47e687138 1,23
+  s_0599f212d2213c::t_c640f8f0b77844 4,7,12,15
+js/lib/toy-shell.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 70,141
+sdk/gui/widgets/popover.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 4,63
+js/apps/solitaire/view.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 2,10
+sdk/gui/widgets/form-row.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3
+sdk/gui/widgets/tabs-types.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3
+js/apps/buzz/dialogs.test.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 3,17
+scripts/e2e/retained-dom-renderer.mjs
+  s_0599f212d2213c::t_63b767508ac736 34
+js/apps/mandelbrot/index.ts
+  s_0599f212d2213c::t_a58b2b986bbc27 32,144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "22a92c5dd863135306f55b934662e7f9c0a16c0c",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

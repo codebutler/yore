@@ -1,0 +1,44 @@
+scripts/e2e/butler-model-install.mjs
+  s_c3b6ea9ab7a35c::t_9b6e883ba0c732 53-55,57-59,108-110
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_c99451e75cdd53 122-131,185-186,203-204,210,260
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_c99451e75cdd53 177-180,358-364,434-441,466-469,1019-1023,1030,1033,1037-1053
+  s_c3b6ea9ab7a35c::t_9b6e883ba0c732 1024-1027,1031-1032
+scripts/e2e/disc-wizard-shot.mjs
+  s_c3b6ea9ab7a35c::t_9b6e883ba0c732 38-40,45-47,55-57
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_bb84f4f5b17dd7 70,72
+  s_c3b6ea9ab7a35c::t_c99451e75cdd53 71,73-76,234-241,367-368,455-461,492-500,632-633
+scripts/e2e/retained-installer.mjs
+  s_c3b6ea9ab7a35c::t_c4e81b5ff19ec6 36-39
+  s_c3b6ea9ab7a35c::t_a8d311c1f74eeb 54-67
+  s_c3b6ea9ab7a35c::t_9a2670763c6cea 1-35,40-44,47-53,68-89
+  s_c3b6ea9ab7a35c::t_3e41e7eb4109e3 45
+  s_c3b6ea9ab7a35c::t_bb84f4f5b17dd7 46
+js/apps/installer/view.ts
+  s_c3b6ea9ab7a35c::t_966c075f05b083 194,211,223,241,288-290
+  s_c3b6ea9ab7a35c::t_2fa1690e6510bb 9-14,30,34,36-37,146,159,173,180,281-282
+  s_c3b6ea9ab7a35c::t_71abacc1913c3b 8
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_3992e8e780842c 337-378,381-384
+  s_c3b6ea9ab7a35c::t_9b6e883ba0c732 379-380
+scripts/linux-demo/disc-boot-cc.mjs
+  s_c3b6ea9ab7a35c::t_9b6e883ba0c732 131-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "12898440ce279fc9a06559f58fda10ae2d7e04ab",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

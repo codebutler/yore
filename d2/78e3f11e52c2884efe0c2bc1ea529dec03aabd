@@ -1,0 +1,31 @@
+scripts/e2e/retained-classicube.mjs
+  s_c3b6ea9ab7a35c::t_74ca9648087811 1-48,64,66-69
+  s_c3b6ea9ab7a35c::t_69e97ed538e7eb 50-52
+  s_c3b6ea9ab7a35c::t_91cf66f0a07bd8 49,53-63,65
+js/apps/classicube/view.ts
+  s_c3b6ea9ab7a35c::t_2aba20d078077e 2-3,5-14,27,31,39-42,50,59,62,65-67
+  s_c3b6ea9ab7a35c::t_515c8f45aae8d0 68
+js/apps/classicube/engine.ts
+  s_c3b6ea9ab7a35c::t_1f481d1c82e79d 1-3,5-7,10-13,16-18,21-34,36-51
+sdk/platform/vendors/classicube.ts
+  s_c3b6ea9ab7a35c::t_c6cc15df37fd12 1-130
+js/apps/classicube/index.ts
+  s_c3b6ea9ab7a35c::t_7b855aafcd6064 8-9,21,25,39-48,52-53,62-66,69-72,84
+  s_c3b6ea9ab7a35c::t_2e89ee496ab326 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "d278e3f11e52c2884efe0c2bc1ea529dec03aabd",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+js/apps/executor/executor-window.ts
+  s_c3b6ea9ab7a35c::t_2b9214e3ed0e69 66,232,240-241
+  s_c3b6ea9ab7a35c::t_bbbeaf9f2420c0 338,368
+  s_c3b6ea9ab7a35c::t_8438512a149e56 2,19-20,64-65,242,341-342,346,387,390,396,403,409-413,417,423-426,428-429,432,681-682,729
+scripts/e2e/retained-executor-surfaces.mjs
+  s_c3b6ea9ab7a35c::t_edd30d27bd61d1 1-12,14-62,71-107,144-145,147-151
+  s_c3b6ea9ab7a35c::t_68b76039dd8547 141
+  s_c3b6ea9ab7a35c::t_a681daf274696a 108-120,146
+  s_c3b6ea9ab7a35c::t_224a0ea2a135a2 131-135,142-143
+  s_c3b6ea9ab7a35c::t_7b1fc22ff881b5 13,130
+  s_c3b6ea9ab7a35c::t_34e5061607b91a 121-129
+  s_c3b6ea9ab7a35c::t_0c2ad374a7a692 63-70
+  s_c3b6ea9ab7a35c::t_a7ccc57181a5a7 136-139
+  s_c3b6ea9ab7a35c::t_a006f33b948421 140
+js/apps/executor/view.ts
+  s_c3b6ea9ab7a35c::t_8438512a149e56 1-4,6-7,9-10,17,25-27
+  s_c3b6ea9ab7a35c::t_2b9214e3ed0e69 8,18-19
+  s_c3b6ea9ab7a35c::t_47410a6d6465bb 28
+js/apps/executor/rootless-window.ts
+  s_c3b6ea9ab7a35c::t_2b9214e3ed0e69 461,708
+  s_c3b6ea9ab7a35c::t_224a0ea2a135a2 814-819
+  s_c3b6ea9ab7a35c::t_2f19d07b8dad5c 31
+  s_c3b6ea9ab7a35c::t_eebc49f1db8607 34-36,267-274,339-340,342,348-350,352-358,360,362-365,368-371,385-389,394,396,399,457,462,554,705,742,824,830-831,890-901,910,923
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "2b1eddebbca3ee6fe6be1128de349d05b4ce7dc3",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

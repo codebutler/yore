@@ -1,0 +1,22 @@
+js/apps/beacon/view.ts
+  s_0599f212d2213c::t_b67045574b769d 50,565,681
+js/taskbar/tray.ts
+  s_0599f212d2213c::t_f1a4deb74c6d25 396
+  s_0599f212d2213c::t_5ed056fecbe085 347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "0360d894e3f10f477611c15793a188e693d9db3c",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

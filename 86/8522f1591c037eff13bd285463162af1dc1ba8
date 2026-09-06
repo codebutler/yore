@@ -1,0 +1,38 @@
+scripts/e2e/retained-buzz-console.mjs
+  s_c3b6ea9ab7a35c::t_3859a7fc5929b9 1-48,52-64
+  s_c3b6ea9ab7a35c::t_3938d01d591f79 49-51
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_f4d12f8811b487 22
+js/apps/buzz/scripts/console.ts
+  s_c3b6ea9ab7a35c::t_6f186148ae10ea 1-2,4,7-8,12-14,26-31,33,36-70,86,106-109,111-114
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_f4d12f8811b487 12,208-223
+  s_c3b6ea9ab7a35c::t_31b14f4a140ab0 224-225
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_f4d12f8811b487 267-268
+js/apps/buzz/scripts/console-view.ts
+  s_c3b6ea9ab7a35c::t_f4d12f8811b487 1-60
+js/apps/buzz/scripts/console-view.test.ts
+  s_c3b6ea9ab7a35c::t_3938d01d591f79 41-43
+  s_c3b6ea9ab7a35c::t_26925530106f19 1-40,44-55
+js/apps/buzz/scripts/index.ts
+  s_c3b6ea9ab7a35c::t_0f089d5246c09f 26,120
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_f4d12f8811b487 1578-1585,3842
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "868522f1591c037eff13bd285463162af1dc1ba8",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

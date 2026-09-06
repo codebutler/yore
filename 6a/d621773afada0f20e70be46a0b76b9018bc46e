@@ -1,0 +1,25 @@
+js/components/seek-bar.ts
+  s_c3b6ea9ab7a35c::t_62c7e43936509c 24,26,40,48-55,65-81,85-86,89,92-95,97,100-102,109,116
+  s_c3b6ea9ab7a35c::t_2f7dac3420dbb4 96
+js/components/seek-bar.test.ts
+  s_c3b6ea9ab7a35c::t_dac7e30a7f5585 1-85
+js/apps/flick/view.ts
+  s_c3b6ea9ab7a35c::t_16b1bb702f6d1d 126-129
+  s_c3b6ea9ab7a35c::t_1e4fb9323c3024 12-13,18-20,99,104,209,229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "6ad621773afada0f20e70be46a0b76b9018bc46e",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+sdk/gui/toolkit.ts
+  s_0599f212d2213c::t_0b248975b02791 137-140
+js/desktop/index.ts
+  s_0599f212d2213c::t_0b248975b02791 67,330
+.claude/rules/gui-apps.md
+  s_0599f212d2213c::t_f4f52d7a16502f 228-231
+js/preview-stamp.ts
+  s_0599f212d2213c::t_0b248975b02791 5,22
+js/screensaver-runner.ts
+  s_0599f212d2213c::t_0b248975b02791 20,67,84
+js/icon-tile.ts
+  s_0599f212d2213c::t_0b248975b02791 40,236,327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "8adc8d502867782a28dd1ab3489fafcd11603e2e",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

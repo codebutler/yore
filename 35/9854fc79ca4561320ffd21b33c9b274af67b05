@@ -1,0 +1,57 @@
+js/apps/installer/view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 15
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_b5c4b1f3ee02f2 14
+js/apps/machines/settings-view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 18
+js/apps/settings-yorenet/sharing-view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 17
+sdk/gui/widgets/check-control.ts
+  s_c3b6ea9ab7a35c::t_c44f650849b2a6 27,31
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 27
+js/apps/butler/settings-view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 10
+js/apps/machines/view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 16
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_c44f650849b2a6 1780
+js/apps/settings-display/view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 13
+js/apps/settings-speech/view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 17
+js/apps/buzz/dialogs.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 11
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_b5c4b1f3ee02f2 143
+  s_c3b6ea9ab7a35c::t_d9c6845024dbbf 2871
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_d9c6845024dbbf 18,111-112,114-115,230
+  s_c3b6ea9ab7a35c::t_75b23dbdeac789 113
+js/apps/tips/view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 21
+js/apps/butler/butler-window.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 15
+js/apps/page/find.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 19
+js/apps/settings-screensaver/view.ts
+  s_c3b6ea9ab7a35c::t_40b13c6ce70781 16
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_c44f650849b2a6 662-665,998
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "359854fc79ca4561320ffd21b33c9b274af67b05",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

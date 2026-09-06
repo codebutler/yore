@@ -1,0 +1,20 @@
+js/network/status-window.ts
+  s_c3b6ea9ab7a35c::t_5ca971733fd896 72-73,83-84,110,142,167
+  s_c3b6ea9ab7a35c::t_a43de4e48afe37 19,39,67,70-71,78,81-82,168,218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "6ce94526c533cdd17d6d9da320a78c28119168f4",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

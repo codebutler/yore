@@ -1,0 +1,40 @@
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_8375a84b15e057 400,508-548,1104-1107
+  s_c3b6ea9ab7a35c::t_0f4da7e7d8bdd3 147-150,337-340,349-356,398-399
+  s_c3b6ea9ab7a35c::t_8760568c9ecb61 796
+  s_c3b6ea9ab7a35c::t_6d307f414784ec 401
+scripts/e2e/retained-security.mjs
+  s_c3b6ea9ab7a35c::t_9d6df0decdfb1b 1-31,49-53,55,57-66
+  s_c3b6ea9ab7a35c::t_cbac241006d005 36-44,46-48,54,56
+  s_c3b6ea9ab7a35c::t_697233e8c14c41 45
+  s_c3b6ea9ab7a35c::t_9a61ea54fbcb53 32-35
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_7005f76ae9217c 403
+  s_c3b6ea9ab7a35c::t_8760568c9ecb61 60-61
+  s_c3b6ea9ab7a35c::t_0f4da7e7d8bdd3 391,401-402,404-405,440-453
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_8760568c9ecb61 173
+  s_c3b6ea9ab7a35c::t_0f4da7e7d8bdd3 152,163,197
+js/apps/settings-security/view.ts
+  s_c3b6ea9ab7a35c::t_81e18f5fe2ad5a 9,23,156
+  s_c3b6ea9ab7a35c::t_b8762d5f59762a 131
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_d455e516011d8e 10,16,24,244-276
+  s_c3b6ea9ab7a35c::t_623bad2d697140 277-280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "dc4be3a878285fc4da7f2a3426a96c11d1aa6292",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

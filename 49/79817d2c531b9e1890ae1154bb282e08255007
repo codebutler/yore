@@ -1,0 +1,21 @@
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_a0a28c1ed46cac 13
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_a0a28c1ed46cac 96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "4979817d2c531b9e1890ae1154bb282e08255007",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

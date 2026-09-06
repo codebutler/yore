@@ -1,0 +1,41 @@
+js/apps/buzz/signon-view.ts
+  s_c3b6ea9ab7a35c::t_94033f37b89c40 7,17-18,112
+  s_c3b6ea9ab7a35c::t_b8ed3df903c008 73
+  s_c3b6ea9ab7a35c::t_9f6d3b88f02bcf 95
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_94033f37b89c40 78-81
+  s_c3b6ea9ab7a35c::t_b8ed3df903c008 95-98
+scripts/e2e/retained-buzz-signon.mjs
+  s_c3b6ea9ab7a35c::t_47f0718fd0df58 1-20,29-33,41-59
+  s_c3b6ea9ab7a35c::t_b8ed3df903c008 34-40
+  s_c3b6ea9ab7a35c::t_5f8ea435422348 21-28
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_b8ed3df903c008 54,362-370
+  s_c3b6ea9ab7a35c::t_94033f37b89c40 338-341
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_611e6077a551cf 281-282,565-577
+  s_c3b6ea9ab7a35c::t_94033f37b89c40 183-187,210-217
+  s_c3b6ea9ab7a35c::t_b8ed3df903c008 253-256,275-280
+  s_c3b6ea9ab7a35c::t_ee76481446c43a 592-595
+  s_c3b6ea9ab7a35c::t_5e2ad25f2aca5d 283
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_b8ed3df903c008 250,254,258,262,266,270
+  s_c3b6ea9ab7a35c::t_611e6077a551cf 178
+  s_c3b6ea9ab7a35c::t_94033f37b89c40 189-204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "e141f990505030333eff134cd4d99f51c9233677",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

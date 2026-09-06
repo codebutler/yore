@@ -1,0 +1,23 @@
+sdk/gui/toolkit.ts
+  s_0599f212d2213c::t_7480b813e45772 195
+js/version-history.ts
+  s_0599f212d2213c::t_15be558c1ce60e 35,40,187
+  s_0599f212d2213c::t_6d667c40ab38da 145
+  s_0599f212d2213c::t_7480b813e45772 83,91-92,188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "987b3b068923999b60917d49cc8aaa75c798775c",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

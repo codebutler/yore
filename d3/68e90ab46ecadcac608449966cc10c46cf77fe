@@ -1,0 +1,24 @@
+js/apps/pinball/view.ts
+  s_c3b6ea9ab7a35c::t_8d60448c45b979 4-6,9-10,18,86-87
+js/apps/pinball/pinball-window.ts
+  s_c3b6ea9ab7a35c::t_8d60448c45b979 3-4,6-7,164,186-188,355
+  s_c3b6ea9ab7a35c::t_f56032f73cfbc6 24
+js/apps/pinball/index.ts
+  s_c3b6ea9ab7a35c::t_8d60448c45b979 4-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "d368e90ab46ecadcac608449966cc10c46cf77fe",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

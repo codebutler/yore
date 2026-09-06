@@ -1,0 +1,103 @@
+js/apps/internals/chrome.ts
+  s_c3b6ea9ab7a35c::t_9653d2c641e48c 9,11-12,16,27-29,34-38,43,45-49,59-60,70-74,76,79,91-92,94,104-108,111,125,131
+js/apps/glider/view.ts
+  s_c3b6ea9ab7a35c::t_9653d2c641e48c 64-68
+  s_c3b6ea9ab7a35c::t_c26de61a5a2c14 71
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 13-14,20,70,72
+js/apps/slide/slide-window.ts
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 40-48,264
+scripts/e2e/retained-composition.mjs
+  s_c3b6ea9ab7a35c::t_6743c0642c1b7b 195,217
+js/path-bar.ts
+  s_c3b6ea9ab7a35c::t_e5a3a9157d110c 363
+  s_c3b6ea9ab7a35c::t_63b6833fba4cc1 1-4,8-25,29,34-39,55,58-60,84-87,91,93,98-99,102,113-114,117-119,121,123-125,131,133-141,144-149,151,154-156,160,163,170-171,177-178,181,183,187-188,193-195,197,199-202,207,212-214,220,224,228-232,234-235,237-239,243,247-248,251,254,257,260,263,266-269,273,276-277,283,288-289,292,295-296,303,305,309,311,317,319-327,330-332,336-344,347,353-354,360-361,369-374,376-378,387-388,391,396,398-399,404-416,418-420,425-428,430-431,433-434,445,451-452
+  s_c3b6ea9ab7a35c::t_4b1545f4633883 375
+  s_c3b6ea9ab7a35c::t_583ae97809a7c0 209
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_3459005016601a 264-265
+js/apps/filer/filer-window.ts
+  s_c3b6ea9ab7a35c::t_583ae97809a7c0 272
+js/apps/calendar/view.ts
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 11,23,71
+js/apps/machines/vm-view.ts
+  s_c3b6ea9ab7a35c::t_9653d2c641e48c 30-31,44,131-132,135-136,138,209
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_4273fa7e3c198d 222
+  s_c3b6ea9ab7a35c::t_9653d2c641e48c 96
+  s_c3b6ea9ab7a35c::t_91deede09e2664 106,240,263-279,1394,1625,1627-1628,1634-1645,1920,2050-2053,2460-2461
+  s_c3b6ea9ab7a35c::t_583ae97809a7c0 221,1049-1052
+  s_c3b6ea9ab7a35c::t_660e9627d5ea68 1053
+js/apps/slide/view.ts
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 17,122,161,172
+  s_c3b6ea9ab7a35c::t_9653d2c641e48c 61
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_6743c0642c1b7b 53,2035-2061
+  s_c3b6ea9ab7a35c::t_c1c84bd61db986 2062-2063
+js/apps/atlas/view.ts
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 18-20,22,25-27,86,91,96,98,100,106-108,111,125,128
+sdk/gui/widgets/select.ts
+  s_c3b6ea9ab7a35c::t_ad30642ec8186c 13-17,22,25,30,33-38
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_583ae97809a7c0 354
+  s_c3b6ea9ab7a35c::t_91deede09e2664 406
+scripts/e2e/capture-path-bar.mjs
+  s_c3b6ea9ab7a35c::t_79cfcd42e8fcc9 42
+  s_c3b6ea9ab7a35c::t_d2a5f5f6289d06 32
+  s_c3b6ea9ab7a35c::t_77d7c652dfd2ca 22-26,37
+  s_c3b6ea9ab7a35c::t_b0079b162591e0 1-21,27-31,33-36,38-41,43-47
+js/apps/sheet/view.ts
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 15,26,113,119-120
+js/apps/cam/view.ts
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 16,67,70,73
+  s_c3b6ea9ab7a35c::t_9653d2c641e48c 77
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_3459005016601a 224
+  s_c3b6ea9ab7a35c::t_b4fb39a0dc9309 225
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_b4fb39a0dc9309 14
+js/apps/internals/view-registry.ts
+  s_c3b6ea9ab7a35c::t_efbcba215d421e 20
+  s_c3b6ea9ab7a35c::t_9653d2c641e48c 10,21-22,77-78,91
+js/apps/glyphs/view.ts
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 24,111
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_583ae97809a7c0 147-151
+sdk/gui/widgets/listbox.ts
+  s_c3b6ea9ab7a35c::t_c26de61a5a2c14 25,42
+  s_c3b6ea9ab7a35c::t_583ae97809a7c0 32
+  s_c3b6ea9ab7a35c::t_91deede09e2664 1-24,26-31,33-41,43-85
+scripts/e2e/retained-path-bar.mjs
+  s_c3b6ea9ab7a35c::t_77d7c652dfd2ca 25-29,63,100,102-104,106
+  s_c3b6ea9ab7a35c::t_79cfcd42e8fcc9 88
+  s_c3b6ea9ab7a35c::t_e5a3a9157d110c 79,83-84
+  s_c3b6ea9ab7a35c::t_4b1545f4633883 1-24,30-62,64-78,80-82,85-87,89-99,101,105,107-116
+js/apps/pinball/view.ts
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 13-14,20
+  s_c3b6ea9ab7a35c::t_c26de61a5a2c14 68
+  s_c3b6ea9ab7a35c::t_9653d2c641e48c 62-66
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_4273fa7e3c198d 83
+js/apps/filer/view.ts
+  s_c3b6ea9ab7a35c::t_583ae97809a7c0 28,127
+  s_c3b6ea9ab7a35c::t_915454833c7e8e 22-27,29,44,54-55,120,128-130,133,136,149,152,156,158,163
+js/apps/viewer/view.ts
+  s_c3b6ea9ab7a35c::t_16c08770d9ebae 155
+  s_c3b6ea9ab7a35c::t_86bc2e12efb665 22-25,135,150,153,172
+  s_c3b6ea9ab7a35c::t_d60d5cf1a957a3 140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "80cc0d199aa9fb53eb5d1979c81b55093f5061e7",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

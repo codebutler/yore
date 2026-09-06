@@ -1,0 +1,22 @@
+scripts/e2e/retained-composition.mjs
+  s_c3b6ea9ab7a35c::t_677f0d4219dd1a 246-247,249-256,258-266,268-272,274-289,291,293-294,296-297,299-302
+  s_c3b6ea9ab7a35c::t_221b78bb0e23da 89-91,248,292,295,298
+  s_c3b6ea9ab7a35c::t_9b88f66506b55f 10,223-233
+  s_c3b6ea9ab7a35c::t_22d7cc6103ee67 88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "4a58c02350bab4e2757a4b21b1ccd4e733fc42aa",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

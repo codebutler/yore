@@ -1,0 +1,31 @@
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_a87d19baad5e99 13
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_a87d19baad5e99 113,124
+sdk/gui/widgets/inline-code.ts
+  s_c3b6ea9ab7a35c::t_a87d19baad5e99 8
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_6cc20293b177dc 83
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_ab7c2c7d20c1f9 233-241,1970
+js/apps/doom/doom-window.ts
+  s_c3b6ea9ab7a35c::t_a87d19baad5e99 25,134-148,152
+js/apps/scummvm/scummvm-window.ts
+  s_c3b6ea9ab7a35c::t_a87d19baad5e99 24,47-55,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "6c58e1a02b106c3f71f177bf04ca61af63b17e38",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,163 @@
+js/apps/atlas/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 17,49,67,71,75,79
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_daec2df96c52b7 1281-1285,1339-1344
+js/apps/help/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 30
+js/apps/clock/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 17
+js/apps/settings-screensaver/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 18
+js/apps/amp/amp-window.ts
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 20,245-246,291
+js/apps/chirp/view.ts
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 33-38,782-784
+js/apps/text/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 17
+js/apps/machines/download-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 13
+js/apps/buzz/im-window-view.ts
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 20-21,55-56,327
+  s_c3b6ea9ab7a35c::t_ceb1d7db2a03cb 151
+js/apps/amp/view.ts
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 24,78,82,124,184,192,204,212
+  s_c3b6ea9ab7a35c::t_24407acca205af 123,147
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 24
+js/boot-session.ts
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 185,201-206
+js/apps/internals/chrome.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 11,76,92
+js/apps/retro/retro-window.ts
+  s_c3b6ea9ab7a35c::t_ceb1d7db2a03cb 137-140
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 26
+js/apps/machines/settings-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 14
+js/apps/filer/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 24,134
+js/apps/mail/compose-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 16
+js/apps/installer/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 16
+js/apps/scribe/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 15
+js/apps/machines/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 14
+js/apps/page/find.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 20
+js/apps/buzz/buddy-list-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 11
+js/apps/settings-yorenet/status-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 16
+js/apps/buzz/signon-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 12
+js/apps/tips/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 22
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 31
+js/apps/settings-security/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 18
+js/apps/machines/images-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 12
+js/apps/hearts/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 16
+js/apps/calendar/calendar-window.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 9
+js/open-with-dialog.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 20
+js/apps/machines/gallery-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 12
+js/apps/settings-packages/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 18
+js/apps/usage/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 12
+js/path-bar.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 11,137,177,325
+js/taskbar/tray.ts
+  s_c3b6ea9ab7a35c::t_a81e757e81b65b 66-75,144-145,362-365,414
+js/apps/butler/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 17
+js/apps/buzz/chat-room-view.ts
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 20,348
+js/apps/settings-yorenet/server-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 16
+scripts/visual/shoot-windows.mjs
+  s_c3b6ea9ab7a35c::t_4e663bf12c5e8a 111-119
+  s_c3b6ea9ab7a35c::t_2f335f7b3ab4f8 1062-1066
+  s_c3b6ea9ab7a35c::t_c17c6142f62d10 310
+  s_c3b6ea9ab7a35c::t_0a7a8f0f4fc1ef 713-723,725-726
+  s_c3b6ea9ab7a35c::t_cdbb1958634814 612,626
+  s_c3b6ea9ab7a35c::t_2ff52ac5fd994e 93-95,101,301,313,317-324,378,416,586,592-596,606-607,627-637,664,679-682
+  s_c3b6ea9ab7a35c::t_83a4ca7110f3dc 138-145
+  s_c3b6ea9ab7a35c::t_983a4d0cf9fffa 90-92,96-100,102-110,120-121
+  s_c3b6ea9ab7a35c::t_ceb1d7db2a03cb 724
+  s_c3b6ea9ab7a35c::t_3cfb512e83526c 597-605
+  s_c3b6ea9ab7a35c::t_3b93c41b0178a6 608-611,613-625
+  s_c3b6ea9ab7a35c::t_7c378ae064500d 683
+js/apps/settings-yorenet/sharing-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 18
+js/apps/groove/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 11
+js/apps/machines/vm-view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 129
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 43,181-186,197-199
+  s_c3b6ea9ab7a35c::t_ceb1d7db2a03cb 276-282
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 682-689
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 915,936-941
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_f0130db728c731 14
+js/apps/cards/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 16
+js/apps/internals/view-processes.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 15
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_f7e791dcf5ec8b 139
+  s_c3b6ea9ab7a35c::t_f0130db728c731 83,105
+js/apps/page/float.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 19
+js/apps/settings-speech/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 20
+js/apps/solitaire/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 17
+js/apps/amp/sequencer.ts
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 163,268
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 31
+js/apps/wire/browse-window.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 15
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_24407acca205af 461
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 333
+js/apps/archiver/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 16
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_f0130db728c731 175
+  s_c3b6ea9ab7a35c::t_ecc51392ba4485 78,2368,2730,2733,2736,2738,2746,3907-3909
+  s_c3b6ea9ab7a35c::t_cdbb1958634814 1447,1458,1463,1468
+  s_c3b6ea9ab7a35c::t_4efad5d480c6c9 3582-3585
+  s_c3b6ea9ab7a35c::t_c8794a405e3c9e 840-844,1446,1448-1449,1452-1457,1464,1467
+  s_c3b6ea9ab7a35c::t_70e239a3a292cb 1436-1440
+  s_c3b6ea9ab7a35c::t_f7e791dcf5ec8b 992-995,1445,1450-1451,1460,1465-1466
+js/apps/tasks/view.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 11
+js/apps/internals/view-catalog.ts
+  s_c3b6ea9ab7a35c::t_e433def18b4a88 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "9332ea42b7f463318d5a1faeedf31d321f7d9925",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

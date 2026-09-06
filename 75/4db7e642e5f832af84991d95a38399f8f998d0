@@ -1,0 +1,23 @@
+js/virtual-desktops.ts
+  s_0599f212d2213c::t_254a4a74ccd247 220
+  s_0599f212d2213c::t_f9d8e48b2871d5 24
+js/yorelink/share-dialogs.ts
+  s_0599f212d2213c::t_254a4a74ccd247 24-34,86,88,90,98,116,122-125,131-134
+  s_0599f212d2213c::t_d42890fbf1926f 119,128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "754db7e642e5f832af84991d95a38399f8f998d0",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

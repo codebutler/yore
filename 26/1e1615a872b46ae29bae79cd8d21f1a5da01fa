@@ -1,0 +1,25 @@
+js/window-actions.ts
+  s_0599f212d2213c::t_9543e9edb88e9d 59-68,229
+sdk/platform/renderer/window-frame-renderer.ts
+  s_0599f212d2213c::t_9543e9edb88e9d 83-91,105-106,118-119
+sdk/platform/renderer/window-frame-renderer.test.ts
+  s_0599f212d2213c::t_9543e9edb88e9d 18-22
+js/window-actions.test.ts
+  s_0599f212d2213c::t_502b60b1d1f558 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "261e1615a872b46ae29bae79cd8d21f1a5da01fa",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

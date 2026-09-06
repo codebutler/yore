@@ -1,0 +1,28 @@
+sdk/gui/window-surface.ts
+  s_c3b6ea9ab7a35c::t_66224551a505d2 73,1658
+scripts/e2e/retained-sync.mjs
+  s_c3b6ea9ab7a35c::t_a16a0ef6252a25 22-24
+  s_c3b6ea9ab7a35c::t_e69ab5eed35787 9
+  s_c3b6ea9ab7a35c::t_4f28ca18bb37f2 66-113,115-117,119
+js/folder-sync/status-window.ts
+  s_c3b6ea9ab7a35c::t_2a92db774aa57f 7,64
+  s_c3b6ea9ab7a35c::t_66224551a505d2 28
+js/app-mount.ts
+  s_c3b6ea9ab7a35c::t_66224551a505d2 237,244,439,442,576
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "7cd5f9b21a46973ee8f8ca80392c3922c6ff8033",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

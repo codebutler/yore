@@ -1,0 +1,68 @@
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_4f058f4289867b 92-94,363
+sdk/gui/menu.ts
+  s_c3b6ea9ab7a35c::t_f4fc19244a9d1a 59-60,917
+sdk/platform/web-view-navigation.ts
+  s_c3b6ea9ab7a35c::t_b0f299b94e1c03 1-71
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_8bd275e1259049 83,155
+sdk/gui/widgets/web-view.ts
+  s_c3b6ea9ab7a35c::t_8bd275e1259049 46
+  s_c3b6ea9ab7a35c::t_35b1c4c33dcab3 30-45,47-49
+js/apps/surf/iframe-driver.ts
+  s_c3b6ea9ab7a35c::t_39bc66ada2a992 4
+js/apps/help/sdk-index.json
+  s_c3b6ea9ab7a35c::t_c77164aa70cd23 84,268-273,309,646,818-824,860-861,935,1117,1131,1142,1148,1154,1160-1161,1166-1173,1179,1184,1192,1208-1213,1311,1319,2097-2098
+js/wren/FUTURE.md
+  s_c3b6ea9ab7a35c::t_588489987cae92 75
+sdk/gui/retained.ts
+  s_c3b6ea9ab7a35c::t_35b1c4c33dcab3 136,325-329
+  s_c3b6ea9ab7a35c::t_bc33e659fa1462 330-331
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_e6fe5702e6f92c 84,86-88
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_35b1c4c33dcab3 548,715-721,723-726
+  s_c3b6ea9ab7a35c::t_8bd275e1259049 722
+  s_c3b6ea9ab7a35c::t_4f058f4289867b 63
+sdk/gui/widgets/paragraph.ts
+  s_c3b6ea9ab7a35c::t_4f058f4289867b 1-10
+sdk/gui/widgets/web-view.test.ts
+  s_c3b6ea9ab7a35c::t_f2c0f9f60aa03f 1-35,37-45
+  s_c3b6ea9ab7a35c::t_8bd275e1259049 36
+sdk/gui/surface.ts
+  s_c3b6ea9ab7a35c::t_39bc66ada2a992 44-45
+js/net-web/iframe-nav.ts
+  s_c3b6ea9ab7a35c::t_35b1c4c33dcab3 1-2,4
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_8bd275e1259049 1187,1194
+  s_c3b6ea9ab7a35c::t_35b1c4c33dcab3 40,1173-1186,1188-1193,1195-1198
+  s_c3b6ea9ab7a35c::t_4f058f4289867b 300-301
+  s_c3b6ea9ab7a35c::t_eceff430a2718e 1199
+js/apps/weave/index.ts
+  s_c3b6ea9ab7a35c::t_5f9fd8912069c0 5
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_f4fc19244a9d1a 29,287-288,291,302,348,385,457,472,484,753,756-757,761,767-768,770-771,775-776
+  s_c3b6ea9ab7a35c::t_b23e0c6110fb93 35,52-56
+  s_c3b6ea9ab7a35c::t_5f9fd8912069c0 12-14
+  s_c3b6ea9ab7a35c::t_d88f192d08a963 153,160-161,163,797
+  s_c3b6ea9ab7a35c::t_4f4654afe7a63c 170,279
+  s_c3b6ea9ab7a35c::t_39bc66ada2a992 129
+vendor/codemirror/entry.mjs
+  s_c3b6ea9ab7a35c::t_c31797d592a899 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "1d5d27c76cbbf6bf98c9e7cf0107c7684868f832",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

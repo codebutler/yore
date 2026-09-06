@@ -1,0 +1,46 @@
+js/apps/machines/vm-view.ts
+  s_c3b6ea9ab7a35c::t_e3961e194ef0b7 249-251,255
+  s_c3b6ea9ab7a35c::t_f9b3ca5a3d570b 25,145,412-414
+  s_c3b6ea9ab7a35c::t_6781068961cc49 3-5,23-24,26-35,39,41,43-45,96-97,214-220,234-237,243,245,247,260,275-276,288,382
+  s_c3b6ea9ab7a35c::t_c49b12fe8ed817 415
+js/apps/machines/backends/v86.ts
+  s_c3b6ea9ab7a35c::t_6781068961cc49 31-32
+js/apps/machines/backends/screen.ts
+  s_c3b6ea9ab7a35c::t_6781068961cc49 11-12
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_6781068961cc49 15
+js/apps/machines/backends/tinyemu.ts
+  s_c3b6ea9ab7a35c::t_6781068961cc49 24-26
+js/apps/machines/index.ts
+  s_c3b6ea9ab7a35c::t_f9b3ca5a3d570b 969-971
+js/apps/machines/backends/backend-types.ts
+  s_c3b6ea9ab7a35c::t_6781068961cc49 162
+scripts/e2e/retained-machines-screen.mjs
+  s_c3b6ea9ab7a35c::t_1b6dd29aaf80ab 11-12,71,88
+js/apps/machines/backends/mock.ts
+  s_c3b6ea9ab7a35c::t_6781068961cc49 9-10
+js/apps/machines/screen-host.ts
+  s_c3b6ea9ab7a35c::t_6781068961cc49 2-3,15,50-51,67-68,72,81
+js/apps/machines/backends/minivmac.ts
+  s_c3b6ea9ab7a35c::t_6781068961cc49 16-17
+js/apps/machines/backends/qemu.ts
+  s_c3b6ea9ab7a35c::t_6781068961cc49 40-41
+js/apps/machines/backends/basiliskii.ts
+  s_c3b6ea9ab7a35c::t_6781068961cc49 12-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "07b44b2aa950c7d736c8cfd753ad395fd2679976",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

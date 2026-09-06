@@ -1,0 +1,57 @@
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_7ae6b32774521d 67
+  s_c3b6ea9ab7a35c::t_e09f5c7f6ee21c 678-680
+  s_c3b6ea9ab7a35c::t_5d7e7fe96df073 681-682
+js/apps/buzz/dialogs.test.ts
+  s_c3b6ea9ab7a35c::t_5d7e7fe96df073 51
+  s_c3b6ea9ab7a35c::t_199c81fe393a7d 8,45,54-61,65-66,70-76,91-99,103-105,119,121-123,129-136,155,157,166
+  s_c3b6ea9ab7a35c::t_d0ef28dc9fe9a3 46-50,53,64,69,77,84,89,100-102,106,110,120,124,128,141,147-148,152,171
+  s_c3b6ea9ab7a35c::t_c00dce4a0fdc25 162
+  s_c3b6ea9ab7a35c::t_5843f74039bf16 1-7,9-44,52,62-63,67-68,78-83,85-88,90,107-109,111-118,125-127,137-140,142-146,149-151,153-154,156,158-161,163-165,167-170,172
+js/apps/buzz/room-name.ts
+  s_c3b6ea9ab7a35c::t_357fdeb5f054c3 1-11
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_62358812cf1013 255,361
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_7ae6b32774521d 2699
+  s_c3b6ea9ab7a35c::t_813bd2cde275d6 624-627,2710-2713
+js/apps/buzz/dialogs.ts
+  s_c3b6ea9ab7a35c::t_c00dce4a0fdc25 334
+  s_c3b6ea9ab7a35c::t_ab1c9f87123277 22,30-57,62,73-78,82-88,120,141,145,181,187,191,219,225,241,329
+  s_c3b6ea9ab7a35c::t_e10091047212c7 7,12,19-20,28-29,129,186,188,196,254,325
+js/apps/buzz/index.ts
+  s_c3b6ea9ab7a35c::t_5d7e7fe96df073 12-17
+  s_c3b6ea9ab7a35c::t_9ccc348c99143a 25-32,75,94,475-485,501-514,535-544,580,590-598
+  s_c3b6ea9ab7a35c::t_992d63b7459541 73,609
+  s_c3b6ea9ab7a35c::t_3b1232aa60d650 143,145,377,380-381,417,420-421,581,600,610,625,628,903,905,911-912,914,920,1099-1108
+scripts/e2e/retained-buzz-dialogs.mjs
+  s_c3b6ea9ab7a35c::t_50e14a2ac1e3cc 27,56-71,74-83,86-94,111,199-200
+  s_c3b6ea9ab7a35c::t_a722580c4777a0 213-219
+  s_c3b6ea9ab7a35c::t_6e92e15d8ebfb3 125-140,156,223
+  s_c3b6ea9ab7a35c::t_915fe17eb50210 1-3,5-6,8-11,13-14,20-22,26,30-49,51-54,72,84-85,95,104,110,112-117,120,123-124,152-155,157-170,174-176,178,180-182,184-186,188-194,196-197,204-206,211-212,220-221,224-227
+  s_c3b6ea9ab7a35c::t_063f8690d00d04 4,141-151
+  s_c3b6ea9ab7a35c::t_93f76dfa86239f 7,12,15,23-25,28-29,55,73,96-103,105-109,118-119,121-122,177,183,198,201-203,207-210,222
+  s_c3b6ea9ab7a35c::t_f08f05bc2e30f3 50
+  s_c3b6ea9ab7a35c::t_9baf68dff9a790 16-19,171-173,179,187,195
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_7ae6b32774521d 1113,1127
+  s_c3b6ea9ab7a35c::t_311f1440d72529 709,741-743,786-790
+js/apps/buzz/rooms.ts
+  s_c3b6ea9ab7a35c::t_357fdeb5f054c3 23,256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "84cca594ceee4ec0a098cebc97ccc642f4277d6e",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

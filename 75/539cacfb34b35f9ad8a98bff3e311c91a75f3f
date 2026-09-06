@@ -1,0 +1,27 @@
+sdk/platform/renderer/window-frame-renderer.test.ts
+  s_0599f212d2213c::t_1ea3df8b3b179b 42-43
+  s_0599f212d2213c::t_9cd6e74ec92088 41
+sdk/gui/internal/window-frame/title.test.ts
+  s_0599f212d2213c::t_1ea3df8b3b179b 9-15
+sdk/platform/renderer/window-frame-renderer.ts
+  s_0599f212d2213c::t_1ea3df8b3b179b 77-83
+sdk/gui/internal/window-frame/title.ts
+  s_0599f212d2213c::t_57b757b9adef0c 1
+  s_0599f212d2213c::t_1ea3df8b3b179b 12-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "75539cacfb34b35f9ad8a98bff3e311c91a75f3f",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

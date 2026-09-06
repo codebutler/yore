@@ -1,0 +1,78 @@
+js/apps/settings-speech/view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 18
+js/apps/machines/gallery-view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 16
+js/apps/buzz/buddy-list-view.test.ts
+  s_c3b6ea9ab7a35c::t_0f8e9ff42203d9 115
+js/apps/settings-security/view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 17
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 34
+js/apps/viewer/view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 23,153
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_ac323e91c832ef 69
+  s_c3b6ea9ab7a35c::t_6cb5696357cf3c 202-210
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 27
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_576eab0bfd8556 83,128,154
+js/apps/wine/catalog-view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 21
+js/apps/burst/panels.ts
+  s_c3b6ea9ab7a35c::t_0d17f2a6bee62d 45,199
+js/apps/settings-screensaver/view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 17
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_832bdd7ff15aff 265,270,287-335,341-344,406-407,412
+js/apps/machines/settings-view.test.ts
+  s_c3b6ea9ab7a35c::t_0f8e9ff42203d9 75
+js/apps/page/view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 22
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_576eab0bfd8556 14
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_23d2289a5fbde9 1536,1540,1547-1550,1552,1621-1624
+js/apps/butler/settings-view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 9
+sdk/gui/widgets/select.ts
+  s_c3b6ea9ab7a35c::t_719620aca463a7 3,7-8,14-17,22,25-29,34-56,59,71-90,129-134,141-147,150-175,177-186,189-191,193
+  s_c3b6ea9ab7a35c::t_881d1d2189abb3 176
+  s_c3b6ea9ab7a35c::t_0f8e9ff42203d9 57-58,101,111,192
+js/apps/butler/settings-view.test.ts
+  s_c3b6ea9ab7a35c::t_0f8e9ff42203d9 69
+scripts/e2e/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_832bdd7ff15aff 105-108
+sdk/gui/menu.ts
+  s_c3b6ea9ab7a35c::t_430104c434c444 81-82,931-932
+js/boot-session.ts
+  s_c3b6ea9ab7a35c::t_0d17f2a6bee62d 426
+js/vnet/wan/consent.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 17
+js/apps/usage/view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 13
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_0d17f2a6bee62d 150,204
+js/apps/machines/settings-view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 17
+js/apps/buzz/buddy-list-view.ts
+  s_c3b6ea9ab7a35c::t_27ac9c248e7cb3 14
+sdk/gui/widgets/select.test.ts
+  s_c3b6ea9ab7a35c::t_c19b18ffe4e8ac 5,23-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "9a99f7ef88a43b4ce08bdbf369e63c90be02f4f5",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

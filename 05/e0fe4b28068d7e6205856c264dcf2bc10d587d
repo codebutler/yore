@@ -1,0 +1,51 @@
+js/apps/burst/panels.ts
+  s_c3b6ea9ab7a35c::t_f92e3e06c93031 310-311
+  s_c3b6ea9ab7a35c::t_f49f280fe76f22 41,313,322-326,348,398,408,929,932
+js/apps/atlas/view.ts
+  s_c3b6ea9ab7a35c::t_f49f280fe76f22 17,45,63,67,71,75,78
+sdk/gui/widgets/tool-button.ts
+  s_c3b6ea9ab7a35c::t_d0db60ce88e386 25
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_346d6a084f7edd 14
+js/apps/sheet/view.ts
+  s_c3b6ea9ab7a35c::t_f49f280fe76f22 24,98
+js/apps/amp/view.ts
+  s_c3b6ea9ab7a35c::t_f92e3e06c93031 25,202
+  s_c3b6ea9ab7a35c::t_f49f280fe76f22 23-24,26-27,124-125,133,148,152,185,193,199,205,213
+js/apps/slide/view.ts
+  s_c3b6ea9ab7a35c::t_f49f280fe76f22 28,88,99,158
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_d0db60ce88e386 89
+js/apps/burst/view.ts
+  s_c3b6ea9ab7a35c::t_f49f280fe76f22 26,76-78
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_995e1674696085 208,225-226
+  s_c3b6ea9ab7a35c::t_92a2de2ea08a46 3532-3534
+scripts/e2e/retained-composition.mjs
+  s_c3b6ea9ab7a35c::t_692a9a5432eded 34-41,55-60
+  s_c3b6ea9ab7a35c::t_b37b9fe12a50a1 47,52-54,61-63,95-96,98,167-185,187,193-198,200,208,212,215-220,228-237,270,283-285
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_de91a6ced52690 83,105,128
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_d0db60ce88e386 2296,2310-2320
+js/apps/cam/view.ts
+  s_c3b6ea9ab7a35c::t_f49f280fe76f22 14-15,22,49,56-57
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_c1a2f30218d16d 200-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "05e0fe4b28068d7e6205856c264dcf2bc10d587d",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

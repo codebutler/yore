@@ -1,0 +1,25 @@
+scripts/e2e/retained-wire-main.mjs
+  s_c3b6ea9ab7a35c::t_53a079932f159f 1-36,38-62
+  s_c3b6ea9ab7a35c::t_0a874fd97ba92c 37
+js/apps/wire/view.ts
+  s_c3b6ea9ab7a35c::t_f177c2cddc9222 10-23,29,32-34,157-158,280-281,335,369,379,420-421,433-434,441,476,545,560,662-663,752-753,776-777,797-798,801,834,844,857,864-865
+  s_c3b6ea9ab7a35c::t_76d062c08a648a 24,378,440,783
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_f177c2cddc9222 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "6de7ba649ca9bc087a6edc2ea914b50703507cba",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

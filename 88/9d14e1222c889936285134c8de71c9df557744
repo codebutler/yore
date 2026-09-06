@@ -1,0 +1,22 @@
+scripts/e2e/retained-toy-shell.mjs
+  s_c3b6ea9ab7a35c::t_82582a384bbc61 1-69,71-76
+  s_c3b6ea9ab7a35c::t_53b90d357133fa 70
+js/lib/toy-shell.ts
+  s_c3b6ea9ab7a35c::t_f67d7950ea7c17 69-70,134,141,145,152,236-243,283-284,298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "889d14e1222c889936285134c8de71c9df557744",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

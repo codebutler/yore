@@ -1,0 +1,23 @@
+scripts/migrate-toolkit-class-imports.mjs
+  s_0599f212d2213c::t_6c7d2b2729261a 2399,2410,2441,2538,2611,2693
+  s_0599f212d2213c::t_9ff1de26b8a3ad 524
+  s_0599f212d2213c::t_f83f8fab868bde 523
+scripts/migrate-toolkit-class-imports.test.js
+  s_0599f212d2213c::t_e592e4b7196756 74,87-88,94,432,451,469,483,518,524
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "8165f6c33faa0924d099bd47d3e70ce004f142a6",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

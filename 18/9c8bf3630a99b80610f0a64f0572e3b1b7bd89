@@ -1,0 +1,37 @@
+scripts/e2e/retained-buzz-buddy-list.mjs
+  s_c3b6ea9ab7a35c::t_b53d5d4a120fb2 4,124-125
+  s_c3b6ea9ab7a35c::t_4979af1defa906 69-72,132-134,149-152
+  s_c3b6ea9ab7a35c::t_7618af154759b7 88
+  s_c3b6ea9ab7a35c::t_68f90feb592af3 1-3,5-68,73-87,89-103,105-123,126-131,135-148,153-159
+  s_c3b6ea9ab7a35c::t_27fd0e349c657a 104
+js/apps/buzz/index.ts
+  s_c3b6ea9ab7a35c::t_7618af154759b7 269-274
+  s_c3b6ea9ab7a35c::t_27fd0e349c657a 83,304-320
+js/apps/buzz/buddy-list-view.ts
+  s_c3b6ea9ab7a35c::t_27fd0e349c657a 43,256
+  s_c3b6ea9ab7a35c::t_47c492ef9f0942 61,255,257
+  s_c3b6ea9ab7a35c::t_29a21292497131 12,21,23,105-106,108,186,195,231,271,293-294,302,307,309,347,382,387
+  s_c3b6ea9ab7a35c::t_7618af154759b7 49-52,98
+  s_c3b6ea9ab7a35c::t_4979af1defa906 22
+js/apps/buzz/buddy-list-view.test.ts
+  s_c3b6ea9ab7a35c::t_b53d5d4a120fb2 1-69,74-75,77-91,93-103,107-127
+  s_c3b6ea9ab7a35c::t_4979af1defa906 70-73,104-106
+  s_c3b6ea9ab7a35c::t_7618af154759b7 76
+  s_c3b6ea9ab7a35c::t_27fd0e349c657a 92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "189c8bf3630a99b80610f0a64f0572e3b1b7bd89",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

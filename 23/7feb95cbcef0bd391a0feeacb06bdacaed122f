@@ -1,0 +1,35 @@
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_8d8399e7a3c515 241-248
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_5027b669cbc9f7 83,128,139
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_075ec9fc3a23f7 14
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_2397cfb0ad228c 38,42-43
+scripts/e2e/retained-composition.mjs
+  s_c3b6ea9ab7a35c::t_5027b669cbc9f7 195,218
+js/apps/wine/catalog-view.ts
+  s_c3b6ea9ab7a35c::t_2397cfb0ad228c 16
+js/apps/mail/view.ts
+  s_c3b6ea9ab7a35c::t_2397cfb0ad228c 18,29,104,114
+js/apps/omnia/view.ts
+  s_c3b6ea9ab7a35c::t_2397cfb0ad228c 31,33
+js/apps/surf/view.ts
+  s_c3b6ea9ab7a35c::t_2397cfb0ad228c 41,44-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "237feb95cbcef0bd391a0feeacb06bdacaed122f",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

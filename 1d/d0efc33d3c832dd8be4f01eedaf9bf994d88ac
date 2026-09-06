@@ -1,0 +1,43 @@
+scripts/e2e/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_176f18d0e172bc 82-90
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_7d6aafdc4ef052 169
+  s_c3b6ea9ab7a35c::t_e51546c7552a30 32
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_fb19e2c355e36e 9,14,18-19,21,126-167
+  s_86cc5120ef4a57::t_f8c991acc98045 168-169
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_874b964d2e8db5 370,396-397
+  s_c3b6ea9ab7a35c::t_7d6aafdc4ef052 374-375
+  s_c3b6ea9ab7a35c::t_e51546c7552a30 99-100,426-428
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_874b964d2e8db5 717-723
+  s_c3b6ea9ab7a35c::t_7d6aafdc4ef052 420-422,450-457,508-620
+  s_c3b6ea9ab7a35c::t_bf61dfc822fa06 621
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_176f18d0e172bc 3-4,6,51-64,75-79,192-218,230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "1dd0efc33d3c832dd8be4f01eedaf9bf994d88ac",
+  "prompts": {},
+  "sessions": {
+    "s_86cc5120ef4a57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05620-c6da-7860-9c5e-d8527804b86d",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

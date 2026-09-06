@@ -1,0 +1,55 @@
+sdk/gui/widgets/canvas.ts
+  s_c3b6ea9ab7a35c::t_93663ed260dec5 26-31,45,62-63,104,117,145-181,218,237,298-301
+  s_c3b6ea9ab7a35c::t_3cabaf7c65c7ff 74
+  s_c3b6ea9ab7a35c::t_81fd033fee40fc 64
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_6a9414d55fdbd5 369,382-383,853,1144,1174-1175
+  s_c3b6ea9ab7a35c::t_2f4198dff4a7cc 370-381
+sdk/gui/retained.ts
+  s_c3b6ea9ab7a35c::t_6a9414d55fdbd5 159,516-520
+  s_c3b6ea9ab7a35c::t_44fc839037c9a0 521-522
+js/apps/machines/backends/screen.ts
+  s_c3b6ea9ab7a35c::t_36d64f55f8ceb6 8-9,54,58,63-67
+js/apps/machines/backends/mock.ts
+  s_c3b6ea9ab7a35c::t_1ee46a9a639be9 50-52,54-56,64-68,98-99,103-104,115-116
+  s_c3b6ea9ab7a35c::t_a4088d490eb7ed 6-7
+  s_c3b6ea9ab7a35c::t_96020bf79c4cef 53,57-63
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_7179ebd83037fe 1284
+  s_c3b6ea9ab7a35c::t_f9eb6bd6050e09 1231-1283,1285-1294
+js/apps/machines/backends/qemu.ts
+  s_c3b6ea9ab7a35c::t_3ee05dbd2ed0c0 40,250,253-255,375,626,633,679,702,710,722,724,746-753,866
+  s_c3b6ea9ab7a35c::t_29b467bacb06c8 29-30
+  s_c3b6ea9ab7a35c::t_2f4198dff4a7cc 739-745
+  s_c3b6ea9ab7a35c::t_a4088d490eb7ed 631-632
+js/apps/machines/backends/v86.ts
+  s_c3b6ea9ab7a35c::t_0e33c90e62a3bd 31,235,240-242,376,568,595,599,601,624,652,659,661,666,679,681,698,716-723,813
+  s_c3b6ea9ab7a35c::t_2f4198dff4a7cc 709-715
+  s_c3b6ea9ab7a35c::t_29b467bacb06c8 18-21,566-567
+js/apps/machines/backends/backend-types.ts
+  s_c3b6ea9ab7a35c::t_a4088d490eb7ed 157-160
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_663be3e0f66259 1823-1825,2556-2557,2883-2890
+sdk/platform/renderer/canvas-surface.ts
+  s_c3b6ea9ab7a35c::t_6a9414d55fdbd5 15-16,18-22,24-25,42,80-91,96-98,108-122
+  s_c3b6ea9ab7a35c::t_43b98cfeb63d0b 70
+  s_c3b6ea9ab7a35c::t_244ebe51a5b468 123
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_6a9414d55fdbd5 1402-1403,1408
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "13c922bcab508288b84f71b2cf3dbbe02e50defb",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

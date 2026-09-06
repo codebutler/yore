@@ -1,0 +1,40 @@
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_f4265fc216e268 154,166
+  s_c3b6ea9ab7a35c::t_f0bb239c9281ee 83,105,128
+js/apps/help/view.ts
+  s_c3b6ea9ab7a35c::t_c11bd58cdf51ea 35
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_7fc46e59e82f8e 222-228
+js/apps/weave/store.ts
+  s_c3b6ea9ab7a35c::t_c11bd58cdf51ea 30
+js/file-picker.ts
+  s_c3b6ea9ab7a35c::t_c11bd58cdf51ea 251
+js/apps/settings-yorenet/server-view.ts
+  s_c3b6ea9ab7a35c::t_c11bd58cdf51ea 18,36-37
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_c11bd58cdf51ea 36
+js/apps/internals/view-registry.ts
+  s_c3b6ea9ab7a35c::t_c11bd58cdf51ea 61-62
+js/apps/help/store.ts
+  s_c3b6ea9ab7a35c::t_c11bd58cdf51ea 9
+js/apps/filer/view.ts
+  s_c3b6ea9ab7a35c::t_c11bd58cdf51ea 90
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_7fc46e59e82f8e 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "8413c3b65b1acb73d0ceb2bba2892d951fc4fdad",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

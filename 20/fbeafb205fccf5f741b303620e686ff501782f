@@ -1,0 +1,22 @@
+scripts/e2e/retained-stickies.mjs
+  s_c3b6ea9ab7a35c::t_8c79db0efa3fc5 21-22,25,28,31,37,49
+  s_c3b6ea9ab7a35c::t_edcb3dcef1aa54 29-30
+  s_c3b6ea9ab7a35c::t_4686108ee21a2d 34
+  s_c3b6ea9ab7a35c::t_48f2946cd4107b 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "20fbeafb205fccf5f741b303620e686ff501782f",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

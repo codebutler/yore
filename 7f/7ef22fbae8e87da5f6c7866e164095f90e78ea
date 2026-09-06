@@ -1,0 +1,34 @@
+js/apps/burst/serialize.ts
+  s_0599f212d2213c::t_fb74568169e83e 5
+js/apps/burst/burst-window.ts
+  s_0599f212d2213c::t_cd441e3718908c 70-83,95-108
+js/apps/burst/model.ts
+  s_0599f212d2213c::t_21a7a8e6745ffc 10-38
+js/apps/burst/render.ts
+  s_0599f212d2213c::t_791509f56620ec 19
+  s_0599f212d2213c::t_fb74568169e83e 6-7,20
+js/apps/burst/burst-types.ts
+  s_0599f212d2213c::t_49a9506339fcbd 1-118
+js/apps/burst/panels.ts
+  s_0599f212d2213c::t_dfbd52d460be4c 59-84
+js/apps/burst/export.ts
+  s_0599f212d2213c::t_fb74568169e83e 5,8
+js/apps/burst/boolean.ts
+  s_0599f212d2213c::t_fb74568169e83e 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "7f7ef22fbae8e87da5f6c7866e164095f90e78ea",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_7c33ae98a65ca0 580-583,771-774,803-806,868-871
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_7c33ae98a65ca0 77-78
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_7c33ae98a65ca0 205-206
+scripts/e2e/retained-stickies.mjs
+  s_c3b6ea9ab7a35c::t_98217b130c0a82 40-45
+  s_c3b6ea9ab7a35c::t_013b0e11ca87e1 35-36
+  s_c3b6ea9ab7a35c::t_528f7f79864356 1-30,32-34,37-39,46-58
+  s_c3b6ea9ab7a35c::t_7a201b69afbe39 31
+js/apps/stickies/view.ts
+  s_c3b6ea9ab7a35c::t_8136ef9303a03b 13-15
+  s_c3b6ea9ab7a35c::t_98217b130c0a82 17-18,57
+  s_c3b6ea9ab7a35c::t_7c33ae98a65ca0 19,35,51,68-70
+  s_c3b6ea9ab7a35c::t_9af3eb677cd764 71
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_e7a7bb04c758c7 385-392,394-414
+  s_c3b6ea9ab7a35c::t_98217b130c0a82 393
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "58861b673a463869aca3501f24aaa7614cd1e709",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+js/apps/dosbox/dosbox-worker.ts
+  s_c3b6ea9ab7a35c::t_dc1b27e15e4cd9 284
+js/apps/dosbox/engine.ts
+  s_c3b6ea9ab7a35c::t_076b22c1f4c306 19-22,34,54,68,73,97,202
+  s_c3b6ea9ab7a35c::t_cc6786a59a84bf 223-230,242-250,252-254,256-258,269-272,274-275,286
+  s_c3b6ea9ab7a35c::t_dc1b27e15e4cd9 251
+js/apps/dosbox/view.ts
+  s_c3b6ea9ab7a35c::t_a49ceb01b7bb65 1-4,6-12,16,20-22,28-30
+  s_c3b6ea9ab7a35c::t_a68eaeb0db9dbb 31
+js/apps/dosbox/dosbox-window.ts
+  s_c3b6ea9ab7a35c::t_cc5844f80c9ac9 3-7,19-20,23,39,43-51,60,71,80,87,90,94,103-106,112-124,127,131,134,150
+js/apps/dosbox/index.ts
+  s_c3b6ea9ab7a35c::t_a49ceb01b7bb65 3-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "e18a7fa1f5c2b4e848230ae067a12121a27e0593",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

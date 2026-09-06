@@ -1,0 +1,33 @@
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_4bedd2900a9bc8 214
+  s_c3b6ea9ab7a35c::t_24dc152989b6f1 19-25,71-72,94-95,209-213,221-231,237-238,240,242,251,253-255
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_24dc152989b6f1 83,128
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_24dc152989b6f1 104
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_24dc152989b6f1 498
+sdk/gui/widgets/input.ts
+  s_c3b6ea9ab7a35c::t_24dc152989b6f1 25
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_24dc152989b6f1 13
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_24dc152989b6f1 43,934-945
+  s_c3b6ea9ab7a35c::t_8473ebc2b04b0a 946-947
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "8b1f7493bf44840877d76024329e37115d7db25b",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

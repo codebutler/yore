@@ -1,0 +1,42 @@
+js/apps/page/driver.ts
+  s_c3b6ea9ab7a35c::t_7a3c3c92f9bedd 27
+js/apps/chirp/chirp-window.ts
+  s_c3b6ea9ab7a35c::t_8e0230cfb231aa 230-231
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_89174aac1486ec 14
+js/apps/mail/mail-window.ts
+  s_c3b6ea9ab7a35c::t_89174aac1486ec 14,80
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_7a3c3c92f9bedd 16
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_7a3c3c92f9bedd 39
+js/clipart.ts
+  s_c3b6ea9ab7a35c::t_7a3c3c92f9bedd 15
+js/boot-session.ts
+  s_c3b6ea9ab7a35c::t_8e0230cfb231aa 185,231
+  s_c3b6ea9ab7a35c::t_1e45b7783fcc6f 224-225
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_89174aac1486ec 83,128
+js/apps/groove/view.ts
+  s_c3b6ea9ab7a35c::t_7a3c3c92f9bedd 18
+js/file-picker.ts
+  s_c3b6ea9ab7a35c::t_8e0230cfb231aa 134,219
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_89174aac1486ec 159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "ceeb84619e1d3c0b6c4c32eecc7cc2b9273a80c7",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

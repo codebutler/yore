@@ -1,0 +1,124 @@
+js/apps/settings-sync/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 3-4
+js/apps/buzz/buddy-list-view.test.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 5
+js/apps/buzz/dialogs.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 7
+js/apps/calc/calc.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 6-7
+js/apps/machines/images-view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 20
+js/apps/buzz/signon-view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 7-8
+js/apps/tama/view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 24
+js/apps/settings-speech/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 9-10
+js/apps/buzz/dialogs.test.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 5
+js/apps/machines/settings-view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 25
+js/apps/hearts/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 9-10
+js/apps/clock/view.ts
+  s_c3b6ea9ab7a35c::t_257f3bdde0d3a9 27-28
+js/apps/settings-screensaver/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 8-9
+js/apps/reversi/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 7-8
+js/apps/groove/view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 24
+js/apps/settings-security/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 9-10
+js/apps/viewer/render-engine.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 27
+js/apps/machines/settings-view.test.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 5
+js/apps/machines/download-view.test.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 5
+js/apps/solitaire/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 11-12
+js/apps/butler/settings-view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 16
+js/apps/installer/view.ts
+  s_c3b6ea9ab7a35c::t_257f3bdde0d3a9 9
+  s_c3b6ea9ab7a35c::t_9b55aad9b705b2 8
+js/apps/settings-yorenet/server-view.ts
+  s_c3b6ea9ab7a35c::t_257f3bdde0d3a9 11
+js/apps/machines/view.test.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 5
+sdk/gui/window-chrome.ts
+  s_c3b6ea9ab7a35c::t_1465344f18796a 1-28
+js/apps/machines/download-view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 21
+js/apps/mail/compose-view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 22
+js/apps/buzz/scripts/console-view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 13
+js/apps/settings-yorenet/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 11-12
+docs/app-isolation.md
+  s_c3b6ea9ab7a35c::t_b5fd8345daa62e 212-216
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_d87f5c3175311f 2020
+  s_c3b6ea9ab7a35c::t_b5fd8345daa62e 13-14
+  s_c3b6ea9ab7a35c::t_e59bb643070eaf 83,87
+js/apps/stickies/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 17-18
+.claude/rules/gui-apps.md
+  s_c3b6ea9ab7a35c::t_b5fd8345daa62e 83-84
+js/apps/settings-display/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 7-8
+js/apps/solitaire/view.test.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 3-4
+js/apps/buzz/buddy-list-view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 23
+js/apps/machines/gallery-view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 26
+js/apps/hearts/view.test.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 3-4
+js/apps/tasks/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 5-6
+js/apps/tips/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 14-15
+js/apps/settings-yorenet/sharing-view.ts
+  s_c3b6ea9ab7a35c::t_257f3bdde0d3a9 10
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_3706a8773aa15f 78
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_9b9f575a08b33b 241-290
+js/apps/settings-yorenet/status-view.ts
+  s_c3b6ea9ab7a35c::t_257f3bdde0d3a9 8
+sdk/gui/view.ts
+  s_c3b6ea9ab7a35c::t_d87f5c3175311f 15-16
+js/apps/buzz/scripts/console-view.test.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 4
+js/apps/wine/catalog-view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 25
+js/apps/settings-packages/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 11-12
+js/apps/butler/settings-view.test.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 5
+js/apps/machines/view.ts
+  s_c3b6ea9ab7a35c::t_98151faddee291 35
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_e51def51c94ec6 8-9
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_d87f5c3175311f 25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "1a1ddfce3db4f4ad78ed3104677a8a40d8fc526d",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

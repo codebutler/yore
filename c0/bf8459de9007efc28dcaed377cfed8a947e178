@@ -1,0 +1,25 @@
+js/apps/executor/hub-view.ts
+  s_0599f212d2213c::t_3818258208cf16 20-36,91,94,175,207,241,253
+js/apps/executor/rootless-window.ts
+  s_0599f212d2213c::t_3818258208cf16 35
+js/apps/executor/view.ts
+  s_0599f212d2213c::t_3818258208cf16 6,16-17
+js/apps/executor/executor-window.ts
+  s_0599f212d2213c::t_3818258208cf16 64,230,238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "c0bf8459de9007efc28dcaed377cfed8a947e178",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

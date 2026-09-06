@@ -1,0 +1,42 @@
+sdk/gui/card-table.ts
+  s_c3b6ea9ab7a35c::t_1c6610b1343f0f 18,21,310,314
+  s_c3b6ea9ab7a35c::t_9e828f8d45be57 358,489
+  s_c3b6ea9ab7a35c::t_3092cfdb6be62e 398,439,647,707,816,864
+  s_c3b6ea9ab7a35c::t_5bec7b1b985128 8-11,39,290,315,320-323
+js/apps/hearts/hearts.ts
+  s_c3b6ea9ab7a35c::t_9e828f8d45be57 168
+js/apps/solitaire/games/pyramid.ts
+  s_c3b6ea9ab7a35c::t_9e828f8d45be57 397
+js/apps/solitaire/games/klondike.ts
+  s_c3b6ea9ab7a35c::t_9e828f8d45be57 113,340
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_8b0efc94ea0e4f 249
+js/apps/hearts/view.ts
+  s_c3b6ea9ab7a35c::t_b5d8689b53d4c0 237-240
+  s_c3b6ea9ab7a35c::t_e07bdb1827a3c3 114-115,236,248
+  s_c3b6ea9ab7a35c::t_b3dbead9cb6621 121-124
+js/apps/solitaire/games/spider.ts
+  s_c3b6ea9ab7a35c::t_9e828f8d45be57 128
+js/apps/solitaire/view.ts
+  s_c3b6ea9ab7a35c::t_e07bdb1827a3c3 180-181,258
+js/apps/solitaire/games/freecell.ts
+  s_c3b6ea9ab7a35c::t_9e828f8d45be57 106,374
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_8b0efc94ea0e4f 86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "83d3ce38b55e5a195ce5f3c8af9cd70879b300df",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

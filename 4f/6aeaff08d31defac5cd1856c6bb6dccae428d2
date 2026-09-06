@@ -1,0 +1,44 @@
+scripts/check-retained-boundary.mjs
+  s_0599f212d2213c::t_0e80e1547a82ee 158
+sdk/platform/renderer/dom-renderer.test.ts
+  s_0599f212d2213c::t_948bf5b584564c 11,13-14
+sdk/gui/internal/window-frame/title.test.ts
+  s_0599f212d2213c::t_948bf5b584564c 1-12
+sdk/gui/widget-kernel.ts
+  s_0599f212d2213c::t_8de80d743bc05e 153,347-351
+  s_0599f212d2213c::t_db695de18bed6f 352-353
+sdk/platform/renderer/dom-renderer.ts
+  s_0599f212d2213c::t_aefa9a7561f868 135,1668-1689,2159,2621-2622
+  s_0599f212d2213c::t_94071c0f899269 3533
+  s_0599f212d2213c::t_268074183cd3db 3506-3532,3534-3568
+  s_0599f212d2213c::t_8de80d743bc05e 529-530,1703-1708,3708-3709
+  s_0599f212d2213c::t_948bf5b584564c 665-668,687-694,698-701
+  s_0599f212d2213c::t_2a8820603ce0e5 3710
+sdk/gui/window-surface.ts
+  s_0599f212d2213c::t_fb1ab6651f8767 83-91,1026-1027,1036,1038
+sdk/platform/renderer/types.ts
+  s_0599f212d2213c::t_8de80d743bc05e 208-209,807-810,985,1134-1140,1264-1270
+sdk/gui/internal/window-frame/title-label.ts
+  s_0599f212d2213c::t_599750da102305 36,38-39
+  s_0599f212d2213c::t_fb1ab6651f8767 2-3,8,11-12,14,16-22,26,30-33,35,37,40-45
+sdk/gui/internal/window-frame/title.ts
+  s_0599f212d2213c::t_fb1ab6651f8767 1,6,10
+sdk/gui/internal/window-frame/title-label.test.ts
+  s_0599f212d2213c::t_948bf5b584564c 1-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "4f6aeaff08d31defac5cd1856c6bb6dccae428d2",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

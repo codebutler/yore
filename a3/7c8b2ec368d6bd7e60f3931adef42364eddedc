@@ -1,0 +1,29 @@
+sdk/gui/internal/window-frame/title-bar.ts
+  s_0599f212d2213c::t_ded293dc7cb559 12
+scripts/check-retained-boundary.mjs
+  s_0599f212d2213c::t_420683245b631d 52-77,97,103-105
+  s_0599f212d2213c::t_1111b1cc08bb48 266
+  s_0599f212d2213c::t_ded293dc7cb559 4-6,106
+sdk/gui/internal/window-frame/title-chevron.test.ts
+  s_0599f212d2213c::t_ded293dc7cb559 1-9
+sdk/gui/internal/window-frame/title-label.ts
+  s_0599f212d2213c::t_ded293dc7cb559 6
+sdk/gui/internal/window-frame/resize-handle.ts
+  s_0599f212d2213c::t_ded293dc7cb559 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "a37c8b2ec368d6bd7e60f3931adef42364eddedc",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

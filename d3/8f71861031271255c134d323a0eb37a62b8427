@@ -1,0 +1,37 @@
+sdk/platform/terminal-surface.ts
+  s_0599f212d2213c::t_9d5f7e94f665ff 22-23,30-31,34,37,48,57,62-63,65-71,73-75
+  s_0599f212d2213c::t_3c07fad5ab9567 27,45,47,64,72
+  s_0599f212d2213c::t_db5f2af9adbd15 76-77
+sdk/platform/renderer/types.ts
+  s_0599f212d2213c::t_9d5f7e94f665ff 942
+sdk/platform/vendors/xterm-terminal.ts
+  s_0599f212d2213c::t_9d5f7e94f665ff 181,214,225,230-234
+  s_0599f212d2213c::t_6ac41c1e76c418 235-236
+sdk/gui/widget-kernel.ts
+  s_0599f212d2213c::t_f9e7ad044cd04d 833,836
+  s_0599f212d2213c::t_9d5f7e94f665ff 85,90-94,201,656,670-673,676-678,699,709,844,858
+  s_0599f212d2213c::t_81c6eec3baa4e2 89
+sdk/gui/widget-kernel.test.ts
+  s_0599f212d2213c::t_9d5f7e94f665ff 310-325,410-414
+sdk/platform/renderer/dom-renderer.ts
+  s_0599f212d2213c::t_9d5f7e94f665ff 118-124,2017-2025,2027-2032,2279,2283,3186
+  s_0599f212d2213c::t_400ebdf56b1360 125-136,2282
+  s_0599f212d2213c::t_ace10a89641745 3393
+  s_0599f212d2213c::t_f9e7ad044cd04d 53,2004
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "d38f71861031271255c134d323a0eb37a62b8427",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

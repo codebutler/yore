@@ -1,0 +1,23 @@
+js/path-bar.ts
+  s_0599f212d2213c::t_6cbffe36a43cd5 16-19,98-99,113-114,131,133-134,138,317,319-320,360,371-373,398,408,410,418,431,434
+js/scripting/droplets.ts
+  s_0599f212d2213c::t_6cbffe36a43cd5 48-50,107-109,120
+js/file-picker.ts
+  s_0599f212d2213c::t_7ffc0579ddb74c 143-146,239-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "9c6496dbc26ffceea70e621297ed793374345df5",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

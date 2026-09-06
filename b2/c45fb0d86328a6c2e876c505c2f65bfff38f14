@@ -1,0 +1,57 @@
+js/file-transfer.ts
+  s_0599f212d2213c::t_d430f73b5ef709 1-56
+sdk/platform/renderer/types.ts
+  s_0599f212d2213c::t_d301d52d1aaa94 746
+js/external-drop.ts
+  s_0599f212d2213c::t_d430f73b5ef709 27,270-283
+  s_0599f212d2213c::t_109190fde16b4e 284
+sdk/platform/renderer/dom-renderer.ts
+  s_0599f212d2213c::t_b04259a43a75e2 1531
+  s_0599f212d2213c::t_655ed60a0bb8dd 156,243
+  s_0599f212d2213c::t_25c48279f487bf 244
+js/file-picker.ts
+  s_0599f212d2213c::t_32efad8deb0402 59,377-378
+sdk/gui/widget-kernel.test.ts
+  s_0599f212d2213c::t_7744cd65436328 142,177-183,209-216,223,233,238
+js/apps/filer/filer-window.ts
+  s_0599f212d2213c::t_32efad8deb0402 17-18,34
+sdk/gui/widgets/glyph.ts
+  s_0599f212d2213c::t_b04259a43a75e2 11
+sdk/gui/widget-kernel.ts
+  s_0599f212d2213c::t_c8bcd1ffced904 138-140,869-888,907-914,935
+js/dialog.ts
+  s_0599f212d2213c::t_aff849a5312792 402
+js/folder-view.ts
+  s_0599f212d2213c::t_32efad8deb0402 20-22
+  s_0599f212d2213c::t_6b7cfa49a582cf 161
+  s_0599f212d2213c::t_4ecec88d29ab56 419,463-465,467-475,482-483,488-510,512-518
+  s_0599f212d2213c::t_984ab7e44ef81a 31,231,377-385,578
+  s_0599f212d2213c::t_958657ae89273b 32,284-285,318-319,321-322,327-329,337,342,345-352,354-356,359-360,362,367-369,373
+  s_0599f212d2213c::t_cd9df3f4640ea7 166-167,171-174,176,188,206,631-633
+  s_0599f212d2213c::t_89a631dcc4445c 320,331-334,338-339,341,466,476-481,484-487
+  s_0599f212d2213c::t_c9cc266acd4552 371
+  s_0599f212d2213c::t_826e9f81a54882 35-38,40-44,46,49-51,54,156,165,177-184,189-192,215,303,389,397-404,521,580,634-638,643-644
+  s_0599f212d2213c::t_796b817b534a2e 555
+  s_0599f212d2213c::t_19b226396c6655 39,47,266-270,279,290,420,511,553-554
+  s_0599f212d2213c::t_97620365e553a9 536,538
+  s_0599f212d2213c::t_991a263993fa76 537,539
+  s_0599f212d2213c::t_aff849a5312792 18,45,209,211,213,222,388
+  s_0599f212d2213c::t_28ece5f2a81f43 48
+  s_0599f212d2213c::t_02c8e29d651ee7 386-387
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "b2c45fb0d86328a6c2e876c505c2f65bfff38f14",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

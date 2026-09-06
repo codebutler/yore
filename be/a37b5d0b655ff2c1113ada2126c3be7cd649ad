@@ -1,0 +1,59 @@
+scripts/visual/compare-shell.mjs
+  s_0599f212d2213c::t_04f250fa8d85d4 19,31,51,70,74,199,201
+  s_0599f212d2213c::t_91e1d108169d92 75-79
+  s_0599f212d2213c::t_17fe95760ae77d 30,32,50,72-73,116
+scripts/migrate-toolkit-class-imports.mjs
+  s_0599f212d2213c::t_3a1607b6a70027 50
+  s_0599f212d2213c::t_b2379bc81a78e7 9
+  s_0599f212d2213c::t_66758dff578564 1-8,10-49,51-78,83-85,89-128,130-195
+  s_0599f212d2213c::t_c0f923dcbad880 79-82,86-88,129
+package.json
+  s_0599f212d2213c::t_e62cb684cd4ceb 16
+CLAUDE.md
+  s_0599f212d2213c::t_466b7f828dc119 60
+scripts/check-public-toolkit-api.mjs
+  s_0599f212d2213c::t_c55bee308ffc71 15-16,70-79,230,237-248,305-309,311
+  s_0599f212d2213c::t_a2fe7cadc85dcb 249-251
+scripts/visual/capture-shell.mjs
+  s_0599f212d2213c::t_e8e5d83a83f38c 95,97,110-116,222,303-326,330,401,407,429-430,432,478-480,482-484,486-488,490-496,617-623,625-629,636-639,641-651
+  s_0599f212d2213c::t_0d627bba541f8b 640
+  s_0599f212d2213c::t_04f250fa8d85d4 84,96,402-406,531-533,604-609
+  s_0599f212d2213c::t_36556b5f78cf05 22-24,481,485,489
+  s_0599f212d2213c::t_70f72db1c6ef85 431
+  s_0599f212d2213c::t_1b7935621a2a94 535-575,579-580,582-589,591-592,594-603
+  s_0599f212d2213c::t_9398688883d2d2 610
+  s_0599f212d2213c::t_e15fb6120359d8 17-21,470,472,624
+  s_0599f212d2213c::t_bdda145ec11f31 180-191
+  s_0599f212d2213c::t_11b498d6701d8a 497-505,530,612-616
+  s_0599f212d2213c::t_e33530120ce0eb 630-633
+  s_0599f212d2213c::t_ee2410fe80ef4c 157-162,179
+  s_0599f212d2213c::t_2e7530e13bfa85 634-635
+  s_0599f212d2213c::t_91e1d108169d92 409
+  s_0599f212d2213c::t_1274984e4af12c 117-118
+scripts/visual/README.md
+  s_0599f212d2213c::t_8fe23f4729db77 16-19
+.claude/rules/gui-apps.md
+  s_0599f212d2213c::t_8fe23f4729db77 378,468-471,476-477,520-521,614,622
+scripts/check-public-toolkit-api-allowlist.mjs
+  s_0599f212d2213c::t_c4cac0d0834946 36-38
+  s_0599f212d2213c::t_c55bee308ffc71 9-32,39-72
+  s_0599f212d2213c::t_02ebf7326b2784 33-35
+scripts/migrate-toolkit-class-imports.test.js
+  s_0599f212d2213c::t_c0f923dcbad880 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "bea37b5d0b655ff2c1113ada2126c3be7cd649ad",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

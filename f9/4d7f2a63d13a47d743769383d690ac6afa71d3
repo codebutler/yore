@@ -1,0 +1,41 @@
+sdk/gui/widgets/widget.ts
+  s_0599f212d2213c::t_f543b8bb7bbacb 1274-1277
+js/apps/amp/sequencer.ts
+  s_0599f212d2213c::t_0d38804e9fb17a 154,162,282-283,292
+  s_0599f212d2213c::t_3f9c8a6c1f4d86 160-161
+  s_0599f212d2213c::t_d5347333dc4e3e 25-28,100,148,183-184,194
+  s_0599f212d2213c::t_b307758e6fc67b 21
+  s_0599f212d2213c::t_c5d58ede8fee50 138
+  s_0599f212d2213c::t_7d125711edf662 80-99,101-106,169
+js/apps/amp/view.ts
+  s_0599f212d2213c::t_b307758e6fc67b 14-15,24
+  s_0599f212d2213c::t_d5347333dc4e3e 21-23,70,79,91,198,239,254,269
+  s_0599f212d2213c::t_e8e04239f46d80 129
+js/apps/amp/amp-window.ts
+  s_0599f212d2213c::t_c5d58ede8fee50 197
+  s_0599f212d2213c::t_7d125711edf662 161,193,250-252
+  s_0599f212d2213c::t_695d48645ce451 148
+  s_0599f212d2213c::t_d5347333dc4e3e 14,17-18,222,231,315-316
+  s_0599f212d2213c::t_884f3560ac24ea 169-175
+  s_0599f212d2213c::t_b12f706e76c2fa 190,208-209
+sdk/gui/widgets/button.test.ts
+  s_0599f212d2213c::t_5798acf7b267af 93-98
+sdk/platform/renderer/types.ts
+  s_0599f212d2213c::t_f543b8bb7bbacb 633
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "f94d7f2a63d13a47d743769383d690ac6afa71d3",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

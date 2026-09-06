@@ -1,0 +1,21 @@
+js/taskbar/clock.ts
+  s_0599f212d2213c::t_a3f270865f1156 12-17,47,56-57
+js/taskbar/show-desktop.ts
+  s_0599f212d2213c::t_a3f270865f1156 4-9,133-134,136-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "b61b280a9cc904d6e4c114e56e0d32d31b33722e",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

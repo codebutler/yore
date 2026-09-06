@@ -1,0 +1,41 @@
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_a5398233f299ec 96-98,119-120,337,345
+sdk/gui/widgets/article.ts
+  s_c3b6ea9ab7a35c::t_46f5bd18beea66 1-9
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_b9789a3fb20f25 256
+  s_c3b6ea9ab7a35c::t_a5398233f299ec 7,14,234-253,255
+  s_c3b6ea9ab7a35c::t_0e2a570ac8453e 254
+  s_c3b6ea9ab7a35c::t_13a617be32e990 257-258
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_a5398233f299ec 83,128
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_46f5bd18beea66 100-101
+sdk/gui/widgets/content-frame.ts
+  s_c3b6ea9ab7a35c::t_46f5bd18beea66 1-13
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_46f5bd18beea66 86
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_a5398233f299ec 13
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_46f5bd18beea66 329-330
+js/quick-look.ts
+  s_c3b6ea9ab7a35c::t_b40d7b03799e75 646-649,657
+  s_c3b6ea9ab7a35c::t_026a097234f494 607
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "f520a81b9d59ffcfd759a4a1e0fad2d88423793c",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+js/apps/executor/rootless-window.ts
+  s_0599f212d2213c::t_dec0feeb3a1dd3 34,802,811,828,837,886
+js/apps/mandelbrot/index.ts
+  s_0599f212d2213c::t_dec0feeb3a1dd3 32,76,116-117
+  s_0599f212d2213c::t_b29eea38c55ed6 136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "abb1a2b5d0cf8d775529c99fef87905f890fc9cc",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

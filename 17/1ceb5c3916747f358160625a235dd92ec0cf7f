@@ -1,0 +1,42 @@
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_004c391a432d51 835-842
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_15d9bae595eb98 112-113
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_004c391a432d51 458
+  s_c3b6ea9ab7a35c::t_15d9bae595eb98 473,609-610,766-767
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_15d9bae595eb98 1056,1371-1379
+  s_c3b6ea9ab7a35c::t_94d5e0c0ab5622 842
+  s_c3b6ea9ab7a35c::t_49582602e169e7 1380-1381
+sdk/gui/widgets/image.ts
+  s_c3b6ea9ab7a35c::t_15d9bae595eb98 28-35
+sdk/gui/retained.ts
+  s_c3b6ea9ab7a35c::t_15d9bae595eb98 138-139,273-285
+  s_c3b6ea9ab7a35c::t_991fe5d68190ab 286
+sdk/gui/widgets/canvas.ts
+  s_c3b6ea9ab7a35c::t_08358296c57ff2 29
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_15d9bae595eb98 33,1078-1113
+  s_c3b6ea9ab7a35c::t_afb4c738ca7691 1114-1115
+sdk/gui/widgets/video-player.ts
+  s_c3b6ea9ab7a35c::t_08358296c57ff2 15
+sdk/gui/widgets/img.ts
+  s_c3b6ea9ab7a35c::t_15d9bae595eb98 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "171ceb5c3916747f358160625a235dd92ec0cf7f",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

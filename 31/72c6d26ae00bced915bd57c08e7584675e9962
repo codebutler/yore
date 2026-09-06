@@ -1,0 +1,153 @@
+js/apps/archiver/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 22
+js/apps/machines/images-view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 17
+js/apps/weave/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 49
+js/taskbar/quick-launch.ts
+  s_0599f212d2213c::t_1c58d4a30bd66c 26,30
+js/apps/executor/hub-view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 224
+  s_0599f212d2213c::t_1c58d4a30bd66c 32
+js/apps/executor/compat-view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 27
+js/apps/glyphs/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 27-28,244
+js/apps/calendar/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 19
+js/apps/settings-network/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 37
+js/apps/terminal/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 28
+sdk/gui/each.ts
+  s_0599f212d2213c::t_649e8c59b30169 7
+scripts/check-public-toolkit-api-allowlist.mjs
+  s_0599f212d2213c::t_f0aa7863baea3d 72-73
+js/apps/settings-yorenet/server-view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 30
+js/taskbar/task-buttons.ts
+  s_0599f212d2213c::t_9dab46bbab7e19 23
+js/apps/internals/view-bus.ts
+  s_0599f212d2213c::t_f04f9263932e3f 16-17
+js/apps/internals/view-registry.ts
+  s_0599f212d2213c::t_f04f9263932e3f 17
+sdk/gui/toolkit.ts
+  s_0599f212d2213c::t_d2fd4d52d5d4ec 2425
+  s_0599f212d2213c::t_0ed8e4d60f4fb4 10,93-94
+  s_0599f212d2213c::t_9e32a0ecd15848 17,98
+  s_0599f212d2213c::t_649e8c59b30169 97
+  s_0599f212d2213c::t_be7f743e3ba3b0 2426
+js/apps/scribe/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 23
+js/apps/viewer/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 21,199
+js/apps/buzz/chat-room-view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 15
+sdk/gui/bind-widget.ts
+  s_0599f212d2213c::t_649e8c59b30169 5-6
+sdk/gui/internal/reactive.ts
+  s_0599f212d2213c::t_f2ee2eb24c4a5c 1-2,6-13,15-23,25-74
+  s_0599f212d2213c::t_0ed8e4d60f4fb4 3-5,14,24
+scripts/migrate-toolkit-class-imports.mjs
+  s_0599f212d2213c::t_e19d33c1588d13 1877-1882
+  s_0599f212d2213c::t_de9a749e1893dd 68-73
+  s_0599f212d2213c::t_adfeb0d0d9b42d 1862-1863
+  s_0599f212d2213c::t_0ed8e4d60f4fb4 2583
+  s_0599f212d2213c::t_6dbaba1be124c9 249,259,269,292-293,299-300,309
+  s_0599f212d2213c::t_2dba118905d2ac 1850-1851
+  s_0599f212d2213c::t_886bd59c7d078b 1901-1914
+  s_0599f212d2213c::t_ee03201814fe83 275,2534-2535
+  s_0599f212d2213c::t_3fd5b789495c5f 1735-1761
+  s_0599f212d2213c::t_42690f2b074ea0 1995,2001
+  s_0599f212d2213c::t_f3031964406dd8 1864
+  s_0599f212d2213c::t_98e1a768a6b8bf 1529,1561,1634-1648,1650-1657,1837
+  s_0599f212d2213c::t_1b21898ba37401 850
+  s_0599f212d2213c::t_ad0df8f517b382 1688-1689
+  s_0599f212d2213c::t_190f4a5d48a769 1535-1552,1563,1570
+  s_0599f212d2213c::t_81786b53992140 285-289,294-298,1556-1559,1690-1697,1773-1775,1788-1790,1798-1799,1801,1803-1811,1824-1826,1839,1841-1848,1868-1870,1872-1873,1883,1888-1890
+  s_0599f212d2213c::t_c70244d7e80ac8 1649,1937,1947
+  s_0599f212d2213c::t_bf328cdf4f3499 1605-1607
+  s_0599f212d2213c::t_14f110b5ffae52 1917-1936,1938-1946,1948-1971
+  s_0599f212d2213c::t_640f727b898adf 1520-1528,1530-1531,1583,1800,1838
+  s_0599f212d2213c::t_5bbe05907c27fd 1506-1519,1532-1534,1553-1555,1560,1562,1564-1569,1571-1574,1581-1582,1584-1604,1608-1633,1658-1687,1698-1734,1762-1772,1776-1787,1791-1797,1812-1823,1827-1836,1849,1852-1861,1865-1867,1871,1874-1875,1886-1887,1893-1900,1915-1916,1972-1984
+  s_0599f212d2213c::t_7e951beb374715 1575-1580
+  s_0599f212d2213c::t_23866e3fc27759 2475,2479-2481,2533,2536-2554,2562,2581,2605
+  s_0599f212d2213c::t_80ba36e9676e12 1891-1892
+  s_0599f212d2213c::t_c679d9c2714f3b 1802,1840
+  s_0599f212d2213c::t_8f00a88bbee712 1876,1884-1885
+js/apps/atlas/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 18,95
+js/apps/help/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 39
+js/apps/settings-yorenet/sharing-view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 21
+js/apps/tasks/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 18
+js/apps/machines/gallery-view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 23
+js/taskbar/tray.ts
+  s_0599f212d2213c::t_1c58d4a30bd66c 13
+  s_0599f212d2213c::t_9dab46bbab7e19 21
+scripts/migrate-toolkit-class-imports.test.js
+  s_0599f212d2213c::t_30a0a7e059b88a 699
+  s_0599f212d2213c::t_514770e77f44db 6,685-698,701-704,706-714,719-721,723-726,728-758,762-764,766-767,776,787,797
+  s_0599f212d2213c::t_1d77157b1283df 705,727
+  s_0599f212d2213c::t_81786b53992140 715-718,759-761
+  s_0599f212d2213c::t_c70244d7e80ac8 722
+  s_0599f212d2213c::t_dd4bdc893bff24 765
+  s_0599f212d2213c::t_6aa85a02220d75 700
+js/apps/beacon/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 45-46
+scripts/check-retained-boundary.mjs
+  s_0599f212d2213c::t_7b753a2fa29c03 148
+js/apps/internals/view-network.ts
+  s_0599f212d2213c::t_f04f9263932e3f 13-14,149
+  s_0599f212d2213c::t_17cee255880f1b 22
+js/apps/burst/panels.ts
+  s_0599f212d2213c::t_f04f9263932e3f 38
+js/apps/settings-security/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 21
+js/apps/settings-sync/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 13
+js/apps/hearts/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 18
+js/apps/internals/view-catalog.ts
+  s_0599f212d2213c::t_f04f9263932e3f 12
+js/apps/installer/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 19
+js/apps/machines/vm-view.ts
+  s_0599f212d2213c::t_1c58d4a30bd66c 36
+  s_0599f212d2213c::t_f04f9263932e3f 377
+js/apps/solitaire/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 20
+js/apps/internals/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 11
+js/apps/machines/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 31-32
+js/apps/settings-packages/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 22
+js/apps/surf/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 46
+js/apps/chirp/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 27-28
+js/apps/buzz/buddy-list-view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 19
+js/apps/clock/view.ts
+  s_0599f212d2213c::t_f04f9263932e3f 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "3172c6d26ae00bced915bd57c08e7584675e9962",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

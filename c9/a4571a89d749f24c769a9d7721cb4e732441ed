@@ -1,0 +1,75 @@
+js/taskbar/index.ts
+  s_c3b6ea9ab7a35c::t_d3d2b4d01040e2 136,138-141
+  s_c3b6ea9ab7a35c::t_ef95c5a3cbfccc 135,137,142
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_40fd4d4d8fe482 1560-1569
+js/taskbar/tray.ts
+  s_c3b6ea9ab7a35c::t_7b8f62fb6ec2ae 274
+js/taskbar/quick-launch.ts
+  s_c3b6ea9ab7a35c::t_cbb9cf088a41b0 390,405-413
+  s_c3b6ea9ab7a35c::t_bae25b1f486cec 196
+  s_c3b6ea9ab7a35c::t_cb0c85b22a8b2c 242
+  s_c3b6ea9ab7a35c::t_093f301f0baf2b 195,197,361-364,414-415
+  s_c3b6ea9ab7a35c::t_f524ed3bf57dcb 239-241,243,375-376
+  s_c3b6ea9ab7a35c::t_4b3aea25f704a0 391-404
+js/taskbar/start-menu.ts
+  s_c3b6ea9ab7a35c::t_7e2ac93df2b6e6 461,466,475-478,551,708,714-715
+  s_c3b6ea9ab7a35c::t_4b3aea25f704a0 73
+  s_c3b6ea9ab7a35c::t_21fabb53e294db 226,239,518
+  s_c3b6ea9ab7a35c::t_501524c3a1f3e5 598
+  s_c3b6ea9ab7a35c::t_04251b9bbd03ff 718,723
+  s_c3b6ea9ab7a35c::t_c786367dcb237d 802-803
+  s_c3b6ea9ab7a35c::t_573d8a66c0afd3 252-254,506-507,513-515,517,604-606
+  s_c3b6ea9ab7a35c::t_d79f867f3c52cd 727-747
+  s_c3b6ea9ab7a35c::t_130be22e31bba3 508,516
+  s_c3b6ea9ab7a35c::t_2be69638a80839 509-512
+js/taskbar/task-buttons.ts
+  s_c3b6ea9ab7a35c::t_1a65f8df942f7f 391
+  s_c3b6ea9ab7a35c::t_e0f1046e5a22d0 183,233-240,280-286,317-319,379,397-398
+  s_c3b6ea9ab7a35c::t_9ee533ed8feb38 325
+  s_c3b6ea9ab7a35c::t_622efba6e71dc5 433
+  s_c3b6ea9ab7a35c::t_4c30cc6844531c 265-272
+  s_c3b6ea9ab7a35c::t_c5c0385d7e3d02 412,423,440,443,450,454-471,478
+  s_c3b6ea9ab7a35c::t_65950de9cae628 434
+scripts/visual/shoot-windows.mjs
+  s_c3b6ea9ab7a35c::t_b390223e8b5333 799,1141-1142,1149-1152
+  s_c3b6ea9ab7a35c::t_4b3aea25f704a0 88-97,115-120,325,327,329-352,386,739,1113-1114
+  s_c3b6ea9ab7a35c::t_2bfdb3933e4f39 423-425,496-509
+  s_c3b6ea9ab7a35c::t_5dd01d57d1ddb4 311,322-324,353-354,783,796,827,835,1180
+  s_c3b6ea9ab7a35c::t_7598459ab91a28 653-657
+  s_c3b6ea9ab7a35c::t_21d47b57b3e492 187-191,200-201,204-208
+  s_c3b6ea9ab7a35c::t_d8dcd51ebf7710 1155-1176
+  s_c3b6ea9ab7a35c::t_bdc4ea30286d9e 1098-1102,1111-1112,1115-1119
+  s_c3b6ea9ab7a35c::t_bdeee858bd8fc3 192-199,1103-1110
+  s_c3b6ea9ab7a35c::t_7725e473e26002 232-250,1137
+  s_c3b6ea9ab7a35c::t_e444ce66d601ac 1143-1148
+  s_c3b6ea9ab7a35c::t_6b7993a1f4b6db 36-40,67,69,181-186,1220-1226,1228-1236
+  s_c3b6ea9ab7a35c::t_c5617710db1e6f 1188
+  s_c3b6ea9ab7a35c::t_43388bc166275f 1202-1208,1214
+  s_c3b6ea9ab7a35c::t_0f07fd328ccf3d 740-741,743-744
+  s_c3b6ea9ab7a35c::t_de7b58f8c343c6 357-361
+  s_c3b6ea9ab7a35c::t_0886baca77f040 177-180
+  s_c3b6ea9ab7a35c::t_d124cd0b90c34c 742,1088-1097,1120-1123
+  s_c3b6ea9ab7a35c::t_2b00f53e712641 1189-1195,1199
+  s_c3b6ea9ab7a35c::t_d762add8a3e513 41,103-106,114,1227
+  s_c3b6ea9ab7a35c::t_bc5d00838643ed 373-385,387-408
+  s_c3b6ea9ab7a35c::t_d4bd6a13b3e107 202-203
+scripts/visual/README.md
+  s_c3b6ea9ab7a35c::t_533d1d1290bbc5 20-29,90-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "c9a4571a89d749f24c769a9d7721cb4e732441ed",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+js/apps/butler/butler-window.ts
+  s_c3b6ea9ab7a35c::t_6dde7c9791a5b3 7,12,22,78,97,258,290,300-303,314
+  s_c3b6ea9ab7a35c::t_feb9d73e29c12c 1-4
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_b7bc4400a73c37 71,469-476
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_b7bc4400a73c37 130-132,341
+.claude/rules/gui-apps.md
+  s_c3b6ea9ab7a35c::t_6dde7c9791a5b3 263-265
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_b7bc4400a73c37 87
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_b7bc4400a73c37 43,57,303,1043-1049,1173,1229-1233,1235
+  s_c3b6ea9ab7a35c::t_383ea390e0fd87 1234
+sdk/platform/renderer/assistant-character.ts
+  s_c3b6ea9ab7a35c::t_42d521b25929f3 130,146-147
+  s_c3b6ea9ab7a35c::t_21909494b0a9da 1-75,77-96,98-101,103-129,131-145,148-168
+  s_c3b6ea9ab7a35c::t_1295df29d4759c 76,97,102
+sdk/gui/widgets/assistant-character.test.ts
+  s_c3b6ea9ab7a35c::t_b7bc4400a73c37 1-31
+js/apps/butler/view.ts
+  s_c3b6ea9ab7a35c::t_6dde7c9791a5b3 16,51-52,130
+  s_c3b6ea9ab7a35c::t_feb9d73e29c12c 32,49
+  s_c3b6ea9ab7a35c::t_42d521b25929f3 33
+  s_c3b6ea9ab7a35c::t_1295df29d4759c 50
+sdk/gui/widgets/assistant-character.ts
+  s_c3b6ea9ab7a35c::t_21909494b0a9da 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "049d4b5b0eddfc935053908719f78a9500b7dd28",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

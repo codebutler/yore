@@ -1,0 +1,37 @@
+scripts/e2e/retained-doom.mjs
+  s_c3b6ea9ab7a35c::t_317d751c0557f2 9,49-60
+  s_c3b6ea9ab7a35c::t_f7a31866a2f994 1-8,10-48,61-81
+js/apps/doom/doom-window.ts
+  s_c3b6ea9ab7a35c::t_a017756ff7d8e3 92-96
+  s_c3b6ea9ab7a35c::t_31bef32ab2c88f 26-28,36-38,61,68-70,72-79,91,195-196,304,351
+  s_c3b6ea9ab7a35c::t_2f93948dd848b9 215,425-429
+  s_c3b6ea9ab7a35c::t_2da0373eb4fa69 235,252,261,272,276-279,360-361,373,391,393,414,424,430,436,443-444
+  s_c3b6ea9ab7a35c::t_af2367d4537492 97
+  s_c3b6ea9ab7a35c::t_3f90114f8feaa9 431
+js/apps/doom/index.ts
+  s_c3b6ea9ab7a35c::t_d242a148d3e258 40
+  s_c3b6ea9ab7a35c::t_89d965b8bda21c 4-6
+js/apps/doom/view.ts
+  s_c3b6ea9ab7a35c::t_d242a148d3e258 18,22-23,26
+  s_c3b6ea9ab7a35c::t_0e4fa77e22050d 5-6,8-14,21,29-31
+  s_c3b6ea9ab7a35c::t_02d3daf94c471b 32
+sdk/platform/vendors/doom.ts
+  s_c3b6ea9ab7a35c::t_7d2ac796f79ab4 1-47,49-52,57-58,66-82,88-90
+  s_c3b6ea9ab7a35c::t_29297ea60a89de 48,53-56,59-65,83-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "ab214ea811811ae3c0e5bc701479b72a0141a88f",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+js/apps/chopper/input.ts
+  s_0599f212d2213c::t_e60906418c96d9 6
+js/apps/chopper/view.ts
+  s_0599f212d2213c::t_e60906418c96d9 8-16,20-25,108,115-116,127,135,148-150,154-155,157,171-172,174,184,187,194,200-202,206,215-216,232,236-238,244-246,249,257-258,264,278,285,306,318,323,340,343,355-357,380-381,407-409,497,507-508,520-522,526,530,540,547,552,564
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "439eed0a4668c24ebcf1731b43a1514e31774a3e",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

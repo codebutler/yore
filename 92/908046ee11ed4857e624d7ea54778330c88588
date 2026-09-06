@@ -1,0 +1,37 @@
+scripts/e2e/retained-machines-images.mjs
+  s_c3b6ea9ab7a35c::t_f3c81a0cf57f15 143-145
+  s_c3b6ea9ab7a35c::t_a08db42dc8dd96 104,106
+  s_c3b6ea9ab7a35c::t_4152df532c2608 105
+  s_c3b6ea9ab7a35c::t_62b35b85197f73 128
+  s_c3b6ea9ab7a35c::t_abf1a46a206c47 101-103
+  s_c3b6ea9ab7a35c::t_1ce363dd78e0e9 54,57-63,67-73,95
+  s_c3b6ea9ab7a35c::t_cf0f20bf32c982 1-53,55-56,64-66,74-79,86-94,96-100,107-123,127,129-142,146-155
+  s_c3b6ea9ab7a35c::t_60880bc9de876c 124-126
+  s_c3b6ea9ab7a35c::t_f6f2669a5b44c6 80-85
+js/apps/machines/images-view.ts
+  s_c3b6ea9ab7a35c::t_ca173751ea5d17 36,77
+  s_c3b6ea9ab7a35c::t_5401860778aaf7 18-21,28,41,44,64-65,74-76,79,82,91-93
+  s_c3b6ea9ab7a35c::t_fce7bde1825084 94
+scripts/e2e/retained-mail-compose.mjs
+  s_c3b6ea9ab7a35c::t_c516430d793621 15-32,54
+  s_c3b6ea9ab7a35c::t_2e7d1f18c3d52b 93-96,100
+js/apps/machines/index.ts
+  s_c3b6ea9ab7a35c::t_39c4a2a427051c 701
+  s_c3b6ea9ab7a35c::t_5401860778aaf7 702
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "92908046ee11ed4857e624d7ea54778330c88588",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

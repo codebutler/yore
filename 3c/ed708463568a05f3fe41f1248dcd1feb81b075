@@ -1,0 +1,21 @@
+js/apps/flash/view.ts
+  s_c3b6ea9ab7a35c::t_f380586f2465dc 8,10-16
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_f380586f2465dc 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "3ced708463568a05f3fe41f1248dcd1feb81b075",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

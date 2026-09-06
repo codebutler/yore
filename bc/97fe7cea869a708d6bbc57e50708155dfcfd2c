@@ -1,0 +1,35 @@
+js/apps/scummvm/view.ts
+  s_c3b6ea9ab7a35c::t_30e67219a8a578 2,4-6,8-10,12-14,18,22,30-32
+  s_c3b6ea9ab7a35c::t_fa7245f0ce3f77 11,23-24
+  s_c3b6ea9ab7a35c::t_a4350d31a37b86 33
+js/apps/scummvm/index.ts
+  s_c3b6ea9ab7a35c::t_30e67219a8a578 2-5,39
+  s_c3b6ea9ab7a35c::t_5520c38c1fdf03 33
+js/apps/scummvm/scummvm-window.ts
+  s_c3b6ea9ab7a35c::t_fa7245f0ce3f77 45,55-57,72,81,96,105,120,129,213
+  s_c3b6ea9ab7a35c::t_30e67219a8a578 1-6,14-15,17,21-29,37-41,150,199-211,214-219,222-223,230
+  s_c3b6ea9ab7a35c::t_fbc7f11b5252be 46-50,212
+  s_c3b6ea9ab7a35c::t_bfc7ee9a846bea 58-62
+js/app-mount.ts
+  s_c3b6ea9ab7a35c::t_5520c38c1fdf03 111-114,272,522
+js/gui-app.ts
+  s_c3b6ea9ab7a35c::t_5520c38c1fdf03 64-66
+js/apps/scummvm/engine.ts
+  s_c3b6ea9ab7a35c::t_30e67219a8a578 10,19-20,27-29,44-45,90,107-109,115,130-132,171,219,244-268,270-272,283-286,288-289,305-307
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "bc97fe7cea869a708d6bbc57e50708155dfcfd2c",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

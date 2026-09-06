@@ -1,0 +1,40 @@
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_c05a3a46fde01d 83
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_a485238fd82fa1 92
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_f5e73d32a9ad76 12-13,37-45,94
+sdk/gui/widgets/image.ts
+  s_c3b6ea9ab7a35c::t_8a50964020c8e1 21-24
+sdk/gui/widgets/image.test.ts
+  s_c3b6ea9ab7a35c::t_5c74ec643420fb 1-12
+js/clipart.ts
+  s_c3b6ea9ab7a35c::t_623b96f1d1f8ef 17,20-25,94,96,98,103,107-110,112-113,120,122,125,129-130,139,141,148-149,155,158,176-178
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_8a50964020c8e1 461
+scripts/check-widget-docs.mjs
+  s_c3b6ea9ab7a35c::t_3b79131af4177c 30
+  s_c3b6ea9ab7a35c::t_ec01571cde6076 26-29
+.claude/rules/gui-apps.md
+  s_c3b6ea9ab7a35c::t_e8c088cab0daa9 151,315-316
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_8a50964020c8e1 995
+js/apps/calendar/calendar-window.ts
+  s_c3b6ea9ab7a35c::t_30e027e95a6e80 1-2,4-14,33,42,82-83,95-96,103,106-107,112-114,116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "20cedcb1fefd93012c95a04c089e2520c89d4957",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

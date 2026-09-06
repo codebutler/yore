@@ -136,7 +136,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     .onClick(() => opts.onDifficulty());
 
   const statsBtn = menuButton()
-    .cls("solitaire-stats-btn")
+    .ariaLabel("Statistics")
     .tooltip("Stats")
     .onClick(() => opts.onStats())
     .child(new Icon("trophy"));
@@ -153,10 +153,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
 
   const muteBtn = menuButton()
     .tooltip("Mute (M)")
-    .bindAttr(
-      "aria-pressed",
-      computed(() => (muted.get() ? "true" : "false")),
-    )
+    .bindPressed(muted)
     .onClick(() => cx.dispatch("mute"))
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
 
@@ -184,7 +181,8 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   // Lifetime-stats popover — the classic `.solitaire-stats-panel`, floating
   // over the board at the window's top-right, under the trophy button.
   const statsPanel = new Box()
-    .cls("solitaire-stats-panel")
+    .dialogRegion()
+    .ariaLabel("Lifetime statistics")
     .absolute()
     .top(38)
     .right(8)
@@ -235,7 +233,10 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
         offDismiss = onGlobalPointerStream({
           phase: "capture",
           onDown: (p) => {
-            if (p.hits(".solitaire-stats-panel, .solitaire-stats-btn")) return;
+            if (
+              p.hits('[role="dialog"][aria-label="Lifetime statistics"], [aria-label="Statistics"]')
+            )
+              return;
             setStatsVisible(false);
           },
         });

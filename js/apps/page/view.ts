@@ -143,7 +143,7 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     new ToolButton()
       .icon(glyph)
       .tooltip(tip)
-      .on("mousedown", (e) => e.preventDefault())
+      .onPointerPress((event) => event.preventDefault())
       .selected(
         computed(() => activeCmds.get().has(cmd)),
         (s) => s.bg(accent(0.22)),
@@ -198,7 +198,7 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     .child(plainButton("printer", "Print (Ctrl/⌘+P)", () => opts.onPrint()));
 
   const banner = new Label()
-    .cls("write-banner") // functional hook: the driver's print sheet hides it
+    .statusRegion()
     .text("Read only — this file lives on another machine.")
     .padX(10)
     .padY(4)

@@ -51,13 +51,10 @@ export function create() {
         onSnapshot: () => driver.snapshot(),
         onDetail: (v) => driver.setDetail(v),
       });
-      // hostEl runs synchronously — driver is assigned before build returns.
-      view.withHost((el) => {
-        driver = createCamDriver(el, {
-          onStatus: (m) => view.setStatus(m),
-          onFilterLabel: (l) => view.setFilterLabel(l),
-          onOverlay: (m) => view.setOverlay(m),
-        });
+      driver = createCamDriver(view.host, {
+        onStatus: (m) => view.setStatus(m),
+        onFilterLabel: (l) => view.setFilterLabel(l),
+        onOverlay: (m) => view.setOverlay(m),
       });
 
       return { driver: () => driver };

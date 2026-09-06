@@ -18,7 +18,6 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface FlashViewOpts {
   fileMenuItems(): unknown[];
@@ -28,7 +27,7 @@ export interface FlashViewOpts {
 
 export interface FlashView {
   root: Window;
-  withStageHost(fn: (el: Host) => void): void;
+  stageHost: Box;
   setStatus(text: string): void;
   dispose(): void;
 }
@@ -60,7 +59,7 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
 
   return {
     root,
-    withStageHost: (fn) => stageHost.hostEl(fn),
+    stageHost,
     setStatus: (text) => status.set(text),
   };
 }

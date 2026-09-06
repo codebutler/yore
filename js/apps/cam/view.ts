@@ -21,7 +21,6 @@ import {
   signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface CamViewOpts {
   /** The filter button was clicked — open the filter menu anchored at these
@@ -33,8 +32,7 @@ export interface CamViewOpts {
 
 export interface CamViewHandle {
   root: Window;
-  /** Hand the `.cam-view` host element to the platform-backed driver. */
-  withHost(fn: (el: Host) => void): void;
+  host: Box;
   setStatus(msg: string): void;
   setFilterLabel(label: string): void;
   /** Show/relabel the "NO SIGNAL"-style overlay; `null` hides it — mirrors
@@ -53,7 +51,7 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .gap(6)
     .tooltip("Filter")
     .child(filterLabel)
-    .child(new Glyph("px-chevron-down").color(accent(0.7)))
+    .child(new Glyph("px-chevron-down", { box: 14, icon: 14 }).color(accent(0.7)))
     .onClick((e) => opts.onFilterClick({ left: e.left, bottom: e.bottom }));
 
   const snapBtn = new ToolButton("SNAP")
@@ -123,7 +121,7 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
 
   return {
     root,
-    withHost: (fn) => host.hostEl(fn),
+    host,
     setStatus: (msg) => status.text(msg),
     setFilterLabel: (label) => filterLabel.text(label),
     setOverlay: (msg) => {

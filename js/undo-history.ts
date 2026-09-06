@@ -33,6 +33,7 @@
 // Yjs binding, a textarea's built-in stack) can take over.
 
 import type { KeySample } from "../sdk/platform/dom.ts";
+import type { WindowKeySample } from "../sdk/platform/window.ts";
 
 function isThenable(v: unknown): v is PromiseLike<unknown> {
   return !!v && typeof v === "object" && typeof (v as { then?: unknown }).then === "function";
@@ -225,7 +226,11 @@ export function historyKeydown(
 export function historyKeydown(history: ReturnType<typeof createHistory>, e: KeySample): boolean;
 export function historyKeydown(
   history: ReturnType<typeof createHistory>,
-  e: KeyboardEvent | KeySample,
+  e: WindowKeySample,
+): boolean;
+export function historyKeydown(
+  history: ReturnType<typeof createHistory>,
+  e: KeyboardEvent | KeySample | WindowKeySample,
 ) {
   if (!history) return false;
 

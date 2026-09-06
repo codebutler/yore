@@ -4,7 +4,7 @@
 // Guest wineyore.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/yorewm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
-import type { Host } from "../../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../../sdk/gui/toolkit.ts";
 import {
   createSockSab,
   createSockReadySab,
@@ -37,6 +37,7 @@ import {
 } from "./mounts.ts";
 import { createSab, createServicer } from "../../../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../../../sync-fs/vfs-backing.ts";
+import type * as VnetModule from "../../../../vnet/index.ts";
 
 type FsServicer = ReturnType<typeof createServicer>;
 
@@ -80,7 +81,7 @@ export interface BoxedBootOpts {
 }
 
 function makeHostBackend(): NetBackend {
-  let seam: Promise<typeof import("../../../../vnet/index.ts")> | null = null;
+  let seam: Promise<typeof VnetModule> | null = null;
   async function vnetReady() {
     seam ??= import("../../../../vnet/index.ts");
     const vnet = await seam;
@@ -102,11 +103,11 @@ function makeHostBackend(): NetBackend {
 }
 
 export function createBoxedWineDriver(
-  hostEl: Host,
+  hostWidget: Box,
   callbacks: WineCallbacks,
   bootOpts: BoxedBootOpts = {},
 ): WineDriver {
-  const host = hostEl.node().raw;
+  const host = hostWidget.__deprecated_el;
   host.replaceChildren();
   // Transparent host — a black fill showed as L-gutters around the rootless
   // canvas whenever the boot window size didn't match the guest HWND.
@@ -322,7 +323,7 @@ export function createBoxedWineDriver(
     };
     const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
     const onDown = (ev: MouseEvent) => {
-      canvas.focus({ preventScroll: true });
+      canvas.focus();
       if (ev.button < 3) buttons[ev.button] = true;
       sendMouse("mousedown", ev, ev.button);
     };
@@ -649,7 +650,7 @@ export function createBoxedWineDriver(
           callbacks.setTitle(program);
         }
         try {
-          canvas.focus({ preventScroll: true });
+          canvas.focus();
         } catch {
           /* ignore */
         }

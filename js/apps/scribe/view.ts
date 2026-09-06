@@ -146,7 +146,7 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
 
 function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
   const tree = buildDictionaryTree(APPS as AppsRegistry);
-  const list = new Box().flex("1 1 0").minH(0).scrollY().cls("yore-scroll-thin");
+  const list = new Box().flex("1 1 0").minH(0).scrollY().thinScrollbar();
   for (const group of tree) list.child(dictGroupView(group, onInsert));
   if (tree.length <= 1) {
     list.child(new EmptyState("No app has declared a scriptable surface yet."));

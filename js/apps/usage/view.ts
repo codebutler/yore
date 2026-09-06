@@ -128,11 +128,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
   const rescanBtn = new ToolButton()
     .child(new Icon("reload"))
     .tooltip("Rescan (Ctrl/⌘+R)")
-    .attr("aria-label", "Rescan")
-    .bindAttr(
-      "disabled",
-      computed(() => (scanning.get() ? "" : null)),
-    )
+    .ariaLabel("Rescan")
+    .bindDisabled(scanning)
     .onClick(cx.listener(() => cx.dispatch("rescan")));
   const totalLabel = new Label()
     .size(14)
@@ -162,9 +159,9 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       twisty
         .child(new Icon(row.expanded ? "chevron-down" : "chevron-right").w(12).h(12))
         .cursor("pointer")
-        .attr("aria-label", row.expanded ? "Collapse" : "Expand")
-        .on("click", (e) => {
-          e.stopPropagation();
+        .ariaLabel(row.expanded ? "Collapse" : "Expand")
+        .onClick((event) => {
+          event.consume();
           toggleExpand(row.node.path);
         });
     }
@@ -338,9 +335,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     const geom = sunburstGeom(chartSize.w, chartSize.h, MAX_DEPTH);
     return arcAtPoint(arcs.get(), geom, x, y);
   }
-  chart.on("pointermove", (e) => {
-    const me = e as unknown as { offsetX: number; offsetY: number };
-    const hit = chartHit(me.offsetX, me.offsetY);
+  chart.onPointerMove((point) => {
+    const hit = chartHit(point.x, point.y);
     if (hit === "hub" || hit == null) {
       hovered.set(null);
       hoverText.set(hit === "hub" ? "Click to focus the parent folder" : null);
@@ -351,7 +347,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     const pct = focus && focus.size > 0 ? Math.round((hit.node.size / focus.size) * 100) : 0;
     hoverText.set(`${hit.node.path} — ${formatBytes(hit.node.size)} (${pct}%)`);
   });
-  chart.on("pointerleave", () => {
+  chart.onPointerLeave(() => {
     hovered.set(null);
     hoverText.set(null);
   });
@@ -386,7 +382,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
   // ── statusbar ──
   const status = new StatusBar().child(
     new Label()
-      .cls("yore-selectable")
+      .selectable()
       .nowrap()
       .ellipsis()
       .bindText(

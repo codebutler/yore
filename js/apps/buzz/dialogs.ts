@@ -222,7 +222,7 @@ export function buildGetinfoView(
             .minH(30)
             .bg(accent(0.04))
             .border(accent(0.2))
-            .cls("yore-selectable")
+            .selectable()
             .child(new Span().text(rec?.profile || "(no profile)")),
         ),
       )
@@ -239,7 +239,7 @@ export function buildGetinfoView(
             .font("'Geist Mono', monospace")
             .color(fg(0.75))
             .wrapAnywhere()
-            .cls("yore-selectable")
+            .selectable()
             .child(new Span().text(pubkey)),
         ),
       );
@@ -308,7 +308,7 @@ export function buildJoinChatView(
   const h = mountView(chrome, (cx: ViewCx) => {
     void cx;
     const nameInput = new Input().wFull().placeholder("#cool-lounge");
-    const pwInput = new Input().wFull().attr("type", "password");
+    const pwInput = new Input().wFull().type("password");
     function go(): void {
       const raw = nameInput.getValue().trim();
       if (!raw) return;

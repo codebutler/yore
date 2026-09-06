@@ -2,19 +2,17 @@
 // toggles to a free-text path input, with folder-completion autocomplete.
 // Shared by the file picker and Filer.
 //
-//   const bar = await createPathBar({
+//   const bar = new PathBar({
 //     path: '/Home',
 //     onNavigate: (p) => goTo(p),     // crumb click, a completion accept, or
 //                                      // a committed typed path
 //     goBack, goForward, goUp,        // () => void  — host owns history
 //     canGoBack, canGoForward, canGoUp, // () => bool — drive the disabled state
 //   });
-//   topbar.appendChild(bar.el);
+//   topbar.child(bar);
 //   // …on navigation:
 //   bar.setPath(newPath);
-//   // …on teardown (pops any pending path-edit keyboard handler, closes any
-//   // open completion popup):
-//   bar.destroy();
+//   // Teardown is ordinary Widget disposal through the owning parent.
 //
 // The bar owns NO history and NO view-mode toggle — both are the host's
 // job. It only renders the current path (as crumbs or an editable field)
@@ -54,29 +52,11 @@
 // whose token is stale) rather than a setTimeout — vfsList's latency doesn't
 // warrant a real timer, and this is the established in-repo convention.
 //
-// Toolkit widgets, boot-graph note: path-bar.js is reached from
-// js/file-picker.js, which sits in main.js's pre-swControlled static import
-// graph (main.js → run-dialog.js → file-picker.js, armed at boot for the F2/
-// Run-dialog "Browse…" path and the Start-menu picker uses) — so this module
-// must not statically import a `.ts` file (the first uncontrolled page load
-// can't transpile raw TypeScript; see run-dialog.js's identical header
-// note). sdk/gui/toolkit.ts + sdk/gui/listbox.ts are loaded lazily inside
-// createPathBar() instead, cached after first resolution so every call after
-// the very first is instant. createPathBar() is therefore async — both
-// callers (file-picker.js's pickPath, filer-window.ts's refresh) already run
-// inside an async function and await it.
-
 import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { pushHandler } from "./keyboard.ts";
-import { wrapEl, type Host } from "../sdk/platform/dom.ts";
-
-export interface PathBarHandle {
-  el: unknown; // opaque; use mountInto() in DOM-free contexts
-  mountInto: (host: Host) => void;
-  setPath: (next: string) => void;
-  destroy: () => void;
-}
+import { Widget, Box, Span, Icon, GhostButton, Input, accent, fg } from "../sdk/gui/toolkit.ts";
+import { openListbox, type ListboxHandle } from "../sdk/gui/listbox.ts";
 
 // keyboard.ts's pushHandler signature is over-inferred from its many call
 // sites — retype it structurally at the import seam.
@@ -87,71 +67,13 @@ const pushKeyHandler = pushHandler as unknown as (
 
 const MAX_COMPLETIONS = 8;
 
-// Cached across calls — see the boot-graph note above.
-type ToolkitMod = typeof import("../sdk/gui/toolkit.ts");
-type ListboxMod = typeof import("../sdk/gui/listbox.ts");
-type Engine = {
-  Box: ToolkitMod["Box"];
-  Span: ToolkitMod["Span"];
-  Icon: ToolkitMod["Icon"];
-  GhostButton: ToolkitMod["GhostButton"];
-  Input: ToolkitMod["Input"];
-  accent: ToolkitMod["accent"];
-  fg: ToolkitMod["fg"];
-  openListbox: ListboxMod["openListbox"];
-};
-let enginePromise: Promise<Engine> | null = null;
-function loadEngine() {
-  return (enginePromise ??= Promise.all([
-    import("../sdk/gui/toolkit.ts"),
-    import("../sdk/gui/listbox.ts"),
-  ]).then(([toolkitMod, listboxMod]) => ({
-    Box: toolkitMod.Box,
-    Span: toolkitMod.Span,
-    Icon: toolkitMod.Icon,
-    GhostButton: toolkitMod.GhostButton,
-    Input: toolkitMod.Input,
-    accent: toolkitMod.accent,
-    fg: toolkitMod.fg,
-    openListbox: listboxMod.openListbox,
-  })));
-}
-
-// The one genuinely CSS-only bit inline styles can't express: hiding the
-// crumb scroller's own scrollbar (`::-webkit-scrollbar` is a pseudo-element;
-// `scrollbar-width` alone only covers Firefox). Adopted via Widget.rootCss —
-// path-bar.js sits outside js/apps/**, so the toolkit-purity gate (which
-// forbids app-side rootCss — see .claude/rules/gui-apps.md) doesn't apply to
-// it, and this is exactly the escape hatch's intended shape: a rule keyed on
-// a stable class this module itself controls, nothing a fluent call reaches.
-const HIDE_SCROLLBAR_CSS = `
-.yore-path-bar-scroll::-webkit-scrollbar { display: none; }
-`;
-
 function splitPath(path: string) {
   // '/' → []; '/Home' → ['Home']; '/Home/Documents' → ['Home','Documents'].
   if (!path || path === "/") return [];
   return path.replace(/^\/+/, "").split("/").filter(Boolean);
 }
 
-/**
- * @param {{
- *   path?: string,
- *   onNavigate: (path: string) => void,
- *   goBack?: () => void, goForward?: () => void, goUp?: () => void,
- *   canGoBack?: () => boolean, canGoForward?: () => boolean, canGoUp?: () => boolean,
- * }} opts
- */
-export async function createPathBar({
-  path = "/",
-  onNavigate,
-  goBack,
-  goForward,
-  goUp,
-  canGoBack,
-  canGoForward,
-  canGoUp,
-}: {
+export interface PathBarOptions {
   path?: string;
   onNavigate: (path: string) => void;
   goBack?: () => void;
@@ -160,10 +82,34 @@ export async function createPathBar({
   canGoBack?: () => boolean;
   canGoForward?: () => boolean;
   canGoUp?: () => boolean;
-}): Promise<PathBarHandle> {
-  const engine = await loadEngine();
-  const { Box, Span, Icon, GhostButton, Input, accent, fg, openListbox } = engine;
+}
 
+export class PathBar extends Widget {
+  #setPathImpl: (next: string) => void = () => {};
+
+  constructor(opts: PathBarOptions) {
+    super("div");
+    this.#setPathImpl = initializePathBar(this, opts);
+  }
+
+  setPath(next: string): void {
+    this.#setPathImpl(next);
+  }
+}
+
+function initializePathBar(
+  root: PathBar,
+  {
+    path = "/",
+    onNavigate,
+    goBack,
+    goForward,
+    goUp,
+    canGoBack,
+    canGoForward,
+    canGoUp,
+  }: PathBarOptions,
+): (next: string) => void {
   let currentPath = path || "/";
 
   // Path-bar text-entry mode: the crumb frame swaps to a text input.
@@ -178,10 +124,7 @@ export async function createPathBar({
 
   // Autocomplete state — edit mode only. `completionToken` is the staleness
   // guard for `updateCompletions`' vfsList await (see the header comment).
-  /** @type {import("../sdk/gui/listbox.ts").ListboxHandle<{path: string, label: string}> | null} */
-  let listbox:
-    | import("../sdk/gui/listbox.ts").ListboxHandle<{ path: string; label: string }>
-    | null = null;
+  let listbox: ListboxHandle<{ path: string; label: string }> | null = null;
   /** @type {Array<{path: string, label: string}>} */
   let completions: Array<{ path: string; label: string }> = [];
   let highlightIndex = -1;
@@ -194,13 +137,7 @@ export async function createPathBar({
   // ── Widget tree — built once; contents are rebuilt in place on every
   // renderNavButtons()/renderCrumbs() (setPath, edit-toggle, completions). ──
 
-  const root = new Box()
-    .flexRow()
-    .items("stretch")
-    .gap(6)
-    .growAuto()
-    .minW(0)
-    .font("'VT323', monospace");
+  root.flexRow().items("stretch").gap(6).growAuto().minW(0).font("'VT323', monospace");
 
   const navBox = new Box()
     .flexRow()
@@ -263,7 +200,7 @@ export async function createPathBar({
       .hover((s) => s.bg(accent(0.12)))
       .active((s) => s.bg(accent(0.12)));
     if (!isFirst) btn.borderLeft(accent(0.35));
-    btn.attr("aria-label", label);
+    btn.ariaLabel(label);
     btn.tooltip(label);
     if (disabled) {
       btn.disabled(true).opacity(0.4).cursor("default");
@@ -295,6 +232,13 @@ export async function createPathBar({
     lb.close();
   }
 
+  function dismissCompletions(handle: ListboxHandle<{ path: string; label: string }>) {
+    if (listbox !== handle) return;
+    listbox = null;
+    completions = [];
+    highlightIndex = -1;
+  }
+
   function buildCompletionRow(item: { label: string }) {
     return new Box()
       .flexRow()
@@ -318,11 +262,10 @@ export async function createPathBar({
       return;
     }
     if (!listbox) {
-      listbox = openListbox<{ path: string; label: string }>({
+      const handle = openListbox<{ path: string; label: string }>({
         anchor: () => fieldWidget!.rect(),
         placement: "bottom-start",
         matchWidth: true,
-        className: "yore-path-bar-completions",
         renderRow: buildCompletionRow,
         onActivate: (item) => acceptCompletion(item),
         onHover: (item, i) => {
@@ -331,7 +274,9 @@ export async function createPathBar({
             listbox?.setHighlight(i);
           }
         },
+        onDismiss: () => dismissCompletions(handle),
       });
+      listbox = handle;
     }
     listbox!.setItems(completions);
     listbox!.setHighlight(highlightIndex);
@@ -460,12 +405,12 @@ export async function createPathBar({
       .hover((s) => s.bg(accent(0.15)))
       .active((s) => s.bg(accent(0.15)));
     if (!editMode) b.groupHover((s) => s.opacity(1));
-    b.style("transform", "translateY(-50%)");
-    b.attr("aria-label", label);
+    b.translate(0, "-50%");
+    b.ariaLabel(label);
     b.tooltip(label);
     // Keep the input focused when clicking the toggle (so its blur — which
     // would exit edit mode — doesn't race our click).
-    b.on("mousedown", (e) => e.preventDefault());
+    b.onPointerPress((event) => event.preventDefault());
     b.onClick(() => (editMode ? exitEdit() : enterEdit()));
     b.child(new Icon("text-box").size(15));
     return b;
@@ -486,16 +431,14 @@ export async function createPathBar({
     // Inner scroller holds the crumbs / text input; the crumb frame itself
     // stays put so the absolutely-positioned edit toggle never scrolls away.
     const scroll = new Box()
-      .cls("yore-path-bar-scroll")
       .growAuto()
       .minW(0)
       .flexRow()
       .items("center")
       .gap(2)
-      .rootCss(HIDE_SCROLLBAR_CSS);
-    scroll.style("overflow-x", "auto");
-    scroll.style("overflow-y", "hidden");
-    scroll.style("scrollbar-width", "none");
+      .scrollbarWidth("none");
+    scroll.overflowX("auto");
+    scroll.overflowY("hidden");
     crumbsBox.child(scroll);
     crumbWidgets.push(scroll);
     scrollWidget = scroll;
@@ -515,12 +458,12 @@ export async function createPathBar({
         .bg("transparent")
         .color(fg(0.95))
         .focusStyle((i) => i.outline("none"));
-      field.style("letter-spacing", "inherit");
-      field.attr("spellcheck", "false");
-      field.attr("autocapitalize", "off");
-      field.attr("autocomplete", "off");
+      field.letterSpacing("inherit");
+      field.spellcheck(false);
+      field.autocapitalize("off");
+      field.autocomplete("off");
       field.value(currentPath);
-      field.on("blur", () => exitEdit());
+      field.onBlur(() => exitEdit());
       field.onInput(() => void updateCompletions());
       fieldWidget = field;
       scroll.child(field);
@@ -625,33 +568,21 @@ export async function createPathBar({
     if (!editMode) scrollToEnd();
   });
 
-  return {
-    el: root.el as unknown,
-    /** Mount this path-bar into a host element (the file picker's topbar
-     *  or Filer's window content pane). */
-    mountInto(host: Host) {
-      host.mount(wrapEl(root.el));
-    },
-    /** Reflect a host-driven navigation: re-render crumbs + nav disabled state. */
-    setPath(next: string) {
-      currentPath = next || "/";
-      renderNavButtons();
-      renderCrumbs();
-    },
-    /** Pop any pending path-edit keyboard handler, close any open completion
-     *  popup, and dispose the widget tree. */
-    destroy() {
-      offResize();
-      closeCompletions();
-      if (offEdit) {
-        offEdit();
-        offEdit = null;
-      }
-      editMode = false;
-      fieldWidget = null;
-      disposeNavButtons();
-      disposeCrumbWidgets();
-      root.dispose();
-    },
+  root.own(() => {
+    offResize();
+    closeCompletions();
+    if (offEdit) {
+      offEdit();
+      offEdit = null;
+    }
+    editMode = false;
+    fieldWidget = null;
+    scrollWidget = null;
+  });
+
+  return (next: string) => {
+    currentPath = next || "/";
+    renderNavButtons();
+    renderCrumbs();
   };
 }

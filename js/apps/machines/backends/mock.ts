@@ -5,18 +5,18 @@
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. `container` (the boot() handout) stays an opaque
 // `Host` — `screen.ts`'s `mountGuestScreen` does the one unavoidable
-// `.mount()` call. The canvas itself is `sdk/platform/canvas.ts`'s `CanvasEl`
+// `.mount()` call. The canvas itself is the GUI `Canvas` Widget
 // (this backend draws directly with `ctx()`, never hands the element to code
 // that would call `getContext` on it a second time, so transferring control
 // offscreen is safe here — unlike minivmac/basiliskii, which hand their
 // canvas to `js/wasm-worker/`'s own `getContext` call).
 
-import { createCanvas } from "../../../../sdk/platform/canvas.ts";
+import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { packDiskOverlay, V86_BLOCK_SIZE } from "../disk-overlay.ts";
 import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
-import type { Host } from "../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 
 /** Deterministic one-block CBHD so pagehide / Power Off persistence is testable. */
 function mockDiskOverlay(): Blob {
@@ -43,8 +43,8 @@ export const mockBackend: Backend = {
       },
     ];
   },
-  async boot(container: Host, profile, _savedState, _onProgress, diskOverlay): Promise<VmHandle> {
-    const cv = createCanvas();
+  async boot(container: Box, profile, _savedState, _onProgress, diskOverlay): Promise<VmHandle> {
+    const cv = new Canvas();
     cv.setBacking(320, 200);
 
     // Test hook: did Start pass a persisted overlay into boot()?
@@ -59,7 +59,7 @@ export const mockBackend: Backend = {
     ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
     if (overlaySize > 0) ctx.fillText(`overlay: ${overlaySize}b`, 12, 50);
 
-    const screen = mountGuestScreen(container, cv.el);
+    const screen = mountGuestScreen(container, cv);
     let paused = false;
     // Cycle device LEDs so screenshots/tests can exercise the activity flash
     // without a real guest. Destroy clears the timer.
@@ -98,11 +98,11 @@ export const mockBackend: Backend = {
       },
       pause() {
         paused = true;
-        cv.el.style("opacity", "0.5");
+        cv.opacity(0.5);
       },
       resume() {
         paused = false;
-        cv.el.style("opacity", "1");
+        cv.opacity(1);
       },
       reset() {
         ctx.fillStyle = "#000";
@@ -118,7 +118,7 @@ export const mockBackend: Backend = {
       },
       async destroy() {
         clearInterval(pulseTimer);
-        screen.remove();
+        screen.dispose();
       },
     };
   },

@@ -12,118 +12,11 @@
 // ./render.js, ./menu.js, ./sprites.js, ./state.js — index.ts owns the sim +
 // alerts + tray services; this driver only owns the device DOM + render loop.
 
-import { createEl, type Host } from "../../../sdk/platform/dom.ts";
-import { asCanvas } from "../../../sdk/platform/canvas.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
+import { Box, Button, Label, accent, bgWindow, fg } from "../../../sdk/gui/toolkit.ts";
 import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.ts";
 import { handleButton } from "./menu.ts";
 import { getState } from "./state.ts";
-
-// The classic style.css device rules, verbatim (bare selectors — the shadow
-// root is the scope, so the leading-indent `.tama-*` selectors apply directly).
-// Adopted into the host's root once per root. Includes the dark-mode media
-// override and the `:host([mobile])` fix.
-const DEVICE_CSS = `
-.tama-body {
-  padding: 14px 18px 18px;
-  display: flex;
-  justify-content: center;
-}
-.tama-device {
-  --device-w: 220px;
-  width: var(--device-w);
-  padding: 22px 18px 16px;
-  border: 1px solid rgb(var(--c-accent) / 0.5);
-  border-radius: 50% / 22%;
-  background:
-    radial-gradient(ellipse at 30% 18%, rgb(255 255 255 / 0.5) 0%, transparent 55%),
-    linear-gradient(180deg, rgb(var(--c-accent) / 0.12) 0%, rgb(var(--c-accent) / 0.04) 100%);
-  background-color: var(--bg-window);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.4),
-    inset 0 -2px 0 rgb(0 0 0 / 0.05),
-    2px 2px 0 rgb(var(--c-accent) / 0.18);
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-.tama-screen-bezel {
-  width: 168px;
-  height: 112px;
-  border: 2px solid rgb(var(--c-accent) / 0.65);
-  border-radius: 4px;
-  background: #6c7860;
-  box-shadow:
-    inset 0 2px 4px rgb(0 0 0 / 0.35),
-    inset 0 -1px 0 rgb(255 255 255 / 0.08);
-  position: relative;
-  overflow: hidden;
-}
-.tama-screen-glow {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse at 50% 40%, #c8d7a8 0%, #9eb084 75%, #889a72 100%);
-}
-.tama-lcd {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-.tama-buttons {
-  display: flex;
-  gap: 16px;
-  margin-top: 4px;
-}
-.tama-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  background:
-    radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.45) 0%, transparent 55%),
-    var(--bg-button);
-  color: rgb(var(--c-fg) / 0.85);
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  cursor: var(--cursor-pointer);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.35) inset,
-    0 -1px 0 rgb(0 0 0 / 0.08) inset,
-    1px 1px 0 rgb(var(--c-accent) / 0.18);
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
-}
-.tama-btn:hover { background-color: rgb(var(--c-accent) / 0.1); }
-.tama-btn:active {
-  transform: translateY(1px);
-  box-shadow:
-    0 1px 1px rgb(0 0 0 / 0.15) inset,
-    1px 1px 0 rgb(var(--c-accent) / 0.18);
-}
-.tama-brand {
-  font-family: 'VT323', monospace;
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  color: rgb(var(--c-fg) / 0.55);
-  text-transform: uppercase;
-  margin-top: -2px;
-}
-@media (prefers-color-scheme: dark) {
-  .tama-screen-bezel { border-color: rgb(140 195 255 / 0.6); }
-  .tama-screen-glow {
-    background:
-      radial-gradient(ellipse at 50% 40%, #aac28a 0%, #7c9268 75%, #647a52 100%);
-  }
-}
-:host([mobile]) .tama-body {
-  align-items: flex-start;
-  padding-top: 24px;
-}
-`;
 
 export interface EggKey {
   key: string;
@@ -146,52 +39,94 @@ export interface EggDriver {
   paint(): void;
 }
 
-export function createEggDriver(host: Host, sink: EggSink): EggDriver {
-  host.adoptStyles(DEVICE_CSS);
-  host.setClass("tama-body");
+export function createEggDriver(host: Box, sink: EggSink): EggDriver {
+  const root = new Box().flexRow().justify("center").padT(14).padX(18).padB(18);
+  host.child(root);
+  const device = new Box()
+    .w(220)
+    .padT(22)
+    .padX(18)
+    .padB(16)
+    .border(accent(0.5))
+    .rounded("50% / 22%")
+    .bg(
+      `radial-gradient(ellipse at 30% 18%, rgb(255 255 255 / 0.5) 0%, transparent 55%), linear-gradient(180deg, ${accent(0.12)} 0%, ${accent(0.04)} 100%), ${bgWindow()}`,
+    )
+    .shadow(
+      `inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 -2px 0 rgb(0 0 0 / 0.05), 2px 2px 0 ${accent(0.18)}`,
+    )
+    .relative()
+    .flexCol()
+    .items("center")
+    .gap(14);
+  root.child(device);
 
-  const device = createEl("div");
-  device.addClass("tama-device");
+  const bezel = new Box()
+    .w(168)
+    .h(112)
+    .border(accent(0.65), 2)
+    .rounded(4)
+    .bg("#6c7860")
+    .shadow("inset 0 2px 4px rgb(0 0 0 / 0.35), inset 0 -1px 0 rgb(255 255 255 / 0.08)")
+    .relative()
+    .clip();
 
-  const bezel = createEl("div");
-  bezel.addClass("tama-screen-bezel");
+  const glow = new Box()
+    .absolute()
+    .inset()
+    .bg(
+      "radial-gradient(ellipse at 50% 40%, light-dark(#c8d7a8, #aac28a) 0%, light-dark(#9eb084, #7c9268) 75%, light-dark(#889a72, #647a52) 100%)",
+    );
 
-  const glow = createEl("div");
-  glow.addClass("tama-screen-glow");
-
-  const canvas = createEl("canvas");
-  canvas.addClass("tama-lcd");
-  canvas.attr("id", "tama-lcd");
-
-  const canvasSurface = asCanvas(canvas);
+  const canvasSurface = new Canvas().absolute().inset().wFull().hFull().pixelated();
   // 48x32 LCD backing store; CSS scales it up with image-rendering: pixelated.
   canvasSurface.setBacking(48, 32);
 
-  bezel.append(glow);
-  bezel.append(canvas);
+  bezel.child(glow);
+  bezel.child(canvasSurface);
 
-  const buttons = createEl("div");
-  buttons.addClass("tama-buttons");
+  const buttons = new Box().flexRow().gap(16).mT(4);
 
   for (const label of ["A", "B", "C"]) {
-    const btn = createEl("button");
-    btn.addClass("tama-btn");
-    btn.attr("id", `tama-btn-${label.toLowerCase()}`);
-    btn.attr("data-btn", label);
-    btn.attr("aria-label", label);
-    btn.text(label);
-    btn.on("click", () => onButton(label));
-    buttons.append(btn);
+    buttons.child(
+      new Button(label)
+        .ariaLabel(label)
+        .w(32)
+        .h(32)
+        .minW(0)
+        .p(0)
+        .rounded("50%")
+        .border(accent(0.55))
+        .bg(
+          `radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.45) 0%, transparent 55%), var(--bg-button)`,
+        )
+        .color(fg(0.85))
+        .font("'VT323', monospace")
+        .size(14)
+        .shadow(
+          `0 1px 0 rgb(255 255 255 / 0.35) inset, 0 -1px 0 rgb(0 0 0 / 0.08) inset, 1px 1px 0 ${accent(0.18)}`,
+        )
+        .transition("transform, box-shadow", 80)
+        .hover((style) => style.bg(accent(0.1)))
+        .active((style) =>
+          style
+            .translate(0, 1)
+            .shadow(`0 1px 1px rgb(0 0 0 / 0.15) inset, 1px 1px 0 ${accent(0.18)}`),
+        )
+        .onClick(() => onButton(label)),
+    );
   }
 
-  const brand = createEl("div");
-  brand.addClass("tama-brand");
-  brand.text("tama-cb");
+  const brand = new Label()
+    .text("tama-cb")
+    .font("'VT323', monospace")
+    .size(11)
+    .letterSpacing(0.2)
+    .color(fg(0.55))
+    .upper()
+    .mT(-2);
 
-  device.append(bezel);
-  device.append(buttons);
-  device.append(brand);
-  host.mount(device);
+  device.child(bezel).child(buttons).child(brand);
 
   function onButton(label: string): void {
     sink.activate();

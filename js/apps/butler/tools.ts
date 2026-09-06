@@ -51,11 +51,11 @@ export const TOOLS = {
         .filter((p) => p.id !== "butler" && p.windowCount > 0)
         .map((p) => {
           const windows = appWindows(p.id)
-            .filter((w) => w.isConnected && !w.dataset.closed)
+            .filter((w) => w.isConnected() && !w.flag("closed"))
             .map((w) => ({
               id: ensureWindowId(w),
-              title: w.getAttribute("label") || w.getAttribute("name") || p.label,
-              minimized: w.classList.contains("minimized"),
+              title: w.label() || w.name() || p.label,
+              minimized: w.flag("minimized"),
             }));
           return { app: p.id, label: p.label, windows };
         });

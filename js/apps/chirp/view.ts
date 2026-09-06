@@ -213,7 +213,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .rounded("50%")
       .bg(fg(0.08))
       .bindStyle("object-fit", coverSig)
-      .bindAttr("src", srcSig);
+      .bindSrc(srcSig);
     let custom = false;
     store.identiconDataUri(pk, size).then((uri) => {
       if (!custom) srcSig.set(uri);
@@ -570,13 +570,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   function composer(): Box {
     const ta = new TextArea()
-      .attr("maxlength", String(MAX_CHARS))
+      .maxLen(MAX_CHARS)
       .placeholder("What's happening?")
       .resizable("vertical")
       .minH(56)
       .wFull()
       .onInput((v) => composeText.set(v));
-    ta.hostEl((el) => onCleanup(attachAutocomplete(el, { getCandidates: autocompleteCandidates })));
+    onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
 
     const preview = new Box()
       .relative()
@@ -872,14 +872,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         new Button("Edit Profile").onClick(() =>
           openEditProfile({
             profile: store.profileFor(pk),
-            parentWin: cx.chrome.root,
+            parentWin: cx.chrome.host,
             onSaved: () => store.touchProfiles(),
           }),
         ),
       );
       actions.child(
         new Button("Settings…").onClick(
-          () => void openChirpSettings({ parentWin: cx.chrome.root }),
+          () => void openChirpSettings({ parentWin: cx.chrome.host }),
         ),
       );
     } else {
@@ -941,7 +941,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     if (items.length) items.push({ separator: true });
     items.push({
       label: "New List…",
-      icon: "px-plus",
+      icon: new Icon("plus"),
       action: async () => {
         const listName = await promptDialog("Name the new list:", { title: "New List" });
         if (listName == null || !listName.trim()) return;
@@ -963,14 +963,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   function replyComposer(): Box {
     const ta = new TextArea()
-      .attr("maxlength", String(MAX_CHARS))
+      .maxLen(MAX_CHARS)
       .placeholder("Post your reply")
       .resizable("vertical")
       .minH(48)
       .grow()
       .onInput((v) => replyText.set(v));
     replyTA = ta;
-    ta.hostEl((el) => onCleanup(attachAutocomplete(el, { getCandidates: autocompleteCandidates })));
+    onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
     const btn = new Button("Reply")
       .bindDisabled(computed(() => replyText.get().trim().length === 0))
       .onClick(async () => {
@@ -1278,7 +1278,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       items: [
         {
           label: "Rename list…",
-          icon: "px-edit",
+          icon: new Icon("edit"),
           action: async () => {
             const list = (await getLists()).find((l) => l.id === id);
             const name = await promptDialog("Rename list:", {
@@ -1290,7 +1290,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         },
         {
           label: "Delete list",
-          icon: "px-trash",
+          icon: new Icon("trash"),
           action: async () => {
             const list = (await getLists()).find((l) => l.id === id);
             const ok = await confirmDialog(
@@ -1504,7 +1504,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .bg("var(--bg-window)")
     .child(new Tabs(TABS, tabSel))
     .child(body)
-    .child(new StatusBar().cls("yore-selectable").child(new Label().bindText(statusText)));
+    .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
 
   // Tray attention: badge while unread accumulates AND the window isn't the
   // foreground view (index.ts owns tray add/remove; the badge is reactive here).

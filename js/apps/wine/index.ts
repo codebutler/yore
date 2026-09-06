@@ -17,7 +17,8 @@
 // machine" regardless of which app the extension routed to. `.hlp` files boot
 // the vendored Microsoft winhlp32.exe under wine-assembly (not BoxedWine).
 
-import { appWindows, loadAppModule } from "../../app-registry.ts";
+import { isAppWindowVisible, loadAppModule } from "../../app-registry.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
@@ -332,7 +333,7 @@ export function create() {
           useBoxed ? "Starting BoxedWine…" : "Starting…",
         );
         let driver: WineDriver | undefined;
-        view.withHost((el) => {
+        {
           const cbs = {
             onStatus: (m: string) => view.setStatus(m),
             onAdopted: () => {
@@ -352,7 +353,7 @@ export function create() {
             getPrimaryWin: () => winRef,
           };
           driver = useBoxed
-            ? createBoxedWineDriver(el, cbs, {
+            ? createBoxedWineDriver(view.host, cbs, {
                 appZip: packagedBoxed ? boxedPkg!.appZip : "app.zip",
                 appZipBytes: packagedBoxed ? undefined : appZipBytes,
                 program,
@@ -360,8 +361,8 @@ export function create() {
                 instanceKey: String(entry.id ?? entry.path),
                 decorations: mode,
               })
-            : createWineWorkerDriver(el, cbs, mode, group);
-        });
+            : createWineWorkerDriver(view.host, cbs, mode, group);
+        }
         return { driver: driver!, booted: false };
       },
     );
@@ -529,14 +530,11 @@ export function create() {
   }
 
   function hide(): void {
-    for (const w of appWindows("wine")) hideWindowGroup(w);
+    for (const w of getAllInstanceWindows("wine")) hideWindowGroup(w);
   }
 
   function isVisible(): boolean {
-    return appWindows("wine").some(
-      (w: unknown) =>
-        !(w as { classList: { contains(name: string): boolean } }).classList.contains("minimized"),
-    );
+    return isAppWindowVisible("wine");
   }
 
   return {

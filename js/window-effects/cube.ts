@@ -95,7 +95,7 @@ function stage(): CubeStage | null {
   return _stage;
 }
 
-function texFromCanvas(gl: WebGLRenderingContext, src: HTMLCanvasElement): WebGLTexture {
+function texFromCanvas(gl: WebGLRenderingContext, src: TexImageSource): WebGLTexture {
   const tex = gl.createTexture();
   if (!tex) throw new Error("cube stage: createTexture failed");
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -178,9 +178,7 @@ export function warmCube() {
   st.canvas.width = 4;
   st.canvas.height = 4;
   gl.viewport(0, 0, 4, 4);
-  const tmp = document.createElement("canvas");
-  tmp.width = 2;
-  tmp.height = 2;
+  const tmp = new OffscreenCanvas(2, 2);
   const tex = texFromCanvas(gl, tmp);
   gl.bindBuffer(gl.ARRAY_BUFFER, st.uvBuf);
   gl.enableVertexAttribArray(loc.uv);

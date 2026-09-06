@@ -47,6 +47,9 @@ import {
   type KeySample,
   type PointerSample,
   type WheelSample,
+  onElementPointerStream,
+  onElementWheel,
+  elementHasFocus,
 } from "../../../sdk/platform/dom.ts";
 import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
 
@@ -177,7 +180,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (clientX: number, clientY: number) => {
-      const r = canvasEl.measure();
+      const r = canvasEl.getBoundingClientRect();
       return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
     };
     const sendMouse = (kind: string, p: PointerSample, button?: number) => {
@@ -198,7 +201,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     };
 
     cleanups.push(
-      canvasEl.onPointerStream({
+      onElementPointerStream(canvasEl, {
         onMove: (p) => sendMouse("mousemove", p),
         onDown: (p) => {
           canvasEl.focus();
@@ -220,7 +223,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     );
 
     cleanups.push(
-      canvasEl.onWheel((w: WheelSample) => {
+      onElementWheel(canvasEl, (w: WheelSample) => {
         // preventDefault() only (never consume()) — the classic handler
         // suppressed the page scroll without stopping propagation. `rawDy` is
         // the browser's verbatim deltaY, which is what the guest protocol
@@ -235,7 +238,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // classic single-listener-per-window shape — SDL lives in the worker, so
     // nothing else observes these keys for us).
     const sendKey = (k: KeySample) => {
-      if (!canvasEl.hasFocus()) return;
+      if (!elementHasFocus(canvasEl)) return;
       // preventDefault() only, BEFORE the post — never consume(): the classic
       // handler let the key keep propagating to every other listener, and
       // onGlobalKeys registers capture-phase on `window`, so a

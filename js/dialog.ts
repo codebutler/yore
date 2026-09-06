@@ -15,7 +15,7 @@
 
 import { pushHandler } from "./keyboard.ts";
 import { type WindowEl } from "./window-manager/window-el.ts";
-import { windowAt } from "../sdk/platform/window.ts";
+import { windowAt, type WindowHandle } from "../sdk/platform/window.ts";
 import { isMobile } from "./mobile.ts";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
@@ -35,7 +35,7 @@ import { isMobile } from "./mobile.ts";
 // body rendering (the deleted css/yore-dialog.css's `.yore-dialog-body`/
 // `.yore-dialog-buttons`/`.yore-dialog-btn` rules were the last thing standing in
 // its way, epic #420 dialogs PR4). Those class names are still stamped on the
-// built elements (`.cls(...)`) purely as a compatibility hook — base-sheet.js's
+// built elements purely as a compatibility hook — base-sheet.js's
 // global `user-select:none` reset opts `.yore-dialog-body` back into text
 // selection. `customDialog`'s `body` option accepts either a toolkit Widget
 // (own construction — the file picker's body is one, shell-migration epic
@@ -48,16 +48,7 @@ import { isMobile } from "./mobile.ts";
 // selector can't reach a caller's content that lives in a DIFFERENT shadow
 // root than where it'd need to be adopted).
 //
-// dialog.js sits in main.js's static boot graph (main.js statically imports
-// boot-session.js, which statically imports confirmDialog from here), so a
-// static top-level `sdk/gui/toolkit.ts` import would break the very first,
-// pre-service-worker page load exactly like a static app import would (see
-// CLAUDE.md's TypeScript section — raw .ts fails to parse before sw.js has
-// claimed the page). Every dialog call happens well after boot (main.js
-// awaits `swControlled` before running boot-session.js's own dialog calls;
-// every other caller runs later still), so the toolkit is pulled in with a
-// memoized dynamic import instead — the same dodge file-picker.js already
-// uses for its Tree sidebar.
+// The toolkit import is memoized and resolved only when a dialog is opened.
 let toolkitPromise = null;
 function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
@@ -142,10 +133,10 @@ function openDialog({
     // most-recently-focused window: attaching a sheet to whatever happens to
     // be active makes the dialog look like it belongs to an unrelated window.
     // `parent` arrives either as a raw window element (js/ callers) or as the
-    // interned `WindowHandle` an app got from `El.closestWindow()`; `windowAt`
+    // interned `WindowHandle` an app got from `elementWindow()`; `windowAt`
     // accepts both and rejects anything that isn't a window frame itself —
     // exactly the old `isWindowEl` guard, handle-aware.
-    let parentWin = (windowAt(parent ?? null)?.node().raw ?? null) as DialogParentWin | null;
+    let parentWin = (windowAt(parent ?? null)?.node() ?? null) as DialogParentWin | null;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;
@@ -160,14 +151,11 @@ function openDialog({
     const defaultTitle = mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert";
 
     // Single settle path: clears the concurrency slot, drops the key handler,
-    // disposes the built widget tree, tears down the host/sheet (via the
-    // hooks set by mountWindow), resolves. `disposeContent` starts as a
-    // no-op — settling can race the async toolkit import/mount below (a
-    // second dialog request replaces this one before its widgets exist).
+    // and tears down the host/sheet (via the hooks set by mountWindow), whose
+    // WindowSurface owns and disposes the mounted widget tree.
     let settled = false;
     let offKeys: (() => void) | null = null;
-    let win: WindowEl | null = null;
-    let disposeContent = () => {};
+    let win: WindowHandle | null = null;
     const slot = { reject: () => resolveWith(cancelValue) };
     function resolveWith(value: unknown) {
       if (settled) return;
@@ -176,21 +164,11 @@ function openDialog({
       if (parentWin) {
         if (parentWin._cbSheet === slot) parentWin._cbSheet = null;
       } else if (screenDialog === slot) screenDialog = null;
-      // Sheet/modal teardown FIRST, then dispose the widget tree. disposeContent
-      // tears down the dialog body — if it runs before the sheet genie captures
-      // its texture, the warp animates a blank window (and the open path's
-      // sibling race left sheets popping in with no animation). Teardown may
-      // return a Promise that resolves when the close animation finishes.
-      const sheetTd = win?._sheetTeardown;
-      const modalTd = win?._modalTeardown;
-      if (win) {
-        win._sheetTeardown = undefined;
-        win._modalTeardown = undefined;
-      }
-      const finish = () => {
-        disposeContent();
-        resolve(value);
-      };
+      // The sheet/modal teardown owns the window widget tree. It must run
+      // before resolution so a sheet's genie animation can capture live content.
+      const sheetTd = win?.takeSheetTeardown();
+      const modalTd = win?.takeModalTeardown();
+      const finish = () => resolve(value);
       try {
         const tdResult = sheetTd?.() ?? modalTd?.();
         Promise.resolve(tdResult).then(finish, finish);
@@ -225,10 +203,26 @@ function openDialog({
     Promise.all([import("./app-mount.ts"), loadToolkit()]).then(([{ mountWindow }, tk]) => {
       const { Box, Button, Widget } = tk;
 
+      class DialogBody extends Box {
+        appendNative(node: unknown): void {
+          this.node.appendChild(node as Node);
+        }
+
+        focusFirstField(): boolean {
+          const field = this.node.querySelector("input, textarea, select") as
+            | (HTMLElement & { select?: () => void })
+            | null;
+          if (!field) return false;
+          field.focus();
+          field.select?.();
+          return true;
+        }
+      }
+
       // Content — body + optional action row. yore-window wraps these in its
       // <yore-body>; the chrome (titlebar + close) is the window's own.
-      const bodyBox = new Box()
-        .cls("yore-dialog-body")
+      const bodyBox = new DialogBody()
+        .selectable()
         .padX(16)
         .padT(16)
         .padB(18)
@@ -246,38 +240,28 @@ function openDialog({
       // Boundary (#627): bodyContent is the caller's raw DOM Node — the
       // customDialog "hand-rolled body" escape hatch — so this has to append
       // through the live element, not a Widget API.
-      else if (bodyContent) bodyBox.el.appendChild(bodyContent as Node);
+      else if (bodyContent) bodyBox.appendNative(bodyContent);
       else bodyBox.text(message || "");
 
       // Action row. Every dialog has at least the primary button; Cancel
       // renders for confirm/custom unless the caller opts out (`cancel:
       // false`) — e.g. an auto-apply dialog with a single "Done" button (the
       // changes already committed live, so there's nothing to cancel).
-      const btnsBox = new Box()
-        .cls("yore-actions")
-        .cls("yore-dialog-buttons")
-        .flexRow()
-        .justify("end")
-        .flexNone()
-        .gap(8)
-        .padX(12)
-        .padB(12);
+      const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
       if (mobile) {
         btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
       }
       if ((mode === "confirm" || mode === "custom") && showCancel) {
-        const cancelBtn = new Button(cancelLabel || "Cancel")
-          .cls("yore-dialog-btn")
-          .dialog({ mobile });
+        const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
         cancelBtn.onClick(() => resolveWith(false));
         btnsBox.child(cancelBtn);
       }
       for (const extra of extraButtons || []) {
-        const btn = new Button(extra.label).cls("yore-dialog-btn").dialog({ mobile });
+        const btn = new Button(extra.label).dialog({ mobile });
         btn.onClick(() => resolveWith(extra.value));
         btnsBox.child(btn);
       }
-      const okBtn = new Button(okLabel || "OK").cls("yore-dialog-btn").cls("primary").dialog({
+      const okBtn = new Button(okLabel || "OK").dialog({
         primary: true,
         mobile,
       });
@@ -285,11 +269,6 @@ function openDialog({
       btnsBox.child(okBtn);
       okBtnRef = okBtn;
       applyPrimaryEnabled();
-
-      disposeContent = () => {
-        bodyBox.dispose();
-        btnsBox.dispose();
-      };
 
       return mountWindow({
         app: "dialog",
@@ -324,25 +303,21 @@ function openDialog({
         layeredBase: true,
         styles: styles || [],
         ...(parentWin ? { sheet: parentWin } : { modal: true }),
-        // Boundary (#627): mountWindow's `body` contract is raw DOM nodes —
-        // handing it Widgets isn't an option here.
-        body: [bodyBox.el, btnsBox.el],
+        body: [bodyBox, btnsBox],
       }).then((w) => {
-        win = w as WindowEl;
+        win = w;
         if (settled) {
           // Open was cancelled before mount finished — tear down chrome, then
           // drop widgets (same dispose-after-teardown order as resolveWith).
-          const sheetTd = win._sheetTeardown;
-          const modalTd = win._modalTeardown;
-          win._sheetTeardown = undefined;
-          win._modalTeardown = undefined;
-          Promise.resolve(sheetTd?.() ?? modalTd?.()).finally(() => disposeContent());
+          const sheetTd = win.takeSheetTeardown();
+          const modalTd = win.takeModalTeardown();
+          void Promise.resolve(sheetTd?.() ?? modalTd?.());
           return;
         }
         // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
-        win._onDialogDismiss = () => resolveWith(cancelValue);
+        win.setDialogDismissAction(() => resolveWith(cancelValue));
         // Titlebar × → closeWindow → this action.
-        win._closeAction = () => resolveWith(cancelValue);
+        win.setCloseAction(() => resolveWith(cancelValue));
         // Enter accepts; Escape cancels. A sheet only responds while its parent
         // is the active window (so a background sheet doesn't eat the keystroke)
         // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
@@ -370,12 +345,7 @@ function openDialog({
           // Boundary (#627): the body may be a caller-supplied raw Node (see
           // above), so the first-field lookup has to be a plain DOM query
           // over possibly-mixed content — there's no Widget to ask.
-          const field = bodyBox.el.querySelector("input, textarea, select") as
-            | (HTMLElement & { select?: () => void })
-            | null;
-          if (field) field.focus();
-          else okBtn.focus();
-          if (field && field.select) field.select();
+          if (!bodyBox.focusFirstField()) okBtn.focus();
         });
       });
     });
@@ -540,8 +510,7 @@ export function progressDialog({
   close: () => void;
 } {
   let settled = false;
-  let win: WindowEl | null = null;
-  let disposeContent = () => {};
+  let win: WindowHandle | null = null;
   let labelRef: { text: (s: string) => void } | null = null;
   let barRef: { value: (v: number | null) => unknown } | null = null;
   // Buffer a setProgress() call that lands before the async mount resolves,
@@ -555,7 +524,6 @@ export function progressDialog({
   function teardown() {
     if (settled) return;
     settled = true;
-    disposeContent();
     if (win && destroyFn) destroyFn(win);
   }
   function doCancel() {
@@ -571,7 +539,7 @@ export function progressDialog({
       const mobile = isMobile();
 
       const bodyBox = new Box()
-        .cls("yore-dialog-body")
+        .selectable()
         .flexCol()
         .gap(12)
         .padX(16)
@@ -590,28 +558,13 @@ export function progressDialog({
       if (pendingFrac !== undefined) bar.value(pendingFrac == null ? null : pendingFrac * 100);
       bodyBox.child(label).child(bar);
 
-      const btnsBox = new Box()
-        .cls("yore-actions")
-        .cls("yore-dialog-buttons")
-        .flexRow()
-        .justify("end")
-        .flexNone()
-        .gap(8)
-        .padX(12)
-        .padB(12);
+      const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
       if (mobile) {
         btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
       }
-      const cancelBtn = new Button(cancelLabel || "Cancel")
-        .cls("yore-dialog-btn")
-        .dialog({ mobile });
+      const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
       cancelBtn.onClick(() => doCancel());
       btnsBox.child(cancelBtn);
-
-      disposeContent = () => {
-        bodyBox.dispose();
-        btnsBox.dispose();
-      };
 
       return mountWindow({
         app: "dialog",
@@ -626,10 +579,9 @@ export function progressDialog({
         noResize: true,
         noTaskButton: true,
         layeredBase: true,
-        // Boundary (#627): mountWindow's `body` contract is raw DOM nodes.
-        body: [bodyBox.el, btnsBox.el],
+        body: [bodyBox, btnsBox],
       }).then((w) => {
-        win = w as WindowEl;
+        win = w;
         if (settled) {
           // Cancelled/closed before the mount resolved — tear the window down.
           destroyFn?.(win);
@@ -639,7 +591,7 @@ export function progressDialog({
         // closeWindow → _closeAction recursion). No global Esc handler: this
         // is a non-modal floating window, so it must not swallow Escape from
         // the rest of the (still-usable) desktop — Cancel / × are the outs.
-        win._closeAction = () => doCancel();
+        win.setCloseAction(() => doCancel());
       });
     },
   );
@@ -691,14 +643,8 @@ export async function promptDialog(
   const { Box, Label, Input } = await loadToolkit();
   const body = new Box();
   if (message) body.child(new Label().text(message));
-  // Bare Input + the `yore-input-flat` face (js/apps/surf/view.ts and
-  // js/apps/cards/view.ts use the same recipe): a plain `<input type="text">`
-  // styled entirely by the adopted base sheet's `input[type="text"]` rule
-  // (font/color/bg/border/padding) plus `.yore-input-flat`'s hover/focus
-  // refinements (its own OWN resting-state declarations are lower-specificity
-  // than the base type-selector rule and never paint — this reproduces that
-  // exactly, not "fixes" it, per CLAUDE.md's "port what painted" rule).
-  const input = new Input({ bare: true }).cls("yore-input-flat").w("100%").boxBorder();
+  // Shared flat-until-focused text-field recipe.
+  const input = new Input({ bare: true }).flat().w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(String(opts.defaultValue));
   body.child(input);
@@ -749,7 +695,7 @@ export async function promptDate(
     .bg("var(--bg-input)")
     .color(fg(1))
     .border(accent(0.5));
-  input.attr("type", "date");
+  input.type("date");
   if (opts.defaultValue != null) input.value(String(opts.defaultValue));
   body.child(input);
   // openDialog focuses the first input field once the dialog is mounted.
@@ -799,7 +745,7 @@ export async function textFieldDialog(
   const { Box, Label, Span, Input, Select } = await loadToolkit();
   const body = new Box();
   if (opts.label) body.child(new Label().text(opts.label));
-  const input = new Input({ bare: true }).cls("yore-input-flat").w("100%").boxBorder();
+  const input = new Input({ bare: true }).flat().w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(String(opts.defaultValue));
   body.child(input);

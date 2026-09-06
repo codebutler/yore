@@ -50,7 +50,6 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { TOOLS_DISCS } from "./tools-discs.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 // XP/VirtualBox-style activity LED — brief brightness pop. One-shot via
 // Widget.play() so it still fires under prefers-reduced-motion (same rule as
@@ -110,7 +109,7 @@ export interface VmViewHandle {
   /** Opaque host handle (see `Widget.hostEl`) — screen-host.ts mounts the
    *  backend's guest screen (a `<canvas>` etc.) into this. Never read/unwrapped
    *  in .ts app code — pass straight through to screen-host.ts. */
-  screenHost: Host;
+  screenHost: Box;
 }
 
 export interface VmViewOpts {
@@ -219,10 +218,6 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   // The guest screen (backends/screen.ts's centered letterbox wrapper) is
   // absolute-positioned, so this host stays `relative` and clipped.
   const screenHostBox = new Box().flex("1 1 auto").minH(0).minW(0).relative().bg("#000").clip();
-  let screenHost: Host | null = null;
-  screenHostBox.hostEl((el) => {
-    screenHost = el;
-  });
 
   // ── Debug Console (the QEMU human monitor) ────────────────────────────────
   // Scrollback is ONE preformatted bound Box (white-space: pre, bindText over
@@ -327,18 +322,30 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
         x: e.left,
         y: e.top,
         items: [
-          { label: "Insert CD Image…", icon: "px-cd", disabled: busy, action: opts.onInsertCd },
+          {
+            label: "Insert CD Image…",
+            icon: new Icon("cd"),
+            disabled: busy,
+            action: opts.onInsertCd,
+          },
           // The mirrored upstream tools ISOs (VirtIO, SPICE, VMware Tools) —
           // a Windows guest installs drivers/agents from these. Downloaded on
           // first pick, then hot-inserted (#641).
           ...TOOLS_DISCS.map((d) => ({
             label: d.label,
-            icon: "px-download",
+            icon: new Icon("download"),
             disabled: busy,
             action: () => opts.onInsertToolsDisc(d.pkgId),
           })),
           ...(inserted
-            ? [{ label: "Eject", icon: "px-eject", disabled: busy, action: opts.onEjectCd }]
+            ? [
+                {
+                  label: "Eject",
+                  icon: new Icon("eject"),
+                  disabled: busy,
+                  action: opts.onEjectCd,
+                },
+              ]
             : []),
         ],
       });
@@ -374,7 +381,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     return row;
   }).flexNone();
 
-  const statusLabel = new Label().cls("yore-selectable").bindText(statusText);
+  const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
   const root = new Window(chrome).fill().minH(0);
@@ -391,8 +398,6 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     monitorLines,
     monitorPartial,
     noteActivity,
-    // `.hostEl()` above fires synchronously, so this is set by now — TS
-    // control-flow narrowing doesn't reach across that closure boundary.
-    screenHost: screenHost!,
+    screenHost: screenHostBox,
   };
 }

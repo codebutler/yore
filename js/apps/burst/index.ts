@@ -33,14 +33,10 @@ import {
   type BurstEntry,
   type BurstWin,
   type BurstShareModule,
+  type BurstDoc,
 } from "./burst-window.ts";
 import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
-
-// The lazily-loaded share.ts module's exported surface — typed off the real
-// module (erased at compile time; does NOT force an eager import, so Burst
-// stays offline until the user clicks Collab).
-type BurstShareModuleExports = typeof import("./share.ts");
+import type * as Share from "./share.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
 // module-namespace/`BurstShareEntry` are each narrower, independently-typed
@@ -49,23 +45,11 @@ type BurstShareModuleExports = typeof import("./share.ts");
 function asShareEntry(entry: BurstEntry): BurstShareEntry {
   return entry as unknown as BurstShareEntry;
 }
-function asShareModule(mod: BurstShareModuleExports): BurstShareModule {
+function asShareModule(mod: typeof Share): BurstShareModule {
   return mod as unknown as BurstShareModule;
 }
 
-// Structural view of a yore-window handle for the bookkeeping this DOM-free
-// lifecycle does directly (open/visible checks, close-event filtering,
-// reading/stashing the per-window instance) — the DOM-free counterpart of
-// burst-window.ts's own `BurstWin` (which the driver casts into once an
-// entry exists). Real (DOM-typed) window handles satisfy this structurally
-// at runtime; `newEntry` casts through `unknown` into `BurstWin` at the
-// point a raw handle becomes a BurstEntry.win.
-interface BurstWinHandle {
-  classList: { contains(name: string): boolean };
-  dataset: Record<string, string | undefined>;
-  getAttribute(name: string): string | null;
-  _instance?: BurstEntry;
-}
+type BurstWinHandle = BurstWin;
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
@@ -86,7 +70,7 @@ function liveBursts(): BurstWinHandle[] {
   return getAllInstanceWindows("burst") as unknown as BurstWinHandle[];
 }
 function isWinVisible(win: BurstWinHandle): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+  return !win.flag("minimized") && !win.flag("closed");
 }
 
 function pathLabel(path: string): string {
@@ -103,7 +87,7 @@ function newEntry(path: string | null, win: BurstWinHandle, view: BurstViewHandl
     path,
     id: null,
     // Populated by the driver's loadDoc before any use (type-only cast).
-    doc: null as unknown as import("./burst-window.ts").BurstDoc,
+    doc: null as unknown as BurstDoc,
     canvas: null,
     overlay: null,
     stage: null,
@@ -133,16 +117,10 @@ function newEntry(path: string | null, win: BurstWinHandle, view: BurstViewHandl
 // Build the driver over the view's two host boxes (stage + rail) + run its
 // ready (load + panels + history).
 function attachDriver(entry: BurstEntry): Promise<void> {
-  let stageEl: Host | null = null;
-  let railEl: Host | null = null;
-  entry.view.withStageHost((el) => {
-    stageEl = el;
-  });
-  entry.view.withRailHost((el) => {
-    railEl = el;
-  });
-  if (!stageEl || !railEl) throw new Error("Burst hosts were not provided");
-  entry.driver = createBurstDriver({ stage: stageEl, rail: railEl }, entry);
+  entry.driver = createBurstDriver(
+    { stage: entry.view.stageHost, rail: entry.view.railHost },
+    entry,
+  );
   return entry.driver.ready;
 }
 
@@ -176,8 +154,8 @@ export function create() {
   };
 
   // The sharing module is lazy — the network stack stays offline until Collab.
-  let _share: BurstShareModuleExports | null = null;
-  async function shareModule(): Promise<BurstShareModuleExports> {
+  let _share: typeof Share | null = null;
+  async function shareModule(): Promise<typeof Share> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }
@@ -239,7 +217,7 @@ export function create() {
     entry.shareInfo = null;
     if (entry.isPeer) {
       try {
-        entry.win.dataset.closed = "1";
+        entry.win.setFlags({ closed: true });
       } catch {
         /* ignore */
       }
@@ -323,7 +301,7 @@ export function create() {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: BurstWinHandle) => {
       const entry = win._instance;
-      if (!entry || win.getAttribute("app") !== "burst") return;
+      if (!entry || win.app() !== "burst") return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       entry.driver?.flushSave();
       entry.unfollow?.();

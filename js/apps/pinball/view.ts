@@ -21,7 +21,6 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface PinballViewOpts {
   onNewGame(): void;
@@ -37,7 +36,7 @@ export interface PinballViewOpts {
 
 export interface PinballView {
   root: Window;
-  withStageHost(fn: (el: Host) => void): void;
+  stageHost: Box;
   setScore(n: number): void;
   setBalls(text: string): void;
   dispose(): void;
@@ -94,7 +93,7 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
 
   return {
     root,
-    withStageHost: (fn) => stageHost.hostEl(fn),
+    stageHost,
     setScore: (n) => score.set(String(n)),
     setBalls: (text) => balls.set(text),
   };

@@ -1,5 +1,5 @@
 // Window lifecycle: close / minimize / restore / maximize / show / hide.
-// Owns the FLIP morph that targets <yore-task-button> in the taskbar.
+// Owns the FLIP morph that targets the matching retained task-button Widget.
 //
 // Close vs. minimize are two distinct affordances:
 //   • Close (×) DESTROYS the window — fade out, remove from the DOM, fire
@@ -11,7 +11,7 @@
 //   • Minimize (_) / collapse HIDES the window — FLIP morph into the task
 //     button, which stays so the user can restore it.
 //
-// Target element for the minimize FLIP is <yore-task-button> in the taskbar
+// Target element for the minimize FLIP is the task-button control in the taskbar
 // (falling back to the tray icon for tray-only apps like Egg).
 //
 // Bus signals emitted from this module (subscribers receive the yore-window):
@@ -45,7 +45,8 @@ import {
   isWindowEl,
   type WindowEl,
 } from "./window-manager/window-el.ts";
-import { windowHandle } from "../sdk/platform/window.ts";
+import { WindowHandle, windowHandle } from "../sdk/platform/window.ts";
+import { taskButtonControlId } from "./taskbar/window-identity.ts";
 // Type-only: the frame widget's intent surface (`bindWindowFrameActions`
 // below) and the menu-item shape. The runtime objects arrive as parameters /
 // through the lazy menu import — no static runtime edge into sdk/gui.
@@ -70,20 +71,18 @@ function clusterMembers(win: WindowEl): WindowEl[] {
     : [win];
 }
 
-function targetIdFor(win: WindowEl) {
-  return win.dataset.taskId || null;
+function resolveWindow(value: unknown): WindowEl | null {
+  if (value instanceof WindowHandle) return value.node() as WindowEl;
+  return isWindowEl(value) ? value : closestWindow(value);
 }
 
 // FLIP morph target for this window. Prefers the task button; falls
 // back to the tray icon for tray-only apps (Egg).
 function taskButtonFor(win: WindowEl) {
-  const id = targetIdFor(win);
-  if (id) {
-    const btn = document.querySelector(`yore-task-button[data-target="${id}"]`);
-    if (btn) return btn;
-  }
+  const btn = document.getElementById(taskButtonControlId(win));
+  if (btn) return btn;
   if (win.dataset.trayId) {
-    return document.querySelector(`yore-tray-icon[data-id="${win.dataset.trayId}"]`);
+    return document.querySelector(`#yore-tray > [data-id="${CSS.escape(win.dataset.trayId)}"]`);
   }
   return null;
 }
@@ -111,7 +110,7 @@ function animateToTarget(
 ) {
   // FLIP the frame box (host when hosted) — transforming the child inside a
   // static host wouldn't move the painted host bitmap.
-  const box = windowHandle(win).frameNode().raw;
+  const box = windowHandle(win).frameNode();
   const transform = flipTransform(box.getBoundingClientRect(), targetRect);
   const ms = animDuration(SHRINK_MS);
 
@@ -140,7 +139,7 @@ function animateFromTarget(
   opts: { onComplete?: () => void } = {},
 ) {
   const ms = animDuration(SHRINK_MS);
-  const box = windowHandle(win).frameNode().raw;
+  const box = windowHandle(win).frameNode();
   box.style.transformOrigin = "center";
   box.style.transition = "none";
   box.style.transform = flipTransform(box.getBoundingClientRect(), targetRect);
@@ -318,7 +317,8 @@ function igniteClose(members: WindowEl[]) {
 // window without stealing focus from whatever the user is doing; the
 // taskbar button pulses via requestAttention instead).
 export function showWindowGroup(leadEl: unknown, { bringToFront: doBringToFront = true } = {}) {
-  const lead = leadEl as WindowEl;
+  const lead = resolveWindow(leadEl);
+  if (!lead) return;
   const members = clusterMembers(lead);
   for (const m of members) {
     // Subordinate panels the user explicitly closed (via their own X)
@@ -352,13 +352,12 @@ export function showWindowGroup(leadEl: unknown, { bringToFront: doBringToFront 
   }
 }
 
-// Mark a window as requesting attention. The taskbar button pulses
-// (yore-task-button.attention in sdk/gui/taskbar.ts, formerly yore-taskbar.css)
+// Mark a window as requesting attention. The retained taskbar button pulses
 // until the window is activated, at which point the attribute is cleared
 // by bringToFront in window-manager. Use for events that should surface
 // non-intrusively (e.g. Buzz: incoming IM while the window isn't focused).
 export function requestAttention(winOrChild: unknown) {
-  const win = !winOrChild ? null : isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
+  const win = winOrChild ? resolveWindow(winOrChild) : null;
   if (!win) return;
   // If the window is already active and visible, the user is looking at
   // it — no point pulsing the taskbar button.
@@ -371,7 +370,7 @@ export function requestAttention(winOrChild: unknown) {
 // proceeding when any cluster member carries data-dirty. The close
 // button picks up a red tint via CSS.
 export function setWindowDirty(winOrChild: unknown, isDirty = true) {
-  const win = !winOrChild ? null : isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
+  const win = winOrChild ? resolveWindow(winOrChild) : null;
   if (!win) return;
   if (isDirty) win.setAttribute("data-dirty", "1");
   else win.removeAttribute("data-dirty");
@@ -404,7 +403,7 @@ function confirmDiscardChanges(win: WindowEl) {
 // (used by closeWindow which runs the check itself first so the
 // TOPIC_BEFORE_CLOSE listeners don't fire on a cancelled close).
 export function hideWindowGroup(winEl: unknown, opts: { skipDirtyCheck?: boolean } = {}) {
-  const win = winEl as WindowEl | null;
+  const win = resolveWindow(winEl);
   if (!win || win.dataset.animating) return;
   if (!opts.skipDirtyCheck && clusterHasDirty(win)) {
     confirmDiscardChanges(win).then((ok) => {
@@ -456,7 +455,7 @@ export function hideWindowGroup(winEl: unknown, opts: { skipDirtyCheck?: boolean
 // closed signal are deferred by SHOW_HIDE_MS so the window finishes
 // animating out before it's yanked from the DOM.
 export function destroyWindowGroup(winEl: unknown) {
-  const win = winEl as WindowEl | null;
+  const win = resolveWindow(winEl);
   if (!win || win.dataset.animating) return;
   // If this is a modal or sheet window, tear down its host chrome (the
   // <dialog> + ::backdrop, or the sheet dim over the parent). Without this,
@@ -512,7 +511,7 @@ function notifyWindowClosed(win: WindowEl) {
 // user cancelled a prompt (or the window was mid-animation). The X
 // button ignores the result; quitApp() awaits it to abort on cancel.
 export function closeWindow(winOrChild: unknown) {
-  const win = isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
+  const win = resolveWindow(winOrChild);
   if (!win || win.dataset.animating) return Promise.resolve(false);
   // Closing a non-lead group member dismisses just THAT panel (e.g.
   // hiding Amp's Timeline without tearing down the whole cluster).
@@ -558,7 +557,7 @@ export function closeWindow(winOrChild: unknown) {
 // `data-user-closed` so re-show paths (showWindowGroup, restoreWindow)
 // know to skip it.
 export function hideSingleWindow(winEl: unknown) {
-  const win = winEl as WindowEl | null;
+  const win = resolveWindow(winEl);
   if (!win) return;
   win.dataset.userClosed = "1";
   win.dataset.closed = "1";
@@ -580,7 +579,7 @@ export function hideSingleWindow(winEl: unknown) {
 // Reverse of hideSingleWindow: bring a single member back to visible
 // without disturbing the rest of the cluster.
 export function showSingleWindow(winEl: unknown) {
-  const win = winEl as WindowEl | null;
+  const win = resolveWindow(winEl);
   if (!win) return;
   if (win._hideTimer) {
     clearTimeout(win._hideTimer);
@@ -610,7 +609,7 @@ export function showSingleWindow(winEl: unknown) {
 // task button. Task button stays visible (in `.min` state) so the user
 // can click to restore.
 export function minimizeWindow(winOrChild: unknown) {
-  const win = isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
+  const win = resolveWindow(winOrChild);
   if (!win || win.dataset.animating) return;
 
   const button = taskButtonFor(win);
@@ -707,7 +706,7 @@ export function restoreWindow(winOrId: unknown) {
   if (typeof winOrId === "string") {
     win = document.querySelector<WindowEl>(`${WINDOW_SEL}[data-min-id="${winOrId}"]`);
   } else {
-    win = winOrId as WindowEl | null;
+    win = resolveWindow(winOrId);
   }
   if (!win || win.dataset.animating) return;
 
@@ -849,7 +848,7 @@ async function morphResize(win: WindowEl, applyGeometry: () => void) {
 }
 
 export function toggleMaximize(winOrChild: unknown) {
-  const win = isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
+  const win = resolveWindow(winOrChild);
   if (!win || win.dataset.animating) return;
   if (win.hasAttribute("no-maximize")) return;
   if (win.classList.contains("maximized")) unmaximizeWindow(win);
@@ -857,7 +856,8 @@ export function toggleMaximize(winOrChild: unknown) {
 }
 
 export function maximizeWindow(winEl: unknown) {
-  const win = winEl as WindowEl;
+  const win = resolveWindow(winEl);
+  if (!win) return;
   if (win.classList.contains("maximized")) return;
   // Preserve the pre-snap rect when maximizing a snapped window — its
   // _preMaxRect already holds the original floating geometry, so don't
@@ -894,7 +894,8 @@ export function maximizeWindow(winEl: unknown) {
 }
 
 export function unmaximizeWindow(winEl: unknown) {
-  const win = winEl as WindowEl;
+  const win = resolveWindow(winEl);
+  if (!win) return;
   if (!win.classList.contains("maximized")) return;
   const apply = () => {
     restoreWindowRect(win);
@@ -913,7 +914,7 @@ export function unmaximizeWindow(winEl: unknown) {
 // re-tile it when the working area changes (viewport resize / struts).
 
 export function snapWindow(win: unknown, region: string) {
-  const w = isWindowEl(win) ? win : closestWindow(win);
+  const w = resolveWindow(win);
   if (!w || w.dataset.animating) return;
   if (w.hasAttribute("no-maximize")) return;
   const wa = workingArea();
@@ -974,54 +975,51 @@ const SNAP_MENU: Array<
   },
 ];
 
-// One SNAP_MENU row → a menu item — a plain `if` (rather than a ternary
-// inline in the `.map()` callback) so TS's discriminated-union narrowing
-// on `m.separator` reliably applies to `m.region`/`label`/`icon`.
-function snapMenuItem(
-  m: (typeof SNAP_MENU)[number],
-  currentRegion: string | null,
-  snap: (region: string) => void,
-): MenuItem {
-  if (!("region" in m)) return { separator: true };
-  return {
-    label: m.label,
-    icon: m.icon,
-    current: currentRegion === m.region,
-    action: () => snap(m.region),
-  };
-}
-
-function openWindowSnapMenu(win: WindowEl, anchor: { left: number; top: number; height: number }) {
-  if (win.hasAttribute("no-maximize")) return;
-  const maximized = win.classList.contains("maximized");
-  const region = windowHandle(win).snapRegion();
+function openWindowSnapMenu(
+  win: WindowHandle,
+  anchor: { left: number; top: number; height: number },
+) {
+  if (!win.canMaximize()) return;
+  const maximized = win.flag("maximized");
+  const region = win.snapRegion();
   // Lazy: the menu engine (and its Surface machinery) loads on the first
   // right-click, not at boot — this module sits in the eager boot graph.
-  void import("../sdk/gui/menu.ts").then((menu) => {
-    const items: MenuItem[] = [
-      {
-        label: maximized ? "Restore" : "Maximize",
-        icon: "px-expand",
-        current: maximized,
-        action: () => toggleMaximize(win),
-      },
-      { separator: true },
-      ...SNAP_MENU.map((m) => snapMenuItem(m, region, (r) => snapWindow(win, r))),
-    ];
-    menu.openMenu({ x: anchor.left, y: anchor.top + anchor.height + 2, items });
-  });
+  void Promise.all([import("../sdk/gui/menu.ts"), import("../sdk/gui/toolkit.ts")]).then(
+    ([menu, { Icon }]) => {
+      const snapItems: MenuItem[] = SNAP_MENU.map((item) =>
+        "region" in item
+          ? {
+              label: item.label,
+              icon: new Icon(item.icon.slice(3)),
+              current: region === item.region,
+              action: () => snapWindow(win, item.region),
+            }
+          : { separator: true },
+      );
+      const items: MenuItem[] = [
+        {
+          label: maximized ? "Restore" : "Maximize",
+          icon: new Icon("expand"),
+          current: maximized,
+          action: () => toggleMaximize(win),
+        },
+        { separator: true },
+        ...snapItems,
+      ];
+      menu.openMenu({ x: anchor.left, y: anchor.top + anchor.height + 2, items });
+    },
+  );
 }
 
 /**
  * Bind this module's actions onto a freshly-mounted window frame's intents.
  * Called by app-mount's `doMountWindow` for every window.
  */
-export function bindWindowFrameActions(surface: WindowSurface): void {
-  const el = surface.el as WindowEl;
-  surface.onCloseIntent(() => void closeWindow(el));
-  surface.onMinimizeIntent(() => minimizeWindow(el));
-  surface.onMaximizeIntent(() => toggleMaximize(el));
-  surface.onSnapMenuIntent((anchor) => openWindowSnapMenu(el, anchor));
+export function bindWindowFrameActions(surface: WindowSurface, frame: WindowHandle): void {
+  surface.onCloseIntent(() => void closeWindow(frame));
+  surface.onMinimizeIntent(() => minimizeWindow(frame));
+  surface.onMaximizeIntent(() => toggleMaximize(frame));
+  surface.onSnapMenuIntent((anchor) => openWindowSnapMenu(frame, anchor));
 }
 
 // Restore a window's inline geometry to the rect stashed before it was

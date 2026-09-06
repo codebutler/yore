@@ -250,7 +250,7 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
     for (const p of c.peers) {
       peerList.child(
         new Label()
-          .cls("yore-selectable")
+          .selectable()
           .size(12)
           .padY(1)
           .padX(6)
@@ -309,7 +309,7 @@ function buildMessagesSub(
       .size(13)
       .lineHeight(1.3)
       .minH(0)
-      .cls("yore-selectable"),
+      .selectable(),
   );
 
   const detail = detailPanel(

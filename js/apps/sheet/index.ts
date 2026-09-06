@@ -35,18 +35,13 @@ import {
   type SheetWin,
 } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import type * as ShareModule from "./share.ts";
 
 // The yore-window handle this DOM-free lifecycle drives is sheet-window.ts's
 // `SheetWin` (itself the shared `DocWin` shape plus Sheet's own members) — no
 // second local declaration of the same window, and no `_history`/`_revert`
 // redeclaration (the epic's silent-failure trap).
 type WinHandle = SheetWin;
-
-// The lazily-imported collab module (./share.ts), typed off its own exports
-// rather than duplicating yorelink/yorelink-doc.ts's unexported hook/status
-// shapes — same `typeof import(...)` pattern as js/apps/page's share module.
-type ShareModule = typeof import("./share.ts");
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
 // off a share-status callback.
@@ -86,7 +81,7 @@ function liveSheets(): unknown[] {
 }
 function isWinVisible(win: unknown): boolean {
   const w = win as WinHandle;
-  return !w.classList.contains("minimized") && !w.dataset.closed;
+  return !w.flag("minimized") && !w.flag("closed");
 }
 
 function newEntry(path: string | null, win: unknown, view: SheetViewHandle): SheetEntry {
@@ -119,18 +114,7 @@ function newEntry(path: string | null, win: unknown, view: SheetViewHandle): She
 }
 
 function attachDriver(entry: SheetEntry): Promise<void> {
-  let gridHost: Host | null = null;
-  let formulaHost: Host | null = null;
-  entry.view.withGridHost((el) => {
-    gridHost = el;
-  });
-  entry.view.withFormulaHost((el) => {
-    formulaHost = el;
-  });
-  // Both `.hostEl()` calls above fire synchronously, so both are set by
-  // now — TS control-flow narrowing doesn't reach across that closure
-  // boundary.
-  entry.driver = createSheetDriver(gridHost!, formulaHost!, entry);
+  entry.driver = createSheetDriver(entry.view.gridHost, entry.view.formulaHost, entry);
   return entry.driver.ready;
 }
 
@@ -149,7 +133,7 @@ export function create() {
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
         // pdfFromHost, not pdfFromTallElement: the driver is DOM-free now and
-        // hands over a platform `El`, never an `HTMLElement` (#627 stage 4).
+        // hands over a platform `HTMLElement`, never an `HTMLElement` (#627 stage 4).
         const { pdfFromHost } = await import("../../export-pdf.ts");
         return pdfFromHost(entry.driver.buildExportTable(), { background: "#ffffff" });
       },
@@ -167,8 +151,8 @@ export function create() {
   };
 
   // Collab module is lazy — the network stack stays offline until Share.
-  let _share: ShareModule | null = null;
-  async function shareModule(): Promise<ShareModule> {
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }
@@ -284,7 +268,7 @@ export function create() {
           }
           entry.shareInfo = null;
           try {
-            entry.win.dataset.closed = "1";
+            entry.win.setFlags({ closed: true });
           } catch {
             /* ignore */
           }
@@ -319,7 +303,7 @@ export function create() {
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
       const w = win as WinHandle;
       const entry = w._instance;
-      if (!entry || w.getAttribute("app") !== "sheet") return;
+      if (!entry || w.app() !== "sheet") return;
       entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {

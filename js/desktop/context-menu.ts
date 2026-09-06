@@ -5,11 +5,6 @@
 // outside, viewport clamping) live in sdk/gui/menu.ts. The "New" submenu
 // is registry-driven — adding a new createable type means adding a
 // `creates:` entry to the owning app, no changes here.
-//
-// Dynamic import of the .ts engine: this module is statically imported by
-// main.js (part of the pre-swControlled boot graph), so a static import of
-// a .ts file would break the first uncontrolled page load — see main.js's
-// `swControlled` comment.
 
 import { appsByCategory, currentVisualId, creatableFiles } from "../app-registry.ts";
 import { setWallpaper, getWallpaper } from "./wallpaper.ts";
@@ -17,9 +12,10 @@ import { createFile } from "../file-creator.ts";
 import { cursorPosition } from "../cursor.ts";
 import { workingArea } from "../window-manager/index.ts";
 import { clampToMain } from "./section-layout.ts";
+import { Icon } from "../../sdk/gui/toolkit.ts";
 
 const DESKTOP_GUARD =
-  ".yore-window, yore-taskbar, yore-start-menu, yore-desktop-icon, .yore-context-menu, a, button, input, textarea, select, label, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
+  ".yore-window, #yore-taskbar, #yore-start-menu, yore-desktop-icon, yore-surface, .yore-context-menu, a, button, input, textarea, select, label, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
 
 // Lazy — re-evaluates currentVisual/savedWp + wallpaper list each open.
 function wallpaperItems() {
@@ -71,7 +67,7 @@ function cursorToAnchor(cursor: { x: number; y: number }) {
 function newItems() {
   return creatableFiles().map((spec) => ({
     label: spec.label,
-    icon: spec.icon ?? undefined,
+    icon: spec.icon ? new Icon(spec.icon.slice(3)) : undefined,
     action: () => {
       const at = cursorToAnchor(cursorPosition());
       return createFile(spec as unknown as Parameters<typeof createFile>[0], "/Home/Desktop", {

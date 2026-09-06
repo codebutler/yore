@@ -116,8 +116,8 @@ function mountPanel(entry: PageEntry): FindState {
   const row2 = row().children([replace, replOne, replAll, caseToggle]);
 
   const panel = new Box()
-    // Functional hook: the driver's print sheet hides `.write-find-panel`.
-    .cls("write-find-panel")
+    .searchRegion()
+    .ariaLabel("Find and replace")
     .flexCol()
     .gap(4)
     .padX(6)

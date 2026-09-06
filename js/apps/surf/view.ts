@@ -85,7 +85,7 @@ import {
   type ServerInfo,
   type NetError,
 } from "./store.ts";
-import { wireFrameNav, setFrameDisplay } from "./iframe-driver.ts";
+import { wireFrameNav } from "./iframe-driver.ts";
 
 // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
 // can't run JS yet we can still read its DOM to intercept in-page link
@@ -149,27 +149,23 @@ function surfView(
   const servers = (): ServerInfo[] => getServers() as ServerInfo[];
 
   // ── URL bar ─────────────────────────────────────────────────────────
-  // Bare Input + the base sheet's .yore-input-flat face — exactly the classic
-  // control. The classic sheet ALSO declared Geist Mono 13px on .browser-url,
-  // but that rule was dead (base.css `input[type="text"]`, 0-1-1, beats the
-  // class) — the input really painted the base 14px VT323 face, so the port
-  // adds only the flex sizing.
+  // Shared flat-until-focused URL input.
   const urlInput = new Input({ bare: true })
-    .cls("yore-input-flat")
+    .flat()
     .grow()
-    .attr("spellcheck", "false")
-    .attr("autocomplete", "off")
+    .spellcheck(false)
+    .autocomplete("off")
     .placeholder("Enter a server name or yore:// address");
 
   function paintUrlBar(): void {
     if (!editing) urlInput.value(displayUrl(history.current()));
   }
-  urlInput.on("focus", () => {
+  urlInput.onFocus(() => {
     editing = true;
     urlInput.value(history.current()?.url || "");
     urlInput.selectAll();
   });
-  urlInput.on("blur", () => {
+  urlInput.onBlur(() => {
     editing = false;
     paintUrlBar();
   });
@@ -262,7 +258,7 @@ function surfView(
     // display:none, EnsureBrowser latches a tiny viewport (e.g. 589×295) and
     // the page background never fills the content area.
     engineView.unpark();
-    if (frameHost) setFrameDisplay(frameHost, "none");
+    frame.setHidden(true);
     setLoading(true);
     try {
       // Two rAFs: let flex/absolute layout assign the real content-box size
@@ -591,7 +587,7 @@ function surfView(
   // ── Frame ───────────────────────────────────────────────────────────
 
   const frame = new ContentFrame()
-    .attr("referrerpolicy", "no-referrer")
+    .referrerPolicy("no-referrer")
     .sandbox(ASSET_SANDBOX)
     .absolute()
     .inset(0)
@@ -602,23 +598,19 @@ function surfView(
   // POST forms POST to the same peer, GET forms reload with a query string.
   // onLinkClick/submitPost are function declarations (hoisted), so this can
   // wire before their definitions below.
-  let frameHost: unknown = null;
-  frame.hostEl((el) => {
-    frameHost = el;
-    wireFrameNav(el, {
-      onLink: onLinkClick,
-      onPost: (fields: Record<string, string>) => void submitPost(fields),
-      onGet: (fields: Record<string, string>) => {
-        const current = history.current();
-        if (!current || !current.url) return;
-        const href = buildGetFormUrl(current.url, fields);
-        if (href) void navigate(href);
-      },
-    });
+  wireFrameNav(frame, {
+    onLink: onLinkClick,
+    onPost: (fields: Record<string, string>) => void submitPost(fields),
+    onGet: (fields: Record<string, string>) => {
+      const current = history.current();
+      if (!current || !current.url) return;
+      const href = buildGetFormUrl(current.url, fields);
+      if (href) void navigate(href);
+    },
   });
 
   // Clear the loading indicator when the iframe's new srcdoc has been parsed.
-  frame.on("load", () => {
+  frame.onLoad(() => {
     setLoading(false);
     if (pendingLoad) pendingLoad = false;
   });
@@ -652,7 +644,7 @@ function surfView(
   pageSurface.own(
     effect(() => {
       const eng = useEngine.get();
-      if (frameHost) setFrameDisplay(frameHost, eng ? "none" : "");
+      frame.setHidden(eng);
       if (eng) engineView.unpark();
       else engineView.park();
     }),
@@ -714,19 +706,15 @@ function surfView(
     back: { tooltip: "Back", enabled: canBack, onClick: () => void goBack() },
     forward: { tooltip: "Forward", enabled: canForward, onClick: () => void goForward() },
   });
-  const reloadBtn = navBtn("reload", "Reload")
-    .attr("act", "reload")
-    .onClick(() => {
-      if (useEngine.get() && isGeckoEnabled()) {
-        void engineView.reload();
-        return;
-      }
-      const current = history.current();
-      if (current) void load(current.url);
-    });
-  const goBtn = navBtn("enter-key", "Go")
-    .attr("act", "go")
-    .onClick(() => submit());
+  const reloadBtn = navBtn("reload", "Reload").onClick(() => {
+    if (useEngine.get() && isGeckoEnabled()) {
+      void engineView.reload();
+      return;
+    }
+    const current = history.current();
+    if (current) void load(current.url);
+  });
+  const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
   const urlForm = new Form()
     .grow()
@@ -734,10 +722,7 @@ function surfView(
     .items("stretch")
     .m(0)
     .child(urlInput)
-    .on("submit", (e) => {
-      e.preventDefault();
-      submit();
-    });
+    .onSubmit(() => submit());
 
   const throbber = new Throbber("globe")
     .flexNone()
@@ -775,7 +760,7 @@ function surfView(
     }),
   );
   const status = new StatusBar()
-    .cls("yore-selectable")
+    .selectable()
     .tabularNums()
     .flexNone()
     .child(toggleBtn)

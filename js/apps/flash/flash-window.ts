@@ -7,7 +7,7 @@
 //
 // DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
 // tsconfig.nodom.json. It builds its own stage/catalog/player markup with
-// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — mounting the
+// native DOM construction (never `wrapUnknown`) — mounting the
 // built stage into the opaque `.hostEl()` handout goes through `Host.mount`).
 // The movie iframe
 // itself — element creation, mount/removal, and the postMessage handshake's
@@ -21,7 +21,8 @@ import { alertDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
-import { createEl, type El, type Host } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { adoptElementWhenRooted, elementWindow } from "../../../sdk/platform/dom.ts";
 import { createPlayerFrameHost, type FramePost } from "../../../sdk/platform/iframe-host.ts";
 import { searchGames, resolveSwf, thumbUrl, type CatalogGame } from "./store.ts";
 
@@ -167,95 +168,95 @@ export interface FlashDriver {
 
 // Icon + label glyph pair for a bordered button (`icon` first, `label`
 // after — the classic markup's element-then-text-node order, reproduced
-// here as two element children since `El` has no bare-text-node append).
-function iconLabel(btn: El, iconClasses: string[], label: string): void {
-  const icon = createEl("span");
-  for (const c of iconClasses) icon.addClass(c);
+// here as two element children since `HTMLElement` has no bare-text-node append).
+function iconLabel(btn: HTMLElement, iconClasses: string[], label: string): void {
+  const icon = document.createElement("span");
+  for (const c of iconClasses) icon.classList.add(c);
   btn.append(icon);
-  const labelEl = createEl("span");
-  labelEl.text(label);
+  const labelEl = document.createElement("span");
+  labelEl.textContent = label;
   btn.append(labelEl);
 }
 
 interface Stage {
-  stage: El;
-  gridEl: El;
-  playerEl: El;
-  searchEl: El;
-  loadingMsgEl: El;
-  errMsgEl: El;
-  openBtn: El;
-  backBtn: El;
-  errBackBtn: El;
+  stage: HTMLElement;
+  gridEl: HTMLElement;
+  playerEl: HTMLElement;
+  searchEl: HTMLInputElement;
+  loadingMsgEl: HTMLElement;
+  errMsgEl: HTMLElement;
+  openBtn: HTMLElement;
+  backBtn: HTMLElement;
+  errBackBtn: HTMLElement;
 }
 
 function buildStage(): Stage {
-  const stage = createEl("div");
-  stage.addClass("fl-stage");
-  stage.setData("state", "catalog");
+  const stage = document.createElement("div");
+  stage.classList.add("fl-stage");
+  stage.dataset["state"] = "catalog";
 
-  const catalog = createEl("div");
-  catalog.addClass("fl-catalog");
+  const catalog = document.createElement("div");
+  catalog.classList.add("fl-catalog");
 
-  const toolbar = createEl("div");
-  toolbar.addClass("fl-toolbar");
-  toolbar.addClass("yore-toolbar");
+  const toolbar = document.createElement("div");
+  toolbar.classList.add("fl-toolbar");
+  toolbar.classList.add("yore-toolbar");
 
-  const searchEl = createEl("input");
-  searchEl.addClass("fl-search");
-  searchEl.attr("type", "search");
-  searchEl.attr("placeholder", "Search Flash games…");
-  searchEl.attr("aria-label", "Search Flash games");
+  const searchEl = document.createElement("input");
+  searchEl.classList.add("fl-search");
+  searchEl.setAttribute("type", "search");
+  searchEl.setAttribute("placeholder", "Search Flash games…");
+  searchEl.setAttribute("aria-label", "Search Flash games");
 
-  const openBtn = createEl("button");
-  openBtn.addClass("yore-toolbar-btn");
-  openBtn.addClass("fl-open-btn");
-  openBtn.attr("type", "button");
-  openBtn.attr("data-act", "open");
+  const openBtn = document.createElement("button");
+  openBtn.classList.add("yore-toolbar-btn");
+  openBtn.classList.add("fl-open-btn");
+  openBtn.setAttribute("type", "button");
+  openBtn.setAttribute("data-act", "open");
   iconLabel(openBtn, ["px-icon", "px-folder"], "Open from Files…");
 
   toolbar.append(searchEl);
   toolbar.append(openBtn);
 
-  const gridEl = createEl("div");
-  gridEl.addClass("fl-grid");
-  gridEl.attr("aria-live", "polite");
+  const gridEl = document.createElement("div");
+  gridEl.classList.add("fl-grid");
+  gridEl.setAttribute("aria-live", "polite");
 
   catalog.append(toolbar);
   catalog.append(gridEl);
 
-  const playerEl = createEl("div");
-  playerEl.addClass("fl-player");
-  const backBtn = createEl("button");
-  backBtn.addClass("fl-back-btn");
-  backBtn.attr("title", "Back to catalog");
+  const playerEl = document.createElement("div");
+  playerEl.classList.add("fl-player");
+  const backBtn = document.createElement("button");
+  backBtn.classList.add("fl-back-btn");
+  backBtn.setAttribute("title", "Back to catalog");
   iconLabel(backBtn, ["px-icon", "px-chevron-left"], "Catalog");
   playerEl.append(backBtn);
 
-  const loadingEl = createEl("div");
-  loadingEl.addClass("fl-loading");
-  loadingEl.attr("aria-live", "polite");
-  const loadingLogo = createEl("span");
-  loadingLogo.addClass("px-icon");
-  loadingLogo.addClass("px-zap");
-  loadingLogo.addClass("fl-loading-logo");
-  const loadingMsgEl = createEl("span");
-  loadingMsgEl.addClass("fl-loading-msg");
-  loadingMsgEl.text("Loading…");
+  const loadingEl = document.createElement("div");
+  loadingEl.classList.add("fl-loading");
+  loadingEl.setAttribute("aria-live", "polite");
+  const loadingLogo = document.createElement("span");
+  loadingLogo.classList.add("px-icon");
+  loadingLogo.classList.add("px-zap");
+  loadingLogo.classList.add("fl-loading-logo");
+  const loadingMsgEl = document.createElement("span");
+  loadingMsgEl.classList.add("fl-loading-msg");
+  loadingMsgEl.textContent = "Loading…";
   loadingEl.append(loadingLogo);
   loadingEl.append(loadingMsgEl);
 
-  const errorEl = createEl("div");
-  errorEl.addClass("fl-error");
-  const errIcon = createEl("span");
-  errIcon.addClass("px-icon");
-  errIcon.addClass("px-info-box");
-  errIcon.addClass("fl-err-icon");
-  const errMsgEl = createEl("p");
-  errMsgEl.addClass("fl-errmsg");
-  const errBackBtn = createEl("button");
-  errBackBtn.addClass("fl-err-back-btn");
-  errBackBtn.text("Back to Catalog");
+  const errorEl = document.createElement("div");
+  errorEl.classList.add("fl-error");
+  const errIcon = document.createElement("span");
+  errIcon.classList.add("px-icon");
+  errIcon.classList.add("px-info-box");
+  errIcon.classList.add("fl-err-icon");
+  const errMsgEl = document.createElement("p");
+  errMsgEl.classList.add("fl-errmsg");
+  const errBackBtn = document.createElement("button");
+  errBackBtn.classList.add("fl-err-back-btn");
+  errBackBtn.textContent = "Back to Catalog";
   errorEl.append(errIcon);
   errorEl.append(errMsgEl);
   errorEl.append(errBackBtn);
@@ -278,7 +279,7 @@ function buildStage(): Stage {
   };
 }
 
-export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
+export function createFlashDriver(container: Box, sink: FlashSink): FlashDriver {
   const {
     stage,
     gridEl,
@@ -290,8 +291,8 @@ export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
     backBtn,
     errBackBtn,
   } = buildStage();
-  stage.adoptWhenRooted(STAGE_CSS);
-  host.mount(stage);
+  adoptElementWhenRooted(stage, STAGE_CSS);
+  container.__deprecated_el.append(stage);
 
   const frames = createPlayerFrameHost(playerEl, "fl-frame");
   let framePost: FramePost | null = null;
@@ -300,11 +301,11 @@ export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
   let searchSeq = 0; // guards against out-of-order search responses
 
   function setState(state: string): void {
-    stage.setData("state", state);
+    stage.dataset["state"] = state;
   }
 
   function showError(msg: string): void {
-    errMsgEl.text(msg);
+    errMsgEl.textContent = msg;
     setState("error");
     sink.setStatus(msg);
   }
@@ -315,14 +316,14 @@ export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
   let catalogLoaded = 0; // tiles rendered so far for catalogQuery
   let catalogTotal = 0; // response.numFound — total matches in the collection
   let loadingPage = false;
-  let spacerEls: El[] = []; // the trailing flex spacers, tracked (no querySelectorAll on El)
+  let spacerEls: HTMLElement[] = []; // the trailing flex spacers, tracked (no querySelectorAll on HTMLElement)
 
   function gridMessage(text: string): void {
-    gridEl.clearChildren();
+    gridEl.replaceChildren();
     spacerEls = [];
-    const msg = createEl("div");
-    msg.addClass("fl-grid-msg");
-    msg.text(text);
+    const msg = document.createElement("div");
+    msg.classList.add("fl-grid-msg");
+    msg.textContent = text;
     gridEl.append(msg);
   }
 
@@ -353,9 +354,9 @@ export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
       return;
     }
     if (seq !== searchSeq) return; // a newer search superseded this one
-    gridEl.clearChildren();
+    gridEl.replaceChildren();
     spacerEls = [];
-    gridEl.setScrollTop(0);
+    gridEl.scrollTop = 0;
     if (!page.games.length) {
       gridMessage("No games found.");
       sink.setStatus("No games found");
@@ -399,36 +400,46 @@ export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
     for (const s of spacerEls) s.remove();
     spacerEls = [];
     games.forEach((game, i) => {
-      const tile = createEl("button");
-      tile.addClass("fl-tile");
-      tile.attr("type", "button");
-      tile.style("--tile-color", TILE_COLORS[(startIndex + i) % TILE_COLORS.length]);
+      const tile = document.createElement("button");
+      tile.classList.add("fl-tile");
+      tile.setAttribute("type", "button");
+      tile.style.setProperty("--tile-color", TILE_COLORS[(startIndex + i) % TILE_COLORS.length]);
 
-      const thumb = createEl("span");
-      thumb.addClass("fl-tile-thumb");
-      const img = createEl("img");
-      img.attr("src", thumbUrl(game.id));
-      img.attr("alt", "");
-      img.attr("loading", "lazy");
+      const thumb = document.createElement("span");
+      thumb.classList.add("fl-tile-thumb");
+      const img = document.createElement("img");
+      img.setAttribute("src", thumbUrl(game.id));
+      img.setAttribute("alt", "");
+      img.setAttribute("loading", "lazy");
       // The proxy sends ACAO:* + CORP; crossorigin lets the <img> load under
       // COEP require-corp. Drop it on error → the colored tile remains.
-      img.attr("crossorigin", "anonymous");
-      img.on("error", () => img.remove());
+      img.setAttribute("crossorigin", "anonymous");
+      (() => {
+        const controller = new AbortController();
+        img.addEventListener("error", () => img.remove(), { signal: controller.signal });
+        return () => controller.abort();
+      })();
       thumb.append(img);
       tile.append(thumb);
 
-      const label = createEl("span");
-      label.addClass("fl-tile-label");
-      label.text(game.year ? `${game.title} (${game.year})` : game.title);
+      const label = document.createElement("span");
+      label.classList.add("fl-tile-label");
+      label.textContent = game.year ? `${game.title} (${game.year})` : game.title;
       tile.append(label);
 
-      tile.on("click", () => void launchCatalogGame(game));
+      (() => {
+        const controller = new AbortController();
+        tile.addEventListener("click", () => void launchCatalogGame(game), {
+          signal: controller.signal,
+        });
+        return () => controller.abort();
+      })();
       gridEl.append(tile);
     });
     // Spacers absorb flex-grow on the last row so tiles keep a uniform width.
     for (let i = 0; i < 8; i++) {
-      const spacer = createEl("div");
-      spacer.addClass("fl-grid-spacer");
+      const spacer = document.createElement("div");
+      spacer.classList.add("fl-grid-spacer");
       gridEl.append(spacer);
       spacerEls.push(spacer);
     }
@@ -436,12 +447,12 @@ export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
 
   // Fetch the next page when scrolled near the bottom.
   function onGridScroll(): void {
-    if (gridEl.scrollTop() + gridEl.clientHeight() >= gridEl.scrollHeight() - 400) void loadMore();
+    if (gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 400) void loadMore();
   }
 
   async function launchCatalogGame(game: CatalogGame): Promise<void> {
     setState("loading");
-    loadingMsgEl.text(`Loading ${game.title}…`);
+    loadingMsgEl.textContent = `Loading ${game.title}…`;
     try {
       const { url, name } = await resolveSwf(game.id);
       const res = await fetch(url);
@@ -536,7 +547,7 @@ export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
       mode: "file",
       startPath: "/Home",
       okLabel: "Open",
-      parent: stage.closestWindow(),
+      parent: elementWindow(stage),
     });
     if (!path) return;
     const entry = await stat(path);
@@ -602,14 +613,38 @@ export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
   }
 
   // ── Wire catalog chrome + initial load ──────────────────────────────────
-  searchEl.on("input", () => {
-    if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => void runSearch(searchEl.getValue()), 250);
-  });
-  gridEl.on("scroll", () => onGridScroll());
-  openBtn.on("click", () => void openMoviePicker());
-  backBtn.on("click", () => backToCatalog());
-  errBackBtn.on("click", () => backToCatalog());
+  (() => {
+    const controller = new AbortController();
+    searchEl.addEventListener(
+      "input",
+      () => {
+        if (searchTimer) clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => void runSearch(searchEl.value), 250);
+      },
+      { signal: controller.signal },
+    );
+    return () => controller.abort();
+  })();
+  (() => {
+    const controller = new AbortController();
+    gridEl.addEventListener("scroll", () => onGridScroll(), { signal: controller.signal });
+    return () => controller.abort();
+  })();
+  (() => {
+    const controller = new AbortController();
+    openBtn.addEventListener("click", () => void openMoviePicker(), { signal: controller.signal });
+    return () => controller.abort();
+  })();
+  (() => {
+    const controller = new AbortController();
+    backBtn.addEventListener("click", () => backToCatalog(), { signal: controller.signal });
+    return () => controller.abort();
+  })();
+  (() => {
+    const controller = new AbortController();
+    errBackBtn.addEventListener("click", () => backToCatalog(), { signal: controller.signal });
+    return () => controller.abort();
+  })();
 
   void runSearch("");
 

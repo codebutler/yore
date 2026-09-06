@@ -20,7 +20,7 @@ const TARGET_PCT = 0.75;
 const START_LIVES = 3;
 const LIFE_BONUS_PER_LEVEL = 1;
 const POINTER_GUARD =
-  ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
+  ".yore-window, #yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
 
 const CELL_OPEN = 0;
 const CELL_WALL = 2;

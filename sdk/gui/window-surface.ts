@@ -69,15 +69,22 @@
 // field is public, so the same `el.classList.add("visible")` line that
 // drives a yore-window today drives a WindowSurface unchanged.
 
-import { Box, Widget, Span, type ClickInfo } from "./toolkit.ts";
+import { Box, Icon, Widget, Span, type ClickInfo } from "./toolkit.ts";
 import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
-import { createEl, wrapEl, toggleRootClass, type El, type Dispose } from "../platform/dom.ts";
+import {
+  adoptMicroSheet,
+  toggleRootClass,
+  type DelegatedEvent,
+  type DelegatedTarget,
+  type Dispose,
+} from "../platform/dom.ts";
 import {
   windowHandle,
   desktopRoot,
   type FrameRect,
   type TitleEditOpts,
+  type WindowHandle,
 } from "../platform/window.ts";
 
 // Desktop grid unit. Mirrors js/state.js's `CELL` (10) — a pure, effectively
@@ -87,6 +94,74 @@ import {
 // `setSnapToGrid` (the live Appearance pref).
 const CELL = 10;
 const SETTLE_MS = 200;
+
+function listen(element: HTMLElement, event: string, handler: (event: Event) => void): Dispose {
+  element.addEventListener(event, handler);
+  return () => element.removeEventListener(event, handler);
+}
+
+function listenDelegated(
+  element: HTMLElement,
+  event: string,
+  handler: (target: DelegatedTarget, event: DelegatedEvent) => void,
+  opts?: { capture?: boolean },
+): Dispose {
+  const listener = (nativeEvent: Event) => {
+    const path = nativeEvent.composedPath();
+    const mouse = nativeEvent as MouseEvent;
+    const target: DelegatedTarget = {
+      closest: (selector) =>
+        path.some((candidate) => candidate instanceof Element && candidate.matches(selector)),
+      dataOf: (selector, key) => {
+        const match = path.find(
+          (candidate) => candidate instanceof Element && candidate.matches(selector),
+        );
+        return match instanceof HTMLElement ? (match.dataset[key] ?? null) : null;
+      },
+    };
+    handler(target, {
+      x: mouse.clientX,
+      y: mouse.clientY,
+      shift: mouse.shiftKey,
+      alt: mouse.altKey,
+      preventDefault: () => nativeEvent.preventDefault(),
+      stopPropagation: () => nativeEvent.stopPropagation(),
+    });
+  };
+  const capture = !!opts?.capture;
+  element.addEventListener(event, listener, capture);
+  return () => element.removeEventListener(event, listener, capture);
+}
+
+function adoptWhenRooted(element: HTMLElement, css: string): Dispose {
+  const observer = new ResizeObserver(() => {
+    if (adoptMicroSheet(element, css)) observer.disconnect();
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
+function setLeadingText(element: HTMLElement, text: string): void {
+  const first = element.firstChild;
+  if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = text;
+  else element.insertBefore(document.createTextNode(text), first);
+}
+
+function leadingText(element: HTMLElement): string {
+  const first = element.firstChild;
+  return first?.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
+}
+
+function selectLeadingText(element: HTMLElement): void {
+  const first = element.firstChild;
+  if (first?.nodeType !== Node.TEXT_NODE) return;
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(first);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
 
 // The `_keyHandler` expando `js/window-manager/index.js` reads/writes
 // directly off a raw window DOM element (found via `WINDOW_SEL`) — same
@@ -147,8 +222,8 @@ const MAXIMIZE_ICON = new URL("../../img/icons/hackernoon/regular/expand.svg", i
 // Pixel values copied verbatim from css/yore-window.css so a WindowSurface's
 // resting frame is a byte-for-byte visual match (see the verification
 // harness / png-diff). This is TOOLKIT-tier code (sdk/gui/, not
-// js/apps/**), so `.rootCss()` — normally an app-forbidden escape hatch — is
-// its sanctioned use: the few things inline fluent styles can't express
+// js/apps/**), and WindowSurface adopts it privately: the few things inline
+// fluent styles can't express
 // (pseudo-elements for the button glyphs, the dark-mode media query for the
 // resize-handle SVG, `:not(.active)`/`:hover` combinators). Keyed on
 // `.yore-window*` classes instead of the `yore-window` tag so this sheet is
@@ -180,55 +255,55 @@ const FRAME_CSS = `
     width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     opacity 0.5s ease;
 }
-.yore-window-titlebar {
+yore-titlebar {
   cursor: var(--cursor-grab);
   touch-action: none;
 }
-.yore-window-titlebar:active {
+yore-titlebar:active {
   cursor: var(--cursor-grabbing);
 }
-.yore-window:not(.active) .yore-window-titlebar {
+.yore-window:not(.active) yore-titlebar {
   background: none !important;
 }
-.yorew-btn {
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse) {
   display: block;
   position: relative;
   flex: 0 0 auto;
   cursor: var(--cursor-pointer);
 }
-.yorew-btn:active {
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse):active {
   background: color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button));
 }
-.yorew-btn::after,
-.yorew-btn::before {
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse)::after,
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse)::before {
   content: "";
   position: absolute;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
-.yorew-btn:hover::after {
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse):hover::after {
   opacity: 1;
 }
-.yorew-btn--close::after {
+yore-close::after {
   inset: 0;
   background-color: rgb(var(--c-fg));
   mask: url(${CLOSE_ICON}) center/contain no-repeat;
   -webkit-mask: url(${CLOSE_ICON}) center/contain no-repeat;
 }
-.yorew-btn--min::after {
+yore-minimize::after {
   left: 2px;
   right: 2px;
   bottom: 1px;
   height: 1px;
   background: currentColor;
 }
-.yorew-btn--max::after {
+yore-maximize::after {
   inset: 1px;
   background-color: currentColor;
   mask: url(${MAXIMIZE_ICON}) center/contain no-repeat;
   -webkit-mask: url(${MAXIMIZE_ICON}) center/contain no-repeat;
 }
-.yorew-btn--collapse::after {
+yore-collapse::after {
   left: 2px;
   right: 2px;
   top: 50%;
@@ -236,10 +311,10 @@ const FRAME_CSS = `
   background: currentColor;
   transform: translateY(-50%);
 }
-.yore-window.collapsed .yorew-btn--collapse::after {
+.yore-window.collapsed yore-collapse::after {
   display: none;
 }
-.yore-window.collapsed .yorew-btn--collapse::before {
+.yore-window.collapsed yore-collapse::before {
   left: 2px;
   right: 2px;
   top: 50%;
@@ -248,22 +323,22 @@ const FRAME_CSS = `
   transform: translateY(-50%);
   box-shadow: 0 -2px 0 currentColor, 0 2px 0 currentColor;
 }
-.yore-window.collapsed .yorew-btn--collapse:hover::before {
+.yore-window.collapsed yore-collapse:hover::before {
   opacity: 1;
 }
-.yore-window-resize {
+yore-resize {
   touch-action: none;
   background-repeat: no-repeat;
   background-position: center;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
 }
 @media (prefers-color-scheme: dark) {
-  .yore-window-resize {
+  yore-resize {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23a0c8ff' stroke-opacity='0.5' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
   }
 }
-.yore-window.collapsed .yore-window-resize,
-.yore-window.maximized .yore-window-resize {
+.yore-window.collapsed yore-resize,
+.yore-window.maximized yore-resize {
   display: none;
 }
 
@@ -284,34 +359,34 @@ const FRAME_CSS = `
  * sheet's [skin="paper"] :host-context rules. */
 /* !important: the titlebar's display:flex comes from .flexRow() at
  * construction (inline), so a plain display:none here would never win. */
-.yore-window[skin="paper"]:not(.active) .yore-window-titlebar {
+.yore-window[skin="paper"]:not(.active) yore-titlebar {
   display: none !important;
 }
-.yore-window[skin="paper"]:not(.active) .yore-window-resize {
+.yore-window[skin="paper"]:not(.active) yore-resize {
   opacity: 0;
   pointer-events: none;
 }
-.yore-window[skin="paper"].active .yore-window-resize {
+.yore-window[skin="paper"].active yore-resize {
   opacity: 1;
 }
-.yore-window[skin="paper"] .yorew-btn--collapse {
+.yore-window[skin="paper"] yore-collapse {
   display: none;
 }
 /* Close glyph recolor (accent, not --c-fg) — the box border/fill are set
- * inline above; the glyph itself is a pseudo-element (.yorew-btn--close::after's
- * mask), which CSS must own. Not .active-dependent, but co-located with the
+ * inline above; the glyph itself is the close control's pseudo-element
+ * mask, which CSS must own. Not .active-dependent, but co-located with the
  * rest of the paper block; wins over the base rule by source order (same
  * specificity, no !important needed since neither side is inline). */
-.yore-window[skin="paper"] .yorew-btn--close::after {
+.yore-window[skin="paper"] yore-close::after {
   background-color: rgb(var(--c-accent));
 }
 /* Active titlebar: punch the stripe pattern up from 0.25 to 0.5 so the
  * accent reads as a clearly colored header strip. Both properties are set
  * inline at construction (the default 0.25 stripe + the accent border-
  * bottom), so overriding them for the active+paper case needs !important —
- * same reasoning as the general ":not(.active) .yore-window-titlebar
+ * same reasoning as the general inactive-titlebar
  * {background: none !important}" rule above. */
-.yore-window[skin="paper"].active .yore-window-titlebar {
+.yore-window[skin="paper"].active yore-titlebar {
   background: repeating-linear-gradient(
     0deg,
     transparent 0px, transparent 1px,
@@ -323,11 +398,11 @@ const FRAME_CSS = `
   /* The title pill + close button fills are set inline (light-mode values)
    * at construction; dark mode swaps the color-mix blend target from white
    * to black, so this also needs !important to win over the inline style. */
-  .yore-window[skin="paper"] .yore-window-title {
+.yore-window[skin="paper"] yore-title {
     background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black) !important;
     color: color-mix(in srgb, rgb(var(--c-accent)) 60%, white) !important;
   }
-  .yore-window[skin="paper"] .yorew-btn--close {
+  .yore-window[skin="paper"] yore-close {
     background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black) !important;
   }
 }
@@ -354,12 +429,12 @@ const FRAME_CSS = `
  * chrome so a mid-boot reveal (taskbar button, Show Desktop, relaunch) shows
  * a titled window with a boot panel instead of a blank frameless box, and
  * hands the frame over to the guest by tagging .wl-csd at adoption. */
-.yore-window.wl-csd .yore-window-titlebar {
+.yore-window.wl-csd yore-titlebar {
   display: none !important;
 }
 /* Late CSD flip (geometry insets after an SSD mount) must also drop pc's
  * resize grip — it is created at mount when noResize is false. */
-.yore-window.wl-csd .yore-window-resize {
+.yore-window.wl-csd yore-resize {
   display: none !important;
 }
 /* The window's bottom edge. The frame border is committed inline with
@@ -413,10 +488,10 @@ const FRAME_CSS = `
  * out-specifying a plain hide rule, but specificity can't beat this
  * !important — so the exception moves into the hide itself and the
  * dialog titlebar simply keeps its inline display:flex. */
-html.mobile .yore-window:not(.yore-dialog) > .yore-window-titlebar {
+html.mobile .yore-window:not(.yore-dialog) > yore-titlebar {
   display: none !important;
 }
-html.mobile .yore-window > .yore-window-resize {
+html.mobile .yore-window > yore-resize {
   display: none !important;
 }
 /* border/box-shadow are committed INLINE at construction (this.border(...)/
@@ -538,12 +613,12 @@ html.yore-window-dragging * {
 
 /* The titlebar is NOT a drag handle (modals are centered; sheets follow their
  * parent), so drop the grab cursor the window titlebar carries. */
-.yore-window.yore-dialog .yore-window-titlebar { cursor: var(--cursor-default); }
+.yore-window.yore-dialog yore-titlebar { cursor: var(--cursor-default); }
 
 /* No roll-up affordance on a dialog — WindowSurface always stamps a
  * yore-collapse button, so suppress it. Close is the only chrome button
  * (minimize/maximize are suppressed at mount via noMinimize/noMaximize). */
-.yore-window.yore-dialog .yorew-btn--collapse { display: none; }
+.yore-window.yore-dialog yore-collapse { display: none; }
 
 /* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
  * (a modal lives in a fixed toolkit host div; a sheet/Run loses focus only by
@@ -558,15 +633,15 @@ html.yore-window-dragging * {
 .yore-window.yore-run-dialog.fade-in.visible:not(.active) { opacity: 1; }
 .yore-window.yore-dialog:not(.active) :is(button, [role="button"]),
 .yore-window.yore-run-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
-.yore-window.yore-dialog:not(.active) .yore-window-titlebar,
-.yore-window.yore-run-dialog:not(.active) .yore-window-titlebar {
+.yore-window.yore-dialog:not(.active) yore-titlebar,
+.yore-window.yore-run-dialog:not(.active) yore-titlebar {
   background: repeating-linear-gradient(
     0deg, transparent 0px, transparent 1px,
     rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
   ) !important;
 }
-.yore-window.yore-dialog:not(.active) .yore-title,
-.yore-window.yore-run-dialog:not(.active) .yore-title { background: var(--bg-button); }
+.yore-window.yore-dialog:not(.active) yore-title,
+.yore-window.yore-run-dialog:not(.active) yore-title { background: var(--bg-button); }
 
 /* Mobile: dialogs become full-screen windows — phone-sized screens have no
  * room for a centered popover that's smaller than the viewport. The dialog
@@ -598,12 +673,12 @@ html.mobile .yore-dialog {
  * (this.h()/this.padX() in the titlebar-building branch above), so plain
  * declarations silently lose here — same reasoning as the paper-skin and
  * general mobile !important rules above. */
-html.mobile .yore-dialog .yore-window-titlebar {
+html.mobile .yore-dialog yore-titlebar {
   height: 44px !important;
   padding: 0 8px !important;
   flex: 0 0 auto;
 }
-html.mobile .yore-dialog .yore-title {
+html.mobile .yore-dialog yore-title {
   font-size: 16px;
   height: auto !important;
   line-height: 1.2 !important;
@@ -638,6 +713,14 @@ export interface WindowSurfaceOptions {
   dockTo?: string;
   dockSide?: "top" | "bottom" | "left" | "right";
   dockAlign?: "start" | "center" | "end";
+  /** Pin a left/right-docked panel's bottom to the adjacent column
+   *  (`dock-fit-height` — Amp's Playlist tracks Amp+Viz). Presence is what
+   *  cluster.ts reads; `"column"` is the only shipped value. */
+  dockFitHeight?: boolean | string;
+  /** Inherit the dock parent's width on a top/bottom start-align. False
+   *  writes `dock-fit-width="false"` so a child keeps its own width
+   *  (Amp's Sequencer). */
+  dockFitWidth?: boolean;
 
   noResize?: boolean;
   /** Vertical-only resize (yore-window's `resize-y`). */
@@ -693,6 +776,16 @@ export interface WindowSurfaceOptions {
   appSheets?: CSSStyleSheet[];
 }
 
+export interface WindowMountIdentity {
+  app: string;
+  classNames?: string;
+  instanceKey?: string | number | null;
+  trayId?: string;
+  startClosed?: boolean;
+  userClosed?: boolean;
+  onClose?: (win?: unknown) => unknown;
+}
+
 /** A titlebar/window-control square button — the `yore-close`/`yore-minimize`/
  *  `yore-maximize`/`yore-collapse` glyph squares, reproduced as one shared shape
  *  (border + bg-button face, a `::after` glyph that fades in on hover). The
@@ -710,12 +803,125 @@ const BUTTON_TAG: Record<"close" | "min" | "max" | "collapse", string> = {
 class WinButton extends Widget {
   constructor(kind: "close" | "min" | "max" | "collapse", size: number) {
     super(BUTTON_TAG[kind]);
-    this.cls("yorew-btn").cls(`yorew-btn--${kind}`);
     this.w(size).h(size);
     this.border("rgb(var(--c-fg) / 0.7)");
     this.bg("var(--bg-button)");
     this.color("rgb(var(--c-fg) / 0.7)");
-    this.rootCss(FRAME_CSS);
+    this.disposers.push(adoptWhenRooted(this.node, FRAME_CSS));
+  }
+}
+
+class WindowTitleBar extends Widget {
+  constructor() {
+    super("yore-titlebar");
+  }
+
+  onCollapseDoubleClick(fn: () => void): this {
+    return this.own(
+      listenDelegated(this.node, "dblclick", (target) => {
+        if (
+          !target.closest(
+            ":is(yore-close, yore-minimize, yore-maximize, yore-collapse), [data-document-title]",
+          )
+        )
+          fn();
+      }),
+    );
+  }
+}
+
+class WindowTitleLabel extends Widget {
+  private readonly suffix: Span | null;
+
+  constructor(label: string, suffixText?: string) {
+    super("yore-title-label");
+    this.text(label);
+    if (suffixText) {
+      this.suffix = new Span(suffixText);
+      this.child(this.suffix);
+    } else {
+      this.suffix = null;
+    }
+  }
+
+  setLabel(label: string): void {
+    setLeadingText(this.node, label);
+  }
+
+  beginEdit(opts: TitleEditOpts): Dispose {
+    const priorText = leadingText(this.node);
+    setLeadingText(this.node, opts.initial);
+    this.node.setAttribute("contenteditable", "plaintext-only");
+    selectLeadingText(this.node);
+    this.node.focus();
+
+    let done = false;
+    let offKey: Dispose = () => {};
+    let offBlur: Dispose = () => {};
+    const teardown = () => {
+      this.node.removeAttribute("contenteditable");
+      if (this.suffix) this.appendWidget(this.suffix);
+      offKey();
+      offBlur();
+    };
+    const cancel = () => {
+      if (done) return;
+      done = true;
+      teardown();
+      setLeadingText(this.node, priorText);
+      opts.onCancel();
+    };
+    const commit = () => {
+      if (done) return;
+      done = true;
+      const next = leadingText(this.node).trim();
+      teardown();
+      opts.onCommit(next);
+    };
+    offKey = listen(this.node, "keydown", (event) => {
+      const key = (event as KeyboardEvent).key;
+      if (key === "Enter") {
+        event.preventDefault();
+        commit();
+      } else if (key === "Escape") {
+        event.preventDefault();
+        cancel();
+      }
+    });
+    offBlur = listen(this.node, "blur", () => {
+      if (leadingText(this.node).trim() === opts.initial) cancel();
+      else commit();
+    });
+    return cancel;
+  }
+}
+
+class WindowTitle extends Widget {
+  constructor() {
+    super("yore-title");
+  }
+
+  documentTitle(): this {
+    this.node.setAttribute("data-document-title", "");
+    return this;
+  }
+}
+
+class WindowTitleIcon extends Icon {
+  constructor(name: string) {
+    super(name.replace(/^px-/, ""));
+  }
+}
+
+class WindowTitleChevron extends Span {
+  constructor() {
+    super("▾");
+  }
+}
+
+class WindowResizeHandle extends Widget {
+  constructor() {
+    super("yore-resize");
   }
 }
 
@@ -758,19 +964,18 @@ class WinButton extends Widget {
  *     group, and syncs the key-handler stack exactly like before.
  *   - Document-window title chrome (file-icon / label / suffix / rename
  *     chevron / click target) IS built, with the SAME light-DOM shape
- *     yore-window.js stamps: `yore-titlebar > .yore-title > .yore-title-label`
- *     (optionally preceded by `.yore-title-icon` and followed by
- *     `.yore-title-chevron`; a `.yore-title-suffix` sits inside `.yore-title-
- *     label`). `js/document-window.js`'s `installDocumentRename` and
+ *     yore-window.js stamps: `yore-titlebar > yore-title >
+ *     yore-title-label`, optionally with icon and chevron children.
+ *     `js/document-window.js`'s `installDocumentRename` and
  *     `js/app-mount.js`'s document-menu click wiring both query this shape
  *     UNCHANGED. The titlebar/close/minimize/maximize/collapse/resize
  *     elements are also given their classic TAG names (`yore-titlebar`,
  *     `yore-close`, `yore-minimize`, `yore-maximize`, `yore-collapse`, `yore-resize`,
  *     `yore-body` for the body host) alongside their `yorew-*`/`yore-window-*`
- *     styling classes — free of charge for any global (non-shadow) stylesheet
+ *     semantic data markers — free of charge for any global (non-shadow) stylesheet
  *     keyed on those descendant tags (this file's own dialog-frame FRAME_CSS
- *     rules — see below — `.yore-window-titlebar`/`.yorew-btn--collapse`/
- *     `.yore-title`; `css/yore-file-picker-dialog.css`'s `yore-body` rule) once its ROOT
+ *     rules — see below — and `css/yore-file-picker-dialog.css`'s `yore-body`
+ *     rule) once its ROOT
  *     selector is updated to the tag-agnostic union (see that file's Phase 3c
  *     edit) — only the OUTER `yore-window` root token needed fixing, every
  *     descendant-tag selector kept matching for free.
@@ -782,6 +987,21 @@ class WinButton extends Widget {
  *     with a `.settling` transition on drop. Same motion curve, simpler
  *     DOM — see `wireDrag`/`wireResize`.
  */
+class WindowBodyContent extends Widget {
+  constructor() {
+    super("div");
+    this.set("display", "contents");
+  }
+
+  appendNative(node: unknown): void {
+    this.node.appendChild(node as Node);
+  }
+
+  mountIn(root: ShadowRoot): void {
+    root.appendChild(this.node);
+  }
+}
+
 export class WindowSurface extends Box {
   readonly name: string;
   _appSheets: CSSStyleSheet[] | null;
@@ -790,13 +1010,10 @@ export class WindowSurface extends Box {
 
   private opts: WindowSurfaceOptions;
   private titlebarEl: Widget | null = null;
-  private bodyHost: El;
-  private titleLabelSpan: Span | null = null;
-  /** The `.yore-title-suffix` span nested inside the label, when the mount
-   *  asked for one — held so a rename edit can guarantee it survives. */
-  private titleLabelSuffixSpan: Span | null = null;
+  private bodyHost: HTMLElement;
+  private titleLabelSpan: WindowTitleLabel | null = null;
   private mounted = false;
-  private pendingBody: unknown[] = [];
+  private readonly bodyContent = new WindowBodyContent();
   private collapseHandler: (() => void) | null = null;
 
   // ── Intent + gesture value events (Decision 2) — see the file header ──
@@ -820,21 +1037,31 @@ export class WindowSurface extends Box {
 
   constructor(opts: WindowSurfaceOptions) {
     super();
+    this.own(() => this.bodyContent.dispose());
     this.opts = opts;
     this.name = opts.name;
     this._appSheets = opts.appSheets ?? null;
 
-    this.cls("yore-window").cls("fade-in").cls("grid-highlight").rootCss(FRAME_CSS);
-    this.node.setData("name", opts.name);
-    if (opts.group) this.node.setData("group", opts.group);
-    if (opts.groupLead) this.node.setData("groupLead", "1");
-    if (opts.dockTo) this.node.setData("dockTo", opts.dockTo);
-    if (opts.dockSide) this.node.setData("dockSide", opts.dockSide);
-    if (opts.dockAlign) this.node.setData("dockAlign", opts.dockAlign);
-    if (opts.minId) this.node.setData("minId", opts.minId);
-    if (opts.utility) this.node.setData("utility", "1");
-    if (opts.document) this.node.setData("document", "1");
-    if (opts.resizeY) this.node.setData("resizeY", "1");
+    this.node.classList.add("yore-window");
+    this.node.classList.add("fade-in");
+    this.node.classList.add("grid-highlight");
+    this.disposers.push(adoptWhenRooted(this.node, FRAME_CSS));
+    this.node.dataset.name = opts.name;
+    if (opts.group) this.node.dataset.group = opts.group;
+    if (opts.groupLead) this.node.dataset.groupLead = "1";
+    if (opts.dockTo) this.node.dataset.dockTo = opts.dockTo;
+    if (opts.dockSide) this.node.dataset.dockSide = opts.dockSide;
+    if (opts.dockAlign) this.node.dataset.dockAlign = opts.dockAlign;
+    if (opts.dockFitHeight)
+      this.node.setAttribute(
+        "dock-fit-height",
+        opts.dockFitHeight === true ? "column" : opts.dockFitHeight,
+      );
+    if (opts.dockFitWidth === false) this.node.setAttribute("dock-fit-width", "false");
+    if (opts.minId) this.node.dataset.minId = opts.minId;
+    if (opts.utility) this.node.dataset.utility = "1";
+    if (opts.document) this.node.dataset.document = "1";
+    if (opts.resizeY) this.node.dataset.resizeY = "1";
 
     // ── Bare (non-`data-`) attributes ──
     // yore-window.js's window-manager/window-actions/cluster-dock queries read
@@ -847,11 +1074,11 @@ export class WindowSurface extends Box {
     // future-proofing today; nothing constructs one yet. Kept ALONGSIDE the
     // `data-*` mirror above (some callers, e.g. this class's own drag/dock
     // wiring, read the dataset form) rather than replacing it.
-    this.node.attr("name", opts.name);
-    if (opts.group) this.node.attr("group", opts.group);
-    if (opts.groupLead) this.node.attr("group-lead", "");
-    if (opts.minId) this.node.attr("min-id", opts.minId);
-    if (opts.utility) this.node.attr("utility", "");
+    this.node.setAttribute("name", opts.name);
+    if (opts.group) this.node.setAttribute("group", opts.group);
+    if (opts.groupLead) this.node.setAttribute("group-lead", "");
+    if (opts.minId) this.node.setAttribute("min-id", opts.minId);
+    if (opts.utility) this.node.setAttribute("utility", "");
     // `skin` is a REAL (bare) attribute, not `data-skin` — js/app-styles.js's
     // embedded window-body sheet's paper-skin scrollbar rules and this
     // file's own paper-skin FRAME_CSS
@@ -863,20 +1090,20 @@ export class WindowSurface extends Box {
     // resolved ONCE, inline, when the titlebar is built — a post-mount
     // `setAttribute` can flip CSS-only rules but can never retroactively
     // change an inline height/padding/color already committed to the DOM.
-    if (opts.skin) this.node.attr("skin", opts.skin);
-    if (opts.document) this.node.attr("document", "");
-    if (opts.resizeY) this.node.attr("resize-y", "");
-    if (opts.sticky) this.node.attr("sticky", "");
-    if (opts.alwaysOnTop) this.node.attr("always-on-top", "");
-    if (opts.noResize) this.node.attr("no-resize", "");
-    if (opts.noClose) this.node.attr("no-close", "");
-    if (opts.noMinimize) this.node.attr("no-minimize", "");
-    if (opts.noMaximize) this.node.attr("no-maximize", "");
-    if (opts.noTitlebar) this.node.attr("no-titlebar", "");
-    if (opts.noActivate) this.node.attr("no-activate", "");
-    if (opts.noTaskButton) this.node.attr("no-task-button", "");
-    if (opts.dragAnywhere) this.node.attr("drag-anywhere", "");
-    this.node.attr("label", opts.label ?? opts.name);
+    if (opts.skin) this.node.setAttribute("skin", opts.skin);
+    if (opts.document) this.node.setAttribute("document", "");
+    if (opts.resizeY) this.node.setAttribute("resize-y", "");
+    if (opts.sticky) this.node.setAttribute("sticky", "");
+    if (opts.alwaysOnTop) this.node.setAttribute("always-on-top", "");
+    if (opts.noResize) this.node.setAttribute("no-resize", "");
+    if (opts.noClose) this.node.setAttribute("no-close", "");
+    if (opts.noMinimize) this.node.setAttribute("no-minimize", "");
+    if (opts.noMaximize) this.node.setAttribute("no-maximize", "");
+    if (opts.noTitlebar) this.node.setAttribute("no-titlebar", "");
+    if (opts.noActivate) this.node.setAttribute("no-activate", "");
+    if (opts.noTaskButton) this.node.setAttribute("no-task-button", "");
+    if (opts.dragAnywhere) this.node.setAttribute("drag-anywhere", "");
+    this.node.setAttribute("label", opts.label ?? opts.name);
 
     this.absolute();
     this.flexCol();
@@ -926,7 +1153,7 @@ export class WindowSurface extends Box {
     const band: ZBand = opts.sticky ? "sticky" : opts.alwaysOnTop ? "alwaysOnTop" : "windowBase";
     this.z(Z_BANDS[band]);
 
-    if (opts.minimized) this.cls("minimized");
+    if (opts.minimized) this.node.classList.add("minimized");
 
     // ── Titlebar ──
     const wantTitlebar = !opts.noTitlebar;
@@ -936,16 +1163,15 @@ export class WindowSurface extends Box {
     // centered) and its per-widget accent coloring (close button, title
     // pill) are genuinely paper-specific. These are resolved HERE, inline,
     // at construction — not left to CSS — because inline style always wins
-    // over a stylesheet rule of any specificity; a `.yore-window[skin="paper"]
-    // .yore-window-titlebar { height: 14px }` rule could never override an
+    // over a stylesheet rule of any specificity; a paper-window descendant
+    // titlebar rule could never override an
     // already-applied `.h(20)`. Only the genuinely RUNTIME-state-dependent
     // paper rules (things that toggle with `.active`, which isn't known at
     // construction time) live in FRAME_CSS below.
     const isPaper = opts.skin === "paper";
     const compact = opts.utility || isPaper || !!opts.compact;
     if (wantTitlebar) {
-      const tb = new Widget("yore-titlebar")
-        .cls("yore-window-titlebar")
+      const tb = new WindowTitleBar()
         .flexRow()
         .justify(isPaper ? "start" : "center")
         .relative()
@@ -970,7 +1196,7 @@ export class WindowSurface extends Box {
         // from the host's inline `--c-accent`, set per-window by Stickies'
         // colors.ts) instead of the system --bg-button/fg face — reproduces
         // `yore-window[skin="paper"] yore-close` verbatim. The glyph itself
-        // (`.yorew-btn--close::after`'s mask color) stays CSS since it's a
+        // (the close control's `::after` mask color) stays CSS since it's a
         // pseudo-element (see the paper block in FRAME_CSS).
         if (isPaper) {
           b.border("rgb(var(--c-accent) / 0.75)");
@@ -992,10 +1218,9 @@ export class WindowSurface extends Box {
         b.onClick(() => this.maximizeIntentE.emit());
         // Right-click → the split-screen tiling menu. The frame reports the
         // button's anchor box; the bound policy builds and opens the menu.
-        b.on("contextmenu", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const r = (b.el as HTMLElement).getBoundingClientRect();
+        b.onRightClick((event) => {
+          event.consume();
+          const r = b.rect();
           this.snapMenuIntentE.emit({ left: r.left, top: r.top, width: r.width, height: r.height });
         });
         leftBtns.push(b);
@@ -1007,9 +1232,7 @@ export class WindowSurface extends Box {
         tb.child(b);
       });
 
-      const titleSpan = new Span()
-        .cls("yore-window-title")
-        .cls("yore-title")
+      const titleSpan = new WindowTitle()
         .font("'VT323', monospace")
         .size(compact ? 11 : 16)
         .letterSpacing(0.05)
@@ -1022,14 +1245,11 @@ export class WindowSurface extends Box {
         .ellipsis();
       // Paper's title pill is absolutely centered (a left-anchored yore-close
       // would otherwise shove it off-center in the flex-start titlebar) and
-      // non-interactive — reproduces `yore-window[skin="paper"] .yore-title`
-      // verbatim. No fluent `transform` exists on Widget (nothing else has
-      // needed centering-by-transform yet), so it's set directly on the
-      // widget's own `.el.style` — the same "no Widget method for this one
-      // property" escape hatch `virtualList`'s row positioning already uses.
+      // non-interactive — reproduces the paper title treatment
+      // verbatim.
       if (isPaper) {
         titleSpan.absolute().left("50%").noPointer();
-        titleSpan.el.style.setProperty("transform", "translateX(-50%)");
+        titleSpan.translate("-50%");
       }
       if (!opts.document) titleSpan.upper();
       // Document-window chrome: file glyph + label + down chevron, with the
@@ -1039,23 +1259,16 @@ export class WindowSurface extends Box {
       // (a double-click there means "rename", per document-window.js's
       // installDocumentRename) — same marker yore-window.js stamps.
       if (opts.document) {
-        titleSpan.attr("data-document-title", "");
+        titleSpan.documentTitle();
         if (opts.documentIcon) {
-          titleSpan.child(new Span().cls("yore-title-icon").cls("px-icon").cls(opts.documentIcon));
+          titleSpan.child(new WindowTitleIcon(opts.documentIcon));
         }
       }
-      const labelText = new Span(opts.label ?? opts.name).cls("yore-title-label");
+      const labelText = new WindowTitleLabel(opts.label ?? opts.name, opts.labelSuffix);
       this.titleLabelSpan = labelText;
-      if (opts.labelSuffix) {
-        const suffixSpan = new Span(opts.labelSuffix)
-          .cls("yore-title-suffix")
-          .cls("yore-window-title-suffix");
-        this.titleLabelSuffixSpan = suffixSpan;
-        labelText.child(suffixSpan);
-      }
       titleSpan.child(labelText);
       if (opts.document) {
-        titleSpan.child(new Span("▾").cls("yore-title-chevron"));
+        titleSpan.child(new WindowTitleChevron());
       }
       tb.child(titleSpan);
 
@@ -1072,12 +1285,7 @@ export class WindowSurface extends Box {
       // Titlebar double-click = the collapse intent too (window-shading).
       // Delegated so the composed path resolves correctly; presses on the
       // chrome buttons / a document title pill (rename target) don't count.
-      tb.own(
-        wrapEl(tb.el).onDelegated("dblclick", (t) => {
-          if (t.closest(".yorew-btn, [data-document-title]")) return;
-          this.collapseIntentE.emit();
-        }),
-      );
+      tb.onCollapseDoubleClick(() => this.collapseIntentE.emit());
     }
 
     // ── Body ── a plain host element; the shadow root attaches lazily in
@@ -1086,24 +1294,23 @@ export class WindowSurface extends Box {
     // keyed on that descendant tag (css/yore-file-picker-dialog.css's
     // `yore-body { min-width/min-height }` rule) keeps matching once its root
     // selector is updated to the tag-agnostic union.
-    this.bodyHost = createEl("yore-body");
-    this.bodyHost.addClass("yore-window-body");
-    this.bodyHost.style("flex", "1 1 auto");
-    this.bodyHost.style("min-height", "0");
-    this.bodyHost.style("display", "flex");
-    this.bodyHost.style("flex-direction", "column");
+    this.bodyHost = document.createElement("yore-body");
+    this.bodyHost.classList.add("yore-window-body");
+    this.bodyHost.style.setProperty("flex", "1 1 auto");
+    this.bodyHost.style.setProperty("min-height", "0");
+    this.bodyHost.style.setProperty("display", "flex");
+    this.bodyHost.style.setProperty("flex-direction", "column");
     // `html.mobile` selectors can't cross the shadow boundary (the shadow
     // root attaches lazily in mountToContent below), so mirror the mobile
     // flag onto the body host itself, like yore-window.js's real body host
     // did. App shadow sheets target mobile overrides with
     // `:host([mobile]) …`.
-    if (opts.mobile) this.bodyHost.attr("mobile", "");
+    if (opts.mobile) this.bodyHost.setAttribute("mobile", "");
     this.node.append(this.bodyHost);
 
     // ── Resize handle ──
     if (!opts.noResize) {
-      const r = new Widget("yore-resize")
-        .cls("yore-window-resize")
+      const r = new WindowResizeHandle()
         .absolute()
         .bottom(0)
         .right(0)
@@ -1122,7 +1329,30 @@ export class WindowSurface extends Box {
     // Register the titlebar-label edit capability with the platform handle
     // (Decision 1's `beginTitleEdit` — the handle owns the contract, this
     // frame owns the label DOM). W6 converts `installDocumentRename` onto it.
-    windowHandle(this.el)._setTitleEditProvider((o) => this.beginTitleEdit(o));
+    windowHandle(this.node)._setTitleEditProvider((o) => this.beginTitleEdit(o));
+  }
+
+  frameHandle(): WindowHandle {
+    return windowHandle(this.node);
+  }
+
+  configureMount(identity: WindowMountIdentity): void {
+    this.node.setAttribute("app", identity.app);
+    if (identity.classNames) {
+      for (const className of identity.classNames.split(/\s+/)) {
+        if (className) this.node.classList.add(className);
+      }
+    }
+    if (identity.instanceKey != null) this.node.dataset.instanceKey = String(identity.instanceKey);
+    if (identity.trayId) this.node.dataset.trayId = identity.trayId;
+    if (identity.startClosed) this.node.dataset.closed = "1";
+    if (identity.userClosed) this.node.dataset.userClosed = "1";
+    if (identity.onClose) this.frameHandle().setCloseAction(identity.onClose);
+  }
+
+  revealMounted(sheetOwnsAppear: boolean): void {
+    if (!sheetOwnsAppear || this.node.classList.contains("fade-in")) void this.node.offsetWidth;
+    this.node.classList.add("visible");
   }
 
   // ── Intent + gesture events / injected policy (the W2 seam) ───────────
@@ -1202,7 +1432,7 @@ export class WindowSurface extends Box {
   // for the rare direct caller (js/window-manager `activateWindow` back-
   // compat alias, dock.js).
   private bindElementApi(): void {
-    const el = this.el as WindowElement & Record<string, unknown>;
+    const el = this.node as WindowElement & Record<string, unknown>;
     el.setKeyHandler = (fn: (e: KeyboardEvent) => boolean | void) => this.setKeyHandler(fn);
     el.setTitle = (label: string | null | undefined) => this.setTitle(label);
     el.setBodySize = (w: number, h: number) => this.setBodySize(w, h);
@@ -1221,7 +1451,7 @@ export class WindowSurface extends Box {
   // called on `this` — never on a sibling/child widget, which would need
   // Widget's own (inaccessible-from-here) protected `set()`.
   private setInline(prop: string, value: string): void {
-    this.node.style(prop, value);
+    this.node.style.setProperty(prop, value);
   }
 
   // ── Frame geometry (hosts-aware) ─────────────────────────────────────
@@ -1230,23 +1460,23 @@ export class WindowSurface extends Box {
   // the platform window handle's `setFrame` so drag/resize/z-order keep
   // working whether or not hosts are installed — no CSSOM patching.
   override left(v: number | string): this {
-    windowHandle(this.el).setFrame({ left: v });
+    windowHandle(this.node).setFrame({ left: v });
     return this;
   }
   override top(v: number | string): this {
-    windowHandle(this.el).setFrame({ top: v });
+    windowHandle(this.node).setFrame({ top: v });
     return this;
   }
   override w(v: number | string): this {
-    windowHandle(this.el).setFrame({ width: v });
+    windowHandle(this.node).setFrame({ width: v });
     return this;
   }
   override h(v: number | string): this {
-    windowHandle(this.el).setFrame({ height: v });
+    windowHandle(this.node).setFrame({ height: v });
     return this;
   }
   override z(n: number): this {
-    windowHandle(this.el).setFrame({ zIndex: n });
+    windowHandle(this.node).setFrame({ zIndex: n });
     return this;
   }
 
@@ -1260,8 +1490,8 @@ export class WindowSurface extends Box {
    *  the element itself). Emits `onKeyHandlerChanged` so the bound WM can
    *  refresh its broker stack if this window is already active — same net
    *  effect as CbWindow's `syncWindowKeyHandler(this)` call. */
-  setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void {
-    (this.el as WindowElement)._keyHandler = fn;
+  setKeyHandler(fn: ((e: KeyboardEvent) => boolean | void) | null): void {
+    (this.node as WindowElement)._keyHandler = fn;
     this.keyHandlerChangedE.emit();
   }
 
@@ -1269,21 +1499,20 @@ export class WindowSurface extends Box {
    *  element before mount, exactly like CbWindow.$root falls back to
    *  `this` before connect. */
   get $root(): ShadowRoot | HTMLElement {
-    return this._contentRoot ?? this.el;
+    return this._contentRoot ?? this.node;
   }
 
   /** Retitle a live window — mirrors CbWindow.setTitle (updates the
    *  rendered label; the suffix span is untouched, matching the original's
-   *  "preserves any .yore-title-suffix"). */
+   *  "preserves any title suffix"). */
   setTitle(label: string | null | undefined): void {
     const text = label == null ? "" : String(label);
-    this.el.setAttribute("label", text);
-    const labelEl = this.titleLabelSpan?.el;
-    if (!labelEl) return;
+    this.node.setAttribute("label", text);
+    if (!this.titleLabelSpan) return;
     // Replace only the leading text run (matching CbWindow.setTitle) so a
-    // `.yore-title-suffix` child span — nested INSIDE `.yore-title-label`,
-    // same shape as yore-window.js — survives a retitle untouched.
-    wrapEl(labelEl).setLeadingText(text);
+    // The suffix child is nested inside the title label and survives a
+    // retitle untouched.
+    this.titleLabelSpan.setLabel(text);
   }
 
   /** In-place editing of the titlebar label (`WindowHandle.beginTitleEdit`'s
@@ -1301,64 +1530,7 @@ export class WindowSurface extends Box {
    *  onto this; until then it has no in-tree caller (an explicitly approved
    *  W2 deliverable, not speculative surface). */
   beginTitleEdit(opts: TitleEditOpts): Dispose {
-    const labelRaw = this.titleLabelSpan?.el;
-    if (!labelRaw) return () => {};
-    const label = wrapEl(labelRaw);
-    // Operate on the LEADING TEXT RUN throughout — seed, cancel-restore and
-    // commit-read. A `.yore-title-suffix` span lives INSIDE `.yore-title-label`
-    // (a document window's modified marker), so `readText()` would fold its
-    // text into the name and `text()` would delete the span outright — the same
-    // hazard setTitle documents right above. Selecting only the leading run
-    // also keeps the first keystroke from eating the suffix, and leaves it
-    // rendered for the whole edit (moving it out would flicker the titlebar).
-    const suffix = this.titleLabelSuffixSpan?.el ?? null;
-    const priorText = label.readLeadingText();
-    label.setLeadingText(opts.initial);
-    label.attr("contenteditable", "plaintext-only");
-    label.selectLeadingText();
-    label.focus();
-
-    let done = false;
-    let offKey: Dispose = () => {};
-    let offBlur: Dispose = () => {};
-    const teardown = () => {
-      label.removeAttr("contenteditable");
-      // Belt and braces: an editing gesture that reached past the leading run
-      // (a select-all inside the editable, say) can still detach the suffix
-      // node. Put it back rather than leave the marker permanently lost.
-      if (suffix && suffix.parentNode !== labelRaw) labelRaw.appendChild(suffix);
-      offKey();
-      offBlur();
-    };
-    const cancel = () => {
-      if (done) return;
-      done = true;
-      teardown();
-      label.setLeadingText(priorText);
-      opts.onCancel();
-    };
-    const commit = () => {
-      if (done) return;
-      done = true;
-      const next = label.readLeadingText().trim();
-      teardown();
-      opts.onCommit(next);
-    };
-    offKey = label.on("keydown", (e) => {
-      const key = (e as KeyboardEvent).key;
-      if (key === "Enter") {
-        e.preventDefault();
-        commit();
-      } else if (key === "Escape") {
-        e.preventDefault();
-        cancel();
-      }
-    });
-    offBlur = label.on("blur", () => {
-      if (label.readLeadingText().trim() === opts.initial) cancel();
-      else commit();
-    });
-    return () => cancel();
+    return this.titleLabelSpan?.beginEdit(opts) ?? (() => {});
   }
 
   /** Size the window so the body's CONTENT box is exactly w×h — same
@@ -1367,17 +1539,14 @@ export class WindowSurface extends Box {
     if (!(w > 0) || !(h > 0)) return;
     const body = this.bodyHost;
     for (let pass = 0; pass < 4; pass++) {
-      const padX =
-        (parseFloat(body.computedStyle("padding-left")) || 0) +
-        (parseFloat(body.computedStyle("padding-right")) || 0);
-      const padY =
-        (parseFloat(body.computedStyle("padding-top")) || 0) +
-        (parseFloat(body.computedStyle("padding-bottom")) || 0);
-      const dw = w - (body.clientWidth() - padX);
-      const dh = h - (body.clientHeight() - padY);
+      const style = getComputedStyle(body);
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      const dw = w - (body.clientWidth - padX);
+      const dh = h - (body.clientHeight - padY);
       if (Math.abs(dw) < 0.5 && Math.abs(dh) < 0.5) break;
-      this.w(Math.round(this.node.offsetWidth() + dw));
-      this.h(Math.round(this.node.offsetHeight() + dh));
+      this.w(Math.round(this.node.offsetWidth + dw));
+      this.h(Math.round(this.node.offsetHeight + dh));
     }
   }
 
@@ -1406,7 +1575,7 @@ export class WindowSurface extends Box {
    *  did its own cross-window arbitration and just needs to paint this
    *  window's state, without re-raising its z. */
   setActive(active: boolean): void {
-    this.node.toggleClass("active", active);
+    this.node.classList.toggle("active", active);
   }
 
   /** Window-shade toggle. Same visual contract as CbWindow.toggleCollapse
@@ -1417,7 +1586,7 @@ export class WindowSurface extends Box {
    *  collapses/expands identically to the original. */
   toggleCollapse(): void {
     const body = this.bodyHost;
-    const isCollapsed = this.node.hasClass("collapsed");
+    const isCollapsed = this.node.classList.contains("collapsed");
 
     if (this.collapseHandler) {
       this.collapseHandler();
@@ -1425,56 +1594,56 @@ export class WindowSurface extends Box {
     }
 
     const titlebarH = this.titlebarEl?.offsetHeight() ?? 0;
-    const bordersV = this.node.offsetHeight() - this.node.clientHeight();
+    const bordersV = this.node.offsetHeight - this.node.clientHeight;
     const collapsedH = titlebarH + bordersV;
-    const hadHeight = !!this.node.readStyle("height");
+    const hadHeight = !!this.node.style.getPropertyValue("height");
 
     if (isCollapsed) {
-      this.node.removeClass("collapsed");
-      const stored = parseFloat(this.node.getData("collapsedFromHeight") || "");
-      const target = stored ? Math.max(0, stored - collapsedH) : body.scrollHeight();
-      body.style("height", "0px");
-      body.reflow();
-      body.style("transition", "height 0.15s ease");
-      body.style("height", target + "px");
+      this.node.classList.remove("collapsed");
+      const stored = parseFloat(this.node.dataset.collapsedFromHeight || "");
+      const target = stored ? Math.max(0, stored - collapsedH) : body.scrollHeight;
+      body.style.height = "0px";
+      void body.offsetHeight;
+      body.style.transition = "height 0.15s ease";
+      body.style.height = target + "px";
       if (hadHeight) {
-        this.node.style("transition", "height 0.15s ease");
+        this.node.style.setProperty("transition", "height 0.15s ease");
         this.h(stored || collapsedH + target);
-        this.node.removeData("collapsedFromHeight");
+        delete this.node.dataset.collapsedFromHeight;
       }
       let off: () => void = () => {};
       const onEnd = (e: Event) => {
         if ((e as TransitionEvent).propertyName !== "height") return;
-        body.clearStyle("height");
-        body.clearStyle("transition");
+        body.style.removeProperty("height");
+        body.style.removeProperty("transition");
         off();
         this.collapseHandler = null;
-        this.node.clearStyle("transition");
+        this.node.style.removeProperty("transition");
       };
-      off = body.on("transitionend", onEnd);
+      off = listen(body, "transitionend", onEnd);
       this.collapseHandler = off;
     } else {
-      const fullOuterH = this.node.offsetHeight();
-      const oldH = body.offsetHeight();
-      body.style("height", oldH + "px");
-      body.reflow();
-      this.node.addClass("collapsed");
-      body.style("transition", "height 0.15s ease");
-      body.style("height", "0px");
+      const fullOuterH = this.node.offsetHeight;
+      const oldH = body.offsetHeight;
+      body.style.height = oldH + "px";
+      void body.offsetHeight;
+      this.node.classList.add("collapsed");
+      body.style.transition = "height 0.15s ease";
+      body.style.height = "0px";
       if (hadHeight) {
-        this.node.setData("collapsedFromHeight", String(fullOuterH));
-        this.node.style("transition", "height 0.15s ease");
+        this.node.dataset.collapsedFromHeight = String(fullOuterH);
+        this.node.style.setProperty("transition", "height 0.15s ease");
         this.h(collapsedH);
       }
       let off: () => void = () => {};
       const onEnd = (e: Event) => {
         if ((e as TransitionEvent).propertyName !== "height") return;
-        body.clearStyle("transition");
+        body.style.removeProperty("transition");
         off();
         this.collapseHandler = null;
-        this.node.clearStyle("transition");
+        this.node.style.removeProperty("transition");
       };
-      off = body.on("transitionend", onEnd);
+      off = listen(body, "transitionend", onEnd);
       this.collapseHandler = off;
     }
   }
@@ -1486,9 +1655,7 @@ export class WindowSurface extends Box {
    *  after construction) — this is the seam a 3c caller / this file's own
    *  verification harness uses to put content in the window. */
   body(w: Widget): this {
-    this.own(() => w.dispose());
-    if (this._contentRoot) this._contentRoot.appendChild(w.el);
-    else this.pendingBody.push(w.el);
+    this.bodyContent.child(w);
     return this;
   }
 
@@ -1502,8 +1669,7 @@ export class WindowSurface extends Box {
    *  Typed `unknown` (the raw-body escape hatch survives, its TYPE doesn't
    *  cross this layer — Decision 7); resolved to a node right here. */
   appendBodyNode(node: unknown): void {
-    if (this._contentRoot) this._contentRoot.appendChild(node as Node);
-    else this.pendingBody.push(node);
+    this.bodyContent.appendNative(node);
   }
 
   /** Mount into the desktop root (or a caller-supplied container — the
@@ -1523,12 +1689,11 @@ export class WindowSurface extends Box {
   mountToContent(container?: HTMLElement | DocumentFragment): this {
     if (this.mounted) return this;
     this.mounted = true;
-    const shadow = this.bodyHost.attachShadow();
+    const shadow = this.bodyHost.attachShadow({ mode: "open" });
     if (this._appSheets) shadow.adoptedStyleSheets = this._appSheets;
     this._contentRoot = shadow;
-    for (const n of this.pendingBody) shadow.appendChild(n as Node);
-    this.pendingBody = [];
-    (container ?? desktopRoot()).appendChild(this.el);
+    this.bodyContent.mountIn(shadow);
+    (container ?? desktopRoot()).appendChild(this.node);
     return this;
   }
 
@@ -1536,16 +1701,17 @@ export class WindowSurface extends Box {
   private wireActivation(): void {
     let swallowClick = false;
     this.own(
-      this.node.onDelegated("pointerdown", (t) => {
-        if (t.closest(".yorew-btn--close, .yorew-btn--min, .yorew-btn--collapse")) return;
-        const wasInactive = !this.node.hasClass("active");
+      listenDelegated(this.node, "pointerdown", (t) => {
+        if (t.closest("yore-close, yore-minimize, yore-collapse")) return;
+        const wasInactive = !this.node.classList.contains("active");
         this.activate();
-        if (wasInactive && !t.closest(".yore-window-titlebar")) swallowClick = true;
+        if (wasInactive && !t.closest("yore-titlebar")) swallowClick = true;
       }),
     );
     // Capture phase: the swallow guard must beat the app's own click handlers.
     this.own(
-      this.node.onDelegated(
+      listenDelegated(
+        this.node,
         "click",
         (_t, e) => {
           if (swallowClick) {
@@ -1580,7 +1746,7 @@ export class WindowSurface extends Box {
     const dragAnywhere = !!this.opts.dragAnywhere;
     const wholeWindowSource = !this.titlebarEl || dragAnywhere;
     const handle: Widget = wholeWindowSource ? this : (this.titlebarEl as Widget);
-    // `.yorew-btn` = the close/minimize/collapse squares. `[data-document-title]`
+    // `:is(yore-close, yore-minimize, yore-maximize, yore-collapse)` = the close/minimize/collapse squares.
     // = a document window's title pill, which is a CLICK TARGET (opens the
     // document menu, wired in app-mount.js) — starting a drag from it swallows
     // the click (draggable() preventDefaults + captures the pointer on
@@ -1588,7 +1754,10 @@ export class WindowSurface extends Box {
     // click while the rest of the titlebar stays a drag handle. On a
     // non-document window the plain title span carries no such marker, so it
     // keeps dragging the window as before.
-    const ignoreParts = [".yorew-btn", "[data-document-title]"];
+    const ignoreParts = [
+      ":is(yore-close, yore-minimize, yore-maximize, yore-collapse)",
+      "[data-document-title]",
+    ];
     if (wholeWindowSource) {
       ignoreParts.push(
         "textarea",
@@ -1597,7 +1766,7 @@ export class WindowSurface extends Box {
         "select",
         '[contenteditable=""]',
         '[contenteditable="true"]',
-        ".yore-window-resize",
+        "yore-resize",
         "[data-no-drag]",
       );
     }
@@ -1613,11 +1782,11 @@ export class WindowSurface extends Box {
       snap: () => (this.snapToGrid?.() ? CELL : 0),
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
       onStart: (info) => {
-        const origin = windowHandle(this.el).frame();
+        const origin = windowHandle(this.node).frame();
         startLeft = origin.left;
         startTop = origin.top;
-        this.el.style.transition = "none";
-        this.el.classList.add("dragging");
+        this.node.style.transition = "none";
+        this.node.classList.add("dragging");
         if (dragAnywhere) toggleRootClass("yore-window-dragging", true);
         this.dragStartE.emit({ pointer: { x: info.x, y: info.y }, frame: origin });
       },
@@ -1634,7 +1803,7 @@ export class WindowSurface extends Box {
         // lead clamps the whole cluster"). Payload built only when someone
         // is listening: the ungrouped-window common case pays nothing.
         if (this.dragMoveE.size) {
-          const f = windowHandle(this.el).frame();
+          const f = windowHandle(this.node).frame();
           this.dragMoveE.emit({
             frame: { ...f, left, top },
             delta: { x: left - startLeft, y: top - startTop },
@@ -1642,15 +1811,15 @@ export class WindowSurface extends Box {
         }
       },
       onEnd: () => {
-        this.el.style.transition = "";
-        this.el.classList.remove("dragging");
-        this.el.classList.add("settling");
+        this.node.style.transition = "";
+        this.node.classList.remove("dragging");
+        this.node.classList.add("settling");
         if (dragAnywhere) toggleRootClass("yore-window-dragging", false);
         // Snap fully onto the grid on release (yore-window resets its
         // transform-overlay to 0 here; we instead resolve the position
         // itself to the pure snapped value — see the class doc comment).
         // When snap-to-grid is off, leave the free-dragged position alone.
-        const cur = windowHandle(this.el).frame();
+        const cur = windowHandle(this.node).frame();
         const doSnap = !!this.snapToGrid?.();
         const snappedL = doSnap ? snapToCell(cur.left, CELL) : cur.left;
         const snappedT = doSnap ? snapToCell(cur.top, CELL) : cur.top;
@@ -1658,16 +1827,16 @@ export class WindowSurface extends Box {
           this.left(snappedL);
           this.top(snappedT);
         }
-        setTimeout(() => this.el.classList.remove("settling"), SETTLE_MS);
-        this.el.classList.remove("snapped");
-        delete this.el.dataset.snapRegion;
+        setTimeout(() => this.node.classList.remove("settling"), SETTLE_MS);
+        this.node.classList.remove("snapped");
+        delete this.node.dataset.snapRegion;
         // End of gesture: the cluster policy settles any carried siblings
         // inside this emit (their own settle classes, re-dock-on-drop, and
         // per-member emitGeomSettled), THEN the head announces its settle,
         // then the wobble decoration releases — same order the inline code
         // kept (binding order in app-mount puts the wobble binder last).
         this.dragEndE.emit({ frame: { ...cur, left: snappedL, top: snappedT } });
-        windowHandle(this.el).emitGeomSettled();
+        windowHandle(this.node).emitGeomSettled();
       },
     });
   }
@@ -1691,8 +1860,8 @@ export class WindowSurface extends Box {
         // A resize wobbles too (Compiz does) — the bound wobble decoration
         // listens on onResizeStart/onResizeEnd, pinned at the origin corner.
         this.resizeStartE.emit();
-        startW = this.node.offsetWidth();
-        startH = this.node.offsetHeight();
+        startW = this.node.offsetWidth;
+        startH = this.node.offsetHeight;
         minW =
           this.opts.minWidth === "content"
             ? this.measureContentMin().w
@@ -1707,8 +1876,8 @@ export class WindowSurface extends Box {
           if (aw > 0 && ah > 0) {
             aspect = {
               r: ah / aw,
-              chromeW: startW - this.bodyHost.offsetWidth(),
-              chromeH: startH - this.bodyHost.offsetHeight(),
+              chromeW: startW - this.bodyHost.offsetWidth,
+              chromeH: startH - this.bodyHost.offsetHeight,
             };
           }
         }
@@ -1723,21 +1892,21 @@ export class WindowSurface extends Box {
         if (yOnly) {
           const th = this.titlebarEl?.offsetHeight() ?? 0;
           this.h(h);
-          this.bodyHost.style("height", h - th + "px");
+          this.bodyHost.style.setProperty("height", h - th + "px");
         } else {
           this.applyHeight(h);
         }
         if (this.resizeMoveE.size) {
-          this.resizeMoveE.emit({ frame: windowHandle(this.el).frame() });
+          this.resizeMoveE.emit({ frame: windowHandle(this.node).frame() });
         }
       },
       onEnd: () => {
-        this.node.addClass("settling");
-        this.node.removeClass("snapped");
-        this.node.removeData("snapRegion");
-        setTimeout(() => this.node.removeClass("settling"), SETTLE_MS);
-        this.resizeEndE.emit({ frame: windowHandle(this.el).frame() });
-        windowHandle(this.el).emitGeomSettled();
+        this.node.classList.add("settling");
+        this.node.classList.remove("snapped");
+        delete this.node.dataset.snapRegion;
+        setTimeout(() => this.node.classList.remove("settling"), SETTLE_MS);
+        this.resizeEndE.emit({ frame: windowHandle(this.node).frame() });
+        windowHandle(this.node).emitGeomSettled();
       },
     });
   }
@@ -1747,21 +1916,21 @@ export class WindowSurface extends Box {
   private measureContentMin(): { w: number; h: number } {
     const body = this.bodyHost;
     const prev = {
-      bodyW: body.readStyle("width"),
-      bodyH: body.readStyle("height"),
-      winW: this.node.readStyle("width"),
-      winH: this.node.readStyle("height"),
+      bodyW: body.style.getPropertyValue("width"),
+      bodyH: body.style.getPropertyValue("height"),
+      winW: this.node.style.getPropertyValue("width"),
+      winH: this.node.style.getPropertyValue("height"),
     };
-    body.style("width", "min-content");
-    body.style("height", "min-content");
-    this.node.style("width", "min-content");
-    this.node.style("height", "min-content");
-    const w = this.node.offsetWidth();
-    const h = this.node.offsetHeight();
-    body.style("width", prev.bodyW);
-    body.style("height", prev.bodyH);
-    this.node.style("width", prev.winW);
-    this.node.style("height", prev.winH);
+    body.style.width = "min-content";
+    body.style.height = "min-content";
+    this.node.style.setProperty("width", "min-content");
+    this.node.style.setProperty("height", "min-content");
+    const w = this.node.offsetWidth;
+    const h = this.node.offsetHeight;
+    body.style.width = prev.bodyW;
+    body.style.height = prev.bodyH;
+    this.node.style.setProperty("width", prev.winW);
+    this.node.style.setProperty("height", prev.winH);
     return { w, h };
   }
 }

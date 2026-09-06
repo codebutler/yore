@@ -279,7 +279,7 @@ async function clickSetupNext(timeoutMs = 600000) {
       const win = document.querySelector('.yore-window[app="installer"]');
       if (!win || win.classList.contains("minimized")) return false;
       const btn =
-        win.querySelector("button.setup-next") ||
+        win.querySelector('button[aria-label="Installer next"]') ||
         [...(win.$root?.querySelectorAll("button") || [])].find((b) =>
           /^(Next|Finish)/i.test((b.textContent || "").trim()),
         );
@@ -357,7 +357,7 @@ await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
   timeout: 60000,
 });
-await page.waitForSelector("yore-taskbar", { timeout: 60000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
 
 if (process.env.MIRC_NET_PREFLIGHT === "1") {
   const preflight = await page.evaluate(async () => {

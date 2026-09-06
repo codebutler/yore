@@ -1,30 +1,16 @@
-// paint-window.ts — Paint's canvas driver, DOM-FREE (#627 Phase 5 stage 6).
-// The view (view.ts) builds the toolbox/palette/statusbar as toolkit widgets
-// and hands out ONE empty host box (the canvas-wrap) via `.hostEl()`; this
-// file owns that region through platform seams only: the stacked base/preview/
-// cursor canvases ride `sdk/platform/canvas.ts` (`asCanvas` — a genuine
-// `OffscreenCanvasRenderingContext2D` per the platform's typing trick), the
-// resize handles/outline are `El` nodes, pointer drawing is
-// `El.onPointerStream` / `PointerSample`, and the window key handler is
-// `setOpaqueWindowKeyHandler` / `KeySample` — no DOM type is named anywhere
-// (checked by the no-DOM gate via tsconfig.nodom.json). Pure logic lives in
-// paint-model.ts; index.ts drives the lifecycle over this driver + the shared
-// mutable `entry`, which share.ts also reads (entry.baseCtx/share/win).
+// paint-window.ts — Paint's canvas driver. The stacked artwork, preview, and
+// cursor canvases plus resize affordances are regular toolkit widgets composed
+// into the view's canvas Box. Drawing uses each Canvas widget's offscreen 2D
+// context and pointer capture stays inside Widget.onPointerStream.
 //
 // Save/snapshot note: an offscreen-transferred canvas has no synchronous
 // `toDataURL` — `convertToBlob` snapshots the bitmap at call time and encodes
 // async, so `flushSave()`/`snapshot()` resolve the same PNG data-URL body the
 // classic path produced, one microtask later.
 
-import {
-  createEl,
-  setOpaqueWindowKeyHandler,
-  type El,
-  type Host,
-  type KeySample,
-  type PointerSample,
-} from "../../../sdk/platform/dom.ts";
-import { asCanvas, decodeImage } from "../../../sdk/platform/canvas.ts";
+import { setOpaqueWindowKeyHandler, type KeySample } from "../../../sdk/platform/dom.ts";
+import { Box, Canvas, accent, bgWindow, fg, type PointerSample } from "../../../sdk/gui/toolkit.ts";
+import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import {
   stampLine,
   strokeRect,
@@ -36,7 +22,6 @@ import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { activateWindow } from "../../windows.ts";
-import { tooltip } from "../../tooltip.ts";
 import { newStrokeId } from "./strokes.ts";
 import type { PaintViewHandle } from "./view.ts";
 import {
@@ -63,9 +48,6 @@ export { onPageHide as bindPageHide } from "../../../sdk/platform/dom.ts";
 // doesn't model (`_instance` has no shared home yet — it moves onto #874 W6's
 // window-state accessors when those land).
 export interface PaintWin extends DocWin {
-  setTitle(label: string): void;
-  getAttribute(name: string): string | null;
-  classList: { contains(name: string): boolean };
   _instance?: PaintEntry;
 }
 
@@ -165,95 +147,59 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-// Build the canvas machinery into `host` (the view's canvas-wrap) and return
-// the driver. Mirrors the classic wirePaintWindow, minus the chrome (now
-// widgets) — display updates go through `entry.view`, not querySelector.
-export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
-  // A DOM-typed driver unwraps the TYPED host handle through platform's own
-  // seam — `host as HTMLElement` no longer compiles, and that is the point:
-  // the class's private constructor makes "where DOM ownership begins" a
-  // checked boundary rather than a convention (see
-  // `.claude/rules/platform-layering.md`).
-  const wrap = host.node();
+// Build the canvas widgets into the view's canvas-wrap and return the driver.
+export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
   const view = entry.view;
 
-  const mkCanvas = (extra: Record<string, string>): El => {
-    const c = createEl("canvas");
-    // Attributes set BEFORE the offscreen transfer so the placeholder (and
-    // the transferred OffscreenCanvas) starts at the classic 480×320.
-    c.attr("width", "480");
-    c.attr("height", "320");
-    // …and the matching CSS box, so the on-screen size never depends on the
-    // placeholder's intrinsic size once control is transferred (see
-    // setCanvasBox, which owns this invariant from here on).
-    c.style("width", "480px");
-    c.style("height", "320px");
-    c.style("position", "absolute");
-    c.style("top", "1px");
-    c.style("left", "1px");
-    c.style("display", "block");
-    // Same fallback pair the classic cssText carried, in the same order.
-    c.style("image-rendering", "pixelated");
-    c.style("image-rendering", "crisp-edges");
-    for (const [prop, value] of Object.entries(extra)) c.style(prop, value);
-    return c;
-  };
-  const baseEl = mkCanvas({ cursor: "var(--cursor-crosshair)", "touch-action": "none" });
-  const previewEl = mkCanvas({ "pointer-events": "none" });
-  const cursorsEl = mkCanvas({ "pointer-events": "none" });
-  cursorsEl.setHidden(true);
+  const mkCanvas = (): Canvas =>
+    new Canvas().backing(480, 320).w(480).h(320).absolute().top(1).left(1).pixelated();
+  const base = mkCanvas().cursor("crosshair").touchAction("none");
+  const preview = mkCanvas().pointerEvents("none");
+  const cursors = mkCanvas().pointerEvents("none").setHidden(true);
 
-  const outline = createEl("div");
-  outline.style("position", "absolute");
-  outline.style("top", "1px");
-  outline.style("left", "1px");
-  outline.style("border", "1px dashed rgb(var(--c-accent))");
-  outline.style("box-sizing", "border-box");
-  outline.style("pointer-events", "none");
-  outline.style("z-index", "4");
-  outline.setHidden(true);
+  const outline = new Box()
+    .absolute()
+    .top(1)
+    .left(1)
+    .border(accent(), 1, "dashed")
+    .boxBorder()
+    .pointerEvents("none")
+    .z(4)
+    .setHidden(true);
 
-  const HANDLE_CURSOR: Record<string, string> = {
-    right: "var(--cursor-ew-resize)",
-    bottom: "var(--cursor-ns-resize)",
-    corner: "var(--cursor-nwse-resize)",
+  const HANDLE_CURSOR = {
+    right: "ew-resize",
+    bottom: "ns-resize",
+    corner: "nwse-resize",
   };
-  const HANDLE_TIP: Record<string, string> = {
+  const HANDLE_TIP = {
     right: "Resize width",
     bottom: "Resize height",
     corner: "Resize canvas",
   };
-  const handles: El[] = ["right", "bottom", "corner"].map((edge) => {
-    const h = createEl("div");
-    h.setData("edge", edge);
-    h.style("position", "absolute");
-    h.style("width", "7px");
-    h.style("height", "7px");
-    h.style("background", "rgb(var(--c-fg) / 0.85)");
-    h.style("border", "1px solid var(--bg-window)");
-    h.style("box-sizing", "content-box");
-    h.style("z-index", "5");
-    h.style("touch-action", "none");
-    h.style("opacity", "0");
-    h.style("pointer-events", "none");
-    h.style("transition", "opacity 80ms linear");
-    h.style("cursor", HANDLE_CURSOR[edge]);
-    tooltip(h, HANDLE_TIP[edge]);
-    return h;
+  const handles = (["right", "bottom", "corner"] as const).map((edge) => {
+    const widget = new Box()
+      .absolute()
+      .w(7)
+      .h(7)
+      .bg(fg(0.85))
+      .border(bgWindow())
+      .boxContent()
+      .z(5)
+      .touchAction("none")
+      .opacity(0)
+      .pointerEvents("none")
+      .transition("opacity", 80, "linear")
+      .cursor(HANDLE_CURSOR[edge])
+      .tooltip(HANDLE_TIP[edge]);
+    return { edge, widget };
   });
 
-  wrap.append(baseEl);
-  wrap.append(previewEl);
-  wrap.append(cursorsEl);
-  wrap.append(outline);
-  for (const h of handles) wrap.append(h);
+  wrap.children([base, preview, cursors, outline, ...handles.map(({ widget }) => widget)]);
 
-  const base = asCanvas(baseEl);
-  const preview = asCanvas(previewEl);
-  const cursors = asCanvas(cursorsEl);
-  const baseCtx = base.ctx();
-  const previewCtx = preview.ctx();
-  const cursorsCtx = cursors.ctx();
+  const baseCtx = base.context();
+  const previewCtx = preview.context();
+  const cursorsCtx = cursors.context();
   entry.baseCtx = baseCtx;
   baseCtx.imageSmoothingEnabled = false;
   previewCtx.imageSmoothingEnabled = false;
@@ -267,17 +213,16 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   function positionHandles(): void {
     const w = baseCtx.canvas.width;
     const h = baseCtx.canvas.height;
-    for (const handle of handles) {
-      const edge = handle.getData("edge");
+    for (const { edge, widget } of handles) {
       if (edge === "right") {
-        handle.style("left", CANVAS_INSET + w - HANDLE_HALF + "px");
-        handle.style("top", CANVAS_INSET + Math.round(h / 2) - HANDLE_HALF + "px");
+        widget.left(CANVAS_INSET + w - HANDLE_HALF);
+        widget.top(CANVAS_INSET + Math.round(h / 2) - HANDLE_HALF);
       } else if (edge === "bottom") {
-        handle.style("left", CANVAS_INSET + Math.round(w / 2) - HANDLE_HALF + "px");
-        handle.style("top", CANVAS_INSET + h - HANDLE_HALF + "px");
+        widget.left(CANVAS_INSET + Math.round(w / 2) - HANDLE_HALF);
+        widget.top(CANVAS_INSET + h - HANDLE_HALF);
       } else {
-        handle.style("left", CANVAS_INSET + w - HANDLE_HALF + "px");
-        handle.style("top", CANVAS_INSET + h - HANDLE_HALF + "px");
+        widget.left(CANVAS_INSET + w - HANDLE_HALF);
+        widget.top(CANVAS_INSET + h - HANDLE_HALF);
       }
     }
   }
@@ -292,10 +237,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   // frame. Writing the CSS size makes it track synchronously again, and stops
   // the box depending on placeholder-propagation behaviour at all.
   function setCanvasBox(w: number, h: number): void {
-    for (const el of [baseEl, previewEl, cursorsEl]) {
-      el.style("width", w + "px");
-      el.style("height", h + "px");
-    }
+    for (const canvas of [base, preview, cursors]) canvas.w(w).h(h);
   }
 
   function resizeCanvas(w: number, h: number): void {
@@ -328,9 +270,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   }
 
   function showOutline(w: number, h: number): void {
-    outline.setHidden(false);
-    outline.style("width", w + "px");
-    outline.style("height", h + "px");
+    outline.setHidden(false).w(w).h(h);
   }
 
   // True while a handle drag is in flight — pauses the proximity toggling
@@ -340,8 +280,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   let resizing = false;
 
   function wireResize(): void {
-    for (const handle of handles) {
-      const edge = handle.getData("edge");
+    for (const { edge, widget } of handles) {
       let drag: {
         pointerId: number;
         startW: number;
@@ -354,13 +293,13 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
       const end = (ev: PointerSample): void => {
         if (!drag || ev.pointerId !== drag.pointerId) return;
         outline.setHidden(true);
-        for (const h of handles) h.style("opacity", "0");
+        for (const handle of handles) handle.widget.opacity(0);
         const { startW, startH, newW, newH } = drag;
         drag = null;
         resizing = false;
         if (newW !== startW || newH !== startH) preserveResize(newW, newH);
       };
-      handle.onPointerStream({
+      widget.onPointerStream({
         onDown(p, ctl) {
           if (drag) return;
           p.preventDefault();
@@ -376,7 +315,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
             newW: baseCtx.canvas.width,
             newH: baseCtx.canvas.height,
           };
-          for (const h of handles) h.style("opacity", "1");
+          for (const handle of handles) handle.widget.opacity(1);
           showOutline(drag.newW, drag.newH);
         },
         onMove(p) {
@@ -400,21 +339,18 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
     wrap.onPointerStream({
       onMove(p) {
         if (resizing) return;
-        for (const h of handles) {
-          const r = h.measure();
+        for (const { widget } of handles) {
+          const r = widget.rect();
           const dx = p.clientX - (r.left + r.width / 2);
           const dy = p.clientY - (r.top + r.height / 2);
           const near = dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX;
-          h.style("opacity", near ? "1" : "0");
-          h.style("pointer-events", near ? "auto" : "none");
+          widget.opacity(near ? 1 : 0).pointerEvents(near ? "auto" : "none");
         }
       },
     });
-    wrap.on("pointerleave", () => {
-      for (const h of handles) {
-        h.style("opacity", "0");
-        h.style("pointer-events", "none");
-      }
+    wrap.onHoverChange((hovered) => {
+      if (hovered) return;
+      for (const { widget } of handles) widget.opacity(0).pointerEvents("none");
     });
   }
 
@@ -508,7 +444,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
 
   // ── pointer drawing ──────────────────────────────────────────────────────
   function px(p: PointerSample): { x: number; y: number } {
-    const r = base.clientRect();
+    const r = base.rect();
     return {
       x: Math.floor(((p.clientX - r.left) * baseCtx.canvas.width) / r.width),
       y: Math.floor(((p.clientY - r.top) * baseCtx.canvas.height) / r.height),
@@ -615,15 +551,14 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   // ── tool / color state (display via the view) ────────────────────────────
   function setTool(tool: string): void {
     entry.tool = tool;
-    baseEl.style(
-      "cursor",
+    base.cursor(
       tool === "fill"
-        ? "var(--cursor-cell)"
+        ? "cell"
         : tool === "picker"
-          ? "var(--cursor-copy)"
+          ? "copy"
           : tool === "eraser"
-            ? "var(--cursor-not-allowed)"
-            : "var(--cursor-crosshair)",
+            ? "not-allowed"
+            : "crosshair",
     );
     view.setActiveTool(tool); // also sets the statusbar to toolLabel(tool)
   }
@@ -682,8 +617,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
     setBg("#ffffff");
     // Re-assert (and clear) the cursor layer at the board size; its CSS box is
     // already the board's, set by the resizeCanvas above via setCanvasBox.
-    cursors.setBacking(baseCtx.canvas.width, baseCtx.canvas.height);
-    cursorsEl.setHidden(false);
+    cursors.backing(baseCtx.canvas.width, baseCtx.canvas.height).setHidden(false);
   }
 
   function onShareStart(mod: PaintShareModule): void {
@@ -693,7 +627,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
     mod.stopCursorLoop(entry, cursorsCtx);
     entry.shareMod = null;
     entry.readOnly = false;
-    cursorsEl.setHidden(true);
+    cursors.setHidden(true);
     try {
       entry.shareInfo?.close();
     } catch {}
@@ -701,7 +635,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
     view.clearShareStatus();
     if (entry.isPeer) {
       try {
-        entry.win.dataset.closed = "1";
+        entry.win.setFlags({ closed: true });
       } catch {}
       import("../../window-actions.ts").then(({ hideWindowGroup }) => hideWindowGroup(entry.win));
     } else {
@@ -725,7 +659,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   }
 
   // ── wire pointer + keyboard, seed defaults, build undo, load ─────────────
-  baseEl.onPointerStream({
+  base.onPointerStream({
     onDown(p, ctl) {
       activateWindow(entry.win);
       onPointerDown(p, () => ctl.capture());

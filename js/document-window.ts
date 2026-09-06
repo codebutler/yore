@@ -43,6 +43,7 @@ import {
   restoreVersionById,
 } from "./vfs/index.ts";
 import { openMenu, type MenuItem } from "../sdk/gui/menu.ts";
+import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 import { confirmDialog, promptDialog, alertDialog } from "./dialog.ts";
 import { pickPath } from "./file-picker.ts";
 import { destroyWindowGroup, setWindowDirty } from "./window-actions.ts";
@@ -56,12 +57,7 @@ import { buildExportMenuItem } from "./doc-export.ts";
 // touches the fields below, so a single loose interface (rather than a
 // per-app one like page/driver.ts's PageWin) is the right level of typing
 // here: this module is app-agnostic plumbing, not a Page-specific driver.
-export interface DocWin {
-  dataset: Record<string, string | undefined>;
-  querySelector?: (selector: string) => HTMLElement | null;
-  hasAttribute?: (name: string) => boolean;
-  getAttribute?: (name: string) => string | null;
-  setTitle?: (label: string) => void;
+export type DocWin = WindowHandle & {
   // Return types are `unknown` (not void) so app history managers whose
   // undo()/redo() report success (boolean) and whose flush/apply resolve a
   // value assign without a wrapper; this module only calls and awaits them.
@@ -81,7 +77,7 @@ export interface DocWin {
   _closePrompt?: () => Promise<boolean>;
   _closeAction?: (win?: unknown) => unknown;
   _docClickTimer?: ReturnType<typeof setTimeout> | null;
-}
+};
 
 // Optional export catalogue (see js/doc-export.ts's file header for the
 // full opt-in contract) — `formats` lists the format ids to offer (or
@@ -212,7 +208,7 @@ export async function createDraft(documentCfg: DocumentCfg) {
 // path via vfs.pathFor — survives renames/moves without callbacks.
 // Returns null if the window has no instanceKey or the inode is gone.
 export async function currentPath(win: DocWin): Promise<string | null> {
-  const id = win?.dataset?.instanceKey;
+  const id = win.instanceKey();
   if (!id) return null;
   try {
     return await pathForId(id);
@@ -281,7 +277,7 @@ export async function openDocumentMenu(
   //               (and a stale timer can't clobber the restore after it).
   //   apply()   — reload the restored record into the live editor.
   if (win._revert) {
-    const inode = win?.dataset?.instanceKey;
+    const inode = win.instanceKey();
     let versions: VersionRow[] = [];
     if (inode) {
       try {
@@ -311,6 +307,26 @@ export async function openDocumentMenu(
     }
   }
   openMenu({ x: rect.left, y: rect.bottom, items });
+}
+
+/** Install the complete document-window behavior from the semantic frame
+ * handle. Native title-label mechanics remain private to this DOM owner. */
+export function installDocumentWindow(handle: WindowHandle, documentCfg: DocumentCfg): void {
+  const win = handle as DocWin;
+  installDocumentClose(win, documentCfg);
+  installDocumentRename(win, documentCfg);
+  installDocumentDirtyTracking(win, documentCfg);
+  const title = handle.node().querySelector("yore-titlebar > yore-title");
+  if (!title) return;
+  title.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (title.querySelector("yore-title-label[contenteditable]")) return;
+    if (win._docClickTimer) clearTimeout(win._docClickTimer);
+    win._docClickTimer = setTimeout(() => {
+      win._docClickTimer = null;
+      void openDocumentMenu(win, documentCfg, title);
+    }, 250);
+  });
 }
 
 // Older versions surfaced in the Revert-to submenu. The full history
@@ -427,14 +443,14 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   // any other edited draft. If the source was clean (untouched draft
   // or saved file), the duplicate is just a copy of on-disk content —
   // nothing to lose on close.
-  if (!win.hasAttribute?.("data-dirty")) return;
+  if (!win.flag("dirty")) return;
   try {
     const s = await vfsStat(target);
-    const appId = win.getAttribute?.("app") ?? "";
+    const appId = win.app() ?? "";
     // s is never null here (the duplicate was just written); the assertion
     // keeps the pre-conversion throw-into-catch behavior for the impossible case.
     const newWin = getInstanceWindow(appId, s!.id);
-    if (newWin) markDocumentEdited(newWin);
+    if (newWin) markDocumentEdited(windowHandle(newWin) as DocWin);
   } catch (e) {
     console.warn("[document] mark duplicate edited failed:", e);
   }
@@ -554,7 +570,7 @@ export function installDocumentClose(win: DocWin, documentCfg: DocumentCfg) {
 // The same followById callback notes the document into the per-app
 // recents list whenever the path resolves to a non-draft location.
 export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentCfg) {
-  const id = win?.dataset?.instanceKey;
+  const id = win.instanceKey();
   if (!id) return;
   const apply = async () => {
     const path = await currentPath(win);
@@ -640,7 +656,9 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
 export function installDocumentRename(win: DocWin, documentCfg: DocumentCfg) {
-  const labelEl = win.querySelector?.("yore-titlebar > .yore-title > .yore-title-label");
+  const labelEl = win
+    .node()
+    .querySelector<HTMLElement>("yore-titlebar > yore-title > yore-title-label");
   if (!labelEl) return;
   labelEl.addEventListener(
     "dblclick",

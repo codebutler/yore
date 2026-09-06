@@ -7,7 +7,7 @@
 // the DOM-free view.ts through the toolkit's `.hostEl()` escape hatch (an
 // opaque `Host` handle — see view.ts's comment), unwrapped via `Host.node()`.
 
-import type { El, Host } from "../../../sdk/platform/dom.ts";
+import type { CodeBlock } from "../../../sdk/gui/toolkit.ts";
 import {
   parseAsciimation,
   totalDurationMs,
@@ -17,7 +17,7 @@ import {
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
 
 export interface AsciimationBackendOpts {
-  screen: Host | null;
+  screen: CodeBlock;
   callbacks: PlaybackCallbacks;
 }
 
@@ -27,13 +27,10 @@ export interface AsciimationBackend extends PlaybackBackend {
 }
 
 export function createAsciimationBackend({
-  screen: screenEl,
+  screen,
   callbacks,
 }: AsciimationBackendOpts): AsciimationBackend {
-  // `.hostEl()` fires synchronously during view construction, well before a
-  // backend is ever created (on the user's first play action) — same
-  // guaranteed-non-null posture as every other `.hostEl()` consumer.
-  const screen: El = screenEl!.node();
+  const screenHost = screen;
   let frames: AsciimationFrame[] | null = null;
   let idx = 0;
   let totalMs = 0;
@@ -114,7 +111,7 @@ export function createAsciimationBackend({
   }
 
   function renderFrame(i: number): void {
-    if (frames) screen.text(frames[i].body);
+    if (frames) screenHost.text(frames[i].body);
   }
 
   return {

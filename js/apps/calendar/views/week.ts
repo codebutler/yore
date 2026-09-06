@@ -206,8 +206,8 @@ function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .hover((s) => s.bg(brighten(color)))
     .tooltip(label)
     .text(label)
-    .on("click", (e) => {
-      e.stopPropagation();
+    .onClick((event) => {
+      event.consume();
       onEdit(ev);
     });
 }
@@ -252,8 +252,8 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .hover((s) => s.bg(brighten(color)))
     .tooltip(tip)
     .children([timeLbl, titleLbl])
-    .on("click", (e) => {
-      e.stopPropagation();
+    .onClick((event) => {
+      event.consume();
       onEdit(ev);
     });
 }

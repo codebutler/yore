@@ -16,7 +16,7 @@
 // never unwrapped here — new panes mount via `hostEl.mount`, the resize
 // watch via `hostEl.onResize`, the refocus-on-click watch via
 // `hostEl.onPointerDown` (all `Host` methods that keep the unwrap inside
-// platform). Tab/gutter/bell markup is built with `createEl`/`El`; renderer
+// platform). Tab/gutter markup is built with Widgets; renderer
 // keyboard shortcuts arrive as `KeySample`s. The renderers + shell sessions +
 // term-* modules stay untouched .js/.ts behind this boundary (typed
 // structurally at the seam below).
@@ -26,8 +26,8 @@ import { loadAppModule } from "../../app-registry.ts";
 import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
 import { notify } from "../../notify.ts";
 import { beep } from "../../audio.ts";
-import { tooltip } from "../../tooltip.ts";
-import { createEl, type El, type Host, type KeySample } from "../../../sdk/platform/dom.ts";
+import { type KeySample } from "../../../sdk/platform/dom.ts";
+import { Box, Button } from "../../../sdk/gui/toolkit.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
@@ -139,8 +139,9 @@ interface TabHeavy {
   id: string;
   renderer: Renderer;
   session: ShellSession | null;
-  screen: El;
-  gutter: El;
+  screen: Box;
+  screenEl: HTMLElement;
+  gutter: Box;
   cwd?: string;
   /** The tab's model record — carried on the heavy record so window-agnostic
    *  callbacks (the OSC title) write to it directly instead of looking it up
@@ -153,10 +154,11 @@ interface TabHeavy {
 }
 
 export function createTerminalDriver(
-  hostEl: Host,
+  hostWidget: Box,
   store: TerminalStore,
   cb: TerminalDriverCallbacks,
 ): TerminalDriver {
+  const hostEl = hostWidget.__deprecated_el;
   const heavy = new Map<string, TabHeavy>();
   let disposed = false;
 
@@ -164,6 +166,7 @@ export function createTerminalDriver(
     rec.closed = true;
     rec.session?.kill();
     rec.renderer?.dispose();
+    rec.screen.dispose();
   }
 
   function activate(id: string): void {
@@ -171,7 +174,7 @@ export function createTerminalDriver(
     if (!rec) return;
     store.activeId.set(id);
     for (const [tid, t] of heavy) {
-      t.screen.style("display", tid === id ? "block" : "none");
+      t.screen.display(tid === id ? "block" : "none");
     }
     rec.renderer.fit();
     rec.renderer.focus();
@@ -194,7 +197,7 @@ export function createTerminalDriver(
   function removeTab(rec: TabHeavy, closeWindow: () => void): void {
     const idx = store.ids().indexOf(rec.id);
     const wasActive = store.activeId.get() === rec.id;
-    rec.screen.remove();
+    rec.screenEl.remove();
     heavy.delete(rec.id);
     store.removeTab(rec.id);
     if (store.count() === 0) {
@@ -235,7 +238,7 @@ export function createTerminalDriver(
       killHeavy(det.heavy);
       return;
     }
-    hostEl.mount(det.heavy.screen);
+    hostEl.append(det.heavy.screenEl);
     heavy.set(det.tab.id, det.heavy);
     // Numbering is per-window, so an adopted tab can arrive with a number this
     // window already shows — give it a fresh one (and re-label it if it was
@@ -324,11 +327,9 @@ export function createTerminalDriver(
     const n = store.nextNumber();
     const id = store.mintId(n);
 
-    const screen = createEl("div");
-    screen.style("position", "absolute");
-    screen.style("inset", "0");
-    screen.style("background", "var(--bg-input)");
-    hostEl.mount(screen);
+    const screen = new Box().absolute().inset().bg("var(--bg-input)");
+    const screenEl = screen.__deprecated_el;
+    hostEl.append(screenEl);
 
     // Build the renderer (Ghostty's is async — it compiles WASM the first time).
     let renderer: Renderer;
@@ -336,27 +337,38 @@ export function createTerminalDriver(
       renderer = await makeRenderer(rendererKind);
     } catch (err) {
       console.error(`[terminal] ${rendererKind} renderer init failed:`, err);
-      screen.remove();
+      screen.dispose();
       return;
     }
     if (disposed) {
       renderer.dispose();
-      screen.remove();
+      screen.dispose();
       return;
     }
 
     // The OSC-133 prompt-mark gutter overlay (hidden until the first mark).
-    const gutter = createEl("div");
-    gutter.style("position", "absolute");
-    gutter.style("inset", "0 auto 0 0");
-    gutter.style("width", "9px");
-    gutter.style("pointer-events", "none");
-    gutter.style("z-index", "2");
-    gutter.style("display", "none");
-    screen.append(gutter);
+    const gutter = new Box()
+      .absolute()
+      .top(0)
+      .bottom(0)
+      .left(0)
+      .w(9)
+      .noPointer()
+      .z(2)
+      .display("none");
+    screen.child(gutter);
 
     const tab: TerminalTab = { id, n, shell, rendererKind, title: signal(String(n)) };
-    const rec: TabHeavy = { id, renderer, session: null, screen, gutter, cwd: undefined, tab };
+    const rec: TabHeavy = {
+      id,
+      renderer,
+      session: null,
+      screen,
+      screenEl,
+      gutter,
+      cwd: undefined,
+      tab,
+    };
     heavy.set(id, rec);
     store.addTab(tab);
 
@@ -369,7 +381,7 @@ export function createTerminalDriver(
     // Bell (BEL / OSC visual bell): a short beep + a one-shot pane flash.
     renderer.onBell?.(() => {
       beep({ freq: 660, type: "sine", volume: 0.06, decay: 0.18 });
-      flashBell(screen);
+      flashBell(screenEl);
     });
     renderer.onCwd?.((path: string) => {
       rec.cwd = path;
@@ -385,36 +397,37 @@ export function createTerminalDriver(
 
     const drawGutter = () => {
       const ms = renderer.marks?.() ?? [];
-      gutter.clearChildren();
+      gutter.replaceChildren();
       if (!ms.length) return;
       const { top, rows, cellHeight } = renderer.viewport();
       if (!cellHeight) return;
-      gutter.style("display", "block");
+      gutter.display("block");
       for (const m of ms) {
         const row = m.line - top;
         if (row < 0 || row >= rows) continue;
-        const dot = createEl("button");
-        dot.style("position", "absolute");
-        dot.style("left", "1px");
-        dot.style("width", "7px");
-        dot.style("height", "7px");
-        dot.style("padding", "0");
-        dot.style("border", "none");
-        dot.style("border-radius", "1px");
-        dot.style("pointer-events", "auto");
-        dot.style("cursor", "var(--cursor-pointer)");
-        dot.style(
-          "background",
-          m.exit
-            ? "rgb(var(--c-warn) / 0.9)"
-            : m.running
-              ? "rgb(var(--c-fg) / 0.4)"
-              : "rgb(var(--c-accent) / 0.65)",
+        gutter.child(
+          new Button()
+            .absolute()
+            .left(1)
+            .top(Math.round(row * cellHeight + (cellHeight - 7) / 2))
+            .w(7)
+            .h(7)
+            .minW(0)
+            .p(0)
+            .noBorder()
+            .rounded(1)
+            .pointerEvents("auto")
+            .cursor("pointer")
+            .bg(
+              m.exit
+                ? "rgb(var(--c-warn) / 0.9)"
+                : m.running
+                  ? "rgb(var(--c-fg) / 0.4)"
+                  : "rgb(var(--c-accent) / 0.65)",
+            )
+            .tooltip(m.running ? "Running…" : m.exit === undefined ? "Prompt" : `Exit ${m.exit}`)
+            .onClick(() => renderer.scrollToAbsLine(m.line)),
         );
-        dot.style("top", `${Math.round(row * cellHeight + (cellHeight - 7) / 2)}px`);
-        tooltip(dot, m.running ? "Running…" : m.exit === undefined ? "Prompt" : `Exit ${m.exit}`);
-        dot.on("click", () => renderer.scrollToAbsLine(m.line));
-        gutter.append(dot);
       }
     };
     renderer.onMarksChanged?.(drawGutter);
@@ -424,7 +437,7 @@ export function createTerminalDriver(
     // Show the new pane before opening the renderer so it lays out with real
     // dims (open + fit on a display:none element gives a 0×0 grid).
     activate(id);
-    renderer.open(screen);
+    renderer.open(screenEl);
     renderer.fit();
     renderer.onKey(handleKey);
 
@@ -462,11 +475,17 @@ export function createTerminalDriver(
 
   // Refocus the active tab on any pointer activity in the panes (doom-style),
   // and keep the active grid fitted as the window resizes.
-  hostEl.onPointerDown(() => focusActive());
-  const stopObserveSize = hostEl.onResize(() => {
+  const onPointerDown = (): void => focusActive();
+  hostEl.addEventListener("pointerdown", onPointerDown);
+  const resizeObserver = new ResizeObserver(() => {
     const id = store.activeId.get();
     if (id) heavy.get(id)?.renderer.fit();
   });
+  resizeObserver.observe(hostEl);
+  const stopObserveSize = (): void => {
+    hostEl.removeEventListener("pointerdown", onPointerDown);
+    resizeObserver.disconnect();
+  };
 
   return {
     newTab,
@@ -484,17 +503,17 @@ export function createTerminalDriver(
 }
 
 // Visual bell: restart a brief overlay fade on the screen pane. Built inline
-// (no app CSS sheet) with a WAAPI keyframe (El.animate) so no @keyframes
+// (no app CSS sheet) with a WAAPI keyframe (HTMLElement.animate) so no @keyframes
 // rule is needed.
-function flashBell(screen: El): void {
-  const flash = createEl("div");
-  flash.style("position", "absolute");
-  flash.style("inset", "0");
-  flash.style("background", "rgb(var(--c-fg) / 0.22)");
-  flash.style("pointer-events", "none");
-  flash.style("z-index", "3");
+function flashBell(screen: HTMLElement): void {
+  const flash = document.createElement("div");
+  flash.style.setProperty("position", "absolute");
+  flash.style.setProperty("inset", "0");
+  flash.style.setProperty("background", "rgb(var(--c-fg) / 0.22)");
+  flash.style.setProperty("pointer-events", "none");
+  flash.style.setProperty("z-index", "3");
   screen.append(flash);
-  flash
+  void flash
     .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out" })
-    .then(() => flash.remove());
+    .finished.then(() => flash.remove());
 }

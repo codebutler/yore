@@ -6,57 +6,49 @@
 // went wrong; subsequent errors just append silently. The Scripts menu
 // in step 6 adds a "Show Console" item that calls showConsole() too.
 //
-// DOM-free (#627 Phase 3): checked with the no-DOM lib by
-// tsconfig.nodom.json. buildBody() constructs its own markup with
-// `createEl`/`El` and returns the root `El` itself — `mountWindow`'s
-// `body` field accepts an `El` directly (js/app-mount.ts already unwraps
-// `El.raw` internally), so this file never reads `.raw`. logEl/statsEl are
-// captured as direct references while building (not re-resolved via a
-// selector query afterward), so `setup()` needs no root/window param at
-// all and this file never calls `wrapUnknown`.
+// DOM-free: buildBody() composes named Widgets and mountWindow accepts the
+// root Widget directly. The output and status Widgets are retained as typed
+// references, so setup needs no root/window parameter or selector lookup.
 
-import { createEl, type El } from "../../../../sdk/platform/dom.ts";
 import { mountWindow } from "../../../app-mount.ts";
 import { showWindowGroup } from "../../../window-actions.ts";
 import { update as updateTray } from "../../../taskbar/tray.ts";
+import {
+  Box,
+  CodeBlock,
+  Span,
+  StatusBar,
+  bgWindow,
+  danger,
+  fg,
+} from "../../../../sdk/gui/toolkit.ts";
 
 const LINE_CAP = 1000;
 const lines: { text: string; isError: boolean }[] = [];
-let logEl: El | null = null;
-let statsEl: El | null = null;
+let logEl: CodeBlock | null = null;
+let statsEl: Span | null = null;
 let scriptCount = 0;
 let errorCount = 0;
 let autoShownThisSession = false;
 
-function buildBody(): El {
-  const root = createEl("div");
-  root.style("display", "flex");
-  root.style("flex-direction", "column");
-  root.style("height", "100%");
-  root.style("background", "var(--bg-window)");
-
-  const log = createEl("pre");
-  log.addClass("buzz-console-log");
-  log.style("flex", "1");
-  log.style("margin", "0");
-  log.style("padding", "8px");
-  log.style("overflow", "auto");
-  log.style("font-family", "'VT323',monospace");
-  log.style("font-size", "14px");
-  log.style("white-space", "pre-wrap");
-  log.style("color", "rgb(var(--c-fg))");
-  logEl = log;
-
-  const statusbar = createEl("yore-statusbar");
-  const stats = createEl("span");
-  stats.addClass("buzz-console-stats");
-  statusbar.append(stats);
-  statsEl = stats;
-
-  root.append(log);
-  root.append(statusbar);
-
-  return root;
+function buildBody(): Box {
+  logEl = new CodeBlock()
+    .grow()
+    .minH(0)
+    .m(0)
+    .p(8)
+    .scroll()
+    .font("'VT323',monospace")
+    .size(14)
+    .whiteSpace("pre-wrap")
+    .color(fg());
+  statsEl = new Span();
+  return new Box()
+    .flexCol()
+    .h("100%")
+    .bg(bgWindow())
+    .child(logEl)
+    .child(new StatusBar().child(statsEl));
 }
 
 function timeStr() {
@@ -76,16 +68,11 @@ function renderStats() {
 function appendDom(text: string, isError: boolean) {
   if (!logEl) return;
   if (isError) {
-    const span = createEl("span");
-    span.style("color", "rgb(var(--c-fg-error, 220 60 60))");
-    span.text(text + "\n");
-    logEl.append(span);
+    logEl.child(new Span(text + "\n").color(danger()));
   } else {
-    const textNode = createEl("span");
-    textNode.text(text + "\n");
-    logEl.append(textNode);
+    logEl.child(new Span(text + "\n"));
   }
-  logEl.setScrollTop(logEl.scrollHeight());
+  logEl.resetScroll(Number.MAX_SAFE_INTEGER);
 }
 
 export function append(scriptName: string, line: string, isError = false) {
@@ -135,7 +122,7 @@ export async function showConsole() {
     // body) — logEl/statsEl are already fresh from buildBody, so this just
     // replays the buffer into the newly-built DOM.
     setup: () => {
-      if (logEl) logEl.text("");
+      logEl?.clearChildren();
       for (const { text, isError } of lines) appendDom(text, isError);
       renderStats();
     },

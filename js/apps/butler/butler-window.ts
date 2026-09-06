@@ -1,14 +1,10 @@
-// butler-window.ts — the DOM-free driver for Butler. The toolkit view
+// butler-window.ts — Butler's imperative character driver. The toolkit view
 // (view.ts) builds the left/right chrome (status label, input, statusbar) and
-// hands this file the two empty host boxes — the 64×64 character face and the
-// reply area — via Widget.hostEl. Everything that is genuinely imperative
-// (the masked robot sprite, the Bender-style mouth <canvas> that draws the
-// live TTS waveform, the thought/asleep chrome, the SAM→WebAudio voice with
-// its playback-synced text reveal, and the Microsoft Agent character
-// controller from agent.ts) lives here, but reaches the DOM only through
-// sdk/platform/dom.ts's `El` handles and sdk/platform/canvas.ts's `CanvasEl`
-// — this file names no lib-dom type of its own, and is listed in
-// tsconfig.nodom.json next to agent.ts/models.ts (#627 Phase 3). The pure
+// hands this file the two empty boxes — the 64×64 character face and the
+// reply area. Reply/tip content is built from Widgets; the masked character
+// sprite, its animation classes, and the native agent controller remain the
+// explicit DOM-owned portion of this file. The Bender-style mouth uses the GUI
+// Canvas Widget; voice playback and text reveal stay imperative here. The pure
 // agent helpers + STANDARD_ANIMATIONS stay in agent.ts (with agent.test.ts);
 // the pure reply/label helpers in butler-model.ts.
 
@@ -16,14 +12,24 @@ import { createVoice } from "../../tts/index.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
+import {
+  accent,
+  Box,
+  Button,
+  Canvas,
+  Checkbox,
+  fg,
+  Span,
+  type Widget,
+} from "../../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
-import { createEl, type El, type Host } from "../../../sdk/platform/dom.ts";
+import { adoptMicroSheet, elementWindow, onElementDelegated } from "../../../sdk/platform/dom.ts";
 
 // The character surface CSS the toolkit can't express: the mask sprite, the
 // mouth cut-out geometry, the asleep/thought chrome, and the gesture keyframes
 // (MS Agent's ~60 Standard Animations map onto this small vocabulary — see
 // agent.ts#resolveAnimation). Adopted into the window's shadow root once via
-// `El.adopt` (de-duped per root by sdk/platform/dom.ts's `adoptMicroSheet`),
+// `native stylesheet adoption` (de-duped per root by sdk/platform/dom.ts's `adoptMicroSheet`),
 // the classic style.css character block ported verbatim.
 const CHARACTER_CSS = `
 .butler-face {
@@ -37,49 +43,13 @@ const CHARACTER_CSS = `
   -webkit-mask: url(img/icons/noun-project/robot.svg) center/contain no-repeat;
   cursor: var(--cursor-pointer);
 }
-.butler-mouth {
-  position: absolute; left: 20px; top: 22px; width: 23px; height: 13px;
-  pointer-events: none;
-}
 .butler-face.is-asleep .butler-character { opacity: 0.55; }
-.butler-face.is-asleep .butler-mouth { opacity: 0.55; }
 .butler-zzz {
   display: none; position: absolute; left: 46px; top: 2px;
   font-family: 'VT323', monospace; font-size: 13px; letter-spacing: 0.1em;
   color: rgb(var(--c-fg) / 0.8); pointer-events: none;
 }
 .butler-face.is-asleep .butler-zzz { display: block; }
-
-.butler-reply em { font-style: italic; color: rgb(var(--c-fg) / 0.65); }
-.butler-reply em.butler-thought { display: block; font-style: italic; color: rgb(var(--c-fg) / 0.6); }
-.butler-message {
-  padding: 4px 8px; border-radius: 4px;
-  background: rgb(var(--c-fg) / 0.06); color: rgb(var(--c-fg) / 0.8);
-}
-.butler-message.is-loading { font-style: italic; }
-
-/* Clippy-style tip balloon inside the reply pane */
-.butler-tip { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.35; }
-.butler-tip-prompt { color: rgb(var(--c-fg) / 0.9); }
-.butler-tip-choices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.butler-tip-choices li { margin: 0; padding: 0; }
-.butler-tip-choice {
-  display: inline-flex; align-items: center; gap: 8px;
-  color: rgb(var(--c-accent)); text-decoration: underline;
-  cursor: var(--cursor-pointer); background: none; border: 0; padding: 0;
-  font: inherit; text-align: left;
-}
-.butler-tip-choice:hover { color: rgb(var(--c-accent) / 0.85); }
-.butler-tip-bullet {
-  width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
-  background: rgb(var(--c-accent)); box-shadow: inset 0 0 0 1px rgb(var(--c-fg) / 0.25);
-}
-.butler-tip-again {
-  display: inline-flex; align-items: center; gap: 6px;
-  margin-top: 2px; font-size: 12px; color: rgb(var(--c-fg) / 0.7);
-  cursor: var(--cursor-pointer); user-select: none;
-}
-.butler-tip-again input { margin: 0; cursor: var(--cursor-pointer); }
 
 @media (prefers-reduced-motion: no-preference) {
   .butler-face.is-nod { animation: butler-nod 0.7s ease-in-out; }
@@ -165,7 +135,7 @@ export interface ButlerDriver {
 }
 
 interface RenderSegment {
-  node: El;
+  node: Span;
   start: number;
   end: number;
   full: string;
@@ -176,45 +146,46 @@ interface RenderSegment {
 }
 
 export function createButlerDriver(
-  charHostEl: Host,
-  replyHostEl: Host,
+  charHost: Box,
+  replyHost: Box,
   opts: ButlerDriverOpts,
 ): ButlerDriver {
   const { store } = opts;
-  const face = charHostEl.node();
-  const reply = replyHostEl.node();
+  const face = charHost.__deprecated_el;
+  const reply = replyHost.__deprecated_el;
 
-  face.addClass("butler-face");
-  reply.addClass("butler-reply");
-  reply.addClass("yore-selectable");
-  face.adopt(CHARACTER_CSS);
+  face.classList.add("butler-face");
+  reply.classList.add("butler-reply");
+  reply.classList.add("yore-selectable");
+  adoptMicroSheet(face, CHARACTER_CSS);
 
-  const character = createEl("div");
-  character.addClass("butler-character");
-  const zzz = createEl("div");
-  zzz.addClass("butler-zzz");
-  zzz.text("zZz");
+  const character = document.createElement("div");
+  character.classList.add("butler-character");
+  const zzz = document.createElement("div");
+  zzz.classList.add("butler-zzz");
+  zzz.textContent = "zZz";
 
   face.append(character);
   // Host.canvas() appends the canvas straight onto charHostEl (the same
   // host `face` wraps) — call it between the character/zzz appends so the
   // child order comes out character → mouth → zzz without a redundant
   // re-append.
-  const mouth = charHostEl.canvas();
-  mouth.addClass("butler-mouth");
-  mouth.attr("aria-hidden", "true");
+  const mouth = new Canvas().ariaHidden().absolute().left(20).top(22).w(23).h(13).noPointer();
+  face.append(mouth.__deprecated_el);
   face.append(zzz);
 
   const voice = createVoice();
   let mouthRaf = 0;
   let speaking = false;
+  let replyWidgets: Widget[] = [];
+  let loadingMessage: Box | null = null;
 
   // The owning window — reached across the shadow boundary for MoveTo's window
   // glide. `closestWindow()` walks getRootNode()/host/closest for us and hands
-  // back the interned `WindowHandle`; `node()` is that handle's `El`, which is
+  // back the interned `WindowHandle`; `node()` is that handle's `HTMLElement`, which is
   // what agent.ts's moveTo/gestureAt need (they read measure()/style()).
-  function getWindow(): El | null {
-    return face.closestWindow()?.node() ?? null;
+  function getWindow(): HTMLElement | null {
+    return elementWindow(face)?.node() ?? null;
   }
 
   // ── robot mouth (waveform) ──────────────────────────────────────────────
@@ -287,10 +258,16 @@ export function createButlerDriver(
 
   // ── reply rendering ──────────────────────────────────────────────────────
   function scrollReplyToBottom(): void {
-    reply.setScrollTop(reply.scrollHeight());
+    reply.scrollTop = reply.scrollHeight;
+  }
+  function replaceReply(...widgets: Widget[]): void {
+    for (const widget of replyWidgets) widget.dispose();
+    replyWidgets = widgets;
+    loadingMessage = null;
+    replyHost.replaceChildren(...widgets);
   }
   function clearReply(): void {
-    reply.text("");
+    replaceReply();
   }
 
   const NORMAL_H = 120;
@@ -298,102 +275,99 @@ export function createButlerDriver(
   function setTipExpanded(expanded: boolean): void {
     const win = getWindow();
     if (!win) return;
-    // wrapEl's style is (prop, value) — not CSSStyleDeclaration.
-    win.style("height", `${expanded ? TIP_H : NORMAL_H}px`);
+    // direct native element's style is (prop, value) — not CSSStyleDeclaration.
+    win.style.setProperty("height", `${expanded ? TIP_H : NORMAL_H}px`);
   }
 
   function showTipBalloon(opts: TipBalloonOpts): void {
     stopSpeaking();
-    reply.text("");
-    const root = createEl("div");
-    root.addClass("butler-tip");
-
-    const prompt = createEl("div");
-    prompt.addClass("butler-tip-prompt");
-    prompt.text(opts.prompt);
-    root.append(prompt);
+    const root = new Box().flexCol().gap(8).size(13).lineHeight(1.35);
+    root.child(new Span(opts.prompt).color(fg(0.9)));
 
     // Built BEFORE the choice list so each button's handler closes over an
     // already-initialized binding — the previous shape declared it after the
     // loop and relied on the handler never running before the declaration
     // was reached.
-    const againBox = createEl("input");
-    againBox.attr("type", "checkbox");
+    const againBox = new Checkbox("Don't show me this tip again")
+      .inlineFlex()
+      .items("center")
+      .mT(2)
+      .size(12)
+      .color(fg(0.7))
+      .noSelect();
 
-    const list = createEl("ul");
-    list.addClass("butler-tip-choices");
+    const list = new Box().flexCol().gap(4).m(0).p(0);
     for (const c of opts.choices) {
-      const li = createEl("li");
-      const btn = createEl("button");
-      btn.attr("type", "button");
-      btn.addClass("butler-tip-choice");
-      btn.setData("choice", c.id);
-      const bullet = createEl("span");
-      bullet.addClass("butler-tip-bullet");
-      bullet.attr("aria-hidden", "true");
-      const label = createEl("span");
-      label.text(c.label);
-      btn.append(bullet);
-      btn.append(label);
-      btn.on("click", () => {
-        opts.onChoice(c.id, againBox.getChecked());
-      });
-      li.append(btn);
-      list.append(li);
+      const bullet = new Box()
+        .w(8)
+        .h(8)
+        .rounded("50%")
+        .flexNone()
+        .bg(accent())
+        .shadow(`inset 0 0 0 1px ${fg(0.25)}`);
+      list.child(
+        new Button()
+          .inlineFlex()
+          .items("center")
+          .gap(8)
+          .color(accent())
+          .underline()
+          .cursor("pointer")
+          .bg("none")
+          .noBorder()
+          .p(0)
+          .font("inherit")
+          .align("left")
+          .hover((style) => style.color(accent(0.85)))
+          .children([bullet, new Span(c.label)])
+          .onClick(() => opts.onChoice(c.id, againBox.isChecked())),
+      );
     }
-    root.append(list);
-
-    const againLabel = createEl("label");
-    againLabel.addClass("butler-tip-again");
-    againLabel.append(againBox);
-    againLabel.appendText("Don't show me this tip again");
-    root.append(againLabel);
-
-    reply.append(root);
+    root.children([list, againBox]);
+    replaceReply(root);
     setTipExpanded(true);
     scrollReplyToBottom();
   }
   function renderSegments(text: string): RenderSegment[] {
-    reply.text("");
     const out: RenderSegment[] = [];
     for (const s of splitStageDirections(text)) {
-      const seg = s.em ? createEl("em") : createEl("span");
-      seg.text(s.text);
-      reply.append(seg);
+      const seg = new Span(s.text);
+      if (s.em) seg.italic().color(fg(0.65));
       out.push({ node: seg, start: s.start, end: s.end, full: s.text, last: s.text });
     }
+    replaceReply(...out.map((segment) => segment.node));
     return out;
   }
 
   function renderThought(text: string): void {
     stopSpeaking();
-    reply.text("");
-    const em = createEl("em");
-    em.addClass("butler-thought");
-    em.text(String(text ?? ""));
-    reply.append(em);
+    replaceReply(new Span(String(text ?? "")).display("block").italic().color(fg(0.6)));
     scrollReplyToBottom();
   }
 
   function setLoadingMessage(msg: string | null): void {
     if (msg) {
-      let node = reply.query(".butler-message.is-loading");
-      if (!node) {
-        reply.text("");
-        node = createEl("div");
-        node.addClass("butler-message");
-        node.addClass("is-loading");
-        reply.append(node);
+      if (loadingMessage) {
+        loadingMessage.text(msg);
+      } else {
+        const node = new Box()
+          .padY(4)
+          .padX(8)
+          .rounded(4)
+          .bg(fg(0.06))
+          .color(fg(0.8))
+          .italic()
+          .text(msg);
+        replaceReply(node);
+        loadingMessage = node;
       }
-      node.text(msg);
-    } else {
-      const old = reply.query(".butler-message.is-loading");
-      if (old) old.remove();
+    } else if (loadingMessage) {
+      clearReply();
     }
     scrollReplyToBottom();
   }
   function setError(msg: string): void {
-    reply.text(msg);
+    replaceReply(new Span(msg));
   }
 
   function stopSpeaking(): void {
@@ -478,12 +452,18 @@ export function createButlerDriver(
   });
 
   // ── wiring ────────────────────────────────────────────────────────────────
-  character.on("click", () => opts.onCharacterClick());
-  const disposeCharFaceContextMenu = face.onDelegated("contextmenu", (_t, e) => {
+  (() => {
+    const controller = new AbortController();
+    character.addEventListener("click", () => opts.onCharacterClick(), {
+      signal: controller.signal,
+    });
+    return () => controller.abort();
+  })();
+  const disposeCharFaceContextMenu = onElementDelegated(face, "contextmenu", (_t, e) => {
     e.preventDefault();
     opts.onSettingsMenu(e.x, e.y);
   });
-  const disposeReplyContextMenu = reply.onDelegated("contextmenu", (_t, e) => {
+  const disposeReplyContextMenu = onElementDelegated(reply, "contextmenu", (_t, e) => {
     e.preventDefault();
     opts.onSettingsMenu(e.x, e.y);
   });
@@ -491,7 +471,9 @@ export function createButlerDriver(
   // Asleep chrome (dim sprite + zZz) tracks store.asleep. Owned by the view's
   // reactive root (this driver is built inside mountView's setup).
   const disposeAsleep = effect(() => {
-    face.toggleClass("is-asleep", store.asleep.get());
+    const asleep = store.asleep.get();
+    face.classList.toggle("is-asleep", asleep);
+    mouth.opacity(asleep ? 0.55 : 1);
   });
 
   // Draw the idle mouth once the window has laid out (clientWidth is 0 until).

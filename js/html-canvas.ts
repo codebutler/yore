@@ -534,14 +534,8 @@ function paintScreenHost(host: HostCanvas) {
   ctx.reset();
   try {
     // Direct children only (API contract). Window hosts are lifted to
-    // direct children of the screen (see wrapWindow) so hit-testing works;
-    // paint taskbar last so it stays above windows.
+    // direct children of the screen (see wrapWindow) so hit-testing works.
     const children = [...host.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
-    children.sort((a, b) => {
-      const at = a.tagName === "CB-TASKBAR" ? 1 : 0;
-      const bt = b.tagName === "CB-TASKBAR" ? 1 : 0;
-      return at - bt;
-    });
     const now = performance.now();
     let fading = false;
     for (const child of children) {
@@ -707,7 +701,8 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
  * testing (clicks fall through) — the API hit-tests drawable subtrees of
  * the canvas that called drawElementImage.
  */
-export function wrapWindow(win: HTMLElement): HostCanvas | null {
+export function wrapWindow(winLike: unknown): HostCanvas | null {
+  const win = windowHandle(winLike).node();
   if (!hostsEnabled() || !win || !win.isConnected) return null;
   if (windowHostOf(win)) return windowHostOf(win);
 
@@ -734,12 +729,10 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   if (!win.style.height && cssH > 1) win.style.height = `${Math.ceil(cssH)}px`;
   syncBackingStore(host, cssW, cssH);
 
-  // Lift onto the screen host (before the taskbar) so paintScreenHost
-  // drawElementImage's them as first-class children — required for clicks.
+  // Lift onto the screen host so paintScreenHost drawElementImage's the
+  // window as a first-class child — required for clicks.
   if (_screenHost && _screenHost.contains(win)) {
-    const taskbar = _screenHost.querySelector("yore-taskbar");
-    if (taskbar) _screenHost.insertBefore(host, taskbar);
-    else _screenHost.appendChild(host);
+    _screenHost.appendChild(host);
     host.appendChild(win);
   } else {
     parent.insertBefore(host, win);
@@ -827,8 +820,7 @@ export function disposeWindowHost(win: HTMLElement | null | undefined) {
 /**
  * `position:fixed` / `inset:0` layers collapse or mis-anchor inside a
  * layoutsubtree canvas (the canvas is the containing block). Pin full-bleed
- * layers to absolute viewport boxes and re-place the taskbar from its
- * current edge metrics so drawElementImage sees non-zero boxes.
+ * layers to absolute viewport boxes so drawElementImage sees non-zero boxes.
  */
 function pinDesktopLayers(host: HostCanvas) {
   const vw = window.innerWidth || 1;
@@ -851,28 +843,6 @@ function pinDesktopLayers(host: HostCanvas) {
     desktop.style.top = "0";
     desktop.style.width = `${vw}px`;
     desktop.style.height = `${vh}px`;
-  }
-  const taskbar = host.querySelector<HTMLElement>("yore-taskbar");
-  if (taskbar) {
-    const edge = document.documentElement.getAttribute("data-taskbar-edge") || "bottom";
-    taskbar.style.setProperty("position", "absolute", "important");
-    taskbar.style.right = "auto";
-    taskbar.style.bottom = "auto";
-    if (edge === "left" || edge === "right") {
-      taskbar.style.top = "0";
-      taskbar.style.height = `${vh}px`;
-      taskbar.style.width = "";
-      void taskbar.offsetWidth;
-      const thickness = Math.max(28, taskbar.getBoundingClientRect().width || 40);
-      taskbar.style.width = `${thickness}px`;
-      taskbar.style.left = edge === "left" ? "0" : `${Math.max(0, vw - thickness)}px`;
-    } else {
-      taskbar.style.left = "0";
-      taskbar.style.width = `${vw}px`;
-      taskbar.style.height = "28px";
-      const thickness = 28;
-      taskbar.style.top = edge === "top" ? "0px" : `${Math.max(0, vh - thickness)}px`;
-    }
   }
 }
 

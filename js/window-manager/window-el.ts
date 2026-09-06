@@ -10,9 +10,9 @@
 // WindowSurface. The union has collapsed to the single `.yore-window` class;
 // this module still exists so callers don't hardcode the class name.
 
-/** Shape of the snapshot js/html-canvas.ts's `captureWindow` resolves —
- *  declared structurally here (rather than imported) so this leaf module
- *  stays dependency-free. */
+import { windowAt, windowHandle } from "../../sdk/platform/window.ts";
+
+/** Shape of the snapshot js/html-canvas.ts's `captureWindow` resolves. */
 export interface WindowSnapshot {
   canvas: HTMLCanvasElement;
   rect: { left: number; top: number; width: number; height: number };
@@ -25,7 +25,7 @@ export interface WindowSnapshot {
  *  to be a window. Every member is optional, so a plain HTMLElement
  *  (querySelector result, registry entry) remains assignable unchanged. */
 export interface WindowEl extends HTMLElement {
-  setKeyHandler?: (fn: (e: KeyboardEvent) => boolean | void) => void;
+  setKeyHandler?: (fn: ((e: KeyboardEvent) => boolean | void) | null) => void;
   applyHeight?: (h: number) => void;
   $root?: DocumentFragment | HTMLElement | ShadowRoot;
   setTitle?: (label: string) => void;
@@ -94,14 +94,17 @@ export function isWindowEl(el: unknown): el is WindowEl {
  *  caller (`js/apps/snake/app.ts`) uses instead of unwrapping the handle
  *  itself. */
 export function isWindowMinimized(el: unknown): boolean {
-  const win = isWindowEl(el) ? el : closestWindow(el);
-  return !!win && win.classList.contains("minimized");
+  const existing = windowAt(el);
+  if (existing) return existing.flag("minimized");
+  const win = closestWindow(el);
+  return !!win && windowHandle(win).flag("minimized");
 }
 
-/** True when an opaque window handle currently carries `dataset.closed` —
- *  the DOM-free replacement for `el.dataset.closed` truthiness checks (a
- *  window mid-hide-fade, or `startClosed` at mount, sets this). */
+/** True when an opaque window handle currently carries the closed flag —
+ *  a window mid-hide-fade, or `startClosed` at mount. */
 export function isWindowClosed(el: unknown): boolean {
-  const win = isWindowEl(el) ? el : closestWindow(el);
-  return !!win && !!win.dataset.closed;
+  const existing = windowAt(el);
+  if (existing) return existing.flag("closed");
+  const win = closestWindow(el);
+  return !!win && windowHandle(win).flag("closed");
 }

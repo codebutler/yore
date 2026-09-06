@@ -25,6 +25,7 @@
 // B5b driver conversion made real TS interfaces); re-exported here since the
 // image store's own consumers address assets by this shape too.
 import type { ImageAsset } from "./backends/backend-types.ts";
+import type * as VfsModule from "../../vfs/index.ts";
 export type { ImageAsset };
 
 export interface ImageDownloadProgress {
@@ -171,7 +172,7 @@ interface Manifest {
   name: string;
 }
 
-type Vfs = typeof import("../../vfs/index.ts");
+type Vfs = typeof VfsModule;
 
 const vfs = (): Promise<Vfs> => import("../../vfs/index.ts");
 

@@ -11,7 +11,6 @@
 // nav rail, so there's nothing to resize.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import {
   Window,
   Box,
@@ -35,7 +34,7 @@ export interface ButlerViewOpts {
   onSend: (text: string) => void;
   onEscape: () => void;
   // Hand the two host elements (character face, reply area) to the DOM driver.
-  makeDriver: (charEl: Host, replyEl: Host) => void;
+  makeDriver: (charHost: Box, replyHost: Box) => void;
 }
 
 export interface ButlerViewHandle {
@@ -109,7 +108,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
       }
     });
 
-  const prompt = new Glyph("px-chevron-right").color(fg(0.7));
+  const prompt = new Glyph("px-chevron-right", { box: 14, icon: 14 }).h("1.3em").color(fg(0.7));
   const inputRow = new Box()
     .flexRow()
     .items("center")
@@ -130,14 +129,12 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .child(side)
     .child(main);
 
-  // hostEl runs synchronously — the driver is built inside this reactive owner
-  // root (so its effects auto-dispose), before build returns.
-  faceHost.hostEl((faceEl) => replyHost.hostEl((replyEl) => opts.makeDriver(faceEl, replyEl)));
+  opts.makeDriver(faceHost, replyHost);
 
   // Track the input-row prompt tint to focus / disabled state (classic
   // :focus-within / :has(:disabled) rules).
-  input.on("focus", () => prompt.color(accent()));
-  input.on("blur", () => prompt.color(fg(0.7)));
+  input.onFocus(() => prompt.color(accent()));
+  input.onBlur(() => prompt.color(fg(0.7)));
 
   return {
     root,

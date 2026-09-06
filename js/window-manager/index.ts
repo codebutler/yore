@@ -16,10 +16,15 @@ import { pushHandler } from "../keyboard.ts";
 import { emit as busEmit } from "../bus.ts";
 import { snapEnabled } from "../window-snap-prefs.ts";
 import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
-import { windowHandle } from "../../sdk/platform/window.ts";
+import { WindowHandle, windowHandle } from "../../sdk/platform/window.ts";
 // Type-only: the frame widget's intent/gesture surface. The runtime object
 // arrives as `bindWindowFrame`'s parameter — no runtime edge into sdk/gui.
 import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
+import type * as WobblyModule from "../window-effects/wobbly.ts";
+
+function frameElement(win: WindowEl | WindowHandle): WindowEl {
+  return (win instanceof WindowHandle ? win.node() : win) as WindowEl;
+}
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -36,7 +41,7 @@ export const Z = Object.freeze({
   windowBase: 100, // yore-window stack — auto-incremented from here
   alwaysOnTop: 700, // yore-window[always-on-top] stack — capped <modal
   modal: 800, // start menu, context menus, toasts
-  taskbar: 1000, // yore-taskbar — always above everything below
+  taskbar: 1000, // taskbar Surface — always above everything below
   vignette: 1800, // #vignette overlay
   // Boot curtain (js/boot-session.js) is a hardcoded 100000 — above every
   // normal window/taskbar/vignette, below dialogs (a Log On panel painting
@@ -188,14 +193,16 @@ function onChrome() {
 
 const windows = new Set<WindowEl>();
 
-export function registerWindow(win: WindowEl) {
+export function registerWindow(winOrHandle: WindowEl | WindowHandle) {
+  const win = frameElement(winOrHandle);
   if (windows.has(win)) return;
   windows.add(win);
   observeWindowState(win);
   emitChange();
 }
 
-export function unregisterWindow(win: WindowEl) {
+export function unregisterWindow(winOrHandle: WindowEl | WindowHandle) {
+  const win = frameElement(winOrHandle);
   if (!windows.has(win)) return;
   windows.delete(win);
   stopObservingWindowState(win);
@@ -203,9 +210,15 @@ export function unregisterWindow(win: WindowEl) {
 }
 
 // Snapshot of currently-registered windows. Taskbar re-derives state
-// (visible / active / minimized) from classList per call.
+// (visible / active / minimized) from classList per call. Chrome-only —
+// programs should use `listWindowHandles()`.
 export function listWindows() {
   return [...windows];
+}
+
+/** Interned handles for every registered window. Program-facing. */
+export function listWindowHandles(): WindowHandle[] {
+  return [...windows].map((w) => windowHandle(w));
 }
 
 function emitChange() {
@@ -383,7 +396,7 @@ function ownedDescendants(win: WindowEl): WindowEl[] {
 export function bringToFront(winEl: unknown) {
   // Callers hand in anything window-shaped (querySelector Elements, apps'
   // structural window views) — the runtime contract is "a .yore-window div".
-  const win = winEl as WindowEl;
+  const win = frameElement(winEl as WindowEl | WindowHandle);
   // If this window is parked on another virtual desktop, switch there first.
   // We still fall through to mark it active so it's focused on arrival.
   if (revealHook && win.classList.contains("yore-ws-hidden")) revealHook(win);
@@ -511,6 +524,12 @@ export function activeWindow() {
   return null;
 }
 
+/** Interned handle for the frontmost non-minimized window. Program-facing. */
+export function activeWindowHandle(): WindowHandle | null {
+  const w = activeWindow();
+  return w ? windowHandle(w) : null;
+}
+
 // The `group` attribute of the window currently carrying the `.active` CSS
 // class (regardless of activeStack membership), or null when no window is
 // active or the active window is ungrouped. Lets a per-instance chrome band
@@ -536,10 +555,10 @@ export function activeWindowGroup(): string | null {
 // registered-window set (skipping hidden dataset.closed windows), preferring
 // a visible window over a minimized one. Returns null when the app has no
 // live window.
-export function frontmostWindow(app: string) {
+export function frontmostWindow(app: string): WindowHandle | null {
   for (let i = activeStack.length - 1; i >= 0; i--) {
     const w = activeStack[i];
-    if (document.body.contains(w) && w.getAttribute("app") === app) return w;
+    if (document.body.contains(w) && w.getAttribute("app") === app) return windowHandle(w);
   }
   let lastAny: WindowEl | null = null;
   let lastVisible: WindowEl | null = null;
@@ -549,7 +568,8 @@ export function frontmostWindow(app: string) {
     lastAny = w;
     if (!w.classList.contains("minimized")) lastVisible = w;
   }
-  return lastVisible || lastAny;
+  const found = lastVisible || lastAny;
+  return found ? windowHandle(found) : null;
 }
 
 // Back-compat alias used by the dock animation + various apps.
@@ -609,7 +629,8 @@ export function notifyWindowDeactivated(win: WindowEl) {
 
 // Called by yore-window.setKeyHandler after the handler is stored on the
 // element. Refreshes the broker stack if this window is currently active.
-export function syncWindowKeyHandler(win: WindowEl) {
+export function syncWindowKeyHandler(winOrHandle: WindowEl | WindowHandle) {
+  const win = frameElement(winOrHandle);
   if (win.classList.contains("active")) syncActiveAppHandler(win);
 }
 
@@ -622,8 +643,8 @@ export function syncWindowKeyHandler(win: WindowEl) {
 const MIN_TITLEBAR_VIS_X = 50;
 const MIN_TITLEBAR_VIS_Y = 14;
 
-export function clampToViewport(win: HTMLElement, left: number, top: number) {
-  const winW = win.offsetWidth || 200;
+export function clampToViewport(win: HTMLElement | WindowHandle, left: number, top: number) {
+  const winW = win instanceof WindowHandle ? win.offsetSize().width || 200 : win.offsetWidth || 200;
   const wa = workingArea();
   const minL = wa.left - (winW - MIN_TITLEBAR_VIS_X);
   const maxL = wa.right - MIN_TITLEBAR_VIS_X;
@@ -703,13 +724,14 @@ window.addEventListener("resize", () => {
 // the first drag may start a frame or two into the gesture. `beginWobble`
 // self-gates (hosts off / effect disabled / window unwrapped → null) and the
 // window's real geometry is never touched by the effect.
-let wobblyMod: typeof import("../window-effects/wobbly.ts") | null = null;
+let wobblyMod: typeof WobblyModule | null = null;
 let wobblyLoad: Promise<void> | null = null;
-function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) {
+function wobbleGesture(win: WindowHandle, grab: { x: number; y: number } | null) {
+  const node = win.node();
   let handle: { release(): void } | null = null;
   let ended = false;
   if (wobblyMod) {
-    handle = wobblyMod.beginWobble(win, grab);
+    handle = wobblyMod.beginWobble(node, grab);
   } else {
     wobblyLoad ??= import("../window-effects/wobbly.ts").then(
       (m) => {
@@ -720,7 +742,7 @@ function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) 
       },
     );
     void wobblyLoad.then(() => {
-      if (!ended && wobblyMod) handle = wobblyMod.beginWobble(win, grab);
+      if (!ended && wobblyMod) handle = wobblyMod.beginWobble(node, grab);
     });
   }
   return {
@@ -740,35 +762,28 @@ function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) 
  * binders so the wobble's gesture-end handler runs after the cluster
  * policy's (release the springs only once the drop has fully settled).
  */
-export function bindWindowFrame(surface: WindowSurface): void {
-  const el = surface.el as WindowEl;
-  const h = windowHandle(el);
-
+export function bindWindowFrame(surface: WindowSurface, frame: WindowHandle): void {
   // The frame constructor seeds only the band BASE z; assign the real next
   // slot so this window lands in the same monotonic sequence as every other.
   surface.z(
-    el.hasAttribute("sticky")
-      ? nextStickyZ()
-      : el.hasAttribute("always-on-top")
-        ? nextAlwaysOnTopZ()
-        : nextWindowZ(),
+    frame.pinned() ? nextStickyZ() : frame.alwaysOnTop() ? nextAlwaysOnTopZ() : nextWindowZ(),
   );
 
-  registerWindow(el);
-  h.onDisconnect(() => unregisterWindow(el));
+  registerWindow(frame);
+  frame.onDisconnect(() => unregisterWindow(frame));
 
-  surface.onActivateIntent(() => bringToFront(el));
+  surface.onActivateIntent(() => bringToFront(frame));
   // What the collapse button / titlebar double-click MEANS is policy; the
   // window-shade mechanics stay the frame's.
   surface.onCollapseIntent(() => surface.toggleCollapse());
-  surface.onKeyHandlerChanged(() => syncWindowKeyHandler(el));
+  surface.onKeyHandlerChanged(() => syncWindowKeyHandler(frame));
 
-  surface.setDragClamp((left, top) => clampToViewport(el, left, top));
+  surface.setDragClamp((left, top) => clampToViewport(frame, left, top));
   surface.setSnapToGrid(snapEnabled);
 
   let wobble: { end(): void } | null = null;
   surface.onDragStart((g) => {
-    wobble = wobbleGesture(el, { x: g.pointer.x, y: g.pointer.y });
+    wobble = wobbleGesture(frame, { x: g.pointer.x, y: g.pointer.y });
   });
   surface.onDragEnd(() => {
     wobble?.end();
@@ -777,7 +792,7 @@ export function bindWindowFrame(surface: WindowSurface): void {
   // A resize wobbles too (Compiz does), pinned at the ORIGIN corner — the
   // one the user isn't moving; the dragged corner stretches.
   surface.onResizeStart(() => {
-    wobble = wobbleGesture(el, null);
+    wobble = wobbleGesture(frame, null);
   });
   surface.onResizeEnd(() => {
     wobble?.end();
@@ -902,7 +917,7 @@ export function init() {
 // ── Desktop-click deactivation ─────────────────────────────────────────
 // Clicking the desktop (anywhere outside a window or chrome) removes
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
-const CHROME_GUARD = `${WINDOW_SEL}, yore-taskbar, yore-start-menu, yore-start-button, yore-task-button, yore-tray, yore-tray-icon, yore-desktop-icon, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim`;
+const CHROME_GUARD = `${WINDOW_SEL}, #yore-taskbar, #yore-start-menu, yore-desktop-icon, yore-surface, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim`;
 document.addEventListener("pointerdown", (e) => {
   if ((e.target as HTMLElement).closest(CHROME_GUARD)) return;
   document.querySelectorAll(`${WINDOW_SEL}.active`).forEach((w) => w.classList.remove("active"));

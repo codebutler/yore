@@ -12,6 +12,7 @@
 // the whole record (v1: simple + correct; the VFS has no partial-write API).
 
 import { YoreError } from "../errors.ts";
+import type * as VfsModule from "../vfs/index.ts";
 
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";
@@ -24,8 +25,8 @@ const TYPE_FILE = "file";
 const DEV_DIR = "/dev";
 const DEV_NULL = "/dev/null";
 
-/** @param {import("../vfs/index.ts")} vfs the js/vfs module */
-export function createVfsAdapter(vfs: typeof import("../vfs/index.ts")) {
+/** @param {typeof VfsModule} vfs the js/vfs module */
+export function createVfsAdapter(vfs: typeof VfsModule) {
   async function readWhole(path: string) {
     const blob = await vfs.readBlob(path);
     return new Uint8Array(await blob.arrayBuffer());

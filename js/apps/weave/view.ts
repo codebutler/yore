@@ -56,7 +56,6 @@ import {
   monoFont,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { storage } from "../../app-state.ts";
 import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.ts";
@@ -156,15 +155,13 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   const previewFrame = new ContentFrame()
     .sandbox("allow-same-origin allow-forms")
-    .attr("aria-label", "Preview")
+    .ariaLabel("Preview")
     .grow()
     .wFull()
     .minH(0)
     .noBorder()
     .boxBorder()
     .bg("var(--bg-window)");
-  let frameEl: Host | null = null;
-  previewFrame.hostEl((el) => (frameEl = el));
 
   const devViewBox = () =>
     new Box().scroll().grow().wFull().minH(0).boxBorder().padY(8).padX(10).size(13);
@@ -175,7 +172,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // trailing Span), no local flex/gap/icon-child wiring needed.
   const storeBtn = (label: string, icon: string, onClick: () => void) => {
     const b = new Button()
-      .attr("type", "button")
+      .type("button")
       .icon(icon, label || undefined)
       .onClick(onClick);
     if (!label) b.tooltip("Delete");
@@ -287,12 +284,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       schedulePreview();
     });
   const reqField = () =>
-    new Input({ bare: true })
-      .growAuto()
-      .minW(0)
-      .font(monoFont())
-      .size(12)
-      .attr("spellcheck", "false");
+    new Input({ bare: true }).growAuto().minW(0).font(monoFont()).size(12).spellcheck(false);
   const reqPath = reqField()
     .placeholder("/index.md")
     .onInput(() => schedulePreview());
@@ -371,10 +363,10 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // One dev view shows, the rest hide (TabbedPane.pane wires the
   // bindVisible). The iframe ("preview") keeps its content across switches;
   // the Store view rebuilds each time it's shown. Bumping storeTick from a
-  // plain "tab-change" listener (not a `devView`-observing effect) matters:
+  // plain onChange callback (not a `devView`-observing effect) matters:
   // firing the bump reactively re-entered Solid's update batch mid-flush
   // (the store tab's rebuild touches other signals) and blew the call stack.
-  // A DOM event handler runs outside that batch, exactly like the classic
+  // The activation callback runs outside that batch, exactly like the classic
   // `showDevView` it replaces.
   const devtabs = new TabbedPane(
     [
@@ -392,8 +384,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .pane("store", storePane)
     .pane("request", requestPane)
     .pane("console", consolePane)
-    .on("tab-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+    .onChange((value) => {
       if (value === "store") storeTick.set(storeTick.get() + 1);
     });
 
@@ -461,10 +452,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
   const publishBtn = new ToolButton()
     .tooltip("Publish to the live site")
-    .bindAttr(
-      "disabled",
-      computed(() => (publishingSig.get() ? "" : null)),
-    )
+    .bindDisabled(publishingSig)
     .child(new Icon("upload"))
     .child(new Span().size(12).letterSpacing(0.02).text("Publish"))
     .onClick(() => void publishSite());
@@ -496,7 +484,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     }),
   );
   const status = new StatusBar()
-    .cls("yore-selectable")
+    .selectable()
     .tabularNums()
     .flexNone()
     .child(treeToggle)
@@ -532,8 +520,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // Forms inside the preview iframe go nowhere on their own (the srcdoc doc
   // has no real URL) — intercept and route into the request simulator.
-  if (!frameEl) throw new Error("Weave preview host was not provided");
-  wireFrame(frameEl, {
+  wireFrame(previewFrame, {
     onPost: (fields: Record<string, string>, action: string) =>
       routeFormToSimulator("POST", fields, action),
     onGet: (fields: Record<string, string>, action: string) =>
@@ -777,24 +764,32 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     let items;
     if (d.kind === "leaf") {
       items = [
-        { label: "Open in Surf", icon: "px-external-link", action: () => void viewInSurf(d.id) },
-        { label: "Rename", icon: "px-edit", action: () => void renameItem(d.id) },
-        { label: "Duplicate", icon: "px-copy", action: () => void duplicatePage(d.id) },
+        {
+          label: "Open in Surf",
+          icon: new Icon("external-link"),
+          action: () => void viewInSurf(d.id),
+        },
+        { label: "Rename", icon: new Icon("edit"), action: () => void renameItem(d.id) },
+        { label: "Duplicate", icon: new Icon("copy"), action: () => void duplicatePage(d.id) },
         { separator: true },
-        { label: "Delete", icon: "px-trash", action: () => void deleteItem(d.id, false) },
+        {
+          label: "Delete",
+          icon: new Icon("trash"),
+          action: () => void deleteItem(d.id, false),
+        },
       ];
     } else if (d.kind === "branch") {
       items = [
-        { label: "New Page", icon: "px-plus", action: () => void newPage(d.id) },
-        { label: "New Folder", icon: "px-folder", action: () => void newFolder(d.id) },
+        { label: "New Page", icon: new Icon("plus"), action: () => void newPage(d.id) },
+        { label: "New Folder", icon: new Icon("folder"), action: () => void newFolder(d.id) },
         { separator: true },
-        { label: "Rename", icon: "px-edit", action: () => void renameItem(d.id) },
-        { label: "Delete", icon: "px-trash", action: () => void deleteItem(d.id, true) },
+        { label: "Rename", icon: new Icon("edit"), action: () => void renameItem(d.id) },
+        { label: "Delete", icon: new Icon("trash"), action: () => void deleteItem(d.id, true) },
       ];
     } else {
       items = [
-        { label: "New Page", icon: "px-plus", action: () => void newPage(SITE_ROOT) },
-        { label: "New Folder", icon: "px-folder", action: () => void newFolder(SITE_ROOT) },
+        { label: "New Page", icon: new Icon("plus"), action: () => void newPage(SITE_ROOT) },
+        { label: "New Folder", icon: new Icon("folder"), action: () => void newFolder(SITE_ROOT) },
       ];
     }
     openMenu({ x: d.x, y: d.y, items });

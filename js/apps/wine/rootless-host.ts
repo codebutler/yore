@@ -568,13 +568,13 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
             view.setTitle = (t) => setWindowLabel(view.winEl, t);
           }
           const frame = buildGuestFrame(chrome, chromeless);
-          frame.withHost((hostEl) => {
-            const hostBox = hostEl.node().raw;
+          {
+            const hostBox = frame.host.__deprecated_el;
             const canvas = makeCanvas(view);
             hostBox.appendChild(canvas);
             view.host = hostBox;
             bindCanvas(view, canvas);
-          });
+          }
           return frame;
         },
       );
@@ -583,7 +583,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         closeWindow(el);
         return;
       }
-      const winEl = el as HTMLElement;
+      const winEl = el.node();
       view.winEl = winEl;
       if (chromeless) winEl.classList.add("wl-csd");
       // Guest ownership (dialogs, menus, popups) becomes a real WM relation:

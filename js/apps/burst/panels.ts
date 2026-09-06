@@ -40,6 +40,7 @@ import {
   accent,
   bgButton,
   bgInput,
+  type ClickInfo,
   type SelectOption,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -245,7 +246,7 @@ function sectionHead(text: string, opts: { sticky?: boolean; trailing?: Widget }
  *  commits the gesture. */
 function colorInput(get: () => string, set: (v: string) => void, cb: BurstPanelsCallbacks): Input {
   const i = new Input({ bare: true })
-    .attr("type", "color")
+    .type("color")
     .w(44)
     .h(22)
     .padX(0)
@@ -263,7 +264,7 @@ function colorInput(get: () => string, set: (v: string) => void, cb: BurstPanels
     set(v);
     cb.preview();
   });
-  i.on("change", () => {
+  i.onCommit(() => {
     editing = false;
     cb.endEdit();
   });
@@ -279,9 +280,7 @@ function numberInput(
   cb: BurstPanelsCallbacks,
   opts: { min?: number; step?: number } = {},
 ): Input {
-  const i = new Input({ bare: true }).attr("type", "number").w(64);
-  if (opts.min != null) i.attr("min", String(opts.min));
-  if (opts.step != null) i.attr("step", String(opts.step));
+  const i = new Input({ bare: true }).type("number").numericBounds(opts).w(64);
   i.value(String(get()));
   let editing = false;
   i.onInput((v) => {
@@ -292,7 +291,7 @@ function numberInput(
     set(Number(v));
     cb.preview();
   });
-  i.on("change", () => {
+  i.onCommit(() => {
     editing = false;
     cb.endEdit();
   });
@@ -309,9 +308,9 @@ function selectField(
 
 /** A compact 26×20 icon affordance (`.burst-icon-btn`) — the real painted
  *  size (see the file-header note), not the class's declared 20×20. `onClick`
- *  receives the raw event so layer vis/lock toggles can stop propagation to
- *  the layer-head row's own click handler. */
-function iconButton(glyph: string, title: string, onClick: (e: Event) => void): IconButton {
+ *  receives finite click info so layer vis/lock toggles can consume the
+ *  layer-head row's own click handler. */
+function iconButton(glyph: string, title: string, onClick: (e: ClickInfo) => void): IconButton {
   return new IconButton(glyph, title)
     .w(26)
     .h(20)
@@ -321,7 +320,7 @@ function iconButton(glyph: string, title: string, onClick: (e: Event) => void): 
     .rounded(0)
     .iconSize(14)
     .hover((s) => s.bg(fg(0.1)))
-    .on("click", onClick);
+    .onClick(onClick);
 }
 
 const ALIGN_GLYPHS: ReadonlyArray<[string, string, string]> = [
@@ -925,11 +924,11 @@ function buildLayers(
   // Front-most layer at the top of the list.
   for (const layer of [...doc.layers].reverse()) {
     const vis = iconButton(layer.visible ? "eye" : "eye-off", "Show/hide layer", (e) => {
-      e.stopPropagation();
+      e.consume();
       cb.toggleLayerVisible(layer.id);
     });
     const lock = iconButton(layer.locked ? "lock" : "unlock", "Lock/unlock layer", (e) => {
-      e.stopPropagation();
+      e.consume();
       cb.toggleLayerLocked(layer.id);
     });
     const name = new Span(layer.name ?? "").mL(2).weight(700);

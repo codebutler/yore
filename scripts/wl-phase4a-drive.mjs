@@ -49,7 +49,7 @@ await page.waitForTimeout(1500);
 // 2. Open the Linux tray menu by clicking its tray icon, then click the
 //    "Wayland Eyes" menu item (the real user action — not a direct intent call).
 let clicked = await page.evaluate(() => {
-  const icon = document.querySelector('yore-tray-icon[data-id="linux"], yore-tray-icon');
+  const icon = document.querySelector('#yore-tray > [data-id="linux"], #yore-tray > [data-id]');
   if (!icon) return "no-tray-icon";
   icon.click();
   return "clicked-tray";

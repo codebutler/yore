@@ -29,9 +29,9 @@
 // not expressible.
 //
 // ── Deviations from the design doc, called out rather than buried ──
-//  * `attachRichText(host: El, …)` takes a REAL `El`, not the doc's
+//  * `attachRichText(host: HTMLElement, …)` takes a REAL `HTMLElement`, not the doc's
 //    `hostEl: unknown`. An `unknown` parameter is an untyped hole a caller can
-//    forge; `El` is an opaque handle a program can hold and hand back but not
+//    forge; `HTMLElement` is an opaque handle a program can hold and hand back but not
 //    inspect. Nothing in this file's exported surface is `unknown`.
 //  * The doc's single `insertHtml(html, at?, policy?)` is split in two,
 //    because Page has two genuinely different insert behaviours today and the
@@ -62,7 +62,14 @@
 //    been computed from.
 
 import { buildOffsetMap, type OffsetMap, type OffsetNode } from "./text-offsets.ts";
-import { El, keySampleFrom, type Dispose, type KeySample, type Rect } from "./dom.ts";
+import {
+  keySampleFrom,
+  type Dispose,
+  type KeySample,
+  type Rect,
+  adoptMicroSheet,
+  adoptElementWhenRooted,
+} from "./dom.ts";
 import type { CompositionSample, InputSample, TextRange, TextSelection } from "./text-input.ts";
 
 export type { TextRange, TextSelection, InputSample, CompositionSample };
@@ -276,8 +283,8 @@ export class RichTextSurface {
   private shiftHeld = false;
   private composing = false;
 
-  constructor(host: El, opts: RichTextOpts) {
-    const hostNode = host.raw;
+  constructor(host: HTMLElement, opts: RichTextOpts) {
+    const hostNode = host;
     this.policy = opts.policy;
     this.rules = opts.embeds ?? [];
     this.embedSelector = this.rules.map((r) => r.selector).join(", ");
@@ -296,7 +303,8 @@ export class RichTextSurface {
 
     const rootNode = hostNode.getRootNode();
     this.root = rootNode instanceof ShadowRoot ? rootNode : document;
-    if (!host.adopt(opts.contentCss)) this.disposers.push(host.adoptWhenRooted(opts.contentCss));
+    if (!adoptMicroSheet(host, opts.contentCss))
+      this.disposers.push(adoptElementWhenRooted(host, opts.contentCss));
 
     // Composition state is tracked HERE, once, for the surface's lifetime —
     // never inside `onComposition`, which only exists if a program subscribes.
@@ -459,8 +467,8 @@ export class RichTextSurface {
   /** The editor element as a platform handle — for the one seam that still
    *  needs a live element below the boundary (`js/export-pdf.ts` rasterizes it
    *  for PDF export). A program passes it on; it cannot read it. */
-  contentHost(): El {
-    return new El(this.editor);
+  contentHost(): HTMLElement {
+    return this.editor;
   }
 
   /** The host box's viewport rect — the positioning origin a program anchors
@@ -1005,7 +1013,7 @@ export class RichTextSurface {
 }
 
 /** Build a `RichTextSurface` inside `host` — see the class for the contract. */
-export function attachRichText(host: El, opts: RichTextOpts): RichTextSurface {
+export function attachRichText(host: HTMLElement, opts: RichTextOpts): RichTextSurface {
   return new RichTextSurface(host, opts);
 }
 

@@ -1,180 +1,159 @@
-// notify.js — minimal transient desktop notifications (toasts). pc had no
-// notification surface; this is the small shared helper. Used by Linux's
-// /Ctl/notify bridge (`echo hi > /mnt/yore/Ctl/notify`) and available to any app.
-//
-// notify(text, { title?, timeout?, actions? }) → a themed toast appears
-// bottom-right (above the taskbar), then fades after `timeout` ms (default
-// 4500). Toasts stack; click one to dismiss it. Pass `actions: [{ label,
-// onClick }]` for buttons (e.g. "Remove", "New deal") — clicking a button
-// runs onClick then dismisses, without bubbling to the dismiss-on-click.
-// Body-mounted floater (like menus/dialogs): it styles itself from the global
-// theme tokens, no per-app sheet. This is the ONE notification surface — apps
-// must not hand-roll their own toast DOM.
-//
-// notifyProgress(text, { title?, actions? }) → a STICKY toast with a live
-// <progress> bar; returns { update({text?, value?, max?}), done(text?),
-// dismiss() }. Used for the Linux tool-load indicator (#141) and Network
-// connect: update() during work (a real bar, or omit value → indeterminate),
-// done() to finish + auto-fade. Optional actions (e.g. Cancel) match notify().
+// Shared transient desktop notifications. The complete surface is ordinary
+// YoreUI composition; only the final body mount crosses into platform DOM.
 
-let container: HTMLDivElement | null = null;
+import {
+  Box,
+  Span,
+  Bold,
+  Button,
+  Progress,
+  accent,
+  fg,
+  bgButton,
+  bgWindow,
+} from "../sdk/gui/toolkit.ts";
+import { mountToDocumentBody, type Dispose } from "../sdk/platform/dom.ts";
 
-function ensureContainer() {
-  if (container && container.isConnected) return container;
-  container = document.createElement("div");
-  container.className = "yore-notify-stack";
-  container.style.cssText =
-    "position:fixed;right:12px;bottom:44px;z-index:9000;display:flex;" +
-    "flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none;";
-  document.body.appendChild(container);
+export interface NotificationAction {
+  label: string;
+  onClick?: () => void;
+}
+
+let container: Box | null = null;
+let unmountContainer: Dispose | null = null;
+let toastCount = 0;
+
+function ensureContainer(): Box {
+  if (container) return container;
+  container = new Box()
+    .fixed()
+    .right(12)
+    .bottom(44)
+    .z(9000)
+    .flexCol()
+    .gap(8)
+    .items("end")
+    .pointerEvents("none");
+  unmountContainer = mountToDocumentBody(container.__deprecated_el);
   return container;
 }
 
-// Build the shared toast shell (used by notify + notifyProgress) and return its
-// element, body line, and a dismiss fn. The toast is faded in immediately.
-function buildToast(opts: { title?: string } = {}) {
-  const host = ensureContainer();
-  const el = document.createElement("div");
-  el.className = "yore-notify";
-  el.style.cssText =
-    "min-width:180px;max-width:320px;padding:8px 12px;" +
-    "background:var(--bg-window);color:rgb(var(--c-fg));" +
-    "border:1px solid rgb(var(--c-fg) / 0.35);box-shadow:2px 2px 0 rgb(0 0 0 / 0.25);" +
-    "font:14px/1.35 'VT323', monospace;pointer-events:auto;cursor:var(--cursor-pointer);" +
-    "opacity:0;transform:translateY(6px);transition:opacity .15s, transform .15s;";
-
-  if (opts.title) {
-    const h = document.createElement("div");
-    h.textContent = opts.title;
-    h.style.cssText = "font-weight:bold;margin-bottom:2px;color:rgb(var(--c-accent));";
-    el.appendChild(h);
+function actionRow(actions: NotificationAction[], dismiss: () => void): Box {
+  const row = new Box().flexRow().gap(6).justify("end").mT(8);
+  for (const action of actions) {
+    row.child(
+      new Button(action.label)
+        .font("inherit")
+        .padY(2)
+        .padX(10)
+        .color(fg())
+        .bg(bgButton())
+        .border(fg(0.35))
+        .onClick((event) => {
+          event.consume();
+          action.onClick?.();
+          dismiss();
+        }),
+    );
   }
-  const body = document.createElement("div");
-  body.style.whiteSpace = "pre-wrap";
-  el.appendChild(body);
-  host.appendChild(el);
+  return row;
+}
 
-  let done = false;
-  const dismiss = () => {
-    if (done) return;
-    done = true;
-    el.style.opacity = "0";
-    el.style.transform = "translateY(6px)";
+function buildToast(opts: { title?: string } = {}): {
+  toast: Box;
+  body: Span;
+  dismiss: () => void;
+} {
+  const host = ensureContainer();
+  const toast = new Box()
+    .minW(180)
+    .maxW(320)
+    .padY(8)
+    .padX(12)
+    .bg(bgWindow())
+    .color(fg())
+    .border(fg(0.35))
+    .shadow("2px 2px 0 rgb(0 0 0 / 0.25)")
+    .font("'VT323', monospace")
+    .size(14)
+    .lineHeight(1.35)
+    .pointerEvents("auto")
+    .cursor("pointer")
+    .opacity(0)
+    .translate(0, 6)
+    .transition("opacity, transform", 150);
+  if (opts.title) toast.child(new Bold(opts.title).mB(2).color(accent()));
+  const body = new Span().whiteSpace("pre-wrap");
+  toast.child(body);
+  host.child(toast);
+  toastCount++;
+
+  let dismissed = false;
+  const dismiss = (): void => {
+    if (dismissed) return;
+    dismissed = true;
+    toast.opacity(0).translate(0, 6);
     setTimeout(() => {
-      el.remove();
-      if (container && !container.children.length) {
-        container.remove();
+      toast.dispose();
+      toastCount--;
+      if (toastCount === 0 && container) {
+        unmountContainer?.();
+        unmountContainer = null;
+        container.dispose();
         container = null;
       }
     }, 200);
   };
 
-  el.addEventListener("click", dismiss);
-  requestAnimationFrame(() => {
-    el.style.opacity = "1";
-    el.style.transform = "translateY(0)";
-  });
-  return { el, body, dismiss };
+  toast.onClick(dismiss);
+  requestAnimationFrame(() => toast.opacity(1).translate(0, 0));
+  return { toast, body, dismiss };
 }
 
-/**
- * Show a transient notification toast.
- * @param {string} text
- * @param {{ title?: string, timeout?: number, actions?: Array<{ label: string, onClick?: () => void }> }} [opts]
- * @returns {() => void} a dismiss function
- */
 export function notify(
   text: string,
   opts: {
     title?: string;
     timeout?: number;
-    actions?: Array<{ label: string; onClick?: () => void }>;
+    actions?: NotificationAction[];
   } = {},
 ): () => void {
   const timeout = opts.timeout ?? 4500;
-  const { el, body, dismiss } = buildToast(opts);
-  body.textContent = text;
-  if (opts.actions?.length) {
-    const row = document.createElement("div");
-    row.style.cssText = "display:flex;gap:6px;justify-content:flex-end;margin-top:8px;";
-    for (const action of opts.actions) {
-      const btn = document.createElement("button");
-      btn.textContent = action.label;
-      btn.style.cssText =
-        "font:inherit;padding:2px 10px;cursor:var(--cursor-pointer);" +
-        "color:rgb(var(--c-fg));background:var(--bg-button);" +
-        "border:1px solid rgb(var(--c-fg) / 0.35);";
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation(); // don't trigger the toast's dismiss-on-click
-        action.onClick?.();
-        dismiss();
-      });
-      row.appendChild(btn);
-    }
-    el.appendChild(row);
-  }
+  const { toast, body, dismiss } = buildToast(opts);
+  body.text(text);
+  if (opts.actions?.length) toast.child(actionRow(opts.actions, dismiss));
   if (timeout > 0) setTimeout(dismiss, timeout);
   return dismiss;
 }
 
-/**
- * Show a sticky toast with a live <progress> bar (e.g. a download).
- * @param {string} text
- * @param {{ title?: string, actions?: Array<{ label: string, onClick?: () => void }> }} [opts]
- * @returns {{ update: (p?: { text?: string, value?: number, max?: number }) => void, done: (text?: string) => void, dismiss: () => void }}
- *   update: set the label and/or bar (omit value/max → indeterminate animated bar);
- *   done: set a final label, drop the bar, and auto-fade after ~2s.
- */
 export function notifyProgress(
   text: string,
   opts: {
     title?: string;
-    actions?: Array<{ label: string; onClick?: () => void }>;
+    actions?: NotificationAction[];
   } = {},
 ): {
-  update: (p?: { text?: string; value?: number; max?: number }) => void;
+  update: (progress?: { text?: string; value?: number; max?: number }) => void;
   done: (text?: string) => void;
   dismiss: () => void;
 } {
-  const { el, body, dismiss } = buildToast(opts);
-  body.textContent = text;
-  const bar = document.createElement("progress");
-  bar.style.cssText = "width:100%;margin-top:6px;display:block;height:12px;";
-  el.appendChild(bar);
-  if (opts.actions?.length) {
-    const row = document.createElement("div");
-    row.style.cssText = "display:flex;gap:6px;justify-content:flex-end;margin-top:8px;";
-    for (const action of opts.actions) {
-      const btn = document.createElement("button");
-      btn.textContent = action.label;
-      btn.style.cssText =
-        "font:inherit;padding:2px 10px;cursor:var(--cursor-pointer);" +
-        "color:rgb(var(--c-fg));background:var(--bg-button);" +
-        "border:1px solid rgb(var(--c-fg) / 0.35);";
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        action.onClick?.();
-        dismiss();
-      });
-      row.appendChild(btn);
-    }
-    el.appendChild(row);
-  }
+  const { toast, body, dismiss } = buildToast(opts);
+  body.text(text);
+  const bar = new Progress().wFull().mT(6).h(12).value(null);
+  toast.child(bar);
+  const actions = opts.actions?.length ? actionRow(opts.actions, dismiss) : null;
+  if (actions) toast.child(actions);
+
   return {
-    update(p = {}) {
-      if (p.text != null) body.textContent = p.text;
-      if (p.value == null || !p.max)
-        bar.removeAttribute("value"); // indeterminate
-      else {
-        bar.max = p.max;
-        bar.value = p.value;
-      }
+    update(progress = {}) {
+      if (progress.text != null) body.text(progress.text);
+      if (progress.value == null || !progress.max) bar.value(null);
+      else bar.value((progress.value / progress.max) * 100);
     },
     done(finalText) {
-      if (finalText != null) body.textContent = finalText;
-      bar.remove();
-      // Drop action buttons (e.g. Cancel) once the work finished.
-      el.querySelectorAll("button").forEach((b) => b.remove());
+      if (finalText != null) body.text(finalText);
+      bar.dispose();
+      actions?.dispose();
       setTimeout(dismiss, 2000);
     },
     dismiss,

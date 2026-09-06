@@ -126,14 +126,11 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
   const sep = () => new Label().text("·").color(fg(0.45)).padX(2);
 
   const previewToggle = new GhostButton()
-    .child(new Glyph("px-eye"))
+    .child(new Glyph("px-eye", { box: 14, icon: 14 }))
     .tooltip("Hide preview")
     .onClick(() => opts.onPreviewToggle())
     .bindHidden(computed(() => !previewToggleVisible.get()))
-    .bindAttr(
-      "aria-pressed",
-      computed(() => (previewToggleActive.get() ? "true" : "false")),
-    )
+    .bindPressed(previewToggleActive)
     .bindStyle(
       "opacity",
       computed(() => (previewToggleActive.get() ? "1" : "0.5")),

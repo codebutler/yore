@@ -29,7 +29,6 @@ import {
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 // Tool ids match the classic data-tool values / setTool names. Glyphs are BARE
 // px- names (IconButton prepends `px-`), same sprites the classic template used.
@@ -54,10 +53,8 @@ export interface BurstViewOpts {
 
 export interface BurstViewHandle {
   root: Window;
-  /** Hand the canvas stage host (SplitView pane A) to the driver. */
-  withStageHost(fn: (el: Host) => void): void;
-  /** Hand the Properties/Layers rail host (SplitView pane B) to the driver. */
-  withRailHost(fn: (el: Host) => void): void;
+  stageHost: Box;
+  railHost: Box;
   setActiveTool(tool: string): void;
   setSnap(on: boolean): void;
   setStatus(text: string): void;
@@ -162,7 +159,7 @@ export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): Burst
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const status = new Label().bindText(statusText);
-  const coords = new Label().bindText(coordsText).mL("auto").tabularNums().cls("yore-selectable");
+  const coords = new Label().bindText(coordsText).mL("auto").tabularNums().selectable();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().items("center").child(status).child(coords).child(shareStatus);
 
@@ -175,8 +172,8 @@ export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): Burst
 
   return {
     root,
-    withStageHost: (fn) => stageHost.hostEl(fn),
-    withRailHost: (fn) => railHost.hostEl(fn),
+    stageHost,
+    railHost,
     setActiveTool: (tool) => activeTool.set(tool),
     setSnap: (on) => snap.set(on),
     setStatus: (text) => statusText.set(text),

@@ -6,17 +6,17 @@
 // Protocol + seams contract: ./protocol.js. Wired by js/guest-services.js.
 
 import { registerService, connSurface, type TcpConn } from "../vnet/services.ts";
-import { CTL_PORT, handleCtlConnection } from "./protocol.ts";
+import { CTL_PORT, handleCtlConnection, type CtlSeams } from "./protocol.ts";
 
 /**
  * Register the /Ctl service on the virtual LAN. The listener starts when the
  * LAN is up (now, if already enabled). Returns the unregister handle.
- * @param {import("./protocol.ts").CtlSeams} seams
+ * @param {CtlSeams} seams
  * @param {{ port?: number }} [opts]
  * @returns {{ port: number, unregister: () => void }}
  */
 export function serveCtlTcp(
-  seams: import("./protocol.ts").CtlSeams,
+  seams: CtlSeams,
   opts: { port?: number } = {},
 ): { port: number; unregister: () => void } {
   const port = opts.port ?? CTL_PORT;

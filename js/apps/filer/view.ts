@@ -31,18 +31,13 @@ import {
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export type FilerViewMode = "icons" | "list";
 
 export interface FilerViewHandle {
   root: Window;
-  /** Opaque host handles (see `Widget.hostEl`) — filer-window.ts appends the
-   *  real path-bar.js / folder-view.js elements into these on build. Never
-   *  read/unwrapped in .ts app code — pass straight through to
-   *  filer-window.ts via `.mountInto`. */
-  pathBarHost: Host;
-  bodyHost: Host;
+  pathBarBox: Box;
+  bodyHost: Box;
   tree: Tree;
   viewMode: Signal<FilerViewMode>;
   sidebarVisible: Signal<boolean>;
@@ -102,7 +97,6 @@ export function buildFilerView(
     .minH(0)
     .minW(0)
     .bg(accent(0.03))
-    .padY(4)
     .child(tree);
 
   // View-mode toggle — the shared ViewToggle widget (shell-migration epic
@@ -130,15 +124,11 @@ export function buildFilerView(
     .color(fg())
     .hover((b) => b.color(fg(0.85)))
     .tooltip("Find (Ctrl/⌘+F)")
-    .attr("aria-label", "Find")
+    .ariaLabel("Find")
     .child(new Icon("search").w(15).h(15))
     .onClick(() => findVisible.set(!findVisible.get()));
 
-  const pathBarHostBox = new Box().grow().minW(0);
-  let pathBarHost: Host | null = null;
-  pathBarHostBox.hostEl((el) => {
-    pathBarHost = el;
-  });
+  const pathBarBox = new Box().grow().minW(0);
 
   // The standard yore-toolbar band (gap/padding/border/tint come from the
   // widget). items("stretch") is a deliberate override of the toolbar's
@@ -146,7 +136,7 @@ export function buildFilerView(
   // (the classic .yore-filer-toolbar was a stretch row).
   const toolbar = new Toolbar()
     .items("stretch")
-    .child(pathBarHostBox)
+    .child(pathBarBox)
     .child(modeToggle)
     .child(findButton);
 
@@ -179,17 +169,13 @@ export function buildFilerView(
   });
 
   const bodyHostBox = new Box().flexCol().grow().minW(0).minH(0);
-  let bodyHost: Host | null = null;
-  bodyHostBox.hostEl((el) => {
-    bodyHost = el;
-  });
 
   const sidebarToggle = new StatusToggle(sidebarVisible, {
     icon: "sidebar",
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
   });
-  const statusLabel = new Label().cls("yore-selectable").bindText(statusText);
+  const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
 
   // The toolbar + find bar span the FULL window width, above both the
@@ -220,11 +206,8 @@ export function buildFilerView(
 
   return {
     root,
-    // `.hostEl()` above fires synchronously, so both are set by now — TS
-    // control-flow narrowing doesn't reach across that closure boundary
-    // (same posture as omnia/reader-host.ts's explicit null-checked variant).
-    pathBarHost: pathBarHost!,
-    bodyHost: bodyHost!,
+    pathBarBox,
+    bodyHost: bodyHostBox,
     tree,
     viewMode,
     sidebarVisible,

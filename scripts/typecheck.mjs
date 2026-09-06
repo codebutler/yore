@@ -53,15 +53,15 @@ const heavy = [
 
 const light = [
   ["bun", ["scripts/check-toyshell-dom.mjs"]],
-  ["bun", ["scripts/check-appjs-dom.mjs"]],
   ["bun", ["scripts/check-gui-dom.mjs"]],
   ["bun", ["scripts/check-toolkit-purity.mjs"]],
   ["bun", ["scripts/check-classic-path.mjs"]],
   ["bun", ["scripts/check-widget-docs.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],
+  ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],
   ["bun", ["scripts/check-platform-imports.mjs"]],
-  ["bun", ["scripts/check-host-mint.mjs"]],
+  ["bun", ["scripts/check-deprecated-widget-el.mjs"]],
   ["bun", ["scripts/check-sharedjs-dom.mjs"]],
   ["bun", ["scripts/check-vnet-route-names.mjs"]],
   ["bun", ["scripts/check-workflow-paths.mjs"]],

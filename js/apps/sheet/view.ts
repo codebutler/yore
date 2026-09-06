@@ -25,7 +25,6 @@ import {
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 // Style/format buttons: [id, glyph, tooltip]. `id` is both the dispatch command
 // (→ opts.onCmd) and the active-state key the driver reflects via setActiveButtons.
@@ -66,11 +65,8 @@ export interface SheetViewOpts {
 
 export interface SheetViewHandle {
   root: Window;
-  /** Hand the grid host to the driver (it builds the scroller + `<table>` +
-   *  overlay inside and adopts the content sheet). */
-  withGridHost(fn: (el: Host) => void): void;
-  /** Hand the formula-bar slot to the driver (it owns the `<input>`). */
-  withFormulaHost(fn: (el: Host) => void): void;
+  gridHost: Box;
+  formulaHost: Box;
   /** The active cell's A1 ref, shown in the cell-ref readout. */
   setCellRef(ref: string): void;
   /** Reflect the active cell's toggled styles/format (ids: cmd names +
@@ -185,8 +181,8 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
 
   return {
     root,
-    withGridHost: (fn) => gridHost.hostEl(fn),
-    withFormulaHost: (fn) => formulaHost.hostEl(fn),
+    gridHost,
+    formulaHost,
     setCellRef: (ref) => cellRef.text(ref),
     setActiveButtons: (ids) => activeButtons.set(ids),
     setStatus: (summary, path) => {

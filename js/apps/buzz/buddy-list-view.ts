@@ -268,7 +268,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
         .bindVisible(computed(() => warn.get() > 0)),
     );
 
-    row.on("dblclick", () => cb.onOpenIm(target.pubkey));
+    row.onDoubleClick(() => cb.onOpenIm(target.pubkey));
     row.onRightClick((e) => openContextMenu(e.x, e.y, buddyContextItems(target)));
     row.onClick(() => selected.set(target.pubkey));
     return row;
@@ -293,7 +293,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
           .color(fg(0.5))
           .text(item.count ? "(" + item.count + ")" : ""),
       );
-    row.on("dblclick", () => cb.onOpenRoom(item.slug));
+    row.onDoubleClick(() => cb.onOpenRoom(item.slug));
     return row;
   }
 
@@ -364,7 +364,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
   const groupsBody = new Box()
     .flex("1")
     .scrollY()
-    .cls("yore-scroll-thin")
+    .thinScrollbar()
     .minH(0)
     .child(group("Online Now", onlineSig, (r) => buddyRow(r)))
     .child(

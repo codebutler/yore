@@ -11,14 +11,8 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
-import { importCss } from "../../css-import.ts";
-// The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
-// that buildToyShell adopts into `document` doesn't reach the shadow root.
-// Adopt the same sheet into the root via the `styles` manifest field —
-// importCss is per-URL cached, so this shares the one sheet, no duplication.
-const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
+import { Box, Icon, Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
-import { createEl, type El } from "../../../sdk/platform/dom.ts";
 
 const TITLE = "Mines";
 const APP_ID = "mines-app";
@@ -27,9 +21,9 @@ export function create() {
   let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let mineValEl: El | null = null;
-  let timerValEl: El | null = null;
-  let stateEl: El | null = null;
+  let mineValEl: Span | null = null;
+  let timerValEl: Span | null = null;
+  let stateEl: Span | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
@@ -82,43 +76,26 @@ export function create() {
   // A labelled statusbar stat: `<span class="mines-stat"><icon> <val></span>`.
   // The bare space between icon and value is the visual gap (`.mines-stat` has
   // no CSS of its own) — kept as an explicit space span so it survives.
-  function stat(icon: string): { el: El; val: El } {
-    const el = createEl("span");
-    el.addClass("mines-stat");
-    const iconEl = createEl("span");
-    iconEl.addClass("px-icon");
-    iconEl.addClass(icon);
-    const gap = createEl("span");
-    gap.text(" ");
-    const val = createEl("span");
-    val.addClass("mines-stat-val");
-    val.text("000");
-    el.append(iconEl);
-    el.append(gap);
-    el.append(val);
-    return { el, val };
+  function stat(icon: string): { widget: Box; val: Span } {
+    const val = new Span("000");
+    return {
+      widget: new Box().inlineFlex().gap(4).child(new Icon(icon)).child(val),
+      val,
+    };
   }
 
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = createEl("button");
-    restartBtn.addClass("yore-toolbar-btn");
-    restartBtn.text("New Game");
-    toolbar.append(restartBtn);
+    const restartBtn = new ToolButton("New Game").onClick(() => game?.restart());
+    toolbar.child(restartBtn);
 
-    const mine = stat("px-bomb");
+    const mine = stat("bomb");
     mineValEl = mine.val;
-    const timer = stat("px-clock");
+    const timer = stat("clock");
     timerValEl = timer.val;
-    stateEl = createEl("span");
-    stateEl.text("");
-    const spacer = createEl("span");
-    spacer.addClass("spacer");
-    statusbar.append(mine.el);
-    statusbar.append(timer.el);
-    statusbar.append(spacer);
-    statusbar.append(stateEl);
+    stateEl = new Span();
+    statusbar.child(mine.widget).child(timer.widget).child(new Spacer()).child(stateEl);
 
     win = await mountWindow({
       app: APP_ID,
@@ -126,7 +103,6 @@ export function create() {
       singleton: true,
       minimized: true,
       isolated: true,
-      styles: [shellSheet],
       minWidth: 360,
       minHeight: 320,
       width: 640,
@@ -134,8 +110,6 @@ export function create() {
       body: wrapper,
     });
     // 40px game cells — 640×480 gives 16×12 = 192 cells (~23 mines).
-
-    restartBtn.on("click", () => game?.restart());
 
     host = makeWindowedHost({ area, win, pointerEvents: "auto" });
   }

@@ -2,6 +2,7 @@
   "name": "yore",
   "private": true,
   "scripts": {
+    "dev": "vite",
     "typecheck": "bun scripts/typecheck.mjs",
     "lint": "oxlint --max-warnings 0 js sdk scripts",
     "lint:fix": "oxlint --fix js sdk scripts",
@@ -14,7 +15,6 @@
     "check:blog-index": "bun run check:blog-feed",
     "test": "bun test js/ sdk/ scripts/e2e/check-guest-filter.test.js"
   },
-
   "devDependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",
     "@browser-ai/web-llm": "2.1.7",
@@ -40,6 +40,7 @@
     "pngjs": "^7.0.0",
     "sam-js": "0.3.1",
     "typescript-api": "npm:typescript@6.0.2",
+    "vite": "^8.2.2",
     "y-codemirror.next": "0.3.5",
     "y-protocols": "1.0.7",
     "yjs": "13.6.30",

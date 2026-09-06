@@ -146,11 +146,10 @@ interface BurnStage extends EffectStage {
  * random grids. Generated once; it's what makes the dissolve edge ragged
  * instead of a straight line.
  */
-function noiseCanvas(): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = NOISE_SIZE;
-  c.height = NOISE_SIZE;
-  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+function noiseCanvas(): OffscreenCanvas {
+  const c = new OffscreenCanvas(NOISE_SIZE, NOISE_SIZE);
+  const ctx = c.getContext("2d");
+  if (!ctx) throw new Error("burn noise: 2d context unavailable");
   const img = ctx.createImageData(NOISE_SIZE, NOISE_SIZE);
   const octave = (cells: number) => {
     const g: number[] = [];

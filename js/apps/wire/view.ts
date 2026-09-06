@@ -5,7 +5,7 @@
 // sort/resize/persist carry over for free); the hot list, wishlist, lobby
 // scrollback and member list are `each()` lists keyed on stable ids. No DOM,
 // no app CSS — fluent styles + token colors only. Peer context menus anchor
-// off the raw contextmenu event (the Pointerish cast, gate-safe).
+// through the toolkit's value-only right-click coordinates.
 
 import {
   Box,
@@ -37,8 +37,6 @@ import { loadAppModule } from "../../app-registry.ts";
 import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
 import type { ContactRow, LobbyLine, SearchRow, TransferRow, WireStore } from "./store.ts";
-
-type Pointerish = Event & { clientX: number; clientY: number };
 
 const TABS = [
   { value: "search", label: "Search" },
@@ -118,8 +116,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
 
   const searchInput = new Input()
     .placeholder("Search for file name, title, or artist…")
-    .attr("autocomplete", "off")
-    .attr("spellcheck", "false")
+    .autocomplete("off")
+    .spellcheck(false)
     .onInput((v) => queryText.set(v))
     .onEnter(() => void store.runSearch(queryText.get()));
 
@@ -156,10 +154,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
 
   function userCell(r: SearchRow): Span {
     const span = new Span(r.user).tooltip("Right-click for actions");
-    span.on("contextmenu", (e) => {
-      e.preventDefault();
-      const p = e as Pointerish;
-      openPeerMenu(p.clientX, p.clientY, r.userPubkey, r.user, r.path);
+    span.onRightClick(({ x, y }) => {
+      openPeerMenu(x, y, r.userPubkey, r.user, r.path);
     });
     return span;
   }
@@ -456,12 +452,10 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .tooltip("Remove from Hot List")
               .onClick(() => store.removeFromHotList(c.pubkey)),
           );
-          row.on("contextmenu", (e) => {
-            e.preventDefault();
-            const p = e as Pointerish;
-            openPeerMenu(p.clientX, p.clientY, c.pubkey, c.name);
+          row.onRightClick(({ x, y }) => {
+            openPeerMenu(x, y, c.pubkey, c.name);
           });
-          row.on("dblclick", () => void openBrowse(c.pubkey));
+          row.onDoubleClick(() => void openBrowse(c.pubkey));
           return row;
         },
         new Box().flexCol(),
@@ -752,10 +746,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .padY(4)
     .grow()
     .resizable("vertical");
-  composer.on("keydown", (e) => {
-    const ke = e as Event & { key: string; shiftKey: boolean };
-    if (ke.key === "Enter" && !ke.shiftKey) {
-      e.preventDefault();
+  composer.onKeyDown(({ key, shift, preventDefault }) => {
+    if (key === "Enter" && !shift) {
+      preventDefault();
       const text = composer.getValue();
       composer.value("");
       store.sendChat(text);

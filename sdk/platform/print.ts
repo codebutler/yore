@@ -13,12 +13,10 @@
 // fired by the time the listener is installed on some paths) and its
 // swallow-and-clean `catch`.
 
-import type { El } from "./dom.ts";
-
 export interface PrintDocumentOpts {
   /** Any element inside the window being printed. Its containing shadow host
    *  and its `.yore-window` frame both get `printingClass`. */
-  host: El;
+  host: HTMLElement;
   /** The document-level `@media print` CSS, injected into `<head>` once and
    *  keyed by `styleId` so repeat prints don't stack copies. */
   docCss: string;
@@ -41,7 +39,7 @@ const WINDOW_SEL = ".yore-window";
  */
 export function printDocument(opts: PrintDocumentOpts): void {
   const { docCss, styleId, docClass, printingClass } = opts;
-  const node = opts.host.raw;
+  const node = opts.host;
 
   if (!document.getElementById(styleId)) {
     const style = document.createElement("style");

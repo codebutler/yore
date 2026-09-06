@@ -5,7 +5,8 @@
 //
 // DOM module — not imported by bun tests.
 
-import { Surface } from "../../sdk/gui/surface.ts";
+import { Canvas, Widget } from "../../sdk/gui/toolkit.ts";
+import { pushHandler } from "../keyboard.ts";
 import { dbg, type GeckoPopup } from "./chrome.ts";
 
 export interface PopupHostEngine {
@@ -34,8 +35,37 @@ interface LivePopup {
   y: number;
   w: number;
   h: number;
-  surface: Surface;
-  canvas: HTMLCanvasElement;
+  surface: GeckoPopupSurface;
+  canvas: Canvas;
+}
+
+class GeckoPopupSurface extends Widget {
+  constructor() {
+    super("yore-surface");
+    this.fixed().z(110000);
+  }
+
+  mount(): this {
+    document.body.appendChild(this.node);
+    return this;
+  }
+
+  dismiss(rollup: () => void): this {
+    const onOutside = (event: PointerEvent) => {
+      if (!event.composedPath().includes(this.node)) rollup();
+    };
+    const timer = setTimeout(() => document.addEventListener("pointerdown", onOutside, true), 0);
+    const unregister = pushHandler("gecko-popup", (event) => {
+      if (event.key !== "Escape") return false;
+      rollup();
+      return true;
+    });
+    return this.own(() => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", onOutside, true);
+      unregister();
+    });
+  }
 }
 
 function mods(e: MouseEvent | WheelEvent): number {
@@ -44,13 +74,9 @@ function mods(e: MouseEvent | WheelEvent): number {
   );
 }
 
-function blitBgra(canvas: HTMLCanvasElement, w: number, h: number, pixels: Uint8Array): void {
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = Math.max(1, w);
-    canvas.height = Math.max(1, h);
-  }
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+function blitBgra(canvas: Canvas, w: number, h: number, pixels: Uint8Array): void {
+  canvas.setBacking(Math.max(1, w), Math.max(1, h));
+  const ctx = canvas.ctx();
   const img = ctx.createImageData(w, h);
   const dst = new Uint32Array(img.data.buffer);
   const n = Math.min(dst.length, pixels.byteLength >>> 2);
@@ -92,19 +118,20 @@ export function createPopupHost(opts: {
     return opts.canvas.getBoundingClientRect();
   }
 
-  function place(el: HTMLElement, x: number, y: number, w: number, h: number): void {
+  function place(surface: GeckoPopupSurface, x: number, y: number, w: number, h: number): void {
     const r = canvasOrigin();
     const sz = opts.engineSize();
     const sx = r.width / Math.max(1, sz.w);
     const sy = r.height / Math.max(1, sz.h);
-    el.style.left = `${r.left + x * sx}px`;
-    el.style.top = `${r.top + y * sy}px`;
-    el.style.width = `${w * sx}px`;
-    el.style.height = `${h * sy}px`;
+    surface
+      .left(r.left + x * sx)
+      .top(r.top + y * sy)
+      .w(w * sx)
+      .h(h * sy);
   }
 
   function bindInput(p: LivePopup): void {
-    const cv = p.canvas;
+    const cv = p.canvas.__deprecated_el;
     cv.tabIndex = -1;
     const toEngine = (e: MouseEvent | WheelEvent) => {
       const r = cv.getBoundingClientRect();
@@ -165,23 +192,10 @@ export function createPopupHost(opts: {
   }
 
   function createOne(pop: GeckoPopup): LivePopup {
-    const surface = new Surface();
-    surface.band("menu").cls("yore-popup");
-    const host = surface.el;
-    host.style.padding = "0";
-    host.style.margin = "0";
-    host.style.overflow = "hidden";
-    host.style.lineHeight = "0";
-    host.style.pointerEvents = "auto";
-    const canvas = document.createElement("canvas");
-    canvas.tabIndex = -1;
-    canvas.style.display = "block";
-    canvas.style.width = "100%";
-    canvas.style.height = "100%";
-    canvas.style.outline = "none";
-    host.appendChild(canvas);
-    surface.mountToBody();
-    surface.dismissOn({ outside: true, escape: true }, rollup);
+    const surface = new GeckoPopupSurface().p(0).m(0).clip().lineHeight(0).pointerEvents("auto");
+    const canvas = new Canvas().tabIndex(-1).display("block").wFull().hFull().outline("none");
+    surface.child(canvas);
+    surface.mount().dismiss(rollup);
     const livePop: LivePopup = {
       id: pop.id,
       x: pop.x,
@@ -192,7 +206,7 @@ export function createPopupHost(opts: {
       canvas,
     };
     bindInput(livePop);
-    place(host, pop.x, pop.y, pop.w, pop.h);
+    place(surface, pop.x, pop.y, pop.w, pop.h);
     blitBgra(canvas, pop.w, pop.h, pop.pixels);
     dbg("popup create", pop.id, pop.w, pop.h, pop.x, pop.y);
     return livePop;
@@ -223,7 +237,7 @@ export function createPopupHost(opts: {
       } else {
         cur.x = pop.x;
         cur.y = pop.y;
-        place(cur.surface.el, pop.x, pop.y, pop.w, pop.h);
+        place(cur.surface, pop.x, pop.y, pop.w, pop.h);
         blitBgra(cur.canvas, pop.w, pop.h, pop.pixels);
       }
     }

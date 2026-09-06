@@ -3,20 +3,16 @@
 // and normal windows. Multi-window instanceKey app: one VFS record per
 // note under /Home/Library/Stickies/, one yore-window per record.
 //
-// This file is DOM-free (the no-DOM gate) — every yore-window handle it
-// touches is treated as an opaque value (never typed/introspected as a DOM
-// element), which is what keeps it compiling under tsconfig.nodom.json
-// despite orchestrating real yore-windows (same pattern as scribe's
-// index.ts). The handful of things that genuinely need window geometry/
-// events (style reads/writes, contextmenu/geom-changed wiring, pagehide, the
-// dark-scheme flip) live in stickies-window.ts, which is now ALSO DOM-free
-// (#627 Phase 3) — it routes every DOM touch through `sdk/platform/dom.ts`'s
-// `El` handle and window-level seams instead of raw DOM types, so both files
-// compile under tsconfig.nodom.json. Pure logic (paper palette, path/
-// placement math, VFS migration) lives in store.ts. The body widgets (banner
-// + textarea) live in view.ts.
+// This file is DOM-free (the no-DOM gate). Window identity is the interned
+// WindowHandle from mountToolkitInstanceWindow — flags, title, and color go
+// through that handle, and per-note state lives in a WeakMap keyed by it.
+// Geometry / contextmenu / paper-palette wiring lives in stickies-window.ts
+// (also nodom: it interns via windowHandle() and talks to platform seams).
+// Pure logic (paper palette, path/placement math, VFS migration) lives in
+// store.ts. The body widgets (banner + textarea) live in view.ts.
 
 import { signal } from "../../../sdk/gui/toolkit.ts";
+import { windowAt, type WindowHandle } from "../../../sdk/platform/window.ts";
 import {
   stat as vfsStat,
   list as vfsList,
@@ -78,20 +74,8 @@ import {
 const STICKIES_DIR_ICON = appFolderIcon("px-sticker");
 const TRAY_ID = "stickies";
 
-// Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches DIRECTLY on a yore-window element (stickies-window.ts's own
-// helpers all take `winEl: unknown` already, so only these direct accesses
-// — dataset/classList/setTitle/the app's own `_instance` stash — need a
-// local structural cast, same posture as page/paint/sheet's WinHandle).
-interface WinHandle {
-  dataset: Record<string, string | undefined>;
-  classList: { contains(name: string): boolean };
-  setTitle(label: string): void;
-  _instance?: StickyEntry;
-}
-
 interface StickyEntry {
-  win: unknown;
+  win: WindowHandle;
   body: ReturnType<typeof buildStickyBody>;
   readOnly: ReturnType<typeof signal<boolean>>;
   id: string;
@@ -174,9 +158,11 @@ export function create() {
   let unsubscribeDir: (() => void) | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let trayRegistered = false;
+  const instances = new WeakMap<WindowHandle, StickyEntry>();
 
   function entryOf(win: unknown): StickyEntry | undefined {
-    return (win as WinHandle)._instance;
+    const handle = windowAt(win);
+    return handle ? instances.get(handle) : undefined;
   }
 
   function bindLifecycleListeners(): void {
@@ -337,7 +323,7 @@ export function create() {
     }
   }
   function openStickyMenu(entry: StickyEntry, x: number, y: number): void {
-    const current = (entry.win as WinHandle).dataset.color || "yellow";
+    const current = entry.win.colorId() || "yellow";
     const pinned = isPinned(entry.win);
     const items: MenuItem[] = COLORS.map((c) => ({
       label: c.label,
@@ -379,7 +365,7 @@ export function create() {
         if (newPath == null) return; // move events always carry `to`
         if (!newPath.startsWith(STICKIES_DIR + "/")) return;
         entry.path = newPath;
-        (entry.win as WinHandle).setTitle(pathLabel(newPath));
+        entry.win.setTitle(pathLabel(newPath));
         applyWritability(entry);
       },
       onChange: (raw) => {
@@ -445,11 +431,11 @@ export function create() {
           onBlur: () => flushSave(entryOf(win)),
         }),
     );
-    const mountedWin = win as unknown as WinHandle;
+    const mountedWin = win;
 
-    // First mount only (cache hits skip straight through — win._instance is
-    // already set from the earlier mount).
-    if (!mountedWin._instance) {
+    // First mount only (cache hits skip straight through — the WeakMap
+    // already has this handle from the earlier mount).
+    if (!instances.has(mountedWin)) {
       placeStickyWindow(mountedWin, { x: initialX, y: initialY, w: initialW, h: initialH });
       applyColor(mountedWin, normalizeColor(rec?.color));
       const entry: StickyEntry = {
@@ -470,13 +456,13 @@ export function create() {
         detached: false,
         lastSavedBody: "",
       };
-      mountedWin._instance = entry;
+      instances.set(mountedWin, entry);
       wireStickyWindow(entry);
       body.setValue((rec && rec.body) || "");
       entry.lastSavedBody = body.getValue();
     }
 
-    if (mountedWin.dataset.closed || mountedWin.classList.contains("minimized")) {
+    if (mountedWin.flag("closed") || mountedWin.flag("minimized")) {
       showWindowGroup(mountedWin, { bringToFront: wantFocus });
     } else if (wantFocus) {
       bringWindowToFront(mountedWin);

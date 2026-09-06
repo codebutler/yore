@@ -14,26 +14,32 @@ import { reserveStrut } from "../window-manager/index.ts";
 import { storage } from "../app-state.ts";
 import { emit } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
+import { signal, type ReadSignal } from "../../sdk/gui/reactive.ts";
+import type { Widget } from "../../sdk/gui/toolkit.ts";
+import type { Dispose } from "../../sdk/platform/dom.ts";
 
 export const TOPIC_EDGE = "yore.taskbar.edge";
 const KEY = "yore.taskbar.edge";
-const VALID = ["bottom", "top", "left", "right"];
+export type TaskbarEdge = "bottom" | "top" | "left" | "right";
+const VALID: readonly TaskbarEdge[] = ["bottom", "top", "left", "right"];
 
-let currentEdge = "bottom";
+const edgeState = signal<TaskbarEdge>("bottom");
+export const taskbarEdge: ReadSignal<TaskbarEdge> = { get: () => edgeState.get() };
 let releaseStrut: (() => void) | null = null;
-let barEl: HTMLElement | null = null;
+let bar: Widget | null = null;
+let ownerToken = 0;
 
-export function isVertical(edge = currentEdge) {
+export function isVertical(edge: string = edgeState.get()) {
   return edge === "left" || edge === "right";
 }
 
-export function getEdge() {
-  return currentEdge;
+export function getEdge(): TaskbarEdge {
+  return edgeState.get();
 }
 
 // Nearest screen edge for a viewport point — used by the drag handler to
 // pick a dock target as the cursor moves.
-export function edgeForPoint(x: number, y: number) {
+export function edgeForPoint(x: number, y: number): TaskbarEdge {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const dist = { left: x, right: w - x, top: y, bottom: h - y };
@@ -41,34 +47,48 @@ export function edgeForPoint(x: number, y: number) {
   return edges.reduce((a, b) => (dist[b] < dist[a] ? b : a));
 }
 
-// Stamp the edge onto the DOM, re-reserve the WM strut, optionally
-// persist, and broadcast so floaters (start menu, volume flyout) can
-// re-anchor.
-export function applyEdge(edge: string, { persist = true } = {}) {
-  if (!VALID.includes(edge)) return;
-  currentEdge = edge;
-  document.documentElement.dataset.taskbarEdge = edge;
-  if (barEl) barEl.dataset.edge = edge;
+// Update the edge signal, re-reserve the WM strut, optionally persist, and
+// broadcast so floaters (start menu, volume flyout) can re-anchor.
+export function applyEdge(edge: string, { persist = true } = {}): void {
+  if (!VALID.includes(edge as TaskbarEdge)) return;
+  const next = edge as TaskbarEdge;
+  edgeState.set(next);
 
   releaseStrut?.();
   releaseStrut = reserveStrut({
-    edge,
+    edge: next,
     // Function form so display:none (saver-active) collapses the strut to
     // 0 automatically. Vertical edges reserve the bar's width; horizontal
     // edges reserve its height.
-    size: () => (!barEl ? 0 : isVertical(edge) ? barEl.offsetWidth : barEl.offsetHeight),
+    size: () => {
+      if (!bar) return 0;
+      const rect = bar.rect();
+      return isVertical(next) ? rect.width : rect.height;
+    },
   });
 
-  if (persist && !isMobile()) storage.set(KEY, edge);
-  emit(TOPIC_EDGE, edge);
+  if (persist && !isMobile()) storage.set(KEY, next);
+  emit(TOPIC_EDGE, next);
 }
 
-// Called once at taskbar init with the live <yore-taskbar> element.
-export function initEdge(bar: HTMLElement) {
-  barEl = bar;
+// Called once at taskbar init with the live taskbar widget. The disposer is
+// intentionally returned to make the WM strut and this module's reference
+// release together when the taskbar is torn down.
+export function initEdge(taskbar: Widget): Dispose {
+  const token = ++ownerToken;
+  bar = taskbar;
   // Mobile is pinned to the top; desktop restores the saved edge.
   // (storage.get's defaultValue param is typed `null`-only, so apply the
   // "bottom" fallback with ?? — identical semantics.)
   const saved = isMobile() ? "top" : (storage.get(KEY) ?? "bottom");
-  applyEdge(VALID.includes(saved) ? saved : "bottom", { persist: false });
+  applyEdge(VALID.includes(saved as TaskbarEdge) ? saved : "bottom", { persist: false });
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    if (bar !== taskbar || ownerToken !== token) return;
+    releaseStrut?.();
+    releaseStrut = null;
+    bar = null;
+  };
 }

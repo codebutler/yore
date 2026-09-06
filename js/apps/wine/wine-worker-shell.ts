@@ -24,7 +24,7 @@
 // DOM-typed, zero `any`, registered in tsconfig.drivers.json (which also
 // exempts it from the no-DOM gate).
 
-import type { Host } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { mountToolkitWindow } from "../../gui-app.ts";
 import {
   closeWindow,
@@ -63,6 +63,7 @@ import {
   type WineDriver,
 } from "./wine-common.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
+import type * as VnetModule from "../../vnet/index.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
@@ -133,7 +134,7 @@ function ensureApiTable(): Promise<unknown> {
 // it). This is the guest's screen size in native mode. (Replicates the
 // unexported helper in wine-window.ts — both files are DOM drivers.)
 function desktopSize(): { w: number; h: number } {
-  const taskbar = document.querySelector("yore-taskbar");
+  const taskbar = document.querySelector("#yore-taskbar");
   const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
   return {
     w: Math.max(320, window.innerWidth),
@@ -169,13 +170,13 @@ interface ShellView {
 }
 
 export function createWineWorkerDriver(
-  hostEl: Host,
+  hostWidget: Box,
   cb: WineCallbacks,
   mode: WineDecorations = "managed",
   /** Per-instance WM group (taskbar cluster + independent-stack siblings). */
   group = "wine",
 ): WineDriver {
-  const host = hostEl.node().raw;
+  const host = hostWidget.__deprecated_el;
   const native = mode === "native";
   const focusDebug = wineFocusDebug();
 
@@ -393,8 +394,8 @@ export function createWineWorkerDriver(
           view.setTitle = (t) => chrome.setTitle(t);
         }
         const frame = buildGuestFrame(chrome, native);
-        frame.withHost((el) => {
-          const hostBox = el.node().raw;
+        {
+          const hostBox = frame.host.__deprecated_el;
           const canvas = makeViewCanvas(view);
           hostBox.appendChild(canvas);
           view.host = hostBox;
@@ -403,7 +404,7 @@ export function createWineWorkerDriver(
           // may already be painting frames for this hwnd; don't gate the
           // canvas reply on the mount settling.
           transferCanvas(view, canvas);
-        });
+        }
         return frame;
       },
     ).then(({ win: el }) => {
@@ -416,7 +417,7 @@ export function createWineWorkerDriver(
         closeWindow(el);
         return;
       }
-      const winEl = el as HTMLElement;
+      const winEl = el.node();
       view.winEl = winEl;
       // Native: strip Yore's own frame so only the guest's Win98 decoration
       // shows — the compositor's CSD class.
@@ -1486,7 +1487,7 @@ export function createWineWorkerDriver(
    *  failure surfaces as a connect error (the servicer maps it to
    *  WSAECONNREFUSED), not a boot failure. */
   function makeHostBackend(): NetBackend {
-    let seam: Promise<typeof import("../../vnet/index.ts")> | null = null;
+    let seam: Promise<typeof VnetModule> | null = null;
     return {
       async connect(host, port) {
         seam ??= import("../../vnet/index.ts");

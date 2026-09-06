@@ -98,7 +98,7 @@ function screensaverView(
       new ListRow({
         leading: new Checkbox()
           .bindChecked(computed(() => !!enabledMap.get()[id]))
-          .on("click", (e) => e.stopPropagation())
+          .onClick((event) => event.consume())
           .onChange((on) => {
             setConfig({ enabled: { [id]: on } });
             enabledMap.set({ ...enabledMap.get(), [id]: on });
@@ -111,7 +111,7 @@ function screensaverView(
         // the same width so selecting/deselecting doesn't shift layout.
         .border("transparent")
         .selected(isSelected, (s) => s.border(accent(0.45)))
-        .on("dblclick", () => preview(id))
+        .onDoubleClick(() => preview(id))
         .child(
           // .px-icon sizes at 1em — pin the box's font-size to 16 so the glyph
           // fills it (the classic CSS forced .px-icon to 16px explicitly).
@@ -120,7 +120,7 @@ function screensaverView(
             .h(16)
             .size(16)
             .flexNone()
-            .child(new Glyph(glyphForApp(id) || "px-image")),
+            .child(new Glyph(glyphForApp(id) || "px-image", { box: 16, icon: 16 })),
         )
         .child(new Label().grow().text(APP_LABELS[id].label))
     );

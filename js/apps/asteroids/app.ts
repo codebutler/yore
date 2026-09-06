@@ -16,16 +16,14 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
-import { importCss } from "../../css-import.ts";
-import { createEl, type El } from "../../../sdk/platform/dom.ts";
+import { Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
+
 import { createGame } from "./game.ts";
 
 // The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
 // that buildToyShell adopts into `document` doesn't reach the shadow root.
 // Adopt the same sheet into the root via the `styles` manifest field —
 // importCss is per-URL cached, so this shares the one sheet, no duplication.
-const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
-
 const TITLE = "Asteroids";
 const APP_ID = "asteroids-app";
 
@@ -33,10 +31,10 @@ export function create() {
   let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let scoreEl: El | null = null;
-  let livesEl: El | null = null;
-  let levelEl: El | null = null;
-  let pauseBtn: El | null = null;
+  let scoreEl: Span | null = null;
+  let livesEl: Span | null = null;
+  let levelEl: Span | null = null;
+  let pauseBtn: ToolButton | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
@@ -90,28 +88,14 @@ export function create() {
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = createEl("button");
-    restartBtn.addClass("yore-toolbar-btn");
-    restartBtn.text("New Game");
-    pauseBtn = createEl("button");
-    pauseBtn.addClass("yore-toolbar-btn");
-    pauseBtn.text("Pause");
-    pauseBtn.attr("title", "Pause (P)");
-    toolbar.append(restartBtn);
-    toolbar.append(pauseBtn);
+    const restartBtn = new ToolButton("New Game").onClick(() => game?.restart());
+    pauseBtn = new ToolButton("Pause").tooltip("Pause (P)").onClick(() => game?.togglePause?.());
+    toolbar.child(restartBtn).child(pauseBtn);
 
-    scoreEl = createEl("span");
-    scoreEl.text("SCORE 00000");
-    livesEl = createEl("span");
-    livesEl.text("LIVES 3");
-    levelEl = createEl("span");
-    levelEl.text("LEVEL 1");
-    const spacer = createEl("span");
-    spacer.addClass("spacer");
-    statusbar.append(scoreEl);
-    statusbar.append(livesEl);
-    statusbar.append(spacer);
-    statusbar.append(levelEl);
+    scoreEl = new Span("SCORE 00000");
+    livesEl = new Span("LIVES 3");
+    levelEl = new Span("LEVEL 1");
+    statusbar.child(scoreEl).child(livesEl).child(new Spacer()).child(levelEl);
 
     win = await mountWindow({
       app: APP_ID,
@@ -119,16 +103,12 @@ export function create() {
       singleton: true,
       minimized: true,
       isolated: true,
-      styles: [shellSheet],
       minWidth: 380,
       minHeight: 360,
       width: 640,
       height: 480,
       body: wrapper,
     });
-
-    restartBtn.on("click", () => game?.restart());
-    pauseBtn.on("click", () => game?.togglePause?.());
 
     host = makeWindowedHost({ area, win, pointerEvents: "auto" });
   }

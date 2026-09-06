@@ -2,10 +2,10 @@
 // The view (view.ts) builds the format toolbar, formula bar, and statusbar as
 // toolkit widgets and hands out a grid host + a formula-input slot via
 // `.hostEl()`; this file owns those regions through platform seams only: the
-// `<table>` grid and the floating-image overlay are `El` nodes
-// (`sdk/platform/dom.ts`), pointer gestures ride `El.onDelegated` +
+// `<table>` grid and the floating-image overlay are `HTMLElement` nodes
+// (`sdk/platform/dom.ts`), pointer gestures ride `onElementDelegated` +
 // `onGlobalPointerStream`/`PointerSample`, keys arrive as `KeySample`s via
-// `El.onKeys`, and BOTH text controls are `TextField`s
+// `onElementKeys`, and BOTH text controls are `TextField`s
 // (`sdk/platform/text-input.ts`) — the formula bar's native `<input>` through
 // `attachTextField`, the in-cell editor's contenteditable span through
 // `attachEditableText`, the flavor that landed with this stage. No DOM type is
@@ -30,19 +30,21 @@
 //      `document.elementFromPoint(...)`, which returns the app's shadow HOST
 //      (measured: `YORE-BODY.yore-window-body`), never a `<td>` — so
 //      drag-to-select-a-range and the fill handle were silently dead in an
-//      isolated window. `El.closestUnderPoint` resolves against the
+//      isolated window. `descendantUnderPoint` resolves against the
 //      element's OWN root, so both gestures work.
 
 import {
-  createEl,
   onGlobalPointerStream,
   setBodyCursor,
   type Dispose,
-  type El,
-  type Host,
   type KeySample,
   type PointerSample,
+  adoptMicroSheet,
+  descendantUnderPoint,
+  onElementDelegated,
+  onElementKeys,
 } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import {
   attachEditableText,
   attachTextField,
@@ -89,9 +91,6 @@ export { onPageHide as bindSheetHide } from "../../../sdk/platform/dom.ts";
 // (`_instance` has no shared home yet — it moves onto #874 W6's window-state
 // accessors when those land).
 export interface SheetWin extends DocWin {
-  setTitle(label: string): void;
-  getAttribute(name: string): string | null;
-  classList: { contains(name: string): boolean };
   _instance?: SheetEntry;
 }
 
@@ -111,7 +110,7 @@ export interface SheetShareInfo {
 /** The cell currently open for editing: its `<td>` node, its address, and the
  *  `TextField` bound to the cell's text span for the duration of the edit. */
 export interface SheetEditing {
-  td: El;
+  td: HTMLElement;
   col: number;
   row: number;
   field: TextField;
@@ -135,15 +134,15 @@ export interface SheetEntry {
   active: { col: number; row: number };
   selection: { startCol: number; startRow: number; endCol: number; endRow: number } | null;
   // Nodes the driver owns (also read by overlay.ts):
-  grid: El | null;
-  scroller: El | null;
-  overlay: El | null;
+  grid: HTMLElement | null;
+  scroller: HTMLElement | null;
+  overlay: HTMLElement | null;
   formula: TextField | null;
   editing: SheetEditing | null;
   editingPrev: SheetCell | null;
   // overlay.ts per-window state + resize hooks:
-  images?: Map<string, { record: SheetImage; el: El }>;
-  imagePopover?: { el: El; target: El | null } | null;
+  images?: Map<string, { record: SheetImage; el: HTMLElement }>;
+  imagePopover?: { el: HTMLElement; target: HTMLElement | null } | null;
   onColResize?: (col: number) => void;
   onRowResize?: (row: number) => void;
   // Exposed to overlay.ts (it no longer imports index.ts):
@@ -172,7 +171,7 @@ export interface SheetDriver {
   focus(): void;
   syncHistory(): void;
   /** PDF exporter: a detached, self-styled `<table>` of the used range. */
-  buildExportTable(): El;
+  buildExportTable(): HTMLElement;
   applyCollab(): void;
 }
 
@@ -254,34 +253,30 @@ const CONTENT_CSS = `
 
 /** Apply a group of inline style properties (the DOM-free stand-in for the
  *  classic `style.cssText = "…"` one-liners in the PDF export table). */
-function styleAll(el: El, props: Record<string, string>): void {
-  for (const [prop, value] of Object.entries(props)) el.style(prop, value);
+function styleAll(el: HTMLElement, props: Record<string, string>): void {
+  for (const [prop, value] of Object.entries(props)) el.style.setProperty(prop, value);
 }
 
-export function createSheetDriver(
-  gridHost: Host,
-  formulaHost: Host,
-  entry: SheetEntry,
-): SheetDriver {
-  const host = gridHost.node();
+export function createSheetDriver(gridHost: Box, formulaHost: Box, entry: SheetEntry): SheetDriver {
+  const host = gridHost.__deprecated_el;
   const view = entry.view;
 
   // Adopt the grid content sheet into this window's shadow root (once).
-  host.adopt(CONTENT_CSS);
+  adoptMicroSheet(host, CONTENT_CSS);
 
   // Build the grid scaffold: scroller > table(colgroup/thead/tbody) + overlay.
-  const scroller = createEl("div");
-  scroller.addClass("sheet-grid-scroller");
-  const table = createEl("table");
-  table.addClass("sheet-grid");
-  const colgroup = createEl("colgroup");
-  const thead = createEl("thead");
-  const tbody = createEl("tbody");
+  const scroller = document.createElement("div");
+  scroller.classList.add("sheet-grid-scroller");
+  const table = document.createElement("table");
+  table.classList.add("sheet-grid");
+  const colgroup = document.createElement("colgroup");
+  const thead = document.createElement("thead");
+  const tbody = document.createElement("tbody");
   table.append(colgroup);
   table.append(thead);
   table.append(tbody);
-  const overlay = createEl("div");
-  overlay.addClass("sheet-overlay");
+  const overlay = document.createElement("div");
+  overlay.classList.add("sheet-overlay");
   scroller.append(table);
   scroller.append(overlay);
   host.append(scroller);
@@ -291,10 +286,10 @@ export function createSheetDriver(
 
   // Formula-bar input — a native control behind a `TextField` (the driver
   // reads its value / toggles read-only through that seam, never the element).
-  const inputEl = createEl("input");
-  inputEl.attr("type", "text");
-  inputEl.addClass("sheet-formula-input");
-  formulaHost.mount(inputEl);
+  const inputEl = document.createElement("input");
+  inputEl.setAttribute("type", "text");
+  inputEl.classList.add("sheet-formula-input");
+  formulaHost.__deprecated_el.append(inputEl);
   const formula = attachTextField(inputEl);
   entry.formula = formula;
 
@@ -305,64 +300,66 @@ export function createSheetDriver(
   function rowHeight(row: number): number {
     return entry.state.rows[String(row)] || DEFAULT_ROW_HEIGHT;
   }
-  function cellTd(col: number, row: number): El | null {
-    return table.query('td.sheet-cell[data-col="' + col + '"][data-row="' + row + '"]');
+  function cellTd(col: number, row: number): HTMLElement | null {
+    return table.querySelector<HTMLElement>(
+      'td.sheet-cell[data-col="' + col + '"][data-row="' + row + '"]',
+    );
   }
-  function cellAddress(td: El): { col: number; row: number } {
-    return { col: +(td.getData("col") ?? "0"), row: +(td.getData("row") ?? "0") };
+  function cellAddress(td: HTMLElement): { col: number; row: number } {
+    return { col: +(td.dataset["col"] ?? "0"), row: +(td.dataset["row"] ?? "0") };
   }
 
   // ── render ──────────────────────────────────────────────────────────────
   function renderGrid(): void {
-    thead.clearChildren();
-    tbody.clearChildren();
-    colgroup.clearChildren();
+    thead.replaceChildren();
+    tbody.replaceChildren();
+    colgroup.replaceChildren();
 
-    const corner = createEl("col");
-    corner.style("width", HEADER_COL_WIDTH + "px");
+    const corner = document.createElement("col");
+    corner.style.setProperty("width", HEADER_COL_WIDTH + "px");
     colgroup.append(corner);
     for (let c = 1; c <= DEFAULT_COLS; c++) {
-      const colEl = createEl("col");
-      colEl.style("width", colWidth(c) + "px");
-      colEl.setData("col", String(c));
+      const colEl = document.createElement("col");
+      colEl.style.setProperty("width", colWidth(c) + "px");
+      colEl.dataset["col"] = String(c);
       colgroup.append(colEl);
     }
 
-    const headRow = createEl("tr");
-    const cornerTh = createEl("th");
-    cornerTh.addClass("sheet-corner");
+    const headRow = document.createElement("tr");
+    const cornerTh = document.createElement("th");
+    cornerTh.classList.add("sheet-corner");
     headRow.append(cornerTh);
     for (let c = 1; c <= DEFAULT_COLS; c++) {
-      const th = createEl("th");
-      th.text(colLetter(c));
-      th.setData("col", String(c));
-      const grip = createEl("span");
-      grip.addClass("sheet-resize-col");
-      grip.setData("col", String(c));
+      const th = document.createElement("th");
+      th.textContent = colLetter(c);
+      th.dataset["col"] = String(c);
+      const grip = document.createElement("span");
+      grip.classList.add("sheet-resize-col");
+      grip.dataset["col"] = String(c);
       th.append(grip);
       headRow.append(th);
     }
     thead.append(headRow);
 
     for (let r = 1; r <= DEFAULT_ROWS; r++) {
-      const tr = createEl("tr");
-      tr.setData("row", String(r));
-      tr.style("height", rowHeight(r) + "px");
-      const rowTh = createEl("th");
-      rowTh.text(String(r));
-      rowTh.setData("row", String(r));
-      const grip = createEl("span");
-      grip.addClass("sheet-resize-row");
-      grip.setData("row", String(r));
+      const tr = document.createElement("tr");
+      tr.dataset["row"] = String(r);
+      tr.style.setProperty("height", rowHeight(r) + "px");
+      const rowTh = document.createElement("th");
+      rowTh.textContent = String(r);
+      rowTh.dataset["row"] = String(r);
+      const grip = document.createElement("span");
+      grip.classList.add("sheet-resize-row");
+      grip.dataset["row"] = String(r);
       rowTh.append(grip);
       tr.append(rowTh);
       for (let c = 1; c <= DEFAULT_COLS; c++) {
-        const td = createEl("td");
-        td.addClass("sheet-cell");
-        td.setData("col", String(c));
-        td.setData("row", String(r));
-        const span = createEl("span");
-        span.addClass("sheet-cell-text");
+        const td = document.createElement("td");
+        td.classList.add("sheet-cell");
+        td.dataset["col"] = String(c);
+        td.dataset["row"] = String(r);
+        const span = document.createElement("span");
+        span.classList.add("sheet-cell-text");
         td.append(span);
         paintCell(td, c, r);
         tr.append(td);
@@ -371,27 +368,28 @@ export function createSheetDriver(
     }
   }
 
-  function paintCell(td: El, col: number, row: number): void {
+  function paintCell(td: HTMLElement, col: number, row: number): void {
     const cell = entry.state.cells[cellRef(col, row)];
-    const span = td.query(".sheet-cell-text")!;
+    const span = td.querySelector<HTMLElement>(".sheet-cell-text");
+    if (!span) return;
     if (!cell) {
-      span.text("");
-      td.removeData("bold");
-      td.removeData("italic");
-      td.removeData("align");
-      td.removeClass("error");
+      span.textContent = "";
+      delete td.dataset["bold"];
+      delete td.dataset["italic"];
+      delete td.dataset["align"];
+      td.classList.remove("error");
       return;
     }
-    span.text(formatValue(cell));
-    td.setData("bold", cell.bold ? "1" : "");
-    td.setData("italic", cell.italic ? "1" : "");
-    if (cell.align) td.setData("align", cell.align);
-    else td.removeData("align");
-    td.toggleClass("error", typeof cell.v === "string" && cell.v.startsWith("#"));
+    span.textContent = formatValue(cell);
+    td.dataset["bold"] = cell.bold ? "1" : "";
+    td.dataset["italic"] = cell.italic ? "1" : "";
+    if (cell.align) td.dataset["align"] = cell.align;
+    else delete td.dataset["align"];
+    td.classList.toggle("error", typeof cell.v === "string" && cell.v.startsWith("#"));
   }
 
   function repaintAllCells(): void {
-    for (const td of tbody.queryAll("td.sheet-cell")) {
+    for (const td of tbody.querySelectorAll<HTMLElement>("td.sheet-cell")) {
       const { col, row } = cellAddress(td);
       paintCell(td, col, row);
     }
@@ -404,25 +402,26 @@ export function createSheetDriver(
     if (prev) {
       const prevTd = cellTd(prev.col, prev.row);
       if (prevTd) {
-        prevTd.removeClass("active");
-        prevTd.query(".sheet-fill-handle")?.remove();
+        prevTd.classList.remove("active");
+        prevTd.querySelector(".sheet-fill-handle")?.remove();
       }
     }
     entry.active = { col, row };
     const td = cellTd(col, row);
-    td?.addClass("active");
+    td?.classList.add("active");
     if (td) ensureFillHandle(td);
     view.setCellRef(cellRef(col, row));
     const cell = entry.state.cells[cellRef(col, row)];
     formula.setValue(cell?.f != null ? cell.f : cell?.v == null ? "" : String(cell.v));
-    td?.scrollIntoViewNearest();
+    td?.scrollIntoView({ block: "nearest", inline: "nearest" });
     refreshToolbarActiveState();
   }
 
   // ── multi-cell selection ──────────────────────────────────────────────
   function clearSelection(): void {
     if (!entry.selection) return;
-    for (const td of table.queryAll("td.sheet-cell.in-range")) td.removeClass("in-range");
+    for (const td of table.querySelectorAll("td.sheet-cell.in-range"))
+      td.classList.remove("in-range");
     entry.selection = null;
   }
 
@@ -435,7 +434,7 @@ export function createSheetDriver(
     const rr0 = Math.min(r0, r1);
     const rr1 = Math.max(r0, r1);
     for (let r = rr0; r <= rr1; r++) {
-      for (let c = cc0; c <= cc1; c++) cellTd(c, r)?.addClass("in-range");
+      for (let c = cc0; c <= cc1; c++) cellTd(c, r)?.classList.add("in-range");
     }
   }
 
@@ -462,11 +461,11 @@ export function createSheetDriver(
   }
 
   // ── fill handle ───────────────────────────────────────────────────────
-  function ensureFillHandle(td: El): void {
+  function ensureFillHandle(td: HTMLElement): void {
     if (entry.writable === false) return;
-    if (td.query(".sheet-fill-handle")) return;
-    const h = createEl("div");
-    h.addClass("sheet-fill-handle");
+    if (td.querySelector(".sheet-fill-handle")) return;
+    const h = document.createElement("div");
+    h.classList.add("sheet-fill-handle");
     td.append(h);
   }
 
@@ -476,7 +475,7 @@ export function createSheetDriver(
     let stop: Dispose = () => {};
     stop = onGlobalPointerStream({
       onMove: (mv: PointerSample) => {
-        const otd = table.closestUnderPoint(mv.clientX, mv.clientY, "td.sheet-cell");
+        const otd = descendantUnderPoint(table, mv.clientX, mv.clientY, "td.sheet-cell");
         if (!otd) return;
         const { col: c, row: r } = cellAddress(otd);
         if (c === lastCol && r === lastRow) return;
@@ -567,9 +566,9 @@ export function createSheetDriver(
   // stopPropagation, so a fill drag never cleared the image selection, and
   // every other pointerdown on the grid did.
   function wireGrid(): void {
-    table.attr("tabindex", "0");
+    table.setAttribute("tabindex", "0");
 
-    table.onDelegated("pointerdown", (target, e) => {
+    onElementDelegated(table, "pointerdown", (target, e) => {
       if (target.closest(".sheet-fill-handle")) {
         e.preventDefault();
         e.stopPropagation();
@@ -608,7 +607,7 @@ export function createSheetDriver(
       startRangeDrag(col, row);
     });
 
-    table.onDelegated("dblclick", (target) => {
+    onElementDelegated(table, "dblclick", (target) => {
       if (!target.closest("td.sheet-cell")) return;
       if (entry.writable === false) return;
       enterEdit(
@@ -617,7 +616,7 @@ export function createSheetDriver(
       );
     });
 
-    table.onKeys((k) => {
+    onElementKeys(table, (k) => {
       if (k.kind !== "down") return;
       if (historyKeydown(entry.history!, k)) return;
       handleGridKey(k);
@@ -628,7 +627,7 @@ export function createSheetDriver(
     let stop: Dispose = () => {};
     stop = onGlobalPointerStream({
       onMove: (mv: PointerSample) => {
-        const otd = table.closestUnderPoint(mv.clientX, mv.clientY, "td.sheet-cell");
+        const otd = descendantUnderPoint(table, mv.clientX, mv.clientY, "td.sheet-cell");
         if (!otd) return;
         const { col: oc, row: or } = cellAddress(otd);
         if (oc === startCol && or === startRow) return;
@@ -741,7 +740,8 @@ export function createSheetDriver(
     setActive(col, row);
     const td = cellTd(col, row);
     if (!td) return;
-    const span = td.query(".sheet-cell-text")!;
+    const span = td.querySelector<HTMLElement>(".sheet-cell-text");
+    if (!span) return;
     const ref = cellRef(col, row);
     const cur = entry.state.cells[ref];
     const text =
@@ -755,13 +755,13 @@ export function createSheetDriver(
     const field = attachEditableText(span);
     field.setValue(text);
     field.setReadOnly(false);
-    td.addClass("editing");
+    td.classList.add("editing");
     field.focus();
     // Caret to the end — the offset form of the classic
     // `selectNodeContents` + `collapse(false)` range.
     field.select({ from: text.length, to: text.length });
     const offBlur = field.onBlur(() => {
-      if (entry.editing?.td.sameAs(td)) commitEdit(0, 0);
+      if (entry.editing?.td === td) commitEdit(0, 0);
     });
     entry.editing = {
       td,
@@ -783,7 +783,7 @@ export function createSheetDriver(
     const text = field.value();
     field.setReadOnly(true);
     editing.detach();
-    td.removeClass("editing");
+    td.classList.remove("editing");
     entry.editing = null;
     entry.editingPrev = null;
     setCellValue(col, row, text);
@@ -799,7 +799,7 @@ export function createSheetDriver(
     else delete entry.state.cells[cellRef(col, row)];
     field.setReadOnly(true);
     editing.detach();
-    td.removeClass("editing");
+    td.classList.remove("editing");
     paintCell(td, col, row);
     entry.editing = null;
     entry.editingPrev = null;
@@ -851,13 +851,16 @@ export function createSheetDriver(
   function startColResize(col: number, startX: number): void {
     const letter = colLetter(col);
     const startW = colWidth(col);
-    const colEl = colgroup.query(`col[data-col="${col}"]`);
+    const colEl = colgroup.querySelector<HTMLElement>(`col[data-col="${col}"]`);
     if (!colEl) return;
     setBodyCursor("var(--cursor-col-resize)");
     let stop: Dispose = () => {};
     stop = onGlobalPointerStream({
       onMove: (e: PointerSample) => {
-        colEl.style("width", Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX)) + "px");
+        colEl.style.setProperty(
+          "width",
+          Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX)) + "px",
+        );
       },
       onUp: (e: PointerSample) => {
         stop();
@@ -875,13 +878,16 @@ export function createSheetDriver(
   function startRowResize(row: number, startY: number): void {
     const key = String(row);
     const startH = rowHeight(row);
-    const tr = tbody.query(`tr[data-row="${row}"]`);
+    const tr = tbody.querySelector<HTMLElement>(`tr[data-row="${row}"]`);
     if (!tr) return;
     setBodyCursor("var(--cursor-row-resize)");
     let stop: Dispose = () => {};
     stop = onGlobalPointerStream({
       onMove: (e: PointerSample) => {
-        tr.style("height", Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY)) + "px");
+        tr.style.setProperty(
+          "height",
+          Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY)) + "px",
+        );
       },
       onUp: (e: PointerSample) => {
         stop();
@@ -1053,14 +1059,14 @@ export function createSheetDriver(
     } catch (err) {
       console.error("[sheet] recalc on collab apply failed:", err);
     }
-    for (const colEl of colgroup.queryAll("col[data-col]")) {
-      colEl.style("width", colWidth(+(colEl.getData("col") ?? "0")) + "px");
+    for (const colEl of colgroup.querySelectorAll<HTMLElement>("col[data-col]")) {
+      colEl.style.setProperty("width", colWidth(+(colEl.dataset["col"] ?? "0")) + "px");
     }
-    for (const tr of tbody.queryAll("tr[data-row]")) {
-      tr.style("height", rowHeight(+(tr.getData("row") ?? "0")) + "px");
+    for (const tr of tbody.querySelectorAll<HTMLElement>("tr[data-row]")) {
+      tr.style.setProperty("height", rowHeight(+(tr.dataset["row"] ?? "0")) + "px");
     }
-    for (const td of tbody.queryAll("td.sheet-cell")) {
-      if (entry.editing?.td.sameAs(td)) continue; // don't clobber an in-progress edit
+    for (const td of tbody.querySelectorAll<HTMLElement>("td.sheet-cell")) {
+      if (entry.editing?.td === td) continue; // don't clobber an in-progress edit
       const { col, row } = cellAddress(td);
       paintCell(td, col, row);
     }
@@ -1070,9 +1076,9 @@ export function createSheetDriver(
   }
 
   // ── export: PDF table (CSV comes from the pure model) ─────────────────
-  function headerCell(text: string): El {
-    const th = createEl("th");
-    th.text(text);
+  function headerCell(text: string): HTMLElement {
+    const th = document.createElement("th");
+    th.textContent = text;
     styleAll(th, {
       border: "1px solid #999",
       padding: "3px 8px",
@@ -1084,9 +1090,9 @@ export function createSheetDriver(
     return th;
   }
 
-  function buildExportTable(): El {
+  function buildExportTable(): HTMLElement {
     const { maxCol, maxRow } = usedBounds(entry.state);
-    const tableEl = createEl("table");
+    const tableEl = document.createElement("table");
     styleAll(tableEl, {
       "border-collapse": "collapse",
       "font-family": "Arial,Helvetica,sans-serif",
@@ -1095,24 +1101,24 @@ export function createSheetDriver(
       background: "#fff",
     });
     if (maxCol === 0 || maxRow === 0) {
-      const tr = createEl("tr");
-      const td = createEl("td");
-      td.text("(empty sheet)");
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.textContent = "(empty sheet)";
       styleAll(td, { border: "1px solid #ccc", padding: "6px 10px", color: "#777" });
       tr.append(td);
       tableEl.append(tr);
       return tableEl;
     }
-    const head = createEl("tr");
+    const head = document.createElement("tr");
     head.append(headerCell(""));
     for (let c = 1; c <= maxCol; c++) head.append(headerCell(colLetter(c)));
     tableEl.append(head);
     for (let r = 1; r <= maxRow; r++) {
-      const tr = createEl("tr");
+      const tr = document.createElement("tr");
       tr.append(headerCell(String(r)));
       for (let c = 1; c <= maxCol; c++) {
         const cell = entry.state.cells[cellRef(c, r)];
-        const td = createEl("td");
+        const td = document.createElement("td");
         const css: Record<string, string> = {
           border: "1px solid #ccc",
           padding: "3px 8px",
@@ -1122,7 +1128,7 @@ export function createSheetDriver(
           css["text-align"] = cell.align || (typeof cell.v === "number" ? "right" : "left");
           if (cell.bold) css["font-weight"] = "bold";
           if (cell.italic) css["font-style"] = "italic";
-          td.text(formatValue(cell));
+          td.textContent = formatValue(cell);
         }
         styleAll(td, css);
         tr.append(td);

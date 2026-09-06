@@ -32,9 +32,7 @@ export function create() {
     },
     (chrome) => {
       const view = buildChopperView(chrome);
-      view.withStageHost((el) => {
-        driver = createChopperDriver(el);
-      });
+      driver = createChopperDriver(view.host);
       return view;
     },
     {

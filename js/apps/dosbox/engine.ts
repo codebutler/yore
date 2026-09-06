@@ -23,7 +23,7 @@
 // canvas/offscreen/focus surface (the refocus guard is driver-lifetime and
 // lives in dosbox-window.ts, as it did classically). Keyboard/mouse forwarding
 // rides `sdk/platform/dom.ts`'s typed input primitives (`onGlobalKeys`,
-// `onGlobalPointerStream`, `El.onPointerStream`/`onWheel`) — never a raw
+// `onGlobalPointerStream`, `onElementPointerStream`/`onWheel`) — never a raw
 // `KeyboardEvent`/`MouseEvent`/`WheelEvent`, same posture as chopper's
 // `input.ts`.
 
@@ -35,11 +35,13 @@ import * as vfs from "../../vfs/index.ts";
 import {
   onGlobalKeys,
   onGlobalPointerStream,
-  type El,
   type KeySample,
   type PointerSample,
   type WheelSample,
   type Dispose,
+  onElementPointerStream,
+  onElementWheel,
+  elementHasFocus,
 } from "../../../sdk/platform/dom.ts";
 import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
 
@@ -63,7 +65,7 @@ export type DosProgram =
 export interface EngineInstance {
   host: EngineHost;
   worker: Worker;
-  canvasEl: El;
+  canvasEl: HTMLElement;
   persistent: boolean;
   _cleanups: Dispose[];
 }
@@ -211,7 +213,7 @@ export async function bootEngine({
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (clientX: number, clientY: number) => {
-      const r = canvasEl.measure();
+      const r = canvasEl.getBoundingClientRect();
       return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
     };
     const sendMouse = (kind: string, p: PointerSample, button?: number) => {
@@ -233,7 +235,7 @@ export async function bootEngine({
     };
 
     cleanups.push(
-      canvasEl.onPointerStream({
+      onElementPointerStream(canvasEl, {
         onMove: (p) => sendMouse("mousemove", p),
         onDown: (p) => {
           canvasEl.focus();
@@ -254,7 +256,7 @@ export async function bootEngine({
     );
 
     cleanups.push(
-      canvasEl.onWheel((w: WheelSample) => {
+      onElementWheel(canvasEl, (w: WheelSample) => {
         // preventDefault() only (never consume()) — the classic handler
         // suppressed the page scroll without stopping propagation. `rawDy` is
         // the browser's verbatim deltaY, which is what the guest protocol
@@ -269,12 +271,12 @@ export async function bootEngine({
     // handler needed here.
 
     // Keyboard: window-wide, gated on the canvas holding DOM focus (matches
-    // the classic single-listener-per-window shape; `El.onKeys` won't do —
+    // the classic single-listener-per-window shape; `onElementKeys` won't do —
     // DOSBox's canvas is never the literal keydown target once focus is
     // grabbed via a synthetic click elsewhere in the window, so the
     // module-level, focus-gated stream is the one that fires reliably).
     const sendKey = (k: KeySample) => {
-      if (!canvasEl.hasFocus()) return;
+      if (!elementHasFocus(canvasEl)) return;
       // preventDefault() only, BEFORE the post — never consume(): the classic
       // handler let the key keep propagating to every other listener, and
       // onGlobalKeys registers capture-phase on `window`, so a

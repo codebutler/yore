@@ -111,10 +111,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     .onClick(() => cx.dispatch("toggle-play"));
 
   const bpmInput = new Input({ bare: true })
-    .attr("type", "number")
-    .attr("min", "40")
-    .attr("max", "240")
-    .attr("step", "1")
+    .type("number")
+    .numericBounds({ min: 40, max: 240, step: 1 })
     .value(String(bpm))
     .w(48)
     .h(22)
@@ -129,7 +127,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
       bpm = clampBpm(Number(v));
       saveState();
     })
-    .on("change", () => bpmInput.value(String(bpm)));
+    .onCommit(() => bpmInput.value(String(bpm)));
 
   const toolbar = new Toolbar()
     .child(playBtn)
@@ -194,12 +192,11 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     const w = new Box()
       .cursor("pointer")
       .transition("background-color", 80)
-      .on("pointerenter", () => hovered.set(true))
-      .on("pointerleave", () => hovered.set(false))
-      .on("mousedown", (e) => {
-        if ((e as Event & { button: number }).button !== 0) return;
+      .onHoverChange((isHovered) => hovered.set(isHovered))
+      .onPointerPress((event) => {
+        if (event.button !== 0) return;
         toggleStep(v, s);
-        e.preventDefault();
+        event.preventDefault();
       });
     // One effect owns the whole face: the on/current/hover combinations
     // interleave in ways the fixed hover/selected layer order can't express

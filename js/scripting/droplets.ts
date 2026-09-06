@@ -18,9 +18,6 @@
 // visible without opening Scribe. The console IS the droplet's window:
 // closing it quits the droplet (maybeQuit → onQuit → VM disposed).
 
-import { importCss } from "../css-import.ts";
-const consoleSheet = importCss(import.meta.url, "./droplet-console.css");
-
 import {
   list as vfsList,
   mkdir as vfsMkdir,
@@ -42,7 +39,9 @@ import {
   getProc,
 } from "../app-registry.ts";
 import { mountWindow, type WindowManifest } from "../app-mount.ts";
+import type { WindowHandle } from "../../sdk/platform/window.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
+import { Box, Label, StatusBar } from "../../sdk/gui/toolkit.ts";
 import { createVM } from "../wren/index.ts";
 import {
   DROPLETS_DIR,
@@ -79,20 +78,6 @@ function inodeRegisteredAs(inode: unknown) {
   return null;
 }
 
-// ── Droplet app module ───────────────────────────────────────────────
-
-function buildConsoleBody() {
-  const root = document.createElement("div");
-  root.className = "droplet-console";
-  const out = document.createElement("div");
-  out.className = "droplet-console-output yore-scroll yore-selectable";
-  root.appendChild(out);
-  const status = document.createElement("yore-statusbar");
-  status.textContent = "Closing this console quits the droplet.";
-  root.appendChild(status);
-  return root;
-}
-
 // One module per droplet id. Follows the standard factory pattern —
 // the registry calls create() lazily on first launch and releases the
 // instance on quit, so VM + console refs are closure-local.
@@ -106,23 +91,35 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     } | null = null;
     let runPromise: Promise<number> | null = null;
     let handlers: ReturnType<typeof detectHandlers> | null = null;
-    let conWin: {
-      isConnected?: boolean;
-      dataset: { closed?: string };
-      classList: { contains: (cls: string) => boolean };
-    } | null = null;
-    let conOut: HTMLElement | null = null;
+    let conWin: WindowHandle | null = null;
+    let conOut: Box | null = null;
 
     function append(text: string, kind: string) {
       if (!conOut) return;
-      const line = document.createElement("div");
-      line.className = "droplet-line-" + (kind || "out");
-      line.textContent = text;
-      conOut.appendChild(line);
-      conOut.scrollTop = conOut.scrollHeight;
+      const line = new Label().text(text);
+      if (kind === "err") line.color("rgb(var(--c-accent))");
+      else if (kind === "info") line.color("rgb(var(--c-fg) / 0.55)").italic();
+      else line.color("rgb(var(--c-fg) / 0.9)");
+      conOut.child(line).resetScroll(Number.MAX_SAFE_INTEGER);
     }
 
     async function ensureConsole() {
+      conOut = new Box()
+        .grow()
+        .minH(0)
+        .scrollY()
+        .padY(6)
+        .padX(8)
+        .bg("var(--bg-input)")
+        .size(15)
+        .lineHeight(1.3)
+        .preWrap()
+        .wordBreak("break-word");
+      const body = new Box()
+        .flexCol()
+        .h("100%")
+        .minH(0)
+        .children([conOut, new StatusBar().text("Closing this console quits the droplet.")]);
       conWin = await mountWindow({
         app: id,
         singleton: true,
@@ -132,11 +129,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         height: 300,
         minimized: true,
         isolated: true,
-        styles: [consoleSheet],
-        body: () => buildConsoleBody(),
-        setup: (_win: unknown, root: { querySelector: (sel: string) => HTMLElement | null }) => {
-          conOut = root.querySelector(".droplet-console-output");
-        },
+        body,
         // `isolated` predates the always-on shadow isolation and is still
         // passed by a dozen callers; WindowManifest doesn't declare it (yet).
       } as WindowManifest);
@@ -196,9 +189,9 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     function isVisible() {
       return !!(
         conWin &&
-        conWin.isConnected &&
-        !conWin.dataset.closed &&
-        !conWin.classList.contains("minimized")
+        conWin.isConnected() &&
+        !conWin.flag("closed") &&
+        !conWin.flag("minimized")
       );
     }
 

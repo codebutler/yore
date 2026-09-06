@@ -27,7 +27,6 @@ import {
   type SidebarGroup,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import { fromText, relTime, shortPub, type MailItem, type MailEnvelope } from "./mail-model.ts";
 
 export interface MailViewOpts {
@@ -53,11 +52,7 @@ export interface MailViewHandle {
   setIdentity(pubkey: string, screenName: string): void;
   showPreview(env: MailEnvelope): void;
   clearPreview(): void;
-  /** Hand the preview-body host to the driver (it renders plain text or a
-   *  custom-kind renderer into it). */
-  withPreviewBodyHost(fn: (el: Host) => void): void;
-  /** The From/Copy elements for direct tooltip wiring (shadow scraper can't). */
-  idValueEl(fn: (el: unknown) => void): void;
+  previewBodyHost: Box;
 }
 
 export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailViewHandle {
@@ -183,7 +178,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   const toValue = new Span();
   const subjValue = new Span();
   const timeValue = new Label().size(12).color(fg(0.55));
-  const previewBodyHost = new Box().grow().minH(0).scroll();
+  const previewBodyHost = new Box().grow().minH(0).scroll().preWrap().wordBreak("break-word");
   const previewContent = new Box()
     .flexCol()
     .gap(4)
@@ -207,7 +202,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     .grow()
     .minH(0)
     .relative()
-    .cls("yore-selectable")
+    .selectable()
     .children([previewEmpty, previewContent]);
 
   // ── layout: folders | (list / preview) ──────────────────────────────────────
@@ -304,7 +299,6 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
       previewShown.set(false);
       setActionsEnabled(false);
     },
-    withPreviewBodyHost: (fn) => previewBodyHost.hostEl(fn),
-    idValueEl: (fn) => idValue.hostEl(fn),
+    previewBodyHost,
   };
 }

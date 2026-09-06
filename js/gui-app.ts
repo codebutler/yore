@@ -11,23 +11,23 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-a
 import { on as busOn } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
-import { activateWindow } from "./windows.ts";
-import { isTextInput } from "./keyboard.ts";
 import { tooltip } from "./tooltip.ts";
 import { paintGlyph } from "./icon-glyph.ts";
 import {
   setTooltipProvider,
   setGlyphProvider,
+  Box,
   signal,
+  type Widget,
   type WindowChrome,
 } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
+import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
 // EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
-// (Phase 2c), DataTable renders its table grid via the extracted engine
-// (sdk/gui/table-grid.ts) instead of wrapping <yore-table> (Phase 2d — the
-// element is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
+// (Phase 2c), DataTable renders ordinary retained Table widgets (Phase 2d —
+// <yore-table> is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
 // elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
 // construct them directly (Phase 2b) — so this bridge imports none of them.
 
@@ -50,11 +50,7 @@ if (!document.adoptedStyleSheets.includes(styleSheet())) {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, styleSheet()];
 }
 
-interface CbWindow {
-  setTitle(title: string): void;
-  setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void;
-  classList: DOMTokenList;
-}
+type CbWindow = WindowHandle;
 
 export interface ToolkitWindowOpts {
   app: string;
@@ -87,10 +83,8 @@ export interface ToolkitWindowOpts {
   // than quitting. The toolkit app supplies no DOM — gui-app wires it.
   hideOnClose?: boolean;
   /** Shadow-adopted sheets (mountWindow's `styles`). Toolkit apps normally
-   *  pass nothing here — widgets that need a shared component sheet get it
-   *  for free (`DataTable` rides the yore-table rules every app root already
-   *  adopts — js/app-styles.js's `cbTableSheet()`). The escape hatch
-   *  remains for DOM-owning drivers that host classic shared components
+   *  pass nothing here because widgets carry presentation through modifiers.
+   *  The escape hatch remains for DOM-owning drivers that host classic shared components
    *  (filer-window.ts's folder-view/path-bar sheets). */
   styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
 }
@@ -115,32 +109,18 @@ export interface ToolkitAppHooks<T> {
 
 // Build a WindowChrome from a yore-window + the toolkit mount element. Exported
 // so apps with custom lifecycle can mount a toolkit view themselves.
-export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
+export function windowChrome(win: CbWindow, mount: Widget): WindowChrome {
   // Reactive visibility for the view (chrome.visible): mirror the yore-window's
   // minimized/closed state so a view can pause its tickers in an effect
   // instead of a MutationObserver it isn't allowed to own (no-DOM gate).
-  const el = win as unknown as HTMLElement;
-  const isShown = () => el.isConnected && !el.classList.contains("minimized") && !el.dataset.closed;
+  const isShown = () => win.isConnected() && !win.flag("minimized") && !win.flag("closed");
   const visible = signal(isShown());
-  new MutationObserver(() => visible.set(isShown())).observe(el, {
-    attributes: true,
-    attributeFilter: ["class", "data-closed"],
-  });
+  win.onFlagsChange(() => visible.set(isShown()));
   return {
     root: mount,
     setTitle: (title) => win.setTitle(title),
-    onKey: (handler) =>
-      win.setKeyHandler((e) =>
-        handler({
-          key: e.key,
-          ctrl: e.ctrlKey,
-          meta: e.metaKey,
-          alt: e.altKey,
-          shift: e.shiftKey,
-          inText: isTextInput(e),
-        }),
-      ),
-    activate: () => activateWindow(win as unknown as Element),
+    onKey: (handler) => win.setKeyHandler(handler),
+    activate: () => win.activate(),
     visible,
     host: win,
   };
@@ -158,26 +138,23 @@ export function toolkitApp<T>(
   hooks: ToolkitAppHooks<T> = {},
 ) {
   // Keyed by the yore-window element; weak so a closed window's value is GC'd.
-  const instances = new WeakMap<Element, T>();
+  const instances = new WeakMap<WindowHandle, T>();
 
   async function show() {
+    let mount: Box | null = null;
     const win = await mountWindow({
       ...opts,
       layeredBase: true,
       onClose: opts.hideOnClose ? hide : undefined,
       body: () => {
-        const mount = document.createElement("div");
-        mount.className = "yore-mount";
-        mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+        mount = new Box().wFull().hFull().minW(0).minH(0);
         return mount;
       },
-      setup(win: CbWindow, root: ParentNode) {
-        const mount = root.querySelector(".yore-mount");
-        if (mount instanceof HTMLElement) {
-          const el = win as unknown as Element;
+      setup(win: CbWindow) {
+        if (mount) {
           const value = build(windowChrome(win, mount));
-          instances.set(el, value);
-          if (hooks.onClose) onWindowClose(el, () => hooks.onClose?.(value));
+          instances.set(win, value);
+          if (hooks.onClose) onWindowClose(win, () => hooks.onClose?.(value));
         }
       },
     });
@@ -187,22 +164,22 @@ export function toolkitApp<T>(
   }
   function hide() {
     for (const w of appWindows(opts.app)) {
-      const value = instances.get(w);
+      const value = instances.get(windowHandle(w));
       if (value !== undefined) hooks.onHide?.(value);
       hideWindowGroup(w);
     }
   }
   function isVisible() {
-    return appWindows(opts.app).some((w) => !w.classList.contains("minimized"));
+    return appWindows(opts.app).some((w) => !w.flag("minimized"));
   }
   function active(): T | undefined {
     const w = frontmostWindow(opts.app);
-    return w ? instances.get(w) : undefined;
+    return w ? instances.get(windowHandle(w)) : undefined;
   }
   function onQuit() {
     if (!hooks.onQuit) return;
     for (const w of appWindows(opts.app)) {
-      const value = instances.get(w);
+      const value = instances.get(windowHandle(w));
       if (value !== undefined) hooks.onQuit(value);
     }
   }
@@ -232,10 +209,9 @@ export function toolkitApp<T>(
 // no-DOM gate), the raw win for the DOM-owning `dom-host.js` sibling that
 // actually needs it (geometry observers, dataset colors, contextmenu
 // wiring — see js/apps/stickies/dom-host.js for the reference caller).
-// This file is the sanctioned DOM boundary (same contract as toolkitApp
-// above), so returning a raw DOM element here is intentional — just never
-// import gui-app.ts's raw-win return from an app's DOM-free .ts source.
-const instanceValues = new WeakMap<Element, unknown>();
+// Per-instance values key off the same interned semantic handle returned to
+// callers, so cache hits retain identity without exposing the native frame.
+const instanceValues = new WeakMap<WindowHandle, unknown>();
 
 export interface ToolkitInstanceWindowOpts {
   app: string;
@@ -282,28 +258,25 @@ export interface ToolkitInstanceWindowOpts {
 export async function mountToolkitInstanceWindow<T>(
   opts: ToolkitInstanceWindowOpts,
   build: (chrome: WindowChrome) => T,
-): Promise<{ win: unknown; value: T }> {
+): Promise<{ win: WindowHandle; value: T }> {
+  let mount: Box | null = null;
   const win = await mountWindow({
     ...opts,
     layeredBase: true,
     body: () => {
-      const mount = document.createElement("div");
-      mount.className = "yore-mount";
-      mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+      mount = new Box().wFull().hFull().minW(0).minH(0);
       return mount;
     },
-    setup(win: CbWindow, root: ParentNode) {
-      const mount = root.querySelector(".yore-mount");
-      if (mount instanceof HTMLElement) {
-        instanceValues.set(win as unknown as Element, build(windowChrome(win, mount)));
-      }
+    setup(win: CbWindow) {
+      if (!mount) return;
+      instanceValues.set(win, build(windowChrome(win, mount)));
     },
     // `document` is opaque to the toolkit (typed `unknown` above); app-mount
     // wires the DocumentCfg. Cast past WindowManifest's concrete `document`.
   } as WindowManifest);
   return {
-    win: win as unknown as Element,
-    value: instanceValues.get(win as unknown as Element) as T,
+    win,
+    value: instanceValues.get(win) as T,
   };
 }
 
@@ -327,8 +300,9 @@ export function onWindowClose(win: unknown, fn: (win: unknown) => void): void {
   if (typeof win !== "object" || win === null) return;
   if (closeWired.has(win)) return;
   closeWired.add(win);
+  const target = windowHandle(win);
   const off = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-    if (closingWin !== win) return;
+    if (windowHandle(closingWin) !== target) return;
     off();
     fn(win);
   });
@@ -338,34 +312,31 @@ export function onWindowClose(win: unknown, fn: (win: unknown) => void): void {
 // windows that neither toolkitApp's singleton path nor mountToolkitInstanceWindow's
 // instanceKey path cover — e.g. Machines' "New Virtual Machine" gallery sheet
 // (mountWindow's `sheet` option, no instanceKey) and Scribe's per-window editor+
-// REPL panes. Both hand-roll the same yore-mount div + querySelector + windowChrome
-// dance inline; this factors it into one call. `manifest` is passed straight to
+// REPL panes. Both need the same retained mount Box + windowChrome wiring;
+// this factors it into one call. `manifest` is passed straight to
 // mountWindow (any option works) minus body/setup, which this owns; `build(chrome)`
 // runs against the mount point like toolkitApp's body callback. Unlike
 // mountToolkitInstanceWindow it does NOT remember `build`'s value across a cache
 // hit — use that one when the built value must survive caching. Returns
-// `{ win, value }` — same DOM-boundary contract (raw win for the caller's own
-// dom-host sibling, value for app .ts).
+// `{ win, value }` returns the semantic window identity plus the built value.
 export async function mountToolkitWindow<T>(
   manifest: Record<string, unknown>,
   build: (chrome: WindowChrome) => T,
-): Promise<{ win: unknown; value: T | undefined }> {
+): Promise<{ win: WindowHandle; value: T | undefined }> {
   let value: T | undefined;
+  let mount: Box | null = null;
   const win = await mountWindow({
     ...manifest,
     layeredBase: true,
     body: () => {
-      const mount = document.createElement("div");
-      mount.className = "yore-mount";
-      mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+      mount = new Box().wFull().hFull().minW(0).minH(0);
       return mount;
     },
-    setup(win: CbWindow, root: ParentNode) {
-      const mount = root.querySelector(".yore-mount");
-      if (mount instanceof HTMLElement) value = build(windowChrome(win, mount));
+    setup(win: CbWindow) {
+      if (mount) value = build(windowChrome(win, mount));
     },
     // `manifest` is a caller-supplied Record — app/title/etc. are validated at
     // the caller. Cast to the concrete WindowManifest the mount expects.
   } as unknown as WindowManifest);
-  return { win: win as unknown as Element, value };
+  return { win, value };
 }

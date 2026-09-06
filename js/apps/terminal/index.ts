@@ -131,9 +131,7 @@ export function create() {
           onNewTab: openNewTabMenu,
           onNewTabDefaults: openDefaultsMenu,
         });
-        view.withHost((el) => {
-          driver = createTerminalDriver(el, store, { onEmpty: () => closeWindow(win) });
-        });
+        driver = createTerminalDriver(view.panesHost, store, { onEmpty: () => closeWindow(win) });
         return { driver, store };
       },
     );

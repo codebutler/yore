@@ -1,5 +1,5 @@
 // executor-window.ts — the page-side driver for Executor. The toolkit view
-// hands the stage host here via `.hostEl()`; the framed screen <canvas>,
+// hands the stage Widget here; the framed screen <canvas>,
 // input forwarding, audio playback, and clipboard bridging all go through
 // `sdk/platform/` (dom.ts/canvas.ts) so this file never names a DOM type.
 //
@@ -14,12 +14,12 @@
 // the engine's SharedArrayBuffer heap directly (rootless snapshot table,
 // input ring, futex rings) — the same cross-thread SAB seams as before, just
 // with the module's home moved off the page. Framed mode transfers the
-// visible `<canvas>`'s rendering control to the worker via
-// `sdk/platform/canvas.ts`'s `transferCanvasToWorker` — a genuinely
+// visible Canvas Widget's rendering control to the worker via its one-time
+// `transferToWorker()` operation — a genuinely
 // different shape from `sdk/platform/engine-host.ts`'s `EngineHost.boot()`
 // (an in-page glue that calls `getContext` on the element itself; see that
 // module's header), so this driver builds its canvas directly with
-// `createEl`/`El` instead.
+// native DOM instead.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json.
@@ -37,6 +37,7 @@
 // (.finf/.rsrc) Mac metadata synthesizes from records in the backing.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
+import type * as VfsModuleNamespace from "../../vfs/index.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import {
   executorBootArgs,
@@ -58,17 +59,16 @@ import { copyText, getClipboardText } from "../../clipboard.ts";
 import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
 import { workingArea } from "../../window-manager/index.ts";
 import {
-  createEl,
   onGlobalKeys,
   onGlobalPointerStream,
   installFocusGuard,
-  type El,
-  type Host,
   type PointerSample,
   type KeySample,
   type Dispose,
+  onElementPointerStream,
+  elementHasFocus,
 } from "../../../sdk/platform/dom.ts";
-import { transferCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -202,11 +202,11 @@ function debugFlag(key: string): boolean {
   return localStorageGet(key) === "1";
 }
 
-/** Frameless mode mounts NO screen window: pass hostEl=null and no page-side
+/** Frameless mode mounts NO screen window: omit hostWidget and no page-side
  *  canvas exists at all (the SDL screen canvas is a dummy OffscreenCanvas in
  *  the worker; input arrives via the bridge ring, never a canvas). */
 export function createExecutorDriver(
-  hostEl: Host | null,
+  hostWidget: Box | null,
   opts: ExecutorDriverOptions = {},
 ): ExecutorInstance {
   // Per-instance identity (docs/executor-per-instance-plan.md). The default
@@ -224,33 +224,34 @@ export function createExecutorDriver(
   // transferred to the worker at boot (SDL's software blit paints it from
   // there); this element keeps the page jobs — focus, and the input listeners
   // that forward into the worker.
-  let canvasEl: El | null = null;
-  if (hostEl != null) {
-    const host = hostEl;
-    host.clear();
-    const stage = createEl("div");
-    stage.style("position", "relative");
-    stage.style("width", "100%");
-    stage.style("height", "100%");
-    stage.style("display", "flex");
-    stage.style("align-items", "center");
-    stage.style("justify-content", "center");
-    stage.style("background", "#000");
-    stage.style("overflow", "hidden");
-    const cv = createEl("canvas");
-    cv.attr("id", "canvas");
-    cv.attr("width", String(SCREEN_W));
-    cv.attr("height", String(SCREEN_H));
-    cv.attr("tabindex", "-1");
-    cv.style("display", "block");
-    cv.style("width", SCREEN_W + "px");
-    cv.style("height", SCREEN_H + "px");
-    cv.style("background", "#000");
-    cv.style("outline", "0");
-    cv.onPointerStream({ onContextMenu: (p) => p.preventDefault() });
-    stage.append(cv);
-    host.mount(stage);
-    canvasEl = cv;
+  let canvasEl: Canvas | null = null;
+  let canvasNative: HTMLElement | null = null;
+  if (hostWidget) {
+    hostWidget.clearChildren();
+    const stage = new Box()
+      .relative()
+      .wFull()
+      .hFull()
+      .flexRow()
+      .items("center")
+      .justify("center")
+      .bg("#000")
+      .clip();
+    const canvas = new Canvas()
+      .controlId("canvas")
+      .tabIndex(-1)
+      .display("block")
+      .w(SCREEN_W)
+      .h(SCREEN_H)
+      .bg("#000")
+      .outline("none");
+    canvasNative = canvas.__deprecated_el;
+    onElementPointerStream(canvasNative, {
+      onContextMenu: (p) => p.preventDefault(),
+    });
+    stage.child(canvas);
+    hostWidget.child(stage);
+    canvasEl = canvas;
   }
 
   let worker: Worker | null = null;
@@ -263,7 +264,7 @@ export function createExecutorDriver(
   const cleanups: Dispose[] = [];
   const pcmPlayer = createPcmPlayer();
 
-  type VfsModule = typeof import("../../vfs/index.ts");
+  type VfsModule = typeof VfsModuleNamespace;
 
   // A VFS entry carrying classic-Mac xattrs. vfs.list/stat return the loose
   // VfsEntry (mac fields via its index signature, typed `unknown`); this is
@@ -346,11 +347,11 @@ export function createExecutorDriver(
   // ── framed-mode input forwarding (page DOM → worker injection) ───────────
   // SDL's listeners now live on the worker's stub canvas; the page forwards
   // real events with fractional coords (dosbox/scummvm pattern).
-  function wireFramedInput(cv: El, w: Worker): Dispose {
+  function wireFramedInput(cv: HTMLElement, w: Worker): Dispose {
     const buttons = [false, false, false];
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (p: PointerSample) => {
-      const r = cv.measure();
+      const r = cv.getBoundingClientRect();
       return { fx: (p.clientX - r.left) / r.width, fy: (p.clientY - r.top) / r.height };
     };
     // Click count (the old `MouseEvent.detail` this forwarded, which the
@@ -390,7 +391,7 @@ export function createExecutorDriver(
     };
     // Hover/press stay canvas-scoped (fire only while the pointer is over the
     // canvas), matching the original mousemove/mousedown wiring.
-    const disposeStream = cv.onPointerStream({
+    const disposeStream = onElementPointerStream(cv, {
       onMove: (p) => sendMouse("mousemove", p),
       onDown: (p) => {
         cv.focus();
@@ -411,7 +412,7 @@ export function createExecutorDriver(
 
     // Keyboard: only while the Mac screen canvas holds focus.
     const sendKey = (kind: string, k: KeySample) => {
-      if (!cv.hasFocus()) return;
+      if (!elementHasFocus(cv)) return;
       k.preventDefault();
       w.postMessage({
         type: "input",
@@ -552,7 +553,7 @@ export function createExecutorDriver(
 
       // Host provided → framed (the canvas IS the Mac screen), even when the
       // global decoration preference is frameless.
-      const rootless = hostEl == null && rootlessEnabled();
+      const rootless = hostWidget == null && rootlessEnabled();
       // Rootless: the guest screen IS the Yore desktop (identity coordinate
       // map) — size it to the viewport minus the taskbar. Whole-screen apps
       // (MacPaint's gray "desk" window with its palettes) then fill the
@@ -664,7 +665,7 @@ export function createExecutorDriver(
       };
       const transfer: Transferable[] = [];
       if (canvasEl) {
-        const offscreen = transferCanvasToWorker(canvasEl);
+        const offscreen = canvasEl.transferToWorker(SCREEN_W, SCREEN_H);
         bootMsg.canvas = offscreen;
         transfer.push(offscreen);
       }
@@ -681,10 +682,10 @@ export function createExecutorDriver(
         }
       }, 1000);
 
-      if (canvasEl) {
-        cleanups.push(wireFramedInput(canvasEl, w));
+      if (canvasEl && canvasNative) {
+        cleanups.push(wireFramedInput(canvasNative, w));
         canvasEl.focus();
-        installFocusGuard(canvasEl, { isLive: () => !!worker });
+        installFocusGuard(canvasNative, { isLive: () => !!worker });
       }
 
       await ready;
@@ -730,7 +731,7 @@ export function createExecutorDriver(
   // the frontmost content window). Framed: focus the screen canvas.
   function raise(): void {
     if (compositor) compositor.raise();
-    else if (canvasEl?.isConnected()) canvasEl.focus();
+    else if (canvasNative?.isConnected) canvasEl?.focus();
   }
 
   return { boot, teardown, raise, group };

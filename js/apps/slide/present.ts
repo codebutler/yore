@@ -15,7 +15,7 @@ import { bgForCard } from "./model.ts";
 import { playTransition } from "./transition.ts";
 import { createScriptSession } from "./script.ts";
 import { importCss } from "../../css-import.ts";
-import { wrapEl } from "../../../sdk/platform/dom.ts";
+
 import type { SlideEntry, SlideWin, SlideBackground, SlideLink, SlideObj } from "./slide-window.ts";
 
 // The window handle startPresentation actually needs: a mounted Slide
@@ -26,6 +26,12 @@ export type PresentWin = SlideWin & { _instance: SlideEntry };
 // so its CSS must be global — not the shadow-adopted style.css. Adopt the
 // .slide-present-overlay-scoped sheet into document.adoptedStyleSheets once.
 let overlayCssAdopted = false;
+
+function closestElement(target: EventTarget | null, selector: string): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  const match = target.closest(selector);
+  return match instanceof HTMLElement ? match : null;
+}
 async function ensureOverlayCss(): Promise<void> {
   if (overlayCssAdopted) return;
   overlayCssAdopted = true;
@@ -74,7 +80,7 @@ export function startPresentation(win: PresentWin): void {
     idx = Math.max(0, Math.min(i, stack!.cards.length - 1));
     stack!.current = idx;
     paintCurrent();
-    if (idx !== prev) playTransition(wrapEl(card), stack!.cards[idx].transition || "none");
+    if (idx !== prev) playTransition(card, stack!.cards[idx].transition || "none");
   }
 
   // One persistent VM for the whole presentation, so script state (the G
@@ -90,7 +96,7 @@ export function startPresentation(win: PresentWin): void {
   window.addEventListener("resize", fit);
 
   card.addEventListener("click", (e: MouseEvent) => {
-    const btnEl = (e.target as HTMLElement).closest<HTMLElement>(".slide-obj-button");
+    const btnEl = closestElement(e.target, ".slide-obj-button");
     if (!btnEl) return;
     const layer = btnEl.dataset.layer;
     const c = stack!.cards[idx];

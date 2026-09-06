@@ -33,14 +33,9 @@ import {
   type SlideWin,
   type SlideShareModule,
 } from "./slide-window.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import { pathLabel } from "./slide-model.ts";
 import type { SlideShareEntry } from "./share.ts";
-
-// share.ts is dynamically imported at runtime (shareModule(), below) so the
-// network/collab stack stays out of Slide's cold-boot path — this is a
-// type-only import (fully erased) purely to name its exported shape.
-type ShareModule = typeof import("./share.ts");
+import type * as ShareModule from "./share.ts";
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
@@ -93,7 +88,7 @@ function liveSlides(): SlideWin[] {
   return getAllInstanceWindows("slide") as SlideWin[];
 }
 function isWinVisible(win: SlideWin): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+  return !win.flag("minimized") && !win.flag("closed");
 }
 
 interface SlideDraftBody {
@@ -142,12 +137,7 @@ function newEntry(path: string | null, win: SlideWin, view: SlideViewHandle): Sl
 
 // Build the driver over the view's stage host + run its ready (load + history).
 function attachDriver(entry: SlideEntry): Promise<void> {
-  let hostEl: Host | null = null;
-  entry.view.withStageHost((el) => {
-    hostEl = el;
-  });
-  if (!hostEl) throw new Error("Slide stage host was not provided");
-  entry.driver = createSlideDriver(hostEl, entry);
+  entry.driver = createSlideDriver(entry.view.stageHost, entry);
   return entry.driver.ready;
 }
 
@@ -176,8 +166,8 @@ export function create() {
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.
-  let _share: ShareModule | null = null;
-  async function shareModule(): Promise<ShareModule> {
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }
@@ -296,7 +286,7 @@ export function create() {
             }
             entry.shareInfo = null;
             try {
-              entry.win.dataset.closed = "1";
+              entry.win.setFlags({ closed: true });
             } catch {
               /* ignore */
             }
@@ -332,7 +322,7 @@ export function create() {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: SlideWin) => {
       const entry = win._instance;
-      if (!entry || win.getAttribute("app") !== "slide") return;
+      if (!entry || win.app() !== "slide") return;
       entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -476,7 +466,7 @@ export function create() {
   // the time a scripting verb can reach it.
   function frontStack(): SlideWin & { _instance: SlideEntry } {
     const wins = liveSlides().filter(isWinVisible);
-    const win = wins.find((w) => w.classList.contains("active")) || wins[wins.length - 1];
+    const win = wins.find((w) => w.flag("active")) || wins[wins.length - 1];
     if (!win) {
       throw new YoreError("No Slide stack window is open", "APP_NOT_RUNNING");
     }

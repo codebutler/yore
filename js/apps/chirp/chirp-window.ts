@@ -11,7 +11,7 @@
 import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
 import { current, setScreenName } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
-import { pickLocalFile, type Host } from "../../../sdk/platform/dom.ts";
+import { pickLocalFile } from "../../../sdk/platform/dom.ts";
 import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
 import {
   Box,
@@ -83,8 +83,8 @@ export interface AutocompleteHost {
  *  own `@`-trigger + screen-name-list instantiation of the app-neutral
  *  `sdk/gui/inline-completion.ts` widget. Returns a disposer that removes
  *  the listeners and the shared popover. */
-export function attachAutocomplete(hostEl: Host, host: AutocompleteHost): () => void {
-  return attachInlineCompletion<string>(hostEl, {
+export function attachAutocomplete(field: TextArea, host: AutocompleteHost): () => void {
+  return attachInlineCompletion<string>(field, {
     trigger: "@",
     getCandidates: (fragment) => host.getCandidates(fragment),
   });
@@ -94,10 +94,9 @@ export function attachAutocomplete(hostEl: Host, host: AutocompleteHost): () => 
 // Edit Profile — a customDialog form (name / bio / links / avatar upload).
 // Given the current user's cached profile, it publishes the edited profile
 // event and updates the cross-app screen name; `onSaved` lets the view
-// re-skin already-rendered feeds. Toolkit widgets throughout except the
-// avatar preview (a raw `<img>` via `createEl`, for the live blob-URL
-// preview); the upload button drives the platform file picker instead of a
-// hidden `<input type=file>`.
+// re-skin already-rendered feeds. Toolkit widgets own the form and live
+// avatar preview; the upload button drives the platform file picker instead
+// of a hidden file input.
 // ---------------------------------------------------------------------------
 export interface EditProfileDeps {
   profile: unknown; // the user's latest ProfileEvent, or undefined
@@ -123,9 +122,9 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .w(64)
     .h(64)
     .rounded("50%")
-    .style("object-fit", "cover")
+    .objectFit("cover")
     .bg(fg(0.08))
-    .style("flex", "0 0 auto");
+    .flex("0 0 auto");
   let hasCustomAvatar = false;
   const showIdenticon = () => {
     identiconSvg(myPk, 64).then((svg: string) => {
@@ -209,7 +208,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .placeholder("Display name");
 
   const bioInputWidget = styleField(new TextArea())
-    .attr("maxlength", "200")
+    .maxLen(200)
     .rows(3)
     .value((prof && prof.bio) || "")
     .placeholder("A short bio")
@@ -352,7 +351,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   }
 
   function renderRelays(): void {
-    relayListBox.el.textContent = "";
+    relayListBox.clearChildren();
     for (const url of relays) relayListBox.child(relayRow(url));
     syncSave();
   }
@@ -504,7 +503,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
 
   async function renderList(): Promise<void> {
     const rows = await listUploads({ includeDeleted: true });
-    listBox.el.textContent = "";
+    listBox.clearChildren();
     if (!rows.length) {
       listBox.child(new Span().size(14).color(fg(0.5)).italic().padY(10).text("No uploads yet."));
       return;
@@ -553,7 +552,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
 
   await customDialog({
     title: "Chirp Settings",
-    body: body.el,
+    body,
     okLabel: "Close",
     cancel: false,
     parent: deps.parentWin ?? null,

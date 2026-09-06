@@ -50,6 +50,7 @@ import {
   accent,
   fg,
   bgWindow,
+  type ClickInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -120,7 +121,6 @@ interface RosterPeer {
   pubkey: string;
   screenName?: string;
 }
-type Pointerish = Event & { clientX: number; clientY: number };
 
 export interface BeaconView {
   openUrl(url: string): Promise<void>;
@@ -493,8 +493,8 @@ function beaconView(
   const searchInput = new Input({ bare: true })
     .grow()
     .minW(0)
-    .attr("autocomplete", "off")
-    .attr("spellcheck", "false")
+    .autocomplete("off")
+    .spellcheck(false)
     .placeholder("Search posts…");
   searchInput.onInput((v) => searchQuery.set(v));
   const toolbar = new Toolbar()
@@ -518,10 +518,8 @@ function beaconView(
   // ---- sidebar --------------------------------------------------------
   // Per-item context menu: mark read / unsubscribe (subscriptions only).
   // Shared by every non-discover item (top items + subscriptions).
-  function feedContextMenu(value: string): (e: Event) => void {
+  function feedContextMenu(value: string): (e: ClickInfo) => void {
     return (e) => {
-      e.preventDefault();
-      const p = e as Pointerish;
       const items: MenuItem[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
       if (subSet.has(value)) {
         items.push({ separator: true });
@@ -540,7 +538,7 @@ function beaconView(
           },
         });
       }
-      openContextMenu(p.clientX, p.clientY, items);
+      openContextMenu(e.x, e.y, items);
     };
   }
   function mkItem(value: string, label: string, count: number): SidebarItemSpec {
@@ -693,10 +691,8 @@ function beaconView(
     })
       .items("start")
       .child(main);
-    row.on("contextmenu", (e) => {
-      e.preventDefault();
-      const p = e as Pointerish;
-      openPostMenu(p.clientX, p.clientY, ev);
+    row.onRightClick(({ x, y }) => {
+      openPostMenu(x, y, ev);
     });
     return row;
   }
@@ -759,8 +755,8 @@ function beaconView(
     // untrusted in the general case), so scripts never execute either way.
     const bodyHtml = ev.format === "html" ? ev.body || "" : mdToHtml(ev.body || "");
     const frame = new ContentFrame()
-      .attr("sandbox", ARTICLE_SANDBOX)
-      .attr("srcdoc", wrapMarkdownHtml(bodyHtml, ARTICLE_CSS))
+      .sandbox(ARTICLE_SANDBOX)
+      .srcdoc(wrapMarkdownHtml(bodyHtml, ARTICLE_CSS))
       .grow()
       .wFull()
       .borderNone()
@@ -789,14 +785,14 @@ function beaconView(
       .padY(4)
       .padX(6)
       .placeholder("Post title")
-      .attr("maxlength", "200");
+      .maxLen(200);
     const body = new TextArea()
       .grow()
       .minH(0)
       .resize("none")
       .placeholder("Write your post… Markdown supported.");
     const preview = new ContentFrame()
-      .attr("sandbox", ARTICLE_SANDBOX)
+      .sandbox(ARTICLE_SANDBOX)
       .grow()
       .minH(0)
       .wFull()
@@ -831,7 +827,7 @@ function beaconView(
       effect(() => {
         if (composeTab.get() === "preview") {
           // Same wrapper + sheet as the reader, so Preview is WYSIWYG.
-          preview.attr("srcdoc", wrapMarkdownHtml(mdToHtml(body.getValue() || ""), ARTICLE_CSS));
+          preview.srcdoc(wrapMarkdownHtml(mdToHtml(body.getValue() || ""), ARTICLE_CSS));
         } else {
           body.focus();
         }
@@ -856,7 +852,8 @@ function beaconView(
               { value: "preview", label: "Preview" },
             ],
             composeTab,
-          ).attr("variant", "subtle"),
+            { subtle: true },
+          ),
         ),
       )
       .child(body)
@@ -995,7 +992,7 @@ function beaconView(
     .fill()
     .child(toolbar.flexNone())
     .child(mainSplit)
-    .child(new StatusBar().cls("yore-selectable").child(new Label().bindText(statusText)));
+    .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
 
   function cleanup(): void {
     tray.remove(TRAY_ID);

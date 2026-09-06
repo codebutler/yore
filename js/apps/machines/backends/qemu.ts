@@ -28,7 +28,7 @@
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Same canvas/pointer-lock/keyboard shape as v86.ts —
 // see that file's header for the rationale (plain `createBlitCanvas()`, not
-// `sdk/platform/canvas.ts`'s `CanvasEl`; `sdk/platform/pointer-lock.ts`;
+// the GUI `Canvas` Widget; `sdk/platform/pointer-lock.ts`;
 // `onGlobalKeys`).
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
@@ -39,7 +39,7 @@ import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { Host } from "../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts";
@@ -51,6 +51,8 @@ import { pointerLock } from "../../../../sdk/platform/pointer-lock.ts";
 import {
   onGlobalKeys,
   onGlobalPointerStream,
+  onElementPointerStream,
+  onElementWheel,
   type Dispose,
   type KeySample,
   type PointerSample,
@@ -242,7 +244,7 @@ export const qemuBackend: Backend = {
       },
     ];
   },
-  async boot(container: Host, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Box, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as QemuConfig;
 
     // Everything the guest needs is vendored (all three arches under
@@ -257,7 +259,7 @@ export const qemuBackend: Backend = {
     let curW = 720;
     let curH = 400;
     cv.setSize(curW, curH);
-    cv.el.attr("tabindex", "0");
+    cv.el.setAttribute("tabindex", "0");
     const canvas = cv.el;
     const screen = mountGuestScreen(container, canvas);
     const blit = cv.ctx();
@@ -631,7 +633,7 @@ export const qemuBackend: Backend = {
     // Keyboard is QKeyCode names in both modes; capture is plain focus in
     // absolute mode, focus-or-pointer-lock in relative mode.
     const absPointer = !!config.absPointer;
-    if (absPointer) canvas.style("cursor", "none");
+    if (absPointer) canvas.style.setProperty("cursor", "none");
     let focused = false;
     let buttonMask = 0;
     const heldKeys = new Set<string>();
@@ -684,7 +686,7 @@ export const qemuBackend: Backend = {
     // whatever scaled/letterboxed size it's shown at, so this stays correct
     // across window resize).
     const sendAbs = (p: PointerSample) => {
-      const rect = canvas.measure();
+      const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const clamp = (v: number) => Math.max(0, Math.min(0x7fff, Math.round(v * 0x7fff)));
       worker.postMessage({
@@ -746,11 +748,19 @@ export const qemuBackend: Backend = {
     };
 
     const disposers: Dispose[] = [
-      canvas.onPointerStream({ onMove, onDown, onContextMenu: (p) => p.preventDefault() }),
+      onElementPointerStream(canvas, { onMove, onDown, onContextMenu: (p) => p.preventDefault() }),
       onGlobalPointerStream({ onUp }),
-      canvas.onWheel(onWheel),
-      canvas.on("focus", onFocus),
-      canvas.on("blur", onBlur),
+      onElementWheel(canvas, onWheel),
+      (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("focus", onFocus, { signal: controller.signal });
+        return () => controller.abort();
+      })(),
+      (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("blur", onBlur, { signal: controller.signal });
+        return () => controller.abort();
+      })(),
       onGlobalKeys(onKeySample),
     ];
     if (!absPointer) disposers.push(pl.onChange(onPointerLockChange));
@@ -884,7 +894,7 @@ export const qemuBackend: Backend = {
         });
         // Terminating this worker also kills QEMU's nested pthread workers.
         worker.terminate();
-        screen.remove();
+        screen.dispose();
       },
     };
   },

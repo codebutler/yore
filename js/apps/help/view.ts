@@ -238,7 +238,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .child(paneTabs)
     // The sidebar (Contents tree / Index list) uses the smaller 10px custom
     // scrollbar; the wider default 16px would crowd the narrow 209px rail.
-    .child(new Box().grow().scrollY().cls("yore-scroll-thin").child(tree).child(indexList));
+    .child(new Box().grow().scrollY().thinScrollbar().child(tree).child(indexList));
 
   // ── Assembly ────────────────────────────────────────────────────────
   const split = new SplitView(leftPane, articlePane, {

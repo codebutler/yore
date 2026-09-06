@@ -17,11 +17,9 @@ import { startApp, stopApp, currentVisualId } from "./app-registry.ts";
 import { enterSaverMode, exitSaverMode } from "./canvas-grid.ts";
 import { pushHandler } from "./keyboard.ts";
 import { property as busProperty } from "./bus.ts";
+import { Box } from "../sdk/gui/toolkit.ts";
+import { mountToDocumentBody } from "../sdk/platform/dom.ts";
 
-// Dynamic import: this module is reached from main.js's pre-swControlled
-// boot graph (via screensaver-orchestrator.js), so a static import of the
-// .ts engine would break the first uncontrolled page load — see main.js's
-// `swControlled` comment.
 async function closeAllMenus() {
   const m = await import("../sdk/gui/menu.ts");
   m.closeAllMenus();
@@ -66,7 +64,7 @@ let run: SaverRun = {
   pointerListeners: null,
 };
 
-let backdrop: HTMLDivElement | null = null;
+let backdrop: Box | null = null;
 let contextmenuGuarded = false;
 
 export function isSaverActive() {
@@ -83,9 +81,8 @@ export function isInputShielded() {
 
 function ensureBackdrop() {
   if (backdrop) return backdrop;
-  backdrop = document.createElement("div");
-  backdrop.id = "saver-backdrop";
-  document.body.appendChild(backdrop);
+  backdrop = new Box().controlId("saver-backdrop");
+  mountToDocumentBody(backdrop.__deprecated_el);
   return backdrop;
 }
 
@@ -245,7 +242,7 @@ export function stopSaver() {
   run.priorFocus = null;
   if (restoreTarget && restoreTarget.isConnected && typeof restoreTarget.focus === "function") {
     try {
-      restoreTarget.focus({ preventScroll: true });
+      restoreTarget.focus();
     } catch {
       /* ignore */
     }

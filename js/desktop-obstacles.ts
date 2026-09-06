@@ -19,7 +19,7 @@
 
 import { getWindowsInGroup } from "./window-manager/index.ts";
 
-const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "yore-taskbar", "yore-desktop-icon"];
+const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", "yore-desktop-icon"];
 
 // A hit-able desktop window: an HTMLElement carrying WindowSurface's
 // toggleCollapse expando (wallpaper "bricks" are real windows).

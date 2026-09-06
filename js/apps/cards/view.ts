@@ -122,12 +122,12 @@ function cardsView(cx: ViewCx): {
 
   // ── toolbar ──
   const jumpInput = new Input({ bare: true })
-    .cls("yore-input-flat")
+    .flat()
     .w(110)
     .size(15)
     .maxLen(1)
-    .attr("spellcheck", "false")
-    .attr("autocomplete", "off")
+    .spellcheck(false)
+    .autocomplete("off")
     .placeholder("Jump to letter…")
     .onInput((v) => {
       const ch = (v || "").slice(0, 1);
@@ -135,11 +135,10 @@ function cardsView(cx: ViewCx): {
       const hit = jumpToLetter(ch);
       if (hit) selectCard(hit);
     });
-  jumpInput.on("keydown", (e) => {
-    const ke = e as Event & { key: string };
-    if (ke.key === "Enter") {
+  jumpInput.onKey((key, preventDefault) => {
+    if (key === "Enter") {
       jumpInput.clear();
-      e.preventDefault();
+      preventDefault();
     }
   });
   const toolbar = new Toolbar()
@@ -166,7 +165,7 @@ function cardsView(cx: ViewCx): {
   const listPane = new Box()
     .minW(0)
     .scrollY()
-    .cls("yore-scroll-thin")
+    .thinScrollbar()
     .bg(accent(0.03))
     .boxBorder()
     .child(
@@ -205,12 +204,9 @@ function cardsView(cx: ViewCx): {
       "color",
       computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))),
     )
-    .attr("spellcheck", "false")
+    .spellcheck(false)
     .placeholder("Title")
-    .bindAttr(
-      "disabled",
-      computed(() => (hasCard.get() ? null : "")),
-    )
+    .bindDisabled(computed(() => !hasCard.get()))
     .onInput((v) => {
       const id = activeId.get();
       if (id) updateCardField(id, "title", v);
@@ -265,20 +261,17 @@ function cardsView(cx: ViewCx): {
         "color",
         computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))),
       )
-      .attr("spellcheck", "false")
-      .attr("autocomplete", "off")
+      .spellcheck(false)
+      .autocomplete("off")
       .placeholder("64 hex characters")
-      .bindAttr(
-        "disabled",
-        computed(() => (hasCard.get() ? null : "")),
-      )
+      .bindDisabled(computed(() => !hasCard.get()))
       .onInput((v) => {
         const id = activeId.get();
         if (!id) return;
         const ok = updatePubkeyField(id, field, v);
         input.border(ok ? accent(0.4) : danger(0.7));
       })
-      .on("blur", () => {
+      .onBlur(() => {
         const id = activeId.get();
         const card = getCard(id);
         if (!id || !card) return;
@@ -309,7 +302,7 @@ function cardsView(cx: ViewCx): {
     .lineHeight(1.35)
     .resize("none")
     .focusStyle((s) => s.outline("none"))
-    .attr("spellcheck", "false")
+    .spellcheck(false)
     .placeholder("Notes…")
     .onInput((v) => {
       const id = activeId.get();

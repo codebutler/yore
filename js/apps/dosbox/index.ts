@@ -37,10 +37,7 @@ export function create() {
     },
     (chrome) => {
       const view = buildDosboxView(chrome);
-      // hostEl runs synchronously — driver is assigned before build returns.
-      view.withHost((el) => {
-        driver = createDosboxDriver(el, { setTitle: (t) => chrome.setTitle(t) });
-      });
+      driver = createDosboxDriver(view.host, { setTitle: (t) => chrome.setTitle(t) });
       return { driver: () => driver! };
     },
     {

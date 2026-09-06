@@ -6,11 +6,10 @@
 // audio (s16le via audio-bridge), CD-ROM insertCd/ejectCd, clipboard.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. The canvas is a PLAIN `El` (never
-// `sdk/platform/canvas.ts`'s `CanvasEl`) — `js/wasm-worker/basilisk-host.ts`
-// calls `getContext("2d")` on it itself, same reason as minivmac.ts.
+// tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
+// Basilisk host paints through the temporary native boundary below.
 
-import { createEl, type Host } from "../../../../sdk/platform/dom.ts";
+import { Canvas, type Box } from "../../../../sdk/gui/toolkit.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startBasiliskEngine } from "../../../wasm-worker/basilisk-host.ts";
@@ -132,15 +131,14 @@ export const basiliskiiBackend: Backend = {
   catalog(): Profile[] {
     return BASILISKII_PROFILES;
   },
-  async boot(container: Host, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Box, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
     try {
       const config = profile.config as unknown as BasiliskConfig;
       const [sw, sh] = config.screen ?? [640, 480];
 
-      const canvas = createEl("canvas");
-      canvas.attr("width", String(sw));
-      canvas.attr("height", String(sh));
+      const canvas = new Canvas().backing(sw, sh);
+      const canvasEl = canvas.__deprecated_el;
       const screen = mountGuestScreen(container, canvas);
 
       const romBytes = await bytesOf(config.rom);
@@ -190,7 +188,7 @@ export const basiliskiiBackend: Backend = {
       let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
       engine = await startBasiliskEngine({
         engineUrl: ENGINE_URL,
-        canvas,
+        canvas: canvasEl,
         romBytes,
         diskBytes,
         extraDisks,
@@ -247,8 +245,16 @@ export const basiliskiiBackend: Backend = {
           })();
         }
       };
-      const offGesture = canvas.on("mousedown", onCanvasGesture);
-      const offFocus = canvas.on("focus", refreshOsClipboard);
+      const offGesture = (() => {
+        const controller = new AbortController();
+        canvasEl.addEventListener("mousedown", onCanvasGesture, { signal: controller.signal });
+        return () => controller.abort();
+      })();
+      const offFocus = (() => {
+        const controller = new AbortController();
+        canvasEl.addEventListener("focus", refreshOsClipboard, { signal: controller.signal });
+        return () => controller.abort();
+      })();
 
       const devices: MachineDevice[] = [
         { kind: "hdd", id: "root", label: "System 7.5 HD" },
@@ -295,7 +301,7 @@ export const basiliskiiBackend: Backend = {
           const files = (await engine?.destroy()) ?? [];
           engine = null;
           if (files.length) await flushExtfsToHome(files);
-          screen.remove();
+          screen.dispose();
           releaseSlot("basiliskii");
         },
       };

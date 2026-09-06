@@ -31,13 +31,10 @@ import {
   unpinFromQuickLaunch,
   findPinByTarget,
 } from "./taskbar/quick-launch.ts";
-import { MenuItem } from "../sdk/gui/menu.ts";
 import { isUserWritableEntry } from "./vfs/user-write-policy.ts";
+import type { MenuItem } from "../sdk/gui/menu.ts";
+import { Icon } from "../sdk/gui/toolkit.ts";
 
-// Dynamic import: this module is statically imported by js/desktop/index.js
-// (part of main.js's pre-swControlled boot graph), so a static import of the
-// .ts engine would break the first uncontrolled page load — see main.js's
-// `swControlled` comment.
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
@@ -138,7 +135,7 @@ function renameEntry(entry: IconEntry, root: Node | undefined) {
 function newItemsFor(parentPath: string) {
   return creatableFiles().map((spec) => ({
     label: spec.label,
-    icon: spec.icon ?? undefined,
+    icon: spec.icon ? new Icon(spec.icon.slice(3)) : undefined,
     action: () => createFile(spec, parentPath),
   }));
 }
@@ -223,7 +220,7 @@ export async function openIconMenu(
         label: "Open With",
         items: candidates.map((c) => ({
           label: c.isDefault ? `${c.label} (default)` : c.label,
-          icon: c.icon ?? undefined,
+          icon: c.icon ? new Icon(c.icon.slice(3)) : undefined,
           action: () => openEntryWith(c.id, entry),
         })),
       }
@@ -240,7 +237,7 @@ export async function openIconMenu(
         // The contributing app's glyph sits on the FAR RIGHT of the row
         // (trailing slot) so plugin actions read as distinct from the
         // shell's own left-icon verbs (Open, Quick Look, …).
-        trailingIcon: a.icon,
+        trailingIcon: a.icon ? new Icon(a.icon.slice(3)) : undefined,
         action: () => runFileAction(a.appId, a.id, entry),
       }));
 
@@ -275,7 +272,7 @@ export async function openIconMenu(
   const ejectItem = isVolumeRoot
     ? {
         label: "Eject",
-        icon: "px-eject",
+        icon: new Icon("eject"),
         action: async () => {
           const { ejectVolume } = await import("./vfs/mounters.ts");
           await ejectVolume(entry.path);

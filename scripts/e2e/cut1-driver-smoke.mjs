@@ -1,10 +1,8 @@
 #!/usr/bin/env node
-// cut1-driver-smoke.mjs — runtime smoke test for the Cut 1 `.hostEl()` → Host
-// migration (sdk/platform/dom.ts's Host class replacing the old HostEl brand
-// + free `host*(hostEl: unknown)` functions). `bun run typecheck` proves a
-// driver's call sites still RESOLVE; only a real boot proves the unwrapped
-// handle still drives the DOM — `unknown` silently accepted the new Host
-// object at every call site that hadn't been retyped, so several drivers
+// cut1-driver-smoke.mjs — runtime smoke test for the driver-to-Widget stage
+// migration. `bun run typecheck` proves a driver's call sites still RESOLVE;
+// only a real boot proves its retained Widget still drives the DOM. Earlier
+// untyped handoffs silently accepted the wrong object at call sites, so drivers
 // compiled clean and then threw at runtime the first time they touched the
 // handle (`body.getRootNode is not a function`, `.addEventListener is not a
 // function`, `appendChild`'s argument "is not of type 'Node'"). Four green CI
@@ -12,9 +10,8 @@
 // it must be run for real (not just committed) before trusting this class of
 // change again.
 //
-// Opens every app whose driver receives a `.hostEl()` handout — the full set,
-// derived with `grep -rl "\.hostEl(" js/apps --include=*.ts` folded to the
-// app dir (37 apps) — and asserts its window paints with ZERO `pageerror`s
+// Opens the complete driver-app inventory established when this harness was
+// added (37 apps) and asserts its window paints with ZERO `pageerror`s
 // (an uncaught exception/rejection — the real crash signal). Console.error
 // noise (a sandboxed test box has no real YoreNet relays, no reachable disc-
 // package host, iframe-sandbox warnings on an about:blank preview before its
@@ -55,9 +52,9 @@
 //    catalog window (a toolkit picker, not a guest boot — see wine/index.ts's
 //    `showCatalog` and executor/index.ts's `openHub`), so the base open+paint
 //    check is fast, safe, and already real signal (the app's own toolkit
-//    chrome + registry wiring, zero pageerrors). The actual `.hostEl()`-
-//    driver code this cut touches (wine-worker-shell.ts / boxed-driver.ts /
-//    rootless-host.ts / wine/view.ts's withHost) only runs once a GUEST
+//    chrome + registry wiring, zero pageerrors). The actual guest-driver code
+//    this cut touches (wine-worker-shell.ts / boxed-driver.ts /
+//    rootless-host.ts) only runs once a GUEST
 //    boots, so give them a long timeout or drive one light guest directly
 //    rather than trusting the hub alone — this script's HEAVY group states
 //    plainly which of the two it actually verified.
@@ -96,7 +93,7 @@ const BASE = (process.argv[2] || "http://127.0.0.1:8199/").replace(/\/?$/, "/");
 const URL_PARAMS = "?user=CutOne&saver=0&welcome=0&mocknet=1";
 
 // ── App groups ───────────────────────────────────────────────────────────
-// The full 37-app set (`grep -rl "\.hostEl(" js/apps --include=*.ts`).
+// The full 37-app driver set captured by this regression harness.
 const SOLO = ["classicube", "doom", "machines", "scummvm", "tic80"]; // exclusive emscripten slot
 const PACKAGE = ["atlas", "butler", "omnia"]; // pull discs/models on open
 const HEAVY = ["wine", "executor"]; // hub-first; guest boot is a bonus check
@@ -256,7 +253,7 @@ async function closeApp(page, id) {
 async function bootDesktop(page) {
   await suppressBootWindows(page);
   await page.goto(BASE + URL_PARAMS, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("yore-taskbar", { timeout: 60000 });
+  await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
   await page.waitForTimeout(2000);
   await freezeTransitions(page);
 }
@@ -414,8 +411,8 @@ for (const id of PACKAGE) {
       // FAIL, not EXCLUDED. EXCLUDED is reserved for a failure positively
       // attributable to an unreachable package host, because only exit code
       // 0/1 is read by CI and exclusions do NOT affect it. A package app that
-      // dies for any OTHER reason — a module init/syntax error, a broken
-      // `.hostEl()` handout, a driver casting a handle — is exactly the
+      // dies for any OTHER reason — a module init/syntax error or a broken
+      // Widget/native-driver handoff — is exactly the
       // regression this script exists to catch, and excluding it would exit 0
       // on a real break. That is the same "green while broken" failure Cut 1
       // shipped; do not soften this back to EXCLUDED to quiet a red run.

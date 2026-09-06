@@ -7,12 +7,11 @@
 // wasm4-window.ts (the DOM driver). Same `.hostEl()` seam as Cam / ClassiCube.
 
 import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface Wasm4View {
   root: Window;
   /** Hand the stage host element to the DOM driver (wasm4-window.ts). */
-  withHost(fn: (el: Host) => void): void;
+  host: Box;
 }
 
 export function buildWasm4View(chrome: WindowChrome): Wasm4View {
@@ -20,6 +19,6 @@ export function buildWasm4View(chrome: WindowChrome): Wasm4View {
   const root = new Window(chrome).fill().bg("var(--bg-window)").child(host);
   return {
     root,
-    withHost: (fn) => host.hostEl(fn),
+    host,
   };
 }

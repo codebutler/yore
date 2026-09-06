@@ -1,21 +1,6 @@
-// buzz-window.ts — the small driver for Buzz's irreducibly-imperative
-// composer bits, handed the message <textarea> / color-input elements via
-// the toolkit's `.hostEl()` escape hatch. Everything else in Buzz (buddy
-// list, message threads, room member list, dialogs) is toolkit widgets on
-// signals; only these genuinely need direct element control:
-//   1. the message <textarea> caret (smiley insertion, @mention commit,
-//      enter-to-send, live format preview),
-//   2. the <input type=color> (no color widget in the toolkit yet), and
-//   3. the smiley-picker + @mention autocomplete popovers.
-//
-// DOM-FREE (#627 Phase 3): checked with the no-DOM lib by
-// tsconfig.nodom.json. The `.hostEl()` handouts (the textarea/color-input
-// elements the VIEW already built as toolkit widgets) arrive as `Host`
-// handles (sdk/platform/dom.ts) and are unwrapped to a full `El` via
-// `Host.node()` — the one unavoidable driver-only escape hatch, living in
-// platform. The smiley grid + @mention row are built as toolkit widgets
-// (`GhostButton`/`Img`/`Box`/`Span`) rather than raw markup, since
-// `openPopover`/`openListbox` both take widget content.
+// buzz-window.ts — shared DOM-free composer behavior for Buzz's IM and room
+// views. The textarea, color input, smiley picker, and mention list are all
+// toolkit widgets; caret state crosses only as value offsets.
 //
 // The two popovers ride the shared floating-layer engine (menu convergence
 // #420 PR3): the smiley grid is a static `openPopover` (sdk/gui/surface.ts —
@@ -33,8 +18,17 @@ import { PICKER_EMOJI } from "./buzz-model.ts";
 import { identiconSvg } from "../../identicon.ts";
 import { openPopover, type PopoverHandle, type Bounds } from "../../../sdk/gui/surface.ts";
 import { openListbox, type ListboxHandle } from "../../../sdk/gui/listbox.ts";
-import { Box, Span, Img, GhostButton, Widget, accent, bgWindow } from "../../../sdk/gui/toolkit.ts";
-import { createEl, type El, type Host, type KeySample } from "../../../sdk/platform/dom.ts";
+import {
+  Box,
+  Span,
+  Img,
+  GhostButton,
+  Input,
+  TextArea,
+  Widget,
+  accent,
+  bgWindow,
+} from "../../../sdk/gui/toolkit.ts";
 
 interface MentionCandidate {
   pubkey: string;
@@ -80,7 +74,7 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
       // leaving GhostButton's other defaults (minW 0, transparent rest
       // state) intact.
       .hover((s) => s.bg(accent(0.12)).border(accent(0.4)));
-    choice.child(new Img().attr("alt", item.code).src(item.src).w(16).h(16));
+    choice.child(new Img().alt(item.code).src(item.src).w(16).h(16));
     choice.onClick(() => onPick(item.code));
     grid.child(choice);
   }
@@ -105,21 +99,20 @@ export interface ComposerOpts {
 }
 
 export interface ComposerHandle {
-  bindTextarea: (el: Host) => void;
-  bindColor: (el: Host) => void;
+  textarea: TextArea;
+  colorInput: Input;
   getText(): string;
   clear(): void;
   focus(): void;
-  applyPreview(): void;
   insert(str: string): void;
   openSmileyPicker(anchor: { left: number; top: number; bottom: number }, anchorEl?: unknown): void;
   dispose(): void;
 }
 
 // Detect an in-progress `@mention` at the caret; returns { start, query } or null.
-function mentionContext(el: El): { start: number; query: string } | null {
-  const value = el.getValue() || "";
-  const caret = el.selectionStart();
+function mentionContext(textarea: TextArea): { start: number; query: string } | null {
+  const value = textarea.getValue();
+  const caret = textarea.getSelection()?.from ?? value.length;
   let i = caret;
   while (i > 0) {
     const ch = value[i - 1];
@@ -146,8 +139,17 @@ function buildMentionRow(c: MentionCandidate): Widget {
 }
 
 export function createComposer(opts: ComposerOpts): ComposerHandle {
-  let ta: El | null = null;
-  let colorEl: El | null = null;
+  const textarea = new TextArea().rows(opts.rows ?? 3);
+  const colorInput = new Input({ bare: true })
+    .type("color")
+    .value(opts.format().color || "#000000")
+    .noBorder()
+    .padX(0)
+    .padY(0)
+    .h(20)
+    .w(24)
+    .cursor("pointer")
+    .bg("transparent");
 
   // — @mention autocomplete state —
   let mentionCtxStart = 0;
@@ -158,24 +160,14 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     return activeFloater?.kind === "mention" ? activeFloater.handle : null;
   }
 
-  function applyPreview(): void {
-    if (!ta) return;
-    const f = opts.format();
-    ta.style("font-weight", f.bold ? "bold" : "");
-    ta.style("font-style", f.italic ? "italic" : "");
-    ta.style("text-decoration", f.underline ? "underline" : "");
-    ta.style("color", f.color && f.color !== "#000000" ? f.color : "");
-  }
-
   function insert(str: string): void {
-    if (!ta) return;
-    const value = ta.getValue();
-    const start = ta.selectionStart();
-    const end = ta.selectionEnd();
-    ta.setValue(value.slice(0, start) + str + value.slice(end));
+    const value = textarea.getValue();
+    const selection = textarea.getSelection();
+    const start = selection?.from ?? value.length;
+    const end = selection?.to ?? value.length;
+    textarea.value(value.slice(0, start) + str + value.slice(end));
     const pos = start + str.length;
-    ta.setSelectionRange(pos, pos);
-    ta.focus();
+    textarea.setSelectionRange(pos, pos).focus();
   }
 
   function ensureMentionOpen(ctxStart: number): void {
@@ -184,14 +176,18 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     closeActiveFloater(); // single-active-popover: closes an open smiley grid
     const handle = openListbox<MentionCandidate>({
       anchor: () => {
-        const r = ta!.measure();
+        const r = textarea.rect();
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       },
       placement: "top-start",
-      className: "yore-buzz-mention-popover",
       maxHeight: 200,
       renderRow: buildMentionRow,
       onActivate: (_c, i) => pickCandidate(i),
+      onDismiss: () => {
+        if (activeFloater?.kind === "mention" && activeFloater.handle === handle) {
+          activeFloater = null;
+        }
+      },
     });
     activeFloater = { kind: "mention", handle };
   }
@@ -202,18 +198,17 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     if (!c || !handle) return;
     const start = mentionCtxStart;
     closeActiveFloater();
-    const value = ta!.getValue() || "";
-    const caret = ta!.selectionStart();
+    const value = textarea.getValue();
+    const caret = textarea.getSelection()?.from ?? value.length;
     const ins = "@" + c.screenName + " ";
-    ta!.setValue(value.slice(0, start) + ins + value.slice(caret));
+    textarea.value(value.slice(0, start) + ins + value.slice(caret));
     const next = start + ins.length;
-    ta!.setSelectionRange(next, next);
-    ta!.focus();
+    textarea.setSelectionRange(next, next).focus();
   }
 
   function refreshMention(): void {
     if (!opts.mentionCandidates) return;
-    const ctx = mentionContext(ta!);
+    const ctx = mentionContext(textarea);
     if (!ctx) {
       if (activeMention()) closeActiveFloater();
       return;
@@ -226,7 +221,8 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     }
     if (activeIndex >= candidates.length) activeIndex = 0;
     ensureMentionOpen(ctx.start);
-    const handle = activeMention()!;
+    const handle = activeMention();
+    if (!handle) return;
     handle.setItems(candidates);
     handle.setHighlight(activeIndex);
   }
@@ -238,27 +234,27 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   // both halves in the same call, an early `return` after the mention branch
   // is the exact same "don't reach the second half" effect
   // stopImmediatePropagation gave two separate same-element listeners.
-  function handleKeyDown(k: KeySample): void {
+  function handleKeyDown(k: { key: string; shift: boolean; preventDefault: () => void }): boolean {
     const handle = activeMention();
     if (handle) {
       if (k.key === "ArrowDown") {
-        k.consume();
+        k.preventDefault();
         activeIndex = (activeIndex + 1) % candidates.length;
         handle.setHighlight(activeIndex);
-        return;
+        return true;
       } else if (k.key === "ArrowUp") {
-        k.consume();
+        k.preventDefault();
         activeIndex = (activeIndex - 1 + candidates.length) % candidates.length;
         handle.setHighlight(activeIndex);
-        return;
+        return true;
       } else if (k.key === "Enter" || k.key === "Tab") {
-        k.consume();
+        k.preventDefault();
         pickCandidate(activeIndex);
-        return;
+        return true;
       } else if (k.key === "Escape") {
-        k.consume();
+        k.preventDefault();
         closeActiveFloater();
-        return;
+        return true;
       }
     }
     // Enter-to-send + typing pulse.
@@ -268,61 +264,32 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     } else if (opts.onTyping) {
       opts.onTyping();
     }
+    return false;
   }
 
-  function bindTextarea(raw: Host): void {
-    ta = raw.node();
-    ta.attr("rows", String(opts.rows ?? 3));
-
-    ta.onKeys((k) => {
-      if (k.kind === "down") {
-        handleKeyDown(k);
-        return;
-      }
-      // keyup — re-evaluate the mention popover on caret movement (arrow/
-      // home/end keys move the caret without an "input" event).
-      if (
-        opts.mentionCandidates &&
-        (k.key === "ArrowLeft" || k.key === "ArrowRight" || k.key === "Home" || k.key === "End")
-      ) {
-        refreshMention();
-      }
-    });
-
-    if (opts.mentionCandidates) {
-      ta.on("input", () => {
-        activeIndex = 0;
-        refreshMention();
-      });
-      // A click elsewhere blurs the textarea (rows activate on pointerdown +
-      // preventDefault, so clicking a mention row does NOT reach here) —
-      // this is the mention popup's outside-dismiss.
-      ta.on("blur", () => {
-        if (activeMention()) closeActiveFloater();
-      });
+  textarea.onKeyDown((key) => {
+    const consumed = handleKeyDown(key);
+    if (
+      !consumed &&
+      opts.mentionCandidates &&
+      (key.key === "ArrowLeft" ||
+        key.key === "ArrowRight" ||
+        key.key === "Home" ||
+        key.key === "End")
+    ) {
+      setTimeout(refreshMention, 0);
     }
-  }
-
-  function bindColor(host: Host): void {
-    // The toolkit has no color widget; create the <input type=color> and
-    // inline-style it to the classic swatch, mounted into the host slot the
-    // view hands us.
-    const hostHandle = host.node();
-    colorEl = createEl("input");
-    colorEl.attr("type", "color");
-    colorEl.setValue(opts.format().color || "#000000");
-    colorEl.style("border", "0");
-    colorEl.style("padding", "0");
-    colorEl.style("height", "20px");
-    colorEl.style("width", "24px");
-    colorEl.style("cursor", "var(--cursor-pointer)");
-    colorEl.style("background", "transparent");
-    colorEl.on("input", () => {
-      if (opts.onColor) opts.onColor(colorEl!.getValue());
-      applyPreview();
+  });
+  if (opts.mentionCandidates) {
+    textarea.onInput(() => {
+      activeIndex = 0;
+      refreshMention();
     });
-    hostHandle.append(colorEl);
+    textarea.onBlur(() => {
+      if (activeMention()) closeActiveFloater();
+    });
   }
+  colorInput.onInput((value) => opts.onColor?.(value));
 
   function openSmileyPicker(
     anchor: { left: number; top: number; bottom: number },
@@ -349,7 +316,6 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       anchor: bounds,
       content,
       placement: "top-start",
-      className: "yore-buzz-smiley-popover",
       onDismiss: () => {
         if (activeFloater?.kind === "smiley") activeFloater = null;
       },
@@ -358,19 +324,15 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   }
 
   return {
-    bindTextarea,
-    bindColor,
-    getText: () => (ta ? ta.getValue() : ""),
+    textarea,
+    colorInput,
+    getText: () => textarea.getValue(),
     clear() {
-      if (ta) {
-        ta.setValue("");
-        applyPreview();
-      }
+      textarea.value("");
     },
     focus() {
-      if (ta) ta.focus();
+      textarea.focus();
     },
-    applyPreview,
     insert,
     openSmileyPicker,
     dispose() {
@@ -381,11 +343,4 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       if (activeMention()) closeActiveFloater();
     },
   };
-}
-
-// Scroll a log container (captured via `.hostEl()`) to the bottom.
-export function scrollToBottom(raw: Host | null): void {
-  if (raw == null) return;
-  const el = raw.node();
-  el.setScrollTop(el.scrollHeight());
 }

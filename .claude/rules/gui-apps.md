@@ -251,8 +251,9 @@ unwound into stores — the audit that closed it is the reference for what
   `Sidebar` (yore-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
   signal — beacon/surf/omnia's rails), `Slider`, `Progress` (+ `.chunky()`),
-  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Glyph` (a bare `px-` sprite
-  span), `Input`, `AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
+  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Glyph` (a host-painted glyph
+  whose constructor requires explicit `{ box, icon }` metrics), `Input`,
+  `AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
   groove/flick), `Label` (a plain styled `<div>` text node — the non-semantic
   fallback when `Para`/`Span`/`Heading` don't fit), the semantic
   primitives + `Table` family (see "Apps are DOM-free" above),
@@ -271,23 +272,21 @@ unwound into stores — the audit that closed it is the reference for what
   a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
   Grid's implicit column-stretch has no flexbox default, so a caller
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
-  settings-network's byte-diff), `DataTable` (renders the table grid via the
-  extracted engine — `sdk/gui/table-grid.ts`'s `createTableGrid`, the
-  @tanstack/table-core state engine lifted off the retired `<yore-table>`
-  custom element —
+  settings-network's byte-diff), `DataTable` (keeps @tanstack/table-core as a
+  private headless state engine and renders the retained view from the Table
+  family, Box, and Icon widgets —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
-  sort/resize/column-reorder/localStorage-persist all carry over. `yore-table.css`
-  is a base sheet (adopted into every app root — `js/app-styles.js`), so a
-  zero-CSS app gets it for free — filer/archiver/internals' six tables ride it,
-  do NOT hand-roll a data grid or a Box list; js/folder-view.js's list mode is
-  the one raw `createTableGrid` consumer outside the toolkit),
+  sort/resize/column-reorder/localStorage-persist all carry over. Presentation
+  uses fluent widget modifiers; there is no table stylesheet or raw table
+  factory. Filer/archiver/internals all use this same widget, so do NOT
+  hand-roll a data grid or a Box list),
   `IconGrid` (the icon-tile grid CONTAINER — shell-migration epic #420,
   picker-family PR-A1: wraps `js/icon-tile.js`'s container-level behaviors —
   `wireGridDeselect`/`wireMarquee`/`arrowKeyTileNav` — plus its shared
   `.yore-marquee`/`.yore-tile-rename` micro-sheet, adopted verbatim via
   `iconTileSheet()` so a shadow root never gets two equivalent copies. Tile
   CONTENT stays the caller's own DOM — `.tile(el, opts)` is an ESCAPE HATCH
-  (same posture as `DataTable.onRowEl`) that appends + wires icon-tile.js's
+  that appends + wires icon-tile.js's
   click/dblclick/contextmenu contract onto an already-built element; the
   widget can't model tile content generically because it varies per surface
   (folder-view.js's glyph+name vs. a future consumer's own shape). The

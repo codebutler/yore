@@ -3,8 +3,8 @@
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
 // the net recv handlers that route incoming actions into store.ts, the manifest
 // bus-event mirroring, the tray icon, and browser online/offline + disconnection
-// detection. Every yore-window handle is the `Element` mountToolkitWindow/
-// mountToolkitInstanceWindow actually hand back; all UI lives in the view
+// detection. Window identity is the interned WindowHandle from
+// mountToolkitWindow / mountToolkitInstanceWindow; all UI lives in the view
 // files. No module-level mutable state — create() builds a fresh instance per
 // launch (the factory-closure rule).
 
@@ -67,6 +67,7 @@ import type { ScriptsStorage } from "./scripts/index.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
+import type { WindowHandle } from "../../../sdk/platform/window.ts";
 import { createBuzzStore } from "./store.ts";
 import { buildBuddyListView, type BuddyListHandle } from "./buddy-list-view.ts";
 import { buildImView } from "./im-window-view.ts";
@@ -80,14 +81,7 @@ import {
   buildPrefsView,
 } from "./dialogs.ts";
 
-// Opaque yore-window handle this DOM-free file touches (checked under
-// tsconfig.nodom.json — no real DOM type is available here). Mirrors the
-// text/index.ts `WinHandle` pattern.
-interface WinHandle {
-  classList: { contains(cls: string): boolean };
-  dataset: { closed?: string };
-  remove(): void;
-}
+type WinHandle = WindowHandle;
 
 const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
 const ERROR_MESSAGES: Record<string, string> = {
@@ -124,10 +118,8 @@ export function create() {
   let signedOn = false;
 
   // Window handles (hand-cached singletons + instance maps). mountToolkitWindow
-  // / mountToolkitInstanceWindow hand back a plain `Element` (the yore-window
-  // node); cast to the opaque `WinHandle` structural type once at entry since
-  // this file (like everywhere else that touches these handles) reads
-  // .dataset/.classList off it — never a real DOM element type.
+  // / mountToolkitInstanceWindow return the interned WindowHandle; visibility
+  // and attention go through flag() / requestAttention, not dataset/classList.
   let signonWin: WinHandle | null = null;
   let signonHandle: SignonHandle | null = null;
   let signonPromise: Promise<void> | null = null;
@@ -186,7 +178,7 @@ export function create() {
         },
         (chrome) => buildSignonView(chrome, { onSignOn: doSignOn, initialName }),
       );
-      signonWin = win as unknown as WinHandle;
+      signonWin = win;
       signonHandle = value as SignonHandle;
     })();
     return signonPromise;
@@ -262,7 +254,7 @@ export function create() {
         },
         (chrome) => buildBuddyListView(chrome, { store, cb: buddyCallbacks }),
       );
-      buddyWin = win as unknown as WinHandle;
+      buddyWin = win;
       buddyHandle = value as BuddyListHandle;
     })();
     return buddyPromise;
@@ -366,7 +358,7 @@ export function create() {
       },
       (chrome) => buildImView(chrome, { store, pubkey, cb: imCallbacks }),
     );
-    const winEl = win as unknown as WinHandle;
+    const winEl = win;
     imWins.set(pubkey, winEl);
     onWindowClose(win, () => {
       imWins.delete(pubkey);
@@ -403,7 +395,7 @@ export function create() {
       },
       (chrome) => buildRoomView(chrome, { store, slug, cb: roomCallbacks }),
     );
-    const winEl = win as unknown as WinHandle;
+    const winEl = win;
     roomWins.set(slug, winEl);
     onWindowClose(win, () => {
       roomWins.delete(slug);
@@ -477,7 +469,7 @@ export function create() {
         },
         (chrome) => buildPrefsView(chrome, { onClose: () => hideWindowGroup(prefsWin) }),
       );
-      prefsWin = win as unknown as WinHandle;
+      prefsWin = win;
       prefsHandle = value ?? null;
     }
     prefsHandle?.refresh();
@@ -498,7 +490,7 @@ export function create() {
         },
         (chrome) => buildAwayView(chrome, { onClose: () => hideWindowGroup(awayWin) }),
       );
-      awayWin = win as unknown as WinHandle;
+      awayWin = win;
       awayHandle = value ?? null;
     }
     awayHandle?.refresh();
@@ -524,7 +516,7 @@ export function create() {
             onClose: () => hideWindowGroup(joinWin),
           }),
       );
-      joinWin = win as unknown as WinHandle;
+      joinWin = win;
       joinHandle = value ?? null;
     }
     showWindowGroup(joinWin);
@@ -685,7 +677,7 @@ export function create() {
       if (!win || isNew) {
         await openImWindow(rec.pubkey, { focus: false, front: false });
         requestAttention(imWins.get(rec.pubkey)!);
-      } else if (!(win.classList.contains("active") && !win.classList.contains("minimized"))) {
+      } else if (!(win.flag("active") && !win.flag("minimized"))) {
         requestAttention(win);
       }
       // net.ts's ActionRecv types peerId as plain `string`, but its own SELF
@@ -846,14 +838,14 @@ export function create() {
     for (const win of imWins.values()) {
       try {
         hideWindowGroup(win);
-        win.remove();
+        win.destroy();
       } catch {}
     }
     imWins.clear();
     for (const win of roomWins.values()) {
       try {
         hideWindowGroup(win);
-        win.remove();
+        win.destroy();
       } catch {}
     }
     roomWins.clear();
@@ -989,7 +981,7 @@ export function create() {
   // ── public surface ──────────────────────────────────────────────────────────
   function isVisible(): boolean {
     const shown = (w: WinHandle | null): boolean =>
-      !!(w && !w.classList.contains("minimized") && !w.dataset?.closed);
+      !!(w && !w.flag("minimized") && !w.flag("closed"));
     return shown(signonWin) || shown(buddyWin);
   }
 

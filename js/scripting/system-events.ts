@@ -19,6 +19,7 @@ import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../window-actions.ts
 import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.ts";
 import { listOwnedTopics } from "./dictionary.ts";
 import { isWindowEl } from "../window-manager/window-el.ts";
+import { windowAt } from "../../sdk/platform/window.ts";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).
@@ -78,16 +79,15 @@ export function isEmittableByScript(topic: string) {
   return true;
 }
 
-// The slice of a yore-window element the window.* snapshots read. Handlers
-// receive whatever the internal topics carry, so narrowing is structural.
-type WindowElLike = { getAttribute?: (name: string) => string | null } | null | undefined;
-
 // Snapshot a yore-window into the shape scripts see in window.* payloads.
-function snapshotWindow(winEl: WindowElLike) {
+// Bus payloads and MutationObserver nodes may still be raw elements —
+// intern via windowAt, then read semantic handle fields.
+function snapshotWindow(winRaw: unknown) {
+  const win = windowAt(winRaw);
   return {
-    app: winEl?.getAttribute?.("app") || null,
-    label: winEl?.getAttribute?.("label") || null,
-    group: winEl?.getAttribute?.("group") || null,
+    app: win?.app() || null,
+    label: win?.label() || null,
+    group: win?.group() || null,
   };
 }
 
@@ -113,12 +113,12 @@ export function installScriptingBridges() {
   // window.* — wrap the existing cb.window.* topics with sanitized snapshots
   unsubs.push(
     busOn(TOPIC_WINDOW_CLOSED, (winEl: unknown) => {
-      busEmit("window.closed", snapshotWindow(winEl as WindowElLike));
+      busEmit("window.closed", snapshotWindow(winEl));
     }),
   );
   unsubs.push(
     busOn(TOPIC_BEFORE_MINIMIZE, (winEl: unknown) => {
-      busEmit("window.minimized", snapshotWindow(winEl as WindowElLike));
+      busEmit("window.minimized", snapshotWindow(winEl));
     }),
   );
 
@@ -133,9 +133,8 @@ export function installScriptingBridges() {
     const mo = new MutationObserver((records) => {
       for (const rec of records) {
         for (const node of rec.addedNodes) {
-          const el = node as WindowElLike;
-          if (isWindowEl(el)) {
-            busEmit("window.opened", snapshotWindow(el));
+          if (isWindowEl(node)) {
+            busEmit("window.opened", snapshotWindow(node));
           }
         }
       }

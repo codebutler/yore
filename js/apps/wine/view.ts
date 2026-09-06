@@ -33,12 +33,10 @@ import {
   fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface WineViewHandle {
   root: Window;
-  /** Hand the content host element to the DOM driver. */
-  withHost(fn: (el: Host) => void): void;
+  host: Box;
   /** Narrate boot progress in the window body (mirrors the progress dialog). */
   setStatus(text: string): void;
   /** Guest surface adopted — drop the boot panel, the canvas is the body now. */
@@ -69,21 +67,14 @@ export function buildWineView(
     .bindVisible(booting)
     .child(new Label().text(label || "Windows program").size(15))
     .child(new Progress().value(null).w("min(240px, 80%)"))
-    .child(
-      new Label()
-        .bindText(status)
-        .size(13)
-        .color(fg(0.65))
-        .style("text-align", "center")
-        .style("overflow-wrap", "anywhere"),
-    );
+    .child(new Label().bindText(status).size(13).color(fg(0.65)).align("center").wrapAnywhere());
   // Panel is a SIBLING of the canvas host, not a child: rootless-host's
   // adoptPrimary does host.replaceChildren() when it installs the guest canvas.
   const root = new Window(chrome).flexCol().fill().relative().child(host).child(panel);
   if (!bare) root.boxBorder().bg("var(--bg-window)");
   return {
     root,
-    withHost: (fn) => host.hostEl(fn),
+    host,
     setStatus: (t) => status.set(t),
     clearLoading: () => booting.set(false),
   };
@@ -91,12 +82,12 @@ export function buildWineView(
 
 export interface GuestFrameHandle {
   root: Window;
-  withHost(fn: (el: Host) => void): void;
+  host: Box;
 }
 
 export function buildGuestFrame(chrome: WindowChrome, bare = false): GuestFrameHandle {
   const host = new Box().grow().relative().clip().minH(0);
   const root = new Window(chrome).flexCol().fill().child(host);
   if (!bare) root.boxBorder().bg("var(--bg-window)");
-  return { root, withHost: (fn) => host.hostEl(fn) };
+  return { root, host };
 }

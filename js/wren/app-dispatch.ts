@@ -28,7 +28,7 @@
 // stdlib glue can wrap them in the {__err:{code, message}} envelope every
 // other stdlib host method already uses.
 
-import type { WindowEl } from "../window-manager/window-el.ts";
+import type { FrameGeom } from "../../sdk/platform/window.ts";
 
 const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 const WINDOWED_KINDS = new Set(["app"]);
@@ -37,8 +37,22 @@ const WINDOWED_KINDS = new Set(["app"]);
 // via JSON, so fields are only trusted after the null checks).
 type WinRef = { app?: string | null; id?: unknown } | null | undefined;
 
+// Window surface the dispatcher reads. Real call sites pass interned
+// WindowHandles; tests pass duck-typed stubs with the same methods.
+type DispatchWin = {
+  instanceKey(): string | undefined;
+  label(): string;
+  name(): string;
+  app(): string | null;
+  group(): string | null;
+  flag(name: "minimized" | "active" | "closed"): boolean;
+  setTitle(title: string): void;
+  setFrame(geom: FrameGeom): void;
+  screenRect(): { left: number; top: number; width: number; height: number };
+};
+
 // The injected dependency shapes (method syntax on purpose — the real
-// modules' narrower DOM-typed signatures stay assignable).
+// modules' narrower signatures stay assignable).
 type DispatchAppEntry = {
   label?: string;
   kind?: string;
@@ -55,15 +69,15 @@ type DispatchRegistry = {
   quitApp(id: string): unknown;
   killApp(id: string): unknown;
   loadAppModule(id: string): Promise<unknown>;
-  appWindows(id: string): WindowEl[];
+  appWindows(id: string): DispatchWin[];
   listRunningProcesses(): Array<{ id: string }>;
   isAppActive(id: string): boolean;
 };
 type DispatchWm = {
-  activateWindow(win: WindowEl): void;
-  restoreWindow?(win: WindowEl): void;
-  frontmostWindow?(app: string): WindowEl | null | undefined;
-  clampToViewport?(win: WindowEl, left: number, top: number): { left: number; top: number };
+  activateWindow(win: unknown): void;
+  restoreWindow?(win: unknown): void;
+  frontmostWindow?(app: string): DispatchWin | null | undefined;
+  clampToViewport?(win: unknown, left: number, top: number): { left: number; top: number };
 };
 // The slice of a normalized verb declaration the dispatcher reads/relays.
 type VerbDeclLike = { args?: Record<string, unknown>; jsMethod?: string; raises?: boolean };
@@ -118,36 +132,37 @@ function assertWindowed(entry: DispatchAppEntry, id: string, verb: string) {
   }
 }
 
-// Stamp a stable id on a yore-window so the Win proxy (App.windows) can
+// Stamp a stable id on a window so the Win proxy (App.windows) can
 // re-find it later for property reads and actions. Cached windows
-// (Text/Page/Sheet/Paint/Mail) already carry dataset.instanceKey (the
-// inode); uncached ones (Filer's per-folder, Buzz IM windows) get a
-// fresh `w_<random>` stamped lazily on first snapshot. Stable until the
-// element is removed from the DOM.
-export function ensureWindowId(winEl: WindowEl | null | undefined) {
-  if (winEl?.dataset?.instanceKey) return winEl.dataset.instanceKey;
-  if (winEl?.dataset?.scriptId) return winEl.dataset.scriptId;
-  if (winEl?.dataset) {
-    winEl.dataset.scriptId = "w_" + Math.random().toString(36).slice(2, 10);
-    return winEl.dataset.scriptId;
-  }
-  return null;
+// (Text/Page/Sheet/Paint/Mail) already carry an instanceKey (the inode);
+// uncached ones (Filer's per-folder, Buzz IM windows) get a fresh
+// `w_<random>` minted lazily on first snapshot and stored in a WeakMap
+// keyed by the interned handle. Stable until the window is collected.
+const scriptIds = new WeakMap<object, string>();
+
+export function ensureWindowId(win: DispatchWin | null | undefined) {
+  if (!win) return null;
+  const instanceKey = win.instanceKey();
+  if (instanceKey) return instanceKey;
+  const existing = scriptIds.get(win);
+  if (existing) return existing;
+  const id = "w_" + Math.random().toString(36).slice(2, 10);
+  scriptIds.set(win, id);
+  return id;
 }
 
 // Lightweight window snapshot — what App.windows() returns. Wrapped on
-// the Wren side into a Win class (see stdlib/app.wren). The `label`
-// field falls back to `name` because most windowed apps stamp their
-// title there (per-app fixed) — `label` is only set when the per-instance
-// rename overrides it (Filer folders, document apps).
-function snapshotWindow(winEl: WindowEl) {
-  const r = winEl.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
+// the Wren side into a Win class (see stdlib/app.wren). `label()` already
+// falls back to `name()`.
+function snapshotWindow(win: DispatchWin) {
+  const r = win.screenRect();
   return {
-    id: ensureWindowId(winEl),
-    app: winEl.getAttribute?.("app") || null,
-    label: winEl.getAttribute?.("label") || winEl.getAttribute?.("name") || "",
-    group: winEl.getAttribute?.("group") || null,
-    minimized: !!winEl.classList?.contains("minimized"),
-    focused: !!winEl.classList?.contains("active"),
+    id: ensureWindowId(win),
+    app: win.app() || null,
+    label: win.label() || "",
+    group: win.group(),
+    minimized: win.flag("minimized"),
+    focused: win.flag("active"),
     bounds: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
   };
 }
@@ -236,28 +251,28 @@ export function createAppDispatcher({
   // ── Window targeting (issue #440) ──────────────────────────────────
   // Un-minimize + raise a window so a verb's effect is visible. restoreWindow
   // already brings to front, so the two branches never double-raise.
-  async function raiseWindow(winEl: WindowEl | null | undefined) {
-    if (!winEl) return;
-    // dataset.closed covers a hidden window still mid-fade (hideWindowGroup
-    // adds .minimized only after the fade-out completes).
-    if (winEl.classList?.contains("minimized") || winEl.dataset?.closed) {
+  async function raiseWindow(win: DispatchWin | null | undefined) {
+    if (!win) return;
+    // flag("closed") covers a hidden window still mid-fade (hideWindowGroup
+    // adds minimized only after the fade-out completes).
+    if (win.flag("minimized") || win.flag("closed")) {
       const restore = wm.restoreWindow || (await import("../window-actions.ts")).restoreWindow;
-      restore(winEl as HTMLElement);
+      restore(win);
     } else {
-      wm.activateWindow(winEl);
+      wm.activateWindow(win);
     }
   }
 
   // The window a windowless tell should show its effect on: focus order
   // when the WM lookup is injected (matches toolkit apps' active()), else
-  // the .active window, else the most recently opened.
+  // the active window, else the most recently opened.
   function frontWindowOf(id: string) {
     if (wm.frontmostWindow) {
       const w = wm.frontmostWindow(id);
-      if (w && !w.dataset?.closed) return w;
+      if (w && !w.flag("closed")) return w;
     }
     const wins = registry.appWindows(id);
-    return wins.find((w) => w.classList?.contains("active")) || wins[wins.length - 1] || null;
+    return wins.find((w) => w.flag("active")) || wins[wins.length - 1] || null;
   }
 
   // Resolve an explicit `opts.window` selector — a stable window id
@@ -270,12 +285,9 @@ export function createAppDispatcher({
       if (ensureWindowId(w) === selector) return w;
     }
     for (const w of wins) {
-      const title = w.getAttribute?.("label") || w.getAttribute?.("name") || "";
-      if (title === selector) return w;
+      if (w.label() === selector || w.name() === selector) return w;
     }
-    const open = wins
-      .map((w) => w.getAttribute?.("label") || w.getAttribute?.("name") || ensureWindowId(w))
-      .filter(Boolean);
+    const open = wins.map((w) => w.label() || w.name() || ensureWindowId(w)).filter(Boolean);
     fail(
       "UNKNOWN_WINDOW",
       `${id} has no window "${selector}" (open: ${open.join(", ") || "none"})`,
@@ -341,7 +353,7 @@ export function createAppDispatcher({
     // are already foreground by virtue of starting.
     if (WINDOWED_KINDS.has(entry.kind || "")) {
       const wins = registry.appWindows(id);
-      const first = wins.find((w) => !w.classList?.contains("minimized")) || wins[0];
+      const first = wins.find((w) => !w.flag("minimized")) || wins[0];
       if (first) wm.activateWindow(first);
     }
   }
@@ -419,12 +431,11 @@ export function createAppDispatcher({
   }
 
   function getWindow(ref: WinRef) {
-    const winEl = resolveWinRef(ref);
-    return snapshotWindow(winEl);
+    return snapshotWindow(resolveWinRef(ref));
   }
 
   async function actOnWindow(ref: WinRef, method: string) {
-    const winEl = resolveWinRef(ref);
+    const win = resolveWinRef(ref);
     await gate(ref?.app || "", method);
     // Lazy-load to dodge a startup cycle: the window-actions module
     // depends on a bunch of UI plumbing we don't want at app-dispatch
@@ -433,16 +444,16 @@ export function createAppDispatcher({
     const wins = await import("../windows.ts");
     switch (method) {
       case "close":
-        await wa.closeWindow(winEl as HTMLElement);
+        await wa.closeWindow(win);
         return null;
       case "focus":
-        wins.activateWindow(winEl as HTMLElement);
+        wins.activateWindow(win);
         return null;
       case "minimize":
-        wa.minimizeWindow(winEl as HTMLElement);
+        wa.minimizeWindow(win);
         return null;
       case "restore":
-        wa.restoreWindow(winEl as HTMLElement);
+        wa.restoreWindow(win);
         return null;
       default:
         fail("UNKNOWN_VERB", `window method "${method}" not supported`);
@@ -455,34 +466,27 @@ export function createAppDispatcher({
   // can't strand a window's titlebar off-screen.
   async function setWindowProp(ref: WinRef, prop: string, value: unknown) {
     validateWindowSet(prop, value);
-    const winEl = resolveWinRef(ref);
+    const win = resolveWinRef(ref);
     await gate(ref?.app || "", "window.set");
     switch (prop) {
       case "title": {
-        if (typeof winEl.setTitle !== "function") {
+        if (typeof win.setTitle !== "function") {
           fail("WINDOW_PROP_READ_ONLY", `${ref?.app}#${ref?.id} doesn't support retitling`);
         }
-        winEl.setTitle(value as string); // validateWindowSet proved string
+        win.setTitle(value as string); // validateWindowSet proved string
         break;
       }
       case "bounds": {
         const [x, y, w, h] = (value as number[]).map((n) => Math.round(n));
-        winEl.style.width = w + "px";
-        winEl.style.height = h + "px";
-        // applyHeight reflows the collapse/body split on yore-window; absent
-        // on test stubs. (Historically zero-arg — WindowEl's declaration
-        // models the legacy height param, so widen for the bare call.)
-        (winEl.applyHeight as (() => void) | undefined)?.();
-        const pos = wm.clampToViewport ? wm.clampToViewport(winEl, x, y) : { left: x, top: y };
-        winEl.style.left = pos.left + "px";
-        winEl.style.top = pos.top + "px";
+        const pos = wm.clampToViewport ? wm.clampToViewport(win, x, y) : { left: x, top: y };
+        win.setFrame({ left: pos.left, top: pos.top, width: w, height: h });
         break;
       }
       default:
         // validateWindowSet only lets title/bounds through.
         fail("UNKNOWN_WINDOW_PROP", `window property "${prop}" not settable`);
     }
-    return snapshotWindow(winEl);
+    return snapshotWindow(win);
   }
 
   // ── Generic tell ───────────────────────────────────────────────────

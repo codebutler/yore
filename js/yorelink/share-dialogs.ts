@@ -21,9 +21,8 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.ts";
 import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
-import { importCss } from "../css-import.ts";
-// Adopted into the dialog's shadow root (it's an isolated yore-window now).
-const styleSheet = importCss(import.meta.url, "../../css/yore-shareinfo.css");
+import { Box, Button, Label, Span } from "../../sdk/gui/toolkit.ts";
+import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
 // (js/yorelink/y-session.ts's `participants()`).
@@ -36,10 +35,6 @@ interface Participant {
 /**
  * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: unknown, onStop?: () => void }} opts
  */
-interface ShareInfoWin {
-  setKeyHandler?: (fn: (e: { key: string }) => boolean) => void;
-  remove: () => void;
-}
 
 export function makeShareInfo({
   app,
@@ -57,9 +52,9 @@ export function makeShareInfo({
   parentWin?: unknown;
   onStop?: () => void;
 }) {
-  let win: ShareInfoWin | null = null;
-  let listEl: HTMLElement | null = null;
-  let headingEl: HTMLElement | null = null;
+  let win: WindowHandle | null = null;
+  let listEl: Box | null = null;
+  let headingEl: Box | null = null;
   let shown = false;
   let opening = false;
   let participants: Participant[] = [];
@@ -76,57 +71,79 @@ export function makeShareInfo({
     else if (state === "connecting") text = "Connecting to the host…";
     else if (state === "disconnected") text = "Disconnected — the host left.";
     else text = hostName ? `Hosted by ${hostName} ✓` : "Connected.";
-    headingEl.textContent = text;
-    headingEl.dataset.state = role === "host" ? "hosting" : state;
+    const heading = new Label().text(text).size(13).lineHeight(1.3);
+    if (role !== "host" && state === "connecting") {
+      heading.color("rgb(var(--c-fg) / 0.5)").italic();
+    } else if (role !== "host" && state === "disconnected") {
+      heading.color("rgb(var(--c-warn))");
+    } else {
+      heading.color("rgb(var(--c-fg) / 0.7)");
+    }
+    headingEl.replaceChildren(heading);
   }
 
   function renderList() {
     if (!listEl) return;
-    const badge = (text: string) => {
-      const b = document.createElement("span");
-      b.className = "yore-shareinfo-badge";
-      b.textContent = text;
-      return b;
-    };
-    const frag = document.createDocumentFragment();
-    for (const p of participants) {
-      const li = document.createElement("li");
-      li.className = "yore-shareinfo-person";
-      const name = document.createElement("span");
-      name.className = "yore-shareinfo-name";
-      name.textContent = p.name;
-      li.appendChild(name);
-      if (p.role === "host") li.appendChild(badge("host"));
-      if (p.isSelf) li.appendChild(badge("you"));
-      frag.appendChild(li);
-    }
-    listEl.replaceChildren(frag);
+    const badge = (text: string) =>
+      new Span(text)
+        .flexNone()
+        .size(11)
+        .color("rgb(var(--c-accent))")
+        .border("rgb(var(--c-accent) / 0.5)")
+        .padX(4);
+    listEl.replaceChildren(
+      ...participants.map((p) => {
+        const row = new Box()
+          .flexRow()
+          .gap(6)
+          .padY(2)
+          .padX(4)
+          .child(new Span(p.name).growAuto().nowrap().ellipsis());
+        if (p.role === "host") row.child(badge("host"));
+        if (p.isSelf) row.child(badge("you"));
+        return row;
+      }),
+    );
   }
 
   async function mount() {
-    const root = document.createElement("div");
-    root.className = "yore-shareinfo";
-
-    headingEl = document.createElement("div");
-    headingEl.className = "yore-shareinfo-heading";
-
-    listEl = document.createElement("ul");
-    listEl.className = "yore-shareinfo-list";
-
-    const actions = document.createElement("div");
-    actions.className = "yore-shareinfo-actions";
-    const copyBtn = document.createElement("button");
-    copyBtn.textContent = "Copy link";
-    const stopBtn = document.createElement("button");
-    stopBtn.className = "yore-shareinfo-stop";
-    stopBtn.textContent = role === "host" ? "Stop collab" : "Leave";
-    actions.append(copyBtn, stopBtn);
-
-    root.append(headingEl, listEl, actions);
+    headingEl = new Box();
+    listEl = new Box()
+      .m(0)
+      .p(4)
+      .growAuto()
+      .scrollY()
+      .border("rgb(var(--c-fg) / 0.3)")
+      .bg("var(--bg-input)");
+    const copyBtn = new Button("Copy link")
+      .size(13)
+      .padY(2)
+      .padX(12)
+      .bg("var(--bg-button)")
+      .border("rgb(var(--c-fg) / 0.3)")
+      .color("rgb(var(--c-fg) / 0.9)")
+      .hover((button) => button.bg("rgb(var(--c-accent) / 0.1)"));
+    const stopBtn = new Button(role === "host" ? "Stop collab" : "Leave")
+      .size(13)
+      .padY(2)
+      .padX(12)
+      .bg("var(--bg-button)")
+      .border("rgb(var(--c-fg) / 0.3)")
+      .color("rgb(var(--c-warn))")
+      .hover((button) => button.bg("rgb(var(--c-accent) / 0.1)"));
+    const actions = new Box().flexRow().justify("between").gap(8).children([copyBtn, stopBtn]);
+    const root = new Box()
+      .flexCol()
+      .gap(8)
+      .padY(10)
+      .padX(12)
+      .h("100%")
+      .boxBorder()
+      .children([headingEl, listEl, actions]);
     renderHeading();
     renderList();
 
-    win = await mountWindow({
+    const mounted = await mountWindow({
       app,
       title: "YoreLink",
       utility: true,
@@ -135,7 +152,6 @@ export function makeShareInfo({
       noResize: true,
       noTaskButton: true,
       isolated: true,
-      styles: [styleSheet],
       width: 260,
       height: 260,
       body: root,
@@ -143,6 +159,7 @@ export function makeShareInfo({
       // reopen from the statusbar. Real teardown happens in close().
       onClose: () => hide(),
     });
+    win = mounted;
     shown = true;
     // Parent/child: the dialog dies with its document window.
     if (parentWin)
@@ -150,16 +167,16 @@ export function makeShareInfo({
         if (w === parentWin) destroy();
       });
     let copiedTimer: number | null = null;
-    copyBtn.addEventListener("click", () => {
+    copyBtn.onClick(() => {
       copyText(link);
-      copyBtn.textContent = "Copied!";
+      copyBtn.text("Copied!");
       if (copiedTimer) clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => {
-        copyBtn.textContent = "Copy link";
+        copyBtn.text("Copy link");
         copiedTimer = null;
       }, 1200);
     });
-    stopBtn.addEventListener("click", () => {
+    stopBtn.onClick(() => {
       hide();
       try {
         onStop?.();
@@ -167,7 +184,7 @@ export function makeShareInfo({
         console.error("[share-info] onStop threw:", e);
       }
     });
-    win?.setKeyHandler?.((e: { key: string }) => {
+    mounted.setKeyHandler((e) => {
       if (e.key === "Escape") {
         hide();
         return true;

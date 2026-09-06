@@ -8,21 +8,13 @@
 // for the shared host contract). Every window handle this file touches is
 // opaque (`unknown`) — it never unwraps one itself.
 
-import { importCss } from "../../css-import.ts";
-// The toy-shell layout (.toy-shell flex column + .toy-area canvas host)
-// lives in lib/toy-shell.ts. toy-shell.ts adopts it into the *global*
-// document, which doesn't cross into an isolated window's shadow root —
-// so adopt it into this window's shadow root too via the manifest `styles`.
-const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
-
 import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { isWindowMinimized } from "../../window-manager/window-el.ts";
-import { tooltip } from "../../tooltip.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
+import { Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
-import { createEl, type El } from "../../../sdk/platform/dom.ts";
 
 const TITLE = "Walls";
 const APP_ID = "walls-app";
@@ -31,10 +23,10 @@ export function create() {
   let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let levelEl: El | null = null;
-  let coverageEl: El | null = null;
-  let livesEl: El | null = null;
-  let dirBtn: El | null = null;
+  let levelEl: Span | null = null;
+  let coverageEl: Span | null = null;
+  let livesEl: Span | null = null;
+  let dirBtn: ToolButton | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
@@ -84,28 +76,16 @@ export function create() {
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = createEl("button");
-    restartBtn.addClass("yore-toolbar-btn");
-    restartBtn.text("New Game");
-    dirBtn = createEl("button");
-    dirBtn.addClass("yore-toolbar-btn");
-    tooltip(dirBtn, "Toggle wall direction (Space)");
-    dirBtn.text("DIR ↕");
-    toolbar.append(restartBtn);
-    toolbar.append(dirBtn);
+    const restartBtn = new ToolButton("New Game").onClick(() => game?.restart());
+    dirBtn = new ToolButton("DIR ↕")
+      .tooltip("Toggle wall direction (Space)")
+      .onClick(() => game?.toggleDirection?.());
+    toolbar.child(restartBtn).child(dirBtn);
 
-    levelEl = createEl("span");
-    levelEl.text("LV 1");
-    coverageEl = createEl("span");
-    coverageEl.text("0% / 75%");
-    livesEl = createEl("span");
-    livesEl.text("LIVES 3");
-    const spacer = createEl("span");
-    spacer.addClass("spacer");
-    statusbar.append(levelEl);
-    statusbar.append(coverageEl);
-    statusbar.append(spacer);
-    statusbar.append(livesEl);
+    levelEl = new Span("LV 1");
+    coverageEl = new Span("0% / 75%");
+    livesEl = new Span("LIVES 3");
+    statusbar.child(levelEl).child(coverageEl).child(new Spacer()).child(livesEl);
 
     win = await mountWindow({
       app: APP_ID,
@@ -113,16 +93,12 @@ export function create() {
       singleton: true,
       minimized: true,
       isolated: true,
-      styles: [shellSheet],
       minWidth: 360,
       minHeight: 320,
       width: 640,
       height: 480,
       body: wrapper,
     });
-
-    restartBtn.on("click", () => game?.restart());
-    dirBtn.on("click", () => game?.toggleDirection?.());
 
     host = makeWindowedHost({ area, win, pointerEvents: "auto" });
   }

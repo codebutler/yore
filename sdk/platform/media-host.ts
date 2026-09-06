@@ -4,11 +4,11 @@
 // by either getUserMedia or a VFS blob URL; this module owns that element
 // end-to-end (creation, attachment, styling, lifecycle) so neither program
 // file ever names an `HTMLVideoElement`/`MediaStream`/`MediaStreamConstraints`
-// — DOM types unique to camera/video work that the shared `El` node handle
+// — DOM types unique to camera/video work that the shared `HTMLElement` node handle
 // deliberately doesn't carry (same rationale as canvas.ts owning
 // `HTMLCanvasElement`/`OffscreenCanvas`).
 //
-// THE TYPING TRICK (precedent: canvas.ts's `CanvasEl.ctx()`). `MediaHost.video`
+// THE TYPING TRICK (precedent: the GUI `Canvas.context()`). `MediaHost.video`
 // hands back the REAL <video> element, narrowed to the `MediaSurface`
 // structural shape (`videoWidth`/`videoHeight` — the two reads cam's filter
 // pipeline needs every frame). Because the runtime value genuinely IS the
@@ -33,7 +33,7 @@
 //     of a raw `MediaStreamConstraints` (a DOM type program code — and even
 //     this file's own public signature — must not name).
 
-import { createEl, type El, type Host, type Dispose } from "./dom.ts";
+import { type Dispose } from "./dom.ts";
 import type { CanvasSurface } from "./canvas.ts";
 
 /** The platform-owned <video> element, narrowed to the two live reads a
@@ -55,8 +55,7 @@ export interface CameraConstraints {
 }
 
 export interface MediaHostOpts {
-  /** Opaque host handle the <video> mounts into (a `.hostEl()` handout). */
-  attach: Host;
+  attach: HTMLElement;
   className?: string;
   /** false = fully transparent + non-interactive: cam's hidden frame source,
    *  drawn FROM but never shown directly. Default true (flick's visible
@@ -137,9 +136,9 @@ export interface MediaHost {
 // DECLARATIONS below (each is its own control-flow scope) — so `raw` gets
 // its `HTMLVideoElement` type from THIS function's return annotation
 // instead, not from a guard `createMediaHost` would otherwise repeat.
-function createVideoHandle(): { handle: El; raw: HTMLVideoElement } {
-  const handle = createEl("video");
-  const raw = handle.raw;
+function createVideoHandle(): { handle: HTMLElement; raw: HTMLVideoElement } {
+  const handle = document.createElement("video");
+  const raw = handle;
   if (!(raw instanceof HTMLVideoElement)) {
     throw new Error("media-host: expected a <video> element");
   }

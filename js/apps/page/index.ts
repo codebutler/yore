@@ -31,23 +31,11 @@ import { createPageDriver, type PageEntry, type PageWin } from "./driver.ts";
 import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../awareness-state.ts";
+import type * as ShareModule from "./share.ts";
 
-// Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a yore-window element. `mountToolkitInstanceWindow` hands
-// out an opaque handle, so every value this file receives is treated as
-// `unknown` and narrowed to this app-owned shape at the point of use.
-interface WinHandle {
-  classList: { contains(name: string): boolean };
-  dataset: Record<string, string | undefined>;
-  getAttribute(name: string): string | null;
-  setTitle(label: string): void;
+interface WinHandle extends PageWin {
   _instance?: PageEntry;
 }
-
-// The lazily-imported collab module (./share.ts), typed off its own exports
-// rather than duplicating yorelink/yorelink-doc.ts's unexported hook/status
-// shapes — same `typeof import(...)` pattern as js/apps/egg's lazy modules.
-type ShareModule = typeof import("./share.ts");
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
 // off a share-status callback.
@@ -87,7 +75,7 @@ function livePages(): unknown[] {
 }
 function isWinVisible(win: unknown): boolean {
   const w = win as WinHandle;
-  return !w.classList.contains("minimized") && !w.dataset.closed;
+  return !w.flag("minimized") && !w.flag("closed");
 }
 
 function newEntry(path: string | null, win: unknown, view: PageViewHandle): PageEntry {
@@ -131,7 +119,7 @@ export function create() {
         if (!surface) return null;
         if (format === "pdf") {
           // pdfFromHost is export-pdf.ts's host-handle door: the surface hands
-          // over its content host as a platform `El`, and the one `.raw` read
+          // over its content host as a platform `HTMLElement`, and the one `.raw` read
           // lives inside that fenced module (design doc Decision 7, "Page's
           // PDF export").
           const { pdfFromHost } = await import("../../export-pdf.ts");
@@ -161,8 +149,8 @@ export function create() {
   };
 
   // Collab module is lazy — the network stack stays offline until Share.
-  let _share: ShareModule | null = null;
-  async function shareModule(): Promise<ShareModule> {
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }
@@ -284,7 +272,7 @@ export function create() {
           }
           entry.shareInfo = null;
           try {
-            entry.win.dataset.closed = "1";
+            entry.win.setFlags({ closed: true });
           } catch {
             /* ignore */
           }
@@ -319,7 +307,7 @@ export function create() {
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
       const w = win as WinHandle;
       const entry = w._instance;
-      if (!entry || w.getAttribute("app") !== "page") return;
+      if (!entry || w.app() !== "page") return;
       entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {

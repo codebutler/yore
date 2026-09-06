@@ -118,7 +118,7 @@ export function dataUrlFromPixels(data: CanvasPixels): string {
   scratch.height = data.height;
   const ctx = scratch.getContext("2d");
   if (!ctx) return "";
-  ctx.putImageData(data as unknown as ImageData, 0, 0);
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(data.data), data.width, data.height), 0, 0);
   return scratch.toDataURL();
 }
 

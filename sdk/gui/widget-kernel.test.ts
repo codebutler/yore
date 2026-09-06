@@ -155,6 +155,43 @@ describe("widget kernel", () => {
     });
   });
 
+  test("pointer boundary events stay on their target while ordinary pointer events bubble", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const root = new WidgetNode("column").onPointerEvent((event) =>
+      calls.push(`root ${event.phase}`),
+    );
+    const child = new WidgetNode("label").onPointerEvent((event) =>
+      calls.push(`child ${event.phase}`),
+    );
+    root.append(child).mount(renderer, "desktop");
+
+    const emit = (phase: "enter" | "move" | "leave") =>
+      renderer.emit({
+        type: "pointer",
+        id: child.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: 0,
+        clientX: 10,
+        clientY: 12,
+        movementX: 0,
+        movementY: 0,
+        pressure: 0,
+        bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+
+    emit("enter");
+    emit("move");
+    emit("leave");
+
+    expect(calls).toEqual(["child enter", "child move", "root move", "child leave"]);
+  });
+
   test("routes file paths and external bytes through the file transfer contract", async () => {
     const renderer = new RecordingRenderer();
     const drops: string[][] = [];

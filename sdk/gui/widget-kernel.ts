@@ -1341,7 +1341,15 @@ class MountedRoot<TTarget, TTree> {
       response = strongerEventResponse(response, path[index]._dispatch(event, "capture"));
       if (stopsPropagation(response)) return response;
     }
-    for (const node of path) {
+    // pointerenter/pointerleave are boundary events: native DOM dispatches a
+    // distinct event for each entered/left element, but they do not bubble.
+    // Preserve that contract so a child's leave cannot clear an ancestor's
+    // hover while the pointer is still inside the ancestor.
+    const bubblePath =
+      event.type === "pointer" && (event.phase === "enter" || event.phase === "leave")
+        ? path.slice(0, 1)
+        : path;
+    for (const node of bubblePath) {
       response = strongerEventResponse(response, node._dispatch(event, "bubble"));
       if (stopsPropagation(response)) return response;
     }

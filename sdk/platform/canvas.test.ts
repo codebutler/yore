@@ -1,0 +1,50 @@
+import { expect, test } from "bun:test";
+import { dataUrlFromPixels } from "./canvas.ts";
+
+test("dataUrlFromPixels constructs native ImageData from renderer-neutral pixels", () => {
+  const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const imageDataDescriptor = Object.getOwnPropertyDescriptor(globalThis, "ImageData");
+  const pixels = new Uint8ClampedArray([255, 0, 0, 255]);
+  let written: object | null = null;
+
+  class FakeImageData {
+    constructor(
+      readonly data: Uint8ClampedArray,
+      readonly width: number,
+      readonly height: number,
+    ) {}
+  }
+
+  Object.defineProperty(globalThis, "ImageData", {
+    configurable: true,
+    value: FakeImageData,
+  });
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          putImageData: (value: object) => {
+            written = value;
+          },
+        }),
+        toDataURL: () => "data:image/png;base64,cursor",
+      }),
+    },
+  });
+
+  try {
+    expect(dataUrlFromPixels({ width: 1, height: 1, data: pixels })).toBe(
+      "data:image/png;base64,cursor",
+    );
+    expect(written).toBeInstanceOf(FakeImageData);
+    expect(written).toEqual({ data: pixels, width: 1, height: 1 });
+  } finally {
+    if (documentDescriptor) Object.defineProperty(globalThis, "document", documentDescriptor);
+    else Reflect.deleteProperty(globalThis, "document");
+    if (imageDataDescriptor) Object.defineProperty(globalThis, "ImageData", imageDataDescriptor);
+    else Reflect.deleteProperty(globalThis, "ImageData");
+  }
+});

@@ -24,5 +24,6 @@ export function onStartMenuCloseRequest(handler: () => void): Dispose {
 
 /** Whether dialog chrome currently owns a modal layer above ordinary windows. */
 export function hasOpenModalLayer(): boolean {
+  if (typeof document === "undefined") return false;
   return !!document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim");
 }

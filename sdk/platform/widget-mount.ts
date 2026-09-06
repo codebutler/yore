@@ -10,8 +10,12 @@ export type WidgetMount = (root: WidgetNode) => Dispose;
 
 let mount: WidgetMount | null = null;
 
-export function registerWidgetMount(value: WidgetMount): void {
+export function registerWidgetMount(value: WidgetMount): Dispose {
+  const previous = mount;
   mount = value;
+  return () => {
+    if (mount === value) mount = previous;
+  };
 }
 
 export function mountWidget(root: WidgetNode): Dispose {

@@ -2,29 +2,26 @@
 // style.css). The model stays in store.ts / dates.ts; this file bridges the
 // store's change callback to signals and renders fluent widgets against them.
 
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
-  Label,
   Button,
-  GhostButton,
+  Icon,
+  Input,
+  Label,
   ListRow,
   Segmented,
   StatusBar,
-  EmptyState,
-  Input,
-  Icon,
-  each,
+  bindKeyed,
   bindWidget,
-  signal,
-  computed,
-  accent,
-  fg,
-  warn,
-  bgWindow,
-  type ClickInfo,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  transparentColor as transparent,
+  warningColor as warn,
+  type PressSample,
 } from "../../../sdk/gui/toolkit.ts";
+import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 
 import {
@@ -124,7 +121,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   function setDue(id: string, due: string | null): void {
     updateTask(id, { due }).catch(log("set due"));
   }
-  function openDueMenu(id: string, at: ClickInfo): void {
+  function openDueMenu(id: string, at: PressSample): void {
     const t = getTask(id) as Task | undefined;
     if (!t) return;
     const today = now();
@@ -138,7 +135,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
         : []),
     ];
     // Anchor under the due chip: its bottom-left, from the click's bounds.
-    openMenu({ x: at.left, y: at.bottom, items: menu });
+    openMenu({ x: at.bounds.left, y: at.bounds.bottom, items: menu });
   }
   async function pickDate(id: string): Promise<void> {
     const t = getTask(id) as Task | undefined;
@@ -167,34 +164,39 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .padY(0)
     .ariaLabel("Add task")
     .tooltip("Add task")
-    .child(new Icon("plus"))
+    .child(new Icon("plus").w(14).h(14))
     .bindDisabled(computed(() => draft.get().trim() === ""))
     .onClick(cx.listener(() => cx.dispatch("add-task")));
-  const toolbar = new Box().flexRow().gap(6).p(6).child(addInput).child(addBtn);
+  const toolbar = new Box().flexRow().gap(6).p(6).child(addInput.grow()).child(addBtn);
 
   const filterBar = new Segmented(
     FILTERS.map(({ id, label }) => ({ value: id, label })),
     filter,
   );
 
-  const listWrap = new Box()
-    .relative()
+  const rows = bindKeyed(
+    new Box(),
+    visible,
+    (task) => task,
+    (task) => renderRow(task),
+  );
+  const listWrap = new Box("scroll-region")
+    .flexCol()
     .grow()
+    .minW(0)
+    .minH(0)
     .scrollY()
-    .child(each(visible, (t) => renderRow(t)))
+    .child(rows)
     .child(
-      new EmptyState()
+      new Box("empty-state")
+        .italic()
         .bindText(computed(() => emptyText(filter.get(), items.get().length)))
         .bindVisible(computed(() => visible.get().length === 0)),
     );
 
   const status = new StatusBar()
     .gap(6)
-    .child(
-      new Label()
-        .selectable()
-        .bindText(computed(() => countText(remaining.get(), items.get().length))),
-    )
+    .child(new Label().bindText(computed(() => countText(remaining.get(), items.get().length))))
     .child(new Box().grow())
     .child(
       new Button()
@@ -206,14 +208,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
         .onClick(cx.listener(() => cx.dispatch("clear-completed"))),
     );
 
-  const win = new Window(cx.chrome)
-    .fill()
-    .bg(bgWindow())
-    .color(fg())
-    .child(toolbar)
-    .child(filterBar)
-    .child(listWrap)
-    .child(status);
+  const win = cx.window.fill().child(toolbar).child(filterBar).child(listWrap).child(status);
 
   // A row is one expression: toggle · (editor when editing, else label) · due ·
   // delete, built on the canonical `ListRow` shell (leading = toggle, trailing
@@ -224,32 +219,32 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // one else).
   function renderRow(t: Task): Box {
     const isEditing = computed(() => editing.get() === t.id);
-    return new ListRow({
-      leading: toggleView(t),
-      trailing: deleteView(t),
-      borderBottom: true,
-    })
-      .group()
-      .child(bindWidget(() => (isEditing.get() ? editorView(t) : labelView(t))))
-      .child(dueView(t));
+    return new ListRow()
+      .child(toggleView(t))
+      .child(
+        bindWidget(() => (isEditing.get() ? editorView(t) : labelView(t)))
+          .grow()
+          .minW(0),
+      )
+      .child(dueView(t))
+      .child(deleteView(t));
   }
 
   function toggleView(t: Task): Button {
-    return new GhostButton()
+    return new Button("ghost-button")
       .p(0)
       .size(18)
       .w(22)
       .h(22)
       .color(t.done ? accent() : fg(0.7))
-      .checkboxControl()
-      .checkedState(!!t.done)
+      .semantics({ role: "checkbox", checked: !!t.done })
       .tooltip(t.done ? "Mark as not done" : "Mark as done")
-      .child(new Icon(t.done ? "checkbox-on" : "checkbox"))
-      .onClick(() => setDone(t.id, !t.done).catch(log("toggle")));
+      .child(new Icon(t.done ? "checkbox-on" : "checkbox").w(16).h(16))
+      .onClick(() => void setDone(t.id, !t.done).catch(log("toggle")));
   }
 
   function labelView(t: Task): Label {
-    return new Label()
+    const label = new Label()
       .grow()
       .minW(0)
       .size(16)
@@ -258,8 +253,9 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .cursor("text")
       .text(t.text)
       .tooltip("Double-click to edit")
-      .when(!!t.done, (l) => l.strike().color(fg(0.45)))
       .onDoubleClick(() => editing.set(t.id));
+    if (t.done) label.strike().color(fg(0.45));
+    return label;
   }
 
   function editorView(t: Task): Input {
@@ -277,34 +273,35 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   }
 
   function deleteView(t: Task): Button {
-    return new GhostButton()
-      .reveal()
+    return new Button("ghost-button")
+      .opacity(0.55)
       .padX(4)
       .size(16)
       .color(fg(0.5))
       .ariaLabel("Delete task")
       .tooltip("Delete task")
-      .child(new Icon("trash"))
-      .onClick(() => deleteTask(t.id).catch(log("delete")));
+      .child(new Icon("trash").w(14).h(14))
+      .onClick(() => void deleteTask(t.id).catch(log("delete")));
   }
 
   function dueView(t: Task): Button {
     const today = toDateStr(now());
-    const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : ["transparent", fg(0.7)];
+    const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : [transparent(), fg(0.7)];
     // The click carries its own bounds (GPUI-style), so the menu anchors from
     // the event — no held element reference.
-    return new GhostButton()
+    const button = new Button("ghost-button")
       .rounded(3)
       .padX(6)
       .padY(2)
       .size(14)
       .bg(bgC)
-      .color(fgC)
-      .whenSome(t.due, (b, due) =>
-        b.nowrap().text(formatDue(due, today)).tooltip(`Due ${due} — click to change`),
-      )
-      .when(!t.due, (b) => b.reveal().size(16).tooltip("Set due date").child(new Icon("clock")))
-      .onClick((e) => openDueMenu(t.id, e));
+      .color(fgC);
+    if (t.due) {
+      button.nowrap().text(formatDue(t.due, today)).tooltip(`Due ${t.due} — click to change`);
+    } else {
+      button.opacity(0.55).size(16).tooltip("Set due date").child(new Icon("clock").w(14).h(14));
+    }
+    return button.onClick((e) => openDueMenu(t.id, e));
   }
 
   // ── wire the store (auto-disposed with the View's ownership scope) ──
@@ -323,8 +320,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
 // Public contract stays { focusInput, dispose }; index.ts is unchanged. mountView
 // runs tasksView under one ownership root, so `dispose` tears down every binding,
 // effect, each()-row scope, and the store subscription at once.
-export function buildTasksView(chrome: WindowChrome): TasksView {
-  const { focusInput, dispose } = mountView(chrome, tasksView);
+export function buildTasksView(window: Window): TasksView {
+  const { focusInput, dispose } = mountView(window, tasksView);
   return { focusInput, dispose };
 }
 
@@ -339,7 +336,7 @@ function countText(remaining: number, total: number): string {
   return `${remaining} ${remaining === 1 ? "item" : "items"} left`;
 }
 // Due-chip [background, foreground] by relative-date class.
-function dueColors(cls: string): [string, string] {
+function dueColors(cls: string): [ThemeColor, ThemeColor] {
   if (cls === "is-overdue") return [warn(0.16), warn()];
   if (cls === "is-today") return [accent(0.18), accent()];
   return [accent(0.12), fg(0.9)];

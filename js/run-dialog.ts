@@ -1,6 +1,6 @@
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
-// autocomplete uses sdk/gui/listbox.ts's typeahead-listbox primitive —
+// autocomplete uses the toolkit's retained typeahead-listbox primitive —
 // an anchored, update-in-place popup that floats above the dialog (no
 // backdrop, dialog anchored bottom-left); the input never loses focus
 // while it's open (arrow keys move a caller-owned highlight, rows
@@ -12,25 +12,27 @@
 // handler does not construct or evaluate the popup engine.
 
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import type { ListboxHandle, openListbox as openListboxFunction } from "../sdk/gui/listbox.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
+import type { ListboxHandle } from "../sdk/gui/toolkit.ts";
+import type { GlyphIcon, GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { mountWindow } from "./app-mount.ts";
 import { APPS, openApp, loadAppModule } from "./app-registry.ts";
 import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import { openEntry } from "./file-opener.ts";
-import { glyphForEntry } from "./icon-glyph.ts";
+import { glyphForEntry, glyphFromName } from "./icon-glyph.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.ts";
-import { importCss } from "./css-import.ts";
+import { importCss } from "../sdk/platform/renderer/css-import.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
+import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
+import { viewport } from "../sdk/platform/viewport.ts";
 
 const MAX_SUGGESTIONS = 8;
 
 // One autocomplete row: a VFS path match or a windowed-app match.
 type Suggestion =
   | { kind: "path"; entry: VfsEntry; label?: string; icon: GlyphSpec | null }
-  | { kind?: undefined; id: string; label: string; icon: string | null };
+  | { kind?: undefined; id: string; label: string; icon: GlyphIcon | null };
 
 // The toolkit Input widget — RunState/activeInput hold this widget handle
 // (not a raw <input>) once the popup engine loads. Type-only reference to the
@@ -50,29 +52,26 @@ interface RunState {
 // static import).
 type ToolkitMod = typeof ToolkitModule;
 type PopupEngine = {
-  openListbox: typeof openListboxFunction;
+  openListbox: ToolkitMod["openListbox"];
   Box: ToolkitMod["Box"];
   Span: ToolkitMod["Span"];
   Input: ToolkitMod["Input"];
   Button: ToolkitMod["Button"];
   Glyph: ToolkitMod["Glyph"];
-  accent: ToolkitMod["accent"];
-  fg: ToolkitMod["fg"];
+  accent: ToolkitMod["accentColor"];
+  hex: ToolkitMod["hexColor"];
 };
 let enginePromise: Promise<PopupEngine> | null = null;
 function loadPopupEngine() {
-  return (enginePromise ??= Promise.all([
-    import("../sdk/gui/listbox.ts"),
-    import("../sdk/gui/toolkit.ts"),
-  ]).then(([listboxMod, toolkitMod]) => ({
-    openListbox: listboxMod.openListbox,
+  return (enginePromise ??= import("../sdk/gui/toolkit.ts").then((toolkitMod) => ({
+    openListbox: toolkitMod.openListbox,
     Box: toolkitMod.Box,
     Span: toolkitMod.Span,
     Input: toolkitMod.Input,
     Button: toolkitMod.Button,
     Glyph: toolkitMod.Glyph,
-    accent: toolkitMod.accent,
-    fg: toolkitMod.fg,
+    accent: toolkitMod.accentColor,
+    hex: toolkitMod.hexColor,
   })));
 }
 
@@ -87,7 +86,7 @@ function loadPopupEngine() {
 // sdk/gui/window-surface.ts's FRAME_CSS (`.yore-window.yore-run-dialog`, epic
 // #420 dialogs PR4 — relocated from css/yore-dialog.css, which co-tenanted
 // both dialogs and Run). (The autocomplete popup is a separate
-// sdk/gui/listbox.ts floater, styled with fluent toolkit widget calls — see
+// retained Listbox floater, styled with fluent toolkit widget calls — see
 // buildSuggestionRow below — not CSS either.)
 const runSheets = [importCss(import.meta.url, "../css/yore-run-dialog.css")];
 
@@ -126,10 +125,14 @@ function closePopup() {
 // static at runtime. kind:'app' matches what launchApp toggles cleanly
 // (excludes wallpapers/savers/games-as-takeovers).
 function appCandidates() {
-  const out: { id: string; label: string; icon: string | null }[] = [];
+  const out: { id: string; label: string; icon: GlyphIcon | null }[] = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== "app") continue;
-    out.push({ id, label: entry.label || id, icon: entry.icon || null });
+    out.push({
+      id,
+      label: entry.label || id,
+      icon: entry.icon ? glyphFromName(entry.icon) : null,
+    });
   }
   return out;
 }
@@ -263,7 +266,7 @@ export async function openRunDialog(initialValue = "") {
   // renderSuggestions) can just close over `engine` without re-checking
   // readiness per keystroke.
   const engine = await loadPopupEngine();
-  const { Box, Input, Button, accent } = engine;
+  const { Box, Input, Button, accent, hex } = engine;
 
   // Body content only — the titlebar/close/frame come from yore-window once
   // this is mounted below. Run is a non-modal floating window (no backdrop).
@@ -276,21 +279,15 @@ export async function openRunDialog(initialValue = "") {
 
   bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
 
-  // Bare Input, no toolkit chrome — the adopted base sheet's
-  // `input[type="text"]` rule (font/size/letter-spacing/color/bg/border/
-  // padding/box-sizing) out-specifies `.yore-run-input`'s own resting
-  // declarations at every overlapping property (0-1-1 beats 0-1-0), so the
-  // base face is what actually painted at rest; only `.yore-run-input:focus`'s
-  // border-color + box-shadow (a :focus-qualified class selector beats the
-  // base's plain `input:focus`) ever won. "Port what painted", not "fix".
-  const input = new Input({ bare: true }).w("100%").focusStyle((s) => {
-    // `shadow` isn't in the toolkit's StyleRefinement key list (yet), but
-    // the refinement object IS the widget, so the call captures fine at
-    // runtime — restate that structurally rather than widening the toolkit.
-    (s.border(accent(0.95)) as unknown as { shadow: (v: string) => void }).shadow(
-      `0 0 0 1px ${accent(0.35)}`,
-    );
-  });
+  // Main's generated focus refinement leaves this input borderless at rest
+  // and restores a one-pixel accent border while focused. Keep that odd but
+  // visible behavior: moving focus to Browse reduces the frame by two pixels.
+  const input = new Input({ bare: true })
+    .w("100%")
+    .focusStyle((s) => {
+      s.border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1);
+    })
+    .noBorder();
   input.spellcheck(false);
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);
@@ -302,7 +299,7 @@ export async function openRunDialog(initialValue = "") {
   // `--c-error` custom property with that literal as its fallback, so the
   // fallback is what actually painted in every theme; not a token this
   // module invents, "port what painted"). Hidden unless there's a message.
-  const errorWidget = new Box().mT(6).size(13).color("rgb(200 60 60 / 1)");
+  const errorWidget = new Box().mT(6).size(13).color(hex("#c83c3c"));
   errorWidget.setHidden(true);
   bodyBox.child(errorWidget);
 
@@ -379,7 +376,7 @@ export async function openRunDialog(initialValue = "") {
       );
     }
     row.child(icoBox);
-    row.child(new engine.Span(s.label).flexNone().whiteSpace("nowrap"));
+    row.child(new engine.Span(s.label).flexNone().nowrap());
     if (s.kind === "path" && s.entry?.path) {
       row.child(
         new engine.Span(s.entry.path).grow().align("right").opacity(0.55).size(13).ellipsis(),
@@ -413,9 +410,7 @@ export async function openRunDialog(initialValue = "") {
           }
         },
         canDismissOutside: ({ x, y }) => {
-          if (document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim")) {
-            return false;
-          }
+          if (hasOpenModalLayer()) return false;
           const rect = activeWin?.screenRect();
           return (
             !rect ||
@@ -465,34 +460,31 @@ export async function openRunDialog(initialValue = "") {
   }
 
   input.onInput(() => updateSuggestions());
-  input.onKey((key, preventDefault) => {
-    if (key === "Enter") {
-      preventDefault();
+  input.onKey((event) => {
+    if (event.kind !== "down") return;
+    if (event.key === "Enter") {
       activate(state);
-      return;
+      return { type: "consume" };
     }
-    if (key === "ArrowDown") {
-      preventDefault();
+    if (event.key === "ArrowDown") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex = (state.selectedIndex + 1) % state.suggestions.length;
       updateHighlight();
-      return;
+      return { type: "consume" };
     }
-    if (key === "ArrowUp") {
-      preventDefault();
+    if (event.key === "ArrowUp") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex =
         (state.selectedIndex - 1 + state.suggestions.length) % state.suggestions.length;
       updateHighlight();
-      return;
+      return { type: "consume" };
     }
-    if (key === "Tab") {
+    if (event.key === "Tab") {
       const sel = state.suggestions[state.selectedIndex];
       if (!sel) return;
-      preventDefault();
       input.value((sel.kind === "path" ? sel.entry.path : sel.label) ?? "");
       updateSuggestions();
-      return;
+      return { type: "consume" };
     }
   });
 
@@ -524,8 +516,8 @@ export async function openRunDialog(initialValue = "") {
     onClose: () => close(),
   });
   activeWin = win;
-  // Anchor bottom-left, just above the taskbar. Under permanent html-canvas
-  // hosts, left/top live on the `yore-win-host` — poking `win.style` is a no-op
+  // Anchor bottom-left, just above the taskbar. Under permanent compositor
+  // hosts, left/top live on the host — styling the semantic window is a no-op
   // (and mountWindow may already have cascaded a top-left seed).
   {
     const { windowHandle } = await import("../sdk/platform/window.ts");
@@ -533,7 +525,8 @@ export async function openRunDialog(initialValue = "") {
     const h = frame.offsetSize().height || 121;
     frame.setFrame({
       left: 16,
-      top: Math.max(8, window.innerHeight - h - 56),
+      // Preserve main's 56px bottom offset explicitly.
+      top: Math.max(8, viewport().height - h - 56),
     });
   }
   // Run is a normal window for focus purposes: bring it to the front + make it
@@ -564,7 +557,7 @@ export async function openRunDialog(initialValue = "") {
 export function initRunDialog() {
   pushHandler("run-dialog-launcher", (e) => {
     if (e.key !== "F2") return false;
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+    if (e.meta || e.ctrl || e.alt || e.shift) return false;
     if (isTextInput(e)) return false;
     openRunDialog();
     return true;

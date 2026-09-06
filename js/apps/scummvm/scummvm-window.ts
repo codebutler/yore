@@ -1,10 +1,9 @@
-// scummvm-window.ts — the driver for ScummVM. The toolkit view (view.ts)
-// builds the black stage host and hands it here as a Box; this file
-// owns the canvas + loading/error overlays and the boot/resize/teardown
-// lifecycle, driven entirely through `sdk/platform/engine-host.ts`'s
-// `EngineHost` (canvas creation/attrs, the getElementById shim, the
-// "external" (user-resizable) sizing + snug-fit choreography via
-// `fitToCanvas`, the refocus guard, title routing, and teardown).
+// scummvm-window.ts — the retained driver for ScummVM. The toolkit view
+// (view.ts) builds the black stage host and hands it here as a Box; this file
+// owns the Canvas + loading/error overlays and the boot/teardown lifecycle.
+// The retained renderer owns canvas realization, focus/refocus, input routing,
+// and the OffscreenCanvas handoff. The stage and canvas fill the resizable
+// window body, preserving ScummVM's external CSS sizing without a DOM host.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Its stage and placeholders are direct Widget composition.
@@ -12,17 +11,23 @@
 // imported for its real types; scummvm-worker.ts / games.ts stay classic/
 // program modules (the worker + bundled-game seeding).
 //
-// engine.ts hands the canvas to the worker as an OffscreenCanvas
-// (`EngineHost.transferToWorker()`); ScummVM (running in the worker) drives
+// engine.ts hands the retained canvas to the worker as an OffscreenCanvas;
+// ScummVM (running in the worker) drives
 // its backing-store resolution, and the result displays here scaled to the
-// canvas's CSS box — "external" sizing. See
-// .claude/rules/sdl-emscripten.md § external sizing.
+// canvas's CSS box — "external" sizing.
 
-import { isMobile } from "../../mobile.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { Box, InlineCode, Progress, Span } from "../../../sdk/gui/toolkit.ts";
-import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
+import {
+  Box,
+  Canvas,
+  InlineCode,
+  Progress,
+  Span,
+  hexColor as hex,
+  rgbColor as rgb,
+  type Window,
+} from "../../../sdk/gui/toolkit.ts";
 
 export interface ScummvmDriver {
   /** Start-menu launch / re-show: boot (or focus) the engine. */
@@ -30,21 +35,39 @@ export interface ScummvmDriver {
   teardown(): void;
 }
 
-export function createScummvmDriver(container: Box): ScummvmDriver {
+export function createScummvmDriver(container: Box, window: Window): ScummvmDriver {
+  let engineCanvas: Canvas | null = null;
   const stage = new Box()
     .relative()
     .clip()
-    .bg("#000")
-    .w(640)
-    .h(480)
+    .bg(hex("#000"))
+    .wFull()
+    // The frame's bottom edge occupies the final body pixel. The former
+    // fitToCanvas path subtracted the 22 px chrome from the 502 px frame,
+    // yielding the same 640×480 stage inside a 640×481 body.
+    .h("calc(100% - 1px)")
     .flexRow()
     .items("center")
     .justify("center");
-  const stageElement = stage.__deprecated_el;
 
-  const placeholderBackground =
-    "radial-gradient(ellipse at center, rgb(28 48 80 / 0.5), rgb(0 0 0 / 0.85) 65%), #00050a";
-  const placeholderEmpty = new Box()
+  const decoratePlaceholder = (placeholder: Box): Box =>
+    placeholder
+      .bg(hex("#00050a"))
+      .radialGradient(
+        "ellipse",
+        [50, 50],
+        [{ color: rgb(28, 48, 80, 0.5) }, { color: rgb(0, 0, 0, 0.85), position: 65 }],
+      );
+  const readmeHint = new Box().mT(10).size(14).opacity(0.5).child(new Span("See "));
+  readmeHint.child(
+    new InlineCode("vendor/scummvm/README.md")
+      .size(12)
+      .padY(1)
+      .padX(4)
+      .bg(rgb(255, 255, 255, 0.08))
+      .rounded(2),
+  );
+  const placeholderEmpty = decoratePlaceholder(new Box())
     .absolute()
     .inset(0)
     .flexCol()
@@ -53,36 +76,22 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
     .gap(6)
     .align("center")
     .p(24)
-    .bg(placeholderBackground)
-    .color("#eee")
+    .color(hex("#eee"))
     .font("'VT323', monospace")
     .display("none")
     .children([
       new Span("ScummVM")
-        .font("'Workbench', monospace")
+        .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color("#e8a33d")
-        .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
+        .color(hex("#e8a33d"))
+        .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
       new Span("Engine artifacts not vendored.").size(16).opacity(0.85),
-      new Box()
-        .mT(10)
-        .size(14)
-        .opacity(0.5)
-        .children([
-          new Span("See "),
-          new InlineCode("vendor/scummvm/README.md")
-            .font("'Geist Mono', monospace")
-            .size(12)
-            .padY(1)
-            .padX(4)
-            .bg("rgb(255 255 255 / 0.08)")
-            .rounded(2),
-        ]),
+      readmeHint,
     ]);
   const progressLabel = new Span("Loading…").size(16).opacity(0.85).minH(20);
   const progressBar = new Progress().w(280).value(0);
-  const placeholderLoading = new Box()
+  const placeholderLoading = decoratePlaceholder(new Box())
     .absolute()
     .inset(0)
     .flexCol()
@@ -91,21 +100,22 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
     .gap(6)
     .align("center")
     .p(24)
-    .bg(placeholderBackground)
-    .color("#eee")
+    .color(hex("#eee"))
     .font("'VT323', monospace")
-    .children([
+    .child(
       new Span("ScummVM")
-        .font("'Workbench', monospace")
+        .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color("#e8a33d")
-        .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
-      progressLabel,
-      progressBar,
-      new Span("Freeware games distributed with ScummVM").mT(10).size(14).opacity(0.5),
-    ]);
-  const placeholderError = new Box()
+        .color(hex("#e8a33d"))
+        .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
+    )
+    .child(progressLabel);
+  placeholderLoading.child(progressBar);
+  placeholderLoading.child(
+    new Span("Freeware games distributed with ScummVM").mT(10).size(14).opacity(0.5),
+  );
+  const placeholderError = decoratePlaceholder(new Box())
     .absolute()
     .inset(0)
     .flexCol()
@@ -114,61 +124,28 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
     .gap(6)
     .align("center")
     .p(24)
-    .bg(placeholderBackground)
-    .color("#eee")
+    .color(hex("#eee"))
     .font("'VT323', monospace")
     .display("none")
     .children([
       new Span("ScummVM")
-        .font("'Workbench', monospace")
+        .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color("#e8a33d")
-        .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
+        .color(hex("#e8a33d"))
+        .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
       new Span("Failed to start — see console.").size(16).opacity(0.85),
     ]);
   stage.children([placeholderEmpty, placeholderLoading, placeholderError]);
   container.child(stage);
   let mode: "empty" | "loading" | "ready" | "error" = "loading";
 
-  // Engine host: owns the <canvas> element, its specialHTMLTargets/
-  // getElementById wiring, the resize/snug-fit choreography, the refocus
-  // guard, title routing, and the full teardown choreography. "external"
-  // sizing: ScummVM's worker-rendered content stretches to fit the canvas's
-  // CSS box (SDL never sees the main thread's real `resize` — it renders
-  // inside the worker against a fake `self.window`), so `fitToCanvas` keeps
-  // the stage + yore-window snug around it in both directions (see the
-  // sdl-emscripten rules doc's external-sizing section).
-  const host = createEngineHost({
-    canvasId: "scummvm-canvas",
-    sizing: "external",
-    attach: stageElement,
-    size: { width: 640, height: 480 },
-    tabIndex: -1,
-    // The original stage markup carried oncontextmenu="event.preventDefault()"
-    // — without it, right-click over the engine canvas pops the browser menu.
-    contextMenu: "suppress",
-    fitToCanvas: {
-      minWidth: 320,
-      minHeight: 200,
-      windowBorder: { width: 2, height: 22 }, // 1px borders / 20px titlebar + borders
-      resizeWindow: !isMobile(),
-      readyGate: () => mode === "ready",
-    },
-  });
-  const canvas = host.canvasEl();
-  canvas.style.display = "block";
-  canvas.style.imageRendering = "pixelated";
-  canvas.style.background = "#000";
-  canvas.style.outline = "0";
-  canvas.style.visibility = "hidden";
-
   function setMode(next: typeof mode): void {
     mode = next;
     placeholderEmpty.display(next === "empty" ? "flex" : "none");
     placeholderLoading.display(next === "loading" ? "flex" : "none");
     placeholderError.display(next === "error" ? "flex" : "none");
-    canvas.style.visibility = next === "ready" ? "visible" : "hidden";
+    engineCanvas?.opacity(next === "ready" ? 1 : 0);
   }
 
   let bootStarted = false;
@@ -215,22 +192,40 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
         return false;
       }
 
-      // The OffscreenCanvas is worker-owned; the CSS size is purely the
-      // on-screen display size (resizing the yore-window rescales it).
-      host.setCssSize(640, 480);
-
       setMode("loading");
       try {
+        // Rendering control can only be transferred once, so every boot gets
+        // a fresh retained Canvas. CSS size follows the stage; ScummVM owns the
+        // worker-side backing store.
+        if (engineCanvas) {
+          stage.remove(engineCanvas);
+          engineCanvas.dispose();
+        }
+        const canvas = new Canvas()
+          .fill()
+          .display("block")
+          .tabIndex(-1)
+          .capturesInput()
+          .keepFocused()
+          .pixelated()
+          .bg(hex("#000"))
+          .noOutline()
+          .opacity(0)
+          .onRightClick(() => {});
+        engineCanvas = canvas;
+        stage.child(canvas);
+
         const engine = await import("./engine.ts");
         await engine.bootEngine({
-          host,
+          host: canvas,
+          onTitle: (title) => window.title(title),
           onProgress: ({ label: text, received, total }) => {
             progressLabel.text(text);
             if (total) progressBar.value(Math.min(100, Math.round((received / total) * 100)));
           },
         });
         setMode("ready");
-        queueMicrotask(() => host.focus());
+        queueMicrotask(() => canvas.focus());
         running = true;
         return true;
       } catch (e) {

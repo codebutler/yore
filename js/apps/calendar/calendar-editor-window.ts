@@ -4,17 +4,19 @@ import {
   Box,
   Button,
   Checkbox,
-  FormRow,
   GhostButton,
   Icon,
   Input,
-  Radio,
+  Label,
   Select,
   Span,
   TextArea,
-  accent,
-  bgWindow,
-  fg,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
+  hexColor as hex,
+  windowColor as bgWindow,
+  Radio,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -62,6 +64,8 @@ interface EventSeed {
 
 type RecurrenceEnd = "never" | "on" | "after";
 
+let recurrenceEndGroupSequence = 0;
+
 interface FormWidgets {
   root: Box;
   title: Input;
@@ -78,9 +82,9 @@ interface FormWidgets {
   intervalWrap: Box;
   interval: Input;
   intervalUnit: Span;
-  rowByday: FormRow;
+  rowByday: Box;
   bydayBoxes: Checkbox[];
-  rowRend: FormRow;
+  rowRend: Box;
   rendValue(): RecurrenceEnd;
   setRend(value: RecurrenceEnd): void;
   until: Input;
@@ -99,8 +103,9 @@ export interface EditorDriver {
 }
 
 function formRow(label: string, control: Widget | Widget[], align: "center" | "start" = "center") {
-  const row = new FormRow(label, control, { labelWidth: 70, gap: 8, align }).size(14);
-  row.labelWidget.color(fg(0.7)).size(13);
+  const row = new Box().flexRow().items(align).gap(8).size(14);
+  row.child(new Label(label).flexNone().textAlign("right").w(70).color(fg(0.7)).size(13));
+  for (const widget of Array.isArray(control) ? control : [control]) row.child(widget);
   return row;
 }
 
@@ -114,11 +119,13 @@ function buildForm(): FormWidgets {
     .color(fg())
     .font("'VT323', monospace");
 
-  const title = new Input().maxLen(120).placeholder("(no title)").grow().minW(0);
-  const startDate = new Input().type("date").w(125).flexNone();
-  const startTime = new Input().type("time").w(92).flexNone();
-  const endDate = new Input().type("date").w(125).flexNone();
-  const endTime = new Input().type("time").w(92).flexNone();
+  const editorInput = (input: Input) =>
+    input.h("auto").size(14).letterSpacing(0.03).color(fg(0.9)).padX(6);
+  const title = editorInput(new Input().maxLen(120).placeholder("(no title)")).grow().minW(0);
+  const startDate = editorInput(new Input().type("date")).flex("0 1 120px");
+  const startTime = editorInput(new Input().type("time")).flex("0 1 90px").minW("auto");
+  const endDate = editorInput(new Input().type("date")).flex("0 1 120px");
+  const endTime = editorInput(new Input().type("time")).flex("0 1 90px").minW("auto");
   const when = new Box()
     .flexRow()
     .items("center")
@@ -127,17 +134,24 @@ function buildForm(): FormWidgets {
     .grow()
     .children([startDate, startTime, new Span("→").color(fg(0.5)), endDate, endTime]);
 
-  const allDay = new Checkbox("All-day").size(13);
+  const allDay = new Checkbox("All-day").gap(4).size(13);
   const categorySwatch = new Box().w(10).h(10).rounded(2).flexNone();
   const category = new Select(CATEGORIES.map((item) => ({ value: item.key, label: item.label })))
-    .w(170)
-    .flexNone();
-  const categoryControl = new Box()
+    .subtleCaret()
+    .popupStyle("context")
+    .w(140)
+    .padL(22)
     .flexRow()
     .items("center")
     .gap(6)
-    .children([categorySwatch, category]);
-  const location = new Input().maxLen(200).grow().minW(0);
+    .letterSpacing(0.05)
+    .flexNone();
+  const categoryControl = new Box()
+    .relative()
+    .w(140)
+    .flexNone()
+    .children([category, categorySwatch.absolute().left(7).top("50%").mT(-5).noPointer()]);
+  const location = editorInput(new Input().maxLen(200)).grow().minW(0);
 
   const attendeeChips = new Box().flexRow().flexWrap("wrap").gap(4);
   const attendeeList = new Box()
@@ -148,13 +162,23 @@ function buildForm(): FormWidgets {
     .maxH(140)
     .scrollY()
     .setHidden(true);
-  const attendeePicker = new Box()
-    .flexCol()
-    .child(
-      new Button("+ Add invitee")
-        .tint()
-        .onClick(() => attendeeList.setHidden(!attendeeList.isHidden())),
-    );
+  const attendeePicker = new Box().flexCol().child(
+    new Button("+ Add invitee")
+      .w("fit-content")
+      .w(91.0625)
+      .h(22)
+      .padX(8)
+      .padY(0)
+      .size(13)
+      .letterSpacing("inherit")
+      .lineHeight("20px")
+      .rounded(2)
+      .bg(bgButton())
+      .color(fg())
+      .onClick(() => {
+        attendeeList.setHidden(!attendeeList.isHidden());
+      }),
+  );
   attendeePicker.child(attendeeList);
   const attendees = new Box()
     .flexCol()
@@ -168,11 +192,17 @@ function buildForm(): FormWidgets {
     { value: "WEEKLY", label: "Weekly" },
     { value: "MONTHLY", label: "Monthly" },
     { value: "YEARLY", label: "Yearly" },
-  ]).w(170);
-  const interval = new Input()
-    .type("number")
-    .numericBounds({ min: 1, max: 99 })
-    .value("1")
+  ])
+    .subtleCaret()
+    .popupStyle("context")
+    .grow()
+    .flexRow()
+    .items("center")
+    .gap(6)
+    .letterSpacing(0.05);
+  const interval = editorInput(
+    new Input().type("number").numericBounds({ min: 1, max: 99 }).value("1"),
+  )
     .w(50)
     .flexNone();
   const intervalUnit = new Span();
@@ -198,16 +228,12 @@ function buildForm(): FormWidgets {
   const rowByday = formRow("On", byday).setHidden(true);
 
   let recurrenceEnd: RecurrenceEnd = "never";
-  const never = new Radio().checked(true);
-  const on = new Radio();
-  const after = new Radio();
+  const recurrenceEndGroup = `calendar-recurrence-end-${++recurrenceEndGroupSequence}`;
+  const never = new Radio(true).group(recurrenceEndGroup);
+  const on = new Radio().group(recurrenceEndGroup);
+  const after = new Radio().group(recurrenceEndGroup);
   const until = new Input().type("date").w(130).flexNone();
-  const count = new Input()
-    .type("number")
-    .numericBounds({ min: 1, max: 999 })
-    .value("10")
-    .w(50)
-    .flexNone();
+  const count = new Input().numeric({ min: 1, max: 999 }).value("10").w(50).flexNone();
   const setRend = (value: RecurrenceEnd) => {
     recurrenceEnd = value;
     never.checked(value === "never");
@@ -215,15 +241,20 @@ function buildForm(): FormWidgets {
     after.checked(value === "after");
   };
   const radioChoice = (radio: Radio, label: string, value: RecurrenceEnd, extra?: Widget) => {
+    radio.onChange((checked) => {
+      if (checked) setRend(value);
+    });
+    const labelWidget = new Span(label).onClick(() => setRend(value));
     const choice = new Box()
       .flexRow()
       .items("center")
       .gap(4)
       .size(12)
       .cursor("pointer")
-      .children([radio, new Span(label)]);
+      .children([radio, labelWidget])
+      .onClick(() => setRend(value));
     if (extra) choice.child(extra);
-    return choice.onClick(() => setRend(value));
+    return choice;
   };
   const rend = new Box()
     .flexRow()
@@ -236,7 +267,9 @@ function buildForm(): FormWidgets {
       radioChoice(on, "On", "on", until),
       radioChoice(after, "After", "after", count).child(new Span("occurrences")),
     ]);
-  const rowRend = formRow("Ends", rend).setHidden(true);
+  const rendSlot = new Box().grow();
+  rendSlot.child(rend);
+  const rowRend = formRow("Ends", rendSlot).setHidden(true);
 
   const notes = new TextArea()
     .rows(5)
@@ -253,7 +286,7 @@ function buildForm(): FormWidgets {
     formRow("", allDay),
     formRow("Category", categoryControl),
     formRow("Location", location),
-    formRow("Invite", attendees, "start"),
+    formRow("Invite", attendees),
     formRow("Repeats", repeats),
     rowByday,
     rowRend,
@@ -301,7 +334,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
 
   const applyCategory = (value: string) => {
     const category = CATEGORIES.find((item) => item.key === value) ?? CATEGORIES[0];
-    form.categorySwatch.bg(category.color);
+    form.categorySwatch.bg(hex(category.color));
   };
   form.category.onChange(applyCategory);
   form.freq.onChange(() => applyRecurUI(form));
@@ -320,7 +353,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
         .padX(2)
         .padY(0)
         .child(new Icon("cancel"))
-        .hover((button) => button.color("#c93a3a"))
+        .hover((button) => button.color(hex("#c93a3a")))
         .onClick(() => {
           selectedAttendees.delete(pubkey);
           newlyInvited.delete(pubkey);
@@ -342,7 +375,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
           .children([new Span(name || `${pubkey.slice(0, 12)}…`), remove]),
       );
     }
-    form.attendeeChips.replaceChildren(...chips);
+    form.attendeeChips.replaceChildren(chips);
   };
 
   renderChips();
@@ -440,13 +473,15 @@ async function populateAttendeePicker(
   }
 
   if (peers.length === 0) {
-    form.attendeeList.replaceChildren(
-      new Span("No known peers yet. Open Buzz or send Mail first.")
-        .padX(8)
-        .padY(6)
-        .size(12)
-        .color(fg(0.6)),
-    );
+    form.attendeeList
+      .replaceChildren([])
+      .child(
+        new Span("No known peers yet. Open Buzz or send Mail first.")
+          .padX(8)
+          .padY(6)
+          .size(12)
+          .color(fg(0.6)),
+      );
     return;
   }
 
@@ -470,7 +505,7 @@ async function populateAttendeePicker(
           void populateAttendeePicker(form, selected, newlyInvited, onChange);
         });
     });
-  form.attendeeList.replaceChildren(...rows);
+  form.attendeeList.replaceChildren(rows);
 }
 
 function collect(

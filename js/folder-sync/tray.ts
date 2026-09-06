@@ -44,8 +44,7 @@ function apply() {
         void openSyncStatus();
       },
       onContextMenu: (e) => {
-        e.preventDefault();
-        openContextMenu(e.clientX, e.clientY, [
+        openContextMenu(e.x, e.y, [
           { label: "Open Sync Status", action: () => void openSyncStatus() },
           {
             label: "Sync Settings…",

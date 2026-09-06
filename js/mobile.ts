@@ -10,42 +10,10 @@
 //   3. (pointer: coarse) — touch devices. Viewport width is intentionally
 //      not consulted: a narrow desktop window is still a desktop.
 
-function detect() {
-  if (typeof matchMedia !== "function") return false;
-  try {
-    const p = new URLSearchParams(location.search);
-    if (p.get("mobile") === "1") return true;
-    if (p.get("mobile") === "0") return false;
-  } catch {}
-  try {
-    if (localStorage.getItem("mobileMode") === "1") return true;
-  } catch {}
-  return matchMedia("(pointer: coarse)").matches;
-}
+import { initializeMobileShell } from "../sdk/platform/mobile.ts";
 
-// iOS Safari ignores the viewport meta's user-scalable=no, so pinch-zoom has
-// to be cancelled at the event level. (Double-tap zoom is handled by
-// `touch-action: manipulation` on html/body in js/base-sheet.ts; don't
-// preventDefault touchend for it — that also swallows the synthesized click.)
-function installZoomGuards() {
-  const stop = (e: Event) => e.preventDefault();
-  for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
-    document.addEventListener(type, stop, { passive: false });
-  }
-  document.addEventListener(
-    "touchmove",
-    (e) => {
-      if (e.touches.length > 1) e.preventDefault();
-    },
-    { passive: false },
-  );
-}
-
-if (detect()) {
-  document.documentElement.classList.add("mobile");
-  installZoomGuards();
-}
+const mobile = initializeMobileShell();
 
 export function isMobile() {
-  return document.documentElement.classList.contains("mobile");
+  return mobile;
 }

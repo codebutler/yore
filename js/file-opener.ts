@@ -33,6 +33,7 @@ import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
 import { alertDialog } from "./dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./vfs/iso-mount.ts";
+import { openExternal } from "../sdk/platform/external-navigation.ts";
 import { YoreError } from "./errors.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
@@ -244,7 +245,7 @@ export async function openEntry(entry: OpenableEntry | null | undefined): Promis
   if (entry.type === "shortcut") {
     if (!entry.target) return;
     if (/^https?:\/\//i.test(entry.target)) {
-      window.open(entry.target, "_blank", "noopener");
+      openExternal(entry.target);
       return;
     }
     const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("./url-schemes.ts");

@@ -1,20 +1,19 @@
 // tic80-window.ts — the driver for TIC-80. The toolkit view (view.ts) builds
 // the letterboxed stage host and hands it here as a Box; this file owns
 // the boot/error overlays, the cart-folder seeding, and the boot/reboot
-// lifecycle. The irreducibly-DOM half — the `<canvas>` element, its focus /
-// refocus-guard wiring, and the OffscreenCanvas handoff — lives in
-// `sdk/platform/engine-host.ts` (`EngineHost`), which this file drives through
-// its typed, DOM-free surface only. Boot / openFile's reboot / teardown are
+// lifecycle. Canvas realization, focus/refocus, input routing, and the
+// OffscreenCanvas handoff stay inside the retained renderer. Boot / openFile's
+// reboot / teardown are
 // serialized onto one lifecycle queue here — see `serialize` below for why the
 // engine-level guard alone can't hold that line. The emulator itself runs
 // OFF-thread:
-// engine.ts spawns the worker, transfers the canvas via
-// `EngineHost.takeOffscreen()`, forwards input, plays the worker's PCM, and
+// engine.ts spawns the worker, transfers the retained Canvas, forwards input,
+// plays the worker's PCM, and
 // runs the sync-VFS servicer.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Its stage and overlays are direct Widget composition;
-// only the existing EngineHost owns the emulator canvas.
+// only the retained Canvas capability owns the emulator canvas.
 //
 // The console's filesystem IS the VFS folder /Home/TIC-80, live: TIC-80's
 // persist dir is a VFSFS mount serviced by engine.ts (#660), so `dir` lists the
@@ -27,9 +26,7 @@ import { write, readBlob } from "../../vfs/index.ts";
 import { readVfsTree, ensureVfsDir } from "../../wasm-fs/index.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { type Dispose, observeElementSize } from "../../../sdk/platform/dom.ts";
-import { Box, Icon, Span } from "../../../sdk/gui/toolkit.ts";
-import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
+import { Box, Canvas, Icon, Span, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
 
 // The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
@@ -56,11 +53,12 @@ export interface Tic80Driver {
 }
 
 export function createTic80Driver(host: Box): Tic80Driver {
+  let engineCanvas: Canvas | null = null;
   const stage = new Box()
     .relative()
     .clip()
     .fill()
-    .bg("#1a1c2c")
+    .bg(hex("#1a1c2c"))
     .flexRow()
     .items("center")
     .justify("center");
@@ -73,17 +71,17 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .gap(10)
     .align("center")
     .p(24)
-    .bg("#1a1c2c")
-    .color("#94b0c2")
+    .bg(hex("#1a1c2c"))
+    .color(hex("#94b0c2"))
     .children([
-      new Icon("cartridge").w(44).h(44).opacity(0.85),
+      new Icon("tic80").w(44).h(44).opacity(0.85),
       new Span("Booting TIC-80…").m(0).size(18).letterSpacing(0.04),
     ]);
   const errorMsg = new Span("TIC-80 failed to start.")
     .m(0)
     .size(18)
     .letterSpacing(0.04)
-    .color("#b13e53");
+    .color(hex("#b13e53"));
   const errorOverlay = new Box()
     .absolute()
     .inset(0)
@@ -93,23 +91,15 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .gap(10)
     .align("center")
     .p(24)
-    .bg("#1a1c2c")
-    .color("#94b0c2")
+    .bg(hex("#1a1c2c"))
+    .color(hex("#94b0c2"))
     .display("none")
     .children([new Icon("info-box").w(44).h(44).opacity(0.85), errorMsg]);
   stage.children([idleOverlay, errorOverlay]);
   host.child(stage);
-  const stageElement = stage.__deprecated_el;
 
-  // The live EngineHost/canvas for the current boot — rebuilt on every (re)boot,
-  // since a transferred canvas can't be transferred a second time (openFile
-  // reboots the runtime in the same window).
-  let engineHost: EngineHost | null = null;
-  // SDL pulls keys off the focused canvas; any pointer activity elsewhere in the
-  // window (titlebar, padding) would steal focus, so the guard re-grabs it. Its
-  // listeners sit on the WINDOW frame, so dropping the canvas doesn't detach
-  // them — dispose explicitly before a reboot.
-  let disposeRefocus: Dispose | null = null;
+  // The retained Canvas for the current boot — rebuilt on every (re)boot,
+  // since rendering control cannot be transferred a second time.
 
   // Sizing: the canvas always displays at TIC-80's 16:9 frame, aspect-fitted
   // inside the stage (which letterboxes). The OffscreenCanvas backing store is
@@ -120,13 +110,14 @@ export function createTic80Driver(host: Box): Tic80Driver {
   // CSS scaling of the worker-rendered frame is nearest-neighbor on chunky
   // pixels, which is fine.
   function fitBox(): void {
-    const host = engineHost;
-    if (!host) return;
-    const s = Math.min(stageElement.clientWidth / FRAME_W, stageElement.clientHeight / FRAME_H);
+    const canvas = engineCanvas;
+    if (!canvas || stage.lifecycle !== "mounted") return;
+    const bounds = stage.measure();
+    const s = Math.min(bounds.width / FRAME_W, bounds.height / FRAME_H);
     if (s <= 0) return;
-    host.setCssSize(Math.round(FRAME_W * s), Math.round(FRAME_H * s));
+    canvas.w(Math.round(FRAME_W * s)).h(Math.round(FRAME_H * s));
   }
-  observeElementSize(stageElement, fitBox);
+  stage.onResize(() => fitBox());
 
   // First launch ever: create /Home/TIC-80 and copy the bundled carts in. A
   // folder that already HAS carts is left as the user keeps it. (Gate on actual
@@ -221,40 +212,29 @@ export function createTic80Driver(host: Box): Tic80Driver {
       await ensureVfsDir(LIBRARY_DIR).catch(() => {});
 
       try {
-        // A fresh EngineHost (and therefore a fresh <canvas>) per boot: the
-        // previous one's rendering control was transferred offscreen and can
-        // never be handed out again.
-        if (engineHost) {
-          disposeRefocus?.();
-          disposeRefocus = null;
-          engineHost.canvasEl().remove();
-          engineHost = null;
+        // A fresh retained Canvas per boot: the previous one's rendering
+        // control was transferred offscreen and cannot be handed out again.
+        if (engineCanvas) {
+          stage.remove(engineCanvas);
+          engineCanvas.dispose();
+          engineCanvas = null;
         }
-        const host = createEngineHost({
-          canvasId: "tic80-canvas",
-          // The worker owns the backing store from the transfer onward (SDL
-          // runs there); nothing on this thread re-probes or re-dispatches a
-          // size, so the host installs no resize wiring at all.
-          sizing: "attr-driven",
-          attach: stageElement,
-          size: { width: 240, height: 136 },
-          tabIndex: -1,
-          // The original stage markup carried oncontextmenu="event.preventDefault()"
-          // — without it, right-click over the engine canvas pops the browser menu.
-          contextMenu: "suppress",
-        });
-        const canvas = host.canvasEl();
-        canvas.style.display = "block";
-        canvas.style.imageRendering = "pixelated";
-        canvas.style.background = "#1a1c2c";
-        canvas.style.outline = "0";
-        canvas.style.visibility = "hidden";
-        engineHost = host;
-        disposeRefocus = host.installRefocusGuard();
+        const canvas = new Canvas()
+          .display("block")
+          .tabIndex(-1)
+          .capturesInput()
+          .keepFocused()
+          .imageRendering("pixelated")
+          .bg(hex("#1a1c2c"))
+          .noOutline()
+          .opacity(0)
+          .onRightClick(() => {});
+        engineCanvas = canvas;
+        stage.child(canvas);
         fitBox();
 
-        await bootEngine({ host });
-        canvas.style.visibility = "visible";
+        await bootEngine({ host: canvas });
+        canvas.opacity(1);
         idleOverlay.display("none");
         running = true;
         return true;

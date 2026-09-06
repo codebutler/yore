@@ -36,11 +36,16 @@
 // teardown, including the final one at engine disposal) tears the observers
 // down; the next `buildPageSlots()`/`buildThumbs()` call replaces them.
 
-import { TextLayer } from "../../../vendor/pdfjs/pdfjs.mjs";
 import type { Dispose } from "../dom.ts";
+import {
+  PDF_THUMB_WIDTH,
+  type PdfPageDims,
+  type PdfPageSlotState as PageSlotState,
+  type PdfViewerSurface,
+} from "../renderer/pdf-viewer-contract.ts";
 
 /** Thumbnails render at this CSS width, px. */
-export const THUMB_WIDTH = 116;
+export const THUMB_WIDTH = PDF_THUMB_WIDTH;
 // Prerender pages within ~1.5 viewports of the scroll container.
 const RENDER_MARGIN = "150% 0px";
 const THUMB_MARGIN = "200% 0px";
@@ -120,102 +125,7 @@ interface PdfTextContentLike {
  *  full viewport object (transform matrix, scale, rotation, …); this
  *  narrower type only describes the fields this file reads itself, same
  *  posture as render-engine.ts's own `PdfViewport`. */
-export interface PdfPageDims {
-  readonly width: number;
-  readonly height: number;
-}
-
-export type PageSlotState = "" | "rendering" | "rendered";
-
-export interface PdfPageHost {
-  devicePixelRatio(): number;
-  containerClientSize(): { width: number; height: number };
-  scrollToTop(): void;
-  onScroll(cb: () => void): Dispose;
-  onContainerResize(cb: () => void): Dispose;
-
-  /** (Re)builds one slot div per page and a fresh page `IntersectionObserver`
-   *  — NOT yet observing (see the module header's ordering contract). */
-  buildPageSlots(numPages: number, onIntersect: (idx: number) => void): void;
-  observeAllPageSlots(): void;
-  hasPageSlot(idx: number): boolean;
-  pageSlotState(idx: number): PageSlotState;
-  setPageSlotState(idx: number, state: PageSlotState): void;
-  /** Every page index currently marked "rendered". */
-  renderedPageIndices(): number[];
-  sizeSlot(idx: number, widthPx: number, heightPx: number): void;
-  /** Empties every slot's DOM and resets its state to "" — the
-   *  cancel-all-in-flight-renders path (a rescale, or a fresh doc load). */
-  clearAllSlots(): void;
-  scrollSlotIntoView(idx: number, behavior: "smooth" | "auto"): void;
-  /** Calls `cb(idx)` for each page slot within ~one viewport of the scroll
-   *  container's visible range — the synchronous "what's visible right now"
-   *  pass that runs once per scale change, ahead of the observer. */
-  forEachVisibleSlot(cb: (idx: number) => void): void;
-  /** The page index whose vertical center is nearest the container's
-   *  vertical center, or null if there are no slots. */
-  nearestSlotToCenter(): number | null;
-
-  /** Creates the page's canvas (sized to `vp` × `dpr` device pixels) and
-   *  starts pdf.js's render into it. The canvas is held pending — not yet
-   *  attached to the slot — until `commitPageRender`. */
-  startPageCanvasRender(
-    idx: number,
-    page: unknown,
-    vp: PdfPageDims,
-    dpr: number,
-  ): { promise: Promise<void>; cancel(): void };
-  /** Creates the page's text-layer container div (sized/scaled, unattached)
-   *  — called unconditionally once the canvas render settles, mirroring the
-   *  pre-port ordering where the container exists even if the text content
-   *  fetch/render that follows fails. */
-  createPageTextLayerContainer(idx: number, vp: PdfPageDims, scale: number): void;
-  /** Runs pdf.js's `TextLayer` into the container `createPageTextLayerContainer`
-   *  already built for this page. */
-  renderPageTextLayer(idx: number, textContent: unknown, vp: PdfPageDims): Promise<void>;
-  /** Attaches the pending canvas + text-layer div into the slot and marks it
-   *  "rendered". */
-  commitPageRender(idx: number): void;
-
-  /** Disconnects the page + thumbnail `IntersectionObserver`s (doc teardown
-   *  — both the "loading a new document" and the final engine-disposal
-   *  paths run through this). */
-  disconnectObservers(): void;
-
-  /** (Re)builds one thumbnail button per page (with its own fresh, already-
-   *  observing `IntersectionObserver` — thumbnails don't defer observation
-   *  the way page slots do, matching the pre-port behavior). */
-  buildThumbs(
-    baseDims: { w: number; h: number }[],
-    onIntersect: (idx: number) => void,
-    onClick: (idx: number) => void,
-  ): void;
-  hasThumb(idx: number): boolean;
-  /** "" (not yet rendered), or any non-empty string once rendering has
-   *  started/finished (thumbnails render at most once — no reset). */
-  thumbState(idx: number): string;
-  setThumbState(idx: number, state: string): void;
-  /** Renders a fresh canvas into the thumbnail and swaps it in on success —
-   *  throws (without swapping) on render failure, matching pdf.js's own
-   *  rejected `RenderTask.promise`. */
-  renderThumbCanvas(idx: number, page: unknown, vp: PdfPageDims, dpr: number): Promise<void>;
-  setActiveThumb(idx: number): void;
-
-  clearAllHighlights(): void;
-  /** Re-marks every occurrence of `query` in page `idx`'s rendered text
-   *  layer; `currentOcc` (an occurrence index within THIS page, or null)
-   *  gets the "current match" treatment. No-op if the page isn't rendered. */
-  applyHighlights(
-    idx: number,
-    query: string,
-    currentOcc: number | null,
-    findMatches: (haystack: string, needle: string) => number[],
-  ): void;
-  /** Scrolls the current-match `<mark>` on page `idx` into view, if present. */
-  scrollCurrentHighlightIntoView(idx: number): void;
-}
-
-export function createPdfPageHost(scroll: HTMLElement, thumbsWrap: HTMLElement): PdfPageHost {
+export function createPdfPageHost(scroll: HTMLElement, thumbsWrap: HTMLElement): PdfViewerSurface {
   const doc = scroll.ownerDocument;
 
   const styleEl = doc.createElement("style");
@@ -384,6 +294,10 @@ export function createPdfPageHost(scroll: HTMLElement, thumbsWrap: HTMLElement):
   ): Promise<void> {
     const textDiv = pendingTextDiv.get(idx);
     if (!textDiv) return;
+    // pdf.js initializes DOMMatrix-backed rendering globals at module
+    // evaluation time. Load it only for the browser-only operation that needs
+    // it so the retained renderer remains importable in Bun/headless tests.
+    const { TextLayer } = await import("../../../vendor/pdfjs/pdfjs.mjs");
     const TextLayerCtor = TextLayer as unknown as new (o: {
       textContentSource: PdfTextContentLike;
       container: HTMLElement;

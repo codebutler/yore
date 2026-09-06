@@ -8,12 +8,12 @@
 // (wine-worker-shell.ts). BoxedWine `/dev/yorewm` delivers SURFACE_FLUSH on the
 // main thread (SAB copy-out), but the GPU-touching upload must NOT stay here:
 // main-thread putImageData was #859's ~29s freeze under software GL (A/B:
-// yore.wine.skipBlitUpload). This host owns DOM / input / window lifecycle,
-// transferControlToOffscreen's each hwnd canvas to rootless-paint-worker, and
+// yore.wine.skipBlitUpload). This host owns the retained surfaces / input /
+// window lifecycle, transfers each hwnd Canvas to rootless-paint-worker, and
 // never calls getContext / putImageData / holds ImageData for guest surfaces.
 //
-// DOM-typed, zero `any`, registered in tsconfig.drivers.json (exempt from the
-// no-DOM gate). Assembly protocol adapter comes later; BoxedWine yorewm is first.
+// Browser realization is isolated to platform capabilities; this host carries
+// only semantic toolkit values and closed protocol messages. Assembly protocol adapter comes later; BoxedWine yorewm is first.
 
 import {
   closeWindow,
@@ -31,7 +31,9 @@ import {
 } from "./yorewm-abi.ts";
 import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
 import { createRootlessPaintClient } from "./rootless-paint.ts";
-import { clearWindowOwner, setWindowOwner } from "../../window-manager/index.ts";
+import { Box, Canvas, type Window } from "../../../sdk/gui/toolkit.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 
 export type WineRootlessMode = "native" | "managed";
 
@@ -42,14 +44,14 @@ export interface WineRootlessHostOpts {
   onAdopted?: () => void;
   /** Deliver a host→guest frame (INPUT / CHROME) the host already encoded. */
   onHostToGuest: (bytes: Uint8Array) => void;
-  /** Boot panel host element for the primary hwnd. */
-  getPrimaryHostEl: () => HTMLElement | null;
+  /** Retained Box host for the primary hwnd. */
+  getPrimaryHost: () => Box | null;
   /**
    * Primary `.yore-window` (light DOM). Required for native/CSD sizing — the
    * host element lives in a shadow root so parentElement walks can't reach
    * the window (Assembly uses the same callback).
    */
-  getPrimaryWin?: () => HTMLElement | null;
+  getPrimaryWin?: () => Window | null;
   /** Registry / mount app id (default "wine"). */
   appId?: string;
   /** Optional strace hook for paint adopt/flush (BoxedWine launch diagnosis). */
@@ -88,12 +90,12 @@ interface HostView {
   /** Guest owner HWND (0 = none) — a dialog's owner, not its parent. */
   owner: number;
   primary: boolean;
-  /** Placeholder element after transferControlToOffscreen (CSS box only). */
-  canvas: HTMLCanvasElement | null;
+  /** Retained Canvas after transferToWorker (CSS box only). */
+  canvas: Canvas | null;
   /** True once the OffscreenCanvas has been handed to the paint worker. */
   paintReady: boolean;
-  host: HTMLElement | null;
-  winEl: HTMLElement | null;
+  host: Box | null;
+  window: Window | null;
   setTitle: (t: string) => void;
   lastW: number;
   lastH: number;
@@ -136,64 +138,26 @@ const MAX_QUEUED_FLUSH = 16;
  * pairs this with the /dev/yorewm READ counters — see wm-servicer's stats()).
  */
 function inputDebug(): boolean {
-  try {
-    return (
-      (globalThis as { localStorage?: Storage }).localStorage?.getItem("yore.wine.bwInputDebug") ===
-      "1"
-    );
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.wine.bwInputDebug") === "1";
 }
 
 /** Diagnostic A/B (#859): drop GPU upload only — forwarded to the paint worker. */
 function skipBlitUpload(): boolean {
-  try {
-    return (
-      (globalThis as { localStorage?: Storage }).localStorage?.getItem(
-        "yore.wine.skipBlitUpload",
-      ) === "1"
-    );
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.wine.skipBlitUpload") === "1";
 }
 
-function keepForBrowser(e: KeyboardEvent): boolean {
-  const vk = e.keyCode;
-  if (e.metaKey) return true;
+function keepForBrowser(e: {
+  keyCode?: number;
+  modifiers: { meta: boolean; ctrl: boolean; shift: boolean; alt: boolean };
+}): boolean {
+  const vk = e.keyCode ?? 0;
+  if (e.modifiers.meta) return true;
   if (vk === 44 || vk === 116 || vk === 122 || vk === 123) return true;
-  if (e.ctrlKey && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true;
-  if (e.ctrlKey && e.shiftKey && (vk === 73 || vk === 74 || vk === 67)) return true;
-  if (e.ctrlKey && (vk === 187 || vk === 189 || vk === 48)) return true;
-  if (e.altKey && vk === 115) return true;
+  if (e.modifiers.ctrl && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true;
+  if (e.modifiers.ctrl && e.modifiers.shift && (vk === 73 || vk === 74 || vk === 67)) return true;
+  if (e.modifiers.ctrl && (vk === 187 || vk === 189 || vk === 48)) return true;
+  if (e.modifiers.alt && vk === 115) return true;
   return false;
-}
-
-function closestTkWindow(el: HTMLElement | null): HTMLElement | null {
-  // Walk light DOM + shadow hosts (composed tree). A bare parentElement walk
-  // stops at the shadow root and never sees `.yore-window`.
-  let cur: Element | null = el;
-  while (cur) {
-    if (cur instanceof HTMLElement && cur.classList.contains("yore-window")) return cur;
-    if (cur.parentElement) {
-      cur = cur.parentElement;
-      continue;
-    }
-    const root = cur.getRootNode();
-    cur = root instanceof ShadowRoot ? root.host : null;
-  }
-  return null;
-}
-
-function winSetTitle(winEl: HTMLElement | null, title: string): void {
-  const w = winEl as (HTMLElement & { setTitle?: (t: string) => void }) | null;
-  w?.setTitle?.(title);
-}
-
-/** Taskbar button text (js/taskbar/task-buttons.ts reads `label`). */
-function setWindowLabel(winEl: HTMLElement | null, title: string): void {
-  if (winEl && title) winEl.setAttribute("label", title);
 }
 
 const DEFAULT_W = 320;
@@ -238,27 +202,30 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     opts.onHostToGuest(encodeChrome({ hwnd, action: "close" }));
   }
 
-  function makeCanvas(view: HostView): HTMLCanvasElement {
-    const canvas = document.createElement("canvas");
-    canvas.width = view.lastW;
-    canvas.height = view.lastH;
-    canvas.tabIndex = 0;
-    canvas.style.cssText =
-      "position:absolute;left:0;top:0;display:block;outline:none;" +
-      "image-rendering:pixelated;cursor:var(--cursor-default);";
-    canvas.style.width = view.lastW + "px";
-    canvas.style.height = view.lastH + "px";
-    if (native) canvas.setAttribute("data-no-drag", "");
+  function makeCanvas(view: HostView): Canvas {
+    const canvas = new Canvas()
+      .backing(view.lastW, view.lastH)
+      .display("block")
+      .absolute()
+      .left(0)
+      .top(0)
+      .w(view.lastW)
+      .h(view.lastH)
+      .tabIndex(0)
+      .noSelect()
+      .pixelated()
+      .noOutline()
+      .cursor("default");
+    if (native) canvas.noDrag();
     return canvas;
   }
 
-  function bindCanvas(view: HostView, canvas: HTMLCanvasElement): void {
+  function bindCanvas(view: HostView, canvas: Canvas): void {
     view.canvas = canvas;
-    // Attribute size MUST be set before transfer (throws after). The worker
-    // reseeds OffscreenCanvas size + opaque white ImageData on adopt — main
-    // never getContext/putImageData (#859).
+    // The worker reseeds OffscreenCanvas size + opaque white ImageData on adopt
+    // — main never getContext/putImageData (#859).
     const t0 = performance.now();
-    const off = canvas.transferControlToOffscreen();
+    const off = canvas.transferToWorker(view.lastW, view.lastH);
     paint.adopt(view.hwnd, off, view.lastW, view.lastH);
     opts.onPaintTrace?.(
       "paint_adopt",
@@ -292,44 +259,39 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     view.lastH = h;
     const cv = view.canvas;
     if (!cv) return;
-    // Post-transfer: element width/height attrs are pinned — only the CSS box
-    // is ours. The paint worker resizes the OffscreenCanvas + ImageData.
-    cv.style.width = w + "px";
-    cv.style.height = h + "px";
+    // Post-transfer: only the retained CSS box is ours. The paint worker
+    // resizes the OffscreenCanvas + ImageData.
+    cv.w(w).h(h);
     if (view.paintReady) paint.resize(view.hwnd, w, h);
   }
 
   function fitView(view: HostView): void {
-    const { winEl, host: hostBox, canvas } = view;
+    const { window, host: hostBox, canvas } = view;
     if (!canvas) return;
-    canvas.style.width = view.lastW + "px";
-    canvas.style.height = view.lastH + "px";
-    if (!winEl || !hostBox) return;
+    canvas.w(view.lastW).h(view.lastH);
+    if (!window || !hostBox) return;
     // Native/CSD: the guest bitmap IS the frame — size the chromeless Yore
     // window to the HWND exactly. Measuring titlebar/border deltas here left
     // grey gutters (boot size 820×660 vs SkiFree 800×800).
     if (view.chromeless) {
-      winEl.style.width = view.lastW + "px";
-      winEl.style.height = view.lastH + "px";
-      hostBox.style.width = view.lastW + "px";
-      hostBox.style.height = view.lastH + "px";
+      window.setGeometry({ width: view.lastW, height: view.lastH });
+      hostBox.w(view.lastW).h(view.lastH);
       return;
     }
-    const dw = winEl.offsetWidth - hostBox.clientWidth;
-    const dh = winEl.offsetHeight - hostBox.clientHeight;
-    if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
-      winEl.style.width = view.lastW + dw + "px";
-      winEl.style.height = view.lastH + dh + "px";
+    const hostRect = hostBox.measure();
+    const frame = window.rect();
+    const dw = frame.width - hostRect.width;
+    const dh = frame.height - hostRect.height;
+    if (dw >= 0 && dh >= 0 && frame.width > 0) {
+      window.setGeometry({ width: view.lastW + dw, height: view.lastH + dh });
     } else {
-      winEl.style.width = view.lastW + "px";
-      winEl.style.height = view.lastH + "px";
+      window.setGeometry({ width: view.lastW, height: view.lastH });
     }
   }
 
   function positionNative(view: HostView): void {
-    if (!native || !view.winEl) return;
-    view.winEl.style.left = view.lastX + "px";
-    view.winEl.style.top = view.lastY + "px";
+    if (!native || !view.window) return;
+    view.window.setGeometry({ left: view.lastX, top: view.lastY });
   }
 
   function wireViewInput(view: HostView): () => void {
@@ -341,174 +303,153 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
     const coords = (clientX: number, clientY: number): { x: number; y: number; abs?: boolean } => {
       if (native) {
-        const content = document.getElementById("content");
-        const origin = content?.getBoundingClientRect();
         return {
-          x: Math.round(clientX - (origin?.left ?? 0)),
-          y: Math.round(clientY - (origin?.top ?? 0)),
+          x: Math.round(clientX),
+          y: Math.round(clientY),
           abs: true,
         };
       }
-      const rect = cv.getBoundingClientRect();
+      const rect = cv.measure();
       return {
         x: Math.floor(((clientX - rect.left) * view.lastW) / Math.max(1, rect.width)),
         y: Math.floor(((clientY - rect.top) * view.lastH) / Math.max(1, rect.height)),
       };
     };
 
-    const mouse = (kind: YoreInputKind, e: MouseEvent): void => {
+    const mouse = (kind: YoreInputKind, p: PointerSample): void => {
       sendInput({
         hwnd,
         kind,
-        ...coords(e.clientX, e.clientY),
-        button: e.button,
-        dbl: kind === "down" && e.detail >= 2,
+        ...coords(p.clientX, p.clientY),
+        button: p.button,
+        dbl: kind === "down" && p.detail >= 2,
       });
     };
 
     let dragging = false;
     let captionDrag: { grabX: number; grabY: number; origX: number; origY: number } | null = null;
 
-    const windowMouseMove = (e: MouseEvent): void => {
+    const dragMove = (p: PointerSample): void => {
       if (!dragging) return;
-      e.preventDefault();
-      if (captionDrag && view.winEl) {
-        const nx = Math.round(captionDrag.origX + (e.clientX - captionDrag.grabX));
-        const ny = Math.round(captionDrag.origY + (e.clientY - captionDrag.grabY));
+      p.preventDefault();
+      if (captionDrag && view.window) {
+        const nx = Math.round(captionDrag.origX + (p.clientX - captionDrag.grabX));
+        const ny = Math.round(captionDrag.origY + (p.clientY - captionDrag.grabY));
         view.lastX = nx;
         view.lastY = ny;
-        view.winEl.style.left = nx + "px";
-        view.winEl.style.top = ny + "px";
+        view.window.setGeometry({ left: nx, top: ny });
         if (inputDebug())
           console.log(`[wine-input] chrome move hwnd=${hwnd.toString(16)} ${nx},${ny}`);
         opts.onHostToGuest(encodeChrome({ hwnd, action: "move", x: nx, y: ny }));
         return;
       }
-      mouse("move", e);
-    };
-    const windowMouseUp = (e: MouseEvent): void => {
-      if (!dragging) return;
-      dragging = false;
-      e.preventDefault();
-      if (captionDrag) {
-        captionDrag = null;
-        // Final move already streamed; still deliver up for guest state.
-        mouse("up", e);
-      } else {
-        mouse("up", e);
-      }
-      window.removeEventListener("mousemove", windowMouseMove, true);
-      window.removeEventListener("mouseup", windowMouseUp, true);
+      mouse("move", p);
     };
 
-    const onMouseDown = (e: MouseEvent): void => {
-      e.preventDefault();
-      cv.focus();
-      const local = coords(e.clientX, e.clientY);
-      // Native CSD: host owns caption drag so the window moves even when the
-      // guest move-loop can't wake on /dev/yorewm mid-gesture.
-      // `owned` (mount-time), NOT `chromeless`: in native mode every window is
-      // chromeless, so testing that here would disable the caption band on the
-      // very windows it exists for. What's excluded is owned popups/menus,
-      // which have no caption to grab.
-      if (native && e.button === 0 && !view.owned) {
-        const canvasY = native
-          ? (() => {
-              const rect = cv.getBoundingClientRect();
-              return Math.floor(((e.clientY - rect.top) * view.lastH) / Math.max(1, rect.height));
-            })()
-          : local.y;
-        const canvasX = (() => {
-          const rect = cv.getBoundingClientRect();
-          return Math.floor(((e.clientX - rect.left) * view.lastW) / Math.max(1, rect.width));
-        })();
-        // Leave the close/min/max buttons (right ~50px) to the guest.
-        if (canvasY >= 0 && canvasY < NATIVE_CAPTION_H && canvasX < view.lastW - 50) {
-          captionDrag = {
-            grabX: e.clientX,
-            grabY: e.clientY,
-            origX: view.lastX,
-            origY: view.lastY,
-          };
-          dragging = true;
-          window.addEventListener("mousemove", windowMouseMove, true);
-          window.addEventListener("mouseup", windowMouseUp, true);
-          return;
+    const endDrag = (p: PointerSample): void => {
+      if (!dragging) return;
+      dragging = false;
+      p.preventDefault();
+      captionDrag = null;
+      // Final move already streamed; still deliver up for guest state.
+      mouse("up", p);
+    };
+
+    const release = onGlobalPointerStream({
+      family: "mouse",
+      onMove: dragMove,
+      onUp: endDrag,
+    });
+
+    cv.onPointerStream({
+      onDown: (p) => {
+        cv.focus();
+        // Native CSD: host owns caption drag so the window moves even when the
+        // guest move-loop can't wake on /dev/yorewm mid-gesture.
+        // `owned` (mount-time), NOT `chromeless`: in native mode every window is
+        // chromeless, so testing that here would disable the caption band on the
+        // very windows it exists for. What's excluded is owned popups/menus,
+        // which have no caption to grab.
+        if (native && p.button === 0 && !view.owned) {
+          const rect = cv.measure();
+          const canvasY = Math.floor(
+            ((p.clientY - rect.top) * view.lastH) / Math.max(1, rect.height),
+          );
+          const canvasX = Math.floor(
+            ((p.clientX - rect.left) * view.lastW) / Math.max(1, rect.width),
+          );
+          // Leave the close/min/max buttons (right ~50px) to the guest.
+          if (canvasY >= 0 && canvasY < NATIVE_CAPTION_H && canvasX < view.lastW - 50) {
+            captionDrag = {
+              grabX: p.clientX,
+              grabY: p.clientY,
+              origX: view.lastX,
+              origY: view.lastY,
+            };
+            dragging = true;
+            return;
+          }
         }
-      }
-      mouse("down", e);
-      dragging = true;
-      window.addEventListener("mousemove", windowMouseMove, true);
-      window.addEventListener("mouseup", windowMouseUp, true);
-    };
-    const onMouseMove = (e: MouseEvent): void => {
-      if (dragging) return;
-      mouse("move", e);
-    };
-    const onWheel = (e: WheelEvent): void => {
-      e.preventDefault();
+        mouse("down", p);
+        dragging = true;
+      },
+      onMove: (p) => {
+        if (dragging) return;
+        mouse("move", p);
+      },
+      onContextMenu: (p) => p.preventDefault(),
+    });
+
+    cv.onWheel((p) => {
       sendInput({
         hwnd,
         kind: "wheel",
-        ...coords(e.clientX, e.clientY),
-        deltaY: e.deltaY,
+        ...coords(p.clientX, p.clientY),
+        deltaY: p.deltaY,
       });
-    };
-    const onContextMenu = (e: Event): void => e.preventDefault();
-    const onKeyDown = (e: KeyboardEvent): void => {
-      sendInput({ hwnd, kind: "keydown", vk: e.keyCode });
-      if (keepForBrowser(e)) return;
+      return { type: "prevent-default" };
+    });
+
+    cv.onKeyEvent((p) => {
+      sendInput({ hwnd, kind: p.kind === "down" ? "keydown" : "keyup", vk: p.keyCode });
+      if (p.kind === "up") {
+        if (!keepForBrowser(p)) return { type: "prevent-default" };
+        return;
+      }
+      if (keepForBrowser(p)) return;
       const ch =
-        !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1
-          ? e.key.charCodeAt(0)
-          : e.key === "Enter"
+        !p.modifiers.ctrl && !p.modifiers.alt && !p.modifiers.meta && p.key.length === 1
+          ? p.key.charCodeAt(0)
+          : p.key === "Enter"
             ? 13
             : 0;
       if (ch) sendInput({ hwnd, kind: "keypress", ch });
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    const onKeyUp = (e: KeyboardEvent): void => {
-      sendInput({ hwnd, kind: "keyup", vk: e.keyCode });
-      if (!keepForBrowser(e)) e.preventDefault();
-    };
-
-    cv.addEventListener("mousedown", onMouseDown);
-    cv.addEventListener("mousemove", onMouseMove);
-    cv.addEventListener("wheel", onWheel, { passive: false });
-    cv.addEventListener("contextmenu", onContextMenu);
-    cv.addEventListener("keydown", onKeyDown);
-    cv.addEventListener("keyup", onKeyUp);
+      return { type: "consume" };
+    });
 
     return () => {
-      cv.removeEventListener("mousedown", onMouseDown);
-      cv.removeEventListener("mousemove", onMouseMove);
-      cv.removeEventListener("wheel", onWheel);
-      cv.removeEventListener("contextmenu", onContextMenu);
-      cv.removeEventListener("keydown", onKeyDown);
-      cv.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("mousemove", windowMouseMove, true);
-      window.removeEventListener("mouseup", windowMouseUp, true);
+      release();
+      dragging = false;
+      captionDrag = null;
     };
   }
 
   function adoptPrimary(view: HostView): void {
-    const host = opts.getPrimaryHostEl();
+    const host = opts.getPrimaryHost();
     if (!host) {
-      opts.onStatus?.("rootless: no primary host element");
+      opts.onStatus?.("rootless: no primary host box");
       return;
     }
     primaryAssigned = true;
     const canvas = makeCanvas(view);
-    host.replaceChildren();
-    host.appendChild(canvas);
+    host.clearChildren().child(canvas);
     view.host = host;
-    view.winEl = (opts.getPrimaryWin?.() as HTMLElement | null) || closestTkWindow(host);
+    view.window = opts.getPrimaryWin?.() ?? null;
     if (!native) {
-      view.setTitle = (t) => winSetTitle(view.winEl, t);
+      view.setTitle = (t) => view.window?.title(t);
       if (view.title) view.setTitle(view.title);
     }
-    if (native && view.winEl) view.winEl.classList.add("wl-csd");
+    view.window?.appearance({ clientDecorated: native });
     bindCanvas(view, canvas);
     fitView(view);
     positionNative(view);
@@ -554,24 +495,24 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
           ...(view.transient ? { noTaskButton: true } : {}),
           ...(chromeless ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
         },
-        (chrome) => {
+        (window) => {
+          view.window = window;
           if (!chromeless) {
-            chrome.setTitle(view.title || appId);
+            window.title(view.title || appId);
             view.setTitle = (t) => {
-              chrome.setTitle(t);
-              setWindowLabel(view.winEl, t);
+              window.title(t);
             };
           } else {
             // Chromeless/CSD: the guest paints its own caption, but the task
             // button still reads the `label` attribute — keep it in sync so a
             // retitle (WM_SETTEXT) shows up in the taskbar.
-            view.setTitle = (t) => setWindowLabel(view.winEl, t);
+            view.setTitle = (t) => window.title(t);
           }
-          const frame = buildGuestFrame(chrome, chromeless);
+          const frame = buildGuestFrame(window, chromeless);
           {
-            const hostBox = frame.host.__deprecated_el;
             const canvas = makeCanvas(view);
-            hostBox.appendChild(canvas);
+            const hostBox = frame.host;
+            hostBox.child(canvas);
             view.host = hostBox;
             bindCanvas(view, canvas);
           }
@@ -583,9 +524,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         closeWindow(el);
         return;
       }
-      const winEl = el.node();
-      view.winEl = winEl;
-      if (chromeless) winEl.classList.add("wl-csd");
+      view.window?.appearance({ clientDecorated: chromeless });
       // Guest ownership (dialogs, menus, popups) becomes a real WM relation:
       // the owned window stacks above its owner and stays there through every
       // later activation. A one-shot zIndex bump here was not enough — the WM
@@ -611,15 +550,15 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
    * completes the link.
    */
   function linkOwner(view: HostView): void {
-    if (!view.winEl) return;
+    if (!view.window) return;
     if (!view.owner) {
       // Win32 dropped ownership (or never had it) — the WM must forget too,
       // or a window keeps being pinned above one it no longer belongs to.
-      clearWindowOwner(view.winEl);
+      view.window.owner(null);
       return;
     }
-    const ownerWin = views.get(view.owner)?.winEl;
-    if (ownerWin) setWindowOwner(view.winEl, ownerWin);
+    const ownerWin = views.get(view.owner)?.window;
+    if (ownerWin) view.window.owner(ownerWin);
   }
 
   function destroyView(view: HostView): void {
@@ -630,12 +569,15 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     view.paintReady = false;
     if (view.primary) {
       // Primary stays for the session — only drop the canvas.
-      view.canvas?.remove();
+      if (view.canvas) {
+        view.host?.remove(view.canvas);
+        view.canvas.dispose();
+      }
       view.canvas = null;
       view.host = null;
-    } else if (view.winEl) {
-      closeWindow(view.winEl);
-      view.winEl = null;
+    } else if (view.window) {
+      closeWindow(view.window);
+      view.window = null;
     }
     views.delete(view.hwnd);
   }
@@ -702,7 +644,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       canvas: null,
       paintReady: false,
       host: null,
-      winEl: null,
+      window: null,
       setTitle: () => {},
       lastW: w,
       lastH: h,
@@ -742,26 +684,27 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function applyFullscreen(hwnd: number, enter: boolean): void {
     const v = views.get(hwnd);
-    if (!v?.winEl) return;
+    if (!v?.window) return;
     // Phase 3 DirectDraw policy: one maximized Yore window (still a real
     // .yore-window), not a nested multi-app desktop.
-    if (enter) maximizeWindow(v.winEl);
-    else unmaximizeWindow(v.winEl);
+    if (enter) maximizeWindow(v.window);
+    else unmaximizeWindow(v.window);
   }
 
   function applyCursor(name: string): void {
     const key = CURSOR_ALIASES[name] || CURSOR_ALIASES[name.toLowerCase()] || "default";
-    const css = `var(--cursor-${key})`;
     for (const v of views.values()) {
-      if (v.canvas) v.canvas.style.cursor = css;
+      // The renderer's cursor vocabulary is intentionally finite, while the
+      // cursor sheet also exposes Win32's wait/progress/help names. The
+      // retained renderer preserves those tokens in its CSS fallback.
+      v.canvas?.cursor(key as Parameters<Canvas["cursor"]>[0]);
     }
   }
 
   function handleGuestMessage(msg: DecodedYoreMessage): void {
     if (disposed) return;
     try {
-      const ls = (globalThis as { localStorage?: Storage }).localStorage;
-      if (ls?.getItem("yore.wine.bwWmDebug") === "1") {
+      if (readLocalStorage("yore.wine.bwWmDebug") === "1") {
         if (msg.type === "CREATE") {
           console.log(`yorewm: CREATE id=${msg.hwnd} ${msg.w}x${msg.h} "${msg.title || ""}"`);
         } else if (msg.type === "SURFACE_FLUSH") {
@@ -895,9 +838,12 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       view.unwire = null;
       view.paintReady = false;
       if (view.primary) {
-        view.canvas?.remove();
-      } else if (view.winEl) {
-        closeWindow(view.winEl);
+        if (view.canvas) {
+          view.host?.remove(view.canvas);
+          view.canvas.dispose();
+        }
+      } else if (view.window) {
+        closeWindow(view.window);
       }
       views.delete(view.hwnd);
     }

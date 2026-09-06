@@ -17,7 +17,7 @@ export function create() {
       noResize: true,
       noMaximize: true,
     },
-    (chrome) => buildDisplayView(chrome),
+    (window) => buildDisplayView(window),
     {
       onShow: (view) => view.refresh(),
     },

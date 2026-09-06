@@ -11,8 +11,9 @@ import {
   Panel,
   signal,
   computed,
-  accent,
-  fg,
+  accentColor as accent,
+  foregroundColor as fg,
+  percent,
 } from "../../../sdk/gui/toolkit.ts";
 import { vfsMountRows, vfsFooter, type VfsMountRow } from "./catalog.ts";
 import { formatBytes } from "./store.ts";
@@ -28,11 +29,8 @@ export function buildVfsTab(): Box {
   const fill = new Box()
     .h(14)
     .bg(accent(0.55))
-    .transition("width", 400, "ease-out")
-    .bindStyle(
-      "width",
-      computed(() => `${(pct(usage.get(), quota.get()) * 100).toFixed(2)}%`),
-    );
+    .motion(["width"], 400, "ease-out")
+    .bindWidth(computed(() => percent(pct(usage.get(), quota.get()) * 100)));
   const bar = new Box()
     .h(14)
     .boxBorder()

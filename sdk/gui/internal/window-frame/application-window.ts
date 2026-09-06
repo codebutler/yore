@@ -1,0 +1,119 @@
+import {
+  accentColor,
+  buttonColor,
+  foregroundColor,
+  mixColor,
+  percent,
+  px,
+  rgbColor,
+  transparentColor,
+  type Widget,
+} from "../../widgets/widget.ts";
+import type { WindowFrameOptions } from "../../../platform/renderer/window-frame-contract.ts";
+import { WinButton } from "./frame-button.ts";
+import { WindowBody } from "../../widgets/window-body.ts";
+import { WindowResizeHandle } from "./resize-handle.ts";
+import { WindowTitle } from "./title.ts";
+import { WindowTitleBar } from "./title-bar.ts";
+import { WindowTitleChevron } from "./title-chevron.ts";
+import { WindowTitleIcon } from "./title-icon.ts";
+import { WindowTitleLabel } from "./title-label.ts";
+
+export interface WindowFrameParts {
+  readonly body: WindowBody;
+  readonly titlebar: WindowTitleBar | null;
+  readonly resizeHandle: WindowResizeHandle | null;
+}
+
+/** Build the renderer-neutral chrome tree for an application-window widget. */
+export function buildApplicationWindow(
+  root: Widget,
+  options: WindowFrameOptions,
+): WindowFrameParts {
+  root.flexCol().content({ windowFrame: options });
+  const isPaper = options.skin === "paper";
+  const compact = options.utility || isPaper || !!options.compact;
+  const titlebar = options.noTitlebar ? null : buildTitlebar(options, isPaper, compact);
+  if (titlebar) root.append(titlebar);
+  const body = new WindowBody();
+  root.append(body);
+  const resizeHandle = options.noResize ? null : buildResizeHandle(options);
+  if (resizeHandle) root.append(resizeHandle);
+  return { body, titlebar, resizeHandle };
+}
+
+function buildTitlebar(
+  options: WindowFrameOptions,
+  isPaper: boolean,
+  compact: boolean,
+): WindowTitleBar {
+  const bar = new WindowTitleBar()
+    .flexRow()
+    .justify(isPaper ? "start" : "center")
+    .relative()
+    .h(compact ? 14 : 20)
+    .padX(isPaper ? 4 : 6)
+    .borderBottom(accentColor(0.55))
+    .repeatingLinearGradient(0, [
+      { color: transparentColor(), position: px(0) },
+      { color: transparentColor(), position: px(1) },
+      { color: accentColor(0.25), position: px(1) },
+      { color: accentColor(0.25), position: px(2) },
+    ]);
+  const buttonSize = compact ? 8 : 11;
+  const buttonTop = ((compact ? 14 : 20) - buttonSize) / 2;
+  const gap = compact ? 10 : 14;
+  const leftStart = compact ? 4 : 6;
+  const buttons: WinButton[] = [];
+  if (!options.noClose) buttons.push(new WinButton("close", buttonSize, isPaper));
+  if (!options.noMinimize) buttons.push(new WinButton("min", buttonSize));
+  if (!options.noMaximize) buttons.push(new WinButton("max", buttonSize));
+  buttons.forEach((button, index) => {
+    button
+      .absolute()
+      .top(buttonTop)
+      .left(leftStart + index * gap);
+    bar.child(button);
+  });
+  const title = new WindowTitle()
+    .font("'VT323', monospace")
+    .size(compact ? 11 : 16)
+    .letterSpacing(0.05)
+    .padX(isPaper ? 6 : 10)
+    .h(compact ? 12 : 18)
+    .lineHeight(compact ? "12px" : "18px")
+    .color(isPaper ? accentColor() : foregroundColor(0.75))
+    .bg(isPaper ? mixColor(accentColor(), 0.22, rgbColor(255, 255, 255)) : buttonColor())
+    .maxW(isPaper ? "calc(100% - 32px)" : "calc(100% - 100px)")
+    .ellipsis();
+  if (isPaper) {
+    title.absolute().left("50%").noPointer();
+    title.translate(percent(-50), px(0));
+  }
+  if (!options.document) title.uppercase();
+  if (options.document) {
+    title.documentTitle();
+    if (options.documentIcon) title.child(new WindowTitleIcon(options.documentIcon));
+  }
+  title.child(new WindowTitleLabel(options.label ?? options.name, options.labelSuffix));
+  if (options.document) title.child(new WindowTitleChevron());
+  bar.child(title);
+  bar.child(
+    new WinButton("collapse", buttonSize)
+      .absolute()
+      .top(buttonTop)
+      .right(options.utility ? 4 : 6),
+  );
+  return bar;
+}
+
+function buildResizeHandle(options: WindowFrameOptions): WindowResizeHandle {
+  return new WindowResizeHandle()
+    .absolute()
+    .bottom(0)
+    .right(0)
+    .w(10)
+    .h(10)
+    .cursor(options.resizeY ? "ns-resize" : "nwse-resize")
+    .z(10);
+}

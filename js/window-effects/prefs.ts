@@ -12,6 +12,9 @@
 //
 // Kept DOM-light so it imports clean under `bun test`.
 
+import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+
 export type FxName = "wobbly" | "burn" | "genie" | "cube";
 
 const KEY_PREFIX = "yore.fx.";
@@ -22,12 +25,7 @@ const overrides = new Map<FxName, boolean>();
 function load(name: FxName): boolean {
   const cached = overrides.get(name);
   if (cached !== undefined) return cached;
-  let on = true;
-  try {
-    on = localStorage.getItem(KEY_PREFIX + name) !== "0";
-  } catch {
-    // no localStorage (headless tests) — stay at the default
-  }
+  const on = readLocalStorage(KEY_PREFIX + name) !== "0";
   overrides.set(name, on);
   return on;
 }
@@ -39,11 +37,7 @@ export function fxEnabled(name: FxName): boolean {
 export function setFxEnabled(name: FxName, on: boolean): boolean {
   const v = !!on;
   overrides.set(name, v);
-  try {
-    localStorage.setItem(KEY_PREFIX + name, v ? "1" : "0");
-  } catch {
-    // ignore
-  }
+  writeLocalStorage(KEY_PREFIX + name, v ? "1" : "0");
   return v;
 }
 
@@ -53,10 +47,4 @@ export function fxList(): Record<FxName, boolean> {
   return out;
 }
 
-if (typeof window !== "undefined") {
-  (window as typeof window & { yoreFx?: unknown }).yoreFx = {
-    get: fxEnabled,
-    set: setFxEnabled,
-    list: fxList,
-  };
-}
+setDevHook("yoreFx", { get: fxEnabled, set: setFxEnabled, list: fxList });

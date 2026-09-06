@@ -8,6 +8,8 @@
 // Debug: localStorage["yore.gecko.chromeDebug"]="1" → [gecko-chrome] logs.
 
 import { fromEngineUrl } from "./url.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 
 export interface GeckoContextMenuFlags {
   link?: boolean;
@@ -73,11 +75,7 @@ export interface ViewportRect {
 }
 
 export function chromeDebugEnabled(): boolean {
-  try {
-    return globalThis.localStorage?.getItem("yore.gecko.chromeDebug") === "1";
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.gecko.chromeDebug") === "1";
 }
 
 export function dbg(...args: unknown[]): void {
@@ -281,6 +279,36 @@ export function contextMenuItems(
   return trimSeps(items);
 }
 
+/** Open the Yore context menu at an already converted viewport point. */
+export function showContextMenuAt(
+  info: GeckoContextMenuInfo,
+  actions: GeckoChromeActions,
+  point: { x: number; y: number },
+): void {
+  const items = contextMenuItems(info, actions);
+  dbg("contextmenu", {
+    flags: info.flags,
+    pageUrl: info.pageUrl,
+    linkUrl: info.linkUrl,
+    imageUrl: info.imageUrl,
+    x: point.x,
+    y: point.y,
+    labels: items.map((i) => (i.separator ? "|" : i.label)),
+  });
+  void Promise.all([import("../../sdk/gui/menu.ts"), import("../../sdk/gui/toolkit.ts")]).then(
+    ([menu, { Icon }]) => {
+      menu.openMenu({
+        x: point.x,
+        y: point.y,
+        items: items.map(({ icon, ...item }) => ({
+          ...item,
+          icon: icon ? new Icon(icon.slice(3)) : undefined,
+        })),
+      });
+    },
+  );
+}
+
 /** Open the Yore context menu at the engine click, converted to viewport coords. */
 export function showContextMenu(
   info: GeckoContextMenuInfo,
@@ -290,28 +318,7 @@ export function showContextMenu(
 ): void {
   const rect = canvas.getBoundingClientRect();
   const pt = engineToViewport(info.x, info.y, rect, engineSize);
-  const items = contextMenuItems(info, actions);
-  dbg("contextmenu", {
-    flags: info.flags,
-    pageUrl: info.pageUrl,
-    linkUrl: info.linkUrl,
-    imageUrl: info.imageUrl,
-    x: pt.x,
-    y: pt.y,
-    labels: items.map((i) => (i.separator ? "|" : i.label)),
-  });
-  void Promise.all([import("../../sdk/gui/menu.ts"), import("../../sdk/gui/toolkit.ts")]).then(
-    ([menu, { Icon }]) => {
-      menu.openMenu({
-        x: pt.x,
-        y: pt.y,
-        items: items.map(({ icon, ...item }) => ({
-          ...item,
-          icon: icon ? new Icon(icon.slice(3)) : undefined,
-        })),
-      });
-    },
-  );
+  showContextMenuAt(info, actions, pt);
 }
 
 // ── Popup pixel protocol (Phase 2; bun-tested now so the decoder is frozen) ──
@@ -472,7 +479,7 @@ export function confirmExButtons(
 /** Show a Yore dialog for an nsIPrompt request. Dynamic-imports dialog.ts. */
 export async function handlePrompt(
   req: GeckoPromptReq,
-  parent?: unknown,
+  parent?: WidgetNode | null,
 ): Promise<GeckoPromptReply> {
   dbg("prompt", req.kind, req.title, req.message);
   const [{ alertDialog, confirmDialog, promptDialog, customDialog }, tk] = await Promise.all([

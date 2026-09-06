@@ -8,6 +8,8 @@
 
 import { registerLayer } from "../../canvas-grid.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
+import type { GridDrawState } from "../../canvas-grid.ts";
+import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 
 const FONT_PX = 64;
 const SPEED = 80; // px/sec on both axes
@@ -71,16 +73,11 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx: ctxUntyped, dt, W, H }: { ctx: unknown; dt: number; W: number; H: number }) {
+  function draw({ add, measureText, dt, W, H }: GridDrawState) {
     if (!pos || !identity) return;
-    // Cast ctx to webworker-lib type (legal under no-DOM gate)
-    const ctx = ctxUntyped as OffscreenCanvasRenderingContext2D;
     const text = identity.hostname;
 
-    ctx.font = `${FONT_PX}px Workbench, "Bitcount Single Ink", "Share Tech Mono", monospace`;
-    ctx.textBaseline = "top";
-    ctx.textAlign = "left";
-    const w = ctx.measureText(text).width;
+    const w = measureText(text, FONT_PX);
     const h = FONT_PX * 1.2;
 
     pos.x += pos.vx * dt;
@@ -117,17 +114,26 @@ export function create() {
     const sy = Math.round(pos.y);
 
     const c = COLORS[pos.colorIdx];
-    ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
-    ctx.shadowColor = ctx.fillStyle;
-    ctx.shadowBlur = 12;
-    ctx.fillText(text, sx, sy);
-    ctx.shadowBlur = 0;
+    add({
+      type: "text",
+      at: [sx, sy],
+      text,
+      color: rgbColor(c[0], c[1], c[2]),
+      size: FONT_PX,
+      family: "display",
+      baseline: "top",
+      shadow: { color: rgbColor(c[0], c[1], c[2]), blur: 12 },
+    });
 
     const now = performance.now();
     if (now < flashUntil) {
       const a = (flashUntil - now) / FLASH_MS;
-      ctx.fillStyle = `rgba(255,255,255,${a * 0.8})`;
-      ctx.fillRect(0, 0, W, H);
+      add({
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: rgbColor(255, 255, 255, a * 0.8),
+      });
     }
   }
 

@@ -1,4 +1,4 @@
-// Paint body view — the toolkit chrome for ONE paint window: the left toolbox
+// Paint body view — the toolkit window for ONE paint window: the left toolbox
 // (8-tool grid + 4 size pips), the fg/bg swatch stack + 28-color palette, and
 // the yore-statusbar (tool name, coords, collab share-status chip). The center
 // canvas-wrap is an empty `Box` owned by the view. paint-window.ts composes
@@ -10,22 +10,25 @@
 // values the old style.css used.
 
 import {
-  Window,
   Box,
   Label,
-  Glyph,
+  Icon,
+  Span,
   StatusBar,
   Spacer,
   ShareStatus,
   signal,
   computed,
-  accent,
-  fg,
-  bgButton,
-  bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  buttonColor as bgButton,
+  windowColor as bgWindow,
+  hexColor,
+  rgbColor as rgb,
   type ShareStatusInfo,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { PALETTE } from "./palette.ts";
 import { TOOLS, SIZES, toolLabel } from "./paint-model.ts";
 
@@ -55,19 +58,22 @@ export interface PaintViewHandle {
 // tool keeps the bevel and washes accent over it (box-shadow isn't a
 // hover/selected refinement key, so the pressed-in inversion drops — the bg
 // wash is the dominant active cue anyway).
-const BEVEL = `inset 1px 1px 0 ${accent(0.05)}, inset -1px -1px 0 ${accent(0.3)}`;
+const BEVEL = [
+  { color: accent(0.05), offsetX: 1, offsetY: 1, blur: 0, spread: 0, inset: true },
+  { color: accent(0.3), offsetX: -1, offsetY: -1, blur: 0, spread: 0, inset: true },
+] as const;
 
-export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): PaintViewHandle {
+function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
   const activeTool = signal("pencil");
   const activeSize = signal(1);
-  const fgColor = signal("#000000");
-  const bgColor = signal("#ffffff");
+  const fgColor = signal(hexColor("#000000"));
+  const bgColor = signal(hexColor("#ffffff"));
   const statusText = signal(toolLabel("pencil"));
   const coordsText = signal("");
 
   // ── Toolbox: 2-col tool grid + size pips ────────────────────────────────
   const toolGrid = new Box()
-    .gridCols("repeat(2, 1fr)")
+    .gridCols(2)
     .gap(2)
     .children(
       TOOLS.map((t) =>
@@ -79,11 +85,16 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
           .justify("center")
           .bg(bgButton())
           .border(accent(0.4))
-          .shadow(BEVEL)
+          .shadows(BEVEL)
           .color(fg(0.85))
           .cursor("pointer")
           .tooltip(t.label)
-          .child(new Glyph(t.glyph, { box: 22, icon: 22 }))
+          .child(
+            new Span()
+              .w(22)
+              .h(22)
+              .child(new Icon(t.glyph.replace(/^px-/, ""))),
+          )
           .hover((s) => s.bg(accent(0.1)))
           .selected(
             computed(() => activeTool.get() === t.id),
@@ -138,7 +149,7 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
     .borderLeft(accent(0.55))
     .borderRight(accent(0.15))
     .borderBottom(accent(0.15))
-    .shadow(`inset 1px 1px 0 ${accent(0.25)}`)
+    .shadow(accent(0.25), 1, 1, 0, 0, true)
     .bg(bgWindow());
 
   // ── Palette row: fg/bg swatch stack + 28-color grid ─────────────────────
@@ -147,10 +158,10 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
       .absolute()
       .w(16)
       .h(16)
-      .border("rgb(0 0 0 / 0.6)")
-      .shadow("inset 1px 1px 0 rgb(255 255 255 / 0.25)");
-  const bgSwatch = swatchStyle(new Box()).right(0).bottom(0).bindStyle("background", bgColor);
-  const fgSwatch = swatchStyle(new Box()).left(0).top(0).z(1).bindStyle("background", fgColor);
+      .border(rgb(0, 0, 0, 0.6))
+      .shadow(rgb(255, 255, 255, 0.25), 1, 1, 0, 0, true);
+  const bgSwatch = swatchStyle(new Box()).right(0).bottom(0).bindBackground(bgColor);
+  const fgSwatch = swatchStyle(new Box()).left(0).top(0).z(1).bindBackground(fgColor);
   const currentSwatch = new Box()
     .relative()
     .w(26)
@@ -169,8 +180,8 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
           new Box()
             .w(14)
             .h(14)
-            .bg(color)
-            .border("rgb(0 0 0 / 0.55)")
+            .bg(hexColor(color))
+            .border(rgb(0, 0, 0, 0.55))
             .cursor("pointer")
             .onRightClick(() => {})
             .onPointerPress((event) => {
@@ -211,11 +222,10 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
   const statusLabel = new Label().minW(60).color(fg(0.85)).bindText(statusText);
   const coordsLabel = new Label().minW(70).color(fg(0.55)).tabularNums().bindText(coordsText);
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
-  const statusbar = new StatusBar()
-    .gap(10)
-    .children([statusLabel, coordsLabel, new Spacer(), shareStatus]);
+  const statusbar = new StatusBar().gap(10).children([statusLabel, coordsLabel, new Spacer()]);
+  statusbar.child(shareStatus);
 
-  const root = new Window(chrome).flexCol().fill().bg(bgWindow()).children([workspace, statusbar]);
+  const root = cx.window.flexCol().fill().bg(bgWindow()).children([workspace, statusbar]);
 
   return {
     root,
@@ -225,11 +235,15 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
       statusText.set(toolLabel(tool));
     },
     setActiveSize: (size) => activeSize.set(size),
-    setFg: (hex) => fgColor.set(hex),
-    setBg: (hex) => bgColor.set(hex),
+    setFg: (hex) => fgColor.set(hexColor(hex)),
+    setBg: (hex) => bgColor.set(hexColor(hex)),
     setStatus: (text) => statusText.set(text),
     setCoords: (text) => coordsText.set(text),
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };
+}
+
+export function buildPaintView(window: Window, opts: PaintViewOpts): PaintViewHandle {
+  return mountView(window, (cx) => paintView(cx, opts));
 }

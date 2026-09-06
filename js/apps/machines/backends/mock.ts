@@ -3,20 +3,15 @@
 // deterministically. Hidden from the production gallery (see registry.js).
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. `container` (the boot() handout) stays an opaque
-// `Host` — `screen.ts`'s `mountGuestScreen` does the one unavoidable
-// `.mount()` call. The canvas itself is the GUI `Canvas` Widget
-// (this backend draws directly with `ctx()`, never hands the element to code
-// that would call `getContext` on it a second time, so transferring control
-// offscreen is safe here — unlike minivmac/basiliskii, which hand their
-// canvas to `js/wasm-worker/`'s own `getContext` call).
+// tsconfig.nodom.json. The backend composes a retained Canvas and draws through
+// its renderer-owned surface; no native node is handed to app code.
 
-import { Canvas } from "../../../../sdk/gui/toolkit.ts";
+import { Canvas, rgbColor } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { packDiskOverlay, V86_BLOCK_SIZE } from "../disk-overlay.ts";
 import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
 
 /** Deterministic one-block CBHD so pagehide / Power Off persistence is testable. */
 function mockDiskOverlay(): Blob {
@@ -46,20 +41,30 @@ export const mockBackend: Backend = {
   async boot(container: Box, profile, _savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     const cv = new Canvas();
     cv.setBacking(320, 200);
+    const screen = mountGuestScreen(container, cv, { width: 320, height: 200 });
 
     // Test hook: did Start pass a persisted overlay into boot()?
     const overlaySize = diskOverlay instanceof Blob ? diskOverlay.size : 0;
     (globalThis as { __mockLastDiskOverlaySize?: number }).__mockLastDiskOverlaySize = overlaySize;
 
-    const ctx = cv.ctx();
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, 320, 200);
-    ctx.fillStyle = "#3f6";
-    ctx.font = "16px monospace";
-    ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
-    if (overlaySize > 0) ctx.fillText(`overlay: ${overlaySize}b`, 12, 50);
-
-    const screen = mountGuestScreen(container, cv);
+    let cdStatus: string | null = null;
+    function renderFrame(): void {
+      const text = (value: string, y: number) => ({
+        type: "text" as const,
+        at: [12, y] as [number, number],
+        text: value,
+        color: rgbColor(51, 255, 102),
+        size: 16,
+        family: "mono" as const,
+      });
+      cv.scene([
+        { type: "rectangle", origin: [0, 0], size: [320, 200], fill: rgbColor(0, 0, 0) },
+        text(`MOCK VM: ${profile.name}`, 30),
+        ...(overlaySize > 0 ? [text(`overlay: ${overlaySize}b`, 50)] : []),
+        ...(cdStatus ? [text(cdStatus, 70)] : []),
+      ]);
+    }
+    renderFrame();
     let paused = false;
     // Cycle device LEDs so screenshots/tests can exercise the activity flash
     // without a real guest. Destroy clears the timer.
@@ -77,6 +82,7 @@ export const mockBackend: Backend = {
       activity.pulse(p.kind, p.id);
     }, 350);
     return {
+      display: screen,
       devices: [
         { kind: "hdd", id: "root" },
         { kind: "cdrom", id: "cdrom" },
@@ -88,13 +94,13 @@ export const mockBackend: Backend = {
       // indicator menu (Insert CD Image… / Eject) without booting a real v86.
       async insertCd(image) {
         activity.pulse("cdrom", "cdrom");
-        ctx.fillStyle = "#3f6";
-        ctx.fillText(`CD inserted: ${image.byteLength} bytes`, 12, 60);
+        cdStatus = `CD inserted: ${image.byteLength} bytes`;
+        renderFrame();
       },
       async ejectCd() {
         activity.pulse("cdrom", "cdrom");
-        ctx.fillStyle = "#000";
-        ctx.fillRect(0, 50, 320, 20);
+        cdStatus = null;
+        renderFrame();
       },
       pause() {
         paused = true;
@@ -105,10 +111,8 @@ export const mockBackend: Backend = {
         cv.opacity(1);
       },
       reset() {
-        ctx.fillStyle = "#000";
-        ctx.fillRect(0, 0, 320, 200);
-        ctx.fillStyle = "#3f6";
-        ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
+        cdStatus = null;
+        renderFrame();
       },
       async saveState() {
         return new Blob([new Uint8Array([paused ? 1 : 0])]);

@@ -41,9 +41,9 @@ export function create() {
       label: "Wire",
       icon: "px-lime",
       onClick: show,
-      onContextMenu: (e: { clientX: number; clientY: number }) => {
+      onContextMenu: (e) => {
         void import("../../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
-          openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp(APP_ID) }]),
+          openContextMenu(e.x, e.y, [{ label: "Quit", action: () => quitApp(APP_ID) }]),
         );
       },
     });
@@ -108,7 +108,7 @@ export function create() {
       minWidth: 580,
       minHeight: 380,
     },
-    (chrome) => buildWireView(chrome, { store }),
+    (window) => buildWireView(window, { store }),
     {
       onShow() {
         ensureTray(() => void app.show());

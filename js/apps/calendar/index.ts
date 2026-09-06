@@ -5,7 +5,7 @@
 // orchestration. The store / recurrence / invites / views / tray are the
 // shared .js services (imported here, unchanged).
 
-import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
+import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { toggleAppVisibility } from "../../app-registry.ts";
 import { confirmDialog } from "../../dialog.ts";
@@ -33,6 +33,7 @@ import { buildView } from "./views/index.ts";
 import type { CalEvent } from "./views/common.ts";
 import { buildCalendarEditorView } from "./editor-view.ts";
 import { createEditorDriver } from "./calendar-editor-window.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 // Mail-renderer registration — module-level so it survives across Calendar
 // launches (Calendar registering its invite-card renderer with Mail is a
@@ -84,8 +85,8 @@ export function create() {
       minWidth: 640,
       minHeight: 420,
     },
-    (chrome) => {
-      const v = buildCalendarView(chrome, {
+    (window) => {
+      const v = buildCalendarView(window, {
         miniMonth: driver.root,
         onSelectView: (name) => switchView(name),
         onToday: () => {
@@ -104,6 +105,7 @@ export function create() {
     },
     {
       onShow: () => renderCurrentView(),
+      onQuit: (calendarView) => calendarView.dispose(),
     },
   );
 
@@ -174,7 +176,7 @@ export function create() {
     const editorDriver = createEditorDriver(seed);
 
     const winTitle = "calendar-editor:" + ++editorCounter + ":" + (seed.id || "new");
-    const { win } = await mountToolkitWindow(
+    const { win, value: editorView } = await mountToolkitWindow(
       {
         app: "calendar",
         title: winTitle,
@@ -188,8 +190,8 @@ export function create() {
         width: 520,
         height: 620,
       },
-      (chrome) =>
-        buildCalendarEditorView(chrome, {
+      (window) =>
+        buildCalendarEditorView(window, {
           form: editorDriver.root,
           isNew,
           onSave: () => void doSave(),
@@ -197,6 +199,7 @@ export function create() {
           onDelete: () => void doDelete(),
         }),
     );
+    if (editorView) onWindowClose(win, () => editorView.dispose());
     showWindowGroup(win);
     setTimeout(() => editorDriver.focusTitle(), 50);
 
@@ -236,7 +239,7 @@ export function create() {
     parent: CalendarEventRecord,
     isRecurring: boolean,
     instanceOriginalStart: number | undefined,
-    win: unknown,
+    win: Window,
   ): Promise<void> {
     try {
       if (isRecurring && instanceOriginalStart != null) {

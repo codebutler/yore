@@ -97,7 +97,7 @@ export interface SunburstArc {
   /** Start/end angle in radians (0 = 12 o'clock, clockwise). */
   a0: number;
   a1: number;
-  color: string;
+  color: readonly [number, number, number];
   /** Ordered-dither coverage of `color` over the surface, 0..1. */
   density: number;
 }
@@ -118,9 +118,36 @@ export interface SunburstOpts {
 // Rainbow-by-angle like Baobab: a segment's hue follows its mid-angle around
 // the circle. Tone stays fixed per mode — ring depth is carried by the
 // dither density (ringDensity), not a lightness ramp.
-function arcColor(a0: number, a1: number, _ring: number, dark: boolean): string {
+function arcColor(
+  a0: number,
+  a1: number,
+  _ring: number,
+  dark: boolean,
+): readonly [number, number, number] {
   const hue = Math.round((((a0 + a1) / 2 / (Math.PI * 2)) * 360) % 360);
-  return `hsl(${hue} 62% ${dark ? 62 : 42}%)`;
+  const saturation = 0.62;
+  const lightness = dark ? 0.62 : 0.42;
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const sector = hue / 60;
+  const secondary = chroma * (1 - Math.abs((sector % 2) - 1));
+  const [red, green, blue] =
+    sector < 1
+      ? [chroma, secondary, 0]
+      : sector < 2
+        ? [secondary, chroma, 0]
+        : sector < 3
+          ? [0, chroma, secondary]
+          : sector < 4
+            ? [0, secondary, chroma]
+            : sector < 5
+              ? [secondary, 0, chroma]
+              : [chroma, 0, secondary];
+  const match = lightness - chroma / 2;
+  return [
+    Math.round((red + match) * 255),
+    Math.round((green + match) * 255),
+    Math.round((blue + match) * 255),
+  ];
 }
 
 /** Lay the focus node's subtree out as rings of arcs. The focus itself is the

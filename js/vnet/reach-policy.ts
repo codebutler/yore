@@ -14,6 +14,7 @@
 // when localStorage is absent (headless).
 
 import { emit as busEmit } from "../bus.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 export const REACH_STORE_KEY = "yore.vnet.reach";
 export const TOPIC_REACH_CHANGED = "yore.vnet.reach-changed";
@@ -68,22 +69,20 @@ export function sanitizePolicyMap(raw: unknown): ReachPolicyMap {
 let memFallback: ReachPolicyMap | null = null;
 
 function load(): ReachPolicyMap {
-  try {
-    const raw = globalThis.localStorage?.getItem(REACH_STORE_KEY);
-    if (raw != null) return sanitizePolicyMap(JSON.parse(raw));
-  } catch {
-    /* fall through */
+  const raw = readLocalStorage(REACH_STORE_KEY);
+  if (raw != null) {
+    try {
+      return sanitizePolicyMap(JSON.parse(raw));
+    } catch {
+      /* fall through */
+    }
   }
   return memFallback ?? {};
 }
 
 function save(map: ReachPolicyMap) {
   memFallback = map;
-  try {
-    globalThis.localStorage?.setItem(REACH_STORE_KEY, JSON.stringify(map));
-  } catch {
-    /* in-memory only */
-  }
+  writeLocalStorage(REACH_STORE_KEY, JSON.stringify(map));
   busEmit(TOPIC_REACH_CHANGED);
 }
 

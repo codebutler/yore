@@ -3,18 +3,12 @@
 // — Flick's transport UI doesn't know which kind it's driving. Constructed
 // when an OS-dragged video opens; disposed when the movie changes.
 //
-// DOM-free (#627 Phase 3 §4): the <video> element and every DOM API it needs
-// (autoplay/muted/playsInline, getUserMedia's sibling `srcObject`-free
-// playback path, the loadedmetadata/timeupdate/play/pause/ended listeners)
-// now live behind sdk/platform/media-host.ts's `MediaHost` — this file only
-// ever holds the opaque handle it hands back. Reached from the DOM-free
-// view.ts through the toolkit's `.hostEl()` escape hatch, same as the
-// asciimation backend (an opaque `Host` handle, no cast needed either side —
-// `MediaHost.attach` takes it directly).
+// DOM-free (#950): playback is expressed through the retained VideoPlayer
+// capability. Its renderer-private backend owns the native media element,
+// events, promises, and teardown; Flick sees only values and commands.
 
-import { createMediaHost } from "../../../sdk/platform/media-host.ts";
+import { VideoPlayer, type Box } from "../../../sdk/gui/toolkit.ts";
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
-import type { Box } from "../../../sdk/gui/toolkit.ts";
 
 export interface VideoBackendOpts {
   stage: Box;
@@ -22,22 +16,12 @@ export interface VideoBackendOpts {
 }
 
 export function createVideoBackend({ stage, callbacks }: VideoBackendOpts): PlaybackBackend {
-  // Inline (was .flick-video in the classic app stylesheet — the toolkit
-  // window has no app CSS): fill the stage, letterbox with contain.
-  const media = createMediaHost({
-    // `.hostEl()` fires synchronously during view construction, well before
-    // a backend is ever created (on the user's first play action) — same
-    // guaranteed-non-null posture as the asciimation backend's `screen`.
-    attach: stage.__deprecated_el,
-    className: "flick-video",
-    layout: "block",
-    objectFit: "contain",
-    preload: "metadata",
-  });
-
-  const offLoaded = media.onLoaded(() => callbacks.onLoaded?.());
-  const offTime = media.onTime(() => callbacks.onProgress?.());
-  const offPlaying = media.onPlayingChange((p) => callbacks.onPlayingChange?.(p));
+  const media = new VideoPlayer().controls(false).pixelated(false).fit("contain");
+  stage.replaceChildren([media]);
+  media
+    .onLoaded(() => callbacks.onLoaded?.())
+    .onTime(() => callbacks.onProgress?.())
+    .onPlayingChange((playing) => callbacks.onPlayingChange?.(playing));
 
   async function load({ url }: { url?: string }): Promise<void> {
     await media.load(url as string);
@@ -78,10 +62,7 @@ export function createVideoBackend({ stage, callbacks }: VideoBackendOpts): Play
   }
 
   function dispose(): void {
-    offLoaded();
-    offTime();
-    offPlaying();
-    media.teardown();
+    media.dispose();
   }
 
   return {

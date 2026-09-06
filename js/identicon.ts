@@ -2,7 +2,7 @@
 // a 5x5 symmetric grid (jdenticon-style) as inline SVG. The same pubkey
 // always produces the same icon — your icon is your identity. Shared helper
 // (Buzz buddy/IM/get-info avatars + Chirp's profile/feed avatar fallback);
-// callers that want their own class use identiconSvg() and build the <img>.
+// callers use identiconSvg() as a renderer-owned Image source.
 //
 // Algorithm: SHA-256 the pubkey, use first 15 bits to fill the LEFT half
 // of a 5-column grid (3 columns × 5 rows), mirror to the right. Use the
@@ -62,18 +62,4 @@ export async function identiconSvg(pubkeyHex: string, size = 32) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">${rects}</svg>`;
   svgCache.set(cacheKey, svg);
   return svg;
-}
-
-export function identiconImg(pubkeyHex: string, size = 32, alt = "") {
-  // Returns an <img> element with the SVG inlined via data URI. Async
-  // because the SVG itself is async.
-  const img = document.createElement("img");
-  img.className = "yore-buzz-identicon";
-  img.width = size;
-  img.height = size;
-  img.alt = alt;
-  identiconSvg(pubkeyHex, size).then((svg) => {
-    img.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
-  });
-  return img;
 }

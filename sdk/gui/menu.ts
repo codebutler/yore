@@ -1,7 +1,7 @@
 // menu.ts — the toolkit's menu engine (shell-migration epic #420, menu
 // convergence PR1+PR2).
 //
-// Full js/menu.js feature parity, built ON Surface (sdk/gui/surface.ts):
+// Full js/menu.js feature parity, sharing floating-layer geometry/z-bands:
 // submenus with hover-open + the safe-zone triangle, lazy/async items,
 // keepOpen + radioGroup repaint, checked/radio indicators, keyboard nav +
 // typeahead, viewport clamping with oversize scroll, and menu-stack semantics
@@ -11,54 +11,44 @@
 // js/menu-triangle.js (the legacy DOM engine this module was ported from).
 //
 // ── Class-vocabulary contract (do not rename) ──
-// The floater HOST (the Surface element) stamps `yore-context-menu` (+ caller
+// The floater host stamps `yore-context-menu` (+ caller
 // `className`) — the menu engine's own historical name for the `yore-popup`
-// hit-test class every OTHER Surface-based floater uses (openPopover,
-// openListbox). The full contract — the six guard sites, why `yore-context-menu`
-// didn't get renamed to `yore-popup` when the engine landed, and what's free to
-// change — is documented ONCE, canonically, in sdk/gui/surface.ts (the
-// "Class-vocabulary contract" section). Row classes (`cbm-item`, `is-current`,
+// hit-test class retained popovers/listboxes use. The canonical contract is in
+// sdk/gui/floating-layer.ts. Row classes (`cbm-item`, `is-current`,
 // `is-highlighted`, `has-submenu`, …) are shadow-sealed engine-internal detail
 // with no external reader — free to change.
 //
-// sdk/gui stays decoupled from js/: layeredBaseSheets + the keyboard broker
-// are reached via runtime dynamic import(), same seam surface.ts uses.
+// sdk/gui stays decoupled from js/: keyboard handling is a value-only platform
+// capability. Surface style adoption is renderer-owned.
 
-import { Box, Icon, Span, Widget, type ClickInfo } from "./toolkit.ts";
+import { Box } from "./widgets/box.ts";
+import { Icon } from "./widgets/icon.ts";
+import { Span } from "./widgets/span.ts";
+import { accentColor, em, foregroundColor, type Widget } from "./widgets/widget.ts";
+import type { ThemeColor } from "../platform/renderer/types.ts";
+import { MenuIndicator } from "./widgets/menu-indicator.ts";
+import { MenuRow } from "./widgets/menu-row.ts";
+import { MenuSurface } from "./widgets/menu-surface.ts";
 import {
   EDGE_MARGIN,
-  Z_BANDS,
   computePlacement,
   type Bounds,
   type Placement,
   type ZBand,
-} from "./surface.ts";
-import { viewport } from "../platform/dom.ts";
-
-interface KeyboardModule {
-  pushHandler(name: string, handler: (e: KeyboardEvent) => boolean | void): () => void;
-}
-let keyboardPromise: Promise<KeyboardModule> | null = null;
-function loadKeyboard(): Promise<KeyboardModule> {
-  return (keyboardPromise ??= import("../../js/keyboard.ts") as Promise<KeyboardModule>);
-}
-interface AppStylesModule {
-  layeredBaseSheets(): Promise<CSSStyleSheet[]>;
-}
-let appStylesPromise: Promise<AppStylesModule> | null = null;
-function loadAppStyles(): Promise<AppStylesModule> {
-  return (appStylesPromise ??= import("../../js/app-styles.ts") as Promise<AppStylesModule>);
-}
-
+} from "./floating-layer.ts";
+import { viewport } from "../platform/viewport.ts";
+import { pushKeyboardHandler } from "../platform/keyboard.ts";
 // ── Public types ──
 
 export interface MenuItem {
   label?: string;
   /** Widget rendered in the leading icon slot. */
   icon?: Icon;
-  /** A resolved CSS color rendered as a flat chip in the icon slot instead
-   *  of `icon` (Stickies' paper picker). */
-  swatch?: string;
+  /** Semantic icon name for callers that do not already own an Icon. */
+  iconName?: string;
+  /** A resolved color rendered as a flat chip in the icon slot instead of
+   *  `icon` (Stickies' paper picker). */
+  swatch?: ThemeColor;
   /** Activated on click/Enter. `run` is accepted as an alias. */
   action?: () => void;
   run?: () => void;
@@ -76,6 +66,8 @@ export interface MenuItem {
   radioGroup?: string;
   /** Widget rendered right-aligned before the indicator. */
   trailingIcon?: Icon;
+  /** Semantic icon name for callers that do not already own an Icon. */
+  trailingIconName?: string;
   /** Action runs but the menu stays open (settings rows). */
   keepOpen?: boolean;
 }
@@ -89,7 +81,7 @@ export interface MenuOpenOpts {
   x?: number;
   y?: number;
   /** Dropdown anchor — a rect (Select/MenuButton). */
-  anchor?: ClickInfo | Bounds;
+  anchor?: Bounds;
   placement?: Placement;
   matchWidth?: boolean;
   items: MenuItem[] | (() => MenuItem[] | Promise<MenuItem[]>);
@@ -406,70 +398,68 @@ function wireMenuKeyboard(
     moveListeners.push(() => {});
   });
 
-  const unregisterBroker = pendingKeyboard((kb) =>
-    kb.pushHandler("context-menu", (e) => {
-      if (e.key === "Escape") {
-        onClose();
-        return true;
-      }
-      if (e.key === "ArrowDown") {
-        active = (active + 1) % items.length;
-        applyHighlight(items, active);
-        return true;
-      }
-      if (e.key === "ArrowUp") {
-        active = (active - 1 + items.length) % items.length;
-        applyHighlight(items, active);
-        return true;
-      }
-      if (e.key === "Home") {
-        active = 0;
-        applyHighlight(items, active);
-        return true;
-      }
-      if (e.key === "End") {
-        active = items.length - 1;
-        applyHighlight(items, active);
-        return true;
-      }
-      if (e.key === "ArrowRight") {
-        const it = items[active];
-        if (it?.expand) {
-          it.expand();
-          return true;
-        }
-        return false;
-      }
-      if (e.key === "ArrowLeft") {
-        if (opts.onLeft) {
-          opts.onLeft();
-          return true;
-        }
-        return false;
-      }
-      if (e.key === "Enter" || e.key === " ") {
-        const ret = items[active].activate();
-        // A selected leaf dismisses the whole menu stack, just like the
-        // pointer path in buildRow. Escape/ArrowLeft still close only the
-        // current submenu level so keyboard users can walk back up.
-        if (ret !== false) (opts.onActivateClose ?? onClose)();
-        return true;
-      }
-      if (e.key === "Tab") {
-        onClose();
-        return true;
-      }
-      if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        const labels = items.map((it) => it.label);
-        const jump = jumpToLetter(labels, active, e.key);
-        if (jump == null) return false;
-        active = jump;
-        applyHighlight(items, active);
+  const unregisterBroker = pushKeyboardHandler("context-menu", (e) => {
+    if (e.key === "Escape") {
+      onClose();
+      return true;
+    }
+    if (e.key === "ArrowDown") {
+      active = (active + 1) % items.length;
+      applyHighlight(items, active);
+      return true;
+    }
+    if (e.key === "ArrowUp") {
+      active = (active - 1 + items.length) % items.length;
+      applyHighlight(items, active);
+      return true;
+    }
+    if (e.key === "Home") {
+      active = 0;
+      applyHighlight(items, active);
+      return true;
+    }
+    if (e.key === "End") {
+      active = items.length - 1;
+      applyHighlight(items, active);
+      return true;
+    }
+    if (e.key === "ArrowRight") {
+      const it = items[active];
+      if (it?.expand) {
+        it.expand();
         return true;
       }
       return false;
-    }),
-  );
+    }
+    if (e.key === "ArrowLeft") {
+      if (opts.onLeft) {
+        opts.onLeft();
+        return true;
+      }
+      return false;
+    }
+    if (e.key === "Enter" || e.key === " ") {
+      const ret = items[active].activate();
+      // A selected leaf dismisses the whole menu stack, just like the
+      // pointer path in buildRow. Escape/ArrowLeft still close only the
+      // current submenu level so keyboard users can walk back up.
+      if (ret !== false) (opts.onActivateClose ?? onClose)();
+      return true;
+    }
+    if (e.key === "Tab") {
+      onClose();
+      return true;
+    }
+    if (e.key.length === 1 && !e.meta && !e.ctrl && !e.alt) {
+      const labels = items.map((it) => it.label);
+      const jump = jumpToLetter(labels, active, e.key);
+      if (jump == null) return false;
+      active = jump;
+      applyHighlight(items, active);
+      return true;
+    }
+    return false;
+  });
 
   return () => {
     for (const off of moveListeners) off();
@@ -486,137 +476,9 @@ function applyHighlight(items: KbRow[], idx: number): void {
   items[idx]?.row.scrollIntoView();
 }
 
-/** A broker registration that resolves from cache (a microtask in every real
- *  run) but tolerates the handler being unregistered before it lands. */
-function pendingKeyboard(register: (kb: KeyboardModule) => () => void): () => void {
-  let unregister: (() => void) | null = null;
-  let cancelled = false;
-  void loadKeyboard().then((kb) => {
-    if (cancelled) return;
-    unregister = register(kb);
-  });
-  return () => {
-    cancelled = true;
-    unregister?.();
-  };
-}
-
 // ── DOM engine ──
 
-const CHECK_ICON = new URL("../../img/icons/pixelarticons/check.svg", import.meta.url).href;
-const RADIO_OFF_ICON = new URL("../../img/icons/pixelarticons/circle.svg", import.meta.url).href;
-const RADIO_ON_ICON = new URL("../../img/icons/yore/radio-on.svg", import.meta.url).href;
-const CHECK_OFF_ICON = new URL("../../img/icons/pixelarticons/checkbox.svg", import.meta.url).href;
-const CHECK_ON_ICON = new URL("../../img/icons/pixelarticons/checkbox-on.svg", import.meta.url)
-  .href;
-
-function accentColor(a: number): string {
-  return `rgb(var(--c-accent) / ${a})`;
-}
-function fgColor(a: number): string {
-  return `rgb(var(--c-fg) / ${a})`;
-}
-
-class Glyph extends Box {
-  constructor(pxClass: string | null, url?: string) {
-    super();
-    this.flexNone().w(14).h(14);
-    if (pxClass) this.child(new Icon(pxClass.replace(/^px-/, "")).w(14).h(14));
-    if (url) {
-      this.set("background-color", "currentColor");
-      this.set("-webkit-mask", `url(${url}) center/contain no-repeat`);
-      this.set("mask", `url(${url}) center/contain no-repeat`);
-    }
-  }
-}
-
-class MenuIndicator extends Box {
-  constructor(
-    private readonly kind: "radio" | "check",
-    current: boolean,
-  ) {
-    super();
-    this.flexNone().w("0.9em").h("0.9em");
-    this.setCurrent(current);
-  }
-
-  setCurrent(current: boolean): this {
-    const url =
-      this.kind === "radio"
-        ? current
-          ? RADIO_ON_ICON
-          : RADIO_OFF_ICON
-        : current
-          ? CHECK_ON_ICON
-          : CHECK_OFF_ICON;
-    return this.bg("currentColor")
-      .set("-webkit-mask", `url(${url}) center/contain no-repeat`)
-      .set("mask", `url(${url}) center/contain no-repeat`)
-      .opacity(current ? 1 : this.kind === "radio" ? 0.35 : 0.45);
-  }
-}
-
-class MenuRow extends Box {
-  private highlighted = false;
-  private open = false;
-  private hovered = false;
-  private hoverSuppressed = false;
-  private indicator: MenuIndicator | null = null;
-
-  constructor(
-    private current: boolean,
-    private readonly indicatorKind: "radio" | "check" | undefined,
-  ) {
-    super();
-    this.renderState();
-  }
-
-  setIndicator(indicator: MenuIndicator): this {
-    this.indicator = indicator;
-    return this;
-  }
-
-  setCurrent(current: boolean): void {
-    this.current = current;
-    this.indicator?.setCurrent(current);
-    this.renderState();
-  }
-
-  setHighlighted(highlighted: boolean): void {
-    this.highlighted = highlighted;
-    this.renderState();
-  }
-
-  setOpen(open: boolean): void {
-    this.open = open;
-    this.renderState();
-  }
-
-  setHovered(hovered: boolean): void {
-    this.hovered = hovered;
-    this.renderState();
-  }
-
-  setHoverSuppressed(suppressed: boolean): void {
-    this.hoverSuppressed = suppressed;
-    this.renderState();
-  }
-
-  private renderState(): void {
-    const background = this.highlighted
-      ? accentColor(0.32)
-      : this.open || (this.current && !this.indicatorKind)
-        ? accentColor(0.18)
-        : this.hovered && !this.hoverSuppressed && !this.indicatorKind
-          ? accentColor(0.1)
-          : "transparent";
-    this.bg(background)
-      .outline(this.highlighted ? `1px solid ${accentColor(0.7)}` : "none")
-      .outlineOffset(-1);
-  }
-}
-
-function toBounds(a: ClickInfo | Bounds): Bounds {
+function toBounds(a: Bounds): Bounds {
   return { left: a.left, top: a.top, right: a.right, bottom: a.bottom };
 }
 
@@ -626,58 +488,8 @@ interface LevelCtrl {
   depth: number;
   rows: Array<{ item: MenuItem; row: MenuRow }>;
   parentRow?: MenuRow;
-  outsideListener?: (ev: Event) => void;
   unregisterKb?: () => void;
-}
-
-class MenuSurface extends Widget {
-  private readonly contentRoot: ShadowRoot;
-
-  constructor() {
-    super("yore-surface");
-    this.fixed().z(Z_BANDS.modal);
-    this.node.setAttribute("role", "menu");
-    this.contentRoot = this.node.attachShadow({ mode: "open" });
-  }
-
-  band(band: ZBand): this {
-    return this.z(Z_BANDS[band]);
-  }
-
-  mount(): this {
-    document.body.appendChild(this.node);
-    return this;
-  }
-
-  mountContainer(container: MenuContainer): this {
-    container.mountIn(this.contentRoot);
-    return this.own(() => container.dispose());
-  }
-
-  adoptStyles(sheets: CSSStyleSheet[]): void {
-    this.contentRoot.adoptedStyleSheets = sheets;
-  }
-
-  containsPath(path: EventTarget[]): boolean {
-    return path.includes(this.node);
-  }
-
-  layoutSize(): { width: number; height: number } {
-    return { width: this.node.offsetWidth, height: this.node.offsetHeight };
-  }
-
-  currentPosition(): { left: number; top: number } {
-    return {
-      left: parseFloat(this.node.style.left || "0"),
-      top: parseFloat(this.node.style.top || "0"),
-    };
-  }
-}
-
-class MenuContainer extends Box {
-  mountIn(root: ShadowRoot): void {
-    root.appendChild(this.node);
-  }
+  closed?: boolean;
 }
 
 async function resolveItems(
@@ -688,15 +500,10 @@ async function resolveItems(
 }
 
 function teardownLevel(ctrl: LevelCtrl): void {
+  ctrl.closed = true;
   ctrl.unregisterKb?.();
-  if (ctrl.outsideListener) {
-    document.removeEventListener("pointerdown", ctrl.outsideListener, true);
-    ctrl.outsideListener = undefined;
-  }
   ctrl.parentRow?.setOpen(false);
-  void ctrl.surface
-    .exit({ opacity: "0", transform: "scale(0.94)" }, 120)
-    .then(() => ctrl.surface.dispose());
+  void ctrl.surface.exit({ opacity: 0, scale: 0.94 }, 120).then(() => ctrl.surface.close());
   safeZone.end();
 }
 
@@ -725,20 +532,19 @@ function mountLevel(opts: MountOpts): void {
 
   const surface = new MenuSurface();
   surface.band(opts.band ?? "menu");
-  surface.transformOrigin("top left").visibility("hidden");
-  surface.mount();
+  surface.transformOrigin("left", "top").visibility("hidden");
 
-  const container = new MenuContainer()
+  const container = new Box()
     .flexCol()
     .minW(120)
     .boxBorder()
     .border(accentColor(0.55))
-    .bg("var(--bg-window)")
-    .shadow(`2px 2px 0 ${accentColor(0.2)}`)
+    .bg({ token: "window" })
+    .shadow(accentColor(0.2), 2, 2, 0)
     .font("'VT323', monospace")
     .size(14)
     .padY(2);
-  surface.mountContainer(container);
+  surface.child(container).open();
 
   const ctrl: LevelCtrl = {
     surface,
@@ -746,6 +552,7 @@ function mountLevel(opts: MountOpts): void {
     depth: opts.depth,
     rows: [],
     parentRow: opts.attachTo?.parentRow,
+    closed: false,
   };
   stack.push({
     depth: opts.depth,
@@ -765,13 +572,13 @@ function mountLevel(opts: MountOpts): void {
     rowCount++;
   }
 
-  void loadAppStyles()
-    .then((m) => m.layeredBaseSheets())
-    .then((sheets) => {
-      if (!surface.isConnected()) return; // torn down while sheets/items resolved
-      surface.adoptStyles(sheets);
+  void surface
+    .whenReady()
+    .then(() => {
+      if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
       layoutLevel(ctrl, opts, kbItems);
-    });
+    })
+    .catch(() => undefined);
 }
 
 function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
@@ -782,14 +589,14 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   const { width: menuW, height: menuH } = ctrl.surface.layoutSize();
 
   if (opts.attachTo) {
-    const parentRect = opts.attachTo.parentCtrl.surface.rect();
-    const rowRect = opts.attachTo.parentRow.rect();
+    const parentRect = opts.attachTo.parentCtrl.surface.measureLayout();
+    const rowRect = opts.attachTo.parentRow.measureLayout();
     const { left, top, side } = placeFlyoutMenu(parentRect, rowRect, menuW, menuH, vp);
-    ctrl.surface.left(left).top(top);
+    ctrl.surface.position(left, top);
     opts.attachTo.parentRow.setOpen(true);
     if (opts.cursor) {
       safeZone.begin({
-        rect: ctrl.surface.rect(),
+        rect: ctrl.surface.measureLayout(),
         cursorX: opts.cursor.x,
         cursorY: opts.cursor.y,
         side,
@@ -809,7 +616,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
       menuH,
       vp,
     );
-    ctrl.surface.left(left).top(top);
+    ctrl.surface.position(left, top);
     if (maxHeight != null) {
       ctrl.surface.maxH(maxHeight).scrollY();
     }
@@ -822,7 +629,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
       opts.root.placement ?? "bottom-start",
       vp,
     );
-    ctrl.surface.left(left).top(top);
+    ctrl.surface.position(left, top);
     if (opts.root.matchWidth) ctrl.surface.minW(bounds.right - bounds.left);
   }
 
@@ -833,7 +640,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
     const { width: finalW, height: finalH } = ctrl.surface.layoutSize();
     const { left: curLeft, top: curTop } = ctrl.surface.currentPosition();
     const { left, top } = clampToViewport(curLeft, curTop, finalW, finalH, vp);
-    ctrl.surface.left(left).top(top);
+    ctrl.surface.position(left, top);
   }
 
   ctrl.surface.visibility("visible");
@@ -844,27 +651,20 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   // `enter()`'s "remove the inline from-properties" reveal to fall through to
   // — this host's resting opacity/transform now come from nothing but the
   // browser default (1 / none), exactly what `enter()` assumes.
-  ctrl.surface.enter({ opacity: "0", transform: "scale(0.94)" }, 100);
+  ctrl.surface.enter({ opacity: 0, scale: 0.94 }, 100);
 
   ctrl.unregisterKb = wireMenuKeyboard(kbItems, () => stack.closeFrom(ctrl.depth), {
     onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
     onActivateClose: closeAllMenus,
   });
 
-  // One outside-click listener per stack — registered on the root, next
-  // tick (so the click that opened the menu can't immediately close it).
+  // The renderer routes outside presses to every open surface. Keep clicks
+  // within any menu level from dismissing the stack; anything else closes it.
   if (ctrl.depth === 0) {
-    setTimeout(() => {
-      const onOutside = (ev: Event) => {
-        const path = (ev as PointerEvent).composedPath?.() ?? [];
-        for (const entry of stack.all()) {
-          if (entry.data?.containsPath(path)) return;
-        }
-        closeAllMenus();
-      };
-      ctrl.outsideListener = onOutside;
-      document.addEventListener("pointerdown", onOutside, true);
-    }, 0);
+    ctrl.surface.onOutsidePress((event) => {
+      if (event.targetIds.some((id) => id.startsWith("yore-context-menu-"))) return;
+      closeAllMenus();
+    });
   }
 }
 
@@ -872,7 +672,7 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
   const itemsRaw = it.items!;
   void resolveItems(itemsRaw).then((items) => {
     // Re-check: this level might have been torn down while items resolved.
-    if (!ctrl.surface.isConnected()) return;
+    if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
     mountLevel({
       items,
       attachTo: {
@@ -887,7 +687,7 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
 
 function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; kb: KbRow | null } {
   if (it.separator) {
-    return { el: new Box().h(1).mY(2).bg(accentColor(0.35)), kb: null };
+    return { el: new Box().h(1).marginY(2).bg(accentColor(0.35)), kb: null };
   }
   if (it.header != null) {
     const el = new Box()
@@ -896,7 +696,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       .padY(4)
       .size(11)
       .letterSpacing(0.05)
-      .color(fgColor(0.55))
+      .color(foregroundColor(0.55))
       .borderBottom(accentColor(0.4));
     return { el, kb: null };
   }
@@ -907,27 +707,30 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     .padX(10)
     .padY(6)
     .cursor(it.disabled ? "default" : "pointer")
-    .color(it.disabled ? fgColor(0.35) : fgColor(0.85));
+    .color(it.disabled ? foregroundColor(0.35) : foregroundColor(0.85));
   const hasSub = !!it.items;
   if (it.disabled) row.noPointer();
 
   if (it.icon) row.child(it.icon);
+  else if (it.iconName) row.child(new Icon(it.iconName));
   else if (it.swatch) {
     const chip = new Box().flexNone().w(14).h(14).mR(6);
-    chip.bg(it.swatch).border("rgb(0 0 0 / 0.25)");
+    chip.bg(it.swatch).border(foregroundColor(0.25));
     row.child(chip);
   }
   const label = new Span(it.label ?? "").grow();
   row.child(label);
   if (it.trailingIcon) {
     row.child(it.trailingIcon.opacity(0.55));
+  } else if (it.trailingIconName) {
+    row.child(new Icon(it.trailingIconName).opacity(0.55));
   }
-  if (hasSub) row.child(new Span("▸").opacity(0.7).size("0.9em"));
+  if (hasSub) row.child(new Span("▸").opacity(0.7).size(em(0.9)));
   if (it.indicator) {
     const indicator = new MenuIndicator(it.indicator, !!it.current);
     row.setIndicator(indicator).child(indicator);
   } else if (it.current) {
-    row.child(new Glyph(null, CHECK_ICON).mL(6).opacity(0.7));
+    row.child(new Icon("check").flexNone().w(14).h(14).mL(6).opacity(0.7));
   }
 
   ctrl.rows.push({ item: it, row });
@@ -953,7 +756,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       event.preventDefault();
       event.consume();
       safeZone.cancelPending();
-      openChildren(it, row, ctrl, { x: event.x, y: event.y });
+      openChildren(it, row, ctrl, { x: event.clientX, y: event.clientY });
     });
   } else {
     row.onHoverChange((hovered, pointer) => {

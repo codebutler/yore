@@ -1,20 +1,18 @@
 // Sync settings — create/join/leave synced folders; copy invite links.
 
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
-  Widget,
   Span,
   Button,
   Input,
   EmptyState,
-  signal,
-  computed,
   each,
-  accent,
-  fg,
-  type WindowChrome,
+  accentColor as accent,
+  autoLength,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { pickPath } from "../../file-picker.ts";
@@ -53,22 +51,24 @@ async function copyText(text: string): Promise<boolean> {
 function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "dispose"> {
   const shares = signal<ShareRecord[]>([]);
   const status = signal("");
+  const joinDraft = signal("");
 
   function tintBtn(label: string): Button {
-    return new Button(label).tint();
+    return new Button().text(label).tint();
   }
 
-  function sectionLabel(text: string): Widget {
+  function sectionLabel(text: string): Span {
     return new Span().opacity(0.7).size(16).text(text);
   }
 
   const joinInput = new Input()
     .size(14)
-    .h("auto")
+    .h(autoLength())
     .padY(4)
     .padX(6)
     .placeholder("sync:join?s=…&k=…")
     .spellcheck(false)
+    .onInput((value) => joinDraft.set(value))
     .onEscape(() => hooks.requestHide());
 
   async function refresh(): Promise<void> {
@@ -99,7 +99,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
   }
 
   async function onJoin(): Promise<void> {
-    const raw = joinInput.getValue().trim();
+    const raw = joinDraft.get().trim();
     if (!raw) {
       status.set("Paste an invite link first.");
       return;
@@ -119,6 +119,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     try {
       const rec = await joinWithLink(params.secret, params.hostPubkey);
       joinInput.value("");
+      joinDraft.set("");
       shares.set(await loadShares());
       status.set(`Joined “${rec.name}”.`);
     } catch (e) {
@@ -201,11 +202,11 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
         .bindText(computed(() => status.get())),
     );
 
-  const root = new Window(cx.chrome).title("Sync").child(body);
+  const root = cx.window.title("Sync").child(body);
   return { root, refresh };
 }
 
-export function buildSyncView(chrome: WindowChrome, hooks: Hooks): SyncView {
-  const { refresh, dispose } = mountView(chrome, (cx) => syncView(cx, hooks));
+export function buildSyncView(window: Window, hooks: Hooks): SyncView {
+  const { refresh, dispose } = mountView(window, (cx) => syncView(cx, hooks));
   return { refresh, dispose };
 }

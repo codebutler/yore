@@ -29,9 +29,9 @@
 //                         toolbar/statusbar instead. Game-over/pause
 //                         modals stay on-canvas in both modes — they're a
 //                         play-area concern, not chrome.
-//   surface              — CanvasSurface: ctx()/setBacking()/clientBox()/
-//                         fitBackingToClientBox()/dpr(), CSS-px sized, DPR
-//                         transform already applied. Never the element.
+//   surface              — CanvasSurface: semantic pixels, setBacking(),
+//                         clientBox(), fitBackingToClientBox(), and dpr().
+//                         Never the element or a drawing context.
 //   getWidth()          — playfield width in CSS px
 //   getHeight()         — playfield height in CSS px
 //   onResize(fn)        — register a fn that fires when playfield size changes
@@ -58,18 +58,23 @@
 //                         quit) to flush listeners & remove the canvas
 
 import {
-  keySampleFrom,
-  setOpaqueWindowKeyHandler,
-  mountToDocumentBody,
   onGlobalPointerStream,
   type Dispose,
   type KeySample,
   type PointerStreamOpts,
-  observeElementSize,
-  onElementPointerStream,
 } from "../../sdk/platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../../sdk/platform/canvas.ts";
-import { Box, Canvas, StatusBar, Toolbar, prefersDark } from "../../sdk/gui/toolkit.ts";
+import {
+  accentColor,
+  Box,
+  Canvas,
+  foregroundColor,
+  StatusBar,
+  Toolbar,
+} from "../../sdk/gui/toolkit.ts";
+import type { WindowFrameKeyInfo } from "../../sdk/platform/renderer/window-frame-contract.ts";
+import { mountWidget } from "../../sdk/platform/widget-mount.ts";
+import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { pushHandler } from "../keyboard.ts";
 import {
   getObstacleRects,
@@ -77,7 +82,6 @@ import {
   fillObstacleMask,
   punchObstacle,
 } from "../desktop-obstacles.ts";
-import { getProc } from "../app-registry.ts";
 import type {
   ToyHost,
   ToyShellFrame,
@@ -93,19 +97,20 @@ export function buildToyShell(): ToyShellFrame {
   const wrapper = new Box().flexCol().wFull().h("100%").minH(0);
   const toolbar = new Toolbar();
   const area = new Box().relative().grow().minH(0).clip();
-  const statusbar = new StatusBar().gap(12);
+  const statusbar = new StatusBar()
+    .gap(12)
+    .borderTop(accentColor(0.25))
+    .bg(accentColor(0.05))
+    .color(foregroundColor(0.85));
   wrapper.child(toolbar).child(area).child(statusbar);
   return { wrapper, toolbar, area, statusbar };
 }
 
 // Shared by both host builders: resize the backing store to the canvas's
-// CSS box × dpr and re-apply the draw transform (fitBackingToClientBox
-// resets it), so games always draw in CSS px. Returns the box so a caller
+// CSS box × dpr. Returns the box so a caller
 // can cache it (avoids a layout read on every getWidth()/getHeight() call).
 function applyCanvasTransform(surface: CanvasSurface): CanvasBox {
-  const box = surface.fitBackingToClientBox();
-  surface.ctx().setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
-  return box;
+  return surface.fitBackingToClientBox();
 }
 
 function toObstacle(r: {
@@ -132,31 +137,26 @@ function toObstacle(r: {
 // games that need raw pointer input (Arkanoid) opt into pointerEvents:"auto"
 // when constructing their host.
 export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperHostOpts): ToyHost {
-  const proc = getProc(id);
   const canvas = new Canvas()
+    .controlId(id + "-canvas")
     .fixed()
     .inset()
     .w("100vw")
     .h("100vh")
     .z(10000)
     .pointerEvents(pointerEvents);
-  const el = canvas.__deprecated_el;
-  el.setAttribute("id", id + "-canvas");
-  const disposeMount = mountToDocumentBody(el);
+  const disposeMount = mountWidget(canvas);
 
   let box = applyCanvasTransform(canvas);
 
-  // Each listener goes through proc.* so killApp(id) catches it even
-  // when host.teardown() never runs. Cooperative path: stop() →
-  // teardown() → cleanups fire (each cleanup also unregisters from the
-  // record). Both paths are idempotent.
+  // Cooperative path: stop() → teardown() → retained mount/listeners dispose.
   const cleanups: Dispose[] = [];
   const resizeCbs: (() => void)[] = [];
   const onResize = () => {
     box = applyCanvasTransform(canvas);
     for (const fn of resizeCbs) fn();
   };
-  cleanups.push(proc.addListener(window, "resize", onResize));
+  canvas.onResize(onResize);
 
   const host: ToyHost = {
     surface: canvas,
@@ -189,7 +189,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
       fillObstacleMask(buf, cell, cols, rows, selectors);
     },
     registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose {
-      const off = pushHandler(name, (e) => fn(keySampleFrom(e, "down")));
+      const off = pushHandler(name, (e) => fn(e));
       cleanups.push(off);
       return off;
     },
@@ -227,30 +227,27 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
 //
 // Caller (the per-app entry point) handles yore-window mounting; this just
 // wires the canvas + DPR + listeners onto the `area` widget buildToyShell()
-// handed out, plus the opaque window handle the mount already produced.
+// handed out, plus the semantic window that owns the host.
 export function makeWindowedHost({
   area,
   win,
   pointerEvents = "auto",
 }: MakeWindowedHostOpts): ToyHost {
   const canvas = new Canvas().absolute().inset().wFull().hFull().pointerEvents(pointerEvents);
-  const el = canvas.__deprecated_el;
   area.child(canvas);
 
   let box = applyCanvasTransform(canvas);
 
   const cleanups: Dispose[] = [];
   const resizeCbs: (() => void)[] = [];
-  cleanups.push(
-    observeElementSize(el, () => {
-      const prevW = box.width,
-        prevH = box.height;
-      box = applyCanvasTransform(canvas);
-      if (box.width !== prevW || box.height !== prevH) {
-        for (const fn of resizeCbs) fn();
-      }
-    }),
-  );
+  canvas.onResize(() => {
+    const prevW = box.width,
+      prevH = box.height;
+    box = applyCanvasTransform(canvas);
+    if (box.width !== prevW || box.height !== prevH) {
+      for (const fn of resizeCbs) fn();
+    }
+  });
 
   const host: ToyHost = {
     surface: canvas,
@@ -280,19 +277,36 @@ export function makeWindowedHost({
       buf.fill(0);
     },
     registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose {
-      // The window's key route auto-pushes/pops on activation, so the
-      // game's keys only fire when the window is the active app window.
-      setOpaqueWindowKeyHandler(win, fn);
-      const off = () => setOpaqueWindowKeyHandler(win, null);
+      // The semantic window frame owns activation-scoped key routing. Convert
+      // its renderer-neutral key value into the game host's platform sample at
+      // this one program/platform seam.
+      const handler = (event: WindowFrameKeyInfo) =>
+        fn({
+          kind: "down",
+          key: event.key,
+          code: "",
+          keyCode: 0,
+          location: 0,
+          repeat: false,
+          shift: event.shift,
+          alt: event.alt,
+          ctrl: event.ctrl,
+          meta: event.meta,
+          inText: event.inText,
+          composing: false,
+          preventDefault() {},
+          consume() {},
+        });
+      win.onKey(handler);
+      const off = () => win.onKey(null);
       cleanups.push(off);
       return off;
     },
     addPointer(opts: PointerStreamOpts): Dispose {
       // Scoped to the canvas, not document — clicks on the window chrome
       // (titlebar, resize handle) go to the window frame and not the game.
-      const off = onElementPointerStream(el, opts);
-      cleanups.push(off);
-      return off;
+      canvas.onPointerStream(opts);
+      return () => {};
     },
     isDark: prefersDark,
     onQuit(fn: () => void) {
@@ -306,7 +320,7 @@ export function makeWindowedHost({
           console.error("[toy-shell] cleanup threw:", e);
         }
       }
-      el.remove();
+      canvas.dispose();
     },
   };
   return host;

@@ -8,13 +8,7 @@
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";
 import { DEFAULTS_KEY, parseTabDefaults, type TabDefaults } from "./terminal-model.ts";
-
-// No-DOM app code (tsconfig.nodom.json's webworker lib has no `localStorage`),
-// so the global is read through a minimal structural cast — same pattern as
-// executor/wine's settings.ts — rather than `any`.
-const g = globalThis as {
-  localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
-};
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 export interface TerminalTab {
   id: string;
@@ -63,7 +57,7 @@ export function createTerminalStore(uid: string): TerminalStore {
   let counter = 0;
 
   function tabDefaults(): TabDefaults {
-    return parseTabDefaults(g.localStorage?.getItem(DEFAULTS_KEY) ?? null);
+    return parseTabDefaults(readLocalStorage(DEFAULTS_KEY));
   }
 
   return {
@@ -91,11 +85,7 @@ export function createTerminalStore(uid: string): TerminalStore {
     tabDefaults,
     setTabDefault(key, value) {
       const d: TabDefaults = { ...tabDefaults(), [key]: value };
-      try {
-        g.localStorage?.setItem(DEFAULTS_KEY, JSON.stringify(d));
-      } catch {
-        /* private mode etc. — the pick still applies via the fallback */
-      }
+      writeLocalStorage(DEFAULTS_KEY, JSON.stringify(d));
     },
   };
 }

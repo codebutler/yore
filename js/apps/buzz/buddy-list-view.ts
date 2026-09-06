@@ -9,23 +9,18 @@ import {
   Button,
   Dot,
   Icon,
-  Img,
+  Image,
   Label,
   Select,
   Span,
-  Window,
-  accent,
-  bgButton,
-  computed,
+  accentColor as accent,
+  buttonColor as bgButton,
   each,
-  fg,
-  signal,
-  type ReadSignal,
-  type WindowChrome,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
+import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { activityProp } from "../../activity.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";
 
@@ -44,11 +39,16 @@ export interface BuddyListCallbacks {
   onScriptsMenu: (bounds: { left: number; bottom: number }) => void;
   onSetStatus: (status: string) => void;
   onAwayPicked: () => void;
+  onBuddyContext: (target: RosterRec, point: { x: number; y: number }) => void;
 }
 
 export interface BuddyListOpts {
   store: BuzzStore;
   cb: BuddyListCallbacks;
+  readActivity: () => {
+    music: { title: string } | null;
+    game: { id: string; label: string } | null;
+  };
 }
 
 export interface BuddyListHandle {
@@ -57,7 +57,7 @@ export interface BuddyListHandle {
   showBanner(text: string, kind?: string): void;
 }
 
-const DOT_BG: Record<string, string> = {
+const DOT_BG: Record<string, ReturnType<typeof accent>> = {
   green: accent(0.85),
   yellow: accent(0.45),
   gray: fg(0.25),
@@ -70,8 +70,8 @@ const DOT_COLOR: Record<string, "green" | "yellow" | "gray"> = {
   offline: "gray",
 };
 
-export function buildBuddyListView(chrome: WindowChrome, opts: BuddyListOpts): BuddyListHandle {
-  const h = mountView(chrome, (cx) => buddyListView(cx, chrome, opts));
+export function buildBuddyListView(window: Window, opts: BuddyListOpts): BuddyListHandle {
+  const h = mountView(window, (cx) => buddyListView(cx, window, opts));
   return { root: h.root, dispose: h.dispose, showBanner: h.showBanner };
 }
 
@@ -80,7 +80,7 @@ interface Internal {
   showBanner(text: string, kind?: string): void;
 }
 
-function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): Internal {
+function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Internal {
   const { store, cb } = opts;
   const selected = signal<string | null>(null);
   const bannerText = signal("");
@@ -94,20 +94,17 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     // activityProp is a js/activity.ts bus property; the untyped js/bus.js
     // property() plumbing makes its .get() implicit-any, so cast to the
     // real shape (setMusic's track / detectGame's return in activity.ts).
-    const { music, game } = activityProp.get() as {
-      music: { title: string } | null;
-      game: { id: string; label: string } | null;
-    };
+    const { music, game } = opts.readActivity();
     return {
       music: shareActivity && music?.title ? String(music.title) : "",
       game: shareActivity && game?.label ? String(game.label) : "",
     };
   });
 
-  function avatar(pk: string, size: number): Img {
-    const img = new Img().w(size).h(size).flexNone();
+  function avatar(pk: string, size: number): Image {
+    const img = new Image().w(size).h(size).flexNone();
     store.identiconUri(pk, size).then((uri) => {
-      img.src(uri);
+      img.source(uri);
     });
     return img;
   }
@@ -185,31 +182,16 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     .flexNone()
     .child(selfIcon.flexNone())
     .child(
-      new Box().flex("1").minW(0).flexCol().child(selfName).child(statusSelect).child(sharingLine),
+      new Box().grow().minW(0).flexCol().child(selfName).child(statusSelect).child(sharingLine),
     );
 
   // ── row builders ─────────────────────────────────────────────────────────
-  function buddyContextItems(target: RosterRec): MenuItem[] {
-    const name = target.screenName || "";
-    const isBuddy = store.isBuddy(target.pubkey);
-    return [
-      { label: "Send Instant Message", action: () => cb.onOpenIm(target.pubkey) },
-      { label: "Get Info", action: () => cb.onOpenGetInfo(target.pubkey) },
-      { label: "Warn", action: () => cb.onWarn(target.pubkey) },
-      isBuddy
-        ? { label: "Remove Contact", action: () => cb.onRemoveBuddy(target.pubkey, name) }
-        : { label: "Add Contact", action: () => cb.onAddBuddy(target.pubkey, name) },
-      { label: "Add to Address Book", action: () => cb.onAddToAddressBook(target.pubkey, name) },
-      { label: "Block", action: () => cb.onBlock(target.pubkey, name) },
-    ];
-  }
-
   function buddyRow(target: RosterRec, greyed = false): Box {
     const isSel = computed(() => selected.get() === target.pubkey);
     const status = target.status || "offline";
     const dotBucket = DOT_COLOR[status] || "gray";
     const nameSpan = new Span().ellipsis().text(target.screenName || "(unknown)");
-    const textCol = new Box().flex("1").minW(0).flexCol().lineHeight(1.15).child(nameSpan);
+    const textCol = new Box().grow().minW(0).flexCol().lineHeight(1.15).child(nameSpan);
     if (target.nowPlaying) {
       textCol.child(
         new Box()
@@ -245,7 +227,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
       .padY(2)
       .size(14)
       .color(fg(greyed ? 0.6 : 0.85))
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .hover((s) => s.bg(accent(0.1)))
       .selected(isSel, (s) => s.bg(accent(0.22)).color(fg(1)))
       .child(avatar(target.pubkey, 16))
@@ -269,7 +251,9 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     );
 
     row.onDoubleClick(() => cb.onOpenIm(target.pubkey));
-    row.onRightClick((e) => openContextMenu(e.x, e.y, buddyContextItems(target)));
+    row.onContextPress((e) => {
+      cb.onBuddyContext(target, { x: e.clientX, y: e.clientY });
+    });
     row.onClick(() => selected.set(target.pubkey));
     return row;
   }
@@ -283,7 +267,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
       .padY(2)
       .size(14)
       .color(fg(0.85))
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .hover((s) => s.bg(accent(0.1)))
       .child(new Icon(item.isPrivate ? "lock" : "hash").color(accent(0.8)).w(14))
       .child(new Span().text(item.label))
@@ -305,6 +289,8 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     countLabel: (n: number) => string = (n) => (n ? `(${n})` : ""),
   ): Box {
     const collapsed = signal(false);
+    const collapseIcon = new Icon("chevron-down").color(accent(0.7));
+    effect(() => collapseIcon.rotate(collapsed.get() ? -90 : 0));
     const header = new Box()
       .flexRow()
       .items("center")
@@ -312,19 +298,14 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
       .padX(8)
       .padY(3)
       .size(12)
-      .upper()
+      .uppercase()
       .letterSpacing(0.08)
       .color(fg(0.7))
       .bg(accent(0.05))
       .borderBottom(accent(0.2))
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .onClick(() => collapsed.set(!collapsed.get()))
-      .child(
-        new Icon("chevron-down").color(accent(0.7)).bindStyle(
-          "transform",
-          computed(() => (collapsed.get() ? "rotate(-90deg)" : "none")),
-        ),
-      )
+      .child(collapseIcon)
       .child(new Span().text(" " + title + " "))
       .child(
         new Span()
@@ -362,7 +343,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
   });
 
   const groupsBody = new Box()
-    .flex("1")
+    .grow()
     .scrollY()
     .thinScrollbar()
     .minH(0)
@@ -397,12 +378,12 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     onClick: (b: { left: number; bottom: number }) => void,
   ): Button {
     return new Button()
-      .flex("1")
+      .grow()
       .padY(3)
       .minW(0)
       .tooltip(label)
       .child(new Icon(icon))
-      .onClick((e) => onClick({ left: e.left, bottom: e.bottom }));
+      .onClick((e) => onClick({ left: e.bounds.left, bottom: e.bounds.bottom }));
   }
   const footer = new Box()
     .flexRow()
@@ -422,12 +403,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     .child(footBtn("settings-cog", "Preferences", () => cb.onOpenPrefs()))
     .child(footBtn("logout", "Sign Off", () => cb.onSignOff()));
 
-  const root = new Window(chrome)
-    .fill()
-    .child(banner)
-    .child(selfHeader)
-    .child(groupsBody)
-    .child(footer);
+  const root = window.fill().child(banner).child(selfHeader).child(groupsBody).child(footer);
 
   void cx;
 

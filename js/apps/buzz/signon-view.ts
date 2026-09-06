@@ -4,18 +4,17 @@
 // with staged status beats) lives in index.ts, which drives this view's
 // setStatus/setError/setBusy handle.
 
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
   Icon,
   Input,
   Span,
-  Window,
-  accent,
-  computed,
-  fg,
-  signal,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  percent,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
@@ -36,8 +35,8 @@ export interface SignonHandle {
   reset(): void;
 }
 
-export function buildSignonView(chrome: WindowChrome, opts: SignonOpts): SignonHandle {
-  const h = mountView(chrome, (cx) => signonView(cx, chrome, opts));
+export function buildSignonView(window: Window, opts: SignonOpts): SignonHandle {
+  const h = mountView(window, (cx) => signonView(cx, window, opts));
   return {
     root: h.root,
     dispose: h.dispose,
@@ -62,7 +61,7 @@ interface Internal {
   reset(): void;
 }
 
-function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Internal {
+function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
   void cx;
   const name = signal(opts.initialName || "");
   const status = signal("");
@@ -71,6 +70,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
 
   const nameInput = new Input()
     .wFull()
+    .flexNone()
     .value(name.get())
     .onInput((v) => name.set(v))
     .onEnter(() => opts.onSignOn(name.get().trim()));
@@ -92,7 +92,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
   const field = new Box()
     .flexCol()
     .gap(4)
-    .child(new Span().size(12).upper().letterSpacing(0.05).color(fg(0.55)).text("Screen Name"))
+    .child(new Span().size(12).uppercase().letterSpacing(0.05).color(fg(0.55)).text("Screen Name"))
     .child(nameInput);
 
   const statusLine = new Span()
@@ -109,7 +109,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
     .relative()
     .clip()
     .bindVisible(busy)
-    .child(new Box().absolute().top(0).bottom(0).left(0).w("100%").bg(accent(0.4)));
+    .child(new Box().absolute().top(0).bottom(0).left(0).w(percent(100)).bg(accent(0.4)));
 
   const errorBox = new Box()
     .size(13)
@@ -140,7 +140,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
 
   const actions = new Box().flexRow().justify("end").padX(14).padT(8).padB(14).child(goBtn);
 
-  const root = new Window(chrome).w(220).child(logo).child(form).child(actions);
+  const root = window.w(220).child(logo).child(form).child(actions);
 
   return {
     root,

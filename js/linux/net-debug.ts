@@ -25,16 +25,12 @@
 //     outside pc's vnet.
 // The wrap is a bare passthrough while tracing is off (one guest NIC, negligible).
 
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
+
 const PREFIX = "[linux-net]";
 
 function readFlag(): boolean {
-  try {
-    return (
-      typeof localStorage !== "undefined" && localStorage.getItem("yore.linux.netDebug") === "1"
-    );
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.linux.netDebug") === "1";
 }
 
 // Live-toggleable so a resident (already-booted) kernel can be traced without a

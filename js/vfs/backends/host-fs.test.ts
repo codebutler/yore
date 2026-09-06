@@ -8,6 +8,12 @@
 import { describe, expect, test } from "bun:test";
 import { YoreError } from "../../errors.ts";
 import { createHostFs } from "./host-fs.ts";
+import {
+  HostDirectoryError,
+  type HostDirectoryGrant,
+  type HostDirectoryNode,
+  type HostDirectoryOperations,
+} from "../../../sdk/platform/host-directory.ts";
 
 // The record shape hostFS's list()/stat() resolve to (mirrors host-fs.js's
 // dirRecord()/fileRecord() — file-only fields are optional since a folder
@@ -116,13 +122,138 @@ class FakeDir {
   }
 }
 
+function parentPath(sub: string) {
+  const i = sub.lastIndexOf("/");
+  return i <= 0 ? "/" : sub.slice(0, i);
+}
+
+function baseName(sub: string) {
+  return sub.slice(sub.lastIndexOf("/") + 1);
+}
+
+function makeAccess(
+  root: FakeDir,
+  ensurePermission: (mode: "read" | "readwrite") => Promise<void> = async () => {},
+): HostDirectoryOperations {
+  async function dirAt(sub: string, create = false) {
+    let dir = root;
+    for (const part of sub.split("/").filter(Boolean))
+      dir = await dir.getDirectoryHandle(part, { create });
+    return dir;
+  }
+
+  async function resolve(
+    sub: string,
+  ): Promise<{ entry: FakeEntry; parent: FakeDir | null; name: string } | null> {
+    if (sub === "/") return { entry: root, parent: null, name: root.name };
+    let parent: FakeDir;
+    try {
+      parent = await dirAt(parentPath(sub));
+    } catch {
+      return null;
+    }
+    const name = baseName(sub);
+    const entry = parent.children.get(name);
+    return entry ? { entry, parent, name } : null;
+  }
+
+  async function node(found: { entry: FakeEntry; name: string }): Promise<HostDirectoryNode> {
+    if (found.entry.kind === "directory") return { kind: "directory", name: found.name };
+    const file = await found.entry.getFile();
+    return {
+      kind: "file",
+      name: found.name,
+      mime: file.type,
+      size: file.size,
+      modifiedAt: file.lastModified,
+    };
+  }
+
+  async function writeFile(sub: string, content: Blob) {
+    const parent = await dirAt(parentPath(sub));
+    const file = await parent.getFileHandle(baseName(sub), { create: true });
+    const writable = await file.createWritable();
+    await writable.write(content);
+    await writable.close();
+  }
+
+  return {
+    async list(grant, sub) {
+      void grant;
+      await ensurePermission("read");
+      const found = await resolve(sub);
+      if (!found) throw new HostDirectoryError(`No such path: ${sub}`, "ENOENT");
+      if (found.entry.kind !== "directory")
+        throw new HostDirectoryError(`Not a directory: ${sub}`, "ENOTDIR");
+      const rows: HostDirectoryNode[] = [];
+      for await (const entry of found.entry.values())
+        rows.push(await node({ entry, name: entry.name }));
+      return rows.sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async stat(grant, sub) {
+      void grant;
+      await ensurePermission("read");
+      const found = await resolve(sub);
+      return found ? node(found) : null;
+    },
+    async readBlob(grant, sub) {
+      void grant;
+      await ensurePermission("read");
+      const found = await resolve(sub);
+      if (!found) throw new HostDirectoryError(`No such path: ${sub}`, "ENOENT");
+      if (found.entry.kind !== "file")
+        throw new HostDirectoryError(`Is a directory: ${sub}`, "EISDIR");
+      return found.entry.getFile();
+    },
+    async write(grant, sub, content) {
+      void grant;
+      await ensurePermission("readwrite");
+      await writeFile(sub, content);
+    },
+    async mkdir(grant, sub) {
+      void grant;
+      await ensurePermission("readwrite");
+      if (sub !== "/") await dirAt(sub, true);
+    },
+    async patch(grant, sub, content) {
+      void grant;
+      await ensurePermission("readwrite");
+      const found = await resolve(sub);
+      if (!found) throw new HostDirectoryError(`No such path: ${sub}`, "ENOENT");
+      if (found.entry.kind === "file") await writeFile(sub, content);
+    },
+    async remove(grant, sub) {
+      void grant;
+      await ensurePermission("readwrite");
+      if (sub === "/") throw new HostDirectoryError("Cannot remove the volume root", "EBUSY");
+      const found = await resolve(sub);
+      if (!found) throw new HostDirectoryError(`No such path: ${sub}`, "ENOENT");
+      await found.parent!.removeEntry(found.name, { recursive: true });
+    },
+    async move(grant, source, destination) {
+      void grant;
+      await ensurePermission("readwrite");
+      if (source === "/") throw new HostDirectoryError("Cannot move the volume root", "EBUSY");
+      const found = await resolve(source);
+      if (!found) throw new HostDirectoryError(`No such path: ${source}`, "ENOENT");
+      if (found.entry.kind !== "file")
+        throw new HostDirectoryError("Host folders cannot be renamed or moved", "ENOTSUP");
+      const parent = await dirAt(parentPath(destination));
+      await found.entry.move!(parent, baseName(destination));
+    },
+  };
+}
+
+const testGrant = {} as HostDirectoryGrant;
+
 function makeFs(
   build: (root: FakeDir) => void = () => {},
   opts: { ensurePermission?: (mode: "read" | "readwrite") => Promise<void> } = {},
 ) {
   const root = new FakeDir("Stuff");
   build(root);
-  const fs = createHostFs({ root, key: "t", rootName: "Stuff", ...opts });
+  const access = makeAccess(root, opts.ensurePermission);
+  const fs = createHostFs({ grant: testGrant, access, key: "t", rootName: "Stuff" });
   return { root, fs };
 }
 
@@ -262,12 +393,12 @@ describe("hostFS permission gate", () => {
     expect(calls).toContain("readwrite");
 
     const denied = createHostFs({
-      root: new FakeDir("X"),
+      grant: testGrant,
       key: "d",
       rootName: "X",
-      ensurePermission: async () => {
+      access: makeAccess(new FakeDir("X"), async () => {
         throw new YoreError("No permission", "EACCES");
-      },
+      }),
     });
     expect(denied.list("/")).rejects.toMatchObject({ code: "EACCES" });
   });

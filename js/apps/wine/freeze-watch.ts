@@ -1,5 +1,5 @@
 // freeze-watch.ts — objective, hardware-independent freeze detection (#859).
-// DOM-free leaf (timers + performance + a structural localStorage read).
+// Platform-only leaf (timers plus the renderer-owned diagnostic capability).
 //
 // WHY THIS EXISTS. Every wrong turn on #859 came from having no falsifiable
 // definition of "frozen". Stalls got explained away ("that's the sandbox's
@@ -43,9 +43,15 @@
 //   yoreFreezeWatch.dump()      → console.table-ish text
 //   yoreFreezeWatch.records()   → the raw ring buffer
 //
-// Flag: localStorage["yore.wine.freezeWatch"] = "1". Kept OFF by default
+// Flag: set "yore.wine.freezeWatch" to "1". Kept OFF by default
 // because a 100ms interval is not free, and ON is only useful when someone is
 // hunting a stall.
+
+import {
+  installWineFreezeWatchHost,
+  type FreezeProfiler,
+  type FreezeProfilerTrace,
+} from "../../../sdk/platform/vendors/wine-freeze-watch-host.ts";
 
 export interface FreezeCounters {
   writes: number;
@@ -68,6 +74,8 @@ export type FreezeVerdict =
   | "host-busy-servicing"
   | "guest-stuck"
   | "indeterminate";
+
+const freezeHost = installWineFreezeWatchHost();
 
 export interface FreezeRecord {
   /** Wall-clock ms (Date.now) when the stall ENDED. */
@@ -98,28 +106,10 @@ export interface FreezeRecord {
   };
 }
 
-/** Minimal structural shape of the JS Self-Profiling API (not in lib.dom). */
-interface ProfilerTrace {
-  frames: { name: string }[];
-  stacks: { frameId: number; parentId?: number }[];
-  samples: { timestamp: number; stackId?: number }[];
-}
-interface ProfilerLike {
-  stop(): Promise<ProfilerTrace>;
-  addEventListener?(type: string, fn: () => void): void;
-}
-type ProfilerCtor = new (opts: { sampleInterval: number; maxBufferSize: number }) => ProfilerLike;
-
 const RING = 256;
 
 function flagOn(): boolean {
-  try {
-    const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } })
-      .localStorage;
-    return ls?.getItem("yore.wine.freezeWatch") === "1";
-  } catch {
-    return false;
-  }
+  return freezeHost.flagEnabled("yore.wine.freezeWatch");
 }
 
 function classify(turnHeldBefore: boolean, delta: FreezeCounters, stallMs: number): FreezeVerdict {
@@ -153,7 +143,7 @@ export function startFreezeWatch(
   const threshold = opts?.thresholdMs ?? 400;
 
   const records: FreezeRecord[] = [];
-  let last = performance.now();
+  let last = freezeHost.now();
   let lastCounters = probe.counters();
   let lastTurnHeld = probe.turnHeld();
   let worst = 0;
@@ -163,22 +153,16 @@ export function startFreezeWatch(
   // Nothing running ON the stalled main thread can observe the stall; the
   // sampler runs outside it, which is the whole point. One profiler runs
   // continuously and is harvested (then restarted) at each stall.
-  const Ctor = (globalThis as { Profiler?: ProfilerCtor }).Profiler;
-  let profiler: ProfilerLike | null = null;
+  let profiler: FreezeProfiler | null = null;
   const startProfiler = (): void => {
-    if (!Ctor) return;
-    try {
-      profiler = new Ctor({ sampleInterval: 10, maxBufferSize: 400000 });
-    } catch {
-      profiler = null; // needs Document-Policy: js-profiling
-    }
+    profiler = freezeHost.createProfiler();
   };
   startProfiler();
-  if (Ctor && !profiler) {
+  if (freezeHost.profilerAvailable() && !profiler) {
     console.warn(
       "[bw-freeze] Profiler present but refused — is Document-Policy: js-profiling set?",
     );
-  } else if (!Ctor) {
+  } else if (!freezeHost.profilerAvailable()) {
     console.warn("[bw-freeze] no JS self-profiler — stalls will be timed but not attributed");
   }
 
@@ -188,7 +172,7 @@ export function startFreezeWatch(
     profiler = null;
     void p
       .stop()
-      .then((trace) => {
+      .then((trace: FreezeProfilerTrace) => {
         let js = 0;
         let native = 0;
         const leaf = new Map<string, number>();
@@ -217,7 +201,7 @@ export function startFreezeWatch(
   }
 
   const timer = setInterval(() => {
-    const now = performance.now();
+    const now = freezeHost.now();
     const gap = now - last;
     const counters = probe.counters();
     const turnHeld = probe.turnHeld();
@@ -230,7 +214,7 @@ export function startFreezeWatch(
         polls: counters.polls - lastCounters.polls,
       };
       const rec: FreezeRecord = {
-        at: Date.now(),
+        at: freezeHost.wallClock(),
         stallMs,
         turnHeldBefore: lastTurnHeld,
         turnHeldAfter: turnHeld,
@@ -276,13 +260,11 @@ export function startFreezeWatch(
       return out;
     },
   };
-  (globalThis as { yoreFreezeWatch?: typeof api }).yoreFreezeWatch = api;
+  freezeHost.publish(api);
   console.log("[bw-freeze] watching (threshold %dms)", threshold);
 
   return () => {
     clearInterval(timer);
-    if ((globalThis as { yoreFreezeWatch?: typeof api }).yoreFreezeWatch === api) {
-      delete (globalThis as { yoreFreezeWatch?: typeof api }).yoreFreezeWatch;
-    }
+    freezeHost.unpublish(api);
   };
 }

@@ -20,7 +20,7 @@ export function create() {
       // No width/height: noResize windows shrink-to-fit their content (the
       // view's w(384) body drives it).
     },
-    (chrome) => buildSecurityView(chrome),
+    (window) => buildSecurityView(window),
     {
       onShow: (view) => view.refresh(),
       onQuit: (view) => view.dispose(),

@@ -5,10 +5,9 @@
 // Decoupled both ways: Amp never imports Buzz, Buzz never
 // imports Amp. No persistence — activity is ephemeral session state.
 
-import { TOPIC_WINDOWS_CHANGED } from "./window-manager/index.ts";
+import { listSemanticWindows, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.ts";
 import { APPS } from "./app-registry.ts";
 import { on as busOn, property as busProperty } from "./bus.ts";
-import { WINDOW_SEL } from "./window-manager/window-el.ts";
 
 // Bus property holding the current activity snapshot. Subscribers get
 // the full { music, game } object on each change.
@@ -19,18 +18,7 @@ interface Activity {
   game: { id: string; label: string } | null;
 }
 
-// bus.property's cell is untyped mid-conversion — retype it for this
-// topic's payload shape.
-export const activityProp = (
-  busProperty as unknown as (
-    topic: string,
-    initial: Activity,
-  ) => {
-    get: () => Activity;
-    set: (next: Activity) => void;
-    on: (fn: (next: Activity, prev?: Activity) => void) => () => void;
-  }
-)(TOPIC_ACTIVITY, { music: null, game: null });
+export const activityProp = busProperty<Activity>(TOPIC_ACTIVITY, { music: null, game: null });
 
 export function setMusic(track: { title: string } | null) {
   const cur = activityProp.get();
@@ -53,9 +41,10 @@ export function getActivity() {
 // Fullscreen game wallpapers (kind:'game', category:'wallpaper') don't
 // count: there's no window for them, and they're a different "mode".
 function detectGame(): { id: string; label: string } | null {
-  const wins = document.querySelectorAll(`${WINDOW_SEL}[app]:not(.minimized):not([data-closed])`);
-  for (const w of wins) {
-    const id = w.getAttribute("app");
+  for (const win of listSemanticWindows()) {
+    const state = win.frameState();
+    if (state.minimized || state.closed) continue;
+    const id = win.app();
     if (!id) continue;
     const entry = APPS[id as keyof typeof APPS] as
       | { label: string; kind?: string; category?: string }

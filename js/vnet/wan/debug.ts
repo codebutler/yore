@@ -8,7 +8,7 @@
 
 export function wanDebugEnabled(): boolean {
   try {
-    return localStorage.getItem("yore.vnet.wanDebug") === "1";
+    return readLocalStorage("yore.vnet.wanDebug") === "1";
   } catch {
     return false;
   }
@@ -44,3 +44,4 @@ export function tcpSynDetail(ip: Uint8Array): string | null {
     `doff=${(ip[t + 12] >> 4) * 4} | ${hex}`
   );
 }
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";

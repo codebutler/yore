@@ -2,6 +2,7 @@
 // boundary into each top-level app index; production never imports this file.
 
 import { replaceAppModuleForDevelopment, type AppModule } from "./app-registry.ts";
+import { reloadPage } from "../sdk/platform/lifecycle.ts";
 
 const queues = new Map<string, Promise<void>>();
 
@@ -15,7 +16,7 @@ export function hotReplaceApp(id: string, nextModule: AppModule): Promise<void> 
       const replaced = await replaceAppModuleForDevelopment(id, nextModule);
       if (!replaced) {
         console.info(`[hmr] ${id} needs a full reload`);
-        location.reload();
+        reloadPage();
         return;
       }
       console.info(`[hmr] replaced ${id}`);

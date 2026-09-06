@@ -2,13 +2,7 @@
 // record's `body` is the JSON produced here, and undo/version-history both
 // operate on this string form. SVG export (Phase 4) will also live here.
 
-import {
-  BurstDoc,
-  type BurstStyle,
-  type BurstSlice,
-  type BurstSymbol,
-  type BurstId,
-} from "./burst-window.ts";
+import type { BurstDoc, BurstStyle, BurstSlice, BurstSymbol, BurstId } from "./burst-types.ts";
 import { newDoc, DOC_VERSION } from "./model.ts";
 
 /** Serialize a document to the string stored in the VFS record body. */

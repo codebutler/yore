@@ -271,23 +271,23 @@ test("historyKeydown routes the standard shortcuts", () => {
     },
   });
 
-  const z = ev({ ctrlKey: true, key: "z" });
+  const z = ev({ ctrl: true, meta: false, shift: false, key: "z" });
   expect(historyKeydown(h, z)).toBe(true);
   expect(z.defaulted).toBe(true);
   expect(box.v).toBe("a");
 
-  const shiftZ = ev({ ctrlKey: true, shiftKey: true, key: "Z" });
+  const shiftZ = ev({ ctrl: true, meta: false, shift: true, key: "Z" });
   expect(historyKeydown(h, shiftZ)).toBe(true);
   expect(box.v).toBe("ab");
 
   h.undo(); // back to 'a'
-  const y = ev({ metaKey: true, key: "y" });
+  const y = ev({ ctrl: false, meta: true, shift: false, key: "y" });
   expect(historyKeydown(h, y)).toBe(true);
   expect(box.v).toBe("ab");
 
   // Non-undo combos and bare keys are ignored.
-  expect(historyKeydown(h, ev({ key: "z" }))).toBe(false);
-  expect(historyKeydown(h, ev({ ctrlKey: true, key: "s" }))).toBe(false);
+  expect(historyKeydown(h, ev({ ctrl: false, meta: false, shift: false, key: "z" }))).toBe(false);
+  expect(historyKeydown(h, ev({ ctrl: true, meta: false, shift: false, key: "s" }))).toBe(false);
 });
 
 test("historyKeydown defers to native undo when disabled", () => {
@@ -304,7 +304,9 @@ test("historyKeydown defers to native undo when disabled", () => {
   box.v = "ab";
   on = false;
   const z = {
-    ctrlKey: true,
+    ctrl: true,
+    meta: false,
+    shift: false,
     key: "z",
     preventDefault() {
       this.defaulted = true;

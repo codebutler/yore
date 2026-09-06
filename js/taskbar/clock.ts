@@ -8,7 +8,10 @@
 import { now } from "../time.ts";
 import { toggleAppVisibility } from "../app-registry.ts";
 import { isMobile } from "../mobile.ts";
-import { Box, Span, accent, fg } from "../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../sdk/gui/reactive.ts";
+import { Box, Span, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
+import { isPageHidden, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";
+import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -28,15 +31,18 @@ function fmtDate(d: Date) {
 
 export function createClock(): Box {
   const mobile = isMobile();
+  const narrowViewport = signal(mediaConditionMatches("(max-width: 640px)"));
+  const stopNarrowViewport = onMediaConditionChange("(max-width: 640px)", (matches) =>
+    narrowViewport.set(matches),
+  );
   const time = new Span()
-    .controlId("yore-clock-time")
-    .whiteSpace("nowrap")
+    .nowrap()
     .weight(500)
     .when(mobile, (time) => time.size(16));
   const date = new Span()
-    .controlId("yore-clock-date")
-    .whiteSpace("nowrap")
+    .nowrap()
     .color(fg(0.55))
+    .bindVisible(computed(() => mobile || !narrowViewport.get()))
     .when(mobile, (date) => date.size(11));
   const clock = new Box()
     .inlineFlex()
@@ -46,14 +52,21 @@ export function createClock(): Box {
     .padX(10)
     .borderLeft(accent(0.35))
     .color(fg(0.85))
-    .whiteSpace("nowrap")
+    .nowrap()
     .when(mobile, (clock) => clock.lineHeight(1.05))
-    .cursorValue("var(--cursor-pointer)")
+    .cursor("pointer")
+    .semantics({ role: "button", focusable: true, tabIndex: 0 })
     .ariaLabel("Clock")
     .tooltip("Clock")
     .child(time)
     .child(date)
-    .onClick(() => toggleAppVisibility("clock"));
+    .onClick(() => toggleAppVisibility("clock"))
+    .onKeyEvent((event) => {
+      if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+      toggleAppVisibility("clock");
+      return { type: "consume" };
+    });
+  clock.own(stopNarrowViewport);
 
   let timer: ReturnType<typeof setInterval> | null = null;
   const tick = () => {
@@ -72,15 +85,15 @@ export function createClock(): Box {
       timer = null;
     }
   };
-  const onVisibilityChange = () => {
-    if (document.hidden) stop();
+  const visibilityChanged = (hidden: boolean) => {
+    if (hidden) stop();
     else start();
   };
-  document.addEventListener("visibilitychange", onVisibilityChange);
+  const stopVisibility = onVisibilityChange(visibilityChanged);
   clock.own(() => {
     stop();
-    document.removeEventListener("visibilitychange", onVisibilityChange);
+    stopVisibility();
   });
-  start();
+  if (!isPageHidden()) start();
   return clock;
 }

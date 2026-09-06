@@ -1,18 +1,13 @@
-// Viewer's chrome — toolbar, collapsible sidebar (Pages/Contents/Find tabs),
+// Viewer's window — toolbar, collapsible sidebar (Pages/Contents/Find tabs),
 // and the page scroll area — built on the sdk/gui toolkit. The actual pdf.js
 // canvas rendering, IntersectionObserver-driven lazy paint, thumbnails, and
-// DOM text-layer search highlighting are genuinely DOM-bound machinery (per
-// .claude/rules/gui-apps.md's porting playbook: "pdfjs machinery stays in
-// dom-host") — render-engine.ts owns all of it, adopting the
-// `scrollHost`/`thumbsHost` opaque host elements this file exposes via the
-// `hostEl` escape hatch. Everything else (toolbar state, outline tree,
-// search results list, empty/loading overlays) is toolkit-native and
-// reactive off the signals this file returns; render-engine.ts writes them,
-// never touches their DOM.
+// DOM text-layer search highlighting are genuinely platform-bound machinery.
+// Everything else (toolbar state, outline tree, search results list,
+// empty/loading overlays) is toolkit-native and reactive off the signals this
+// file returns; render-engine.ts drives semantic PDF surfaces without
+// receiving native elements.
 
 import {
-  Window,
-  Box,
   Label,
   Span,
   Button,
@@ -20,25 +15,31 @@ import {
   Toolbar,
   ToolbarSeparator,
   Input,
-  SearchField,
   Select,
+  PdfPages,
+  PdfThumbnails,
+  each,
+  SearchField,
   TabbedPane,
   Tree,
   StatusBar,
   EmptyState,
   Progress,
-  SplitView,
-  each,
   effect,
   computed,
   signal,
-  accent,
-  fg,
-  type WindowChrome,
+  accentColor as accent,
+  backgroundColor as background,
+  foregroundColor as fg,
+  transparentColor as transparent,
+  type Window,
   type Signal,
   type TreeNode,
   type SelectOption,
+  Box,
+  SplitView,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface SearchMatchItem {
   k: number;
@@ -67,11 +68,8 @@ export interface ViewerViewHandlers {
 
 export interface ViewerViewHandle {
   root: Window;
-  /** Opaque host elements — render-engine.ts appends the real pdf.js canvas/
-   *  IntersectionObserver-driven DOM into these. Never read/cast in .ts app
-   *  code — pass straight through to render-engine.ts (see `Widget.hostEl`). */
-  scrollHost: Box;
-  thumbsHost: Box;
+  pages: PdfPages;
+  thumbnails: PdfThumbnails;
 
   sidebarCollapsed: Signal<boolean>;
   activeTab: Signal<string>;
@@ -104,7 +102,7 @@ export interface ViewerViewHandle {
   focusSearch(): void;
 }
 
-export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHandle {
+function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const sidebarCollapsed = signal(false);
   const activeTab = signal("thumbs");
   const outlineNodes = signal<TreeNode[]>([]);
@@ -135,6 +133,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .w(46)
     .minW(0)
     .h(22)
+    .minH(22)
     .align("center")
     .inputMode("numeric")
     .ariaLabel("Page number")
@@ -157,14 +156,11 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   const zoomInBtn = new IconButton("plus", "Zoom in (+)").onClick(h.onZoomIn);
   const findBtn = new IconButton("search", "Find (Ctrl/⌘+F)").onClick(h.onFind);
 
-  const toolbar = new Toolbar()
-    .child(sidebarToggle)
-    .child(new ToolbarSeparator())
-    .child(prevBtn)
-    .child(pageInput)
-    .child(pageTotal)
-    .child(nextBtn)
-    .child(new ToolbarSeparator())
+  const toolbar = new Toolbar().child(sidebarToggle);
+  toolbar.child(new ToolbarSeparator());
+  toolbar.child(prevBtn).child(pageInput).child(pageTotal).child(nextBtn);
+  toolbar.child(new ToolbarSeparator());
+  toolbar
     .child(zoomOutBtn)
     .child(zoomSelect)
     .child(zoomInBtn)
@@ -172,8 +168,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .child(findBtn);
 
   // ── Sidebar (Pages / Contents / Find) ───────────────────────────────
-  const thumbsHostBox = new Box().flexCol().items("center").gap(10).padX(8).padY(12);
-  const thumbsPane = new Box().grow().minH(0).scrollY().thinScrollbar().child(thumbsHostBox);
+  const thumbnails = new PdfThumbnails().flexCol().items("center").gap(10).padX(8).padY(12);
+  const thumbsPane = new Box().grow().minH(0).scrollY().thinScrollbar().child(thumbnails);
 
   const outlineTree = new Tree().p(4);
   outlineTree.bindVisible(computed(() => outlineNodes.get().length > 0));
@@ -181,15 +177,12 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     outlineTree.nodes(outlineNodes.get()).expanded(outlineExpanded.get()).value(outlineValue.get());
   });
   outlineTree.onSelect((id) => h.onOutlineSelect(id));
-  const outlineEmpty = new EmptyState().text("No contents in this document");
+  const outlineEmpty = new EmptyState("No contents in this document", {
+    variant: "padded-overlay",
+  });
   outlineEmpty.bindVisible(computed(() => outlineNodes.get().length === 0));
-  const outlinePane = new Box()
-    .grow()
-    .minH(0)
-    .scrollY()
-    .thinScrollbar()
-    .child(outlineTree)
-    .child(outlineEmpty);
+  const outlinePane = new Box().grow().minH(0).scrollY().thinScrollbar().child(outlineTree);
+  outlinePane.child(outlineEmpty);
 
   const searchField = new SearchField(searchQuery, { placeholder: "Find in document…" });
   // The field's own two-way Signal already keeps searchQuery current on every
@@ -218,8 +211,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
         .gap(8)
         .minW(0)
         .borderBottom(fg(0.12))
-        .bg("transparent")
-        .border("transparent")
+        .bg(transparent())
+        .border(transparent())
         .rounded(0)
         .padX(10)
         .padY(6)
@@ -237,7 +230,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     },
     new Box().flexCol(),
   );
-  const searchEmpty = new EmptyState().text("No matches");
+  const searchEmpty = new EmptyState("No matches", { variant: "padded-overlay" });
   searchEmpty.bindVisible(searchEmptyVisible);
   const searchPane = new Box()
     .grow()
@@ -245,8 +238,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .flexCol()
     .child(searchBar)
     .child(searchSummaryLabel)
-    .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(resultsBox))
-    .child(searchEmpty);
+    .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(resultsBox));
+  searchPane.child(searchEmpty);
 
   const tabbedPane = new TabbedPane(
     [
@@ -286,7 +279,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   const sidebar = new Box().flexCol().minH(0).w(223).flexNone().child(tabbedPane).child(panesWrap);
 
   // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
-  const scrollHostBox = new Box().grow().relative().scrollY().bg(fg(0.1));
+  const pages = new PdfPages().grow().relative().scrollY().bg(fg(0.1));
 
   const emptyOverlay = new Box()
     .absolute()
@@ -295,7 +288,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .items("center")
     .justify("center")
     .gap(12)
-    .bg("var(--bg-window)")
+    .bg(background())
     .z(5);
   emptyOverlay.bindVisible(emptyVisible);
   const emptyMsgLabel = new Label().opacity(0.7).bindText(emptyMsg);
@@ -309,10 +302,11 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .items("center")
     .justify("center")
     .gap(12)
-    .bg("var(--bg-window)")
+    .bg(background())
     .z(5);
   loadingOverlay.bindVisible(loadingVisible);
-  loadingOverlay.child(new Progress().w(180)).child(new Label().opacity(0.7).text("Opening…"));
+  loadingOverlay.child(new Progress().w(180));
+  loadingOverlay.child(new Label().opacity(0.7).text("Opening…"));
 
   const scrollWrap = new Box()
     .grow()
@@ -320,7 +314,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     // so the sidebar opening never shrinks the scroll host (→ stale fit scale)
     .minH(0)
     .relative()
-    .child(scrollHostBox)
+    .child(pages)
     .child(emptyOverlay)
     .child(loadingOverlay);
 
@@ -344,12 +338,12 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .child(new Box().grow())
     .child(new Label().selectable().tabularNums().bindText(statusZoomText));
 
-  const root = new Window(chrome).fill().minH(0).child(toolbar).child(main).child(status);
+  const root = window.fill().minH(0).child(toolbar).child(main).child(status);
 
   return {
     root,
-    scrollHost: scrollHostBox,
-    thumbsHost: thumbsHostBox,
+    pages,
+    thumbnails,
     sidebarCollapsed,
     activeTab,
     outlineNodes,
@@ -375,4 +369,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
       searchField.focus();
     },
   };
+}
+
+export function buildViewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
+  return mountView(window, () => viewerView(window, h));
 }

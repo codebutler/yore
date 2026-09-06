@@ -1,7 +1,6 @@
 // Executor preferences — decoration mode + the shortlist of upstream CLI
-// flags the hub Settings tab exposes. Persisted in localStorage so they're
-// user prefs, not a rebuild. Kept DOM-free (localStorage only) so the
-// module stays bun-importable / no-DOM-gate clean.
+// flags the hub Settings tab exposes. Persisted through the platform storage
+// capability so the module stays bun-importable and no-DOM-gate clean.
 //
 // Window mode mirrors Wine's settings seam (js/apps/wine/settings.ts):
 //
@@ -17,6 +16,8 @@
 // The other knobs map 1:1 onto Executor's CLI (see upstream src/main.cpp):
 // appearance / system / applzone / refresh / sticky / nosound. Applied as
 // boot args by executor-window.ts on the next engine launch.
+
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 export type ExecutorDecorations = "frameless" | "framed";
 
@@ -118,31 +119,12 @@ export const REFRESH_OPTIONS: { value: string; label: string }[] = [
   { value: "30", label: "Slow (30/60s)" },
 ];
 
-type MaybeStorage = {
-  localStorage?: {
-    getItem(k: string): string | null;
-    setItem(k: string, v: string): void;
-  };
-};
-
-function ls(): MaybeStorage["localStorage"] | undefined {
-  return (globalThis as MaybeStorage).localStorage;
-}
-
 export function executorDecorations(): ExecutorDecorations {
-  try {
-    return ls()?.getItem(DECOR_KEY) === "framed" ? "framed" : DEFAULT_DECOR;
-  } catch {
-    return DEFAULT_DECOR;
-  }
+  return readLocalStorage(DECOR_KEY) === "framed" ? "framed" : DEFAULT_DECOR;
 }
 
 export function setExecutorDecorations(mode: ExecutorDecorations): void {
-  try {
-    ls()?.setItem(DECOR_KEY, mode);
-  } catch {
-    /* private mode / disabled storage — falls back to default next read */
-  }
+  writeLocalStorage(DECOR_KEY, mode);
 }
 
 function parsePrefs(raw: string | null): ExecutorPrefs {
@@ -179,22 +161,14 @@ function parsePrefs(raw: string | null): ExecutorPrefs {
 }
 
 export function executorPrefs(): ExecutorPrefs {
-  try {
-    return parsePrefs(ls()?.getItem(PREFS_KEY) ?? null);
-  } catch {
-    return { ...DEFAULT_PREFS };
-  }
+  return parsePrefs(readLocalStorage(PREFS_KEY));
 }
 
 export function setExecutorPrefs(patch: Partial<ExecutorPrefs>): ExecutorPrefs {
   const next: ExecutorPrefs = { ...executorPrefs(), ...patch };
   // Re-normalize through parsePrefs so bad patches can't stick.
   const clean = parsePrefs(JSON.stringify(next));
-  try {
-    ls()?.setItem(PREFS_KEY, JSON.stringify(clean));
-  } catch {
-    /* storage disabled */
-  }
+  writeLocalStorage(PREFS_KEY, JSON.stringify(clean));
   return clean;
 }
 

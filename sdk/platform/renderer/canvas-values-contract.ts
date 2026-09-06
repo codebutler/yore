@@ -1,0 +1,79 @@
+/**
+ * Closed canvas values shared by the retained widget and its renderer.
+ *
+ * These values describe pixels and transferable capabilities only.  A caller
+ * never receives a native canvas, a rendering context, or an object whose
+ * methods mirror the browser drawing API.
+ */
+
+import type { DrawableFrame } from "./camera-source-contract.ts";
+import type { CanvasPrimitive, ThemeColor } from "./types.ts";
+
+export interface CanvasPixels {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8ClampedArray;
+}
+
+/** Opaque capability used by the platform worker bridge. */
+export interface CanvasWorkerTransfer {
+  readonly type: "canvas-worker-transfer";
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A decoded source image represented without exposing its native handle. */
+export interface CanvasImage {
+  readonly type: "image";
+  readonly src: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Renderer-owned Paint capability. Operations are editor-domain values,
+ * rather than a method-for-method drawing context. The native bitmap remains
+ * private to the renderer. */
+export interface CanvasPixelEditor {
+  readonly width: number;
+  readonly height: number;
+  resize(width: number, height: number): void;
+  clear(): void;
+  fill(color: string): void;
+  stampLine(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
+  strokeRect(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
+  strokeEllipse(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
+  floodFill(x: number, y: number, color: string): void;
+  pickColor(x: number, y: number): string;
+  readPixels(): CanvasPixels;
+  writePixels(pixels: CanvasPixels): void;
+  overlayPixels(pixels: CanvasPixels): void;
+  blitImage(image: CanvasImage, x: number, y: number): void;
+  snapshot(): CanvasImage;
+}
+
+/** Renderer-owned camera target. It exposes frame sampling and semantic scene
+ * submission, never a native drawing context. */
+export interface CanvasCameraSurface {
+  readonly width: number;
+  readonly height: number;
+  resize(width: number, height: number): void;
+  sample(frame: DrawableFrame, width: number, height: number): CanvasPixels;
+  show(frame: DrawableFrame, width: number, height: number, mirror?: boolean): void;
+  overlay(
+    color: ThemeColor,
+    composite?: "source-over" | "screen",
+    scanlines?: { readonly step: number; readonly height: number },
+  ): void;
+  writePixels(pixels: CanvasPixels): void;
+  snapshot(): CanvasImage;
+  applyMask(mask: DrawableFrame): void;
+  scene(primitives: readonly CanvasPrimitive[], width: number, height: number): void;
+}
+
+/** Closed ordered-dither value used by pixel-oriented scene producers. */
+export interface CanvasDither {
+  readonly type: "dither";
+  readonly color: string;
+  readonly density: number;
+  readonly surface: string;
+}

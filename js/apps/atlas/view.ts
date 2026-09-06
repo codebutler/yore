@@ -4,12 +4,9 @@
 // machinery that stays in map-canvas.ts (the routing graph search itself is
 // pure and lives in store.ts). This file owns only the toolbar/search/
 // statusbar widgets, wires their clicks straight to the engine's plain
-// methods, and hands map-canvas.ts the map's mount element through the stage
-// Box's `.hostEl()` escape hatch — an opaque handle this DOM-free file never
-// reads.
+// methods, and hands map-canvas.ts the retained stage Box it composes into.
 
 import {
-  Window,
   Box,
   Span,
   Toolbar,
@@ -20,10 +17,13 @@ import {
   each,
   effect,
   computed,
-  accent,
-  type WindowChrome,
+  accentColor as accent,
+  windowColor as bgWindow,
+  percent,
+  type Window,
   type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
 
@@ -48,7 +48,7 @@ function modeButton(
     .onClick(() => engine.setMode(mode));
 }
 
-export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
+function atlasView(cx: ViewCx): AtlasViewHandle {
   const state = createAtlasState();
 
   const stage = new Box().grow().minH(0).relative().clip();
@@ -75,7 +75,7 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
       .child(new Icon("database"))
       .tooltip("Map layers")
       .bindActive(state.editionActive)
-      .onClick((e) => engine.openEditionMenu(e.left, e.bottom)),
+      .onClick((e) => engine.openEditionMenu(e.bounds.left, e.bounds.bottom)),
   ]);
 
   const suggestRow = (c: CitySuggestion) =>
@@ -93,15 +93,15 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
 
   const suggestList = each(state.suggestions, suggestRow)
     .absolute()
-    .top("100%")
+    .top(percent(100))
     .right(0)
     .z(20)
     .minW(170)
     .maxH(240)
     .scrollY()
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .border(accent(0.3))
-    .shadow(`2px 2px 0 ${accent(0.2)}`)
+    .shadow(accent(0.2), 2, 2, 0)
     .bindVisible(computed(() => state.suggestions.get().length > 0));
 
   const search = new SearchField(state.query, { placeholder: "Find a city…" })
@@ -131,8 +131,19 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
   const status = new StatusBar().flexRow().justify("between").gap(12);
   status.children([coords, msg]);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = cx.window.fill().minH(0);
   root.children([toolbar, stage, status]);
 
   return { root, onQuit: () => engine.onQuit() };
+}
+
+export function buildAtlasView(window: Window): AtlasViewHandle {
+  const view = mountView(window, atlasView);
+  return {
+    root: view.root,
+    onQuit: () => {
+      view.onQuit();
+      view.dispose();
+    },
+  };
 }

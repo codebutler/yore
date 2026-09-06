@@ -24,7 +24,7 @@ export function create() {
       width: 460,
       height: 250,
     },
-    (chrome) => buildTipsView(chrome, { requestClose: () => quitApp("tips") }),
+    (window) => buildTipsView(window, { requestClose: () => quitApp("tips") }),
     {
       onShow: (view) => view.refresh(),
       onQuit: (view) => view.dispose(),

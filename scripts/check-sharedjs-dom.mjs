@@ -3,9 +3,8 @@
 //
 // This checker covers ONLY shared code under js/** EXCEPT js/apps/**
 // (services, the window manager, the taskbar/desktop shell, VFS, dialogs, …).
-// App DOM is accounted separately by check-app-nodom.mjs, using
-// tsconfig.drivers.json as its sole exception list. Shared code had no DOM
-// gate, which made #874's final-state
+// App DOM is accounted separately by check-app-nodom.mjs. Shared code had no
+// DOM gate, which made #874's final-state
 // rule ("no document/window left in the ported program files") an
 // unenforceable promise — new shared-js DOM could be added silently, and the
 // window-policy waves (#874) would ratchet against a moving target.
@@ -42,108 +41,7 @@ const HTML_ELEMENT_RE = /^HTML\w*Element$/;
 
 // The measured shared-js DOM surface at gate-landing time, reduced by each
 // completed migration. DELETE-ONLY — see the ratchet contract above.
-const SHARED_DOM_DEBT_FILES = new Set([
-  "js/accent-prefs.ts",
-  "js/activity.ts",
-  "js/anim-speed.ts",
-  "js/app-mount.ts",
-  "js/app-registry.ts",
-  "js/audio.ts",
-  "js/awareness.ts",
-  "js/base-sheet.ts",
-  "js/boot-session.ts",
-  "js/bsod.ts",
-  "js/bus.ts",
-  "js/buzz/debug.ts",
-  "js/buzz/presence.ts",
-  "js/buzz/sounds.ts",
-  "js/canvas-grid.ts",
-  "js/clipboard.ts",
-  "js/code-editor.ts",
-  "js/components/virtual-list.ts",
-  "js/cursor-paths.ts",
-  "js/cursor.ts",
-  "js/desktop-obstacles.ts",
-  "js/desktop/context-menu.ts",
-  "js/desktop/icon-drag.ts",
-  "js/desktop/index.ts",
-  "js/dialog.ts",
-  "js/document-window.ts",
-  "js/drop-targets.ts",
-  "js/emscripten-types.ts",
-  "js/export-pdf.ts",
-  "js/fancytext.ts",
-  "js/file-opener.ts",
-  "js/folder-view.ts",
-  // js/gecko/ is a cross-app service (hoisted like js/mail/, js/buddies/ —
-  // the toolkit WebView widget injects createGeckoEngine()), not an app, so
-  // it falls outside the js/apps/ skip above. These three own the one
-  // irreducibly-imperative surface (the injected engine's canvas + its popup
-  // surfaces) — the same DOM-typed-driver shape as a js/apps/**/*-window.ts
-  // driver, just organized under js/gecko/ because the engine is shared.
-  // boot.ts + index.ts are also listed in tsconfig.drivers.json.
-  "js/gecko/boot.ts",
-  "js/gecko/index.ts",
-  "js/gecko/popup-host.ts",
-  "js/gui-app.ts",
-  "js/html-canvas.ts",
-  "js/icon-glyph.ts",
-  "js/icon-tile.ts",
-  "js/identicon.ts",
-  "js/input-capture.ts",
-  "js/keyboard.ts",
-  "js/lib/toy-shell.ts",
-  "js/linux/kernel-service.ts",
-  "js/linux/wayland-compositor.ts",
-  "js/long-press.ts",
-  "js/main.ts",
-  "js/meta-tracker.ts",
-  "js/midi-fluidsynth.ts",
-  "js/midi-playback.ts",
-  "js/mobile.ts",
-  "js/net-web/iframe-nav.ts",
-  "js/open-with-dialog.ts",
-  "js/packages/verify.ts",
-  "js/preview-stamp.ts",
-  "js/run-dialog.ts",
-  "js/screensaver-orchestrator.ts",
-  "js/screensaver-runner.ts",
-  "js/scripting/system-events.ts",
-  "js/shadow-selection.ts",
-  "js/shell-server/ssh.ts",
-  "js/splitter.ts",
-  "js/ssh-client.ts",
-  "js/taskbar/clock.ts",
-  "js/taskbar/edge.ts",
-  "js/taskbar/show-desktop.ts",
-  "js/taskbar/start-menu.ts",
-  "js/taskbar/task-buttons.ts",
-  "js/taskbar/task-preview.ts",
-  "js/taskbar/volume.ts",
-  "js/tooltip.ts",
-  "js/tts/index.ts",
-  "js/vfs/host-mount.ts",
-  "js/vfs/index.ts",
-  "js/vfs/mounters.ts",
-  "js/virtual-desktops.ts",
-  "js/wasm-canvas.ts",
-  "js/wasm-worker/basilisk-host.ts",
-  "js/wasm-worker/worker-host.ts",
-  "js/window-actions.ts",
-  "js/window-effects/burn.ts",
-  "js/window-effects/cube.ts",
-  "js/window-effects/genie.ts",
-  "js/window-effects/gl-stage.ts",
-  "js/window-effects/prefs.ts",
-  "js/window-effects/wobbly.ts",
-  "js/window-manager/cluster.ts",
-  "js/window-manager/dialog-host.ts",
-  "js/window-manager/index.ts",
-  "js/window-manager/window-el.ts",
-  "js/window-shortcuts.ts",
-  "js/window-snap-prefs.ts",
-  "js/windows.ts",
-]);
+const SHARED_DOM_DEBT_FILES = new Set();
 
 const root = process.cwd();
 const files = [];

@@ -1,16 +1,10 @@
 // Sheet — spreadsheet on the sdk/gui toolkit. One window per open file, keyed by
 // VFS inode (survives renames via followById). This file is the DOM-free
-// lifecycle (the no-DOM gate): every yore-window handle is typed `unknown`
-// (never introspected as a DOM element) and narrowed to the shared `SheetWin`
-// shape at each point of use, the same opaque-handle posture as
-// text/page/paint towards a DOM boundary — just spelled with a real type
-// instead of `any`. The format toolbar + formula bar + statusbar chrome are
-// toolkit widgets (view.ts); the `<table>` grid, the floating-image overlay,
-// and all cell/selection/edit/fill/resize/formula logic live in the
-// sheet-window.ts grid driver (DOM-free since #627 Phase 5 stage 4) behind a
-// grid-host + formula-host `.hostEl()`. Pure
-// logic is in sheet-model.ts; overlay.ts renders the floating images (it reads
-// the shared `entry`); share.ts is a per-cell CRDT binding over
+// lifecycle (the no-DOM gate): every yore-window uses the shared `SheetWin`
+// semantic policy handle. The format toolbar + formula bar + statusbar window are
+// toolkit widgets (view.ts + Sheet); all cell/selection/edit/fill/resize/formula
+// policy lives in sheet-window.ts. Pure logic is in sheet-model.ts; image
+// mapping and picker policy is in sheet-images.ts; share.ts is a per-cell CRDT binding over
 // js/yorelink/yorelink-doc.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
@@ -21,28 +15,29 @@ import {
   isWritablePath,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
-import { on as busOn } from "../../bus.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
+import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../gui-app.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
+import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
 import {
   createSheetDriver,
-  bindSheetHide,
+  sheetWindowInstanceKey,
   type SheetEntry,
   type SheetWin,
 } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
 import type * as ShareModule from "./share.ts";
+import type { DocumentCfg } from "../../document-window.ts";
 
 // The yore-window handle this DOM-free lifecycle drives is sheet-window.ts's
 // `SheetWin` (itself the shared `DocWin` shape plus Sheet's own members) — no
-// second local declaration of the same window, and no `_history`/`_revert`
-// redeclaration (the epic's silent-failure trap).
-type WinHandle = SheetWin;
-
+// second local declaration of the same window; document policy is held in the
+// shared handle-keyed policy store (the epic's silent-failure trap).
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
 // off a share-status callback.
 interface CollabStatus {
@@ -76,17 +71,16 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function liveSheets(): unknown[] {
+function liveSheets(): SheetWin[] {
   return getAllInstanceWindows("sheet");
 }
-function isWinVisible(win: unknown): boolean {
-  const w = win as WinHandle;
-  return !w.flag("minimized") && !w.flag("closed");
+function isWinVisible(win: SheetWin): boolean {
+  return !win.isMinimized() && !win.isClosed();
 }
 
-function newEntry(path: string | null, win: unknown, view: SheetViewHandle): SheetEntry {
+function newEntry(path: string | null, win: SheetWin, view: SheetViewHandle): SheetEntry {
   return {
-    win: win as SheetWin,
+    win,
     view,
     driver: null,
     id: null,
@@ -101,12 +95,7 @@ function newEntry(path: string | null, win: unknown, view: SheetViewHandle): She
     state: emptyBody(),
     active: { col: 1, row: 1 },
     selection: null,
-    grid: null,
-    scroller: null,
-    overlay: null,
-    formula: null,
-    editing: null,
-    editingPrev: null,
+    selectedImageId: null,
     scheduleSave: () => {},
     recordHistory: () => {},
     applyCollab: () => {},
@@ -114,12 +103,12 @@ function newEntry(path: string | null, win: unknown, view: SheetViewHandle): She
 }
 
 function attachDriver(entry: SheetEntry): Promise<void> {
-  entry.driver = createSheetDriver(entry.view.gridHost, entry.view.formulaHost, entry);
+  entry.driver = createSheetDriver(entry.view.sheet, entry.view.formula, entry);
   return entry.driver.ready;
 }
 
 export function create() {
-  const sheetDocumentCfg = {
+  const sheetDocumentCfg: DocumentCfg = {
     type: "sheet",
     appLabel: "Sheet",
     fileIcon: "px-grid-2x2",
@@ -128,20 +117,18 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf", "csv"],
-      async build(win: unknown, format: string) {
-        const entry = (win as WinHandle)._instance;
+      async build(win, format: string) {
+        const entry = getWindowInstance(win, sheetWindowInstanceKey);
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
-        // pdfFromHost, not pdfFromTallElement: the driver is DOM-free now and
-        // hands over a platform `HTMLElement`, never an `HTMLElement` (#627 stage 4).
-        const { pdfFromHost } = await import("../../export-pdf.ts");
-        return pdfFromHost(entry.driver.buildExportTable(), { background: "#ffffff" });
+        const { pdfFromSheet } = await import("../../../sdk/platform/vendors/pdf-export.ts");
+        return pdfFromSheet(entry.state, { background: "#ffffff" });
       },
     },
-    extraMenuItems: (win: unknown) => {
-      const entry = (win as WinHandle)._instance;
+    extraMenuItems: (win) => {
+      const entry = getWindowInstance(win, sheetWindowInstanceKey);
       return [
-        { type: "separator" },
+        { separator: true },
         {
           label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
@@ -199,7 +186,7 @@ export function create() {
     entry.view.setShareStatus({ role: role as "host" | "peer", state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
-    if (hostDocName && entry.win) entry.win.setTitle(String(hostDocName));
+    if (hostDocName && entry.win) entry.win.title(String(hostDocName));
     const editable = state === "connected";
     entry.driver?.setPeerEditable(editable);
     entry.view.setBanner(
@@ -232,16 +219,16 @@ export function create() {
         height: 460,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildSheetView(
-          chrome,
+          window,
           sheetViewOpts(() => entryRef),
         ),
     );
     const view = value as SheetViewHandle;
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
-    (win as unknown as WinHandle)._instance = entry;
+    setWindowInstance(win, sheetWindowInstanceKey, entry);
     entryRef = entry;
     await attachDriver(entry);
     (async () => {
@@ -268,7 +255,7 @@ export function create() {
           }
           entry.shareInfo = null;
           try {
-            entry.win.setFlags({ closed: true });
+            entry.win.setVisibility(false);
           } catch {
             /* ignore */
           }
@@ -300,11 +287,11 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
-      const w = win as WinHandle;
-      const entry = w._instance;
-      if (!entry || w.app() !== "sheet") return;
+    beforeCloseUnsub = onAppWindowClose("sheet", (w) => {
+      const entry = getWindowInstance(w, sheetWindowInstanceKey);
+      if (!entry) return;
       entry.driver?.flushSave();
+      entry.driver?.dispose();
       entry.unfollow?.();
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);
@@ -312,8 +299,9 @@ export function create() {
       }
       if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
     });
-    unbindSheetHide = bindSheetHide(() => {
-      for (const win of liveSheets()) (win as WinHandle)._instance?.driver?.flushSave();
+    unbindSheetHide = onPageHide(() => {
+      for (const win of liveSheets())
+        getWindowInstance(win, sheetWindowInstanceKey)?.driver?.flushSave();
     });
   }
 
@@ -327,12 +315,10 @@ export function create() {
         // draftBody-as-function / extraMenuItems item shapes sheetDocumentCfg
         // actually uses at runtime — cast rather than widen a shared,
         // out-of-scope file.
-        const opened = await restoreDrafts(
-          sheetDocumentCfg as unknown as Parameters<typeof restoreDrafts>[0],
-        );
+        const opened = await restoreDrafts(sheetDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(sheetDocumentCfg as unknown as Parameters<typeof createDraft>[0]);
+      target = await createDraft(sheetDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -362,40 +348,42 @@ export function create() {
         height: 460,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildSheetView(
-          chrome,
+          window,
           sheetViewOpts(() => entryRef),
         ),
     );
-    const mountedWin = win as unknown as WinHandle;
-    if (!mountedWin._instance) {
+    const mountedWin = win;
+    if (!getWindowInstance(mountedWin, sheetWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
-      mountedWin._instance = entry;
+      setWindowInstance(mountedWin, sheetWindowInstanceKey, entry);
       entryRef = entry;
       await attachDriver(entry);
       wireOwnerWindow(entry);
     }
-    await mountedWin._instance?.driver?.ready;
+    await getWindowInstance(mountedWin, sheetWindowInstanceKey)?.driver?.ready;
     showWindowGroup(mountedWin);
-    setTimeout(() => mountedWin._instance?.driver?.focus(), 80);
+    setTimeout(() => getWindowInstance(mountedWin, sheetWindowInstanceKey)?.driver?.focus(), 80);
   }
 
   function wireOwnerWindow(entry: SheetEntry): void {
-    entry.win._history = entry.history;
-    entry.win._revert = {
+    setWindowHistory(entry.win, entry.history);
+    setWindowRevert(entry.win, {
       enabled: () => !entry.shareMod?.isSharing(entry) && entry.writable !== false,
-      flush: () => entry.driver?.flushSave(),
+      flush: async () => {
+        await entry.driver?.flushSave();
+      },
       apply: async () => {
         await entry.driver?.revert();
       },
-    };
+    });
     entry.unfollow = followById(entry.id as string, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        entry.win.title(pathLabel(newPath));
         entry.driver?.applyWritability();
       },
       onGone: () => {
@@ -408,7 +396,7 @@ export function create() {
   function hide(): void {
     for (const win of liveSheets()) {
       if (isWinVisible(win)) {
-        (win as WinHandle)._instance?.driver?.flushSave();
+        getWindowInstance(win, sheetWindowInstanceKey)?.driver?.flushSave();
         hideWindowGroup(win);
       }
     }

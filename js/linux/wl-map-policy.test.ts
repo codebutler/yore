@@ -6,7 +6,7 @@ import {
   geometryLooksLikeCsd,
   hideFromTaskbar,
   shouldMapToplevel,
-} from "./wl-map-policy.ts";
+} from "../../sdk/platform/vendors/wayland/map-policy.ts";
 
 test("clientDisplayTitle uses set_title and never invents Wayland", () => {
   expect(clientDisplayTitle(undefined)).toBe("");

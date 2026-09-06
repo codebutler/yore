@@ -6,6 +6,7 @@ import {
   resolveAnimation,
   directionFromTo,
   durationForSpeed,
+  createAgent,
 } from "./agent.ts";
 
 test("every Standard Animation resolves to a known gesture category", () => {
@@ -51,4 +52,23 @@ test("durationForSpeed defaults to 1000 and treats non-positive as instant", () 
   expect(durationForSpeed(0)).toBe(0);
   expect(durationForSpeed(-5)).toBe(0);
   expect(durationForSpeed("not a number")).toBe(0);
+});
+
+test("MoveTo routes value geometry and motion without a native window", async () => {
+  const gestures: Array<string | null> = [];
+  const moves: Array<{ left: number; top: number; durationMs: number }> = [];
+  const agent = createAgent({
+    setGesture: (gesture) => gestures.push(gesture),
+    windowRect: () => ({ left: 10, top: 20, width: 100, height: 40 }),
+    moveWindow: async (left, top, durationMs) => void moves.push({ left, top, durationMs }),
+    speak: async () => {},
+    think: () => {},
+    stopSpeak: () => {},
+  });
+
+  await agent.moveTo(25.4, 30.6, 0);
+  expect(moves).toEqual([{ left: 25, top: 31, durationMs: 0 }]);
+  expect(gestures).toEqual([null, "gesture-left"]);
+  agent.stop();
+  expect(gestures.at(-1)).toBeNull();
 });

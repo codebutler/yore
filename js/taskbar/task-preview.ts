@@ -1,48 +1,63 @@
 // Taskbar hover previews — a live thumbnail of the window above its task
 // button. The button and popover are toolkit widgets; only window capture
-// crosses the existing html-canvas boundary.
+// crosses the system's semantic window-preview capability.
 
-import { hostsEnabled, captureWindow } from "../html-canvas.ts";
-import { bgWindow, Canvas, fg, Span, Widget } from "../../sdk/gui/toolkit.ts";
+import {
+  Canvas,
+  Span,
+  Surface,
+  foregroundColor,
+  rgbColor,
+  windowColor,
+} from "../../sdk/gui/toolkit.ts";
+import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
+import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
 import { taskbarEdge } from "./edge.ts";
+import {
+  captureWindowPreview,
+  previewCaptureEnabled,
+  type WindowPreviewCapture,
+} from "../window-manager/window-preview.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
 const MAX_H = 160;
 
-class PreviewSurface extends Widget {
-  constructor() {
-    super("yore-surface");
-    this.fixed().z(1000);
-  }
+type PreviewAnchor = Pick<Widget, "rect" | "onHoverChange" | "onClick" | "own">;
 
-  mount(): this {
-    document.body.appendChild(this.node);
-    return this;
+class PreviewSurface extends Surface {
+  constructor() {
+    super({ shadow: false });
+    this.fixed().z(1000);
   }
 }
 
-function paintThumb(
-  thumbnail: Canvas,
-  cap: { canvas: HTMLCanvasElement; rect: { width: number; height: number } },
-) {
-  const sw = cap.canvas.width;
-  const sh = cap.canvas.height;
+function paintThumb(thumbnail: Canvas, cap: WindowPreviewCapture): void {
+  const sw = cap.image.width;
+  const sh = cap.image.height;
   const cssW = cap.rect.width;
   const cssH = cap.rect.height;
   const scale = Math.min(MAX_W / cssW, MAX_H / cssH, 1);
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = cap.dpr || 1;
   const tw = Math.round(cssW * scale);
   const th = Math.round(cssH * scale);
   const bitmapW = Math.round(tw * dpr);
   const bitmapH = Math.round(th * dpr);
   thumbnail.setBacking(bitmapW, bitmapH).w(tw).h(th);
-  const ctx = thumbnail.context();
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(cap.canvas, 0, 0, sw, sh, 0, 0, bitmapW, bitmapH);
+  thumbnail.scene([
+    {
+      type: "image",
+      image: cap.image,
+      source: [0, 0, sw, sh],
+      origin: [0, 0],
+      size: [bitmapW, bitmapH],
+      pixelated: false,
+    },
+  ]);
 }
 
-function place(popover: PreviewSurface, btn: Widget) {
+function place(popover: PreviewSurface, btn: PreviewAnchor) {
   const r = btn.rect();
   const bounds = popover.rect();
   let left: number;
@@ -66,13 +81,14 @@ function place(popover: PreviewSurface, btn: Widget) {
       top = r.top - bounds.height - 8;
       break;
   }
-  left = Math.max(6, Math.min(left, window.innerWidth - bounds.width - 6));
-  top = Math.max(6, Math.min(top, window.innerHeight - bounds.height - 6));
+  const vp = viewport();
+  left = Math.max(6, Math.min(left, vp.width - bounds.width - 6));
+  top = Math.max(6, Math.min(top, vp.height - bounds.height - 6));
   popover.left(Math.round(left)).top(Math.round(top));
 }
 
-export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null): void {
-  if (!hostsEnabled()) return;
+export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null): void {
+  if (!previewCaptureEnabled()) return;
 
   let popover: PreviewSurface | null = null;
   let title: Span | null = null;
@@ -93,28 +109,29 @@ export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null):
 
   const ensurePopover = () => {
     if (popover) return;
-    title = new Span()
+    const titleWidget = new Span()
       .size(13)
       .lineHeight(1.1)
-      .color(fg(0.85))
+      .color(foregroundColor(0.85))
       .maxW(MAX_W)
-      .overflow("hidden")
+      .clip()
       .ellipsis();
-    thumbnail = new Canvas().border(fg(0.15)).bg(bgWindow());
+    title = titleWidget;
+    thumbnail = new Canvas().border(foregroundColor(0.15)).bg(windowColor());
     popover = new PreviewSurface()
       .flexCol()
       .gap(6)
       .p(8)
-      .bg(bgWindow())
-      .border(fg(0.25))
-      .shadow("0 6px 22px rgb(0 0 0 / 0.28)")
+      .bg(windowColor())
+      .border(foregroundColor(0.25))
+      .shadow(rgbColor(0, 0, 0, 0.28), 0, 6, 22)
       .noPointer()
       .opacity(0)
       .translate(0, 4)
-      .transition("opacity, transform", 120)
+      .motion(["opacity", "transform"], 120)
       .ariaHidden()
-      .children([title, thumbnail])
-      .mount();
+      .children([titleWidget, thumbnail])
+      .open();
   };
 
   const leave = () => {
@@ -138,22 +155,17 @@ export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null):
     showTimer = setTimeout(async () => {
       showTimer = undefined;
       const win = getWindow();
-      if (!win || !win.isConnected) return;
+      if (!win || win.lifecycle !== "mounted") return;
       const myToken = ++token;
-      const minimized = win.classList.contains("minimized");
-      const cap = await captureWindow(win, { fresh: !minimized });
+      const minimized = win.frameState().minimized;
+      const cap = await captureWindowPreview(win, !minimized);
       if (!cap || myToken !== token) return;
       ensurePopover();
       if (!popover || !title || !thumbnail) return;
-      title.text(
-        win.getAttribute("task-label") ||
-          win.getAttribute("label") ||
-          win.getAttribute("name") ||
-          "Window",
-      );
+      title.text(win.taskLabel() || win.label() || win.name() || "Window");
       paintThumb(thumbnail, cap);
       popover.opacity(1).translate(0, 0).ariaHidden(false);
-      requestAnimationFrame(() => {
+      scheduleFrame(() => {
         if (popover) place(popover, btn);
       });
     }, HOVER_DELAY);

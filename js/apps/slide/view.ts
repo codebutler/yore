@@ -1,19 +1,15 @@
-// Slide body view — the toolkit chrome for ONE stack window: the authoring
+// Slide body view — the toolkit window for ONE stack window: the authoring
 // toolbar (tool buttons + card ops + play/present), the play bar (shown while
 // a windowed Play run is live), the paint sub-toolbar (shown while the Paint
 // tool is active), the card stage host, and the yore-statusbar (prev/next nav, a
 // clickable card-label that opens the jump menu, a background-layer chip, and
-// the collab share-status chip). The card stage itself — the rendered cards,
-// object placement/select/move/resize, inline rich-text editing, the paint
-// canvases, and windowed Play — is an empty host `Box` handed to slide-window.ts
-// (the DOM driver) via `.hostEl()`. Everything else (file load/save, history,
-// collab, followById, present overlay) is lifecycle in index.ts over the driver.
-// Zero app CSS: fluent styles + token colors only; the card-content styling is
-// the driver's adopted sheet.
+// the collab share-status chip). The public Slide widget owns the card surface
+// and reports semantic edits to slide-window.ts; file load/save, history,
+// links, dialogs, collaboration, and presentation remain app policy.
+// Zero app CSS: fluent styles + token colors only.
 
 import {
-  Window,
-  Box,
+  Box as ToolbarBox,
   Label,
   Toolbar,
   ToolButton,
@@ -24,13 +20,15 @@ import {
   ShareStatus,
   signal,
   computed,
-  accent,
-  fg,
-  bgWindow,
-  type ClickInfo,
+  accentColor,
+  foregroundColor,
+  windowColor,
+  type PressSample,
   type ShareStatusInfo,
-  type WindowChrome,
+  type Window,
+  Slide,
 } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../../sdk/gui/toolkit.ts";
 import { TOOLS, PAINT_TOOLS } from "./slide-model.ts";
 
 export interface SlideViewOpts {
@@ -47,7 +45,7 @@ export interface SlideViewOpts {
   onPrev: () => void;
   onNext: () => void;
   /** The card label was clicked — open the jump menu anchored at its bounds. */
-  onCardLabelClick: (e: ClickInfo) => void;
+  onCardLabelClick: (e: PressSample) => void;
   onPaintToolPick: (tool: string) => void;
   onPaintSize: (size: number) => void;
   onShareStatusClick: () => void;
@@ -55,8 +53,8 @@ export interface SlideViewOpts {
 
 export interface SlideViewHandle {
   root: Window;
-  stageHost: Box;
-  paintColorHost: Box;
+  stageHost: Slide;
+  paintColorHost: ToolbarBox;
   setActiveTool(tool: string): void;
   setActivePaintTool(tool: string): void;
   setPaintActive(active: boolean): void;
@@ -68,7 +66,7 @@ export interface SlideViewHandle {
   clearShareStatus(): void;
 }
 
-export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): SlideViewHandle {
+export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
   const activeTool = signal("pointer");
   const activePaintTool = signal("pencil");
   const paintActive = signal(false);
@@ -84,7 +82,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
       .tooltip(t.label)
       .selected(
         computed(() => activeTool.get() === t.id),
-        (s) => s.bg(accent(0.25)),
+        (s) => s.bg(accentColor(0.25)),
       )
       .onClick(() => opts.onToolPick(t.id));
 
@@ -95,7 +93,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   const bgToggleBtn = new ToolButton()
     .icon("section-copy")
     .tooltip("Edit Background")
-    .selected(bgActive, (s) => s.bg(accent(0.25)))
+    .selected(bgActive, (s) => s.bg(accentColor(0.25)))
     .onClick(() => opts.onBgToggle());
 
   // Visibility is driven via `display` (not `bindHidden`): the `hidden`
@@ -104,21 +102,20 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   const toolbar = new Toolbar()
     .children(TOOLS.filter((t) => t.id !== "paint").map(toolButton))
     .child(clipartBtn)
-    .child(toolButton(TOOLS.find((t) => t.id === "paint")!))
-    .child(new ToolbarSeparator())
-    .child(bgToggleBtn)
-    .child(new ToolbarSeparator())
+    .child(toolButton(TOOLS.find((t) => t.id === "paint")!));
+  toolbar.child(new ToolbarSeparator());
+  toolbar.child(bgToggleBtn);
+  toolbar.child(new ToolbarSeparator());
+  toolbar
     .child(actionButton("plus", "New Card", () => opts.onNewCard()))
     .child(actionButton("section-plus", "New Background", () => opts.onNewBg()))
     .child(actionButton("copy", "Duplicate Card", () => opts.onDupCard()))
-    .child(actionButton("trash", "Delete Card", () => opts.onDeleteCard()))
-    .child(new ToolbarSeparator())
+    .child(actionButton("trash", "Delete Card", () => opts.onDeleteCard()));
+  toolbar.child(new ToolbarSeparator());
+  toolbar
     .child(actionButton("play", "Play", () => opts.onPlay()))
     .child(actionButton("expand", "Present (Fullscreen)", () => opts.onPresent()))
-    .bindStyle(
-      "display",
-      computed(() => (playActive.get() ? "none" : "flex")),
-    );
+    .bindVisible(computed(() => !playActive.get()));
 
   // ── Play bar (visible only during a windowed Play run) ────────────────────
   const playBar = new Box()
@@ -127,10 +124,10 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .justify("between")
     .padX(6)
     .padY(2)
-    .bg(accent(0.18))
-    .borderBottom(accent(0.4))
+    .bg(accentColor(0.18))
+    .borderBottom(accentColor(0.4))
     .size(12)
-    .color(fg(0.85))
+    .color(foregroundColor(0.85))
     .child(new Label().text("PLAYING").letterSpacing(0.08))
     .child(
       new Button("Stop")
@@ -140,10 +137,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
         .minW(0)
         .onClick(() => opts.onPlayStop()),
     )
-    .bindStyle(
-      "display",
-      computed(() => (playActive.get() ? "flex" : "none")),
-    );
+    .bindVisible(playActive);
 
   // ── Paint sub-toolbar (visible only while the Paint tool is active) ───────
   const paintToolButton = (t: { id: string; glyph: string; label: string }) =>
@@ -152,12 +146,12 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
       .tooltip(t.label)
       .selected(
         computed(() => activePaintTool.get() === t.id),
-        (s) => s.bg(accent(0.25)),
+        (s) => s.bg(accentColor(0.25)),
       )
       .onClick(() => opts.onPaintToolPick(t.id));
 
-  // Color picker is a known toolkit gap (`<input type=color>`) — driver-owned.
-  const paintColorHost = new Box().w(28).h(22).tooltip("Color");
+  // Color picker is expressed through the ordinary Input widget API.
+  const paintColorHost = new ToolbarBox().w(28).h(22).tooltip("Color");
   const paintSize = new Slider({ min: 1, max: 12 })
     .value(1)
     .w(90)
@@ -166,15 +160,12 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
 
   const paintToolbar = new Toolbar()
     .children(PAINT_TOOLS.map(paintToolButton))
-    .child(paintColorHost)
-    .child(paintSize)
-    .bindStyle(
-      "display",
-      computed(() => (paintActive.get() && !playActive.get() ? "flex" : "none")),
-    );
+    .child(paintColorHost);
+  paintToolbar.child(paintSize);
+  paintToolbar.bindVisible(computed(() => paintActive.get() && !playActive.get()));
 
-  // ── Stage host (driver-owned card region) ─────────────────────────────────
-  const stageHost = new Box().grow().minH(0).flexCol();
+  // ── Semantic card editor ──────────────────────────────────────────────────
+  const stageHost = new Slide().grow().minH(0).flexCol();
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const prevBtn = new ToolButton()
@@ -185,23 +176,23 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .icon("chevron-right")
     .tooltip("Next Card")
     .onClick(() => opts.onNext());
-  const label = new Box()
+  const label = new ToolbarBox()
     .grow()
     .align("center")
     .cursor("pointer")
     .selectable()
     .bindText(cardLabel)
     .onClick((e) => opts.onCardLabelClick(e));
-  const chip = new Box()
+  const chip = new ToolbarBox()
     .size(12)
     .letterSpacing(0.08)
-    .upper()
-    .color(accent())
+    .uppercase()
+    .color(accentColor())
     .padX(6)
     .padY(2)
     .mR(6)
     .rounded(3)
-    .border(accent(0.5))
+    .border(accentColor(0.5))
     .bindText(layerChip)
     .bindHidden(computed(() => layerChip.get() === ""));
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
@@ -211,20 +202,16 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .child(prevBtn)
     .child(label)
     .child(chip)
-    .child(nextBtn)
-    .child(shareStatus)
-    .bindStyle(
-      "display",
-      computed(() => (playActive.get() ? "none" : "flex")),
-    );
+    .child(nextBtn);
+  statusbar.child(shareStatus);
+  statusbar.bindVisible(computed(() => !playActive.get()));
 
-  const root = new Window(chrome)
+  const root = window
     .flexCol()
     .fill()
-    .bg(bgWindow())
-    .color(fg())
+    .bg(windowColor())
+    .color(foregroundColor())
     .children([toolbar, playBar, paintToolbar, stageHost, statusbar]);
-
   return {
     root,
     stageHost,

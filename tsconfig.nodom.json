@@ -1,5 +1,5 @@
 {
-  "//": "No-DOM compile for all app TypeScript. scripts/check-app-nodom.mjs uses tsconfig.drivers.json as the single app-DOM allowlist and rejects DOM use anywhere else under js/apps/.",
+  "//": "No-DOM compile for all app TypeScript. Browser/native realization belongs behind platform capabilities, never in js/apps/.",
   "compilerOptions": {
     "lib": ["es2022", "webworker"],
     "types": [],

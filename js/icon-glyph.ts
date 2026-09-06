@@ -44,21 +44,49 @@
 
 import { APPS, iconForType } from "./app-registry.ts";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
+import type {
+  GlyphComposite,
+  GlyphIcon,
+  GlyphSpec,
+} from "../sdk/platform/renderer/glyph-contract.ts";
+
+export type {
+  GlyphComposite,
+  GlyphIcon,
+  GlyphSpec,
+} from "../sdk/platform/renderer/glyph-contract.ts";
 
 // A glyph spec: a `px-*` class string, or a composited object — a raster
 // image (`img`/`avatarImg`/`fileImg`) or a class overlay (`base` + optional
 // `inside`/`overlay`). The exact set paintGlyph renders. Shared across the
 // icon system (Filer tiles, desktop, taskbar buttons, tray icons, menus).
-export interface GlyphComposite {
-  img?: string;
-  avatarImg?: string;
-  fileImg?: string;
-  base?: string;
-  inside?: string;
-  overlay?: string;
-  [k: string]: unknown;
+export function glyphFromName(value: string): GlyphIcon | null {
+  return /^px-[a-z0-9-]+$/.test(value) ? (value as GlyphIcon) : null;
 }
-export type GlyphSpec = string | GlyphComposite;
+
+const glyphIcon = glyphFromName;
+
+function glyphSpecFrom(value: unknown): GlyphSpec | null {
+  if (typeof value === "string") return glyphIcon(value);
+  if (typeof value !== "object" || value === null) return null;
+  if ("img" in value && typeof value.img === "string") return { img: value.img };
+  if ("avatarImg" in value && typeof value.avatarImg === "string") {
+    return { avatarImg: value.avatarImg };
+  }
+  if ("fileImg" in value && typeof value.fileImg === "string") return { fileImg: value.fileImg };
+  if (!("base" in value) || typeof value.base !== "string") return null;
+  const base = glyphIcon(value.base);
+  if (!base) return null;
+  const inside =
+    "inside" in value && typeof value.inside === "string" ? glyphIcon(value.inside) : null;
+  const overlay =
+    "overlay" in value && typeof value.overlay === "string" ? glyphIcon(value.overlay) : null;
+  return {
+    base,
+    ...(inside ? { inside } : {}),
+    ...(overlay ? { overlay } : {}),
+  };
+}
 
 // The slice of a VFS entry the glyph resolvers read. `icon` is `unknown`
 // because a raw VFS entry carries it loosely (a class string or a composited
@@ -83,22 +111,32 @@ interface GlyphEntry {
 export function glyphForEntry(entry: GlyphEntry | null | undefined): GlyphSpec | null {
   if (!entry) return null;
   if (entry.iconImg) return { img: entry.iconImg };
-  return (entry.icon as GlyphSpec) || iconForType(entry.type) || defaultGlyphForType(entry.type);
+  return (
+    glyphSpecFrom(entry.icon) ||
+    glyphForType(iconForType(entry.type)) ||
+    defaultGlyphForType(entry.type)
+  );
 }
 
 // The generic glyph when nothing more specific is known. Folders read as a
 // folder; everything else as a plain file. This is the single source of the
 // "unknown thing" icon — there is no anonymous placeholder box anymore.
-const GENERIC_GLYPH = "px-file";
-function defaultGlyphForType(type: string | undefined) {
+const GENERIC_GLYPH: GlyphIcon = "px-file";
+function glyphForType(
+  value: string | { base: string; overlay: string } | GlyphComposite | null | undefined,
+): GlyphSpec | null {
+  return glyphSpecFrom(value);
+}
+function defaultGlyphForType(type: string | undefined): GlyphIcon {
   return type === "folder" ? "px-folder" : GENERIC_GLYPH;
 }
 
 // Launcher glyph for a registry app id. Returns null for unknown ids
 // or apps that don't declare an icon.
-export function glyphForApp(appId: string) {
+export function glyphForApp(appId: string): GlyphIcon | null {
   if (!appId) return null;
-  return APPS[appId]?.icon || null;
+  const icon = APPS[appId]?.icon;
+  return icon ? glyphIcon(icon) : null;
 }
 
 // Async glyph for a VFS path. Stats the path, follows alias chains, then
@@ -116,50 +154,6 @@ export async function glyphForPath(path: string) {
   return glyphForEntry(entry);
 }
 
-// ── Painter ───────────────────────────────────────────────────────────
-
-// Build a glyph wrap div ready to mount. Single source of truth for
-// the icon-container shape used across desktop / Filer / Info /
-// Quick Look / Start menu — see the `.yore-glyph` rules in base.css.
-//
-// Opts:
-//   className   surface-specific size class (yore-filer-glyph, …)
-//   isAlias     true → corner ↗ badge (.yore-alias-glyph)
-//   isShared    true → corner share badge (.yore-shared-glyph)
-//   syncStatus  "syncing" | "syncing-up" | "syncing-down" → .yore-syncing-glyph
-//               (beats isShared; alias still wins)
-//
-// A falsy glyph resolves to the generic file glyph, so every surface always
-// renders a real icon — there is no anonymous placeholder box.
-//
-// Returns the wrap element.
-export function createGlyph(
-  glyph: GlyphSpec | null | undefined,
-  opts: {
-    className?: string;
-    isAlias?: boolean;
-    isShared?: boolean;
-    syncStatus?: string | null;
-  } = {},
-) {
-  const { className, isAlias, isShared, syncStatus } = opts;
-  const el = document.createElement("div");
-  el.className = className ? `yore-glyph ${className}` : "yore-glyph";
-  const syncing = !!syncStatus && syncStatus !== "idle";
-  if (isAlias) el.classList.add("yore-alias-glyph");
-  else if (syncing) el.classList.add("yore-syncing-glyph");
-  else if (isShared) el.classList.add("yore-shared-glyph");
-  paintGlyph(el, glyph || GENERIC_GLYPH);
-  return el;
-}
-
-/** Patch syncing / shared overlay classes on an existing glyph wrap. */
-export function setGlyphSyncStatus(el: HTMLElement, syncStatus: string | null | undefined) {
-  const syncing = !!syncStatus && syncStatus !== "idle";
-  el.classList.toggle("yore-syncing-glyph", syncing && !el.classList.contains("yore-alias-glyph"));
-  if (syncing) el.classList.remove("yore-shared-glyph");
-}
-
 // Progressive upgrade for `file` entries: identify content through the
 // detection chain (type-detect.js — VFS plugins first, then libmagic; async
 // + cached) and repaint the container once known. Two tiers:
@@ -174,92 +168,43 @@ export function setGlyphSyncStatus(el: HTMLElement, syncStatus: string | null | 
 // Fire-and-forget — callers paint the sync glyph first, this swaps it in
 // place when detection lands. type-detect is dynamically imported so the
 // WASI host stays out of the desktop's eager boot graph.
-export function upgradeGlyphWhenDetected(
-  container: HTMLElement,
+/** Resolve the same progressive file-type upgrade without exposing or
+ *  retaining a browser element. Retained glyph widgets use this value-only
+ *  form and update their opaque glyph spec in place. */
+export function upgradeGlyphSpecWhenDetected(
   entry: GlyphEntry | null | undefined,
+  apply: (spec: GlyphSpec) => void,
 ) {
   if (!entry) return;
   if (entry.type === "alias") {
     if (!entry.path) return;
     resolveAlias(entry.path)
       .then((target) => {
-        if (target && target.type === "file") runDetectionUpgrade(container, target);
+        if (target && target.type === "file") runDetectionUpgrade(target, apply);
       })
       .catch(() => {});
     return;
   }
   if (entry.type !== "file") return;
-  runDetectionUpgrade(container, entry);
+  runDetectionUpgrade(entry, apply);
 }
 
 // Run the detection chain against a concrete `file` entry and repaint the
 // container in place when it lands. `isGeneric` is read from the entry's own
 // sync glyph so a mime-family class glyph only replaces the plain px-file
 // default — a raster extracted icon always wins.
-function runDetectionUpgrade(container: HTMLElement, entry: GlyphEntry) {
+function runDetectionUpgrade(entry: GlyphEntry, apply: (spec: GlyphSpec) => void) {
   const isGeneric = glyphForEntry(entry) === GENERIC_GLYPH;
   import("./type-detect.ts")
     .then(({ detectEntry }) => detectEntry(entry))
     .then((det) => {
-      // No isConnected gate: callers (e.g. the Info window) build the glyph
-      // detached and connect it a microtask later, so a fast cache/plugin
-      // hit can land before connection — painting the not-yet-mounted node
-      // is correct, and a truly-removed node is simply discarded.
       if (!det?.icon) return;
       const isRaster = typeof det.icon === "object" && det.icon.fileImg;
       if (!isRaster && !isGeneric) return; // class glyphs don't stomp curated icons
-      while (container.firstChild) container.removeChild(container.firstChild);
-      paintGlyph(container, det.icon);
+      if (typeof det.icon === "string") {
+        const icon = glyphIcon(det.icon);
+        if (icon) apply(icon);
+      } else if (det.icon && typeof det.icon === "object") apply(det.icon);
     })
     .catch(() => {});
-}
-
-export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | undefined) {
-  if (!glyph) return false;
-  if (typeof glyph === "string") {
-    const g = document.createElement("span");
-    g.className = "px-icon " + glyph;
-    container.appendChild(g);
-    return true;
-  }
-  if (glyph.img) {
-    const im = document.createElement("img");
-    im.className = "yore-blueprint-img";
-    im.src = glyph.img;
-    im.alt = "";
-    container.appendChild(im);
-    return true;
-  }
-  if (glyph.avatarImg) {
-    const im = document.createElement("img");
-    im.className = "yore-avatar-img";
-    im.src = glyph.avatarImg;
-    im.alt = "";
-    container.appendChild(im);
-    return true;
-  }
-  if (glyph.fileImg) {
-    const im = document.createElement("img");
-    im.className = "yore-file-icon-img";
-    im.src = glyph.fileImg;
-    im.alt = "";
-    container.appendChild(im);
-    return true;
-  }
-  if (glyph.base) {
-    const b = document.createElement("span");
-    b.className = "px-icon " + glyph.base;
-    container.appendChild(b);
-  }
-  if (glyph.inside) {
-    const i = document.createElement("span");
-    i.className = "yore-glyph-inside px-icon " + glyph.inside;
-    container.appendChild(i);
-  }
-  if (glyph.overlay) {
-    const o = document.createElement("span");
-    o.className = "yore-glyph-overlay px-icon " + glyph.overlay;
-    container.appendChild(o);
-  }
-  return true;
 }

@@ -1,0 +1,66 @@
+// Real-input and visual-parity proof for the Security migration in #950.
+
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
+const shot = process.env.YORE_E2E_SHOT_NAME || "pc-950-retained-security.png";
+const errors = [];
+const browser = await chromium.launch({
+  args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+
+try {
+  const user = `Retained Security ${Date.now().toString(36)}`;
+  await page.goto(`${base}/?user=${encodeURIComponent(user)}&saver=0&welcome=0`, {
+    waitUntil: "domcontentloaded",
+  });
+  await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
+  await page.evaluate(async () => {
+    const store = await import("/js/apps/settings-security/store.ts");
+    await store.setPermission("calc", "always");
+    await store.setPermission("tasks", "never");
+    const registry = await import("/js/app-registry.ts");
+    await registry.openApp("settings-security");
+  });
+
+  const win = page.locator('.yore-window[app="settings-security"]');
+  await win.getByText("2 apps under saved script decisions", { exact: true }).waitFor();
+  await page.waitForFunction(
+    (selector) => getComputedStyle(document.querySelector(selector)).opacity === "1",
+    '.yore-window[app="settings-security"]',
+  );
+  await win.screenshot({ path: `${out}/${shot}` });
+
+  async function choose(index, currentLabel, value, label) {
+    const native = win.locator("select").nth(index);
+    if (await native.count()) {
+      await native.selectOption(value);
+      return;
+    }
+    await win.getByRole("button", { name: currentLabel, exact: true }).nth(index).click();
+    await page.getByRole("menu").getByText(label, { exact: true }).click();
+  }
+
+  await choose(0, "Always", "never", "Never");
+  await page.waitForFunction(() =>
+    import("/js/apps/settings-security/store.ts").then(async (store) =>
+      (await store.loadPermissions()).some((row) => row.appId === "calc" && row.value === "never"),
+    ),
+  );
+  await choose(0, "Never", "ask", "Ask");
+  await win.getByText("1 app under a saved script decision", { exact: true }).waitFor();
+  await choose(0, "Never", "ask", "Ask");
+  await win.getByText("No scripts have asked for permission.", { exact: true }).waitFor();
+
+  await win.locator("yore-close").click();
+  await win.waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+  console.log("PASS Security keyed rows, select persistence, empty state, close lifecycle");
+  console.log(`SHOT ${out}/${shot}`);
+} finally {
+  await browser.close();
+}

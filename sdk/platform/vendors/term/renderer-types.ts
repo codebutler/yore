@@ -25,6 +25,7 @@ export interface TerminalRenderer {
   onData(cb: (b: Uint8Array) => void): () => void;
   onResize(cb: (cols: number, rows: number) => void): () => void;
   open(host: HTMLElement): void;
+  rehost(host: HTMLElement): void;
   fit(): void;
   cols(): number;
   rows(): number;

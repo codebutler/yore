@@ -6,25 +6,24 @@
 // `openGallery`).
 
 import {
-  Window,
   Box,
   Span,
   Icon,
   Button,
+  GhostButton,
   Label,
   Select,
   SearchField,
   Toolbar,
-  signal,
-  computed,
-  effect,
-  accent,
-  fg,
-  bgButton,
+  accentColor as accent,
+  foregroundColor as fg,
+  buttonColor as bgButton,
+  windowColor as bgWindow,
   each,
-  type Signal,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import type { Profile } from "./view.ts";
 
 // One gallery tile = one operating system. `engines` are the backend ids that
@@ -43,6 +42,7 @@ export interface GalleryViewHandle {
   /** "" = automatic (each OS on its default engine); else a backend id that
    *  filters the grid to OSes it can run and launches them on it. */
   engine: Signal<string>;
+  dispose(): void;
 }
 
 export interface GalleryViewOpts {
@@ -58,7 +58,7 @@ function bareIcon(cls: string): string {
   return cls.replace(/^px-/, "");
 }
 
-export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): GalleryViewHandle {
+function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHandle, "dispose"> {
   const query = signal("");
   const selected = signal<GalleryEntry | null>(null);
   const engine = signal("");
@@ -83,19 +83,14 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
   const countText = computed(() => `${count.get()} system${count.get() === 1 ? "" : "s"}`);
 
   const searchField = new SearchField(query, { placeholder: "Search systems…" }).grow();
-  const countLabel = new Label()
-    .opacity(0.6)
-    .size("0.85em")
-    .flexNone()
-    .nowrap()
-    .bindText(countText);
+  const countLabel = new Label().opacity(0.6).size(13).flexNone().nowrap().bindText(countText);
   // Standard yore-toolbar band — gap/padding/border/tint come from the widget.
   const head = new Toolbar();
   head.children([searchField, countLabel]);
 
   const grid = each<GalleryEntry>(filtered, (entry) => {
     const isSelected = computed(() => selected.get() === entry);
-    const tile = new Box()
+    const tile = new GhostButton()
       .flexCol()
       .items("center")
       .gap(5)
@@ -107,7 +102,7 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
       .cursor("pointer")
       .align("center")
       .hover((s) => s.bg(accent(0.14)).border(accent(0.5)))
-      .selectedSolid(isSelected, (s) => s.border(accent(1)))
+      .selected(isSelected, (s) => s.bg(accent(0.85)).color(bgWindow()).border(accent(1)))
       .onClick(() => selected.set(entry));
     tile.onDoubleClick(() => {
       selected.set(entry);
@@ -115,32 +110,26 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
     });
     tile.child(new Icon(bareIcon(entry.profile.icon)).w(28).h(28));
     // One line, the OS name — no engine subtitle (that's the footer dropdown's
-    // job now). lineHeight("18px") keeps the name row a fixed height.
-    tile.child(new Span(entry.profile.name).weight(700).lineHeight("18px"));
+    // job now). lineHeight(18) keeps the name row a fixed height.
+    tile.child(new Span(entry.profile.name).weight(700).lineHeight(18));
     return tile;
   });
-  grid
-    .flex("1 1 auto")
-    .minH(0)
-    .scroll()
-    .gridCols("repeat(auto-fill, minmax(132px, 1fr))")
-    .gap(8)
-    .p(10)
-    .alignContent("start");
+  grid.grow().minH(0).scroll().gridAutoColumns(132).gap(8).p(10).alignContent("start");
 
   // Engine selector (bottom-left): picks which emulator runs the launched OS,
   // and filters the grid to what that engine can boot. Automatic = every OS on
   // its default engine.
   const engineSelect = new Select(opts.engineOptions).value("").onChange((v) => engine.set(v));
-  const engineLabel = new Label().text("Engine").opacity(0.6).size("0.85em").flexNone().nowrap();
+  const engineLabel = new Label().text("Engine").opacity(0.6).size(13).flexNone().nowrap();
   const engineGroup = new Box()
     .flexRow()
     .items("center")
     .gap(6)
     .children([engineLabel, engineSelect]);
 
-  const cancelBtn = new Button("Cancel").minW(76).padX(14).padY(3).onClick(opts.onCancel);
-  const okBtn = new Button("OK")
+  const cancelBtn = new Button().text("Cancel").minW(76).padX(14).padY(3).onClick(opts.onCancel);
+  const okBtn = new Button()
+    .text("OK")
     .minW(76)
     .padX(14)
     .padY(3)
@@ -160,8 +149,12 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
     .borderTop(fg(0.15));
   foot.children([engineGroup, actions]);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([head, grid, foot]);
 
   return { root, selected, query, engine };
+}
+
+export function buildGalleryView(window: Window, opts: GalleryViewOpts): GalleryViewHandle {
+  return mountView(window, () => galleryView(window, opts));
 }

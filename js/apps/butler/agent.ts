@@ -36,8 +36,8 @@
 // against the real MS Agent vocabulary ("Greet", "Congratulate",
 // "GestureLeft", …) just work.
 //
-// The exports above the createAgent() controller are pure (no DOM) so
-// they import cleanly under `bun test` — see agent.test.js.
+// This whole module is value-driven and DOM-free, so the helpers and controller
+// import cleanly under `bun test` — see agent.test.ts.
 
 // The Microsoft Agent Standard Animation Set. A character that conforms
 // to this set could be selected as the default character. Reproduced from
@@ -243,26 +243,18 @@ export function durationForSpeed(speed?: number | null) {
 }
 
 /**
- * Build the DOM-driving character controller. Dependencies are injected so
- * the pure helpers above can stay headless-testable and the controller can
- * be exercised against stubs.
- *
- * @param {{
- *   face: HTMLElement,                     // sprite + mouth wrapper (animated)
- *   getWindow: () => HTMLElement|null,
- *   speak: (text: string) => Promise<any>,   // Butler's revealAndSpeak
- *   think: (text: string) => void,           // render a silent line into the reply
- *   stopSpeak: () => void,
- * }} deps
+ * Build the value-driven character controller. Rendering and window mechanics
+ * are injected as typed commands so this queue owns no native node or event.
  */
 export function createAgent(deps: {
-  face: HTMLElement; // sprite + mouth wrapper (animated)
-  getWindow: () => HTMLElement | null;
+  setGesture: (gesture: string | null) => void;
+  windowRect: () => { left: number; top: number; width: number; height: number } | null;
+  moveWindow: (left: number, top: number, durationMs: number) => Promise<void>;
   speak: (text: string) => Promise<unknown>; // Butler's revealAndSpeak
   think: (text: string) => void; // render a silent line into the reply
   stopSpeak: () => void;
 }) {
-  const { face, getWindow, speak, think: renderThought, stopSpeak } = deps;
+  const { setGesture, windowRect, moveWindow, speak, think: renderThought, stopSpeak } = deps;
 
   let chain: Promise<unknown> = Promise.resolve();
   // Cleanup for the currently-playing gesture (class removal + timer), so
@@ -277,35 +269,24 @@ export function createAgent(deps: {
     return run;
   }
 
-  // Apply a gesture class to the sprite for one cycle. Resolves on
-  // `animationend`, or after the category's default duration as a fallback
-  // (covers reduced-motion / never-firing cases). Idempotent cleanup.
+  // Apply one semantic gesture for its declared cycle. The renderer decides
+  // how that state is painted (including reduced-motion behavior).
   function playGesture(category: string) {
     return new Promise<void>((resolve) => {
-      const cls = `is-${category}`;
       const dur = GESTURES[category] ?? 900;
       let done = false;
-      let animEndDispose: (() => void) | null = null;
+      let timer: ReturnType<typeof setTimeout> | null = null;
       const finish = () => {
         if (done) return;
         done = true;
-        clearTimeout(timer);
-        if (animEndDispose) animEndDispose();
-        face.classList.remove(cls);
+        if (timer) clearTimeout(timer);
+        setGesture(null);
         cancelCurrent = null;
         resolve();
       };
-      // Restart the animation even if the same class is re-applied
-      // back-to-back (force reflow between remove + add).
-      face.classList.remove(cls);
-      void face.offsetWidth;
-      animEndDispose = (() => {
-        const controller = new AbortController();
-        face.addEventListener("animationend", () => finish(), { signal: controller.signal });
-        return () => controller.abort();
-      })();
-      face.classList.add(cls);
-      const timer = setTimeout(finish, dur + 50);
+      setGesture(null);
+      setGesture(category);
+      timer = setTimeout(finish, dur + 50);
       cancelCurrent = finish;
     });
   }
@@ -340,47 +321,20 @@ export function createAgent(deps: {
   }
 
   function moveTo(x?: number, y?: number, speed?: number | null) {
-    const win = getWindow();
-    if (!win) return enqueue(() => Promise.resolve());
+    const rect = windowRect();
+    if (!rect) return enqueue(() => Promise.resolve());
     const dur = durationForSpeed(speed);
-    return enqueue(
-      () =>
-        new Promise<void>((resolve) => {
-          const rect = win.getBoundingClientRect();
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          // Face the direction of travel as MS Agent did (MovingLeft, …).
-          playGesture(directionFromTo(cx, cy, Number(x), Number(y)));
-          const left = Math.round(Number(x));
-          const top = Math.round(Number(y));
-          if (dur === 0) {
-            win.style.setProperty("left", left + "px");
-            win.style.setProperty("top", top + "px");
-            resolve();
-            return;
-          }
-          const prevTransition = win.style.getPropertyValue("transition");
-          win.style.setProperty(
-            "transition",
-            `left ${dur}ms ease-in-out, top ${dur}ms ease-in-out`,
-          );
-          // Next frame so the transition picks up the change.
-          requestAnimationFrame(() => {
-            win.style.setProperty("left", left + "px");
-            win.style.setProperty("top", top + "px");
-          });
-          setTimeout(() => {
-            win.style.setProperty("transition", prevTransition);
-            resolve();
-          }, dur + 30);
-        }),
-    );
+    return enqueue(async () => {
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      playGesture(directionFromTo(cx, cy, Number(x), Number(y)));
+      await moveWindow(Math.round(Number(x)), Math.round(Number(y)), dur);
+    });
   }
 
   function gestureAt(x?: number, y?: number) {
-    const win = getWindow();
-    if (!win) return play("Gesture");
-    const rect = win.getBoundingClientRect();
+    const rect = windowRect();
+    if (!rect) return play("Gesture");
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     return enqueue(() => playGesture(directionFromTo(cx, cy, Number(x), Number(y))));

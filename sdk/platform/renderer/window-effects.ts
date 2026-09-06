@@ -1,0 +1,33 @@
+// Closed window-effects seam. Policy supplies semantic window handles and
+// value rectangles; the active renderer supplies native realization.
+
+import type {
+  WindowEffectDirection,
+  WindowEffectRect,
+  WindowEffectsHost,
+} from "./window-effects-contract.ts";
+import { windowEffectsCompositor } from "../compositor.ts";
+
+let installed: WindowEffectsHost | null = null;
+
+const noop: WindowEffectsHost = {
+  hostsEnabled: () => false,
+  minimizeTarget: () => null,
+  clearMinimizeTarget: () => {},
+  flip: (_windows, _target, _direction, onComplete) => onComplete(),
+  genieMinimize: async (_lead, _target, _members, _onComplete) => false,
+  genieRestore: async (_lead, _target, _members, _onComplete) => false,
+  burn: () => {},
+  morphResize: async (_window, apply) => apply(),
+  compositor: windowEffectsCompositor,
+};
+
+export function registerWindowEffects(host: WindowEffectsHost): void {
+  installed = host;
+}
+
+export function windowEffects(): WindowEffectsHost {
+  return installed ?? noop;
+}
+
+export type { WindowEffectDirection, WindowEffectRect, WindowEffectsHost };

@@ -5,26 +5,25 @@
 // actions into it.
 
 import {
-  Window,
   Box,
   Label,
   Icon,
   Input,
+  GhostButton,
   Toolbar,
   ToolButton,
   Widget,
   Span,
   FieldLabel,
-  signal,
-  computed,
-  effect,
-  accent,
-  bgWindow,
-  type Signal,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as foreground,
+  windowColor as bgWindow,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { onPageHide } from "../../../sdk/platform/dom.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import { isMobile } from "../../mobile.ts";
 import { VOICES } from "./drums.ts";
@@ -33,7 +32,7 @@ import { STEP_COUNT, clampBpm, loadState, saveState as persistState } from "./st
 
 const CELL = 28; // --groove-cell
 const LABEL_W = 64; // --groove-label-w
-const chrome40 = accent(0.4); // --groove-chrome
+const chrome40 = accent(0.4); // --groove-window
 
 export interface GrooveView {
   stopTransport(): void;
@@ -96,23 +95,27 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   const stopPageHide = onPageHide(() => seq.stop());
 
   // ── Toolbar ─────────────────────────────────────────────────────────
-  // Standard yore-toolbar chrome — the play button's is-playing indicator uses
+  // Standard yore-toolbar window — the play button's is-playing indicator uses
   // the shared toolstate convention (Sheet/Write's Bold/Italic pressed-down
   // look), not a hand-rolled hover/press recipe.
   const playBtn = new ToolButton()
     .tooltip("Play/Stop")
+    .ariaLabel("Play or stop")
+    .border(foreground(0.9), 0)
+    .bg(transparent())
     .child(
       new Icon("play")
         .size(11)
         .lineHeight(1)
         .bindName(computed(() => (playing.get() ? "stop" : "play"))),
     )
-    .selected(playing, (s) => s.bg(accent(0.22)).border(accent(0.7)))
-    .onClick(() => cx.dispatch("toggle-play"));
+    .bindActive(playing)
+    .onClick(() => {
+      cx.dispatch("toggle-play");
+    });
 
   const bpmInput = new Input({ bare: true })
-    .type("number")
-    .numericBounds({ min: 40, max: 240, step: 1 })
+    .numeric({ min: 40, max: 240, step: 1 })
     .value(String(bpm))
     .w(48)
     .h(22)
@@ -127,7 +130,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
       bpm = clampBpm(Number(v));
       saveState();
     })
-    .onCommit(() => bpmInput.value(String(bpm)));
+    .onBlurValue(() => bpmInput.value(String(bpm)));
 
   const toolbar = new Toolbar()
     .child(playBtn)
@@ -145,9 +148,9 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
         .child(bpmInput),
     )
     .child(
-      new ToolButton("CLEAR")
-        .tooltip("Clear all steps")
-        .onClick(() => cx.dispatch("clear-pattern")),
+      new ToolButton("CLEAR").tooltip("Clear all steps").onClick(() => {
+        cx.dispatch("clear-pattern");
+      }),
     )
     .child(new Box().grow())
     .child(
@@ -161,74 +164,64 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     );
 
   // ── Grid ────────────────────────────────────────────────────────────
-  const grid = new Box()
-    .gridCols(`${LABEL_W}px repeat(16, ${CELL}px)`)
-    .gridAutoRows(CELL)
-    .gap(2)
-    .p(8)
-    .scroll()
-    .alignContent("start");
+  const grid = new Box().flexCol().gap(2).p(8).scroll();
 
   for (let v = 0; v < VOICES.length; v++) {
-    grid.child(
-      new Label()
-        .flexRow()
-        .justify("end")
-        .padR(8)
-        .size(14)
-        .color(accent(0.8))
-        .letterSpacing(0.04)
-        .text(VOICES[v].label),
-    );
+    const row = new Box()
+      .flexRow()
+      .items("center")
+      .gap(2)
+      .flexNone()
+      .child(
+        new Label()
+          .w(LABEL_W)
+          .h(CELL)
+          .flexRow()
+          .items("center")
+          .justify("end")
+          .padR(8)
+          .size(14)
+          .color(accent(0.8))
+          .letterSpacing(0.04)
+          .text(VOICES[v].label),
+      );
     for (let s = 0; s < STEP_COUNT; s++) {
-      grid.child(cellWidget(v, s));
+      row.child(cellWidget(v, s));
     }
+    grid.child(row);
   }
 
   function cellWidget(v: number, s: number): Widget {
     const on = pattern[v][s];
-    const hovered = signal(false);
     const isCurrent = computed(() => playing.get() && currentStep.get() === s);
-    const w = new Box()
+    const w = new GhostButton()
+      .w(CELL)
+      .h(CELL)
+      .minW(0)
+      .p(0)
+      .rounded(0)
+      .ariaLabel(`${VOICES[v].label} step ${s + 1}`)
+      .bindPressed(on)
       .cursor("pointer")
-      .transition("background-color", 80)
-      .onHoverChange((isHovered) => hovered.set(isHovered))
-      .onPointerPress((event) => {
-        if (event.button !== 0) return;
-        toggleStep(v, s);
-        event.preventDefault();
-      });
-    // One effect owns the whole face: the on/current/hover combinations
-    // interleave in ways the fixed hover/selected layer order can't express
-    // (classic: hover beats is-on, is-on+is-current beats both).
+      .motion(["background", "border"], 80)
+      .onClick(() => toggleStep(v, s));
+    // One effect owns the base face and its dynamic hover refinement. The
+    // playhead/on combinations interleave, but remain typed retained paint.
     w.own(
       effect(() => {
         const isOn = on.get();
         const cur = isCurrent.get();
-        const hov = hovered.get();
-        w.bg(
-          isOn
-            ? cur
-              ? accent(1)
-              : hov
-                ? accent(0.85)
-                : accent(0.7)
-            : hov
-              ? accent(0.12)
-              : s % 4 === 0
-                ? accent(0.06) // darker tint on downbeat columns
-                : bgWindow(),
-        );
+        w.bg(isOn ? (cur ? accent(1) : accent(0.7)) : s % 4 === 0 ? accent(0.06) : bgWindow());
         w.border(isOn ? accent(0.85) : chrome40);
-        w.outline(cur ? `1px solid ${accent()}` : "none");
-        if (cur) w.outlineOffset(-1);
+        w.outline(cur ? accent() : transparent(), cur ? 1 : 0, -1);
+        w.hover((style) => style.bg(isOn ? (cur ? accent(1) : accent(0.85)) : accent(0.12)));
       }),
     );
     return w;
   }
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .fill()
     .bg(bgWindow())
     .minH(40 + 8 * CELL + 16)
@@ -245,8 +238,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   };
 }
 
-export function buildGrooveView(chrome: WindowChrome): GrooveView {
-  const { stopTransport, cleanup, dispose } = mountView(chrome, grooveView);
+export function buildGrooveView(window: Window): GrooveView {
+  const { stopTransport, cleanup, dispose } = mountView(window, grooveView);
   return {
     stopTransport,
     dispose: () => {

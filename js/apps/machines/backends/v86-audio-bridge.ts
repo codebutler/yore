@@ -44,12 +44,7 @@
 // replacement bookkeeping (now owned by the bus).
 
 import { createDacToneBus, type DacToneBus } from "../../../../sdk/platform/audio.ts";
-
-// `localStorage` only exists under lib.dom.d.ts — read through a minimal
-// structural cast, same pattern as mouse-debug.ts.
-type MaybeStorage = {
-  localStorage?: { getItem(k: string): string | null };
-};
+import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
 
 // Persistent instrumentation (CLAUDE.md's debugging rule, the mouse-debug.ts
 // shape): flip localStorage["yore.machines.audioDebug"]="1" and the bridge
@@ -57,12 +52,7 @@ type MaybeStorage = {
 // scheduled blocks (sampled) — prefixed [machines-audio], so "no sound in the
 // guest" is diagnosable from pasted log lines (and assertable by the e2e).
 function audioDbg(): (...args: unknown[]) => void {
-  let on = false;
-  try {
-    on = (globalThis as MaybeStorage).localStorage?.getItem("yore.machines.audioDebug") === "1";
-  } catch {
-    /* storage unavailable — leave the instrumentation off */
-  }
+  const on = readLocalStorage("yore.machines.audioDebug") === "1";
   if (!on) return () => {};
   return (...args: unknown[]) => console.log("[machines-audio]", ...args);
 }

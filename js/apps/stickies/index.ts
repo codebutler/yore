@@ -3,16 +3,17 @@
 // and normal windows. Multi-window instanceKey app: one VFS record per
 // note under /Home/Library/Stickies/, one yore-window per record.
 //
-// This file is DOM-free (the no-DOM gate). Window identity is the interned
-// WindowHandle from mountToolkitInstanceWindow — flags, title, and color go
-// through that handle, and per-note state lives in a WeakMap keyed by it.
+// This file is DOM-free (the no-DOM gate). Window identity is the semantic
+// Window from mountToolkitInstanceWindow — flags, title, and color go through
+// that object, and per-note state lives in a WeakMap keyed by it.
 // Geometry / contextmenu / paper-palette wiring lives in stickies-window.ts
-// (also nodom: it interns via windowHandle() and talks to platform seams).
+// (also nodom: it uses the semantic window API and talks to platform seams).
 // Pure logic (paper palette, path/placement math, VFS migration) lives in
 // store.ts. The body widgets (banner + textarea) live in view.ts.
 
-import { signal } from "../../../sdk/gui/toolkit.ts";
-import { windowAt, type WindowHandle } from "../../../sdk/platform/window.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   list as vfsList,
@@ -65,7 +66,6 @@ import {
   readGeom,
   removeWindow,
   wireStickyWindowEvents,
-  bindPageHide,
   wireDarkModeSync,
   paperSwatch,
   bringWindowToFront,
@@ -75,7 +75,7 @@ const STICKIES_DIR_ICON = appFolderIcon("px-sticker");
 const TRAY_ID = "stickies";
 
 interface StickyEntry {
-  win: WindowHandle;
+  win: Window;
   body: ReturnType<typeof buildStickyBody>;
   readOnly: ReturnType<typeof signal<boolean>>;
   id: string;
@@ -91,6 +91,7 @@ interface StickyEntry {
   lastW: number;
   lastH: number;
   detached: boolean;
+  colorId: string;
 }
 
 // One-time legacy migration, kicked off at module load exactly like the
@@ -158,17 +159,16 @@ export function create() {
   let unsubscribeDir: (() => void) | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let trayRegistered = false;
-  const instances = new WeakMap<WindowHandle, StickyEntry>();
+  const instances = new WeakMap<Window, StickyEntry>();
 
-  function entryOf(win: unknown): StickyEntry | undefined {
-    const handle = windowAt(win);
-    return handle ? instances.get(handle) : undefined;
+  function entryOf(win: Window): StickyEntry | undefined {
+    return instances.get(win);
   }
 
   function bindLifecycleListeners(): void {
     if (pageHideBound) return;
     pageHideBound = true;
-    unbindPageHide = bindPageHide(() => {
+    unbindPageHide = onPageHide(() => {
       for (const win of liveStickyWindows()) flushSave(entryOf(win));
     });
     unwireDarkMode = wireDarkModeSync();
@@ -208,9 +208,9 @@ export function create() {
     const label = visible.length ? `Stickies (${visible.length})` : "Stickies";
     tray.update(TRAY_ID, { label });
   }
-  function openTrayMenu(e: { clientX?: number; clientY?: number } | undefined): void {
-    const x = e?.clientX ?? 0;
-    const y = e?.clientY ?? 0;
+  function openTrayMenu(e: { x: number; y: number } | undefined): void {
+    const x = e?.x ?? 0;
+    const y = e?.y ?? 0;
     openMenu({
       x,
       y,
@@ -290,6 +290,7 @@ export function create() {
 
   // ── Context menu ─────────────────────────────────────────────────────
   async function setColor(entry: StickyEntry, color: string | undefined): Promise<void> {
+    entry.colorId = color || "yellow";
     applyColor(entry.win, color);
     try {
       await patchById(entry.id, { color });
@@ -323,7 +324,7 @@ export function create() {
     }
   }
   function openStickyMenu(entry: StickyEntry, x: number, y: number): void {
-    const current = entry.win.colorId() || "yellow";
+    const current = entry.colorId;
     const pinned = isPinned(entry.win);
     const items: MenuItem[] = COLORS.map((c) => ({
       label: c.label,
@@ -365,7 +366,7 @@ export function create() {
         if (newPath == null) return; // move events always carry `to`
         if (!newPath.startsWith(STICKIES_DIR + "/")) return;
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        entry.win.title(pathLabel(newPath));
         applyWritability(entry);
       },
       onChange: (raw) => {
@@ -388,7 +389,7 @@ export function create() {
   // Mount-or-focus the sticky at `path`. The record must already exist —
   // every creation flow writes the record first and lets syncAllStickies
   // pick it up.
-  async function openSticky(path: string, opts: { focus?: boolean } = {}): Promise<unknown> {
+  async function openSticky(path: string, opts: { focus?: boolean } = {}): Promise<Window | null> {
     const wantFocus = opts.focus === true;
     bindLifecycleListeners();
     const entryStat = await vfsStat(path).catch(() => null);
@@ -422,10 +423,10 @@ export function create() {
         width: initialW,
         height: initialH,
         rememberGeom: false,
-        onClose: (closedWin: unknown) => confirmDelete(closedWin),
+        onClose: (closedWin) => confirmDelete(closedWin),
       },
-      (chrome): ReturnType<typeof buildStickyBody> =>
-        buildStickyBody(chrome, {
+      (window): ReturnType<typeof buildStickyBody> =>
+        buildStickyBody(window, {
           readOnly,
           onInput: () => scheduleSave(entryOf(win)),
           onBlur: () => flushSave(entryOf(win)),
@@ -454,6 +455,7 @@ export function create() {
         lastW: initialW,
         lastH: initialH,
         detached: false,
+        colorId: normalizeColor(rec?.color) ?? "yellow",
         lastSavedBody: "",
       };
       instances.set(mountedWin, entry);
@@ -462,7 +464,7 @@ export function create() {
       entry.lastSavedBody = body.getValue();
     }
 
-    if (mountedWin.flag("closed") || mountedWin.flag("minimized")) {
+    if (mountedWin.isClosed() || mountedWin.isMinimized()) {
       showWindowGroup(mountedWin, { bringToFront: wantFocus });
     } else if (wantFocus) {
       bringWindowToFront(mountedWin);
@@ -475,7 +477,7 @@ export function create() {
   }
 
   // ── X-button / delete flow ────────────────────────────────────────────
-  async function confirmDelete(win: unknown): Promise<void> {
+  async function confirmDelete(win: Window): Promise<void> {
     const entry = entryOf(win);
     if (!entry) {
       hideWindowGroup(win);
@@ -506,7 +508,7 @@ export function create() {
   }
 
   // ── Teardown / sync ────────────────────────────────────────────────────
-  function tearDownWindow(win: unknown): void {
+  function tearDownWindow(win: Window): void {
     const entry = entryOf(win);
     if (entry) {
       flushSave(entry);
@@ -531,7 +533,7 @@ export function create() {
   }
 
   const DETACH_REMOVE_MS = 240;
-  function detachStickyWindow(win: unknown): void {
+  function detachStickyWindow(win: Window): void {
     const entry = entryOf(win);
     if (entry?.detached) return;
     if (entry) entry.detached = true;

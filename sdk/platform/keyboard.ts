@@ -1,0 +1,64 @@
+// Renderer-neutral keyboard broker capability.
+//
+// GUI layers only need semantic key values and a disposer. The browser
+// keyboard broker registers its native event adapter separately, and pending
+// handlers make registration order harmless during application startup.
+
+export type Dispose = () => void;
+
+/** The shared closed keyboard value delivered to every broker handler. */
+export interface KeyInput {
+  readonly kind: "down" | "up";
+  readonly key: string;
+  readonly code: string;
+  readonly keyCode: number;
+  readonly location: number;
+  readonly repeat: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly inText: boolean;
+  readonly inLocalControl?: boolean;
+  readonly composing: boolean;
+  preventDefault(): void;
+  consume(): void;
+}
+
+export type KeyHandler = (event: KeyInput) => boolean | void;
+export type KeyboardBroker = (name: string, handler: KeyHandler) => Dispose;
+
+interface PendingHandler {
+  readonly name: string;
+  readonly handler: KeyHandler;
+  cancelled: boolean;
+  dispose?: Dispose;
+}
+
+let broker: KeyboardBroker | null = null;
+const pending = new Set<PendingHandler>();
+
+export function registerKeyboardBroker(value: KeyboardBroker): void {
+  broker = value;
+  for (const request of pending) {
+    if (!request.cancelled) request.dispose = value(request.name, request.handler);
+  }
+  pending.clear();
+}
+
+/** Reset the broker between tests without changing runtime registration semantics. */
+export function resetKeyboardBrokerForTest(): void {
+  broker = null;
+  pending.clear();
+}
+
+export function pushKeyboardHandler(name: string, handler: KeyHandler): Dispose {
+  if (broker) return broker(name, handler);
+  const request: PendingHandler = { name, handler, cancelled: false };
+  pending.add(request);
+  return () => {
+    request.cancelled = true;
+    request.dispose?.();
+    pending.delete(request);
+  };
+}

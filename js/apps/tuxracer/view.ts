@@ -1,27 +1,21 @@
-// Tux Racer body view — the toolkit chrome for the racer window. There is no
-// toolbar or statusbar: the whole window is the engine's WebGL stage. So the
-// view builds only a Window + one `.hostEl()` host Box (the black stage), and
-// hands that host to tuxracer-window.ts (the DOM driver), which builds the game
-// canvases + HUD DOM the vendored engine expects and boots it. Same `.hostEl()`
-// seam as ClassiCube / Cam: the host element is an opaque `Host` here.
+// Tux Racer body view — retained window window and a black engine-surface
+// host. Native canvas/HUD realization stays in the renderer-injected platform
+// adapter; this view is a pure Window -> Box composition.
 
-import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { Box, hexColor as hex, type Window } from "../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface TuxRacerView {
   root: Window;
-  /** Hand the stage host element to the DOM driver (tuxracer-window.ts). */
   host: Box;
 }
 
-export function buildTuxRacerView(chrome: WindowChrome): TuxRacerView {
-  // The engine stage: relative + black, filled by the driver's game DOM. grow
-  // so window resize flows into it; minW/minH 0 so it can shrink.
-  const host = new Box().grow().minW(0).minH(0).relative().clip().bg("#000");
+function tuxRacerView(cx: ViewCx): TuxRacerView {
+  const host = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#000"));
+  const root = cx.window.fill().p(0).bg(hex("#000")).child(host);
+  return { root, host };
+}
 
-  const root = new Window(chrome).fill().bg("#000").child(host);
-
-  return {
-    root,
-    host,
-  };
+export function buildTuxRacerView(window: Window): TuxRacerView {
+  return mountView(window, tuxRacerView);
 }

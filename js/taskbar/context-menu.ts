@@ -3,18 +3,19 @@
 //
 // Built on sdk/gui/menu.ts's openContextMenu, loaded on demand.
 
-import { listWindows } from "../window-manager/index.ts";
+import { listSemanticWindows } from "../window-manager/index.ts";
 import { minimizeWindow } from "../window-actions.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
 import { openApp } from "../app-registry.ts";
-import { isWindowClosed } from "../window-manager/window-el.ts";
-import type { Widget } from "../../sdk/gui/toolkit.ts";
+
+interface ContextMenuTarget {
+  onRightClick(handler: (event: { readonly x: number; readonly y: number }) => void): void;
+}
 
 function showDesktop() {
-  for (const win of listWindows()) {
-    if (!win.classList.contains("minimized") && !isWindowClosed(win)) {
-      minimizeWindow(win);
-    }
+  for (const win of listSemanticWindows()) {
+    const state = win.frameState();
+    if (!state.minimized && !state.closed) minimizeWindow(win);
   }
 }
 
@@ -35,6 +36,6 @@ function openAt(x: number, y: number) {
   });
 }
 
-export function initTaskbarContextMenu(bar: Widget): void {
+export function initTaskbarContextMenu(bar: ContextMenuTarget): void {
   bar.onRightClick((event) => openAt(event.x, event.y));
 }

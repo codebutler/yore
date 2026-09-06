@@ -4,8 +4,9 @@
 // the checkboxes stay disabled with a short explanation. Snap-to-grid
 // and accent are always available.
 
+import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Checkbox,
@@ -13,14 +14,12 @@ import {
   Legend,
   FormRow,
   GhostButton,
-  signal,
-  computed,
-  fg,
-  type Signal,
-  type WindowChrome,
+  foregroundColor as fg,
+  rgbColor as rgb,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { hostsEnabled } from "../../html-canvas.ts";
+import { hostsEnabled } from "../../../sdk/platform/compositor.ts";
 import { fxEnabled, setFxEnabled, type FxName } from "../../window-effects/prefs.ts";
 import { snapEnabled, setSnapEnabled } from "../../window-snap-prefs.ts";
 import { ACCENT_SWATCHES, accentId, setAccent, type AccentId } from "../../accent-prefs.ts";
@@ -49,6 +48,7 @@ function accentPicker(current: Signal<AccentId>): Box {
 
   for (const opt of ACCENT_SWATCHES) {
     const on = computed(() => current.get() === opt.id);
+    const swatchColor = rgb(...opt.rgb);
     // Outer GhostButton is the hit target + selected color ring (padding
     // around the fill). Inner Box is the color circle; selected paints a
     // thin white inset via border — StyleRefinement has no box-shadow.
@@ -61,21 +61,15 @@ function accentPicker(current: Signal<AccentId>): Box {
       .flexRow()
       .items("center")
       .justify("center")
-      .boxBorder()
-      .noBorder()
-      .rounded("50%")
-      .bg("transparent")
+      .rounded(999)
+      .bg(transparent())
       .cursor("pointer")
       .tooltip(opt.label)
       .ariaLabel(opt.label)
       .radioControl()
       .bindCheckedState(on)
-      .hover((b) => b.bg("transparent"))
-      .active((b) => b.bg("transparent"))
-      .focusStyle((b) => b.outline(`2px solid ${opt.swatch}`).outlineOffset(1), {
-        visible: true,
-      })
-      .selected(on, (s) => s.bg(opt.swatch))
+      .focusStyle((style) => style.outline(swatchColor, 2, 1))
+      .selected(on, (style) => style.bg(swatchColor))
       .onClick(() => {
         setAccent(opt.id);
         current.set(opt.id);
@@ -85,11 +79,10 @@ function accentPicker(current: Signal<AccentId>): Box {
           .w(22)
           .h(22)
           .flexNone()
-          .rounded("50%")
-          .bg(opt.swatch)
-          .boxBorder()
-          .border("transparent")
-          .selected(on, (s) => s.border("#fff")),
+          .rounded(999)
+          .bg(swatchColor)
+          .border(transparent())
+          .selected(on, (style) => style.border(rgb(255, 255, 255))),
       );
 
     row.child(
@@ -106,8 +99,8 @@ function accentPicker(current: Signal<AccentId>): Box {
             .size(11)
             .h(14)
             .lineHeight(1.2)
-            .align("center")
-            .whiteSpace("nowrap")
+            .textAlign("center")
+            .nowrap()
             .opacity(0.65)
             .bindText(computed(() => (on.get() ? opt.label : ""))),
         ),
@@ -211,7 +204,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .text("Align window edges to the desktop’s 10px cell grid while dragging and resizing."),
     );
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Appearance")
     .gap(12)
     .padY(12)
@@ -227,7 +220,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   return { root, refresh };
 }
 
-export function buildDisplayView(chrome: WindowChrome): DisplayView {
-  const { refresh, dispose } = mountView(chrome, (cx) => displayView(cx));
+export function buildDisplayView(window: Window): DisplayView {
+  const { refresh, dispose } = mountView(window, (cx) => displayView(cx));
   return { refresh, dispose };
 }

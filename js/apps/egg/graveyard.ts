@@ -1,7 +1,6 @@
 // Past-pet history. Persisted under yore-tama-graveyard as an array of
-// small records, capped at MAX_PETS so the localStorage entry stays
-// bounded. The LCD's graveyard screen is a tiny ASCII-ish list rendered
-// directly to the canvas via the drawing helpers passed in from render.js.
+// small records, capped at MAX_PETS so the localStorage entry stays bounded.
+// The LCD graveyard emits semantic pixel rectangles through PixelWriter.
 
 import { storage } from "../../app-state.ts";
 import type { EggState } from "./state.ts";
@@ -14,6 +13,10 @@ export interface PetRecord {
   bornAt: number;
   stage: keyof typeof STAGE_LETTER;
   [key: string]: unknown;
+}
+
+export interface PixelWriter {
+  rect(x: number, y: number, width: number, height: number): void;
 }
 
 export function listPets(): PetRecord[] {
@@ -31,40 +34,40 @@ export function pushPet(record: PetRecord) {
 // sprites and drawNumber() for tiny digits. Keeps render.js as the single
 // owner of glyph data — we just orchestrate layout here.
 export function drawGraveyardScreen(
-  ctx: OffscreenCanvasRenderingContext2D,
+  writer: PixelWriter,
   _state: EggState | null,
   {
     blit,
     drawNumber,
   }: {
     blit: (
-      ctx: OffscreenCanvasRenderingContext2D,
+      writer: PixelWriter,
       sprite: number[][] | null,
       x: number,
       y: number,
       invert?: boolean,
     ) => void;
-    drawNumber: (ctx: OffscreenCanvasRenderingContext2D, n: number, x: number, y: number) => void;
+    drawNumber: (writer: PixelWriter, n: number, x: number, y: number) => void;
   },
 ) {
   const list = listPets();
   // Header: tiny tombstone glyph + count.
-  blit(ctx, MINI_TOMB, 1, 9);
-  drawNumber(ctx, list.length, 8, 10);
+  blit(writer, MINI_TOMB, 1, 9);
+  drawNumber(writer, list.length, 8, 10);
   // Up to 3 records, each one row: tombstone + days lived.
   for (let i = 0; i < Math.min(3, list.length); i++) {
     const y = 17 + i * 5;
     const pet = list[i];
     const days = Math.floor((pet.diedAt - pet.bornAt) / 86400000);
-    blit(ctx, MINI_TOMB, 1, y);
-    drawNumber(ctx, days, 8, y + 1);
+    blit(writer, MINI_TOMB, 1, y);
+    drawNumber(writer, days, 8, y + 1);
     // Stage glyph — single letter for the stage reached.
-    blit(ctx, STAGE_LETTER[pet.stage] || STAGE_LETTER.adult, 22, y + 1);
+    blit(writer, STAGE_LETTER[pet.stage] || STAGE_LETTER.adult, 22, y + 1);
   }
   // Footer hint when empty.
   if (list.length === 0) {
-    blit(ctx, MINI_TOMB, 20, 17);
-    blit(ctx, MINI_HEART, 26, 17);
+    blit(writer, MINI_TOMB, 20, 17);
+    blit(writer, MINI_HEART, 26, 17);
   }
 }
 

@@ -17,23 +17,19 @@ import {
   Box,
   Button,
   Icon,
-  accent,
-  bgWindow,
-  computed,
-  fg,
-  signal,
-  type Signal,
+  accentColor as accent,
+  windowColor as bgWindow,
+  foregroundColor as fg,
+  rgbColor as rgb,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Rect } from "../../../sdk/platform/dom.ts";
+import { computed, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { Rect } from "../../../sdk/platform/renderer/types.ts";
 import type { PageEntry } from "./driver.ts";
 
 const FLOAT_LEFT = "left";
 const FLOAT_RIGHT = "right";
 const FLOAT_NONE = "none";
-
-// Also the `onOutsideClick` exemption selector. The toolbar's accessible
-// identity is the same identity used by the platform hit test.
-const POPOVER_SELECTOR = '[role="toolbar"][aria-label="Image layout"]';
 
 interface FloatState {
   popover: Box;
@@ -73,7 +69,7 @@ function floatButton(key: string, current: Signal<string>) {
     .w(26)
     .h(24)
     .borderNone()
-    .bg("transparent")
+    .bg(transparent())
     .color(fg(0.85))
     .size(14)
     .lineHeight(1)
@@ -112,7 +108,7 @@ function ensurePopover(entry: PageEntry): FloatState {
     .bg(bgWindow())
     .border(accent(0.5))
     .rounded(4)
-    .shadow("0 2px 8px rgb(0 0 0 / 0.3)")
+    .shadow(rgb(0, 0, 0, 0.3), 0, 2, 8)
     .color(fg())
     .bindHidden(hidden)
     .children([leftBtn, noneBtn, rightBtn]);
@@ -135,9 +131,10 @@ function ensurePopover(entry: PageEntry): FloatState {
     [noneBtn, FLOAT_NONE],
     [rightBtn, FLOAT_RIGHT],
   ] as const) {
-    btn.onPointerPress((event) => {
-      event.preventDefault();
+    btn.onPointer((event) => {
+      if (event.phase !== "down") return;
       apply(mode);
+      return { type: "prevent-default" };
     });
   }
 
@@ -153,12 +150,6 @@ function ensurePopover(entry: PageEntry): FloatState {
       state.embedId = g.id;
       if (!hidden.get()) position(entry, state, g.rect);
     });
-    // Clicks outside the editor (toolbar, statusbar, another window, the
-    // desktop) dismiss; clicks inside the editor are already routed through
-    // the driver's embed-click handler, and the popover itself is exempt.
-    surface.onOutsideClick({ exemptSelector: POPOVER_SELECTOR }, () => {
-      if (!hidden.get()) dismiss(entry, state);
-    });
     // Any non-modifier key in the editor means the caret moved or the user
     // started typing — either way the embed is no longer the focus.
     surface.onKeys((k) => {
@@ -167,6 +158,11 @@ function ensurePopover(entry: PageEntry): FloatState {
       dismiss(entry, state);
     });
   }
+
+  popover.bindOutsidePress(
+    computed(() => !hidden.get()),
+    () => dismiss(entry, state),
+  );
 
   entry.view.mountFloat(popover);
   return state;
@@ -188,29 +184,23 @@ function dismiss(entry: PageEntry, state: FloatState): void {
 function applyFloat(entry: PageEntry, id: string, mode: string): void {
   const surface = entry.surface;
   if (!surface) return;
-  if (mode === FLOAT_LEFT) {
-    surface.setEmbedStyle(id, "float", "left");
-    surface.setEmbedStyle(id, "margin", "0 12px 8px 0");
-  } else if (mode === FLOAT_RIGHT) {
-    surface.setEmbedStyle(id, "float", "right");
-    surface.setEmbedStyle(id, "margin", "0 0 8px 12px");
-  } else {
-    surface.setEmbedStyle(id, "float", "");
-    surface.setEmbedStyle(id, "margin", "");
-  }
-  surface.setEmbedSelected(id);
+  surface.setEmbedLayout(
+    id,
+    mode === FLOAT_LEFT ? "left" : mode === FLOAT_RIGHT ? "right" : "inline",
+  );
 }
 
 function syncActive(entry: PageEntry, state: FloatState): void {
   if (!state.embedId) return;
-  state.current.set(entry.surface?.embedStyle(state.embedId, "float") || FLOAT_NONE);
+  const layout = entry.surface?.embedLayout(state.embedId) ?? "inline";
+  state.current.set(layout === "inline" ? FLOAT_NONE : layout);
 }
 
 function position(entry: PageEntry, state: FloatState, target: Rect): void {
   const surface = entry.surface;
   if (!surface || state.hidden.get()) return;
   const host = surface.hostRect();
-  const box = state.popover.rect();
+  const box = state.popover.measure();
   // Offset relative to the host. Place above the target; if there's no room
   // (target near the top of the editor), drop below it.
   const popH = box.height || 28;

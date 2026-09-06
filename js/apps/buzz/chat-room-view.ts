@@ -10,16 +10,17 @@ import {
   Img,
   Span,
   SplitView,
-  Window,
-  accent,
-  bgButton,
   computed,
   each,
   effect,
-  fg,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
+  hexColor as hex,
+  windowColor as bgWindow,
   signal,
   type Signal,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
@@ -48,8 +49,8 @@ export interface RoomViewHandle {
   focusInput(): void;
 }
 
-export function buildRoomView(chrome: WindowChrome, opts: RoomViewOpts): RoomViewHandle {
-  const h = mountView(chrome, (cx) => roomView(cx, chrome, opts));
+export function buildRoomView(window: Window, opts: RoomViewOpts): RoomViewHandle {
+  const h = mountView(window, (cx) => roomView(cx, window, opts));
   return { root: h.root, dispose: h.dispose, focusInput: h.focusInput };
 }
 
@@ -58,7 +59,7 @@ interface Internal {
   focusInput(): void;
 }
 
-function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Internal {
+function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   void cx;
   const { store, slug, cb } = opts;
   const convo = store.roomConvo(slug);
@@ -158,7 +159,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     }
     const mySelf = currentIdentity()?.screenName ?? "";
     const mentionsMe = !m.fromSelf && containsMentionOf(m.body.text || "", mySelf);
-    const row = new Box().mY(2).wrapAnywhere();
+    const row = new Box().marginY(2).wrapAnywhere();
     if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
       // -0.2 is EM (vAlign's number overload), not px — see bodyRun above.
@@ -184,7 +185,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .text((m.screenName || "(unknown)") + ":");
       if (m.fromPubkey) {
         const pk = m.fromPubkey;
-        who.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName)));
+        who.onRightClick((e) => {
+          openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName));
+        });
       }
       row.child(who);
       const tx = bodyRun(m.body.text || "", mySelf);
@@ -193,7 +196,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         if (st.bold) tx.weight(700);
         if (st.italic) tx.italic();
         if (st.underline) tx.underline();
-        if (st.color) tx.color(st.color);
+        if (st.color) tx.color(hex(st.color));
       }
       row.child(tx);
     }
@@ -207,7 +210,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .scrollY()
     .padX(10)
     .padY(6)
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .size(13)
     .lineHeight(1.45)
     .color(fg(0.9))
@@ -215,7 +218,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   effect(() => {
     convo.messages.get();
-    setTimeout(() => log.resetScroll(Number.MAX_SAFE_INTEGER), 0);
+    setTimeout(() => log.scrollTo(0, Number.MAX_SAFE_INTEGER), 0);
   });
 
   // ── format toolbar ───────────────────────────────────────────────────────
@@ -229,10 +232,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       .bg(bgButton())
       .color(fg(0.8))
       .child(new Icon(glyph))
-      .bindStyle(
-        "background",
-        computed(() => (sig.get() ? accent(0.22) : "var(--bg-button)")),
-      )
+      .bindBackground(computed(() => (sig.get() ? accent(0.22) : bgButton())))
       .onClick(() => {
         sig.set(!sig.get());
       });
@@ -277,27 +277,15 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .grow()
     .wFull()
     .resize("none")
-    .font("'Cairo', 'Geist Mono', sans-serif")
+    .chatFont()
     .size(13)
     .lineHeight(1.4)
     .padX(6)
     .padY(4)
-    .bindStyle(
-      "font-weight",
-      computed(() => (bold.get() ? "700" : "400")),
-    )
-    .bindStyle(
-      "font-style",
-      computed(() => (italic.get() ? "italic" : "normal")),
-    )
-    .bindStyle(
-      "text-decoration",
-      computed(() => (underline.get() ? "underline" : "none")),
-    )
-    .bindStyle(
-      "color",
-      computed(() => (color.get() === "#000000" ? "" : color.get())),
-    );
+    .bindWeight(computed(() => (bold.get() ? 700 : 400)))
+    .bindItalic(italic)
+    .bindUnderline(underline)
+    .bindForeground(computed(() => (color.get() === "#000000" ? fg() : hex(color.get()))));
   const sendBtn = new Button().text("Send").onClick(() => void doSend());
   const inputRow = new Box()
     .flexRow()
@@ -346,7 +334,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     if (isOwnerOrOpOf(slug, m.pubkey)) {
       row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
     }
-    row.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName)));
+    row.onRightClick((e) => {
+      openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName));
+    });
     row.onDoubleClick(() => {
       if (m.pubkey !== currentIdentity()?.signingPubkey) cb.onOpenIm(m.pubkey);
     });
@@ -370,7 +360,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .padX(8)
         .padY(3)
         .size(12)
-        .upper()
+        .uppercase()
         .letterSpacing(0.08)
         .color(fg(0.7))
         .borderBottom(accent(0.2))
@@ -437,9 +427,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     )
     .child(topicBtn);
 
-  effect(() => chrome.setTitle(slug.startsWith("#") ? slug : "#" + slug));
+  effect(() => window.title(slug.startsWith("#") ? slug : "#" + slug));
 
-  const root = new Window(chrome).fill().child(head).child(split);
+  const root = window.fill().child(head).child(split);
 
   return {
     root,

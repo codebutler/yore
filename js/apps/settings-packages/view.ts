@@ -8,22 +8,21 @@
 // the browser Cache API instead of an .iso: status comes from filesStatus()
 // and Remove drops the cached files rather than trashing a disc.
 
+import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Button,
-  Glyph,
+  Icon,
+  Span,
   StatusBar,
   ListRow,
   each,
-  signal,
-  accent,
-  fg,
-  bgWindow,
-  bgInput,
-  type ReadSignal,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  inputColor as bgInput,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { loadPackageRows, type Pkg, type DiscRec, type Row } from "../../packages/status.ts";
@@ -122,7 +121,8 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   // Standard Button face; danger rows tint the label accent.
   function actionBtn(label: string, onClick: () => void, danger = false): Button {
-    return new Button(label)
+    return new Button()
+      .text(label)
       .when(danger, (b) => b.color(accent(1)))
       .bindDisabled(busy as ReadSignal<boolean>)
       .onClick(onClick);
@@ -162,7 +162,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
         .items("center")
         .justify("center")
         .size(24)
-        .child(new Glyph(pkg.icon || "px-cd", { box: 28, icon: 24 })),
+        .child(new Span().child(new Icon((pkg.icon || "px-cd").replace(/^px-/, "")))),
       trailing: actions,
     })
       .border(fg(0.18))
@@ -172,7 +172,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
           .grow()
           .minW(0)
           .flexCol()
-          .child(new Label().weight(700).text(pkg.title))
+          .child(new Label().weight("bold").text(pkg.title))
           .child(
             new Label()
               .color(fg(0.65))
@@ -185,7 +185,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   void refresh();
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Add/Remove Programs")
     .fill()
     .bg(bgWindow())
@@ -205,7 +205,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   return { root, refresh: () => void refresh() };
 }
 
-export function buildPackagesView(chrome: WindowChrome): PackagesView {
-  const { refresh, dispose } = mountView(chrome, packagesView);
+export function buildPackagesView(window: Window): PackagesView {
+  const { refresh, dispose } = mountView(window, packagesView);
   return { refresh, dispose };
 }

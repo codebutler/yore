@@ -5,7 +5,7 @@
 // show/hide/isVisible/openFile). Every DOM-owning piece (mounting,
 // path-bar/folder-view adoption, followById, the key handler, Find) lives
 // in filer-window.ts (the typed successor to the retired dom-host.js — the
-// last plain-.js dom-host in the codebase); the reactive chrome lives in
+// last plain-.js dom-host in the codebase); the reactive window lives in
 // view.ts.
 
 import {

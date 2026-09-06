@@ -8,7 +8,6 @@
 
 import {
   LabeledToolButton,
-  Window,
   Box,
   Span,
   Icon,
@@ -22,17 +21,18 @@ import {
   ListDetail,
   Panel,
   type Widget,
-  signal,
-  computed,
-  fg,
-  success,
-  bgWindow,
+  foregroundColor as fg,
+  successColor as success,
+  windowColor as bgWindow,
+  rgbColor as rgb,
+  autoLength,
+  fr,
   each,
   bindWidget,
-  type Signal,
-  type ReadSignal,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, type Signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import { BACKEND_LABELS } from "./backends/registry.ts";
 import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
 import type { VmNetInfo } from "./net-info.ts";
@@ -74,6 +74,7 @@ export interface MachinesViewHandle {
   /** Per-running-VM network info (learned IPv6 / guest URL / reach policy),
    *  keyed by vm id — index.ts maintains it while VMs run (plan L9). */
   netInfo: Signal<Record<string, VmNetInfo>>;
+  dispose(): void;
 }
 
 export interface MachinesViewOpts {
@@ -118,7 +119,11 @@ function detailSection(icon: string, title: string, rows: [string, string][]): P
   // classic's flat <dl><dt/dd>×N children) so the grid's auto-placement
   // actually alternates them across the "auto 1fr" column tracks, one row
   // per pair — a single wrapper box per row would collapse to ONE cell.
-  const rowsBox = new Box().gridCols("auto 1fr").rowGap(2).columnGap(10).padX(10).padY(6);
+  const rowsBox = new Box()
+    .gridTracks([autoLength(), fr(1)])
+    .gaps(2, 10)
+    .padX(10)
+    .padY(6);
   for (const [k, v] of rows) {
     rowsBox.child(new Span(k).opacity(0.7).nowrap());
     rowsBox.child(new Span(v).minW(0).wordBreak("break-word"));
@@ -139,10 +144,7 @@ function detailSection(icon: string, title: string, rows: [string, string][]): P
     .child(rowsBox);
 }
 
-export function buildMachinesView(
-  chrome: WindowChrome,
-  opts: MachinesViewOpts,
-): MachinesViewHandle {
+function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesViewHandle, "dispose"> {
   const vms = signal<VmRow[]>([]);
   const selectedId = signal<string | null>(null);
   const runningIds = signal<Set<string>>(new Set());
@@ -158,7 +160,7 @@ export function buildMachinesView(
   });
 
   // Bare Toolbar — the strip layout (row, min-height, gap, padding, border,
-  // tint, clip) all comes from the widget's yore-toolbar chrome.
+  // tint, clip) all comes from the widget's yore-toolbar window.
   const toolbar = new Toolbar();
   toolbar.children([
     toolbarBtn({ icon: "plus", label: "New", tip: "New machine", onClick: opts.onNew }),
@@ -198,7 +200,7 @@ export function buildMachinesView(
     const stateRow = new Box()
       .flexRow()
       .gap(4)
-      .size("0.85em")
+      .size(13.6)
       .opacity(0.85)
       .child(
         new Icon("power")
@@ -207,19 +209,17 @@ export function buildMachinesView(
           .bindName(computed(() => (isRunning.get() ? "play" : "power"))),
       )
       .child(new Span("").bindText(computed(() => (isRunning.get() ? "Running" : "Powered Off"))))
-      .bindStyle(
-        "color",
+      .bindForeground(
         computed(() => {
-          if (!isRunning.get()) return "";
           // Selected keeps its own light-on-accent tint (part of the solid
           // selection treatment); unselected uses the success token.
-          return isSelected.get() ? bgWindow() : success();
+          if (isSelected.get()) return bgWindow();
+          return isRunning.get() ? success() : fg();
         }),
       );
     return new Box()
-      .gridCols("28px 1fr")
-      .gridRows("auto auto")
-      .columnGap(8)
+      .flexRow()
+      .gap(8)
       .items("center")
       .padX(10)
       .padY(7)
@@ -227,21 +227,26 @@ export function buildMachinesView(
       .borderBottom(fg(0.06), 1)
       .hover((s) => s.bg(fg(0.05)))
       .selectedSolid(isSelected)
-      .child(new Icon(bareIcon(vm.icon)).gridRow("1 / 3").w(24).h(24))
-      .child(new Span(vm.name).weight(700).ellipsis())
-      .child(stateRow)
+      .child(
+        new Box()
+          .w(28)
+          .flexNone()
+          .child(new Icon(bareIcon(vm.icon)).w(24).h(24)),
+      )
+      .child(
+        new Box()
+          .flexCol()
+          .grow()
+          .minW(0)
+          .child(new Span(vm.name).weight(700).ellipsis())
+          .child(stateRow),
+      )
       .onClick(() => opts.onSelect(vm.id));
   });
 
-  const listEmpty = new EmptyState()
-    .osStyle({ overlay: true })
-    .text("No machines yet — click New.")
-    // NOT bindHidden: osStyle({overlay:true}) sets an inline `display:flex`
-    // (absolute overlay), and a bare `hidden` attribute can't beat ANY
-    // inline display value (see EmptyState's own osStyle doc comment) —
-    // bindVisible toggles through the style layer instead, so it actually
-    // wins.
-    .bindVisible(computed(() => vms.get().length === 0));
+  const listEmpty = new EmptyState("No machines yet — click New.", { overlay: true }).bindVisible(
+    computed(() => vms.get().length === 0),
+  );
 
   // NORMALIZATION: the classic sidebar carried its own `borderRight(fg(0.18))`
   // separator; ListDetail's divider (resting fg(0.18), 1px) now draws that
@@ -280,16 +285,14 @@ export function buildMachinesView(
     const urlRow = new Box().flexRow().gap(8).items("start").minW(0);
     if (net.url) {
       const url = net.url;
-      const copyBtn: Button = new Button("Copy")
+      const copyBtn: Button = new Button()
+        .text("Copy")
         .minW(0)
         .padY(1)
         .padX(8)
         .flexNone()
         .onClick(() => {
-          const nav = globalThis.navigator as {
-            clipboard?: { writeText(s: string): Promise<void> };
-          };
-          nav.clipboard?.writeText(url).catch(() => {});
+          copyBtn.writeClipboard(url);
           copyBtn.text("Copied!");
           setTimeout(() => copyBtn.text("Copy"), 1200);
         });
@@ -319,9 +322,8 @@ export function buildMachinesView(
     rows.push(["Allowed ports", portsInput]);
 
     const rowsBox = new Box()
-      .gridCols("auto 1fr")
-      .rowGap(4)
-      .columnGap(10)
+      .gridTracks([autoLength(), fr(1)])
+      .gaps(4, 10)
       .padX(10)
       .padY(6)
       .items("center");
@@ -341,10 +343,9 @@ export function buildMachinesView(
       .child(rowsBox);
   }
 
-  const detailEmpty = new EmptyState()
-    .osStyle({ overlay: true })
-    .text("Select a machine to see its details.")
-    .bindVisible(computed(() => !selectedVm.get()));
+  const detailEmpty = new EmptyState("Select a machine to see its details.", {
+    overlay: true,
+  }).bindVisible(computed(() => !selectedVm.get()));
 
   const previewLabel = new Label()
     .flexNone()
@@ -356,13 +357,13 @@ export function buildMachinesView(
     .align("center")
     .p(6)
     // Deliberate non-theme hex: a hardware "monitor" bezel/screen look (dark
-    // glass + light phosphor text), not UI chrome — do not tokenize.
-    .bg("linear-gradient(160deg, #2a2a2a, #050505)")
+    // glass + light phosphor text), not UI window — do not tokenize.
+    .linearGradient(160, [{ color: rgb(42, 42, 42) }, { color: rgb(5, 5, 5) }])
     .border(fg(0.3))
     .rounded(4)
-    .color("#e8e8e8")
+    .color(rgb(232, 232, 232))
     .weight(700)
-    .upper()
+    .uppercase()
     .letterSpacing(0.04)
     .clip()
     .bindText(computed(() => selectedVm.get()?.name ?? ""));
@@ -371,7 +372,7 @@ export function buildMachinesView(
     .gap(6)
     .m(0)
     .mB(6)
-    .size("0.95em")
+    .size(15.2)
     .child(new Icon("monitor").w(16).h(16))
     .child(new Span("Preview"));
   const preview = new Box().flexNone();
@@ -426,14 +427,14 @@ export function buildMachinesView(
     const net = netInfo.get()[sel.id];
     if (net) box.child(netSection(sel.id, net));
     return box;
-  });
+  }).grow();
 
   const detailBody = new Box()
-    .gridCols("minmax(0, 1fr) auto")
+    .flexRow()
     .gap(10)
     .items("start")
     // bindVisible, not bindHidden: this Box sets its own inline
-    // `display:grid` (gridCols above), which a bare `hidden` attribute
+    // `display:flex` (flexRow above), which a bare `hidden` attribute
     // can't beat — see listEmpty's comment above.
     .bindVisible(computed(() => !!selectedVm.get()));
   detailBody.children([sections, preview]);
@@ -443,7 +444,7 @@ export function buildMachinesView(
 
   // Sidebar VM list ↔ detail pane, now a resizable ListDetail split
   // (replaces the classic fixed `flex("0 0 200px")` sidebar — the mandatory
-  // sdk/gui/toolkit.ts widget for any list/detail pairing). px mode (NOT the
+  // retained toolkit widget for any list/detail pairing). px mode (NOT the
   // default ratio mode) matches the classic's behavior of a fixed-width rail
   // that doesn't grow/shrink proportionally with the window — only the
   // divider drag changes it now, and that width is persisted. `defaultPx:
@@ -459,14 +460,18 @@ export function buildMachinesView(
     max: 400,
     detailBg: "none",
   })
-    .flex("1 1 auto")
+    .grow()
     .minH(0);
 
   const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([toolbar, main, status]);
 
   return { root, vms, selectedId, runningIds, statusText, netInfo };
+}
+
+export function buildMachinesView(window: Window, opts: MachinesViewOpts): MachinesViewHandle {
+  return mountView(window, () => machinesView(window, opts));
 }

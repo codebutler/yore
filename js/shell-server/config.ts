@@ -3,13 +3,14 @@
 // localStorage for a sync read (Task Manager / bootstrap).
 
 import { property as busProperty } from "../bus.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const SERVING_KEY = "yore.shellServer.serving";
 export const TOPIC_SERVING_ENABLED = "yore.shellServer.enabled";
 
 function readServing() {
   try {
-    return localStorage.getItem(SERVING_KEY) === "1";
+    return readLocalStorage(SERVING_KEY) === "1";
   } catch {
     return false;
   }
@@ -23,7 +24,7 @@ export function getServingEnabledSync() {
 
 export function setServingEnabled(on: boolean) {
   try {
-    localStorage.setItem(SERVING_KEY, on ? "1" : "0");
+    writeLocalStorage(SERVING_KEY, on ? "1" : "0");
   } catch {
     /* private mode */
   }

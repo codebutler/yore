@@ -13,41 +13,45 @@
 // Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar buzz (its own group
 // next to Show Desktop).
 
-import { listWindows, setWindowRevealHook, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.ts";
+import {
+  listWindowHandles,
+  setWindowRevealHook,
+  TOPIC_WINDOWS_CHANGED,
+} from "./window-manager/index.ts";
 import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
+import { captureDesktopHost, hostsEnabled } from "../sdk/platform/compositor.ts";
 import { fxEnabled } from "./window-effects/prefs.ts";
-import type { WindowEl } from "./window-manager/window-el.ts";
+import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
+import { scheduleIdle } from "../sdk/platform/dom.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
-import { Box, accent, computed, effect, fg, signal } from "../sdk/gui/toolkit.ts";
-import type { Signal } from "../sdk/gui/toolkit.ts";
+import { computed, effect, signal, type Signal } from "../sdk/gui/reactive.ts";
+import { Box, accentColor as accent, foregroundColor as fg } from "../sdk/gui/toolkit.ts";
 
 export const NUM_DESKTOPS = 4;
 
 let current = 0;
 let animating = false;
 
-function workspaceOf(win: WindowEl) {
-  const w = win.dataset.workspace;
-  return w == null ? current : parseInt(w, 10) || 0;
+function workspaceOf(win: WindowHandle) {
+  return win.workspace() ?? current;
 }
 
 // Windows with no explicit workspace stick to whatever desktop is current —
 // stamp them so a later switch leaves them behind correctly.
 function stampUnassigned() {
-  for (const win of listWindows()) {
-    if (win.dataset.workspace == null) win.dataset.workspace = String(current);
+  for (const win of listWindowHandles()) {
+    if (win.workspace() == null) win.setWorkspace(current);
   }
 }
 
-export function isOnCurrentWorkspace(win: WindowEl) {
+export function isOnCurrentWorkspace(win: WindowHandle) {
   return workspaceOf(win) === current;
 }
 
 function applyVisibility() {
-  for (const win of listWindows()) {
-    win.classList.toggle("yore-ws-hidden", workspaceOf(win) !== current);
+  for (const win of listWindowHandles()) {
+    win.setFlags({ offDesktop: workspaceOf(win) !== current });
   }
 }
 
@@ -56,9 +60,9 @@ export function currentDesktop() {
 }
 
 // Move a window to another desktop (used by the window context menu / drag).
-export function moveWindowToDesktop(win: WindowEl, index: number) {
-  win.dataset.workspace = String(index);
-  if (index !== current) win.classList.add("yore-ws-hidden");
+export function moveWindowToDesktop(win: WindowHandle, index: number) {
+  win.setWorkspace(index);
+  if (index !== current) win.setFlags({ offDesktop: true });
   busEmit(TOPIC_WINDOWS_CHANGED);
 }
 
@@ -103,7 +107,7 @@ export async function switchToDesktop(target: number) {
 
   animating = true;
   try {
-    const { primeCube, runCube } = await import("./window-effects/cube.ts");
+    const { primeCube, runCube } = await import("../sdk/platform/renderer/window-effects-cube.ts");
     const fromFace = captureDesktopFace();
     if (!fromFace) {
       current = target;
@@ -159,8 +163,8 @@ export function initVirtualDesktops() {
   // Activating a window that's parked on another desktop (app re-launch,
   // taskbar, etc.) spins the cube back to that desktop instead of doing
   // nothing. Returns true when a switch was kicked off.
-  setWindowRevealHook((win: WindowEl) => {
-    const ws = workspaceOf(win);
+  setWindowRevealHook((win) => {
+    const ws = workspaceOf(windowHandle(win));
     if (ws === current) return false;
     switchToDesktop(ws);
     return true;
@@ -169,7 +173,7 @@ export function initVirtualDesktops() {
   updateBuzz();
 
   pushHandler("virtual-desktops", (e) => {
-    if (!e.ctrlKey || !e.altKey || e.metaKey) return false;
+    if (!e.ctrl || !e.alt || e.meta) return false;
     if (isTextInput(e)) return false;
     if (e.key === "ArrowRight") {
       nextDesktop();
@@ -191,13 +195,13 @@ export function initVirtualDesktops() {
     const warm = () => {
       if (warmed) return;
       warmed = true;
-      import("./window-effects/cube.ts").then((m) => m.warmCube?.()).catch(() => {});
+      import("../sdk/platform/renderer/window-effects-cube.ts")
+        .then((m) => m.warmCube?.())
+        .catch(() => {});
     };
-    const ric = window.requestIdleCallback;
-    if (ric) ric(warm, { timeout: 1500 });
-    else setTimeout(warm, 800);
-    renderedBuzz?.onHoverChange((hovered) => {
-      if (hovered) warm();
+    scheduleIdle(warm, 1500);
+    renderedBuzz?.onPointer((event) => {
+      if (event.phase === "enter") warm();
     });
   }
 }
@@ -210,35 +214,43 @@ export function createDesktopBuzz(): Box {
     const hovered = signal(false);
     const cell = new Box()
       .rounded(1)
+      .color(fg(0.9))
+      .size(14)
+      .letterSpacing(0.05)
+      .lineHeight("18px")
       .cursor("pointer")
       .ariaLabel(`Desktop ${i + 1}`)
       .radioControl()
       .bindCheckedState(active[i])
       .tabIndex(0)
-      .bindStyle(
-        "background",
+      .bindBackground(
         computed(() =>
           active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),
         ),
       )
-      .onHoverChange((value) => hovered.set(value))
+      .onPointer((event) => {
+        if (event.phase === "enter") hovered.set(true);
+        if (event.phase === "leave") hovered.set(false);
+      })
       .onClick((event) => {
         event.consume();
         switchToDesktop(i);
+      })
+      .onKeyEvent((event) => {
+        if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+        void switchToDesktop(i);
+        return { type: "consume" };
       });
-    cell.onActivateKey(() => cell.click());
     grid.child(cell);
   }
   const root = new Box()
     .inlineFlex()
     .items("center")
     .justify("center")
-    .flexNone()
     .h("100%")
     .bindTooltip(label)
     .child(grid)
     .onRightClick((event) => {
-      event.consume();
       void import("../sdk/gui/menu.ts").then(({ openContextMenu }) => {
         const items: MenuItem[] = [];
         for (let i = 0; i < NUM_DESKTOPS; i++) {

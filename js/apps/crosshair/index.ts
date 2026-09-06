@@ -10,11 +10,18 @@
 // target before its FLIP morph kicks off.
 
 import { CELL, getResizingWindow } from "../../state.ts";
-import { registerLayer } from "../../canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
 import { getObstacleRects } from "../../desktop-obstacles.ts";
 import { workingArea } from "../../window-manager/index.ts";
 import { on as busOn } from "../../bus.ts";
 import { TOPIC_BEFORE_MINIMIZE } from "../../window-actions.ts";
+import {
+  onGlobalKeys,
+  onGlobalPointerStream,
+  type PointerSample,
+} from "../../../sdk/platform/input.ts";
+import { viewport } from "../../../sdk/platform/viewport.ts";
+import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 
 const CHAR_ANIM_MS = 200;
 const SCALE_ANIM_MS = 180;
@@ -26,7 +33,15 @@ const PULSE_LIFE = 1000;
 const PULSE_SPEED = 0.3;
 
 function rgba(c: number[], a: number) {
-  return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  return rgbColor(c[0], c[1], c[2], a);
+}
+
+function obstacleKey(rect: { left: number; top: number; right: number; bottom: number }) {
+  return `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.right)},${Math.round(rect.bottom)}`;
+}
+
+function trailKey(col: number, row: number) {
+  return col * 10000 + row;
 }
 
 // Animated label character state (typewriter + scale-in/out).
@@ -45,20 +60,6 @@ type LabelChar = {
 };
 
 // The per-frame payload canvas-grid.js passes to every registered layer.
-// Note: ctx is typed as unknown to avoid DOM type reference in this DOM-free module
-type LayerFrame = {
-  ctx: unknown; // CanvasRenderingContext2D (DOM-free: not imported)
-  theme: { crosshair: number[]; fill: number[]; text: number[] };
-  now: number;
-  dt: number;
-  W: number;
-  H: number;
-  CELL: number;
-  oY: number;
-  cols: number;
-  rows: number;
-};
-
 export function create() {
   let active = false;
   let unregister: (() => void) | null = null;
@@ -74,12 +75,14 @@ export function create() {
     mouseY = -1;
   let hoverCol = -1,
     hoverRow = -1;
+  let prevCol = -1,
+    prevRow = -1;
   let hoveredRectKey: string | null = null;
 
   // Row+column trail map: every cell on the cursor's current row + column
   // gets stamped with the current timestamp, then fades over TRAIL_LIFE
   // ms. The accumulated effect is a faint crosshair following the mouse.
-  let trail = new Map();
+  let trail = new Map<number, number>();
 
   // Click pulses radiate horizontally + vertically out from the click
   // origin along its row and column.
@@ -110,10 +113,79 @@ export function create() {
   let labelChars: LabelChar[] = [];
   let labelAlign = "left";
   let lastDrawTime = 0;
+  let gridOffsetY = 0;
 
-  // TODO: Define pointer event handlers when onGlobalPointerStream platform API is implemented.
-  // These would be called to update mouse position, hover state, and click pulses.
-  // For now, the wallpaper operates passively based on getObstacleRects() queries during draw().
+  function onPointerMove(sample: PointerSample) {
+    mouseX = sample.clientX;
+    mouseY = sample.clientY;
+
+    // Match current obstacle geometry rather than retaining an element
+    // reference. Windows can move between pointer events and are re-queried
+    // during draw, so the geometry key keeps the target stable without DOM
+    // event objects crossing the app boundary.
+    const resizing = !!getResizingWindow();
+    const rect = resizing
+      ? null
+      : getObstacleRects().find(
+          (candidate) =>
+            sample.clientX >= candidate.left &&
+            sample.clientX < candidate.right &&
+            sample.clientY >= candidate.top &&
+            sample.clientY < candidate.bottom,
+        );
+    hoveredRectKey = rect ? obstacleKey(rect) : null;
+
+    const col = Math.floor(sample.clientX / CELL);
+    // The canvas grid may be document-scrolled by a fractional cell. The
+    // frame supplies that visual offset; retaining the latest value keeps
+    // pointer cells aligned with the rendered grid without reading the DOM.
+    const row = Math.floor((sample.clientY - gridOffsetY) / CELL);
+    hoverCol = col;
+    hoverRow = row;
+
+    // Stamp the cursor's row and column. Interpolate skipped cells so fast
+    // pointer movement leaves a continuous trail instead of isolated marks.
+    const now = performance.now();
+    const { width, height } = viewport();
+    const cols = Math.ceil(width / CELL) + 1;
+    const rows = Math.ceil(height / CELL) + 1;
+    const cells: Array<[number, number]> = [[col, row]];
+    if (prevCol >= 0 && (Math.abs(col - prevCol) > 1 || Math.abs(row - prevRow) > 1)) {
+      const dx = col - prevCol;
+      const dy = row - prevRow;
+      const steps = Math.max(Math.abs(dx), Math.abs(dy));
+      for (let i = 1; i < steps; i++) {
+        cells.push([
+          Math.round(prevCol + (dx * i) / steps),
+          Math.round(prevRow + (dy * i) / steps),
+        ]);
+      }
+    }
+    for (const [trailCol, trailRow] of cells) {
+      for (let i = 0; i < cols; i++) trail.set(trailKey(i, trailRow), now);
+      for (let i = 0; i < rows; i++) trail.set(trailKey(trailCol, i), now);
+    }
+    prevCol = col;
+    prevRow = row;
+  }
+
+  function onPointerLeave() {
+    mouseX = -1;
+    mouseY = -1;
+    hoverCol = -1;
+    hoverRow = -1;
+    prevCol = -1;
+    prevRow = -1;
+    hoveredRectKey = null;
+  }
+
+  function onPointerClick(sample: PointerSample) {
+    pulses.push({
+      col: Math.floor(sample.clientX / CELL),
+      row: Math.floor((sample.clientY - gridOffsetY) / CELL),
+      time: performance.now(),
+    });
+  }
 
   function start() {
     if (active) return;
@@ -136,24 +208,22 @@ export function create() {
     lastDrawTime = 0;
     trail = new Map();
     pulses = [];
+    prevCol = -1;
+    prevRow = -1;
+    gridOffsetY = 0;
     hoveredRectKey = null;
 
-    // TODO: Subscribe to global pointer stream once onGlobalPointerStream platform API
-    // is implemented. For now, pointer interactivity is limited.
-    // unsubPointer = onGlobalPointerStream({
-    //   onMove: onPointerMove,
-    //   onLeave: onPointerLeave,
-    //   onClick: onPointerClick,
-    // });
+    unsubPointer = onGlobalPointerStream({
+      onMove: onPointerMove,
+      onLeave: onPointerLeave,
+      onClick: onPointerClick,
+    });
 
-    // TODO: Register Escape key handler once pushHandler platform API is implemented
-    // unregisterKey = pushHandler("crosshair", (e: { key: string }) => {
-    //   if (e.key === "Escape") {
-    //     stop();
-    //     return true;
-    //   }
-    //   return false;
-    // });
+    unregisterKey = onGlobalKeys((sample) => {
+      if (sample.kind !== "down" || sample.key !== "Escape") return;
+      sample.consume();
+      stop();
+    });
 
     // A minimizing window's FLIP morph fires before pointer events get a
     // chance to see the new animating state, so explicitly drop the reference.
@@ -197,20 +267,21 @@ export function create() {
       { x: 0, y: 0 },
     ];
     labelChars = [];
-    trail = new Map();
+    trail = new Map<number, number>();
+    prevCol = -1;
+    prevRow = -1;
+    gridOffsetY = 0;
   }
 
   function isActive() {
     return active;
   }
 
-  function draw({ ctx, theme, now, W, H, cols, rows, oY }: LayerFrame) {
+  function draw({ add, measureText, theme, now, W, H, cols, rows, oY }: GridDrawState) {
     const dt = lastDrawTime ? (now - lastDrawTime) / 1000 : 0.016;
     lastDrawTime = now;
+    gridOffsetY = oY;
     const lerpF = 1 - Math.exp(-14 * dt);
-    // The layer payload carries its 2d context as unknown; narrow it once to
-    // the webworker-lib context type (the canvas primitive's typing trick).
-    const c = ctx as OffscreenCanvasRenderingContext2D;
 
     // Row+column trail cells (the faint cursor wake). Expired entries
     // drop out as we iterate.
@@ -225,15 +296,23 @@ export function create() {
       const alpha = TRAIL_ALPHA * ease;
       const col = Math.floor(k / 10000);
       const row = k % 10000;
-      c.fillStyle = rgba(theme.fill, alpha);
-      c.fillRect(col * CELL, row * CELL + oY, CELL, CELL);
+      add({
+        type: "rectangle",
+        origin: [col * CELL, row * CELL + oY],
+        size: [CELL, CELL],
+        fill: rgba(theme.fill, alpha),
+      });
     }
 
     // Hover cell + 3x3 neighbour glow. Manhattan-distance falloff so the
     // four orthogonal neighbours read brighter than the diagonals.
     if (hoverCol >= 0 && hoverRow >= 0) {
-      c.fillStyle = rgba(theme.fill, HOVER_ALPHA);
-      c.fillRect(hoverCol * CELL, hoverRow * CELL + oY, CELL, CELL);
+      add({
+        type: "rectangle",
+        origin: [hoverCol * CELL, hoverRow * CELL + oY],
+        size: [CELL, CELL],
+        fill: rgba(theme.fill, HOVER_ALPHA),
+      });
       for (let dc = -1; dc <= 1; dc++) {
         for (let dr = -1; dr <= 1; dr++) {
           if (dc === 0 && dr === 0) continue;
@@ -241,8 +320,12 @@ export function create() {
           const nr = hoverRow + dr;
           if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
           const dist = Math.abs(dc) + Math.abs(dr);
-          c.fillStyle = rgba(theme.fill, HOVER_ALPHA * (dist === 1 ? 0.35 : 0.15));
-          c.fillRect(nc * CELL, nr * CELL + oY, CELL, CELL);
+          add({
+            type: "rectangle",
+            origin: [nc * CELL, nr * CELL + oY],
+            size: [CELL, CELL],
+            fill: rgba(theme.fill, HOVER_ALPHA * (dist === 1 ? 0.35 : 0.15)),
+          });
         }
       }
     }
@@ -264,16 +347,24 @@ export function create() {
         if (dist > reach) continue;
         const falloff = 1 - dist / Math.max(reach, 1);
         const a = 0.06 * falloff * fadeSq;
-        c.fillStyle = rgba(theme.fill, a);
-        c.fillRect(x * CELL, p.row * CELL + oY, CELL, CELL);
+        add({
+          type: "rectangle",
+          origin: [x * CELL, p.row * CELL + oY],
+          size: [CELL, CELL],
+          fill: rgba(theme.fill, a),
+        });
       }
       for (let y = 0; y < rows + 1; y++) {
         const dist = Math.abs(y - p.row);
         if (dist > reach) continue;
         const falloff = 1 - dist / Math.max(reach, 1);
         const a = 0.06 * falloff * fadeSq;
-        c.fillStyle = rgba(theme.fill, a);
-        c.fillRect(p.col * CELL, y * CELL + oY, CELL, CELL);
+        add({
+          type: "rectangle",
+          origin: [p.col * CELL, y * CELL + oY],
+          size: [CELL, CELL],
+          fill: rgba(theme.fill, a),
+        });
       }
     }
 
@@ -287,7 +378,7 @@ export function create() {
     if (hoveredRectKey) {
       const rects = getObstacleRects();
       for (const rect of rects) {
-        const key = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.right)},${Math.round(rect.bottom)}`;
+        const key = obstacleKey(rect);
         if (key === hoveredRectKey) {
           hoveredRect = rect;
           break;
@@ -344,30 +435,21 @@ export function create() {
     }
 
     // Draw crosshairs
-    c.strokeStyle = rgba(theme.crosshair, 0.025);
-    c.lineWidth = CELL;
+    const crosshairColor = rgba(theme.crosshair, 0.025);
     if (crosshairsActive || hoveredRectKey) {
       const xVals = [...new Set(crosshairs.map((ch) => Math.round(ch.x)))];
       const yVals = [...new Set(crosshairs.map((ch) => Math.round(ch.y)))];
       for (const x of xVals) {
-        c.beginPath();
-        c.moveTo(x, 0);
-        c.lineTo(x, H);
-        c.stroke();
+        add({ type: "line", from: [x, 0], to: [x, H], color: crosshairColor, width: CELL });
       }
       for (const y of yVals) {
-        c.beginPath();
-        c.moveTo(0, y);
-        c.lineTo(W, y);
-        c.stroke();
+        add({ type: "line", from: [0, y], to: [W, y], color: crosshairColor, width: CELL });
       }
     } else {
-      c.beginPath();
-      c.moveTo(cursorX, 0);
-      c.lineTo(cursorX, H);
-      c.moveTo(0, cursorY);
-      c.lineTo(W, cursorY);
-      c.stroke();
+      add(
+        { type: "line", from: [cursorX, 0], to: [cursorX, H], color: crosshairColor, width: CELL },
+        { type: "line", from: [0, cursorY], to: [W, cursorY], color: crosshairColor, width: CELL },
+      );
     }
 
     // Label - set targets and text
@@ -375,14 +457,7 @@ export function create() {
     if (hoveredRectKey) {
       // Query obstacles again to find the rect matching hoveredRectKey
       const rects = getObstacleRects();
-      const rect = rects.find(
-        (r: { el: unknown; left: number; top: number; right: number; bottom: number }) => {
-          // Match by key: store selector + index or coordinate hash
-          // For now, reconstruct the rect key to match the one stored in onPointerMove
-          const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`;
-          return key === hoveredRectKey;
-        },
-      );
+      const rect = rects.find((r) => obstacleKey(r) === hoveredRectKey);
       if (!rect) {
         // Fallback if rect no longer exists (e.g., element removed)
         hoveredRectKey = null;
@@ -413,8 +488,7 @@ export function create() {
       const halfW = W / 2;
       const halfH = H / 2;
       newLabelText = `[${hoverCol}, ${hoverRow - Math.floor(oY / CELL)}]`;
-      c.font = "12px Workbench, monospace";
-      const tw = c.measureText(newLabelText).width;
+      const tw = measureText(newLabelText, 12);
       labelAlign = "left";
       labelTargetX = mouseX > halfW ? mouseX - 8 - tw : mouseX + 8;
       labelTargetY = mouseY > halfH ? mouseY - 8 : mouseY + 20;
@@ -592,11 +666,8 @@ export function create() {
       labelY += (labelTargetY - labelY) * lerpF;
     }
 
-    c.fillStyle = rgba(theme.text, 0.5);
-    c.font = "12px Workbench, monospace";
-    c.textBaseline = "bottom";
-    c.textAlign = "left";
-    const fullWidth = c.measureText("M").width;
+    const labelColor = rgba(theme.text, 0.5);
+    const fullWidth = measureText("M", 12);
     let totalWidth = 0;
     for (const ch of labelChars) {
       totalWidth += fullWidth * (ch.scale ?? 1);
@@ -607,12 +678,22 @@ export function create() {
     for (const ch of labelChars) {
       const s = ch.scale ?? 1;
       if (s > 0.01) {
-        c.save();
-        c.translate(xCursor + (fullWidth * s) / 2, baseY);
-        c.scale(s, s);
-        c.textAlign = "center";
-        c.fillText(ch.display, 0, 0);
-        c.restore();
+        add({
+          type: "group",
+          transform: { translate: [xCursor + (fullWidth * s) / 2, baseY], scale: [s, s] },
+          children: [
+            {
+              type: "text",
+              at: [0, 0],
+              text: ch.display,
+              color: labelColor,
+              size: 12,
+              family: "mono",
+              align: "center",
+              baseline: "bottom",
+            },
+          ],
+        });
       }
       xCursor += fullWidth * s;
     }

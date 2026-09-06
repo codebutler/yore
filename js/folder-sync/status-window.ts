@@ -4,7 +4,7 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { statusProp, type TransferRow, type ShareStatusView, type ConflictRow } from "./status.ts";
 import { openApp } from "../app-registry.ts";
-import { Box, Button, Label } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Label, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 
 type Win = Awaited<ReturnType<typeof mountWindow>>;
 
@@ -25,7 +25,7 @@ function renderBody(
   shares: ShareStatusView[],
   conflicts: ConflictRow[],
 ) {
-  root.replaceChildren();
+  root.replaceChildren([]);
   root.flexCol().gap(10).padY(10).padX(12).font("VT323, monospace").size(14).minW(300);
 
   const h = (text: string) => new Label().text(text).opacity(0.7).size(16);
@@ -61,7 +61,7 @@ function renderBody(
   } else {
     for (const s of shares) {
       const block = new Box()
-        .borderTop("rgb(var(--c-fg) / 0.15)")
+        .borderTop(fg(0.15))
         .padT(6)
         .child(new Label().text(`${s.name} → ${s.localRoot}`))
         .child(

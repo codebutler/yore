@@ -13,7 +13,7 @@ import * as settings from "./settings.ts";
 import { sniffMagic } from "../../magic.ts";
 import { extractMeta } from "./meta.ts";
 import { MAX_FILE_BYTES } from "./protocol.ts";
-import { scheduleIdle } from "../../../sdk/platform/dom.ts";
+import { scheduleIdle } from "../../../sdk/platform/scheduling.ts";
 
 const MAX_DEPTH = 4;
 const MAX_FILES = 5_000;

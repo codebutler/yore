@@ -5,6 +5,8 @@
 // Live SyncVfs wiring: host creates futex SABs (see boxed-driver); guest Wine
 // sees Z: once a FS zip / yorevfs bridge maps `/mnt/yore` → SyncVfs (BUILD notes).
 
+import { readLocalStorage } from "../../../../../sdk/platform/storage.ts";
+
 /** Per-instance overlay root (user-writable). */
 export function boxedOverlayRoot(instanceKey: string): string {
   const id = String(instanceKey || "default").replace(/[^a-zA-Z0-9._:-]+/g, "_");
@@ -58,24 +60,14 @@ export async function ensureBoxedOverlay(instanceKey: string): Promise<string> {
 export const BOXED_MAX_CONCURRENT = 1;
 
 export function boxedMultiAllowed(): boolean {
-  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
-  try {
-    return ls?.getItem("yore.wine.boxedAllowMulti") === "1";
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.wine.boxedAllowMulti") === "1";
 }
 
 /** Optional vendor/ URL basename override (experiments / e2e). When null,
  *  the driver loads the shipping FS via ensurePackageBlob("boxedwine-fs"). */
 export function boxedRootZipOverride(): string | null {
-  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
-  try {
-    const v = ls?.getItem("yore.wine.boxedRootZip");
-    if (v && /^[\w.-]+\.zip$/i.test(v)) return v;
-  } catch {
-    /* ignore */
-  }
+  const v = readLocalStorage("yore.wine.boxedRootZip");
+  if (v && /^[\w.-]+\.zip$/i.test(v)) return v;
   return null;
 }
 

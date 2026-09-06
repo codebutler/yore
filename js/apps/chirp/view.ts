@@ -1,4 +1,4 @@
-// view.ts — Chirp's toolkit UI. The window chrome (7-tab strip + statusbar) and
+// view.ts — Chirp's toolkit UI. The window window (7-tab strip + statusbar) and
 // the whole multi-view body (composer, feeds, profile, thread, hashtag, lists,
 // search, relay, notifications) are toolkit widgets driven by the reactive
 // store (store.ts). The feed is a signal-backed `each()` list of post-card
@@ -11,29 +11,31 @@ import {
   Bold,
   Box,
   Button,
-  computed,
-  each,
-  effect,
   EmptyState,
   Icon,
   Img,
   Input,
   Label,
   Para,
-  signal,
   Span,
   StatusBar,
   Tabs,
   TextArea,
   VideoPlayer,
   AudioPlayer,
-  Window,
-  accent,
   bindWidget,
-  fg,
-  type ReadSignal,
-  type WindowChrome,
+  each,
+  em,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  transparentColor as transparent,
+  autoLength,
+  percent,
+  type MediaPlayer,
 } from "../../../sdk/gui/toolkit.ts";
+import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.ts";
@@ -137,8 +139,8 @@ export interface ChirpViewHandle {
   refreshLists(): void;
 }
 
-export function buildChirpView(chrome: WindowChrome, opts: ChirpViewOpts): ChirpViewHandle {
-  const h = mountView(chrome, (cx) => chirpView(cx, opts));
+export function buildChirpView(window: Window, opts: ChirpViewOpts): ChirpViewHandle {
+  const h = mountView(window, (cx) => chirpView(cx, opts));
   return {
     root: h.root,
     dispose: h.dispose,
@@ -163,7 +165,7 @@ interface ChirpViewInternal {
 
 function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const store = opts.store;
-  const coverSig = computed(() => "cover");
+  const coverSig = computed((): "cover" => "cover");
   const mediaUrls = new Set<string>(); // post <video>/<audio> URLs, revoked on dispose
 
   // ---- Navigation state -----------------------------------------------------
@@ -210,9 +212,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .w(size)
       .h(size)
       .flexNone()
-      .rounded("50%")
+      .rounded(999)
       .bg(fg(0.08))
-      .bindStyle("object-fit", coverSig)
+      .bindFit(coverSig)
       .bindSrc(srcSig);
     let custom = false;
     store.identiconDataUri(pk, size).then((uri) => {
@@ -228,13 +230,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       });
     });
     onCleanup(stopAvatar);
-    if (onClick) img.cursor("var(--cursor-pointer)").onClick(() => onClick());
+    if (onClick) img.cursor("pointer").onClick(() => onClick());
     return img;
   }
 
   // Linkified text → inline spans with clickable mention/hashtag tokens.
   function linkify(str: string): Box {
-    const box = new Box().whiteSpace("pre-wrap").wordBreak("break-word");
+    const box = new Box().preWrap().wordBreak("break-word");
     if (str) {
       TOKEN_RE.lastIndex = 0;
       let last = 0;
@@ -250,7 +252,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           const span = new Span("@" + word).color(accent(1));
           if (pk) {
             span
-              .cursor("var(--cursor-pointer)")
+              .cursor("pointer")
               .hover((s) => s.underline())
               .onClick(() => openProfile(pk, word));
           }
@@ -260,7 +262,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           box.child(
             new Span("#" + word)
               .color(accent(1))
-              .cursor("var(--cursor-pointer)")
+              .cursor("pointer")
               .hover((s) => s.underline())
               .onClick(() => openHashtag(tag)),
           );
@@ -284,18 +286,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       if (!rec || !rec.blob) return;
       const url = URL.createObjectURL(rec.blob);
       if (kind === "video") {
-        slot.child(new VideoPlayer().src(url).maxW("100%").maxH(320).rounded(4));
+        slot.child(new VideoPlayer().source(url).maxW(percent(100)).maxH(320).rounded(4));
         mediaUrls.add(url);
       } else if (kind === "audio") {
-        slot.child(new AudioPlayer().src(url).w("100%").maxW(360));
+        slot.child(new AudioPlayer().source(url).w(percent(100)).maxW(360));
         mediaUrls.add(url);
       } else {
-        const img = new Img()
-          .src(url)
-          .maxW("100%")
-          .maxH(320)
-          .rounded(4)
-          .cursor("var(--cursor-zoom-in)");
+        const img = new Img().src(url).maxW(percent(100)).maxH(320).rounded(4).cursor("zoom-in");
         // Reclaim this object URL as soon as the bitmap is decoded (or fails).
         // `onLoad`/`onError` fire for the widget's whole lifetime, not once, so
         // the reclaim is guarded: exactly one revoke per URL this closure owns,
@@ -325,7 +322,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .child(avatar(target.author, 24))
           .child(new Bold(name))
           .child(new Span("@" + shortPubkey(target.author)).opacity(0.55))
-          .child(new Span(relTime(target.ts, now().getTime())).opacity(0.55).mL("auto")),
+          .child(new Span(relTime(target.ts, now().getTime())).opacity(0.55).mL(autoLength())),
       )
       .child(linkify(target.text || "").mT(2));
   }
@@ -333,7 +330,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   function actionButton(
     glyph: string,
     count: ReadSignal<string>,
-    active?: ReadSignal<string>,
+    active?: ReadSignal<ReturnType<typeof accent>>,
   ): Box {
     const btn = new Box()
       .inlineFlex()
@@ -341,12 +338,12 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .gap(4)
       .padX(4)
       .padY(2)
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .color(fg(0.6))
       .hover((s) => s.color(fg(0.9)))
       .child(new Icon(glyph).w(16).h(16))
       .child(new Span().tabularNums().bindText(count));
-    if (active) btn.bindStyle("color", active);
+    if (active) btn.bindForeground(active);
     return btn;
   }
 
@@ -360,11 +357,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .flexRow()
           .gap(4)
           .opacity(0.6)
-          .size("0.9em")
+          .size(em(0.9))
           .child(new Icon("repeat").w(14).h(14))
           .child(new Span(" " + displayName + " reposted")),
       );
-      if (ev.comment) card.child(new Box().whiteSpace("pre-wrap").child(new Span(ev.comment)));
+      if (ev.comment) card.child(new Box().preWrap().child(new Span(ev.comment)));
       card.child(quoteCard(store.knownEvents.get(ev.target || "")));
     } else {
       card.child(
@@ -374,11 +371,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .child(avatar(ev.author, 36, () => openProfile(ev.author, displayName)))
           .child(
             new Bold(displayName)
-              .cursor("var(--cursor-pointer)")
+              .cursor("pointer")
               .onClick(() => openProfile(ev.author, displayName)),
           )
           .child(new Span("@" + shortPubkey(ev.author)).opacity(0.55))
-          .child(new Span(relTime(ev.ts, now().getTime())).opacity(0.55).mL("auto")),
+          .child(new Span(relTime(ev.ts, now().getTime())).opacity(0.55).mL(autoLength())),
       );
       card.child(linkify(ev.text || "").mT(2));
       if (ev.media) card.child(mediaWidget(ev));
@@ -433,8 +430,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .gap(4)
               .padX(4)
               .padY(2)
-              .cursor("var(--cursor-pointer)")
-              .bindStyle("color", bmColor)
+              .cursor("pointer")
+              .bindForeground(bmColor)
               .hover((s) => s.color(fg(0.9)))
               .child(new Icon("bookmark").w(16).h(16))
               .onClick(async () => {
@@ -482,16 +479,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   }
 
   function feedWithEmpty(feedSig: ReadSignal<ChirpEvent[]>, emptyText: string): Box {
-    return new Box()
-      .grow()
-      .minH(0)
-      .relative()
-      .child(feedList(feedSig))
-      .child(
-        new EmptyState(emptyText, { overlay: true }).bindVisible(
-          computed(() => feedSig.get().length === 0),
-        ),
-      );
+    const feed = new Box().grow().minH(0).relative().child(feedList(feedSig));
+    feed.child(
+      new EmptyState(emptyText, { overlay: true }).bindVisible(
+        computed(() => feedSig.get().length === 0),
+      ),
+    );
+    return feed;
   }
 
   function viewShell(key: string): Box {
@@ -563,9 +557,15 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   function mediaPreviewEl(mime: string, url: string): Box {
     const kind = mediaKind(mime);
     if (kind === "video")
-      return new Box().child(new VideoPlayer().src(url).maxW(120).maxH(120).border(fg(0.2)));
-    if (kind === "audio") return new Box().child(new AudioPlayer().src(url).w(200).maxW(200));
+      return mediaSlot(new VideoPlayer().source(url).maxW(120).maxH(120).border(fg(0.2)));
+    if (kind === "audio") return mediaSlot(new AudioPlayer().source(url).w(200).maxW(200));
     return new Box().child(new Img().src(url).maxW(120).maxH(120).border(fg(0.2)));
+  }
+
+  function mediaSlot(media: MediaPlayer): Box {
+    const slot = new Box();
+    slot.child(media);
+    return slot;
   }
 
   function composer(): Box {
@@ -580,7 +580,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
     const preview = new Box()
       .relative()
-      .mY(4)
+      .mT(4)
+      .mB(4)
       .child(
         bindWidget(() => {
           const m = pendingMedia.get();
@@ -594,7 +595,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .right(2)
           .inlineFlex()
           .items("center")
-          .cursor("var(--cursor-pointer)")
+          .cursor("pointer")
           .color(fg(0.6))
           .hover((s) => s.color(accent(1)))
           .tooltip("Remove attachment")
@@ -638,7 +639,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             new Box()
               .inlineFlex()
               .items("center")
-              .cursor("var(--cursor-pointer)")
+              .cursor("pointer")
               .color(fg(0.6))
               .hover((s) => s.color(accent(1)))
               .tooltip("Attach image, video, or audio")
@@ -734,30 +735,29 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       ),
     );
 
-  const notificationsView = viewShell("notifications").child(
-    new Box()
-      .grow()
-      .minH(0)
-      .relative()
-      .child(
-        new Box()
-          .grow()
-          .minH(0)
-          .scrollY()
-          .child(
-            each(
-              computed(() => store.notifications()),
-              notifRow,
-              new Box().flexCol(),
-            ),
+  const notificationsBody = new Box()
+    .grow()
+    .minH(0)
+    .relative()
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .scrollY()
+        .child(
+          each(
+            computed(() => store.notifications()),
+            notifRow,
+            new Box().flexCol(),
           ),
-      )
-      .child(
-        new EmptyState("No notifications yet.", { overlay: true }).bindVisible(
-          computed(() => store.notifications().length === 0),
         ),
-      ),
+    );
+  notificationsBody.child(
+    new EmptyState("No notifications yet.", { overlay: true }).bindVisible(
+      computed(() => store.notifications().length === 0),
+    ),
   );
+  const notificationsView = viewShell("notifications").child(notificationsBody);
 
   function notifRow(n: Notification): Box {
     const unread = computed(() => n.event.ts > store.lastReadTs.get());
@@ -767,11 +767,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .flexRow()
       .items("start")
       .gap(8)
-      .cursor("var(--cursor-pointer)")
-      .bindStyle(
-        "background",
-        computed(() => (unread.get() ? accent(0.08) : "transparent")),
-      )
+      .cursor("pointer")
+      .bindBackground(computed(() => (unread.get() ? accent(0.08) : transparent())))
       .onClick(() =>
         openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event),
       );
@@ -789,7 +786,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       body.child(
         new Box()
           .opacity(0.7)
-          .whiteSpace("pre-wrap")
+          .preWrap()
           .child(new Span(snippet(n.event.text))),
       );
     row.child(body);
@@ -827,7 +824,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           new Box()
             .flexCol()
             .minW(0)
-            .child(new Bold(name).size("1.2em"))
+            .child(new Bold(name).size(em(1.2)))
             .child(new Span("@" + shortPubkey(pk)).opacity(0.55))
             .child(
               (() => {
@@ -844,9 +841,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         ),
     );
     if (prof && prof.bio)
-      box.child(
-        new Box().mT(8).whiteSpace("pre-wrap").wordBreak("break-word").child(new Span(prof.bio)),
-      );
+      box.child(new Box().mT(8).preWrap().wordBreak("break-word").child(new Span(prof.bio)));
     if (prof && Array.isArray(prof.links) && prof.links.length) {
       const links = new Box().flexCol().items("start").gap(2).mT(8);
       for (const url of prof.links) {
@@ -856,7 +851,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .items("center")
             .gap(5)
             .maxW("100%")
-            .cursor("var(--cursor-pointer)")
+            .cursor("pointer")
             .color(accent(1))
             .hover((s) => s.underline())
             .child(new Icon("link").w(14).h(14))
@@ -872,15 +867,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         new Button("Edit Profile").onClick(() =>
           openEditProfile({
             profile: store.profileFor(pk),
-            parentWin: cx.chrome.host,
+            parentWin: cx.window,
             onSaved: () => store.touchProfiles(),
           }),
         ),
       );
       actions.child(
-        new Button("Settings…").onClick(
-          () => void openChirpSettings({ parentWin: cx.chrome.host }),
-        ),
+        new Button("Settings…").onClick(() => void openChirpSettings({ parentWin: cx.window })),
       );
     } else {
       const following = store.followSetHas(pk);
@@ -1002,7 +995,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .child(
       new Box()
         .weight(700)
-        .size("1.1em")
+        .size(em(1.1))
         .padX(10)
         .padT(4)
         .padB(6)
@@ -1111,6 +1104,29 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     }
   }
 
+  const listsBody = new Box()
+    .grow()
+    .minH(0)
+    .relative()
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .scrollY()
+        .child(
+          each(
+            computed(() => listsSig.get()),
+            listRow,
+            new Box().flexCol(),
+          ),
+        ),
+    );
+  listsBody.child(
+    new EmptyState("No lists yet. Create one to group authors into a timeline.", {
+      overlay: true,
+    }).bindVisible(computed(() => listsSig.get().length === 0)),
+  );
+
   const listsView = viewShell("lists")
     .child(
       new Box()
@@ -1125,30 +1141,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           }),
         ),
     )
-    .child(
-      new Box()
-        .grow()
-        .minH(0)
-        .relative()
-        .child(
-          new Box()
-            .grow()
-            .minH(0)
-            .scrollY()
-            .child(
-              each(
-                computed(() => listsSig.get()),
-                listRow,
-                new Box().flexCol(),
-              ),
-            ),
-        )
-        .child(
-          new EmptyState("No lists yet. Create one to group authors into a timeline.", {
-            overlay: true,
-          }).bindVisible(computed(() => listsSig.get().length === 0)),
-        ),
-    );
+    .child(listsBody);
 
   function listRow(list: AuthorList): Box {
     const n = list.members.length;
@@ -1159,11 +1152,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padX(12)
       .padY(10)
       .borderBottom(fg(0.1))
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .hover((s) => s.bg(fg(0.06)))
       .child(new Bold(list.name))
       .child(
-        new Span(`${n} ${n === 1 ? "member" : "members"}`).opacity(0.55).mL("auto").tabularNums(),
+        new Span(`${n} ${n === 1 ? "member" : "members"}`)
+          .opacity(0.55)
+          .mL(autoLength())
+          .tabularNums(),
       )
       .onClick(() => openListFeed(list.id));
   }
@@ -1210,7 +1206,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .inlineFlex()
             .items("center")
             .gap(5)
-            .cursor("var(--cursor-pointer)")
+            .cursor("pointer")
             .child(avatar(mm.pubkey, 20))
             .child(
               new Span(store.nameForAuthor(mm.pubkey) || mm.screenName || shortPubkey(mm.pubkey)),
@@ -1221,7 +1217,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           new Box()
             .inlineFlex()
             .items("center")
-            .cursor("var(--cursor-pointer)")
+            .cursor("pointer")
             .color(fg(0.5))
             .hover((s) => s.color(accent(1)))
             .tooltip("Remove from list")
@@ -1247,13 +1243,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         .padT(2)
         .padB(6)
         .borderBottom(fg(0.2), 2)
-        .child(new Bold().size("1.1em").bindText(computed(() => listMeta.get()?.name || "")))
+        .child(new Bold().size(em(1.1)).bindText(computed(() => listMeta.get()?.name || "")))
         .child(
           new Box()
             .mL("auto")
             .inlineFlex()
             .items("center")
-            .cursor("var(--cursor-pointer)")
+            .cursor("pointer")
             .color(fg(0.6))
             .hover((s) => s.color(accent(1)))
             .tooltip("List options")
@@ -1412,7 +1408,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padY(6)
       .m(4)
       .border(fg(0.25))
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .hover((s) => s.bg(fg(0.07)))
       .child(new Icon("arrow-left").w(14).h(14))
       .child(new Span("Back"))
@@ -1498,10 +1494,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .child(hashtagView)
     .child(threadView);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .fill()
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .child(new Tabs(TABS, tabSel))
     .child(body)
     .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
@@ -1510,7 +1506,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   // foreground view (index.ts owns tray add/remove; the badge is reactive here).
   effect(() => {
     const n = store.unread();
-    const vis = cx.chrome.visible.get();
+    const vis = cx.window.visible.get();
     if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { attention: n > 0 && !vis });
   });
 

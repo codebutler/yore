@@ -9,13 +9,38 @@
 //   - scheduleNote(track, note, when)
 //   - silenceAll()                 stop pending + held notes immediately
 //
-// Backends live in their own files and are dynamically imported by name so
-// the unused one isn't downloaded.
+// `init()` acquires the shared platform audio graph internally; callers never
+// pass native audio nodes across the application boundary. Backends live in
+// their own files and are dynamically imported by name so the unused one
+// isn't downloaded.
 
-export async function createBackend(name: string) {
+import type { MidiFile } from "../../midi-playback.ts";
+
+export type AmpMidi = MidiFile;
+
+export interface AmpBackend {
+  playing: boolean;
+  init(): Promise<void>;
+  dispose?(): void;
+  loadMidi(midi: AmpMidi, midiArrayBuffer: ArrayBuffer, file?: string): Promise<void>;
+  isReady(midi?: AmpMidi): boolean;
+  play(fromSec: number): Promise<void>;
+  pause(): void;
+  stop(): void;
+  seek(toSec: number): void;
+  getPositionSec(): number;
+  getLatencySec?(): number;
+  setChannelMuted?(channel: number, muted: boolean): void;
+  getCatChannels?(): number[];
+}
+
+export async function createBackend(name: string): Promise<AmpBackend> {
   if (name === "fluidsynth") {
-    const { FluidSynthBackend } = await import("../../midi-fluidsynth.ts");
-    return new FluidSynthBackend();
+    const [{ FluidSynthBackend }, { soundFontUrl }] = await Promise.all([
+      import("../../../sdk/platform/vendors/fluid-synth.ts"),
+      import("../../audio.ts"),
+    ]);
+    return new FluidSynthBackend(soundFontUrl());
   }
   if (name === "soundfont") {
     const { SoundfontBackend } = await import("./backend-soundfont.ts");

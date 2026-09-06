@@ -1,4 +1,4 @@
-// Quick Launch strip — retained toolkit views over pinned alias entries.
+// Quick Launch strip — toolkit views over pinned alias entries.
 
 import {
   list as vfsList,
@@ -11,22 +11,24 @@ import {
 } from "../vfs/index.ts";
 import { APPS, loadAppModule, openApp } from "../app-registry.ts";
 import { openEntry, type OpenableEntry } from "../file-opener.ts";
-import { paintGlyph, glyphForEntry, glyphForApp } from "../icon-glyph.ts";
+import { glyphForEntry, glyphForApp } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
 import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";
 import {
   Box,
-  Span,
-  bindWidget,
+  Glyph,
+  accentColor,
   computed,
   each,
   effect,
+  foregroundColor as fg,
   signal,
+  bindWidget,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
-import { accent, fg } from "../../sdk/gui/toolkit.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
@@ -192,6 +194,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
   const models = signal<PinModel[]>([]);
   const activeCount = signal(0);
   const bootstrapping = signal(true);
+  const narrowViewport = signal(mediaConditionMatches("(max-width: 640px)"));
   let revision = 0;
   let disposed = false;
 
@@ -212,14 +215,13 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       .inlineFlex()
       .items("center")
       .justify("center")
-      .flexNone()
       .w(size)
       .h(size)
       .overflow("hidden")
       .cursor("pointer")
       .color(fg(0.85))
-      .transition("width, opacity, margin-right", 180, "ease-out")
-      .hover((s) => s.color(accent(0.95)).bg(accent(0.08)))
+      .motion(["width", "opacity", "marginRight"], 180, "ease-out")
+      .hover((s) => s.color(accentColor(0.95)).bg(accentColor(0.08)))
       .selected(broken, (s) => s.opacity(0.5))
       .reorderItem(model.path)
       .bindTooltip(computed(() => tooltipFor(model.pin.get())))
@@ -228,15 +230,14 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     const glyph = bindWidget(() => {
       const spec = model.resolved.get()?.glyph;
       if (!spec) return new Box().w(12).h(12).border(fg(0.45), 1, "dashed");
-      const host = new Span()
-        .inlineFlex()
-        .items("center")
-        .justify("center")
-        .size(glyphSize)
-        .w(glyphSize)
-        .h(glyphSize);
-      host.attachPlatform((el) => paintGlyph(el, spec));
-      return host;
+      return new Glyph(spec, {
+        box: glyphSize,
+        icon: glyphSize,
+        overlay: 9,
+        overlayOffset: -3,
+        badge: 6,
+        accent: 1,
+      }).inheritForeground();
     })
       .inlineFlex()
       .items("center")
@@ -261,31 +262,41 @@ export function createQuickLaunch(onLaunch: () => void): Box {
         void openEntry(resolved.entry as OpenableEntry);
       }
     });
-    root.onRightClick(async (event) => {
-      event.consume();
+    root.onContextPress((event) => {
       const pinPath = model.path;
-      const x = event.x;
-      const y = event.y;
-      const fresh = await freshPin(pinPath);
-      const resolved = fresh?.resolved;
-      const menu: MenuItem[] = [];
-      if (resolved) {
+      const x = event.clientX;
+      const y = event.clientY;
+      void freshPin(pinPath).then((fresh) => {
+        const resolved = fresh?.resolved;
+        const menu: MenuItem[] = [];
+        if (resolved) {
+          menu.push({
+            label: "Open",
+            action: () => {
+              onLaunch();
+              if (resolved.appId && appsById[resolved.appId]) openApp(resolved.appId);
+              else openEntry(resolved.entry as OpenableEntry);
+            },
+          });
+          menu.push({ separator: true });
+        }
         menu.push({
-          label: "Open",
-          action: () => {
-            onLaunch();
-            if (resolved.appId && appsById[resolved.appId]) openApp(resolved.appId);
-            else openEntry(resolved.entry as OpenableEntry);
-          },
+          label: "Unpin from Taskbar",
+          action: () => void unpinFromQuickLaunch(pinPath),
         });
-        menu.push({ separator: true });
-      }
-      menu.push({ label: "Unpin from Taskbar", action: () => void unpinFromQuickLaunch(pinPath) });
-      openContextMenu(x, y, menu);
+        openContextMenu(x, y, menu);
+      });
+      return { type: "consume" };
     });
-    if (model.leaving) void root.exit({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
-    else if (!bootstrapping.get())
-      root.enter({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+    if (model.leaving) {
+      root.motion(["width", "opacity", "marginRight"], 180, "ease-out").w(0).mR(-2).opacity(0);
+    } else if (!bootstrapping.get()) {
+      root.motion(["width", "opacity", "marginRight"], 180, "ease-out").w(0).mR(-2).opacity(0);
+      queueMicrotask(() => {
+        if (root.lifecycle === "disposed") return;
+        root.w(size).mR(0).opacity(1);
+      });
+    }
     return root;
   };
 
@@ -312,7 +323,11 @@ export function createQuickLaunch(onLaunch: () => void): Box {
         model.leaving = false;
         if (model.leaveTimer) clearTimeout(model.leaveTimer);
         model.leaveTimer = null;
-        model.view?.enter({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+        model.view
+          ?.motion(["width", "opacity", "marginRight"], 180, "ease-out")
+          .w(isMobile() ? 24 : 18)
+          .mR(0)
+          .opacity(1);
       }
       model.pin.set(entry);
       model.resolved.set(result);
@@ -324,7 +339,11 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     for (const model of leaving) {
       if (model.leaving) continue;
       model.leaving = true;
-      void model.view?.exit({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+      void model.view
+        ?.motion(["width", "opacity", "marginRight"], 180, "ease-out")
+        .w(0)
+        .mR(-2)
+        .opacity(0);
       model.leaveTimer = setTimeout(() => {
         if (!model.leaving || disposed) return;
         pins.delete(model.path);
@@ -334,7 +353,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     }
 
     // Keep each leaving model in the slot it occupied in the previous
-    // retained list. Active pins still take the freshly sorted VFS order;
+    // rendered list. Active pins still take the freshly sorted VFS order;
     // inserting the leaving rows at their old indices prevents repeated VFS
     // notifications from dropping or shifting an in-flight exit.
     const ordered = active.slice();
@@ -350,49 +369,47 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     .inlineFlex()
     .items("center")
     .gap(2)
-    .padX(6)
-    .borderRight(accent(0.35))
     .overflow("hidden")
-    .flexNone()
-    .transition("padding-left, padding-right, border-right-width, opacity", 180, "ease-out")
-    .bindStyle(
-      "padding-left",
-      computed(() => (activeCount.get() ? "6px" : "0px")),
-    )
-    .bindStyle(
-      "padding-right",
-      computed(() => (activeCount.get() ? "6px" : "0px")),
-    )
-    .bindStyle(
-      "border-right-width",
-      computed(() => (activeCount.get() ? "1px" : "0px")),
-    )
-    .bindStyle(
-      "opacity",
-      computed(() => (activeCount.get() ? "1" : "0")),
-    )
-    .bindStyle(
-      "transition",
-      computed(() =>
-        bootstrapping.get()
-          ? "none"
-          : "padding-left 180ms ease-out, padding-right 180ms ease-out, border-right-width 180ms ease-out, opacity 180ms ease-out",
-      ),
-    );
-  host.child(
-    bindWidget(() => {
-      const vertical = isVertical(taskbarEdge.get());
-      const strip = (vertical ? new Box().flexCol() : new Box().flexRow())
-        .items("center")
-        .gap(2)
-        .reorderable({
-          axis: vertical ? "y" : "x",
-          mime: REORDER_MIME,
-          onReorder: (srcPath, refPath, after) => void reorder(srcPath, refPath, after),
-        });
-      return each(models, pinWidget, strip);
+    .flexNone();
+  host.own(
+    effect(() => {
+      const active = activeCount.get() > 0;
+      host.maxW(!isMobile() && narrowViewport.get() ? 84 : "none");
+      host.padL(active ? 6 : 0).padR(active ? 6 : 0);
+      if (active) host.borderRight(accentColor(0.35));
+      else host.noBorder();
+      host.opacity(active ? 1 : 0);
     }),
   );
+  host.motion(["padding", "borderRight", "opacity"], 180, "ease-out");
+  host.own(
+    effect(() => {
+      if (!bootstrapping.get()) host.motion(["padding", "borderRight", "opacity"], 180, "ease-out");
+    }),
+  );
+  const stripHost = bindWidget(() => {
+    const vertical = isVertical(taskbarEdge.get());
+    // The classic vertical taskbar keeps Quick Launch as one horizontal
+    // icon strip. Only drag hit-testing follows the dock axis.
+    const strip = new Box()
+      .flexRow()
+      .items("center")
+      .gap(isMobile() ? 10 : 2)
+      .reorderable({
+        axis: vertical ? "y" : "x",
+        mime: REORDER_MIME,
+        onReorder: (srcPath, refPath, after) => void reorder(srcPath, refPath, after),
+      });
+    return each(models, pinWidget, strip);
+  });
+  stripHost.own(
+    effect(() => {
+      const narrow = !isMobile() && narrowViewport.get();
+      stripHost.w(narrow ? "100%" : "auto").minW(narrow ? 0 : "auto");
+    }),
+  );
+  host.child(stripHost);
+  host.own(onMediaConditionChange("(max-width: 640px)", (matches) => narrowViewport.set(matches)));
   host.own(vfsSubscribe(PIN_DIR, () => void rebuild()));
   host.own(() => {
     disposed = true;

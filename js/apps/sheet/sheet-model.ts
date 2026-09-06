@@ -3,7 +3,7 @@
 // formatting (formatValue), body normalization (normalizeState/emptyBody), the
 // used-range walk + CSV export (usedBounds/toCsv/csvField), and the small
 // status/label helpers (summarize/pathLabel). No DOM, no VFS — imported by the
-// gated driver (sheet-window.ts), the loose helpers (formula.js/overlay.js), and
+// the Sheet policy driver (sheet-window.ts), the loose formula helper, and
 // exercised headless by sheet-model.test.ts. Keep it dependency-free so it loads
 // clean under `bun test` (the bun-test leaf rule).
 

@@ -24,15 +24,14 @@ import {
   StatusBar,
   EmptyState,
   bindWidget,
-  signal,
-  computed,
-  fg,
-  success,
-  warn,
-  danger,
-  bgWindow,
+  foregroundColor as fg,
+  dangerColor as danger,
+  successColor as success,
+  warningColor as warning,
+  windowColor as bgWindow,
   type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import {
   filterEntries,
   categoriesOf,
@@ -45,14 +44,12 @@ export interface CompatViewHandle {
   root: Box;
 }
 
-// The original ARDI list page color-coded each row's rating stripe:
-// green HIGH, yellow MEDIUM, red LOW, grey NONE — mapped onto theme tokens.
-function ratingColor(rating: CompatRating): string {
+function ratingColor(rating: CompatRating) {
   switch (rating) {
     case "HIGH":
       return success();
     case "MEDIUM":
-      return warn();
+      return warning();
     case "LOW":
       return danger();
     default:
@@ -61,11 +58,9 @@ function ratingColor(rating: CompatRating): string {
 }
 
 function ratingCell(rating: CompatRating): Box {
-  return new Box()
-    .flexRow()
-    .gap(6)
-    .child(new Dot(8).bg(ratingColor(rating)))
-    .child(new Span(rating));
+  const cell = new Box().flexRow().gap(6);
+  cell.child(new Dot(8).bg(ratingColor(rating)));
+  return cell.child(new Span(rating));
 }
 
 // A label/value line in the detail pane; `value` may be any widget (a Link).
@@ -94,17 +89,22 @@ function commentCard(c: { tested_with: string; by: string; comment: string }): B
 function detailPane(entry: CompatEntry): Box {
   const pane = new Box().flexCol().gap(8).p(12).scroll().minH(0).grow();
 
-  pane.child(
-    new Box()
-      .flexRow()
-      .items("center")
-      .gap(10)
-      .flexWrap("wrap")
-      .child(new Bold(entry.name).size(18))
-      .child(new Badge().text(entry.rating).bg(ratingColor(entry.rating)).color(bgWindow())),
-  );
+  const title = new Box()
+    .flexRow()
+    .items("center")
+    .gap(10)
+    .flexWrap("wrap")
+    .child(new Bold(entry.name).size(18))
+    .child(new Badge(entry.rating).bg(ratingColor(entry.rating)).color(bgWindow()));
+  const titleSlot = new Box();
+  titleSlot.child(title);
+  pane.child(titleSlot);
 
-  if (entry.note) pane.child(new Notice().p(8).size(13).text(entry.note));
+  if (entry.note) {
+    const noticeSlot = new Box();
+    noticeSlot.child(new Notice().p(8).size(13).text(entry.note));
+    pane.child(noticeSlot);
+  }
 
   const facts = new Box().flexCol().gap(4).size(14);
   if (entry.category) facts.child(detailRow("Category", entry.category));
@@ -181,7 +181,8 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     .padX(8)
     .padY(6)
     .borderBottom(fg(0.12))
-    .children([search, catSelect, ratingSeg]);
+    .children([search, catSelect]);
+  bar.child(ratingSeg);
 
   // ── Results table ──
   const table = new DataTable<CompatEntry>()

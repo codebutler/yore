@@ -4,21 +4,14 @@
 // the playfield when dragged. The simulation wraps torus-style at the
 // viewport edges. Press Escape to stop.
 //
-// #627: DOM-free — draw()'s ctx arrives as unknown and is narrowed to the
-// webworker-lib OffscreenCanvasRenderingContext2D once (same pattern as
-// js/apps/matrix/index.ts and js/apps/pipes/index.ts).
-
-import { registerLayer } from "../../canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
 import { pushHandler } from "../../keyboard.ts";
 import { fillObstacleMask } from "../../desktop-obstacles.ts";
+import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 
 const STEP_MS = 110; // ~9 generations/sec
 const INIT_DENSITY = 0.32;
 const CELL_ALPHA = 0.5;
-
-function rgba(c: number[], a: number) {
-  return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-}
 
 export function create() {
   let active = false;
@@ -39,7 +32,7 @@ export function create() {
     cur = next = obstacles = null;
     lastStep = 0;
     paused = false;
-    unregisterKey = pushHandler("conway", (e: { key: string }) => {
+    unregisterKey = pushHandler("conway", (e) => {
       if (e.key === "Escape") {
         stop();
         return true;
@@ -132,22 +125,7 @@ export function create() {
     next = tmp;
   }
 
-  function draw({
-    ctx: ctxUnknown,
-    theme,
-    CELL,
-    oY,
-    cols: gridCols,
-    rows: gridRows,
-  }: {
-    ctx: unknown; // CanvasRenderingContext2D (DOM-free: not imported)
-    theme: { fill: number[] };
-    CELL: number;
-    oY: number;
-    cols: number;
-    rows: number;
-  }) {
-    const ctx = ctxUnknown as OffscreenCanvasRenderingContext2D;
+  function draw({ add, theme, CELL, oY, cols: gridCols, rows: gridRows }: GridDrawState) {
     if (cols !== gridCols || rows !== gridRows) reset(gridCols, gridRows);
     recomputeObstacles(CELL);
 
@@ -159,20 +137,23 @@ export function create() {
     const c = cur!;
     const obs = obstacles!;
 
-    // Batch alive cells into a single path so we fillRect once.
-    ctx.fillStyle = rgba(theme.fill, CELL_ALPHA);
-    ctx.beginPath();
+    const primitives = [];
     for (let y = 0; y < rows; y++) {
       const row = y * cols;
       const yPx = y * CELL + oY + 1;
       for (let x = 0; x < cols; x++) {
         const idx = row + x;
         if (c[idx] && !obs[idx]) {
-          ctx.rect(x * CELL + 1, yPx, CELL - 2, CELL - 2);
+          primitives.push({
+            type: "rectangle" as const,
+            origin: [x * CELL + 1, yPx] as [number, number],
+            size: [CELL - 2, CELL - 2] as [number, number],
+            fill: rgbColor(theme.fill[0], theme.fill[1], theme.fill[2], CELL_ALPHA),
+          });
         }
       }
     }
-    ctx.fill();
+    add(...primitives);
   }
 
   return { start, stop, isActive };

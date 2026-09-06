@@ -1,19 +1,16 @@
-// Page body view — the toolkit chrome for ONE page window: the read-only
+// Page body view — the toolkit window for ONE page window: the read-only
 // banner, two format toolbars (block/font/size selects + format icon buttons +
 // the color swatch), the editor host, and the yore-statusbar (word/char/
 // reading-time counts, path, collab chip). The editing surface itself —
 // formatting, selection, sanitize, paste, links, embeds, find highlighting —
-// is `sdk/platform/rich-text.ts`'s `RichTextSurface`, attached to the editor
-// host by the DOM-free driver (driver.ts). The color swatch is a native picker
-// (a documented toolkit gap), reached through `Input.type("color")` rather
-// than a `.hostEl()` slot, so nothing in Page owns an element any more.
+// is a retained `RichTextEditor`; its native implementation is created and
+// owned by the renderer. The color swatch is the retained color input.
 //
 // The editor host also hosts two program-owned regions the driver mounts into:
 // the find panel (above the editor) and the float popover (absolutely
 // positioned over it). Both are toolkit widgets built by find.ts / float.ts.
 
 import {
-  Window,
   Box,
   Input,
   Label,
@@ -24,18 +21,21 @@ import {
   Select,
   StatusBar,
   ShareStatus,
-  signal,
-  computed,
-  accent,
-  fg,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  RichTextEditor,
+  type RichTextFormatCommand,
   type ShareStatusInfo,
   type Widget,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 // execCommand buttons: [command, glyph, tooltip]. Split into the two toolbar
 // rows exactly as the classic template had them.
-const FORMAT_CMDS: Array<[string, string, string]> = [
+const FORMAT_CMDS: Array<[RichTextFormatCommand, string, string]> = [
   ["bold", "bold-solid", "Bold"],
   ["italic", "italics-solid", "Italic"],
   ["underline", "underline-solid", "Underline"],
@@ -43,12 +43,12 @@ const FORMAT_CMDS: Array<[string, string, string]> = [
   ["subscript", "chevron-down", "Subscript"],
   ["superscript", "chevron-up", "Superscript"],
 ];
-const PARA_CMDS: Array<[string, string, string]> = [
+const PARA_CMDS: Array<[RichTextFormatCommand, string, string]> = [
   ["justifyLeft", "text-align-left", "Align left"],
   ["justifyCenter", "text-align-center", "Align center"],
   ["justifyRight", "text-align-right", "Align right"],
 ];
-const LIST_CMDS: Array<[string, string, string]> = [
+const LIST_CMDS: Array<[RichTextFormatCommand, string, string]> = [
   ["insertUnorderedList", "bulletlist", "Bulleted list"],
   ["insertOrderedList", "numbered-list", "Numbered list"],
   ["outdent", "outdent", "Decrease indent"],
@@ -89,7 +89,7 @@ const SIZE_OPTS = [
 ];
 
 export interface PageViewOpts {
-  onCmd: (cmd: string) => void;
+  onCmd: (cmd: RichTextFormatCommand) => void;
   onBlockStyle: (value: string) => void;
   onFontFamily: (value: string) => void;
   onFontSize: (value: string) => void;
@@ -111,9 +111,8 @@ export interface PageStatus {
 
 export interface PageViewHandle {
   root: Window;
-  /** The box the `RichTextSurface` attaches into (it builds `.write-editor`
-   *  inside + adopts the content sheet). Also the positioning origin for the
-   *  float popover. */
+  editor: RichTextEditor;
+  /** Positioning origin for the retained editor and float popover. */
   editorHost: Box;
   /** Park the find panel above the editor (once — find.ts builds it lazily). */
   mountFind(panel: Widget): void;
@@ -130,20 +129,21 @@ export interface PageViewHandle {
   setBanner(text: string | null): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
+  dispose(): void;
 }
 
-export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageViewHandle {
+function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose"> {
   const activeCmds = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
 
   // A format/command icon button whose active state tracks queryCommandState.
   // mousedown→preventDefault keeps the editor's selection alive when the button
   // is clicked (otherwise the click collapses it before execCommand runs).
-  const cmdButton = ([cmd, glyph, tip]: [string, string, string]) =>
+  const cmdButton = ([cmd, glyph, tip]: [RichTextFormatCommand, string, string]) =>
     new ToolButton()
       .icon(glyph)
       .tooltip(tip)
-      .onPointerPress((event) => event.preventDefault())
+      .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
       .selected(
         computed(() => activeCmds.get().has(cmd)),
         (s) => s.bg(accent(0.22)),
@@ -207,18 +207,17 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     .borderBottom(accent(0.3))
     .bindHidden(bannerHidden);
 
-  // The editor host: the find panel, then `.write-editor` (appended by the
-  // surface at attach time), plus the absolutely-positioned float layer. grow
-  // so it fills; `relative()` is the float popover's positioning origin (the
-  // driver used to set `position: relative` imperatively for the same reason).
+  // The editor host: find panel, retained editor, and absolute float layer.
   const findSlot = new Box();
   const floatLayer = new Box();
+  const editor = new RichTextEditor("word-processor").grow().minH(0);
   const editorHost = new Box()
     .grow()
     .flexCol()
     .minH(0)
     .relative()
     .child(findSlot)
+    .child(editor)
     .child(floatLayer);
 
   const statusWords = new Label().text("0 words").color(fg(0.85));
@@ -232,15 +231,16 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     .gap(12)
     .children([counts, new Spacer(), statusPath, shareStatus]);
 
-  const root = new Window(chrome)
+  const root = cx.window
     .flexCol()
     .fill()
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .color(fg())
     .children([toolbar1, toolbar2, banner, editorHost, statusbar]);
 
   return {
     root,
+    editor,
     editorHost,
     mountFind: (panel) => findSlot.child(panel),
     mountFloat: (popover) => floatLayer.child(popover),
@@ -263,4 +263,8 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };
+}
+
+export function buildPageView(window: Window, opts: PageViewOpts): PageViewHandle {
+  return mountView(window, (cx) => pageView(cx, opts));
 }

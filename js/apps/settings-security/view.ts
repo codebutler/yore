@@ -6,8 +6,9 @@
 // redesign: header band with an icon tile + live summary line, full-bleed
 // panel rows.
 
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Span,
@@ -16,12 +17,9 @@ import {
   Icon,
   Panel,
   EmptyState,
-  signal,
-  computed,
   each,
-  accent,
-  fg,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS } from "../../app-registry.ts";
@@ -30,8 +28,6 @@ import { loadPermissions, setPermission as storeSetPermission, type PermValue } 
 // Registry entries are inferred-typed .js modules keyed by dynamic ids —
 // widen once at the boundary.
 const APP_META = APPS as Record<string, { label?: string; icon?: string } | undefined>;
-const FONT = '"Share Tech Mono", "VT323", monospace';
-
 export interface SecurityView {
   refresh(): Promise<void>;
   dispose(): void;
@@ -56,7 +52,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   const hint = (text: string): Label =>
     new Label().size(13).lineHeight(1.45).color(fg(0.55)).text(text);
 
-  // Full-bleed panel: Panel chrome with the horizontal padding moved onto the
+  // Full-bleed panel: Panel window with the horizontal padding moved onto the
   // title/rows/footer, so row hover washes run edge to edge.
   function flushPanel(title: string): Panel {
     const p = new Panel(title).padX(0).gap(4);
@@ -132,7 +128,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                 { value: "ask", label: "Ask" },
               ])
                 .flexNone()
-                .minW(80)
+                .w(80)
                 .value(perm.value)
                 .onChange((v) => void setPermission(perm.appId, v)),
             ),
@@ -152,12 +148,12 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     )
     .child(permRows);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Security")
     .gap(10)
     .padY(14)
     .padX(14)
-    .font(FONT)
+    .technicalFont()
     .size(16)
     .w(384)
     .color(fg(0.9))
@@ -167,7 +163,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   return { root, refresh };
 }
 
-export function buildSecurityView(chrome: WindowChrome): SecurityView {
-  const { refresh, dispose } = mountView(chrome, (cx) => securityView(cx));
+export function buildSecurityView(window: Window): SecurityView {
+  const { refresh, dispose } = mountView(window, (cx) => securityView(cx));
   return { refresh, dispose };
 }

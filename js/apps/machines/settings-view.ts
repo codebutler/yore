@@ -8,7 +8,6 @@
 // the picked values back verbatim for index.ts to normalize + persist.
 
 import {
-  Window,
   Box,
   Span,
   Icon,
@@ -18,12 +17,12 @@ import {
   Checkbox,
   FormRow,
   Panel,
-  signal,
-  fg,
-  bgWindow,
-  type WindowChrome,
-  type SelectEntry,
+  foregroundColor as fg,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 
 /** An override value — a memory/enum number, an enum string, or a toggle. */
@@ -52,6 +51,7 @@ export interface SettingsResult {
 
 export interface SettingsViewHandle {
   root: Window;
+  dispose(): void;
 }
 
 export interface SettingsViewOpts {
@@ -80,10 +80,7 @@ function section(icon: string, title: string, body: Box): Panel {
     .child(body);
 }
 
-export function buildSettingsView(
-  chrome: WindowChrome,
-  opts: SettingsViewOpts,
-): SettingsViewHandle {
+function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsViewHandle, "dispose"> {
   const LABEL_W = 110;
 
   // ── General: rename ──
@@ -109,7 +106,7 @@ export function buildSettingsView(
     }
     if (field.kind === "choice") {
       const cur = opts.initial[field.key] ?? field.default;
-      const entries: SelectEntry[] = field.options.map((o) => ({
+      const entries = field.options.map((o) => ({
         value: String(o.value),
         label: o.label,
       }));
@@ -123,7 +120,7 @@ export function buildSettingsView(
     }
     // bytes
     const cur = Number(opts.initial[field.key] ?? field.default);
-    const entries: SelectEntry[] = field.choices.map((v) => ({
+    const entries = field.choices.map((v) => ({
       value: String(v),
       label: fmtMem(v),
     }));
@@ -133,7 +130,7 @@ export function buildSettingsView(
     systemBody.child(new FormRow(field.label, sel, { labelWidth: LABEL_W }));
   }
 
-  const body = new Box().flex("1 1 auto").minH(0).scroll().flexCol().gap(10).p(10);
+  const body = new Box().grow().minH(0).scroll().flexCol().gap(10).p(10);
   body.child(section("info-box", "General", generalBody));
   if (opts.fields.length) body.child(section("cpu", "System", systemBody));
   if (opts.onResetDisk) {
@@ -148,7 +145,8 @@ export function buildSettingsView(
         ).opacity(0.85),
       )
       .child(
-        new Button("Reset Hard Disk…")
+        new Button()
+          .text("Reset Hard Disk…")
           .minW(140)
           .padX(12)
           .padY(3)
@@ -158,8 +156,9 @@ export function buildSettingsView(
   }
 
   // ── Footer (same recipe as gallery-view's Cancel/OK strip) ──
-  const cancelBtn = new Button("Cancel").minW(76).padX(14).padY(3).onClick(opts.onCancel);
-  const okBtn = new Button("OK")
+  const cancelBtn = new Button().text("Cancel").minW(76).padX(14).padY(3).onClick(opts.onCancel);
+  const okBtn = new Button()
+    .text("OK")
     .minW(76)
     .padX(14)
     .padY(3)
@@ -175,8 +174,12 @@ export function buildSettingsView(
   nameInput.onEnter(() => submit());
   nameInput.onEscape(opts.onCancel);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([body, foot]);
 
   return { root };
+}
+
+export function buildSettingsView(window: Window, opts: SettingsViewOpts): SettingsViewHandle {
+  return mountView(window, () => settingsView(window, opts));
 }

@@ -11,13 +11,12 @@
 // the same cell collapse into one render (deduped via a Set), so a tall
 // pile reads as a clean column of pixels instead of a fuzzy stack.
 //
-// #627: DOM-free — draw()'s ctx arrives as unknown and is narrowed to the
-// webworker-lib OffscreenCanvasRenderingContext2D once (same pattern as the
-// other canvas-grid wallpapers). Matter.js is loaded via <script> per
+// Matter.js is loaded via <script> per
 // CLAUDE.md's "third-party JS goes in as a script global" convention; its
 // type surface stays local to Snow below.
 
-import { registerLayer } from "../../canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
+import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../../keyboard.ts";
 import { getObstacleRects } from "../../desktop-obstacles.ts";
 
@@ -69,10 +68,6 @@ const FLAKE_SIZE = 7; // px — slightly smaller than CELL
 const FLAKE_ALPHA = 0.95;
 const SPAWN_FALL_VY = 35; // initial downward velocity (px/sec)
 const SPAWN_DRIFT_VX = 10; // initial random horizontal range (px/sec)
-
-function rgba(c: number[], a: number) {
-  return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-}
 
 function makeWindowBody(cx: number, cy: number, w: number, h: number) {
   return Matter.Bodies.rectangle(cx, cy, w, h, {
@@ -160,7 +155,7 @@ export function create() {
   function syncWindows(dt: number) {
     const seen = new Set();
     // Snow ignores dock-icons (too small to bother snowing on top of); the
-    // rest of the desktop chrome acts as a wall.
+    // rest of the desktop window acts as a wall.
     for (const r of getObstacleRects(OBSTACLE_SELECTORS)) {
       const id = r.id;
       const w = r.right - r.left;
@@ -225,22 +220,7 @@ export function create() {
     bodies.push(body);
   }
 
-  function draw({
-    ctx: ctxUnknown,
-    theme,
-    dt: rawDt,
-    W,
-    H,
-    CELL,
-  }: {
-    ctx: unknown; // CanvasRenderingContext2D (DOM-free: not imported)
-    theme: { crosshair: number[] };
-    dt: number;
-    W: number;
-    H: number;
-    CELL: number;
-  }) {
-    const ctx = ctxUnknown as OffscreenCanvasRenderingContext2D;
+  function draw({ add, theme, dt: rawDt, W, H, CELL }: GridDrawState) {
     const dt = paused ? 0 : rawDt;
     syncWindows(dt);
 
@@ -271,7 +251,6 @@ export function create() {
     }
 
     // Render — snap to the grid and dedupe overlapping bodies per cell.
-    ctx.fillStyle = rgba(theme.crosshair, FLAKE_ALPHA);
     const drawn = new Set();
     for (let i = 0; i < bodies.length; i++) {
       const pos = bodies[i].position;
@@ -280,7 +259,12 @@ export function create() {
       const key = col * 10000 + row;
       if (drawn.has(key)) continue;
       drawn.add(key);
-      ctx.fillRect(col * CELL + 1, row * CELL + 1, CELL - 2, CELL - 2);
+      add({
+        type: "rectangle",
+        origin: [col * CELL + 1, row * CELL + 1],
+        size: [CELL - 2, CELL - 2],
+        fill: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], FLAKE_ALPHA),
+      });
     }
   }
 

@@ -14,17 +14,16 @@
 // builds or styles a widget itself.
 //
 // DOM-free driver: checked with the no-DOM lib by tsconfig.nodom.json. The
-// `scrollHost`/`thumbsHost` opaque elements view.ts exposes via the `hostEl`
-// escape hatch are passed straight through to `createPdfPageHost` — never
-// cast or touched here.
+// The page and thumbnail widgets expose a capability-specific surface; no
+// native host or generic renderer escape reaches this driver.
 
 import { readBlob, stat } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { alertDialog, promptDialog } from "../../dialog.ts";
 import { loadDocument } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
-import { createPdfPageHost, THUMB_WIDTH } from "../../../sdk/platform/vendors/pdfjs.ts";
-import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { PDF_THUMB_WIDTH } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ViewerViewHandle, SearchMatchItem } from "./view.ts";
 
 const MAX_DPR = 2; // cap canvas backing scale to bound memory
@@ -113,8 +112,8 @@ export interface ViewerEngine {
   dispose(): void;
 }
 
-export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle): ViewerEngine {
-  const host = createPdfPageHost(view.scrollHost.__deprecated_el, view.thumbsHost.__deprecated_el);
+export function mountViewerEngine(window: Window, view: ViewerViewHandle): ViewerEngine {
+  const host = view.pages.connect(view.thumbnails);
 
   const v = {
     ready: false,
@@ -250,7 +249,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     view.searchQuery.set("");
     renderResults();
 
-    chrome.setTitle(basename(path));
+    window.title(basename(path));
 
     // Builds all slots + a fresh (not-yet-observing) IntersectionObserver —
     // see pdfjs.ts's module header for why observation starts only after the
@@ -518,7 +517,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
       return;
     }
     const d = v.baseDims[idx];
-    const scaleT = THUMB_WIDTH / d.w;
+    const scaleT = PDF_THUMB_WIDTH / d.w;
     const vp = page.getViewport({ scale: scaleT });
     const ratio = dpr();
     try {
@@ -663,7 +662,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     host.applyHighlights(pageIdx, v.search.query, currentOcc, findMatches);
   }
 
-  // ── Panels / chrome ─────────────────────────────────────────────
+  // ── Panels / window ─────────────────────────────────────────────
 
   function toggleSidebar(): void {
     view.sidebarCollapsed.set(!view.sidebarCollapsed.get());
@@ -685,10 +684,10 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
 
   // ── Wiring ────────────────────────────────────────────────────────
 
-  host.onScroll(onScroll);
+  const disposeScroll = host.onScroll(onScroll);
   const disposeResize = host.onContainerResize(() => scheduleFit());
 
-  chrome.onKey(onKey);
+  window.onKey(onKey);
   syncZoomSelect();
 
   function onKey(e: {
@@ -753,6 +752,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
 
   function dispose(): void {
     teardownDoc();
+    disposeScroll();
     disposeResize();
   }
 

@@ -1,0 +1,37 @@
+import { Widget } from "../../widgets/widget.ts";
+import { WidgetNode } from "../../widget-kernel.ts";
+import type { WidgetId, WidgetKind } from "../../../platform/renderer/types.ts";
+
+const WINDOW_CONTROL_KINDS = new Set<WidgetKind>([
+  "window-close",
+  "window-minimize",
+  "window-maximize",
+  "window-collapse",
+]);
+
+/** Semantic titlebar widget and its collapse gesture wiring. */
+export class WindowTitleBar extends Widget {
+  constructor() {
+    super("window-titlebar");
+  }
+
+  onCollapseDoubleClick(fn: () => void): this {
+    return this.onDoubleClick(({ id }) => {
+      for (let target = this.#find(id); target && target !== this; target = target.parent) {
+        if (WINDOW_CONTROL_KINDS.has(target.kind) || target.state.content.documentTitle) return;
+      }
+      fn();
+    });
+  }
+
+  #find(id: WidgetId): WidgetNode | null {
+    if (this.id === id) return this;
+    const pending = [...this.childNodes];
+    while (pending.length) {
+      const candidate = pending.pop()!;
+      if (candidate.id === id) return candidate;
+      pending.push(...candidate.childNodes);
+    }
+    return null;
+  }
+}

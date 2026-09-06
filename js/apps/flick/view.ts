@@ -4,27 +4,25 @@
 // Two backends today — `asciimation` (Simon Jansen's frame format) and
 // `video` (any HTML5 <video>-decodable file dragged in from the OS).
 //
-// Both backends are DOM-free (#627 Phase 3 §4 — video-backend.ts's <video>
-// element now lives behind sdk/platform/media-host.ts): they receive the
-// stage/screen elements through the toolkit's hostEl escape hatch as opaque
-// handles — the view itself never touches a DOM type, and neither backend
-// needs to either.
+// Both backends are DOM-free. The ASCIImation path writes semantic text into
+// the legacy screen widget; video playback composes the retained VideoPlayer
+// capability into a retained stage without exposing a native media element.
 
 import {
-  Window,
   Box,
   Label,
   Button,
   Icon,
   CodeBlock,
-  signal,
-  computed,
-  accent,
-  bgButton,
-  bgWindow,
-  type WindowChrome,
+  accentColor as accent,
+  buttonColor as bgButton,
+  windowColor as bgWindow,
+  rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import { storage } from "../../app-state.ts";
 import { readURL as vfsReadURL } from "../../vfs/index.ts";
@@ -42,7 +40,7 @@ const PROGRESS_MODE_KEY = "yore-flick-progress-mode"; // 'time' | 'frames'
 
 const DEFAULT_TITLE = "Star Wars";
 const DEFAULT_FILE = "movies/starwars";
-const chrome40 = accent(0.4); // --flick-chrome
+const chrome40 = accent(0.4); // --flick-window
 
 type Backend = PlaybackBackend;
 
@@ -87,24 +85,27 @@ function flickView(
   // ── Stage ───────────────────────────────────────────────────────────
   const screen = new CodeBlock()
     .m(0)
-    .color("#b6ffb6")
+    .color(rgb(182, 255, 182))
     // Courier is what Simon Jansen built ASCIImation in — Courier New (the
     // Windows-only fallback) renders a touch too stretched vertically per
     // his own FAQ, but it's closer than the system `monospace` default.
-    .font("'Courier', 'Courier New', monospace")
+    .classicMono()
     .lineHeight(1.0)
     .letterSpacing(0)
-    .whiteSpace("pre")
     .align("left");
   screen.bindHidden(computed(() => !screenShown.get()));
 
+  const videoStage = new Box().fill();
+  const videoMount = new Box().fill();
+  videoMount.bindHidden(screenShown).child(videoStage);
+
   const stage = new Box()
-    .bg("#000")
+    .bg(rgb(0, 0, 0))
     .flexRow()
     .items("center")
     .justify("center")
     .clip()
-    .child(screen);
+    .children([screen, videoMount]);
 
   // Pick the largest font size that fits the canonical 67 × 13 frame box
   // into the stage, and lock the <pre>'s width to that box. Without the
@@ -121,10 +122,10 @@ function flickView(
   }
   let stageW = 0;
   let stageH = 0;
-  stage.onResize((w, h) => {
-    stageW = w;
-    stageH = h;
-    fitFont(w, h);
+  stage.onResize(({ width, height }) => {
+    stageW = width;
+    stageH = height;
+    fitFont(width, height);
   });
 
   function setMessage(msg: string): void {
@@ -205,7 +206,9 @@ function flickView(
         .bindName(computed(() => (playing.get() ? "pause" : "play"))),
     )
     .selected(playing, (s) => s.bg(accent(0.22)).border(accent(0.7)))
-    .onClick(() => cx.dispatch("toggle-play"));
+    .onClick(() => {
+      cx.dispatch("toggle-play");
+    });
 
   const seekWrap = new Box().grow().flexRow().items("center").child(seek.grow());
 
@@ -252,7 +255,7 @@ function flickView(
 
     loading = true;
     currentFile = file || path;
-    cx.chrome.setTitle(title || "Flick");
+    cx.window.title(title || "Flick");
     setMessage("LOADING…");
 
     const callbacks = {
@@ -273,14 +276,10 @@ function flickView(
       onPlayingChange: (p: boolean) => playing.set(p),
     };
 
-    // Both backends take the opaque hostEl handle straight through — no cast
-    // needed either side (§627 Phase 3 §4 dropped video-backend.ts's old
-    // `HTMLElement` param; the platform-backed `MediaHost.attach` already
-    // takes `unknown`, same posture as the asciimation backend's `screen`).
     backend =
       kind === "asciimation"
         ? createAsciimationBackend({ screen, callbacks })
-        : createVideoBackend({ stage, callbacks });
+        : createVideoBackend({ stage: videoStage, callbacks });
 
     try {
       if (kind === "asciimation") await backend.load({ file });
@@ -339,19 +338,18 @@ function flickView(
   }
 
   // Pause when the page goes away (bfcache restore must not keep playing).
-  const onPagehide = () => backend?.pause();
-  globalThis.addEventListener("pagehide", onPagehide);
+  const stopPageHide = onPageHide(() => backend?.pause());
 
   setMessage("NO MOVIE LOADED");
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .fill()
     .bg(bgWindow())
     .minH(280)
     .child(stage.grow().minH(0))
     .child(transport.flexNone());
-  // Mobile: drop the desktop min-width so the transport/seek chrome fits
+  // Mobile: drop the desktop min-width so the transport/seek window fits
   // the viewport (the ASCII frame stays centered+clipped in the stage).
   if (!isMobile()) root.minW(520);
 
@@ -361,15 +359,15 @@ function flickView(
     loadDefaultIfIdle,
     pause: () => backend?.pause(),
     cleanup: () => {
-      globalThis.removeEventListener("pagehide", onPagehide);
+      stopPageHide();
       backend?.dispose();
       backend = null;
     },
   };
 }
 
-export function buildFlickView(chrome: WindowChrome): FlickView {
-  const { openFile, loadDefaultIfIdle, pause, cleanup, dispose } = mountView(chrome, flickView);
+export function buildFlickView(window: Window): FlickView {
+  const { openFile, loadDefaultIfIdle, pause, cleanup, dispose } = mountView(window, flickView);
   return {
     openFile,
     loadDefaultIfIdle,

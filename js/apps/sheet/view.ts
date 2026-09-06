@@ -1,17 +1,15 @@
-// Sheet body view — the toolkit chrome for ONE sheet window: the read-only
+// Sheet body view — the toolkit window for ONE sheet window: the read-only
 // banner, the format yore-toolbar (cell-ref readout + bold/italic + align + number
 // formats + the inert row/col insert-delete cluster + FancyText/Clipart), the
-// formula bar (an `fx` label + a driver-owned `<input>` in a host slot), the grid
-// host, and the yore-statusbar (summary + path + collab chip). The `<table>` grid,
-// the floating-image overlay, and ALL cell/selection/edit/fill/resize/formula
-// logic live in sheet-window.ts (the DOM driver) behind the grid + formula host
-// slots; the driver adopts the grid content sheet into the window's shadow root.
+// formula bar (an `fx` label + `Input`), the Sheet widget, and the yore-statusbar
+// (summary + path + collab chip). Cell/selection/edit/fill/resize/image logic
+// lives in the Sheet widget and the application policy driver.
 // Zero app CSS in the view: fluent widget styles only.
 
 import {
-  Window,
-  Box,
   Label,
+  Input,
+  Sheet,
   Toolbar,
   ToolButton,
   ToolbarSeparator,
@@ -20,10 +18,13 @@ import {
   ShareStatus,
   signal,
   computed,
-  accent,
-  fg,
+  accentColor,
+  foregroundColor,
+  transparentColor as transparent,
+  windowColor as bgWindow,
   type ShareStatusInfo,
-  type WindowChrome,
+  type Window,
+  Box,
 } from "../../../sdk/gui/toolkit.ts";
 
 // Style/format buttons: [id, glyph, tooltip]. `id` is both the dispatch command
@@ -65,8 +66,8 @@ export interface SheetViewOpts {
 
 export interface SheetViewHandle {
   root: Window;
-  gridHost: Box;
-  formulaHost: Box;
+  sheet: Sheet;
+  formula: Input;
   /** The active cell's A1 ref, shown in the cell-ref readout. */
   setCellRef(ref: string): void;
   /** Reflect the active cell's toggled styles/format (ids: cmd names +
@@ -81,7 +82,7 @@ export interface SheetViewHandle {
   clearShareStatus(): void;
 }
 
-export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): SheetViewHandle {
+export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
   const activeButtons = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
   const buttons: ToolButton[] = [];
@@ -94,7 +95,7 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
       // Match the classic `.sheet-btn[data-active]` highlight (base.css accent .12).
       .selected(
         computed(() => activeButtons.get().has(id)),
-        (s) => s.bg(accent(0.12)),
+        (s) => s.bg(accentColor(0.12)),
       )
       .onClick(fire);
     buttons.push(b);
@@ -113,76 +114,83 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .padX(6)
     .h(22)
     .align("center")
-    .bg("var(--bg-window)")
-    .border(accent(0.4))
+    .bg(bgWindow())
+    .border(accentColor(0.4))
     .size(14);
 
-  const toolbar = new Toolbar()
-    .flexWrap("wrap")
-    .child(cellRef)
-    .child(new ToolbarSeparator())
-    .children(STYLE_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))))
-    .child(new ToolbarSeparator())
-    .children(ALIGN_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))))
-    .child(new ToolbarSeparator())
-    .children(FMT_CMDS.map(([id, g, t]) => toggleButton("fmt:" + id, g, t, () => opts.onFmt(id))))
-    .child(new ToolbarSeparator())
-    .children(INERT_CMDS.map(([g, t]) => plainButton(g, t, () => {})))
-    .child(new ToolbarSeparator())
+  const toolbar = new Toolbar().flexWrap("wrap").child(cellRef);
+  toolbar.child(new ToolbarSeparator());
+  toolbar.children(STYLE_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))));
+  toolbar.child(new ToolbarSeparator());
+  toolbar.children(ALIGN_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))));
+  toolbar.child(new ToolbarSeparator());
+  toolbar.children(
+    FMT_CMDS.map(([id, g, t]) => toggleButton("fmt:" + id, g, t, () => opts.onFmt(id))),
+  );
+  toolbar.child(new ToolbarSeparator());
+  toolbar.children(INERT_CMDS.map(([g, t]) => plainButton(g, t, () => {})));
+  toolbar.child(new ToolbarSeparator());
+  toolbar
     .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
     .child(plainButton("image", "Insert Clipart", () => opts.onClipart()));
 
-  // Formula bar: an italic `fx` label + a host box the driver fills with the
-  // `<input>` (driver-owned so it can read .value / set .readOnly directly).
+  // Formula bar: an italic `fx` label + a text field. The driver
+  // reads/writes only the field's semantic value, key, and read-only API.
   const fxLabel = new Label()
     .text("fx")
     .w(36)
     .align("center")
     .size(12)
     .italic()
-    .color(fg(0.7))
-    .borderRight(accent(0.25))
-    .bg(accent(0.04));
-  const formulaHost = new Box().grow().minW(0).flexRow();
+    .color(foregroundColor(0.7))
+    .borderRight(accentColor(0.25))
+    .bg(accentColor(0.04));
+  const formula = new Input({ bare: true })
+    .growAuto()
+    .minW(0)
+    .h(22)
+    .border(transparent(), 0)
+    .padX(6)
+    .padY(0)
+    .bg(transparent())
+    .color(foregroundColor())
+    .size(12);
   const formulaBar = new Box()
     .flexRow()
     .items("stretch")
     .h(22)
-    .bg("var(--bg-window)")
-    .borderBottom(accent(0.3))
-    .children([fxLabel, formulaHost]);
+    .bg(bgWindow())
+    .borderBottom(accentColor(0.3))
+    .children([fxLabel, formula]);
 
   const banner = new Label()
     .text("Read only — this file lives on another machine.")
     .padX(10)
     .padY(4)
     .size(12)
-    .bg(accent(0.08))
-    .borderBottom(accent(0.3))
+    .bg(accentColor(0.08))
+    .borderBottom(accentColor(0.3))
     .bindHidden(bannerHidden);
 
-  // The grid host: the driver builds the scroll region, `<table>`, and overlay
-  // inside; its adopted content sheet sizes them.
-  const gridHost = new Box().grow().relative().clip().minW(0).minH(0);
+  // The Sheet widget owns the grid and its interaction surface.
+  const sheet = new Sheet().grow().minW(0).minH(0);
 
-  const statusSummary = new Label().text("").color(fg(0.85));
-  const statusPath = new Label().text("").color(fg(0.55)).ellipsis();
+  const statusSummary = new Label().text("").color(foregroundColor(0.85));
+  const statusPath = new Label().text("").color(foregroundColor(0.55)).ellipsis();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
-  const statusbar = new StatusBar()
-    .gap(12)
-    .children([statusSummary, new Spacer(), statusPath, shareStatus]);
+  const statusbar = new StatusBar().gap(12).children([statusSummary, new Spacer(), statusPath]);
+  statusbar.child(shareStatus);
 
-  const root = new Window(chrome)
+  const root = window
     .flexCol()
     .fill()
-    .bg("var(--bg-window)")
-    .color(fg())
-    .children([banner, toolbar, formulaBar, gridHost, statusbar]);
-
+    .bg(bgWindow())
+    .color(foregroundColor())
+    .children([banner, toolbar, formulaBar, sheet, statusbar]);
   return {
     root,
-    gridHost,
-    formulaHost,
+    sheet,
+    formula,
     setCellRef: (ref) => cellRef.text(ref),
     setActiveButtons: (ids) => activeButtons.set(ids),
     setStatus: (summary, path) => {

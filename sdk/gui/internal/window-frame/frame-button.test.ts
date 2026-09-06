@@ -1,0 +1,47 @@
+import { expect, test } from "bun:test";
+import { WinButton } from "./frame-button.ts";
+
+const kinds = ["close", "min", "max", "collapse"] as const;
+
+test("WinButton preserves each semantic window-control state", () => {
+  const widgetKinds = {
+    close: "window-close",
+    min: "window-minimize",
+    max: "window-maximize",
+    collapse: "window-collapse",
+  } as const;
+  for (const kind of kinds) {
+    const button = new WinButton(kind, 11);
+    expect(button.snapshot()).toMatchObject({
+      kind: widgetKinds[kind],
+      state: {
+        layout: {
+          width: { unit: "px", value: 11 },
+          height: { unit: "px", value: 11 },
+        },
+        paint: {
+          border: {
+            color: { token: "foreground", opacity: 0.7 },
+            width: 1,
+            pattern: "solid",
+          },
+          background: { token: "button" },
+          foreground: { token: "foreground", opacity: 0.7 },
+        },
+      },
+    });
+  }
+});
+
+test("paper close control uses typed accent mixing", () => {
+  expect(new WinButton("close", 8, true).snapshot().state.paint).toMatchObject({
+    border: { color: { token: "accent", opacity: 0.75 } },
+    background: {
+      mix: [
+        { token: "accent", opacity: 1 },
+        { rgb: [255, 255, 255], opacity: 1 },
+      ],
+      ratio: 0.18,
+    },
+  });
+});

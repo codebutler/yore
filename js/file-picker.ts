@@ -56,12 +56,13 @@
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { customDialog } from "./dialog.ts";
-import { createFolderView, folderViewSheet } from "./folder-view.ts";
+import { createFolderView } from "./folder-view.ts";
 import { PathBar } from "./path-bar.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { iconTileSheet } from "./icon-tile.ts";
+import type { KeySample } from "../sdk/platform/input.ts";
 // Type-only — erased at runtime, so the lazy-toolkit boot rule below holds.
 import type { Input as InputWidget } from "../sdk/gui/toolkit.ts";
+import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 
 // File Picker is loaded on demand by its callers; it is not part of the
 // pre-service-worker boot graph. Its heavier toolkit/store dependencies are
@@ -90,13 +91,11 @@ function selectableTypesFor(mode: string, accept: string[] | undefined) {
 }
 
 function loadView(): "list" | "icons" {
-  const v = localStorage.getItem(VIEW_KEY);
+  const v = readLocalStorage(VIEW_KEY);
   return v === "list" ? "list" : "icons";
 }
 function saveView(v: string) {
-  try {
-    localStorage.setItem(VIEW_KEY, v);
-  } catch {}
+  writeLocalStorage(VIEW_KEY, v);
 }
 
 export interface PickPathOpts {
@@ -131,7 +130,18 @@ export async function pickPath({
     import("./places-tree.ts"),
     import("../sdk/gui/toolkit.ts"),
   ]);
-  const { Box, FieldLabel, Input, SplitView, Tree, ViewToggle, signal, accent, fg } = tk;
+  const {
+    Box,
+    Input,
+    SplitView,
+    Tree,
+    ViewToggle,
+    signal,
+    accentColor,
+    foregroundColor,
+    inputColor,
+    transparentColor,
+  } = tk;
 
   let currentPath = startPath || "/";
   const viewModeSig = signal(loadView());
@@ -216,17 +226,17 @@ export async function pickPath({
   // the field (for overwrite).
   let savebar: InstanceType<typeof Box> | null = null;
   if (mode === "save") {
-    const label = new FieldLabel("Save As:").color(fg(0.85)).flexNone();
+    const label = new Box().text("Save As:").color(foregroundColor(0.85)).flexNone();
     nameInput = new Input({ bare: true })
       .growAuto()
       .minW(0)
       .font("inherit")
       .padX(8)
       .padY(4)
-      .color(fg())
-      .bg("var(--bg-input)")
-      .border(accent(0.45))
-      .focusStyle((i) => i.outline("none").border(accent(0.8)));
+      .color(foregroundColor())
+      .bg(inputColor())
+      .border(accentColor(0.45))
+      .focusStyle((i) => i.outline(transparentColor(), 0).border(accentColor(0.8)));
     if (defaultName) nameInput.value(defaultName);
     nameInput.onInput(() => updatePrimary());
     savebar = new Box().flexRow().items("center").flexNone().gap(8).child(label).child(nameInput);
@@ -248,7 +258,7 @@ export async function pickPath({
     })
     .onToggle((id, expanded) => treeStore.toggle(id, expanded))
     .onContext((d) => {
-      if (d.kind !== "empty" && d.id) treeStore.openNodeMenu(d.x, d.y, d.id, (p) => navigateTo(p));
+      if (d.kind !== "root" && d.id) treeStore.openNodeMenu(d.x, d.y, d.id, (p) => navigateTo(p));
     });
 
   function syncTree() {
@@ -263,8 +273,8 @@ export async function pickPath({
     .flex("0 0 168px")
     .minH(0)
     .padY(4)
-    .border(accent(0.35))
-    .bg(accent(0.06))
+    .border(accentColor(0.35))
+    .bg(accentColor(0.06))
     .clip()
     .child(tree);
 
@@ -362,10 +372,9 @@ export async function pickPath({
     },
   });
 
-  // The folder-view's own root already self-sizes as a flex child
-  // (js/folder-view.js's folderViewSheet() sets flex/min-height/display on
-  // `.yore-folder-view`); this wrapper just carries the framing border.
-  const viewHost = new Box().flexCol().growAuto().minH(0).border(accent(0.35));
+  // Folder View's semantic root already self-sizes as a flex child; this
+  // wrapper just carries the framing border.
+  const viewHost = new Box().flexCol().growAuto().minH(0).border(accentColor(0.35));
   view.mountInto(viewHost);
   paneBox.child(viewHost);
 
@@ -388,8 +397,8 @@ export async function pickPath({
     .gap(8)
     .font("'VT323', monospace")
     .size(15)
-    .color(fg(0.95))
-    .whiteSpace("normal")
+    .color(foregroundColor(0.95))
+    .normalWhitespace()
     .child(split);
   if (savebar) wrap.child(savebar);
 
@@ -416,10 +425,7 @@ export async function pickPath({
   // the keyboard broker BEFORE customDialog opens, so the dialog's own
   // handler (Enter=confirm / Escape=cancel) sits above us and wins those
   // keys; we only claim the arrows it leaves unhandled.
-  // Cast: js/keyboard.ts's pushHandler still carries a call-site-union
-  // handler type mid-conversion; the real contract is (e: KeyboardEvent) =>
-  // boolean | void, which this handler satisfies.
-  const keyNavHandler = (e: KeyboardEvent) => {
+  const keyNavHandler = (e: KeySample) => {
     if (isTextInput(e)) return false;
     if (
       e.key !== "ArrowUp" &&
@@ -430,10 +436,7 @@ export async function pickPath({
       return false;
     return view.handleArrowKey(e);
   };
-  const offKeyNav = pushHandler(
-    "file-picker-nav",
-    keyNavHandler as Parameters<typeof pushHandler>[1],
-  );
+  const offKeyNav = pushHandler("file-picker-nav", keyNavHandler);
 
   const dlg = customDialog({
     title: title || defaultTitleFor(mode),
@@ -441,7 +444,6 @@ export async function pickPath({
     okLabel,
     cancelLabel: "Cancel",
     parent,
-    styles: [iconTileSheet(), folderViewSheet()],
     windowClass: "yore-file-picker-dialog",
     growBody: true,
     // Seed the OK button's initial state — nothing selected yet, unless a

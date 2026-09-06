@@ -38,6 +38,7 @@ import {
   pickupHitbox,
 } from "./entities.ts";
 import { ROOMS, START_ROOM_ID, spawnFor } from "./rooms.ts";
+import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 
 // ── Types ──────────────────────────────────────────────────────────
 // One shared shape for the game state — every step/render helper takes
@@ -449,197 +450,134 @@ function respawnAfterDeath(
 
 // ── Render ─────────────────────────────────────────────────────────
 
-// Cached dither pattern. Rebuilt when the palette flips (dark mode).
-let ditherPattern: CanvasPattern | null = null;
-let ditherDark: boolean | null = null;
-
-export function renderGame(
-  g: GliderState,
-  ctx: OffscreenCanvasRenderingContext2D,
-  W: number,
-  H: number,
-  dark: boolean,
-) {
+export function renderGame(g: GliderState, W: number, H: number, dark: boolean): CanvasPrimitive[] {
   const fg = dark ? "#fff" : "#000";
   const bg = dark ? "#000" : "#fff";
-
-  // Background fill — wallpaper texture across the interior, solid bg
-  // under the chrome bands so dithering doesn't show through gaps.
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
-
-  // Interior band, filled with the cached 8x8 dither pattern.
-  ensureDither(ctx, fg, bg, dark);
-  ctx.fillStyle = ditherPattern ?? bg;
-  ctx.fillRect(WALL_W, CEIL_Y, W - WALL_W * 2, FLOOR_Y - CEIL_Y);
-
-  // Solid chrome bands: ceiling, floor, side walls.
-  ctx.fillStyle = fg;
-  ctx.fillRect(0, 0, W, CEIL_Y);
-  ctx.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
-  ctx.fillRect(0, 0, WALL_W, H);
-  ctx.fillRect(W - WALL_W, 0, WALL_W, H);
-
-  // Wainscoting line — thin highlight a few px below the ceiling band,
-  // gives the room a hand-drawn Mac feel without extra sprites.
-  ctx.fillRect(WALL_W, CEIL_Y + 18, W - WALL_W * 2, 1);
-
-  for (const v of g.room?.vents || []) drawVent(ctx, v, fg);
-  for (const p of g.room?.pickups || []) drawPickup(ctx, p, fg);
-  for (const h of g.room?.hazards || []) drawHazard(ctx, h, fg);
-
-  drawPlane(ctx, g.plane, fg, g.nowMs < g.balloonUntil);
-
-  // Room transition cross-fade — solid bg overlay that peaks at the
-  // midpoint so the swap from old → new room reads as a flash.
-  if (g.phase === "transitioning") {
-    const t = Math.min(1, g.transT / TRANSITION_MS);
-    const alpha = t < 0.5 ? t * 2 : (1 - t) * 2;
-    ctx.fillStyle = bg;
-    ctx.globalAlpha = alpha;
-    ctx.fillRect(0, 0, W, H);
-    ctx.globalAlpha = 1;
-  }
-}
-
-function drawPickup(ctx: OffscreenCanvasRenderingContext2D, p: Pickup, fg: string) {
-  if (p.taken) return;
-  if (p.kind === "battery") drawSprite(ctx, BATTERY, p.x, p.y, fg);
-  else if (p.kind === "balloon") drawSprite(ctx, BALLOON, p.x, p.y, fg);
-  else if (p.kind === "rubberband") drawSprite(ctx, RUBBERBAND, p.x, p.y, fg);
-}
-
-function drawHazard(ctx: OffscreenCanvasRenderingContext2D, h: Hazard, fg: string) {
-  if (h.kind === "candle") {
-    drawSprite(ctx, CANDLE_BODY, h.x - 2, h.y - 7, fg);
-    const flame = CANDLE_FLAME[h._frame || 0];
-    drawSprite(ctx, flame, h.x - 2, h.y - 11, fg);
-  } else if (h.kind === "clock") {
-    drawSprite(ctx, CLOCK, h.x, h.y - 10, fg);
-  } else if (h.kind === "drip") {
-    drawSprite(ctx, DRIP_HEAD, h.x - 2, h.y, fg);
-    if (h._dropY != null) {
-      drawSprite(ctx, DROPLET, h.x - 1, h._dropY, fg);
-    } else if (h._splashing) {
-      // Splash burst sits just above the floor line; on a 1-bit screen
-      // bleeding into the floor band is fine.
-      const sp = SPLASH[h._splashFrame || 0];
-      drawSprite(ctx, sp, h.x - 2, FLOOR_Y - 2, fg);
+  const c = (v: string, a = 1) =>
+    rgbColor(v === "#fff" ? 255 : 0, v === "#fff" ? 255 : 0, v === "#fff" ? 255 : 0, a);
+  const primitives: CanvasPrimitive[] = [
+    { type: "rectangle", origin: [0, 0], size: [W, H], fill: c(bg) },
+    {
+      type: "rectangle",
+      origin: [WALL_W, CEIL_Y],
+      size: [W - WALL_W * 2, FLOOR_Y - CEIL_Y],
+      fill: c(fg),
+      dither: { density: 0.0625, surface: c(bg) },
+    },
+    { type: "rectangle", origin: [0, 0], size: [W, CEIL_Y], fill: c(fg) },
+    { type: "rectangle", origin: [0, FLOOR_Y], size: [W, H - FLOOR_Y], fill: c(fg) },
+    { type: "rectangle", origin: [0, 0], size: [WALL_W, H], fill: c(fg) },
+    { type: "rectangle", origin: [W - WALL_W, 0], size: [WALL_W, H], fill: c(fg) },
+    { type: "line", from: [WALL_W, CEIL_Y + 18], to: [W - WALL_W, CEIL_Y + 18], color: c(fg) },
+  ];
+  const addSprite = (grid: SpriteGrid, x: number, y: number, flip = false) => {
+    const children: CanvasPrimitive[] = [];
+    for (let r = 0; r < grid.length; r++)
+      for (let col = 0; col < grid[r].length; col++)
+        if (grid[r][col])
+          children.push({ type: "rectangle", origin: [col, r], size: [1, 1], fill: c(fg) });
+    primitives.push({
+      type: "group",
+      children,
+      transform: {
+        translate: [flip ? Math.floor(x) + grid[0].length : Math.floor(x), Math.floor(y)],
+        scale: [flip ? -1 : 1, 1],
+      },
+    });
+  };
+  for (const v of g.room?.vents || []) {
+    if (v.side === "left" || v.side === "right") {
+      for (let i = 0; i < v.w; i += 2)
+        primitives.push({
+          type: "rectangle",
+          origin: [Math.floor(v.x), Math.floor(v.y + i)],
+          size: [4, 1],
+          fill: c(fg),
+        });
+      continue;
     }
-  } else if (h.kind === "outlet") {
-    // Plate sits centered on the wall mount point (y - 5 raises it so
-    // the centerline of the 10px plate aligns with `y`).
-    drawSprite(ctx, OUTLET, h.x, h.y - 5, fg);
-    if (h._active) {
-      // Crackle bolt — alternating-row dots out to `OUTLET_SPARK_LEN`,
-      // with a sparkly tip glyph at the far end.
-      const yC = h.y + 4;
-      const len = OUTLET_SPARK_LEN;
-      const startX = (h.dir ?? 0) > 0 ? h.x + 8 : h.x - len;
-      ctx.fillStyle = fg;
-      for (let i = 0; i < len; i += 2) {
-        const offY = ((h._sparkFrame || 0) + i) & 1 ? -1 : 1;
-        ctx.fillRect(Math.floor(startX + i), Math.floor(yC + offY), 1, 1);
+    const tileW = VENT[0].length;
+    const tiles = Math.max(1, Math.ceil(v.w / tileW));
+    for (let i = 0; i < tiles; i++) addSprite(VENT, v.x + i * tileW, v.y);
+    const cx = v.x + v.w / 2;
+    const phase = Math.floor(g.nowMs / 200) % 3;
+    for (let k = 0; k < 3; k++) {
+      if (k === phase) continue;
+      const y = v.y - 6 - k * 5;
+      for (const [dx, dy] of [
+        [-2, 0],
+        [-1, 1],
+        [0, 2],
+        [1, 1],
+        [2, 0],
+      ] as const)
+        primitives.push({
+          type: "rectangle",
+          origin: [Math.floor(cx + dx), Math.floor(y + dy)],
+          size: [1, 1],
+          fill: c(fg),
+        });
+    }
+  }
+  for (const p of g.room?.pickups || [])
+    if (!p.taken)
+      addSprite(
+        p.kind === "battery" ? BATTERY : p.kind === "balloon" ? BALLOON : RUBBERBAND,
+        p.x,
+        p.y,
+      );
+  for (const h of g.room?.hazards || []) {
+    if (h.kind === "candle") {
+      addSprite(CANDLE_BODY, h.x - 2, h.y - 7);
+      addSprite(CANDLE_FLAME[h._frame || 0], h.x - 2, h.y - 11);
+    } else if (h.kind === "clock") {
+      addSprite(CLOCK, h.x, h.y - 10);
+    } else if (h.kind === "drip") {
+      addSprite(DRIP_HEAD, h.x - 2, h.y);
+      if (h._dropY != null) addSprite(DROPLET, h.x - 1, h._dropY);
+      else if (h._splashing) addSprite(SPLASH[h._splashFrame || 0], h.x - 2, FLOOR_Y - 2);
+    } else {
+      addSprite(OUTLET, h.x, h.y - 5);
+      if (h._active) {
+        const y = h.y + 4;
+        const len = OUTLET_SPARK_LEN;
+        const startX = (h.dir ?? 0) > 0 ? h.x + 8 : h.x - len;
+        for (let i = 0; i < len; i += 2) {
+          const offY = ((h._sparkFrame || 0) + i) & 1 ? -1 : 1;
+          primitives.push({
+            type: "rectangle",
+            origin: [Math.floor(startX + i), Math.floor(y + offY)],
+            size: [1, 1],
+            fill: c(fg),
+          });
+        }
+        const tipX = (h.dir ?? 0) > 0 ? startX + len - 3 : startX;
+        addSprite(SPARK_TIP, tipX, y - 1);
       }
-      const tipX = (h.dir ?? 0) > 0 ? startX + len - 3 : startX;
-      drawSprite(ctx, SPARK_TIP, tipX, yC - 1, fg);
     }
   }
-}
-
-function drawVent(ctx: OffscreenCanvasRenderingContext2D, v: Vent, color: string) {
-  if (v.side === "left" || v.side === "right") {
-    // Wall-mounted vent — column of horizontal slats.
-    ctx.fillStyle = color;
-    for (let i = 0; i < v.w; i += 2) {
-      ctx.fillRect(Math.floor(v.x), Math.floor(v.y + i), 4, 1);
-    }
-    return;
-  }
-  // Floor vent — tile the VENT sprite across the configured width.
-  const tileW = VENT[0].length;
-  const tiles = Math.max(1, Math.ceil(v.w / tileW));
-  for (let i = 0; i < tiles; i++) {
-    drawSprite(ctx, VENT, v.x + i * tileW, v.y, color);
-  }
-  // Upward chevrons above the grille animate to read as airflow. Three
-  // arrows with one suppressed per frame for a rolling effect.
-  ctx.fillStyle = color;
-  const cx = v.x + v.w / 2;
-  const phase = Math.floor(performance.now() / 200) % 3;
-  for (let k = 0; k < 3; k++) {
-    if (k === phase) continue;
-    const yC = v.y - 6 - k * 5;
-    ctx.fillRect(Math.floor(cx - 2), Math.floor(yC), 1, 1);
-    ctx.fillRect(Math.floor(cx - 1), Math.floor(yC + 1), 1, 1);
-    ctx.fillRect(Math.floor(cx), Math.floor(yC + 2), 1, 1);
-    ctx.fillRect(Math.floor(cx + 1), Math.floor(yC + 1), 1, 1);
-    ctx.fillRect(Math.floor(cx + 2), Math.floor(yC), 1, 1);
-  }
-}
-
-function drawSprite(
-  ctx: OffscreenCanvasRenderingContext2D,
-  grid: SpriteGrid,
-  x: number,
-  y: number,
-  color: string,
-) {
-  ctx.fillStyle = color;
-  for (let r = 0; r < grid.length; r++) {
-    const row = grid[r];
-    for (let c = 0; c < row.length; c++) {
-      if (row[c]) ctx.fillRect(Math.floor(x + c), Math.floor(y + r), 1, 1);
-    }
-  }
-}
-
-// The 8x8 tile is built on an `OffscreenCanvas` so this file stays DOM-free.
-function ensureDither(
-  ctx: OffscreenCanvasRenderingContext2D,
-  fg: string,
-  bg: string,
-  dark: boolean,
-) {
-  if (ditherPattern && ditherDark === dark) return;
-  const off = new OffscreenCanvas(8, 8);
-  const oc = off.getContext("2d");
-  if (!oc) return;
-  oc.fillStyle = bg;
-  oc.fillRect(0, 0, 8, 8);
-  oc.fillStyle = fg;
-  // Sparse dot grid — one pixel per 4x4 cell (~6% coverage). A faithful
-  // light System-7 wallpaper texture: enough to read as patterned wall
-  // without drowning the black furniture/hazards/plane drawn over it (a
-  // 50% checker did exactly that — the room looked like solid grey).
-  for (let y = 0; y < 8; y += 4) {
-    for (let x = 0; x < 8; x += 4) {
-      oc.fillRect(x, y, 1, 1);
-    }
-  }
-  ditherPattern = ctx.createPattern(off, "repeat");
-  ditherDark = dark;
-}
-
-function drawPlane(
-  ctx: OffscreenCanvasRenderingContext2D,
-  p: Plane,
-  color: string,
-  balloonActive: boolean,
-) {
-  ctx.fillStyle = color;
-  const flipped = p.facing < 0;
-  for (let r = 0; r < PLANE.length; r++) {
-    const row = PLANE[r];
-    for (let c = 0; c < row.length; c++) {
-      if (!row[c]) continue;
-      const dx = flipped ? row.length - 1 - c : c;
-      ctx.fillRect(Math.floor(p.x + dx), Math.floor(p.y + r), 1, 1);
-    }
-  }
-  // Small floating dot above the plane while a balloon is carrying it
-  // — gives the player visual feedback for the anti-gravity window.
-  if (balloonActive) {
-    ctx.fillRect(Math.floor(p.x + PLANE_W / 2), Math.floor(p.y - 4), 2, 2);
-  }
+  addSprite(PLANE, g.plane.x, g.plane.y, g.plane.facing < 0);
+  if (g.nowMs < g.balloonUntil)
+    primitives.push({
+      type: "rectangle",
+      origin: [g.plane.x + PLANE_W / 2, g.plane.y - 4],
+      size: [2, 2],
+      fill: c(fg),
+    });
+  if (g.phase === "transitioning")
+    primitives.push({
+      type: "rectangle",
+      origin: [0, 0],
+      size: [W, H],
+      fill: c(
+        bg,
+        Math.min(
+          1,
+          g.transT / TRANSITION_MS < 0.5
+            ? (g.transT / TRANSITION_MS) * 2
+            : (1 - g.transT / TRANSITION_MS) * 2,
+        ),
+      ),
+    });
+  return primitives;
 }

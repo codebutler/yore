@@ -41,7 +41,14 @@ import {
 import { mountWindow, type WindowManifest } from "../app-mount.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
-import { Box, Label, StatusBar } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Label,
+  StatusBar,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as input,
+} from "../../sdk/gui/toolkit.ts";
 import { createVM } from "../wren/index.ts";
 import {
   DROPLETS_DIR,
@@ -97,10 +104,10 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     function append(text: string, kind: string) {
       if (!conOut) return;
       const line = new Label().text(text);
-      if (kind === "err") line.color("rgb(var(--c-accent))");
-      else if (kind === "info") line.color("rgb(var(--c-fg) / 0.55)").italic();
-      else line.color("rgb(var(--c-fg) / 0.9)");
-      conOut.child(line).resetScroll(Number.MAX_SAFE_INTEGER);
+      if (kind === "err") line.color(accent());
+      else if (kind === "info") line.color(fg(0.55)).italic();
+      else line.color(fg(0.9));
+      conOut.child(line).scrollToEnd();
     }
 
     async function ensureConsole() {
@@ -110,7 +117,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         .scrollY()
         .padY(6)
         .padX(8)
-        .bg("var(--bg-input)")
+        .bg(input())
         .size(15)
         .lineHeight(1.3)
         .preWrap()

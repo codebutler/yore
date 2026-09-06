@@ -1,11 +1,10 @@
-// Calendar main-window view — the toolkit chrome for the singleton calendar:
+// Calendar main-window view — the toolkit window for the singleton calendar:
 // the toolbar (view Tabs Month/Week/Day/Agenda + a period title + Today/New
 // buttons), a resizable SplitView of the left rail and the active calendar
 // view. All content is composed directly from toolkit widgets.
 // All store/navigation/editor logic lives in index.ts. Zero app CSS.
 
 import {
-  Window,
   Box,
   Span,
   Toolbar,
@@ -17,11 +16,14 @@ import {
   Spacer,
   signal,
   bindWidget,
-  accent,
-  fg,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  hexColor as hex,
+  windowColor as bgWindow,
+  type Window,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
 
@@ -35,6 +37,7 @@ export interface CalendarViewOpts {
 
 export interface CalendarViewHandle {
   root: Window;
+  dispose(): void;
   /** Sync the toolbar period label (headerFor). */
   setTitle: (text: string) => void;
   /** Reflect the active view in the tab strip. */
@@ -47,10 +50,7 @@ export interface CalendarViewHandle {
   getActiveCategories: () => Set<string>;
 }
 
-export function buildCalendarView(
-  chrome: WindowChrome,
-  opts: CalendarViewOpts,
-): CalendarViewHandle {
+function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarViewHandle, "dispose"> {
   const viewSig = signal<string>("month");
 
   // ── toolbar ──────────────────────────────────────────────────────────────
@@ -75,14 +75,9 @@ export function buildCalendarView(
     .icon("plus")
     .tooltip("New event")
     .onClick(() => opts.onNewEvent());
-  const toolbar = new Toolbar().children([
-    tabs,
-    new Spacer(),
-    title,
-    new Spacer(),
-    todayBtn,
-    newBtn,
-  ]);
+  const toolbar = new Toolbar();
+  toolbar.child(tabs);
+  toolbar.children([new Spacer(), title, new Spacer(), todayBtn, newBtn]);
 
   // ── left rail: mini-month host + category checklist ──────────────────────
   const activeCategories = new Set<string>(CATEGORIES.map((c) => c.key));
@@ -92,7 +87,7 @@ export function buildCalendarView(
       else activeCategories.delete(cat.key);
       opts.onFilterChange(new Set(activeCategories));
     });
-    const swatch = new Box().w(10).h(10).rounded(2).flexNone().bg(cat.color);
+    const swatch = new Box().w(10).h(10).rounded(2).flexNone().bg(hex(cat.color));
     const name = new Span().text(cat.label);
     return new Box().flexRow().items("center").gap(6).padY(2).children([box, swatch, name]);
   });
@@ -137,12 +132,7 @@ export function buildCalendarView(
     .minW(0)
     .minH(0);
 
-  const root = new Window(chrome)
-    .flexCol()
-    .fill()
-    .bg("var(--bg-window)")
-    .color(fg())
-    .children([toolbar, split]);
+  const root = window.flexCol().fill().bg(bgWindow()).color(fg()).children([toolbar, split]);
 
   return {
     root,
@@ -151,4 +141,8 @@ export function buildCalendarView(
     setViewContent: (widget) => viewWidgetSig.set(widget),
     getActiveCategories: () => new Set(activeCategories),
   };
+}
+
+export function buildCalendarView(window: Window, opts: CalendarViewOpts): CalendarViewHandle {
+  return mountView(window, () => calendarView(window, opts));
 }

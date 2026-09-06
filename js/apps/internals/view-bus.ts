@@ -15,8 +15,11 @@ import {
   computed,
   bindWidget,
   each,
-  accent,
-  fg,
+  accentColor as accent,
+  foregroundColor as fg,
+  autoLength,
+  fr,
+  px,
   type ReadSignal,
   type Signal,
   type Widget,
@@ -168,16 +171,16 @@ function buildLogRow(evt: BusLogEvent, selectedId: Signal<number | null>): Widge
     computed(() => selectedId.get() === evt.id),
     () => selectedId.set(evt.id),
   )
-    .gridCols("64px 40px auto 1fr")
+    .gridTracks([px(64), px(40), autoLength(), fr(1)])
     .gap(6)
     .padY(2)
     .items("baseline")
-    .whiteSpace("nowrap")
+    .nowrap()
     .child(new Label().color(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
       new Label()
         .size(12)
-        .upper()
+        .uppercase()
         .letterSpacing(0.06)
         .opacity(0.8)
         .color(evt.kind === "property" ? accent(0.85) : fg(0.55))
@@ -200,11 +203,11 @@ function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
     topics,
     (topic) => buildPropRow(topic, snap, selectedTopic),
     new Box().scroll().size(14).minH(0),
-  ).child(
-    new EmptyState()
-      .osStyle()
-      .text("(no properties registered)")
-      .bindVisible(computed(() => topics.get().length === 0)),
+  );
+  list.child(
+    new EmptyState("(no properties registered)").bindVisible(
+      computed(() => topics.get().length === 0),
+    ),
   );
 
   const detail = detailPanel(

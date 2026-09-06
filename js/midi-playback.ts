@@ -16,17 +16,10 @@
 // index.html. Its shape is local to this integration instead of augmenting
 // every Window in the project.
 
-interface TonejsMidiNote {
-  time: number;
-}
-interface TonejsMidiTrack {
-  notes: TonejsMidiNote[];
-}
-interface TonejsMidi {
-  tracks: TonejsMidiTrack[];
-  duration: number;
-}
-type MidiConstructor = new (buffer: ArrayBuffer) => TonejsMidi;
+import { scheduleFrame } from "../sdk/platform/scheduling.ts";
+import { parseMidi, type MidiFile } from "../sdk/platform/vendors/midi-parser.ts";
+
+export type { MidiFile, MidiNote, MidiTrack } from "../sdk/platform/vendors/midi-parser.ts";
 
 export function unwrapRiffMidi(buffer: ArrayBuffer) {
   const view = new DataView(buffer);
@@ -51,7 +44,7 @@ export function unwrapRiffMidi(buffer: ArrayBuffer) {
 // exactly on it, so the synth has a beat to settle.
 const SKIP_LEAD_SEC = 0.25;
 
-export function firstNoteSec(midi: TonejsMidi) {
+export function firstNoteSec(midi: MidiFile) {
   let first = Infinity;
   for (const t of midi.tracks) {
     if (t.notes.length && t.notes[0].time < first) first = t.notes[0].time;
@@ -66,11 +59,7 @@ export async function loadMidiFile(url: URL | RequestInfo) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("MIDI fetch failed: " + res.status + " " + url);
   const buffer = unwrapRiffMidi(await res.arrayBuffer());
-  const Midi = (window as Window & { Midi?: MidiConstructor }).Midi;
-  if (typeof Midi !== "function") {
-    throw new Error("@tonejs/midi global Midi not loaded");
-  }
-  const midi = new Midi(buffer);
+  const midi = parseMidi(buffer);
   return { midi, buffer, skipToSec: firstNoteSec(midi) };
 }
 
@@ -94,7 +83,7 @@ export function startPlaybackLoop({
   onTick?: (pos: number) => void;
   onEnd?: () => void;
 }) {
-  let rafId: number | null = null;
+  let cancelFrame: (() => void) | null = null;
   let stopped = false;
   let ended = false;
   function tick() {
@@ -102,12 +91,12 @@ export function startPlaybackLoop({
     // Backend stopped externally (pause/stop/seek-then-pause): bail out
     // without firing onEnd — that's reserved for natural track end.
     if (!backend.playing) {
-      rafId = null;
+      cancelFrame = null;
       return;
     }
     const pos = backend.getPositionSec();
     if (pos >= midi.duration) {
-      rafId = null;
+      cancelFrame = null;
       if (!ended) {
         ended = true;
         onEnd?.();
@@ -115,14 +104,14 @@ export function startPlaybackLoop({
       return;
     }
     onTick?.(pos);
-    rafId = requestAnimationFrame(tick);
+    cancelFrame = scheduleFrame(tick);
   }
-  rafId = requestAnimationFrame(tick);
+  cancelFrame = scheduleFrame(tick);
   return {
     stop() {
       stopped = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = null;
+      cancelFrame?.();
+      cancelFrame = null;
     },
   };
 }

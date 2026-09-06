@@ -8,15 +8,16 @@
 // (js/vnet/wan/config.ts); index.ts then brings wan0 up. It never touches the
 // stack itself.
 //
-// DOM-only (dialog + provider select) and dynamically imported by index.ts, so
-// that headless-importable module never drags the dialog/DOM in at load. Shown at
-// most once per profile: the decision is remembered (decline sets a flag; consent
-// leaves the pref enabled, which the guard also treats as decided). The panel can
-// still enable/disable/change the relay afterwards.
+// UI-only (dialog + provider select) and dynamically imported by index.ts, so
+// that headless-importable module never drags the dialog renderer in at load.
+// Shown at most once per profile: the decision is remembered (decline sets a
+// flag; consent leaves the pref enabled, which the guard also treats as decided).
+// The panel can still enable/disable/change the relay afterwards.
 import { customDialog } from "../../dialog.ts";
-import { Box, Para, Select, Span } from "../../../sdk/gui/toolkit.ts";
+import { Box, Para, Select, Span, signal } from "../../../sdk/gui/toolkit.ts";
 import { loadWanPrefs, saveWanPrefs } from "./config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 const OFFERED_KEY = "yore.vnet.uplinkOffered";
 
@@ -24,7 +25,7 @@ const OFFERED_KEY = "yore.vnet.uplinkOffered";
 export function uplinkConsentDecided(): boolean {
   try {
     if (loadWanPrefs().enabled) return true;
-    return localStorage.getItem(OFFERED_KEY) === "1";
+    return readLocalStorage(OFFERED_KEY) === "1";
   } catch {
     return true; // storage blocked → fail closed (never nag)
   }
@@ -32,7 +33,7 @@ export function uplinkConsentDecided(): boolean {
 
 function markOffered(): void {
   try {
-    localStorage.setItem(OFFERED_KEY, "1");
+    writeLocalStorage(OFFERED_KEY, "1");
   } catch {
     /* storage blocked — the session guard in index.ts still prevents re-prompts */
   }
@@ -48,20 +49,21 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
   markOffered(); // one-time regardless of the answer
 
   const prefs = loadWanPrefs();
-  const select = new Select(WAN_PROVIDERS.map((p) => ({ value: p.id, label: p.label }))).value(
-    prefs.provider || DEFAULT_PROVIDER_ID,
-  );
+  const provider = signal(prefs.provider || DEFAULT_PROVIDER_ID);
+  const select = new Select(WAN_PROVIDERS.map((p) => ({ value: p.id, label: p.label })))
+    .bindValue(provider)
+    .onChange((value) => provider.set(value));
 
   const intro = new Para(
     name
       ? `Something on your computer is trying to reach the internet (${name}). Route off-LAN traffic through a relay?`
       : "Something on your computer is trying to reach the internet. Route off-LAN traffic through a relay?",
-  ).m("0 0 10px");
+  ).mB(10);
 
   const row = new Box()
     .flexRow()
     .gap(8)
-    .m("0 0 10px")
+    .mB(10)
     .children([new Span("Relay"), select]);
 
   const note = new Para(
@@ -81,6 +83,6 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
   });
   if (!ok) return false;
 
-  saveWanPrefs({ ...prefs, enabled: true, provider: select.getValue() || DEFAULT_PROVIDER_ID });
+  saveWanPrefs({ ...prefs, enabled: true, provider: provider.get() || DEFAULT_PROVIDER_ID });
   return true;
 }

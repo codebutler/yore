@@ -10,7 +10,16 @@
 // own (no mount/unmount — disposal happens automatically when the caller
 // discards the previous widget).
 
-import { Box, accent, fg, bgWindow, type Widget } from "../../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  accentColor as accent,
+  foregroundColor as fg,
+  hexColor as hex,
+  rgbColor as rgb,
+  windowColor as bgWindow,
+  fr,
+  type Widget,
+} from "../../../../sdk/gui/toolkit.ts";
 import {
   monthGridDays,
   sameDay,
@@ -47,8 +56,8 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
 
   const grid = new Box()
     .grow()
-    .gridCols("repeat(7, 1fr)")
-    .gridAutoRows("1fr")
+    .gridCols(7)
+    .gridAutoRows(fr(1))
     .gap(1)
     .bg(accent(0.25))
     .minH(0)
@@ -71,7 +80,11 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
 
     const dayNumBox = new Box().size(13).weight(700).text(String(day.getDate()));
     if (isToday) {
-      dayNumBox.bg(accent(0.85)).color("rgb(255 255 255)").rounded(2).padX(4);
+      dayNumBox
+        .bg(accent(0.85))
+        .color(rgb(255, 255, 255))
+        .rounded(2)
+        .padX(4);
     }
     const dayNumRow = new Box().flexRow().justify("end").flexNone().child(dayNumBox);
 
@@ -116,8 +129,8 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     : formatTime(new Date(event.dtStart)) + " " + (event.title || "(untitled)");
   const tip = label + (event.location ? ` — ${event.location}` : "");
   return new Box()
-    .bg(color)
-    .color("rgb(255 255 255)")
+    .bg(hex(color))
+    .color(rgb(255, 255, 255))
     .padX(4)
     .padY(1)
     .size(11)
@@ -125,7 +138,7 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .rounded(2)
     .cursor("pointer")
     .ellipsis()
-    .hover((s) => s.bg(brighten(color)))
+    .hover((s) => s.bg(hex(brighten(color))))
     .tooltip(tip)
     .text(label)
     .onClick((click) => {

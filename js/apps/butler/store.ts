@@ -11,6 +11,7 @@
 import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { makeFreshChat } from "./storage.ts";
 import { statusLabelText } from "./butler-model.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 export interface ChatMessage {
   role: string;
@@ -28,15 +29,6 @@ export interface Chat {
   createdAt: number;
   updatedAt: number;
 }
-
-// Minimal structural view of `localStorage` — store.ts is DOM-free (no-DOM
-// gate, tsconfig.nodom.json's webworker-only lib), so the real `Storage`
-// DOM type isn't available; this captures just the two members used below.
-interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-const g = globalThis as unknown as { localStorage?: StorageLike };
 
 // User prefs (model / voice / tools / engine) persist across launches via
 // localStorage; conversation messages do not.
@@ -204,16 +196,14 @@ export function createButlerStore(): ButlerStore {
 
     loadPrefs() {
       try {
-        return JSON.parse(g.localStorage?.getItem(PREFS_KEY) ?? "{}");
+        return JSON.parse(readLocalStorage(PREFS_KEY) ?? "{}");
       } catch {
         return {};
       }
     },
     savePrefs(prefs) {
-      try {
-        g.localStorage?.setItem(PREFS_KEY, JSON.stringify(prefs));
-      } catch (e) {
-        console.warn("[butler] prefs save failed", e);
+      if (!writeLocalStorage(PREFS_KEY, JSON.stringify(prefs))) {
+        console.warn("[butler] prefs save failed");
       }
     },
 

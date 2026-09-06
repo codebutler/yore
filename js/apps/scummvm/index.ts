@@ -1,8 +1,8 @@
 // ScummVM — upstream emscripten port in a single yore-window. This is an sdk/gui
-// toolkit app: index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free —
-// the black stage host), and scummvm-window.ts (the DOM-owning wasm host driver
-// behind the view's `.hostEl()` host). engine.ts is also a DOM-typed driver;
-// scummvm-worker.js / games.js stay `.js` modules.
+// toolkit app: index.ts (lifecycle, DOM-free), view.ts (retained window UI),
+// and scummvm-window.ts (retained canvas + boot lifecycle). engine.ts drives
+// the worker through retained Canvas commands/events; scummvm-worker.ts /
+// games.ts stay worker/program modules.
 //
 // Launching the app boots straight into ScummVM's own launcher GUI with the
 // three bundled freeware games registered (engine.ts seeds the ini), so quitting
@@ -30,12 +30,13 @@ export function create() {
       // 640×480 stage + 1px borders / 20px titlebar — same math as DOOM.
       width: 642,
       height: 502,
+      exactInitialSize: true,
       minWidth: 420,
       minHeight: 340,
     },
-    (chrome) => {
-      const view = buildScummvmView(chrome);
-      driver = createScummvmDriver(view.host);
+    (window) => {
+      const view = buildScummvmView(window);
+      driver = createScummvmDriver(view.host, window);
       return { driver: () => driver! };
     },
     {

@@ -1,103 +1,73 @@
-// Arkanoid windowed entry. No desktop windows to use as bricks — the
-// game generates its own brick grid inside the yore-window.
-//
-// DOM-free (#627 Phase 3 §2): checked with the no-DOM lib by
-// tsconfig.nodom.json. Not a toolkit app — it drives yore-window/toy-shell
-// directly, same shape as the other toy games (see js/lib/toy-shell-types.ts
-// for the shared host contract). Every window handle this file touches is
-// opaque (`unknown`) — it never unwraps one itself. (game.ts stays a DOM
-// driver for its wallpaper window-nudging — see its header.)
+// Arkanoid windowed entry. The game is composed from the shared toolkit
+// shell and hosted by the semantic application Window.
 
-import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import { isWindowMinimized } from "../../window-manager/window-el.ts";
+import { toolkitApp } from "../../gui-app.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
 import { Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
-
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
 const TITLE = "Arkanoid";
 const APP_ID = "arkanoid-app";
 
+interface ArkanoidWindow {
+  host: ToyHost;
+  game: ToyGameHandle | null;
+  score: Span;
+  pause: ToolButton;
+}
+
 export function create() {
-  let win: unknown = null;
-  let host: ToyHost | null = null;
-  let game: ToyGameHandle | null = null;
-  let scoreEl: Span | null = null;
-  let pauseBtn: ToolButton | null = null;
-  let mountPromise: Promise<void> | null = null;
+  let app: ReturnType<typeof toolkitApp<ArkanoidWindow>>;
 
-  function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID);
-    return !!w && !isWindowMinimized(w);
-  }
-
-  async function show(): Promise<void> {
-    await ensureMounted();
-    showWindowGroup(win);
-    if (!game && host) {
-      game = createGame(host, { bricks: true, onState: applyState });
-      host.requestQuit = () => hide();
-    }
-  }
-
-  function hide(): void {
-    if (win) hideWindowGroup(win);
-  }
-
-  function onQuit(): void {
-    if (game) {
-      game.destroy();
-      game = null;
-    }
-    if (host) {
-      host.teardown();
-      host = null;
-    }
-    win = null;
-    scoreEl = null;
-    pauseBtn = null;
-    mountPromise = null;
-  }
-
-  function applyState(state: ToyGameState): void {
-    if (scoreEl) scoreEl.text("SCORE " + state.score);
-    if (pauseBtn) {
-      pauseBtn.text(state.phase === "gameover" ? "New Game" : state.paused ? "Resume" : "Pause");
-    }
-  }
-
-  function ensureMounted(): Promise<void> {
-    if (!mountPromise) mountPromise = buildWindow();
-    return mountPromise;
-  }
-
-  async function buildWindow(): Promise<void> {
-    const { wrapper, toolbar, area, statusbar } = buildToyShell();
-
-    const restartBtn = new ToolButton("New Game").onClick(() => game?.restart());
-    pauseBtn = new ToolButton("Pause").onClick(() => game?.togglePause?.());
-    toolbar.child(restartBtn).child(pauseBtn);
-
-    scoreEl = new Span("SCORE 0");
-    statusbar.child(scoreEl);
-
-    win = await mountWindow({
+  app = toolkitApp(
+    {
       app: APP_ID,
       title: TITLE,
       singleton: true,
       minimized: true,
-      isolated: true,
       minWidth: 360,
       minHeight: 320,
       width: 640,
       height: 480,
-      body: wrapper,
-    });
+    },
+    (window: Window): ArkanoidWindow => {
+      const { wrapper, toolbar, area, statusbar } = buildToyShell();
+      const value = {} as ArkanoidWindow;
 
-    host = makeWindowedHost({ area, win, pointerEvents: "auto" });
-  }
+      const restart = new ToolButton("New Game").onClick(() => value.game?.restart());
+      value.pause = new ToolButton("Pause").onClick(() => value.game?.togglePause?.());
+      toolbar.child(restart).child(value.pause);
 
-  return { show, hide, isVisible, onQuit };
+      value.score = new Span("SCORE 0");
+      statusbar.child(value.score);
+      window.child(wrapper);
+      value.host = makeWindowedHost({ area, win: window, pointerEvents: "auto" });
+      value.game = null;
+      return value;
+    },
+    {
+      onShow(value) {
+        if (!value.game) {
+          value.game = createGame(value.host, {
+            bricks: true,
+            onState(state: ToyGameState) {
+              value.score.text("SCORE " + state.score);
+              value.pause.text(
+                state.phase === "gameover" ? "New Game" : state.paused ? "Resume" : "Pause",
+              );
+            },
+          });
+        }
+        value.host.requestQuit = () => app.hide();
+      },
+      onQuit(value) {
+        value.game?.destroy();
+        value.game = null;
+        value.host.teardown();
+      },
+    },
+  );
+  return app;
 }

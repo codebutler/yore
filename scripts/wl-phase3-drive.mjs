@@ -92,8 +92,9 @@ const guestOut = await page.evaluate(() => window.__wlOut || "");
 console.log("===== GUEST CONSOLE =====\n" + guestOut + "\n===== END GUEST =====");
 
 await page.evaluate(async () => {
-  const mod = await import("/js/linux/wayland-compositor.ts");
-  window.__comp = await mod.getWaylandCompositor();
+  const mod = await import("/sdk/platform/vendors/wayland/compositor.ts");
+  const host = await import("/js/linux/wayland-window-host.ts");
+  window.__comp = await mod.getWaylandCompositor(host.waylandWindowHost);
 });
 
 // Wait until two linux yore-windows have real (>1px) canvases.

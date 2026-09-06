@@ -11,7 +11,7 @@ import { buildGrooveView, type GrooveView } from "./view.ts";
 export function create() {
   return toolkitApp<GrooveView>(
     { app: "groove", title: "Groove", label: "Groove", singleton: true, minimized: true },
-    (chrome) => buildGrooveView(chrome),
+    (window) => buildGrooveView(window),
     {
       // Closing the window quits the app; the transport must not keep
       // sounding — dispose() stops it (and on any close path the registry

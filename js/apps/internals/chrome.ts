@@ -11,9 +11,9 @@ import {
   Icon,
   SearchField,
   Toolbar,
-  accent,
-  danger,
-  fg,
+  accentColor as accent,
+  dangerColor as danger,
+  foregroundColor as fg,
   computed,
   effect,
   signal,
@@ -24,7 +24,8 @@ import {
 /** .mon-btn — the classic app button: 14px, 2px/10px padding, accent-.5
  *  border on an accent-.08 face, .22/.34 hover/press wash. */
 export function monBtn(label: string): Button {
-  return new Button(label)
+  return new Button()
+    .text(label)
     .minW(0)
     .size(14)
     .padX(10)
@@ -165,12 +166,6 @@ export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolea
     .minH(0)
     .selectable()
     .bindText(text)
-    .bindStyle(
-      "color",
-      computed(() => (isEmpty.get() ? fg(0.45) : fg(0.85))),
-    )
-    .bindStyle(
-      "font-style",
-      computed(() => (isEmpty.get() ? "italic" : "normal")),
-    );
+    .bindForeground(computed(() => (isEmpty.get() ? fg(0.45) : fg(0.85))))
+    .bindItalic(isEmpty);
 }

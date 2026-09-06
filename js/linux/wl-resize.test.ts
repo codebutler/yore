@@ -5,7 +5,7 @@ import {
   RESIZE_BOTTOM,
   RESIZE_LEFT,
   RESIZE_RIGHT,
-} from "./wl-resize.ts";
+} from "../../sdk/platform/vendors/wayland/resize.ts";
 
 const START = { left: 100, top: 80, w: 300, h: 200 };
 

@@ -50,8 +50,8 @@
 //                   read smaller but which are otherwise normal windows.
 //   skin          — structural chrome variant (string, e.g. "paper" for
 //                   Stickies' borderless note look). See
-//                   sdk/gui/window-surface.ts's `.yore-window[skin="paper"]`
-//                   paper-skin metrics/CSS (`FRAME_CSS`) + js/app-styles.js's
+//                   the renderer-owned `.yore-window[skin="paper"]`
+//                   frame metrics/CSS + js/app-styles.ts's
 //                   embedded window-body sheet's shadow-adopted paper-skin
 //                   scrollbar rules.
 //   alwaysOnTop   — mark as an always-on-top window (boolean). Pinned
@@ -65,14 +65,16 @@
 //                   focus trap, and Esc are all reimplemented mechanism (no
 //                   native <dialog>/showModal() involved). yore-window still
 //                   provides all chrome. The teardown fn lands on
-//                   win._modalTeardown; Esc / backdrop route to
-//                   win._onDialogDismiss (set by the dialog helper). See
-//                   window-manager/dialog-host.js's `hostModal`.
+//                   the handle's modal policy state; Esc / backdrop route
+//                   through the handle's dialog-dismiss action (set by the
+//                   dialog helper). See
+//                   the platform renderer's modal host capability.
 //   sheet         — a yore-window (the value) to attach this window to as a
 //                   sheet: appended to #content, dims the parent's body
 //                   (inert), and follows its geometry. Dismiss-on-parent-gone
-//                   routes to win._onDialogDismiss; teardown lands on
-//                   win._sheetTeardown. Mutually exclusive with `modal`.
+//                   routes through the handle's dialog-dismiss action;
+//                   teardown is held in the handle's sheet policy state.
+//                   Mutually exclusive with `modal`.
 //   layeredBase   — toolkit windows only (set by js/gui-app.ts, never by an
 //                   app manifest directly): adopts `layeredBaseSheets()`
 //                   (js/app-styles.js) instead of the default `appBaseSheets()`
@@ -108,6 +110,10 @@
 //                   maximize wins) and on noResize windows (fixed-size
 //                   dialogs that shrink-to-fit their body content —
 //                   sign-on, dial-up, prefs, etc.).
+//   exactInitialSize — keep manifest width/height exact instead of rounding
+//                   them to the desktop grid. Use for pixel stages whose
+//                   frame includes non-grid chrome dimensions but whose user
+//                   resize remains free-form (unlike aspectBody).
 //   center        — center the window on the viewport instead of
 //                   cascading from the top-left. Measured after body
 //                   insertion so shrink-to-fit dialogs land centered
@@ -178,8 +184,8 @@
 //                   peer pubkey for IM windows, etc.). Calling
 //                   mountWindow again with the same key returns the
 //                   existing yore-window. Attach per-window state to
-//                   win._instance in the setup callback so it's
-//                   accessible on cache hits. Use for apps where a
+//                   the handle-keyed window instance registry in the setup
+//                   callback so it is accessible on cache hits. Use for apps where a
 //                   stable identity (file, peer) maps to a window.
 //   (neither)     — Fresh yore-window every call. No caching, no
 //                   deduplication. Use for apps where each Start-menu
@@ -202,13 +208,13 @@
 // persisted.
 //
 // Apps whose window identity drifts after mount (Filer navigates between
-// folders within a single window) can override the *save* key by setting
-// `win._geomKey` on the live window — the geom-changed listener reads it
+// folders within a single window) can override the *save* key through the
+// live window handle — the geom-changed listener reads it
 // dynamically and falls back to the initial cache key. Restore still uses
 // `instanceKey` at mount time. This gives Finder-style semantics: the
 // folder you opened gets restored; the folder you're currently viewing
 // gets saved when you resize.
-//   body          — Node or () => Node — the window body. Required.
+//   body          — Widget or () => Widget — the window body. Required.
 //   setup         — optional async (win) => void. Runs once per actual
 //                   mount, after the window is in the DOM. Use for
 //                   event-listener wiring + initial render. With
@@ -216,27 +222,35 @@
 //                   setup on subsequent shows — re-mounts (after a
 //                   maybeQuit sweep) re-run setup on the fresh window.
 //
-// Returns the mounted semantic WindowHandle. Native frame/body ownership stays
-// inside WindowSurface and the platform boundary.
+// Returns the mounted semantic WindowHandle. Native frame/body realization stays
+// inside the platform renderer boundary.
 
 import { CELL } from "./state.ts";
 import { isMobile } from "./mobile.ts";
 import { maximizeWindow, bindWindowFrameActions } from "./window-actions.ts";
 import { bindWindowFrame } from "./window-manager/index.ts";
-import { hostModal, createModalHost, attachSheet } from "./window-manager/dialog-host.ts";
+import { hostModal, createModalHost, attachSheet } from "../sdk/platform/renderer/dialog-host.ts";
 import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import type { DocumentCfg } from "./document-window.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
+import { desktopRoot, type WindowHandle } from "../sdk/platform/window.ts";
 
-import type { Widget as GuiWidget } from "../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
+import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
+import type { StyleSheetResource } from "../sdk/platform/renderer/stylesheets.ts";
+import { desktopFontsLoaded } from "../sdk/platform/renderer/desktop-bootstrap.ts";
+import { viewport } from "../sdk/platform/viewport.ts";
+import {
+  registerSemanticWindow,
+  semanticWindowForHandle,
+} from "./window-manager/semantic-window.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
 // in the header comment above. Kept permissive (all optional except app +
 // title + body come from real call sites) since legacy .js callers are
-// loosely checked. `HTMLElement` and toolkit Widgets are accepted alongside raw Nodes
-// so callers hand ownership to the mount boundary without unwrapping them.
-type BodyPart = Node | HTMLElement | GuiWidget | null | undefined;
+// loosely checked. Bodies are semantic widgets so ownership crosses the
+// mount boundary without exposing or classifying native nodes.
+type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
 export interface WindowManifest {
   app: string;
@@ -260,13 +274,14 @@ export interface WindowManifest {
   sticky?: boolean;
   alwaysOnTop?: boolean;
   modal?: boolean;
-  sheet?: HTMLElement | null;
+  sheet?: WindowHandle | SemanticWindow | null;
   layeredBase?: boolean;
   classNames?: string;
   trayId?: string;
   aspectBody?: string;
-  minWidth?: number;
-  minHeight?: number;
+  exactInitialSize?: boolean;
+  minWidth?: number | "content";
+  minHeight?: number | "content";
   width?: number | null;
   height?: number | null;
   center?: boolean;
@@ -274,12 +289,16 @@ export interface WindowManifest {
   userClosed?: boolean;
   group?: string;
   groupLead?: boolean;
+  /** Show the close control on a subordinate cluster member. */
+  independentClose?: boolean;
+  /** Mobile separator rendered between stacked cluster members. */
+  mobileClusterSeparator?: "subtle" | "strong";
   dockTo?: string;
   dockSide?: "left" | "right" | "top" | "bottom";
   dockAlign?: "start" | "center" | "end";
   dockFitHeight?: boolean | string;
   dockFitWidth?: boolean;
-  onClose?: (win?: unknown) => unknown;
+  onClose?: (win: WindowHandle) => void | Promise<void>;
   /** Legacy no-op — shadow isolation is mandatory now, but callers still
    *  pass the flag. Accepted so those manifests keep type-checking. */
   isolated?: boolean;
@@ -288,10 +307,10 @@ export interface WindowManifest {
   instanceKey?: string | number | null;
   rememberGeom?: boolean;
   body?: BodyNode | Promise<BodyNode> | (() => BodyNode | Promise<BodyNode>);
-  styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
+  styles?: Array<StyleSheetResource | Promise<StyleSheetResource>>;
   /** Post-mount semantic setup. Native frame and ShadowRoot ownership stay
-   *  inside WindowSurface; callers receive only the interned window handle. */
-  setup?: (win: WindowHandle) => unknown;
+   *  inside the renderer; callers receive only typed window capabilities. */
+  setup?: (win: WindowHandle, appWindow: SemanticWindow) => unknown;
 }
 
 // Cascade tracker for lazy-mounted windows. Each new window without an
@@ -388,13 +407,16 @@ export function clearInstanceCache(appId: string, instanceKey?: string | number 
 // All live yore-windows for an app, across every instanceKey. Skips
 // pending mounts and detached entries. Used by apps that need to walk
 // every open instance (e.g. flushing all paint canvases on pagehide).
-export function getAllInstanceWindows(appId: string): WindowHandle[] {
-  const out: WindowHandle[] = [];
+export function getAllInstanceWindows(appId: string): SemanticWindow[] {
+  const out: SemanticWindow[] = [];
   const prefix = appId + ":";
   for (const [key, entry] of cachedWindows) {
     if (key !== appId && !key.startsWith(prefix)) continue;
     if (!entry || isPending(entry)) continue;
-    if (entry.isConnected()) out.push(entry);
+    if (entry.isConnected()) {
+      const appWindow = semanticWindowForHandle(entry);
+      if (appWindow) out.push(appWindow);
+    }
   }
   return out;
 }
@@ -428,70 +450,110 @@ export async function mountWindow(manifest: WindowManifest) {
 }
 
 async function doMountWindow(manifest: WindowManifest) {
-  // Load the window surface when the first window is actually mounted rather
-  // than while the app-mount module is evaluated.
-  const [{ WindowSurface }, { Widget }] = await Promise.all([
-    import("../sdk/gui/window-surface.ts"),
+  const [windowModule, reactive, rendererModule, frameRenderer, appStyles] = await Promise.all([
     import("../sdk/gui/toolkit.ts"),
+    import("../sdk/gui/reactive.ts"),
+    import("../sdk/platform/renderer/dom-renderer.ts"),
+    import("../sdk/platform/renderer/window-frame-renderer.ts"),
+    import("../sdk/platform/renderer/app-styles.ts"),
   ]);
-
-  // Field map: manifest → WindowSurfaceOptions. Fields WindowSurfaceOptions
-  // doesn't model (app, classNames, instanceKey, trayId, startClosed,
-  // userClosed, onClose, width/height, group placement) are applied
-  // directly onto `surface.el` below, exactly as they were applied onto the
-  // raw `<yore-window>` element before this cutover.
-  const surface = new WindowSurface({
-    // `name` is the window's identity attribute (NOT `title` — HTML's
-    // title attribute renders as a native tooltip on every descendant).
-    name: manifest.title,
-    label: manifest.label,
-    labelSuffix: manifest.labelSuffix,
-    group: manifest.group,
-    groupLead: manifest.groupLead,
-    minId: manifest.minId,
-    dockTo: manifest.dockTo,
-    dockSide: manifest.dockSide,
-    dockAlign: manifest.dockAlign,
-    dockFitHeight: manifest.dockFitHeight,
-    dockFitWidth: manifest.dockFitWidth,
-    noResize: manifest.noResize,
-    resizeY: manifest.resizeY,
-    noClose: manifest.noClose,
-    noMinimize: manifest.noMinimize,
-    noMaximize: manifest.noMaximize,
-    noTitlebar: manifest.noTitlebar,
-    dragAnywhere: manifest.dragAnywhere,
-    noActivate: manifest.noActivate,
-    noTaskButton: manifest.noTaskButton,
-    utility: manifest.utility,
-    compact: manifest.compact,
-    // Structural skin variant (currently just "paper", Stickies) — must
-    // reach the surface at CONSTRUCTION time, not via a post-mount
-    // setAttribute, because the titlebar's compact/accent metrics below are
-    // resolved once inline when the titlebar is built (see window-surface.ts).
-    skin: manifest.skin,
-    sticky: manifest.sticky,
-    alwaysOnTop: manifest.alwaysOnTop,
-    minWidth: manifest.minWidth,
-    minHeight: manifest.minHeight,
-    aspectBody: manifest.aspectBody,
-    // Document-window chrome (file icon + chevron in titlebar, click → menu).
-    // WindowSurface stamps the titlebar shape; the click listener below
-    // bridges into js/document-window.js so the menu can resolve the
-    // current VFS path from win.dataset.instanceKey.
-    document: !!manifest.document,
-    documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
-    // Mobile chrome mode is a program preference INJECTED into the frame
-    // (#874 W2 — the frame no longer reads `html.mobile` itself).
-    mobile: isMobile(),
-    minimized: manifest.minimized,
+  const sheets = await appStyles.resolveAppSheets(manifest.styles, {
+    layeredBase: manifest.layeredBase,
   });
-  surface.configureMount(manifest);
-  const frame = surface.frameHandle();
+  const visible = reactive.signal(false);
+  const appWindow = new windowModule.Window({
+    visible,
+    frame: {
+      // `name` is the window's identity attribute (NOT `title` — HTML's
+      // title attribute renders as a native tooltip on every descendant).
+      name: manifest.title,
+      label: manifest.label,
+      labelSuffix: manifest.labelSuffix,
+      group: manifest.group,
+      groupLead: manifest.groupLead,
+      independentClose: manifest.independentClose,
+      mobileClusterSeparator: manifest.mobileClusterSeparator,
+      minId: manifest.minId,
+      dockTo: manifest.dockTo,
+      dockSide: manifest.dockSide,
+      dockAlign: manifest.dockAlign,
+      dockFitHeight: manifest.dockFitHeight,
+      dockFitWidth: manifest.dockFitWidth,
+      noResize: manifest.noResize,
+      resizeY: manifest.resizeY,
+      noClose: manifest.noClose,
+      noMinimize: manifest.noMinimize,
+      noMaximize: manifest.noMaximize,
+      noTitlebar: manifest.noTitlebar,
+      dragAnywhere: manifest.dragAnywhere,
+      noActivate: manifest.noActivate,
+      noTaskButton: manifest.noTaskButton,
+      utility: manifest.utility,
+      compact: manifest.compact,
+      // Structural skin variant (currently just "paper", Stickies) — must
+      // reach the surface at CONSTRUCTION time, not via a post-mount
+      // setAttribute, because the titlebar's compact/accent metrics below are
+      // resolved once inline when the titlebar is built (see window-surface.ts).
+      skin: manifest.skin,
+      sticky: manifest.sticky,
+      alwaysOnTop: manifest.alwaysOnTop,
+      minWidth: manifest.minWidth,
+      minHeight: manifest.minHeight,
+      aspectBody: manifest.aspectBody,
+      // Document-window chrome (file icon + chevron in titlebar, click → menu).
+      // The frame renderer stamps the titlebar shape; the click listener below
+      // bridges into js/document-window.js so the menu can resolve the
+      // current VFS path from win.dataset.instanceKey.
+      document: !!manifest.document,
+      documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
+      // Mobile chrome mode is a program preference INJECTED into the frame
+      // (#874 W2 — the frame no longer reads `html.mobile` itself).
+      mobile: isMobile(),
+      minimized: manifest.minimized,
+      appStyles: frameRenderer.registerWindowFrameStyles(sheets),
+    },
+  });
+  const rawBody = typeof manifest.body === "function" ? manifest.body() : manifest.body;
+  const resolvedBody =
+    rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
+      ? await (rawBody as Promise<BodyNode>)
+      : (rawBody as BodyNode);
+  const appendBodyPart = (part: BodyPart): void => {
+    if (part) appWindow.child(part);
+  };
+  if (Array.isArray(resolvedBody)) {
+    for (const part of resolvedBody) appendBodyPart(part);
+  } else appendBodyPart(resolvedBody);
+
+  const modalHost = manifest.modal ? createModalHost() : null;
+  const renderer = new rendererModule.DomWidgetRenderer();
+  const mounted = appWindow.mount(renderer, modalHost ?? desktopRoot());
+  const frame = renderer.applicationWindow(appWindow.id);
+  // Every mounted frame has one semantic identity, including system-owned
+  // windows whose caller does not use the toolkit bridge. This lets the
+  // app-facing registry return semantic Window values uniformly.
+  registerSemanticWindow(appWindow, frame);
+  appWindow.configure({
+    app: manifest.app,
+    classNames: manifest.classNames,
+    instanceKey: manifest.instanceKey,
+    trayId: manifest.trayId,
+    startClosed: manifest.startClosed,
+    userClosed: manifest.userClosed,
+  });
+  if (manifest.onClose) {
+    frame.setCloseAction((win) => {
+      if (win) manifest.onClose?.(win);
+    });
+  }
+  const syncVisible = () =>
+    visible.set(frame.isConnected() && !frame.flag("minimized") && !frame.flag("closed"));
+  frame.onFlagsChange(syncVisible);
+  syncVisible();
 
   // Initial dimensions, applied as inline style (the one authoritative
-  // sizing path — WindowSurface itself has no width/height fallback, see
-  // its constructor comment). Manifest fields are the preferred path —
+  // sizing path — the frame itself has no width/height fallback). Manifest
+  // fields are the preferred path —
   // when present we set inline style immediately. Without them, defer the
   // fallback to a microtask so legacy callers that set style.width
   // post-mount (the older `if (!win.style.width) ...` pattern) get
@@ -514,7 +576,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // must stay an integer multiple of a fixed frame (TIC-80's 256×144),
   // and grid-rounding the height would reintroduce letterbox slivers.
   // The resize handler preserves the ratio from then on.
-  const snapSize = manifest.aspectBody ? (v: number) => v : snap;
+  const snapSize = manifest.aspectBody || manifest.exactInitialSize ? (v: number) => v : snap;
   if (manifest.width != null || manifest.height != null) {
     frame.setFrame({
       ...(manifest.width != null ? { width: snapSize(manifest.width) } : {}),
@@ -552,70 +614,32 @@ async function doMountWindow(manifest: WindowManifest) {
     });
   }
 
-  // Resolve the body before mounting the shadow root. body can be a Node, HTMLElement,
-  // Widget, an array of those, a function returning one, or a Promise
-  // (template loaders are async). The surface owns Widgets; appendBodyNode
-  // queues native nodes until
-  // `mountToContent` attaches the shadow (below), mirroring yore-window's old
-  // "append light-DOM children before connect, connectedCallback wraps them
-  // in <yore-body>" timing.
-  const rawBody = typeof manifest.body === "function" ? manifest.body() : manifest.body;
-  const resolvedBody =
-    rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
-      ? await (rawBody as Promise<BodyNode>)
-      : (rawBody as BodyNode);
-  const appendBodyPart = (part: BodyPart): void => {
-    if (!part) return;
-    if (part instanceof Widget) surface.body(part);
-    else surface.appendBodyNode(part);
-  };
-  if (Array.isArray(resolvedBody)) {
-    for (const part of resolvedBody) appendBodyPart(part);
-  } else appendBodyPart(resolvedBody);
-
-  // Every window's body renders in a shadow root on yore-body; resolve its
-  // adopted stylesheet set before the shadow attaches (mountToContent
-  // reads `_appSheets` when it attaches the shadow, so this must land
-  // before that call). The shared base (base/icons/yore-window CSS,
-  // tokens/cursors inherit for free) is prepended to the app's own sheet(s)
-  // from manifest.styles; an app with no styles gets just the base.
-  const { resolveAppSheets } = await import("./app-styles.ts");
-  surface._appSheets = await resolveAppSheets(manifest.styles, {
-    layeredBase: manifest.layeredBase,
-  });
-
   if (manifest.modal) {
     // Modal: host inside a plain, fixed-position toolkit div (see
-    // window-manager/dialog-host.js's `hostModal` header for the full
+    // platform renderer's `hostModal` implementation for the full
     // mechanism — no native <dialog> is involved). The host is created
-    // FIRST and handed to mountToContent as the shadow's final resting
-    // parent, so the window's shadow root attaches directly into its real
-    // home — no detached-fragment scratch mount + reparent needed (that
-    // dance only existed to satisfy native <dialog>'s call-order
-    // requirement around showModal(), which no longer applies). Teardown +
-    // dismiss wiring lands on the window so the close path (and the dialog
-    // helper) can reach it.
-    const host = createModalHost();
-    surface.mountToContent(host);
+    // FIRST so the renderer realizes the frame directly in its final host.
+    // Teardown and dismiss wiring stays on window policy state so the close
+    // path and dialog helper can reach it.
+    const host = modalHost!;
     frame.setModalTeardown(hostModal(frame, host, { onDismiss: () => frame.dialogDismiss() }));
     // Permanent html-in-canvas host for the modal window too (no-op when
     // hosts are off) — previously the frame's own deferred wrap covered
     // this path; since #874 W2 the frame mounts mechanics-only and the
     // wrap is mount policy, done here.
     try {
-      const hc = await import("./html-canvas.ts");
+      const hc = await import("../sdk/platform/compositor.ts");
       if (hc.hostsEnabled()) hc.wrapWindow(frame);
     } catch {
       /* hosts optional */
     }
   } else {
-    surface.mountToContent();
     // Wrap BEFORE attachSheet when permanent hosts are on — reparenting
     // mid-capture / mid-warp leaves the genie mesh and glue fighting the
     // host. (The frame used to ALSO schedule its own deferred wrap, which
     // raced this one; #874 W2 made this the only wrap site.)
     try {
-      const hc = await import("./html-canvas.ts");
+      const hc = await import("../sdk/platform/compositor.ts");
       if (hc.hostsEnabled()) hc.wrapWindow(frame);
     } catch {
       /* hosts optional */
@@ -624,8 +648,13 @@ async function doMountWindow(manifest: WindowManifest) {
     // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
     // the modal path so the dialog helper handles both uniformly.
     if (manifest.sheet) {
+      const parent =
+        manifest.sheet instanceof windowModule.Window
+          ? rendererModule.applicationWindowHandle(manifest.sheet.id)
+          : manifest.sheet;
+      if (!parent) throw new Error("sheet parent Window is not mounted");
       frame.setSheetTeardown(
-        attachSheet(frame, manifest.sheet, { onDismiss: () => frame.dialogDismiss() }),
+        attachSheet(frame, parent, { onDismiss: () => frame.dialogDismiss() }),
       );
     }
   }
@@ -633,29 +662,28 @@ async function doMountWindow(manifest: WindowManifest) {
   // The semantic frame handle is the lifetime boundary for every mounted
   // window. Removing its native frame (ordinary close, modal host teardown,
   // sheet teardown, or process sweep) must dispose the retained
-  // WindowSurface exactly once so its body widgets, listeners, and reactive
+  // semantic Window exactly once so its body widgets, listeners, and reactive
   // effects do not outlive the frame. The shared handle observer fires only
   // after a real disconnect; temporary html-in-canvas reparenting remains
   // connected and therefore does not tear the surface down.
-  frame.onDisconnect(() => surface.dispose());
+  frame.onDisconnect(() => mounted.dispose());
 
   // ── Frame policy binding (#627 / #874 W2) ──
-  // The WindowSurface is pure mechanics; the policy layer binds its intent/
+  // The frame renderer is pure mechanics; the policy layer binds its intent/
   // gesture events and injects gesture policy here, at mount time:
   // window-actions owns the button semantics, cluster carries a grouped
   // window's dock subtree through drags, and the window-manager (bound LAST
   // so its wobble decoration releases after the cluster policy settles a
   // drop) owns z/registry/activation/clamp/snap.
-  bindWindowFrameActions(surface, frame);
+  bindWindowFrameActions(appWindow, frame);
   if (manifest.group) {
     const { bindClusterDrag } = await import("./window-manager/cluster.ts");
-    bindClusterDrag(surface, frame);
+    bindClusterDrag(appWindow, frame);
   }
-  bindWindowFrame(surface, frame);
+  bindWindowFrame(appWindow, frame);
 
-  // Document-menu click handler. The titlebar is stamped synchronously in
-  // WindowSurface's constructor (before mount), so the semantic title is already in
-  // the DOM by this point.
+  // Document-menu click handler. The titlebar is realized synchronously during
+  // mount, so the semantic title is already in the DOM by this point.
   if (manifest.document) {
     // Capture the narrowed cfg — the awaited import (and the deferred click
     // callback below) would otherwise reset TS's property narrowing.
@@ -689,8 +717,8 @@ async function doMountWindow(manifest: WindowManifest) {
     frame.onGeomSettled(() => {
       if (frame.flag("maximized") || frame.flag("snapped")) return;
       // Apps with drifting identity (Filer navigating between folders)
-      // can override the save key by setting win._geomKey. Falls back
-      // to the initial cache-derived key.
+      // can override the save key through the frame handle. Falls back to
+      // the initial cache-derived key.
       const saveKey = frame.geomKey() || pKey;
       const px = frame.frame();
       const size = frame.offsetSize();
@@ -727,9 +755,10 @@ async function doMountWindow(manifest: WindowManifest) {
       frame.setFrame({ left: seed.left, top: seed.top });
       const offSize = frame.observeSize((w, h) => {
         if (!w || !h) return;
+        const screen = viewport();
         frame.setFrame({
-          left: snap(Math.max(0, (window.innerWidth - w) / 2)),
-          top: snap(Math.max(0, (window.innerHeight - h) / 2)),
+          left: snap(Math.max(0, (screen.width - w) / 2)),
+          top: snap(Math.max(0, (screen.height - h) / 2)),
         });
         offSize();
       });
@@ -754,10 +783,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // (genie owns appear). Re-running the fade-in reflow here would put
   // opacity back to 0 for a frame if anything re-added the class — just
   // ensure `.visible` and leave the warp alone.
-  const contentEl = document.getElementById("content");
-  if (contentEl && contentEl.classList.contains("fonts-loaded")) {
-    surface.revealMounted(!!manifest.sheet);
-  }
+  if (desktopFontsLoaded()) appWindow.reveal(!!manifest.sheet);
   // Mobile: every window opens maximized — regular apps and utility
   // dialogs alike. CE-style chrome assumes the foreground window owns
   // the screen, and floating utility popovers on a phone read as broken
@@ -766,7 +792,7 @@ async function doMountWindow(manifest: WindowManifest) {
     maximizeWindow(frame);
   }
   if (typeof manifest.setup === "function") {
-    await manifest.setup(frame);
+    await manifest.setup(frame, appWindow);
   }
   return frame;
 }

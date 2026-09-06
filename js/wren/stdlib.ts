@@ -37,9 +37,10 @@
 import { stat, readBlob, write, list, mkdir, moveToTrash } from "../vfs/index.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../dialog.ts";
 import * as registry from "../app-registry.ts";
-import { activateWindow } from "../windows.ts";
+import { activateWindow } from "../window-manager/index.ts";
 import { restoreWindow } from "../window-actions.ts";
-import { clampToViewport, frontmostWindow } from "../window-manager/index.ts";
+import { clampToViewport } from "../window-manager/index.ts";
+import { frontmostAppWindow } from "../gui-app.ts";
 import { on as busOn, emit as busEmit } from "../bus.ts";
 import { createAppDispatcher } from "./app-dispatch.ts";
 import { createBusBridge, BusError } from "./bus-bridge.ts";
@@ -47,6 +48,7 @@ import { PUBLIC_TOPICS, isPublicTopic, isEmittableByScript } from "../scripting/
 import { getVerbDecl, validateArgs, synthesizeAppClasses } from "../scripting/dictionary.ts";
 import { safeJsonable } from "../scripting/safe-jsonable.ts";
 import { createScriptPermissionGate } from "../scripting/permissions.ts";
+import { readClipboardText, writeClipboardText } from "../../sdk/platform/clipboard.ts";
 
 const STDLIB_FILES = [
   "host.wren",
@@ -69,7 +71,12 @@ const STDLIB_FILES = [
 function appMethods() {
   const dispatch = createAppDispatcher({
     registry,
-    wm: { activateWindow, restoreWindow, frontmostWindow, clampToViewport },
+    wm: {
+      activateWindow,
+      restoreWindow,
+      frontmostWindow: frontmostAppWindow,
+      clampToViewport,
+    },
     serialize: safeJsonable,
     dictionary: { getVerbDecl, validateArgs },
     // First-use "Allow scripts to control <App>?" prompt (issue #66).
@@ -304,12 +311,13 @@ export function stdlibMethods(opts: { vmRef?: VmRefLike } = {}) {
     },
 
     "clipboard.read": async () => {
-      const t = await navigator.clipboard.readText();
-      return JSON.stringify(t);
+      const text = await readClipboardText();
+      if (text === null) throw new Error("Clipboard read failed");
+      return JSON.stringify(text);
     },
     "clipboard.write": async (json: string) => {
       const text = JSON.parse(json);
-      await navigator.clipboard.writeText(String(text));
+      if (!(await writeClipboardText(String(text)))) throw new Error("Clipboard write failed");
       return JSON.stringify(null);
     },
 

@@ -48,7 +48,7 @@ function makeFixture({
   };
 }
 
-// A WindowHandle-shaped stub. `id` is instanceKey (the stable id
+// A semantic Window-shaped stub. `id` is instanceKey (the stable id
 // ensureWindowId prefers); `label` is the title resolveNamedWindow matches
 // second.
 function stubWin({
@@ -69,10 +69,10 @@ function stubWin({
     name: () => label || "",
     app: () => app,
     group: () => group,
-    flag: (name) => !!flags[name],
-    setTitle: () => {},
-    setFrame: (geom) => Object.assign(frame, geom),
-    screenRect: () => frame,
+    frameState: () => ({ ...flags, visible: !flags.closed }),
+    title: () => {},
+    setGeometry: (geom) => Object.assign(frame, geom),
+    frame: () => frame,
     _flags: flags,
     _frame: frame,
   };
@@ -705,7 +705,7 @@ function makeSetFixture({ clamp } = {}) {
     label: "Hello",
     bounds: { left: 10, top: 20, width: 300, height: 200 },
   });
-  win.setTitle = (t) => {
+  win.title = (t) => {
     setTitles.push(t);
   };
   const registry = {
@@ -722,7 +722,7 @@ function makeSetFixture({ clamp } = {}) {
   return { dispatch: createAppDispatcher({ registry, wm }), win, setTitles };
 }
 
-test("setWindowProp title routes through win.setTitle", async () => {
+test("setWindowProp title routes through win.title", async () => {
   const { dispatch, setTitles } = makeSetFixture();
   const snap = await dispatch.setWindowProp({ app: "text", id: "42" }, "title", "renamed.txt");
   expect(setTitles).toEqual(["renamed.txt"]);

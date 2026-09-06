@@ -47,6 +47,7 @@ import {
   concatBytes,
 } from "./tlv.ts";
 import { mintCookie, takeCookie } from "./auth-store.ts";
+import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -58,13 +59,7 @@ const BOS_PORT = 5190;
 const FG_SSI = 0x0013;
 
 function dbg(...args: unknown[]): void {
-  try {
-    if (globalThis.localStorage?.getItem("yore.buzz.oscarDebug") === "1") {
-      console.log("[buzz-oscar]", ...args);
-    }
-  } catch {
-    /* */
-  }
+  if (readLocalStorage("yore.buzz.oscarDebug") === "1") console.log("[buzz-oscar]", ...args);
 }
 
 function aimNick(name: string): string {

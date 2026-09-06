@@ -1,9 +1,8 @@
 // Paint — MS-Paint-style pixel editor on the sdk/gui toolkit. One window per
 // open image, keyed by VFS inode (survives renames via followById). This file
-// is the DOM-free lifecycle (the no-DOM gate): every yore-window handle is
-// typed `unknown` at the mount seam and narrowed to `PaintWin` (the shared
-// DocWin-based handle paint-window.ts declares) at each point of use. The
-// toolbox/palette/status chrome is toolkit widgets (view.ts); the base/
+// is the DOM-free lifecycle (the no-DOM gate): every yore-window uses
+// `PaintWin`, the shared DocWin-based semantic policy handle. The
+// toolbox/palette/status window is toolkit widgets (view.ts); the base/
 // preview/cursor canvases + drawing + undo + load/save + collab canvas prep
 // live in paint-window.ts as toolkit Canvas/Box composition. Pure logic is in
 // paint-model.ts; collab
@@ -18,17 +17,25 @@ import {
   write as vfsWrite,
   isWritablePath,
 } from "../../vfs/index.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
-import { on as busOn } from "../../bus.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
+import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../gui-app.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
+import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { followById } from "../../follow-by-id.ts";
 import { buildPaintView, type PaintViewHandle, type PaintViewOpts } from "./view.ts";
-import { createPaintDriver, bindPageHide, type PaintEntry, type PaintWin } from "./paint-window.ts";
+import {
+  createPaintDriver,
+  paintWindowInstanceKey,
+  type PaintEntry,
+  type PaintWin,
+} from "./paint-window.ts";
 import { pathLabel } from "./paint-model.ts";
 import type * as ShareModule from "./share.ts";
+import type { DocumentCfg } from "../../document-window.ts";
 
 // Connection descriptor for a joining peer: yorelink/invite.ts's
 // parseJoinParams() result plus the room id derived from its secret.
@@ -54,20 +61,20 @@ async function ensureParentFolders(path: string): Promise<void> {
 }
 
 function livePaints(): PaintWin[] {
-  return getAllInstanceWindows("paint") as PaintWin[];
+  return getAllInstanceWindows("paint");
 }
 function isWinVisible(win: PaintWin): boolean {
-  return !win.flag("minimized") && !win.flag("closed");
+  return !win.isMinimized() && !win.isClosed();
 }
 
-function newEntry(path: string | null, win: unknown, view: PaintViewHandle): PaintEntry {
+function newEntry(path: string | null, win: PaintWin, view: PaintViewHandle): PaintEntry {
   return {
-    win: win as PaintWin,
+    win,
     view,
     driver: null,
     id: null,
     path,
-    baseCtx: null,
+    baseEditor: null,
     tool: "pencil",
     size: 1,
     fg: "#000000",
@@ -98,7 +105,7 @@ function attachDriver(entry: PaintEntry): Promise<void> {
 }
 
 export function create() {
-  const paintDocumentCfg = {
+  const paintDocumentCfg: DocumentCfg = {
     type: "image",
     appLabel: "Paint",
     fileIcon: "px-image",
@@ -107,19 +114,19 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf", "png"],
-      async build(win: unknown, format: string) {
-        const driver = (win as PaintWin)._instance?.driver;
+      async build(win, format: string) {
+        const driver = getWindowInstance(win, paintWindowInstanceKey)?.driver;
         if (!driver) return null;
         if (format === "png") return driver.snapshot();
-        const { pdfFromImageSources } = await import("../../export-pdf.ts");
+        const { pdfFromImageSources } = await import("../../../sdk/platform/vendors/pdf-export.ts");
         const { width, height } = driver.canvasSize();
         return pdfFromImageSources([{ img: await driver.snapshot(), width, height }]);
       },
     },
-    extraMenuItems: (win: unknown) => {
-      const entry = (win as PaintWin)._instance;
+    extraMenuItems: (win) => {
+      const entry = getWindowInstance(win, paintWindowInstanceKey);
       return [
-        { type: "separator" },
+        { separator: true },
         {
           label: entry?.share ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
@@ -226,9 +233,9 @@ export function create() {
         height: 440,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildPaintView(
-          chrome,
+          window,
           paintViewOpts(() => entryRef),
         ),
     );
@@ -236,7 +243,7 @@ export function create() {
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
-    (win as PaintWin)._instance = entry;
+    setWindowInstance(win, paintWindowInstanceKey, entry);
     entryRef = entry;
     entry.shareInfo = makeShareInfo({
       app: "paint",
@@ -269,10 +276,9 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
-      const w = win as PaintWin;
-      const entry = w._instance;
-      if (!entry || w.app() !== "paint") return;
+    beforeCloseUnsub = onAppWindowClose("paint", (w) => {
+      const entry = getWindowInstance(w, paintWindowInstanceKey);
+      if (!entry) return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       entry.driver?.flushSave();
       entry.unfollow?.();
@@ -281,8 +287,9 @@ export function create() {
         entry.saveTimer = null;
       }
     });
-    unbindPageHide = bindPageHide(() => {
-      for (const win of livePaints()) win._instance?.driver?.flushSave();
+    unbindPageHide = onPageHide(() => {
+      for (const win of livePaints())
+        getWindowInstance(win, paintWindowInstanceKey)?.driver?.flushSave();
     });
   }
 
@@ -292,10 +299,10 @@ export function create() {
     if (!target) {
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (getAllInstanceWindows("paint").length === 0) {
-        const opened = await restoreDrafts(paintDocumentCfg as Parameters<typeof restoreDrafts>[0]);
+        const opened = await restoreDrafts(paintDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(paintDocumentCfg as Parameters<typeof createDraft>[0]);
+      target = await createDraft(paintDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -323,17 +330,17 @@ export function create() {
         height: 440,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildPaintView(
-          chrome,
+          window,
           paintViewOpts(() => entryRef),
         ),
     );
-    const mountedWin = win as PaintWin;
-    if (!mountedWin._instance) {
+    const mountedWin = win;
+    if (!getWindowInstance(mountedWin, paintWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
-      mountedWin._instance = entry;
+      setWindowInstance(mountedWin, paintWindowInstanceKey, entry);
       entryRef = entry;
       await attachDriver(entry);
       wireOwnerWindow(entry);
@@ -344,20 +351,22 @@ export function create() {
   // Owner-window wiring (not peer windows): the document menu's Undo/Redo +
   // "Revert to ▸", and cross-source rename following.
   function wireOwnerWindow(entry: PaintEntry): void {
-    entry.win._history = entry.history;
-    entry.win._revert = {
+    setWindowHistory(entry.win, entry.history);
+    setWindowRevert(entry.win, {
       enabled: () => !entry.share && isWritablePath(entry.path!),
-      flush: () => entry.driver?.flushSave(),
+      flush: async () => {
+        await entry.driver?.flushSave();
+      },
       apply: async () => {
         entry.driver?.pushUndo();
         await entry.driver?.loadInto();
       },
-    };
+    });
     entry.unfollow = followById(entry.id as string, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        entry.win.title(pathLabel(newPath));
       },
       onGone: () => {
         entry.unfollow?.();
@@ -369,7 +378,7 @@ export function create() {
   function hide(): void {
     for (const win of livePaints()) {
       if (isWinVisible(win)) {
-        win._instance?.driver?.flushSave();
+        getWindowInstance(win, paintWindowInstanceKey)?.driver?.flushSave();
         hideWindowGroup(win);
       }
     }
@@ -385,7 +394,7 @@ export function create() {
 
   function onQuit(): void {
     for (const win of livePaints()) {
-      const entry = win._instance;
+      const entry = getWindowInstance(win, paintWindowInstanceKey);
       if (!entry) continue;
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);

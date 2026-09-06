@@ -1,10 +1,9 @@
 // DOOM — chocolate-doom (cloudflare/doom-wasm) running off-thread
 // (PROXY_TO_PTHREAD) in a single yore-window. This is an sdk/gui toolkit app:
 // index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — the black
-// stage host), and doom-window.ts (the DOM-owning canvas + mode-picker + net
-// state-machine driver behind the view's `.hostEl()` host). engine.ts (wasm)
-// is also a DOM-typed driver; net.js (Trystero + WebSocket polyfill) and
-// buzz-bridge.js stay `.js` modules.
+// stage), and doom-window.ts (retained mode picker + net state machine).
+// The renderer-injected EngineSurface owns the SDL canvas; engine.ts owns the
+// DOM-free wasm boot state. net.ts owns Trystero + the WebSocket polyfill.
 //
 // The picker has three steps, all inside the same window (root → mp → join);
 // network connection only fires when the user clicks Host/Join (or enters the
@@ -36,9 +35,9 @@ export function create() {
       minWidth: 420,
       minHeight: 340,
     },
-    (chrome) => {
-      const view = buildDoomView(chrome);
-      driver = createDoomDriver(view.host);
+    (window) => {
+      const view = buildDoomView(window);
+      driver = createDoomDriver(view.stage);
       return { driver: () => driver! };
     },
     {

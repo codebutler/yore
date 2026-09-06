@@ -5,15 +5,16 @@
 
 import {
   Box,
-  Icon,
   StatusBar,
   DataTable,
   TabbedPane,
-  Button,
   signal,
   bindWidget,
-  accent,
-  fg,
+  Button,
+  Icon,
+  accentColor as accent,
+  foregroundColor as fg,
+  transparentColor as transparent,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../app-registry.ts";
@@ -67,7 +68,7 @@ function buildAppsSub(): DataTable<CatalogAppRow> {
         cell: (r) =>
           // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
           r.icon
-            ? new Icon(r.icon.replace(/^px-/, "")).size(18).mR(8).vAlign(-0.2).color(fg(0.85))
+            ? new Icon(r.icon.replace(/^px-/, "")).size(18).mR(8).vAlign("middle").color(fg(0.85))
             : "",
       },
       {
@@ -106,12 +107,12 @@ function launchCell(r: CatalogAppRow): Widget {
     .minW(0)
     .p(0)
     .borderNone()
-    .bg("transparent")
+    .bg(transparent())
     .size(15)
     .color(accent(0.95))
     .underline(accent(0.4))
-    .hover((s) => s.bg("transparent").underline(accent(0.95)))
-    .active((s) => s.bg("transparent"))
+    .hover((style) => style.bg(transparent()).underline(accent(0.95)))
+    .active((style) => style.bg(transparent()))
     .tooltip(`Launch ${r.id}`)
     .onClick(() => void openApp(r.id));
 }

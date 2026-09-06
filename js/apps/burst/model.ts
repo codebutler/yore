@@ -7,127 +7,35 @@
 // needs the container: create a blank doc, allocate object ids, and compute
 // an object's bounding box / pixel-snap. Shapes/tools land in later phases.
 //
-// This file defines its OWN structural domain types rather than importing
-// from panels.ts (which imports FROM this module — a real import cycle) or
-// burst-window.ts (a DOM-typed driver). panels.ts's own BurstObj/BurstDoc are
-// a narrower panel-facing subset of the shapes below; burst-window.ts extends
-// panels.ts's shapes right back into (a copy of) what this file already
-// defines. See panels.ts's file-header comment for the full rationale.
+import type {
+  BurstBox,
+  BurstDoc,
+  BurstEffect,
+  BurstFill,
+  BurstId,
+  BurstObj,
+  BurstPathPoint,
+  BurstSlice,
+  BurstStroke,
+  BurstStyle,
+  BurstLayer,
+  BurstSymbol,
+} from "./burst-types.ts";
 
-export type BurstId = number | string;
-
-export interface BurstFillStop {
-  offset: number;
-  color: string;
-}
-export type BurstFill =
-  | { type: "solid"; color: string }
-  | { type: "linear"; angle?: number; stops: BurstFillStop[] }
-  | { type: "radial"; stops: BurstFillStop[] };
-
-export interface BurstStroke {
-  color: string;
-  width: number;
-  align?: string;
-  cap?: string;
-  join?: string;
-  dash?: number[] | null;
-}
-
-export type BurstEffect =
-  | { type: "shadow"; color: string; blur: number; dx: number; dy: number }
-  | { type: "glow"; color: string; blur: number }
-  | { type: "blur"; amount: number }
-  | { type: "adjust"; brightness: number; saturation: number };
-
-export interface BurstStyle {
-  name: string;
-  fill?: BurstFill | null;
-  stroke?: BurstStroke | null;
-  effects?: BurstEffect[];
-}
-
-export interface BurstBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-export interface BurstPathPoint {
-  x: number;
-  y: number;
-  h1?: number[] | null;
-  h2?: number[] | null;
-}
-
-export interface BurstSlice {
-  id: BurstId;
-  name: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-export interface BurstObj {
-  id: BurstId;
-  kind: string;
-  name?: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  rotation?: number;
-  opacity?: number;
-  fill?: BurstFill | null;
-  stroke?: BurstStroke | null;
-  effects?: BurstEffect[];
-  styleRef?: string;
-  symbolId?: BurstId;
-  x2?: number;
-  y2?: number;
-  rx?: number;
-  points?: BurstPathPoint[];
-  subpaths?: { x: number; y: number }[][];
-  closed?: boolean;
-  text?: string;
-  font?: string;
-  size?: number;
-  weight?: number;
-  align?: "left" | "center" | "right";
-  lineHeight?: number;
-  src?: string;
-  children?: BurstObj[];
-}
-
-export interface BurstLayer {
-  id: BurstId;
-  name?: string;
-  visible: boolean;
-  locked: boolean;
-  objects: BurstObj[];
-}
-
-export interface BurstSymbol {
-  id: BurstId;
-  name: string;
-  w: number;
-  h: number;
-  children: BurstObj[];
-}
-
-export interface BurstDoc {
-  version?: number;
-  width: number;
-  height: number;
-  bg?: string | null;
-  layers: BurstLayer[];
-  styles: BurstStyle[];
-  slices: BurstSlice[];
-  symbols?: BurstSymbol[];
-  nextId: number;
-}
+export type {
+  BurstBox,
+  BurstDoc,
+  BurstEffect,
+  BurstFill,
+  BurstId,
+  BurstObj,
+  BurstPathPoint,
+  BurstSlice,
+  BurstStroke,
+  BurstStyle,
+  BurstLayer,
+  BurstSymbol,
+};
 
 export const DOC_VERSION = 1;
 

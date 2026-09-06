@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
-// Platform layering gate for #627 — sdk/platform/** never imports js/**.
+// Platform layering gate for #627/#950 — sdk/platform/** never imports js/**
+// or runtime sdk/gui/**.
 //
 // The epic's architecture is three layers with one dependency direction:
 // sdk/platform/ (the only code that names lib-dom types) ← sdk/gui/ (the
@@ -25,7 +26,8 @@
 // into sdk/ instead — or invert it behind a platform-declared interface the
 // program supplies. Remaining gap: tsconfig path aliases would not be
 // resolved here — the project defines none today, so nothing escapes through
-// that hole.
+// that hole). Runtime imports into sdk/gui are also rejected; only explicit
+// type-only kernel contracts are permitted there.
 
 import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -50,7 +52,7 @@ for (const file of files) {
   const src = ts.createSourceFile(rel, readFileSync(file, "utf8"), ts.ScriptTarget.ES2022, true);
 
   /** @param {ts.Node} node @param {string} spec */
-  const check = (node, spec) => {
+  const check = (node, spec, kind = "runtime") => {
     // Relative specifiers resolve against the importing file; root-relative
     // ones ("/js/…", "/sdk/…") resolve against the repo root (the served
     // tree's root). Bare specifiers are node built-ins or devDeps, which
@@ -60,9 +62,15 @@ for (const file of files) {
     if (spec.startsWith(".")) resolved = resolve(dirname(file), spec);
     else if (spec.startsWith("/")) resolved = join(root, spec);
     else return;
-    if (resolved === join(root, "js") || resolved.startsWith(join(root, "js") + "/")) {
+    const inJs = resolved === join(root, "js") || resolved.startsWith(join(root, "js") + "/");
+    const inGui =
+      resolved === join(root, "sdk/gui") || resolved.startsWith(join(root, "sdk/gui") + "/");
+    const isKernelContract = resolved === join(root, "sdk/gui/widget-kernel.ts");
+    if (inJs || (inGui && !rel.endsWith(".test.ts") && (kind === "runtime" || !isKernelContract))) {
       const { line } = src.getLineAndCharacterOfPosition(node.getStart());
-      findings.push(`${rel}:${line + 1}: imports ${spec} (resolves into js/**)`);
+      findings.push(
+        `${rel}:${line + 1}: imports ${spec} (resolves into ${inJs ? "js/**" : "sdk/gui/**"})`,
+      );
     }
   };
 
@@ -72,7 +80,14 @@ for (const file of files) {
       node.moduleSpecifier &&
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
-      check(node, node.moduleSpecifier.text);
+      const typeOnly =
+        ts.isImportDeclaration(node) &&
+        (node.importClause?.isTypeOnly === true ||
+          (node.importClause?.namedBindings &&
+            ts.isNamedImports(node.importClause.namedBindings) &&
+            node.importClause.namedBindings.elements.length > 0 &&
+            node.importClause.namedBindings.elements.every((element) => element.isTypeOnly)));
+      check(node, node.moduleSpecifier.text, typeOnly ? "type" : "runtime");
     }
     if (
       ts.isCallExpression(node) &&
@@ -80,12 +95,12 @@ for (const file of files) {
       node.arguments.length &&
       ts.isStringLiteralLike(node.arguments[0])
     ) {
-      check(node, node.arguments[0].text);
+      check(node, node.arguments[0].text, "runtime");
     }
     // `import("…")` in a TYPE position (import type via typeof import(...)).
     if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
       const lit = node.argument.literal;
-      if (ts.isStringLiteral(lit)) check(node, lit.text);
+      if (ts.isStringLiteral(lit)) check(node, lit.text, "type");
     }
     ts.forEachChild(node, visit);
   };
@@ -93,7 +108,9 @@ for (const file of files) {
 }
 
 if (findings.length) {
-  console.error("✗ platform-imports gate: sdk/platform imports upward into js/** (#627).\n");
+  console.error(
+    "✗ platform-imports gate: sdk/platform has upward imports into js/** or runtime sdk/gui/** (#627/#950).\n",
+  );
   for (const f of findings) console.error("  " + f);
   console.error(
     `\n${findings.length} upward import(s). Platform is the bottom layer — hoist the ` +
@@ -104,5 +121,5 @@ if (findings.length) {
   process.exit(1);
 }
 console.log(
-  `✓ platform-imports gate: ${files.length} sdk/platform files import nothing from js/**.`,
+  `✓ platform-imports gate: ${files.length} sdk/platform files have no js/** or runtime sdk/gui/** imports.`,
 );

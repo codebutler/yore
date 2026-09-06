@@ -4,6 +4,13 @@ import { defineConfig, type HmrContext, type Plugin } from "vite";
 
 const root = import.meta.dirname;
 const appRevisions = new Map<string, number>();
+const rawRuntimeAssets = new Map([
+  ["/movies/starwars", { file: "movies/starwars", type: "text/plain; charset=utf-8" }],
+  [
+    "/vendor/curl-wasi/cacert.pem",
+    { file: "vendor/curl-wasi/cacert.pem", type: "application/x-pem-file" },
+  ],
+]);
 
 function yoreHmr(): Plugin {
   return {
@@ -17,15 +24,45 @@ function yoreHmr(): Plugin {
       // everything it imports still enters Vite's normal module pipeline.
       server.middlewares.use((req, res, next) => {
         const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
-        if (pathname !== "/__yore_boot.js") {
+        if (pathname === "/__yore_boot.js") {
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "text/javascript");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(fs.readFileSync(path.join(root, "boot.js")));
+          return;
+        }
+
+        // These checked-in runtime resources have intentionally unusual file
+        // names. Serve the exact known paths before Vite's JS transform and
+        // certificate deny-list middleware see them.
+        const asset = rawRuntimeAssets.get(pathname);
+        if (!asset) {
           next();
           return;
         }
         res.statusCode = 200;
-        res.setHeader("Content-Type", "text/javascript");
+        res.setHeader("Content-Type", asset.type);
         res.setHeader("Cache-Control", "no-store");
-        res.end(fs.readFileSync(path.join(root, "boot.js")));
+        res.end(fs.readFileSync(path.join(root, asset.file)));
       });
+    },
+
+    // Some checked-in bundles advertise sourcemaps that their distributions
+    // omitted. Returning cleaned source from load() prevents Vite from trying
+    // those dead trailers before transform hooks run; real/inline maps remain.
+    load(id) {
+      const file = id.split("?", 1)[0];
+      if (!file.includes(`${path.sep}vendor${path.sep}`) || !/\.[cm]?js$/.test(file)) return;
+
+      const code = fs.readFileSync(file, "utf8");
+      const cleaned = code.replace(
+        /^\s*\/\/[#@]\s*sourceMappingURL=([^\s]+)\s*$/gm,
+        (directive, mapFile: string) => {
+          if (mapFile.startsWith("data:")) return directive;
+          return fs.existsSync(path.resolve(path.dirname(file), mapFile)) ? directive : "";
+        },
+      );
+      return cleaned === code ? undefined : { code: cleaned, map: null };
     },
 
     resolveId(source, importer) {
@@ -93,6 +130,7 @@ function yoreHmr(): Plugin {
 export default defineConfig({
   root,
   appType: "mpa",
+  assetsInclude: ["**/*.pem"],
   plugins: [yoreHmr()],
   esbuild: {
     jsx: "automatic",

@@ -21,7 +21,7 @@ export function create() {
       minWidth: 360,
       minHeight: 320,
     },
-    (chrome) => buildGlyphsView(chrome),
+    (window) => buildGlyphsView(window),
     {
       onShow: (view) => view.unpark(),
       onHide: (view) => view.park(),

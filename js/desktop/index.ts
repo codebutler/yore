@@ -38,33 +38,27 @@ import {
 } from "../vfs/index.ts";
 import { openEntry as openFileEntry } from "../file-opener.ts";
 import { isGameActive } from "../app-registry.ts";
+import { glyphForEntry, glyphForPath, upgradeGlyphSpecWhenDetected } from "../icon-glyph.ts";
 import {
-  createGlyph,
-  glyphForEntry,
-  glyphForPath,
-  upgradeGlyphWhenDetected,
-} from "../icon-glyph.ts";
-import { wireDesktopIconDrag } from "./icon-drag.ts";
-import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from "../drop-targets.ts";
-import { wireTileBehaviors, wireMarquee, arrowKeyTileNav } from "../icon-tile.ts";
-import { hostsEnabled, screenHost } from "../html-canvas.ts";
+  desktopIconSurface,
+  type DesktopIconModel,
+} from "../../sdk/platform/renderer/desktop-icons.ts";
 import { pushHandler, isTextInput } from "../keyboard.ts";
 import { toggleHelp } from "../window-shortcuts.ts";
 import { restoreWallpaper } from "./wallpaper.ts";
 import { openIconMenu } from "../icon-menu.ts";
 import { alertDialog } from "../dialog.ts";
 import { workingArea } from "../window-manager/index.ts";
-import { WINDOW_SEL } from "../window-manager/window-el.ts";
 import { on as busOn } from "../bus.ts";
 import { TOPIC_EDGE } from "../taskbar/edge.ts";
 import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from "./section-layout.ts";
 import { dropOnFolder } from "../drop-action.ts";
-import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from "../external-drop.ts";
+import { importExternalDropFilesInto } from "../external-drop.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.ts";
 import { notify } from "../notify.ts";
 import { MenuItem } from "../../sdk/gui/menu.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
-import { Box } from "../../sdk/gui/toolkit.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 // The slice of a VFS entry the desktop reads (structural — vfsList's
 // inferred union is looser than any single record type).
@@ -103,13 +97,6 @@ type IconSpec = {
   isTrashItself: boolean;
 };
 
-// keyboard.ts's pushHandler signature is over-inferred from its many call
-// sites — retype it structurally at the import seam.
-const pushKeyHandler = pushHandler as unknown as (
-  name: string,
-  handler: (e: KeyboardEvent) => boolean,
-) => () => void;
-
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
@@ -127,7 +114,7 @@ function openContextMenu(x: number, y: number, items: MenuItem[]) {
 const BUILTIN_POS_KEY = "yore.desktop-builtin-positions";
 function loadBuiltinPositions() {
   try {
-    return JSON.parse(localStorage.getItem(BUILTIN_POS_KEY) as string) || {};
+    return JSON.parse(readLocalStorage(BUILTIN_POS_KEY) || "{}") || {};
   } catch {
     return {};
   }
@@ -136,25 +123,57 @@ export function saveBuiltinPosition(id: string, pos: IconPos) {
   const all = loadBuiltinPositions();
   all[id] = pos;
   try {
-    localStorage.setItem(BUILTIN_POS_KEY, JSON.stringify(all));
+    writeLocalStorage(BUILTIN_POS_KEY, JSON.stringify(all));
   } catch {
     /* private mode */
   }
 }
 
-let desktopEl: HTMLElement | null = null;
-
-// Inset yore-desktop to the working area so icons (anchored top-right
-// within it) stay clear of the taskbar wherever it's docked. The bar's
-// WM strut defines the inset; the top-right anchor model then resolves
-// against yore-desktop's box, which equals the working area.
-function updateDesktopInset(area = workingArea()) {
-  if (!desktopEl) return;
-  const top = area.top;
-  const left = area.left;
-  const right = window.innerWidth - area.right;
-  const bottom = window.innerHeight - area.bottom;
-  desktopEl.style.inset = `${top}px ${right}px ${bottom}px ${left}px`;
+let desktop: ReturnType<typeof desktopIconSurface> | null = null;
+function ensureDesktop() {
+  return (desktop ??= desktopIconSurface({
+    workingArea: () => workingArea(),
+    clampPosition: (position, area) => clampToMain(position, area),
+    onDesktopDrop: async (paths, point) => {
+      for (let index = 0; index < paths.length; index += 1) {
+        const source = paths[index];
+        const name = source.slice(source.lastIndexOf("/") + 1);
+        const moved = await dropOnFolder(source, "/Home/Desktop");
+        if (moved) {
+          const area = workingArea();
+          await vfsPatch(
+            `/Home/Desktop/${name}`,
+            clampToMain(
+              {
+                x: area.right - point.x - ICON_W / 2,
+                y: point.y - ICON_H / 2 + index * 40 - area.top,
+              },
+              area,
+            ),
+          ).catch((error) => console.warn("[desktop] drop position patch failed:", error));
+        }
+      }
+    },
+    onExternalDrop: async (files, point) => {
+      const paths = await importExternalDropFilesInto(files, "/Home/Desktop");
+      const area = workingArea();
+      for (let index = 0; index < paths.length; index += 1) {
+        await vfsPatch(
+          paths[index],
+          clampToMain(
+            {
+              x: area.right - point.x - ICON_W / 2,
+              y: point.y - ICON_H / 2 + index * 40 - area.top,
+            },
+            area,
+          ),
+        ).catch((error) => console.warn("[desktop] external drop position patch failed:", error));
+      }
+    },
+    onResize: () => {
+      void rerender();
+    },
+  }));
 }
 
 function nameOf(entry: { label?: string; name?: string }) {
@@ -194,7 +213,7 @@ async function vfsEntryToSpec(entry: DesktopEntry): Promise<IconSpec> {
       glyph = items.length > 0 ? "px-trash-filled" : "px-trash";
       isTrash = true;
     } else {
-      glyph = entry.icon || (await glyphForPath(entry.target as string));
+      glyph = entry.icon ? glyphForEntry(entry) : await glyphForPath(entry.target as string);
     }
   } else {
     glyph = glyphForEntry(entry);
@@ -227,7 +246,15 @@ async function vfsEntryToSpec(entry: DesktopEntry): Promise<IconSpec> {
     folderDropPath,
     open: () => openEntry(entry),
     contextMenu: (cx: number, cy: number) =>
-      openIconMenu(cx, cy, entry, { onOpen: () => openEntry(entry) }),
+      openIconMenu(
+        cx,
+        cy,
+        { ...entry, id: entry.path, type: entry.type || "file" },
+        {
+          onOpen: () => openEntry(entry),
+          onRename: (onCommit) => desktop?.beginRename(entry.path, onCommit),
+        },
+      ),
     persistPosition: ({ x, y }: IconPos) =>
       vfsPatch(entry.path, { x, y }).catch((err: unknown) => {
         console.error("[desktop] persist position failed:", err);
@@ -301,91 +328,6 @@ async function trashSpec(): Promise<IconSpec> {
 
 // ── Shared renderer ──────────────────────────────────────────────────
 
-function renderDesktopIcon(spec: IconSpec) {
-  const icon = document.createElement("yore-desktop-icon");
-  icon.dataset.id = spec.id;
-  if (spec.isBuiltin) {
-    icon.dataset.builtin = spec.id;
-    icon.classList.add("is-builtin");
-  } else {
-    icon.dataset.path = spec.id;
-  }
-  // Position is resolved by rerender() (section layout: saved-and-clamped
-  // for placed icons, an auto-flowed free slot otherwise).
-  icon.style.right = spec.position!.x + "px";
-  icon.style.top = spec.position!.y + "px";
-  icon.title = spec.name;
-
-  const glyphEl = createGlyph(spec.glyph, {
-    className: "yore-desktop-glyph",
-    isAlias: spec.isAlias,
-    isShared: spec.isShared,
-  });
-  icon.appendChild(glyphEl);
-  // Generic files upgrade to their libmagic-detected family icon in place
-  // (VFS-backed specs only — built-ins carry no entry).
-  if (spec.entry) upgradeGlyphWhenDetected(glyphEl, spec.entry);
-
-  const label = new Box()
-    .maxW(88)
-    .align("center")
-    .lineHeight(1.1)
-    .wordBreak("break-word")
-    .text(spec.name).__deprecated_el;
-  label.dataset.role = "name";
-  icon.append(label);
-
-  // Shared click/dblclick/contextmenu wiring — right-click now
-  // selects the icon before opening the menu (matches Filer).
-  wireTileBehaviors(icon, desktopEl, {
-    onOpen: () => spec.open(),
-    onContextMenu: (e: { clientX: number; clientY: number }) =>
-      spec.contextMenu(e.clientX, e.clientY),
-  });
-
-  // Source side: dragging the icon to reposition it within the main
-  // section (clamped out of the trash band by the drag handler). The
-  // Trash is fixed to its own section, so it gets no drag wiring. File
-  // icons (including Home/Neighbors, now ordinary VFS aliases) also carry
-  // their path so folder/Trash drop targets can move them; PC carries no
-  // path (reposition only, no VFS identity to move).
-  if (!spec.fixed) {
-    wireDesktopIconDrag(icon, {
-      srcPath: spec.isBuiltin ? null : spec.id,
-      onReposition: spec.persistPosition,
-    });
-  }
-
-  // Target side: dropping ON this icon, when it's a folder.
-  if (spec.folderDropPath) {
-    icon.dataset.folderDropPath = spec.folderDropPath;
-    makeFolderDropTarget(
-      icon,
-      async (srcPaths: string[]) => {
-        for (const sp of srcPaths) await dropOnFolder(sp, spec.folderDropPath!);
-      },
-      {
-        accept: (sps: string[]) => sps.every((sp) => sp !== spec.id),
-        onExternalDrop: async (dt: DataTransfer) => {
-          const files = extractDropFiles(dt);
-          if (files.length) await importDropFilesInto(files, spec.folderDropPath!);
-        },
-      },
-    );
-  }
-  // Target side: Trash. Receives any dropped file and moves it to trash.
-  if (spec.isTrashItself && spec.onAcceptDrop) {
-    makeFolderDropTarget(
-      icon,
-      async (srcPaths: string[]) => {
-        for (const sp of srcPaths) await spec.onAcceptDrop!(sp);
-      },
-      { dropEffect: "move" },
-    );
-  }
-  return icon;
-}
-
 async function openEntry(entry: DesktopEntry) {
   try {
     await openFileEntry(entry);
@@ -403,8 +345,8 @@ async function openEntry(entry: DesktopEntry) {
 // the built-ins) and hand it off to Quick Look. Built-ins are rendered
 // as folder previews because their double-click action is to open a
 // Filer at the corresponding path.
-async function openQuickLookForIcon(iconEl: HTMLElement) {
-  const builtin = iconEl.dataset.builtin;
+async function openQuickLookForIcon(id: string) {
+  const builtin = id === "yore-pc" || id === "trash" ? id : null;
   if (builtin === "yore-pc") {
     openQuickLook({
       type: "folder",
@@ -425,7 +367,7 @@ async function openQuickLookForIcon(iconEl: HTMLElement) {
     });
     return;
   }
-  const path = iconEl.dataset.path;
+  const path = id;
   if (!path) return;
   try {
     const entry = await vfsStat(path);
@@ -456,17 +398,13 @@ function showBrokenAliasToast(entry: DesktopEntry) {
 // touches the DOM.
 let rerenderGen = 0;
 async function rerender() {
-  if (!desktopEl) return;
+  const surface = ensureDesktop();
+  if (!surface.element) return;
   const myGen = ++rerenderGen;
   // Snapshot the current selection so a rerender triggered by a move /
   // reposition doesn't drop the user's multi-select. Restored by id
   // after re-mounting; icons that no longer exist (moved to trash etc.)
   // naturally fall out of the set.
-  const selectedIds = new Set(
-    [...desktopEl.querySelectorAll("yore-desktop-icon.is-selected")].map(
-      (el) => (el as HTMLElement).dataset.id,
-    ),
-  );
   const entries = (await vfsList("/Home/Desktop")) as DesktopEntry[];
   if (myGen !== rerenderGen) return;
 
@@ -502,7 +440,7 @@ async function rerender() {
   // spot) re-flows the main section instead of piling icons up or
   // letting them collide with the Trash.
   const area = workingArea();
-  updateDesktopInset(area);
+  surface.setInset(area);
   trash.position = trashPosition(area);
   const positions = resolvePositions(mainSpecs, area);
   mainSpecs.forEach((s, i) => {
@@ -511,12 +449,42 @@ async function rerender() {
 
   /** @type {IconSpec[]} */
   const specs: IconSpec[] = [...mainSpecs, trash];
-  const nodes = specs.map(renderDesktopIcon);
-  while (desktopEl.firstChild) desktopEl.removeChild(desktopEl.firstChild);
-  for (const node of nodes) {
-    if (selectedIds.has(node.dataset.id)) node.classList.add("is-selected");
-    desktopEl.appendChild(node);
-  }
+  surface.render(
+    specs.map(
+      (spec): DesktopIconModel => ({
+        id: spec.id,
+        name: spec.name,
+        glyph: spec.glyph,
+        isAlias: spec.isAlias,
+        isShared: spec.isShared,
+        isBuiltin: spec.isBuiltin,
+        position: spec.position!,
+        fixed: spec.fixed,
+        srcPath: spec.isBuiltin ? null : spec.id,
+        folderDropPath: spec.folderDropPath,
+        onOpen: spec.open,
+        onContextMenu: ({ x, y }) => spec.contextMenu(x, y),
+        onReposition: spec.persistPosition,
+        onDrop: spec.folderDropPath
+          ? async (paths) => {
+              for (const path of paths) await dropOnFolder(path, spec.folderDropPath!);
+            }
+          : spec.onAcceptDrop
+            ? async (paths) => {
+                for (const path of paths) await spec.onAcceptDrop!(path);
+              }
+            : undefined,
+        onExternalDrop: spec.folderDropPath
+          ? async (files) => {
+              await importExternalDropFilesInto(files, spec.folderDropPath!);
+            }
+          : undefined,
+        onGlyphUpgrade: spec.entry
+          ? (apply) => upgradeGlyphSpecWhenDetected(spec.entry!, apply)
+          : undefined,
+      }),
+    ),
+  );
 }
 
 export async function initDesktop() {
@@ -526,8 +494,8 @@ export async function initDesktop() {
   const { adoptDesktopStyles } = await import("../../sdk/gui/desktop.ts");
   adoptDesktopStyles();
 
-  desktopEl = document.querySelector("yore-desktop") as HTMLElement | null;
-  if (!desktopEl) return;
+  const surface = ensureDesktop();
+  if (!surface.element) return;
   // Kick the net-fs subsystem in the background. It waits for the
   // network to be online before doing anything, so this is cheap and
   // safe — once the user dials (via Buzz / the tray icon / the
@@ -554,219 +522,58 @@ export async function initDesktop() {
   // working area changes shape, so icons must move clear of the bar. (A
   // viewport resize is already handled by the resize listener below.)
   busOn(TOPIC_EDGE, () => {
-    updateDesktopInset();
+    surface.setInset(workingArea());
     rerender();
   });
   // Clicks anywhere outside a desktop icon deselect the desktop's
   // selection. Document-level so clicking into a window also clears
   // (yore-desktop only sees its own empty area now).
-  document.addEventListener("pointerdown", (e) => {
-    if (!desktopEl) return;
-    const tgt = e.target as HTMLElement;
-    if (tgt.closest && tgt.closest("yore-desktop-icon")) return;
-    desktopEl
-      .querySelectorAll("yore-desktop-icon.is-selected")
-      .forEach((el) => (el as HTMLElement).classList.remove("is-selected"));
-  });
-
-  // Drag-to-select on the bare desktop. Scoped to yore-desktop (which is
-  // pointer-events:auto) so windows / taskbar / menus naturally own
-  // their own pointerdowns by stacking above us — no chrome denylist
-  // needed. Only desktop icons need to be skipped because they bubble
-  // up to this same listener.
-  //
-  // appendTo: desktopEl traps the marquee div inside yore-desktop's
-  // stacking context (root z=10). Windows live inside #content's
-  // separate stacking context (also root z=10, later in DOM), so
-  // anything in yore-desktop paints UNDER all windows regardless of
-  // the marquee's local z-index. Appending to document.body would
-  // put the marquee in the root context where any z-index > 10
-  // paints over #content as a whole — i.e. over every window.
-  // With permanent html-in-canvas hosts on, yore-desktop is pointer-events:
-  // none (base-sheet.ts) — its full-viewport hit box would otherwise steal
-  // clicks from the window hosts drawn into the same canvas — so it never
-  // sees a pointerdown and the marquee simply never started. The screen
-  // host IS the element that receives clicks on bare desktop, so trigger
-  // there and start only when the canvas itself is the hit target: anything
-  // drawn into it (windows, taskbar, icons) retargets to that subtree and
-  // bubbles up with its own element as `target`.
-  // (initDesktop runs BEFORE installDesktopHost, so the host canvas doesn't
-  // exist yet — listen on the document and resolve it per event.)
-  const hosted = hostsEnabled();
-  wireMarquee({
-    trigger: hosted ? document : desktopEl,
-    appendTo: desktopEl,
-    getTiles: () => [...desktopEl!.querySelectorAll("yore-desktop-icon")],
-    shouldStart: (e: { target: unknown }) => {
-      const tgt = e.target as HTMLElement;
-      if (hosted) return !!tgt && tgt === screenHost();
-      return !(tgt.closest && tgt.closest("yore-desktop-icon"));
-    },
-  });
+  surface.install();
 
   // Arrow keys move the selection between desktop icons — but only
   // when no window is active (otherwise the active app owns arrows),
   // no game toy is running (Snake/Chomp/etc. own arrows full-screen),
   // and no text input is focused. Low-priority pushHandler so app-
   // level handlers preempt.
-  const navHandler = arrowKeyTileNav({
-    getTiles: () => [...document.querySelectorAll("yore-desktop-icon")],
-  });
-  pushKeyHandler("desktop-icons", (e) => {
-    if (document.querySelector(`${WINDOW_SEL}.active`)) return false;
+  pushHandler("desktop-icons", (e) => {
     if (isGameActive()) return false;
     if (isTextInput(e)) return false;
     // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
     // desktop's handler, behind the same no-active-window / no-game /
     // no-text-input guards as the rest of the desktop keys — so a `?`
     // typed into a terminal, game, or dialog never opens it.
-    if (e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === "?" && !e.meta && !e.ctrl && !e.alt) {
       toggleHelp();
       return true;
     }
     // Enter: open the selected desktop icon (same as double-click).
-    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const sel = document.querySelector("yore-desktop-icon.is-selected") as
-        | (HTMLElement & { _tileOpen?: () => void })
-        | null;
-      if (sel?._tileOpen) {
-        sel._tileOpen();
-        return true;
-      }
-      return false;
+    if (e.key === "Enter" && !e.meta && !e.ctrl && !e.alt && !e.shift) {
+      return surface.openSelected();
     }
     // Space: Quick Look the selected desktop icon. Built-ins (PC/Home/
     // Trash/Neighbors) get a synthetic folder/info entry; VFS icons resolve via
     // stat. If the panel is already open, Space dismisses (Quick Look's
     // own handler runs higher in the stack, but this guards against
     // races where focus skips it).
-    if (
-      (e.key === " " || e.code === "Space") &&
-      !e.metaKey &&
-      !e.ctrlKey &&
-      !e.altKey &&
-      !e.shiftKey
-    ) {
+    if ((e.key === " " || e.code === "Space") && !e.meta && !e.ctrl && !e.alt && !e.shift) {
       if (isQuickLookOpen()) {
         closeQuickLook();
         return true;
       }
-      const sel = document.querySelector("yore-desktop-icon.is-selected");
+      const sel = surface.selectedId();
       if (!sel) return false;
-      openQuickLookForIcon(sel as HTMLElement);
+      openQuickLookForIcon(sel);
       return true;
     }
-    const consumed = navHandler(e);
+    const consumed = surface.handleKey(e.key, e);
     if (consumed && isQuickLookOpen()) {
-      const sel = document.querySelector("yore-desktop-icon.is-selected");
-      if (sel) openQuickLookForIcon(sel as HTMLElement);
+      const sel = surface.selectedId();
+      if (sel) openQuickLookForIcon(sel);
     }
     return consumed;
   });
-  // The bare desktop accepts file drops: anything dragged onto empty
-  // desktop area moves into /Home/Desktop and lands at the drop spot.
-  // Desktop icons being repositioned (source already in /Home/Desktop)
-  // are handled by the source's dragend handler — skip here.
-  //
-  // Listening on document because yore-desktop is pointer-events: none
-  // (so the canvas behind it can receive clicks). Folder/Filer-grid
-  // drop targets call stopPropagation, so our handler only fires when
-  // the cursor was on bare desktop area.
-  document.addEventListener("dragover", (ev) => {
-    if (!ev.dataTransfer) return;
-    const internal = ev.dataTransfer.types.includes(DRAG_TYPE);
-    const external = dataTransferHasFiles(ev.dataTransfer);
-    if (!internal && !external) return;
-    ev.preventDefault();
-    ev.dataTransfer.dropEffect = internal ? "move" : "copy";
-  });
-  // Multi-drop stacks vertically from the cursor; single drops land
-  // under the cursor. The position is clamped into the main section so a
-  // drop near the bottom edge can't land in (or overlap) the trash band.
-  const STACK_STEP = 40;
-  const dropPosAt = (ev: DragEvent, i: number) =>
-    clampToMain(
-      {
-        x: window.innerWidth - ev.clientX - ICON_W / 2,
-        y: ev.clientY - ICON_H / 2 + i * STACK_STEP,
-      },
-      workingArea(),
-    );
-  const isOverChrome = (ev: DragEvent) => {
-    const target = ev.target as HTMLElement;
-    return !!(
-      target.closest &&
-      target.closest(
-        `${WINDOW_SEL}, #yore-taskbar, #yore-start-menu, yore-surface, .yore-context-menu`,
-      )
-    );
-  };
-  document.addEventListener("drop", (ev) => {
-    if (!ev.dataTransfer) return;
-    const internal = ev.dataTransfer.types.includes(DRAG_TYPE);
-    const external = dataTransferHasFiles(ev.dataTransfer);
-    if (!internal && !external) return;
-    // Don't act if the cursor is over a window — user probably didn't
-    // intend a desktop drop.
-    if (isOverChrome(ev)) return;
-    if (internal) {
-      const srcPaths = readDragPaths(ev.dataTransfer).filter(
-        (p: string) => p.slice(0, p.lastIndexOf("/")) !== "/Home/Desktop",
-      );
-      // Nothing to move (all sources already on desktop) → reposition path runs.
-      if (!srcPaths.length) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      // Stack multi-drops vertically from the cursor so they don't pile
-      // onto a single cell. Single-path drops land at the cursor.
-      (async () => {
-        for (let i = 0; i < srcPaths.length; i++) {
-          const srcPath = srcPaths[i];
-          const name = srcPath.slice(srcPath.lastIndexOf("/") + 1);
-          const dst = "/Home/Desktop/" + name;
-          const pos = dropPosAt(ev, i);
-          const moved = await dropOnFolder(srcPath, "/Home/Desktop");
-          if (moved) {
-            try {
-              await vfsPatch(dst, pos);
-            } catch (err) {
-              console.warn("[desktop] drop position patch failed:", err);
-            }
-          }
-        }
-      })();
-      return;
-    }
-    // External OS file drop. Import as blob records under /Home/Desktop
-    // and position each at the drop spot (stacked vertically for multi).
-    ev.preventDefault();
-    ev.stopPropagation();
-    (async () => {
-      const files = extractDropFiles(ev.dataTransfer!);
-      if (!files.length) return;
-      const dstPaths = await importDropFilesInto(files, "/Home/Desktop");
-      for (let i = 0; i < dstPaths.length; i++) {
-        try {
-          await vfsPatch(dstPaths[i], dropPosAt(ev, i));
-        } catch (err) {
-          console.warn("[desktop] external drop position patch failed:", err);
-        }
-      }
-    })();
-  });
-
   vfsSubscribe("/Home/Desktop", rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
   vfsSubscribe("/Home/Trash", rerender);
-  // Re-render on viewport resize so icon positions get clamped back
-  // into the visible area when the window shrinks.
-  let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-  window.addEventListener("resize", () => {
-    if (resizeTimer) clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      resizeTimer = null;
-      rerender();
-    }, 100);
-  });
   await restoreWallpaper();
 }

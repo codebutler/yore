@@ -25,9 +25,7 @@ import type { LegacyAudioWindow } from "./types/browser.ts";
 //
 //   js/audio.ts       The product decisions on top: the persisted master
 //   (policy)          volume/mute state and its `yore.audio` bus property, the
-//                     system `beep`'s tone/envelope defaults, and `loadScript`
-//                     (genuinely DOM — it injects a <script> tag, and is not
-//                     audio plumbing at all).
+//                     system `beep`'s tone/envelope defaults.
 //
 // The one wire between them is `setMasterGainValue`: this module owns the gain
 // NODE, `js/audio.ts` owns the gain VALUE. It pushes the current
@@ -46,6 +44,44 @@ let analyserWave: AnalyserNode | null = null;
 // the last value it pushed so a lazily-created graph starts at the right level.
 let masterGainValue = 1;
 
+export interface SystemToneOptions {
+  readonly frequency: number;
+  readonly duration: number;
+  readonly volume: number;
+  readonly waveform: "sine" | "square" | "sawtooth" | "triangle";
+  readonly decay: number;
+}
+
+/** Realize a short tone on the shared desktop audio graph. */
+export function playSystemTone(options: SystemToneOptions): void {
+  try {
+    ensureAudio();
+    const ctx = audioCtx;
+    const master = masterGain;
+    if (!ctx || !master) return;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = options.waveform;
+    oscillator.frequency.value = options.frequency;
+    oscillator.connect(gain).connect(master);
+    if (options.decay > 0) {
+      const startedAt = ctx.currentTime;
+      const attack = 0.004;
+      gain.gain.setValueAtTime(0.0001, startedAt);
+      gain.gain.exponentialRampToValueAtTime(options.volume, startedAt + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startedAt + attack + options.decay);
+      oscillator.start(startedAt);
+      oscillator.stop(startedAt + attack + options.decay + 0.02);
+      return;
+    }
+    gain.gain.value = options.volume;
+    oscillator.start();
+    oscillator.stop(ctx.currentTime + options.duration);
+  } catch {
+    // Audio may be unavailable or blocked until a future user gesture.
+  }
+}
+
 /** Set the master gain (0..1). The policy layer (js/audio.ts) calls this — it
  *  applies immediately if the graph exists, and is remembered for whenever
  *  `ensureAudio()` next builds it. */
@@ -59,6 +95,16 @@ export function getAudioCtx() {
 }
 export function getMasterGain() {
   return masterGain;
+}
+
+/** The shared context's lifecycle state without exposing the native context. */
+export function audioState(): "suspended" | "running" | "closed" | "interrupted" | null {
+  return audioCtx?.state ?? null;
+}
+
+/** Resume the shared context through the platform audio capability. */
+export async function resumeAudio(): Promise<void> {
+  await audioCtx?.resume();
 }
 export function getAnalyserFFT() {
   return analyserFFT;

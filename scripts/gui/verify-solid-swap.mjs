@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 const PORT = process.env.PORT || "8111";
 // Fresh identity per run — a reused user accumulates persisted tasks across
 // runs, which eventually slows the add path past the fixed waits (flake).
-const URL = `http://localhost:${PORT}/index.html?user=V${Date.now().toString(36)}`;
+const URL = `http://localhost:${PORT}/index.html?user=V${Date.now().toString(36)}&saver=0&welcome=0`;
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
@@ -39,14 +39,7 @@ async function clickKey(label) {
 for (const k of ["7", "+", "6", "="]) await clickKey(k);
 const calcDisplay = await page.evaluate(() => {
   const root = document.querySelector('.yore-window[app="calc"]').$root;
-  // display is the large text; grab the element with the biggest font-size number
-  const els = [...root.querySelectorAll("div")];
-  let best = "";
-  for (const el of els) {
-    const t = el.textContent.trim();
-    if (/^-?[\d.]+$/.test(t) && t.length <= 16) best = t;
-  }
-  return best;
+  return root.querySelector('[aria-label="Calculator display"]')?.textContent.trim() || "";
 });
 ok("calc 7+6=13", calcDisplay === "13", `display=${calcDisplay}`);
 
@@ -58,11 +51,32 @@ await clickKey("+");
 const pendingHighlighted = await page.evaluate(() => {
   const root = document.querySelector('.yore-window[app="calc"]').$root;
   const plus = [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === "+");
-  const bg = getComputedStyle(plus).backgroundColor;
+  const minus = [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === "−");
+  const plusStyle = getComputedStyle(plus);
+  const minusStyle = getComputedStyle(minus);
+  const bg = plusStyle.backgroundColor;
   // selected pending op = accent(0.28); should not be the resting faint accent
-  return { bg, hasBg: bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent" };
+  return {
+    bg,
+    hasBg: bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent",
+    preservesBorder:
+      plusStyle.borderWidth === minusStyle.borderWidth &&
+      plusStyle.borderStyle === minusStyle.borderStyle &&
+      plusStyle.borderColor === minusStyle.borderColor,
+  };
 });
 ok("calc pending-op selected highlight", pendingHighlighted.hasBg, `bg=${pendingHighlighted.bg}`);
+ok("calc selected refinement preserves base border", pendingHighlighted.preservesBorder);
+
+await page
+  .screenshot({
+    path: "/tmp/solid-calc.png",
+    clip: await page.evaluate(() => {
+      const w = document.querySelector('.yore-window[app="calc"]').getBoundingClientRect();
+      return { x: w.x, y: w.y, width: w.width, height: w.height };
+    }),
+  })
+  .catch(() => {});
 
 // ── tasks ──
 await page.evaluate(() => import("/js/app-registry.ts").then((m) => m.openApp("tasks")));
@@ -124,17 +138,6 @@ ok(
   !filtered.alpha && filtered.beta,
   JSON.stringify(filtered),
 );
-
-// screenshots
-await page
-  .screenshot({
-    path: "/tmp/solid-calc.png",
-    clip: await page.evaluate(() => {
-      const w = document.querySelector('.yore-window[app="calc"]').getBoundingClientRect();
-      return { x: w.x, y: w.y, width: w.width, height: w.height };
-    }),
-  })
-  .catch(() => {});
 
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

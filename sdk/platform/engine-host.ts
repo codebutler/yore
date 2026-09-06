@@ -15,13 +15,11 @@
 // (never `any`) to read engine-specific fields.
 //
 // This module absorbs:
-//   - the DOM half of `js/wasm-canvas.ts` (adaptShadowCanvas,
-//     installCanvasRefocus, routeWindowTitle, dropEngineEventListeners) —
-//     those stay in wasm-canvas.ts for the not-yet-ported engines
-//     (ScummVM/TIC-80) that still call them directly as a classic DOM
-//     driver; this file re-implements the same fixes as EngineHost methods
-//     so a *ported* (nodom) engine app never touches wasm-canvas.ts (which
-//     is DOM-typed) at all.
+//   - the DOM half of the retired `js/wasm-canvas.ts` (adaptShadowCanvas,
+//     installCanvasRefocus, routeWindowTitle, dropEngineEventListeners). The
+//     EngineHost methods below are now the single engine-facing capability,
+//     so every engine gets the same registration, focus, title, and teardown
+//     behavior without a shared program-side DOM adapter.
 //   - the DOM half of DOOM's old `engine.ts`/`doom-window.ts` (canvas
 //     creation/attrs/contextmenu, the boot-time focus grab + refocus
 //     guard, the teardown choreography: pauseMainLoop, PThread hook,
@@ -158,7 +156,8 @@ export interface EngineBootOpts {
   /** Window-global factory name for a MODULARIZE build (DOOM:
    *  "createDoomModule"). Required when `mode` is "modularize". */
   factoryName?: string;
-  /** SDL_SetWindowTitle → the yore-window titlebar (was wasm-canvas.ts's
+  /** SDL_SetWindowTitle → the yore-window titlebar (formerly
+   *  wasm-canvas.ts's
    *  `routeWindowTitle`). Omit to leave the browser tab title alone. */
   windowTitle?: { format?(title: string): string };
 }
@@ -280,7 +279,7 @@ export function setGlueEnv(key: string, value: string): void {
   if (env) env[key] = value;
 }
 
-// ── internal DOM helpers (ports of js/wasm-canvas.ts's fixes) ───────────
+// ── internal DOM helpers for the engine capability ─────────────────────
 
 function registerSpecialHTMLTargets(id: string, el: HTMLElement): void {
   const sht = (window as unknown as { specialHTMLTargets?: Record<string, HTMLElement> })
@@ -493,67 +492,6 @@ export function loadClassicScript(url: string): Promise<HTMLScriptElement> {
   });
 }
 
-// ── the worker-blit canvas (Machines' v86/qemu backends) ────────────────
-//
-// Distinct from the GUI `Canvas` Widget: that Widget calls
-// `transferControlToOffscreen()`, which PINS the element's intrinsic
-// `width`/`height` content ATTRIBUTES at transfer time — later resizes go
-// through the offscreen context only and never touch the element's own
-// attributes again. Machines' v86/qemu backends need the OPPOSITE: the
-// guest's native resolution changes at runtime (text→graphical mode, a
-// Settings change), and `screen-host.ts`'s `fitWindowToGuest` re-fits the
-// yore-window by watching the visible canvas's `width`/`height` ATTRIBUTES
-// with a `MutationObserver` — so the backing store must stay a plain,
-// never-transferred 2D canvas whose size is driven through ordinary
-// attribute writes (`setSize`), exactly like a classic un-transferred
-// canvas always has.
-
-/** The narrow 2D-draw surface `BlitCanvas.ctx()` hands out — the two
- *  primitives Machines' worker-blit backends draw with (a decoded
- *  `ImageBitmap` frame, or a raw pixel buffer for a SAB-backed engine).
- *  Never the raw `CanvasRenderingContext2D` type. */
-export interface BlitCanvas2D {
-  putImageData(data: ImageData, x: number, y: number): void;
-  drawImageBitmap(bmp: ImageBitmap, x: number, y: number): void;
-}
-
-export interface BlitCanvas {
-  /** The canvas node handle — append/style/attr it like any other `HTMLElement`. */
-  readonly el: HTMLElement;
-  /** Set the canvas's `width`/`height` content ATTRIBUTES (never transferred
-   *  offscreen, so this is a live resize an external `MutationObserver`
-   *  keeps seeing — see the module note above). */
-  setSize(w: number, h: number): void;
-  ctx(): BlitCanvas2D;
-}
-
-/** Create a fresh, detached, never-transferred on-screen 2D canvas for a
- *  worker-driven "blit frames the host receives over postMessage" guest
- *  screen. Append `.el` wherever it belongs (`mountGuestScreen`, typically)
- *  and size it with `setSize`, never by writing `.el`'s attrs directly. */
-export function createBlitCanvas(): BlitCanvas {
-  const el = document.createElement("canvas");
-  const raw = el;
-  if (!(raw instanceof HTMLCanvasElement)) {
-    throw new Error("engine-host: created element is not a <canvas>");
-  }
-  const ctx2d = raw.getContext("2d");
-  if (!ctx2d) throw new Error("engine-host: 2d context unavailable");
-  return {
-    el,
-    setSize(w: number, h: number): void {
-      el.setAttribute("width", String(w));
-      el.setAttribute("height", String(h));
-    },
-    ctx(): BlitCanvas2D {
-      return {
-        putImageData: (data, x, y) => ctx2d.putImageData(data, x, y),
-        drawImageBitmap: (bmp, x, y) => ctx2d.drawImage(bmp, x, y),
-      };
-    },
-  };
-}
-
 /** Inject a `<style id="…">` into `document.head` containing `css`, once per
  *  id (idempotent — a page-lifetime resource). For CSS a program needs
  *  available document-WIDE rather than scoped to any one app's shadow root —
@@ -600,6 +538,29 @@ export function serveBootFetch(urlSuffix: string, bytes: Uint8Array, contentType
 
 export function createEngineHost(opts: EngineHostOpts): EngineHost {
   const canvasElHandle = document.createElement("canvas");
+  opts.attach.append(canvasElHandle);
+  return createEngineHostForCanvas(opts, canvasElHandle, true);
+}
+
+/**
+ * Bind the engine-host capability to a canvas already created by a retained
+ * renderer capability. This stays inside sdk/platform: app code receives only
+ * the value-shaped EngineSurface registration, never the native canvas.
+ */
+export function createEngineHostOnCanvas(
+  canvas: HTMLCanvasElement,
+  opts: Omit<EngineHostOpts, "attach">,
+): EngineHost {
+  const attach = canvas.parentElement;
+  if (!attach) throw new Error("engine-host: retained canvas has no host");
+  return createEngineHostForCanvas({ ...opts, attach }, canvas, false);
+}
+
+function createEngineHostForCanvas(
+  opts: EngineHostOpts,
+  canvasElHandle: HTMLCanvasElement,
+  replaceCanvasOnTeardown: boolean,
+): EngineHost {
   canvasElHandle.setAttribute("id", opts.canvasId);
   if (opts.tabIndex != null) canvasElHandle.setAttribute("tabindex", String(opts.tabIndex));
   if (opts.size) {
@@ -615,8 +576,6 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       return () => controller.abort();
     })();
   }
-  opts.attach.append(canvasElHandle);
-
   const rawEl = canvasElHandle;
   if (!(rawEl instanceof HTMLCanvasElement)) {
     throw new Error("engine-host: created element is not a <canvas>");
@@ -821,8 +780,9 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     },
 
     async teardown(teardownOpts: EngineTeardownOpts = {}): Promise<void> {
-      // The refocus guard lives on the WINDOW frame, not the canvas — the
-      // clone/replace below can't drop it, so dispose it explicitly first.
+      // The refocus guard lives on the WINDOW frame, not the canvas — neither
+      // clone/replace nor retained-host removal can drop it, so dispose it
+      // explicitly first.
       disposeRefocusGuard?.();
       disposeRefocusGuard = null;
       if (teardownOpts.suppressErrorsMatching) {
@@ -849,11 +809,13 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
           /* already closed */
         }
       }
-      // SDL2's input listeners are attached to canvas + window. Replacing
-      // the canvas with a clone drops the canvas-side ones; the window-side
-      // ones are dropped by dropJSEventListeners below (they DON'T leak
-      // harmlessly — see the rules doc's "classic-script globals" section).
-      if (canvas.parentNode) {
+      // SDL2's input listeners are attached to canvas + window. A host-owned
+      // canvas is replaced with a clone to drop canvas-side listeners; a
+      // renderer-owned canvas is removed with its retained capability instead.
+      // Window-side listeners are dropped by dropJSEventListeners below (they
+      // DON'T leak harmlessly — see the rules doc's "classic-script globals"
+      // section).
+      if (replaceCanvasOnTeardown && canvas.parentNode) {
         const clone = canvas.cloneNode(false) as HTMLCanvasElement;
         canvas.parentNode.replaceChild(clone, canvas);
       }

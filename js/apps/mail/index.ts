@@ -8,9 +8,10 @@
 // too) and stay .js. openCompose is re-exported as the registry-level "compose
 // mail" intent (loadAppModule("mail").openCompose(...)).
 
-import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
+import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../address-book.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { toggleAppVisibility, loadAppModule } from "../../app-registry.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import {
@@ -42,16 +43,11 @@ import {
 } from "../../mail/net.ts";
 import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
 import { signEnvelope, newMsgId } from "../../mail/protocol.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { ensureTray, updateUnread } from "./tray.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
 import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
-import {
-  createMailPreview,
-  pubkeyDialog,
-  newCardDialog,
-  bindMailPageHide,
-  type MailPreview,
-} from "./mail-window.ts";
+import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from "./mail-window.ts";
 import {
   shortPub,
   replySubject,
@@ -101,15 +97,17 @@ export function create() {
       minimized: true,
       hideOnClose: true,
     },
-    (chrome) => {
-      const v = buildMailView(chrome, mailViewOpts());
+    (window) => {
+      const v = buildMailView(window, mailViewOpts());
       preview = createMailPreview(v.previewBodyHost);
       const me = currentIdentity();
       v.setIdentity(me.signingPubkey, me.screenName || "");
       view = v;
       return v;
     },
-    {},
+    {
+      onQuit: (mailView) => mailView.dispose(),
+    },
   );
 
   async function show(): Promise<void> {
@@ -120,7 +118,7 @@ export function create() {
     ensureTray({ onClick: () => toggleAppVisibility("mail") });
     wireBusOnce();
     if (!pageHideUnbind) {
-      pageHideUnbind = bindMailPageHide(() => {
+      pageHideUnbind = onPageHide(() => {
         for (const entry of composeWindows.values()) void flushDraft(entry);
       });
     }
@@ -283,7 +281,7 @@ export function create() {
   // ── compose windows (per session, no cache) ─────────────────────────────────
   interface ComposeEntry {
     sessionId: string;
-    win: unknown;
+    win: Window;
     cview: ComposeViewHandle;
     draftId: string | null;
     msgId: string;
@@ -329,8 +327,8 @@ export function create() {
         height: 380,
         isolated: true,
       },
-      (chrome) =>
-        buildComposeView(chrome, {
+      (window) =>
+        buildComposeView(window, {
           onPickRecipient: (bounds) => entryRef && openToPicker(entryRef, bounds),
           onSubjectInput: () => entryRef && scheduleAutosave(entryRef),
           onBodyInput: () => entryRef && scheduleAutosave(entryRef),
@@ -363,7 +361,13 @@ export function create() {
       setRecipient(entry, to, toName || "");
     }
     if (draftId) await loadDraftInto(entry, draftId);
-    bindComposeClose();
+    onWindowClose(win, () => {
+      flushDraft(entry, true).catch((e) => console.error("[mail] flush on close:", e));
+      entry.rosterUnsub?.();
+      entry.rosterUnsub = null;
+      entry.cview.dispose();
+      composeWindows.delete(entry.sessionId);
+    });
     showWindowGroup(win);
     setTimeout(() => cview.focusBody(), 80);
   }
@@ -484,7 +488,7 @@ export function create() {
     };
   }
 
-  async function flushDraft(entry: ComposeEntry): Promise<void> {
+  async function flushDraft(entry: ComposeEntry, quiet = false): Promise<void> {
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
@@ -498,7 +502,7 @@ export function create() {
       entry.draftId = id;
     }
     entry.dirty = false;
-    entry.cview.setStatus("draft saved " + new Date().toLocaleTimeString());
+    if (!quiet) entry.cview.setStatus("draft saved " + new Date().toLocaleTimeString());
   }
 
   async function loadDraftInto(entry: ComposeEntry, draftId: string): Promise<void> {
@@ -582,24 +586,8 @@ export function create() {
       entry.saveTimer = null;
     }
     if (entry.win) hideWindowGroup(entry.win);
+    entry.cview.dispose();
     composeWindows.delete(entry.sessionId);
-  }
-
-  let composeCloseWired = false;
-  function bindComposeClose(): void {
-    if (composeCloseWired) return;
-    composeCloseWired = true;
-    busUnsubs.push(
-      busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
-        for (const entry of composeWindows.values()) {
-          if (entry.win === win) {
-            flushDraft(entry).catch((e) => console.error("[mail] flush on close:", e));
-            composeWindows.delete(entry.sessionId);
-            return;
-          }
-        }
-      }),
-    );
   }
 
   // ── app instance ────────────────────────────────────────────────────────────
@@ -621,6 +609,10 @@ export function create() {
     void show();
   }
   function onQuit(): void {
+    for (const entry of composeWindows.values()) {
+      void flushDraft(entry, true).catch((e) => console.error("[mail] flush on quit:", e));
+      cleanupCompose(entry);
+    }
     for (const un of busUnsubs) {
       try {
         un();

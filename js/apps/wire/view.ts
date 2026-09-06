@@ -1,4 +1,4 @@
-// view.ts — Wire's toolkit UI. The window chrome (5-tab strip) and every pane
+// view.ts — Wire's toolkit UI. The window window (5-tab strip) and every pane
 // (Search, Hot List, Library, Transfer, Lobby) are toolkit widgets driven by
 // the reactive store (store.ts). Search results, the shared-folder roots table,
 // and the two transfer tables are `DataTable`s (they're genuinely tabular —
@@ -7,11 +7,13 @@
 // no app CSS — fluent styles + token colors only. Peer context menus anchor
 // through the toolkit's value-only right-click coordinates.
 
+import { each } from "../../../sdk/gui/each.ts";
+import { computed, effect, signal } from "../../../sdk/gui/reactive.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   Box,
   Button,
   DataTable,
-  each,
   EmptyState,
   GhostButton,
   Input,
@@ -19,17 +21,16 @@ import {
   Progress,
   Select,
   Span,
-  TextArea,
   Tabs,
-  Window,
-  accent,
-  computed,
-  effect,
-  fg,
-  signal,
-  type WindowChrome,
+  TextArea,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as input,
+  rgbColor as rgb,
+  transparentColor as transparent,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
@@ -63,8 +64,8 @@ export interface WireViewHandle {
   dispose(): void;
 }
 
-export function buildWireView(chrome: WindowChrome, opts: WireViewOpts): WireViewHandle {
-  const h = mountView(chrome, (cx) => wireView(cx, opts));
+export function buildWireView(window: Window, opts: WireViewOpts): WireViewHandle {
+  const h = mountView(window, (cx) => wireView(cx, opts));
   return { root: h.root, dispose: h.dispose };
 }
 
@@ -276,14 +277,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .grow()
     .minH(120)
     .border(fg(0.3))
-    .bg("var(--bg-input)")
+    .bg(input())
     .flexCol()
-    .child(resultsTable)
-    .child(
-      new EmptyState("No results yet. Try a search.", { overlay: true }).bindVisible(
-        computed(() => store.resultCount() === 0),
-      ),
-    );
+    .child(resultsTable);
+  resultsArea.child(
+    new EmptyState("No results yet. Try a search.", { overlay: true }).bindVisible(
+      computed(() => store.resultCount() === 0),
+    ),
+  );
 
   const searchFoot = new Box()
     .flexRow()
@@ -334,7 +335,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           row.child(
             new Span(w.label)
               .grow()
-              .cursor("var(--cursor-pointer)")
+              .cursor("pointer")
               .tooltip("Click to run this search")
               .onClick(() => {
                 queryText.set(w.query);
@@ -347,12 +348,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           );
           if (w.hits > 0) {
             row.child(
-              new Span(String(w.hits))
-                .bg(accent())
-                .color("var(--bg-window)")
-                .padX(6)
-                .rounded(8)
-                .size(12),
+              new Span(String(w.hits)).bg(accent()).color(bgWindow()).padX(6).rounded(8).size(12),
             );
           }
           row.child(
@@ -378,7 +374,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .flexRow()
         .items("center")
         .gap(4)
-        .cursor("var(--cursor-pointer)")
+        .cursor("pointer")
         .color(fg())
         .onClick(() => wishOpen.set(!wishOpen.get()))
         .child(new Span().bindText(computed(() => (wishOpen.get() ? "▾" : "▸"))))
@@ -421,7 +417,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .minH(0)
     .scrollY()
     .border(fg(0.3))
-    .bg("var(--bg-input)")
+    .bg(input())
     .flexCol()
     .child(
       each(
@@ -440,8 +436,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .flexNone()
               .w(8)
               .h(8)
-              .rounded("50%")
-              .bg(c.online ? "rgb(51 187 51)" : fg(0.3))
+              .rounded(999)
+              .bg(c.online ? rgb(51, 187, 51) : fg(0.3))
               .tooltip(c.online ? "Online" : "Offline"),
           );
           row.child(new Span(c.name).grow().color(fg()));
@@ -462,6 +458,13 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       ),
     );
 
+  const hotListBody = new Box().relative().grow().minH(0).flexCol().child(hotListRows);
+  hotListBody.child(
+    new EmptyState(
+      "No contacts yet. Right-click a peer in search results to add them.",
+    ).bindVisible(computed(() => store.contacts().length === 0)),
+  );
+
   const hotListPane = pane("hotlist")
     .child(
       new Box()
@@ -470,19 +473,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .color(fg(0.7))
         .child(new Span().bindText(computed(() => countLabel(store.contacts().length, "contact")))),
     )
-    .child(
-      new Box()
-        .relative()
-        .grow()
-        .minH(0)
-        .flexCol()
-        .child(hotListRows)
-        .child(
-          new EmptyState(
-            "No contacts yet. Right-click a peer in search results to add them.",
-          ).bindVisible(computed(() => store.contacts().length === 0)),
-        ),
-    );
+    .child(hotListBody);
 
   // =========================================================================
   //  Library pane
@@ -544,6 +535,21 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     store.addShareRoot(path);
   }
 
+  const taggedRow = new Box()
+    .flexRow()
+    .items("center")
+    .gap(6)
+    .color(fg())
+    .child(new Span("Tagged: "))
+    .child(
+      new Span()
+        .weight(700)
+        .bindText(
+          computed(() => `${store.libraryStats().tagged}/${store.libraryStats().taggedTotal}`),
+        ),
+    );
+  taggedRow.child(libProgress);
+
   const libStatsBox = new Box().grow().flexCol();
   libStatsBox
     .child(
@@ -555,22 +561,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           new Span().bindText(computed(() => ` files (${fmtBytes(store.libraryStats().bytes)})`)),
         ),
     )
-    .child(
-      new Box()
-        .flexRow()
-        .items("center")
-        .gap(6)
-        .color(fg())
-        .child(new Span("Tagged: "))
-        .child(
-          new Span()
-            .weight(700)
-            .bindText(
-              computed(() => `${store.libraryStats().tagged}/${store.libraryStats().taggedTotal}`),
-            ),
-        )
-        .child(libProgress),
-    )
+    .child(taggedRow)
     .child(
       new Span()
         .color(fg(0.7))
@@ -703,19 +694,15 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     empty: string,
     key: "downloads" | "uploads",
   ): Box {
+    const tableWrap = new Box().relative().flexCol().child(table);
+    tableWrap.child(
+      new EmptyState(empty).bindVisible(computed(() => store.transfers()[key].length === 0)),
+    );
     return new Box()
       .flexCol()
       .gap(4)
       .child(new Label().text(title).size(16).color(fg()))
-      .child(
-        new Box()
-          .relative()
-          .flexCol()
-          .child(table)
-          .child(
-            new EmptyState(empty).bindVisible(computed(() => store.transfers()[key].length === 0)),
-          ),
-      );
+      .child(tableWrap);
   }
 
   const transferPane = pane("transfer")
@@ -739,7 +726,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const composer = new TextArea()
     .rows(2)
     .placeholder("Say something to the room…")
-    .bg("var(--bg-input)")
+    .bg(input())
     .color(fg())
     .border(fg(0.4))
     .padX(6)
@@ -760,7 +747,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .minH(0)
     .scrollY()
     .border(fg(0.3))
-    .bg("var(--bg-input)")
+    .bg(input())
     .padX(6)
     .padY(4)
     .flexCol()
@@ -782,7 +769,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .w(160)
     .scrollY()
     .border(fg(0.3))
-    .bg("var(--bg-input)")
+    .bg(input())
     .padY(4)
     .flexCol()
     .child(
@@ -839,14 +826,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .grow()
     .minH(0)
     .relative()
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .child(searchPane)
     .child(hotListPane)
     .child(libraryPane)
     .child(transferPane)
     .child(lobbyPane);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .fill()
     .bg(fg(0.04))
@@ -862,7 +849,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       .gap(6)
       .p(8)
       .scrollY()
-      .bg("var(--bg-window)")
+      .bg(bgWindow())
       .bindVisible(computed(() => store.activeTab.get() === key));
   }
 
@@ -870,15 +857,16 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
 }
 
 function smallBtn(label: string, onClick: () => void): Button {
-  return new Button(label)
-    .bg("transparent")
+  return new Button()
+    .text(label)
+    .bg(transparent())
     .border(fg(0.3))
     .color(fg())
     .size(14)
-    .lineHeight("normal")
+    .lineHeight(1.2)
     .minW(0)
     .padX(6)
     .padY(0)
-    .hover((s) => s.bg(accent(0.2)))
+    .hover((style) => style.bg(accent(0.2)))
     .onClick(() => onClick());
 }

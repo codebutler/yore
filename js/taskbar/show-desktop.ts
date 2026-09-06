@@ -1,10 +1,9 @@
 // Show Desktop button — float visible windows toward their nearest edge and
 // restore them to the exact authored frame on the next click.
 
-import { accent, Box, fg, Icon } from "../../sdk/gui/toolkit.ts";
-import { workingArea } from "../window-manager/index.ts";
-import { WINDOW_SEL } from "../window-manager/window-el.ts";
-import { windowHandle } from "../../sdk/platform/window.ts";
+import { Box, Icon, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
+import { workingArea, listSemanticWindows } from "../window-manager/index.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 const FLOAT_MS = 300;
 const PEEK = 28;
@@ -16,41 +15,29 @@ export function toggleShowDesktop(): void {
   toggleCurrent?.();
 }
 
-function isDesktopWidget(win: Element) {
-  return win.getAttribute("app") === "stickies";
+function isDesktopWidget(win: Window) {
+  return win.app() === "stickies";
 }
 
-function isVisible(win: HTMLElement) {
-  return (
-    !win.classList.contains("minimized") && win.dataset.closed !== "1" && !isDesktopWidget(win)
-  );
+function isVisible(win: Window) {
+  const state = win.frameState();
+  return !state.minimized && !state.closed && !isDesktopWidget(win);
 }
 
 export function createShowDesktop(): Box {
-  let snapshot: { win: HTMLElement; left: number; top: number }[] | null = null;
-  let guards: { win: HTMLElement; handler: (e: PointerEvent) => void }[] = [];
-  const transitionTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+  let snapshot: { win: Window; left: number; top: number }[] | null = null;
+  // The semantic pointer route is owned by the window for its whole lifetime.
+  // Keeping one inert handler per window avoids a native listener and means
+  // disarming is just clearing the controller state.
+  const guarded = new WeakSet<Window>();
 
-  const moveWindow = (win: HTMLElement, left: number, top: number) => {
-    const box = windowHandle(win).frameNode();
-    void box.offsetWidth;
-    box.style.transition = `left ${FLOAT_MS}ms ease, top ${FLOAT_MS}ms ease`;
-    const previous = transitionTimers.get(box);
-    if (previous !== undefined) clearTimeout(previous);
-    windowHandle(win).setFrame({ left, top });
-    const timer = setTimeout(() => {
-      if (transitionTimers.get(box) !== timer) return;
-      transitionTimers.delete(box);
-      box.style.transition = "";
-    }, FLOAT_MS);
-    transitionTimers.set(box, timer);
+  const moveWindow = (win: Window, left: number, top: number) => {
+    void win.moveTo(left, top, FLOAT_MS);
   };
 
   const disarmRestoreGuards = () => {
-    for (const { win, handler } of guards) {
-      win.removeEventListener("pointerdown", handler, { capture: true });
-    }
-    guards = [];
+    // Handlers are semantic widget handlers and die with their Window. They
+    // stay installed but are inert whenever there is no active snapshot.
   };
 
   const restoreSnapshot = (immediate = false) => {
@@ -59,51 +46,42 @@ export function createShowDesktop(): Box {
     snapshot = null;
     if (!list) return;
     for (const { win, left, top } of list) {
-      if (!win.isConnected) continue;
+      if (win.lifecycle !== "mounted") continue;
       if (!immediate) {
         moveWindow(win, left, top);
         continue;
       }
-      const handle = windowHandle(win);
-      const frame = handle.frameNode();
-      const timer = transitionTimers.get(frame);
-      if (timer !== undefined) clearTimeout(timer);
-      transitionTimers.delete(frame);
-      frame.style.transition = "";
-      handle.setFrame({ left, top });
-      frame.style.transition = "";
+      win.setGeometry({ left, top });
     }
   };
 
-  const armRestoreGuard = (win: HTMLElement) => {
-    const handler = (e: PointerEvent) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
+  const armRestoreGuard = (win: Window) => {
+    if (guarded.has(win)) return;
+    guarded.add(win);
+    win.onPointerEvent((event) => {
+      if (event.phase !== "down" || !snapshot) return;
       restoreSnapshot();
-    };
-    win.addEventListener("pointerdown", handler, { capture: true });
-    guards.push({ win, handler });
+      return { type: "consume" };
+    }, "capture");
   };
 
   const floatToEdges = () => {
-    const visible = [...document.querySelectorAll<HTMLElement>(WINDOW_SEL)].filter(isVisible);
+    const visible = listSemanticWindows().filter(isVisible);
     if (visible.length === 0) return;
     const wa = workingArea();
     snapshot = [];
     for (const win of visible) {
-      const handle = windowHandle(win);
-      const pos = handle.frame();
-      const box = handle.frameNode().getBoundingClientRect();
+      const pos = win.frame();
       snapshot.push({ win, left: pos.left, top: pos.top });
-      const dLeft = box.left - wa.left;
-      const dRight = wa.right - (box.left + box.width);
-      const dTop = box.top - wa.top;
-      const dBottom = wa.bottom - (box.top + box.height);
+      const dLeft = pos.left - wa.left;
+      const dRight = wa.right - (pos.left + pos.width);
+      const dTop = pos.top - wa.top;
+      const dBottom = wa.bottom - (pos.top + pos.height);
       const nearest = Math.min(dLeft, dRight, dTop, dBottom);
       let left = pos.left;
       let top = pos.top;
-      const cssW = pos.width || box.width;
-      const cssH = pos.height || box.height;
+      const cssW = pos.width;
+      const cssH = pos.height;
       if (nearest === dLeft) left = wa.left - cssW + PEEK;
       else if (nearest === dRight) left = wa.right - PEEK;
       else if (nearest === dTop) top = wa.top - cssH + PEEK;
@@ -127,22 +105,23 @@ export function createShowDesktop(): Box {
     .padX(8)
     .borderLeft(accent(0.35))
     .color(fg(0.85))
-    .cursorValue("var(--cursor-pointer)")
+    .cursor("pointer")
     .hover((style) => style.bg(accent(0.08)))
     .active((style) => style.bg(accent(0.18)))
+    .semantics({ role: "button", focusable: true, tabIndex: 0 })
     .ariaLabel("Show desktop")
     .tooltip("Show desktop")
     .child(new Icon("grid-2x2").w(16).h(16))
-    .onClick(toggle);
+    .onClick(toggle)
+    .onKeyEvent((event) => {
+      if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+      toggle();
+      return { type: "consume" };
+    });
 
   button.own(() => {
     if (toggleCurrent === toggle) toggleCurrent = null;
     restoreSnapshot(true);
-    for (const [frame, timer] of transitionTimers) {
-      clearTimeout(timer);
-      frame.style.transition = "";
-    }
-    transitionTimers.clear();
   });
   return button;
 }

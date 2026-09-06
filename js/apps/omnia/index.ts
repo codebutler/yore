@@ -8,7 +8,7 @@ import { buildOmniaView, type OmniaView } from "./view.ts";
 export function create() {
   const app = toolkitApp<OmniaView>(
     { app: "omnia", title: "Omnia", singleton: true, width: 820, height: 560 },
-    (chrome) => buildOmniaView(chrome),
+    (window) => buildOmniaView(window),
     {
       onShow: (view) => view.onShown(),
       onQuit: (view) => view.dispose(),

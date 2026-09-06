@@ -11,17 +11,12 @@
 //
 // Multi-window + `document:` opt-in isn't something `toolkitApp` (js/gui-
 // app.ts) supports, so this app mounts its own windows via gui-app.ts's
-// `mountToolkitWindow` seam (the same `windowChrome()` escape hatch
-// toolkitApp itself is built on — and, per its own doc comment, the exact
-// seam built for Scribe's per-window editor+REPL panes) instead. Per-window
-// close cleanup goes through gui-app.ts's `onWindowClose`. DOM-free (#627
-// Phase 3): the window handle (`win`) this file holds per entry is never a
-// DOM type — it's narrowed to the local `ScribeWin` structural interface
-// (only the members this file actually drives — `_instance`/`setTitle`) via
-// a single opaque-handle cast, same posture as `text/index.ts`'s `WinHandle`.
-// `isWinVisible`/close-cleanup route through the window-manager's DOM-free
-// `isWindowMinimized`/`isWindowClosed` seams instead of reading
-// `classList`/`dataset` directly.
+// `mountToolkitWindow` seam (the exact seam built for Scribe's per-window
+// editor+REPL panes). Per-window close cleanup goes through gui-app.ts's
+// `onWindowClose`. DOM-free (#627 Phase 3): the window object (`win`) this
+// file holds per entry is the semantic Window returned by the toolkit API.
+// `isWinVisible`/close-cleanup use the semantic Window frame state instead
+// of reading native classes or attributes directly.
 
 import {
   stat as vfsStat,
@@ -41,12 +36,16 @@ import {
   type DocumentCfg,
   type DocWin,
 } from "../../document-window.ts";
-import { isWindowMinimized, isWindowClosed } from "../../window-manager/window-el.ts";
 import { createVM } from "../../wren/index.ts";
 import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import { pathLabel } from "./store.ts";
+import {
+  createWindowInstanceKey,
+  getWindowInstance,
+  setWindowInstance,
+} from "../../window-manager/window-instance.ts";
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -56,9 +55,7 @@ type History = ReturnType<typeof createHistory>;
 // The window handle as Scribe uses it — a DOM-free structural interface
 // (never HTMLElement) naming only the members this file actually reads/
 // writes off the opaque handle `mountToolkitWindow` hands back.
-interface ScribeWin extends DocWin {
-  _instance?: ScribeEntry;
-}
+interface ScribeWin extends DocWin {}
 
 interface ScribeEntry {
   win: ScribeWin;
@@ -76,8 +73,11 @@ interface ScribeEntry {
   ready: Promise<void> | null;
 }
 
-function isWinVisible(win: unknown): boolean {
-  return !isWindowMinimized(win) && !isWindowClosed(win);
+const scribeWindowInstanceKey = createWindowInstanceKey<ScribeEntry>("scribe");
+
+function isWinVisible(win: ScribeWin): boolean {
+  const state = win.frameState();
+  return !state.minimized && !state.closed;
 }
 
 async function ensureParentFolders(path: string): Promise<void> {
@@ -97,7 +97,7 @@ async function ensureParentFolders(path: string): Promise<void> {
 
 export function create() {
   function liveScribes(): ScribeWin[] {
-    return getAllInstanceWindows("scribe") as ScribeWin[];
+    return getAllInstanceWindows("scribe");
   }
 
   const scribeDocumentCfg: DocumentCfg = {
@@ -110,16 +110,12 @@ export function create() {
     // "Save as Droplet" — move the script into /Home/Library/Scripts/
     // Droplets/ and register it as a launchable pseudo-app (issue #60). The
     // move is inode-preserving, so this window follows via followById.
-    // `win` is the shared document-window's opaque `DocWin`; narrow it to
-    // the local `ScribeWin` shape (same single-cast posture as `paint`/
-    // `sheet`'s `extraMenuItems`) since only Scribe's own handle carries
-    // `_instance`.
-    extraMenuItems: (win: unknown) => [
+    extraMenuItems: (win: DocWin) => [
       { separator: true },
       {
         label: "Save as Droplet",
         action: async () => {
-          const entry = (win as ScribeWin)._instance;
+          const entry = getWindowInstance(win, scribeWindowInstanceKey);
           if (!entry) return;
           flushSave(entry);
           try {
@@ -143,7 +139,7 @@ export function create() {
   // the old shared TOPIC_BEFORE_CLOSE subscription filtered by app id.
   function wireCloseCleanup(win: ScribeWin): void {
     onWindowClose(win, (closingWin) => {
-      const entry = (closingWin as ScribeWin)._instance;
+      const entry = getWindowInstance(closingWin, scribeWindowInstanceKey);
       if (!entry) return;
       flushSave(entry);
       entry.unfollow?.();
@@ -193,8 +189,8 @@ export function create() {
         width: 640,
         height: 520,
       },
-      (chrome) =>
-        buildScribeView(chrome, {
+      (window) =>
+        buildScribeView(window, {
           onRun: () => entry && runEditor(entry),
           onResetVm: () => entry && resetVM(entry),
           onClearOutput: () => entry?.view.clearOutput(),
@@ -209,7 +205,7 @@ export function create() {
     // a cache hit (same instanceKey already mounted) skips it, so `view` is
     // `undefined` and there's nothing new to wire (matches the pre-toolkit
     // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
-    const mountedWin = win as ScribeWin;
+    const mountedWin = win;
     if (!view) return;
     const created: ScribeEntry = {
       win: mountedWin,
@@ -227,7 +223,7 @@ export function create() {
       ready: null,
     };
     entry = created;
-    mountedWin._instance = created;
+    setWindowInstance(mountedWin, scribeWindowInstanceKey, created);
     wireCloseCleanup(mountedWin);
     const opened = created;
     const ready = wireScribeWindow(opened);
@@ -240,7 +236,7 @@ export function create() {
   function hide(): void {
     for (const win of liveScribes()) {
       if (isWinVisible(win)) {
-        flushSave(win._instance);
+        flushSave(getWindowInstance(win, scribeWindowInstanceKey));
         hideWindowGroup(win);
       }
     }
@@ -259,7 +255,7 @@ export function create() {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        entry.win.title(pathLabel(newPath));
         entry.view.setEditorReadOnly(!isWritablePath(newPath));
       },
       onGone: () => {

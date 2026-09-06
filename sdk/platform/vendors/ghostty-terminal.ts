@@ -399,6 +399,20 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       el.addEventListener("blur", onBlur, true);
       safeFit();
     },
+    rehost: (next: HTMLElement) => {
+      if (!host) throw new Error("terminal is not open");
+      host.removeEventListener("mousedown", onMouseDown, true);
+      host.removeEventListener("mousemove", onMouseMove, true);
+      host.removeEventListener("focus", onFocus, true);
+      host.removeEventListener("blur", onBlur, true);
+      while (host.firstChild) next.append(host.firstChild);
+      host = next;
+      host.addEventListener("mousedown", onMouseDown, true);
+      host.addEventListener("mousemove", onMouseMove, true);
+      host.addEventListener("focus", onFocus, true);
+      host.addEventListener("blur", onBlur, true);
+      safeFit();
+    },
     fit: safeFit,
     cols: () => term.cols,
     rows: () => term.rows,

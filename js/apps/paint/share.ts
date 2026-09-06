@@ -18,7 +18,8 @@
 // the binding closure — can reach them.
 
 import { type Y, type awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
-import type { WindowHandle } from "../../../sdk/platform/window.ts";
+import { hexColor, type Canvas, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
+import type { PaintDraft, PaintEntry } from "./paint-window.ts";
 import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { current as currentIdentity } from "../../identity.ts";
@@ -28,7 +29,7 @@ import { cursorColorForPubkey } from "../../cursor-colors.ts";
 // flooded by hundreds of pointermoves a second.
 const CURSOR_THROTTLE_MS = 50;
 
-interface PaintShareState {
+export interface PaintShareState {
   ydoc: Y.Doc;
   yArr: Y.Array<StrokeEnvelope>;
   awareness: awarenessProtocol.Awareness;
@@ -36,22 +37,10 @@ interface PaintShareState {
   rafId: number | null;
 }
 
-// Structural slice of PaintEntry (js/apps/paint/paint-window.ts) this
-// binding needs — kept local (not imported) so this module doesn't reach
-// into the app's DOM-adjacent types. `share` mirrors PaintEntry's own field
-// exactly: `unknown` there too, since paint-window.ts only ever treats it as
-// a truthy/falsy "is this window sharing" marker and never introspects its
-// shape — this module (the one place that DOES know the shape) narrows it
-// via `shareState()` at each point of use, rather than widening the shared
-// field to a concrete type PaintEntry doesn't actually promise.
-interface PaintShareEntry {
-  share?: unknown;
-  baseCtx?: OffscreenCanvasRenderingContext2D | null;
-  win?: WindowHandle | null;
-}
+type PaintShareEntry = PaintEntry;
 
 function shareState(entry: PaintShareEntry): PaintShareState | null {
-  return (entry.share as PaintShareState | null | undefined) ?? null;
+  return entry.share ?? null;
 }
 
 const collab = createYoreLink<PaintShareEntry>({
@@ -72,7 +61,7 @@ const collab = createYoreLink<PaintShareEntry>({
         if (op.insert != null) {
           const items = (Array.isArray(op.insert) ? op.insert : [op.insert]) as StrokeEnvelope[];
           for (const stroke of items) {
-            if (entry.baseCtx) applyStroke(stroke, entry.baseCtx);
+            if (entry.baseEditor) applyStroke(stroke, entry.baseEditor);
           }
         }
         // retain / delete ops aren't expected (strokes are append-only).
@@ -99,10 +88,7 @@ export const { isSharing, startHost, startPeer, stopSharing } = collab;
 // it to peers via Y.Array. The transact origin 'local' prevents the
 // binding's own observer from double-painting strokes that the local
 // pointer handler already drew.
-export async function broadcastStroke(
-  entry: PaintShareEntry,
-  stroke: StrokeEnvelope,
-): Promise<void> {
+export async function broadcastStroke(entry: PaintShareEntry, stroke: PaintDraft): Promise<void> {
   const share = shareState(entry);
   if (!isSharing(entry) || !share) return;
   const id = currentIdentity();
@@ -131,10 +117,7 @@ export function broadcastCursor(entry: PaintShareEntry, x: number, y: number): v
   });
 }
 
-export function startCursorLoop(
-  entry: PaintShareEntry,
-  cursorsCtx: OffscreenCanvasRenderingContext2D,
-): void {
+export function startCursorLoop(entry: PaintShareEntry, cursors: Canvas): void {
   const share = shareState(entry);
   if (!share || share.rafId) return;
   const tick = () => {
@@ -146,25 +129,25 @@ export function startCursorLoop(
     const s = shareState(entry);
     if (!s) return;
     s.rafId = requestAnimationFrame(tick);
-    renderCursors(entry, cursorsCtx);
+    renderCursors(entry, cursors);
   };
   share.rafId = requestAnimationFrame(tick);
 }
 
-export function stopCursorLoop(
-  entry: PaintShareEntry,
-  cursorsCtx: OffscreenCanvasRenderingContext2D,
-): void {
+export function stopCursorLoop(entry: PaintShareEntry, cursors: Canvas): void {
   const share = shareState(entry);
   if (share?.rafId) cancelAnimationFrame(share.rafId);
   if (share) share.rafId = null;
-  cursorsCtx.clearRect(0, 0, cursorsCtx.canvas.width, cursorsCtx.canvas.height);
+  cursors.scene([]);
 }
 
-function renderCursors(entry: PaintShareEntry, ctx: OffscreenCanvasRenderingContext2D): void {
-  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+function renderCursors(entry: PaintShareEntry, cursors: Canvas): void {
+  const primitives: CanvasPrimitive[] = [];
   const share = shareState(entry);
-  if (!share) return;
+  if (!share) {
+    cursors.scene([]);
+    return;
+  }
   const awareness = share.awareness;
   const localId = awareness.clientID;
   for (const [clientId, st] of awareness.getStates()) {
@@ -173,22 +156,37 @@ function renderCursors(entry: PaintShareEntry, ctx: OffscreenCanvasRenderingCont
     const user = st?.user;
     if (!cursor || !user) continue;
     const color = cursorColorForPubkey(user.pubkey || String(clientId));
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(cursor.x, cursor.y);
-    ctx.lineTo(cursor.x + 10, cursor.y + 4);
-    ctx.lineTo(cursor.x + 4, cursor.y + 10);
-    ctx.closePath();
-    ctx.fill();
+    primitives.push({
+      type: "path",
+      commands: [
+        { type: "move", to: [cursor.x, cursor.y] },
+        { type: "line", to: [cursor.x + 10, cursor.y + 4] },
+        { type: "line", to: [cursor.x + 4, cursor.y + 10] },
+        { type: "close" },
+      ],
+      fill: hexColor(color),
+    });
     const name = user.name || "";
     if (name) {
-      ctx.font = "11px VT323, monospace";
-      ctx.textBaseline = "top";
-      const w = ctx.measureText(name).width + 6;
-      ctx.fillStyle = color;
-      ctx.fillRect(cursor.x + 10, cursor.y + 10, w, 14);
-      ctx.fillStyle = "white";
-      ctx.fillText(name, cursor.x + 13, cursor.y + 12);
+      const w = name.length * 7 + 6;
+      primitives.push(
+        {
+          type: "rectangle",
+          origin: [cursor.x + 10, cursor.y + 10],
+          size: [w, 14],
+          fill: hexColor(color),
+        },
+        {
+          type: "text",
+          at: [cursor.x + 13, cursor.y + 12],
+          text: name,
+          color: hexColor("#ffffff"),
+          size: 11,
+          family: "display",
+          baseline: "top",
+        },
+      );
     }
   }
+  cursors.scene(primitives);
 }

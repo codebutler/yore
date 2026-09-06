@@ -9,18 +9,19 @@
 // menus push above this, so they only see the keys we don't claim.
 
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { activateWindow } from "./window-manager/index.ts";
+import { activateWindow, listWindowHandles } from "./window-manager/index.ts";
 import { minimizeWindow } from "./window-actions.ts";
-import { WINDOW_SEL, type WindowEl } from "./window-manager/window-el.ts";
+import type { WindowHandle } from "../sdk/platform/window.ts";
 
 function activeWindow() {
-  return document.querySelector<WindowEl>(`${WINDOW_SEL}.active`);
+  // Read the active presentation flag, matching the old `.active` query.
+  // `activeWindowHandle()` intentionally follows focus history and may still
+  // return a window after a desktop click has stripped its active marker.
+  return listWindowHandles().find((w) => w.flag("active")) ?? null;
 }
 
-function visibleWindows() {
-  return [...document.querySelectorAll<WindowEl>(WINDOW_SEL)].filter(
-    (w) => !w.classList.contains("minimized"),
-  );
+function visibleWindows(): WindowHandle[] {
+  return listWindowHandles().filter((w) => !w.flag("minimized"));
 }
 
 function cycleWindow(direction: number) {
@@ -36,7 +37,7 @@ export function initWindowShortcuts() {
   pushHandler("window-shortcuts", (e) => {
     // Cmd (mac) or Ctrl (linux/win) modifies the shortcut keys. We never
     // claim plain letters here — those should reach the active app.
-    const mod = e.metaKey || e.ctrlKey;
+    const mod = e.meta || e.ctrl;
 
     if (!mod) return false;
 
@@ -45,7 +46,7 @@ export function initWindowShortcuts() {
     // Linux/Win, yield to a focused text surface (terminal, editor, input)
     // so those keys reach the app. Cmd (mac) never produces a control char,
     // so Cmd+H / Cmd+M still minimize while typing — matching macOS.
-    const ctrlInText = e.ctrlKey && isTextInput(e);
+    const ctrlInText = e.ctrl && isTextInput(e);
 
     // Cmd+H / Ctrl+H → minimize active window. Mirrors macOS "Hide"
     // (Cmd+H), and unlike Cmd+W it doesn't fight the browser's native
@@ -84,12 +85,11 @@ export function initWindowShortcuts() {
 // The Help overlay loads its toolkit, surface, and sheets on first use and
 // caches them for subsequent opens.
 //
-// ── The Surface + shadow + layered-base cascade ──
+// ── The help surface + shadow + layered-base cascade ──
 // A body-mounted floater built from toolkit widgets loses the cascade
 // unless its content lives in a shadow root with layeredBaseSheets()
-// adopted (see sdk/gui/surface.ts's header comment) — otherwise unlayered
-// base.css beats the toolkit's @layer-wrapped widget state classes. This
-// mirrors js/quick-look.js's buildShell(): a Surface host, stamped
+// adopted — otherwise unlayered base.css beats the toolkit's @layer-wrapped
+// widget state classes. This mirrors js/quick-look.js's buildShell(): a host stamped
 // `yore-popup` (the hit-test contract — a click on the panel must not read as
 // "clicked outside" and deactivate the window underneath), with its OWN
 // shadow root adopting layeredBaseSheets(). The Surface doubles as the
@@ -97,7 +97,7 @@ export function initWindowShortcuts() {
 // than a small anchored bubble.
 //
 // z-index: the classic overlay sat at z-index 11000 — ABOVE the taskbar
-// (1000) so the dim covers it too. None of Surface's named z-bands land
+// (1000) so the dim covers it too. None of the shared named z-bands land
 // there (taskbar=1000, modal=800, menu=110000), so the z is set explicitly
 // to preserve that exact stacking rather than reaching for a named band
 // that would either sit under the taskbar or (at `menu`) absurdly high.
@@ -169,7 +169,7 @@ function closeHelp() {
   // Fade the whole backdrop (panel + dim) out, then tear down — the classic
   // overlay removed itself instantly on click/Esc; this adds a brief exit
   // fade instead, matching quick-look's exit choreography.
-  void s.surface.exit({ opacity: "0" }, 120).then(() => teardownShell(s));
+  void s.surface.exit({ opacity: 0 }, 120).then(() => teardownShell(s));
 }
 
 function teardownShell(s: HelpShell) {
@@ -205,24 +205,24 @@ async function openHelp() {
   // Open animation — the backdrop fades in, the panel pops in — matching
   // the classic instant-appear overlay with a bit more polish (same choice
   // quick-look made porting its own backdrop).
-  s.surface.enter({ opacity: "0" }, 120);
-  s.panel.enter({ opacity: "0", transform: "scale(0.96)" }, 140);
+  s.surface.enter({ opacity: 0 }, 120);
+  s.panel.enter({ opacity: 0, scale: 0.96 }, 140);
 }
 
 // ── Engine loading (memoized dynamic import) ────────────────────────────
 
 let enginePromise: ReturnType<typeof buildEngine> | null = null;
 function buildEngine() {
-  return Promise.all([import("../sdk/gui/toolkit.ts"), import("./app-styles.ts")]).then(
-    ([tk, stylesMod]) => ({
-      Box: tk.Box,
-      accent: tk.accent,
-      fg: tk.fg,
-      bgWindow: tk.bgWindow,
-      Widget: tk.Widget,
-      layeredBaseSheets: stylesMod.layeredBaseSheets,
-    }),
-  );
+  return Promise.all([
+    import("../sdk/gui/toolkit.ts"),
+    import("../sdk/platform/renderer/app-styles.ts"),
+    import("../sdk/platform/renderer/dom-renderer.ts"),
+  ]).then(([tk, styles, renderer]) => {
+    if (!renderer.hasSurfaceStyleProvider()) {
+      renderer.setSurfaceStyleProvider(() => styles.layeredBaseSheets());
+    }
+    return tk;
+  });
 }
 function loadEngine() {
   return (enginePromise ??= buildEngine());
@@ -233,60 +233,34 @@ type HelpShell = Awaited<ReturnType<typeof buildShell>>;
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
 async function buildShell(tk: Engine) {
-  const { Box, Widget, layeredBaseSheets, accent, fg, bgWindow } = tk;
+  const { Box, Surface, accentColor, foregroundColor, rgbColor, windowColor } = tk;
 
-  class HelpPanel extends Box {
-    mountIn(root: ShadowRoot): void {
-      root.appendChild(this.node);
-    }
-  }
-  class HelpSurface extends Widget {
-    readonly contentRoot: ShadowRoot;
-
-    constructor() {
-      super("yore-surface");
-      this.fixed().z(HELP_Z);
-      this.contentRoot = this.node.attachShadow({ mode: "open" });
-      this.node.addEventListener("click", closeHelp);
-      this.own(() => this.node.removeEventListener("click", closeHelp));
-    }
-
-    content(panel: HelpPanel): void {
-      panel.mountIn(this.contentRoot);
-      this.own(() => panel.dispose());
-    }
-
-    mount(): void {
-      document.body.appendChild(this.node);
-    }
-  }
-
-  const surface = new HelpSurface()
+  const surface = new Surface()
+    .fixed()
+    .z(HELP_Z)
     .inset(0)
     .flexCol()
     .items("center")
     .justify("center")
-    .bg("rgb(0 0 0 / 0.35)");
-  surface.mount();
+    .bg(rgbColor(0, 0, 0, 0.35))
+    .onClick(closeHelp);
   // Click ANYWHERE dismisses — including the panel itself (parity with the
   // classic `root.addEventListener("click", closeHelp)`, where the panel
   // was a descendant of the full-viewport root so every click bubbled to
   // it). A `click` on the Surface host fires for shadow-content clicks too
   // (composed, bubbles across the shadow boundary), so one listener here
   // covers backdrop AND panel.
-  surface.contentRoot.adoptedStyleSheets = await layeredBaseSheets();
-
-  const panel = new HelpPanel()
+  const panel = new Box()
     .flexCol()
     .minW(320)
     .maxW(480)
     .padT(18)
     .padX(22)
     .padB(14)
-    .border(accent(0.55))
-    .bg(bgWindow())
-    .color(fg(0.85))
-    .shadow(`4px 4px 0 ${accent(0.2)}`);
+    .border(accentColor(0.55))
+    .bg(windowColor())
+    .color(foregroundColor(0.85))
+    .shadow(accentColor(0.2), 4, 4, 0);
 
   // The classic sheet declared `.yore-kb-help-title { margin-bottom: 6px }`,
   // but the panel was a plain (non-flex) block container there, where
@@ -301,8 +275,8 @@ async function buildShell(tk: Engine) {
     .size(16)
     .letterSpacing(0.08)
     .padB(10)
-    .borderBottom(accent(0.4))
-    .color(accent(0.95))
+    .borderBottom(accentColor(0.4))
+    .color(accentColor(0.95))
     .text("KEYBOARD SHORTCUTS");
   panel.child(title);
 
@@ -312,7 +286,7 @@ async function buildShell(tk: Engine) {
       .mB(4)
       .size(11)
       .letterSpacing(0.08)
-      .color(fg(0.55))
+      .color(foregroundColor(0.55))
       .text(header);
     panel.child(sectionHeader);
     for (const [key, label] of rows) panel.child(buildRow(tk, key, label));
@@ -321,20 +295,20 @@ async function buildShell(tk: Engine) {
   const foot = new Box()
     .mT(12)
     .padT(8)
-    .borderTop(accent(0.25), "dashed")
+    .borderTop(accentColor(0.25), 1, "dashed")
     .size(12)
-    .color(fg(0.45))
+    .color(foregroundColor(0.45))
     .align("center")
     .text("click anywhere or press Esc to dismiss");
   panel.child(foot);
 
-  surface.content(panel);
+  surface.child(panel).open();
 
   return { surface, panel };
 }
 
-function buildRow(tk: Pick<Engine, "Box" | "accent" | "fg">, key: string, label: string) {
-  const { Box, accent, fg } = tk;
+function buildRow(tk: Engine, key: string, label: string) {
+  const { Box, accentColor, foregroundColor } = tk;
   const row = new Box()
     .flexRow()
     .items("baseline") // flexRow() defaults align-items to center
@@ -347,14 +321,14 @@ function buildRow(tk: Pick<Engine, "Box" | "accent" | "fg">, key: string, label:
     .minW(86)
     .padY(1)
     .padX(6)
-    .border(accent(0.5))
-    .bg(accent(0.06))
+    .border(accentColor(0.5))
+    .bg(accentColor(0.06))
     .size(14)
-    .color(fg(0.95))
+    .color(foregroundColor(0.95))
     .align("center")
     .text(key);
 
-  const labelSpan = new Box().growAuto().color(fg(0.75)).text(label);
+  const labelSpan = new Box().growAuto().color(foregroundColor(0.75)).text(label);
 
   row.children([kbd, labelSpan]);
   return row;

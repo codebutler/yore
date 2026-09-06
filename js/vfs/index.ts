@@ -1359,5 +1359,5 @@ export const vfs = {
   deleteVersionById,
 };
 
-// Dev convenience: window.vfs in the browser console.
-if (typeof window !== "undefined") setDevHook("vfs", vfs);
+// Dev convenience: vfs in the browser console.
+setDevHook("vfs", vfs);

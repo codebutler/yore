@@ -1,7 +1,6 @@
 // stickies-window.ts — the genuinely DOM-touching residue of the old
-// dom-host.js, now routed entirely through `sdk/platform/dom.ts`'s `HTMLElement`
-// handle and its module-level window/pointer/dark-scheme seams (#627 Phase
-// 3) instead of raw DOM types, so this file itself is nodom-checked exactly
+// dom-host.js, now routed entirely through semantic window handles and focused
+// platform seams (#627 Phase 3) instead of raw DOM types, so this file itself is nodom-checked exactly
 // like index.ts. What's covered here: reading/writing a window's inline
 // style (geometry + the paper palette custom properties — the system
 // paper-skin chrome in sdk/gui/window-surface.ts's `FRAME_CSS` reads them,
@@ -9,26 +8,20 @@
 // dark-scheme flip), and the per-window contextmenu/geom-changed/active-class
 // wiring.
 //
-// index.ts stays DOM-free by passing yore-window handles as opaque `unknown`
-// values; every function here interns its handle with `windowHandle()`
-// (sdk/platform/window.ts) and works through that object's typed methods —
-// `flag()`, `setStyleVar()`, `setSkin()`, `frame()`/`setFrame()`,
-// `onContextMenu()`, `onGeomSettled()`. That handle replaced the eleven
-// `host*(win: unknown, …)` free functions this file used to be the sole
-// consumer of (#874 W1), so no DOM type is ever named here.
+// index.ts stays DOM-free by passing typed semantic windows; every function
+// here uses the same semantic `Window` object and works through its methods —
+// frame state, paper appearance, geometry, pin state, context-menu input,
+// settled geometry, and lifecycle. No native frame identity crosses into the
+// app layer.
 
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
-import { bringToFront, TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import { isMobile } from "../../mobile.ts";
-import {
-  viewport,
-  prefersDarkMode,
-  onColorSchemeChange,
-  onPageHide,
-  type Dispose,
-} from "../../../sdk/platform/dom.ts";
-import { windowHandle, type WindowHandle } from "../../../sdk/platform/window.ts";
+import { viewport } from "../../../sdk/platform/viewport.ts";
+import { prefersDarkMode, onColorSchemeChange } from "../../../sdk/platform/preferences.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
+import { hexColor, type ThemeColor, type Window } from "../../../sdk/gui/toolkit.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 
@@ -44,15 +37,16 @@ import { paperPalette, PAPER_LINE } from "./colors.ts";
 // replaced, which ran for the page's whole lifetime regardless of whether
 // Stickies was even open).
 
-function applyPaperProps(win: unknown): void {
+function applyPaperProps(win: Window): void {
   const dark = prefersDarkMode();
-  const h = windowHandle(win);
-  const pal = paperPalette(h.colorId(), dark);
-  h.setStyleVar("--c-accent", pal.accent);
-  h.setStyleVar("--sticky-paper", pal.paper);
-  h.setStyleVar("--sticky-ink", pal.ink);
-  h.setStyleVar("--sticky-line-color", dark ? PAPER_LINE.dark : PAPER_LINE.light);
-  h.setStyleVar("--paper-thumb", pal.thumb);
+  const pal = paperPalette(win.paperColorId(), dark);
+  win.setPaperPalette({
+    accent: pal.accent,
+    paper: pal.paper,
+    ink: pal.ink,
+    lineColor: dark ? PAPER_LINE.dark : PAPER_LINE.light,
+    thumb: pal.thumb,
+  });
 }
 
 /** Re-applies every open sticky's paper palette whenever the OS/browser
@@ -65,8 +59,8 @@ export function wireDarkModeSync(): Dispose {
 
 /** The current-scheme paper fill for a color id — the context menu's
  *  swatch chips (resolved at menu-open time; menus are transient). */
-export function paperSwatch(colorId: string): string {
-  return paperPalette(colorId, prefersDarkMode()).paper;
+export function paperSwatch(colorId: string): ThemeColor {
+  return hexColor(paperPalette(colorId, prefersDarkMode()).paper);
 }
 
 export interface Geom {
@@ -76,13 +70,12 @@ export interface Geom {
   h: number;
 }
 
-export function liveStickyWindows(): WindowHandle[] {
+export function liveStickyWindows(): Window[] {
   return getAllInstanceWindows("stickies");
 }
 
-export function isWinVisible(winEl: unknown): boolean {
-  const f = windowHandle(winEl).flags();
-  return !f.minimized && !f.closed;
+export function isWinVisible(winEl: Window): boolean {
+  return !winEl.isMinimized() && !winEl.isClosed();
 }
 
 export function viewportWidth(): number {
@@ -98,7 +91,7 @@ export function isMobileViewport(): boolean {
 export function openStickyPositions(): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
   for (const win of liveStickyWindows()) {
-    const f = windowHandle(win).frame();
+    const f = win.frame();
     out.push({ x: f.left, y: f.top });
   }
   return out;
@@ -106,63 +99,58 @@ export function openStickyPositions(): { x: number; y: number }[] {
 
 // Places a freshly-mounted sticky window at its stored geometry, applying
 // the mobile width clamp the classic app used.
-export function placeStickyWindow(winEl: unknown, geom: Geom): void {
-  const h = windowHandle(winEl);
+export function placeStickyWindow(winEl: Window, geom: Geom): void {
   let dispX = geom.x;
   if (isMobile()) {
     const m = 8;
     const vw = viewport().width;
     const dispW = Math.min(geom.w, vw - m * 2);
     dispX = Math.max(m, Math.min(vw - dispW - m, geom.x));
-    h.setFrame({ width: dispW });
+    winEl.setGeometry({ width: dispW });
   }
-  h.setFrame({
+  winEl.setGeometry({
     left: dispX,
     top: geom.y + TITLEBAR_H,
     height: geom.h - TITLEBAR_H,
   });
 }
 
-export function applyColor(winEl: unknown, color: string | undefined): void {
-  const h = windowHandle(winEl);
-  h.setColorId(color);
-  h.setSkin("paper");
+export function applyColor(winEl: Window, color: string | undefined): void {
+  winEl.setPaperColor(color);
   applyPaperProps(winEl);
 }
 
-export function isPinned(winEl: unknown): boolean {
-  return windowHandle(winEl).pinned();
+export function isPinned(winEl: Window): boolean {
+  return winEl.isPinned();
 }
 
-export function applyPinned(winEl: unknown, pinned: boolean): void {
-  windowHandle(winEl).setPinned(pinned);
-  bringToFront(winEl);
+export function applyPinned(winEl: Window, pinned: boolean): void {
+  winEl.setPinned(pinned);
+  winEl.activate();
   busEmit(TOPIC_WINDOWS_CHANGED);
 }
 
 // The window grows upward by TITLEBAR_H while active (× button + drag
 // region visible) so the bottom edge + textarea contents stay pinned to
 // their current screen position.
-export function applyActiveOffset(winEl: unknown, isActive: boolean): void {
-  const h = windowHandle(winEl);
-  const { top, height } = h.frame();
+export function applyActiveOffset(winEl: Window, isActive: boolean): void {
+  const { top, height } = winEl.frame();
   if (!Number.isFinite(top) || !(height > 0)) return;
   const delta = isActive ? -TITLEBAR_H : TITLEBAR_H;
-  h.setFrame({ top: top + delta, height: height - delta });
+  winEl.setGeometry({ top: top + delta, height: height - delta });
 }
 
 // The saved (VFS-record) geometry is the "resting" (inactive) rect; while
 // active the window is visually offset upward by TITLEBAR_H, so this
 // un-offsets before returning.
-export function readGeom(winEl: unknown): Geom | null {
-  const h = windowHandle(winEl);
-  const f = h.frame();
+export function readGeom(winEl: Window): Geom | null {
+  const f = winEl.frame();
   const visualX = f.left;
   const visualY = f.top;
   const visualW = f.width || DEFAULT_W;
   const visualH = f.height || DEFAULT_H;
   if (!Number.isFinite(visualX) || !Number.isFinite(visualY)) return null;
-  const isActive = h.flag("active");
+  const isActive = winEl.isActive();
   return {
     x: visualX,
     y: isActive ? visualY : visualY - TITLEBAR_H,
@@ -171,9 +159,9 @@ export function readGeom(winEl: unknown): Geom | null {
   };
 }
 
-export function removeWindow(winEl: unknown): void {
+export function removeWindow(winEl: Window): void {
   try {
-    windowHandle(winEl).remove();
+    winEl.detach();
   } catch {
     /* ignore */
   }
@@ -190,29 +178,28 @@ export interface StickyWindowHandlers {
 
 // Wires the per-window DOM listeners dom-host.js used to drive via
 // MutationObserver: geometry changes come from the platform window handle's
-// `onGeomSettled` (announced by the frame at the end of a drag/resize —
+// `onGeometryChange` (announced by the frame at the end of a drag/resize —
 // sdk/gui/window-surface.ts), and the active-class flip is detected by
 // diffing on the shared TOPIC_WINDOWS_CHANGED bus topic (fired on every
 // focus/minimize/etc. change) instead of a per-window MutationObserver.
 // Returns an unwire function.
-export function wireStickyWindowEvents(winEl: unknown, handlers: StickyWindowHandlers): () => void {
-  const h = windowHandle(winEl);
-  // `WindowHandle.onContextMenu` is the platform vocabulary for a single
+export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHandlers): () => void {
+  // The platform window's context-menu operation is the vocabulary for a single
   // contextmenu-with-coordinates read (see atlas/chopper) — it delivers a
   // `PointerSample`, never a raw MouseEvent, with its own `preventDefault()`,
   // and registers exactly the one `contextmenu` listener the pre-port file
   // had (unlike `onPointerStream`, which also wires pointerdown/move/up/cancel).
-  const unlistenContextMenu = h.onContextMenu((p) => {
+  const unlistenContextMenu = winEl.onContextMenu((p) => {
     if (!handlers.canOpenMenu()) return;
     p.preventDefault();
     handlers.onContextMenu(p.clientX, p.clientY);
   });
 
-  const unlistenGeom = h.onGeomSettled(() => handlers.onGeomChange());
+  const unlistenGeom = winEl.onGeometryChange(() => handlers.onGeomChange());
 
-  let wasActive = h.flag("active");
+  let wasActive = winEl.isActive();
   const offWindowsChanged = busOn(TOPIC_WINDOWS_CHANGED, () => {
-    const isActive = h.flag("active");
+    const isActive = winEl.isActive();
     if (isActive === wasActive) return;
     wasActive = isActive;
     handlers.onActiveChange(isActive);
@@ -225,10 +212,6 @@ export function wireStickyWindowEvents(winEl: unknown, handlers: StickyWindowHan
   };
 }
 
-export function bindPageHide(fn: () => void): Dispose {
-  return onPageHide(fn);
-}
-
-export function bringWindowToFront(winEl: unknown): void {
-  bringToFront(winEl);
+export function bringWindowToFront(winEl: Window): void {
+  winEl.activate();
 }

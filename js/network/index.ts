@@ -27,6 +27,7 @@
 
 import { property as busProperty, emit as busEmit } from "../bus.ts";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
+import { probeWebRtcConnectivity } from "../../sdk/platform/network-probe.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -489,67 +490,6 @@ const STUN_URLS = [
   "stun:global.stun.twilio.com:3478",
 ];
 
-interface ProbeResult {
-  ok: boolean;
-  reason: string;
-  error?: unknown;
-  candidates?: string[];
-}
-
-function probeOnce(
-  timeoutMs: number,
-  opts: { onHost?: () => void; onSrflx?: (s: string) => void },
-): Promise<ProbeResult> {
-  const { onHost, onSrflx } = opts || {};
-  return new Promise((resolve) => {
-    let pc: RTCPeerConnection;
-    try {
-      pc = new RTCPeerConnection({ iceServers: STUN_URLS.map((u) => ({ urls: u })) });
-    } catch (e) {
-      resolve({ ok: false, reason: "rtcpc-construct-failed", error: e });
-      return;
-    }
-    let done = false;
-    let sawHost = false;
-    const candidates: string[] = [];
-    const finish = (ok: boolean, reason: string) => {
-      if (done) return;
-      done = true;
-      try {
-        pc.close();
-      } catch {}
-      resolve({ ok, reason, candidates });
-    };
-    pc.onicecandidate = (e) => {
-      const c = e.candidate;
-      if (!c) return;
-      const s = c.candidate || "";
-      candidates.push(s);
-      // Host candidate fires within ms of setLocalDescription — first
-      // real signal that the WebRTC stack works locally. srflx is the
-      // STUN-derived public address; getting one proves the network
-      // path to a STUN server is open (the actual "WebRTC works" bar).
-      if (!sawHost && s.includes(" typ host ")) {
-        sawHost = true;
-        try {
-          onHost?.();
-        } catch {}
-      }
-      if (s.includes(" typ srflx ")) {
-        try {
-          onSrflx?.(s);
-        } catch {}
-        finish(true, "srflx-seen");
-      }
-    };
-    pc.createDataChannel("probe");
-    pc.createOffer()
-      .then((o) => pc.setLocalDescription(o))
-      .catch((err) => finish(false, "createOffer-failed: " + err?.message));
-    setTimeout(() => finish(false, "timeout"), timeoutMs);
-  });
-}
-
 // Dev/test seam: `?mocknet=1` forces the connect sequence to succeed without
 // real signaling relays (which need the internet), so the online state and
 // Status-window stats can be exercised headless / in the visual harness.
@@ -572,7 +512,10 @@ async function probeWebrtc(opts: {
   if (MOCK_NET) return true;
   const { timeoutMs = 5000, attempts = 2, onHost, onSrflx } = opts || {};
   for (let i = 0; i < attempts; i++) {
-    const result = await probeOnce(timeoutMs, { onHost, onSrflx });
+    const result = await probeWebRtcConnectivity(STUN_URLS, timeoutMs, {
+      onHostCandidate: onHost,
+      onReflexiveCandidate: onSrflx,
+    });
     console.log(
       "[network] WebRTC probe attempt",
       i + 1,

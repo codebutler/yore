@@ -11,6 +11,7 @@
 import { stat, mkdir, write, moveToTrash } from "../../vfs/index.ts";
 import type { WineDemo } from "./catalog.ts";
 import { DEMO_COMPANION_REMOTES } from "./companions.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 
 // The upstream demo site sends neither CORS nor CORP headers, so the page
 // (COEP require-corp) can't fetch it directly — the Yore preview Worker proxies
@@ -21,12 +22,7 @@ const BASE_OVERRIDE_KEY = "yore.wineDemos.base";
 export const DEMOS_DIR = "/Home/Library/Wine/Programs";
 
 export function demoBaseUrl(): string {
-  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
-  try {
-    return ls?.getItem(BASE_OVERRIDE_KEY) || DEFAULT_BASE;
-  } catch {
-    return DEFAULT_BASE;
-  }
+  return readLocalStorage(BASE_OVERRIDE_KEY) || DEFAULT_BASE;
 }
 
 function basename(p: string): string {

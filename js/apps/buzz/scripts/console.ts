@@ -1,55 +1,20 @@
-// Buzz Console — singleton yore-window that shows every script's
-// Sys.print output and any compile/runtime errors. Lines are kept in an
-// in-memory ring buffer (LINE_CAP) whether or not the window is mounted,
-// so when the user opens it later they see backlog. On the first script
-// error each session the window auto-opens so the user notices something
-// went wrong; subsequent errors just append silently. The Scripts menu
-// in step 6 adds a "Show Console" item that calls showConsole() too.
-//
-// DOM-free: buildBody() composes named Widgets and mountWindow accepts the
-// root Widget directly. The output and status Widgets are retained as typed
-// references, so setup needs no root/window parameter or selector lookup.
+// Buzz Console orchestrator — owns buffering, counters, window policy, and
+// retained-view lifetime. UI composition lives in console-view.ts.
 
-import { mountWindow } from "../../../app-mount.ts";
+import { mountToolkitWindow, onWindowClose } from "../../../gui-app.ts";
 import { showWindowGroup } from "../../../window-actions.ts";
 import { update as updateTray } from "../../../taskbar/tray.ts";
-import {
-  Box,
-  CodeBlock,
-  Span,
-  StatusBar,
-  bgWindow,
-  danger,
-  fg,
-} from "../../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../../../sdk/gui/toolkit.ts";
+import { buildConsoleView, type ConsoleViewHandle } from "./console-view.ts";
 
 const LINE_CAP = 1000;
 const lines: { text: string; isError: boolean }[] = [];
-let logEl: CodeBlock | null = null;
-let statsEl: Span | null = null;
+let consoleWin: Window | null = null;
+let consoleView: ConsoleViewHandle | null = null;
+let consoleMount: Promise<void> | null = null;
 let scriptCount = 0;
 let errorCount = 0;
 let autoShownThisSession = false;
-
-function buildBody(): Box {
-  logEl = new CodeBlock()
-    .grow()
-    .minH(0)
-    .m(0)
-    .p(8)
-    .scroll()
-    .font("'VT323',monospace")
-    .size(14)
-    .whiteSpace("pre-wrap")
-    .color(fg());
-  statsEl = new Span();
-  return new Box()
-    .flexCol()
-    .h("100%")
-    .bg(bgWindow())
-    .child(logEl)
-    .child(new StatusBar().child(statsEl));
-}
 
 function timeStr() {
   const d = new Date();
@@ -58,21 +23,51 @@ function timeStr() {
     .join(":");
 }
 
-function renderStats() {
-  if (!statsEl) return;
-  const s = `${scriptCount} script${scriptCount === 1 ? "" : "s"} loaded`;
-  const e = errorCount > 0 ? ` · ${errorCount} error${errorCount === 1 ? "" : "s"}` : "";
-  statsEl.text(s + e);
+function statsText(): string {
+  const scripts = `${scriptCount} script${scriptCount === 1 ? "" : "s"} loaded`;
+  const errors = errorCount > 0 ? ` · ${errorCount} error${errorCount === 1 ? "" : "s"}` : "";
+  return scripts + errors;
 }
 
-function appendDom(text: string, isError: boolean) {
-  if (!logEl) return;
-  if (isError) {
-    logEl.child(new Span(text + "\n").color(danger()));
-  } else {
-    logEl.child(new Span(text + "\n"));
-  }
-  logEl.resetScroll(Number.MAX_SAFE_INTEGER);
+function renderStats() {
+  consoleView?.setStats(statsText());
+}
+
+function appendView(text: string, isError: boolean) {
+  consoleView?.append(text, isError);
+}
+
+function releaseConsole(view: ConsoleViewHandle): void {
+  view.dispose();
+  if (consoleView !== view) return;
+  consoleView = null;
+  consoleWin = null;
+}
+
+async function ensureConsole(): Promise<void> {
+  if (consoleWin && consoleView) return;
+  if (consoleMount) return consoleMount;
+  consoleMount = (async () => {
+    const { win, value } = await mountToolkitWindow(
+      {
+        app: "buzz",
+        title: "Buzz Console",
+        width: 640,
+        height: 360,
+      },
+      (chrome) => buildConsoleView(chrome),
+    );
+    if (!value) throw new Error("Buzz Console view did not mount");
+    consoleWin = win;
+    consoleView = value;
+    value.clear();
+    for (const { text, isError } of lines) value.append(text, isError);
+    value.setStats(statsText());
+    onWindowClose(win, () => releaseConsole(value));
+  })().finally(() => {
+    consoleMount = null;
+  });
+  return consoleMount;
 }
 
 export function append(scriptName: string, line: string, isError = false) {
@@ -85,12 +80,10 @@ export function append(scriptName: string, line: string, isError = false) {
     if (!autoShownThisSession) {
       autoShownThisSession = true;
       showConsole().catch(() => {});
-      // Pulse the Buzz tray icon so the user notices a script went
-      // sideways even if the console window is hidden behind others.
       updateTray("buzz", { attention: true });
     }
   }
-  appendDom(text, isError);
+  appendView(text, isError);
   renderStats();
 }
 
@@ -110,23 +103,13 @@ export function resetForReload() {
   renderStats();
 }
 
+export function disposeConsole(): void {
+  if (consoleView) releaseConsole(consoleView);
+}
+
 export async function showConsole() {
-  const win = await mountWindow({
-    app: "buzz",
-    title: "Buzz Console",
-    singleton: true,
-    width: 640,
-    height: 360,
-    body: buildBody,
-    // Runs once per actual mount (skipped on a singleton cache hit, same as
-    // body) — logEl/statsEl are already fresh from buildBody, so this just
-    // replays the buffer into the newly-built DOM.
-    setup: () => {
-      logEl?.clearChildren();
-      for (const { text, isError } of lines) appendDom(text, isError);
-      renderStats();
-    },
-  });
-  showWindowGroup(win);
-  return win;
+  await ensureConsole();
+  if (!consoleWin) throw new Error("Buzz Console window did not mount");
+  showWindowGroup(consoleWin);
+  return consoleWin;
 }

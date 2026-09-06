@@ -1,176 +1,159 @@
+import {
+  installV86WorkerHost,
+  type V86BusValue,
+  type V86CanvasCapability,
+  type V86ConfigRecord,
+  type V86DiskState,
+  type V86Emulator,
+  type V86EmulatorConfig,
+  type V86Frame,
+  type V86WorkerHost,
+} from "../../../../sdk/platform/vendors/v86-worker-host.ts";
+
 // v86-worker.js — runs the whole V86 (x86) emulator OFF the main thread.
 //
 // This is a CLASSIC worker (no `type:"module"`) because vendored
-// `vendor/v86/libv86.js` is a classic script that registers `self.V86` under
-// `importScripts` (it sniffs `typeof importScripts`). The host
-// (`backends/v86.ts`) keeps the real <canvas>, pointer lock and input capture;
-// this worker owns the emulator core and renders into an OffscreenCanvas, then
-// ships each frame to the host as an ImageBitmap. The heavy x86 emulation +
+// `vendor/v86/libv86.js` is a classic script loaded by the platform adapter.
+// The host (`backends/v86.ts`) keeps the real canvas, pointer lock and input
+// capture; this worker owns the emulator core and ships closed pixel values to
+// the host. The heavy x86 emulation +
 // VGA compositing therefore never touch the main thread — dragging desktop
 // windows stays smooth while a guest is busy (the point of issue #280).
 //
-// v86's own KeyboardAdapter/MouseAdapter bind DOM listeners we can't deliver
+// v86's own KeyboardAdapter/MouseAdapter bind page listeners we can't deliver
 // into a worker, so they're disabled (`disable_keyboard`/`disable_mouse`); the
 // host translates input and we forward it straight to the emulator bus /
-// `keyboard_send_scancodes`. The SpeakerAdapter needs an AudioContext (absent
-// in workers) so it stays disabled (`disable_speaker`); SB16/PC-speaker bus
+// `keyboard_send_scancodes`. The SpeakerAdapter needs page audio (absent in
+// workers) so it stays disabled (`disable_speaker`); SB16/PC-speaker bus
 // events are mirrored to the host's v86-audio-bridge instead (#727).
 //
-// v86's ScreenAdapter expects a DOM container + canvas. We satisfy it with a
-// tiny fake-DOM shim wrapping a real OffscreenCanvas (which supports the 2D
-// context + getImageData/putImageData the adapter actually uses). Passing
-// `use_graphical_text:true` makes VGA *text* mode render onto the canvas (mode
-// 2, font-blitted) instead of a DOM <div>, so boot/DOS text shows too.
-//
-// @ts-nocheck — classic worker with intentional fake-DOM globals (self.window,
-// self.document, importScripts, self.V86) that don't typecheck against the DOM
-// lib; same pattern as js/kernel/wasi/wasi-worker.js.
+// The platform adapter provides the ScreenAdapter's closed rendering surface
+// and container. Passing `use_graphical_text:true` makes VGA text mode render
+// onto that surface (mode 2, font-blitted) instead of a text-only path.
 
-"use strict";
+const v86Host: V86WorkerHost = installV86WorkerHost();
 
-// Surface worker-side errors (v86 internals, async rejections) to the host so
-// they aren't swallowed silently in the worker scope.
-self.addEventListener("error", (ev) => {
-  self.postMessage({ type: "worker-log", message: "error: " + (ev.message || ev) });
-});
-self.addEventListener("unhandledrejection", (ev) => {
-  self.postMessage({
-    type: "worker-log",
-    message: "unhandledrejection: " + (ev.reason?.message || ev.reason),
-  });
-});
-
-// ── Fake-DOM shims the v86 ScreenAdapter touches in a worker ────────────────
-// Only the surface v86 actually reads is provided; everything visual goes to
-// the OffscreenCanvas, and layout/scaling is swallowed (the host does CSS fit).
-const noop = () => {};
-const rectFor = (el) => () => ({
-  width: el.width || 0,
-  height: el.height || 0,
-  left: 0,
-  top: 0,
-  right: el.width || 0,
-  bottom: el.height || 0,
-});
-
-/** A fake DOM element (used for the cursor div + text container, never shown). */
-function fakeEl() {
-  const el = {
-    style: {},
-    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
-    childNodes: [],
-    get firstChild() {
-      return this.childNodes[0] || null;
-    },
-    appendChild: noop,
-    removeChild: noop,
-    replaceChild: noop,
-    parentNode: null,
-    textContent: "",
-    width: 0,
-    height: 0,
-    addEventListener: noop,
-    removeEventListener: noop,
-  };
-  el.getBoundingClientRect = rectFor(el);
-  el.parentNode = { replaceChild: noop };
-  return el;
+interface V86ProfileConfig extends V86ConfigRecord {
+  readonly net_device_type?: string;
+  readonly pc_vfs_9p?: boolean;
+  readonly pc_vfs_9p_extra?: boolean | { readonly mount_tag?: string };
+  readonly virtio_serial?: boolean;
+  readonly ctlVsock?: boolean;
 }
-
-/** Wraps a real OffscreenCanvas so v86's adapter can treat it like a DOM canvas. */
-function wrapCanvas(offscreen) {
-  const style = {};
-  const wrap = {
-    get width() {
-      return offscreen.width;
-    },
-    set width(v) {
-      offscreen.width = v;
-    },
-    get height() {
-      return offscreen.height;
-    },
-    set height(v) {
-      offscreen.height = v;
-    },
-    style,
-    classList: { add: noop, remove: noop },
-    getContext: (type, attrs) => offscreen.getContext(type, attrs),
-    toDataURL: () => "",
-    addEventListener: noop,
-    removeEventListener: noop,
-    _offscreen: offscreen,
-  };
-  wrap.getBoundingClientRect = rectFor(wrap);
-  return wrap;
+interface InitMessage {
+  readonly type: "init";
+  readonly libv86Url: string;
+  readonly wasmPath: string;
+  readonly biosUrl: string;
+  readonly vgaBiosUrl: string;
+  readonly width: number;
+  readonly height: number;
+  readonly config: V86ProfileConfig;
+  readonly savedState?: ArrayBuffer;
+  readonly diskOverlayState?: V86DiskState | null;
 }
-
-let canvasWrap = null;
-function installShims(offscreen) {
-  canvasWrap = wrapCanvas(offscreen);
-  const textDiv = fakeEl();
-  const container = {
-    style: {},
-    offsetLeft: 0,
-    offsetTop: 0,
-    offsetWidth: offscreen.width,
-    offsetHeight: offscreen.height,
-    appendChild: noop,
-    addEventListener: noop,
-    removeEventListener: noop,
-    getElementsByTagName: (tag) =>
-      tag === "canvas" ? [canvasWrap] : tag === "div" ? [textDiv] : [],
-  };
-
-  // requestAnimationFrame drives the adapter's redraw loop; workers lack it.
-  let rafId = 1;
-  const rafCbs = new Map();
-  self.requestAnimationFrame = (cb) => {
-    const id = rafId++;
-    rafCbs.set(
-      id,
-      setTimeout(() => {
-        rafCbs.delete(id);
-        cb(performance.now());
-      }, 16),
-    );
-    return id;
-  };
-  self.cancelAnimationFrame = (id) => {
-    clearTimeout(rafCbs.get(id));
-    rafCbs.delete(id);
-  };
-
-  // window/document the adapter pokes at (devicePixelRatio, innerWidth/Height,
-  // getComputedStyle, pointer lock, createElement for the cursor div, …).
-  self.window = self;
-  self.devicePixelRatio = 1;
-  self.innerWidth = 1024;
-  self.innerHeight = 768;
-  self.getComputedStyle = () => ({ font: "16px monospace" });
-  self.document = {
-    pointerLockElement: null,
-    body: fakeEl(),
-    createElement: (tag) => (tag === "canvas" ? wrapCanvas(new OffscreenCanvas(8, 8)) : fakeEl()),
-    getElementById: () => null,
-    getElementsByClassName: () => [],
-    addEventListener: noop,
-    removeEventListener: noop,
-    exitPointerLock: noop,
-  };
-
-  return container;
+interface ScancodesMessage {
+  readonly type: "scancodes";
+  readonly codes: readonly number[];
 }
+interface MouseDeltaMessage {
+  readonly type: "mouse-delta";
+  readonly dx: number;
+  readonly dy: number;
+}
+interface PointerLockMessage {
+  readonly type: "mouse-pointer-lock";
+  readonly on: boolean;
+}
+interface MouseButtonMessage {
+  readonly type: "mouse-button";
+  readonly buttons: number;
+}
+interface MouseAbsoluteMessage {
+  readonly type: "mouse-abs";
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+interface MouseWheelMessage {
+  readonly type: "mouse-wheel";
+  readonly delta: number;
+}
+interface NetReceiveMessage {
+  readonly type: "net-recv";
+  readonly frame: Uint8Array;
+}
+interface SerialInMessage {
+  readonly type: "serial-in";
+  readonly uart: number;
+  readonly data: Uint8Array;
+}
+interface VirtualSerialInMessage {
+  readonly type: "vserial-in";
+  readonly port: number;
+  readonly data: Uint8Array;
+}
+interface AudioSendMessage {
+  readonly type: "audio-send";
+  readonly ev: string;
+  readonly data: V86BusValue;
+}
+interface VsockInMessage {
+  readonly type: "vsock-in";
+  readonly packet: Uint8Array;
+}
+interface NinePReplyMessage {
+  readonly type: "9p-reply";
+  readonly id: number;
+  readonly bytes: Uint8Array;
+}
+interface InsertCdMessage {
+  readonly type: "insert-cd";
+  readonly id: number;
+  readonly data: ArrayBuffer;
+}
+interface EjectCdMessage {
+  readonly type: "eject-cd";
+  readonly id: number;
+}
+interface SaveMessage {
+  readonly type: "save";
+  readonly id: number;
+}
+interface SaveDiskMessage {
+  readonly type: "save-disk";
+  readonly id: number;
+}
+type WorkerMessage =
+  | InitMessage
+  | ScancodesMessage
+  | MouseDeltaMessage
+  | PointerLockMessage
+  | MouseButtonMessage
+  | MouseAbsoluteMessage
+  | MouseWheelMessage
+  | NetReceiveMessage
+  | SerialInMessage
+  | VirtualSerialInMessage
+  | AudioSendMessage
+  | VsockInMessage
+  | NinePReplyMessage
+  | InsertCdMessage
+  | EjectCdMessage
+  | SaveMessage
+  | SaveDiskMessage
+  | { readonly type: "pause" | "resume" | "reset" | "destroy" };
 
 // ── Emulator lifecycle ──────────────────────────────────────────────────────
-let emulator = null;
-let offscreen = null;
+let emulator: V86Emulator | null = null;
+let surface: V86CanvasCapability | null = null;
 // In-flight virtio-9p requests awaiting the host's reply (#428-B): id → the
 // device's reply callback. v86's pluggable 9p device (config
 // `filesystem.handle9p`) keys its own buffers by 9P tag, so out-of-order
 // replies are fine — this map only routes each host reply back to the right
 // callback.
-const ninepPending = new Map();
+const ninepPending = new Map<number, (bytes: Uint8Array) => void>();
 let ninepSeq = 0;
 // The virtio-console port index that carries the org.qemu.guest_agent.0 named
 // data port (#642). Port 0 is the console; port 1 is the agent data port.
@@ -179,22 +162,29 @@ let shipTimer = 0;
 let shipping = false;
 let lastW = 0;
 let lastH = 0;
-let mediaQueue = Promise.resolve();
+let mediaQueue: Promise<void> = Promise.resolve();
 
-function startShipping() {
-  const tick = () => {
+function startShipping(): void {
+  const tick = (): void => {
     shipTimer = 0;
-    if (!emulator || !offscreen) return;
-    if (!shipping && offscreen.width > 0 && offscreen.height > 0) {
+    if (!emulator || !surface) return;
+    const size = v86Host.canvasSize(surface);
+    if (!shipping && size.width > 0 && size.height > 0) {
       shipping = true;
-      // createImageBitmap COPIES (unlike transferToImageBitmap, which would
-      // clear the canvas and break v86's incremental dirty-rect drawing).
-      createImageBitmap(offscreen)
-        .then((bitmap) => {
-          const resized = bitmap.width !== lastW || bitmap.height !== lastH;
-          lastW = bitmap.width;
-          lastH = bitmap.height;
-          self.postMessage({ type: "frame", bitmap, resized }, [bitmap]);
+      // Capture copies the surface (unlike a transfer that clears it and
+      // breaks v86's incremental dirty-rect drawing).
+      v86Host
+        .captureFrame(surface)
+        .then((frame: V86Frame | null) => {
+          if (!frame) return;
+          const { width, height, pixels } = frame;
+          const resized = width !== lastW || height !== lastH;
+          lastW = width;
+          lastH = height;
+          self.postMessage(
+            { type: "frame", width, height, pixels, resized },
+            { transfer: [pixels.buffer] },
+          );
         })
         .catch(() => {})
         .finally(() => {
@@ -206,7 +196,7 @@ function startShipping() {
   if (!shipTimer) shipTimer = setTimeout(tick, 1000 / 60);
 }
 
-async function runCdMediaOp(m) {
+async function runCdMediaOp(m: InsertCdMessage | EjectCdMessage): Promise<void> {
   // Hot-swap removable media (#435). v86 always builds the IDE secondary
   // master as an ATAPI cdrom (empty when no `cdrom` config), so set_cdrom /
   // eject_cdrom work on ANY x86 guest. BUT restoring a save-state re-points
@@ -230,7 +220,7 @@ async function runCdMediaOp(m) {
   }
 }
 
-function enqueueMediaOp(m) {
+function enqueueMediaOp(m: InsertCdMessage | EjectCdMessage): void {
   const run = mediaQueue
     .catch(() => undefined)
     .then(async () => {
@@ -238,7 +228,7 @@ function enqueueMediaOp(m) {
         await runCdMediaOp(m);
         self.postMessage({ type: "media-result", id: m.id });
       } catch (err) {
-        const message = String(err?.message || err);
+        const message = err instanceof Error ? err.message : String(err);
         self.postMessage({ type: "worker-log", message: m.type + " failed: " + message });
         self.postMessage({ type: "media-result", id: m.id, error: message });
       }
@@ -246,7 +236,7 @@ function enqueueMediaOp(m) {
   mediaQueue = run.catch(() => undefined);
 }
 
-self.onmessage = async (e) => {
+self.onmessage = async (e: MessageEvent<WorkerMessage>): Promise<void> => {
   const m = e.data;
   switch (m.type) {
     case "init": {
@@ -255,13 +245,13 @@ self.onmessage = async (e) => {
         // i.copy.sh, whose CDN hotlink-guard 403s any request that carries a
         // Referer. On the main thread index.html's <meta name="referrer"
         // content="no-referrer"> handled this, but a worker's fetches don't
-        // inherit it — so wrap fetch (before importScripts, so v86 picks it up).
+        // inherit it — so wrap fetch before loading the vendored runtime.
         const _fetch = self.fetch.bind(self);
         self.fetch = (input, opts = {}) =>
           _fetch(input, { referrerPolicy: "no-referrer", ...opts });
-        importScripts(m.libv86Url);
-        offscreen = new OffscreenCanvas(m.width || 720, m.height || 400);
-        const container = installShims(offscreen);
+        v86Host.loadV86(m.libv86Url);
+        surface = v86Host.createCanvas(m.width || 720, m.height || 400);
+        const container = v86Host.createScreenContainer(surface);
         // Give every guest a NIC so it can attach to the vnet virtual LAN. The
         // catalog carries a per-profile hint as `net_device_type` (e.g.
         // "virtio"); default to a ne2k otherwise. We omit any `relay_url`, so
@@ -274,19 +264,21 @@ self.onmessage = async (e) => {
           virtio_serial,
           ctlVsock,
           ...restConfig
-        } = m.config || {};
+        } = m.config;
         // Forward every raw 9P T-message frame from a guest virtio-9p device to
         // the host (where pc's shared 9P server + VFS live), tagging it with the
         // device index `dev` so the host routes it to the right per-device
         // bridge/cid. The reply arrives async (the device matches buffers by 9P
         // tag); `id` is unique across devices, so the reply needs no `dev`.
-        const makeHandle9p = (dev) => (bytes, reply) => {
-          const id = ++ninepSeq;
-          ninepPending.set(id, reply);
-          // `bytes` is a fresh copy the device made out of the virtqueue, so
-          // transferring its buffer is safe.
-          self.postMessage({ type: "9p-request", dev, id, bytes }, [bytes.buffer]);
-        };
+        const makeHandle9p =
+          (dev: number) =>
+          (bytes: Uint8Array, reply: (bytes: Uint8Array) => void): void => {
+            const id = ++ninepSeq;
+            ninepPending.set(id, reply);
+            // `bytes` is a fresh copy the device made out of the virtqueue, so
+            // transferring its buffer is safe.
+            self.postMessage({ type: "9p-request", dev, id, bytes }, { transfer: [bytes.buffer] });
+          };
         // pc VFS as the PRIMARY virtio-9p device (#428-B): v86's shipped bundle
         // has a pluggable 9p device — config `filesystem: { handle9p }`. The
         // guest mounts with
@@ -337,7 +329,7 @@ self.onmessage = async (e) => {
         // discarded snapshot (hardware Settings change) still keeps the disk.
         const diskOverlayState = m.diskOverlayState;
         const delayStart = !!diskOverlayState;
-        emulator = new self.V86({
+        const emulatorConfig: V86EmulatorConfig = {
           wasm_path: m.wasmPath,
           bios: { url: m.biosUrl },
           vga_bios: { url: m.vgaBiosUrl },
@@ -355,7 +347,8 @@ self.onmessage = async (e) => {
           ...extra9pConfig,
           ...virtioConsoleConfig,
           ...vsockConfig,
-        });
+        };
+        emulator = v86Host.createEmulator(emulatorConfig);
         // Forward guest NIC frames to the host (which bridges them onto vnet).
         // COPY the frame instead of transferring its buffer: v86's ne2k hands
         // the "net0-send" listener a Uint8Array that — on the path without
@@ -370,15 +363,15 @@ self.onmessage = async (e) => {
         });
         // Audio bus mirror (#727): the SB16 + PC-speaker devices are fully
         // emulated HERE, but v86's own SpeakerAdapter is a no-op in a worker
-        // (`typeof window` guard) — forward their bus events to the host's
+        // worker-runtime guard) — forward their bus events to the host's
         // v86-audio-bridge. dac-send-data's [left, right] Float32Arrays are
         // fresh JS-heap blocks the SB16 itself marks transferable (NOT wasm
         // heap views like net0-send's frames), so transferring is safe.
         emulator.add_listener("dac-send-data", (d) => {
-          self.postMessage({ type: "audio", ev: "dac-send-data", data: d }, [
-            d[0].buffer,
-            d[1].buffer,
-          ]);
+          self.postMessage(
+            { type: "audio", ev: "dac-send-data", data: d },
+            { transfer: [d[0].buffer, d[1].buffer] },
+          );
         });
         for (const ev of [
           "dac-enable",
@@ -393,8 +386,9 @@ self.onmessage = async (e) => {
         // Disk activity LEDs (#751 follow-through): IDE bus already reports
         // transfer completion. Normal gallery layout — channel 0 = hda, channel
         // 1 = secondary ATAPI CD. Prefer *-end (one pulse per transfer).
-        const ideKind = (ch) => (ch === 1 ? "cdrom" : ch === 0 ? "hdd" : null);
-        const idePulse = (data) => {
+        const ideKind = (ch: number): "hdd" | "cdrom" | null =>
+          ch === 1 ? "cdrom" : ch === 0 ? "hdd" : null;
+        const idePulse = (data: readonly [number]): void => {
           const kind = ideKind(data?.[0]);
           if (!kind) return;
           self.postMessage({
@@ -418,7 +412,7 @@ self.onmessage = async (e) => {
         // out of the virtqueue into a fresh Uint8Array — transfer is safe.
         if (ctlVsock) {
           emulator.add_listener("virtio-vsock-tx", (packet) => {
-            self.postMessage({ type: "vsock-out", packet }, [packet.buffer]);
+            self.postMessage({ type: "vsock-out", packet }, { transfer: [packet.buffer] });
           });
         }
         // Expose UART 1 (COM2, guest /dev/ttyS1) to the host as a byte channel
@@ -428,7 +422,7 @@ self.onmessage = async (e) => {
         // of postMessages. COM1 stays untouched for a guest serial console.
         {
           const uart = 1;
-          let buf = [];
+          let buf: number[] = [];
           let flushTimer = 0;
           emulator.add_listener(`serial${uart}-output-byte`, (byte) => {
             buf.push(byte);
@@ -437,7 +431,7 @@ self.onmessage = async (e) => {
                 flushTimer = 0;
                 const data = Uint8Array.from(buf);
                 buf = [];
-                self.postMessage({ type: "serial-out", uart, data }, [data.buffer]);
+                self.postMessage({ type: "serial-out", uart, data }, { transfer: [data.buffer] });
               }, 0);
             }
           });
@@ -450,7 +444,10 @@ self.onmessage = async (e) => {
         if (virtio_serial) {
           emulator.add_listener(`virtio-console${AGENT_PORT}-output-bytes`, (bytes) => {
             const data = new Uint8Array(bytes);
-            self.postMessage({ type: "vserial-out", port: AGENT_PORT, data }, [data.buffer]);
+            self.postMessage(
+              { type: "vserial-out", port: AGENT_PORT, data },
+              { transfer: [data.buffer] },
+            );
           });
         }
         // Boot asset-download progress → host (the BootProgress seam, #428-A).
@@ -507,15 +504,19 @@ self.onmessage = async (e) => {
             } catch (err) {
               self.postMessage({
                 type: "worker-log",
-                message: "disk overlay apply failed: " + (err?.message || err),
+                message:
+                  "disk overlay apply failed: " +
+                  (err instanceof Error ? err.message : String(err)),
               });
             }
             try {
-              emulator.run();
+              emulator?.run();
             } catch (err) {
               self.postMessage({
                 type: "worker-log",
-                message: "disk overlay run() failed: " + (err?.message || err),
+                message:
+                  "disk overlay run() failed: " +
+                  (err instanceof Error ? err.message : String(err)),
               });
             }
           }
@@ -524,7 +525,10 @@ self.onmessage = async (e) => {
         startShipping();
         self.postMessage({ type: "ready" });
       } catch (err) {
-        self.postMessage({ type: "error", message: String(err?.message || err) });
+        self.postMessage({
+          type: "error",
+          message: err instanceof Error ? err.message : String(err),
+        });
       }
       break;
     }
@@ -615,13 +619,14 @@ self.onmessage = async (e) => {
       break;
     case "save": {
       try {
+        if (!emulator) throw new Error("v86 is not running");
         const buf = await emulator.save_state();
-        self.postMessage({ type: "save-result", id: m.id, buf }, [buf]);
+        self.postMessage({ type: "save-result", id: m.id, buf }, { transfer: [buf] });
       } catch (err) {
         self.postMessage({
           type: "save-result",
           id: m.id,
-          error: String(err?.message || err),
+          error: err instanceof Error ? err.message : String(err),
         });
       }
       break;
@@ -638,7 +643,7 @@ self.onmessage = async (e) => {
         self.postMessage({
           type: "save-disk-result",
           id: m.id,
-          error: String(err?.message || err),
+          error: err instanceof Error ? err.message : String(err),
         });
       }
       break;

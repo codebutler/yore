@@ -1,22 +1,18 @@
 // view.ts — ClassiCube's window UI on the sdk/gui toolkit (DOM-free; in the
-// no-DOM gate). It builds only the black stage + a loading/error overlay and
-// hands the stage's raw element out via `Widget.hostEl` — the genuinely
-// DOM-owning wasm host (engine.js) mounts its <canvas> into it and binds
-// emscripten there. Same `.hostEl()` escape-hatch pattern as Surf's iframe
-// (iframe-driver.ts) and Machines' guest screen (screen-host.ts): the host
-// element is an opaque `Host` here, passed straight to engine.js.
+// no-DOM gate). It builds only the black retained EngineSurface stage plus a
+// loading/error overlay. Native canvas realization stays renderer-private.
 
 import {
-  Window,
   Box,
   Label,
   Throbber,
-  signal,
-  computed,
-  accent,
-  type Signal,
-  type WindowChrome,
+  accentColor as accent,
+  hexColor as hex,
+  rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 export type CcState = "idle" | "ready" | "error";
 
@@ -27,37 +23,31 @@ export interface ClassicubeView {
   statusText: Signal<string>;
 }
 
-export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
+function classicubeView(cx: ViewCx): ClassicubeView {
   const state = signal<CcState>("idle");
   const statusText = signal("Loading ClassiCube…");
 
-  // The stage host: engine.js mounts its <canvas> into this box.
+  // The stage host: engine.ts composes its retained EngineSurface into this box.
   const hostBox = new Box().absolute().inset(0);
 
   // Loading / error overlay, layered over the stage; hidden once the launcher
   // is running (state === "ready"). A spinning ClassiCube cube while it loads.
-  // bindHidden rides the OUTER box (no inline display of its own, so the UA
-  // `hidden` display:none applies); the inner box owns the flex layout — a
-  // flex widget's inline `display:flex` would beat `[hidden]` (toolkit.ts's
-  // bindHidden caveat).
   const throbber = new Throbber("classicube")
     .color(accent(0.85))
     .bindLoading(computed(() => state.get() === "idle"));
-  const overlayInner = new Box()
+  const overlay = new Box()
+    .absolute()
+    .inset(0)
+    .z(2)
     .fill()
     .flexCol()
     .items("center")
     .justify("center")
     .gap(12)
-    .bg("rgb(10 12 28 / 0.94)")
-    .color("#d5d9ec")
-    .children([throbber, new Label().bindText(statusText).size(18)]);
-  const overlay = new Box()
-    .absolute()
-    .inset(0)
-    .z(2)
+    .bg(rgb(10, 12, 28, 0.94))
+    .color(rgb(213, 217, 236))
     .bindHidden(computed(() => state.get() === "ready"))
-    .child(overlayInner);
+    .children([throbber, new Label().bindText(statusText).size(18)]);
 
   const stage = new Box()
     .grow()
@@ -65,9 +55,13 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
     .minH(0)
     .relative()
     .clip()
-    .bg("#000")
+    .bg(hex("#000"))
     .children([hostBox, overlay]);
 
-  const root = new Window(chrome).fill().child(stage);
+  const root = cx.window.fill().child(stage);
   return { root, screenHost: hostBox, state, statusText };
+}
+
+export function buildClassicubeView(window: Window): ClassicubeView {
+  return mountView(window, classicubeView);
 }

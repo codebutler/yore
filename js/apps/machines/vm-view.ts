@@ -1,14 +1,12 @@
 // vm-view.ts — the per-running-VM window: a bare icon toolbar (pause/reset/
 // power off), the guest screen host, and a status bar. The guest's actual
-// display (a <canvas> the backend mounts — SDL/v86/minivmac paint directly
-// into it) is genuinely DOM-owning machinery, so this view only builds the
-// HOST box and hands its raw element out via `hostEl` for screen-host.ts to
-// hand to `backend.boot(host, profile, savedState)`, same escape-hatch
-// pattern as Filer's folder-view adoption.
+// display is a retained Canvas or TerminalSurface that the backend composes
+// into the host Box. Native realization and drawing stay private to the
+// renderer.
 //
 // The toolbar buttons are ICON-ONLY, direct children of `<yore-toolbar>` with no
 // app-specific class (the classic `.vm-toolbar` rule carries no declarations
-// beyond the adopted yore-toolbar/base.css chrome) — so `Button`'s defaults plus
+// beyond the adopted yore-toolbar/base.css window) — so `Button`'s defaults plus
 // the adopted `yore-toolbar > button` sheet already reproduce the classic face;
 // only `minW(0)`/`padX(10)`/the hover-active tint need restating (see the
 // manager view.ts comment for the same base-sheet derivation).
@@ -22,42 +20,30 @@
 // IO via `onActivity`, the matching glyph flashes (same
 // brightness-pop cadence as the network tray modem).
 
+import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import {
-  Window,
   Box,
-  Span,
-  Icon,
   Button,
+  Icon,
   Input,
-  StatusBar,
-  SplitView,
-  Spacer,
   Label,
+  Spacer,
+  Span,
+  SplitView,
+  StatusBar,
   Toolbar,
   bindWidget,
-  signal,
-  computed,
-  effect,
-  keyframes,
-  accent,
-  fg,
-  bgWindow,
-  monoFont,
-  type ClickInfo,
-  type Signal,
-  type Widget,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  hexColor as hex,
+  rgbColor as rgb,
+  windowColor as bgWindow,
+  type PressSample,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { TOOLS_DISCS } from "./tools-discs.ts";
-
-// XP/VirtualBox-style activity LED — brief brightness pop. One-shot via
-// Widget.play() so it still fires under prefers-reduced-motion (same rule as
-// toolkit one-shots: meaningful state cue, not ambient motion).
-const DEVICE_ACTIVITY_KF = keyframes("machines-device-activity", {
-  "0%": { filter: "brightness(1.8)" },
-  "100%": { filter: "brightness(1)" },
-});
 
 /** One piece of the guest's virtual hardware (mirrors backend-types.ts's
  *  MachineDevice) — rendered as a small VirtualBox-style status-bar glyph. */
@@ -106,9 +92,8 @@ export interface VmViewHandle {
    *  only the matching device glyph flashes; otherwise every glyph of that
    *  kind flashes (single-device backends). */
   noteActivity: (key: DeviceActivityKey) => void;
-  /** Opaque host handle (see `Widget.hostEl`) — screen-host.ts mounts the
-   *  backend's guest screen (a `<canvas>` etc.) into this. Never read/unwrapped
-   *  in .ts app code — pass straight through to screen-host.ts. */
+  /** Retained host container. Backends compose their Canvas or TerminalSurface
+   *  into this without exposing a native node to app code. */
   screenHost: Box;
 }
 
@@ -156,7 +141,7 @@ const DEVICE_TIP: Record<MachineDeviceKind, string> = {
   floppy: "Floppy",
 };
 
-export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
+function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   const statusText = signal("");
   const devices = signal<MachineDevice[]>([]);
   const canControlCd = signal(false);
@@ -185,6 +170,12 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     const bare = activityGenKey(dev.kind);
     let lastSpecific: number | null = null;
     let lastBare: number | null = null;
+    const brightness = signal(1);
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    icon.motion(["brightness"], 220, "ease-out").bindBrightness(brightness);
+    icon.own(() => {
+      if (settleTimer !== null) clearTimeout(settleTimer);
+    });
     icon.own(
       effect(() => {
         const gen = activityGen.get();
@@ -195,7 +186,9 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
         lastSpecific = nSpec;
         lastBare = nBare;
         if (!specBump && !bareBump) return;
-        icon.play(DEVICE_ACTIVITY_KF, { ms: 220, ease: "ease-out" });
+        brightness.set(1.8);
+        if (settleTimer !== null) clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => brightness.set(1), 0);
       }),
     );
   }
@@ -217,7 +210,13 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
 
   // The guest screen (backends/screen.ts's centered letterbox wrapper) is
   // absolute-positioned, so this host stays `relative` and clipped.
-  const screenHostBox = new Box().flex("1 1 auto").minH(0).minW(0).relative().bg("#000").clip();
+  const screenHostBox = new Box()
+    .flex("1 1 auto")
+    .minH(0)
+    .minW(0)
+    .relative()
+    .bg(hex("#000"))
+    .clip();
 
   // ── Debug Console (the QEMU human monitor) ────────────────────────────────
   // Scrollback is ONE preformatted bound Box (white-space: pre, bindText over
@@ -231,31 +230,33 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   // the guest screen host's `#000` above), and tokens like fg()/accent() invert
   // in the light theme — dark text on the dark panel, unreadable (bug fixed
   // once already; don't "fix" these back to tokens).
-  const CONSOLE_TEXT = "#c8c8c8"; // scrollback: fixed light grey
-  const CONSOLE_PROMPT = "#8fd48f"; // live "(qemu) " prompt + input chevron: terminal green
-  const scrollback = new Box().whiteSpace("pre").color(CONSOLE_TEXT).bindText(scrollbackText);
-  const partialLine = new Box().whiteSpace("pre").color(CONSOLE_PROMPT).bindText(monitorPartial);
+  const CONSOLE_TEXT = hex("#c8c8c8"); // scrollback: fixed light grey
+  const CONSOLE_PROMPT = hex("#8fd48f"); // live prompt + input chevron: terminal green
+  const scrollback = new Box().pre().color(CONSOLE_TEXT).bindText(scrollbackText);
+  const partialLine = new Box().pre().color(CONSOLE_PROMPT).bindText(monitorPartial);
   const consoleScroll = new Box()
     .flex("1 1 auto")
     .minH(0)
     .scroll()
     .flexCol()
-    .font(monoFont())
+    .codeFont()
     .size(12)
-    .lineHeight("1.35")
+    .lineHeight(1.35)
     .p(8)
-    .bg("#0a0a0a")
+    .bg(hex("#0a0a0a"))
     .children([scrollback, partialLine]);
-  // Stick to the bottom as new output/echo arrives (partialLine is child 1).
+  // Stick to the live partial line as new output/echo arrives. Effects run
+  // once while the view is still detached, so renderer commands must wait
+  // until the retained line has mounted.
   effect(() => {
     scrollbackText.get();
     monitorPartial.get();
-    consoleScroll.scrollChildIntoView(1);
+    if (partialLine.lifecycle === "mounted") partialLine.scrollIntoView();
   });
 
   const monitorInput = new Input()
     .placeholder("monitor command (e.g. info status) — Enter to run")
-    .font(monoFont())
+    .codeFont()
     .size(12)
     .grow();
   const runCommand = (): void => {
@@ -272,12 +273,18 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     .p(6)
     .borderTop(fg(0.15))
     .bg(bgWindow())
-    .children([new Icon("chevron-right").w(14).h(14).color(CONSOLE_PROMPT), monitorInput]);
+    .children([
+      new Icon("chevron-right")
+        .w(14)
+        .h(14)
+        .color(rgb(143, 212, 143)),
+      monitorInput,
+    ]);
 
   const consolePanel = new Box()
     .flexCol()
     .minH(0)
-    .bg("#0a0a0a")
+    .bg(hex("#0a0a0a"))
     .children([consoleScroll, inputRow]);
 
   // Screen on top, console below — a resizable, collapsible vertical split
@@ -303,7 +310,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
 
   // A single passive indicator glyph (hard disk, network, …). Flashes when
   // the backend pulses activity for this kind.
-  function indicator(dev: MachineDevice): Widget {
+  function indicator(dev: MachineDevice): Span {
     const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
     armActivityFlash(dev, icon);
     return new Span()
@@ -316,11 +323,11 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
 
   // The CD/DVD indicator when the backend can hot-swap media: a clickable glyph
   // that opens Insert CD Image and, once occupied, Eject.
-  function cdControl(dev: MachineDevice, inserted: boolean, busy: boolean): Widget {
-    const openCdMenu = (e: ClickInfo): void => {
+  function cdControl(dev: MachineDevice, inserted: boolean, busy: boolean): Span {
+    const openCdMenu = (e: PressSample): void => {
       openMenu({
-        x: e.left,
-        y: e.top,
+        x: e.bounds.left,
+        y: e.bounds.top,
         items: [
           {
             label: "Insert CD Image…",
@@ -357,7 +364,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
       .inlineFlex()
       .items("center")
       .color(inserted ? accent(0.9) : fg(0.55))
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .hover((s) => s.color(accent(1)))
       .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — ${state}`)
       .child(icon)
@@ -384,7 +391,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([toolbar, stage, status]);
 
   return {
@@ -400,4 +407,8 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     noteActivity,
     screenHost: screenHostBox,
   };
+}
+
+export function buildVmView(window: Window, opts: VmViewOpts): VmViewHandle {
+  return mountView(window, () => vmView(window, opts));
 }

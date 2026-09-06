@@ -13,9 +13,8 @@ import { cursorPosition } from "../cursor.ts";
 import { workingArea } from "../window-manager/index.ts";
 import { clampToMain } from "./section-layout.ts";
 import { Icon } from "../../sdk/gui/toolkit.ts";
-
-const DESKTOP_GUARD =
-  ".yore-window, #yore-taskbar, #yore-start-menu, yore-desktop-icon, yore-surface, .yore-context-menu, a, button, input, textarea, select, label, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
+import { onDesktopContextRequest } from "../../sdk/platform/input.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
 
 // Lazy — re-evaluates currentVisual/savedWp + wallpaper list each open.
 function wallpaperItems() {
@@ -50,9 +49,10 @@ function snap(v: number) {
   return Math.round(v / GRID) * GRID;
 }
 function cursorToAnchor(cursor: { x: number; y: number }) {
+  const { width } = viewport();
   return clampToMain(
     {
-      x: Math.max(0, snap(window.innerWidth - cursor.x)),
+      x: Math.max(0, snap(width - cursor.x)),
       y: Math.max(0, snap(cursor.y)),
     },
     workingArea(),
@@ -70,7 +70,7 @@ function newItems() {
     icon: spec.icon ? new Icon(spec.icon.slice(3)) : undefined,
     action: () => {
       const at = cursorToAnchor(cursorPosition());
-      return createFile(spec as unknown as Parameters<typeof createFile>[0], "/Home/Desktop", {
+      return createFile(spec, "/Home/Desktop", {
         x: at.x,
         y: at.y,
       });
@@ -79,12 +79,7 @@ function newItems() {
 }
 
 export function initDesktopContextMenu() {
-  document.addEventListener("contextmenu", (e) => {
-    const tgt = e.target as HTMLElement;
-    if (tgt.closest && tgt.closest(DESKTOP_GUARD)) return;
-    e.preventDefault();
-    const x = e.clientX;
-    const y = e.clientY;
+  onDesktopContextRequest(({ x, y }) => {
     import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
       openMenu({
         x,

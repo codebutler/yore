@@ -23,6 +23,7 @@ import {
   noteLoaded,
   noteUnloaded,
   resetForReload,
+  disposeConsole,
   showConsole,
 } from "./console.ts";
 import { SEED_SCRIPTS } from "./seed.ts";
@@ -116,6 +117,7 @@ export function dispose() {
     }
   }
   scripts.clear();
+  disposeConsole();
   resetForReload();
   initialized = false;
 }

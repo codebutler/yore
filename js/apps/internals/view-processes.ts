@@ -6,15 +6,17 @@
 
 import {
   Box,
-  Span,
-  Icon,
   StatusBar,
   EmptyState,
   DataTable,
   signal,
   computed,
-  fg,
-  accent,
+  Button as CellButton,
+  Icon as CellIcon,
+  Span as CellSpan,
+  accentColor as accent,
+  dangerColor as danger,
+  foregroundColor as fg,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { on } from "../../bus.ts";
@@ -25,7 +27,6 @@ import {
   TOPIC_SERVICES_CHANGED,
 } from "../../app-registry.ts";
 import { listProcessRows, processSummary, type ProcessRow } from "./catalog.ts";
-import { monBtn, monKillBtn } from "./chrome.ts";
 
 export function buildProcessesTab(): Box {
   const rows = signal<ProcessRow[]>([]);
@@ -77,18 +78,13 @@ export function buildProcessesTab(): Box {
     .bindData(rows)
     .bindVisible(computed(() => !empty.get()));
 
-  const emptyEl = new EmptyState().osStyle().text("Nothing running.").bindVisible(empty);
+  const emptyEl = new EmptyState("Nothing running.").bindVisible(empty);
 
   const footer = new StatusBar().bindText(computed(() => processSummary(rows.get())));
 
-  const root = new Box()
-    .flexCol()
-    .fill()
-    .minH(0)
-    .selectable()
-    .child(table)
-    .child(emptyEl)
-    .child(footer);
+  const root = new Box().flexCol().fill().minH(0).selectable().child(table);
+  root.child(emptyEl);
+  root.child(footer);
 
   const offProc = on(TOPIC_PROCESSES_CHANGED, refresh);
   const offSvc = on(TOPIC_SERVICES_CHANGED, refresh);
@@ -104,28 +100,30 @@ export function buildProcessesTab(): Box {
 // The classic buildProcLabelCell: optional 18px icon (baseline-shifted
 // -0.2em), the label text, and an uppercase kind tag for services/visuals.
 function labelCell(r: ProcessRow): Widget {
-  const wrap = new Span();
+  const wrap = new CellSpan();
   if (r.isService) {
-    wrap.child(new Span(r.label));
+    wrap.child(new CellSpan(r.label));
     wrap.child(kindTag("service"));
     return wrap;
   }
   if (r.icon) {
     // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
-    wrap.child(new Icon(r.icon.replace(/^px-/, "")).size(18).mR(8).vAlign(-0.2).color(fg(0.85)));
+    wrap.child(
+      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).vAlign(-0.2).color(fg(0.85)),
+    );
   }
-  wrap.child(new Span(r.label));
+  wrap.child(new CellSpan(r.label));
   if (r.isVisual) wrap.child(kindTag(r.kind));
   return wrap;
 }
 
 // .mon-kind-tag
-function kindTag(text: string): Span {
-  return new Span(text)
+function kindTag(text: string): CellSpan {
+  return new CellSpan(text)
     .mL(6)
     .padX(6)
     .size(11)
-    .upper()
+    .uppercase()
     .letterSpacing(0.05)
     .color(fg(0.55))
     .border(accent(0.3))
@@ -133,13 +131,36 @@ function kindTag(text: string): Span {
     .vAlign("middle");
 }
 
+function processButton(label: string): CellButton {
+  return new CellButton()
+    .text(label)
+    .minW(0)
+    .size(14)
+    .padX(10)
+    .padY(2)
+    .border(accent(0.5))
+    .bg(accent(0.08))
+    .color(fg(0.9))
+    .hover((style) => style.bg(accent(0.22)))
+    .active((style) => style.bg(accent(0.34)));
+}
+
+function processKillButton(label: string): CellButton {
+  return processButton(label)
+    .border(danger(0.7))
+    .bg(danger(0.12))
+    .color(danger(0.95))
+    .hover((style) => style.bg(danger(0.25)))
+    .active((style) => style.bg(danger(0.4)));
+}
+
 function actionsCell(r: ProcessRow): Widget {
-  const wrap = new Span();
+  const wrap = new CellSpan();
   if (r.isService) {
     if (r.serviceQuit) {
       const quit = r.serviceQuit;
       wrap.child(
-        monBtn("Stop").onClick(() => {
+        processButton("Stop").onClick(() => {
           try {
             quit();
           } catch (e) {
@@ -150,9 +171,9 @@ function actionsCell(r: ProcessRow): Widget {
     }
     return wrap;
   }
-  wrap.child(monBtn("Quit").onClick(() => quitApp(r.id)));
+  wrap.child(processButton("Quit").onClick(() => quitApp(r.id)));
   wrap.child(
-    monKillBtn("Kill")
+    processKillButton("Kill")
       .mL(4)
       .onClick(() => killApp(r.id)),
   );

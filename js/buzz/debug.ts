@@ -40,7 +40,6 @@ export function payloadSize(p: unknown): number {
 // State dumper. Installed onto window when the chat boots so users (or
 // support) can call `__buzzDiag()` from the console and paste the result.
 export function installDumper(getState: () => unknown): void {
-  if (typeof window === "undefined") return;
   setDevHook("__buzzDiag", () => {
     const s = getState();
     console.log(PREFIX, "diag dump:", s);

@@ -22,7 +22,6 @@ import { candidateAppsFor, openEntryWith } from "./file-opener.ts";
 import { collectFileActions, runFileAction } from "./file-actions.ts";
 import { glyphForEntry, type GlyphSpec } from "./icon-glyph.ts";
 import { createFile } from "./file-creator.ts";
-import { startInlineRename } from "./icon-tile.ts";
 import { openQuickLook } from "./quick-look.ts";
 import { openVersionHistory } from "./version-history.ts";
 import {
@@ -43,13 +42,13 @@ function openContextMenu(x: number, y: number, items: MenuItem[]) {
 // places-tree) pass entries of varying shapes; openIconMenu narrows an
 // `unknown` argument to this once. id/type/path are always present on a
 // real entry.
-type IconEntry = {
-  id: string;
+export type IconEntry = {
+  id?: string;
   type: string;
   path: string;
   label?: string;
   name?: string;
-  icon?: GlyphSpec | null;
+  icon?: GlyphSpec | string | null;
   target?: string;
   writable?: boolean;
 };
@@ -95,7 +94,7 @@ async function makeAlias(entry: IconEntry) {
   // Host mounts are writable but alias RECORDS can't live on a real
   // host filesystem — an alias to a host file lands on the desktop.
   const targetDir =
-    isWritablePath(parent) && !isHostEntryId(entry.id as string) ? parent : "/Home/Desktop";
+    isWritablePath(parent) && !isHostEntryId(entry.id || entry.path) ? parent : "/Home/Desktop";
   const baseName = (entry.label || entry.name || "Item") + " alias";
   const name = await uniqueName(targetDir, baseName);
   try {
@@ -112,22 +111,22 @@ async function makeAlias(entry: IconEntry) {
   }
 }
 
-function renameEntry(entry: IconEntry, root: Node | undefined) {
-  // Inline rename — the tile's name label flips to a text input,
-  // commit/cancel via Enter/Escape (or blur). Renames by inode id
-  // (id stays the same; only `name` changes), so any open editor /
-  // Properties window holding this id stays attached. `root` scopes the
-  // tile lookup to the right tree (a window's shadow root, or document).
-  startInlineRename(entry.path, {
-    root: root as Document | ShadowRoot | undefined,
-    onCommit: async (next: string) => {
+function renameEntry(
+  entry: IconEntry,
+  onRename?: (onCommit: (next: string) => void | Promise<void>) => void,
+) {
+  if (onRename) {
+    onRename(async (next) => {
       try {
-        await vfsRenameById(entry.id, { name: next, parentId: undefined });
-      } catch (err) {
-        console.error("[icon-menu] rename failed:", err);
+        await vfsRenameById(entry.id || entry.path, { name: next, parentId: undefined });
+      } catch (error) {
+        console.error("[icon-menu] rename failed:", error);
       }
-    },
-  });
+    });
+    return;
+  }
+  // Surface owners provide the inline editor callback. A caller that does
+  // not own an editable tile simply leaves Rename unavailable.
 }
 
 // Build the dynamic "New ▸" submenu items from the registry's
@@ -167,16 +166,19 @@ function pinTargetFor(entry: IconEntry) {
 export async function openIconMenu(
   x: number,
   y: number,
-  entryArg: unknown,
-  { onOpen, root }: { onOpen?: (entry?: unknown) => void; root?: Node } = {},
+  entry: IconEntry,
+  {
+    onOpen,
+    onRename,
+  }: {
+    onOpen?: (entry?: unknown) => void;
+    onRename?: (onCommit: (next: string) => void | Promise<void>) => void;
+  } = {},
 ) {
-  // Callers pass entries of varying shapes (and places-tree passes an
-  // `unknown` vfsStat result) — narrow once here.
-  const entry = entryArg as IconEntry;
   // Host-mount entries are plain host files/folders — writable whatever
   // their `type`, except the volume root itself (an ejectable mount
   // point is never renamed/trashed; Eject is its verb).
-  const isHost = isHostEntryId(entry.id);
+  const isHost = isHostEntryId(entry.id || entry.path);
   const isVolumeRoot = isEjectable(entry.path);
   const writable = isHost ? !isVolumeRoot : isWritableEntry(entry) && !isVolumeRoot;
   const inTrash = isInTrash(entry.path);
@@ -205,7 +207,7 @@ export async function openIconMenu(
             pinToQuickLaunch({
               name: entry.label || entry.name,
               target: pinTarget,
-              icon: entry.icon || null,
+              icon: glyphForEntry(entry),
             }),
         }
     : null;
@@ -290,7 +292,7 @@ export async function openIconMenu(
     { separator: true },
     {
       label: "Rename",
-      action: () => renameEntry(entry, root),
+      action: () => renameEntry(entry, onRename),
       // Host folders can't be renamed — the File System Access API has
       // no directory move(); files rename fine.
       disabled: !writable || inTrash || (isHost && entry.type === "folder"),
@@ -323,7 +325,12 @@ export async function openIconMenu(
         : { label: "Move to Trash", action: () => vfsMoveToTrash(entry.path), disabled: !writable },
     { separator: true },
     ...(canShowVersions
-      ? [{ label: "Version History", action: () => openVersionHistory(entry) }]
+      ? [
+          {
+            label: "Version History",
+            action: () => openVersionHistory({ ...entry, id: entry.id || entry.path }),
+          },
+        ]
       : []),
     { label: "Info", action: () => showProperties(entry) },
   ];

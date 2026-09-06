@@ -31,8 +31,8 @@
    CHROME_GUARD, desktop/context-menu.ts, desktop/index.ts, drop-targets.ts,
    taskbar/start-menu.ts, crosshair/index.ts) are unaffected — they match a
    class the engine stamps via `classList` at runtime, independent of whether
-   any stylesheet declares a rule for it. See sdk/gui/surface.ts's
-   "Class-vocabulary contract" section for the full guard list. */
+   any stylesheet declares a rule for it. See sdk/gui/floating-layer.ts for
+   the shared class-vocabulary contract. */
 @import "yore-screensaver.css";
 /* yore-dialog.css used to @import here. Deleted (epic #420 dialogs PR4 — the
    window/document is dialogs-as-widgets PR4): its body-scoped rules
@@ -88,7 +88,7 @@
 /* The retired taskbar, Quick Launch, and Start-menu sheets are not imported
    here. Their retained Widget trees own component styling through fluent
    modifiers. sdk/gui/taskbar.ts retains only document/media rules that cannot
-   attach to one Widget; js/tooltip.ts owns the desktop-wide tooltip floater. */
+   attach to one Widget; the DOM renderer owns the desktop-wide tooltip floater. */
 /* yore-desktop-icon.css used to @import here. Shell-migration epic #420,
    desktop phase D2: it split in two (zero selector overlap between the
    halves) — the desktop-only chrome (yore-desktop/yore-desktop-icon +

@@ -7,7 +7,7 @@ import { buildBeaconView, type BeaconView } from "./view.ts";
 export function create() {
   const app = toolkitApp<BeaconView>(
     { app: "beacon", title: "Beacon", singleton: true, width: 720, height: 520 },
-    (chrome) => buildBeaconView(chrome, { requestShow: () => void show() }),
+    (window) => buildBeaconView(window, { requestShow: () => void show() }),
     {
       onShow: (view) => view.refreshTray(),
       onHide: (view) => view.refreshTray(),

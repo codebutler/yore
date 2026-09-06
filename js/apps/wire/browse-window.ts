@@ -6,21 +6,21 @@
 // Clicking a folder navigates; clicking a file queues a download. DOM-free:
 // the window mount goes through gui-app's mountToolkitInstanceWindow seam.
 
+import { each } from "../../../sdk/gui/each.ts";
+import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   Box,
   DataTable,
-  each,
   EmptyState,
-  Icon,
+  Icon as TableCellIcon,
   Span,
-  Window,
-  accent,
-  computed,
-  fg,
-  signal,
-  type WindowChrome,
+  Span as TableCellSpan,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { showWindowGroup } from "../../window-actions.ts";
 import * as net from "./net.ts";
@@ -61,13 +61,13 @@ export async function openBrowse(pubkey: string): Promise<void> {
       minHeight: 260,
       isolated: true,
     },
-    (chrome) => buildBrowseView(chrome, pubkey),
+    (window) => buildBrowseView(window, pubkey),
   );
   showWindowGroup(win);
 }
 
-function buildBrowseView(chrome: WindowChrome, pubkey: string) {
-  return mountView(chrome, (cx) => browseView(cx, pubkey));
+function buildBrowseView(window: Window, pubkey: string) {
+  return mountView(window, (cx) => browseView(cx, pubkey));
 }
 
 function browseView(cx: ViewCx, pubkey: string) {
@@ -145,7 +145,7 @@ function browseView(cx: ViewCx, pubkey: string) {
             .child(
               new Span(c.label)
                 .color(accent())
-                .cursor("var(--cursor-pointer)")
+                .cursor("pointer")
                 .hover((s) => s.underline())
                 .onClick(() => void navigate(c.target)),
             ),
@@ -163,9 +163,11 @@ function browseView(cx: ViewCx, pubkey: string) {
         sortable: true,
         width: 260,
         cell: (r) => {
-          const wrap = new Span().inlineFlex().items("center").gap(6);
-          if (r.kind === "folder") wrap.child(new Icon("folder").w(14).h(14).opacity(0.7));
-          return wrap.child(new Span(r.name));
+          const wrap = new TableCellSpan().inlineFlex().items("center").gap(6);
+          if (r.kind === "folder") {
+            wrap.child(new TableCellIcon("folder").w(14).h(14).opacity(0.7));
+          }
+          return wrap.child(new TableCellSpan(r.name));
         },
       },
       {
@@ -188,24 +190,14 @@ function browseView(cx: ViewCx, pubkey: string) {
     .bindData(rowsSig)
     .onRowClick((r) => onOpen(r));
 
-  const area = new Box()
-    .relative()
-    .grow()
-    .minH(0)
-    .flexCol()
-    .child(table)
-    .child(
-      new EmptyState(undefined, { overlay: true })
-        .bindText(statusSig)
-        .bindVisible(computed(() => rowsSig.get().length === 0)),
-    );
+  const area = new Box().relative().grow().minH(0).flexCol().child(table);
+  area.child(
+    new EmptyState(undefined, { overlay: true })
+      .bindText(statusSig)
+      .bindVisible(computed(() => rowsSig.get().length === 0)),
+  );
 
-  const root = new Window(cx.chrome)
-    .flexCol()
-    .fill()
-    .bg("var(--bg-window)")
-    .child(crumbBar)
-    .child(area);
+  const root = cx.window.flexCol().fill().bg(bgWindow()).child(crumbBar).child(area);
 
   void navigate("/");
 

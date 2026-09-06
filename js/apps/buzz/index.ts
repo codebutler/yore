@@ -3,21 +3,33 @@
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
 // the net recv handlers that route incoming actions into store.ts, the manifest
 // bus-event mirroring, the tray icon, and browser online/offline + disconnection
-// detection. Window identity is the interned WindowHandle from
+// detection. Window identity is the semantic Window object from
 // mountToolkitWindow / mountToolkitInstanceWindow; all UI lives in the view
 // files. No module-level mutable state — create() builds a fresh instance per
 // launch (the factory-closure rule).
 
 import { mountToolkitInstanceWindow, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { showWindowGroup, hideWindowGroup, requestAttention } from "../../window-actions.ts";
-import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/dom.ts";
+import {
+  closeWindow,
+  showWindowGroup,
+  hideWindowGroup,
+  requestAttention,
+} from "../../window-actions.ts";
+import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/lifecycle.ts";
 import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
 import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { activityProp } from "../../activity.ts";
-import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.ts";
+import {
+  loadOrCreate as loadIdentity,
+  current as currentIdentity,
+  setProfile,
+  setPref,
+  setScreenName,
+} from "../../identity.ts";
+import { identiconSvg } from "../../identicon.ts";
 import { ensureOnline, networkState, SELF } from "../../network/index.ts";
 import { autogenScreenName } from "../../screen-names.ts";
 import { screensaverActive } from "../../screensaver-orchestrator.ts";
@@ -58,17 +70,17 @@ import type {
   InvitePayload,
   InviteInner,
 } from "../../buzz/protocol.ts";
-import { doorOpen, doorSlam } from "../../buzz/sounds.ts";
+import { doorOpen, doorSlam, knock } from "../../buzz/sounds.ts";
 import { log, warn, dbg, shortPub } from "../../buzz/debug.ts";
-import { issueWarn, handleIncomingWarn } from "./warnings.ts";
+import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { isInRoom } from "./rooms.ts";
 import * as buzzScripts from "./scripts/index.ts";
 import type { ScriptsStorage } from "./scripts/index.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
-import type { WindowHandle } from "../../../sdk/platform/window.ts";
-import { createBuzzStore } from "./store.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { createBuzzStore, type RosterRec } from "./store.ts";
 import { buildBuddyListView, type BuddyListHandle } from "./buddy-list-view.ts";
 import { buildImView } from "./im-window-view.ts";
 import { buildRoomView } from "./chat-room-view.ts";
@@ -79,9 +91,10 @@ import {
   buildInviteView,
   buildJoinChatView,
   buildPrefsView,
+  type PrefsSnapshot,
 } from "./dialogs.ts";
 
-type WinHandle = WindowHandle;
+type WinHandle = Window;
 
 const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
 const ERROR_MESSAGES: Record<string, string> = {
@@ -117,8 +130,8 @@ export function create() {
   const store = createBuzzStore();
   let signedOn = false;
 
-  // Window handles (hand-cached singletons + instance maps). mountToolkitWindow
-  // / mountToolkitInstanceWindow return the interned WindowHandle; visibility
+  // Window objects (hand-cached singletons + instance maps). mountToolkitWindow
+  // / mountToolkitInstanceWindow return semantic Window objects; visibility
   // and attention go through flag() / requestAttention, not dataset/classList.
   let signonWin: WinHandle | null = null;
   let signonHandle: SignonHandle | null = null;
@@ -127,7 +140,9 @@ export function create() {
   let buddyHandle: BuddyListHandle | null = null;
   let buddyPromise: Promise<void> | null = null;
   const imWins = new Map<string, WinHandle>();
+  const imViews = new Map<string, ReturnType<typeof buildImView>>();
   const roomWins = new Map<string, WinHandle>();
+  const roomViews = new Map<string, ReturnType<typeof buildRoomView>>();
 
   // Dialog singletons.
   let prefsWin: WinHandle | null = null;
@@ -153,8 +168,8 @@ export function create() {
       label: trayLabel(),
       icon: "px-buzz",
       onClick: () => toggleAppVisibility("buzz"),
-      onContextMenu: (e: { clientX: number; clientY: number }) =>
-        openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("buzz") }]),
+      onContextMenu: (e) =>
+        openContextMenu(e.x, e.y, [{ label: "Quit", action: () => quitApp("buzz") }]),
     });
   }
 
@@ -165,7 +180,7 @@ export function create() {
     signonPromise = (async () => {
       const id = await loadIdentity();
       const initialName = id.screenName || autogenScreenName();
-      const { win, value } = await mountToolkitWindow(
+      const { win, value } = await mountToolkitWindow<SignonHandle>(
         {
           app: "buzz",
           title: "Sign On",
@@ -176,16 +191,17 @@ export function create() {
           center: true,
           onClose: () => quitApp("buzz"),
         },
-        (chrome) => buildSignonView(chrome, { onSignOn: doSignOn, initialName }),
+        (window) => buildSignonView(window, { onSignOn: doSignOn, initialName }),
       );
       signonWin = win;
-      signonHandle = value as SignonHandle;
+      signonHandle = value ?? null;
     })();
     return signonPromise;
   }
 
   async function showSignon(): Promise<void> {
     await ensureSignon();
+    if (!signonWin) return;
     signonHandle?.reset();
     showWindowGroup(signonWin);
     signonHandle?.focus();
@@ -198,7 +214,6 @@ export function create() {
       h.setError("Please enter a screen name.");
       return;
     }
-    const { setScreenName } = await import("../../identity.ts");
     await setScreenName(name);
     h.setError("");
     h.setBusy(true);
@@ -239,7 +254,7 @@ export function create() {
     if (buddyHandle) return;
     if (buddyPromise) return buddyPromise;
     buddyPromise = (async () => {
-      const { win, value } = await mountToolkitWindow(
+      const { win, value } = await mountToolkitWindow<BuddyListHandle>(
         {
           app: "buzz",
           title: "Buzz",
@@ -252,16 +267,22 @@ export function create() {
           height: 420,
           onClose: () => hide(),
         },
-        (chrome) => buildBuddyListView(chrome, { store, cb: buddyCallbacks }),
+        (window) =>
+          buildBuddyListView(window, {
+            store,
+            cb: buddyCallbacks,
+            readActivity: () => activityProp.get(),
+          }),
       );
       buddyWin = win;
-      buddyHandle = value as BuddyListHandle;
+      buddyHandle = value ?? null;
     })();
     return buddyPromise;
   }
 
   async function showBuddyList(): Promise<void> {
     await ensureBuddyList();
+    if (!buddyWin) return;
     await store.refreshBuddies();
     store.refreshRoster();
     showWindowGroup(buddyWin);
@@ -282,6 +303,23 @@ export function create() {
     onScriptsMenu: (bounds: { left: number; bottom: number }) => void openScriptsMenu(bounds),
     onSetStatus: (v: string) => void setMyStatus(v),
     onAwayPicked: () => void openAwayDialog(),
+    onBuddyContext: (target: RosterRec, point: { x: number; y: number }) => {
+      const name = target.screenName || "";
+      const isBuddy = store.isBuddy(target.pubkey);
+      openContextMenu(point.x, point.y, [
+        { label: "Send Instant Message", action: () => void openImWindow(target.pubkey) },
+        { label: "Get Info", action: () => void openGetinfo(target.pubkey) },
+        { label: "Warn", action: () => void warnAction(target.pubkey) },
+        isBuddy
+          ? { label: "Remove Contact", action: () => void store.removeBuddy(target.pubkey) }
+          : { label: "Add Contact", action: () => void store.addBuddy(target.pubkey, name) },
+        {
+          label: "Add to Address Book",
+          action: () => void addToAddressBook(target.pubkey, name),
+        },
+        { label: "Block", action: () => void store.blockBuddy(target.pubkey, name) },
+      ]);
+    },
   };
 
   async function addToAddressBook(pubkey: string, name: string): Promise<void> {
@@ -356,12 +394,15 @@ export function create() {
         width: 440,
         height: 380,
       },
-      (chrome) => buildImView(chrome, { store, pubkey, cb: imCallbacks }),
+      (window) => buildImView(window, { store, pubkey, cb: imCallbacks }),
     );
     const winEl = win;
     imWins.set(pubkey, winEl);
+    imViews.set(pubkey, value);
     onWindowClose(win, () => {
       imWins.delete(pubkey);
+      imViews.delete(pubkey);
+      value.dispose();
       store.dropImConvo(pubkey);
     });
     showWindowGroup(winEl, { bringToFront: front });
@@ -393,12 +434,15 @@ export function create() {
         width: 600,
         height: 420,
       },
-      (chrome) => buildRoomView(chrome, { store, slug, cb: roomCallbacks }),
+      (window) => buildRoomView(window, { store, slug, cb: roomCallbacks }),
     );
     const winEl = win;
     roomWins.set(slug, winEl);
+    roomViews.set(slug, value);
     onWindowClose(win, () => {
       roomWins.delete(slug);
+      roomViews.delete(slug);
+      value.dispose();
       void store.closeRoom(slug);
     });
     await store.openRoom(slug, password);
@@ -452,6 +496,17 @@ export function create() {
   }
 
   // ── dialogs ──────────────────────────────────────────────────────────────
+  function readPrefsSnapshot(): PrefsSnapshot {
+    const id = currentIdentity();
+    return {
+      screenName: id?.screenName || "",
+      profile: id?.profile || "",
+      soundsEnabled: id?.prefs?.soundsEnabled !== false,
+      sendReadReceipts: id?.prefs?.sendReadReceipts !== false,
+      shareActivity: id?.prefs?.shareActivity !== false,
+    };
+  }
+
   async function openPrefsDialog(): Promise<void> {
     if (!prefsHandle) {
       const { win, value } = await mountToolkitWindow(
@@ -465,15 +520,32 @@ export function create() {
           noMaximize: true,
           noTaskButton: true,
           noResize: true,
-          onClose: () => hideWindowGroup(prefsWin),
+          onClose: () => {
+            if (prefsWin) hideWindowGroup(prefsWin);
+          },
         },
-        (chrome) => buildPrefsView(chrome, { onClose: () => hideWindowGroup(prefsWin) }),
+        (window) =>
+          buildPrefsView(window, {
+            read: readPrefsSnapshot,
+            onSave: async (next) => {
+              if (next.screenName) await setScreenName(next.screenName);
+              await setProfile(next.profile);
+              await setPref("soundsEnabled", next.soundsEnabled);
+              await setPref("sendReadReceipts", next.sendReadReceipts);
+              await setPref("shareActivity", next.shareActivity);
+              if (prefsWin) hideWindowGroup(prefsWin);
+              await broadcastPresence();
+            },
+            onClose: () => {
+              if (prefsWin) hideWindowGroup(prefsWin);
+            },
+          }),
       );
       prefsWin = win;
       prefsHandle = value ?? null;
     }
     prefsHandle?.refresh();
-    showWindowGroup(prefsWin);
+    if (prefsWin) showWindowGroup(prefsWin);
   }
 
   async function openAwayDialog(): Promise<void> {
@@ -486,15 +558,28 @@ export function create() {
           minimized: true,
           noMaximize: true,
           noResize: true,
-          onClose: () => hideWindowGroup(awayWin),
+          onClose: () => {
+            if (awayWin) hideWindowGroup(awayWin);
+          },
         },
-        (chrome) => buildAwayView(chrome, { onClose: () => hideWindowGroup(awayWin) }),
+        (window) =>
+          buildAwayView(window, {
+            read: () => String(currentIdentity()?.prefs?.awayMessage || ""),
+            onConfirm: async (message) => {
+              await setPref("awayMessage", message);
+              await setMyStatus("away", message);
+              if (awayWin) hideWindowGroup(awayWin);
+            },
+            onClose: () => {
+              if (awayWin) hideWindowGroup(awayWin);
+            },
+          }),
       );
       awayWin = win;
       awayHandle = value ?? null;
     }
     awayHandle?.refresh();
-    showWindowGroup(awayWin);
+    if (awayWin) showWindowGroup(awayWin);
     awayHandle?.focus();
   }
 
@@ -508,23 +593,28 @@ export function create() {
           minimized: true,
           noMaximize: true,
           noResize: true,
-          onClose: () => hideWindowGroup(joinWin),
+          onClose: () => {
+            if (joinWin) hideWindowGroup(joinWin);
+          },
         },
-        (chrome) =>
-          buildJoinChatView(chrome, {
+        (window) =>
+          buildJoinChatView(window, {
             onJoin: (slug, pw) => void openRoomWindow(slug, pw),
-            onClose: () => hideWindowGroup(joinWin),
+            onClose: () => {
+              if (joinWin) hideWindowGroup(joinWin);
+            },
           }),
       );
       joinWin = win;
       joinHandle = value ?? null;
     }
-    showWindowGroup(joinWin);
+    if (joinWin) showWindowGroup(joinWin);
     joinHandle?.focus();
   }
 
   async function openGetinfo(pubkey: string): Promise<void> {
-    const { win } = await mountToolkitWindow(
+    const rec = getByPubkey(pubkey);
+    const { win, value } = await mountToolkitWindow(
       {
         app: "buzz",
         title: "Get Info",
@@ -533,8 +623,17 @@ export function create() {
         noMaximize: true,
         noResize: true,
       },
-      (chrome) => buildGetinfoView(chrome, { pubkey }),
+      (window) =>
+        buildGetinfoView(window, {
+          pubkey,
+          screenName: rec?.screenName,
+          status: rec?.status,
+          profile: rec?.profile,
+          iconSvg: identiconSvg(pubkey, 48),
+          warningLevel: warnLevel(pubkey),
+        }),
     );
+    if (value) onWindowClose(win, () => value.dispose());
     showWindowGroup(win);
   }
 
@@ -543,7 +642,8 @@ export function create() {
     roomSlug: string;
     password: string | null;
   }): Promise<void> {
-    const { win } = await mountToolkitWindow(
+    void knock();
+    const { win, value } = await mountToolkitWindow(
       {
         app: "buzz",
         title: "Chat Invitation",
@@ -552,15 +652,16 @@ export function create() {
         noMaximize: true,
         noResize: true,
       },
-      (chrome) =>
-        buildInviteView(chrome, {
+      (window) =>
+        buildInviteView(window, {
           fromName: info.fromName,
           roomSlug: info.roomSlug,
           password: info.password,
           onAccept: ({ roomSlug, password }) => void openRoomWindow(roomSlug, password),
-          onClose: () => hideWindowGroup(win),
+          onClose: () => void closeWindow(win),
         }),
     );
+    if (value) onWindowClose(win, () => value.dispose());
     showWindowGroup(win);
   }
 
@@ -677,7 +778,7 @@ export function create() {
       if (!win || isNew) {
         await openImWindow(rec.pubkey, { focus: false, front: false });
         requestAttention(imWins.get(rec.pubkey)!);
-      } else if (!(win.flag("active") && !win.flag("minimized"))) {
+      } else if (!(win.isActive() && !win.isMinimized())) {
         requestAttention(win);
       }
       // net.ts's ActionRecv types peerId as plain `string`, but its own SELF
@@ -835,20 +936,24 @@ export function create() {
   }
 
   function closeAllConversationWindows(): void {
-    for (const win of imWins.values()) {
+    for (const [pubkey, win] of imWins) {
       try {
+        imViews.get(pubkey)?.dispose();
         hideWindowGroup(win);
-        win.destroy();
+        win.detach();
       } catch {}
     }
     imWins.clear();
-    for (const win of roomWins.values()) {
+    imViews.clear();
+    for (const [slug, win] of roomWins) {
       try {
+        roomViews.get(slug)?.dispose();
         hideWindowGroup(win);
-        win.destroy();
+        win.detach();
       } catch {}
     }
     roomWins.clear();
+    roomViews.clear();
   }
 
   // ── disconnection detection + reconnect ────────────────────────────────────
@@ -980,8 +1085,7 @@ export function create() {
 
   // ── public surface ──────────────────────────────────────────────────────────
   function isVisible(): boolean {
-    const shown = (w: WinHandle | null): boolean =>
-      !!(w && !w.flag("minimized") && !w.flag("closed"));
+    const shown = (w: WinHandle | null): boolean => !!(w && !w.isMinimized() && !w.isClosed());
     return shown(signonWin) || shown(buddyWin);
   }
 
@@ -1027,6 +1131,16 @@ export function create() {
     }
     cleanups.length = 0;
     closeAllConversationWindows();
+    signonHandle?.dispose();
+    signonHandle = null;
+    buddyHandle?.dispose();
+    buddyHandle = null;
+    prefsHandle?.dispose();
+    prefsHandle = null;
+    awayHandle?.dispose();
+    awayHandle = null;
+    joinHandle?.dispose();
+    joinHandle = null;
     if (buddyWin) {
       try {
         hideWindowGroup(buddyWin);

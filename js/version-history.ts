@@ -54,7 +54,7 @@ function isImageBody(snapshot: { type?: string; body?: string } | null | undefin
 
 // A dim 13px note line — reproduces `.yore-vh-note` (fg(.6), 2px 0 4px pad).
 function note(tk: Toolkit, text: string) {
-  return new tk.Label().size(13).color(tk.fg(0.6)).padT(2).padB(4).text(text);
+  return new tk.Label().size(13).color(tk.foregroundColor(0.6)).padT(2).padB(4).text(text);
 }
 
 // Render a collapsed line diff (version → current) into `panel` (a Box
@@ -80,7 +80,7 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
     if (line.kind === "skip") {
       box.child(
         new Box()
-          .color(tk.fg(0.45))
+          .color(tk.foregroundColor(0.45))
           .italic()
           .padY(1)
           .text(`⋯ ${line.count} unchanged line${line.count === 1 ? "" : "s"}`),
@@ -88,11 +88,11 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
       continue;
     }
     const row = new Box().flexRow().gap(6).preWrap().wordBreak("break-word");
-    if (line.kind === "del") row.color(tk.warn(1)).bg(tk.warn(0.08));
-    else if (line.kind === "add") row.color(tk.share(1)).bg(tk.share(0.08));
+    if (line.kind === "del") row.color(tk.warningColor(1)).bg(tk.warningColor(0.08));
+    else if (line.kind === "add") row.color(tk.shareColor(1)).bg(tk.shareColor(0.08));
     const marker = new Span(line.kind === "del" ? "−" : line.kind === "add" ? "+" : " ")
       .flexNone()
-      .w("1ch")
+      .w(tk.ch(1))
       .noSelect();
     const text = new Span(line.text || " ");
     row.child(marker).child(text);
@@ -110,17 +110,17 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
   }
   if (isImageBody(snapshot)) {
     const img = new tk.Img()
-      .w("auto")
-      .h("auto")
-      .maxW("100%")
+      .w(tk.autoLength())
+      .h(tk.autoLength())
+      .maxW(tk.percent(100))
       .maxH(160)
-      .border(tk.fg(0.2))
-      .bg(tk.bgInput());
+      .border(tk.foregroundColor(0.2))
+      .bg(tk.inputColor());
     // `<img>` is inline by default — its containing line box stays at least
     // font-line-height tall even with vertical-align, so a 1px-tall preview
     // still reserved ~20px of panel height. The classic `.yore-vh-image` rule
     // set `display: block` to collapse the panel to the image's own height.
-    img.display("block");
+    img.block();
     img.alt("Version preview");
     img.src(snapshot.body as string);
     panel.child(img);
@@ -142,8 +142,8 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
   const tk = await loadToolkit();
   const { Box, Label, Button } = tk;
 
-  const list = new Box().maxH(320).scrollY().border(tk.fg(0.25)).bg(tk.bgInput());
-  const status = new Label().minH(18).mT(6).size(13).color(tk.fg(0.65));
+  const list = new Box().maxH(320).scrollY().border(tk.foregroundColor(0.25)).bg(tk.inputColor());
+  const status = new Label().minH(18).mT(6).size(13).color(tk.foregroundColor(0.65));
   const body = new Box().w(440).maxW("70vw");
   body.child(list).child(status);
 
@@ -160,7 +160,7 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
           .padX(10)
           .padY(14)
           .italic()
-          .color(tk.fg(0.55))
+          .color(tk.foregroundColor(0.55))
           .text("No older versions. Edits create them automatically."),
       );
       return;
@@ -171,8 +171,8 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
       const when = new Label().ellipsis().text(whenText);
       const size = new Label()
         .size(13)
-        .color(tk.fg(0.55))
-        .whiteSpace("nowrap")
+        .color(tk.foregroundColor(0.55))
+        .nowrap()
         .text(formatSize(v.size));
       const meta = new Box().flexRow().items("baseline").gap(8).minW(0);
       meta.child(when).child(size);
@@ -184,8 +184,8 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
         .padT(4)
         .padX(8)
         .padB(8)
-        .borderTop(tk.fg(0.2), "dashed")
-        .bg(tk.fg(0.04));
+        .borderTop(tk.foregroundColor(0.2), 1, "dashed")
+        .bg(tk.foregroundColor(0.04));
       panel.setHidden(true);
 
       const viewBtn = new Button("View").minW(0);

@@ -7,9 +7,11 @@
 
 import { on as busOn } from "./bus.ts";
 import { TOPIC_WINDOWS_CHANGED, activeWindowHandle } from "./window-manager/index.ts";
+import { dialogPolicyState } from "../sdk/platform/renderer/dialog-host.ts";
 import { activityProp } from "./activity.ts";
 import { networkState } from "./network/index.ts";
 import { screensaverActive } from "./screensaver-runner.ts";
+import { onAwarenessActivity } from "../sdk/platform/input.ts";
 import {
   TOPIC_AWARENESS,
   awarenessProp,
@@ -63,7 +65,7 @@ function patch(partial: Partial<AwarenessSnapshot>): void {
   });
 }
 
-// ── install (DOM) ──────────────────────────────────────────────────────────
+// ── install (shell signals) ────────────────────────────────────────────────
 
 let installed = false;
 let lastActivityTs = Date.now();
@@ -93,18 +95,7 @@ function refreshFocus(): void {
 }
 
 function refreshModal(): void {
-  // Only the two actual modality markers: `.yore-modal-host` (alertDialog/
-  // confirmDialog/customDialog's `modal: true` path, js/dialog.ts) and
-  // `.yore-dialog-sheet-dim` (their `sheet: parentWin` path, always inserted
-  // alongside `.yore-dialog-sheet` — js/window-manager/dialog-host.ts
-  // attachSheet). Bare `.yore-dialog` is NOT a modality signal: progressDialog
-  // (js/dialog.ts) uses that same class for a deliberately non-modal floating
-  // window ("please wait" with no backdrop, desktop stays interactive) — an
-  // earlier version of this selector matched it too and wrongly gated
-  // Butler's proactive tips for the whole duration of background work.
-  const open = !!(
-    document.querySelector(".yore-modal-host") || document.querySelector(".yore-dialog-sheet-dim")
-  );
+  const open = dialogPolicyState().modalOpen;
   const cur = awarenessProp.get();
   if (cur.modalOpen === open) return;
   patch({ modalOpen: open });
@@ -170,10 +161,7 @@ export function installAwareness(): () => void {
   // frozen". pointermove was resetting idleMs on every jitter (and while
   // the user watched the proactiveDebug console), so tips never cleared
   // the gate idle check.
-  document.addEventListener("pointerdown", noteActivity, { passive: true });
-  document.addEventListener("keydown", noteActivity, { passive: true });
-  document.addEventListener("wheel", noteActivity, { passive: true });
-  document.addEventListener("touchstart", noteActivity, { passive: true });
+  unsubs.push(onAwarenessActivity(noteActivity));
 
   idleTimer = setInterval(() => {
     tickIdle();
@@ -191,9 +179,5 @@ export function uninstallAwareness(): void {
     clearInterval(idleTimer);
     idleTimer = null;
   }
-  document.removeEventListener("pointerdown", noteActivity);
-  document.removeEventListener("keydown", noteActivity);
-  document.removeEventListener("wheel", noteActivity);
-  document.removeEventListener("touchstart", noteActivity);
   awarenessProp.set(emptySnapshot());
 }

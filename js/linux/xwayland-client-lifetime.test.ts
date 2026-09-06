@@ -1,14 +1,17 @@
 // Xwayland multiplexes every X window onto one Wayland client. Closing one
 // yore-window must not closeClient that connection — that drops DISPLAY=:1
 // for the whole guest. Full rule lives next to the safety net in
-// wayland-compositor.ts.
+// sdk/platform/vendors/wayland/compositor.ts.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dir = dirname(fileURLToPath(import.meta.url));
-const compositor = readFileSync(join(dir, "wayland-compositor.ts"), "utf8");
+const compositor = readFileSync(
+  join(dir, "../../sdk/platform/vendors/wayland/compositor.ts"),
+  "utf8",
+);
 
 test("window × safety net must not closeClient (shared Xwayland client)", () => {
   const m = compositor.match(/win\.setCloseAction\(\(\) => \{([\s\S]*?)\n    \}\);/);

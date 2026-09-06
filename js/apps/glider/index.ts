@@ -2,8 +2,8 @@
 // original) on the sdk/gui toolkit. DOM-free lifecycle (the no-DOM gate):
 // windowing goes through toolkitApp, the New Game toolbar + ROOM/LIVES/SCORE
 // statusbar are widgets (view.ts), and the playfield — the 512×342 1-bit
-// canvas, the physics (game.ts), the rAF loop, keyboard input — lives behind a
-// `.hostEl()` host owned by the DOM-FREE driver glider-window.ts.
+// canvas, the physics (game.ts), the rAF loop, keyboard input — is a retained
+// subtree owned by the DOM-free driver glider-window.ts.
 // Mirrors the Pinball toolkit port. The window is fixed-size (noResize/
 // noMaximize).
 
@@ -31,8 +31,8 @@ export function create() {
       minWidth: W,
       minHeight: H + 60,
     },
-    (chrome) => {
-      const view = buildGliderView(chrome, {
+    (window) => {
+      const view = buildGliderView(window, {
         onNewGame: () => driver?.newGame(),
         onKeyDown: (e) => driver?.onKeyDown(e) ?? false,
       });
@@ -40,7 +40,7 @@ export function create() {
         setRoom: (text) => view.setRoom(text),
         setLives: (text) => view.setLives(text),
         setScore: (text) => view.setScore(text),
-        isActive: () => chrome.visible.get(),
+        isActive: () => window.visible.get(),
       });
       return view;
     },

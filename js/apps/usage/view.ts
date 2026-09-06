@@ -1,11 +1,10 @@
-// Disk Usage view — Baobab-style analyzer chrome on the sdk/gui toolkit:
+// Disk Usage view — Baobab-style analyzer window on the sdk/gui toolkit:
 // a toolbar (scan-root select + rescan), a SplitView with the folder
 // tree-table on the left and the sunburst Canvas on the right, and a
 // statusbar narrating scans/hover. All data logic lives in store.ts /
 // usage-model.ts; this file only wires widgets to signals.
 
 import {
-  Window,
   Box,
   Span,
   Label,
@@ -19,16 +18,16 @@ import {
   StatusBar,
   EmptyState,
   Canvas,
-  signal,
-  computed,
-  accent,
-  fg,
-  bgWindow,
-  prefersDark,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  rgbColor as rgb,
+  type CanvasPrimitive,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { ditherPattern } from "../../../sdk/gui/dither.ts";
 import {
   formatBytes,
   formatAge,
@@ -160,9 +159,9 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         .child(new Icon(row.expanded ? "chevron-down" : "chevron-right").w(12).h(12))
         .cursor("pointer")
         .ariaLabel(row.expanded ? "Collapse" : "Expand")
-        .onClick((event) => {
-          event.consume();
+        .onClick(() => {
           toggleExpand(row.node.path);
+          return { type: "consume" };
         });
     }
     cell.child(twisty);
@@ -189,7 +188,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
             .relative()
             .size(12)
             .align("center")
-            .lineHeight("15px")
+            .lineHeight(15)
             .tabularNums()
             .text(pct + " %"),
         );
@@ -270,73 +269,100 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     .relative();
 
   // ── sunburst ──
-  const chart = new Canvas().grow().minH(0).minW(0);
-  // The canvas's live CSS-px size, captured from the paint callback — the
-  // hit test needs the same box the arcs were laid out in, and apps can't
-  // read a widget's element (no-DOM gate).
-  let chartSize = { w: 0, h: 0 };
-  chart.paint((ctx, size) => {
-    chartSize = size;
+  const chartSize = signal({ w: 1, h: 1 });
+  const chartScene = computed<readonly CanvasPrimitive[]>(() => {
+    const size = chartSize.get();
     const list = arcs.get();
     const focus = focusNode.get();
     const hov = hovered.get();
     const sel = selected.get();
     const dark = prefersDark();
-    ctx.clearRect(0, 0, size.w, size.h);
-    if (!focus) return;
+    if (!focus) return [];
     const geom = sunburstGeom(size.w, size.h, MAX_DEPTH);
-    const gapColor = dark ? "#1c1c1c" : "#ffffff";
-    const HALF = Math.PI / 2;
+    const gapColor = dark ? rgb(28, 28, 28) : rgb(255, 255, 255);
+    const primitives: CanvasPrimitive[] = [];
     for (const a of list) {
+      const [red, green, blue] = a.color;
       const rIn = geom.r0 + (a.ring - 1) * geom.ringW;
       const rOut = rIn + geom.ringW - 1;
-      ctx.beginPath();
-      ctx.arc(geom.cx, geom.cy, rOut, a.a0 - HALF, a.a1 - HALF);
-      ctx.arc(geom.cx, geom.cy, rIn, a.a1 - HALF, a.a0 - HALF, true);
-      ctx.closePath();
       const isHov = hov != null && (a.node.path === hov || a.node.path.startsWith(hov + "/"));
       const isSel =
         sel != null &&
         sel !== focus.path &&
         (a.node.path === sel || a.node.path.startsWith(sel + "/"));
-      ctx.fillStyle = ditherPattern(ctx, a.color, a.density, gapColor) ?? a.color;
-      ctx.globalAlpha = hov == null || isHov ? 1 : 0.45;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = gapColor;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      if (isSel) {
-        ctx.strokeStyle = dark ? "#fff" : "#000";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
+      primitives.push({
+        type: "sector",
+        center: [geom.cx, geom.cy],
+        innerRadius: rIn,
+        outerRadius: rOut,
+        startAngle: a.a0,
+        endAngle: a.a1,
+        fill: rgb(red, green, blue),
+        dither: { density: a.density, surface: gapColor },
+        stroke: isSel ? (dark ? rgb(255, 255, 255) : rgb(0, 0, 0)) : gapColor,
+        strokeWidth: isSel ? 1.5 : 1,
+        fillOpacity: hov == null || isHov ? 1 : 0.45,
+      });
     }
     // Hub: the focus total (click to go back up).
-    ctx.beginPath();
-    ctx.arc(geom.cx, geom.cy, geom.r0 - 2, 0, Math.PI * 2);
-    ctx.fillStyle = dark ? "#2a2a2a" : "#f4f4f4";
-    ctx.fill();
-    ctx.strokeStyle = dark ? "#555" : "#c8c8c8";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = dark ? "#eee" : "#222";
-    ctx.textAlign = "center";
-    ctx.font = "14px 'VT323', monospace";
     const name = focus.name || focus.path;
-    ctx.fillText(name.length > 18 ? name.slice(0, 17) + "…" : name, geom.cx, geom.cy - 3);
-    ctx.font = "13px 'VT323', monospace";
-    ctx.fillText(formatBytes(focus.size), geom.cx, geom.cy + 12);
+    const ink = dark ? rgb(238, 238, 238) : rgb(34, 34, 34);
+    primitives.push(
+      {
+        type: "circle",
+        center: [geom.cx, geom.cy],
+        radius: geom.r0 - 2,
+        fill: dark ? rgb(42, 42, 42) : rgb(244, 244, 244),
+        stroke: dark ? rgb(85, 85, 85) : rgb(200, 200, 200),
+        strokeWidth: 1,
+      },
+      {
+        type: "text",
+        at: [geom.cx, geom.cy - 3],
+        text: name.length > 18 ? name.slice(0, 17) + "…" : name,
+        color: ink,
+        size: 14,
+        family: "display",
+        align: "center",
+      },
+      {
+        type: "text",
+        at: [geom.cx, geom.cy + 12],
+        text: formatBytes(focus.size),
+        color: ink,
+        size: 13,
+        family: "display",
+        align: "center",
+      },
+    );
+    return primitives;
   });
+  const chart = new Canvas()
+    .grow()
+    .minH(0)
+    .minW(0)
+    .resolution("device")
+    .bindScene(chartScene)
+    .onResize(({ width, height }) => {
+      const next = { w: Math.max(1, Math.round(width)), h: Math.max(1, Math.round(height)) };
+      chart.backing(next.w, next.h);
+      chartSize.set(next);
+    });
 
   function chartHit(x: number, y: number): SunburstArc | "hub" | null {
-    if (!chartSize.w) return null;
+    const size = chartSize.get();
     // Offset/ClickInfo coords are CSS px — same space as sunburstGeom.
-    const geom = sunburstGeom(chartSize.w, chartSize.h, MAX_DEPTH);
+    const geom = sunburstGeom(size.w, size.h, MAX_DEPTH);
     return arcAtPoint(arcs.get(), geom, x, y);
   }
-  chart.onPointerMove((point) => {
-    const hit = chartHit(point.x, point.y);
+  chart.onPointer((point) => {
+    if (point.phase === "leave") {
+      hovered.set(null);
+      hoverText.set(null);
+      return;
+    }
+    if (point.phase !== "move" && point.phase !== "enter") return;
+    const hit = chartHit(point.clientX - point.bounds.left, point.clientY - point.bounds.top);
     if (hit === "hub" || hit == null) {
       hovered.set(null);
       hoverText.set(hit === "hub" ? "Click to focus the parent folder" : null);
@@ -347,12 +373,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     const pct = focus && focus.size > 0 ? Math.round((hit.node.size / focus.size) * 100) : 0;
     hoverText.set(`${hit.node.path} — ${formatBytes(hit.node.size)} (${pct}%)`);
   });
-  chart.onPointerLeave(() => {
-    hovered.set(null);
-    hoverText.set(null);
-  });
   chart.onClick((e) => {
-    const hit = chartHit(e.x - e.left, e.y - e.top);
+    const hit = chartHit(e.clientX - e.bounds.left, e.clientY - e.bounds.top);
     if (hit === "hub") {
       // Go up: select the focus node's parent (or clear at the scan root).
       const root = rootNode.get();
@@ -402,18 +424,12 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       ),
   );
 
-  const win = new Window(cx.chrome)
-    .fill()
-    .bg(bgWindow())
-    .color(fg())
-    .child(toolbar)
-    .child(split)
-    .child(status);
+  const win = cx.window.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split).child(status);
 
   return { root: win, rescan };
 }
 
-export function buildUsageView(chrome: WindowChrome): UsageView {
-  const { rescan, dispose } = mountView(chrome, usageView);
+export function buildUsageView(window: Window): UsageView {
+  const { rescan, dispose } = mountView(window, usageView);
   return { rescan, dispose };
 }

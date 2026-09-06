@@ -1,18 +1,16 @@
 // calc.ts — the calculator, on the GPUI-style toolkit. The engine publishes its
 // state as signals; the view is built with typed fluent widgets that bind to
 // those signals (Solid model — fine-grained, retained). No CSS anywhere; the
-// app talks to its window only through the WindowChrome seam.
+// app talks to its window only through the Window seam.
 
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Label,
   Grid,
   Button,
-  signal,
-  computed,
-  accent,
-  fg,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
@@ -167,7 +165,7 @@ export function dispatchKey(eng: Engine, raw: string): boolean {
 
 function displayView(eng: Engine): Label {
   return new Label()
-    .id("display")
+    .ariaLabel("Calculator display")
     .bg(accent(0.04))
     .color(fg(0.9))
     .border(accent(0.3))
@@ -175,19 +173,16 @@ function displayView(eng: Engine): Label {
     .padX(10)
     .padY(8)
     .minW(0)
-    .align("right")
+    .textAlign("right")
     .size(26)
     .lineHeight(1.05)
-    .font("'Bitcount Single Ink','VT323',monospace")
+    .displayFont()
     .nowrap()
     .bindText(eng.display);
 }
 
 function keypadView(eng: Engine, cx: ViewCx): Grid {
-  return new Grid()
-    .cols(4)
-    .gap(4)
-    .children(LAYOUT.map((k) => keyView(eng, k, cx)));
+  return new Grid(4).gap(4).children(LAYOUT.map((k) => keyView(eng, k, cx)));
 }
 
 // One keypad button, the original calculator look exactly: square 18px keys
@@ -196,12 +191,13 @@ function keypadView(eng: Engine, cx: ViewCx): Grid {
 // dim 0.07 and wash to 0.16; "=" sits at 0.18 and washes to 0.28; the pending
 // operator is highlighted at 0.28 with bright text (a selected state that
 // outranks hover/press).
-// Each key is a stateful element (`.id`) whose click dispatches the key's named
+// Each key is a retained element whose click dispatches the key's named
 // action through the ViewContext (GPUI actions + cx.listener) — the same action
 // the keymap fires on keydown — instead of calling the engine directly.
 function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
-  return new Button(k.label)
-    .id(k.label)
+  return new Button()
+    .text(k.label)
+    .ariaLabel(k.label)
     .size(18)
     .rounded(0)
     .minW(0) // grid tracks own the width — no dialog minimum
@@ -211,14 +207,14 @@ function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
     .when(k.label === "=", (b) =>
       b
         .bg(accent(0.18))
-        .weight(600)
+        .weight("bold")
         .hover((x) => x.bg(accent(0.28)))
         .active((x) => x.bg(accent(0.28))),
     )
     .whenSome(k.op, (b, op) =>
       b
         .bg(accent(0.07))
-        .weight(600)
+        .weight("bold")
         .hover((x) => x.bg(accent(0.16)))
         .active((x) => x.bg(accent(0.16)))
         .selected(
@@ -247,7 +243,7 @@ function calcView(cx: ViewCx): { root: Window; engine: Engine } {
   }
   cx.bindKeys(keymap);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Calc")
     .gap(8)
     .p(10)
@@ -257,6 +253,6 @@ function calcView(cx: ViewCx): { root: Window; engine: Engine } {
   return { root, engine: eng };
 }
 
-export function mountCalc(chrome: WindowChrome): Engine {
-  return mountView(chrome, calcView).engine;
+export function mountCalc(window: Window): Engine {
+  return mountView(window, calcView).engine;
 }

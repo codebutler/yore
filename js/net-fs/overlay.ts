@@ -8,17 +8,13 @@ import { formatIp } from "../vnet/wan/codecs.ts";
 import { injectYoreNetPacket, setYoreNetOutbound } from "../vnet/yorenet-tun.ts";
 import { getIdentitySync } from "./identity.ts";
 import { findPeerByPubkey, getActions, getRoster } from "./lobby.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 
 let started = false;
 
 function dbg(message: string, ...details: unknown[]): void {
-  try {
-    if (globalThis.localStorage?.getItem("yore.vnet.overlayDebug") === "1") {
-      console.log("[vnet-overlay]", message, ...details);
-    }
-  } catch {
-    /* headless */
-  }
+  if (readLocalStorage("yore.vnet.overlayDebug") === "1")
+    console.log("[vnet-overlay]", message, ...details);
 }
 
 const transport = createOverlayTransport({

@@ -1,27 +1,26 @@
-// view.ts — Amp's toolkit chrome. Four window bodies:
+// view.ts — Amp's toolkit window. Four window bodies:
 //   • Controls (lead): the Winamp-style display grid (time readout + now-playing
 //     marquee + volume/panel-toggle row), the seek bar, and the
 //     transport row (prev/play/pause/stop/next/eject + shuffle/repeat/cat).
 //   • Viz / Playlist: retained Widget surfaces owned by the driver.
 //   • Sequencer: direct Box/Canvas widget composition from sequencer.ts.
 // Zero app body CSS: fluent widget styles + token colors; the driver adopts the
-// cluster-chrome sheet. Play/pause visibility, toggle-active state, and the
+// cluster-window sheet. Play/pause visibility, toggle-active state, and the
 // time/state readout are all driven by store signals — no imperative UI poking.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { computed } from "../../../sdk/gui/reactive.ts";
 import {
-  Window,
   Box,
   Label,
   Icon,
   ToolButton,
   Slider,
   Spacer,
-  accent,
-  fg,
-  type Widget,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
@@ -49,11 +48,11 @@ export interface ControlsOpts {
 }
 
 export interface ViewHandle {
-  root: Widget;
+  root: Window;
 }
 
-export function buildControlsView(chrome: WindowChrome, opts: ControlsOpts): ViewHandle {
-  return mountView(chrome, (cx) => controlsView(cx, opts));
+export function buildControlsView(window: Window, opts: ControlsOpts): ViewHandle {
+  return mountView(window, (cx) => controlsView(cx, opts));
 }
 
 function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
@@ -62,7 +61,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // ── display grid ──────────────────────────────────────────────────────────
   const timeCur = new Label()
     .bindText(store.timeCur)
-    .font('"Bitcount Single Ink", "VT323", monospace')
+    .displayFont()
     .size(20)
     .lineHeight(1)
     .letterSpacing(0.04)
@@ -71,7 +70,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .tooltip("Toggle remaining / elapsed")
     .onClick(() => cb.onToggleTime());
 
-  const stateIcon = (state: string, name: string): Widget =>
+  const stateIcon = (state: string, name: string) =>
     new Icon(name)
       .w(12)
       .h(12)
@@ -85,7 +84,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(stateIcon("stopped", "stop"));
   const timeTot = new Label()
     .bindText(store.timeTot)
-    .font('"VT323", monospace')
+    .mono()
     .size(12)
     .color(fg(0.55))
     .letterSpacing(0.05);
@@ -116,7 +115,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bg(accent(0.06))
     .child(nowPlayingHost);
 
-  const muteIcon = (name: string, muted: boolean): Widget =>
+  const muteIcon = (name: string, muted: boolean) =>
     new Icon(name)
       .w(12)
       .h(12)
@@ -125,7 +124,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
   // window's fixed width and clips the SQ button.
   const miniBtn = (b: ToolButton): ToolButton =>
-    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).bg("var(--bg-window)");
+    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).bg(bgWindow());
 
   const muteBtn = miniBtn(new ToolButton())
     .tooltip("Mute")
@@ -140,24 +139,17 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindValue(computed(() => Math.round(store.volume.get() * 100)))
     .onInput((v) => cb.onVolume(v / 100));
 
-  const panelToggle = (id: PanelId, label: string, tip: string): Widget =>
+  const panelToggle = (id: PanelId, label: string, tip: string) =>
     miniBtn(new ToolButton(label))
       .tooltip(tip)
       // classic .yore-mini-btn--toggle: dim when the panel is closed
-      .bindStyle(
-        "opacity",
-        computed(() => (store.panelOpen[id].get() ? "1" : "0.55")),
-      )
+      .bindOpacity(computed(() => (store.panelOpen[id].get() ? 1 : 0.55)))
       .bindActive(store.panelOpen[id])
       .onClick(() => cb.onTogglePanel(id));
 
-  const volRow = new Box()
-    .flexRow()
-    .items("center")
-    .gap(4)
-    .minW(0)
-    .child(muteBtn)
-    .child(volSlider)
+  const volRow = new Box().flexRow().items("center").gap(4).minW(0).child(muteBtn);
+  volRow.child(volSlider);
+  volRow
     .child(new Spacer())
     .child(panelToggle("viz", "VZ", "Toggle Visualizer"))
     .child(panelToggle("playlist", "PL", "Toggle Playlist"))
@@ -235,14 +227,14 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(repeatBtn)
     .child(catBtn);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .boxBorder()
     .fill()
     .gap(4)
     .padX(6)
     .padY(6)
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .child(displayGrid)
     .child(seekHost)
     .child(transport);
@@ -254,25 +246,25 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 }
 
 // ── single-host companion windows ────────────────────────────────────────────
-function hostWindow(chrome: WindowChrome, attach: (host: Box) => void): ViewHandle {
-  return mountView(chrome, (cx) => {
+function hostWindow(window: Window, attach: (host: Box) => void): ViewHandle {
+  return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);
+    const root = cx.window.flexCol().fill().bg(bgWindow()).child(host);
     attach(host);
     return { root };
   });
 }
 
-export function buildVizView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (host) => driver.attachViz(host));
+export function buildVizView(window: Window, driver: AmpDriver): ViewHandle {
+  return hostWindow(window, (host) => driver.attachViz(host));
 }
-export function buildPlaylistView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (host) => driver.attachPlaylist(host));
+export function buildPlaylistView(window: Window, driver: AmpDriver): ViewHandle {
+  return hostWindow(window, (host) => driver.attachPlaylist(host));
 }
-export function buildSequencerView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return mountView(chrome, (cx) => {
+export function buildSequencerView(window: Window, driver: AmpDriver): ViewHandle {
+  return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);
+    const root = cx.window.flexCol().fill().bg(bgWindow()).child(host);
     driver.attachSequencer(host);
     return { root };
   });

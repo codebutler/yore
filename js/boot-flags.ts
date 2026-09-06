@@ -17,6 +17,9 @@
 // An explicit `=0` always wins. Agents pass both on every URL unless they
 // are deliberately testing that chrome — see CLAUDE.md.
 
+import { isAutomatedBrowser, pageSearch } from "../sdk/platform/lifecycle.ts";
+import { readLocalStorage } from "../sdk/platform/storage.ts";
+
 export type BootFlagEnv = {
   search?: string;
   storage?: { getItem(key: string): string | null };
@@ -24,20 +27,20 @@ export type BootFlagEnv = {
 };
 
 function searchOf(env?: BootFlagEnv): string {
-  return env?.search ?? (typeof location !== "undefined" ? location.search : "");
+  return env?.search ?? pageSearch();
 }
 
 function getItem(env: BootFlagEnv | undefined, key: string): string | null {
   if (env?.storage) return env.storage.getItem(key);
   try {
-    return localStorage.getItem(key);
+    return readLocalStorage(key);
   } catch {
     return null;
   }
 }
 
 function isWebdriver(env?: BootFlagEnv): boolean {
-  return env?.webdriver ?? (typeof navigator !== "undefined" && navigator.webdriver === true);
+  return env?.webdriver ?? isAutomatedBrowser();
 }
 
 function flagOff(params: URLSearchParams, name: string): boolean {

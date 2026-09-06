@@ -15,8 +15,12 @@ import { storage } from "../app-state.ts";
 import { emit } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
 import { signal, type ReadSignal } from "../../sdk/gui/reactive.ts";
-import type { Widget } from "../../sdk/gui/toolkit.ts";
-import type { Dispose } from "../../sdk/platform/dom.ts";
+import type { Dispose } from "../../sdk/platform/display.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
+
+interface TaskbarBounds {
+  rect(): { readonly width: number; readonly height: number };
+}
 
 export const TOPIC_EDGE = "yore.taskbar.edge";
 const KEY = "yore.taskbar.edge";
@@ -26,7 +30,7 @@ const VALID: readonly TaskbarEdge[] = ["bottom", "top", "left", "right"];
 const edgeState = signal<TaskbarEdge>("bottom");
 export const taskbarEdge: ReadSignal<TaskbarEdge> = { get: () => edgeState.get() };
 let releaseStrut: (() => void) | null = null;
-let bar: Widget | null = null;
+let bar: TaskbarBounds | null = null;
 let ownerToken = 0;
 
 export function isVertical(edge: string = edgeState.get()) {
@@ -40,8 +44,7 @@ export function getEdge(): TaskbarEdge {
 // Nearest screen edge for a viewport point — used by the drag handler to
 // pick a dock target as the cursor moves.
 export function edgeForPoint(x: number, y: number): TaskbarEdge {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+  const { width: w, height: h } = viewport();
   const dist = { left: x, right: w - x, top: y, bottom: h - y };
   const edges = Object.keys(dist) as (keyof typeof dist)[];
   return edges.reduce((a, b) => (dist[b] < dist[a] ? b : a));
@@ -74,7 +77,7 @@ export function applyEdge(edge: string, { persist = true } = {}): void {
 // Called once at taskbar init with the live taskbar widget. The disposer is
 // intentionally returned to make the WM strut and this module's reference
 // release together when the taskbar is torn down.
-export function initEdge(taskbar: Widget): Dispose {
+export function initEdge(taskbar: TaskbarBounds): Dispose {
   const token = ++ownerToken;
   bar = taskbar;
   // Mobile is pinned to the top; desktop restores the saved edge.

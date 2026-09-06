@@ -8,12 +8,8 @@
 // Strokes are batched per-color so the per-frame redraw is ~6 stroke
 // calls regardless of segment count.
 //
-// #627: DOM-free — draw()'s ctx arrives as unknown and is narrowed to the
-// webworker-lib OffscreenCanvasRenderingContext2D once (canvas-grid.ts's
-// shared canvas is a real DOM context at runtime; the two share the full 2D
-// drawing surface).
-
-import { registerLayer } from "../../canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
+import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 
 const STEP_HZ = 14;
 const MAX_PIPES = 5;
@@ -178,18 +174,7 @@ export function create() {
     return active;
   }
 
-  function draw({
-    ctx: ctxUnknown,
-    W,
-    H,
-    CELL,
-  }: {
-    ctx: unknown; // CanvasRenderingContext2D (DOM-free: not imported)
-    W: number;
-    H: number;
-    CELL: number;
-  }) {
-    const ctx = ctxUnknown as OffscreenCanvasRenderingContext2D;
+  function draw({ add, W, H, CELL }: GridDrawState) {
     if (!state) return;
     const s = state;
     const cols = Math.floor(W / CELL);
@@ -222,24 +207,25 @@ export function create() {
       bucket.segs.push(seg);
     }
 
-    ctx.lineWidth = CELL * PIPE_WIDTH_RATIO;
-    ctx.lineCap = "butt";
     for (const { color, segs } of byColor.values()) {
-      ctx.strokeStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
-      ctx.shadowColor = ctx.strokeStyle;
-      ctx.shadowBlur = 6;
-      ctx.beginPath();
+      const lines = [];
       for (const seg of segs) {
         const cx1 = seg.x1 * CELL + CELL / 2;
         const cy1 = seg.y1 * CELL + CELL / 2;
         const cx2 = seg.x2 * CELL + CELL / 2;
         const cy2 = seg.y2 * CELL + CELL / 2;
-        ctx.moveTo(cx1, cy1);
-        ctx.lineTo(cx2, cy2);
+        lines.push({
+          type: "line" as const,
+          from: [cx1, cy1] as [number, number],
+          to: [cx2, cy2] as [number, number],
+          color: rgbColor(color[0], color[1], color[2]),
+          width: CELL * PIPE_WIDTH_RATIO,
+          cap: "butt" as const,
+          shadow: { color: rgbColor(color[0], color[1], color[2]), blur: 6 },
+        });
       }
-      ctx.stroke();
+      add(...lines);
     }
-    ctx.shadowBlur = 0;
   }
 
   return { start, stop, isActive };

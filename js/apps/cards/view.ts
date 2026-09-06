@@ -5,7 +5,6 @@
 // this file only builds widgets and wires signals to it.
 
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -20,13 +19,16 @@ import {
   signal,
   computed,
   effect,
-  accent,
-  fg,
-  bgWindow,
-  success,
-  danger,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  dangerColor as danger,
+  successColor as success,
+  inputColor,
+  transparentColor as transparent,
+  rgbColor as rgb,
   type SelectListItem,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 
@@ -57,10 +59,7 @@ export interface CardsView {
 
 function onlineDot(tracked: () => boolean, online: () => boolean): Dot {
   return new Dot(10)
-    .bindStyle(
-      "display",
-      computed(() => (tracked() ? "block" : "none")),
-    )
+    .bindHidden(computed(() => !tracked()))
     .bindColor(computed(() => (online() ? success(0.95) : fg(0.25))))
     .bindRing(computed(() => (online() ? success(0.5) : fg(0.15))));
 }
@@ -135,10 +134,10 @@ function cardsView(cx: ViewCx): {
       const hit = jumpToLetter(ch);
       if (hit) selectCard(hit);
     });
-  jumpInput.onKey((key, preventDefault) => {
-    if (key === "Enter") {
+  jumpInput.onKey((event) => {
+    if (event.kind === "down" && event.key === "Enter") {
       jumpInput.clear();
-      preventDefault();
+      return { type: "prevent-default" };
     }
   });
   const toolbar = new Toolbar()
@@ -148,18 +147,30 @@ function cardsView(cx: ViewCx): {
       new ToolButton()
         .tooltip("Previous card")
         .child(new Icon("chevron-left"))
-        .onClick(() => cx.dispatch("nav-prev")),
+        .onClick(() => {
+          cx.dispatch("nav-prev");
+        }),
     )
     .child(
       new ToolButton()
         .tooltip("Next card")
         .child(new Icon("chevron-right"))
-        .onClick(() => cx.dispatch("nav-next")),
+        .onClick(() => {
+          cx.dispatch("nav-next");
+        }),
     )
     .child(jumpInput)
     .child(new Box().grow())
-    .child(new ToolButton("Add Card").onClick(() => cx.dispatch("add-card")))
-    .child(new ToolButton("Delete Card").onClick(() => cx.dispatch("delete-card")));
+    .child(
+      new ToolButton("Add Card").onClick(() => {
+        cx.dispatch("add-card");
+      }),
+    )
+    .child(
+      new ToolButton("Delete Card").onClick(() => {
+        cx.dispatch("delete-card");
+      }),
+    );
 
   // ── list pane ── (width/divider come from the SplitView below)
   const listPane = new Box()
@@ -197,13 +208,10 @@ function cardsView(cx: ViewCx): {
     .padX(6)
     .padY(4)
     .color(fg(0.9))
-    .bg("var(--bg-input)")
+    .bg(inputColor())
     .border(accent(0.4))
-    .focusStyle((s) => s.outline("none"))
-    .bindStyle(
-      "color",
-      computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))),
-    )
+    .focusStyle((s) => s.outline(transparent(), 0))
+    .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
     .spellcheck(false)
     .placeholder("Title")
     .bindDisabled(computed(() => !hasCard.get()))
@@ -230,9 +238,8 @@ function cardsView(cx: ViewCx): {
     .mB(8)
     .padT(4)
     .padX(4)
-    .padB(6)
-    .child(dot)
-    .child(titleInput);
+    .padB(6);
+  titleRow.child(dot).child(titleInput);
 
   function linkRow(
     label: string,
@@ -253,14 +260,11 @@ function cardsView(cx: ViewCx): {
       .padX(6)
       .padY(4)
       .border(accent(0.4))
-      .bg("var(--bg-input)")
+      .bg(inputColor())
       .color(fg(0.9))
       .rounded(3)
-      .focusStyle((s) => s.outline("none").border(accent(0.8)))
-      .bindStyle(
-        "color",
-        computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))),
-      )
+      .focusStyle((s) => s.outline(transparent(), 0).border(accent(0.8)))
+      .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
       .spellcheck(false)
       .autocomplete("off")
       .placeholder("64 hex characters")
@@ -281,7 +285,7 @@ function cardsView(cx: ViewCx): {
     const row = new Box()
       .flexRow()
       .gap(8)
-      .mY(2)
+      .marginY(2)
       .padX(4)
       .child(new Label().w(56).flexNone().size(14).color(fg(0.6)).text(label))
       .child(input);
@@ -296,12 +300,12 @@ function cardsView(cx: ViewCx): {
     .padX(4)
     .padY(6)
     .noBorder()
-    .bg("transparent")
+    .bg(transparent())
     .color(fg(0.9))
     .size(16)
     .lineHeight(1.35)
     .resize("none")
-    .focusStyle((s) => s.outline("none"))
+    .focusStyle((s) => s.outline(transparent(), 0))
     .spellcheck(false)
     .placeholder("Notes…")
     .onInput((v) => {
@@ -310,13 +314,14 @@ function cardsView(cx: ViewCx): {
     });
 
   function actionButton(label: string): Button {
-    return new Button(label)
+    return new Button()
+      .text(label)
       .minW(0)
       .size(14)
       .padX(10)
       .padY(3)
       .border(accent(0.45))
-      .bg("var(--bg-window)")
+      .bg(bgWindow())
       .color(fg(0.9))
       .rounded(3)
       .hover((b) => b.bg(accent(0.18)));
@@ -401,10 +406,14 @@ function cardsView(cx: ViewCx): {
     // background declaration; `bgWindow()` is the real token. Opaque is right:
     // nothing meaningful sits under the card, so a 95% wash would paint
     // identically.)
-    .bg(`linear-gradient(${fg(0.04)}, ${fg(0.04)}), ${bgWindow()}`)
+    .bg(bgWindow())
+    .linearGradient(180, [{ color: fg(0.04) }, { color: fg(0.04) }])
     .border(accent(0.35))
     .rounded(6)
-    .shadow(`0 1px 0 ${fg(0.05)}, 0 4px 12px rgb(0 0 0 / 0.18)`)
+    .shadows([
+      { color: fg(0.05), offsetX: 0, offsetY: 1, blur: 0, spread: 0 },
+      { color: rgb(0, 0, 0, 0.18), offsetX: 0, offsetY: 4, blur: 12, spread: 0 },
+    ])
     .child(titleRow)
     .child(buddiesLink.row)
     .child(mailLink.row)
@@ -431,7 +440,7 @@ function cardsView(cx: ViewCx): {
     .grow()
     .minH(0);
 
-  const win = new Window(cx.chrome).fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);
+  const win = cx.window.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);
 
   // Reflect the active card into the editor fields whenever the store
   // changes. `changedCard` gates the title/notes writeback: within the SAME
@@ -462,6 +471,15 @@ function cardsView(cx: ViewCx): {
       mailLink.input.value(card.mailPubkey || "");
     }
   }
+  // Selection is view-local state, so it does not emit a store change. Keep
+  // the editor synchronized directly with that retained signal as well as
+  // with external/store updates below.
+  onCleanup(
+    effect(() => {
+      activeId.get();
+      syncEditor();
+    }),
+  );
   onCleanup(
     onChange(() => {
       refresh();
@@ -481,7 +499,7 @@ function cardsView(cx: ViewCx): {
   };
 }
 
-export function buildCardsView(chrome: WindowChrome): CardsView {
-  const { focusTitle, selectCard, dispose } = mountView(chrome, cardsView);
+export function buildCardsView(window: Window): CardsView {
+  const { focusTitle, selectCard, dispose } = mountView(window, cardsView);
   return { focusTitle, selectCard, dispose };
 }

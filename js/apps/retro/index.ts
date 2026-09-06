@@ -2,9 +2,9 @@
 // Game Gear) on the sdk/gui toolkit. DOM-free lifecycle (the no-DOM gate):
 // windowing goes through toolkitApp, the menubar (File / Emulation / Help) +
 // statusbar are widgets (view.ts), and the game stage — the launch view, the
-// EmulatorJS iframe (player.html + player.ts, unchanged), the postMessage bridge
-// — lives behind a `.hostEl()` host owned by retro-window.ts (an `any`-typed DOM
-// driver). The emulation engine is vendored EmulatorJS.
+// retained EmulatorJS frame (whose player document is renderer-owned), and the postMessage
+// bridge — is composed in retro-window.ts. The emulation engine is vendored
+// EmulatorJS.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildRetroView, type RetroView } from "./view.ts";
@@ -24,13 +24,15 @@ export function create() {
       width: 660,
       height: 580,
     },
-    (chrome) => {
-      const view = buildRetroView(chrome, {
+    (window) => {
+      const view = buildRetroView(window, {
         fileMenuItems: () => driver?.fileMenuItems() ?? [],
         emulationMenuItems: () => driver?.emulationMenuItems() ?? [],
         helpMenuItems: () => driver?.helpMenuItems() ?? [],
       });
-      driver = createRetroDriver(view.stageHost, { setStatus: (text) => view.setStatus(text) });
+      driver = createRetroDriver(view.stageHost, view.parentWindow, {
+        setStatus: (text) => view.setStatus(text),
+      });
       return view;
     },
     {

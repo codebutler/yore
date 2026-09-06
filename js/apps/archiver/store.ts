@@ -9,7 +9,7 @@
 // view.ts reads these signals and renders widgets; index.ts wires window
 // lifecycle (title, instance key) on top of `loadArchive`/`openFile`.
 
-import { signal, computed, type ReadSignal } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import {
   stat as vfsStat,
   readBlob,
@@ -25,6 +25,7 @@ import {
   segs,
   summarize,
   formatSize,
+  formatDate,
   typeLabel,
   entryVisual,
   baseNameNoExt,
@@ -93,15 +94,7 @@ function extOf(name: string): string {
   return m ? m[1].toLowerCase() : "";
 }
 
-export function formatDate(ms: number | undefined): string {
-  if (!ms) return "";
-  const d = new Date(ms);
-  if (isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-export { formatSize, typeLabel, entryVisual };
+export { formatSize, formatDate, typeLabel, entryVisual };
 export type { MacForkInfo };
 
 export type ArcRow =

@@ -1,35 +1,27 @@
-// Filer view — the outer chrome (toolbar / places sidebar / find bar /
-// status bar), built on the toolkit. The actual folder listing (icon grid
-// OR list table — marquee select, drag/drop to desktop, inline rename,
-// context menus) stays the shared `js/folder-view.js` module: it's
-// genuinely DOM-bound machinery shared with the file picker, so dom-host.js
-// adopts its element into `bodyMount` via the `hostEl` escape hatch rather
-// than reimplementing marquee/DnD/rename on top of a toolkit primitive.
-// Same for the breadcrumb/typed-path bar (`js/path-bar.js`, adopted into
-// `pathBarMount`). The places sidebar IS toolkit-native (the `Tree`
-// widget, driven by store.ts's TreeStoreController) and the find bar IS
-// toolkit-native (`SearchField`, driven by store.ts's `walkFind`).
+// Filer view — toolbar, places sidebar, folder body host, find bar, and
+// status bar composed as one semantic toolkit tree. Shared folder and path
+// widgets are replaced through the two public Box hosts as navigation changes.
 
 import {
-  Window,
-  Box,
-  Label,
-  Button,
   Tree,
-  SplitView,
-  SearchField,
   StatusToggle,
-  StatusBar,
   Toolbar,
-  Icon,
   ViewToggle,
-  signal,
-  accent,
-  fg,
-  type Signal,
-  type WindowChrome,
+  Box,
+  Button,
+  Icon,
+  Label,
+  SearchField,
+  StatusBar,
+  SplitView,
+  buttonColor as bgButton,
+  accentColor,
+  foregroundColor as fg,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
 
 export type FilerViewMode = "icons" | "list";
@@ -50,6 +42,15 @@ export interface FilerViewHandle {
   findField: SearchField;
 }
 
+interface FilerViewOptions {
+  treeRoots: () => TreeNodeData[];
+  treeExpanded: () => Set<string>;
+  onTreeSelect: (path: string) => void;
+  onTreeToggle: (path: string, expand: boolean) => void;
+  onTreeContext: (id: string, x: number, y: number) => void;
+  initialPath: string;
+}
+
 function toTreeNode(n: TreeNodeData): TreeNode {
   return {
     id: n.id,
@@ -59,17 +60,7 @@ function toTreeNode(n: TreeNodeData): TreeNode {
   };
 }
 
-export function buildFilerView(
-  chrome: WindowChrome,
-  opts: {
-    treeRoots: () => TreeNodeData[];
-    treeExpanded: () => Set<string>;
-    onTreeSelect: (path: string) => void;
-    onTreeToggle: (path: string, expand: boolean) => void;
-    onTreeContext: (id: string, x: number, y: number) => void;
-    initialPath: string;
-  },
-): FilerViewHandle {
+function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const viewMode = signal<FilerViewMode>("icons");
   const sidebarVisible = signal(true);
   const findVisible = signal(false);
@@ -85,18 +76,17 @@ export function buildFilerView(
     .onSelect((id) => opts.onTreeSelect(id))
     .onToggle((id, expanded) => opts.onTreeToggle(id, expanded))
     .onContext((d) => {
-      if (d.kind !== "empty" && d.id) opts.onTreeContext(d.id, d.x, d.y);
+      if (d.kind !== "root" && d.id) opts.onTreeContext(d.id, d.x, d.y);
     });
-  // Matches the classic yore-filer-sidebar / yore-tree.yore-filer-tree rules
-  // (css/filer/style.css, now retired): 168px default width (overridden
-  // once a persisted "yore-splitter.filer.sidebar.w" value exists — a prior
-  // resize), accent(.03) tint background, 4px vertical padding.
+  // The sidebar wrapper owns width and tint only. The tree itself runs flush
+  // from the toolbar divider to the status bar, so its scrollbar and rows do
+  // not start or stop inside an artificial padded gutter.
   const treeBox = new Box()
     .flexCol()
     .flex("0 0 168px")
     .minH(0)
     .minW(0)
-    .bg(accent(0.03))
+    .bg(accentColor(0.03))
     .child(tree);
 
   // View-mode toggle — the shared ViewToggle widget (shell-migration epic
@@ -119,10 +109,10 @@ export function buildFilerView(
     .minW(0)
     .padX(6)
     .padY(1)
-    .border(accent(0.3))
-    .bg("var(--bg-button)")
+    .border(accentColor(0.3))
+    .bg(bgButton())
     .color(fg())
-    .hover((b) => b.color(fg(0.85)))
+    .hover((style) => style.color(fg(0.85)))
     .tooltip("Find (Ctrl/⌘+F)")
     .ariaLabel("Find")
     .child(new Icon("search").w(15).h(15))
@@ -176,7 +166,8 @@ export function buildFilerView(
     tipOff: "Show sidebar",
   });
   const statusLabel = new Label().selectable().bindText(statusText);
-  const status = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
+  const statusBar = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
+  const status = new Box().child(statusBar);
 
   // The toolbar + find bar span the FULL window width, above both the
   // sidebar and the folder view (the classic root.appendChild(toolbar)
@@ -192,16 +183,10 @@ export function buildFilerView(
     .minH(0);
   split.bindShowA(sidebarVisible);
 
-  const root = new Window(chrome)
-    .fill()
-    .minH(0)
-    .child(toolbar)
-    .child(findBar)
-    .child(split)
-    .child(status);
+  const root = window.fill().minH(0).child(toolbar).child(findBar).child(split).child(status);
 
   // Reflect the tree store's initial data + expansion into the widget;
-  // dom-host.js calls `refreshTreeWidget` again on every store change.
+  // filer-window.ts calls `refreshTreeWidget` again on every store change.
   tree.nodes(opts.treeRoots().map(toTreeNode)).expanded(opts.treeExpanded());
 
   return {
@@ -221,7 +206,11 @@ export function buildFilerView(
   };
 }
 
-// Re-exported so dom-host.js can call it after every tree store change
+export function buildFilerView(window: Window, opts: FilerViewOptions) {
+  return mountView(window, () => filerView(window, opts));
+}
+
+// Re-exported so filer-window.ts can call it after every tree store change
 // without reaching into the handle's closures.
 export function refreshTreeWidget(
   tree: Tree,

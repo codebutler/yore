@@ -7,7 +7,7 @@
 // (js/apps/scummvm/scummvm-worker.ts). The worker is the wasm's only thread, so
 // it stays single-threaded (no deadlock) while moving off the browser main
 // thread. This host:
-//   - transfers an OffscreenCanvas to the worker via `EngineHost.transferToWorker()`
+//   - transfers the retained Canvas surface to the worker as an OffscreenCanvas
 //     (SDL renders into it; it displays on the <canvas> here automatically),
 //   - forwards keyboard/mouse to the worker (DOM events don't fire in a worker),
 //   - plays the PCM the worker ships out on a real main-thread AudioContext
@@ -16,19 +16,17 @@
 //     `AudioContext` behind (see `.claude/rules/gui-apps.md` §"Apps are DOM-free"),
 //   - owns lifecycle: teardown terminates the worker; relaunch spawns a fresh
 //     one (the wasm can't be re-instantiated in place; the OffscreenCanvas
-//     transfer is also one-shot per canvas — `EngineHost.teardown()`'s
-//     clone/replace step is what hands the next launch a fresh, untransferred
-//     canvas).
+//     transfer is also one-shot per canvas, so the window driver creates a
+//     fresh retained Canvas for every boot).
 //
 // Saves persist via IDBFS *inside the worker* (IndexedDB works in workers); this
 // host only asks the worker to flush on teardown. The bundled games + /data
 // support set are listed in games.ts / DATA_FILES and fetched by the worker.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. Canvas creation/attrs/wiring, the getElementById shim,
-// the "external" (user-resizable) sizing choreography, the refocus guard, and
-// title routing all live in `sdk/platform/engine-host.ts` (`EngineHost`) —
-// this file drives it through its typed, DOM-free surface only (`Worker`/
+// tsconfig.nodom.json. Canvas realization, external CSS sizing, focus/refocus,
+// input routing, and the OffscreenCanvas handoff live behind the retained
+// Canvas capability. This file drives typed, DOM-free commands/events only (`Worker`/
 // `OffscreenCanvas`/`MessageEvent` are legal here too: both are declared in
 // TypeScript's `webworker` lib, the same lib this file's no-DOM gate compiles
 // against). scummvm-window.ts (also DOM-free now) imports this module's real
@@ -43,14 +41,9 @@ import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createPcmStream } from "../../../sdk/platform/audio.ts";
-import {
-  onGlobalKeys,
-  type Dispose,
-  type KeySample,
-  onElementPointerStream,
-  onElementWheel,
-} from "../../../sdk/platform/dom.ts";
-import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
+import type { Canvas } from "../../../sdk/gui/toolkit.ts";
+import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -95,7 +88,7 @@ type OnProgress = (info: { label: string; received: number; total: number }) => 
 
 interface EngineHandle {
   worker: Worker;
-  host: EngineHost;
+  host: Canvas;
   cleanups: Dispose[];
   closeAudio(): void;
   destroy(): void;
@@ -112,14 +105,15 @@ export function getEngine(): EngineHandle | null {
 export function resumeEngine(): void {}
 
 export interface BootEngineOptions {
-  /** The engine-host driving the canvas + resize/teardown lifecycle — built
-   *  once by scummvm-window.ts at driver-construction time. */
-  host: EngineHost;
+  /** Fresh retained canvas driving drawing, input, focus, and sizing. */
+  host: Canvas;
+  onTitle?: ((title: string) => void) | null;
   onProgress?: OnProgress | null;
 }
 
 export async function bootEngine({
   host,
+  onTitle = null,
   onProgress = null,
 }: BootEngineOptions): Promise<EngineHandle> {
   if (engineHandle) return engineHandle;
@@ -134,9 +128,9 @@ export async function bootEngine({
       console.warn("[scummvm] /Home/Games ensure failed:", e),
     );
 
-    // The canvas can only ever be transferred once — EngineHost.teardown()'s
-    // canvas clone/replace is what makes a subsequent launch's transfer work.
-    const offscreen = host.transferToWorker();
+    // The canvas can only ever be transferred once. The window driver builds a
+    // fresh retained Canvas for every boot/retry.
+    const transfer = host.transferToWorker(640, 480);
     const worker = new Worker(WORKER_URL);
 
     // ── VFS servicer: the worker's /vfs VFSFS client blocks on Atomics.wait
@@ -175,7 +169,7 @@ export async function bootEngine({
           if (m.sampleRate != null && m.channels) pcm.play(m.sampleRate, m.channels);
           break;
         case "title":
-          host.setWindowTitle(m.text || "ScummVM");
+          onTitle?.(m.text || "ScummVM");
           break;
         case "exit":
           // ScummVM quit itself (GMM "Quit") — close the yore-window.
@@ -196,19 +190,15 @@ export async function bootEngine({
       console.warn("[scummvm worker]", e.message);
     };
 
-    worker.postMessage(
-      {
-        type: "boot",
-        canvas: offscreen,
-        base: BASE,
-        sab, // SHARED (not transferred); the OffscreenCanvas is transferred
-        args: ["--savepath=/saves", "--config=/saves/scummvm.ini"],
-        games: GAMES.map((g) => ({ id: g.id, files: g.files })),
-        dataFiles: DATA_FILES,
-        defaultIni: defaultIni(),
-      },
-      [offscreen],
-    );
+    postCanvasToWorker(worker, transfer, {
+      type: "boot",
+      base: BASE,
+      sab, // SHARED (not transferred); the platform transfers the canvas
+      args: ["--savepath=/saves", "--config=/saves/scummvm.ini"],
+      games: GAMES.map((g) => ({ id: g.id, files: g.files })),
+      dataFiles: DATA_FILES,
+      defaultIni: defaultIni(),
+    });
 
     // ── input forwarding: typed samples here → injected into SDL in the worker ──
     const cleanups: Dispose[] = [];
@@ -220,11 +210,10 @@ export async function bootEngine({
       }),
     );
 
-    const canvas = host.canvasEl();
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (clientX: number, clientY: number) => {
-      const r = canvas.getBoundingClientRect();
+      const r = host.measure();
       return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
     };
     const sendMouse = (
@@ -249,51 +238,35 @@ export async function bootEngine({
         meta: mods.meta,
       });
     };
-    cleanups.push(
-      onElementPointerStream(canvas, {
-        capture: true,
-        onDown: (p) => {
-          canvas.focus();
-          if (p.button < 3) buttons[p.button] = true;
-          sendMouse("mousedown", p.clientX, p.clientY, p.button, p);
-        },
-        onMove: (p) => sendMouse("mousemove", p.clientX, p.clientY, 0, p),
-        onUp: (p) => {
-          if (p.button < 3) buttons[p.button] = false;
-          sendMouse("mouseup", p.clientX, p.clientY, p.button, p);
-        },
-      }),
-    );
-    cleanups.push(
-      onElementWheel(canvas, (w) => {
-        w.preventDefault();
-        const { fx, fy } = frac(w.x, w.y);
-        worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: w.dy });
-      }),
-    );
+    host.onPointerStream({
+      capture: true,
+      onDown: (p) => {
+        host.focus();
+        if (p.button < 3) buttons[p.button] = true;
+        sendMouse("mousedown", p.clientX, p.clientY, p.button, p);
+      },
+      onMove: (p) => sendMouse("mousemove", p.clientX, p.clientY, 0, p),
+      onUp: (p) => {
+        if (p.button < 3) buttons[p.button] = false;
+        sendMouse("mouseup", p.clientX, p.clientY, p.button, p);
+      },
+    });
+    host.onWheel((w) => {
+      const { fx, fy } = frac(w.clientX, w.clientY);
+      worker.postMessage({
+        type: "input",
+        ev: "mouse",
+        kind: "wheel",
+        fx,
+        fy,
+        deltaY: w.deltaY,
+      });
+      return { type: "prevent-default" };
+    });
 
-    // Keyboard: only while the ScummVM canvas holds focus (so we don't swallow
-    // keys meant for other windows). Register the focus/blur tracker BEFORE
-    // the transfer's `installRefocusGuard()` grabs focus below, so the very
-    // first grab is observed. Forward keydown/keyup.
-    let hasFocus = false;
-    cleanups.push(
-      (() => {
-        const controller = new AbortController();
-        canvas.addEventListener("focus", () => (hasFocus = true), { signal: controller.signal });
-        return () => controller.abort();
-      })(),
-    );
-    cleanups.push(
-      (() => {
-        const controller = new AbortController();
-        canvas.addEventListener("blur", () => (hasFocus = false), { signal: controller.signal });
-        return () => controller.abort();
-      })(),
-    );
-    const sendKey = (k: KeySample) => {
-      if (!hasFocus) return;
-      k.preventDefault();
+    // Keyboard events are delegated from the focused retained canvas. Its
+    // keepFocused policy restores focus after window-chrome interaction.
+    host.onKeyEvent((k) => {
       worker.postMessage({
         type: "input",
         ev: "key",
@@ -304,13 +277,13 @@ export async function bootEngine({
         charCode: 0,
         location: k.location,
         repeat: k.repeat,
-        ctrl: k.ctrl,
-        shift: k.shift,
-        alt: k.alt,
-        meta: k.meta,
+        ctrl: k.modifiers.ctrl,
+        shift: k.modifiers.shift,
+        alt: k.modifiers.alt,
+        meta: k.modifiers.meta,
       });
-    };
-    cleanups.push(onGlobalKeys(sendKey));
+      return { type: "prevent-default" };
+    });
 
     await ready;
     onProgress?.({ label: "Ready", received: 1, total: 1 });
@@ -326,9 +299,9 @@ export async function bootEngine({
     };
     engineHandle = handle;
 
-    // Focus the canvas so keyboard routes here; refocus on pointer activity.
-    host.focus();
-    host.installRefocusGuard();
+    // Focus the canvas so keyboard routes here. The renderer-owned
+    // keepFocused policy handles subsequent window-chrome activity.
+    queueMicrotask(() => host.focus());
 
     return handle;
   })().catch((err: unknown) => {
@@ -367,6 +340,5 @@ export async function shutdownEngine(): Promise<void> {
     }
   }, 300);
   h.closeAudio();
-  await h.host.teardown();
   releaseSlot("scummvm");
 }

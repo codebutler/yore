@@ -1,32 +1,34 @@
-// Mail main-window view — the toolkit chrome for the singleton mailbox: the
+// Mail main-window view — the toolkit window for the singleton mailbox: the
 // action toolbar (Compose/Reply/Forward/Delete), a resizable SplitView of the
 // folder rail (a Sidebar with reactive unread/queued count badges) against a
 // vertical SplitView of the message list (DataTable) over the preview pane, and
-// a statusbar showing the local Mail address. The preview HEADERS are widgets;
-// the preview BODY is a `.hostEl()` the mail-window.ts driver fills (plain text
-// or a custom-kind renderer — calendar invites). All folder/list/send/net logic
+// a statusbar showing the local Mail address. The preview is retained end to
+// end: mail-window.ts swaps either plain text or a registered custom-kind
+// widget subtree (calendar invites) into its body slot. All folder/list/send/net logic
 // lives in index.ts (it reads/writes the shared js/mail/ services). Zero app CSS.
 
 import {
-  Window,
   Box,
   Label,
   Span,
   Toolbar,
   ToolButton,
+  Badge,
   Sidebar,
   DataTable,
   SplitView,
-  Badge,
   EmptyState,
   Spacer,
-  signal,
-  computed,
-  accent,
-  fg,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  Box as TableCellBox,
+  Span as TableCellSpan,
   type SidebarGroup,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { fromText, relTime, shortPub, type MailItem, type MailEnvelope } from "./mail-model.ts";
 
 export interface MailViewOpts {
@@ -42,6 +44,7 @@ export interface MailViewOpts {
 
 export interface MailViewHandle {
   root: Window;
+  dispose(): void;
   /** Reflect the current folder (rebuilds columns — From/To header + Outbox
    *  status column change per folder) and the rows. */
   showFolder(folder: string, items: MailItem[], nowMs: number): void;
@@ -55,7 +58,7 @@ export interface MailViewHandle {
   previewBodyHost: Box;
 }
 
-export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailViewHandle {
+function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dispose"> {
   const folderSig = signal<string>("Inbox");
   const selectedSig = signal<string | null>(null);
   const inboxCount = signal(0);
@@ -110,7 +113,9 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   ];
   const folders = new Sidebar(folderGroups, folderSig, {
     onChange: (v) => opts.onSelectFolder(v),
-  });
+  }).grow();
+  const foldersSlot = new Box().flexCol().minH(0).bg(bgWindow());
+  foldersSlot.child(folders);
 
   // ── message list ────────────────────────────────────────────────────────────
   const emptyShown = signal(false);
@@ -123,7 +128,8 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   });
   table.onRowClick((r) => opts.onRowClick(r.id));
   const listEmpty = new EmptyState("No messages.", { overlay: true }).bindVisible(emptyShown);
-  const listWrap = new Box().flexCol().grow().minH(0).relative().children([table, listEmpty]);
+  const listWrap = new Box().flexCol().grow().minH(0).relative().child(table);
+  listWrap.child(listEmpty);
 
   function applyColumns(folder: string): void {
     const fromHeader = folder === "Inbox" ? "From" : "To";
@@ -142,17 +148,16 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
         width: 280,
         accessor: (r) => r.envelope.subject || "",
         cell: (r) => {
-          const label = new Span().text(r.envelope.subject || "(no subject)");
+          const label = new TableCellSpan(r.envelope.subject || "(no subject)");
           if (folder !== "Outbox") return label;
           const attempts = Number(r.envelope.attempts) || 0;
-          return new Box()
+          return new TableCellBox()
             .flexRow()
             .gap(6)
             .items("center")
             .children([
               label,
-              new Span()
-                .text(attempts > 0 ? "attempts: " + attempts : "queued")
+              new TableCellSpan(attempts > 0 ? "attempts: " + attempts : "queued")
                 .size(11)
                 .color(fg(0.5)),
             ]);
@@ -190,20 +195,16 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
       new Box().children([headLabel("To: "), toValue]),
       new Box().children([headLabel("Subject: "), subjValue]),
       timeValue,
-      new Box().h(1).bg(accent(0.25)).mY(6),
+      new Box().h(1).bg(accent(0.25)).marginY(6),
       previewBodyHost,
     ]);
   const previewEmpty = new EmptyState("Select a message to preview.");
   const previewShown = signal(false);
   previewContent.bindVisible(previewShown);
   previewEmpty.bindVisible(computed(() => !previewShown.get()));
-  const preview = new Box()
-    .flexCol()
-    .grow()
-    .minH(0)
-    .relative()
-    .selectable()
-    .children([previewEmpty, previewContent]);
+  const preview = new Box().flexCol().grow().minH(0).relative().selectable();
+  preview.child(previewEmpty);
+  preview.child(previewContent);
 
   // ── layout: folders | (list / preview) ──────────────────────────────────────
   const listOverPreview = new SplitView(listWrap, preview, {
@@ -217,7 +218,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     .grow()
     .minW(0)
     .minH(0);
-  const main = new SplitView(folders, listOverPreview, {
+  const main = new SplitView(foldersSlot, listOverPreview, {
     mode: "px",
     axis: "x",
     persistKey: "mail.folders.w",
@@ -251,10 +252,10 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     .color(fg(0.5))
     .children([new Span().text("Your address:").color(fg(0.6)), idValue, new Spacer(), copyBtn]);
 
-  const root = new Window(chrome)
+  const root = window
     .flexCol()
     .fill()
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .color(fg())
     .children([toolbar, main, statusbar]);
 
@@ -301,4 +302,8 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     },
     previewBodyHost,
   };
+}
+
+export function buildMailView(window: Window, opts: MailViewOpts): MailViewHandle {
+  return mountView(window, () => mailView(window, opts));
 }

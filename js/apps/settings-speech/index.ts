@@ -18,7 +18,7 @@ export function create() {
       noResize: true,
       noMaximize: true,
     },
-    (chrome) => buildSpeechView(chrome),
+    (window) => buildSpeechView(window),
     {
       onShow: (view) => view.refresh(),
       onHide: (view) => view.stop(),

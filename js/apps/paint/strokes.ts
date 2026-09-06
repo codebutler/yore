@@ -4,9 +4,8 @@
 // apply it on receive, so what the artist sees is exactly what arrives
 // for everyone else.
 //
-// DOM-free (#627 Phase 5 stage 6): replay draws onto the webworker-lib
-// `OffscreenCanvasRenderingContext2D` the paint driver hands out (a platform
-// `Canvas.context()`), and the baseline-image blit decodes through the
+// DOM-free (#627 Phase 5 stage 6): replay draws onto the paint pixel target
+// supplied by the driver, and the baseline-image blit decodes through the
 // platform's `decodeImage` — no DOM type is named (no-DOM gate,
 // tsconfig.nodom.json).
 //
@@ -22,8 +21,8 @@
 //                            host's pre-share artwork, seeded once at start)
 
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
-import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.ts";
 import type { PaintDraft } from "./paint-window.ts";
+import type { CanvasPixelEditor } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 
 const ERASER_COLOR = "#ffffff";
 
@@ -36,10 +35,7 @@ export interface StrokeEnvelope extends PaintDraft {
   ts?: number;
 }
 
-export function applyStroke(
-  stroke: StrokeEnvelope,
-  baseCtx: OffscreenCanvasRenderingContext2D,
-): void {
+export function applyStroke(stroke: StrokeEnvelope, editor: CanvasPixelEditor): void {
   const color = stroke.tool === "eraser" ? ERASER_COLOR : stroke.color;
   const size = stroke.tool === "pencil" ? 1 : stroke.size || 1;
 
@@ -50,30 +46,21 @@ export function applyStroke(
       const pts = stroke.points || [];
       if (pts.length === 0) return;
       if (pts.length === 1) {
-        stampLine(baseCtx, pts[0].x, pts[0].y, pts[0].x, pts[0].y, color, size);
+        editor.stampLine(pts[0].x, pts[0].y, pts[0].x, pts[0].y, color, size);
         return;
       }
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1],
           b = pts[i];
-        stampLine(baseCtx, a.x, a.y, b.x, b.y, color, size);
+        editor.stampLine(a.x, a.y, b.x, b.y, color, size);
       }
       return;
     }
     case "line":
-      stampLine(
-        baseCtx,
-        stroke.start!.x,
-        stroke.start!.y,
-        stroke.end!.x,
-        stroke.end!.y,
-        color,
-        size,
-      );
+      editor.stampLine(stroke.start!.x, stroke.start!.y, stroke.end!.x, stroke.end!.y, color, size);
       return;
     case "rect":
-      strokeRect(
-        baseCtx,
+      editor.strokeRect(
         stroke.start!.x,
         stroke.start!.y,
         stroke.end!.x,
@@ -83,8 +70,7 @@ export function applyStroke(
       );
       return;
     case "ellipse":
-      strokeEllipse(
-        baseCtx,
+      editor.strokeEllipse(
         stroke.start!.x,
         stroke.start!.y,
         stroke.end!.x,
@@ -94,11 +80,10 @@ export function applyStroke(
       );
       return;
     case "fill":
-      floodFill(baseCtx, stroke.point!.x, stroke.point!.y, color);
+      editor.floodFill(stroke.point!.x, stroke.point!.y, color);
       return;
     case "clear":
-      baseCtx.fillStyle = "#ffffff";
-      baseCtx.fillRect(0, 0, baseCtx.canvas.width, baseCtx.canvas.height);
+      editor.fill("#ffffff");
       return;
     case "image": {
       // Baseline full-canvas blit (host's pre-share artwork). Image decode
@@ -107,13 +92,7 @@ export function applyStroke(
       // re-stamps the same pixels.
       if (!stroke.dataURL) return;
       decodeImage(stroke.dataURL)
-        .then((img) => {
-          try {
-            baseCtx.drawImage(img, 0, 0);
-          } finally {
-            img.close(); // release the decoded bitmap once it is on the canvas
-          }
-        })
+        .then((img) => editor.blitImage(img, 0, 0))
         .catch(() => {});
       return;
     }

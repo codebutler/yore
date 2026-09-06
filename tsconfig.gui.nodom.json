@@ -1,0 +1,20 @@
+{
+  "//": "No-DOM compile for the complete production GUI package.",
+  "compilerOptions": {
+    "lib": ["es2022", "webworker"],
+    "types": [],
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "target": "es2022",
+    "strict": true,
+    "noEmit": true,
+    "checkJs": false,
+    "allowJs": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["sdk/gui/**/*.ts"],
+  "exclude": ["sdk/gui/**/*.test.ts"]
+}

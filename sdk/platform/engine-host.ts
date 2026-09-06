@@ -356,7 +356,7 @@ function wireRefocusGuard(canvas: HTMLCanvasElement): Dispose {
   if (!win) return () => {};
   const refocus = () => {
     if (canvas.isConnected && canvasRoot.activeElement !== canvas) {
-      canvas.focus();
+      canvas.focus({ preventScroll: true });
     }
   };
   win.addEventListener("pointerdown", refocus, true);
@@ -762,7 +762,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       // Canvas needs focus for SDL2's emscripten key handling to fire.
       // Initial focus + a focus-grabbing handler on ANY pointer activity
       // inside the window (chrome clicks otherwise steal focus off canvas).
-      canvas.focus();
+      canvas.focus({ preventScroll: true });
       disposeRefocusGuard = wireRefocusGuard(canvas);
 
       return { instance };
@@ -795,7 +795,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     },
 
     focus(): void {
-      canvas.focus();
+      canvas.focus({ preventScroll: true });
     },
 
     installRefocusGuard(): Dispose {

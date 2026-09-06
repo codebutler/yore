@@ -127,7 +127,7 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
       .padX(8)
       .padY(4)
       .cursor("pointer")
-      .child(new Icon(app.icon || "px-file").size(18).flexNone())
+      .child(new Icon((app.icon || "px-file").replace(/^px-/, "")).size(18).flexNone())
       .child(new Span(app.label))
       .hover((style) => style.bg(fg(0.08)))
       .selected(

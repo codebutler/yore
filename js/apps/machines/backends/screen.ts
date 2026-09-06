@@ -32,9 +32,9 @@ export function mountGuestScreen(container: Box, canvas: Canvas | HTMLElement): 
     canvas.style.setProperty("display", "block");
     canvas.style.setProperty("width", "auto");
     canvas.style.setProperty("height", "auto");
-    canvas.style.setProperty("maxWidth", "100%");
-    canvas.style.setProperty("maxHeight", "100%");
-    canvas.style.setProperty("imageRendering", "pixelated");
+    canvas.style.setProperty("max-width", "100%");
+    canvas.style.setProperty("max-height", "100%");
+    canvas.style.setProperty("image-rendering", "pixelated");
     canvas.setAttribute(ATTR_CAPTURE_INPUT, "");
     screen.__deprecated_el.append(canvas);
   }

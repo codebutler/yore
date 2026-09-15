@@ -36,6 +36,7 @@ import {
   FRAME_CONTROL_RULE,
   FRAME_INACTIVE_PAINT,
   FRAME_INACTIVE_OPACITY,
+  FRAME_RESIZE_GRIP,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "./frame-defaults.ts";
 import {
@@ -184,16 +185,6 @@ export const WINDOW_FRAME_CSS = `
 .yore-window.collapsed .yore-collapse:hover::before {
   opacity: 1;
 }
-.yore-resize {
-  background-repeat: no-repeat;
-  background-position: center;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
-}
-@media (prefers-color-scheme: dark) {
-  .yore-resize {
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23a0c8ff' stroke-opacity='0.5' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
-  }
-}
 .yore-window.collapsed .yore-resize,
 .yore-window.maximized .yore-resize {
   display: none;
@@ -276,25 +267,10 @@ export const WINDOW_FRAME_CSS = `
 .yore-window.wl-csd .yore-resize {
   display: none !important;
 }
-/* The window's bottom edge. The frame border is committed inline with
- * border-bottom-width: 0, and the bottom line is a pseudo-element pinned
- * inside the WindowBody host so the body's overflow:hidden clips it away
- * as collapse shrinks the body to 0 height. A real border-bottom would
- * render on the zero-height box too, doubling against the titlebar.
- * WindowBody already owns position/overflow via fluent clip+relative; this
- * leftover only paints the 1px accent rule. */
-.yore-window > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: ${FRAME_EDGE.width}px;
-  background: rgb(var(--c-accent) / ${FRAME_EDGE.color.opacity});
-}
-/* CSD guests draw their own frame — no accent rule under the buffer. */
-.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  display: none;
+/* Bottom accent rule is painted on the body host (overflow clips it during
+ * collapse). CSD and mobile have to win that inline background. */
+.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR} {
+  background-image: none !important;
 }
 
 /* ── Mobile (Windows CE), frame half ────────────────────────────────
@@ -311,8 +287,8 @@ export const WINDOW_FRAME_CSS = `
    the lead full-screen — their state stays alive in the DOM and is
    reachable from the lead's own UI. Mirrors the deleted css/yore-window.css's
    "html.mobile yore-window" block (js/app-styles.js's embedded window-body
-   sheet keeps the app-body half — the .yore-scroll height override +
-   touch-target toolbar sizing). */
+   sheet keeps the leftover app-body half — paper scrollbars and
+   touch-target toolbar/statusbar sizing for legacy class hosts). */
 /* !important: the titlebar's display:flex comes from .flexRow() at
  * construction (inline) — same reasoning as the paper-skin titlebar-hide
  * rule above — so a plain display:none here would never win. Applied to
@@ -335,10 +311,8 @@ html.mobile .yore-window {
   border-width: 0 !important;
   box-shadow: none !important;
 }
-/* The body-host ::after bottom edge (above) is part of the frame chrome, so it
- * goes with the border/shadow on mobile. */
-html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  display: none;
+html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR} {
+  background-image: none !important;
 }
 /* Hide non-lead cluster members on mobile so each cluster shows only its
  * lead. Amp is exempt — its onLayout pass stacks all members vertically
@@ -396,29 +370,6 @@ html.mobile .yore-window[mobile-cluster-separator="strong"] {
 }
 .yore-window[group]:not([group-lead]):not([data-detached]):not([data-dock-side]) {
   border-top-width: 0 !important;
-}
-/* The body host's own display:flex/flex-direction:column is already set
- * INLINE unconditionally at construction (see the bodyHost setup above) —
- * unlike the classic yore-body, which only flipped to a flex column on
- * mobile. What's genuinely mobile-only is how its CHILDREN size: on mobile
- * the app body must fill the maximized window without depending on
- * height policy, which doesn't know about per-app toolbar classes like
- * .yore-filer-toolbar). .yore-toolbar and .yore-statusbar keep their natural size;
- * everything else stretches. NOTE: like the settling-transition rule in
- * js/app-styles.js's embedded window-body sheet, the ".yore-window-body >
- * .yore-toolbar"/".yore-window-body > .yore-statusbar" selectors below are
- * host-anchored and so cannot actually
- * reach into a shadow-rooted app toolbar/statusbar either — .yore-toolbar/
- * .yore-statusbar are shadow-root content, never a light-DOM direct child of
- * the body host. Preserved verbatim (same dead-rule shape as the classic
- * yore-window.css rule it mirrors) rather than "fixed" here. */
-html.mobile .yore-window > .yore-window-body > * {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-html.mobile .yore-window > .yore-window-body > .yore-toolbar,
-html.mobile .yore-window > .yore-window-body > .yore-statusbar {
-  flex: 0 0 auto;
 }
 
 /* Active window-drag cursor override. wireDrag() adds
@@ -745,6 +696,31 @@ function setPaperAppearance(
   element.style.setProperty("--paper-thumb", paperColor(palette.thumb));
 }
 
+function frameHidesBodyEdge(element: HTMLElement, options: WindowFrameOptions): boolean {
+  return (
+    options.mobile === true ||
+    element.classList.contains("wl-csd") ||
+    document.documentElement.classList.contains("mobile")
+  );
+}
+
+function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
+  const edge = `rgb(var(--c-accent) / ${FRAME_EDGE.color.opacity})`;
+  body.style.position = "relative";
+  body.style.overflowX = WINDOW_BODY_VIEWPORT_LAYOUT.overflowX;
+  body.style.overflowY = WINDOW_BODY_VIEWPORT_LAYOUT.overflowY;
+  body.style.backgroundImage = hidden ? "" : `linear-gradient(${edge}, ${edge})`;
+  body.style.backgroundSize = hidden ? "" : `100% ${FRAME_EDGE.width}px`;
+  body.style.backgroundPosition = hidden ? "" : "left bottom";
+  body.style.backgroundRepeat = hidden ? "" : "no-repeat";
+}
+
+function paintResizeGrip(handle: HTMLElement): void {
+  handle.style.backgroundRepeat = "no-repeat";
+  handle.style.backgroundPosition = "center";
+  handle.style.backgroundImage = `light-dark(${FRAME_RESIZE_GRIP.light}, ${FRAME_RESIZE_GRIP.dark})`;
+}
+
 function setLeadingLabel(element: HTMLElement, value: string): void {
   const first = element.firstChild;
   if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = value;
@@ -930,7 +906,9 @@ export class DomWindowFrameAttachment {
       this.bodyHost.inert = this.element.classList.contains("collapsed");
       if (this.bodyHost.inert) this.bodyHost.style.height = "0px";
       if (this.options.mobile) this.bodyHost.setAttribute("mobile", "");
+      paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
     }
+    if (this.resizeHandle) paintResizeGrip(this.resizeHandle);
     if (!this.options.noActivate) {
       this.listen(this.element, "pointerdown", (event) => {
         const target = event.target as Element;
@@ -1316,6 +1294,8 @@ export class DomWindowFrameAttachment {
         return { type: "none" };
       case "set-appearance":
         setAppearance(this.element, command.appearance);
+        if (this.bodyHost)
+          paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
         return { type: "none" };
       case "set-owner":
         // Ownership is resolved by the DOM renderer, which has the mounted

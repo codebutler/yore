@@ -1,4 +1,5 @@
-import { FRAME_CONTROL_PATHS } from "./frame-defaults.ts";
+import { FRAME_CONTROL_PATHS, FRAME_RESIZE_GRIP } from "./frame-defaults.ts";
+import { WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
 import { expect, test } from "bun:test";
 import {
   WINDOW_DRAG_BLOCK_SELECTOR,
@@ -22,6 +23,33 @@ test("window frame styles retain shared chrome rules", () => {
   expect(WINDOW_FRAME_CSS).toContain("opacity: 0 !important");
   expect(WINDOW_FRAME_CSS).toContain("pointer-events: none !important");
   expect(WINDOW_FRAME_CSS).not.toContain('.yore-window[skin="paper"]:not(.active) .yore-titlebar');
+  expect(WINDOW_FRAME_CSS).not.toContain(`${WINDOW_BODY_HOST_SELECTOR}::after`);
+  expect(WINDOW_FRAME_CSS).not.toContain("M2 9 L9 2");
+  expect(WINDOW_FRAME_CSS).toContain(
+    `.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR} {
+  background-image: none !important;
+}`,
+  );
+  expect(WINDOW_FRAME_CSS).toContain(
+    `html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR} {
+  background-image: none !important;
+}`,
+  );
+});
+
+test("resize grip and body edge paint from frame defaults, not stylesheet art", () => {
+  expect(FRAME_RESIZE_GRIP.light).toContain("M2 9 L9 2");
+  expect(FRAME_RESIZE_GRIP.dark).toContain("M2 9 L9 2");
+  expect(FRAME_RESIZE_GRIP.light).toContain("%23284870");
+  expect(FRAME_RESIZE_GRIP.dark).toContain("%23a0c8ff");
+});
+
+test("window frame bind paints the body edge and resize grip inline", async () => {
+  const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
+  expect(source).toContain("function paintBodyBottomEdge");
+  expect(source).toContain("function paintResizeGrip");
+  expect(source).toContain("light-dark(${FRAME_RESIZE_GRIP.light}, ${FRAME_RESIZE_GRIP.dark})");
+  expect(source).toContain("linear-gradient(${edge}, ${edge})");
 });
 
 test("document titles can distinguish clicks from native frame drags", () => {

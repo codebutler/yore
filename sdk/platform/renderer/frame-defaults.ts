@@ -66,3 +66,12 @@ export const FRAME_CONTROL_PATHS = {
     "M9 1V3H3V9H1V2H2V1ZM9 21V23H2V22H1V15H3V21ZM23 15V22H22V23H15V21H21V15ZM23 2V9H21V3H15V1H22V2Z",
 } as const;
 export const FRAME_CONTROL_RULE = { inset: 2, thickness: 1, collapsedOffset: 2 } as const;
+
+const resizeGrip = (stroke: string, opacity: string) =>
+  `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='${stroke}' stroke-opacity='${opacity}' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>")`;
+
+/** Diagonal grip marks for the resize handle. `light-dark()` picks the pair. */
+export const FRAME_RESIZE_GRIP = {
+  light: resizeGrip("%23284870", "0.6"),
+  dark: resizeGrip("%23a0c8ff", "0.5"),
+} as const;

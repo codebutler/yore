@@ -1,0 +1,27 @@
+js/apps/settings-display/help.md
+  s_de3779593c79a3::t_23da6e86e40d3d 23-25
+js/virtual-desktops.ts
+  s_de3779593c79a3::t_da659f46b781af 110,207
+js/window-effects/prefs.test.ts
+  s_de3779593c79a3::t_76868d056278e7 19,41
+js/window-effects/prefs.ts
+  s_de3779593c79a3::t_31cd05963caaf9 4-8,13-18,28,32-33
+sdk/platform/dev-hooks.ts
+  s_de3779593c79a3::t_e4e6c8b30d413b 15-16,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f2f2c4b42f18a10732c369519a83d919466f57d4",
+  "prompts": {},
+  "sessions": {
+    "s_de3779593c79a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1d587f1-c550-45c4-8a5d-cde2b84b07a9",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

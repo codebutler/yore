@@ -1,0 +1,23 @@
+js/app-mount.ts
+  s_429794c062ac5b::t_c75fa37022714d 688-691
+sdk/platform/compositor.test.ts
+  s_429794c062ac5b::t_5929e6a74ea8ba 47
+sdk/platform/compositor.ts
+  s_429794c062ac5b::t_37c3f41922708f 891-895
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7a9c4f7d8924f0ed855105a33b11f71550acd27f",
+  "prompts": {},
+  "sessions": {
+    "s_429794c062ac5b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a1116a04-d5a5-48c3-97d1-0623dd9bdc6b",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

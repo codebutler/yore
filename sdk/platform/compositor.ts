@@ -36,11 +36,14 @@ export function setAnimationDurationProvider(provider: (baseMs: number) => numbe
 }
 
 /**
- * Window fade duration. Mirrors the `.fade-in` transition it replaces under
- * hosts (`transition: opacity 0.5s` in sdk/gui/window-surface.ts) — see
- * `stepHostAlpha` for why the composite runs the fade instead of CSS.
+ * Window fade durations. Mirror the `.fade-in` transitions they replace
+ * under hosts (`WINDOW_FRAME_CSS` in renderer/window-frame-renderer.ts) —
+ * see `stepHostAlpha` for why the composite runs the fade instead of CSS.
+ * Leaving is twice as quick as arriving: a closing window should get out of
+ * the way; an arriving one can take its time.
  */
-const WINDOW_FADE_MS = 500;
+const WINDOW_FADE_IN_MS = 500;
+const WINDOW_FADE_OUT_MS = 250;
 
 type DrawElementCtx = CanvasRenderingContext2D & {
   drawElementImage(el: Element, x: number, y: number): DOMMatrix | void;
@@ -443,8 +446,9 @@ function stepHostAlpha(host: HostCanvas, win: HTMLElement, now: number) {
     host._cbAlpha = target;
     return target;
   }
-  const step = Math.max(0, now - last) / WINDOW_FADE_MS;
-  const next = from < target ? Math.min(target, from + step) : Math.max(target, from - step);
+  const rising = from < target;
+  const step = Math.max(0, now - last) / (rising ? WINDOW_FADE_IN_MS : WINDOW_FADE_OUT_MS);
+  const next = rising ? Math.min(target, from + step) : Math.max(target, from - step);
   host._cbAlpha = next;
   return next;
 }

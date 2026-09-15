@@ -73,14 +73,19 @@ export function windowDragMouseReleased(pointer: {
 }
 
 export const WINDOW_FRAME_CSS = `
+/* The transition in force is the one on the state being entered: leaving
+ * (.visible removed) runs at 0.25s, arriving at 0.5s. Keep in step with
+ * WINDOW_FADE_{IN,OUT}_MS in sdk/platform/compositor.ts, which runs the
+ * same fade under html-in-canvas hosts. */
 .yore-window.fade-in {
   opacity: 0;
   transform: scale(0.98);
-  transition: opacity 0.5s ease, transform 0.5s ease, background 0.2s ease;
+  transition: opacity 0.25s ease, transform 0.25s ease, background 0.2s ease;
 }
 .yore-window.fade-in.visible {
   opacity: 1;
   transform: scale(1);
+  transition: opacity 0.5s ease, transform 0.5s ease, background 0.2s ease;
 }
 .yore-window.fade-in.visible:not(.active) {
   opacity: ${FRAME_INACTIVE_OPACITY};

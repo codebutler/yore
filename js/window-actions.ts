@@ -36,6 +36,9 @@ import type { MenuItem } from "../sdk/gui/menu.ts";
 
 const FADE_MS = 150;
 export const SHOW_HIDE_MS = 500;
+/** A closing window's fade-out (half of SHOW_HIDE_MS — see the compositor's
+ *  WINDOW_FADE_OUT_MS and the frame CSS); the frame is removed when it ends. */
+const CLOSE_MS = 250;
 export const TOPIC_BEFORE_MINIMIZE = "yore.window.before-minimize";
 export const TOPIC_BEFORE_CLOSE = "yore.window.before-close";
 export const TOPIC_WINDOW_CLOSED = "yore.window.closed";
@@ -216,7 +219,7 @@ export function destroyWindowGroup(
       notifyWindowClosed(win);
       focusPrevious();
     }
-  }, SHOW_HIDE_MS);
+  }, CLOSE_MS);
 }
 
 function notifyWindowClosed(win: WindowHandle): void {

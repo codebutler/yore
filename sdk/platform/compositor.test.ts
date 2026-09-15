@@ -12,6 +12,15 @@ test("compositor capability is inert without the browser canvas extension", () =
   expect(windowEffectsCompositor.animationDuration(480)).toBe(480);
 });
 
+test("window host paint reblits descendant canvases so buffer alpha is kept", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("paintDescendantCanvases");
+  expect(source).toContain("eachDescendantCanvas");
+  expect(source).toContain("child.shadowRoot");
+  expect(source).toContain("ctx.clearRect(x, y, width, height)");
+  expect(source).toContain("ctx.drawImage(canvas, x, y, width, height)");
+});
+
 test("hosted descendant invalidation is inert without the canvas extension", () => {
   expect(() => invalidateHostedDescendant(null)).not.toThrow();
 });

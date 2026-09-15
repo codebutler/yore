@@ -120,11 +120,14 @@ export class DomCanvasSurface {
           destHeight > 0
         ) {
           const source = new OffscreenCanvas(data.width, data.height);
-          const sourceContext = source.getContext("2d");
+          const sourceContext = source.getContext("2d", { alpha: true });
           if (!sourceContext) throw new Error("Canvas: 2d context unavailable");
           sourceContext.putImageData(imageData, 0, 0);
+          context.save();
           context.imageSmoothingEnabled = this.#element.style.imageRendering !== "pixelated";
+          context.clearRect(action.x, action.y, destWidth, destHeight);
           context.drawImage(source, action.x, action.y, destWidth, destHeight);
+          context.restore();
           invalidateHostedDescendant(this.#element);
           return { type: "none" };
         }

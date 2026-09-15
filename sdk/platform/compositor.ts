@@ -392,9 +392,41 @@ function paintWindowHost(host: HostCanvas) {
   ctx.reset();
   try {
     drawChild(ctx, win, 0, 0);
+    // drawElementImage rasterizes a descendant <canvas> as a replaced
+    // element and flattens its transparent pixels onto black. GTK CSD
+    // drop shadows (and any other buffer-alpha chrome) become a solid
+    // blob. Punch the CSS box out and blit the live bitmap with alpha.
+    paintDescendantCanvases(ctx, host, win);
   } catch (err) {
     console.warn("[compositor] window host paint failed:", (err as Error).message);
   }
+}
+
+function eachDescendantCanvas(root: ParentNode, visit: (canvas: HTMLCanvasElement) => void) {
+  for (const child of root.children) {
+    if (child instanceof HTMLCanvasElement) visit(child);
+    eachDescendantCanvas(child, visit);
+    if (child.shadowRoot) eachDescendantCanvas(child.shadowRoot, visit);
+  }
+}
+
+function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HTMLElement) {
+  const dpr = dprNow();
+  const origin = host.getBoundingClientRect();
+  eachDescendantCanvas(root, (canvas) => {
+    if (!canvas.width || !canvas.height) return;
+    const box = canvas.getBoundingClientRect();
+    const x = (box.left - origin.left) * dpr;
+    const y = (box.top - origin.top) * dpr;
+    const width = box.width * dpr;
+    const height = box.height * dpr;
+    if (width < 1 || height < 1) return;
+    ctx.save();
+    ctx.clearRect(x, y, width, height);
+    ctx.imageSmoothingEnabled = canvas.style.imageRendering !== "pixelated";
+    ctx.drawImage(canvas, x, y, width, height);
+    ctx.restore();
+  });
 }
 
 /**

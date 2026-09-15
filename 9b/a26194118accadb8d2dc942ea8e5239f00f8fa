@@ -1,0 +1,19 @@
+blog/2026-09-15-the-window-is-the-body.md
+  s_0ecb49a72991f3::t_eaea0dc0cbb2b7 1-215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9ba26194118accadb8d2dc942ea8e5239f00f8fa",
+  "prompts": {},
+  "sessions": {
+    "s_0ecb49a72991f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9ff988ff-5f1e-4503-a1c4-752e69400944",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -13,7 +13,6 @@ const memStore = new Map<string, string>();
 const { fxEnabled, setFxEnabled, fxList, closeEffect, setCloseEffect, CLOSE_EFFECTS } =
   await import("./prefs.ts");
 
-
 describe("window-effects/prefs", () => {
   beforeEach(() => memStore.clear());
 

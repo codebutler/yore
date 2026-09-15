@@ -1,16 +1,17 @@
 // Dissolve — the shared engine behind the close-window effects (burn, snap).
 //
-// Both effects do the same thing to a closing window's frozen html-in-canvas
-// bitmap: a noise-thresholded front sweeps across it (out from the control
-// that closed the window, or along a fixed axis when there was none), texels
-// the front has consumed are discarded, and particles peel off the front line
-// as it passes. What differs is the look — fire and embers vs. drifting dust —
-// which is entirely the fragment/vertex shaders. So a "style" here is a
-// bundle of shaders plus a few numbers, and this module owns everything
-// else: ONE overlay canvas + WebGL context shared by every style (Chrome
-// evicts the oldest context past 16 live ones, and the close styles are
-// mutually exclusive anyway), the quad/seed buffers, the noise tile, the
-// run list, and the rAF loop that composites every in-flight run.
+// Every close effect does the same thing to a window's frozen html-in-canvas
+// bitmap: draw it as a quad for a few hundred milliseconds while a progress
+// uniform runs 0→1 (or 1→0 for a reveal), optionally with a noise-thresholded
+// front sweeping across it (out from the control that closed the window, or
+// along a fixed axis when there was none) and particles peeling off the front
+// line. What differs is the look — fire and embers, drifting dust, or a plain
+// fade with a slight backward tilt — which is entirely the shaders plus a few
+// numbers. So a "style" is that bundle, and this module owns everything else:
+// ONE overlay canvas + WebGL context shared by every style (Chrome evicts the
+// oldest context past 16 live ones, and the close styles are mutually
+// exclusive anyway), the quad/seed buffers, the noise tile, the run list, and
+// the rAF loop that composites every in-flight run.
 //
 // Unlike wobbly this runs on a FROZEN snapshot: the window is being
 // destroyed, its host canvas goes away underneath us, and a dissolving
@@ -42,14 +43,21 @@ export interface DissolveStyle {
   readonly name: string;
   /** Fragment shader for the window quad (`a_clip`/`a_uv` → `v_uv`). */
   readonly quadFrag: string;
-  /** Vertex shader for the `gl.POINTS` particles (`a_seed`). */
-  readonly partVert: string;
-  readonly partFrag: string;
-  /** Particle count; each gets a fixed random (u, v, jitter, size) seed. */
+  /** Vertex shader for the `gl.POINTS` particles (`a_seed`); omit with 0 particles. */
+  readonly partVert?: string;
+  readonly partFrag?: string;
+  /** Particle count (0 for none); each gets a fixed random (u, v, jitter, size) seed. */
   readonly particles: number;
   /** `additive` for light (embers); `normal` for opaque matter (dust). */
   readonly particleBlend: "additive" | "normal";
   readonly baseDuration: number;
+  /**
+   * Hinge the quad on its top edge and tip the bottom away from the viewer,
+   * `degrees` at full progress, under a perspective of `perspective` px —
+   * the same picture as CSS `perspective(Npx) rotateX(-deg)` about
+   * `transform-origin: 50% 0`. Omit for a flat quad.
+   */
+  readonly tilt?: { readonly degrees: number; readonly perspective: number };
   /**
    * Direction the front travels, in window uv, when there is no origin —
    * `[0, -1]` climbs from the bottom edge, `[1, 0]` sweeps left to right.
@@ -58,13 +66,15 @@ export interface DissolveStyle {
   readonly sweep: readonly [number, number];
 }
 
+// a_clip is a full clip-space position (w included) so a tilted quad's uv
+// interpolates perspective-correctly after the divide — see quadCorners().
 export const QUAD_VERT = `
-  attribute vec2 a_clip;
+  attribute vec4 a_clip;
   attribute vec2 a_uv;
   varying vec2 v_uv;
   void main() {
     v_uv = a_uv;
-    gl_Position = vec4(a_clip, 0.0, 1.0);
+    gl_Position = a_clip;
   }
 `;
 
@@ -91,22 +101,23 @@ export const FRONT_GLSL = `
   }
 `;
 
-/** frontDist()'s uniforms, located once per program. */
+/** frontDist()'s uniforms, located once per program; null where a style's
+ *  shader has no front (a plain fade). */
 interface FrontUniforms {
-  radial: WebGLUniformLocation;
-  sweep: WebGLUniformLocation;
-  origin: WebGLUniformLocation;
-  px: WebGLUniformLocation;
-  range: WebGLUniformLocation;
+  radial: WebGLUniformLocation | null;
+  sweep: WebGLUniformLocation | null;
+  origin: WebGLUniformLocation | null;
+  px: WebGLUniformLocation | null;
+  range: WebGLUniformLocation | null;
 }
 
 function frontUniforms(gl: WebGLRenderingContext, prog: WebGLProgram): FrontUniforms {
   return {
-    radial: uniform(gl, prog, "u_radial"),
-    sweep: uniform(gl, prog, "u_sweep"),
-    origin: uniform(gl, prog, "u_origin"),
-    px: uniform(gl, prog, "u_px"),
-    range: uniform(gl, prog, "u_range"),
+    radial: gl.getUniformLocation(prog, "u_radial"),
+    sweep: gl.getUniformLocation(prog, "u_sweep"),
+    origin: gl.getUniformLocation(prog, "u_origin"),
+    px: gl.getUniformLocation(prog, "u_px"),
+    range: gl.getUniformLocation(prog, "u_range"),
   };
 }
 
@@ -119,10 +130,12 @@ interface StylePrograms {
     uv: number;
     progress: WebGLUniformLocation;
     tex: WebGLUniformLocation;
-    noise: WebGLUniformLocation;
-    noiseScale: WebGLUniformLocation;
+    /** Null for a style whose quad shader has no noise. */
+    noise: WebGLUniformLocation | null;
+    noiseScale: WebGLUniformLocation | null;
   };
-  part: {
+  /** Null for a style with no particles. */
+  part: null | {
     prog: WebGLProgram;
     front: FrontUniforms;
     seed: number;
@@ -225,7 +238,15 @@ function programsFor(st: DissolveStage, style: DissolveStyle): StylePrograms {
   if (cached) return cached;
   const { gl } = st;
   const quadProg = compileProgram(gl, QUAD_VERT, style.quadFrag, `${style.name}-quad`);
-  const partProg = compileProgram(gl, style.partVert, style.partFrag, `${style.name}-particles`);
+  const hasParticles = style.particles > 0 && !!style.partVert && !!style.partFrag;
+  const partProg = hasParticles
+    ? compileProgram(
+        gl,
+        style.partVert as string,
+        style.partFrag as string,
+        `${style.name}-particles`,
+      )
+    : null;
   const built: StylePrograms = {
     quad: {
       prog: quadProg,
@@ -234,19 +255,21 @@ function programsFor(st: DissolveStage, style: DissolveStyle): StylePrograms {
       uv: gl.getAttribLocation(quadProg, "a_uv"),
       progress: uniform(gl, quadProg, "u_progress"),
       tex: uniform(gl, quadProg, "u_tex"),
-      noise: uniform(gl, quadProg, "u_noise"),
-      noiseScale: uniform(gl, quadProg, "u_noiseScale"),
+      noise: gl.getUniformLocation(quadProg, "u_noise"),
+      noiseScale: gl.getUniformLocation(quadProg, "u_noiseScale"),
     },
-    part: {
-      prog: partProg,
-      front: frontUniforms(gl, partProg),
-      seed: gl.getAttribLocation(partProg, "a_seed"),
-      rect: uniform(gl, partProg, "u_rect"),
-      viewport: uniform(gl, partProg, "u_viewport"),
-      progress: uniform(gl, partProg, "u_progress"),
-      dpr: uniform(gl, partProg, "u_dpr"),
-      tex: gl.getUniformLocation(partProg, "u_tex"),
-    },
+    part: partProg
+      ? {
+          prog: partProg,
+          front: frontUniforms(gl, partProg),
+          seed: gl.getAttribLocation(partProg, "a_seed"),
+          rect: uniform(gl, partProg, "u_rect"),
+          viewport: uniform(gl, partProg, "u_viewport"),
+          progress: uniform(gl, partProg, "u_progress"),
+          dpr: uniform(gl, partProg, "u_dpr"),
+          tex: gl.getUniformLocation(partProg, "u_tex"),
+        }
+      : null,
   };
   st.programs.set(style, built);
   return built;
@@ -282,15 +305,54 @@ export function dissolveOrigin(
   };
 }
 
+/**
+ * The window quad's six clip-space vertices (two triangles, vec4 each) for
+ * `rect` in a `vw`×`vh` viewport, hinged on its top edge and tipped
+ * `degrees` away from the viewer under a `perspective` px camera. Zero
+ * degrees is the flat quad with w = 1. Rows below the top edge get x pulled
+ * toward the window's centre line and y toward the top, and w > 1 so the
+ * texture interpolates perspective-correctly — the same picture CSS draws
+ * for `perspective(Npx) rotateX(-deg)` about `transform-origin: 50% 0`.
+ */
+export function quadCorners(
+  rect: RectLike,
+  vw: number,
+  vh: number,
+  degrees = 0,
+  perspective = 1200,
+): Float32Array {
+  const { left, top, width, height } = rect;
+  const cx = left + width / 2;
+  const theta = (degrees * Math.PI) / 180;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const project = (x: number, y: number): [number, number, number, number] => {
+    const dy = y - top;
+    const z = dy * sin; // depth away from the viewer
+    const s = perspective / Math.max(1, perspective + z);
+    const px = cx + (x - cx) * s;
+    const py = top + dy * cos * s;
+    const w = 1 / s;
+    return [((px / vw) * 2 - 1) * w, (1 - (py / vh) * 2) * w, 0, w];
+  };
+  const tl = project(left, top);
+  const tr = project(left + width, top);
+  const br = project(left + width, top + height);
+  const bl = project(left, top + height);
+  return new Float32Array([...tl, ...tr, ...br, ...tl, ...br, ...bl]);
+}
+
 type DissolveRun = {
   style: DissolveStyle;
   programs: StylePrograms;
   rect: RectLike;
   origin: DissolveOrigin | null;
   tex: WebGLTexture;
-  seedBuf: WebGLBuffer;
+  seedBuf: WebGLBuffer | null;
   start: number;
   duration: number;
+  /** Progress runs 1→0 (a reveal) instead of 0→1. */
+  reverse: boolean;
   done: boolean;
   resolve: (ok: boolean) => void;
 };
@@ -316,11 +378,11 @@ function seedBuffer(gl: WebGLRenderingContext, count: number): WebGLBuffer {
 
 function setFront(gl: WebGLRenderingContext, loc: FrontUniforms, run: DissolveRun) {
   const o = run.origin;
-  gl.uniform1f(loc.radial, o ? 1 : 0);
-  gl.uniform2f(loc.sweep, run.style.sweep[0], run.style.sweep[1]);
-  gl.uniform2f(loc.origin, o?.u ?? 0, o?.v ?? 0);
-  gl.uniform2f(loc.px, run.rect.width, run.rect.height);
-  gl.uniform2f(loc.range, o?.near ?? 0, o?.far ?? 1);
+  if (loc.radial) gl.uniform1f(loc.radial, o ? 1 : 0);
+  if (loc.sweep) gl.uniform2f(loc.sweep, run.style.sweep[0], run.style.sweep[1]);
+  if (loc.origin) gl.uniform2f(loc.origin, o?.u ?? 0, o?.v ?? 0);
+  if (loc.px) gl.uniform2f(loc.px, run.rect.width, run.rect.height);
+  if (loc.range) gl.uniform2f(loc.range, o?.near ?? 0, o?.far ?? 1);
 }
 
 function drawRun(
@@ -338,38 +400,38 @@ function drawRun(
   // 1. the dissolving window
   gl.useProgram(quad.prog);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  const x0 = (left / vw) * 2 - 1;
-  const x1 = ((left + width) / vw) * 2 - 1;
-  const y0 = 1 - (top / vh) * 2;
-  const y1 = 1 - ((top + height) / vh) * 2;
+  const tilt = run.style.tilt;
   gl.bindBuffer(gl.ARRAY_BUFFER, st.quadClipBuf);
   gl.bufferData(
     gl.ARRAY_BUFFER,
-    new Float32Array([x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1]),
+    quadCorners(run.rect, vw, vh, tilt ? tilt.degrees * p : 0, tilt?.perspective),
     gl.DYNAMIC_DRAW,
   );
   gl.enableVertexAttribArray(quad.clip);
-  gl.vertexAttribPointer(quad.clip, 2, gl.FLOAT, false, 0, 0);
+  gl.vertexAttribPointer(quad.clip, 4, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, st.quadUvBuf);
   gl.enableVertexAttribArray(quad.uv);
   gl.vertexAttribPointer(quad.uv, 2, gl.FLOAT, false, 0, 0);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, run.tex);
   gl.uniform1i(quad.tex, 0);
-  gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D, st.noiseTex);
-  gl.uniform1i(quad.noise, 1);
-  gl.activeTexture(gl.TEXTURE0);
+  if (quad.noise) {
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, st.noiseTex);
+    gl.uniform1i(quad.noise, 1);
+    gl.activeTexture(gl.TEXTURE0);
+  }
   gl.uniform1f(quad.progress, p);
   setFront(gl, quad.front, run);
   // ~one noise tile per 190 screen px, so front detail reads the same on a
   // 200px dialog and a maximized editor.
-  gl.uniform2f(quad.noiseScale, width / 190, height / 190);
+  if (quad.noiseScale) gl.uniform2f(quad.noiseScale, width / 190, height / 190);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
   gl.disableVertexAttribArray(quad.clip);
   gl.disableVertexAttribArray(quad.uv);
 
   // 2. the particles
+  if (!part || !run.seedBuf) return;
   gl.useProgram(part.prog);
   if (run.style.particleBlend === "additive") {
     gl.blendFunc(gl.ONE, gl.ONE); // colors are premultiplied
@@ -398,14 +460,15 @@ function renderAll(st: DissolveStage, now: number) {
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
   for (const run of _runs) {
-    const p = Math.min(1, (now - run.start) / run.duration);
+    const t = Math.min(1, (now - run.start) / run.duration);
+    const p = run.reverse ? 1 - t : t;
     try {
       drawRun(st, run, p, vw, vh, dpr);
     } catch (err) {
       console.warn(`[${run.style.name}] draw failed:`, (err as Error).message);
       run.done = true;
     }
-    if (p >= 1) run.done = true;
+    if (t >= 1) run.done = true;
   }
 }
 
@@ -420,7 +483,7 @@ function tick(now: number) {
     const run = _runs[i] as DissolveRun;
     if (!run.done) continue;
     gl.deleteTexture(run.tex);
-    gl.deleteBuffer(run.seedBuf);
+    if (run.seedBuf) gl.deleteBuffer(run.seedBuf);
     _runs.splice(i, 1);
     run.resolve(true);
   }
@@ -436,9 +499,10 @@ function tick(now: number) {
  * Dissolve `snapshot` (a window's host bitmap) away over `rect`, in viewport
  * pixels, in the given style. With `origin` (the closing control's rect,
  * viewport px) the front spreads out from it; without, it sweeps along the
- * style's axis. Resolves when the last particle dies. Several windows can
- * dissolve at once, in any mix of styles — they share one overlay and one
- * rAF loop.
+ * style's axis. `reverse` plays the style backwards — progress 1→0 — which
+ * is how a window arrives with the fade's tilt. Resolves when the run ends.
+ * Several windows can dissolve at once, in any mix of styles — they share
+ * one overlay and one rAF loop.
  *
  * Returns false if there's no GL stage to draw on (or a style's shader won't
  * compile); the caller's ordinary close path is untouched either way.
@@ -447,7 +511,7 @@ export function runDissolve(
   style: DissolveStyle,
   snapshot: HTMLCanvasElement,
   rect: RectLike,
-  opts: { duration?: number; origin?: RectLike | null } = {},
+  opts: { duration?: number; origin?: RectLike | null; reverse?: boolean } = {},
 ): Promise<boolean> {
   const st = stage();
   if (!st) return Promise.resolve(false);
@@ -467,7 +531,7 @@ export function runDissolve(
       rect,
       origin: dissolveOrigin(rect, opts.origin),
       tex: textureFromCanvas(st.gl, snapshot),
-      seedBuf: seedBuffer(st.gl, style.particles),
+      seedBuf: programs.part ? seedBuffer(st.gl, style.particles) : null,
       start: performance.now(),
       // Policy supplies the scaled duration when the global animation-speed
       // preference is active. Keeping the default here preserves the native
@@ -476,6 +540,7 @@ export function runDissolve(
         opts.duration ??
         windowEffectsCompositor.animationDuration(style.baseDuration) ??
         style.baseDuration,
+      reverse: !!opts.reverse,
       done: false,
       resolve,
     };

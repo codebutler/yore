@@ -73,18 +73,22 @@ export function windowDragMouseReleased(pointer: {
 }
 
 export const WINDOW_FRAME_CSS = `
-/* The transition in force is the one on the state being entered: leaving
- * (.visible removed) runs at 0.25s, arriving at 0.5s. Keep in step with
- * WINDOW_FADE_{IN,OUT}_MS in sdk/platform/compositor.ts, which runs the
- * same fade under html-in-canvas hosts. */
+/* A window arrives tipped slightly back (hinged on its top edge, bottom
+ * away from the viewer) and clear, settling flat as it fills in; it leaves
+ * the same way in reverse. The transition in force is the one on the state
+ * being entered: leaving (.visible removed) runs at 0.25s, arriving at 0.5s.
+ * Keep in step with WINDOW_FADE_{IN,OUT}_MS in sdk/platform/compositor.ts
+ * and window-effects-fade.ts, which draw the same picture under
+ * html-in-canvas hosts (where CSS on the frame never reaches the screen). */
 .yore-window.fade-in {
   opacity: 0;
-  transform: scale(0.98);
+  transform-origin: 50% 0;
+  transform: perspective(1200px) rotateX(-6deg);
   transition: opacity 0.25s ease, transform 0.25s ease, background 0.2s ease;
 }
 .yore-window.fade-in.visible {
   opacity: 1;
-  transform: scale(1);
+  transform: perspective(1200px) rotateX(0deg);
   transition: opacity 0.5s ease, transform 0.5s ease, background 0.2s ease;
 }
 .yore-window.fade-in.visible:not(.active) {

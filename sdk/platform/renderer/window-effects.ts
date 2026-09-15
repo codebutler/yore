@@ -20,6 +20,7 @@ const noop: WindowEffectsHost = {
   genieMinimize: async (_lead, _target, _members, _onComplete) => false,
   genieRestore: async (_lead, _target, _members, _onComplete) => false,
   dissolve: () => {},
+  reveal: async () => false,
   morphResize: async (_window, apply) => apply(),
   wobble: () => null,
   compositor: windowEffectsCompositor,

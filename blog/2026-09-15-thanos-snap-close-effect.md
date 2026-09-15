@@ -159,6 +159,31 @@ when the last run ends.
   capability-gated effect needs the capability in the harness too, or every
   verification is of the fallback.
 
+## Postscript: the fade learned to tilt
+
+Later in the same session the plain fade stopped being plain. The ask was a
+very slight 3D tilt on close — hinge on the top edge, bottom tipping back —
+and the same motion reversed whenever a window is shown.
+
+Without hosts that is four lines of CSS: `perspective(1200px) rotateX(-6deg)`
+on the `.fade-in` state, `transform-origin: 50% 0`, and the `.visible` state
+flat. The transition in force is the one on the state being entered, so
+leaving runs at 0.25 s and arriving at 0.5 s from the same two rules.
+
+With hosts it is not CSS at all, and finding that out cost an hour of
+probes. What the user sees under html-in-canvas is the *screen composite* —
+a 2D `drawElementImage` blit of each window's host canvas — not the host
+element itself. A CSS `opacity: 0.5` on the host changed nothing on screen;
+a 3D `rotate` on it changed nothing either. Canvas 2D can't draw a
+trapezoid, so the tilt became a fourth dissolve style on the shared WebGL
+stage: no front, no particles, just the snapshot quad with its four
+corners projected under perspective and passed as full clip-space
+positions (w included) so the texture interpolates correctly, and alpha
+riding progress. Reversing progress plays the arrival. The reveal snapshots
+the freshly visible window, omits its live host from the composite for the
+run, and pins the composite alpha at full afterwards so the window doesn't
+fade in a second time.
+
 The dust ships in the same PR as the dropdown that chooses it. A follow-up
 in the same session renamed the entry from "Snap to dust" to plain "Dust"
 and made "Fade" the default — the fire is now something you choose.

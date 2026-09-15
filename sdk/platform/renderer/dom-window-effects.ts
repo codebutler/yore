@@ -2,7 +2,7 @@
 // Window policy supplies handles and value rectangles; native lookup,
 // snapshots, transforms, and compositor handoff stay inside the DOM renderer.
 
-import { captureWindow, windowEffectsCompositor } from "../compositor.ts";
+import { captureWindow, setWindowHostAlpha, windowEffectsCompositor } from "../compositor.ts";
 import type { WindowHandle } from "../window.ts";
 import { runBurn } from "./window-effects-burn.ts";
 import type {
@@ -10,6 +10,7 @@ import type {
   WindowEffectRect,
   WindowEffectsHost,
 } from "./window-effects-contract.ts";
+import { runFade } from "./window-effects-fade.ts";
 import { runGenie } from "./window-effects-genie.ts";
 import { runDust } from "./window-effects-dust.ts";
 import { beginWobble, cancelWobble } from "./window-effects-wobbly.ts";
@@ -17,6 +18,8 @@ import { registerWindowEffects } from "./window-effects.ts";
 
 const SHRINK_MS = 300;
 const MAXIMIZE_MS = 230;
+/** A window's arrival: the fade's tilt in reverse, at the fade-in's pace. */
+const REVEAL_MS = 500;
 
 type WindowSnapshot = NonNullable<Awaited<ReturnType<typeof captureWindow>>>;
 
@@ -147,7 +150,11 @@ async function genieRestore(
   return true;
 }
 
-const dissolveRuns: Record<WindowCloseEffect, typeof runBurn> = { burn: runBurn, dust: runDust };
+const dissolveRuns: Record<WindowCloseEffect, typeof runBurn> = {
+  fade: runFade,
+  burn: runBurn,
+  dust: runDust,
+};
 
 function dissolve(
   style: WindowCloseEffect,
@@ -172,6 +179,41 @@ function dissolve(
       void run(shot.snapshot.canvas, shot.snapshot.rect, { origin });
     }
   });
+}
+
+async function reveal(members: readonly WindowHandle[]): Promise<boolean> {
+  if (!windowEffectsCompositor.hostsEnabled()) return false;
+  const arriving = members.filter(
+    (member) => !member.flag("minimized") && native(member).style.visibility !== "hidden",
+  );
+  // Omit the live windows from the composite BEFORE anything awaits, so no
+  // frame shows them un-tilted; `hide: false` keeps the host paintable for
+  // the capture (a hidden host blanks drawElementImage).
+  for (const member of arriving) windowEffectsCompositor.skip(member, true, { hide: false });
+  const release = (member: WindowHandle) => {
+    // The composite's own fade-in ran (unseen) on the skipped host; pin it
+    // at full so the live window doesn't fade in a second time.
+    setWindowHostAlpha(native(member), 1);
+    windowEffectsCompositor.skip(member, false);
+  };
+  const runs = arriving.map(async (member) => {
+    const frame = member.screenRect();
+    const snapshot =
+      frame.width > 0 && frame.height > 0
+        ? await captureWindow(native(member), { rect: frame })
+        : null;
+    if (!snapshot) {
+      release(member);
+      return false;
+    }
+    const ok = await runFade(snapshot.canvas, snapshot.rect, {
+      reverse: true,
+      duration: windowEffectsCompositor.animationDuration(REVEAL_MS),
+    }).catch(() => false);
+    release(member);
+    return ok;
+  });
+  return (await Promise.all(runs)).some(Boolean);
 }
 
 async function morphResize(window: WindowHandle, apply: () => void): Promise<void> {
@@ -223,6 +265,7 @@ const domWindowEffects: WindowEffectsHost = {
   genieMinimize,
   genieRestore,
   dissolve,
+  reveal,
   morphResize,
   wobble,
   compositor: windowEffectsCompositor,

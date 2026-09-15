@@ -12,9 +12,8 @@
 //     yoreFx.setClose("dust")       // "fade" | "burn" | "dust"
 //     yoreFx.list()                 // → { wobbly, genie, cube, close }
 //
-// The close effect is a CHOICE, not a toggle — burn and dust are mutually
-// exclusive looks for the same moment, and `fade` is the plain close (the
-// compositor's own alpha fade) — so it has its own key. Kept DOM-light
+// The close effect is a CHOICE, not a toggle — fade, burn and dust are
+// mutually exclusive looks for the same moment — so it has its own key. Kept DOM-light
 // so it imports clean under `bun test`.
 
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
@@ -22,7 +21,7 @@ import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.
 import type { WindowCloseEffect } from "../../sdk/platform/renderer/window-effects-contract.ts";
 
 export type FxName = "wobbly" | "genie" | "cube";
-export type CloseEffect = "fade" | WindowCloseEffect;
+export type CloseEffect = WindowCloseEffect;
 
 const KEY_PREFIX = "yore.fx.";
 const NAMES: FxName[] = ["wobbly", "genie", "cube"];

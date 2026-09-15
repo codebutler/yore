@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dissolveOrigin } from "./window-effects-dissolve.ts";
+import { dissolveOrigin, quadCorners } from "./window-effects-dissolve.ts";
 
 const win = { left: 100, top: 50, width: 400, height: 300 };
 
@@ -25,5 +25,43 @@ describe("dissolveOrigin", () => {
     expect(o?.near).toBeCloseTo(40);
     // Farthest point is the bottom-left corner (x 440 left, y 160 down).
     expect(o?.far).toBeCloseTo(Math.hypot(440, 160));
+  });
+});
+
+describe("quadCorners", () => {
+  const rect = { left: 100, top: 50, width: 400, height: 300 };
+  const vw = 1000;
+  const vh = 500;
+
+  test("no tilt is the flat quad with w = 1", () => {
+    const q = quadCorners(rect, vw, vh, 0);
+    expect(q.length).toBe(24);
+    // top-left
+    expect(q[0]).toBeCloseTo((100 / vw) * 2 - 1);
+    expect(q[1]).toBeCloseTo(1 - (50 / vh) * 2);
+    expect(q[3]).toBe(1);
+    // bottom-right (third vertex)
+    expect(q[8]).toBeCloseTo((500 / vw) * 2 - 1);
+    expect(q[9]).toBeCloseTo(1 - (350 / vh) * 2);
+    expect(q[11]).toBe(1);
+  });
+
+  test("tilting hinges on the top edge and pushes the bottom back", () => {
+    const flat = quadCorners(rect, vw, vh, 0);
+    const tilted = quadCorners(rect, vw, vh, 6, 1200);
+    // Top corners are untouched.
+    for (const i of [0, 1, 3, 4, 5, 7]) expect(tilted[i]).toBeCloseTo(flat[i] as number);
+    // Bottom-right: farther away (w > 1), drawn higher and nearer the centre
+    // line once divided by w.
+    const w = tilted[11] as number;
+    expect(w).toBeGreaterThan(1);
+    const x = (tilted[8] as number) / w;
+    const y = (tilted[9] as number) / w;
+    expect(x).toBeLessThan(flat[8] as number); // right edge pulled left toward centre
+    expect(y).toBeGreaterThan(flat[9] as number); // NDC y up = screen y toward the top
+    // Bottom-left mirrors: pulled right toward the centre.
+    const bl = 20;
+    const wl = tilted[bl + 3] as number;
+    expect((tilted[bl] as number) / wl).toBeGreaterThan(flat[bl] as number);
   });
 });

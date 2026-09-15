@@ -219,7 +219,7 @@ import { desktopEnvironment } from "./ui-environment.ts";
 
 import { CELL } from "./state.ts";
 import { isMobile } from "./mobile.ts";
-import { maximizeWindow, bindWindowFrameActions } from "./window-actions.ts";
+import { maximizeWindow, bindWindowFrameActions, playRevealEffect } from "./window-actions.ts";
 import { fxEnabled } from "./window-effects/prefs.ts";
 import { bindWindowFrame } from "./window-manager/index.ts";
 import { hostModal, createModalHost, attachSheet } from "../sdk/platform/renderer/dialog-host.ts";
@@ -876,14 +876,17 @@ async function doMountWindow(manifest: WindowManifest) {
   // Sheets: `.visible` is the semantic mounted flag (canGenie, pin).
   // attachSheet pins composite alpha at 0 so this class does not start
   // a fade; the genie overlay is what the user sees.
+  // A sheet's arrival is its genie; everything else arrives with the fade's
+  // tilt in reverse (window-actions.playRevealEffect).
+  const onRevealed = manifest.sheet ? () => void sheetAppear?.() : () => playRevealEffect([frame]);
   if (desktopFontsLoaded()) {
     appWindow.reveal(!!manifest.sheet);
-    if (sheetAppear) void sheetAppear();
+    onRevealed();
   } else
     fontReadyWindows.set(appWindow, {
       reveal: appWindow.deferReveal(),
       sheet: !!manifest.sheet,
-      onRevealed: sheetAppear ? () => void sheetAppear?.() : undefined,
+      onRevealed,
     });
   // Mobile: every window opens maximized — regular apps and utility
   // dialogs alike. CE-style chrome assumes the foreground window owns

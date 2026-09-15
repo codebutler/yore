@@ -33,11 +33,11 @@ export interface WindowEffectRect {
 export type WindowEffectDirection = "minimize" | "restore";
 
 /**
- * The close-window dissolve looks. `burn` is Compiz's fire; `dust` turns the
- * window to dust that blows away. Policy (`js/window-effects/prefs.ts`)
- * adds `none` on top of this as the user's off switch.
+ * The close-window looks. `fade` is the plain fade-out with a slight
+ * backward tilt (and, reversed, how every window arrives — see `reveal`);
+ * `burn` is Compiz's fire; `dust` turns the window to dust that blows away.
  */
-export type WindowCloseEffect = "burn" | "dust";
+export type WindowCloseEffect = "fade" | "burn" | "dust";
 
 export interface WindowEffectsHost {
   readonly hostsEnabled: () => boolean;
@@ -71,6 +71,14 @@ export interface WindowEffectsHost {
     members: readonly WindowHandle[],
     origin?: WindowEffectRect | null,
   ) => void;
+  /**
+   * Play the fade's tilt in reverse over windows that just became visible:
+   * they arrive tipped back and clear, settling flat as they fill in. The
+   * live windows are omitted from the composite for the run. Resolves true
+   * once at least one window played; false when hosts are off or nothing
+   * could be captured (the caller has nothing to undo either way).
+   */
+  readonly reveal: (members: readonly WindowHandle[]) => Promise<boolean>;
   readonly morphResize: (window: WindowHandle, apply: () => void) => Promise<void>;
   /**
    * Jelly-mesh a live window for the length of a drag/resize. `grab` pins the

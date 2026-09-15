@@ -97,15 +97,34 @@ export function showWindowGroup(
       applyFrameStateFor(member, { closed: false, visible: false, minimized: false }),
     );
   }
+  const shown: WindowHandle[] = [];
   for (const member of members) {
     if (!member.flag("userClosed") && hidden.get(member)?.current()) {
       member.settleVisibility();
-      if (hidden.get(member)?.current()) applyFrameStateFor(member, { visible: true });
+      if (hidden.get(member)?.current()) {
+        applyFrameStateFor(member, { visible: true });
+        shown.push(member);
+      }
     }
   }
+  playRevealEffect(shown);
   if (shouldBringToFront) bringToFront(lead);
   const group = lead.group();
   if (group) import("./window-manager/cluster.ts").then((module) => module.reflowCluster(group));
+}
+
+/**
+ * The arrival animation — the close fade's tilt in reverse — for windows
+ * that just became visible (a fresh mount, or a re-show). Under hosts the
+ * effects host plays it from a snapshot; elsewhere the frame's own
+ * `.fade-in` transition already draws the same picture, so this is a no-op.
+ * Sheets and genie restores own their own arrival and must not call this.
+ */
+export function playRevealEffect(values: readonly WindowIdentity[]): void {
+  if (!values.length || isMobile()) return;
+  const host = effects();
+  if (!host.hostsEnabled()) return;
+  void host.reveal(values.map((value) => native(value)));
 }
 
 export function requestAttention(value: WindowIdentity): void {
@@ -184,9 +203,7 @@ export function destroyWindowGroup(
   win.takeSheetTeardown()?.();
   const members = clusterMembers(win);
   const host = effects();
-  const style = closeEffect();
-  if (style !== "fade" && host.hostsEnabled() && !isMobile())
-    host.dissolve(style, members, opts.origin);
+  if (host.hostsEnabled() && !isMobile()) host.dissolve(closeEffect(), members, opts.origin);
   const expected = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
   for (const member of members) {
     const transition = applyFrameStateFor(member, {

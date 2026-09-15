@@ -888,6 +888,11 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   const win = handle._platformElement();
   if (!win) return null;
   if (!hostsEnabled() || !win || !win.isConnected) return null;
+  // Modal frames stay live DOM inside `.yore-modal-host`. A layoutsubtree
+  // wrap has to be a child of the screen canvas for hit-testing; lifting
+  // the dialog there paints it under its own fullscreen backdrop. Wrapping
+  // in place looks right but clicks fall through to the dim.
+  if (win.closest(".yore-modal-host")) return null;
   const existing = windowHostOf(win);
   if (existing) return existing;
 

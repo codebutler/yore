@@ -685,11 +685,10 @@ async function doMountWindow(manifest: WindowManifest) {
     frame.setModalTeardown(
       teardownAfterSemanticHide((teardown) => frame.restoreModalTeardown(teardown), teardownModal),
     );
-    // Permanent html-in-canvas host for the modal window too (no-op when
-    // hosts are off) — previously the frame's own deferred wrap covered
-    // this path; since #874 W2 the frame mounts mechanics-only and the
-    // wrap is mount policy, done here.
-    if (hostsEnabled()) wrapWindow(frame);
+    // Do not wrapWindow a modal. A layoutsubtree host has to live on the
+    // screen canvas for hit-testing; lifting the dialog there puts it
+    // under its own fullscreen backdrop. Leave the frame as live DOM in
+    // `.yore-modal-host` so it paints and receives clicks above the dim.
   } else {
     // Wrap BEFORE attachSheet when permanent hosts are on — reparenting
     // mid-capture / mid-warp leaves the genie mesh and glue fighting the

@@ -23,6 +23,7 @@
 import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
 import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./renderer/window-effects-contract.ts";
+import { stackingOrder } from "./renderer/stacking-order.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
 const TASKBAR_HOST_CLASS = "yore-taskbar-host";
@@ -688,8 +689,18 @@ function paintScreenHost(host: HostCanvas) {
     // Direct children only (API contract). Window hosts are lifted to
     // direct children of the screen (see wrapWindow) so hit-testing works.
     const children = [...host.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
-    const stacked = children.filter(
-      (child) => child.id !== "yore-taskbar" && !child.classList.contains(TASKBAR_HOST_CLASS),
+    // Back-to-front by z-index, NOT by DOM order. Raising a window rewrites
+    // its host's z-index in place; the host node never moves (reparenting an
+    // ancestor of the focused element would blur the window being raised).
+    // Drawing in DOM order therefore left a raised window painting *under*
+    // its neighbours while the DOM still hit-tested it on top — activating a
+    // window did not bring it forward, yet it swallowed clicks through the
+    // window covering it.
+    const stacked = stackingOrder(
+      children.filter(
+        (child) => child.id !== "yore-taskbar" && !child.classList.contains(TASKBAR_HOST_CLASS),
+      ),
+      (child) => child.style.zIndex,
     );
     const now = performance.now();
     let fading = false;

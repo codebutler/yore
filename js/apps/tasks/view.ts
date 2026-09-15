@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Tasks view — the to-do UI built on the sdk/gui toolkit (no template.html, no
 // style.css). The model stays in store.ts / dates.ts; this file bridges the
 // store's change callback to signals and renders fluent widgets against them.
@@ -135,7 +136,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
         : []),
     ];
     // Anchor under the due chip: its bottom-left, from the click's bounds.
-    openMenu({ x: at.bounds.left, y: at.bounds.bottom, items: menu });
+    openMenu({ x: at.bounds.left, y: at.bounds.bottom, items: menu }, desktopEnvironment());
   }
   async function pickDate(id: string): Promise<void> {
     const t = getTask(id) as Task | undefined;
@@ -208,7 +209,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
         .onClick(cx.listener(() => cx.dispatch("clear-completed"))),
     );
 
-  const win = cx.window.fill().child(toolbar).child(filterBar).child(listWrap).child(status);
+  const win = cx.window;
+  win.fill().child(toolbar).child(filterBar).child(listWrap).child(status);
 
   // A row is one expression: toggle · (editor when editing, else label) · due ·
   // delete, built on the canonical `ListRow` shell (leading = toggle, trailing

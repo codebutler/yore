@@ -178,22 +178,24 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     mentionCtxStart = ctxStart;
     if (activeMention()) return; // already open — just tracking a new ctxStart
     closeActiveFloater(); // single-active-popover: closes an open smiley grid
-    const handle = openListbox<MentionCandidate>({
-      anchor: () => {
-        const r = textarea.rect();
-        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    const handle = openListbox<MentionCandidate>(
+      {
+        anchor: () => {
+          const r = textarea.rect();
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        },
+        placement: "top-start",
+        maxHeight: 200,
+        renderRow: buildMentionRow,
+        onActivate: (_c, i) => pickCandidate(i),
+        onDismiss: () => {
+          if (activeFloater?.kind === "mention" && activeFloater.handle === handle) {
+            activeFloater = null;
+          }
+        },
       },
-      placement: "top-start",
-      maxHeight: 200,
-      renderRow: buildMentionRow,
-      onActivate: (_c, i) => pickCandidate(i),
-      onDismiss: () => {
-        if (activeFloater?.kind === "mention" && activeFloater.handle === handle) {
-          activeFloater = null;
-        }
-      },
-    });
-    activeFloater = { kind: "mention", handle };
+      textarea.requireEnvironment(),
+    );
   }
 
   function pickCandidate(i: number): void {
@@ -316,14 +318,17 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       right: anchor.left,
       bottom: anchor.bottom,
     };
-    const handle = openPopover({
-      anchor: bounds,
-      content,
-      placement: "top-start",
-      onDismiss: () => {
-        if (activeFloater?.kind === "smiley") activeFloater = null;
+    const handle = openPopover(
+      {
+        anchor: bounds,
+        content,
+        placement: "top-start",
+        onDismiss: () => {
+          if (activeFloater?.kind === "smiley") activeFloater = null;
+        },
       },
-    });
+      textarea.requireEnvironment(),
+    );
     activeFloater = { kind: "smiley", handle };
   }
 

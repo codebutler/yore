@@ -1,3 +1,9 @@
+import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
+import { PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
+import { CHECK_CONTROL_DEFAULTS } from "./check-control-defaults.ts";
+import { GLYPH_DEFAULTS, GLYPH_BADGE_ASSETS, GLYPH_SYNC_PERIOD_MS } from "./glyph-layout.ts";
+import { ICON_LAYOUT_DEFAULTS } from "./widget-defaults.ts";
+import { ICON_ASSETS, LUMINANCE_ICONS } from "./icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
 // .px-* glyph library (icons.css), and the custom webkit scrollbar look
 // (scrollbar.css), owned here as embedded verbatim text instead of separate
@@ -75,6 +81,7 @@ html, body {
   font-size: 14px;
   letter-spacing: 0.03em;
   color: rgb(var(--c-fg) / 0.9);
+  background: var(--bg-desktop, var(--bg-button));
   /* No double-tap-to-zoom on touch devices — the desktop is a fixed-size
      surface, and a stray double tap on a titlebar or icon must not scale the
      whole page. \`manipulation\` keeps normal panning/scrolling; elements that
@@ -119,10 +126,10 @@ canvas.yore-win-host {
 html[data-html-canvas-hosts] #vignette,
 html[data-html-canvas-hosts] #grid,
 html[data-html-canvas-hosts] #content,
-html[data-html-canvas-hosts] yore-desktop {
+html[data-html-canvas-hosts] .yore-desktop {
   pointer-events: none;
 }
-html[data-html-canvas-hosts] yore-desktop-icon {
+html[data-html-canvas-hosts] .yore-desktop-icon {
   pointer-events: auto;
 }
 
@@ -155,6 +162,11 @@ html[data-html-canvas-hosts] .yore-window.fade-in {
 }
 html[data-html-canvas-hosts] .yore-window.fade-in.visible {
   --yore-win-alpha: 1;
+  /* Live html-in-canvas rasters the window element. CSS opacity on that
+   * node freezes in the paint cache (0.4 looks identical to 1; only
+   * opacity:0 culls). filter:opacity does not — measured on the hosted
+   * desktop. Cube faces still use --yore-win-alpha via globalAlpha. */
+  filter: opacity(var(--yore-win-alpha));
 }
 html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.active) {
   --yore-win-alpha: 0.92;
@@ -164,6 +176,7 @@ html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.active) {
 html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active),
 html[data-html-canvas-hosts] .yore-window.yore-run-dialog.fade-in.visible:not(.active) {
   --yore-win-alpha: 1;
+  filter: none;
 }
 
 
@@ -171,7 +184,7 @@ html[data-html-canvas-hosts] .yore-window.yore-run-dialog.fade-in.visible:not(.a
    click-drag on buttons / titlebars / icons doesn't paint a text
    selection. Form controls + contenteditable opt back in so typing
    feels normal. A handful of components are always-copyable display
-   surfaces — yore-statusbar (footers everywhere), .yore-notify (transient
+   surfaces — .yore-statusbar (footers everywhere), .yore-notify (transient
    notification toasts), .yore-dialog-body (alert/confirm/prompt copy) — they
    opt back in here so individual call sites don't have to. Anything
    else with copyable text (chat logs, mail previews, internals panes)
@@ -181,7 +194,7 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
   -webkit-user-select: auto;
   user-select: auto;
 }
-yore-statusbar, yore-statusbar *,
+.yore-statusbar, .yore-statusbar *,
 .yore-notify, .yore-notify *,
 .yore-selectable, .yore-selectable * {
   -webkit-user-select: text;
@@ -285,13 +298,13 @@ input[type="checkbox"], input[type="radio"] {
   -webkit-appearance: none;
   box-sizing: border-box;
   flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
+  width: ${CHECK_CONTROL_DEFAULTS.size}px;
+  height: ${CHECK_CONTROL_DEFAULTS.size}px;
   margin: 0;
   vertical-align: -0.15em;
   display: inline-grid;
   place-content: center;
-  border: 1px solid rgb(var(--c-accent) / 0.5);
+  border: 1px solid rgb(var(--c-accent) / ${CHECK_CONTROL_DEFAULTS.borderOpacity});
   background: var(--bg-input);
   cursor: var(--cursor-pointer);
 }
@@ -303,26 +316,26 @@ input[type="checkbox"]::before, input[type="radio"]::before {
   transition: transform 60ms ease-out;
 }
 input[type="checkbox"]::before {
-  width: 12px;
-  height: 12px;
+  width: ${CHECK_CONTROL_DEFAULTS.mark}px;
+  height: ${CHECK_CONTROL_DEFAULTS.mark}px;
   background-color: rgb(var(--c-accent));
   mask: url(../img/icons/pixelarticons/check.svg) center/contain no-repeat;
   -webkit-mask: url(../img/icons/pixelarticons/check.svg) center/contain no-repeat;
 }
 input[type="radio"]::before {
-  width: 6px;
-  height: 6px;
+  width: ${CHECK_CONTROL_DEFAULTS.radioDot}px;
+  height: ${CHECK_CONTROL_DEFAULTS.radioDot}px;
   border-radius: 50%;
   background: rgb(var(--c-accent));
 }
 input[type="checkbox"]:checked, input[type="radio"]:checked {
-  border-color: rgb(var(--c-accent) / 0.85);
+  border-color: rgb(var(--c-accent) / ${CHECK_CONTROL_DEFAULTS.checkedBorderOpacity});
 }
 input[type="checkbox"]:checked::before, input[type="radio"]:checked::before {
   transform: scale(1);
 }
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
-  outline: 1px solid rgb(var(--c-accent) / 0.6);
+  outline: 1px solid rgb(var(--c-accent) / ${CHECK_CONTROL_DEFAULTS.focusOpacity});
   outline-offset: 1px;
 }
 /* Dim only an unchecked disabled control — a checked+disabled box (e.g. the XP
@@ -331,7 +344,7 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled {
   cursor: var(--cursor-not-allowed);
 }
 input[type="checkbox"]:disabled:not(:checked), input[type="radio"]:disabled:not(:checked) {
-  opacity: 0.5;
+  opacity: ${CHECK_CONTROL_DEFAULTS.disabledOpacity};
 }
 
 /* Range slider — pixel-art look matching the rest of the form chrome.
@@ -342,58 +355,59 @@ input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   background: transparent;
-  cursor: var(--cursor-pointer);
-  height: 18px;
+  cursor: var(--cursor-${SLIDER_DEFAULTS.cursor});
+  width: ${SLIDER_DEFAULTS.width}px;
+  height: ${SLIDER_DEFAULTS.height}px;
   padding: 0;
-  margin: 0 4px;
+  margin: 0 ${SLIDER_DEFAULTS.margin}px;
   vertical-align: middle;
 }
 input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
+  height: ${SLIDER_DEFAULTS.trackHeight}px;
   background: var(--bg-input);
-  border: 1px solid rgb(var(--c-accent) / 0.4);
+  border: 1px solid rgb(var(--c-accent) / ${SLIDER_DEFAULTS.trackBorderOpacity});
   box-sizing: border-box;
 }
 input[type="range"]::-moz-range-track {
-  height: 4px;
+  height: ${SLIDER_DEFAULTS.trackHeight}px;
   background: var(--bg-input);
-  border: 1px solid rgb(var(--c-accent) / 0.4);
+  border: 1px solid rgb(var(--c-accent) / ${SLIDER_DEFAULTS.trackBorderOpacity});
   box-sizing: border-box;
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 10px;
-  height: 14px;
-  background: rgb(var(--c-accent) / 0.9);
-  border: 1px solid rgb(var(--c-fg) / 0.4);
-  margin-top: -6px;       /* center on the 4px track */
-  cursor: var(--cursor-pointer);
+  width: ${SLIDER_DEFAULTS.thumbWidth}px;
+  height: ${SLIDER_DEFAULTS.thumbHeight}px;
+  background: rgb(var(--c-accent) / ${SLIDER_DEFAULTS.thumbOpacity});
+  border: 1px solid rgb(var(--c-fg) / ${SLIDER_DEFAULTS.thumbBorderOpacity});
+  margin-top: ${(SLIDER_DEFAULTS.trackHeight - SLIDER_DEFAULTS.thumbHeight) / 2 - 1}px;       /* center on the 4px track */
+  cursor: var(--cursor-${SLIDER_DEFAULTS.thumbCursor});
 }
 input[type="range"]::-moz-range-thumb {
-  width: 10px;
-  height: 14px;
-  background: rgb(var(--c-accent) / 0.9);
-  border: 1px solid rgb(var(--c-fg) / 0.4);
+  width: ${SLIDER_DEFAULTS.thumbWidth}px;
+  height: ${SLIDER_DEFAULTS.thumbHeight}px;
+  background: rgb(var(--c-accent) / ${SLIDER_DEFAULTS.thumbOpacity});
+  border: 1px solid rgb(var(--c-fg) / ${SLIDER_DEFAULTS.thumbBorderOpacity});
   border-radius: 0;
-  cursor: var(--cursor-pointer);
+  cursor: var(--cursor-${SLIDER_DEFAULTS.thumbCursor});
 }
 input[type="range"]:hover::-webkit-slider-thumb  { background: rgb(var(--c-accent)); }
 input[type="range"]:hover::-moz-range-thumb       { background: rgb(var(--c-accent)); }
-input[type="range"]:active::-webkit-slider-thumb { background: rgb(var(--c-accent)); cursor: var(--cursor-grabbing); }
-input[type="range"]:active::-moz-range-thumb      { background: rgb(var(--c-accent)); cursor: var(--cursor-grabbing); }
+input[type="range"]:active::-webkit-slider-thumb { background: rgb(var(--c-accent)); cursor: var(--cursor-${SLIDER_DEFAULTS.thumbActiveCursor}); }
+input[type="range"]:active::-moz-range-thumb      { background: rgb(var(--c-accent)); cursor: var(--cursor-${SLIDER_DEFAULTS.thumbActiveCursor}); }
 input[type="range"]:focus { outline: none; }
 input[type="range"]:focus-visible::-webkit-slider-thumb {
-  outline: 1px solid rgb(var(--c-accent) / 0.7);
+  outline: 1px solid rgb(var(--c-accent) / ${SLIDER_DEFAULTS.focusOpacity});
   outline-offset: 1px;
 }
 input[type="range"]:focus-visible::-moz-range-thumb {
-  outline: 1px solid rgb(var(--c-accent) / 0.7);
+  outline: 1px solid rgb(var(--c-accent) / ${SLIDER_DEFAULTS.focusOpacity});
   outline-offset: 1px;
 }
 input[type="range"]:disabled {
-  opacity: 0.45;
-  cursor: var(--cursor-not-allowed);
+  opacity: ${SLIDER_DEFAULTS.disabledOpacity};
+  cursor: var(--cursor-${SLIDER_DEFAULTS.disabledCursor});
 }
 
 /* Buttons get a sensible default; the yore-window apps that want a
@@ -519,22 +533,33 @@ progress::-moz-progress-bar { background: rgb(var(--c-accent) / 0.55); }
    translates by exactly one tile width — so the march is perfectly seamless at
    any angle. (Both the webkit track pseudo and the element background are styled
    so it animates in Chromium and Firefox.) */
+@property --yore-progress-phase {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 progress:not([value]),
 progress:not([value])::-webkit-progress-bar {
-  background-color: rgb(var(--c-accent) / 0.08);
+  background-color: rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.trackOpacity});
   background-image: linear-gradient(
-    -45deg,
-    rgb(var(--c-accent) / 0.3) 25%,
-    transparent 25% 50%,
-    rgb(var(--c-accent) / 0.3) 50% 75%,
-    transparent 75%
+    ${PROGRESS_INDETERMINATE_RECIPE.angleDegrees}deg,
+    rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}%,
+    transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}%,
+    rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%,
+    transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%
   );
-  background-size: 14px 14px;
-  animation: yore-progress-march 0.6s linear infinite;
+  background-position: var(--yore-progress-phase) 0;
+  background-size: ${PROGRESS_INDETERMINATE_RECIPE.tileSize}px ${PROGRESS_INDETERMINATE_RECIPE.tileSize}px;
+}
+progress:not([value]) {
+  animation: var(--yore-progress-animation, yore-progress-march ${PROGRESS_INDETERMINATE_RECIPE.periodMs}ms linear infinite);
+}
+progress:not([value])::-webkit-progress-bar {
+  animation: none;
 }
 @keyframes yore-progress-march {
   to {
-    background-position: -14px 0;
+    --yore-progress-phase: ${PROGRESS_INDETERMINATE_RECIPE.travelX}px;
   }
 }
 
@@ -663,20 +688,20 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    overlay positioning, alias/shared corner-badge anchor) all live here.
    Pair with \`createGlyph\` in js/icon-glyph.js for the JS side. */
 .yore-glyph {
-  --yore-glyph-size: 28px;
-  --yore-glyph-icon: 24px;
-  --yore-glyph-overlay: 12px;
-  --yore-glyph-overlay-offset: -2px;
+  --yore-glyph-size: ${GLYPH_DEFAULTS.box}px;
+  --yore-glyph-icon: ${GLYPH_DEFAULTS.icon}px;
+  --yore-glyph-overlay: ${GLYPH_DEFAULTS.overlay}px;
+  --yore-glyph-overlay-offset: ${GLYPH_DEFAULTS.overlayOffset}px;
   /* Content size of the alias/shared corner-mark box. Add 2px for the
      1px border each side to get the visual size. Smaller than the
      composed --yore-glyph-overlay because it's a modifier indicator, not
      a primary icon overlay. Surfaces with very small icons should
      override this — see .yore-start-icon. */
-  --yore-glyph-badge: 9px;
+  --yore-glyph-badge: ${GLYPH_DEFAULTS.badge}px;
   /* Centered inside-icon size (for { base, inside } specs) — ~45% of
      the icon so the surrounding folder shape stays clearly visible. */
-  --yore-glyph-inside: calc(var(--yore-glyph-icon) * 0.45);
-  --yore-glyph-accent: 0.85;
+  --yore-glyph-inside: calc(var(--yore-glyph-icon) * ${GLYPH_DEFAULTS.insideRatio});
+  --yore-glyph-accent: ${GLYPH_DEFAULTS.accent};
   position: relative;
   width: var(--yore-glyph-size);
   height: var(--yore-glyph-size);
@@ -711,11 +736,11 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    when the base is a folder (or similar container) and the inner icon
    reads as "what's in the folder" — e.g. /Home/Library/Mail =
    px-folder + px-mail inside. Sized via --yore-glyph-inside; defaults
-   to 60% of the icon size, with a slight downward bias (top 55%) so
+   to 45% of the icon size, with a slight downward bias (top 55%) so
    it sits in the folder's body rather than over the tab. */
 .yore-glyph > .yore-glyph-inside.px-icon {
   position: absolute;
-  top: 55%;
+  top: ${GLYPH_DEFAULTS.insideTop * 100}%;
   left: 50%;
   transform: translate(-50%, -50%);
   width: var(--yore-glyph-inside);
@@ -728,7 +753,7 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    .yore-alias-glyph picks it up (Filer tiles, desktop icons, etc.).
    Renderers add the class when the entry is an alias or shortcut. */
 .yore-alias-glyph { position: relative; }
-.yore-alias-glyph::after {
+.yore-alias-glyph::before {
   content: '';
   position: absolute;
   left: var(--yore-glyph-overlay-offset);
@@ -739,11 +764,17 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   height: var(--yore-glyph-badge);
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-fg) / 0.7);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23284870'/></svg>");
-  background-size: calc(var(--yore-glyph-badge) - 2px);
-  background-position: center;
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
+}
+.yore-alias-glyph::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--yore-glyph-overlay-offset) + 2px);
+  bottom: calc(var(--yore-glyph-overlay-offset) + 2px);
+  width: calc(var(--yore-glyph-badge) - 2px);
+  height: calc(var(--yore-glyph-badge) - 2px);
+  background-color: rgb(var(--c-fg));
+  -webkit-mask: url("../${GLYPH_BADGE_ASSETS.alias}") center/contain no-repeat;
+  mask: url("../${GLYPH_BADGE_ASSETS.alias}") center/contain no-repeat;
 }
 
 /* Shared-folder badge — a "share" symbol in a bordered box pinned to
@@ -775,9 +806,9 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   bottom: calc(var(--yore-glyph-overlay-offset) + 2px);
   width: calc(var(--yore-glyph-badge) - 2px);
   height: calc(var(--yore-glyph-badge) - 2px);
-  background-color: #284870;
-  -webkit-mask: url("../img/icons/hackernoon/solid/share-solid.svg") center/contain no-repeat;
-  mask: url("../img/icons/hackernoon/solid/share-solid.svg") center/contain no-repeat;
+  background-color: rgb(var(--c-fg));
+  -webkit-mask: url("../${GLYPH_BADGE_ASSETS.shared}") center/contain no-repeat;
+  mask: url("../${GLYPH_BADGE_ASSETS.shared}") center/contain no-repeat;
 }
 
 /* Folder-sync: file is actively uploading/downloading. Same badge chrome
@@ -800,10 +831,10 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   bottom: calc(var(--yore-glyph-overlay-offset) + 2px);
   width: calc(var(--yore-glyph-badge) - 2px);
   height: calc(var(--yore-glyph-badge) - 2px);
-  background-color: #284870;
-  -webkit-mask: url("../img/icons/pixelarticons/v1/sync.svg") center/contain no-repeat;
-  mask: url("../img/icons/pixelarticons/v1/sync.svg") center/contain no-repeat;
-  animation: yore-syncing-spin 1.2s linear infinite;
+  background-color: rgb(var(--c-fg));
+  -webkit-mask: url("../${GLYPH_BADGE_ASSETS.syncing}") center/contain no-repeat;
+  mask: url("../${GLYPH_BADGE_ASSETS.syncing}") center/contain no-repeat;
+  animation: yore-syncing-spin ${GLYPH_SYNC_PERIOD_MS}ms linear infinite;
 }
 @keyframes yore-syncing-spin {
   to { transform: rotate(360deg); }
@@ -844,13 +875,13 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    border for borderless icon nav buttons (Filer back/forward, Browser
    navigation). Apps may add a per-app modifier class for accent
    color tweaks.
-   The selector also catches plain <button> children of <yore-toolbar>
+   The selector also catches plain <button> children of .yore-toolbar
    so apps don't have to remember to add the class (sheet, write, etc.
    were independently re-implementing this — Eric called it out as a
    gap). Inline-flex + center keeps icon-only buttons visually balanced
    instead of relying on each .px-icon's vertical-align baseline. */
 .yore-toolbar-btn,
-yore-toolbar > button {
+.yore-toolbar > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -868,14 +899,14 @@ yore-toolbar > button {
   min-width: 0;
 }
 .yore-toolbar-btn:hover:not(:disabled):not([disabled]),
-yore-toolbar > button:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
+.yore-toolbar > button:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
 .yore-toolbar-btn:active:not(:disabled):not([disabled]),
-yore-toolbar > button:active:not(:disabled) { background: rgb(var(--c-accent) / 0.2); }
+.yore-toolbar > button:active:not(:disabled) { background: rgb(var(--c-accent) / 0.2); }
 /* Active toolstate (Bold/Italic pressed-down look while the selection
    matches the format). Sheet and Write both use the same convention,
    so promote it to the shared rule. */
 .yore-toolbar-btn[data-active="true"],
-yore-toolbar > button[data-active="true"] {
+.yore-toolbar > button[data-active="true"] {
   background: rgb(var(--c-accent) / 0.22);
   border-color: rgb(var(--c-accent) / 0.7);
 }
@@ -885,7 +916,7 @@ yore-toolbar > button[data-active="true"] {
    short-circuits, but this matches the visual affordance). */
 .yore-toolbar-btn:disabled,
 .yore-toolbar-btn[disabled],
-yore-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); pointer-events: none; }
+.yore-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); pointer-events: none; }
 .yore-toolbar-btn--icon {
   width: 24px;
   height: 22px;
@@ -898,7 +929,7 @@ yore-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); po
   color: rgb(var(--c-accent) / 1);
 }
 .yore-toolbar-btn--icon .px-icon,
-yore-toolbar > button .px-icon { width: 14px; height: 14px; }
+.yore-toolbar > button .px-icon { width: 14px; height: 14px; }
 
 /* Flex spacer. \`<div class="spacer">\` (or any element) pushes following
    siblings to the end of a flex container. Replaces every per-app
@@ -987,15 +1018,6 @@ yore-toolbar > button .px-icon { width: 14px; height: 14px; }
   #content ::selection    { background: rgb(var(--c-accent) / 0.25); }
   .inline-co-icon         { filter: url(../img/filters.svg#blueprint-dark); }
   .yore-blueprint-img       { filter: url(../img/filters.svg#blueprint-dark); }
-  .yore-alias-glyph::after {
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23a0c8ff'/></svg>");
-  }
-  .yore-shared-glyph::after {
-    background-color: #a0c8ff;
-  }
-  .yore-syncing-glyph::after {
-    background-color: #a0c8ff;
-  }
 }
 
 /* ── Mobile defaults ─────────────────────────────────────────────────
@@ -1043,7 +1065,7 @@ const ICONS_CSS = `
 /* Icon-set mask helper. An inline icon sized to 1em that picks up the
    surrounding text color via \`currentColor\`. Use:
        <span class="px-icon px-play"></span>
-   To add a new icon, drop one line in the per-icon block below.
+   To add a new icon, update icon-assets.ts and regenerate icon-vectors.ts.
 
    ── Conventions ──────────────────────────────────────────────────────
    1. Icons live in img/icons/<set>/ with per-set LICENSE alongside.
@@ -1076,13 +1098,13 @@ const ICONS_CSS = `
 
 .px-icon {
   display: inline-block;
-  width: 1em;
-  height: 1em;
+  width: ${ICON_LAYOUT_DEFAULTS.width.value}em;
+  height: ${ICON_LAYOUT_DEFAULTS.height.value}em;
   vertical-align: -0.125em;
   background-color: currentColor;
   mask: var(--icon) center/contain no-repeat;
   -webkit-mask: var(--icon) center/contain no-repeat;
-  flex: 0 0 auto;
+  flex: ${ICON_LAYOUT_DEFAULTS.grow} ${ICON_LAYOUT_DEFAULTS.shrink} auto;
 }
 
 /* Lower-level mask primitive — applies the mask + currentColor tint
@@ -1099,292 +1121,13 @@ const ICONS_CSS = `
   height: 22px;
 }
 
-/* Media controls */
-.px-expand        { --icon: url(../img/icons/pixelarticons/expand.svg); }
-.px-play          { --icon: url(../img/icons/pixelarticons/play.svg); }
-.px-pause         { --icon: url(../img/icons/pixelarticons/v1/pause.svg); }
-.px-sync          { --icon: url(../img/icons/pixelarticons/v1/sync.svg); }
-.px-play-solid    { --icon: url(../img/icons/yore/play-solid.svg); }
-.px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
-.px-stop          { --icon: url(../img/icons/yore/stop.svg); }
-.px-eject         { --icon: url(../img/icons/yore/eject.svg); }
-.px-hdd           { --icon: url(../img/icons/yore/hdd.svg); }
+${Object.entries(ICON_ASSETS)
+  .map(
+    ([name, path]) =>
+      `.px-${name} { --icon: url(../${path}); ${LUMINANCE_ICONS.has(name) ? "mask-mode: luminance; -webkit-mask-source-type: luminance;" : ""} }`,
+  )
+  .join("\n")}
 
-/* Window tiling / split-screen (maximize-button right-click menu) */
-.px-snap-left         { --icon: url(../img/icons/yore/snap-left.svg); }
-.px-snap-right        { --icon: url(../img/icons/yore/snap-right.svg); }
-.px-snap-top          { --icon: url(../img/icons/yore/snap-top.svg); }
-.px-snap-bottom       { --icon: url(../img/icons/yore/snap-bottom.svg); }
-.px-snap-top-left     { --icon: url(../img/icons/yore/snap-top-left.svg); }
-.px-snap-top-right    { --icon: url(../img/icons/yore/snap-top-right.svg); }
-.px-snap-bottom-left  { --icon: url(../img/icons/yore/snap-bottom-left.svg); }
-.px-snap-bottom-right { --icon: url(../img/icons/yore/snap-bottom-right.svg); }
-.px-prev          { --icon: url(../img/icons/pixelarticons/v1/prev.svg); }
-.px-next          { --icon: url(../img/icons/pixelarticons/v1/next.svg); }
-.px-shuffle       { --icon: url(../img/icons/pixelarticons/shuffle.svg); }
-.px-shuffle-hn    { --icon: url(../img/icons/hackernoon/regular/shuffle.svg); }
-.px-shapes        { --icon: url(../img/icons/pixelarticons/shapes.svg); }
-.px-repeat        { --icon: url(../img/icons/pixelarticons/repeat.svg); }
-.px-volume        { --icon: url(../img/icons/pixelarticons/volume.svg); }
-.px-volume-1      { --icon: url(../img/icons/pixelarticons/volume-1.svg); }
-.px-volume-2      { --icon: url(../img/icons/pixelarticons/volume-2.svg); }
-.px-volume-3      { --icon: url(../img/icons/pixelarticons/volume-3.svg); }
-.px-volume-x      { --icon: url(../img/icons/pixelarticons/v1/volume-x.svg); }
-.px-speaker       { --icon: url(../img/icons/pixelarticons/v1/speaker.svg); }
-.px-settings-cog  { --icon: url(../img/icons/pixelarticons/settings-2.svg); }
-
-/* Status / feedback */
-.px-check         { --icon: url(../img/icons/pixelarticons/check.svg); }
-.px-check-double  { --icon: url(../img/icons/pixelarticons/check-double.svg); }
-.px-checkbox      { --icon: url(../img/icons/pixelarticons/checkbox.svg); }
-.px-checkbox-on   { --icon: url(../img/icons/pixelarticons/checkbox-on.svg); }
-.px-checklist     { --icon: url(../img/icons/pixelarticons/v1/checklist.svg); }
-.px-clock         { --icon: url(../img/icons/pixelarticons/clock.svg); }
-.px-calendar-2    { --icon: url(../img/icons/pixelarticons/calendar-2.svg); }
-.px-calendar      { --icon: url(../img/icons/pixelarticons/calendar.svg); }
-.px-calendar-weeks { --icon: url(../img/icons/pixelarticons/calendar-weeks.svg); }
-.px-more-h,
-.px-more-horizontal { --icon: url(../img/icons/pixelarticons/more-horizontal.svg); }
-
-/* Chat / rooms */
-.px-crown         { --icon: url(../img/icons/pixelarticons/crown.svg); }
-.px-shield        { --icon: url(../img/icons/pixelarticons/shield.svg); }
-.px-lock          { --icon: url(../img/icons/pixelarticons/lock.svg); }
-.px-unlock        { --icon: url(../img/icons/pixelarticons/unlock.svg); }
-.px-hash          { --icon: url(../img/icons/pixelarticons/hash.svg); }
-
-/* DM action bar */
-.px-zap           { --icon: url(../img/icons/pixelarticons/zap.svg); }
-.px-cancel        { --icon: url(../img/icons/pixelarticons/cancel.svg); }
-.px-user-plus     { --icon: url(../img/icons/pixelarticons/user-plus.svg); }
-.px-user-x        { --icon: url(../img/icons/pixelarticons/user-x.svg); }
-.px-info-box      { --icon: url(../img/icons/pixelarticons/info-box.svg); }
-.px-send          { --icon: url(../img/icons/pixelarticons/send.svg); }
-.px-lightbulb     { --icon: url(../img/icons/pixelarticons/lightbulb.svg); }
-
-/* Buddy-list footer buttons */
-.px-message       { --icon: url(../img/icons/pixelarticons/message.svg); }
-.px-users         { --icon: url(../img/icons/pixelarticons/users.svg); }
-.px-buzz         { --icon: url(../img/icons/yore/buzz.svg); }
-.px-logout        { --icon: url(../img/icons/pixelarticons/logout.svg); }
-
-/* Navigation / disclosure */
-.px-chevron-down  { --icon: url(../img/icons/pixelarticons/chevron-down.svg); }
-.px-chevron-right { --icon: url(../img/icons/pixelarticons/chevron-right.svg); }
-.px-chevron-left  { --icon: url(../img/icons/pixelarticons/chevron-left.svg); }
-.px-chevron-down-2  { --icon: url(../img/icons/pixelarticons/chevron-down-2.svg); }
-.px-chevron-up-2    { --icon: url(../img/icons/pixelarticons/chevron-up-2.svg); }
-.px-chevron-left-2  { --icon: url(../img/icons/pixelarticons/chevron-left-2.svg); }
-.px-chevron-right-2 { --icon: url(../img/icons/pixelarticons/chevron-right-2.svg); }
-.px-enter-key     { --icon: url(../img/icons/pixelarticons/corner-down-left.svg); }
-.px-icons         { --icon: url(../img/icons/pixelarticons/icons.svg); }
-
-/* Disk Usage */
-.px-chart         { --icon: url(../img/icons/pixelarticons/chart.svg); }
-
-/* Text formatting (HackerNoon — Pixelarticons doesn't ship B/I/U) */
-.px-bold-solid       { --icon: url(../img/icons/hackernoon/solid/bold-solid.svg); }
-.px-italics-solid    { --icon: url(../img/icons/hackernoon/solid/italics-solid.svg); }
-.px-underline-solid  { --icon: url(../img/icons/hackernoon/solid/underline-solid.svg); }
-.px-strike-solid     { --icon: url(../img/icons/hackernoon/solid/strike-through-solid.svg); }
-
-/* Brand glyphs (HackerNoon — Pixelarticons doesn't ship brand logos) */
-.px-github           { --icon: url(../img/icons/hackernoon/brands/github.svg); }
-.px-linkedin         { --icon: url(../img/icons/hackernoon/brands/linkedin.svg); }
-.px-twitter          { --icon: url(../img/icons/hackernoon/brands/twitter.svg); }
-.px-apple            { --icon: url(../img/icons/hackernoon/brands/apple.svg); }
-
-/* Apple command symbol (used by Start button) — HackerNoon. */
-.px-command          { --icon: url(../img/icons/hackernoon/solid/command-solid.svg); }
-
-/* Awards / honors (HackerNoon — Pixelarticons has no star) */
-.px-star-solid       { --icon: url(../img/icons/hackernoon/solid/star-solid.svg); }
-
-/* Generic px-* mask icons used via paintGlyph + app registry entries. */
-.px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }
-.px-archive       { --icon: url(../img/icons/pixelarticons/archive.svg); }
-.px-at-sign       { --icon: url(../img/icons/pixelarticons/at-sign.svg); }
-.px-cd            { --icon: url(../img/icons/yore/cd.svg); }
-.px-contact       { --icon: url(../img/icons/pixelarticons/contact.svg); }
-.px-arrow-left    { --icon: url(../img/icons/pixelarticons/arrow-left.svg); }
-.px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
-.px-arrow-up      { --icon: url(../img/icons/pixelarticons/arrow-up.svg); }
-.px-file          { --icon: url(../img/icons/pixelarticons/file.svg); }
-.px-app           { --icon: url(../img/icons/pixelarticons/app-windows.svg); }
-.px-frame         { --icon: url(../img/icons/pixelarticons/frame.svg); }
-.px-file-text     { --icon: url(../img/icons/pixelarticons/file-text.svg); }
-.px-eye           { --icon: url(../img/icons/pixelarticons/eye.svg); }
-.px-eye-off       { --icon: url(../img/icons/pixelarticons/eye-off.svg); }
-.px-megaphone     { --icon: url(../img/icons/pixelarticons/megaphone.svg); }
-.px-trophy        { --icon: url(../img/icons/pixelarticons/trophy.svg); }
-.px-bomb          { --icon: url(../img/icons/noun-project/8-bit-bomb.svg); }
-.px-flag          { --icon: url(../img/icons/pixelarticons/flag.svg); }
-
-/* App / desktop / start-menu icons. */
-.px-ai-user-circle { --icon: url(../img/icons/pixelarticons/ai-user-circle.svg); }
-.px-user          { --icon: url(../img/icons/pixelarticons/user.svg); }
-.px-avatar-square { --icon: url(../img/icons/pixelarticons/avatar-square.svg); }
-.px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
-.px-building-community { --icon: url(../img/icons/pixelarticons/building-community.svg); }
-.px-book          { --icon: url(../img/icons/pixelarticons/book-open.svg); }
-.px-notebook      { --icon: url(../img/icons/pixelarticons/notebook.svg); }
-.px-article       { --icon: url(../img/icons/pixelarticons/article.svg); }
-.px-bookmark      { --icon: url(../img/icons/pixelarticons/bookmark.svg); }
-.px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }
-.px-home          { --icon: url(../img/icons/pixelarticons/home.svg); }
-.px-toolcase      { --icon: url(../img/icons/pixelarticons/tool-case-sharp.svg); }
-.px-sunglasses    { --icon: url(../img/icons/pixelarticons/sunglasses.svg); }
-.px-terminal      { --icon: url(../img/icons/pixelarticons/terminal.svg); }
-.px-script        { --icon: url(../img/icons/pixelarticons/script.svg); }
-.px-list-box      { --icon: url(../img/icons/pixelarticons/list-box-sharp.svg); }
-.px-blocks        { --icon: url(../img/icons/pixelarticons/blocks.svg); }
-.px-grid-2x2      { --icon: url(../img/icons/pixelarticons/grid-2x2-2.svg); }
-.px-sidebar       { --icon: url(../img/icons/pixelarticons/v1/layout-sidebar-left.svg); }
-.px-library       { --icon: url(../img/icons/pixelarticons/library.svg); }
-.px-castle        { --icon: url(../img/icons/pixelarticons/castle.svg); }
-.px-globe         { --icon: url(../img/icons/pixelarticons/globe.svg); }
-.px-external-link { --icon: url(../img/icons/pixelarticons/external-link.svg); }
-.px-server        { --icon: url(../img/icons/pixelarticons/server.svg); }
-.px-cloud-server  { --icon: url(../img/icons/pixelarticons/cloud-server.svg); }
-.px-database      { --icon: url(../img/icons/pixelarticons/database.svg); }
-.px-music         { --icon: url(../img/icons/pixelarticons/music.svg); }
-.px-audio-waveform { --icon: url(../img/icons/pixelarticons/audio-waveform.svg); }
-.px-cat           { --icon: url(../img/icons/noun-project/cat.svg); }
-.px-cat-pixel     { --icon: url(../img/icons/noun-project/cat-pixel.svg); }
-.px-spade         { --icon: url(../img/icons/noun-project/spade.svg); }
-.px-heart         { --icon: url(../img/icons/pixelarticons/heart.svg); }
-.px-pencil        { --icon: url(../img/icons/noun-project/pencil.svg); }
-.px-pencil-hn     { --icon: url(../img/icons/hackernoon/regular/pencil.svg); }
-.px-pen-square    { --icon: url(../img/icons/pixelarticons/pen-square.svg); }
-.px-note          { --icon: url(../img/icons/pixelarticons/note.svg); }
-.px-sticker       { --icon: url(../img/icons/pixelarticons/sticker.svg); }
-.px-media         { --icon: url(../img/icons/hackernoon/purcats/media.svg); }
-.px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }
-.px-image         { --icon: url(../img/icons/pixelarticons/image.svg); }
-.px-images        { --icon: url(../img/icons/pixelarticons/images.svg); }
-.px-camera        { --icon: url(../img/icons/pixelarticons/camera.svg); }
-.px-video         { --icon: url(../img/icons/pixelarticons/video.svg); }
-.px-video-np      { --icon: url(../img/icons/noun-project/video.svg); }
-.px-clapperboard  { --icon: url(../img/icons/pixelarticons/clapperboard.svg); }
-.px-paint-brush   { --icon: url(../img/icons/hackernoon/regular/paint-brush.svg); }
-.px-brush         { --icon: url(../img/icons/pixelarticons/brush.svg); }
-/* Paint tool icons — pixelarticons doesn't ship eraser / bucket /
-   eyedropper / diagonal-line glyphs, so they live in pc/. */
-.px-paint-eraser     { --icon: url(../img/icons/yore/paint-eraser.svg); }
-.px-fill-half        { --icon: url(../img/icons/pixelarticons/v1/fill-half.svg); }
-.px-paint-eyedropper { --icon: url(../img/icons/yore/paint-eyedropper.svg); }
-.px-paint-line       { --icon: url(../img/icons/yore/paint-line.svg); }
-.px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
-.px-egg           { --icon: url(../img/icons/noun-project/pixel-pet.svg); }
-.px-tama          { --icon: url(../img/icons/yore/tama.svg); }
-.px-volleyball    { --icon: url(../img/icons/noun-project/volleyball.svg); }
-.px-spiral        { --icon: url(../img/icons/noun-project/spiral.svg); }
-.px-ghost         { --icon: url(../img/icons/noun-project/ghost.svg); }
-.px-gamepad       { --icon: url(../img/icons/pixelarticons/gamepad.svg); }
-.px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
-.px-node          { --icon: url(../img/icons/pixelarticons/git-commit.svg); }
-.px-scissors      { --icon: url(../img/icons/pixelarticons/scissors.svg); }
-.px-alien         { --icon: url(../img/icons/yore/alien.svg); }
-.px-asteroid      { --icon: url(../img/icons/yore/asteroid.svg); }
-.px-robot-face-happy { --icon: url(../img/icons/pixelarticons/robot-face-happy.svg); }
-.px-robot         { --icon: url(../img/icons/noun-project/robot.svg); }
-.px-lime          { --icon: url(../img/icons/yore/lime.svg); }
-.px-gun           { --icon: url(../img/icons/noun-project/gun.svg); }
-.px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }
-.px-upload        { --icon: url(../img/icons/pixelarticons/upload.svg); }
-.px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
-.px-rss           { --icon: url(../img/icons/pixelarticons/rss.svg); }
-.px-rss-square    { --icon: url(../img/icons/pixelarticons/rss-square.svg); }
-.px-radio-on      { --icon: url(../img/icons/yore/radio-on.svg); }
-.px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }
-.px-square        { --icon: url(../img/icons/pixelarticons/square.svg); }
-.px-moon          { --icon: url(../img/icons/pixelarticons/moon.svg); }
-.px-power         { --icon: url(../img/icons/pixelarticons/power.svg); }
-.px-modem         { --icon: url(../img/icons/pixelarticons/modem.svg); }
-.px-monitor       { --icon: url(../img/icons/pixelarticons/monitor.svg); }
-.px-cellular-signal-0 { --icon: url(../img/icons/pixelarticons/cellular-signal-0.svg); }
-.px-cellular-signal-2 { --icon: url(../img/icons/pixelarticons/cellular-signal-2.svg); }
-.px-cellular-signal-3 { --icon: url(../img/icons/pixelarticons/cellular-signal-3.svg); }
-.px-search        { --icon: url(../img/icons/pixelarticons/search.svg); }
-.px-link          { --icon: url(../img/icons/pixelarticons/link.svg); }
-.px-share         { --icon: url(../img/icons/hackernoon/regular/share.svg); }
-.px-handshake     { --icon: url(../img/icons/hackernoon/regular/handshake.svg); }
-.px-printer       { --icon: url(../img/icons/pixelarticons/printer.svg); }
-.px-sparkles      { --icon: url(../img/icons/pixelarticons/sparkles.svg); }
-.px-undo          { --icon: url(../img/icons/pixelarticons/undo.svg); }
-.px-redo          { --icon: url(../img/icons/pixelarticons/redo.svg); }
-.px-forward       { --icon: url(../img/icons/pixelarticons/forward.svg); }
-.px-delete        { --icon: url(../img/icons/pixelarticons/delete.svg); }
-.px-copy          { --icon: url(../img/icons/pixelarticons/copy.svg); }
-.px-reload        { --icon: url(../img/icons/pixelarticons/reload.svg); }
-.px-download      { --icon: url(../img/icons/pixelarticons/download.svg); }
-.px-arrow-down    { --icon: url(../img/icons/pixelarticons/arrow-down.svg); }
-.px-chevron-up    { --icon: url(../img/icons/pixelarticons/chevron-up.svg); }
-.px-plus          { --icon: url(../img/icons/pixelarticons/plus.svg); }
-.px-minus         { --icon: url(../img/icons/pixelarticons/minus.svg); }
-.px-close         { --icon: url(../img/icons/pixelarticons/close.svg); }
-.px-minus-box     { --icon: url(../img/icons/pixelarticons/minus-box.svg); }
-.px-text-align-left   { --icon: url(../img/icons/pixelarticons/text-align-left.svg); }
-.px-text-align-center { --icon: url(../img/icons/pixelarticons/text-align-center.svg); }
-.px-text-align-right  { --icon: url(../img/icons/pixelarticons/text-align-right.svg); }
-/* Object alignment (Burst arrange controls). */
-.px-align-left        { --icon: url(../img/icons/pixelarticons/align-start-vertical.svg); }
-.px-align-middle      { --icon: url(../img/icons/pixelarticons/align-center-vertical.svg); }
-.px-align-right       { --icon: url(../img/icons/pixelarticons/align-end-vertical.svg); }
-.px-align-top         { --icon: url(../img/icons/pixelarticons/align-start-horizontal.svg); }
-.px-align-middle-vert { --icon: url(../img/icons/pixelarticons/align-center-horizontal.svg); }
-.px-align-bottom      { --icon: url(../img/icons/pixelarticons/align-end-horizontal.svg); }
-/* Pixelarticons doesn't ship indent/outdent — borrow from HackerNoon. */
-.px-indent        { --icon: url(../img/icons/hackernoon/regular/indent.svg); }
-.px-outdent       { --icon: url(../img/icons/hackernoon/regular/outdent.svg); }
-.px-bulletlist    { --icon: url(../img/icons/pixelarticons/bulletlist.svg); }
-.px-numbered-list { --icon: url(../img/icons/hackernoon/regular/numbered-list.svg); }
-
-/* Spreadsheet — row/col ops + number format. Pixelarticons v1 has the
-   table-aware add-row/add-col we want; v2 dropped them. delete-row /
-   delete-col are hand-drawn (pc/) by stripping the \`+\` glyph off the
-   v1 add-row / add-col paths and replacing it with a \`−\`. */
-.px-add-row       { --icon: url(../img/icons/pixelarticons/v1/add-row.svg); }
-.px-add-col       { --icon: url(../img/icons/pixelarticons/v1/add-col.svg); }
-.px-delete-row    { --icon: url(../img/icons/yore/delete-row.svg); }
-.px-delete-col    { --icon: url(../img/icons/yore/delete-col.svg); }
-.px-delete        { --icon: url(../img/icons/pixelarticons/delete.svg); }
-.px-dollar        { --icon: url(../img/icons/pixelarticons/v1/dollar.svg); }
-.px-percent       { --icon: url(../img/icons/pixelarticons/v1/percent.svg); }
-.px-computer      { --icon: url(../img/icons/pixelarticons/computer.svg); }
-.px-pc-case       { --icon: url(../img/icons/pixelarticons/pc-case.svg); }
-.px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
-.px-save          { --icon: url(../img/icons/pixelarticons/save.svg); }
-/* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
-.px-dosbox        { --icon: url(../img/icons/yore/dosbox.svg); }
-/* Isometric voxel cube wireframe — ClassiCube app icon. */
-.px-classicube    { --icon: url(../img/icons/yore/classicube.svg); }
-/* Pixel wine glass — Wine (wine-assembly Win98 runner) app icon. */
-.px-wine          { --icon: url(../img/icons/yore/wine.svg); }
-/* Linux Tux silhouette — Linux app icon. */
-.px-linux         { --icon: url(../img/icons/yore/linux.svg); }
-/* Painter's easel — the Studio app group icon. */
-.px-easel         { --icon: url(../img/icons/yore/easel.svg); }
-/* Official TIC-80 icon geometry recolored white-ink/black-hole — the
-   SVG is a luminance mask, not the usual alpha mask. */
-.px-tic80         { --icon: url(../img/icons/yore/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
-/* WASM-4 fantasy console icon — 4-block palette grid in a screen bezel.
-   Luminance mask so white-ink SVG tints with the icon color. */
-.px-wasm4         { --icon: url(../img/icons/yore/wasm4.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
-/* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.
-   Open lid for empty, solid for filled. */
-.px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }
-.px-trash-filled  { --icon: url(../img/icons/hackernoon/solid/trash-solid.svg); }
-
-/* Slide app icons. */
-.px-card          { --icon: url(../img/icons/pixelarticons/card.svg); }
-.px-section-copy  { --icon: url(../img/icons/pixelarticons/section-copy.svg); }
-.px-section-plus  { --icon: url(../img/icons/pixelarticons/section-plus.svg); }
-.px-presentation  { --icon: url(../img/icons/pixelarticons/presentation.svg); }
-.px-circle        { --icon: url(../img/icons/pixelarticons/circle.svg); }
-.px-cursor        { --icon: url(../img/icons/pixelarticons/cursor-minimal.svg); }
-.px-text-box      { --icon: url(../img/icons/pixelarticons/text-cursor-input.svg); }
-.px-edit          { --icon: url(../img/icons/pixelarticons/magic-edit.svg); }
 `;
 
 const BASE_CSS_ABS = absolutizeUrls(BASE_CSS, `${CSS_DIR}base.css`);
@@ -1398,7 +1141,7 @@ const ICONS_CSS_ABS = absolutizeUrls(ICONS_CSS, `${CSS_DIR}icons.css`);
 // module's header) because scrollbar.css shares base.css's
 // exact two-audience shape: DOCUMENT-level (every scrollable element in the
 // light-DOM system chrome — desktop, taskbar, dialogs) AND every app shadow
-// root (adopted via appBaseSheets() in js/app-styles.js, which imports
+// root (adopted by the DOM renderer through app-styles.ts, which imports
 // `scrollbarSheet()`/`layeredScrollbarSheet()` from here the same way it
 // already imports `baseSheet()`/`iconsSheet()`).
 //
@@ -1442,16 +1185,16 @@ export const SCROLLBAR_CSS = `
     background-repeat: no-repeat;
 }
 ::-webkit-scrollbar-button:vertical:start:decrement {
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
+    background-image: var(--scrollbar-arrow-up);
 }
 ::-webkit-scrollbar-button:vertical:end:increment {
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
+    background-image: var(--scrollbar-arrow-down);
 }
 ::-webkit-scrollbar-button:horizontal:start:decrement {
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 9 5 L 6 8 L 9 11'/></svg>");
+    background-image: var(--scrollbar-arrow-left);
 }
 ::-webkit-scrollbar-button:horizontal:end:increment {
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 7 5 L 10 8 L 7 11'/></svg>");
+    background-image: var(--scrollbar-arrow-right);
 }
 ::-webkit-scrollbar-track {
     background: var(--bg-scroll-track);
@@ -1515,21 +1258,8 @@ export const SCROLLBAR_CSS = `
     display: none;
 }
 
-/* Dark-mode scrollbar tweaks: alpha-tweaked variants + embedded-SVG chevron
-   strokes (which can't reference tokens). */
+/* Dark-mode scrollbar tweaks: alpha only. Chevron strokes follow --c-fg. */
 @media (prefers-color-scheme: dark) {
-    ::-webkit-scrollbar-button:vertical:start:decrement {
-        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
-    }
-    ::-webkit-scrollbar-button:vertical:end:increment {
-        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
-    }
-    ::-webkit-scrollbar-button:horizontal:start:decrement {
-        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 9 5 L 6 8 L 9 11'/></svg>");
-    }
-    ::-webkit-scrollbar-button:horizontal:end:increment {
-        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 7 5 L 10 8 L 7 11'/></svg>");
-    }
     ::-webkit-scrollbar-track {
         border-left-color: rgb(var(--c-accent) / 0.25);
     }
@@ -1579,7 +1309,7 @@ const layeredScrollbar = new Map<string, CSSStyleSheet>();
 
 // The shared, unlayered base.css / icons.css / scrollbar.css sheets — built
 // once, cached, and safe to adopt by reference into any number of roots (the
-// document AND every classic app's shadow root; see resolveAppSheets in
+// document and every DOM renderer isolation root; see layeredBaseSheets in
 // app-styles.js).
 export function baseSheet() {
   return (base ??= buildSheet(BASE_CSS_ABS));
@@ -1646,12 +1376,12 @@ export function layeredScrollbarSheet(layerName: string) {
 //      the 28px `.yore-glyph` default instead of the intended 16px
 //      `.yore-start-icon` override). `.yore-desktop-glyph`'s override left this
 //      list when css/yore-desktop-icon.css itself became an adopted sheet
-//      (sdk/gui/desktop.ts, shell-migration epic #420 desktop phase D2) —
+//      (shell-styles.ts, shell-migration epic #420 desktop phase D2) —
 //      its tie against base.css's `.yore-glyph` still resolves the same way
 //      (both sides are adopted sheets now; base.css's
 //      installDocumentBaseSheets() runs first, at js/main.js's very top, so
 //      `.yore-desktop-glyph` still lands later in adoptedStyleSheets and
-//      still wins — see sdk/gui/desktop.ts's cascade-origin note).
+//      still wins — see shell-styles.ts's cascade-origin note).
 //      `yore-properties` left the list too, when css/yore-properties.css was
 //      retired (shell-migration epic #420, picker-family PR-A5) — Info's
 //      glyph never actually carried a `.yore-glyph` size override (the

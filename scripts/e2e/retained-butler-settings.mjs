@@ -189,7 +189,7 @@ try {
       ),
       false,
     );
-    await settings.locator("yore-close").click();
+    await settings.locator(".yore-close").click();
     await settings.waitFor({ state: "detached", timeout: 5_000 });
     assert.equal(
       await page.evaluate(() => window.__butlerSettingsProof.views[1].root.lifecycle),

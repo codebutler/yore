@@ -230,7 +230,8 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   // window while matchOverlay's explicit z(1500) remains modal.
   table.child(passRow).child(scorePanel).child(matchOverlay);
 
-  const root = cx.window.flexCol().fill().bg(bgWindow()).color(fg()).child(menu).child(table);
+  const root = cx.window;
+  root.flexCol().fill().bg(bgWindow()).color(fg()).child(menu).child(table);
 
   return {
     root,

@@ -231,7 +231,8 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .gap(12)
     .children([counts, new Spacer(), statusPath, shareStatus]);
 
-  const root = cx.window
+  const root = cx.window;
+  root
     .flexCol()
     .fill()
     .bg(bgWindow())

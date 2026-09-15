@@ -299,7 +299,8 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 
   // ── Assembly ──────────────────────────────────────────────────────────
   // pages fills, footer pinned at the bottom (classic .setup column).
-  const root = cx.window.fill().bg(bgWindow());
+  const root = cx.window;
+  root.fill().bg(bgWindow());
   if (!mobile) root.minW(400);
   pages.flexCol().grow().minH(0);
   root.child(pages).child(footerBar);

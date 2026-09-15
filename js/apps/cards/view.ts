@@ -440,7 +440,8 @@ function cardsView(cx: ViewCx): {
     .grow()
     .minH(0);
 
-  const win = cx.window.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);
+  const win = cx.window;
+  win.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);
 
   // Reflect the active card into the editor fields whenever the store
   // changes. `changedCard` gates the title/notes writeback: within the SAME

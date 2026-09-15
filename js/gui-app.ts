@@ -13,12 +13,6 @@ import { on as busOn } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import { styleSheet } from "../sdk/platform/renderer/style-rule.ts";
-import { adoptStyleSheetResources } from "../sdk/platform/renderer/stylesheets.ts";
-import {
-  hasSurfaceStyleProvider,
-  setSurfaceStyleProvider,
-} from "../sdk/platform/renderer/dom-renderer.ts";
 import { windowAt, windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 import { semanticWindowHandle, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 import { browserPersistentValueStore } from "../sdk/platform/renderer/browser-persistent-storage.ts";
@@ -30,27 +24,6 @@ import { setPersistentValueStore } from "../sdk/platform/renderer/persistent-sto
 // <yore-table> is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
 // elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
 // construct them directly (Phase 2b) — so this bridge imports none of them.
-
-// Adopt the toolkit's shared styleRule sheet into the DOCUMENT too (not just
-// every app shadow root — see js/app-styles.js `appBaseSheets()`), so a
-// body-mounted floater built from toolkit widgets one day (a menu, a
-// dialog — the CLAUDE.md "App isolation" floaters that stay in
-// document.body) can use `styleRule`-backed classes without any per-floater
-// plumbing. This module runs once (ES module caching) the first time any
-// toolkit app mounts, which is always well after the service worker has
-// taken control of the page (gui-app.ts is only ever reached via a
-// manifest's lazy `module: () => import("./index.ts")` thunk, never a
-// static import from js/main.js — see CLAUDE.md's TypeScript section).
-adoptStyleSheetResources([styleSheet()]);
-
-// Body-mounted semantic surfaces use the same layered shared cascade as
-// toolkit application windows. The provider is renderer-internal; callers
-// only request the finite `layered-base` surface style scope.
-if (!hasSurfaceStyleProvider()) {
-  setSurfaceStyleProvider(() =>
-    import("../sdk/platform/renderer/app-styles.ts").then((module) => module.layeredBaseSheets()),
-  );
-}
 
 type CbWindow = WindowHandle;
 
@@ -126,7 +99,6 @@ export function toolkitApp<T>(
   async function show() {
     const nativeWindow = await mountWindow({
       ...opts,
-      layeredBase: true,
       onClose: opts.hideOnClose ? hide : undefined,
       setup(_win: CbWindow, appWindow: Window) {
         const value = build(appWindow);
@@ -205,10 +177,9 @@ export interface ToolkitInstanceWindowOpts {
   noMinimize?: boolean;
   noTaskButton?: boolean;
   sticky?: boolean;
-  /** Structural chrome variant (mountWindow's `skin`) — e.g. "paper" for
-   *  Stickies' borderless note look. Passed straight through; must reach
-   *  mountWindow at construction time. */
-  skin?: string;
+  /** Use the closed paper-note chrome for Stickies. This reaches the semantic
+   *  Window at construction time because it changes the retained titlebar. */
+  paper?: boolean;
   rememberGeom?: boolean;
   /** Override the × button (mountWindow's `onClose`) — e.g. Stickies
    *  routes it through a delete-confirmation flow instead of destroying
@@ -231,7 +202,6 @@ export async function mountToolkitInstanceWindow<T>(
 ): Promise<{ win: Window; value: T }> {
   const manifest: WindowManifest = {
     ...opts,
-    layeredBase: true,
     onClose: opts.onClose
       ? (nativeWindow) => {
           const appWindow = semanticWindowForHandle(nativeWindow);
@@ -320,7 +290,7 @@ export interface ToolkitAdHocWindowOpts {
   noTaskButton?: boolean;
   utility?: boolean;
   compact?: boolean;
-  skin?: string;
+  paper?: boolean;
   sticky?: boolean;
   alwaysOnTop?: boolean;
   modal?: boolean;
@@ -359,7 +329,6 @@ export async function mountToolkitWindow<T>(
   let value: T | undefined;
   const windowManifest: WindowManifest = {
     ...manifest,
-    layeredBase: true,
     onClose: manifest.onClose
       ? (nativeWindow) => {
           const appWindow = semanticWindowForHandle(nativeWindow);

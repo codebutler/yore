@@ -58,7 +58,7 @@ export function createShowDesktop(): Box {
   const armRestoreGuard = (win: Window) => {
     if (guarded.has(win)) return;
     guarded.add(win);
-    win.onPointerEvent((event) => {
+    win.onFramePointerEvent((event) => {
       if (event.phase !== "down" || !snapshot) return;
       restoreSnapshot();
       return { type: "consume" };

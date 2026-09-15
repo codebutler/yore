@@ -61,3 +61,31 @@ export function sheetLayout(
     sheetTop: Math.round(parentTop + titlebarHeight),
   };
 }
+
+/** Live glue: sheet hangs off the parent's current titlebar, and the genie
+ *  neck is that same join. Effects must use this — not `screenRect()` —
+ *  while the sheet host is skipped; skipped hosts do not refresh their
+ *  hit-test transform, so GBC stays at the wrap seed (often 0,0). */
+export function sheetGlueRects(
+  parent: SheetLayoutRect,
+  sheet: Pick<SheetLayoutRect, "width" | "height">,
+  titlebarHeight: number,
+): { sheet: SheetLayoutRect; neck: SheetLayoutRect } {
+  const width = Math.max(1, sheet.width);
+  const height = Math.max(0, sheet.height);
+  const neckWidth = Math.min(parent.width, width);
+  return {
+    sheet: {
+      left: Math.round(parent.left + parent.width / 2 - width / 2),
+      top: Math.round(parent.top + titlebarHeight),
+      width,
+      height,
+    },
+    neck: {
+      left: parent.left + (parent.width - neckWidth) / 2,
+      top: parent.top + titlebarHeight,
+      width: neckWidth,
+      height: 0,
+    },
+  };
+}

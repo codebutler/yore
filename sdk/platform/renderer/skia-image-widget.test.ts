@@ -1,0 +1,361 @@
+import { ManualUiScheduler } from "../ui-scheduler.ts";
+import { Glyph } from "../../gui/widgets/glyph.ts";
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Column } from "../../gui/widgets/column.ts";
+import { imageSizingCases } from "../../gui/fixtures/image-sizing.ts";
+import { Image } from "../../gui/widgets/image.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { themePalette } from "../theme-palette.ts";
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const source = kit.MakeSurface(4, 2)!;
+const paint = new kit.Paint();
+for (const [x, color] of [kit.RED, kit.GREEN, kit.BLUE, kit.YELLOW].entries()) {
+  paint.setColor(color);
+  source.getCanvas().drawRect(kit.LTRBRect(x, 0, x + 1, 2), paint);
+}
+const snapshot = source.makeImageSnapshot(),
+  bytes = snapshot.encodeToBytes()!;
+snapshot.delete();
+paint.delete();
+source.dispose();
+
+function fixture(
+  image: Image | Glyph,
+  colorScheme: "light" | "dark" = "light",
+  size = 8,
+  clock?: { now(): number },
+) {
+  const root = new Column()
+    .w(size)
+    .h(size)
+    .items("start")
+    .bg({ rgb: [255, 255, 255], opacity: 1 })
+    .child(image);
+  const surface = kit.MakeSurface(size, size)!,
+    text = new SkiaText(kit, {}),
+    renderer = new SkiaWidgetRenderer();
+  let invalidations = 0;
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette(colorScheme),
+    colorScheme,
+    clock,
+    scale: 1,
+    assets: {
+      read: async (path) => {
+        if (path === "bad") throw new Error("missing");
+        return bytes;
+      },
+    },
+    invalidate: () => {
+      invalidations++;
+    },
+    environment: {
+      metrics: {
+        viewportWidth: size,
+        viewportHeight: size,
+        containingWidth: size,
+        containingHeight: size,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  return {
+    root,
+    tree,
+    renderer,
+    mounted,
+    invalidations: () => invalidations,
+    frame() {
+      renderer.draw(tree);
+      const shot = surface.makeImageSnapshot();
+      try {
+        return Array.from(
+          shot.readPixels(0, 0, {
+            width: size,
+            height: size,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!,
+        );
+      } finally {
+        shot.delete();
+      }
+    },
+    pixel(x: number, y: number) {
+      renderer.draw(tree);
+      const shot = surface.makeImageSnapshot();
+      try {
+        return Array.from(
+          shot.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!,
+        );
+      } finally {
+        shot.delete();
+      }
+    },
+    dispose() {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+test("Image paints fill, contain and cover using actual decoded pixels", async () => {
+  const image = new Image("stripes").w(8).h(8).pixelated();
+  let loads = 0;
+  image.onLoad(() => {
+    loads++;
+  });
+  const host = fixture(image);
+  try {
+    await host.tree.imageJobs.get(image.id);
+    expect(loads).toBe(1);
+    expect(host.invalidations()).toBe(1);
+    expect(host.pixel(0, 0)).toEqual([255, 0, 0, 255]);
+    image.fit("contain");
+    host.mounted.flush();
+    expect(host.pixel(0, 0)).toEqual([255, 255, 255, 255]);
+    expect(host.pixel(0, 2)).toEqual([255, 0, 0, 255]);
+    image.fit("cover");
+    host.mounted.flush();
+    expect(host.pixel(0, 0)).toEqual([0, 255, 0, 255]);
+    expect(host.pixel(7, 7)).toEqual([0, 0, 255, 255]);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("Image has intrinsic geometry, reports source errors and releases removed content", async () => {
+  const image = new Image("stripes");
+  let errors = 0;
+  image.onError(() => {
+    errors++;
+  });
+  const host = fixture(image);
+  try {
+    await host.tree.imageJobs.get(image.id);
+    expect(host.tree.rect(image.id)).toMatchObject({ width: 4, height: 2 });
+    image.source("bad");
+    host.mounted.flush();
+    await host.tree.imageJobs.get(image.id);
+    expect(errors).toBe(1);
+    expect(host.tree.images.nativeImages).toBe(0);
+    image.source("stripes");
+    host.mounted.flush();
+    await host.tree.imageJobs.get(image.id);
+    expect(host.tree.images.nativeImages).toBe(1);
+    host.root.remove(image);
+    host.mounted.flush();
+    expect(host.tree.images.nativeImages).toBe(0);
+    expect(host.tree.imageJobs.size).toBe(0);
+    image.dispose();
+  } finally {
+    host.dispose();
+  }
+});
+
+test("one explicit image dimension preserves the intrinsic aspect ratio", async () => {
+  for (const { image, width, height } of imageSizingCases("stripes")) {
+    const host = fixture(image);
+    try {
+      await host.tree.imageJobs.get(image.id);
+      expect(host.tree.rect(image.id)).toMatchObject({ width, height });
+    } finally {
+      host.dispose();
+    }
+  }
+});
+
+test("replacing an intrinsic image clamps scrolling before the replacement resolves", async () => {
+  const image = new Image("stripes").w(32).flexNone();
+  const host = fixture(image);
+  const offsets: number[] = [];
+  host.root.overflow("auto").onScrollEvent((event) => offsets.push(event.top));
+  try {
+    host.mounted.flush();
+    await host.tree.imageJobs.get(image.id);
+    host.tree.scrollTo(host.root.id, 0, 8);
+    expect(host.tree.scrollOffsets.get(host.root.id)?.top).toBe(8);
+    image.source("bad");
+    host.mounted.flush();
+    expect(host.tree.scrollOffsets.get(host.root.id)?.top).toBe(0);
+    expect(offsets).toEqual([8, 0]);
+    await host.tree.imageJobs.get(image.id);
+    expect(host.tree.rect(image.id).top).toBe(0);
+    expect(host.pixel(0, 0)).toEqual([255, 255, 255, 255]);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("scrolling clips child paint and input at the padding edge inside the border", async () => {
+  const image = new Image("stripes").w(8).h(16).flexNone();
+  const host = fixture(image);
+  let presses = 0;
+  image.onClick(() => presses++);
+  host.root.overflow("auto").border({ rgb: [0, 0, 0], opacity: 1 });
+  try {
+    host.mounted.flush();
+    await host.tree.imageJobs.get(image.id);
+    host.tree.scrollTo(host.root.id, 0, 5);
+    expect(host.pixel(4, 7)).toEqual([0, 0, 0, 255]);
+    host.renderer.pointer(host.tree, { type: "down", x: 4, y: 7 });
+    host.renderer.pointer(host.tree, { type: "up", x: 4, y: 7 });
+    expect(presses).toBe(0);
+    host.renderer.pointer(host.tree, { type: "down", x: 4, y: 6 });
+    host.renderer.pointer(host.tree, { type: "up", x: 4, y: 6 });
+    expect(presses).toBe(1);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("rounded overflow clips image corners and rejects input outside the curve", async () => {
+  const image = new Image("stripes").w(8).h(8).flexNone();
+  const host = fixture(image);
+  let presses = 0;
+  image.onClick(() => {
+    presses++;
+  });
+  host.root.overflow("hidden").rounded(4);
+  try {
+    host.mounted.flush();
+    await host.tree.imageJobs.get(image.id);
+    expect(host.pixel(0, 0)).toEqual([...themePalette("light").background.rgb, 255]);
+    host.renderer.pointer(host.tree, { type: "down", x: 0.5, y: 0.5 });
+    host.renderer.pointer(host.tree, { type: "up", x: 0.5, y: 0.5 });
+    expect(presses).toBe(0);
+    host.renderer.pointer(host.tree, { type: "down", x: 4, y: 1 });
+    host.renderer.pointer(host.tree, { type: "up", x: 4, y: 1 });
+    expect(presses).toBe(1);
+    host.root.rounded(0);
+    host.mounted.flush();
+    expect(host.pixel(0, 0)).toEqual([255, 0, 0, 255]);
+    host.renderer.pointer(host.tree, { type: "down", x: 0.5, y: 0.5 });
+    host.renderer.pointer(host.tree, { type: "up", x: 0.5, y: 0.5 });
+    expect(presses).toBe(2);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("raster Glyph uses the full slot with contain sizing and releases replaced assets", async () => {
+  const glyph = new Glyph({ avatarImg: "stripes" }, { box: 8, icon: 2 });
+  const host = fixture(glyph);
+  try {
+    await host.tree.imageJobs.get(glyph.id);
+    expect(host.tree.rect(glyph.id)).toMatchObject({ width: 8, height: 8 });
+    expect(host.pixel(0, 0)).toEqual([255, 255, 255, 255]);
+    expect(host.pixel(0, 2)).toEqual([255, 0, 0, 255]);
+    expect(host.pixel(7, 2)).toEqual([255, 255, 0, 255]);
+    glyph.spec({ fileImg: "another", base: "px-close" });
+    host.mounted.flush();
+    await host.tree.imageJobs.get(glyph.id);
+    expect(host.pixel(0, 2)).toEqual([255, 0, 0, 255]);
+    glyph.spec("px-close");
+    host.mounted.flush();
+    expect(host.tree.images.nativeImages).toBe(0);
+    expect(host.tree.imageJobs.size).toBe(0);
+    glyph.spec({ fileImg: "bad" });
+    host.mounted.flush();
+    await host.tree.imageJobs.get(glyph.id);
+    expect(host.tree.images.nativeImages).toBe(0);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("blueprint glyph filters preserve the browser's light and dark matrices", async () => {
+  for (const [scheme, expected] of [
+    ["light", [103, 117, 159, 255]],
+    ["dark", [208, 230, 255, 255]],
+  ] as const) {
+    const glyph = new Glyph({ img: "stripes" }, { box: 8, icon: 2 });
+    const host = fixture(glyph, scheme);
+    try {
+      await host.tree.imageJobs.get(glyph.id);
+      const actual = host.pixel(0, 2);
+      for (let channel = 0; channel < 4; channel++)
+        expect(Math.abs(actual[channel] - expected[channel])).toBeLessThanOrEqual(1);
+    } finally {
+      host.dispose();
+    }
+  }
+});
+
+test("shared badge chrome covers raster content in both themes", async () => {
+  for (const scheme of ["light", "dark"] as const) {
+    const glyph = new Glyph({ fileImg: "stripes" }, { box: 28, icon: 24, isShared: true });
+    const host = fixture(glyph, scheme, 28);
+    try {
+      await host.tree.imageJobs.get(glyph.id);
+      expect(host.pixel(0, 20)).toEqual([...themePalette(scheme).window.rgb, 255]);
+      expect(host.pixel(0, 18)).toEqual([255, 0, 0, 255]);
+    } finally {
+      host.dispose();
+    }
+  }
+});
+
+test("syncing glyph follows the host clock and releases animation state", () => {
+  const clock = new ManualUiScheduler();
+  const glyph = new Glyph(null, { box: 28, icon: 24, isSyncing: true });
+  const host = fixture(glyph, "light", 32, clock);
+  try {
+    const initial = host.frame();
+    expect(host.tree.painter.animating).toBe(true);
+    clock.advance(300);
+    expect(host.frame()).not.toEqual(initial);
+    clock.advance(900);
+    expect(host.frame()).toEqual(initial);
+    glyph.syncing(false);
+    host.mounted.flush();
+    host.frame();
+    expect(host.tree.painter.animating).toBe(false);
+    clock.advance(150);
+    glyph.syncing(true);
+    host.mounted.flush();
+    expect(host.frame()).toEqual(initial);
+    glyph.hidden();
+    host.mounted.flush();
+    host.frame();
+    expect(host.tree.painter.animating).toBe(false);
+    clock.advance(150);
+    glyph.hidden(false);
+    host.mounted.flush();
+    expect(host.frame()).toEqual(initial);
+  } finally {
+    host.dispose();
+    clock.dispose();
+  }
+  expect(host.tree.painter.animating).toBe(false);
+});
+
+test("syncing glyph requires an explicit host clock", () => {
+  const host = fixture(new Glyph(null, { box: 28, icon: 24, isSyncing: true }), "light", 32);
+  try {
+    expect(() => host.frame()).toThrow("requires a host clock");
+  } finally {
+    host.dispose();
+  }
+});

@@ -1,7 +1,6 @@
 // Retained anchored popover widget (#950).
 
-import { viewport } from "../../platform/viewport.ts";
-import { mountWidget } from "../../platform/widget-mount.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import {
   Z_BANDS,
   computePlacement,
@@ -9,8 +8,6 @@ import {
   type Placement,
   type ZBand,
 } from "../floating-layer.ts";
-import { prefersReducedMotion } from "../motion-preference.ts";
-import { pushKeyboardHandler } from "../../platform/keyboard.ts";
 import { Widget } from "./widget.ts";
 
 export interface PopoverOptions {
@@ -45,13 +42,20 @@ export class Popover extends Widget {
   }
 
   /** Mount and reveal this standalone popover through the renderer boundary. */
-  openOverlay(): this {
+  openOverlay(environment: UiEnvironment): this {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root popover can open as an overlay");
     }
-    this.#unmountOverlay = mountWidget(this);
-    this.#wireEscape();
-    this.#place();
+    const mounted = environment.mount(this);
+    this.#unmountOverlay = () => mounted.dispose();
+    try {
+      this.#wireEscape();
+      this.#place();
+    } catch (error) {
+      mounted.dispose();
+      this.#unmountOverlay = null;
+      throw error;
+    }
     return this;
   }
 
@@ -64,10 +68,11 @@ export class Popover extends Widget {
       if (unmount) unmount();
       else this.dispose();
     };
-    if (prefersReducedMotion()) finalize();
+    const environment = this.environment;
+    if (!environment || environment.services.preferences.read().reducedMotion) finalize();
     else {
       this.motion(["opacity", "transform"], 100, "ease").opacity(0).scale(0.94);
-      setTimeout(finalize, 100);
+      this.own(environment.services.scheduler.delay(100, finalize));
     }
     this.#options.onDismiss?.();
   }
@@ -82,10 +87,10 @@ export class Popover extends Widget {
       size.width,
       size.height,
       this.#options.placement ?? "bottom-start",
-      viewport(),
+      this.requireEnvironment().services.geometry.read(),
     );
     this.left(placed.left).top(placed.top).pointerEvents("auto");
-    if (prefersReducedMotion()) {
+    if (this.requireEnvironment().services.preferences.read().reducedMotion) {
       this.scale(1).opacity(1);
       return;
     }
@@ -98,8 +103,8 @@ export class Popover extends Widget {
     let unregister: (() => void) | null = null;
     let cancelled = false;
     if (!cancelled && !this.#closed) {
-      unregister = pushKeyboardHandler("popover", (event) => {
-        if (event.key !== "Escape") return;
+      unregister = this.requireEnvironment().services.keyboard.push("popover", (event) => {
+        if (event.kind !== "down" || event.key !== "Escape") return;
         this.close();
         return true;
       });
@@ -111,7 +116,7 @@ export class Popover extends Widget {
   }
 }
 
-export function openPopover(options: PopoverOptions): PopoverHandle {
-  const popover = new Popover(options).openOverlay();
+export function openPopover(options: PopoverOptions, environment: UiEnvironment): PopoverHandle {
+  const popover = new Popover(options).openOverlay(environment);
   return { close: () => popover.close() };
 }

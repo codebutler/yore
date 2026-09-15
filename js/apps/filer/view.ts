@@ -183,7 +183,8 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .minH(0);
   split.bindShowA(sidebarVisible);
 
-  const root = window.fill().minH(0).child(toolbar).child(findBar).child(split).child(status);
+  const root = window;
+  root.fill().minH(0).child(toolbar).child(findBar).child(split).child(status);
 
   // Reflect the tree store's initial data + expansion into the widget;
   // filer-window.ts calls `refreshTreeWidget` again on every store change.

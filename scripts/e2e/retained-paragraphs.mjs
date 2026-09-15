@@ -84,7 +84,7 @@ try {
   });
 
   await select.click();
-  const menu = page.locator('yore-surface[role="menu"]:visible');
+  const menu = page.locator('.yore-surface[role="menu"]:visible');
   await menu.waitFor();
   await menu.getByText("Lock", { exact: true }).click();
   await page.waitForFunction(

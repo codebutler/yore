@@ -344,11 +344,7 @@ export async function showProperties(entry: PropsEntry) {
     minHeight: 240,
     width: 360,
     height: 360,
-    // This body is built entirely from sdk/gui toolkit widgets (Button's
-    // hover/press wash), so it needs the layered base sheet the same way
-    // js/dialog.js's toolkit-widget dialogs do — see that module's
-    // `layeredBase` comment for the full rationale.
-    layeredBase: true,
+    // The DOM renderer supplies the universal layered base for this toolkit body.
     body: async () => {
       bodyWidget = await buildBody(currentEntry, { onRestore });
       return bodyWidget;

@@ -209,7 +209,7 @@ if (CONTROL) {
       for (const w of document.querySelectorAll(".yore-window")) {
         const app = w.getAttribute("app") || "";
         if (app === "stickies" || app === "tips")
-          w.querySelector("yore-close,.yore-close")?.click();
+          w.querySelector(".yore-close,.yore-close")?.click();
       }
       const vfs = await import("/js/vfs/index.ts");
       const dir = noProbe

@@ -3,6 +3,7 @@
 // code needs this mapping to reach the DOM-backed frame machinery.
 
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { WindowFrameProjectionState } from "../../sdk/platform/renderer/window-frame-contract.ts";
 import { WindowHandle, type WindowHandle as WindowHandleType } from "../../sdk/platform/window.ts";
 
 const handles = new WeakMap<object, WindowHandleType>();
@@ -19,6 +20,32 @@ export function semanticWindowHandle(semanticWindow: Window): WindowHandleType |
 
 export function semanticWindowForHandle(handle: WindowHandleType): Window | null {
   return windows.get(handle) ?? null;
+}
+
+/** Read accepted semantic frame state for desktop policy. */
+export function frameStateFor(handle: WindowHandleType): Readonly<WindowFrameProjectionState> {
+  const semantic = semanticWindowForHandle(handle);
+  if (!semantic) throw new Error("window has no semantic identity");
+  return semantic.frameState();
+}
+
+/** Apply accepted desktop policy state without reading native frame markers. */
+export function applyFrameStateFor(
+  handle: WindowHandleType,
+  patch: Partial<WindowFrameProjectionState>,
+): ReturnType<Window["applyFrameState"]> {
+  const semantic = semanticWindowForHandle(handle);
+  if (!semantic) throw new Error("window has no semantic identity");
+  return semantic.applyFrameState(patch);
+}
+
+/** Capture the exact accepted revision without issuing a renderer projection. */
+export function captureFrameStateFor(
+  handle: WindowHandleType,
+): ReturnType<Window["captureFrameTransition"]> {
+  const semantic = semanticWindowForHandle(handle);
+  if (!semantic) throw new Error("window has no semantic identity");
+  return semantic.captureFrameTransition();
 }
 
 /** Resolve a window identity for internal policy state, never for apps. */

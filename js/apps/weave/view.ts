@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Weave view (sdk/gui toolkit, DOM-free) — the authoring side of the
 // in-world web. Edits the pages of your one site (/Home/Site, served by
 // net-web) as Markdown, with `<?wren ?>` script blocks supported. Surf is
@@ -503,7 +504,8 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .grow()
     .minH(0)
     .bindShowA(treeShown);
-  const root = cx.window.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
+  const root = cx.window;
+  root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 
   // previewStore mutations (render.js's overlay writes during a render, the
   // Store tab's edit/delete/clear/reseed) fire here. Coalesce into one
@@ -770,7 +772,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
         { label: "New Folder", iconName: "folder", action: () => void newFolder(SITE_ROOT) },
       ];
     }
-    openMenu({ x: d.x, y: d.y, items });
+    openMenu({ x: d.x, y: d.y, items }, desktopEnvironment());
   }
 
   function schedulePreview(): void {

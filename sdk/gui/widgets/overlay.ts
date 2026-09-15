@@ -2,7 +2,7 @@
 
 import { Surface, type SurfaceOptions } from "./surface.ts";
 import type { PressSample } from "./widget.ts";
-import { pushKeyboardHandler } from "../../platform/keyboard.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
 
 export interface OverlayOptions extends SurfaceOptions {
   /** Close when Escape reaches this overlay's keyboard-broker slot. */
@@ -32,9 +32,6 @@ export class Overlay extends Surface {
     return this.content({
       surface: {
         shadow: this.state.content.surface?.shadow ?? true,
-        ...(this.state.content.surface?.styles
-          ? { styles: this.state.content.surface.styles }
-          : {}),
         backdrop: { light, dark },
       },
     });
@@ -49,8 +46,8 @@ export class Overlay extends Surface {
     });
   }
 
-  override open(): this {
-    super.open();
+  override open(environment: UiEnvironment): this {
+    super.open(environment);
     if (this.#options.dismissOnEscape) this.#wireEscape();
     return this;
   }
@@ -69,11 +66,14 @@ export class Overlay extends Surface {
   #wireEscape(): void {
     let cancelled = false;
     if (!cancelled && !this.#escapeCancelled && this.lifecycle === "mounted") {
-      this.#unregisterEscape = pushKeyboardHandler("overlay", (event) => {
-        if (event.key !== "Escape") return;
-        this.#options.onDismiss?.();
-        return true;
-      });
+      this.#unregisterEscape = this.requireEnvironment().services.keyboard.push(
+        "overlay",
+        (event) => {
+          if (event.kind !== "down" || event.key !== "Escape") return;
+          this.#options.onDismiss?.();
+          return true;
+        },
+      );
     }
     this.own(() => {
       cancelled = true;

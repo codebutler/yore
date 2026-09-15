@@ -1,0 +1,410 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import {
+  transformedScrollCases,
+  transformedScrollFixture,
+  roundedOverflowFixture,
+  roundedOverflowPoints,
+  mixedOverflowFixture,
+  mixedOverflowCases,
+  scrollViewFixture,
+  scrollAlignmentCases,
+  nestedScrollViewFixture,
+} from "../../gui/fixtures/scroll-view.ts";
+import { ScrollView } from "../../gui/widgets/scroll-view.ts";
+import { Box } from "../../gui/widgets/box.ts";
+import { Window } from "../../gui/widgets/window.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { themePalette } from "../theme-palette.ts";
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+
+test("WindowBody scroll commands use authored content while its public viewport stays fixed", () => {
+  const root = new Window({
+    frame: { name: "Body scroll", noTitlebar: true, width: 100, height: 80 },
+  });
+  root
+    .boxContent()
+    .p(5)
+    .border({ rgb: [0, 0, 0], opacity: 1 }, 2)
+    .overflow("auto");
+  const child = new Box().w(60).h(250).flexNone();
+  root.child(child);
+  const events: Array<{ top: number; height: number }> = [];
+  root.onScrollEvent((event) => events.push(event));
+  const surface = kit.MakeSurface(100, 80)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 80,
+        containingWidth: 100,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.frameId());
+  try {
+    root.reveal(false);
+    mounted.flush();
+    const viewport = root.measureLayout();
+    const initialChildTop = tree.rect(child.id).top;
+    const metrics = tree.scrollMetrics(root.id);
+    expect(metrics.height).toBe(viewport.height - 4);
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.height);
+    root.scrollTo(0, 30);
+    expect(root.measureLayout()).toEqual(viewport);
+    expect(tree.rect(child.id).top).toBe(initialChildTop - 30);
+    expect(events.at(-1)).toMatchObject({ top: 30, height: metrics.scrollHeight });
+    root.scrollToEnd();
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(metrics.scrollHeight - metrics.height);
+    expect(root.measureLayout()).toEqual(viewport);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("scroll commands clamp offsets, translate hit geometry and reclamp after content shrink", () => {
+  const root = new ScrollView().w(20).h(10);
+  const rows = [0, 1, 2].map(() => new Box().w(20).h(10).flexNone());
+  rows[0].bg({ rgb: [255, 0, 0], opacity: 1 });
+  rows[1].bg({ rgb: [0, 255, 0], opacity: 1 });
+  rows[2].bg({ rgb: [0, 0, 255], opacity: 1 });
+  root.children(rows);
+  let pressed = 0;
+  rows[2].onClick(() => {
+    pressed++;
+  });
+  const events: Array<{ top: number; height: number }> = [];
+  root.onScrollEvent((event) => {
+    events.push(event);
+  });
+  const surface = kit.MakeSurface(20, 10)!,
+    text = new SkiaText(kit, {}),
+    renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 20,
+        viewportHeight: 10,
+        containingWidth: 20,
+        containingHeight: 10,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  const pixel = () => {
+    renderer.draw(tree);
+    const image = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        image.readPixels(5, 5, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      image.delete();
+    }
+  };
+  try {
+    expect(pixel()).toEqual([255, 0, 0, 255]);
+    root.scrollTo(999, 999);
+    expect(tree.scrollOffsets.get(root.id)).toEqual({ left: 0, top: 20 });
+    expect(tree.rect(rows[2].id)).toMatchObject({ top: 0, bottom: 10 });
+    expect(events.at(-1)).toMatchObject({ top: 20, height: 30 });
+    renderer.pointer(tree, { type: "down", x: 5, y: 5 });
+    renderer.pointer(tree, { type: "up", x: 5, y: 5 });
+    expect(pressed).toBe(1);
+    expect(pixel()).toEqual([0, 0, 255, 255]);
+    root.remove(rows[2]);
+    rows[2].dispose();
+    mounted.flush();
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(10);
+    expect(pixel()).toEqual([0, 255, 0, 255]);
+    root.scrollTo(0, -10);
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(0);
+    root.scrollToEnd();
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(10);
+    root.onScrollEvent(() => mounted.dispose());
+    root.scrollTo(0, 0);
+    expect(tree.stopped).toBe(true);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+  expect(tree.scrollOffsets.size).toBe(0);
+});
+
+test("scroll-into-view implements all block alignments on the shared ScrollView fixture", () => {
+  const { root, rows } = scrollViewFixture();
+  const surface = kit.MakeSurface(20, 20)!,
+    text = new SkiaText(kit, {}),
+    renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 20,
+        viewportHeight: 20,
+        containingWidth: 20,
+        containingHeight: 20,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    for (const { block, top } of scrollAlignmentCases) {
+      root.scrollTo(0, 0);
+      rows[2].scrollIntoView(block);
+      expect(tree.scrollOffsets.get(root.id)?.top).toBe(top);
+      expect(tree.rect(rows[2].id).top).toBe(20 - top);
+    }
+    root.scrollTo(0, 10);
+    rows[2].scrollIntoView("nearest");
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(10);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("scroll-into-view reveals a target through nested scroll containers", () => {
+  const { root, inner, rows } = nestedScrollViewFixture();
+  const surface = kit.MakeSurface(20, 20)!,
+    text = new SkiaText(kit, {}),
+    renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 20,
+        viewportHeight: 20,
+        containingWidth: 20,
+        containingHeight: 20,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    rows[3].scrollIntoView("nearest");
+    expect(tree.scrollOffsets.get(inner.id)?.top).toBe(20);
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(20);
+    expect(tree.rect(rows[3].id)).toMatchObject({ top: 10, bottom: 20 });
+    inner.scrollTo(0, 0);
+    expect(renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 10 })).toBe(true);
+    expect(tree.scrollOffsets.get(inner.id)?.top).toBe(10);
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(20);
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 100 });
+    expect(tree.scrollOffsets.get(inner.id)?.top).toBe(20);
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(20);
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 5 });
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(25);
+    root.scrollTo(0, 20);
+    inner.scrollTo(0, 0);
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 2, unit: "line", lineStep: 5 });
+    expect(tree.scrollOffsets.get(inner.id)?.top).toBe(10);
+    inner.scrollTo(0, 0);
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 1, unit: "page" });
+    expect(tree.scrollOffsets.get(inner.id)?.top).toBe(20);
+    expect(() => renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 1, unit: "line" })).toThrow(
+      "lineStep",
+    );
+    expect(renderer.wheel(tree, { x: 50, y: 50, deltaX: 0, deltaY: 1 })).toBe(false);
+    expect(
+      renderer.wheel(tree, {
+        x: 5,
+        y: 5,
+        deltaX: 0,
+        deltaY: 1,
+        modifiers: { ctrl: true, shift: false, alt: false, meta: false },
+      }),
+    ).toBe(false);
+    let prevent = true;
+    root.onWheel(() => (prevent ? { type: "prevent-default" } : { type: "stop-propagation" }));
+    root.flush();
+    expect(renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 5 })).toBe(true);
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(20);
+    prevent = false;
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 5 });
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(25);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("mixed overflow axes match native scroll-container geometry", () => {
+  for (const entry of mixedOverflowCases) {
+    const { root, child } = mixedOverflowFixture(entry);
+    const surface = kit.MakeSurface(20, 20)!,
+      text = new SkiaText(kit, {}),
+      renderer = new SkiaWidgetRenderer();
+    const mounted = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      palette: themePalette("light"),
+      scale: 1,
+      environment: {
+        metrics: {
+          viewportWidth: 20,
+          viewportHeight: 20,
+          containingWidth: 20,
+          containingHeight: 20,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+        },
+        typography: { family: "ui", size: 14 },
+      },
+    });
+    const tree = renderer.tree(root.id);
+    try {
+      root.scrollTo(999, 999);
+      expect(tree.rect(child.id).left).toBe(0 - entry.left);
+      expect(tree.rect(child.id).top).toBe(0 - entry.top);
+      root.overflow("visible");
+      mounted.flush();
+      expect(tree.rect(child.id)).toMatchObject({ left: 0, top: 0 });
+    } finally {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    }
+  }
+});
+
+test("rounded scroll viewport agrees with native border and corner hit boundaries", () => {
+  const { root, child } = roundedOverflowFixture();
+  let presses = 0;
+  child.onClick(() => {
+    presses++;
+  });
+  const surface = kit.MakeSurface(20, 20)!,
+    text = new SkiaText(kit, {}),
+    renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 20,
+        viewportHeight: 20,
+        containingWidth: 20,
+        containingHeight: 20,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    for (const point of roundedOverflowPoints) {
+      const previous = presses;
+      renderer.pointer(tree, { type: "down", x: point.x, y: point.y });
+      renderer.pointer(tree, { type: "up", x: point.x, y: point.y });
+      expect(presses - previous).toBe(point.child ? 1 : 0);
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("transformed overflow extends scroll ranges and scroll-into-view uses projected geometry", () => {
+  for (const kind of transformedScrollCases) {
+    const { root, child, expectedTop, expectedVisualTop } = transformedScrollFixture(kind);
+    const surface = kit.MakeSurface(80, 80)!;
+    const text = new SkiaText(kit, {});
+    const renderer = new SkiaWidgetRenderer();
+    const mounted = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      palette: themePalette("light"),
+      scale: 1,
+      environment: {
+        typography: { family: "ui", size: 14 },
+        metrics: {
+          viewportWidth: 80,
+          viewportHeight: 80,
+          containingWidth: 80,
+          containingHeight: 80,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+      },
+    });
+    const tree = renderer.tree(root.id);
+    try {
+      tree.flush();
+      expect(tree.scrollMetrics(root.id).scrollHeight).toBe(80);
+      child.scrollIntoView("nearest");
+      expect(tree.scrollOffsets.get(root.id)?.top ?? 0).toBe(expectedTop);
+      expect(child.rect().top - root.rect().top).toBe(expectedVisualTop);
+      root.scrollTo(0, 999);
+      expect(tree.scrollOffsets.get(root.id)?.top).toBe(40);
+      expect(tree.scrollMetrics(root.id).scrollHeight).toBe(80);
+    } finally {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    }
+  }
+});

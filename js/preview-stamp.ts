@@ -4,6 +4,7 @@
 
 import { PreviewStamp } from "../sdk/gui/toolkit.ts";
 import { mountWidgetPreviewStamp } from "../sdk/platform/widget-preview-stamp.ts";
+import { desktopEnvironment } from "./ui-environment.ts";
 
 export async function initPreviewStamp() {
   let stamp;
@@ -22,5 +23,5 @@ export async function initPreviewStamp() {
   const widget = new PreviewStamp(
     `PR Preview${stamp.pr ? ` #${stamp.pr}` : ""} · Build ${commit || "unknown"}`,
   );
-  mountWidgetPreviewStamp(widget);
+  mountWidgetPreviewStamp(widget, desktopEnvironment());
 }

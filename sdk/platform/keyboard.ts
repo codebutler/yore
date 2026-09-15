@@ -22,11 +22,21 @@ export interface KeyInput {
   readonly inLocalControl?: boolean;
   readonly composing: boolean;
   preventDefault(): void;
+  /** Stop delivery to lower broker layers without suppressing the host default. */
+  stopPropagation?(): void;
   consume(): void;
 }
 
 export type KeyHandler = (event: KeyInput) => boolean | void;
-export type KeyboardBroker = (name: string, handler: KeyHandler) => Dispose;
+export type KeyboardTier = "global" | "semantic" | "transient";
+export interface KeyboardRegistrationOptions {
+  readonly tier?: KeyboardTier;
+}
+export type KeyboardBroker = (
+  name: string,
+  handler: KeyHandler,
+  options?: KeyboardRegistrationOptions,
+) => Dispose;
 
 interface PendingHandler {
   readonly name: string;

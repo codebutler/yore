@@ -20,7 +20,9 @@ export type EffectStage = {
  * effect flips it on for the duration of the animation.
  *
  * `zIndex` places the overlay in the same band scheme the effects already
- * used (genie 90000, cube 95000) — above every window, below nothing.
+ * used (genie 90000 so the minimize warp can land on a task button; cube
+ * just above `--z-taskbar` so the overlay covers the hosted desktop, whose
+ * faces already include that desktop's taskbar).
  *
  * **Returns null when WebGL is unavailable, and every caller must treat that
  * as "skip the effect".** Decoration is never load-bearing: a genie that

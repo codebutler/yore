@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Mail — the mailbox + compose windows on the sdk/gui toolkit. This file is the
 // DOM-free lifecycle (the no-DOM gate): the singleton mailbox window (folder
 // rail + message list + preview) and the per-session compose windows, both built
@@ -436,7 +437,7 @@ export function create() {
       items.push({ header: "No known peers yet" });
     items.push({ separator: true });
     items.push({ label: "Paste pubkey…", action: () => void promptForPubkey(entry) });
-    openContextMenu(bounds.left, bounds.bottom + 2, items);
+    openContextMenu(bounds.left, bounds.bottom + 2, items, desktopEnvironment());
   }
 
   async function promptForPubkey(entry: ComposeEntry): Promise<void> {

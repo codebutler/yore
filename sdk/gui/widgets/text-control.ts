@@ -135,7 +135,7 @@ export class TextControl extends Widget {
 
   onEnter(handler: (value: string) => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Enter") return;
+      if (event.kind !== "down" || event.key !== "Enter" || event.composing) return;
       handler(this.state.control.value ?? "");
       return { type: "consume" };
     });
@@ -143,7 +143,7 @@ export class TextControl extends Widget {
 
   onEscape(handler: () => void): this {
     return this.onKeyEvent((event) => {
-      if (event.kind !== "down" || event.key !== "Escape") return;
+      if (event.kind !== "down" || event.key !== "Escape" || event.composing) return;
       handler();
       return { type: "consume" };
     });
@@ -210,7 +210,7 @@ export class TextControl extends Widget {
   }
 
   autofocus(): this {
-    this.#afterMount(() => {
+    this.afterMount(() => {
       const value = this.state.control.value ?? "";
       this.focus().setTextSelection({ start: value.length, end: value.length });
     });
@@ -218,22 +218,10 @@ export class TextControl extends Widget {
   }
 
   selectAll(): this {
-    this.#afterMount(() => {
+    this.afterMount(() => {
       const value = this.state.control.value ?? "";
       this.focus().setTextSelection({ start: 0, end: value.length });
     });
     return this;
-  }
-
-  #afterMount(action: () => void): void {
-    const run = () => {
-      if (this.lifecycle === "disposed") return;
-      if (this.lifecycle === "mounted") {
-        action();
-        return;
-      }
-      requestAnimationFrame(run);
-    };
-    queueMicrotask(run);
   }
 }

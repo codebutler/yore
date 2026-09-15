@@ -126,7 +126,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const pageInputFocused = signal(false);
 
   // ── Toolbar ──────────────────────────────────────────────────────
-  const sidebarToggle = new IconButton("list-box", "Show / hide panel").onClick(h.onToggleSidebar);
+  const sidebarToggle = new IconButton("list-box-sharp", "Show / hide panel").onClick(
+    h.onToggleSidebar,
+  );
   const prevBtn = new IconButton("chevron-up", "Previous page (↑)").onClick(h.onPrev);
   const pageInput = new Input()
     .flexNone() // Input defaults to grow(); a Toolbar flex row would stretch it past w(46)
@@ -338,7 +340,8 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .child(new Box().grow())
     .child(new Label().selectable().tabularNums().bindText(statusZoomText));
 
-  const root = window.fill().minH(0).child(toolbar).child(main).child(status);
+  const root = window;
+  root.fill().minH(0).child(toolbar).child(main).child(status);
 
   return {
     root,

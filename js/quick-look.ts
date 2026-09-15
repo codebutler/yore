@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Quick Look — a transient HUD that previews a VFS entry's contents
 // without opening its parent app. Triggered by Space on a selected
 // icon (Filer / Desktop) or via the right-click menu.
@@ -200,7 +201,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
     .items("center")
     .justify("center")
     .onBackdropPress(() => closeQuickLook())
-    .open();
+    .open(desktopEnvironment());
 
   const panel = new Box()
     .flexCol()

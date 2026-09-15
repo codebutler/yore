@@ -34,6 +34,7 @@ import {
   type LinuxStateBaseSource,
   type LinuxStateBaseline,
 } from "./state-baseline.ts";
+import { liveWriteSizes } from "../vfs/open-write.ts";
 
 export const LINUX_ROOT = "/Home/Library/Linux";
 export const LINUX_LOCK_NAME = "cb.linux.state";
@@ -173,6 +174,31 @@ export async function loadLinuxState(
   } catch {
     return null;
   }
+}
+
+/** Commit activation metadata without dropping the pinned preseeded base.
+ * Incremental CBHD journals are dirties on that baseline; losing `base`
+ * rematerializes the next boot from zeros and the guest treats the disk as
+ * unstamped ("first boot / reset"), then fails when schema-3 has no squashfs. */
+export function commitInstalledLinuxState(
+  current: LinuxState | null | undefined,
+  update: {
+    bootMode: LinuxMode;
+    diskBytes: number;
+    generation?: number;
+    kernelAbi?: number;
+    systemPath?: string;
+  },
+): LinuxState {
+  return {
+    installed: true,
+    bootMode: update.bootMode,
+    diskBytes: current?.diskBytes ?? update.diskBytes,
+    generation: update.generation,
+    kernelAbi: update.kernelAbi,
+    systemPath: update.systemPath,
+    base: current?.base,
+  };
 }
 
 export async function saveLinuxState(
@@ -773,6 +799,96 @@ export async function guestBootExportManifest(
   } catch {
     return null;
   }
+}
+
+const BOOT_EXPORT_SKIP = new Set([
+  "manifest.json",
+  "committed.json",
+  "host-capabilities.json",
+  "selected.json",
+]);
+
+export type GuestBootExportProgress = {
+  written: number;
+  expected?: number;
+  files: Array<{ path: string; size: number }>;
+};
+
+/** Per-file sizes under one export directory, including nested payload dirs.
+ * Stats only — never reads the 50+ MiB bodies while the guest is still writing. */
+async function exportDirFiles(
+  vfs: LinuxStoreVfs,
+  dir: string,
+): Promise<Array<{ path: string; size: number }>> {
+  let entries: Array<{ path?: string; name?: string; type?: string }>;
+  try {
+    entries = await vfs.list(dir);
+  } catch {
+    return [];
+  }
+  const files: Array<{ path: string; size: number }> = [];
+  for (const entry of entries) {
+    const name = entry.name ?? "";
+    if (!name || BOOT_EXPORT_SKIP.has(name) || name.endsWith(".json")) continue;
+    const path = entry.path ?? `${dir}/${name}`;
+    const st = await vfs.stat(path);
+    if (st?.type === "folder") {
+      files.push(...(await exportDirFiles(vfs, path)));
+      continue;
+    }
+    const size = st?.size ?? 0;
+    if (size > 0) files.push({ path, size });
+  }
+  return files;
+}
+
+/** Host-visible first-boot copy progress. The guest writes kernel/initramfs
+ * (or numbered payload blobs) over 9P, then `manifest.json` last. */
+export async function guestBootExportProgress(
+  expected?: { kernelBytes?: number; initramfsBytes?: number },
+  v?: LinuxStoreVfs,
+): Promise<GuestBootExportProgress> {
+  const vfs = await vfsOf(v);
+  const roots = [linuxBootDir(), linuxBootModeDir("nommu"), linuxBootModeDir("mmu")];
+  const dirs = [guestBootCurrentDir(), linuxBootCurrentDir("nommu"), linuxBootCurrentDir("mmu")];
+  for (const root of roots) {
+    try {
+      for (const entry of await vfs.list(root)) {
+        if (/^generation-[1-9][0-9]*$/.test(entry.name ?? "")) {
+          dirs.push(entry.path ?? `${root}/${entry.name}`);
+        }
+      }
+    } catch {
+      /* boot tree may not exist yet */
+    }
+  }
+  const files: Array<{ path: string; size: number }> = [];
+  const seen = new Set<string>();
+  let written = 0;
+  for (const dir of dirs) {
+    const listed = await exportDirFiles(vfs, dir);
+    files.push(...listed);
+    for (const file of listed) seen.add(file.path);
+    written = Math.max(
+      written,
+      listed.reduce((total, file) => total + file.size, 0),
+    );
+  }
+  const bootPrefix = `${linuxBootDir()}/`;
+  let liveTotal = 0;
+  for (const live of liveWriteSizes()) {
+    if (!live.path.startsWith(bootPrefix) || live.size <= 0) continue;
+    liveTotal += live.size;
+    if (!seen.has(live.path)) files.push(live);
+  }
+  written = Math.max(written, liveTotal);
+  const expectedBytes = (expected?.kernelBytes ?? 0) + (expected?.initramfsBytes ?? 0);
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  return {
+    written,
+    expected: expectedBytes > 0 ? Math.max(expectedBytes, written) : undefined,
+    files,
+  };
 }
 
 /** Retire the shared compatibility payload after its mode-specific archive is

@@ -148,7 +148,8 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     )
     .child(permRows);
 
-  const root = cx.window
+  const root = cx.window;
+  root
     .title("Security")
     .gap(10)
     .padY(14)

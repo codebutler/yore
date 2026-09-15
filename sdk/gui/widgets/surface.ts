@@ -6,7 +6,7 @@
 // adoption. Overlay adds the common full-viewport backdrop and dismissal
 // policy used by screen-level transient UI.
 
-import { mountWidget } from "../../platform/widget-mount.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { Widget } from "./widget.ts";
 
 export interface SurfaceOptions {
@@ -24,22 +24,22 @@ export class Surface extends Widget {
     this.content({
       surface: {
         shadow: options.shadow ?? true,
-        ...(options.shadow === false ? {} : { styles: "layered-base" as const }),
         ...(options.marker ? { marker: options.marker } : {}),
       },
     });
   }
 
-  /** Mount this detached root into the renderer-owned document-body portal. */
-  open(): this {
+  /** Mount this detached surface in its explicit owning environment. */
+  open(environment: UiEnvironment): this {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root surface can open");
     }
-    this.#mounted = mountWidget(this);
+    const mounted = environment.mount(this);
+    this.#mounted = () => mounted.dispose();
     return this;
   }
 
-  /** Resolve after the renderer has adopted all requested surface styles. */
+  /** Resolve after the renderer has completed this surface's realization. */
   override whenReady(): Promise<void> {
     return super.whenReady();
   }

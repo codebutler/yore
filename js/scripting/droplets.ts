@@ -40,6 +40,7 @@ import {
 } from "../app-registry.ts";
 import { mountWindow, type WindowManifest } from "../app-mount.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
+import { frameStateFor } from "../window-manager/semantic-window.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import {
   Box,
@@ -197,8 +198,8 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       return !!(
         conWin &&
         conWin.isConnected() &&
-        !conWin.flag("closed") &&
-        !conWin.flag("minimized")
+        !frameStateFor(conWin).closed &&
+        !frameStateFor(conWin).minimized
       );
     }
 

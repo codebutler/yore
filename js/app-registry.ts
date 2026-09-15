@@ -245,7 +245,7 @@ import { manifest as slideManifest } from "./apps/slide/manifest.ts";
 import { manifest as mailManifest } from "./apps/mail/manifest.ts";
 import { manifest as solitaireManifest } from "./apps/solitaire/manifest.ts";
 import { manifest as heartsManifest } from "./apps/hearts/manifest.ts";
-import { manifest as paintManifest } from "./apps/paint/manifest.ts";
+import { manifest as brushManifest } from "./apps/brush/manifest.ts";
 import { manifest as burstManifest } from "./apps/burst/manifest.ts";
 import { manifest as clockManifest } from "./apps/clock/manifest.ts";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.ts";
@@ -358,7 +358,7 @@ export const APPS: Record<string, AppManifest> = {
   mail: mailManifest,
   solitaire: solitaireManifest,
   hearts: heartsManifest,
-  paint: paintManifest,
+  brush: brushManifest,
   burst: burstManifest,
   clock: clockManifest,
   calendar: calendarManifest,
@@ -501,7 +501,7 @@ const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 import { emit as busEmit, on as busOn } from "./bus.ts";
 import { WindowHandle } from "../sdk/platform/window.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
+import { frameStateFor, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 
 import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./window-actions.ts";
@@ -543,7 +543,7 @@ class ProcessRecord {
     // unregisterWindow) leave detached refs in the Set; isConnected
     // catches those instead of trusting them as alive.
     for (const w of this.windows) {
-      if (w.isConnected() && !w.flag("closed")) return true;
+      if (w.isConnected() && !frameStateFor(w).closed) return true;
     }
     return false;
   }
@@ -690,7 +690,7 @@ function systemWindowHandles(id: string): WindowHandle[] {
   if (!rec) return [];
   const out: WindowHandle[] = [];
   for (const handle of rec.windows) {
-    if (handle.isConnected() && !handle.flag("closed")) out.push(handle);
+    if (handle.isConnected() && !frameStateFor(handle).closed) out.push(handle);
   }
   return out;
 }
@@ -1030,7 +1030,8 @@ export function listRunningProcesses() {
       icon: entry?.icon || null,
       kind: entry?.kind || "app",
       isVisual: VISUAL_KINDS.has(entry?.kind ?? ""),
-      windowCount: [...rec.windows].filter((w) => w.isConnected() && !w.flag("closed")).length,
+      windowCount: [...rec.windows].filter((w) => w.isConnected() && !frameStateFor(w).closed)
+        .length,
       hasTray: rec.tray.size > 0,
     });
   }

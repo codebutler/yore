@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // js/apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
 // The app IS the kernel service: launching it (or first use of the Terminal
@@ -252,20 +253,23 @@ export function create() {
    */
   function openTrayMenu(e: { x: number; y: number }) {
     ensureTray();
-    openMenu({
-      x: e.x,
-      y: e.y,
-      items: [
-        { label: "New Terminal", action: openTerminal },
-        // Lazy submenu — rebuilt from the live /Linux mount on every open.
-        { label: "Applications", icon: new Icon("linux"), items: applicationItems },
-        { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
-        { separator: true },
-        { label: "Roll Back Linux…", action: () => void rollbackLinux() },
-        { label: "Reset Linux…", action: () => void resetLinux() },
-        { label: "Shut Down Linux", action: () => void shutDownLinux() },
-      ],
-    });
+    openMenu(
+      {
+        x: e.x,
+        y: e.y,
+        items: [
+          { label: "New Terminal", action: openTerminal },
+          // Lazy submenu — rebuilt from the live /Linux mount on every open.
+          { label: "Applications", icon: new Icon("linux"), items: applicationItems },
+          { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
+          { separator: true },
+          { label: "Roll Back Linux…", action: () => void rollbackLinux() },
+          { label: "Reset Linux…", action: () => void resetLinux() },
+          { label: "Shut Down Linux", action: () => void shutDownLinux() },
+        ],
+      },
+      desktopEnvironment(),
+    );
   }
 
   async function shutDownLinux() {

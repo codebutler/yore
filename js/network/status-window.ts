@@ -14,6 +14,7 @@
 
 import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
+import { frameStateFor } from "../window-manager/semantic-window.ts";
 import { isMobile } from "../mobile.ts";
 import { on as busOn } from "../bus.ts";
 import type { Widget } from "../../sdk/gui/toolkit.ts";
@@ -270,7 +271,6 @@ async function ensureModal() {
       // layered base sheet — without it, base-sheet.js's unlayered
       // `button:hover`/`:active` rules outrank the widget's compiled
       // pseudo-state classes (issue #107; same fix as run-dialog / dialog.js).
-      layeredBase: true,
       body: root,
     });
     modalEls = els;
@@ -325,7 +325,7 @@ export function isStatusRequested() {
  * "open", not "hide something that isn't up yet").
  */
 export function isStatusVisible() {
-  return !!modalWin && !modalWin.flag("minimized");
+  return !!modalWin && !frameStateFor(modalWin).minimized;
 }
 
 // Subscribe once, on first mount — before that there is nothing to render

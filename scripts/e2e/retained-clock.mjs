@@ -51,20 +51,39 @@ try {
   assert.equal(face.imageRendering, "pixelated");
   assert.ok(face.painted > 500, JSON.stringify(face));
 
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForFunction(
+    (element) => {
+      const pixels = element.getContext("2d").getImageData(0, 0, 140, 140).data;
+      let ink = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] > 200 && pixels[i + 1] > 220 && pixels[i + 2] > 240 && pixels[i + 3] > 200)
+          ink++;
+      }
+      return ink > 100;
+    },
+    await canvas.elementHandle(),
+  );
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForFunction(
+    (element) => {
+      const pixels = element.getContext("2d").getImageData(0, 0, 140, 140).data;
+      let ink = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] > 200 && pixels[i + 1] > 220 && pixels[i + 2] > 240 && pixels[i + 3] > 200)
+          ink++;
+      }
+      return ink === 0;
+    },
+    await canvas.elementHandle(),
+  );
   await canvas.evaluate((element) => (window.__retainedClockCanvas = element));
   const digital = win.getByText(/^\d{1,2}:\d{2}:\d{2} [AP]M$/);
   const beforeTime = await digital.textContent();
   await page.waitForFunction(
-    ({ selector, before }) => {
-      const root = document.querySelector(selector)?.$root;
-      return [...(root?.querySelectorAll("div") ?? [])].some(
-        (element) =>
-          /^\d{1,2}:\d{2}:\d{2} [AP]M$/.test(element.textContent ?? "") &&
-          element.textContent !== before,
-      );
-    },
-    { selector: '.yore-window[app="clock"]', before: beforeTime },
-    { timeout: 3_000 },
+    ({ element, before }) => element.textContent !== before,
+    { element: await digital.elementHandle(), before: beforeTime },
+    { timeout: 3000 },
   );
   assert.equal(await canvas.evaluate((element) => element === window.__retainedClockCanvas), true);
 
@@ -74,12 +93,12 @@ try {
   assert.notEqual(await monthTitle.textContent(), initialMonth);
   await win.getByRole("button", { name: "Previous month" }).click();
   assert.equal(await monthTitle.textContent(), initialMonth);
-  await win.locator("yore-titlebar").click({ position: { x: 120, y: 10 } });
+  await win.locator(".yore-titlebar").click({ position: { x: 120, y: 10 } });
   await page.keyboard.press("ArrowRight");
   assert.notEqual(await monthTitle.textContent(), initialMonth);
 
   await win.screenshot({ path: `${out}/pc-950-retained-clock.png` });
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log(

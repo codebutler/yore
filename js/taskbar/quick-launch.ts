@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Quick Launch strip — toolkit views over pinned alias entries.
 
 import {
@@ -31,7 +32,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
 }
 
 const PIN_DIR = "/Home/Library/Launcher";

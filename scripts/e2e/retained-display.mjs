@@ -45,7 +45,7 @@ try {
     import("/js/window-snap-prefs.ts").then((prefs) => prefs.snapEnabled() === false),
   );
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   await page.evaluate(async () => {
     const registry = await import("/js/app-registry.ts");
@@ -58,7 +58,7 @@ try {
   );
   assert.equal(await snap.isChecked(), false);
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log("PASS Appearance swatch, checkbox persistence, refresh, close lifecycle");

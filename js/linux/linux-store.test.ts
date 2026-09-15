@@ -5,11 +5,13 @@ import {
   LINUX_ROOT,
   acknowledgeGuestBootExport,
   advertiseGuestBootDurability,
+  commitInstalledLinuxState,
   archiveGuestBootMirror,
   appendStateDiskOverlay,
   applyStateDiskOverlayBytes,
   loadBootMirror,
   guestBootExportManifest,
+  guestBootExportProgress,
   guestBootCommitMatches,
   loadBootGeneration,
   listBootGenerations,
@@ -130,6 +132,40 @@ describe("linux-store", () => {
     expect(s?.installed).toBe(true);
     expect(s?.generation).toBe(3);
     expect(s?.diskBytes).toBe(1024 * 1024);
+  });
+
+  it("keeps the pinned preseeded base when activation metadata is committed", () => {
+    const base = {
+      id: "15d12ce6",
+      pkgId: "linux-nommu-installed",
+      isoName: "linux-installed.iso",
+      version: "15d12ce6",
+      url: "https://example.test/linux-installed.iso",
+      bytes: 1,
+      sha256: "abc",
+      minEngine: 0,
+      nixCacheBaseUrl: null,
+    };
+    expect(
+      commitInstalledLinuxState(
+        { installed: false, diskBytes: 4096, base },
+        {
+          bootMode: "nommu",
+          diskBytes: 8192,
+          generation: 1,
+          kernelAbi: 14,
+          systemPath: "/nix/store/system",
+        },
+      ),
+    ).toEqual({
+      installed: true,
+      bootMode: "nommu",
+      diskBytes: 4096,
+      generation: 1,
+      kernelAbi: 14,
+      systemPath: "/nix/store/system",
+      base,
+    });
   });
 
   it("keeps MMU's legacy disk and NOMMU's installed disk isolated", async () => {
@@ -530,6 +566,59 @@ describe("linux-store", () => {
     expect(state?.generation).toBe(2);
     expect(state?.kernelAbi).toBe(12);
     expect(state?.bootMode).toBe("mmu");
+  });
+
+  it("reports growing boot-export bytes without reading the payloads", async () => {
+    const v = memVfs();
+    const current = `${linuxBootDir()}/current`;
+    const retained = `${linuxBootDir()}/generation-1`;
+    await v.mkdir(linuxBootDir());
+    await v.mkdir(current);
+    await v.mkdir(retained);
+    expect(await guestBootExportProgress(undefined, v)).toEqual({ written: 0, files: [] });
+    await v.write(`${retained}/vmlinux.wasm`, {
+      blob: new Blob([new Uint8Array(4 * 1048576)]),
+    });
+    expect(await guestBootExportProgress({ kernelBytes: 8 * 1048576 }, v)).toEqual({
+      written: 4 * 1048576,
+      expected: 8 * 1048576,
+      files: [{ path: `${retained}/vmlinux.wasm`, size: 4 * 1048576 }],
+    });
+    await v.write(`${current}/vmlinux.wasm`, {
+      blob: new Blob([new Uint8Array(8 * 1048576)]),
+    });
+    await v.write(`${current}/initramfs.cpio.gz`, {
+      blob: new Blob([new Uint8Array(2 * 1048576)]),
+    });
+    expect(
+      await guestBootExportProgress({ kernelBytes: 8 * 1048576, initramfsBytes: 2 * 1048576 }, v),
+    ).toEqual({
+      written: 10 * 1048576,
+      expected: 10 * 1048576,
+      files: [
+        { path: `${current}/initramfs.cpio.gz`, size: 2 * 1048576 },
+        { path: `${current}/vmlinux.wasm`, size: 8 * 1048576 },
+        { path: `${retained}/vmlinux.wasm`, size: 4 * 1048576 },
+      ],
+    });
+  });
+
+  it("counts nested boot-export payloads", async () => {
+    const v = memVfs();
+    const current = `${linuxBootDir()}/current`;
+    const nested = `${linuxBootDir()}/generation-1/payload`;
+    await v.mkdir(linuxBootDir());
+    await v.mkdir(`${linuxBootDir()}/generation-1`);
+    await v.mkdir(current);
+    await v.mkdir(nested);
+    await v.write(`${nested}/initramfs.part`, {
+      blob: new Blob([new Uint8Array(3 * 1048576)]),
+    });
+    expect(await guestBootExportProgress({ kernelBytes: 8 * 1048576 }, v)).toEqual({
+      written: 3 * 1048576,
+      expected: 8 * 1048576,
+      files: [{ path: `${nested}/initramfs.part`, size: 3 * 1048576 }],
+    });
   });
 
   it("does not treat a guest boot export as ready until its final manifest exists", async () => {

@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // rootless-window.ts — the Yore-side compositor for Executor's rootless
 // (frameless) window mode. The engine's `yorebridge` patch (see
 // vendor/executor SOURCE.md) gives every Mac window a PRIVATE 32bpp
@@ -821,7 +822,7 @@ export function createRootlessCompositor(
       onContextMenu: (p) => p.preventDefault(),
     });
     applyGuestCursor(host);
-    host.open();
+    host.open(desktopEnvironment());
     overlay = {
       host,
       canvases: [],
@@ -981,7 +982,7 @@ export function createRootlessCompositor(
     syncHostFocus(chromeShown);
     if (strip?.window) {
       // visibility, not display: the window's flex layout (display:flex,
-      // set by showWindowGroup) must survive the toggle or yore-body
+      // set by showWindowGroup) must survive the toggle or the window body
       // collapses to 0 height and the canvas becomes unhittable.
       strip.window.setVisibility(chromeShown);
       if (chromeShown) blitStrip();

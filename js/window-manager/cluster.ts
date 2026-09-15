@@ -5,6 +5,7 @@ import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { WindowHandle } from "../../sdk/platform/window.ts";
 import { getWindowsInGroup, registerReflowCluster } from "./index.ts";
+import { applyFrameStateFor, frameStateFor } from "./semantic-window.ts";
 
 const CELL = 10;
 const DOCKS_KEY = (group: string) => `yore-docks:${group}`;
@@ -53,8 +54,11 @@ export function restoreClusterOpenState(group: string | null | undefined): void 
   const saved = getJson<Record<string, number>>(OPEN_KEY(group));
   if (!saved) return;
   for (const frame of members(group))
-    if (!frame.clusterLead() && saved[title(frame)] != null)
-      frame.setFlags({ userClosed: !!saved[title(frame)], closed: !!saved[title(frame)] });
+    if (!frame.clusterLead() && saved[title(frame)] != null) {
+      const closed = !!saved[title(frame)];
+      frame.setFlags({ userClosed: closed });
+      applyFrameStateFor(frame, { closed });
+    }
 }
 export function ensureDefaultDocks(group: string): void {
   const all = members(group),
@@ -177,7 +181,7 @@ function markEdgeCoverage(child: WindowHandle, all: WindowHandle[]): void {
             : c.left + c.width;
   const intervals: Array<[number, number]> = [];
   for (const n of all) {
-    if (n === child || n.flag("minimized")) continue;
+    if (n === child || frameStateFor(n).minimized) continue;
     const f = n.frame(),
       ns = size(n),
       nEdge =
@@ -215,7 +219,7 @@ function fitColumnHeight(child: WindowHandle, all: WindowHandle[]): void {
     const next = all.find(
       (frame) => frame.dockSide() === "bottom" && frame.dockTarget() === title(current),
     );
-    if (!next || next.flag("minimized") || next.flag("closed")) break;
+    if (!next || frameStateFor(next).minimized || frameStateFor(next).closed) break;
     const nextFrame = next.frame();
     const underlaps =
       side === "right"

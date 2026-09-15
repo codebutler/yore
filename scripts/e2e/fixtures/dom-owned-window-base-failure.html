@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>DOM-owned Window base failure fixture</title>
+<main id="host"></main>
+<script type="module">
+  const [{ Window }, { Button }, { createDomUiEnvironment }] = await Promise.all([
+    import("/sdk/gui/widgets/window.ts"),
+    import("/sdk/gui/widgets/button.ts"),
+    import("/sdk/platform/renderer/dom-ui-environment.ts"),
+  ]);
+  const host = document.querySelector("#host");
+  const environment = createDomUiEnvironment(host);
+  const descriptor = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, "adoptedStyleSheets");
+  let inject = true;
+  Object.defineProperty(ShadowRoot.prototype, "adoptedStyleSheets", {
+    ...descriptor,
+    set(value) {
+      if (inject && this.host.classList.contains("yore-window-body")) {
+        inject = false;
+        throw new Error("injected WindowBody style adoption failure");
+      }
+      descriptor.set.call(this, value);
+    },
+  });
+  let failure = null;
+  try {
+    const first = new Window({ frame: { name: "Fail base", noTitlebar: true } }).child(
+      new Button("First"),
+    );
+    environment.mount(first);
+  } catch (error) {
+    failure = String(error?.message ?? error);
+  } finally {
+    Object.defineProperty(ShadowRoot.prototype, "adoptedStyleSheets", descriptor);
+  }
+  const leakedAfterFailure = host.querySelectorAll(".yore-window,.yore-window-body").length;
+  const retry = new Window({ frame: { name: "Retry base", noTitlebar: true } }).child(
+    new Button("Retry"),
+  );
+  environment.mount(retry);
+  retry.reveal(false);
+  await retry.whenReady();
+  const body = host.querySelector(".yore-window-body");
+  window.__domOwnedBaseFailure = {
+    failure,
+    leakedAfterFailure,
+    retrySheets: body?.shadowRoot?.adoptedStyleSheets.length,
+    retryButton: !!body?.shadowRoot?.querySelector("button"),
+  };
+</script>

@@ -23,8 +23,10 @@
 import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
 import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./renderer/window-effects-contract.ts";
+import { stackingOrder } from "./renderer/stacking-order.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
+const TASKBAR_HOST_CLASS = "yore-taskbar-host";
 
 let animationDurationProvider = (baseMs: number) => baseMs;
 
@@ -35,11 +37,14 @@ export function setAnimationDurationProvider(provider: (baseMs: number) => numbe
 }
 
 /**
- * Window fade duration. Mirrors the `.fade-in` transition it replaces under
- * hosts (`transition: opacity 0.5s` in sdk/gui/window-surface.ts) — see
- * `stepHostAlpha` for why the composite runs the fade instead of CSS.
+ * Window fade durations. Mirror the `.fade-in` transitions they replace
+ * under hosts (`WINDOW_FRAME_CSS` in renderer/window-frame-renderer.ts) —
+ * see `stepHostAlpha` for why the composite runs the fade instead of CSS.
+ * Leaving is twice as quick as arriving: a closing window should get out of
+ * the way; an arriving one can take its time.
  */
-const WINDOW_FADE_MS = 500;
+const WINDOW_FADE_IN_MS = 500;
+const WINDOW_FADE_OUT_MS = 250;
 
 type DrawElementCtx = CanvasRenderingContext2D & {
   drawElementImage(el: Element, x: number, y: number): DOMMatrix | void;
@@ -47,7 +52,7 @@ type DrawElementCtx = CanvasRenderingContext2D & {
 };
 
 type HostCanvas = HTMLCanvasElement & {
-  _cbHostKind?: "screen" | "window";
+  _cbHostKind?: "screen" | "window" | "taskbar";
   _cbHostChild?: HTMLElement;
   /**
    * Genie/morph owns the pixels: skip paintWindowHost AND omit this host
@@ -84,6 +89,8 @@ type HostCanvas = HTMLCanvasElement & {
 let _supported: boolean | null = null;
 let _nestedSupported: boolean | null = null;
 let _screenHost: HostCanvas | null = null;
+let _taskbarHost: HostCanvas | null = null;
+let _taskbarDock: { edge: "top" | "bottom" | "left" | "right"; thickness: number } | null = null;
 
 /**
  * Pipeline tracing — `localStorage["yore.canvas.hostDebug"] = "1"` for
@@ -202,6 +209,32 @@ export function windowHostOf(win: HTMLElement | null | undefined): HostCanvas | 
   return null;
 }
 
+/** Ask the nearest window host (and the desktop) to resample after a
+ * descendant canvas bitmap changed. `drawElementImage` does not notice 2d
+ * canvas writes or OffscreenCanvas blits on its own, so Disk Usage's
+ * sunburst stayed blank under permanent hosts. */
+export function invalidateHostedDescendant(node: EventTarget | null): void {
+  if (!hostsEnabled() || !node || !(node instanceof Node)) return;
+  let current: Node | null = node;
+  while (current) {
+    const win =
+      current instanceof HTMLElement
+        ? current.classList.contains("yore-window")
+          ? current
+          : current.closest(".yore-window")
+        : null;
+    const host = windowHostOf(win instanceof HTMLElement ? win : null);
+    if (host) {
+      requestHostPaint(host);
+      if (_screenHost && _screenHost !== host) requestHostPaint(_screenHost);
+      return;
+    }
+    current =
+      current.parentNode instanceof ShadowRoot ? current.parentNode.host : current.parentNode;
+  }
+  if (_screenHost) requestHostPaint(_screenHost);
+}
+
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 function dprNow() {
@@ -228,7 +261,20 @@ function dprNow() {
  */
 function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
   const dpr = dprNow();
+  // A leftover hit-test translate empties a DOM child's layout box on the
+  // next rasterize. Nested canvas hosts keep pixels on the backing store —
+  // clearing their transform drops the cached paint record and the parent
+  // composites wallpaper in their place.
+  if (el instanceof HTMLElement && !(el instanceof HTMLCanvasElement) && el.style.transform)
+    el.style.transform = "none";
   const t = ctx.drawElementImage(el, x * dpr, y * dpr);
+  // Nested layoutsubtree canvases keep their picture on the 2D backing
+  // store. drawElementImage still supplies the hit-test matrix, but in
+  // current Chromium it does not copy those pixels — without this blit
+  // the screen composite is wallpaper where windows and the taskbar host
+  // should be (measured: drawElementImage succeeds, getImageData is still
+  // the previous child).
+  if (el instanceof HTMLCanvasElement && el.width && el.height) ctx.drawImage(el, x * dpr, y * dpr);
   dbg3("drawChild", el.tagName, winId(el as HTMLElement), String(t));
   if (t && el instanceof HTMLElement) {
     // drawElementImage's matrix is authored for transform-origin (0,0).
@@ -259,6 +305,63 @@ function requestHostPaint(canvas: HostCanvas) {
   canvas.requestPaint?.();
 }
 
+/**
+ * Mirror a window's current CSS visibility onto its host canvas.
+ *
+ * Host `display` is what `paintScreenHost` consults. Window classes
+ * (`.yore-ws-hidden`, `.minimized`) update in the same turn as a cube
+ * face capture; the MutationObserver that normally copies them onto the
+ * host has not run yet. Callers that need the composite to match the
+ * selected desktop must flush this before painting.
+ */
+function syncWindowHostVisibility(host: HostCanvas) {
+  const win = host._cbHostChild;
+  if (!win) return;
+  const minimized = win.classList.contains("minimized");
+  const cs = getComputedStyle(win);
+  dbg2(
+    "syncVisibility",
+    winId(win),
+    JSON.stringify({
+      minimized,
+      display: cs.display,
+      alpha: cs.getPropertyValue("--yore-win-alpha").trim(),
+      skip: !!host._cbSkipPaint,
+    }),
+  );
+  if (minimized || cs.display === "none" || win.hidden) {
+    host.style.display = "none";
+    host.style.visibility = "";
+    host.style.pointerEvents = "none";
+    return;
+  }
+  if (host._cbSkipPaint) {
+    host.style.display = "block";
+    host.style.pointerEvents = host._cbSkipInteractive ? "auto" : "none";
+    return;
+  }
+  host.style.display = "block";
+  host.style.visibility = "";
+  host.style.pointerEvents = "auto";
+  // display:none → block has no box until layout. Face capture waits
+  // one frame after this; incoming windows still need a real box so
+  // the following onpaint can rasterize them.
+  void host.offsetWidth;
+  void host._cbHostChild?.offsetWidth;
+}
+
+function eachWindowHost(fn: (host: HostCanvas) => void) {
+  const root = _screenHost ?? document;
+  for (const el of root.querySelectorAll(`.${WIN_HOST_CLASS}`)) {
+    fn(el as HostCanvas);
+  }
+}
+
+/** Apply window-host display from the current window classes immediately. */
+function flushWindowHostVisibility() {
+  eachWindowHost(syncWindowHostVisibility);
+}
+
 function paintWindowHost(host: HostCanvas) {
   const win = host._cbHostChild;
   // drawElementImage only accepts immediate children of this canvas. A
@@ -267,14 +370,20 @@ function paintWindowHost(host: HostCanvas) {
   if (!win) return;
   if (win.parentElement !== host || !win.isConnected) return;
   dbg2("paintWindowHost", winId(win), "opacity:", getComputedStyle(win).opacity);
-  // `_cbSkipPaint` only means "omit from the screen composite" — the host
-  // must still be able to warm its own bitmap (sheet open captures while
-  // screen-skipped so the full-size sheet never flashes before the genie).
-  // Drawing a visibility/display-hidden tree blanks the canvas (that was
-  // the minimize→restore "poof"), so refuse those.
+  // `_cbSkipPaint` omits the host from the screen composite. The host is
+  // still a `<canvas>`, so it CSS-paints its own bitmap unless we hide
+  // the canvas element. A visibility:hidden HOST blanks drawElementImage
+  // of a hidden tree; a visibility:visible WINDOW child is still
+  // rasterizable (CSS: visible descendants of a hidden box paint).
   if (host._cbFreezeBitmap) return;
-  if (host.style.display === "none" || host.style.visibility === "hidden") return;
-  if (win.style.visibility === "hidden" || win.classList.contains("minimized") || win.hidden) {
+  if (host.style.display === "none") return;
+  if (host.style.visibility === "hidden" && win.style.visibility !== "visible") return;
+  if (
+    win.style.visibility === "hidden" ||
+    win.classList.contains("minimized") ||
+    win.classList.contains("yore-ws-hidden") ||
+    win.hidden
+  ) {
     return;
   }
   const ctx = host.getContext("2d") as DrawElementCtx | null;
@@ -283,9 +392,41 @@ function paintWindowHost(host: HostCanvas) {
   ctx.reset();
   try {
     drawChild(ctx, win, 0, 0);
+    // drawElementImage rasterizes a descendant <canvas> as a replaced
+    // element and flattens its transparent pixels onto black. GTK CSD
+    // drop shadows (and any other buffer-alpha chrome) become a solid
+    // blob. Punch the CSS box out and blit the live bitmap with alpha.
+    paintDescendantCanvases(ctx, host, win);
   } catch (err) {
     console.warn("[compositor] window host paint failed:", (err as Error).message);
   }
+}
+
+function eachDescendantCanvas(root: ParentNode, visit: (canvas: HTMLCanvasElement) => void) {
+  for (const child of root.children) {
+    if (child instanceof HTMLCanvasElement) visit(child);
+    eachDescendantCanvas(child, visit);
+    if (child.shadowRoot) eachDescendantCanvas(child.shadowRoot, visit);
+  }
+}
+
+function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HTMLElement) {
+  const dpr = dprNow();
+  const origin = host.getBoundingClientRect();
+  eachDescendantCanvas(root, (canvas) => {
+    if (!canvas.width || !canvas.height) return;
+    const box = canvas.getBoundingClientRect();
+    const x = (box.left - origin.left) * dpr;
+    const y = (box.top - origin.top) * dpr;
+    const width = box.width * dpr;
+    const height = box.height * dpr;
+    if (width < 1 || height < 1) return;
+    ctx.save();
+    ctx.clearRect(x, y, width, height);
+    ctx.imageSmoothingEnabled = canvas.style.imageRendering !== "pixelated";
+    ctx.drawImage(canvas, x, y, width, height);
+    ctx.restore();
+  });
 }
 
 /**
@@ -319,7 +460,9 @@ function targetAlpha(win: HTMLElement) {
  * `.active`, which re-runs the transition and freezes at a different value.
  *
  * So the element is always rasterized fully opaque and the alpha is applied
- * here, with `globalAlpha`, where we own every frame.
+ * here, with `globalAlpha` on the screen blit (cube faces). Live view is
+ * the html-in-canvas raster of the window element — CSS `opacity` on that
+ * node freezes, so inactive dim is `filter: opacity(...)` in base-styles.
  */
 function stepHostAlpha(host: HostCanvas, win: HTMLElement, now: number) {
   const target = targetAlpha(win);
@@ -336,10 +479,18 @@ function stepHostAlpha(host: HostCanvas, win: HTMLElement, now: number) {
     host._cbAlpha = target;
     return target;
   }
-  const step = Math.max(0, now - last) / WINDOW_FADE_MS;
-  const next = from < target ? Math.min(target, from + step) : Math.max(target, from - step);
+  const rising = from < target;
+  const step = Math.max(0, now - last) / (rising ? WINDOW_FADE_IN_MS : WINDOW_FADE_OUT_MS);
+  const next = rising ? Math.min(target, from + step) : Math.max(target, from - step);
   host._cbAlpha = next;
   return next;
+}
+
+function authorPx(el: HTMLElement, prop: string): number | null {
+  const v = el.style.getPropertyValue(prop);
+  if (v === "" || v === "auto" || v.includes("%") || v.includes("calc")) return null;
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : null;
 }
 
 function childDrawOrigin(child: HTMLElement): { x: number; y: number } {
@@ -347,6 +498,30 @@ function childDrawOrigin(child: HTMLElement): { x: number; y: number } {
   // position:absolute children — layout offsets don't propagate. Author
   // left/top (pinned in pinDesktopLayers / setFrame) are the draw origin.
   //
+  // The taskbar docks with bottom/right. Those insets don't produce a used
+  // box inside the canvas, and getComputedStyle top/left can report 0 for
+  // that child. Resolve the missing start inset from the authored dock so
+  // the bar paints on the cube face with the desktop — do not rewrite the
+  // toolkit's styles (a post-copy stamp of #yore-taskbar is the same class
+  // of mistake).
+  const left = authorPx(child, "left");
+  const top = authorPx(child, "top");
+  const right = authorPx(child, "right");
+  const bottom = authorPx(child, "bottom");
+  if ((bottom != null && top == null) || (right != null && left == null)) {
+    const vw = window.innerWidth || 1;
+    const vh = window.innerHeight || 1;
+    const w = child.offsetWidth || authorPx(child, "width") || 0;
+    const h = child.offsetHeight || authorPx(child, "height") || 0;
+    const cs = getComputedStyle(child);
+    const cl = parseFloat(cs.left);
+    const ct = parseFloat(cs.top);
+    return {
+      x: left ?? (right != null ? vw - right - w : Number.isFinite(cl) ? cl : 0),
+      y: top ?? (bottom != null ? vh - bottom - h : Number.isFinite(ct) ? ct : 0),
+    };
+  }
+
   // Read COMPUTED left/top, not the inline style. CSS transitions (show-
   // desktop float, sheet parent-slide) assign the end value to style.left
   // immediately and interpolate only the used/computed value — painting
@@ -354,12 +529,12 @@ function childDrawOrigin(child: HTMLElement): { x: number; y: number } {
   // requestPaint. Hit-testing for wallpaper layers is separate (pointer-
   // events under [data-html-canvas-hosts]).
   const cs = getComputedStyle(child);
-  const left = parseFloat(cs.left);
-  const top = parseFloat(cs.top);
-  if (Number.isFinite(left) && Number.isFinite(top)) return { x: left, y: top };
-  const sl = parseFloat(child.style.left);
-  const st = parseFloat(child.style.top);
-  if (Number.isFinite(sl) && Number.isFinite(st)) return { x: sl, y: st };
+  const computedLeft = parseFloat(cs.left);
+  const computedTop = parseFloat(cs.top);
+  if (Number.isFinite(computedLeft) && Number.isFinite(computedTop)) {
+    return { x: computedLeft, y: computedTop };
+  }
+  if (left != null && top != null) return { x: left, y: top };
   return { x: child.offsetLeft || 0, y: child.offsetTop || 0 };
 }
 
@@ -546,10 +721,36 @@ function paintScreenHost(host: HostCanvas) {
     // Direct children only (API contract). Window hosts are lifted to
     // direct children of the screen (see wrapWindow) so hit-testing works.
     const children = [...host.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+    // Back-to-front by z-index, NOT by DOM order. Raising a window rewrites
+    // its host's z-index in place; the host node never moves (reparenting an
+    // ancestor of the focused element would blur the window being raised).
+    // Drawing in DOM order therefore left a raised window painting *under*
+    // its neighbours while the DOM still hit-tested it on top — activating a
+    // window did not bring it forward, yet it swallowed clicks through the
+    // window covering it.
+    const stacked = stackingOrder(
+      children.filter(
+        (child) => child.id !== "yore-taskbar" && !child.classList.contains(TASKBAR_HOST_CLASS),
+      ),
+      (child) => child.style.zIndex,
+    );
     const now = performance.now();
     let fading = false;
-    for (const child of children) {
+    for (const child of stacked) {
       if (child.style.display === "none") continue;
+      // Saver art paints on #grid inside this host. A body-level backdrop
+      // covers the host, so saver mode lifts the host and omits windows /
+      // desktop chrome from the composite. Otherwise Lock/Preview is black.
+      if (
+        document.body.classList.contains("saver-active") &&
+        (child.classList.contains(WIN_HOST_CLASS) ||
+          child.id === "content" ||
+          child.id === "vignette" ||
+          child.id === "yore-taskbar" ||
+          child.classList.contains(TASKBAR_HOST_CLASS) ||
+          child.tagName === "YORE-DESKTOP")
+      )
+        continue;
       let winChild: HTMLElement | undefined;
       let alpha = 1;
       if (child.classList.contains(WIN_HOST_CLASS)) {
@@ -559,6 +760,16 @@ function paintScreenHost(host: HostCanvas) {
         // has nothing to show but a stale bitmap.
         if (!host._cbHostChild?.isConnected) continue;
         winChild = host._cbHostChild;
+        // Window classes are the source of truth. Host `display` lags them
+        // by a MutationObserver tick — without this, a paint between the
+        // class toggle and the observer still composites the outgoing
+        // desktop onto a cube face.
+        if (
+          winChild.classList.contains("yore-ws-hidden") ||
+          winChild.classList.contains("minimized") ||
+          winChild.hidden
+        )
+          continue;
         alpha = stepHostAlpha(host, winChild, now);
         if (alpha !== targetAlpha(winChild)) fading = true;
         // A fully faded-out window (closing) has nothing to contribute.
@@ -572,6 +783,7 @@ function paintScreenHost(host: HostCanvas) {
       drawChild(ctx, child, x, y);
       ctx.globalAlpha = 1;
     }
+    paintTaskbarIntoScreen(ctx);
     // Keep the composite coming while any window is mid-fade, instead of
     // relying on something else (the animated wallpaper grid) to invalidate
     // this canvas every frame.
@@ -587,6 +799,25 @@ function paintScreenHost(host: HostCanvas) {
 }
 
 let _fadeRaf = 0;
+
+/** Cube faces still need the bar in the screen bitmap. The live host sits
+ *  on the body at `--z-taskbar` so the Start menu (801) can slide out
+ *  from behind it — a child of the z-0 screen canvas cannot. */
+function paintTaskbarIntoScreen(ctx: DrawElementCtx) {
+  const bar = _taskbarHost;
+  if (!bar?.isConnected) return;
+  if (document.body.classList.contains("saver-active")) return;
+  if (bar.style.display === "none" || bar.style.visibility === "hidden") return;
+  const { x, y } = childDrawOrigin(bar);
+  const dpr = dprNow();
+  if (bar.width && bar.height) ctx.drawImage(bar, x * dpr, y * dpr);
+}
+
+function taskbarStageZ(): number {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--z-taskbar").trim();
+  const z = Number.parseInt(raw, 10);
+  return Number.isFinite(z) ? z : 1000;
+}
 
 /**
  * Move frame geometry onto the host and put the window in fill mode.
@@ -649,45 +880,19 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   ro.observe(host);
   host._cbRo = ro;
 
-  // Minimize: drop the host from layout (display:none) so it leaves the
-  // desktop composite. Keep the last bitmap for taskbar previews — do NOT
-  // keep painting while the window is visibility/display hidden (that
-  // resets the canvas to a blank frame and is what made restore "poof").
+  // Minimize / off-desktop: drop the host from layout (display:none) so it
+  // leaves the desktop composite. Keep the last bitmap for taskbar previews
+  // and cube faces — do NOT keep painting while the window is visibility/
+  // display hidden (that resets the canvas to a blank frame and is what
+  // made restore "poof").
   //
   // Genie restore clears `.minimized` while `_cbSkipPaint` is still set.
   // Respect the skip: keep the host in layout, pointer-events off. Do NOT
   // force visibility:hidden here — sheet open needs a paintable host that
   // is only omitted from the screen composite (`hide: false`).
   const syncVisibility = () => {
-    const minimized = win.classList.contains("minimized");
-    const cs = getComputedStyle(win);
-    dbg2(
-      "syncVisibility",
-      winId(win),
-      JSON.stringify({
-        minimized,
-        display: cs.display,
-        alpha: cs.getPropertyValue("--yore-win-alpha").trim(),
-        skip: !!host._cbSkipPaint,
-      }),
-    );
-    if (minimized || cs.display === "none" || win.hidden) {
-      host.style.display = "none";
-      host.style.visibility = "";
-      host.style.pointerEvents = "none";
-      if (_screenHost) requestHostPaint(_screenHost);
-      return;
-    }
-    if (host._cbSkipPaint) {
-      host.style.display = "block";
-      host.style.pointerEvents = host._cbSkipInteractive ? "auto" : "none";
-      if (_screenHost) requestHostPaint(_screenHost);
-      return;
-    }
-    host.style.display = "block";
-    host.style.visibility = "";
-    host.style.pointerEvents = "auto";
-    requestHostPaint(host);
+    syncWindowHostVisibility(host);
+    if (host.style.display !== "none" && !host._cbSkipPaint) requestHostPaint(host);
     if (_screenHost) requestHostPaint(_screenHost);
   };
   const mo = new MutationObserver(syncVisibility);
@@ -715,7 +920,13 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   const win = handle._platformElement();
   if (!win) return null;
   if (!hostsEnabled() || !win || !win.isConnected) return null;
-  if (windowHostOf(win)) return windowHostOf(win);
+  // Modal frames stay live DOM inside `.yore-modal-host`. A layoutsubtree
+  // wrap has to be a child of the screen canvas for hit-testing; lifting
+  // the dialog there paints it under its own fullscreen backdrop. Wrapping
+  // in place looks right but clicks fall through to the dim.
+  if (win.closest(".yore-modal-host")) return null;
+  const existing = windowHostOf(win);
+  if (existing) return existing;
 
   const parent = win.parentNode;
   if (!parent) return null;
@@ -728,21 +939,28 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
 
   const rect = win.getBoundingClientRect();
   // Prefer authored style sizes when present (pre-layout mounts). CSS-only
-  // sizes (e.g. `.yore-file-picker-dialog { width:600px }`) show up on GBC but
-  // not win.style — stamp them onto the child BEFORE bindWindowGeometry so
-  // the host gets real CSS width/height synchronously. Otherwise the host
-  // canvas keeps an empty style size until a later rAF, and sheet genie
-  // capture (scheduled on the next rAF) copies a 0×0 / default bitmap and
-  // the open warp falls back to a delayed pop-in.
-  const cssW = parseFloat(win.style.width) || rect.width || 1;
-  const cssH = parseFloat(win.style.height) || rect.height || 1;
+  // sizes (e.g. `.yore-file-picker-dialog { width:600px }`) show up on
+  // computed style even when GBC is still 0×0 (not `.visible` yet). Stamp
+  // them onto the child BEFORE bindWindowGeometry so the host gets real CSS
+  // width/height synchronously. Otherwise the host canvas keeps an empty
+  // style size until a later rAF, and sheet genie capture copies a 0×0 /
+  // default bitmap and the open warp falls back to a delayed pop-in.
+  const computed = getComputedStyle(win);
+  const cssW = parseFloat(win.style.width) || parseFloat(computed.width) || rect.width || 1;
+  const cssH = parseFloat(win.style.height) || parseFloat(computed.height) || rect.height || 1;
   if (!win.style.width && cssW > 1) win.style.width = `${Math.ceil(cssW)}px`;
   if (!win.style.height && cssH > 1) win.style.height = `${Math.ceil(cssH)}px`;
   syncBackingStore(host, cssW, cssH);
 
-  // Lift onto the screen host so paintScreenHost drawElementImage's the
-  // window as a first-class child — required for clicks.
-  if (_screenHost && _screenHost.contains(win)) {
+  // Every window host is a layoutsubtree child of the screen. paintScreenHost
+  // drawElementImage's them; `_cbSkipPaint` omits one from that composite
+  // without hiding the tree (hiding blanks drawElementImage).
+  //
+  // Callers must wrap in the SAME task as the mount (js/app-mount.ts). Until
+  // a window is in its own host it is rasterized as part of its parent
+  // (`#content`) at full opacity — under hosts the element's alpha lives on
+  // the host composite, not on the element.
+  if (_screenHost) {
     _screenHost.appendChild(host);
     host.appendChild(win);
   } else {
@@ -764,6 +982,7 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   // screen host — still composited, still holding the closed window's last
   // bitmap, i.e. a ghost window that never went away (every `× close` did
   // this, since destroyWindowGroup removes the window directly).
+
   const childMo = new MutationObserver(() => {
     if (win.parentElement === host && win.isConnected) return;
     tearDownHost(host);
@@ -847,7 +1066,7 @@ function pinDesktopLayers(host: HostCanvas) {
     el.style.width = `${vw}px`;
     el.style.height = `${vh}px`;
   }
-  const desktop = host.querySelector<HTMLElement>("yore-desktop");
+  const desktop = host.querySelector<HTMLElement>(".yore-desktop");
   if (desktop) {
     desktop.style.position = "absolute";
     desktop.style.left = "0";
@@ -855,6 +1074,7 @@ function pinDesktopLayers(host: HostCanvas) {
     desktop.style.width = `${vw}px`;
     desktop.style.height = `${vh}px`;
   }
+  applyTaskbarHostFrame();
 }
 
 /**
@@ -901,18 +1121,106 @@ export function installDesktopHost(): HostCanvas | null {
     }
   }
 
+  adoptTaskbar(host);
   requestHostPaint(host);
   return host;
+}
+
+/** Dock the hosted taskbar. The bar fills a nested canvas; this places that
+ *  canvas on the desktop face so cube capture includes it with the windows. */
+export function setHostedTaskbarDock(
+  edge: "top" | "bottom" | "left" | "right",
+  thickness: number,
+): void {
+  if (!Number.isFinite(thickness) || thickness < 1) return;
+  _taskbarDock = { edge, thickness };
+  applyTaskbarHostFrame();
+}
+
+function applyTaskbarHostFrame() {
+  const host = _taskbarHost;
+  const dock = _taskbarDock;
+  if (!host?.isConnected || !dock) return;
+  const vw = window.innerWidth || 1;
+  const vh = window.innerHeight || 1;
+  const t = dock.thickness;
+  const frame =
+    dock.edge === "top"
+      ? { left: 0, top: 0, width: vw, height: t }
+      : dock.edge === "bottom"
+        ? { left: 0, top: vh - t, width: vw, height: t }
+        : dock.edge === "left"
+          ? { left: 0, top: 0, width: t, height: vh }
+          : { left: vw - t, top: 0, width: t, height: vh };
+  host.style.position = "fixed";
+  host.style.zIndex = String(taskbarStageZ());
+  host.style.left = `${frame.left}px`;
+  host.style.top = `${frame.top}px`;
+  host.style.width = `${frame.width}px`;
+  host.style.height = `${frame.height}px`;
+  syncBackingStore(host, frame.width, frame.height);
+  requestHostPaint(host);
+  if (_screenHost) requestHostPaint(_screenHost);
+}
+
+/** Host the taskbar in its own layoutsubtree canvas on the body at
+ *  `--z-taskbar` (above the Start menu at 801). The screen composite
+ *  still blits that canvas so cube faces carry the bar. */
+function adoptTaskbar(host: HostCanvas) {
+  const bar = document.getElementById("yore-taskbar");
+  if (!bar || _taskbarHost?.contains(bar)) return;
+
+  const barHost = document.createElement("canvas") as HostCanvas;
+  barHost.className = TASKBAR_HOST_CLASS;
+  barHost.setAttribute("layoutsubtree", "");
+  barHost._cbHostKind = "taskbar";
+  barHost._cbHostChild = bar;
+  document.body.appendChild(barHost);
+  barHost.appendChild(bar);
+  _taskbarHost = barHost;
+  if (!_taskbarDock) {
+    const thickness = bar.offsetHeight > 0 && bar.offsetHeight < 80 ? bar.offsetHeight : 28;
+    _taskbarDock = { edge: "bottom", thickness };
+  }
+  applyTaskbarHostFrame();
+
+  barHost.onpaint = () => paintWindowHost(barHost);
+  watchContextLoss(barHost);
+
+  const mo = new MutationObserver(() => {
+    requestHostPaint(barHost);
+    requestHostPaint(host);
+  });
+  mo.observe(bar, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["class", "hidden", "aria-pressed", "aria-expanded", "data-active"],
+  });
+}
+
+/** Raise or restore the screen host for a saver takeover. No-op when hosts
+ *  are off — the document CSS lift of `#grid` is enough in that mode. */
+export function setScreenHostSaverMode(active: boolean): void {
+  if (!_screenHost?.isConnected) return;
+  if (active) {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue("--z-saver").trim();
+    const z = Number.parseInt(raw, 10);
+    _screenHost.style.zIndex = Number.isFinite(z) ? String(z + 1) : "100601";
+  } else {
+    _screenHost.style.zIndex = "0";
+  }
+  requestHostPaint(_screenHost);
 }
 
 /**
  * Omit a window host from the desktop composite (genie in flight).
  *
- * `hide` (default true) also sets `visibility:hidden` on the host, which
- * freezes the bitmap — `paintWindowHost` refuses to draw a hidden tree
- * (drawing it would blank the canvas). Pass `hide: false` when the host
- * must stay paintable while screen-skipped (sheet open: warm capture
- * without flashing the full-size sheet before the genie first frame).
+ * `hide` (default true) sets `visibility:hidden` on the host canvas so its
+ * own CSS bitmap cannot flash. The window child is forced `visible` so
+ * `paintWindowHost` can still `drawElementImage` it. Pass `hide: false`
+ * only when the skipped host must remain a CSS-visible box (wobbly).
  *
  * `interactive` keeps the host clickable while skipped. Default false: a
  * genie is a transition to somewhere else, so swallowing clicks is right.
@@ -933,13 +1241,25 @@ export function setWindowHostSkipped(
   const hide = opts.hide !== false;
   if (skipped) {
     host.style.pointerEvents = opts.interactive ? "auto" : "none";
-    if (hide) host.style.visibility = "hidden";
-    else host.style.visibility = "";
+    if (hide) {
+      host.style.visibility = "hidden";
+      win.style.visibility = "visible";
+    } else host.style.visibility = "";
   } else if (host.style.display !== "none") {
     host.style.visibility = "";
+    if (win.style.visibility === "visible") win.style.removeProperty("visibility");
     host.style.pointerEvents = "auto";
   }
   if (_screenHost) requestHostPaint(_screenHost);
+}
+
+/** Pin the composite fade so an effect handoff does not restart from 0. */
+export function setWindowHostAlpha(win: HTMLElement, alpha: number): void {
+  const host = windowHostOf(win);
+  if (!host) return;
+  const value = Math.min(1, Math.max(0, alpha));
+  host._cbAlpha = value;
+  host._cbAlphaTarget = value;
 }
 
 /** Freeze/unfreeze the host bitmap (see `_cbFreezeBitmap`). */
@@ -963,10 +1283,35 @@ function copyCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
-/** Snapshot the live desktop host bitmap (cube face). Null if not hosted. */
-export function captureDesktopHost(): HTMLCanvasElement | null {
+/** Snapshot the live desktop host bitmap (cube face). Null if not hosted.
+ *
+ * Window-host `display` lags `.yore-ws-hidden` by a MutationObserver
+ * tick, and the screen composite only lands in `onpaint`. Flush
+ * visibility, then wait one frame so the incoming desktop is what
+ * actually gets copied — a same-turn copy is the outgoing face twice.
+ *
+ * The taskbar lives in this same host (see adoptTaskbar), so the copy
+ * already includes that desktop's bar. */
+export async function captureDesktopHost(
+  opts: { settleBar?: boolean } = {},
+): Promise<HTMLCanvasElement | null> {
   if (!_screenHost?.isConnected) return null;
+  flushWindowHostVisibility();
+  eachWindowHost((host) => {
+    if (host.style.display === "none") return;
+    requestHostPaint(host);
+  });
+  if (_taskbarHost) requestHostPaint(_taskbarHost);
   requestHostPaint(_screenHost);
+  await nextFrame();
+  // Incoming faces remount task buttons in the same turn as the workspace
+  // emit. One more host paint after that layout has landed so the bar on
+  // the face already matches the live bar the cube will reveal.
+  if (opts.settleBar) {
+    if (_taskbarHost) requestHostPaint(_taskbarHost);
+    requestHostPaint(_screenHost);
+    await nextFrame();
+  }
   return copyCanvas(_screenHost);
 }
 

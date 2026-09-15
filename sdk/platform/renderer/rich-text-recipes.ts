@@ -74,8 +74,8 @@ const WORD_PROCESSOR_PRINT_CSS = `
     max-width: none !important; max-height: none !important; box-shadow: none !important;
     border: none !important; background: #fff !important; overflow: visible !important; transform: none !important;
   }
-  html.write-printing .yore-window.printing yore-titlebar { display: none !important; }
-  html.write-printing .yore-window.printing yore-body {
+  html.write-printing .yore-window.printing .yore-titlebar { display: none !important; }
+  html.write-printing .yore-window.printing .yore-window-body {
     display: block !important; position: static !important; width: auto !important; height: auto !important;
     max-height: none !important; overflow: visible !important; background: #fff !important;
   }

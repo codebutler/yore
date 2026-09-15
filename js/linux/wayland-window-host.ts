@@ -7,7 +7,10 @@ import {
   unmaximizeWindow,
 } from "../window-actions.ts";
 import { workingArea } from "../window-manager/index.ts";
+import { applyFrameStateFor, frameStateFor } from "../window-manager/semantic-window.ts";
 import { getResizingWindow } from "../state.ts";
+import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
+import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
 import type {
   WaylandKeySample,
   WaylandMountedWindow,
@@ -17,19 +20,21 @@ import type {
 } from "../../sdk/platform/vendors/wayland/contract.ts";
 
 function surfaceFor(canvas: Canvas): WaylandSurfaceView {
-  let backingWidth = 1;
-  let backingHeight = 1;
+  let logicalWidth = 1;
+  let logicalHeight = 1;
   let blit: ReturnType<Canvas["blitTarget"]> | null = null;
   return {
     clientRect: () => canvas.measure(),
-    backingSize: () => ({ width: backingWidth, height: backingHeight }),
+    backingSize: () => ({ width: logicalWidth, height: logicalHeight }),
     setBacking(width, height) {
-      backingWidth = width;
-      backingHeight = height;
-      canvas.backing(width, height);
+      logicalWidth = width;
+      logicalHeight = height;
+      const dest = waylandSurfaceBacking(width, height, displayPixelRatio());
+      canvas.backing(dest.width, dest.height);
     },
     blitPixels(pixels) {
-      (blit ??= canvas.blitTarget()).blitPixels(pixels, 0, 0);
+      const dest = waylandSurfaceBacking(logicalWidth, logicalHeight, displayPixelRatio());
+      (blit ??= canvas.blitTarget()).blitPixels(pixels, 0, 0, undefined, dest);
     },
     onPointer(handler: (sample: WaylandPointerSample) => void) {
       canvas.onPointer((event) => {
@@ -99,6 +104,14 @@ export const waylandWindowHost: WaylandWindowHost = {
   unmaximize: unmaximizeWindow,
   minimize: minimizeWindow,
   close: closeWindow,
+  setBodySize: setWaylandWindowBodySize,
+  setTaskButtonHidden: (handle, hidden) => {
+    applyFrameStateFor(handle, { taskButtonHidden: hidden });
+  },
+  frameState: (handle) => {
+    const state = frameStateFor(handle);
+    return { active: state.active, maximized: state.maximized };
+  },
   isResizing: (handle) => getResizingWindow() === handle,
   workingArea: () => {
     const area = workingArea();

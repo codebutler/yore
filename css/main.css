@@ -75,10 +75,8 @@
    flexes the body box in place of the `:has()` selector (which could never
    reach into a widget in a DIFFERENT shadow root anyway). The one rule that
    genuinely can't move into a widget — the light-DOM `.yore-window` window-
-   frame sizing (600×460, resizable) — survives as yore-file-picker-dialog.css,
-   same posture as yore-run-dialog.css below. */
+   frame sizing (600×460, resizable) — survives as yore-file-picker-dialog.css. */
 @import "yore-file-picker-dialog.css";
-@import "yore-run-dialog.css";
 /* yore-folder-view.css used to @import here. Shell-migration epic #420,
    picker-family PR-A2: its rules moved into js/folder-view.js's
    folderViewSheet() — a lazily-constructed CSSStyleSheet each shadow-DOM

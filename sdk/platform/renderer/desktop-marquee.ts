@@ -1,6 +1,10 @@
 // Browser realization of bare-desktop rubber-band selection. The desktop
 // renderer owns the pointer stream and native overlay; callers exchange only
-// stable item ids and selection values.
+// stable item ids and selection values. Pointerdown is observed on document
+// because html-canvas hosts punch through `yore-desktop`; the overlay still
+// mounts on the desktop root so it stacks under windows.
+
+import { isDesktopBackgroundTarget } from "../input.ts";
 
 type Dispose = () => void;
 
@@ -73,8 +77,9 @@ export function wireDesktopMarquee(options: DesktopMarqueeOptions): Dispose {
   let cancelGesture: Dispose | null = null;
 
   const onDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || event.target !== root) return;
+    if (event.button !== 0 || !isDesktopBackgroundTarget(event.target)) return;
     cancelGesture?.();
+    event.preventDefault();
     options.select(new Set());
 
     const start = { x: event.clientX, y: event.clientY };
@@ -130,9 +135,9 @@ export function wireDesktopMarquee(options: DesktopMarqueeOptions): Dispose {
     cancelGesture = finish;
   };
 
-  root.addEventListener("pointerdown", onDown);
+  document.addEventListener("pointerdown", onDown);
   return () => {
-    root.removeEventListener("pointerdown", onDown);
+    document.removeEventListener("pointerdown", onDown);
     cancelGesture?.();
   };
 }

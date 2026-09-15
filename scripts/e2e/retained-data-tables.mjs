@@ -101,7 +101,7 @@ try {
       { width: "18px", height: "18px", iconSize: "18px" },
     );
     await proofRow.click({ button: "right" });
-    await page.locator('yore-surface[role="menu"]').waitFor({ state: "visible" });
+    await page.locator('.yore-surface[role="menu"]').waitFor({ state: "visible" });
     await page.keyboard.press("Escape");
     assert.equal(
       await filerTable

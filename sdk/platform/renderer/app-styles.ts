@@ -17,15 +17,15 @@
 //                        based, so they do NOT cross the boundary on their
 //                        own). Same shared module as base.css above.
 //   - window-body.css (embedded in THIS module, `WINDOW_BODY_CSS` below) —
-//                        the app-body half of the old yore-window.css
-//                        (.yore-body-inner, .yore-scroll, .filter-btn,
-//                        yore-toolbar, yore-statusbar, …). Split out of
+//                        the leftover app-body half of the old yore-window.css
+//                        (paper scrollbars, legacy .yore-toolbar /
+//                        .yore-statusbar class hosts). Split out of
 //                        yore-window.css into its own css/ file in Phase 3e of
 //                        the shell-migration epic (#420) once every app
 //                        window became a renderer-owned `.yore-window` frame
 //                        (Phase 3c) rather than a real `<yore-window>` — the
 //                        OTHER half of yore-window.css (its window-FRAME
-//                        selectors: yore-window, yore-titlebar, …) had become
+//                        selectors: yore-window, .yore-titlebar, …) had become
 //                        pure dead weight in every app root (a rule shaped
 //                        like `yore-window .foo { … }` can never match inside
 //                        a shadow root regardless of DOM shape: the
@@ -44,16 +44,15 @@
 //                        no `@import` in css/main.css, no light-DOM
 //                        consumer (`:host([mobile])`/`:host-context(...)`
 //                        rules are meaningless outside a shadow root, and
-//                        the plain-tag/class rules — yore-toolbar,
-//                        yore-statusbar, .filter-btn, .yore-body-inner,
-//                        .yore-scroll — have no matching light-DOM markup;
+//                        the remaining class rules — .yore-toolbar,
+//                        .yore-statusbar — have no matching light-DOM markup;
 //                        verified via grep of the whole tree) — so, like
 //                        base.css/icons.css, there was no reason left to
 //                        pay a `fetch()` + `sheet.replace()` microtask hop
 //                        for it on every cold module load when a
 //                        synchronous `sheet.replaceSync()` (this module is
 //                        ALREADY a dynamic, post-SW-controlled import — see
-//                        `appBaseSheets()`'s own doc comment below — so
+//                        the renderer's base-sheet accessor — so
 //                        there's no first-boot-race reason to keep it a
 //                        separately-fetched file either) does the same job
 //                        with one fewer network round-trip and one fewer
@@ -64,17 +63,16 @@
 //                        `img/icons/...` and need it), so the embedded copy
 //                        needs no base-URL rewriting either. Same
 //                        one-time constructed-sheet pattern used for the
-//                        document/media residue in sdk/gui/taskbar.ts
-//                        (window-body.css's yore-toolbar/
-//                        yore-statusbar rules are still what styles the
-//                        LEGACY `<yore-toolbar>`/`<yore-statusbar>` tags that
+//                        document/media residue in shell-styles.ts
+//                        (window-body.css's .yore-toolbar/
+//                        .yore-statusbar rules are still what styles the
+//                        LEGACY `<.yore-toolbar>`/`<.yore-statusbar>` tags that
 //                        toy-shell/chopper/wasm4/page still construct
 //                        directly; sdk/gui/toolkit.ts's `Toolbar`/
 //                        `StatusBar` widgets separately reproduce the same
 //                        recipe as fluent inline styles and say so in their
 //                        own "keep in sync with" comments — see
-//                        `windowBodySheet()`/`layeredWindowBodySheet()`
-//                        below for the two accessors), just a different
+//                        `layeredWindowBodySheet()` below), just a different
 //                        DELIVERY mechanism (constructed sheet built once in
 //                        JS vs. a real `.css` file fetched per window).
 //                        `css/window-body.css` itself is deleted — this
@@ -86,8 +84,8 @@
 //                        — it also needs DOCUMENT-level adoption
 //                        (installDocumentBaseSheets()); see that module's
 //                        header for the full three-audience story (document,
-//                        every app shadow root via this module's
-//                        appBaseSheets()/layeredBaseSheets() below, and
+//                        every isolated renderer shadow root via this module's
+//                        layered base below, and
 //                        content iframes via an inline `<style>`).
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
@@ -103,16 +101,9 @@
 //     with compiled pseudo-state classes, so there's no shadow root left to
 //     adopt CSS into.)
 
-import {
-  baseSheet,
-  iconsSheet,
-  scrollbarSheet,
-  layeredBaseSheet,
-  layeredIconsSheet,
-  layeredScrollbarSheet,
-} from "./base-styles.ts";
+import { layeredBaseSheet, layeredIconsSheet, layeredScrollbarSheet } from "./base-styles.ts";
 import { resolveStyleSheetResource } from "./dom-styles.ts";
-import type { StyleSheetResource } from "./stylesheets.ts";
+import { styleSheet } from "./style-rule.ts";
 
 // The app-body chrome rules, verbatim from the retired css/window-body.css
 // (see the module header above for why this one moved to a constructed
@@ -120,36 +111,9 @@ import type { StyleSheetResource } from "./stylesheets.ts";
 // references, so — unlike base.css/icons.css in js/base-sheet.js — no
 // base-URL absolutization is needed before `sheet.replaceSync()`.
 const WINDOW_BODY_CSS = `
-/* The APP-BODY half of the settling-window transition (yore-window.css keeps
-   the FRAME half — the window's own transform/width/opacity). NOTE: this
-   selector is \`yore-window.settling <descendant>\` — a host-anchored compound
-   that can never actually match: the adopted-into-shadow copy has no
-   \`yore-window\` ancestor inside the shadow tree (the host lives outside the
-   boundary), and a document-level copy can't reach \`.yore-body-inner\`/
-   \`.file-grid\`/\`.yore-scroll\` because those classes live INSIDE an app's
-   shadow root, not as light-DOM descendants of \`yore-window\`. This is very
-   likely dead in both copies today (and \`.yore-body-inner\`/\`.file-grid\`
-   specifically are not assigned by any JS in this codebase at all — see the
-   note below) — preserved verbatim rather than "fixed" per the project's
-   port-what-painted rule. */
-yore-window.settling .yore-body-inner,
-yore-window.settling .file-grid,
-yore-window.settling .yore-scroll {
-    transition: height 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
-}
-
-/* Paper scrollbar — the APP-BODY half of the paper skin (the FRAME half —
-   titlebar/close/title-pill/resize chrome — moved into the frame renderer,
-   since a frame's compact/accent titlebar metrics are set during realization and can't be
-   reached from an adopted stylesheet). These rules act through this
-   sheet's SHADOW adoption (this file is in every app root's base
-   sheets); :host-context reads the skin attribute off the light-DOM host
-   — re-keyed to the tag-agnostic union so it matches BOTH a real
-   \`<yore-window>\` (the wayland compositor) and a renderer-owned
-   \`.yore-window\` frame. Same 10px shrink as the group-cluster subordinates; the thumb
-   color is the inherited --paper-thumb. Inactive papers paint the
-   scrollbar transparent (not display:none) so the 10px gutter stays
-   reserved and content doesn't reflow when the window toggles active. */
+/* Paper scrollbar — the APP-BODY half of the paper skin. :host-context reads
+   the skin attribute off the light-DOM host. Inactive papers paint the
+   scrollbar transparent (not display:none) so the 10px gutter stays reserved. */
 :host-context(.yore-window[skin="paper"]) ::-webkit-scrollbar {
     width: 10px;
 }
@@ -178,12 +142,9 @@ yore-window.settling .yore-scroll {
     border-color: transparent;
 }
 
-/* Toolbar — the shared chrome strip every app's toolbar should use.
-   Apps wrap their toolbar buttons in \`<yore-toolbar class="<app>-toolbar">\`
-   so the descendant selectors below give them touch-target sizing,
-   consistent padding, etc. for free on mobile. Per-app CSS adds visual
-   tweaks (gap, custom button borders) without re-declaring layout. */
-yore-toolbar {
+/* Legacy class hosts (wasm4 / flash). Toolkit Toolbar / StatusBar widgets
+   already reproduce this recipe fluently — do not stamp these classes on them. */
+.yore-toolbar {
     display: flex;
     align-items: center;
     flex: 0 0 auto;
@@ -194,88 +155,15 @@ yore-toolbar {
     background: rgb(var(--c-accent) / 0.04);
     box-sizing: border-box;
     min-width: 0;
-    /* Default to clipping toolbar overflow — apps with toolbars wider than
-     their windows (Calendar, Mail compose) used to bleed buttons out the
-     right edge. Apps that want a scrolling toolbar can opt in with
-     overflow-x: auto via their per-app stylesheet. */
     overflow: hidden;
 }
-/* On mobile, toolbars wrap instead of clipping their overflow off the right
-   edge. App toolbars live inside the window's shadow root, where the light-DOM
-   \`html.mobile\` selector can't reach — so the \`:host([mobile])\` variant (this
-   sheet is adopted into every app root) is what actually applies in-app. The
-   \`html.mobile\` form is kept for any light-DOM/system toolbars. Without the
-   :host form, apps that don't hardcode their own flex-wrap (Slide, Viewer, …)
-   kept nowrap toolbars on mobile and clipped buttons off-screen. */
-html.mobile yore-toolbar,
-:host([mobile]) yore-toolbar {
+html.mobile .yore-toolbar,
+:host([mobile]) .yore-toolbar {
     flex-wrap: wrap;
     row-gap: 6px;
 }
-.filter-btn {
-    font-family: "VT323", monospace;
-    font-size: 14px;
-    letter-spacing: 0.05em;
-    padding: 2px 12px;
-    border: 1px solid transparent;
-    background: none;
-    cursor: var(--cursor-pointer);
-    line-height: 18px;
-    transition:
-        background 0.15s ease,
-        border-color 0.15s ease,
-        color 0.15s ease;
-    color: rgb(var(--c-fg) / 0.55);
-}
-.filter-btn:hover {
-    background: rgb(var(--c-accent) / 0.08);
-}
-.filter-btn.active {
-    color: rgb(var(--c-fg) / 0.9);
-    border-color: rgb(var(--c-accent) / 0.4);
-    background: var(--bg-window);
-}
 
-/* Body content area. NOTE: \`.yore-body-inner\` and \`.file-grid\` are not
-   assigned by any JS in this codebase as of the Phase 3e split (grepped
-   the whole tree) — these rules may be entirely dead already, kept
-   verbatim rather than removed per the port-what-painted rule. */
-.yore-body-inner {
-    padding: 10px 12px;
-}
-.yore-body-inner,
-.file-grid {
-    background-image:
-        linear-gradient(to right, var(--win-grid) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--win-grid) 1px, transparent 1px);
-    background-size: 10px 10px;
-    background-attachment: local;
-    --win-grid: rgb(var(--c-accent) / 0.018);
-}
-#content .yore-body-inner p {
-    margin: 0;
-    padding: 0;
-}
-#content .yore-body-inner p + p {
-    margin-top: 12px;
-}
-#content .yore-body-inner p a {
-    color: inherit;
-    text-decoration: underline;
-    text-decoration-style: dotted;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
-    font: inherit;
-    cursor: var(--cursor-pointer);
-    text-decoration-color: rgb(var(--c-accent) / 0.4);
-}
-#content .yore-body-inner p a:hover {
-    color: rgb(var(--c-accent) / 1);
-    text-decoration-color: rgb(var(--c-accent) / 0.8);
-}
-
-/* Statusbar */
-yore-statusbar {
+.yore-statusbar {
     display: flex;
     align-items: center;
     min-height: 26px;
@@ -285,125 +173,53 @@ yore-statusbar {
     font-size: 14px;
     color: rgb(var(--c-fg) / 0.5);
     background: rgb(var(--c-accent) / 0.06);
-    /* Status text must never wrap — a status bar that grows another row
-     pushes the rest of the chrome around and reads as broken. Truncate
-     overflow with an ellipsis instead. Flex children with their own
-     min-width:0 still get the same treatment via inheritance. */
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-/* Direct flex children need their own min-width:0 + overflow rule for
-   ellipsis to apply inside the flex item. */
-yore-statusbar > * {
+.yore-statusbar > * {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-yore-statusbar a {
+.yore-statusbar a {
     color: rgb(var(--c-accent) / 0.85);
     text-decoration: underline;
 }
-yore-statusbar a:hover {
+.yore-statusbar a:hover {
     color: rgb(var(--c-accent));
 }
 
-/* Scrollable inner body */
-.yore-scroll {
-    height: calc(100vh - 260px);
-    overflow-y: scroll !important;
-    overflow-x: hidden;
-}
-
-/* Webkit scrollbar styling lives in css/scrollbar.css now (single source,
-   delivered to the document via main.css, to app shadow roots via
-   app-styles.js, and to content iframes via markdown.js). */
-
-/* Dark-mode tweaks (app-body half — see yore-window.css for the frame half). */
 @media (prefers-color-scheme: dark) {
-    yore-toolbar {
+    .yore-toolbar {
         border-bottom-color: rgb(var(--c-accent) / 0.25);
         background: rgb(var(--c-accent) / 0.03);
     }
-    .filter-btn {
-        color: rgb(var(--c-fg) / 0.85);
-    }
-    .filter-btn:hover {
-        background: rgb(var(--c-accent) / 0.06);
-    }
-    .filter-btn.active {
-        color: rgb(var(--c-fg) / 0.9);
-        border-color: rgb(var(--c-accent) / 0.45);
-    }
-    .yore-body-inner,
-    .file-grid {
-        --win-grid: rgb(var(--c-accent) / 0.015);
-    }
-    #content .yore-body-inner p a {
-        text-decoration-color: rgb(var(--c-accent) / 0.5);
-    }
-    #content .yore-body-inner p a:hover {
-        color: rgb(var(--c-fg) / 1);
-        text-decoration-color: rgb(var(--c-accent) / 0.9);
-    }
-    yore-statusbar {
+    .yore-statusbar {
         border-top-color: rgb(var(--c-accent) / 0.25);
         color: rgb(var(--c-fg) / 0.85);
         background: rgb(var(--c-accent) / 0.05);
     }
-    /* Dark-mode scrollbar tweaks moved to css/scrollbar.css. */
 }
 
-/* ── Mobile (Windows CE), app-body half ─────────────────────────────
-   yore-window.css keeps the FRAME-half mobile rules (titlebar/resize/border
-   removal, group-cluster visibility). These are the two body-content bits:
-   the .yore-scroll height override, and the touch-target toolbar sizing that
-   applies to every <yore-toolbar> across the app. NOTE: like the settling
-   rule above, \`html.mobile yore-window .yore-scroll\` is a host-anchored
-   descendant selector that can't cross the shadow boundary — \`.yore-scroll\`
-   lives inside an app's shadow root, never as a light-DOM descendant of
-   \`yore-window\`. The bare \`html.mobile yore-toolbar …\` rules below have the
-   same shape as the \`html.mobile yore-toolbar\` line earlier in this file
-   (already flagged there as reachable only for light-DOM/system toolbars,
-   with \`:host([mobile])\` as the shadow-reachable form) — kept verbatim; a
-   quick empirical check during the original css/window-body.css split found
-   \`:host([mobile])\` doesn't currently fire for renderer-hosted
-   toolbars either (the \`mobile\` attribute isn't stamped onto a
-   frame body host the way yore-window.js stamps it for a real
-   \`<yore-window>\`), which is a pre-existing gap unrelated to that file split
-   — not fixed here. */
-/* .yore-scroll defaults to calc(100vh - 260px), assuming desktop chrome
-   offsets. Flex layout sizes it directly on mobile — clear the calc. */
-html.mobile yore-window .yore-scroll {
-    height: auto;
-}
-
-/* Mobile toolbar sizing — applies to every <yore-toolbar> across the app
-   (Filer, Browser, Cards, Cam, Groove, Registry, …). Apps keep their own
-   button visual styles; this just enforces touch target geometry. */
-html.mobile yore-toolbar {
+html.mobile .yore-toolbar {
     min-height: 44px;
     padding: 4px 8px;
     gap: 6px;
 }
-html.mobile yore-toolbar button,
-html.mobile yore-toolbar select {
+html.mobile .yore-toolbar button,
+html.mobile .yore-toolbar select {
     min-height: 36px;
     min-width: 36px;
     font-size: 16px;
 }
-html.mobile yore-toolbar .filter-btn {
-    font-size: 17px;
-    padding: 8px 14px;
-    line-height: 20px;
-}
-html.mobile yore-toolbar .px-icon {
+html.mobile .yore-toolbar .px-icon {
     width: 20px;
     height: 20px;
 }
-html.mobile yore-toolbar input[type="text"],
-html.mobile yore-toolbar input:not([type]) {
+html.mobile .yore-toolbar input[type="text"],
+html.mobile .yore-toolbar input:not([type]) {
     font-size: 16px;
     min-height: 36px;
     padding: 6px 10px;
@@ -416,15 +232,7 @@ function buildWindowBodySheet(layerName?: string) {
   return sheet;
 }
 
-let windowBodySheetCache: CSSStyleSheet | null = null;
 const layeredWindowBodySheetCache = new Map<string, CSSStyleSheet>();
-
-// The shared, unlayered window-body sheet — built once, cached, and safe to
-// adopt by reference into any number of shadow roots (same contract as
-// js/base-sheet.js's `baseSheet()`/`iconsSheet()`).
-export function windowBodySheet() {
-  return (windowBodySheetCache ??= buildWindowBodySheet());
-}
 
 // Toolkit-window variant: the same text wrapped in `@layer ${layerName}` —
 // see `layeredBaseSheets()` below for the full rationale (identical to the
@@ -439,11 +247,10 @@ export function layeredWindowBodySheet(layerName: string) {
 }
 
 type BaseSheetTuple = [CSSStyleSheet, CSSStyleSheet, CSSStyleSheet, CSSStyleSheet, CSSStyleSheet];
-let basePromise: Promise<BaseSheetTuple> | null = null;
-let layeredBasePromise: Promise<BaseSheetTuple> | null = null;
+let layeredBase: BaseSheetTuple | null = null;
 
-// The named layer classic base-sheet rules are wrapped in for toolkit
-// windows (see `layeredBaseSheets()` below) — declared LOWEST-priority by
+// The named layer classic base-sheet rules are wrapped for renderer-owned
+// shadow roots and declared LOWEST-priority by
 // virtue of being adopted (and therefore its `@layer` statement encountered)
 // before the toolkit's own `styleSheet()` declares its 7 named layers
 // (base < groupHover < ... < focus, sdk/platform/renderer/style-rule.ts), so even a
@@ -451,38 +258,8 @@ let layeredBasePromise: Promise<BaseSheetTuple> | null = null;
 // so it's stable/identifiable if another sheet ever needs to reference it.
 export const LEGACY_BASE_LAYER = "legacy-base";
 
-// The shared base sheets, constructed once and shared by reference across
-// every app shadow root (constructable stylesheets can be adopted into any
-// number of roots).
-//
-// The toolkit's `styleRule` sheet (sdk/platform/renderer/style-rule.ts) rides along here
-// too: a single CSSStyleSheet instance, adopted by reference into every
-// window's base list — including a window mounted BEFORE any widget ever
-// calls `styleRule` (the reference is adopted empty and just grows in
-// place — no re-adoption needed later) and a cache-hit window that reuses
-// an already-mounted shadow root (its adoptedStyleSheets array already
-// holds this same reference, so it picks up every rule inserted since,
-// live). Loaded via dynamic `import()` (not a static one) so a page that
-// never mounts a toolkit app never pays for it, and so this module —
-// reachable only via app-mount.js's OWN dynamic import, never a static
-// chain from js/main.js — never has to load a `.ts` file before the
-// service worker is controlling the page (see CLAUDE.md's TypeScript
-// section: "a page must be SW-controlled before it imports .ts").
-export function appBaseSheets() {
-  if (!basePromise) {
-    basePromise = Promise.all([
-      baseSheet(),
-      iconsSheet(),
-      scrollbarSheet(),
-      windowBodySheet(),
-      import("./style-rule.ts").then((m) => resolveStyleSheetResource(m.styleSheet())),
-    ]);
-  }
-  return basePromise;
-}
-
-// Toolkit-only variant of appBaseSheets(): the same base files, but their
-// rules are wrapped in `@layer legacy-base` instead of left unlayered — see
+// Shared renderer-owned base sheets. The legacy rules are wrapped in
+// `@layer legacy-base` instead of left unlayered; see
 // `sdk/gui/toolkit.ts`'s Widget pseudo-state machinery (hover/press/selected/
 // focus are now real CSS, routed through style-rule.ts's named layers). CSS
 // cascade layers put ANY unlayered rule ahead of EVERY named layer regardless
@@ -490,36 +267,19 @@ export function appBaseSheets() {
 // the OS-standard Button widget's own `<button>` tag — would otherwise always
 // win over a toolkit widget's compiled `:hover` class, even one that
 // deliberately overrides the default, like GhostButton's "no hover wash").
-// Wrapping base.css et al. in a layer here (toolkit windows only — classic
-// apps keep the unwrapped `appBaseSheets()` above, unaffected) lets even the
+// Wrapping base.css et al. in a layer lets even the
 // toolkit's lowest-priority "base" layer outrank it, with no `!important`
 // anywhere (which would also invert the toolkit's own hover<press<...<focus
 // ordering — cascade layers reverse priority for `!important` declarations).
 export function layeredBaseSheets() {
-  if (!layeredBasePromise) {
-    layeredBasePromise = Promise.all([
+  if (!layeredBase) {
+    layeredBase = [
       layeredBaseSheet(LEGACY_BASE_LAYER),
       layeredIconsSheet(LEGACY_BASE_LAYER),
       layeredScrollbarSheet(LEGACY_BASE_LAYER),
       layeredWindowBodySheet(LEGACY_BASE_LAYER),
-      import("./style-rule.ts").then((m) => resolveStyleSheetResource(m.styleSheet())),
-    ]);
+      resolveStyleSheetResource(styleSheet()),
+    ];
   }
-  return layeredBasePromise;
-}
-
-// Resolve the full adopted-stylesheet list for an isolated window: the
-// shared base followed by the app's own semantic style resources. Native
-// sheets are realized only inside this renderer module. App sheets come last
-// so they win specificity ties with base.
-// `opts.layeredBase` (toolkit windows only — see gui-app.ts) swaps in
-// `layeredBaseSheets()` instead of the default unlayered `appBaseSheets()`.
-export async function resolveAppSheets(
-  styles: Array<StyleSheetResource | Promise<StyleSheetResource>> | undefined,
-  opts: { layeredBase?: boolean } = {},
-) {
-  const base = await (opts.layeredBase ? layeredBaseSheets() : appBaseSheets());
-  const resources = Array.isArray(styles) ? await Promise.all(styles) : [];
-  const own = resources.map(resolveStyleSheetResource);
-  return [...base, ...own];
+  return layeredBase;
 }

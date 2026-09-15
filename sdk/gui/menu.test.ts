@@ -1,3 +1,4 @@
+import { ManualUiScheduler } from "../platform/ui-scheduler.ts";
 // Pure logic tests for the menu engine — placement, the safe-zone triangle,
 // typeahead, and the menu stack controller. No DOM: safe under bun test.
 import { test, expect } from "bun:test";
@@ -105,15 +106,17 @@ test("pointInTriangle: a point outside the triangle reads false", () => {
 });
 
 test("SafeZone.open runs immediately when no zone is active", () => {
-  const zone = new SafeZone();
+  const scheduler = new ManualUiScheduler();
+  const zone = new SafeZone(scheduler);
   let ran = false;
   const sync = zone.open(500, 500, () => (ran = true));
   expect(sync).toBe(true);
   expect(ran).toBe(true);
 });
 
-test("SafeZone.open defers when the cursor is inside the active triangle, then fires after the delay", async () => {
-  const zone = new SafeZone();
+test("SafeZone.open defers when the cursor is inside the active triangle, then fires after the delay", () => {
+  const scheduler = new ManualUiScheduler();
+  const zone = new SafeZone(scheduler);
   const active: boolean[] = [];
   zone.begin({
     rect: { left: 300, top: 100, right: 420, bottom: 300 },
@@ -129,12 +132,13 @@ test("SafeZone.open defers when the cursor is inside the active triangle, then f
   const sync = zone.open(150, 200, () => (ran = true), 20);
   expect(sync).toBe(false);
   expect(ran).toBe(false);
-  await new Promise((r) => setTimeout(r, 40));
+  scheduler.advance(40);
   expect(ran).toBe(true);
 });
 
-test("SafeZone.open's deferred action can be cancelled", async () => {
-  const zone = new SafeZone();
+test("SafeZone.open's deferred action can be cancelled", () => {
+  const scheduler = new ManualUiScheduler();
+  const zone = new SafeZone(scheduler);
   zone.begin({
     rect: { left: 300, top: 100, right: 420, bottom: 300 },
     cursorX: 50,
@@ -145,12 +149,13 @@ test("SafeZone.open's deferred action can be cancelled", async () => {
   let ran = false;
   zone.open(150, 200, () => (ran = true), 20);
   zone.cancelPending();
-  await new Promise((r) => setTimeout(r, 40));
+  scheduler.advance(40);
   expect(ran).toBe(false);
 });
 
 test("SafeZone.end() clears the active zone and notifies onActive(false)", () => {
-  const zone = new SafeZone();
+  const scheduler = new ManualUiScheduler();
+  const zone = new SafeZone(scheduler);
   const active: boolean[] = [];
   zone.begin({
     rect: { left: 300, top: 100, right: 420, bottom: 300 },

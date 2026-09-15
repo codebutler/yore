@@ -35,7 +35,6 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
-import { prefersReducedMotion } from "./motion-preference.ts";
 import { Box, Icon, accentColor, foregroundColor, rgbColor, transparentColor } from "./toolkit.ts";
 import type { PointerSample } from "./widgets/widget.ts";
 import {
@@ -73,7 +72,6 @@ export type { PyramidLayout } from "./card-table-geom.ts";
 export const DEAL_STAGGER_MS = 35;
 export const FLIP_MS = 180;
 export const MOVE_MS = 200;
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Per-card presentation states the games toggle by id. Class names match the
  *  pre-widget sheets: `selected` (pyramid's pending pair), `covered`
@@ -297,9 +295,35 @@ export class CardTable extends Box {
   private tapOnly: TapOnlyState | null = null;
   private lastTapTime = 0;
   private lastTapCardId: CardId | null = null;
+  private animationJobs = new Set<() => void>();
+
+  private reducedMotion(): boolean {
+    return this.environment?.services.preferences.read().reducedMotion ?? true;
+  }
+
+  /** Cancellation settles awaiting animations so disposal cannot strand callers. */
+  private wait(ms: number): Promise<boolean> {
+    const environment = this.environment;
+    if (!environment || this.lifecycle !== "mounted") return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const cancel = environment.services.scheduler.delay(ms, () => {
+        this.animationJobs.delete(stop);
+        resolve(this.environment === environment && this.lifecycle === "mounted");
+      });
+      const stop = () => {
+        cancel();
+        this.animationJobs.delete(stop);
+        resolve(false);
+      };
+      this.animationJobs.add(stop);
+    });
+  }
 
   constructor() {
     super();
+    this.own(() => {
+      for (const stop of this.animationJobs) stop();
+    });
     // The classic `.solitaire-board`/`.hearts-board` box, inline: a fixed-size
     // content-box board (games size it via `.w()/.h()` to their MIN_W/MIN_H)
     // whose 14px padding does NOT offset the absolutely-positioned cards.
@@ -527,18 +551,18 @@ export class CardTable extends Box {
       c.faceUp = faceUp;
       this.renderFace(c);
     };
-    if (opts.animate === false || prefersReducedMotion()) {
+    if (opts.animate === false || this.reducedMotion()) {
       swap();
       return Promise.resolve();
     }
     const half = FLIP_MS / 2;
     return (async () => {
       c.view.motion(["transform"], half, "ease-in").rotateY(90);
-      await wait(half);
+      if (!(await this.wait(half))) return;
       if (!this.isLive(c)) return;
       swap();
       c.view.motion(["transform"], half, "ease-out").rotateY(0);
-      await wait(half);
+      if (!(await this.wait(half))) return;
     })();
   }
 
@@ -560,7 +584,7 @@ export class CardTable extends Box {
       c.view.z(999);
     }
     let canceled = false;
-    const reduce = prefersReducedMotion();
+    const reduce = this.reducedMotion();
     const step = (id: CardId): void => {
       const c = this.tCards.get(id);
       const pile = c?.pileId ? this.tPiles.get(c.pileId) : null;
@@ -573,7 +597,7 @@ export class CardTable extends Box {
         if (canceled) return;
         step(id);
         if (reduce) continue;
-        await new Promise((r) => setTimeout(r, staggerMs));
+        if (!(await this.wait(staggerMs))) return;
       }
     })();
     return {
@@ -605,9 +629,9 @@ export class CardTable extends Box {
         }
       }
       this.tCards.delete(id);
-      if (opts.fade && !prefersReducedMotion()) {
+      if (opts.fade && !this.reducedMotion()) {
         c.view.motion(["transform", "opacity"], 220, "ease-in").scale(0.6).opacity(0);
-        void wait(220).then(() => c.view.dispose());
+        void this.wait(220).then(() => c.view.dispose());
       } else {
         c.view.dispose();
       }
@@ -621,13 +645,13 @@ export class CardTable extends Box {
    *  games trigger it explicitly where the classic engine did). */
   shake(cardId: CardId): void {
     const c = this.tCards.get(cardId);
-    if (!c || prefersReducedMotion()) return;
+    if (!c || this.reducedMotion()) return;
     void (async () => {
       c.view.motion(["transform"], 45, "ease-out");
       for (const x of [-4, 4, -2, 0]) {
         if (!this.isLive(c)) return;
         c.view.translate(x, 0);
-        await wait(45);
+        if (!(await this.wait(45))) return;
       }
     })();
   }
@@ -637,7 +661,7 @@ export class CardTable extends Box {
    *  edge, roll offscreen. rAF-driven (per-frame trajectories). */
   winWaterfall(cardIds: CardId[]): Promise<void> {
     const els = cardIds.map((id) => this.tCards.get(id)).filter((c): c is TCard => Boolean(c));
-    if (els.length === 0 || prefersReducedMotion()) return Promise.resolve();
+    if (els.length === 0 || this.reducedMotion()) return Promise.resolve();
     const board = this.measure();
     const cards = els.map((c, i) => {
       const r = c.view.measure();
@@ -689,10 +713,11 @@ export class CardTable extends Box {
           if (f.x < left || f.x > right) f.alive = false;
           else anyAlive = true;
         }
-        if (anyAlive || nextIdx < cards.length) setTimeout(tick, 16);
+        if (anyAlive || nextIdx < cards.length)
+          void this.wait(16).then((live) => (live ? tick() : resolve()));
         else resolve();
       };
-      setTimeout(tick, 16);
+      void this.wait(16).then((live) => (live ? tick() : resolve()));
     });
   }
 
@@ -762,17 +787,17 @@ export class CardTable extends Box {
     const fromX = c.x;
     const fromY = c.y;
     this.setCardPos(c, toX, toY);
-    if (prefersReducedMotion()) return Promise.resolve();
+    if (this.reducedMotion()) return Promise.resolve();
     const dx = fromX - toX;
     const dy = fromY - toY;
     if (dx === 0 && dy === 0) return Promise.resolve();
     return (async () => {
       c.view.translate(dx, dy);
       c.view.flush();
-      await wait(0);
+      if (!(await this.wait(0))) return;
       if (!this.isLive(c)) return;
       c.view.motion(["transform"], ms, "ease-out").translate(0, 0);
-      await wait(ms);
+      await this.wait(ms);
     })();
   }
 
@@ -800,7 +825,7 @@ export class CardTable extends Box {
       this.tapOnly = {
         startX: p.clientX,
         startY: p.clientY,
-        startedAt: Date.now(),
+        startedAt: this.requireEnvironment().services.scheduler.now(),
         found: tap,
       };
       return false;
@@ -853,7 +878,8 @@ export class CardTable extends Box {
       const t = this.tapOnly;
       this.tapOnly = null;
       const moved = Math.hypot(p.clientX - t.startX, p.clientY - t.startY) > DRAG_THRESHOLD;
-      if (!moved && Date.now() - t.startedAt <= 600) this.handleTap(t.found);
+      if (!moved && this.requireEnvironment().services.scheduler.now() - t.startedAt <= 600)
+        this.handleTap(t.found);
       return;
     }
     const d = this.drag;
@@ -907,7 +933,7 @@ export class CardTable extends Box {
   }
 
   private handleTap(found: CardTap): void {
-    const now = Date.now();
+    const now = this.requireEnvironment().services.scheduler.now();
     const isDouble = now - this.lastTapTime < DOUBLE_TAP_MS && this.lastTapCardId === found.card;
     this.lastTapTime = now;
     this.lastTapCardId = found.card;

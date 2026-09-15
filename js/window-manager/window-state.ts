@@ -4,10 +4,11 @@
 // platform element.
 
 import type { WindowHandle } from "../../sdk/platform/window.ts";
+import type { WindowFrameAuthoredGeometry } from "../../sdk/platform/renderer/window-frame-contract.ts";
 
 export interface WindowAnimationState {
   hideTimer: ReturnType<typeof setTimeout> | null;
-  preMaxRect: { left: string; top: string; width: string; height: string } | null;
+  preMaxRect: Pick<WindowFrameAuthoredGeometry, "left" | "top" | "width" | "height"> | null;
 }
 
 const states = new WeakMap<WindowHandle, WindowAnimationState>();

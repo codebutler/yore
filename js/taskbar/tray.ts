@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // System tray API. Persistent app registrations are kept separately from
 // the taskbar-owned Widget views so the taskbar can be rebuilt safely.
 
@@ -22,6 +23,7 @@ import {
   type ThemeColor,
 } from "../../sdk/gui/toolkit.ts";
 import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
+import type { WidgetId } from "../../sdk/gui/widget-kernel.ts";
 
 /** Value-only samples delivered to tray owners; native events never cross the
  * taskbar/app boundary. */
@@ -34,6 +36,8 @@ export interface TrayRect {
   readonly height: number;
 }
 export interface TrayClickSample extends TrayRect {
+  /** The retained tray control that owns the action, independent of its glyph. */
+  readonly source: WidgetId;
   readonly x: number;
   readonly y: number;
   readonly button: number;
@@ -138,7 +142,7 @@ function makeView(record: TrayRecord): TrayView {
     bar.own(
       effect(() => {
         const level = record.spec.get().equalizer?.[i - 1] ?? 0.2;
-        bar.scale(1, prefersReducedMotion() ? 0.6 : level * 0.85 + 0.15);
+        bar.scale(1, prefersReducedMotion(desktopEnvironment()) ? 0.6 : level * 0.85 + 0.15);
       }),
     );
     return bar;
@@ -175,7 +179,7 @@ function makeView(record: TrayRecord): TrayView {
     .pressed(attention, (s) => s.color(accentColor(0.95)))
     .bindTooltip(computed(() => snapshot(record).label || record.id))
     .onClick((sample) => {
-      record.spec.get().onClick?.(sample);
+      record.spec.get().onClick?.({ ...sample, source: root.id });
     })
     .onRightClick((sample) => {
       record.spec.get().onContextMenu?.(sample);
@@ -314,7 +318,7 @@ export function has(id: string): boolean {
 export function flashActivity(id: string): void {
   const glyph = views.get(id)?.glyph;
   if (!glyph) return;
-  if (prefersReducedMotion()) return;
+  if (prefersReducedMotion(desktopEnvironment())) return;
   glyph.motion(["brightness"], 220, "ease-out").brightness(1.8).flush();
   requestAnimationFrame(() => {
     if (glyph.lifecycle !== "disposed") glyph.brightness(1);

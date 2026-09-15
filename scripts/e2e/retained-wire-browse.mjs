@@ -59,7 +59,7 @@ try {
     await win.getByText("Error: EOFFLINE", { exact: true }).waitFor();
   }
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "detached", timeout: 5_000 });
   await page.evaluate(() => window.__wireBrowseProof.peerState.reset());
   assert.deepEqual(errors, []);

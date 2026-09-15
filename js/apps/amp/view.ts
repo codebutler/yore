@@ -227,7 +227,8 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(repeatBtn)
     .child(catBtn);
 
-  const root = cx.window
+  const root = cx.window;
+  root
     .flexCol()
     .boxBorder()
     .fill()
@@ -249,7 +250,8 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 function hostWindow(window: Window, attach: (host: Box) => void): ViewHandle {
   return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = cx.window.flexCol().fill().bg(bgWindow()).child(host);
+    const root = cx.window;
+    root.flexCol().fill().bg(bgWindow()).child(host);
     attach(host);
     return { root };
   });
@@ -264,7 +266,8 @@ export function buildPlaylistView(window: Window, driver: AmpDriver): ViewHandle
 export function buildSequencerView(window: Window, driver: AmpDriver): ViewHandle {
   return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = cx.window.flexCol().fill().bg(bgWindow()).child(host);
+    const root = cx.window;
+    root.flexCol().fill().bg(bgWindow()).child(host);
     driver.attachSequencer(host);
     return { root };
   });

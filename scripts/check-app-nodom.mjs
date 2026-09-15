@@ -3,6 +3,7 @@
 // app boundary: there is no DOM-driver allowlist or exemption ledger.
 
 import { spawnSync } from "node:child_process";
+import { compilerFailure } from "./compiler-result.mjs";
 import ts from "typescript-api";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -18,6 +19,13 @@ const forbiddenCanvasCasts = spawnSync(
   ],
   { encoding: "utf8" },
 );
+if (forbiddenCanvasCasts.error || ![0, 1].includes(forbiddenCanvasCasts.status)) {
+  console.error(
+    "No-DOM source scan failed:",
+    forbiddenCanvasCasts.error || forbiddenCanvasCasts.stderr,
+  );
+  process.exit(1);
+}
 if (forbiddenCanvasCasts.status === 0) {
   console.error("✗ no-DOM gate: app source casts a native canvas value:");
   console.error(forbiddenCanvasCasts.stdout);
@@ -43,6 +51,10 @@ const implementationPath = (file) =>
   file.endsWith("-worker.tsx") ||
   file.includes("/engines/boxed/boxed-worker.ts");
 const listed = spawnSync("git", ["ls-files", "js/apps"], { encoding: "utf8" });
+if (listed.error || listed.status !== 0) {
+  console.error("No-DOM file discovery failed:", listed.error || listed.stderr);
+  process.exit(1);
+}
 const nativeFindings = [];
 if (listed.status === 0) {
   for (const file of listed.stdout.split("\n")) {
@@ -77,9 +89,9 @@ const result = spawnSync("bun", ["--bun", "tsc", "-p", "tsconfig.nodom.json"], {
   encoding: "utf8",
 });
 const output = `${result.stdout || ""}${result.stderr || ""}`;
-if (/error TS6053|error TS5083|error TS18003/.test(output)) {
-  console.error("✗ no-DOM compiler configuration failed:\n");
-  console.error(output.split("\n").slice(0, 20).join("\n"));
+const failure = compilerFailure(result);
+if (failure) {
+  console.error(failure);
   process.exit(1);
 }
 

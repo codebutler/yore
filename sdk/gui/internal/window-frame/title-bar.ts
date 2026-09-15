@@ -11,8 +11,11 @@ const WINDOW_CONTROL_KINDS = new Set<WidgetKind>([
 
 /** Semantic titlebar widget and its collapse gesture wiring. */
 export class WindowTitleBar extends Widget {
-  constructor() {
+  constructor(options: { drag?: boolean } = {}) {
     super("window-titlebar");
+    this.touchAction("none");
+    if (options.drag === false) this.cursor("default");
+    else this.cursor("grab").active((style) => style.cursor("grabbing"));
   }
 
   onCollapseDoubleClick(fn: () => void): this {

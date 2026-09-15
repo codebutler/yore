@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Beacon view (sdk/gui toolkit, DOM-free) — a feed reader with two backends.
 // P2P feeds: a "feed" is a peer's pubkey; subscribing means following that
 // pubkey, posts are signed events broadcast to online followers and
@@ -325,7 +326,7 @@ function beaconView(
       items.push({ separator: true });
       items.push({ label: "Delete post…", action: () => deletePost(ev) });
     }
-    openContextMenu(x, y, items);
+    openContextMenu(x, y, items, desktopEnvironment());
   }
 
   // ---- network event handling ---------------------------------------
@@ -547,7 +548,7 @@ function beaconView(
           },
         });
       }
-      openContextMenu(e.clientX, e.clientY, items);
+      openContextMenu(e.clientX, e.clientY, items, desktopEnvironment());
     };
   }
   function mkItem(value: string, label: string, count: number): SidebarItemSpec {
@@ -1003,8 +1004,9 @@ function beaconView(
     .grow()
     .minH(0);
 
-  const root = cx.window
-    .fill()
+  const root = cx.window;
+  root.fill();
+  root
     .child(toolbar.flexNone())
     .child(mainSplit)
     .child(new StatusBar().selectable().child(new Label().bindText(statusText)));

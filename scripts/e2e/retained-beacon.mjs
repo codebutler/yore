@@ -133,7 +133,7 @@ try {
       console.log(`SHOT ${composerShot}`);
     }
     if (process.env.YORE_E2E_REFERENCE_CLOSE === "1") {
-      await win.locator("yore-close").click();
+      await win.locator(".yore-close").click();
       await win.waitFor({ state: "detached", timeout: 5_000 });
     }
     assert.deepEqual(errors, []);
@@ -230,7 +230,7 @@ try {
     await win.evaluate((node) => {
       window.__retainedBeaconRoot = node.$root.querySelector('[data-yore-recipe="window"]');
     });
-    await win.locator("yore-close").click();
+    await win.locator(".yore-close").click();
     await win.waitFor({ state: "detached", timeout: 5_000 });
     assert.equal(await page.evaluate(() => window.__retainedBeaconRoot?.isConnected), false);
     assert.deepEqual(errors, []);

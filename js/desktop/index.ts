@@ -1,5 +1,6 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
-// stamps a <yore-desktop-icon> for each, and re-renders on any change
+// stamps a desktop-icon host for each, and re-renders on any change
 // under that prefix (and on viewport resize). Subscribes once at init.
 //
 // Layout is section-based (see section-layout.js). The Trash owns a
@@ -48,7 +49,8 @@ import { toggleHelp } from "../window-shortcuts.ts";
 import { restoreWallpaper } from "./wallpaper.ts";
 import { openIconMenu } from "../icon-menu.ts";
 import { alertDialog } from "../dialog.ts";
-import { workingArea } from "../window-manager/index.ts";
+import { listWindowHandles, workingArea } from "../window-manager/index.ts";
+import { frameStateFor } from "../window-manager/semantic-window.ts";
 import { on as busOn } from "../bus.ts";
 import { TOPIC_EDGE } from "../taskbar/edge.ts";
 import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from "./section-layout.ts";
@@ -98,7 +100,7 @@ type IconSpec = {
 };
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
 }
 
 // ── Built-in icon positions ──────────────────────────────────────────
@@ -488,12 +490,6 @@ async function rerender() {
 }
 
 export async function initDesktop() {
-  // Await the sheet before any icon is stamped, so no icon can
-  // ever stamp before its styles land; initDesktop() already awaits the VFS
-  // listing below, so this costs nothing extra.
-  const { adoptDesktopStyles } = await import("../../sdk/gui/desktop.ts");
-  adoptDesktopStyles();
-
   const surface = ensureDesktop();
   if (!surface.element) return;
   // Kick the net-fs subsystem in the background. It waits for the
@@ -533,45 +529,52 @@ export async function initDesktop() {
   // Arrow keys move the selection between desktop icons — but only
   // when no window is active (otherwise the active app owns arrows),
   // no game toy is running (Snake/Chomp/etc. own arrows full-screen),
-  // and no text input is focused. Low-priority pushHandler so app-
-  // level handlers preempt.
-  pushHandler("desktop-icons", (e) => {
-    if (isGameActive()) return false;
-    if (isTextInput(e)) return false;
-    // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
-    // desktop's handler, behind the same no-active-window / no-game /
-    // no-text-input guards as the rest of the desktop keys — so a `?`
-    // typed into a terminal, game, or dialog never opens it.
-    if (e.key === "?" && !e.meta && !e.ctrl && !e.alt) {
-      toggleHelp();
-      return true;
-    }
-    // Enter: open the selected desktop icon (same as double-click).
-    if (e.key === "Enter" && !e.meta && !e.ctrl && !e.alt && !e.shift) {
-      return surface.openSelected();
-    }
-    // Space: Quick Look the selected desktop icon. Built-ins (PC/Home/
-    // Trash/Neighbors) get a synthetic folder/info entry; VFS icons resolve via
-    // stat. If the panel is already open, Space dismisses (Quick Look's
-    // own handler runs higher in the stack, but this guards against
-    // races where focus skips it).
-    if ((e.key === " " || e.code === "Space") && !e.meta && !e.ctrl && !e.alt && !e.shift) {
-      if (isQuickLookOpen()) {
-        closeQuickLook();
+  // and no text input is focused. Global-tier so semantic window
+  // input and transient menus preempt.
+  pushHandler(
+    "desktop-icons",
+    (e) => {
+      if (isGameActive()) return false;
+      if (isTextInput(e)) return false;
+      // Presentation flag, not the focus-history handle: a desktop click
+      // strips `.active` while history may still name the last window.
+      if (listWindowHandles().some((w) => frameStateFor(w).active)) return false;
+      // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
+      // desktop's handler, behind the same no-active-window / no-game /
+      // no-text-input guards as the rest of the desktop keys — so a `?`
+      // typed into a terminal, game, or dialog never opens it.
+      if (e.key === "?" && !e.meta && !e.ctrl && !e.alt) {
+        toggleHelp();
         return true;
       }
-      const sel = surface.selectedId();
-      if (!sel) return false;
-      openQuickLookForIcon(sel);
-      return true;
-    }
-    const consumed = surface.handleKey(e.key, e);
-    if (consumed && isQuickLookOpen()) {
-      const sel = surface.selectedId();
-      if (sel) openQuickLookForIcon(sel);
-    }
-    return consumed;
-  });
+      // Enter: open the selected desktop icon (same as double-click).
+      if (e.key === "Enter" && !e.meta && !e.ctrl && !e.alt && !e.shift) {
+        return surface.openSelected();
+      }
+      // Space: Quick Look the selected desktop icon. Built-ins (PC/Home/
+      // Trash/Neighbors) get a synthetic folder/info entry; VFS icons resolve via
+      // stat. If the panel is already open, Space dismisses (Quick Look's
+      // own handler runs higher in the stack, but this guards against
+      // races where focus skips it).
+      if ((e.key === " " || e.code === "Space") && !e.meta && !e.ctrl && !e.alt && !e.shift) {
+        if (isQuickLookOpen()) {
+          closeQuickLook();
+          return true;
+        }
+        const sel = surface.selectedId();
+        if (!sel) return false;
+        openQuickLookForIcon(sel);
+        return true;
+      }
+      const consumed = surface.handleKey(e.key, e);
+      if (consumed && isQuickLookOpen()) {
+        const sel = surface.selectedId();
+        if (sel) openQuickLookForIcon(sel);
+      }
+      return consumed;
+    },
+    { tier: "global" },
+  );
   vfsSubscribe("/Home/Desktop", rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
   vfsSubscribe("/Home/Trash", rerender);

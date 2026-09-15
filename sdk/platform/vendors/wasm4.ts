@@ -69,7 +69,7 @@ const CART_COLORS = [
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
-yore-body { padding: 0; }
+:host { padding: 0; }
 .w4-stage {
   position: relative; width: 100%; height: 100%; overflow: hidden;
   background: var(--bg-window); display: flex; flex-direction: column;
@@ -171,8 +171,8 @@ export function createWasm4ConsoleSurface(
   picker.classList.add("w4-picker");
   stage.append(picker);
 
-  const toolbar = document.createElement("yore-toolbar");
-  toolbar.classList.add("w4-toolbar");
+  const toolbar = document.createElement("div");
+  toolbar.classList.add("yore-toolbar", "w4-toolbar");
   picker.append(toolbar);
 
   const searchEl = document.createElement("input");

@@ -78,12 +78,9 @@ function settingsView(
   const doneBtn = new Button().text("Done").onClick(opts.onClose);
   const footer = new Box().flexRow().items("center").child(new Spacer()).child(doneBtn);
 
-  const root = window
-    .flexCol()
-    .gap(10)
-    .padX(14)
-    .padY(14)
-    .bg(bgWindow())
+  const root = window;
+  root.flexCol().gap(10).padX(14).padY(14).bg(bgWindow());
+  root
     .child(modelRow)
     .child(toolsBox)
     .child(engineRow)

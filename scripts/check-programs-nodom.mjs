@@ -4,6 +4,7 @@
 // semantic value contracts.
 
 import { spawnSync } from "node:child_process";
+import { compilerFailure } from "./compiler-result.mjs";
 
 const result = spawnSync(
   "bun",
@@ -12,9 +13,9 @@ const result = spawnSync(
 );
 const output = `${result.stdout || ""}${result.stderr || ""}`;
 
-if (/error TS6053|error TS5083|error TS18003/.test(output)) {
-  console.error("✗ program no-DOM compiler configuration failed:\n");
-  console.error(output.split("\n").slice(0, 20).join("\n"));
+const failure = compilerFailure(result);
+if (failure) {
+  console.error(failure);
   process.exit(1);
 }
 

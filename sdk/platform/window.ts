@@ -87,18 +87,6 @@ export type FrameGeom = {
   zIndex?: string | number | null;
 };
 
-/** The authored frame as raw CSS strings — what the frame box's inline style
- *  literally holds. The maximize/snap path stashes one of these and writes it
- *  back verbatim, so an empty string ("never authored") must survive the
- *  round-trip; `frame()` (numbers) would collapse that to 0. */
-export interface FrameSnapshot {
-  left: string;
-  top: string;
-  width: string;
-  height: string;
-  zIndex: string;
-}
-
 /** The complete enumerated state a window frame can be in. This is the typed
  *  replacement for the class/dataset soup — every entry maps to exactly one
  *  legacy marker in `FLAG_STORAGE` below, and that table is the audit: a class
@@ -134,6 +122,12 @@ export interface WindowFlags {
   /** Parked on a non-current virtual desktop. */
   offDesktop: boolean;
 }
+
+/** Native-only transitional/mechanical markers. Accepted semantic frame state
+ * is written through Window.applyFrameState and projected by the renderer. */
+export type WindowDeferredFlagPatch = Partial<
+  Pick<WindowFlags, "snapped" | "animating" | "userClosed" | "dirty" | "detached">
+>;
 
 type FlagStorage =
   | { kind: "class"; key: string }
@@ -255,7 +249,6 @@ type WindowCloseAction = (window?: WindowHandle) => void;
 type Teardown = () => void | Promise<void>;
 
 interface WindowPolicyState {
-  keyHandler: ((event: WindowKeySample) => boolean | void) | null;
   closeAction: WindowCloseAction | null;
   dialogDismiss: (() => void) | null;
   modalTeardown: Teardown | undefined;
@@ -269,7 +262,6 @@ function policyState(handle: WindowHandle): WindowPolicyState {
   let state = policyStates.get(handle);
   if (!state) {
     state = {
-      keyHandler: null,
       closeAction: null,
       dialogDismiss: null,
       modalTeardown: undefined,
@@ -366,8 +358,8 @@ export class WindowHandle {
   /** Set the flags named in `patch`; untouched flags keep their value. Writes
    *  the exact legacy marker (`"1"` for a `data-*`, `""` for a bare attribute)
    *  so CSS and the un-ported readers see no difference. */
-  setFlags(patch: Partial<WindowFlags>): void {
-    for (const k of FLAG_KEYS) {
+  setFlags(patch: WindowDeferredFlagPatch): void {
+    for (const k of Object.keys(patch) as Array<keyof WindowDeferredFlagPatch>) {
       const v = patch[k];
       if (v === undefined) continue;
       const spec = FLAG_STORAGE[k];
@@ -418,26 +410,14 @@ export class WindowHandle {
    *  a dimension that was never authored. The layout coordinates every drag,
    *  clamp, cascade, and dock computation works in. */
   frame(): FrameRect {
-    const f = this.frameStyle();
     const box = this.frameEl();
+    const style = box.style;
     const r = box.getBoundingClientRect();
     return {
-      left: parseFloat(f.left) || 0,
-      top: parseFloat(f.top) || 0,
-      width: parseFloat(f.width) || r.width || 0,
-      height: parseFloat(f.height) || r.height || 0,
-    };
-  }
-
-  /** The authored frame as raw CSS strings — see `FrameSnapshot`. */
-  frameStyle(): FrameSnapshot {
-    const box = this.frameEl();
-    return {
-      left: box.style.left,
-      top: box.style.top,
-      width: box.style.width,
-      height: box.style.height,
-      zIndex: box.style.zIndex,
+      left: parseFloat(style.left) || 0,
+      top: parseFloat(style.top) || 0,
+      width: parseFloat(style.width) || r.width || 0,
+      height: parseFloat(style.height) || r.height || 0,
     };
   }
 
@@ -600,16 +580,6 @@ export class WindowHandle {
   }
 
   // ── chrome / per-window presentation ────────────────────────────────────
-  /** The structural frame skin (`skin="paper"` — Stickies' note look), or null
-   *  for the standard frame. */
-  skin(): string | null {
-    return this.win.getAttribute("skin");
-  }
-  setSkin(skin: string | null): void {
-    if (skin == null) this.win.removeAttribute("skin");
-    else this.win.setAttribute("skin", skin);
-  }
-
   /** The window's color id (`data-color`) — the skin's palette selector, read
    *  back by the app that owns the window and by its context menu. */
   colorId(): string | undefined {
@@ -644,15 +614,6 @@ export class WindowHandle {
   /** True for the root window in a docked multi-window group. */
   clusterLead(): boolean {
     return this.win.hasAttribute("group-lead");
-  }
-  setPinned(on: boolean): void {
-    if (on) {
-      this.win.setAttribute("sticky", "");
-      this.win.setAttribute("no-task-button", "");
-    } else {
-      this.win.removeAttribute("sticky");
-      this.win.removeAttribute("no-task-button");
-    }
   }
 
   /** Update the persisted dock relationship for this cluster member. */
@@ -706,13 +667,6 @@ export class WindowHandle {
     (this.win as HTMLElement & { setTitle?: (value: string) => void }).setTitle?.(title);
   }
 
-  /** Size the app body while keeping frame chrome in the calculation. */
-  setBodySize(width: number, height: number): void {
-    (
-      this.win as HTMLElement & { setBodySize?: (width: number, height: number) => void }
-    ).setBodySize?.(width, height);
-  }
-
   /** Toggle the guest-client decoration mode used by Wayland surfaces. */
   setClientDecorated(on: boolean): void {
     this.win.classList.toggle("wl-csd", on);
@@ -720,25 +674,10 @@ export class WindowHandle {
     this.win.toggleAttribute("no-resize", on);
   }
 
-  /** Include or exclude this window from task-button discovery. */
-  setTaskButtonHidden(hidden: boolean): void {
-    this.win.toggleAttribute("no-task-button", hidden);
-  }
-
   /** Control overflow on the implementation-owned body host. */
   setBodyOverflow(value: string): void {
-    const body = this.win.querySelector<HTMLElement>("yore-body");
+    const body = this.win.querySelector<HTMLElement>(".yore-window-body");
     if (body) body.style.overflow = value;
-  }
-
-  /** Install the program-level key handler without exposing KeyboardEvent. */
-  setKeyHandler(handler: ((event: WindowKeySample) => boolean | void) | null): void {
-    policyState(this).keyHandler = handler;
-  }
-
-  /** The semantic broker callback installed by the owning program. */
-  keyHandler(): ((event: WindowKeySample) => boolean | void) | null {
-    return policyState(this).keyHandler;
   }
 
   /** Activate/raise through the frame owner's installed policy hook. */
@@ -804,6 +743,13 @@ export class WindowHandle {
     policyState(this).modalTeardown = teardown;
   }
 
+  restoreModalTeardown(teardown: Teardown): boolean {
+    const state = policyState(this);
+    if (state.modalTeardown !== undefined) return false;
+    state.modalTeardown = teardown;
+    return true;
+  }
+
   takeModalTeardown(): Teardown | undefined {
     const state = policyState(this);
     const teardown = state.modalTeardown;
@@ -813,6 +759,13 @@ export class WindowHandle {
 
   setSheetTeardown(teardown: Teardown | undefined): void {
     policyState(this).sheetTeardown = teardown;
+  }
+
+  restoreSheetTeardown(teardown: Teardown): boolean {
+    const state = policyState(this);
+    if (state.sheetTeardown !== undefined) return false;
+    state.sheetTeardown = teardown;
+    return true;
   }
 
   takeSheetTeardown(): Teardown | undefined {
@@ -861,7 +814,7 @@ export class WindowHandle {
   beginTitleEdit(opts: TitleEditOpts): Dispose {
     if (this.titleEditProvider) return this.titleEditProvider(opts);
     const label = this.win.querySelector<HTMLElement>(
-      "yore-titlebar > yore-title > yore-title-label",
+      ".yore-titlebar > .yore-title > .yore-title-label",
     );
     if (!label) return () => {};
     const prior = label.textContent ?? "";
@@ -902,7 +855,7 @@ export class WindowHandle {
 
   /** Read the title region's viewport rectangle as values. */
   titleRect(): WindowTitleRect | null {
-    const title = this.win.querySelector<HTMLElement>("yore-titlebar > yore-title");
+    const title = this.win.querySelector<HTMLElement>(".yore-titlebar > .yore-title");
     if (!title) return null;
     const rect = title.getBoundingClientRect();
     return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
@@ -910,11 +863,11 @@ export class WindowHandle {
 
   /** Observe title clicks without handing a native event to policy code. */
   onTitleClick(fn: (clickCount: number) => void): Dispose {
-    const title = this.win.querySelector<HTMLElement>("yore-titlebar > yore-title");
+    const title = this.win.querySelector<HTMLElement>(".yore-titlebar > .yore-title");
     if (!title) return () => {};
     const listener = (event: MouseEvent) => {
       event.stopPropagation();
-      if (this.win.querySelector("yore-title-label[contenteditable]")) return;
+      if (this.win.querySelector(".yore-title-label[contenteditable]")) return;
       fn(event.detail);
     };
     title.addEventListener("click", listener);
@@ -924,7 +877,7 @@ export class WindowHandle {
   /** Observe title double-clicks without exposing the title-label element. */
   onTitleDoubleClick(fn: () => void): Dispose {
     const label = this.win.querySelector<HTMLElement>(
-      "yore-titlebar > yore-title > yore-title-label",
+      ".yore-titlebar > .yore-title > .yore-title-label",
     );
     if (!label) return () => {};
     const listener = (event: MouseEvent) => {

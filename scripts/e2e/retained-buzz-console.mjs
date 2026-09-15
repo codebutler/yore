@@ -53,7 +53,7 @@ try {
     );
     await page.evaluate(() => window.__buzzConsoleProof.append("greeter", "live append"));
     await win.getByText(/live append/).waitFor();
-    await win.locator("yore-close").click();
+    await win.locator(".yore-close").click();
     await win.waitFor({ state: "detached", timeout: 5_000 });
     assert.deepEqual(errors, []);
     console.log("PASS retained Buzz Console live output and close");

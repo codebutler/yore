@@ -1,28 +1,26 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import {
+  buttonRecipeCss,
   renderCanvasScene,
   scrollbarWidthStyleValue,
   windowControlTag,
   windowFrameTag,
 } from "./dom-renderer.ts";
 
-const rendererSource = readFileSync(new URL("./dom-renderer.ts", import.meta.url), "utf8");
-
 test("standard buttons retain the classic keyboard-only focus ring", () => {
-  expect(rendererSource).toContain(
-    '[data-yore-recipe="button"]:focus-visible { outline:2px solid rgb(var(--c-accent)); outline-offset:-2px; }',
+  expect(buttonRecipeCss()).toContain(
+    '[data-yore-recipe="button"]:focus-visible { outline:2px solid rgb(var(--c-accent) / 1); outline-offset:-2px; }',
   );
 });
 
-test("window-control lowering keeps the four native frame tags exact", () => {
+test("window-control lowering keeps the four frame host classes exact", () => {
   expect(windowControlTag("window-close")).toBe("yore-close");
   expect(windowControlTag("window-minimize")).toBe("yore-minimize");
   expect(windowControlTag("window-maximize")).toBe("yore-maximize");
   expect(windowControlTag("window-collapse")).toBe("yore-collapse");
 });
 
-test("window-frame lowering keeps native resize and title tags exact", () => {
+test("window-frame lowering keeps resize and title host classes exact", () => {
   expect(windowFrameTag("window-resize")).toBe("yore-resize");
   expect(windowFrameTag("window-titlebar")).toBe("yore-titlebar");
   expect(windowFrameTag("window-title")).toBe("yore-title");

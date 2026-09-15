@@ -181,7 +181,8 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
   const statusbar = new StatusBar().gap(12).children([statusSummary, new Spacer(), statusPath]);
   statusbar.child(shareStatus);
 
-  const root = window
+  const root = window;
+  root
     .flexCol()
     .fill()
     .bg(bgWindow())

@@ -897,12 +897,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     return `Gateway ${s.gateway}${v6} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}${waitingNote}`;
   });
 
-  const root = cx.window
-    .title("TCP/IP")
-    .fill()
-    .clip()
-    .size(16)
-    .color(fg(0.9))
+  const root = cx.window;
+  root.title("TCP/IP").fill().clip().size(16).color(fg(0.9));
+  root
     .child(
       new Tabs(
         [

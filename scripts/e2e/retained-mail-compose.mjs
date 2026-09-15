@@ -83,7 +83,7 @@ try {
   const recipientBox = await recipient.boundingBox();
   assert.ok(recipientBox);
   await recipient.click();
-  const menu = page.locator('yore-surface[role="menu"]:visible');
+  const menu = page.locator('.yore-surface[role="menu"]:visible');
   await menu.waitFor();
   const menuPosition = await menu.evaluate((element) => ({
     left: Number.parseFloat(element.style.left),
@@ -137,7 +137,7 @@ try {
       '[data-yore-recipe="window"]',
     );
   });
-  await compose.locator("yore-close").click();
+  await compose.locator(".yore-close").click();
   await compose.waitFor({ state: "hidden" });
   assert.equal(
     await page.evaluate(() => window.__retainedMailComposeSecondRoot?.isConnected),

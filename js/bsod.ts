@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Blue Screen of Death for uncaught exceptions. First fault wins; ESC reloads.
 
 import { Box, CodeBlock, Paragraph, Surface } from "../sdk/gui/toolkit.ts";
@@ -83,7 +84,7 @@ function showBlueScreen({
       reloadPage();
       return { type: "consume" };
     })
-    .open();
+    .open(desktopEnvironment());
   activeSurface = surface;
   surface.focus();
 }

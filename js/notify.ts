@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Shared transient desktop notifications. The complete surface is ordinary
 // YoreUI composition; the renderer owns the final screen-level mount.
 
@@ -14,7 +15,6 @@ import {
   rgbColor as rgb,
 } from "../sdk/gui/toolkit.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
-import { mountWidget } from "../sdk/platform/widget-mount.ts";
 
 export interface NotificationAction {
   label: string;
@@ -36,7 +36,7 @@ function ensureContainer(): Box {
     .gap(8)
     .items("end")
     .pointerEvents("none");
-  unmountContainer = mountWidget(container);
+  unmountContainer = desktopEnvironment().mount(container).dispose;
   return container;
 }
 

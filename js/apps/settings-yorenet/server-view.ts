@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Settings → YoreNet — Web Site tab (folded in from the retired Server app).
 // A service-header band (globe icon tile, name, one-line description, LED,
 // labeled "Serving" checkbox — the ONE switch, collapsing Sharing's old Web
@@ -314,7 +315,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
             label: `${new Date(v.ts).toLocaleString()} — ${String(v.value)}`,
             action: () => kvRestore(k, v.value),
           }));
-    openMenu({ x: anchor.left, y: anchor.bottom, items });
+    openMenu({ x: anchor.left, y: anchor.bottom, items }, desktopEnvironment());
   }
 
   const cellBtn = (icon: string) =>

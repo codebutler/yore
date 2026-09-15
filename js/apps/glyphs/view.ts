@@ -317,7 +317,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     end: "select-end",
   });
 
-  const root = cx.window.title("Glyphs").fill().child(toolbar).child(main).child(status);
+  const root = cx.window;
+  root.title("Glyphs").fill().child(toolbar).child(main).child(status);
 
   return {
     root,

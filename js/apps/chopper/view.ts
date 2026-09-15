@@ -375,7 +375,8 @@ export function buildChopperView(window: Window): ChopperView {
         base.root,
       ]);
 
-    const root = window
+    const root = window;
+    root
       .fill()
       .minW(640)
       .minH(400)

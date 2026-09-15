@@ -209,7 +209,7 @@ await page.evaluate(() => {
   const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
   const w = wins[0];
   // The close glyph is light-DOM chrome on the window.
-  const close = w.querySelector("yore-close, .yore-close, [data-action='close']");
+  const close = w.querySelector(".yore-close, .yore-close, [data-action='close']");
   if (close) close.click();
   else {
     // Fallback: drive the action directly.

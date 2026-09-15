@@ -1,8 +1,92 @@
 import { expect, test } from "bun:test";
-import { hostsEnabled, windowEffectsCompositor } from "./compositor.ts";
+import {
+  hostsEnabled,
+  invalidateHostedDescendant,
+  setScreenHostSaverMode,
+  windowEffectsCompositor,
+} from "./compositor.ts";
 
 test("compositor capability is inert without the browser canvas extension", () => {
   expect(hostsEnabled()).toBe(false);
   expect(windowEffectsCompositor.hostsEnabled()).toBe(false);
   expect(windowEffectsCompositor.animationDuration(480)).toBe(480);
+});
+
+test("window host paint reblits descendant canvases so buffer alpha is kept", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("paintDescendantCanvases");
+  expect(source).toContain("eachDescendantCanvas");
+  expect(source).toContain("child.shadowRoot");
+  expect(source).toContain("ctx.clearRect(x, y, width, height)");
+  expect(source).toContain("ctx.drawImage(canvas, x, y, width, height)");
+});
+
+test("hosted descendant invalidation is inert without the canvas extension", () => {
+  expect(() => invalidateHostedDescendant(null)).not.toThrow();
+});
+
+test("saver mode can raise a missing screen host without throwing", () => {
+  expect(() => setScreenHostSaverMode(true)).not.toThrow();
+  expect(() => setScreenHostSaverMode(false)).not.toThrow();
+});
+
+test("hosted saver mode omits window chrome from the screen composite", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("setScreenHostSaverMode");
+  expect(source).toContain("invalidateHostedDescendant");
+  expect(source).toContain('document.body.classList.contains("saver-active")');
+  expect(source).toContain("WIN_HOST_CLASS");
+  expect(source).toContain('child.id === "content"');
+  expect(source).toContain('child.id === "yore-taskbar"');
+});
+
+test("skipped hosts hide the canvas box and keep the window child visible", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain('win.style.visibility = "visible"');
+  expect(source).toContain(
+    'host.style.visibility === "hidden" && win.style.visibility !== "visible"',
+  );
+  expect(source).not.toContain("yore-win-capture-dock");
+});
+
+test("wrapWindow has no skip mode — a wrap is a plain host, in the mount's task", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("export function wrapWindow(handle: WindowHandle): HostCanvas | null");
+  expect(source).not.toContain("opts.skip");
+  expect(source).toContain('if (win.closest(".yore-modal-host")) return null');
+  const mount = await Bun.file(new URL("../../js/app-mount.ts", import.meta.url)).text();
+  expect(mount).toContain(
+    'import { hostsEnabled, wrapWindow } from "../sdk/platform/compositor.ts"',
+  );
+  expect(mount).not.toContain('await import("../sdk/platform/compositor.ts")');
+});
+
+test("inactive window live alpha uses filter opacity because CSS opacity freezes", async () => {
+  const styles = await Bun.file(new URL("./renderer/base-styles.ts", import.meta.url)).text();
+  expect(styles).toContain("--yore-win-alpha: 0.92");
+  expect(styles).toContain("filter: opacity(var(--yore-win-alpha))");
+  expect(styles).toContain(
+    "html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active)",
+  );
+});
+
+test("desktop-host capture flushes window visibility before copying a cube face", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("flushWindowHostVisibility");
+  expect(source).toContain("async function captureDesktopHost");
+  expect(source).toContain("await nextFrame()");
+  expect(source).toContain("settleBar");
+  expect(source).toContain("void host.offsetWidth");
+  expect(source).toContain("adoptTaskbar");
+  expect(source).toContain('getElementById("yore-taskbar")');
+  expect(source).toContain("setHostedTaskbarDock");
+  expect(source).toContain("yore-taskbar-host");
+  expect(source).toContain("paintTaskbarIntoScreen");
+  expect(source).toContain("taskbarStageZ");
+  expect(source).toContain("authorPx");
+  expect(source).toContain('el.style.transform = "none"');
+  expect(source).toContain("HTMLCanvasElement");
+  expect(source).toContain("ctx.drawImage(el, x * dpr, y * dpr)");
+  expect(source).not.toContain("stampTaskbar");
+  expect(source).not.toContain("pinTaskbar");
 });

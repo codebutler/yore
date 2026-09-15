@@ -4,11 +4,11 @@
 // connect/disconnect → teardown) so each app only supplies its doc shape.
 //
 // This mirrors the proven lifecycle in js/apps/text/share.js and
-// js/apps/paint/share.js (which predate this helper and keep their own
+// js/apps/brush/share.js (which predate this helper and keep their own
 // copies, including cursor overlays). New document apps (Page, Sheet,
 // Slide) build on this instead.
 //
-// One session per process, matching Text/Paint: starting a second window
+// One session per process, matching Text/Brush: starting a second window
 // sharing leaves the first.
 //
 // Usage:

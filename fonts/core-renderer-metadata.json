@@ -1,0 +1,35 @@
+[
+  {
+    "path": "fonts/gf-22.woff2",
+    "sha256": "8ddbebcc1048154132e1d78eb9b1f7850bca1b7d857035ccf1cb4318ebc615b6",
+    "names": {
+      "0": "Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)",
+      "1": "VT323",
+      "5": "Version 2.000",
+      "13": null,
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/gf-02.woff2",
+    "sha256": "b2d0d68bd20395b32515f7b1df336afb144dde0654313a1b52e6df4c8496e207",
+    "names": {
+      "0": "Copyright 2024 The Bitcount Project Authors (https://github.com/petrvanblokland/TYPETR-Bitcount)",
+      "1": "Bitcount Single Ink",
+      "5": "Version 1.002",
+      "13": null,
+      "14": "https://openfontlicense.org"
+    }
+  },
+  {
+    "path": "fonts/NotoSansSymbols-Regular.ttf",
+    "sha256": "6eea9cb4cd39269ea9f95ba5c2735f80ae74049dfc9e1a7c932a5cfc8f0c3030",
+    "names": {
+      "0": "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)",
+      "1": "Noto Sans Symbols",
+      "5": "Version 2.003",
+      "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+      "14": "https://scripts.sil.org/OFL"
+    }
+  }
+]

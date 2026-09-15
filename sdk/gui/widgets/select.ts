@@ -163,17 +163,21 @@ export class Select extends Box {
             }
           : { header: entry.header },
       );
-      this.#handle = openMenu({
-        anchor: this.#popupStyle === "context" ? { ...bounds, bottom: bounds.bottom + 2 } : bounds,
-        matchWidth: this.#popupStyle === "select",
-        items,
-        onClose: () => {
-          if (request !== this.#request) return;
-          this.#handle = null;
-          this.#open.set(false);
-          this.semantics({ expanded: false });
+      this.#handle = openMenu(
+        {
+          anchor:
+            this.#popupStyle === "context" ? { ...bounds, bottom: bounds.bottom + 2 } : bounds,
+          matchWidth: this.#popupStyle === "select",
+          items,
+          onClose: () => {
+            if (request !== this.#request) return;
+            this.#handle = null;
+            this.#open.set(false);
+            this.semantics({ expanded: false });
+          },
         },
-      });
+        this.requireEnvironment(),
+      );
     });
   }
 

@@ -33,6 +33,8 @@ export interface KeySample {
   readonly inLocalControl?: boolean;
   readonly composing: boolean;
   preventDefault(): void;
+  /** Stop lower semantic/native routing without suppressing the browser default. */
+  stopPropagation?(): void;
   consume(): void;
 }
 
@@ -63,6 +65,7 @@ export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySam
       .some((node) => node instanceof Element && node.hasAttribute("data-yore-local-keys")),
     composing: event.isComposing,
     preventDefault: () => event.preventDefault(),
+    stopPropagation: () => event.stopPropagation(),
     consume: () => {
       event.preventDefault();
       event.stopPropagation();
@@ -77,7 +80,7 @@ function overInteractiveChrome(event: Event): boolean {
     return (
       node.classList.contains("yore-window") ||
       node.id === "yore-taskbar" ||
-      tag === "yore-desktop-icon" ||
+      node.classList.contains("yore-desktop-icon") ||
       tag === "a" ||
       tag === "button" ||
       tag === "input" ||
@@ -331,18 +334,28 @@ export function installLongPressContextMenu(holdMs = 500, moveTolerancePx = 8): 
   };
 }
 
+/** Chrome that owns its own pointer stream. Empty-desktop gestures (context
+ *  menu, rubber-band) listen on `document` because permanent html-canvas
+ *  hosts punch `pointer-events: none` through `.yore-desktop` so window hosts
+ *  stay clickable — the wallpaper canvas or screen host is the actual target. */
+export const DESKTOP_BACKGROUND_CHROME =
+  ".yore-window, #yore-taskbar, #yore-start-menu, .yore-desktop-icon, .yore-surface, " +
+  ".yore-context-menu, .yore-popup, a, button, input, textarea, select, label, " +
+  "dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
+
+export function isDesktopBackgroundTarget(target: EventTarget | null): boolean {
+  if (target == null || typeof target !== "object" || !("closest" in target)) return true;
+  const closest = (target as { closest: (selector: string) => unknown }).closest;
+  return typeof closest !== "function" || !closest.call(target, DESKTOP_BACKGROUND_CHROME);
+}
+
 /** Observe context-menu requests that land on the desktop background itself. */
 export function onDesktopContextRequest(
   handler: (point: { readonly x: number; readonly y: number }) => void,
 ): Dispose {
   if (typeof document === "undefined") return () => {};
-  const guarded =
-    ".yore-window, #yore-taskbar, #yore-start-menu, yore-desktop-icon, yore-surface, " +
-    ".yore-context-menu, a, button, input, textarea, select, label, " +
-    "dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
   const listener = (event: MouseEvent): void => {
-    const target = event.target;
-    if (target instanceof Element && target.closest(guarded)) return;
+    if (!isDesktopBackgroundTarget(event.target)) return;
     event.preventDefault();
     handler({ x: event.clientX, y: event.clientY });
   };

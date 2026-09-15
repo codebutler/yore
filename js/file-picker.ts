@@ -1,3 +1,4 @@
+import type { Window } from "../sdk/gui/toolkit.ts";
 // Reusable file / directory picker dialog. Built on customDialog so it
 // inherits the standard chrome (backdrop, Esc cancels, Enter accepts,
 // only-one-open-at-a-time semantics).
@@ -106,7 +107,7 @@ export interface PickPathOpts {
   accept?: string[];
   multi?: boolean;
   defaultName?: string;
-  parent?: unknown;
+  parent?: Window | null;
 }
 
 // Overloads: a multi-select picker resolves to an array of paths, every

@@ -1,6 +1,14 @@
 // DOM-private realization of the retained assistant character capability.
+// Same mouth path as origin/main. Drawn as SVG because a 2d canvas overlay
+// is dropped by html-in-canvas on this branch (`drawElementImage` does not
+// see those writes).
 
+import { invalidateHostedDescendant } from "../compositor.ts";
 import type { AssistantCharacterState } from "./types.ts";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const MOUTH_W = 23;
+const MOUTH_H = 13;
 
 const CHARACTER_CSS = `
 :host { display:block; width:64px; height:64px; }
@@ -15,16 +23,21 @@ const CHARACTER_CSS = `
   -webkit-mask:url(img/icons/noun-project/robot.svg) center/contain no-repeat;
   cursor:var(--cursor-pointer);
 }
-.face.asleep .character, .face.asleep canvas { opacity:.55; }
+.face.asleep .character, .face.asleep svg.mouth { opacity:.55; }
 .zzz {
   display:none; position:absolute; left:46px; top:2px;
   font-family:'VT323',monospace; font-size:13px; letter-spacing:.1em;
   color:rgb(var(--c-fg) / .8); pointer-events:none;
 }
 .face.asleep .zzz { display:block; }
-canvas {
+svg.mouth {
   position:absolute; left:20px; top:22px; width:23px; height:13px;
-  pointer-events:none;
+  overflow:visible; pointer-events:none;
+}
+svg.mouth path {
+  fill:var(--bg-window);
+  stroke:rgb(var(--c-accent));
+  stroke-width:1;
 }
 @media (prefers-reduced-motion:no-preference) {
   .face.is-nod { animation:butler-nod .7s ease-in-out; }
@@ -70,7 +83,7 @@ canvas {
 export class AssistantCharacterSurface {
   readonly #host: HTMLElement;
   readonly #face: HTMLDivElement;
-  readonly #mouth: HTMLCanvasElement;
+  readonly #lip: SVGPathElement;
   #gestureClass: string | null = null;
   #gestureRevision = -1;
   #waveform: readonly number[] | null = null;
@@ -85,11 +98,17 @@ export class AssistantCharacterSurface {
     this.#face.className = "face";
     const character = document.createElement("div");
     character.className = "character";
-    this.#mouth = document.createElement("canvas");
+    const mouth = document.createElementNS(SVG_NS, "svg");
+    mouth.setAttribute("class", "mouth");
+    mouth.setAttribute("viewBox", `0 0 ${MOUTH_W} ${MOUTH_H}`);
+    mouth.setAttribute("width", String(MOUTH_W));
+    mouth.setAttribute("height", String(MOUTH_H));
+    this.#lip = document.createElementNS(SVG_NS, "path");
+    mouth.append(this.#lip);
     const zzz = document.createElement("div");
     zzz.className = "zzz";
     zzz.textContent = "zZz";
-    this.#face.append(character, this.#mouth, zzz);
+    this.#face.append(character, mouth, zzz);
     root.append(style, this.#face);
     this.update(initial);
     this.#frame = requestAnimationFrame(() => {
@@ -119,20 +138,16 @@ export class AssistantCharacterSurface {
   }
 
   #draw(data: readonly number[] | null): void {
-    const dpr = Math.max(1, globalThis.devicePixelRatio || 1);
-    const width = Math.round(23 * dpr);
-    const height = Math.round(13 * dpr);
-    if (this.#mouth.width !== width) this.#mouth.width = width;
-    if (this.#mouth.height !== height) this.#mouth.height = height;
-    const ctx = this.#mouth.getContext("2d");
-    if (!ctx) return;
+    const width = MOUTH_W;
+    const height = MOUTH_H;
     const cy = height / 2;
-    const minHalf = 0.8 * dpr;
+    const minHalf = 0.8;
     const maxHalf = height / 2;
     const columns = 28;
-    const top: Array<readonly [number, number]> = [];
-    const bottom: Array<readonly [number, number]> = [];
     const count = data?.length ?? 0;
+    let d = "";
+    const top: string[] = [];
+    const bottom: string[] = [];
     for (let column = 0; column <= columns; column++) {
       const t = column / columns;
       let envelope = 0;
@@ -147,22 +162,19 @@ export class AssistantCharacterSurface {
       const taper = Math.min(1, Math.min(t, 1 - t) / 0.12);
       const half = minHalf + (maxHalf - minHalf) * open * taper;
       const x = t * width;
-      top.push([x, cy - half]);
-      bottom.push([x, cy + half]);
+      top.push(`${x.toFixed(2)} ${(cy - half).toFixed(2)}`);
+      bottom.push(`${x.toFixed(2)} ${(cy + half).toFixed(2)}`);
     }
-    ctx.clearRect(0, 0, width, height);
-    ctx.beginPath();
-    ctx.moveTo(top[0][0], top[0][1]);
-    for (let index = 1; index < top.length; index++) ctx.lineTo(top[index][0], top[index][1]);
-    for (let index = bottom.length - 1; index >= 0; index--)
-      ctx.lineTo(bottom[index][0], bottom[index][1]);
-    ctx.closePath();
+    d = `M${top[0]}`;
+    for (let index = 1; index < top.length; index++) d += `L${top[index]}`;
+    for (let index = bottom.length - 1; index >= 0; index--) d += `L${bottom[index]}`;
+    d += "Z";
+    this.#lip.setAttribute("d", d);
     const computed = getComputedStyle(this.#host);
-    ctx.fillStyle = computed.getPropertyValue("--bg-window").trim() || "#f2f6fa";
+    const fill = computed.getPropertyValue("--bg-window").trim() || "#f2f6fa";
     const accent = computed.getPropertyValue("--c-accent").trim();
-    ctx.strokeStyle = accent ? `rgb(${accent})` : "rgb(40 70 140)";
-    ctx.lineWidth = Math.max(1, dpr);
-    ctx.fill();
-    ctx.stroke();
+    this.#lip.setAttribute("fill", fill);
+    this.#lip.setAttribute("stroke", accent ? `rgb(${accent})` : "rgb(40 70 140)");
+    invalidateHostedDescendant(this.#host);
   }
 }

@@ -1,10 +1,10 @@
 // Renderer-owned desktop placement for the widget PR-preview watermark.
 
 import type { Dispose, WidgetNode } from "../gui/widget-kernel.ts";
-import { DomWidgetRenderer } from "./renderer/dom-renderer.ts";
+import type { UiEnvironment } from "./ui-environment.ts";
 
-export function mountWidgetPreviewStamp(root: WidgetNode): Dispose {
-  const mounted = root.mount(new DomWidgetRenderer(), document.body);
+export function mountWidgetPreviewStamp(root: WidgetNode, environment: UiEnvironment): Dispose {
+  const mounted = environment.mount(root);
   const element = document.getElementById("preview-stamp");
   if (!(element instanceof HTMLElement)) {
     mounted.dispose();

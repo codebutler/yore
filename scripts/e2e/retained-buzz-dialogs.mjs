@@ -181,7 +181,7 @@ try {
 
     assert.equal(await getinfo.locator("img").count(), 1);
     assert.match(await getinfo.locator("img").getAttribute("src"), /^data:image\/svg\+xml/);
-    await getinfo.locator("yore-close").click();
+    await getinfo.locator(".yore-close").click();
     await getinfo.waitFor({ state: "detached", timeout: 5_000 });
 
     await activate(invite.getByRole("button", { name: "Accept", exact: true }));

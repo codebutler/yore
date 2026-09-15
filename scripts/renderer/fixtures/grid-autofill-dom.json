@@ -1,0 +1,222 @@
+[
+  {
+    "flexible": false,
+    "sizes": [
+      {
+        "rects": [
+          {
+            "height": 10,
+            "left": 10,
+            "top": 10,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 100,
+            "top": 10,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 190,
+            "top": 10,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 30,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 100,
+            "top": 30,
+            "width": 80
+          }
+        ],
+        "width": 300
+      },
+      {
+        "rects": [
+          {
+            "height": 10,
+            "left": 10,
+            "top": 10,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 100,
+            "top": 10,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 30,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 100,
+            "top": 30,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 50,
+            "width": 80
+          }
+        ],
+        "width": 200
+      },
+      {
+        "rects": [
+          {
+            "height": 10,
+            "left": 10,
+            "top": 10,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 30,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 50,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 70,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 90,
+            "width": 80
+          }
+        ],
+        "width": 70
+      }
+    ]
+  },
+  {
+    "flexible": true,
+    "sizes": [
+      {
+        "rects": [
+          {
+            "height": 10,
+            "left": 10,
+            "top": 10,
+            "width": 86.65625
+          },
+          {
+            "height": 10,
+            "left": 106.65625,
+            "top": 10,
+            "width": 86.671875
+          },
+          {
+            "height": 10,
+            "left": 203.328125,
+            "top": 10,
+            "width": 86.65625
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 30,
+            "width": 86.65625
+          },
+          {
+            "height": 10,
+            "left": 106.65625,
+            "top": 30,
+            "width": 86.671875
+          }
+        ],
+        "width": 300
+      },
+      {
+        "rects": [
+          {
+            "height": 10,
+            "left": 10,
+            "top": 10,
+            "width": 85
+          },
+          {
+            "height": 10,
+            "left": 105,
+            "top": 10,
+            "width": 85
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 30,
+            "width": 85
+          },
+          {
+            "height": 10,
+            "left": 105,
+            "top": 30,
+            "width": 85
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 50,
+            "width": 85
+          }
+        ],
+        "width": 200
+      },
+      {
+        "rects": [
+          {
+            "height": 10,
+            "left": 10,
+            "top": 10,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 30,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 50,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 70,
+            "width": 80
+          },
+          {
+            "height": 10,
+            "left": 10,
+            "top": 90,
+            "width": 80
+          }
+        ],
+        "width": 70
+      }
+    ]
+  }
+]

@@ -97,3 +97,16 @@ jobs:
       - name: test # bun test (pure-logic unit tests)
         if: ${{ !cancelled() }}
         run: bun run test
+
+      - name: Browser-free calculator scenarios
+        if: ${{ !cancelled() }}
+        run: |
+          bun test scripts/renderer/
+          bun scripts/renderer/check-calculator.mjs --out "$RUNNER_TEMP/calculator-renderer"
+      - name: Calculator renderer evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: calculator-renderer
+          path: ${{ runner.temp }}/calculator-renderer
+          if-no-files-found: error

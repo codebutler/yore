@@ -348,7 +348,8 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .child(previewBody);
   preview.bindVisible(computed(() => store.preview.get().kind !== "none"));
 
-  const root = window
+  const root = window;
+  root
     .fill()
     .minH(0)
     .relative()

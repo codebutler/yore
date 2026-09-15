@@ -1,0 +1,641 @@
+import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
+import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
+import { progressDefaults } from "./progress-defaults.ts";
+import { paintTransform, type PaintTransform } from "./paint-transform.ts";
+import {
+  FRAME_DEFAULTS,
+  FRAME_INACTIVE_OPACITY,
+  FRAME_INACTIVE_PAINT,
+  WINDOW_BODY_VIEWPORT_LAYOUT,
+} from "./frame-defaults.ts";
+import { RetainedScene } from "./retained-scene.ts";
+import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
+import {
+  ICON_LAYOUT_DEFAULTS,
+  resolveWidgetStyle,
+  type WidgetPaintContext,
+} from "./widget-defaults.ts";
+import type { LayoutState, PaintState, Rect, TypographyState, WidgetId } from "./types.ts";
+import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
+
+export interface SceneLayoutEnvironment {
+  readonly metrics: LayoutMetrics;
+  readonly typography: TypographyState;
+  readonly measureText: (
+    text: string,
+    style: TypographyState,
+    width?: number,
+  ) => { width: number; height: number };
+  readonly scrollOffset?: (id: WidgetId) => { left: number; top: number } | undefined;
+  readonly imageSize?: (id: WidgetId) => { width: number; height: number } | undefined;
+  readonly interaction?: (id: WidgetId) => WidgetPaintContext;
+  readonly frameActive?: boolean;
+  readonly frameOptions?: Pick<WindowFrameOptions, "paper">;
+  readonly frameCollapsed?: boolean;
+  /** Private application-window presentation. It changes only realized Yoga
+   * input; the retained authored scene remains untouched. */
+  readonly windowPresentation?: {
+    readonly rootId: WidgetId;
+    readonly bodyId: WidgetId;
+    readonly expandedWidth: number;
+  };
+}
+
+export interface LaidOutNode {
+  readonly id: WidgetId;
+  readonly rect: Rect;
+  readonly contentRect: Rect;
+  readonly checkRect?: Rect;
+  readonly textRect?: Rect;
+  readonly textClipRect?: Rect;
+  readonly transform: PaintTransform;
+  readonly layout: LayoutState;
+  readonly paint: PaintState;
+  readonly text: string | null;
+  readonly hovered: boolean;
+  readonly focusVisible: boolean;
+  readonly frameCollapsed: boolean;
+}
+
+/** Retains one private Yoga realization per semantic identity across patches. */
+export class SceneLayout {
+  readonly #boxes = new Map<WidgetId, YogaLayoutBox>();
+  readonly #windowBodyViewports = new Map<WidgetId, YogaLayoutBox>();
+  #windowBodyViewportRects = new Map<WidgetId, Rect>();
+  #output = new Map<WidgetId, LaidOutNode>();
+  #disposed = false;
+
+  get size(): number {
+    return this.#boxes.size;
+  }
+  get(id: WidgetId): LaidOutNode {
+    if (this.#disposed) throw new Error("Scene layout is disposed");
+    const output = this.#output.get(id);
+    if (!output) throw new Error(`Node ${id} is not laid out`);
+    return output;
+  }
+  windowBodyViewport(id: WidgetId): Rect {
+    if (this.#disposed) throw new Error("Scene layout is disposed");
+    const rect = this.#windowBodyViewportRects.get(id);
+    if (!rect) throw new Error(`Node ${id} has no Window body viewport`);
+    return rect;
+  }
+
+  flush(scene: RetainedScene, environment: SceneLayoutEnvironment): void {
+    if (this.#disposed) throw new Error("Scene layout is disposed");
+    // Detach before destroying old owners, so nodes transferred elsewhere in
+    // the same patch batch retain their native realization.
+    for (const box of this.#boxes.values()) {
+      box.measure(null);
+      box.children([]);
+    }
+    for (const box of this.#windowBodyViewports.values()) {
+      box.measure(null);
+      box.children([]);
+    }
+    for (const [id, box] of this.#boxes) {
+      if (!scene.has(id)) {
+        box.dispose();
+        this.#boxes.delete(id);
+      }
+    }
+    for (const [id, box] of this.#windowBodyViewports) {
+      if (!scene.has(id) || scene.get(id).kind !== "window-body") {
+        box.dispose();
+        this.#windowBodyViewports.delete(id);
+      }
+    }
+    const order: WidgetId[] = [];
+    scene.walk((node) => {
+      order.push(node.id);
+      if (!this.#boxes.has(node.id)) this.#boxes.set(node.id, new YogaLayoutBox());
+      if (node.kind === "window-body" && !this.#windowBodyViewports.has(node.id))
+        this.#windowBodyViewports.set(node.id, new YogaLayoutBox());
+    });
+    const attached = new Set(order);
+    for (const [id, box] of this.#windowBodyViewports) {
+      if (attached.has(id)) continue;
+      box.dispose();
+      this.#windowBodyViewports.delete(id);
+    }
+    if (!order.length) {
+      this.#output.clear();
+      this.#windowBodyViewportRects.clear();
+      return;
+    }
+    const frameBodies = new Set<WidgetId>();
+    for (const id of order) {
+      const node = scene.get(id);
+      if (node.kind !== "application-window") continue;
+      const bodies = node.children.filter(
+        (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === id,
+      );
+      if (bodies.length === 1) frameBodies.add(bodies[0]);
+    }
+    for (const id of order) {
+      const node = scene.get(id);
+      this.#boxes
+        .get(id)!
+        .children(
+          node.children.map(
+            (child) => this.#windowBodyViewports.get(child) ?? this.#boxes.get(child)!,
+          ),
+        );
+      this.#windowBodyViewports.get(id)?.children([this.#boxes.get(id)!]);
+    }
+    let previous = this.#output;
+    let previousViewports = this.#windowBodyViewportRects;
+    // Calculated lengths require a containing block. Recalculate until the
+    // resulting boxes stabilize; never quietly accept a still-changing layout.
+    for (let pass = 0; pass < 8; pass++) {
+      const styles = new Map<WidgetId, Omit<LaidOutNode, "rect" | "contentRect" | "transform">>();
+      for (const id of order) {
+        const node = scene.get(id);
+        const parentStyle = node.parent === null ? undefined : styles.get(node.parent);
+        const parentBounds =
+          node.kind === "window-body"
+            ? previousViewports.get(id)
+            : node.parent === null
+              ? undefined
+              : previous.get(node.parent)?.contentRect;
+        const metrics = {
+          ...environment.metrics,
+          containingWidth: parentBounds?.width ?? environment.metrics.containingWidth,
+          containingHeight: parentBounds?.height ?? environment.metrics.containingHeight,
+        };
+        const interaction = environment.interaction?.(id);
+        const siblings = node.parent === null ? [id] : scene.get(node.parent).children;
+        const siblingIndex = siblings.indexOf(id);
+        const bareCheck =
+          (node.kind === "checkbox" || node.kind === "radio") &&
+          node.state.content.text === undefined;
+        const frame =
+          node.kind === "application-window"
+            ? environment.frameActive === false
+              ? {
+                  layout: FRAME_DEFAULTS.layout,
+                  paint: { ...FRAME_DEFAULTS.paint, opacity: FRAME_INACTIVE_OPACITY },
+                }
+              : FRAME_DEFAULTS
+            : bareCheck
+              ? {
+                  layout: {
+                    width: { unit: "px" as const, value: CHECK_CONTROL_DEFAULTS.size },
+                    height: { unit: "px" as const, value: CHECK_CONTROL_DEFAULTS.size },
+                    grow: 0,
+                    shrink: 0,
+                  },
+                  paint: {
+                    ...checkControlPaint(
+                      node.state.control.checked ?? false,
+                      node.state.control.enabled !== false,
+                      interaction?.focusVisible ?? false,
+                    ),
+                    ...(node.kind === "radio" ? { radius: CHECK_CONTROL_DEFAULTS.size / 2 } : {}),
+                  },
+                }
+              : node.kind === "slider"
+                ? {
+                    layout: {
+                      width: { unit: "px" as const, value: SLIDER_DEFAULTS.width },
+                      height: { unit: "px" as const, value: SLIDER_DEFAULTS.height },
+                      margin: {
+                        left: SLIDER_DEFAULTS.margin,
+                        right: SLIDER_DEFAULTS.margin,
+                        top: 0,
+                        bottom: 0,
+                      },
+                    },
+                    paint:
+                      node.state.control.enabled === false
+                        ? {
+                            opacity: SLIDER_DEFAULTS.disabledOpacity,
+                            cursor: SLIDER_DEFAULTS.disabledCursor,
+                          }
+                        : {
+                            cursor: SLIDER_DEFAULTS.cursor,
+                          },
+                  }
+                : node.kind === "progress"
+                  ? progressDefaults(
+                      node.state.paint.recipe === "progress-chunky",
+                      node.state.control.progress == null,
+                    )
+                  : undefined;
+        const resolved = resolveWidgetStyle(
+          node.state.layout,
+          node.state.paint,
+          {
+            ...interaction,
+            enabled: node.state.control.enabled,
+            selected: node.state.semantics.selected || node.state.semantics.pressed === true,
+            semanticPressed: node.state.semantics.pressed === true,
+            semanticSelected: node.state.semantics.selected === true,
+            firstSibling: siblingIndex === 0,
+            lastSibling: siblingIndex === siblings.length - 1,
+            directIconChild:
+              node.state.paint.recipe === "tool-button" &&
+              node.children.some((child) => {
+                const candidate = scene.get(child);
+                return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
+              }),
+          },
+          frame,
+        );
+        if (
+          environment.frameOptions &&
+          (node.kind === "window-titlebar" ||
+            node.kind === "window-resize" ||
+            node.kind === "window-collapse")
+        ) {
+          const projected = windowFramePartPresentation(
+            environment.frameOptions,
+            { active: environment.frameActive ?? false },
+            node.kind,
+          );
+          if (projected.hidden) resolved.layout = { ...resolved.layout, hidden: true };
+          if (projected.opacity !== undefined || projected.pointerEvents !== undefined)
+            resolved.paint = {
+              ...resolved.paint,
+              ...(projected.opacity === undefined ? {} : { opacity: projected.opacity }),
+              ...(projected.pointerEvents === undefined
+                ? {}
+                : { pointerEvents: projected.pointerEvents }),
+            };
+        }
+        const presentation = environment.windowPresentation;
+        if (presentation?.rootId === id)
+          resolved.layout = {
+            ...resolved.layout,
+            width: { unit: "px", value: presentation.expandedWidth },
+            height: undefined,
+            minHeight: undefined,
+            maxHeight: undefined,
+          };
+        else if (presentation?.bodyId === id)
+          resolved.layout = { ...resolved.layout, hidden: true };
+        // Match the DOM contract: a visible axis computes to auto when the
+        // other axis creates a scroll container (CSS Overflow 3 section 3.1).
+        const overflowX = resolved.layout.overflowX ?? "visible";
+        const overflowY = resolved.layout.overflowY ?? "visible";
+        if (overflowX !== "visible" || overflowY !== "visible")
+          resolved.layout = {
+            ...resolved.layout,
+            overflowX: overflowX === "visible" ? "auto" : overflowX,
+            overflowY: overflowY === "visible" ? "auto" : overflowY,
+          };
+        if (
+          environment.frameActive === false &&
+          (node.kind === "window-titlebar" || node.kind === "window-title")
+        )
+          resolved.paint = { ...resolved.paint, ...FRAME_INACTIVE_PAINT };
+        const inherited = parentStyle?.paint.typography ?? environment.typography;
+        const typography: TypographyState = { ...inherited, ...resolved.paint.typography };
+        const size = typography.size;
+        const fontSize =
+          size === "inherit" || size === undefined
+            ? inherited.size
+            : typeof size === "number"
+              ? size
+              : resolveLayoutLength(size, metrics, "x");
+        if (typeof fontSize !== "number")
+          throw new Error("Scene requires a resolved inherited font size");
+        const authoredSpacing = resolved.paint.typography?.letterSpacing;
+        const inheritedSpacing =
+          typeof inherited.letterSpacing === "number" && typeof inherited.size === "number"
+            ? (inherited.letterSpacing * inherited.size) / fontSize
+            : 0;
+        const paint: PaintState = {
+          ...resolved.paint,
+          foreground: resolved.paint.foreground ?? parentStyle?.paint.foreground,
+          typography: {
+            ...typography,
+            size: fontSize,
+            letterSpacing:
+              authoredSpacing === undefined || authoredSpacing === "inherit"
+                ? inheritedSpacing
+                : authoredSpacing,
+          },
+        };
+        const text = node.state.content.text ?? node.state.content.windowTitleLabel ?? null;
+        if (node.kind === "icon") resolved.layout = { ...ICON_LAYOUT_DEFAULTS, ...resolved.layout };
+        if (node.kind === "glyph" && node.state.content.glyph) {
+          const size = node.state.content.glyph.metrics.box;
+          resolved.layout = {
+            width: { unit: "px", value: size },
+            height: { unit: "px", value: size },
+            grow: 0,
+            shrink: 0,
+            ...resolved.layout,
+          };
+        }
+        if (id === scene.rootId) {
+          const rootLength = (value: LayoutState["width"], axis: "x" | "y") => {
+            if (value?.unit !== "percent") return value;
+            const resolved = resolveLayoutLength(value, metrics, axis);
+            if (!Number.isFinite(resolved)) throw new Error("Resolved root length must be finite");
+            return { unit: "px" as const, value: resolved };
+          };
+          resolved.layout = {
+            ...resolved.layout,
+            width: rootLength(resolved.layout.width, "x"),
+            height: rootLength(resolved.layout.height, "y"),
+          };
+        }
+        const item = {
+          id,
+          layout: resolved.layout,
+          paint,
+          text,
+          hovered: interaction?.hovered ?? false,
+          focusVisible: interaction?.focusVisible ?? false,
+          frameCollapsed: environment.frameCollapsed ?? false,
+        };
+        styles.set(id, item);
+        const box = this.#boxes.get(id)!;
+        const image = node.kind === "image" ? environment.imageSize?.(id) : undefined;
+        box.update(resolved.layout, paint, { ...metrics, fontSize });
+        const viewport = this.#windowBodyViewports.get(id);
+        if (viewport) {
+          viewport.update(
+            {
+              ...(frameBodies.has(id) ? WINDOW_BODY_VIEWPORT_LAYOUT : {}),
+              ...(environment.windowPresentation?.bodyId === id ? { hidden: true } : {}),
+            },
+            {},
+            metrics,
+          );
+        }
+        if (image && !node.children.length) {
+          const minimum = (value: LayoutState["minWidth"], axis: "x" | "y") => {
+            if (!value || value.unit === "auto") return 0;
+            const result = resolveLayoutLength(value, { ...metrics, fontSize }, axis);
+            return typeof result === "number" ? result : 0;
+          };
+          const edges = (a: "left" | "top", b: "right" | "bottom") => {
+            const edge = (side: "left" | "right" | "top" | "bottom") => {
+              const padding =
+                {
+                  left: resolved.layout.paddingLeft,
+                  right: resolved.layout.paddingRight,
+                  top: resolved.layout.paddingTop,
+                  bottom: resolved.layout.paddingBottom,
+                }[side] ??
+                resolved.layout.padding?.[side] ??
+                0;
+              const border =
+                {
+                  left: paint.borderLeft,
+                  right: paint.borderRight,
+                  top: paint.borderTop,
+                  bottom: paint.borderBottom,
+                }[side]?.width ??
+                paint.border?.width ??
+                0;
+              return padding + border;
+            };
+            return resolved.layout.boxSizing === "content-box" ? 0 : edge(a) + edge(b);
+          };
+          const minimumRatio = Math.max(
+            0,
+            (minimum(resolved.layout.minWidth, "x") - edges("left", "right")) / image.width,
+            (minimum(resolved.layout.minHeight, "y") - edges("top", "bottom")) / image.height,
+          );
+          box.measure((width, height, constraints) => {
+            const ratio =
+              constraints.widthExact && width !== undefined
+                ? width / image.width
+                : constraints.heightExact && height !== undefined
+                  ? height / image.height
+                  : Math.max(
+                      minimumRatio,
+                      Math.min(
+                        1,
+                        width === undefined ? Infinity : width / image.width,
+                        height === undefined ? Infinity : height / image.height,
+                      ),
+                    );
+            return { width: image.width * ratio, height: image.height * ratio };
+          });
+          box.invalidateMeasurement();
+        }
+        if (text !== null && !node.children.length) {
+          box.measure((width) => {
+            const lead =
+              node.kind === "checkbox" || node.kind === "radio"
+                ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
+                : 0;
+            const measured = environment.measureText(
+              text,
+              paint.typography!,
+              width === undefined ? undefined : Math.max(0, width - lead),
+            );
+            return {
+              width: measured.width + lead,
+              height: Math.max(lead ? CHECK_CONTROL_DEFAULTS.size : 0, measured.height),
+            };
+          });
+          box.invalidateMeasurement();
+        }
+      }
+      (this.#windowBodyViewports.get(scene.rootId) ?? this.#boxes.get(scene.rootId)!).calculate();
+      const next = new Map<WidgetId, LaidOutNode>();
+      const viewportRects = new Map<WidgetId, Rect>();
+      let stable =
+        previous.size === order.length && previousViewports.size === this.#windowBodyViewports.size;
+      for (const id of order) {
+        const node = scene.get(id);
+        const local = this.#boxes.get(id)!.bounds();
+        const parent = node.parent === null ? undefined : next.get(node.parent)?.rect;
+        const scroll = node.parent === null ? undefined : environment.scrollOffset?.(node.parent);
+        let parentLeft = (parent?.left ?? 0) - (scroll?.left ?? 0);
+        let parentTop = (parent?.top ?? 0) - (scroll?.top ?? 0);
+        const viewport = this.#windowBodyViewports.get(id);
+        if (viewport) {
+          const host = viewport.bounds();
+          const hostLeft = parentLeft + host.left;
+          const hostTop = parentTop + host.top;
+          viewportRects.set(id, {
+            ...host,
+            left: hostLeft,
+            right: hostLeft + host.width,
+            top: hostTop,
+            bottom: hostTop + host.height,
+          });
+          const beforeViewport = previousViewports.get(id);
+          if (
+            !beforeViewport ||
+            Math.abs(beforeViewport.left - hostLeft) > 0.001 ||
+            Math.abs(beforeViewport.top - hostTop) > 0.001 ||
+            Math.abs(beforeViewport.width - host.width) > 0.001 ||
+            Math.abs(beforeViewport.height - host.height) > 0.001
+          )
+            stable = false;
+          parentLeft = hostLeft;
+          parentTop = hostTop;
+        }
+        const left = local.left + parentLeft,
+          top = local.top + parentTop;
+        const rect = { ...local, left, top, right: left + local.width, bottom: top + local.height };
+        const before = previous.get(id)?.rect;
+        if (
+          !before ||
+          Math.abs(before.left - rect.left) > 0.001 ||
+          Math.abs(before.top - rect.top) > 0.001 ||
+          Math.abs(before.width - rect.width) > 0.001 ||
+          Math.abs(before.height - rect.height) > 0.001
+        )
+          stable = false;
+        const content = this.#boxes.get(id)!.contentBounds();
+        const contentRect = {
+          ...content,
+          left: content.left + parentLeft,
+          right: content.right + parentLeft,
+          top: content.top + parentTop,
+          bottom: content.bottom + parentTop,
+        };
+        const style = styles.get(id)!;
+        const transform = paintTransform(style.paint.transform, rect, (value, axis) =>
+          resolveLayoutLength(
+            value,
+            {
+              ...environment.metrics,
+              containingWidth: rect.width,
+              containingHeight: rect.height,
+              fontSize: style.paint.typography!.size as number,
+            },
+            axis,
+          ),
+        );
+        let checkRect: Rect | undefined, textRect: Rect | undefined, textClipRect: Rect | undefined;
+        if (node.kind === "checkbox" || node.kind === "radio") {
+          checkRect = rect;
+          if (style.text !== null) {
+            const size = CHECK_CONTROL_DEFAULTS.size;
+            const offset =
+              style.layout.align === "center"
+                ? (contentRect.height - size) / 2
+                : style.layout.align === "end"
+                  ? contentRect.height - size
+                  : 0;
+            const left = contentRect.left,
+              top = contentRect.top + offset;
+            checkRect = {
+              left,
+              top,
+              right: left + size,
+              bottom: top + size,
+              width: size,
+              height: size,
+            };
+            const lead = size + (style.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap);
+            textRect = {
+              ...contentRect,
+              left: contentRect.left + lead,
+              width: Math.max(0, contentRect.width - lead),
+            };
+          }
+        } else if (
+          style.text !== null &&
+          node.children.length === 0 &&
+          (style.layout.mode === "row" || style.layout.mode === "column")
+        ) {
+          // CSS lays direct flex text out as one anonymous flex item. Retain
+          // that item's final box so paint uses flex alignment rather than
+          // treating the complete content box as the text line.
+          const measured = environment.measureText(
+            style.text,
+            style.paint.typography!,
+            contentRect.width,
+          );
+          const natural = environment.measureText(style.text, style.paint.typography!);
+          // Paragraph measurement reports the longest painted line. The
+          // anonymous flex item still owns its allocated wrapping width, or a
+          // second measure/draw at the longest-line width could rewrap.
+          const wrapped = measured.height > natural.height + 0.001;
+          const width =
+            wrapped || style.paint.typography?.ellipsis ? contentRect.width : measured.width;
+          const { height } = measured;
+          const singleItemOffset = (
+            available: number,
+            size: number,
+            value: "start" | "center" | "end" | "between" | "around",
+          ) =>
+            value === "end"
+              ? available - size
+              : value === "center" || (value === "around" && size <= available)
+                ? (available - size) / 2
+                : 0;
+          const crossSize = (
+            available: number,
+            size: number,
+            value: "start" | "center" | "end" | "stretch" | "baseline",
+          ) => (value === "stretch" ? available : size);
+          const crossOffset = (
+            available: number,
+            size: number,
+            value: "start" | "center" | "end" | "stretch" | "baseline",
+          ) =>
+            value === "end" ? available - size : value === "center" ? (available - size) / 2 : 0;
+          const justify = style.layout.justify ?? "start";
+          const align = style.layout.align ?? "stretch";
+          const row = style.layout.mode === "row";
+          const textWidth = row ? width : crossSize(contentRect.width, width, align);
+          const textHeight = row ? crossSize(contentRect.height, height, align) : height;
+          const left =
+            contentRect.left +
+            (row
+              ? singleItemOffset(contentRect.width, textWidth, justify)
+              : crossOffset(contentRect.width, textWidth, align));
+          const top =
+            contentRect.top +
+            (row
+              ? crossOffset(contentRect.height, textHeight, align)
+              : singleItemOffset(contentRect.height, textHeight, justify));
+          textRect = {
+            left,
+            top,
+            right: left + textWidth,
+            bottom: top + textHeight,
+            width: textWidth,
+            height: textHeight,
+          };
+          // Anonymous flex-item placement must not make its intrinsic bounds
+          // an ink clip. Preserve the existing content-box clip so negative
+          // bearings and glyph overhang remain visible inside the widget.
+          textClipRect = contentRect;
+        }
+        next.set(id, {
+          ...style,
+          rect,
+          contentRect,
+          transform,
+          checkRect,
+          textRect,
+          textClipRect,
+        });
+      }
+      previous = next;
+      previousViewports = viewportRects;
+      if (stable) {
+        this.#output = next;
+        this.#windowBodyViewportRects = viewportRects;
+        return;
+      }
+    }
+    throw new Error("Scene layout did not converge after eight passes");
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    for (const box of this.#boxes.values()) box.children([]);
+    for (const box of this.#windowBodyViewports.values()) box.children([]);
+    for (const box of this.#boxes.values()) box.dispose();
+    for (const box of this.#windowBodyViewports.values()) box.dispose();
+    this.#boxes.clear();
+    this.#windowBodyViewports.clear();
+    this.#windowBodyViewportRects.clear();
+    this.#output.clear();
+    this.#disposed = true;
+  }
+}

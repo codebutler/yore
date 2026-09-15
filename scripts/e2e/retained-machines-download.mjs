@@ -112,7 +112,7 @@ try {
     assert.equal(await download.isEnabled(), true);
     assert.equal(await sheet.getByText("Downloading…", { exact: true }).isHidden(), true);
 
-    await sheet.locator("yore-close").click();
+    await sheet.locator(".yore-close").click();
     await sheet.waitFor({ state: "detached", timeout: 5_000 });
     assert.deepEqual(
       await page.evaluate(() => ({

@@ -7,13 +7,13 @@ paths:
   - "js/apps/page/**"
   - "js/apps/sheet/**"
   - "js/apps/slide/**"
-  - "js/apps/paint/**"
+  - "js/apps/brush/**"
   - "js/apps/burst/**"
 ---
 
 # Document windows — the shared file-backed-editor contract
 
-Text, Page, Sheet, Slide, Paint, and Burst share the semantic document-window
+Text, Page, Sheet, Slide, Brush, and Burst share the semantic document-window
 chrome and lifecycle in `js/document-window.ts`. Do not build another titlebar
 menu, draft store, dirty flag, close prompt, or recents list in an app.
 
@@ -59,7 +59,7 @@ Choose the domain widget matching the document:
 - Page: `RichTextEditor`;
 - Sheet: `Sheet`;
 - Slide: `Slide`;
-- Paint: closed `Canvas` pixel/scene operations;
+- Brush: closed `Canvas` pixel/scene operations;
 - Burst: `VectorCanvas`.
 
 The app owns document data, history policy, persistence, and collaboration. The

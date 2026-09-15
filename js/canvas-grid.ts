@@ -15,7 +15,11 @@ import type {
   ThemeColor,
 } from "../sdk/platform/renderer/types.ts";
 import { onWindowResize } from "../sdk/platform/display.ts";
-import { onColorSchemeChange, prefersDarkMode } from "../sdk/platform/preferences.ts";
+import {
+  onAccentChange,
+  onColorSchemeChange,
+  prefersDarkMode,
+} from "../sdk/platform/preferences.ts";
 import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 import { verticalScrollOffset, viewport } from "../sdk/platform/viewport.ts";
 
@@ -23,31 +27,42 @@ let W: number, H: number, cols: number, rows: number;
 let lastDrawTime = 0;
 let dark = prefersDarkMode();
 
-const theme = {
-  light: {
-    bg: "#e4ecf5",
-    minor: [60, 110, 180],
-    minorA: 0.12,
-    major: [50, 95, 160],
-    majorA: 0.18,
-    fill: [30, 70, 150],
-    crosshair: [40, 80, 160],
-    text: [60, 100, 170],
-  },
-  dark: {
-    bg: "#070e1a",
-    minor: [70, 145, 230],
-    minorA: 0.09,
-    major: [80, 160, 245],
-    majorA: 0.14,
-    fill: [90, 170, 255],
-    crosshair: [100, 185, 255],
-    text: [70, 140, 220],
-  },
+type GridTheme = {
+  bg: string;
+  minor: number[];
+  minorA: number;
+  major: number[];
+  majorA: number;
+  fill: number[];
+  crosshair: number[];
+  text: number[];
 };
 
-function t() {
-  return dark ? theme.dark : theme.light;
+function triplet(name: string, fallback: number[]): number[] {
+  const raw = document.documentElement
+    ? getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+    : "";
+  const value = raw.split(/\s+/).map(Number);
+  return value.length === 3 && value.every(Number.isFinite) ? value : fallback;
+}
+
+function t(): GridTheme {
+  const accent = triplet("--c-accent", dark ? [120, 180, 255] : [40, 70, 140]);
+  const fg = triplet("--c-fg", dark ? [180, 215, 255] : [40, 60, 120]);
+  const bg =
+    (document.documentElement &&
+      getComputedStyle(document.documentElement).getPropertyValue("--bg-desktop").trim()) ||
+    (dark ? "#070e1a" : "#e4ecf5");
+  return {
+    bg,
+    minor: accent,
+    minorA: dark ? 0.09 : 0.12,
+    major: accent,
+    majorA: dark ? 0.14 : 0.18,
+    fill: accent,
+    crosshair: accent,
+    text: fg,
+  };
 }
 function rgba(c: number[], a: number) {
   return { rgb: [c[0], c[1], c[2]] as [number, number, number], opacity: a } satisfies ThemeColor;
@@ -122,7 +137,17 @@ function draw(now: number) {
   };
   renderCanvasScene("grid", scene);
 
-  scheduleFrame(draw);
+  frame = null;
+  // Only animated layers (wallpapers, savers) need a per-frame loop. The bare
+  // grid is static, so it repaints on invalidate() and otherwise stays idle —
+  // a full-screen redraw at 60fps for an unchanging grid burned CPU.
+  if (layers.length) frame = scheduleFrame(draw);
+  else lastDrawTime = 0;
+}
+
+let frame: (() => void) | null = null;
+function invalidate() {
+  if (!frame) frame = scheduleFrame(draw);
 }
 
 // Background layers (e.g. matrix rain, crosshair). Each registered fn is
@@ -130,7 +155,7 @@ function draw(now: number) {
 export type GridDrawState = {
   add(...primitives: CanvasPrimitive[]): void;
   measureText(text: string, size: number): number;
-  theme: typeof theme.light;
+  theme: GridTheme;
   now: number;
   dt: number;
   W: number;
@@ -143,8 +168,10 @@ export type GridDrawState = {
 let layers: ((state: GridDrawState) => void)[] = [];
 export function registerLayer(fn: (state: GridDrawState) => void) {
   layers.push(fn);
+  invalidate();
   return () => {
     layers = layers.filter((l) => l !== fn);
+    invalidate();
   };
 }
 
@@ -156,9 +183,11 @@ export function registerLayer(fn: (state: GridDrawState) => void) {
 let saverMode = false;
 export function enterSaverMode() {
   saverMode = true;
+  invalidate();
 }
 export function exitSaverMode() {
   saverMode = false;
+  invalidate();
 }
 export function isSaverMode() {
   return saverMode;
@@ -166,7 +195,12 @@ export function isSaverMode() {
 
 onColorSchemeChange(() => {
   dark = prefersDarkMode();
+  invalidate();
 });
-onWindowResize(resize);
+onAccentChange(() => invalidate());
+onWindowResize(() => {
+  resize();
+  invalidate();
+});
 resize();
-scheduleFrame(draw);
+invalidate();

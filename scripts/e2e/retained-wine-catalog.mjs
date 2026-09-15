@@ -96,7 +96,7 @@ try {
   await win.evaluate((windowElement) => {
     window.__retainedWineRoot = windowElement.$root.querySelector('[data-yore-recipe="window"]');
   });
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window.__retainedWineRoot?.isConnected), false);
 
@@ -125,7 +125,7 @@ try {
     false,
   );
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log(

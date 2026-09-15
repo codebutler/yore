@@ -35,6 +35,7 @@ export interface CanvasBlitTarget {
     x: number,
     y: number,
     dirty?: readonly [number, number, number, number],
+    dest?: { readonly width: number; readonly height: number },
   ): void;
   blitImage(image: CanvasImage, x: number, y: number): void;
 }
@@ -134,8 +135,17 @@ export class Canvas extends Widget {
     }
     this.#mode = "blit";
     return {
-      blitPixels: (data, x, y, dirty) => {
-        this.#expectNone(this.#write({ type: "blit-pixels", data, x, y, dirty }));
+      blitPixels: (data, x, y, dirty, dest) => {
+        this.#expectNone(
+          this.#write({
+            type: "blit-pixels",
+            data,
+            x,
+            y,
+            ...(dirty ? { dirty } : {}),
+            ...(dest ? { destWidth: dest.width, destHeight: dest.height } : {}),
+          }),
+        );
       },
       blitImage: (image, x, y) => {
         this.#expectNone(this.#write({ type: "blit-image", image, x, y }));

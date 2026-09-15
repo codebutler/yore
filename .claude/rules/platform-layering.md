@@ -8,16 +8,34 @@ programs: js/** and js/apps/**
   application state, policy, semantic widget composition
                          ↓
 sdk/gui/
-  retained widgets, typed layout/paint/input, domain capabilities
+  retained widgets, shared control/focus policy, typed layout/paint/input,
+  domain capabilities
                          ↓
 sdk/platform/renderer/ and sdk/platform/vendors/
-  DOM/native realization, browser events, vendor instances
+  DOM/native realization, geometry/input mechanics, browser events,
+  vendor instances
                          ↓
 browser APIs
 ```
 
 The browser backend is private. A value crossing upward must describe a toolkit
 or domain concept, not merely hide a browser object behind another name.
+
+The boundary separates shared UI policy from adapter mechanics. Shared control
+behavior owns the semantic meaning of custom activation, selection, grouping,
+navigation, committed values, event/default-action order, and logical focus
+scopes. Renderers realize accepted state. They may own coordinate projection,
+clipping, hit testing, native capture, physical focus requests, painting, text
+shaping, and resource lifetime, but must report their results through closed
+observations/effects rather than choosing semantic outcomes themselves.
+
+Native controls may execute a declared operation when their behavior satisfies
+the shared semantic contract. The adapter then reports typed proposal,
+provisional, committed, cancellation, and lifecycle stages as required; shared
+behavior adopts an observed native transition once and must not execute it a
+second time. Each operation has one named executor. Native delegation does not
+permit a backend-specific copy of activation, radio-group, slider-value,
+navigation, or editing policy.
 
 ## What programs and ordinary widgets may use
 
@@ -33,6 +51,14 @@ or domain concept, not merely hide a browser object behind another name.
 Applications do not receive renderer targets, attachments, elements, roots,
 contexts, stylesheets, native events, selections, observers, vendor instances,
 or transferable canvas objects.
+
+Closed mount, operation, focus-request, editing-session, and resource IDs may
+cross the boundary as value-only correlation tokens. They include the relevant
+mounted lifetime, are never native handles, and cannot resolve native objects
+through a caller-visible lookup. A late completion must not affect a disposed or
+remounted widget. Native peers, selections, composition objects, capture objects,
+and vendor resources remain private to their adapter for the entire session and
+are disposed there.
 
 ## Forbidden compatibility architecture
 
@@ -79,17 +105,33 @@ import `js/**`, branch on app id/title/content, or return a native value upward.
 Application policy is supplied as typed callbacks/services declared by the
 capability contract.
 
+Platform implementations may refer to GUI declarations with `import type` when
+an implementation must satisfy a closed semantic contract owned by `sdk/gui`.
+Such references must erase at runtime and may not import GUI behavior, widget
+constructors, mutable registries, or other runtime code upward. Prefer neutral
+contract declarations when both layers own independent implementations. A
+type-only edge does not authorize platform code to decide shared policy.
+
 ## Window boundary
 
-`sdk/gui/Window` is the program-facing object. Renderer-native window handles
-and frame nodes are private implementation details used by the window system.
-Program lifecycle helpers return or accept the semantic `Window`; internal
-policy code may map it to renderer state without exposing that mapping.
+`sdk/gui/Window` is the program-facing object, and it IS the window's content
+root: a program composes and styles it like any other widget, in one fluent
+chain. Renderer-native window handles and the frame node that carries the
+chrome are private implementation details used by the window system — the frame
+is the mounted root the kernel admits window state on, reachable inside
+`sdk/gui` only through `windowFrameNode()`. Program lifecycle helpers return or
+accept the semantic `Window`; internal policy code may map it to renderer state
+without exposing that mapping. `Window.frameId()` is the one identity a host
+needs to look a window up in a renderer's frame registry; it resolves nothing
+else.
 
 Window policy (dirty-close decisions, singleton/instance routing, desktop
 membership, docking intent, modal parent choice) remains in program code as
-typed state. Native mounting, frame realization, measurement, focus, stacking,
-capture, drag/resize, and animation live below the renderer boundary.
+typed state. Shared focus choice, restoration candidates, modal constraints, and
+accepted window transitions remain shared policy. Native mounting, frame
+realization, measurement, physical focus application, stacking realization,
+capture, coordinate mapping for drag/resize, and animation presentation live
+below the renderer boundary and report success, failure, or loss explicitly.
 
 Never solve a window migration by adding another public handle method that
 spells a CSS/class/dataset operation differently.

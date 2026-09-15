@@ -2,6 +2,18 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Input } from "./input.ts";
+import { TextArea } from "./text-area.ts";
+
+const key = (id: number, value: "Enter" | "Escape", composing: boolean) => ({
+  type: "key" as const,
+  id,
+  kind: "down" as const,
+  key: value,
+  code: value,
+  repeat: false,
+  composing,
+  modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+});
 
 test("Input synchronizes native edits before notifying value observers", () => {
   const renderer = new RecordingRenderer();
@@ -35,4 +47,25 @@ test("Input preserves time, range, numeric bounds, and commit semantics", () => 
   expect(range.getValue()).toBe("9");
   expect(commits).toEqual(["9"]);
   mounted.dispose();
+});
+
+test("text controls leave composing Enter and Escape to the native input method", () => {
+  for (const control of [new Input(), new TextArea()]) {
+    const renderer = new RecordingRenderer();
+    const actions: string[] = [];
+    control
+      .value("candidate")
+      .onEnter((value) => actions.push(`enter:${value}`))
+      .onEscape(() => actions.push("escape"));
+    const mounted = control.mount(renderer, "root");
+
+    expect(renderer.emit(key(control.id, "Enter", true))).toEqual({ type: "ignored" });
+    expect(renderer.emit(key(control.id, "Escape", true))).toEqual({ type: "ignored" });
+    expect(actions).toEqual([]);
+
+    expect(renderer.emit(key(control.id, "Enter", false))).toEqual({ type: "consume" });
+    expect(renderer.emit(key(control.id, "Escape", false))).toEqual({ type: "consume" });
+    expect(actions).toEqual(["enter:candidate", "escape"]);
+    mounted.dispose();
+  }
 });

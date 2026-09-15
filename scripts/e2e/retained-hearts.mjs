@@ -30,7 +30,7 @@ try {
 
   const win = page.locator('.yore-window[app="hearts"]');
   await win.waitFor();
-  const cards = win.locator('yore-playing-card, [data-yore-recipe="playing-card"]');
+  const cards = win.locator('[data-yore-recipe="playing-card"]');
   await cards.first().waitFor();
   await page.waitForTimeout(800);
   assert.equal(await cards.count(), 52);

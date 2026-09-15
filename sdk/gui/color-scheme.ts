@@ -1,16 +1,26 @@
-// Reactive color-scheme capability for GUI code that must choose concrete
-// pixels (canvas scenes, vendor surfaces). Ordinary widget paint should use
-// theme tokens instead. Browser observation stays in sdk/platform/preferences.ts.
-
-import { onColorSchemeChange, prefersDarkMode } from "../platform/preferences.ts";
+// Concrete-pixel consumers track their selected environment; widget paint uses tokens.
+import type { UiEnvironment } from "../platform/ui-environment.ts";
 import { signal, type Signal } from "./reactive.ts";
 
-let dark: Signal<boolean> | null = null;
+const schemes = new WeakMap<UiEnvironment, Signal<boolean>>();
 
-export function prefersDark(): boolean {
+export function prefersDark(environment: UiEnvironment): boolean {
+  if (environment.disposed) throw new Error("UI environment is disposed");
+  let dark = schemes.get(environment);
   if (!dark) {
-    dark = signal(prefersDarkMode());
-    onColorSchemeChange(() => dark?.set(prefersDarkMode()));
+    const value = signal(environment.services.preferences.read().colorScheme === "dark");
+    const unsubscribe = environment.services.preferences.subscribe(() => {
+      value.set(environment.services.preferences.read().colorScheme === "dark");
+    });
+    environment.own(() => {
+      try {
+        unsubscribe();
+      } finally {
+        schemes.delete(environment);
+      }
+    });
+    schemes.set(environment, value);
+    dark = value;
   }
   return dark.get();
 }

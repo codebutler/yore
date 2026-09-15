@@ -39,13 +39,35 @@ try {
 
   const win = page.locator('.yore-window[app="solitaire"]');
   await win.waitFor();
-  const cards = win.locator('yore-playing-card, [data-yore-recipe="playing-card"]');
-  const piles = win.locator('yore-card-pile, [data-yore-recipe^="card-pile"]');
+  const cards = win.locator('[data-yore-recipe="playing-card"]');
+  const piles = win.locator('[data-yore-recipe^="card-pile"]');
   await cards.first().waitFor();
   await page.waitForTimeout(1600);
   assert.equal(await cards.count(), 52);
   await win.screenshot({ path: `${out}/pc-950-retained-solitaire.png` });
 
+  await page.evaluate(() => {
+    window.__solitaireInputTrace = [];
+    for (const capture of [true, false]) {
+      document.addEventListener(
+        "pointerdown",
+        (event) => {
+          window.__solitaireInputTrace.push({
+            capture,
+            target: event
+              .composedPath()
+              .slice(0, 4)
+              .map((node) =>
+                node instanceof Element
+                  ? `${node.tagName}:${node.getAttribute("aria-label") ?? node.textContent?.slice(0, 24)}`
+                  : String(node),
+              ),
+          });
+        },
+        capture,
+      );
+    }
+  });
   const statsButton = win.getByRole("button", { name: "Statistics", exact: true });
   const statsDialog = win.getByRole("dialog", { name: "Lifetime statistics", exact: true });
   await statsButton.click();
@@ -133,6 +155,12 @@ try {
   );
   console.log(`SHOT ${out}/pc-950-retained-solitaire.png`);
   console.log(`SHOT ${out}/pc-950-retained-solitaire-stats.png`);
+} catch (error) {
+  console.error(
+    "SOLITAIRE INPUT TRACE",
+    JSON.stringify(await page.evaluate(() => window.__solitaireInputTrace)),
+  );
+  throw error;
 } finally {
   await browser.close();
 }

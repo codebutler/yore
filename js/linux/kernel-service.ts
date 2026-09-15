@@ -28,17 +28,21 @@ import * as vnet from "../vnet/index.ts";
 import { wrapNetForDebug } from "./net-debug.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
 import type { LinuxMode } from "./mode.ts";
+import { lastGuestStatusLine } from "./boot-progress.ts";
+import { liveWriteSizes } from "../vfs/open-write.ts";
 import { getDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { acquireResourceLock, type ResourceLock } from "../resource-lock.ts";
 import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
+  LINUX_ROOT,
   acknowledgeGuestBootExport,
   advertiseGuestBootDurability,
   archiveGuestBootMirror,
   appendStateDiskOverlay,
   deleteStateDiskOverlay,
   guestBootExportManifest,
+  guestBootExportProgress,
   guestBootCommitMatches,
   loadBootMirror,
   loadLinuxState,
@@ -46,9 +50,28 @@ import {
   recoverInterruptedLinuxInstall,
   rollbackBootGeneration,
   resetLinuxState,
+  commitInstalledLinuxState,
   saveLinuxState,
   writeBootSelection,
 } from "./linux-store.ts";
+
+function linuxDebug(flag: string, prefix: string, payload: Record<string, unknown>) {
+  try {
+    if (globalThis.localStorage?.getItem(flag) === "1") {
+      console.log(prefix, payload);
+    }
+  } catch {
+    /* private-mode / non-window */
+  }
+}
+
+function bootExportDbg(payload: Record<string, unknown>) {
+  linuxDebug("yore.linux.bootExportDebug", "[linux-boot-export]", payload);
+}
+
+function initDbg(payload: Record<string, unknown>) {
+  linuxDebug("yore.linux.initDebug", "[linux-init]", payload);
+}
 
 const DISK_AUTOSAVE_MS = 30_000;
 const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
@@ -106,7 +129,15 @@ export type LinuxBootProgress =
       total?: number;
     }
   | { stage: "starting"; mode: LinuxMode; installed: boolean }
-  | { stage: "installing"; mode: LinuxMode }
+  | {
+      stage: "installing";
+      mode: LinuxMode;
+      written?: number;
+      total?: number;
+      detail?: string;
+      file?: string;
+      copying?: boolean;
+    }
   | { stage: "saving"; mode: LinuxMode; written?: number; total?: number }
   | { stage: "ready"; mode: LinuxMode }
   | { stage: "error"; mode: LinuxMode; message: string };
@@ -173,6 +204,9 @@ export function createKernelService(
   let stateDiskInstalled = false;
   let installPollTimer: ReturnType<typeof setInterval> | null = null;
   let installPollInFlight = false;
+  let lastGuestStatus: string | null = null;
+  let bootExportExpected: { kernelBytes: number; initramfsBytes: number } | null = null;
+  let stopInstallStatus: (() => void) | null = null;
   /** Incremental frames that may not have reached durable storage yet. */
   let pendingDiskOverlays: Uint8Array[] = [];
   let autosaveTimer: ReturnType<typeof setInterval> | null = null;
@@ -183,6 +217,51 @@ export function createKernelService(
       opts.onBootProgress?.(progress);
     } catch {}
   };
+
+  function rememberGuestStatus(text: string) {
+    const line = lastGuestStatusLine(text);
+    if (!line || line === lastGuestStatus) return;
+    lastGuestStatus = line;
+    initDbg({ guest: line });
+    if (!stateDiskInstalled && activeMode) void reportInstallingProgress(activeMode);
+  }
+
+  function isBootExportPath(path: string) {
+    return path.includes(`${LINUX_ROOT}/boot/`);
+  }
+
+  async function reportInstallingProgress(mode: LinuxMode) {
+    const progress = await guestBootExportProgress(bootExportExpected ?? undefined);
+    const written = progress.written;
+    const inflight = liveWriteSizes()
+      .filter((file) => isBootExportPath(file.path) && file.size > 0)
+      .sort((a, b) => b.size - a.size);
+    const file = inflight[0]?.path.split("/").pop();
+    const payload = {
+      written,
+      expected: progress.expected,
+      files: progress.files,
+      liveWrites: liveWriteSizes(),
+      detail: lastGuestStatus,
+      file,
+      copying: inflight.length > 0,
+    };
+    bootExportDbg(payload);
+    initDbg(payload);
+    reportBootProgress({
+      stage: "installing",
+      mode,
+      written,
+      total: progress.expected,
+      detail: lastGuestStatus ?? undefined,
+      file,
+      copying: inflight.length > 0,
+    });
+  }
+
+  function blobByteLength(value: Blob | ArrayBuffer | Uint8Array): number {
+    return value instanceof Blob ? value.size : value.byteLength;
+  }
 
   // pc (#141): tool-loading activity, so the Linux app can show a tray/toast
   // indicator while a big tool binary (nix.wasm ~16MB, clang.wasm ~57MB) is
@@ -306,6 +385,12 @@ export function createKernelService(
             base: img.stateBaseline.source,
           };
           await saveLinuxState(state, undefined, mode);
+        } else if (state.installed && !state.base && img.stateBaseline) {
+          // An earlier commit dropped `base` after first activation. Re-pin the
+          // current image so rematerialize applies the preseeded ext2 under the
+          // incremental journal instead of replaying dirties onto zeros.
+          state = { ...state, base: img.stateBaseline.source };
+          await saveLinuxState(state, undefined, mode);
         }
       }
       if (state.base) {
@@ -362,6 +447,10 @@ export function createKernelService(
       } else {
         await writeBootSelection(null, undefined, mode);
       }
+      bootExportExpected = {
+        kernelBytes: blobByteLength(vmlinux),
+        initramfsBytes: blobByteLength(initramfs),
+      };
       reportBootProgress({ stage: "starting", mode, installed: state.installed });
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
@@ -389,6 +478,7 @@ export function createKernelService(
           if (getDevHook("__linuxWlDebug")) {
             console.debug(t);
           }
+          if (typeof t === "string") rememberGuestStatus(t);
           if (!bootDone && typeof t === "string" && t.startsWith("[worker error]")) {
             rejectBoot(
               new Error("Linux kernel worker crashed during boot — " + t.slice(15).trim()),
@@ -506,7 +596,15 @@ export function createKernelService(
       }
       startDiskAutosave();
       if (state.installed) reportBootProgress({ stage: "ready", mode });
-      else reportBootProgress({ stage: "installing", mode });
+      else {
+        try {
+          const dec = new TextDecoder();
+          stopInstallStatus = h.console(0).onData((bytes: Uint8Array) => {
+            rememberGuestStatus(dec.decode(bytes));
+          });
+        } catch {}
+        void reportInstallingProgress(mode);
+      }
       return h;
     })();
     const guarded = attempt.catch(async (error) => {
@@ -567,6 +665,7 @@ export function createKernelService(
       // Once the mirror exists, the ordinary serialized flush captures the
       // final disk delta and commits installed metadata last.
       if (!mode) return;
+      if (!stateDiskInstalled) await reportInstallingProgress(mode);
       const manifest = await guestBootExportManifest(mode);
       if (!manifest) return;
       const current = await loadLinuxState(undefined, mode);
@@ -618,14 +717,13 @@ export function createKernelService(
     stateDiskInstalled = true;
     return {
       manifest,
-      state: {
-        installed: true,
+      state: commitInstalledLinuxState(current, {
         bootMode: mode,
         diskBytes: current?.diskBytes ?? stateDiskBytes,
         generation: manifest.generation,
         kernelAbi: ENGINE_ABI,
         systemPath: manifest.system,
-      },
+      }),
     };
   }
 
@@ -835,6 +933,12 @@ export function createKernelService(
     guestFsStop = null;
     netPort?.detach();
     netPort = null;
+    try {
+      stopInstallStatus?.();
+    } catch {}
+    stopInstallStatus = null;
+    lastGuestStatus = null;
+    bootExportExpected = null;
     handle?.kill();
     handle = null;
     bootPromise = null;

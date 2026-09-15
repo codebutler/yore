@@ -22,7 +22,6 @@ import type {
   PointerStreamOpts,
 } from "../../platform/renderer/pointer-stream-contract.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
-import { prefersReducedMotion } from "../motion-preference.ts";
 import { WidgetNode } from "../widget-kernel.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
 
@@ -65,10 +64,6 @@ export interface MotionFrame {
   readonly translateY?: number | Length;
 }
 
-function afterCommittedFrame(callback: () => void): void {
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(callback);
-  else queueMicrotask(callback);
-}
 export interface RightClickSample {
   readonly x: number;
   readonly y: number;
@@ -277,9 +272,15 @@ export class StyleRefinement {
     this.value = { ...this.value, underline: true, underlineColor: color };
     return this;
   }
+
+  cursor(value: NonNullable<PaintState["cursor"]>): this {
+    this.value = { ...this.value, cursor: value };
+    return this;
+  }
 }
 
 export class Widget extends WidgetNode {
+  #cancelMotion: (() => void) | null = null;
   static readonly #reorderHosts = new Set<Widget>();
   static #reorderMimeSequence = 0;
   static #reorderActive: ReorderActive | null = null;
@@ -292,6 +293,7 @@ export class Widget extends WidgetNode {
 
   constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
     super(kind);
+    this.own(() => this.#cancelMotion?.());
     this.paint({ recipe });
   }
 
@@ -980,7 +982,11 @@ export class Widget extends WidgetNode {
   }
 
   enter(from: MotionFrame, durationMs = 200): this {
-    if (prefersReducedMotion()) return this;
+    this.#cancelMotion?.();
+    this.#cancelMotion = null;
+    if (this.lifecycle === "detached") return this;
+    const environment = this.requireEnvironment();
+    if (environment.services.preferences.read().reducedMotion) return this;
     const restingOpacity = this.state.paint.opacity;
     const restingTransform = this.state.paint.transform;
     const properties = [
@@ -1013,8 +1019,9 @@ export class Widget extends WidgetNode {
       // Detached widgets have no renderer to flush; their eventual mount will
       // still observe the resting state below.
     }
-    afterCommittedFrame(() => {
-      if (this.lifecycle === "disposed") return;
+    this.#cancelMotion = environment.services.scheduler.frame(() => {
+      this.#cancelMotion = null;
+      if (this.lifecycle === "disposed" || this.environment !== environment) return;
       this.motion(properties, durationMs, "ease-out");
       if (from.opacity !== undefined) this.paint({ opacity: restingOpacity });
       if (
@@ -1028,7 +1035,10 @@ export class Widget extends WidgetNode {
   }
 
   exit(to: MotionFrame, durationMs = 200): Promise<void> {
-    if (prefersReducedMotion()) {
+    this.#cancelMotion?.();
+    this.#cancelMotion = null;
+    const environment = this.lifecycle === "detached" ? null : this.requireEnvironment();
+    if (!environment || environment.services.preferences.read().reducedMotion) {
       if (to.opacity !== undefined) this.opacity(to.opacity);
       if (to.scale !== undefined) this.scale(to.scale);
       if (to.translateX !== undefined || to.translateY !== undefined) {
@@ -1056,7 +1066,16 @@ export class Widget extends WidgetNode {
         to.translateY ?? current?.translateY ?? 0,
       );
     }
-    return new Promise((resolve) => setTimeout(resolve, durationMs));
+    return new Promise((resolve) => {
+      const cancel = environment.services.scheduler.delay(durationMs, () => {
+        this.#cancelMotion = null;
+        resolve();
+      });
+      this.#cancelMotion = () => {
+        cancel();
+        resolve();
+      };
+    });
   }
 
   bindOpacity(value: ReadSignal<number>): this {
@@ -1103,10 +1122,6 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "mono" } });
   }
 
-  systemMono(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, family: "system-mono" } });
-  }
-
   codeFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "code" } });
   }
@@ -1116,7 +1131,7 @@ export class Widget extends WidgetNode {
   font(value: string): this {
     const name = value.toLowerCase();
     if (name === "inherit") return this;
-    if (name === "monospace") return this.systemMono();
+    if (name === "monospace") return this.mono();
     if (name.includes("geist mono")) return this.codeFont();
     if (name.includes("vt323")) return this.mono();
     if (name.includes("mono")) return this.mono();
@@ -1434,8 +1449,11 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.paint({ pointerEvents: value.get() ? "auto" : "none" })));
   }
 
-  bindOutsidePress(value: ReadSignal<boolean>, handler: () => void): this {
-    this.onOutsidePress(() => handler());
+  bindOutsidePress(
+    value: ReadSignal<boolean>,
+    handler: (event: Extract<WidgetEvent, { type: "outside-press" }>) => void,
+  ): this {
+    this.onOutsidePress(handler);
     return this.own(effect(() => this.interactions({ outsidePress: value.get() })));
   }
 

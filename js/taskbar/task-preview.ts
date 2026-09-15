@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Taskbar hover previews — a live thumbnail of the window above its task
 // button. The button and popover are toolkit widgets; only window capture
 // crosses the system's semantic window-preview capability.
@@ -131,7 +132,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
       .motion(["opacity", "transform"], 120)
       .ariaHidden()
       .children([titleWidget, thumbnail])
-      .open();
+      .open(desktopEnvironment());
   };
 
   const leave = () => {

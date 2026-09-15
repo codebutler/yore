@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { sheetLayout } from "./sheet-layout.ts";
+import { sheetGlueRects, sheetLayout } from "./sheet-layout.ts";
 
 test("a large sheet moves its parent up and inward while staying attached", () => {
   expect(
@@ -10,6 +10,29 @@ test("a large sheet moves its parent up and inward while staying attached", () =
       20,
     ),
   ).toEqual({ parentLeft: 132, parentTop: 113, sheetLeft: 12, sheetTop: 133 });
+});
+
+test("glue rects hang the sheet and neck off the live parent titlebar", () => {
+  expect(
+    sheetGlueRects(
+      { left: 16, top: 455, width: 360, height: 122 },
+      { width: 600, height: 460 },
+      20,
+    ),
+  ).toEqual({
+    sheet: { left: -104, top: 475, width: 600, height: 460 },
+    neck: { left: 16, top: 475, width: 360, height: 0 },
+  });
+  expect(
+    sheetGlueRects(
+      { left: 132, top: 113, width: 360, height: 122 },
+      { width: 600, height: 460 },
+      20,
+    ),
+  ).toEqual({
+    sheet: { left: 12, top: 133, width: 600, height: 460 },
+    neck: { left: 132, top: 133, width: 360, height: 0 },
+  });
 });
 
 test("a fitting sheet leaves its parent in place", () => {

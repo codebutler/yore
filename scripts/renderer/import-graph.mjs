@@ -1,0 +1,123 @@
+import ts from "typescript-api";
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
+
+/** Trace all literal dependency forms, including type-only edges. */
+export function inspectImportGraph({
+  root,
+  entries,
+  forbidden = () => false,
+  trusted = () => false,
+  traverseTypeOnly = true,
+}) {
+  const visited = new Set(),
+    failures = [],
+    edges = [];
+  const options = {
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowJs: true,
+    allowImportingTsExtensions: true,
+  };
+  const visit = (file, chain, dependency = {}) => {
+    const name = relative(root, file).replaceAll("\\", "/");
+    if (forbidden(name, dependency)) {
+      failures.push(`${chain.join(" -> ")}: forbidden dependency ${name}`);
+      return;
+    }
+    if (visited.has(file)) return;
+    visited.add(file);
+    if (!existsSync(file)) {
+      failures.push(`${chain.join(" -> ")}: missing ${name}`);
+      return;
+    }
+    if (trusted(name, dependency)) return;
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(file, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    if (source.parseDiagnostics.length) {
+      failures.push(`${name}: invalid syntax`);
+      return;
+    }
+    const edge = (specifier, node, typeOnly = false) => {
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      const location = `${name}:${line}`;
+      if (!specifier) {
+        failures.push(`${location}: computed dependency cannot be audited`);
+        return;
+      }
+      const resolved = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule
+        ?.resolvedFileName;
+      // Literal .ts imports resolve directly; root-relative URLs refer to the served tree.
+      const target = specifier.startsWith("/") ? resolve(root, `.${specifier}`) : resolved;
+      if (!target) {
+        failures.push(`${location}: unresolved dependency ${specifier}`);
+        return;
+      }
+      const destination = relative(root, target).replaceAll("\\", "/");
+      edges.push({ from: name, line, specifier, to: destination, typeOnly });
+      if (!typeOnly || traverseTypeOnly)
+        visit(resolve(target), [...chain, location], { typeOnly, specifier });
+      if (!typeOnly && specifier.startsWith(".")) {
+        const runtime = resolve(dirname(file), specifier);
+        if (runtime !== resolve(target) && existsSync(runtime))
+          visit(runtime, [...chain, location], { typeOnly: false, specifier });
+      }
+    };
+    const literal = (node) => (node && ts.isStringLiteralLike(node) ? node.text : null);
+    const walk = (node) => {
+      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier)
+        edge(
+          literal(node.moduleSpecifier),
+          node,
+          ts.isImportDeclaration(node)
+            ? !!node.importClause &&
+                (node.importClause.isTypeOnly ||
+                  (!node.importClause.name &&
+                    !!node.importClause.namedBindings &&
+                    ts.isNamedImports(node.importClause.namedBindings) &&
+                    node.importClause.namedBindings.elements.length > 0 &&
+                    node.importClause.namedBindings.elements.every(
+                      (element) => element.isTypeOnly,
+                    )))
+            : node.isTypeOnly ||
+                (!!node.exportClause &&
+                  ts.isNamedExports(node.exportClause) &&
+                  node.exportClause.elements.length > 0 &&
+                  node.exportClause.elements.every((element) => element.isTypeOnly)),
+        );
+      else if (ts.isImportTypeNode(node))
+        edge(
+          ts.isLiteralTypeNode(node.argument) ? literal(node.argument.literal) : null,
+          node,
+          true,
+        );
+      else if (
+        ts.isImportEqualsDeclaration(node) &&
+        ts.isExternalModuleReference(node.moduleReference)
+      )
+        edge(literal(node.moduleReference.expression), node, node.isTypeOnly);
+      else if (
+        ts.isCallExpression(node) &&
+        (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+      )
+        edge(literal(node.arguments[0]), node);
+      ts.forEachChild(node, walk);
+    };
+    walk(source);
+    for (const reference of source.referencedFiles)
+      visit(resolve(dirname(file), reference.fileName), [...chain, name]);
+    for (const reference of source.libReferenceDirectives)
+      if (reference.fileName.startsWith("dom"))
+        failures.push(`${name}: browser lib reference ${reference.fileName}`);
+    for (const reference of source.typeReferenceDirectives)
+      failures.push(
+        `${name}: ambient type reference ${reference.fileName} requires explicit graph coverage`,
+      );
+  };
+  for (const entry of entries) visit(resolve(root, entry), []);
+  return { files: [...visited].map((file) => relative(root, file)), edges, failures };
+}

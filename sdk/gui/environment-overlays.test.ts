@@ -1,0 +1,260 @@
+import { expect, test } from "bun:test";
+import { recordingEnvironment } from "./test-environment.ts";
+import { Box } from "./widgets/box.ts";
+import { Surface } from "./widgets/surface.ts";
+import { Popover } from "./widgets/popover.ts";
+import { Listbox } from "./widgets/listbox.ts";
+import { Overlay } from "./widgets/overlay.ts";
+import { openMenu, isMenuTarget } from "./menu.ts";
+import type { KeyInput } from "../platform/keyboard.ts";
+
+const key = (value: string): KeyInput => ({
+  kind: "down",
+  key: value,
+  code: value,
+  keyCode: 0,
+  location: 0,
+  repeat: false,
+  shift: false,
+  alt: false,
+  ctrl: false,
+  meta: false,
+  inText: false,
+  composing: false,
+  preventDefault() {},
+  consume() {},
+});
+const rectangle = {
+  type: "rect",
+  rect: { left: 0, top: 0, right: 60, bottom: 30, width: 60, height: 30 },
+} as const;
+// Drain promise continuations separately from the host's deterministic jobs.
+async function settle(): Promise<void> {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
+test("surfaces and popovers mount and dismiss within the explicitly selected environment", () => {
+  const a = recordingEnvironment(100),
+    b = recordingEnvironment(500);
+  try {
+    const surface = new Surface().open(a.environment);
+    b.renderer.commandResults.push(rectangle);
+    const popover = new Popover({
+      anchor: { left: 95, right: 100, top: 10, bottom: 20 },
+      content: new Box().text("Popup"),
+    }).openOverlay(b.environment);
+    expect(surface.environment).toBe(a.environment);
+    expect(popover.environment).toBe(b.environment);
+    expect(a.keyboard.dispatch(key("Escape"))).toBe(false);
+    expect(popover.lifecycle).toBe("mounted");
+    expect(b.keyboard.dispatch(key("Escape"))).toBe(true);
+    expect(popover.lifecycle).toBe("disposed");
+    expect(a.environment.mountedRoots).toBe(1);
+    surface.close();
+    expect(a.environment.mountedRoots).toBe(0);
+  } finally {
+    a.environment.dispose();
+    b.environment.dispose();
+  }
+});
+
+test("listbox placement and highlight jobs use their owner and stop on disposal", () => {
+  const host = recordingEnvironment(100);
+  try {
+    const listbox = new Listbox<number>({
+      anchor: { left: 95, right: 100, top: 10, bottom: 20 },
+      renderRow: (item) => new Box().text(String(item)),
+      onActivate() {},
+    }).openOverlay(host.environment);
+    host.renderer.commandResults.push({
+      type: "rect",
+      rect: { left: 0, top: 0, right: 60, bottom: 30, width: 60, height: 30 },
+    });
+    listbox.setItems([1, 2]).highlight(0).highlight(1);
+    expect(listbox.state.layout.left).toEqual({ unit: "px", value: 32 });
+    host.scheduler.flush();
+    expect(
+      host.renderer.commands.filter((command) => command.type === "scroll-into-view"),
+    ).toHaveLength(1);
+    listbox.highlight(0);
+    listbox.close();
+    host.scheduler.flush();
+    expect(
+      host.renderer.commands.filter((command) => command.type === "scroll-into-view"),
+    ).toHaveLength(1);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("overlay escape routing and animated teardown release callbacks and pending jobs", async () => {
+  const host = recordingEnvironment(320, false);
+  let dismissed = 0;
+  const overlay = new Overlay({ dismissOnEscape: true, onDismiss: () => dismissed++ }).open(
+    host.environment,
+  );
+  expect(host.keyboard.dispatch(key("Escape"))).toBe(true);
+  expect(dismissed).toBe(1);
+  overlay.enter({ opacity: 0 }, 100);
+  host.scheduler.advance(16);
+  const finished = overlay.exit({ opacity: 0 }, 100);
+  host.environment.dispose();
+  await finished;
+  expect(host.scheduler.pending).toBe(0);
+  expect(host.keyboard.dispatch(key("Escape"))).toBe(false);
+});
+
+test("menu stacks and keyboard selection are independent across environments", async () => {
+  const a = recordingEnvironment(180),
+    b = recordingEnvironment(480);
+  const activated: string[] = [];
+  try {
+    a.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
+    b.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
+    const first = openMenu(
+      { items: [{ label: "First", action: () => activated.push("first") }] },
+      a.environment,
+    );
+    openMenu(
+      { items: [{ label: "Second", action: () => activated.push("second") }] },
+      b.environment,
+    );
+    await settle();
+    expect(a.environment.mountedRoots).toBe(1);
+    expect(b.environment.mountedRoots).toBe(1);
+    expect(a.keyboard.dispatch(key("Enter"))).toBe(true);
+    await settle();
+    expect(activated).toEqual(["first"]);
+    expect(a.environment.mountedRoots).toBe(0);
+    expect(b.environment.mountedRoots).toBe(1);
+    expect(b.keyboard.dispatch(key("Enter"))).toBe(true);
+    await settle();
+    expect(activated).toEqual(["first", "second"]);
+    first.close();
+  } finally {
+    a.environment.dispose();
+    b.environment.dispose();
+  }
+});
+
+test("failed popover placement releases its mount and keyboard handler", () => {
+  const host = recordingEnvironment();
+  try {
+    expect(() =>
+      new Popover({
+        anchor: { left: 0, right: 0, top: 0, bottom: 0 },
+        content: new Box(),
+      }).openOverlay(host.environment),
+    ).toThrow("no measurement");
+    expect(host.environment.mountedRoots).toBe(0);
+    expect(host.keyboard.dispatch(key("Escape"))).toBe(false);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("stale menu requests and disposed environments cannot mount late results", async () => {
+  const host = recordingEnvironment();
+  let resolveOld!: (items: { label: string }[]) => void;
+  const oldItems = new Promise<{ label: string }[]>((resolve) => {
+    resolveOld = resolve;
+  });
+  const old = openMenu({ items: () => oldItems }, host.environment);
+  const current = openMenu({ items: [{ label: "Current" }] }, host.environment);
+  await settle();
+  resolveOld([{ label: "Old" }]);
+  await settle();
+  old.close();
+  expect(host.renderer.mounts).toHaveLength(1);
+  expect(host.environment.mountedRoots).toBe(1);
+  let resolveLate!: (items: { label: string }[]) => void;
+  openMenu(
+    {
+      items: () =>
+        new Promise((resolve) => {
+          resolveLate = resolve;
+        }),
+    },
+    host.environment,
+  );
+  host.environment.dispose();
+  resolveLate([{ label: "Late" }]);
+  await settle();
+  current.close();
+  expect(host.renderer.mounts).toHaveLength(1);
+  expect(host.environment.mountedRoots).toBe(0);
+});
+
+test("a submenu owns fast keyboard input before renderer readiness completes", async () => {
+  const host = recordingEnvironment();
+  let ready!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  let requests = 0,
+    activated = 0;
+  host.renderer.whenReady = () => (++requests === 1 ? Promise.resolve() : pending);
+  host.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
+  try {
+    openMenu(
+      {
+        items: [
+          { label: "Parent", items: async () => [{ label: "Child", action: () => activated++ }] },
+        ],
+      },
+      host.environment,
+    );
+    await settle();
+    expect(host.keyboard.dispatch(key("ArrowRight"))).toBe(true);
+    await settle();
+    expect(host.environment.mountedRoots).toBe(2);
+    expect(requests).toBe(2);
+    expect(host.keyboard.dispatch(key("Enter"))).toBe(true);
+    await settle();
+    expect(activated).toBe(1);
+    expect(host.environment.mountedRoots).toBe(0);
+    ready();
+    await settle();
+    expect(host.environment.mountedRoots).toBe(0);
+  } finally {
+    ready();
+    host.environment.dispose();
+  }
+});
+
+test("menu outside-press exemptions use surfaces from the same environment", async () => {
+  const a = recordingEnvironment(),
+    b = recordingEnvironment();
+  try {
+    a.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
+    b.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
+    openMenu({ items: [{ label: "Parent", items: [{ label: "Child" }] }] }, a.environment);
+    openMenu({ items: [{ label: "Independent" }] }, b.environment);
+    await settle();
+    a.renderer.commandResults.push({ type: "none" }, rectangle, rectangle, rectangle, rectangle);
+    a.keyboard.dispatch(key("ArrowRight"));
+    await settle();
+    const root = a.renderer.mounts[0].root.id,
+      child = a.renderer.mounts[1].root.id;
+    const unrelated = b.renderer.mounts[0].root.id;
+    expect(isMenuTarget(a.environment, [child])).toBe(true);
+    expect(isMenuTarget(a.environment, [unrelated])).toBe(false);
+    a.renderer.emit(
+      { type: "outside-press", id: root, clientX: 5, clientY: 5, targetWidgets: [child] },
+      a.renderer.mounts[0],
+    );
+    await settle();
+    expect(a.environment.mountedRoots).toBe(2);
+    a.renderer.emit(
+      { type: "outside-press", id: root, clientX: 5, clientY: 5, targetWidgets: [unrelated] },
+      a.renderer.mounts[0],
+    );
+    await settle();
+    expect(a.environment.mountedRoots).toBe(0);
+    expect(b.environment.mountedRoots).toBe(1);
+    expect(isMenuTarget(a.environment, [child])).toBe(false);
+  } finally {
+    a.environment.dispose();
+    b.environment.dispose();
+  }
+});

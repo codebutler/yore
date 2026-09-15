@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Global window-level keyboard shortcuts. Owns Cmd/Ctrl-modifier combos
 // that should work regardless of which app is focused — close, minimize,
 // cycle windows. Also home of the `?` cheat-sheet overlay, but the `?` KEY
@@ -10,6 +11,7 @@
 
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import { activateWindow, listWindowHandles } from "./window-manager/index.ts";
+import { frameStateFor } from "./window-manager/semantic-window.ts";
 import { minimizeWindow } from "./window-actions.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
@@ -17,11 +19,11 @@ function activeWindow() {
   // Read the active presentation flag, matching the old `.active` query.
   // `activeWindowHandle()` intentionally follows focus history and may still
   // return a window after a desktop click has stripped its active marker.
-  return listWindowHandles().find((w) => w.flag("active")) ?? null;
+  return listWindowHandles().find((w) => frameStateFor(w).active) ?? null;
 }
 
 function visibleWindows(): WindowHandle[] {
-  return listWindowHandles().filter((w) => !w.flag("minimized"));
+  return listWindowHandles().filter((w) => !frameStateFor(w).minimized);
 }
 
 function cycleWindow(direction: number) {
@@ -34,46 +36,50 @@ function cycleWindow(direction: number) {
 }
 
 export function initWindowShortcuts() {
-  pushHandler("window-shortcuts", (e) => {
-    // Cmd (mac) or Ctrl (linux/win) modifies the shortcut keys. We never
-    // claim plain letters here — those should reach the active app.
-    const mod = e.meta || e.ctrl;
+  pushHandler(
+    "window-shortcuts",
+    (e) => {
+      // Cmd (mac) or Ctrl (linux/win) modifies the shortcut keys. We never
+      // claim plain letters here — those should reach the active app.
+      const mod = e.meta || e.ctrl;
 
-    if (!mod) return false;
+      if (!mod) return false;
 
-    // The letter shortcuts below collide with readline/editor control chars
-    // when Ctrl is the modifier (Ctrl+H = backspace, Ctrl+M = Return). On
-    // Linux/Win, yield to a focused text surface (terminal, editor, input)
-    // so those keys reach the app. Cmd (mac) never produces a control char,
-    // so Cmd+H / Cmd+M still minimize while typing — matching macOS.
-    const ctrlInText = e.ctrl && isTextInput(e);
+      // The letter shortcuts below collide with readline/editor control chars
+      // when Ctrl is the modifier (Ctrl+H = backspace, Ctrl+M = Return). On
+      // Linux/Win, yield to a focused text surface (terminal, editor, input)
+      // so those keys reach the app. Cmd (mac) never produces a control char,
+      // so Cmd+H / Cmd+M still minimize while typing — matching macOS.
+      const ctrlInText = e.ctrl && isTextInput(e);
 
-    // Cmd+H / Ctrl+H → minimize active window. Mirrors macOS "Hide"
-    // (Cmd+H), and unlike Cmd+W it doesn't fight the browser's native
-    // close-tab shortcut. The app has no "destroy" concept for windows,
-    // so "hide" maps to minimize.
-    if (!ctrlInText && (e.key === "h" || e.key === "H")) {
-      const a = activeWindow();
-      if (a) minimizeWindow(a);
-      return true;
-    }
-    // Cmd+M / Ctrl+M → also minimize, matching standard macOS behaviour.
-    if (!ctrlInText && (e.key === "m" || e.key === "M")) {
-      const a = activeWindow();
-      if (a) minimizeWindow(a);
-      return true;
-    }
-    // Cmd+` → cycle forward through visible windows; Cmd+~ (Shift+`) → back.
-    if (e.key === "`") {
-      cycleWindow(1);
-      return true;
-    }
-    if (e.key === "~") {
-      cycleWindow(-1);
-      return true;
-    }
-    return false;
-  });
+      // Cmd+H / Ctrl+H → minimize active window. Mirrors macOS "Hide"
+      // (Cmd+H), and unlike Cmd+W it doesn't fight the browser's native
+      // close-tab shortcut. The app has no "destroy" concept for windows,
+      // so "hide" maps to minimize.
+      if (!ctrlInText && (e.key === "h" || e.key === "H")) {
+        const a = activeWindow();
+        if (a) minimizeWindow(a);
+        return true;
+      }
+      // Cmd+M / Ctrl+M → also minimize, matching standard macOS behaviour.
+      if (!ctrlInText && (e.key === "m" || e.key === "M")) {
+        const a = activeWindow();
+        if (a) minimizeWindow(a);
+        return true;
+      }
+      // Cmd+` → cycle forward through visible windows; Cmd+~ (Shift+`) → back.
+      if (e.key === "`") {
+        cycleWindow(1);
+        return true;
+      }
+      if (e.key === "~") {
+        cycleWindow(-1);
+        return true;
+      }
+      return false;
+    },
+    { tier: "global" },
+  );
 }
 
 // ── Help overlay ──────────────────────────────────────────────────────
@@ -82,17 +88,15 @@ export function initWindowShortcuts() {
 // Escape dismisses it.
 //
 // ── Toolkit widgets via memoized dynamic import ──
-// The Help overlay loads its toolkit, surface, and sheets on first use and
+// The Help overlay loads its toolkit and surface on first use and
 // caches them for subsequent opens.
 //
-// ── The help surface + shadow + layered-base cascade ──
-// A body-mounted floater built from toolkit widgets loses the cascade
-// unless its content lives in a shadow root with layeredBaseSheets()
-// adopted — otherwise unlayered base.css beats the toolkit's @layer-wrapped
-// widget state classes. This mirrors js/quick-look.js's buildShell(): a host stamped
+// ── The help surface + shadow cascade ──
+// The DOM renderer adopts its universal layered base into the isolated Surface.
+// This mirrors js/quick-look.js's buildShell(): a host stamped
 // `yore-popup` (the hit-test contract — a click on the panel must not read as
 // "clicked outside" and deactivate the window underneath), with its OWN
-// shadow root adopting layeredBaseSheets(). The Surface doubles as the
+// shadow root. The Surface doubles as the
 // dimmed, full-viewport backdrop (flex-centering its shadow content) rather
 // than a small anchored bubble.
 //
@@ -213,16 +217,7 @@ async function openHelp() {
 
 let enginePromise: ReturnType<typeof buildEngine> | null = null;
 function buildEngine() {
-  return Promise.all([
-    import("../sdk/gui/toolkit.ts"),
-    import("../sdk/platform/renderer/app-styles.ts"),
-    import("../sdk/platform/renderer/dom-renderer.ts"),
-  ]).then(([tk, styles, renderer]) => {
-    if (!renderer.hasSurfaceStyleProvider()) {
-      renderer.setSurfaceStyleProvider(() => styles.layeredBaseSheets());
-    }
-    return tk;
-  });
+  return import("../sdk/gui/toolkit.ts");
 }
 function loadEngine() {
   return (enginePromise ??= buildEngine());
@@ -302,7 +297,7 @@ async function buildShell(tk: Engine) {
     .text("click anywhere or press Esc to dismiss");
   panel.child(foot);
 
-  surface.child(panel).open();
+  surface.child(panel).open(desktopEnvironment());
 
   return { surface, panel };
 }

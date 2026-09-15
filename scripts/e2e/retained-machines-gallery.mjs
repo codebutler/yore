@@ -52,7 +52,7 @@ try {
   // Resize through the real window grip; typed auto-fill tracks reflow without rebuilding tiles.
   const identityTile = gallery.getByRole("button", { name: "FreeDOS", exact: true });
   await identityTile.evaluate((tile) => (window.__retainedMachinesTile = tile));
-  const grip = gallery.locator("yore-resize");
+  const grip = gallery.locator(".yore-resize");
   const gripBox = await grip.boundingBox();
   assert.ok(gripBox);
   await page.mouse.move(gripBox.x + gripBox.width - 2, gripBox.y + gripBox.height - 2);
@@ -152,7 +152,7 @@ try {
   assert.equal(await page.evaluate(() => window.__retainedMachinesRoot?.isConnected), false);
 
   // Closing and reopening builds a fresh retained owner/root with clean local state.
-  await manager.locator("yore-titlebar").click({ position: { x: 180, y: 10 } });
+  await manager.locator(".yore-titlebar").click({ position: { x: 180, y: 10 } });
   await openGallery();
   gallery = page.locator('.yore-window[app="machines"][name="New Virtual Machine"]');
   search = gallery.getByRole("textbox", { name: "Search systems…" });
@@ -173,7 +173,7 @@ try {
   await page.keyboard.press("Enter");
   await gallery.waitFor({ state: "hidden" });
 
-  await manager.locator("yore-close").click();
+  await manager.locator(".yore-close").click();
   await manager.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log(

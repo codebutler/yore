@@ -1,0 +1,92 @@
+import type { UiScheduler } from "./ui-environment.ts";
+
+/** Deterministic per-environment clock for CPU hosts and conformance tests. */
+export class ManualUiScheduler implements UiScheduler {
+  #time = 0;
+  #next = 0;
+  #disposed = false;
+  readonly #microtasks = new Map<number, () => void>();
+  readonly #frames = new Map<number, (time: number) => void>();
+  readonly #timers = new Map<number, { time: number; callback: () => void }>();
+
+  now(): number {
+    return this.#time;
+  }
+  get pending(): number {
+    return this.#microtasks.size + this.#frames.size + this.#timers.size;
+  }
+  #assertLive(): void {
+    if (this.#disposed) throw new Error("UI scheduler is disposed");
+  }
+
+  microtask(callback: () => void): () => void {
+    this.#assertLive();
+    const id = ++this.#next;
+    this.#microtasks.set(id, callback);
+    return () => {
+      this.#microtasks.delete(id);
+    };
+  }
+  frame(callback: (time: number) => void): () => void {
+    this.#assertLive();
+    const id = ++this.#next;
+    this.#frames.set(id, callback);
+    return () => {
+      this.#frames.delete(id);
+    };
+  }
+  delay(milliseconds: number, callback: () => void): () => void {
+    this.#assertLive();
+    if (!Number.isFinite(milliseconds) || milliseconds < 0) throw new Error("Invalid UI delay");
+    const id = ++this.#next;
+    this.#timers.set(id, { time: this.#time + milliseconds, callback });
+    return () => {
+      this.#timers.delete(id);
+    };
+  }
+  flush(): void {
+    this.#assertLive();
+    let iterations = 0;
+    while (this.#microtasks.size) {
+      if (++iterations > 10000) throw new Error("UI microtasks did not settle");
+      const [id, callback] = this.#microtasks.entries().next().value!;
+      this.#microtasks.delete(id);
+      callback();
+    }
+  }
+  advance(milliseconds: number): void {
+    this.#assertLive();
+    if (!Number.isFinite(milliseconds) || milliseconds < 0)
+      throw new Error("Invalid clock advance");
+    const until = this.#time + milliseconds;
+    this.flush();
+    let iterations = 0;
+    while (true) {
+      const next = [...this.#timers]
+        .filter(([, timer]) => timer.time <= until)
+        .sort((a, b) => a[1].time - b[1].time || a[0] - b[0])[0];
+      if (!next) break;
+      if (++iterations > 10000) throw new Error("UI timers did not settle");
+      this.#timers.delete(next[0]);
+      this.#time = next[1].time;
+      next[1].callback();
+      if (this.#disposed) return;
+      this.flush();
+    }
+    this.#time = until;
+    const frameIds = [...this.#frames.keys()];
+    for (const id of frameIds) {
+      const callback = this.#frames.get(id);
+      this.#frames.delete(id);
+      callback?.(until);
+      if (this.#disposed) return;
+      this.flush();
+    }
+  }
+  dispose(): void {
+    this.#disposed = true;
+    this.#microtasks.clear();
+    this.#frames.clear();
+    this.#timers.clear();
+  }
+}

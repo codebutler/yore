@@ -6,6 +6,8 @@ import {
   byteLengthOf,
   coalesceBlob,
   createWriter,
+  liveWriteSize,
+  liveWriteSizes,
   partsByteLength,
   recordParts,
   storedPartsPayload,
@@ -145,6 +147,20 @@ describe("createWriter", () => {
     await w.close();
     expect(store.saveCount).toBe(3);
     expect(await coalesceBlob(store.saved!.parts).text()).toBe("abcdefghi");
+  });
+
+  test("deferred writes expose live size before they are persisted", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/live.bin", store, {
+      append: false,
+      deferPersistence: true,
+    });
+    await w.write(new Blob(["abcdefg"]));
+    expect(store.saved?.size).toBe(0);
+    expect(liveWriteSize("/Home/live.bin")).toBe(7);
+    expect(liveWriteSizes()).toEqual([{ path: "/Home/live.bin", size: 7 }]);
+    await w.close();
+    expect(liveWriteSize("/Home/live.bin")).toBeUndefined();
   });
 
   test("truncate shrinks durable bytes", async () => {

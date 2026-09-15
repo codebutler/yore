@@ -258,7 +258,7 @@ await page.waitForTimeout(300);
 async function freezeShadows() {
   await page
     .evaluate((css) => {
-      for (const body of document.querySelectorAll("yore-body")) {
+      for (const body of document.querySelectorAll(".yore-window-body")) {
         const root = body.shadowRoot;
         if (!root || root.__frozen) continue;
         const s = new CSSStyleSheet();
@@ -599,7 +599,7 @@ async function shootDesktop(name) {
       .waitForFunction(
         () => {
           const win = document.querySelector('.yore-window[app="filer"]');
-          const root = win?.querySelector("yore-body")?.shadowRoot;
+          const root = win?.querySelector(".yore-window-body")?.shadowRoot;
           return (root?.querySelectorAll(".yore-folder-view-tile").length ?? 0) >= 4;
         },
         null,
@@ -671,7 +671,7 @@ async function waitForStableAppContent(id) {
     .waitForFunction(
       (appId) => {
         const win = document.querySelector(`.yore-window[app="${appId}"]`);
-        const root = win?.querySelector("yore-body")?.shadowRoot;
+        const root = win?.querySelector(".yore-window-body")?.shadowRoot;
         if (!root) return false;
         if (appId === "filer") return Boolean(root.querySelector(".yore-folder-view-tile"));
         if (appId === "flash") {
@@ -802,7 +802,7 @@ const SCENES = [
       await registry.openApp("executor");
       let target;
       for (let attempt = 0; attempt < 100 && !target; attempt++) {
-        for (const body of document.querySelectorAll("yore-body")) {
+        for (const body of document.querySelectorAll(".yore-window-body")) {
           const root = body.shadowRoot;
           const label = [...(root?.querySelectorAll("div") ?? [])].find(
             (element) =>
@@ -868,7 +868,7 @@ const SCENES = [
   },
   {
     name: "sys-quick-look",
-    shoot: "yore-surface#yore-quick-look",
+    shoot: ".yore-surface#yore-quick-look",
     open: async () => {
       const v = await import("/js/vfs/index.ts");
       const q = await import("/js/quick-look.ts");
@@ -877,14 +877,14 @@ const SCENES = [
   },
   {
     name: "sys-quick-look-image",
-    shoot: "yore-surface#yore-quick-look",
+    shoot: ".yore-surface#yore-quick-look",
     open: async () => {
       const v = await import("/js/vfs/index.ts");
       const q = await import("/js/quick-look.ts");
       const path = "/Home/Documents/Visual Baseline.svg";
       await v.write(path, {
         type: "image",
-        creator: "paint",
+        creator: "brush",
         body:
           "data:image/svg+xml," +
           encodeURIComponent(
@@ -906,17 +906,17 @@ const SCENES = [
         encodeURIComponent(
           `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="72"><rect width="180" height="72" fill="${fill}"/><circle cx="45" cy="36" r="22" fill="#335d9b"/><path d="M90 18h68v36H90z" fill="#f4c95d"/></svg>`,
         );
-      await v.write(path, { type: "image", creator: "paint", body: image("#d9e7ff") });
+      await v.write(path, { type: "image", creator: "brush", body: image("#d9e7ff") });
       const entry = await v.write(path, {
         type: "image",
-        creator: "paint",
+        creator: "brush",
         body: image("#efd9ff"),
       });
       void history.openVersionHistory(entry);
 
       let viewButton;
       for (let attempt = 0; attempt < 100 && !viewButton; attempt++) {
-        viewButton = [...document.querySelectorAll("yore-body")]
+        viewButton = [...document.querySelectorAll(".yore-window-body")]
           .flatMap((body) => [...(body.shadowRoot?.querySelectorAll("button") ?? [])])
           .find((button) => button.textContent?.trim() === "View");
         if (!viewButton) await new Promise((resolve) => setTimeout(resolve, 25));
@@ -924,13 +924,13 @@ const SCENES = [
       if (!viewButton) throw new Error("Version History View button did not appear");
       viewButton.click();
       for (let attempt = 0; attempt < 100; attempt++) {
-        const preview = [...document.querySelectorAll("yore-body")].some((body) =>
+        const preview = [...document.querySelectorAll(".yore-window-body")].some((body) =>
           body.shadowRoot?.querySelector('img[alt="Version preview"]'),
         );
         if (preview) break;
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      for (const body of document.querySelectorAll("yore-body")) {
+      for (const body of document.querySelectorAll(".yore-window-body")) {
         for (const element of body.shadowRoot?.querySelectorAll("div") ?? []) {
           if (
             element.children.length === 0 &&
@@ -1439,7 +1439,7 @@ for (const sc of SCENES) {
         document.querySelectorAll("dialog.yore-dialog").forEach((d) => d.remove());
         document
           .querySelectorAll(
-            ".yore-context-menu,.yore-file-picker,yore-surface#yore-quick-look,.yore-modal-host,.yore-dialog-sheet-dim",
+            ".yore-context-menu,.yore-file-picker,.yore-surface#yore-quick-look,.yore-modal-host,.yore-dialog-sheet-dim",
           )
           .forEach((e) => e.remove());
         const sceneWindows = [...document.querySelectorAll(".yore-window:not([data-pre-scene])")];

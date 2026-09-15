@@ -27,7 +27,8 @@ import {
 } from "../sdk/platform/storage.ts";
 import { applyShellAccent } from "../sdk/platform/theme.ts";
 
-export type AccentId = "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "gray";
+import type { AccentId } from "../sdk/platform/theme-palette.ts";
+export type { AccentId } from "../sdk/platform/theme-palette.ts";
 
 export const DEFAULT_ACCENT: AccentId = "blue";
 
@@ -41,8 +42,9 @@ export interface AccentSwatch {
   readonly rgb: readonly [number, number, number];
 }
 
-// Swatch fills are the picker UI, not the live tokens — tokens.css owns
-// --c-accent / --c-fg per id. Keep this id list in sync with that file.
+// Swatch fills are the picker UI, not the live tokens — theme-palette.ts owns
+// --c-accent / --c-fg / --c-bg and the --bg-* surfaces per id. Keep this id
+// list in sync with that file.
 export const ACCENT_SWATCHES: readonly AccentSwatch[] = [
   { id: "blue", label: "Blue", rgb: [50, 105, 195] },
   { id: "purple", label: "Purple", rgb: [140, 75, 195] },

@@ -72,7 +72,8 @@ export function buildWineView(
   panel.child(new Label().bindText(status).size(13).color(fg(0.65)).align("center").wrapAnywhere());
   // Panel is a SIBLING of the canvas host, not a child: rootless-host's
   // adoptPrimary does host.replaceChildren() when it installs the guest canvas.
-  const root = window.flexCol().fill().relative().child(host).child(panel);
+  const root = window;
+  root.flexCol().fill().relative().child(host).child(panel);
   if (!bare) root.boxBorder().bg(bgWindow());
   return {
     root,
@@ -89,7 +90,8 @@ export interface GuestFrameHandle {
 
 export function buildGuestFrame(window: Window, bare = false): GuestFrameHandle {
   const host = new Box().grow().relative().clip().minH(0);
-  const root = window.flexCol().fill().child(host);
+  const root = window;
+  root.flexCol().fill().child(host);
   if (!bare) root.boxBorder().bg(bgWindow());
   return { root, host };
 }

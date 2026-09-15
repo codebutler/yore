@@ -1,0 +1,213 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import type {
+  Canvas,
+  Paragraph,
+  ParagraphBuilder,
+  TypefaceFontProvider,
+} from "../../../vendor/canvaskit/canvaskit.cjs";
+import { SkiaParagraphText } from "./skia-paragraph.ts";
+import { NativeFontCollection } from "./native-font-collection.ts";
+import { singleFaceFontAssets } from "../font-assets.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+const makeText = () => {
+  const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
+  return { fonts, text: new SkiaParagraphText(kit, fonts) };
+};
+
+test("native paragraph measures distinct intrinsic widths and width-dependent lines", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(120, 100)!;
+  const style = { family: "ui", size: 20, lineHeight: 1 } as const;
+  try {
+    const natural = text.measure("alpha beta", style);
+    expect(natural.maxContentWidth).toBeCloseTo(80, 3);
+    expect(natural.minContentWidth).toBeCloseTo(40, 3);
+    expect(natural.lines).toBe(1);
+    const wrapped = text.measure("alpha beta", style, 48);
+    expect(wrapped.lines).toBe(2);
+    expect(wrapped.height).toBe(40);
+    expect(wrapped.width).toBeCloseTo(40, 3);
+    surface.getCanvas().clear(kit.BLACK);
+    expect(text.draw(surface.getCanvas(), "alpha beta", style, 0, 0, 48, kit.WHITE)).toEqual(
+      wrapped,
+    );
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: 120,
+        height: 100,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      for (const row of [0, 1]) {
+        let ink = 0;
+        for (let y = row * 20; y < (row + 1) * 20; y++)
+          for (let x = 0; x < 48; x++) if (pixels[(y * 120 + x) * 4] > 0) ink++;
+        expect(ink).toBeGreaterThan(10);
+      }
+    } finally {
+      image.delete();
+    }
+    expect(text.measure(" alpha\t beta\n", style)).toEqual(natural);
+    const nowrap = text.measure("alpha beta", { ...style, nowrap: true }, 48);
+    expect(nowrap.lines).toBe(1);
+    expect(nowrap.minContentWidth).toBe(nowrap.maxContentWidth);
+    expect(text.measure("alpha\u00a0beta", style).minContentWidth).toBeCloseTo(80, 3);
+    for (let i = 0; i < 10; i++) {
+      text.measure("alpha beta", style, i % 2 ? 48 : 100);
+      expect(text.resourceCount).toBe(0);
+    }
+  } finally {
+    text.dispose();
+    fonts.dispose();
+    surface.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+  expect(() => text.measure("late", style)).toThrow("disposed");
+});
+
+test("paragraph failures release transient native handles", () => {
+  const { fonts, text } = makeText();
+  try {
+    expect(() => text.measure("🙂", { family: "ui", size: 20 })).toThrow("Missing glyph");
+    expect(() => text.measure("alpha beta", { size: 20 }, 10)).toThrow("min-content");
+    expect(text.resourceCount).toBe(0);
+    expect(() => text.measure("text", { family: "display", size: 20 })).toThrow("not registered");
+    expect(() => text.measure("text", { size: 20 }, -1)).toThrow("width");
+    expect(text.measure("ok", { size: 20 }).lines).toBe(1);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("provider setup failure releases its native handle", () => {
+  const sample = kit.TypefaceFontProvider.Make();
+  const prototype = Object.getPrototypeOf(sample) as Pick<
+    TypefaceFontProvider,
+    "delete" | "registerFont"
+  >;
+  sample.delete();
+  const originalDelete = prototype.delete;
+  const originalRegisterFont = prototype.registerFont;
+  let deletes = 0;
+  prototype.delete = function () {
+    deletes++;
+    originalDelete.call(this);
+  };
+  prototype.registerFont = function () {
+    throw new Error("injected provider registration failure");
+  };
+  try {
+    expect(() => new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }))).toThrow(
+      "injected provider registration failure",
+    );
+    expect(deletes).toBe(1);
+  } finally {
+    prototype.registerFont = originalRegisterFont;
+    prototype.delete = originalDelete;
+  }
+});
+
+test("layout and paint failures release transient paragraphs and permit recovery", () => {
+  const provider = kit.TypefaceFontProvider.Make();
+  provider.registerFont(face, "ui");
+  const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+    new kit.ParagraphStyle({ textStyle: { fontFamilies: ["ui"], fontSize: 20 } }),
+    provider,
+  );
+  builder.addText("sample");
+  const sampleParagraph = builder.build();
+  const builderPrototype = Object.getPrototypeOf(builder) as Pick<
+    ParagraphBuilder,
+    "addText" | "build" | "delete"
+  >;
+  const paragraphPrototype = Object.getPrototypeOf(sampleParagraph) as Pick<
+    Paragraph,
+    "delete" | "layout"
+  >;
+  const surface = kit.MakeSurface(100, 40)!;
+  const canvasPrototype = Object.getPrototypeOf(surface.getCanvas()) as Pick<
+    Canvas,
+    "drawParagraph"
+  >;
+  const originalLayout = paragraphPrototype.layout;
+  const originalParagraphDelete = paragraphPrototype.delete;
+  const originalAddText = builderPrototype.addText;
+  const originalBuild = builderPrototype.build;
+  const originalBuilderDelete = builderPrototype.delete;
+  const originalDrawParagraph = canvasPrototype.drawParagraph;
+  const { fonts, text } = makeText();
+  let builderDeletes = 0;
+  let paragraphDeletes = 0;
+  try {
+    builderPrototype.delete = function () {
+      builderDeletes++;
+      originalBuilderDelete.call(this);
+    };
+    paragraphPrototype.delete = function () {
+      paragraphDeletes++;
+      originalParagraphDelete.call(this);
+    };
+    builderPrototype.addText = function () {
+      throw new Error("injected paragraph addText failure");
+    };
+    expect(() => text.measure("sample", { size: 20 })).toThrow(
+      "injected paragraph addText failure",
+    );
+    expect(builderDeletes).toBe(1);
+    expect(paragraphDeletes).toBe(0);
+    builderPrototype.addText = originalAddText;
+
+    builderPrototype.build = function () {
+      throw new Error("injected paragraph build failure");
+    };
+    expect(() => text.measure("sample", { size: 20 })).toThrow("injected paragraph build failure");
+    expect(builderDeletes).toBe(2);
+    expect(paragraphDeletes).toBe(0);
+    builderPrototype.build = originalBuild;
+
+    paragraphPrototype.layout = function () {
+      throw new Error("injected paragraph layout failure");
+    };
+    expect(() => text.measure("sample", { size: 20 })).toThrow("injected paragraph layout failure");
+    expect(text.resourceCount).toBe(0);
+    expect(builderDeletes).toBe(3);
+    expect(paragraphDeletes).toBe(1);
+    paragraphPrototype.layout = originalLayout;
+    expect(text.measure("sample", { size: 20 }).width).toBeGreaterThan(0);
+
+    canvasPrototype.drawParagraph = function () {
+      throw new Error("injected paragraph paint failure");
+    };
+    expect(() =>
+      text.draw(surface.getCanvas(), "sample", { size: 20 }, 0, 0, 100, kit.BLACK),
+    ).toThrow("injected paragraph paint failure");
+    expect(text.resourceCount).toBe(0);
+    expect(builderDeletes).toBe(5);
+    expect(paragraphDeletes).toBe(3);
+  } finally {
+    builderPrototype.addText = originalAddText;
+    builderPrototype.build = originalBuild;
+    builderPrototype.delete = originalBuilderDelete;
+    paragraphPrototype.layout = originalLayout;
+    paragraphPrototype.delete = originalParagraphDelete;
+    canvasPrototype.drawParagraph = originalDrawParagraph;
+    text.dispose();
+    fonts.dispose();
+    sampleParagraph.delete();
+    builder.delete();
+    provider.delete();
+    surface.dispose();
+  }
+});

@@ -252,7 +252,8 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     new Label().text("Settings apply on next Mac launch").size(12).color(fg(0.55)),
   );
 
-  const root = window
+  const root = window;
+  root
     .fill()
     .minH(0)
     .child(tabs)

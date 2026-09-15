@@ -14,21 +14,35 @@ import {
   Legend,
   FormRow,
   GhostButton,
+  Select,
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { hostsEnabled } from "../../../sdk/platform/compositor.ts";
-import { fxEnabled, setFxEnabled, type FxName } from "../../window-effects/prefs.ts";
+import {
+  closeEffect,
+  fxEnabled,
+  setCloseEffect,
+  setFxEnabled,
+  type CloseEffect,
+  type FxName,
+} from "../../window-effects/prefs.ts";
 import { snapEnabled, setSnapEnabled } from "../../window-snap-prefs.ts";
 import { ACCENT_SWATCHES, accentId, setAccent, type AccentId } from "../../accent-prefs.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "wobbly", label: "Wobbly windows" },
-  { id: "burn", label: "Burn on close" },
   { id: "genie", label: "Genie minimize" },
-  { id: "cube", label: "Desktop cube" },
+];
+
+// One choice, not a toggle: burn and dust are alternative looks for the
+// same moment, so they share a dropdown; "Fade" is the plain close.
+const CLOSE_OPTIONS: ReadonlyArray<{ value: CloseEffect; label: string }> = [
+  { value: "fade", label: "Fade" },
+  { value: "burn", label: "Burn" },
+  { value: "dust", label: "Dust" },
 ];
 
 export interface DisplayView {
@@ -115,11 +129,13 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   // console or another tab — refresh() re-reads them.
   const canFx = hostsEnabled();
   const fx = signal(FX_ROWS.map((r) => fxEnabled(r.id)));
+  const close = signal<string>(closeEffect());
   const snap = signal(snapEnabled());
   const accent = signal(accentId());
 
   function refresh(): void {
     fx.set(FX_ROWS.map((r) => fxEnabled(r.id)));
+    close.set(closeEffect());
     snap.set(snapEnabled());
     accent.set(accentId());
   }
@@ -146,6 +162,21 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         fx.set(next);
       }),
   );
+
+  const closeSelect = new Select(CLOSE_OPTIONS)
+    .w(150)
+    .disabled(!canFx)
+    .bindValue(close)
+    .onChange((raw) => {
+      const style = CLOSE_OPTIONS.find((o) => o.value === raw)?.value ?? "fade";
+      setCloseEffect(style);
+      close.set(style);
+    });
+  const closeRow = new FormRow("On close", closeSelect, {
+    labelWidth: "auto",
+    gap: 10,
+    labelAlign: "left",
+  });
 
   const theme = new Fieldset()
     .border(fg(0.35))
@@ -179,7 +210,8 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .gap(8)
     .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text("Window effects"))
     .children(canFx ? [] : [unsupportedNote])
-    .children(fxBoxes);
+    .children(fxBoxes)
+    .child(closeRow);
 
   const snapBox = new Checkbox("Snap windows to grid").bindChecked(snap).onChange((on) => {
     setSnapEnabled(on);
@@ -204,7 +236,8 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .text("Align window edges to the desktop’s 10px cell grid while dragging and resizing."),
     );
 
-  const root = cx.window
+  const root = cx.window;
+  root
     .title("Appearance")
     .gap(12)
     .padY(12)

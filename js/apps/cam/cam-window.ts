@@ -197,7 +197,7 @@ export function createCamDriver(
     const stamp = timestampName();
     const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
     const body = out.snapshot().src;
-    await vfsWrite(filePath, { type: "image", creator: "paint", body });
+    await vfsWrite(filePath, { type: "image", creator: "brush", body });
     setStatus(`SAVED ${pathBase(filePath)}`);
   }
 

@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // js/gecko/chrome.ts — map Gecko embedder chrome syscalls onto Yore OS widgets.
 //
 // Pure half (this file, bun-tested): context-menu builder, URL reverse-map
@@ -8,7 +9,7 @@
 // Debug: localStorage["yore.gecko.chromeDebug"]="1" → [gecko-chrome] logs.
 
 import { fromEngineUrl } from "./url.ts";
-import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 
 export interface GeckoContextMenuFlags {
@@ -297,14 +298,17 @@ export function showContextMenuAt(
   });
   void Promise.all([import("../../sdk/gui/menu.ts"), import("../../sdk/gui/toolkit.ts")]).then(
     ([menu, { Icon }]) => {
-      menu.openMenu({
-        x: point.x,
-        y: point.y,
-        items: items.map(({ icon, ...item }) => ({
-          ...item,
-          icon: icon ? new Icon(icon.slice(3)) : undefined,
-        })),
-      });
+      menu.openMenu(
+        {
+          x: point.x,
+          y: point.y,
+          items: items.map(({ icon, ...item }) => ({
+            ...item,
+            icon: icon ? new Icon(icon.slice(3)) : undefined,
+          })),
+        },
+        desktopEnvironment(),
+      );
     },
   );
 }
@@ -479,7 +483,7 @@ export function confirmExButtons(
 /** Show a Yore dialog for an nsIPrompt request. Dynamic-imports dialog.ts. */
 export async function handlePrompt(
   req: GeckoPromptReq,
-  parent?: WidgetNode | null,
+  parent?: Window | null,
 ): Promise<GeckoPromptReply> {
   dbg("prompt", req.kind, req.title, req.message);
   const [{ alertDialog, confirmDialog, promptDialog, customDialog }, tk] = await Promise.all([

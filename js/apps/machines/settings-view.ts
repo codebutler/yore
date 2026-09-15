@@ -174,8 +174,8 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
   nameInput.onEnter(() => submit());
   nameInput.onEscape(opts.onCancel);
 
-  const root = window.fill().minH(0);
-  root.children([body, foot]);
+  const root = window;
+  root.fill().minH(0).children([body, foot]);
 
   return { root };
 }

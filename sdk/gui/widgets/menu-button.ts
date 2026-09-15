@@ -54,14 +54,17 @@ export class MenuButton extends ToolButton {
     this.#setOpen(true);
     const { openMenu } = await import("../menu.ts");
     if (request !== this.#request || !this.#open) return;
-    this.#handle = openMenu({
-      anchor: event.bounds,
-      items: [...items],
-      onClose: () => {
-        if (request !== this.#request) return;
-        this.#handle = null;
-        this.#setOpen(false);
+    this.#handle = openMenu(
+      {
+        anchor: event.bounds,
+        items: [...items],
+        onClose: () => {
+          if (request !== this.#request) return;
+          this.#handle = null;
+          this.#setOpen(false);
+        },
       },
-    });
+      this.requireEnvironment(),
+    );
   }
 }

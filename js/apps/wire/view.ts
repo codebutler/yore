@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // view.ts — Wire's toolkit UI. The window window (5-tab strip) and every pane
 // (Search, Hot List, Library, Transfer, Lobby) are toolkit widgets driven by
 // the reactive store (store.ts). Search results, the shared-folder roots table,
@@ -107,7 +108,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       items.push({ separator: true });
       items.push({ label: "Copy Wire Link", action: () => store.copyWireLink(pubkey, filePath) });
     }
-    openMenu({ x, y, items });
+    openMenu({ x, y, items }, desktopEnvironment());
   }
 
   // =========================================================================
@@ -833,12 +834,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(transferPane)
     .child(lobbyPane);
 
-  const root = cx.window
-    .flexCol()
-    .fill()
-    .bg(fg(0.04))
-    .child(new Tabs(TABS, store.activeTab))
-    .child(body);
+  const root = cx.window;
+  root.flexCol().fill().bg(fg(0.04)).child(new Tabs(TABS, store.activeTab)).child(body);
 
   // ---- small builders -------------------------------------------------------
   function pane(key: string): Box {

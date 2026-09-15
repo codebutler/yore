@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // wine-worker-shell.ts — the MAIN-THREAD side of Wine's worker runner (issue
 // #594). The whole vendored wine-assembly interpreter stack — wasm run loop,
 // renderer, managed compositor, guest-coordinate input mapping, guest VFS —
@@ -703,7 +704,7 @@ export function createWineWorkerDriver(
   function createDropdownFloat(): CanvasWorkerTransfer {
     const host = new Surface({ shadow: false }).fixed().inset(0).z(800).pointerEvents("none");
     const canvas = new Canvas().absolute().pixelated().pointerEvents("auto").display("none");
-    host.child(canvas).open();
+    host.child(canvas).open(desktopEnvironment());
 
     const local = (p: PointerSample): { x: number; y: number } => {
       const rect = canvas.clientRect();

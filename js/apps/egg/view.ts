@@ -66,7 +66,8 @@ function eggView(cx: ViewCx): Omit<EggView, "dispose"> & { root: Window } {
     timer = setInterval(paint, 1000 / 60);
   };
 
-  const root = cx.window.fill().bg(bgWindow()).color(fg()).child(device);
+  const root = cx.window;
+  root.fill().bg(bgWindow()).color(fg()).child(device);
   root.own(stopRender);
   paint();
   return { root, paint, startRender, stopRender };

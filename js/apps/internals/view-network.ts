@@ -14,10 +14,6 @@ import {
   each,
   accentColor as accent,
   foregroundColor as fg,
-  autoLength,
-  fr,
-  px,
-  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { StatTile } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
@@ -32,23 +28,15 @@ import { on } from "../../bus.ts";
 import {
   formatBytes,
   formatAgo,
-  formatTs,
   formatPayload,
-  shortPeer,
   netEventMatchesFilter,
   netBreakdownRows,
   type NetLogEvent,
   type NetBreakdownRow,
 } from "./store.ts";
-import {
-  monSelectableRow,
-  monToolbar,
-  monToggleIconBtn,
-  monIconBtn,
-  monFilterInput,
-  detailPanel,
-} from "./chrome.ts";
+import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
 import { networkStatus, onNetworkChange } from "./sys-driver.ts";
+import { buildNetworkLogList } from "./network-log-view.ts";
 
 const NET_LOG_CAP = 500;
 
@@ -297,20 +285,7 @@ function buildMessagesSub(
 
   // .mon-net-log — a shared-track grid; rows are subgrid slices so the
   // auto-sized action/who columns align across the whole log.
-  const list = each(
-    visible,
-    (evt) => buildNetLogRow(evt, selectedId),
-    new Box()
-      .gridTracks([px(64), px(16), autoLength(), autoLength(), px(64), fr(1)])
-      .gridAutoRows("min-content")
-      .alignContent("start")
-      .gaps(0, 6)
-      .scroll()
-      .size(13)
-      .lineHeight(1.3)
-      .minH(0)
-      .selectable(),
-  );
+  const list = buildNetworkLogList(visible, selectedId);
 
   const detail = detailPanel(
     computed(() => {
@@ -340,46 +315,4 @@ function buildMessagesSub(
     .minH(0);
 
   return new Box().flexCol().grow().minH(0).child(toolbar).child(split);
-}
-
-// .mon-net-row — subgrid row spanning all six tracks.
-function buildNetLogRow(evt: NetLogEvent, selectedId: Signal<number | null>): Widget {
-  const who =
-    evt.direction === "tx"
-      ? evt.target
-        ? "to " + shortPeer(evt.target)
-        : "(broadcast)"
-      : "from " + shortPeer(evt.peerId);
-  return monSelectableRow(
-    computed(() => evt.id != null && selectedId.get() === evt.id),
-    () => {
-      if (evt.id != null) selectedId.set(evt.id);
-    },
-  )
-    .subgridColumns()
-    .colSpan(6)
-    .padY(2)
-    .items("baseline")
-    .nowrap()
-    .child(new Label().color(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
-    .child(
-      new Label()
-        .align("center")
-        .weight(600)
-        .color(evt.direction === "tx" ? accent(0.95) : fg(0.6))
-        .text(evt.direction === "tx" ? "→" : "←"),
-    )
-    .child(new Label().color(fg(0.95)).weight(600).text(evt.action))
-    .child(new Label().color(fg(0.7)).size(12).text(who))
-    .child(
-      new Label().color(fg(0.55)).tabularNums().align("right").size(12).text(formatBytes(evt.size)),
-    )
-    .child(
-      new Label()
-        .color(fg(0.55))
-        .size(12)
-        .clip()
-        .ellipsis()
-        .text(evt.roomId || ""),
-    );
 }

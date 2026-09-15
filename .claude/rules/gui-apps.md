@@ -137,8 +137,21 @@ unwound into stores — the audit that closed it is the reference for what
 
 ## Widgets: use the defaults, grow the toolkit
 
-- **Don't re-declare what the defaults already do.** `Window` is flexCol +
-  border-box. `Button` IS the OS-standard button: the base.css face (square,
+- **A Window IS its content root — style it in one chain.** `cx.window` is an
+  ordinary widget for composition: `window.flexCol().fill().bg(windowColor())
+  .child(toolbar).child(host)` reads as one fluent chain, with no `.body` hop
+  (the transitional `window.body` accessor is gone; so is the gate that
+  policed it). The frame around it — titlebar, resize grip, chrome — is a
+  private renderer-owned node the app never holds.
+  - **The one sharp edge:** inherited widget methods act on CONTENT
+    (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
+    `measure()`), while the NAMED frame methods act on the WINDOW
+    (`setVisibility()`, `rect()`, `setGeometry()`, `title()`, `onKey()`,
+    `onFramePointerEvent()`). If you need pointers anywhere on the window —
+    titlebar included, the way Show Desktop's restore guard does — use
+    `onFramePointerEvent`; the inherited route stops at the content.
+- **Don't re-declare what the defaults already do.** `WindowBody` is a
+  border-box column with full width, flexible growth and zero minimum sizes. `Button` IS the OS-standard button: the base.css face (square,
   3px/12px padding), the dialog-chrome `min-width: 72px` (yore-dialog-btn's —
   "OK"/"Close" shouldn't shrink to stamps), the standard hover/press wash
   (accent .1/.18), and the focus ring. Override per property only when the
@@ -280,7 +293,7 @@ unwound into stores — the audit that closed it is the reference for what
   `.glow()`), `ShareStatus` (the collab-session chip wrapping the self-
   contained `<yore-share-status>` — `.show(info)`/`.clear()`; the owning app
   attaches `.onClick` to toggle its share-info dialog; every document editor's
-  collab UI — Text now, Page/Sheet/Paint next), `IconButton` (icon-only toolbar affordance, no yore-toolbar
+  collab UI — Text now, Page/Sheet/Brush next), `IconButton` (icon-only toolbar affordance, no yore-toolbar
   dependency), `MenuButton` (a classic menubar item — a real `<button>` that
   resolves `.menu(fn)` (the imperative item source, re-evaluated on every open)
   and opens the toolkit's own `openMenu` (`sdk/gui/surface.ts`) anchored to
@@ -477,7 +490,7 @@ worked examples; every rule below cost a byte-diff to learn.
 
 ## Porting a file-backed document editor (the toolkit spine)
 
-Text, Page, Sheet, Paint, and Burst share ONE shape on the toolkit — a
+Text, Page, Sheet, Brush, and Burst share ONE shape on the toolkit — a
 DOM-free `index.ts` lifecycle over the shared document-window machinery and a
 `view.ts` that builds the chrome from widgets/capabilities. **`js/apps/text/`
 is the reference**; a new editor mirrors its lifecycle, while choosing the
@@ -505,7 +518,7 @@ appropriate semantic editor capability for its body.
   after mount. Referencing `win` inside `build` tangles TS7022/7024 inference.
 - **`markDocumentEdited(win)` on the FIRST local mutation only** (the dirty
   flag / close-prompt driver). Remote collab applies must NOT flip it — gate on
-  a real user-edit signal (Text: CodeMirror's `userEvent`; Paint:
+  a real user-edit signal (Text: CodeMirror's `userEvent`; Brush:
   `scheduleSave`, which only local strokes reach).
 - **`win._history` + `win._revert`** are installed by index.ts's per-window
   wiring over the opaque win, driving the document menu's Undo/Redo + "Revert
@@ -530,7 +543,7 @@ appropriate semantic editor capability for its body.
   platform page-lifecycle capability covers reload/tab-close. Register both
   once in a `bindLifecycleListeners()` guarded by a module-instance flag.
 - **The body split**: plain-text uses `CodeEditor`; Page uses
-  `RichTextEditor`; Paint/Burst use closed graphics capabilities; Sheet/Slide
+  `RichTextEditor`; Brush/Burst use closed graphics capabilities; Sheet/Slide
   use their domain widgets. Native editor/canvas/vendor state stays in the
   renderer implementation, never an app `-window.ts` DOM driver.
 
@@ -596,7 +609,7 @@ appropriate semantic editor capability for its body.
 - **text** — THE file-backed document-editor spine (see "Porting a file-backed
   document editor"): DOM-free index.ts, `mountToolkitInstanceWindow` +
   `document:`/`isolated`, drafts, `win._history`/`_revert`, followById,
-  collab via `ShareStatus` + peer windows. Copy it for Page/Sheet/Slide/Paint/
+  collab via `ShareStatus` + peer windows. Copy it for Page/Sheet/Slide/Brush/
   Burst; only the body changes.
 - **cam / classicube / machines / emulator apps** — reference the capability
   pattern: app chrome and state are semantic widgets, while media, canvas,

@@ -2,16 +2,24 @@
 // Window policy supplies handles and value rectangles; native lookup,
 // snapshots, transforms, and compositor handoff stay inside the DOM renderer.
 
-import { captureWindow, windowEffectsCompositor } from "../compositor.ts";
+import { captureWindow, setWindowHostAlpha, windowEffectsCompositor } from "../compositor.ts";
 import type { WindowHandle } from "../window.ts";
 import { runBurn } from "./window-effects-burn.ts";
-import type { WindowEffectRect, WindowEffectsHost } from "./window-effects-contract.ts";
+import type {
+  WindowCloseEffect,
+  WindowEffectRect,
+  WindowEffectsHost,
+} from "./window-effects-contract.ts";
+import { runFade } from "./window-effects-fade.ts";
 import { runGenie } from "./window-effects-genie.ts";
-import { cancelWobble } from "./window-effects-wobbly.ts";
+import { runDust } from "./window-effects-dust.ts";
+import { beginWobble, cancelWobble } from "./window-effects-wobbly.ts";
 import { registerWindowEffects } from "./window-effects.ts";
 
 const SHRINK_MS = 300;
 const MAXIMIZE_MS = 230;
+/** A window's arrival: the fade's tilt in reverse, at the fade-in's pace. */
+const REVEAL_MS = 500;
 
 type WindowSnapshot = NonNullable<Awaited<ReturnType<typeof captureWindow>>>;
 
@@ -70,13 +78,7 @@ function flip(
       }),
     ),
   ).then(() => {
-    for (const window of windows) {
-      window.setFlags(
-        direction === "minimize"
-          ? { minimized: true, active: false, animating: false }
-          : { animating: false, visible: true },
-      );
-    }
+    for (const window of windows) window.setFlags({ animating: false });
     onComplete();
   });
 }
@@ -103,7 +105,6 @@ async function genieMinimize(
   }).catch(() => false);
   if (!warped) return false;
   for (const member of members) {
-    member.setFlags({ minimized: true, active: false });
     native(member).style.visibility = "";
     windowEffectsCompositor.skip(member, false);
   }
@@ -149,8 +150,19 @@ async function genieRestore(
   return true;
 }
 
-function burn(members: readonly WindowHandle[]): void {
+const dissolveRuns: Record<WindowCloseEffect, typeof runBurn> = {
+  fade: runFade,
+  burn: runBurn,
+  dust: runDust,
+};
+
+function dissolve(
+  style: WindowCloseEffect,
+  members: readonly WindowHandle[],
+  origin?: WindowEffectRect | null,
+): void {
   if (!windowEffectsCompositor.hostsEnabled()) return;
+  const run = dissolveRuns[style];
   const pending = members
     .filter((member) => !member.flag("minimized") && native(member).style.visibility !== "hidden")
     .map(async (member) => {
@@ -164,9 +176,44 @@ function burn(members: readonly WindowHandle[]): void {
       if (!shot) continue;
       cancelWobble(native(shot.member), false);
       windowEffectsCompositor.skip(shot.member, true);
-      void runBurn(shot.snapshot.canvas, shot.snapshot.rect);
+      void run(shot.snapshot.canvas, shot.snapshot.rect, { origin });
     }
   });
+}
+
+async function reveal(members: readonly WindowHandle[]): Promise<boolean> {
+  if (!windowEffectsCompositor.hostsEnabled()) return false;
+  const arriving = members.filter(
+    (member) => !member.flag("minimized") && native(member).style.visibility !== "hidden",
+  );
+  // Omit the live windows from the composite BEFORE anything awaits, so no
+  // frame shows them un-tilted; `hide: false` keeps the host paintable for
+  // the capture (a hidden host blanks drawElementImage).
+  for (const member of arriving) windowEffectsCompositor.skip(member, true, { hide: false });
+  const release = (member: WindowHandle) => {
+    // The composite's own fade-in ran (unseen) on the skipped host; pin it
+    // at full so the live window doesn't fade in a second time.
+    setWindowHostAlpha(native(member), 1);
+    windowEffectsCompositor.skip(member, false);
+  };
+  const runs = arriving.map(async (member) => {
+    const frame = member.screenRect();
+    const snapshot =
+      frame.width > 0 && frame.height > 0
+        ? await captureWindow(native(member), { rect: frame })
+        : null;
+    if (!snapshot) {
+      release(member);
+      return false;
+    }
+    const ok = await runFade(snapshot.canvas, snapshot.rect, {
+      reverse: true,
+      duration: windowEffectsCompositor.animationDuration(REVEAL_MS),
+    }).catch(() => false);
+    release(member);
+    return ok;
+  });
+  return (await Promise.all(runs)).some(Boolean);
 }
 
 async function morphResize(window: WindowHandle, apply: () => void): Promise<void> {
@@ -206,6 +253,10 @@ async function morphResize(window: WindowHandle, apply: () => void): Promise<voi
   canvas.remove();
 }
 
+function wobble(window: WindowHandle, grab: { readonly x: number; readonly y: number } | null) {
+  return beginWobble(native(window), grab);
+}
+
 const domWindowEffects: WindowEffectsHost = {
   hostsEnabled: windowEffectsCompositor.hostsEnabled,
   minimizeTarget,
@@ -213,8 +264,10 @@ const domWindowEffects: WindowEffectsHost = {
   flip,
   genieMinimize,
   genieRestore,
-  burn,
+  dissolve,
+  reveal,
   morphResize,
+  wobble,
   compositor: windowEffectsCompositor,
 };
 

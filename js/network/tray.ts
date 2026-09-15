@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // YoreNet's always-on chrome: the tray icon (state glyph, click/context menu)
 // and the toasts that narrate a dial (progress while connecting, a Retry toast
 // when one fails). Split out of the fabric in issue #843 — this file knows
@@ -35,7 +36,7 @@ import {
 } from "./index.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
 }
 
 // ── Tray icon ───────────────────────────────────────────────────────────

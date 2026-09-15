@@ -99,6 +99,7 @@ const PACKAGE = ["atlas", "butler", "omnia"]; // pull discs/models on open
 const HEAVY = ["wine", "executor"]; // hub-first; guest boot is a bonus check
 const MAIN = [
   "amp",
+  "brush",
   "burst",
   "buzz",
   "calendar",
@@ -113,7 +114,6 @@ const MAIN = [
   "glider",
   "mail",
   "page",
-  "paint",
   "pinball",
   "retro",
   "reversi",

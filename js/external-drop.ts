@@ -79,7 +79,7 @@ function readAsDataURL(blob: Blob) {
 // Paint's <img>.src path can decode any of these. SVG is handled by
 // the text route (kept inline as a Note) since Paint doesn't render
 // vector content onto its canvas.
-const PAINT_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
+const BRUSH_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
 
 function makeBlob(file: Blob, mime: string) {
   // Slice clones the bytes into a detached Blob — clipping the
@@ -148,14 +148,14 @@ export async function recordForFile(file: File) {
     }
   }
 
-  // Raster image → Paint (editable). Data URL keeps Paint's loader path
+  // Raster image → Brush (editable). Data URL keeps Brush's loader path
   // (single <img>.src ingest) unchanged.
-  if (kind === "image" && PAINT_MIMES.has(mime)) {
+  if (kind === "image" && BRUSH_MIMES.has(mime)) {
     const body = await readAsDataURL(file).catch(() => null);
     if (typeof body === "string" && body.startsWith("data:")) {
       return {
         nameHint: title,
-        record: { type: "image", kind, mime, creator: "paint", body, origName: baseName },
+        record: { type: "image", kind, mime, creator: "brush", body, origName: baseName },
       };
     }
   }

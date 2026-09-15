@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Task buttons. The taskbar owns a retained toolkit tree; the window manager
 // remains the source of truth for which windows exist and what they do.
 
@@ -25,6 +26,7 @@ import {
 import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../bus.ts";
 import { listSemanticWindows, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
+import { isDesktopSwitching } from "../virtual-desktops.ts";
 import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.ts";
 import { APPS, appPath } from "../app-registry.ts";
 import { glyphForApp, glyphFromName } from "../icon-glyph.ts";
@@ -96,7 +98,7 @@ function openContextMenu(
   y: number,
   items: { label?: string; action?: () => unknown; disabled?: boolean; separator?: boolean }[],
 ) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
 }
 
 async function openButtonContextMenu(x: number, y: number, model: TaskModel) {
@@ -174,7 +176,7 @@ function collapseDrawerRow(row: Box, onCollapsed: () => void): void {
     .padT(0)
     .padB(0)
     .borderBottom(accentColor(0.2), 0);
-  if (prefersReducedMotion()) onCollapsed();
+  if (prefersReducedMotion(desktopEnvironment())) onCollapsed();
   else setTimeout(onCollapsed, 180);
 }
 
@@ -255,10 +257,11 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
   });
   button.own(effect(() => button.ariaLabel(model.title.get())));
   if (canPreview()) attachPreview(button, () => model.win);
-  const slot = new Box()
-    .overflow("hidden")
-    .motion(["maxWidth", "opacity"], 180, "ease-out")
-    .child(button);
+  const slot = new Box().overflow("hidden").child(button);
+  // Workspace switches remount these slots under the cube overlay. Motion
+  // here would capture a collapsed bar and then grow it after the spin.
+  const snap = isDesktopSwitching() || model.expanded.get();
+  if (!snap) slot.motion(["maxWidth", "opacity"], 180, "ease-out");
   slot.own(
     effect(() => {
       const vertical = isVertical(taskbarEdge.get());
@@ -270,10 +273,14 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
         .opacity(expanded ? 1 : 0);
     }),
   );
-  model.enterFrame = scheduleFrame(() => {
-    model.enterFrame = null;
-    if (model.wanted) model.expanded.set(true);
-  });
+  if (snap) {
+    model.expanded.set(true);
+  } else {
+    model.enterFrame = scheduleFrame(() => {
+      model.enterFrame = null;
+      if (model.wanted) model.expanded.set(true);
+    });
+  }
   slot.own(() => {
     model.enterFrame?.();
     if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
@@ -577,10 +584,10 @@ export function createTaskButtons(): Box {
     surface.child(content);
     surface
       .onOutsidePress((event) => {
-        if (event.targetIds.includes("yore-task-switcher")) return;
+        if (event.targetWidgets.includes(switcher.id)) return;
         closeDrawer();
       })
-      .open();
+      .open(desktopEnvironment());
     drawer = { surface, items };
     drawerOpen.set(true);
     surface.enter({ opacity: 0, translateY: -4 }, 140);
@@ -595,6 +602,7 @@ export function createTaskButtons(): Box {
       live.add(identity);
       let model = taskModels.get(identity);
       if (!model) {
+        const snap = isDesktopSwitching();
         model = {
           identity,
           win,
@@ -604,7 +612,7 @@ export function createTaskButtons(): Box {
           minimized: signal(false),
           attention: signal(false),
           presence: signal(true),
-          expanded: signal(false),
+          expanded: signal(snap),
           wanted: true,
           leaving: false,
           leaveTimer: null,
@@ -622,12 +630,29 @@ export function createTaskButtons(): Box {
           model.expanded.set(true);
         }
         model.presence.set(true);
+        if (isDesktopSwitching()) model.expanded.set(true);
       }
       updateModel(model);
     }
     for (const [identity, model] of taskModels) {
       if (live.has(identity)) continue;
       model.wanted = false;
+      // Off-desktop windows still exist — snap them off the bar so a cube
+      // face isn't captured with the previous desktop's departing button.
+      // Keep the model (expanded) so coming back is instant, not a 180ms
+      // enter that would mismatch the landed face.
+      // Closed windows keep the 180ms leave animation.
+      if (!model.win.frameState().closed) {
+        if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
+        model.leaveTimer = null;
+        model.leaving = false;
+        model.enterFrame?.();
+        model.enterFrame = null;
+        model.expanded.set(true);
+        model.presence.set(false);
+        version.set(version.get() + 1);
+        continue;
+      }
       if (model.leaving) continue;
       model.leaving = true;
       if (model.button && model.presence.get()) {

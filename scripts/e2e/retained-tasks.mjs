@@ -128,7 +128,7 @@ try {
   assert.equal(await page.evaluate(() => window.__retainedTasksScroller.scrollTop), 47);
   await win.screenshot({ path: `${out}/pc-950-retained-tasks-scrolled.png` });
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log(

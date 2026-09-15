@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Volume control tray icon. Registered at boot alongside the clock so
 // the tray strip has a permanent system entry. Click → small vertical
 // slider flyout above the icon; right-click → Mute / Unmute. State
@@ -28,7 +29,7 @@ import type { Dispose } from "../../sdk/gui/reactive.ts";
 import { viewport } from "../../sdk/platform/dom.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
 }
 
 let flyout: Surface | null = null;
@@ -107,7 +108,10 @@ function makeSlider() {
 }
 
 function openFlyout(
-  anchor: Pick<TrayClickSample, "left" | "right" | "top" | "bottom" | "width" | "height">,
+  anchor: Pick<
+    TrayClickSample,
+    "left" | "right" | "top" | "bottom" | "width" | "height" | "source"
+  >,
 ) {
   closeFlyout({ instant: true });
   const widget = new Surface({ shadow: false })
@@ -127,11 +131,11 @@ function openFlyout(
     .transformOrigin("center", "bottom")
     .interactions({ outsidePress: true })
     .onOutsidePress((event) => {
-      if (event.targetIds.includes("volume")) return;
+      if (event.targetWidgets.includes(anchor.source)) return;
       closeFlyout();
     })
     .child(makeSlider())
-    .open();
+    .open(desktopEnvironment());
   flyout = widget;
 
   // Position centered above the tray icon before the entry transform begins.
@@ -159,7 +163,7 @@ function openFlyout(
     top = Math.max(8, a.top - fh - 6);
   }
   widget.left(left).top(top);
-  if (prefersReducedMotion()) {
+  if (prefersReducedMotion(desktopEnvironment())) {
     widget.scale(1).opacity(1);
   } else {
     widget.motion(["opacity", "transform"], 140, "ease-out").scale(0.5).opacity(0).flush();
@@ -176,7 +180,7 @@ function closeFlyout(opts: { instant?: boolean } = {}) {
     current.dispose();
     return;
   }
-  if (prefersReducedMotion()) {
+  if (prefersReducedMotion(desktopEnvironment())) {
     current.close();
     return;
   }

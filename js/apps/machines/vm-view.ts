@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // vm-view.ts — the per-running-VM window: a bare icon toolbar (pause/reset/
 // power off), the guest screen host, and a status bar. The guest's actual
 // display is a retained Canvas or TerminalSurface that the backend composes
@@ -325,37 +326,40 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   // that opens Insert CD Image and, once occupied, Eject.
   function cdControl(dev: MachineDevice, inserted: boolean, busy: boolean): Span {
     const openCdMenu = (e: PressSample): void => {
-      openMenu({
-        x: e.bounds.left,
-        y: e.bounds.top,
-        items: [
-          {
-            label: "Insert CD Image…",
-            icon: new Icon("cd"),
-            disabled: busy,
-            action: opts.onInsertCd,
-          },
-          // The mirrored upstream tools ISOs (VirtIO, SPICE, VMware Tools) —
-          // a Windows guest installs drivers/agents from these. Downloaded on
-          // first pick, then hot-inserted (#641).
-          ...TOOLS_DISCS.map((d) => ({
-            label: d.label,
-            icon: new Icon("download"),
-            disabled: busy,
-            action: () => opts.onInsertToolsDisc(d.pkgId),
-          })),
-          ...(inserted
-            ? [
-                {
-                  label: "Eject",
-                  icon: new Icon("eject"),
-                  disabled: busy,
-                  action: opts.onEjectCd,
-                },
-              ]
-            : []),
-        ],
-      });
+      openMenu(
+        {
+          x: e.bounds.left,
+          y: e.bounds.top,
+          items: [
+            {
+              label: "Insert CD Image…",
+              icon: new Icon("cd"),
+              disabled: busy,
+              action: opts.onInsertCd,
+            },
+            // The mirrored upstream tools ISOs (VirtIO, SPICE, VMware Tools) —
+            // a Windows guest installs drivers/agents from these. Downloaded on
+            // first pick, then hot-inserted (#641).
+            ...TOOLS_DISCS.map((d) => ({
+              label: d.label,
+              icon: new Icon("download"),
+              disabled: busy,
+              action: () => opts.onInsertToolsDisc(d.pkgId),
+            })),
+            ...(inserted
+              ? [
+                  {
+                    label: "Eject",
+                    icon: new Icon("eject"),
+                    disabled: busy,
+                    action: opts.onEjectCd,
+                  },
+                ]
+              : []),
+          ],
+        },
+        desktopEnvironment(),
+      );
     };
     const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
     armActivityFlash(dev, icon);
@@ -391,8 +395,8 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
-  const root = window.fill().minH(0);
-  root.children([toolbar, stage, status]);
+  const root = window;
+  root.fill().minH(0).children([toolbar, stage, status]);
 
   return {
     root,

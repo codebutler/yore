@@ -24,7 +24,7 @@
 export const MARGIN = 40; // gap from the working-area top/right edges
 export const COL_W = 96; // horizontal pitch between columns
 export const ROW_H = 80; // vertical pitch between icons in a column
-export const ICON_W = 88; // icon box width  (matches sdk/gui/desktop.ts's DESKTOP_CSS)
+export const ICON_W = 88; // icon box width (matches shell-styles.ts's DESKTOP_CSS)
 export const ICON_H = 80; // icon box height (approx; used for clamping)
 
 // Top-offset where the trash band begins: one cell above the bottom

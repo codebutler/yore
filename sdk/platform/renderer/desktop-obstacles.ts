@@ -7,7 +7,7 @@ export interface ObstacleRect {
   readonly right: number;
   readonly bottom: number;
 }
-const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", "yore-desktop-icon"];
+const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", ".yore-desktop-icon"];
 const ids = new WeakMap<Element, string>();
 let nextId = 1;
 function idFor(element: Element): string {

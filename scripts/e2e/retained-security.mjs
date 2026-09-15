@@ -56,7 +56,7 @@ try {
   await choose(0, "Never", "ask", "Ask");
   await win.getByText("No scripts have asked for permission.", { exact: true }).waitFor();
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log("PASS Security keyed rows, select persistence, empty state, close lifecycle");

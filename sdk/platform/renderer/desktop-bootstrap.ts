@@ -14,15 +14,11 @@ export function notifyDesktopHostLayoutChanged(): void {
   if (document.documentElement.dataset.htmlCanvasHosts) window.dispatchEvent(new Event("resize"));
 }
 
-/** Reveal the desktop and any boot windows only after document fonts settle. */
-export function installFontReadyReveal(): void {
+/** Publish the browser font-ready presentation gate after document fonts settle. */
+export function installFontReadyReveal(onReady: () => void): void {
   void document.fonts.ready.then(() => {
     document.getElementById("content")?.classList.add("fonts-loaded");
-    setTimeout(() => {
-      document
-        .querySelectorAll(".yore-window.fade-in")
-        .forEach((element) => element.classList.add("visible"));
-    }, 500);
+    setTimeout(onReady, 500);
   });
 }
 

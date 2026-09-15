@@ -56,6 +56,12 @@ export interface WaylandWindowHost {
   readonly unmaximize: (window: WindowHandle) => void;
   readonly minimize: (window: WindowHandle) => void;
   readonly close: (window: WindowHandle) => void;
+  readonly setBodySize: (window: WindowHandle, width: number, height: number) => boolean;
+  readonly setTaskButtonHidden: (window: WindowHandle, hidden: boolean) => void;
+  readonly frameState: (window: WindowHandle) => {
+    readonly active: boolean;
+    readonly maximized: boolean;
+  };
   readonly isResizing: (window: WindowHandle) => boolean;
   readonly workingArea: () => {
     readonly width: number;

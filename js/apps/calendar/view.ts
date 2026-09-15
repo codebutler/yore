@@ -132,7 +132,8 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     .minW(0)
     .minH(0);
 
-  const root = window.flexCol().fill().bg(bgWindow()).color(fg()).children([toolbar, split]);
+  const root = window;
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([toolbar, split]);
 
   return {
     root,

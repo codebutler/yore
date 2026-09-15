@@ -51,6 +51,7 @@ export function create() {
       colorIdx: 0,
     };
     flashUntil = 0;
+    identity = { hostname: "Yore" };
     getIdentity()
       .then((id) => {
         identity = id as { hostname: string };

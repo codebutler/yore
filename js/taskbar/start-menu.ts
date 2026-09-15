@@ -1,3 +1,5 @@
+import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
+import { desktopEnvironment } from "../ui-environment.ts";
 // Start menu — VFS-backed rows rendered as toolkit widgets. Floating hosts
 // are owned by this module; native DOM is confined to the private floating-host
 // and outside-pointer seams.
@@ -43,8 +45,7 @@ import {
 } from "./quick-launch.ts";
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
-import { SafeZone, jumpToLetter } from "../../sdk/gui/menu.ts";
-import { adoptStartMenuStyles } from "../../sdk/gui/taskbar.ts";
+import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/menu.ts";
 import { mediaConditionMatches } from "../../sdk/platform/preferences.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
@@ -184,7 +185,16 @@ const submenuStack: Array<{
   kbOff?: Dispose;
 }> = [];
 const submenuDepth = signal(0);
-const safeZone = new SafeZone();
+const safeZones = new WeakMap<UiEnvironment, SafeZone>();
+function safeZone(): SafeZone {
+  const environment = desktopEnvironment();
+  let zone = safeZones.get(environment);
+  if (!zone) {
+    zone = new SafeZone(environment.services.scheduler);
+    safeZones.set(environment, zone);
+  }
+  return zone;
+}
 let quickLaunchRoot: Box | null = null;
 let quickLaunchSlot: Box | null = null;
 let clearQuickLaunchLayout = () => {};
@@ -395,7 +405,7 @@ function removeSubmenusFromDepth(depth: number) {
   }
   submenuDepth.set(submenuStack.length);
   refreshQuickLaunchLayout();
-  if (submenuStack.length === 0) safeZone.end();
+  if (submenuStack.length === 0) safeZone().end();
 }
 
 function rootSlideTransform() {
@@ -414,7 +424,7 @@ function rootSlideTransform() {
 
 function closeMenus() {
   ++openToken;
-  safeZone.end();
+  safeZone().end();
   removeSubmenusFromDepth(0);
   mainKbOff?.();
   mainKbOff = null;
@@ -431,13 +441,18 @@ export function closeStartMenu() {
   closeMenus();
 }
 
+let startTrigger: Box | null = null;
+
 function wireOutside(surface: StartMenuSurface) {
   surface.onOutsidePress((event) => {
-    const ids = new Set(event.targetIds);
-    if (ids.has("yore-start-button") || ids.has("yore-quick-launch")) return;
-    if (event.targetIds.some((id) => id.startsWith("yore-context-menu-"))) return;
-    if (ids.has("yore-start-menu")) return;
-    if (submenuStack.some((entry) => ids.has(`yore-start-submenu-${entry.depth}`))) return;
+    const ids = new Set(event.targetWidgets);
+    if (
+      [startTrigger, quickLaunchRoot, main, ...submenuStack.map((entry) => entry.surface)].some(
+        (widget) => widget !== null && ids.has(widget.id),
+      )
+    )
+      return;
+    if (isMenuTarget(surface.requireEnvironment(), event.targetWidgets)) return;
     closeMenus();
   });
   return () => {};
@@ -485,7 +500,7 @@ async function showSubmenu(
     content.w("100%").h("100%");
   }
   surface.child(content);
-  surface.open();
+  surface.open(desktopEnvironment());
   const rowList: StartMenuKeyboardRow[] = [];
   if (mobile) {
     const back = new Box()
@@ -562,7 +577,7 @@ async function showSubmenu(
       .top(placed.top)
       .enter({ opacity: 0, translateX: px(-8) }, 120);
   if (cursor && !mobile) {
-    safeZone.begin({
+    safeZone().begin({
       rect: {
         left: placed.left,
         top: placed.top,
@@ -621,16 +636,16 @@ function buildRow(
   row.onHoverChange((hovered, sample) => {
     if (isMobile()) return;
     if (!hovered) {
-      safeZone.cancelPending();
+      safeZone().cancelPending();
       return;
     }
     if (folder)
-      safeZone.open(
+      safeZone().open(
         sample.x,
         sample.y,
         () => void showSubmenu(row, item, ownerDepth, { x: sample.x, y: sample.y }),
       );
-    else safeZone.open(sample.x, sample.y, () => removeSubmenusFromDepth(ownerDepth));
+    else safeZone().open(sample.x, sample.y, () => removeSubmenusFromDepth(ownerDepth));
   });
   row.onClick((event) => {
     event.consume();
@@ -646,23 +661,28 @@ function buildRow(
     row.onRightClick((event) => {
       void isQlPinned(target).then((pinned) =>
         import("../../sdk/gui/menu.ts").then((m) =>
-          m.openContextMenu(event.x, event.y, [
-            {
-              label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
-              action: async () => {
-                if (pinned) {
-                  const pin = await findPinByTarget(target);
-                  if (pin) unpinFromQuickLaunch(pin);
-                } else {
-                  pinToQuickLaunch({
-                    name: pinEntry.label || pinEntry.name,
-                    target,
-                    icon: pinEntry.icon || null,
-                  });
-                }
+          m.openContextMenu(
+            event.x,
+            event.y,
+            [
+              {
+                label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
+                action: async () => {
+                  if (pinned) {
+                    const pin = await findPinByTarget(target);
+                    if (pin) unpinFromQuickLaunch(pin);
+                  } else {
+                    pinToQuickLaunch({
+                      name: pinEntry.label || pinEntry.name,
+                      target,
+                      icon: pinEntry.icon || null,
+                    });
+                  }
+                },
               },
-            },
-          ]),
+            ],
+            desktopEnvironment(),
+          ),
         ),
       );
     });
@@ -702,7 +722,7 @@ export async function toggleStartMenu() {
     { label: "Lock", icon: "px-lock", activate: () => lockScreen() },
     { label: "Log Off…", icon: "px-logout", activate: () => showLogOffDialog() },
   );
-  const sideText = ((await getIdentity()) as { hostname?: string }).hostname || "";
+  const hostname = ((await getIdentity()) as { hostname?: string }).hostname || "";
   if (token !== openToken) return;
   const mobile = isMobile();
   const narrow = !mobile && mediaConditionMatches("(max-width: 640px)");
@@ -736,7 +756,7 @@ export async function toggleStartMenu() {
       .borderRight(accentColor(0.35))
       .overflow("hidden")
       .child(
-        new Span(sideText)
+        new Span("YoreOS")
           .absolute()
           .left(percent(50))
           .bottom(12)
@@ -744,9 +764,25 @@ export async function toggleStartMenu() {
           .rotate(-90)
           .transformOrigin("left", "bottom")
           .nowrap()
+          .weight(700)
           .size(18)
           .letterSpacing(0.18)
           .color(windowColor()),
+      )
+      .child(
+        new Span(hostname)
+          .absolute()
+          .right(percent(50))
+          .top(12)
+          .translate(em(-0.5), 0)
+          .rotate(-90)
+          .transformOrigin("right", "top")
+          .nowrap()
+          .technicalFont()
+          .size(13)
+          .letterSpacing(0.1)
+          .color(windowColor())
+          .opacity(0.7),
       ),
   );
   const list = new Box()
@@ -773,7 +809,7 @@ export async function toggleStartMenu() {
   }
   content.child(list);
   surface.child(content);
-  surface.open();
+  surface.open(desktopEnvironment());
   main = surface;
   openState.set(true);
   const placeMainSurface = () => {
@@ -831,8 +867,8 @@ export async function toggleStartMenu() {
   surface.enter(rootSlideTransform(), 180);
 }
 
-export function initStartMenu(): Dispose {
-  adoptStartMenuStyles();
+export function initStartMenu(trigger: Box): Dispose {
+  startTrigger = trigger;
   const toggle = () => void toggleStartMenu();
   const close = () => closeStartMenu();
   const offMeta = busOn(TOPIC_META_TAP, toggle);
@@ -853,6 +889,7 @@ export function initStartMenu(): Dispose {
     toggle();
   });
   return () => {
+    if (startTrigger === trigger) startTrigger = null;
     ++openToken;
     offMeta();
     offClose();

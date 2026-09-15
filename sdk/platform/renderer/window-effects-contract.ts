@@ -32,6 +32,13 @@ export interface WindowEffectRect {
 
 export type WindowEffectDirection = "minimize" | "restore";
 
+/**
+ * The close-window looks. `fade` is the plain fade-out with a slight
+ * backward tilt (and, reversed, how every window arrives — see `reveal`);
+ * `burn` is Compiz's fire; `dust` turns the window to dust that blows away.
+ */
+export type WindowCloseEffect = "fade" | "burn" | "dust";
+
 export interface WindowEffectsHost {
   readonly hostsEnabled: () => boolean;
   readonly minimizeTarget: (window: WindowHandle) => WindowEffectRect | null;
@@ -54,7 +61,41 @@ export interface WindowEffectsHost {
     members: readonly WindowHandle[],
     onComplete: () => void,
   ) => Promise<boolean>;
-  readonly burn: (members: readonly WindowHandle[]) => void;
+  /**
+   * Dissolve closing windows away in the given style. `origin` is the
+   * control that triggered the close (viewport px); the effect spreads out
+   * from it. Without one the front sweeps along the style's own axis.
+   */
+  readonly dissolve: (
+    style: WindowCloseEffect,
+    members: readonly WindowHandle[],
+    origin?: WindowEffectRect | null,
+  ) => void;
+  /**
+   * Play the fade's tilt in reverse over windows that just became visible:
+   * they arrive tipped back and clear, settling flat as they fill in. The
+   * live windows are omitted from the composite for the run. Resolves true
+   * once at least one window played; false when hosts are off or nothing
+   * could be captured (the caller has nothing to undo either way).
+   */
+  readonly reveal: (members: readonly WindowHandle[]) => Promise<boolean>;
   readonly morphResize: (window: WindowHandle, apply: () => void) => Promise<void>;
+  /**
+   * Jelly-mesh a live window for the length of a drag/resize. `grab` pins the
+   * nearest lattice point (titlebar drag); `null` pins the origin corner
+   * (resize). Returns null when hosts are off or the window is not wrapped —
+   * callers treat that as the normal no-decoration case.
+   */
+  readonly wobble: (
+    window: WindowHandle,
+    grab: { readonly x: number; readonly y: number } | null,
+  ) => WindowWobbleGesture | null;
   readonly compositor?: WindowEffectsCompositor;
+}
+
+/** Handle returned by `wobble` so policy can settle or abort the decoration. */
+export interface WindowWobbleGesture {
+  readonly release: () => void;
+  readonly cancel: () => void;
+  readonly anchorAt: (x: number, y: number) => void;
 }

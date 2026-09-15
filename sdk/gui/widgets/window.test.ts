@@ -5,11 +5,15 @@ import type {
   WindowFramePaperAppearance,
 } from "../../platform/renderer/types.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
+import { windowFrameNode } from "../internal/window-frame/frame-node.ts";
 import { effect } from "../reactive.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { Window } from "./window.ts";
+
+/** The frame realized around a Window's content — what these tests assert on. */
+const frameOf = (win: Window) => windowFrameNode(win);
 
 const frame: WindowFrameOptions = {
   name: "notes",
@@ -48,7 +52,7 @@ test("Window captures paper intent without bypassing inherited-input validation"
   const options: WindowFrameOptions = { name: "captured", paper: true };
   const root = new Window({ frame: options });
   (options as { paper?: boolean }).paper = false;
-  expect(root.snapshot().state.content.windowFrame?.paper).toBe(true);
+  expect(frameOf(root).snapshot().state.content.windowFrame?.paper).toBe(true);
 });
 
 test("Window rejects invalid body size before issuing a renderer command", () => {
@@ -64,7 +68,7 @@ test("Window rejects invalid body size before issuing a renderer command", () =>
 test("Window composes exact titlebar, body, and resize semantics", () => {
   const body = new Box().child(new Box());
   const root = new Window({ frame }).child(body);
-  const snapshot = root.snapshot();
+  const snapshot = frameOf(root).snapshot();
 
   expect(snapshot).toMatchObject({
     kind: "application-window",
@@ -117,8 +121,8 @@ test("Window composes exact titlebar, body, and resize semantics", () => {
 test("Window noActivate titlebars use the default cursor", () => {
   const dialog = new Window({ frame: { name: "alert", noActivate: true } });
   const ordinary = new Window({ frame: { name: "notes" } });
-  expect(dialog.snapshot().children[0]?.state.paint).toMatchObject({ cursor: "default" });
-  expect(ordinary.snapshot().children[0]?.state.paint).toMatchObject({
+  expect(frameOf(dialog).snapshot().children[0]?.state.paint).toMatchObject({ cursor: "default" });
+  expect(frameOf(ordinary).snapshot().children[0]?.state.paint).toMatchObject({
     cursor: "grab",
     states: { pressed: { cursor: "grabbing" } },
   });
@@ -126,7 +130,7 @@ test("Window noActivate titlebars use the default cursor", () => {
 
 test("Window noCollapse omits only the shared collapse control", () => {
   const root = new Window({ frame: { name: "run", noCollapse: true } });
-  const titlebar = root.snapshot().children[0];
+  const titlebar = frameOf(root).snapshot().children[0];
   expect(titlebar?.kind).toBe("window-titlebar");
   expect(titlebar?.children.map((child) => child.kind)).toEqual([
     "window-close",
@@ -134,12 +138,12 @@ test("Window noCollapse omits only the shared collapse control", () => {
     "window-maximize",
     "window-title",
   ]);
-  expect(root.snapshot().state.content.windowFrame?.noCollapse).toBe(true);
+  expect(frameOf(root).snapshot().state.content.windowFrame?.noCollapse).toBe(true);
 });
 
 test("Window paper option selects the closed compact paper chrome", () => {
-  const paper = new Window({ frame: { name: "paper", paper: true } }).snapshot();
-  const normal = new Window({ frame: { name: "normal" } }).snapshot();
+  const paper = frameOf(new Window({ frame: { name: "paper", paper: true } })).snapshot();
+  const normal = frameOf(new Window({ frame: { name: "normal" } })).snapshot();
   expect(paper.state.content.windowFrame?.paper).toBe(true);
   expect(normal.state.content.windowFrame?.paper).toBeUndefined();
   expect(paper.children[0]?.state.layout).toMatchObject({
@@ -175,10 +179,10 @@ test("Window routes typed frame commands and events", () => {
   root.title("Renamed").setActive(true).setGeometry({ left: 12, width });
   width.value = 90;
   expect(renderer.commands).toEqual([
-    { type: "window-frame", id: root.id, command: { type: "set-title", title: "Renamed" } },
+    { type: "window-frame", id: root.frameId(), command: { type: "set-title", title: "Renamed" } },
     {
       type: "window-frame",
-      id: root.id,
+      id: root.frameId(),
       command: {
         type: "set-geometry",
         geometry: { left: 12, width: { unit: "percent", value: 50 } },
@@ -208,12 +212,12 @@ test("Window routes typed frame commands and events", () => {
   });
   expect(renderer.commands.at(-1)).toEqual({
     type: "window-frame",
-    id: root.id,
+    id: root.frameId(),
     command: { type: "read-authored-geometry" },
   });
 
   const event: WindowFrameEvent = { type: "intent", intent: { type: "activate" } };
-  expect(renderer.emit({ type: "window-frame", id: root.id, event })).toEqual({
+  expect(renderer.emit({ type: "window-frame", id: root.frameId(), event })).toEqual({
     type: "ignored",
   });
   expect(events).toEqual([event]);
@@ -273,7 +277,7 @@ test("Window retains an owned paper appearance with explicit reset", () => {
   root.setGeometryPersistenceKey("filer:folder").setPaperAppearance(mutableAppearance);
   expect(root.paperColorId()).toBe("yellow");
   mutableAppearance.palette.paper.rgb[0] = 1;
-  expect(root.snapshot().state.content.windowPaper?.palette.paper.rgb[0]).toBe(255);
+  expect(frameOf(root).snapshot().state.content.windowPaper?.palette.paper.rgb[0]).toBe(255);
   expect(root.isPinned()).toBe(true);
   root.setPinned(false);
   expect(root.onContextMenu(() => {})).toBe(dispose);
@@ -304,7 +308,7 @@ test("Window keeps geometry motion inside the closed frame protocol", async () =
   await expect(root.moveTo(12, 24, 300)).resolves.toBeUndefined();
   expect(renderer.commands.at(-1)).toEqual({
     type: "window-frame",
-    id: root.id,
+    id: root.frameId(),
     command: { type: "move-to", left: 12, top: 24, durationMs: 300 },
   });
 });
@@ -432,9 +436,9 @@ test("inactive paper hides title focus without treating a muted resize as hidden
   renderer.focusOutcome = "pending";
   const bodyField = new Input();
   const root = new Window({ frame: { name: "paper-focus", paper: true } }).child(bodyField);
-  const title = root.childNodes.find((child) => child.kind === "window-titlebar")!;
+  const title = frameOf(root).childNodes.find((child) => child.kind === "window-titlebar")!;
   const close = title.childNodes.find((child) => child.kind === "window-close")!;
-  const resize = root.childNodes.find((child) => child.kind === "window-resize")!;
+  const resize = frameOf(root).childNodes.find((child) => child.kind === "window-resize")!;
   const closeFocus: boolean[] = [];
   const resizeFocus: boolean[] = [];
   const bodyFocus: boolean[] = [];
@@ -487,7 +491,10 @@ test("a throwing focus-loss callback preserves its error while current cleanup p
     thrown = error;
   }
   expect(thrown).toBe(sentinel);
-  expect(renderer.releasedWindowLegacyInput.at(-1)).toMatchObject({ id: root.id, bodyOnly: false });
+  expect(renderer.releasedWindowLegacyInput.at(-1)).toMatchObject({
+    id: root.frameId(),
+    bodyOnly: false,
+  });
   expect(renderer.publishedWindowFrameProjections.at(-1)?.state.visible).toBe(false);
   mounted.dispose();
 });

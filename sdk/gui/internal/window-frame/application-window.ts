@@ -11,7 +11,11 @@ import {
 } from "../../widgets/widget.ts";
 import type { WindowFrameOptions } from "../../../platform/renderer/window-frame-contract.ts";
 import { WinButton } from "./frame-button.ts";
-import { WindowBody } from "../../widgets/window-body.ts";
+import {
+  registerWindowFrameNode,
+  WindowFrameNode,
+  type WindowFrameNodeHooks,
+} from "./frame-node.ts";
 import { WindowResizeHandle } from "./resize-handle.ts";
 import { WindowTitle } from "./title.ts";
 import { WindowTitleBar } from "./title-bar.ts";
@@ -19,27 +23,29 @@ import { WindowTitleChevron } from "./title-chevron.ts";
 import { WindowTitleIcon } from "./title-icon.ts";
 import { WindowTitleLabel } from "./title-label.ts";
 
-export interface WindowFrameParts {
-  readonly body: WindowBody;
-  readonly titlebar: WindowTitleBar | null;
-  readonly resizeHandle: WindowResizeHandle | null;
-}
-
-/** Build the renderer-neutral chrome tree for an application-window widget. */
+/**
+ * Build the renderer-neutral chrome around a semantic Window's content.
+ *
+ * The frame — not the content — is the mounted root, so the returned node owns
+ * the window's renderer identity while `body` (the Window itself) is simply its
+ * content child, between the titlebar and the resize grip.
+ */
 export function buildApplicationWindow(
-  root: Widget,
+  body: Widget,
   options: WindowFrameOptions,
-): WindowFrameParts {
-  root.flexCol().content({ windowFrame: options });
+  hooks: WindowFrameNodeHooks,
+): WindowFrameNode {
+  const frame = new WindowFrameNode(hooks);
+  frame.flexCol().content({ windowFrame: options });
   const isPaper = options.paper === true;
   const compact = options.utility || isPaper || !!options.compact;
   const titlebar = options.noTitlebar ? null : buildTitlebar(options, isPaper, compact);
-  if (titlebar) root.append(titlebar);
-  const body = new WindowBody();
-  root.append(body);
+  if (titlebar) frame.append(titlebar);
+  frame.append(body);
+  registerWindowFrameNode(body, frame);
   const resizeHandle = options.noResize ? null : buildResizeHandle(options);
-  if (resizeHandle) root.append(resizeHandle);
-  return { body, titlebar, resizeHandle };
+  if (resizeHandle) frame.append(resizeHandle);
+  return frame;
 }
 
 function buildTitlebar(

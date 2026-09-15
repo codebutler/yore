@@ -155,8 +155,7 @@ export function buildTerminalView(
   const panesHost = new Box().grow().relative().minH(0).bg(inputColor());
 
   const root = window;
-  root.body.flexCol().boxBorder().fill().bg(windowColor());
-  root.child(tabbar).child(panesHost);
+  root.flexCol().boxBorder().fill().bg(windowColor()).child(tabbar).child(panesHost);
   return {
     root,
     panesHost,

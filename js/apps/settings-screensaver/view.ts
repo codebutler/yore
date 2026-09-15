@@ -180,8 +180,7 @@ function screensaverView(
   refresh();
 
   const root = cx.window;
-  root.title("Screen Saver");
-  root.body.gap(14).padY(12).padX(14).size(16).minW(300).color(fg(0.9));
+  root.title("Screen Saver").gap(14).padY(12).padX(14).size(16).minW(300).color(fg(0.9));
   root
     .child(poolSection)
     .child(new Box().flexRow().justify("end").gap(8).child(previewBtn))

@@ -62,8 +62,7 @@ export class UiEnvironment {
 
   mount(root: WidgetNode, options: WidgetMountOptions = {}): UiMount {
     if (this.#disposed) throw new Error("UI environment is disposed");
-    if (root.lifecycle !== "detached" || root.parent)
-      throw new Error("UI environment can only mount a detached root");
+    if (!root._mountableAsRoot()) throw new Error("UI environment can only mount a detached root");
     const nativeMount = this.mountRoot(root, this, options);
     return this.ownMount(root, nativeMount);
   }

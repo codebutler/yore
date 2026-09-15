@@ -88,7 +88,7 @@ export function buildPrefsView(
     }
 
     const root = window;
-    root.body.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    root.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
     root
       .child(dialogTitle("Preferences"))
       .child(new Box().flexCol().gap(3).child(fieldLabel("Screen Name")).child(nameInput))
@@ -141,7 +141,7 @@ export function buildAwayView(
     }
 
     const root = window;
-    root.body.w(380).flexCol().gap(10).padX(16).padY(14);
+    root.w(380).flexCol().gap(10).padX(16).padY(14);
     root
       .child(dialogTitle("Edit Away Message"))
       .child(
@@ -189,7 +189,7 @@ export function buildGetinfoView(
         .child(body);
 
     const root = window;
-    root.body.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    root.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
     root
       .child(
         new Box()
@@ -266,7 +266,7 @@ export function buildInviteView(
     void cx;
     const roomLabel = opts.roomSlug.startsWith("#") ? opts.roomSlug : "#" + opts.roomSlug;
     const root = window;
-    root.body.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    root.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
     root
       .child(dialogTitle("Chat Invitation"))
       .child(
@@ -320,7 +320,7 @@ export function buildJoinChatView(
     nameInput.onEnter(() => go());
     pwInput.onEnter(() => go());
     const root = window;
-    root.body.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    root.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
     root
       .child(dialogTitle("Join a Chat"))
       .child(new Box().flexCol().gap(3).child(fieldLabel("Chat name")).child(nameInput))

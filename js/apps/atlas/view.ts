@@ -132,8 +132,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
   status.children([coords, msg]);
 
   const root = cx.window;
-  root.body.fill().minH(0);
-  root.children([toolbar, stage, status]);
+  root.fill().minH(0).children([toolbar, stage, status]);
 
   return { root, onQuit: () => engine.onQuit() };
 }

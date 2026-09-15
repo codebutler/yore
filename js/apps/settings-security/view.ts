@@ -149,9 +149,17 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     .child(permRows);
 
   const root = cx.window;
-  root.title("Security");
-  root.body.gap(10).padY(14).padX(14).technicalFont().size(16).w(384).color(fg(0.9));
-  root.child(header).child(permsPanel);
+  root
+    .title("Security")
+    .gap(10)
+    .padY(14)
+    .padX(14)
+    .technicalFont()
+    .size(16)
+    .w(384)
+    .color(fg(0.9))
+    .child(header)
+    .child(permsPanel);
 
   return { root, refresh };
 }

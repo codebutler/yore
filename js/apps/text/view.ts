@@ -142,7 +142,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .child(previewToggle)
     .child(shareStatus);
 
-  window.body.flexCol().fill().bg(bgWindow());
+  window.flexCol().fill().bg(bgWindow());
   const root = window.child(banner).child(split).child(statusbar);
 
   return {

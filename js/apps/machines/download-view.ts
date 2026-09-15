@@ -122,8 +122,7 @@ function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadView
   foot.children([cancelBtn, downloadBtn]);
 
   const root = window;
-  root.body.fill().minH(0);
-  root.children([body, foot]);
+  root.fill().minH(0).children([body, foot]);
 
   return {
     root,

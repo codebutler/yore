@@ -121,8 +121,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
   const main = new Box().grow().flexCol().minW(0).child(replySurface).child(inputRow);
 
   const root = cx.window;
-  root.body.flexRow().items("stretch").boxBorder().fill().bg(bgWindow());
-  root.child(side).child(main);
+  root.flexRow().items("stretch").boxBorder().fill().bg(bgWindow()).child(side).child(main);
 
   opts.makeDriver(character, replySurface, cx.window);
 

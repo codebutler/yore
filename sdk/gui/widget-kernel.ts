@@ -1308,6 +1308,12 @@ export class WidgetNode {
     return this._root.captureWindowFrameState(this.id);
   }
 
+  /** @internal Whether this node may be mounted as a renderer root right now.
+   * A semantic Window reports on the private frame it actually mounts. */
+  _mountableAsRoot(): boolean {
+    return this.lifecycle === "detached" && !this.parent;
+  }
+
   /** Postcommit reactive publication hook overridden by Window. */
   _publishWindowFrameState(_revision: number): void {}
 

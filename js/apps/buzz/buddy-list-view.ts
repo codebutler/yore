@@ -404,8 +404,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .child(footBtn("logout", "Sign Off", () => cb.onSignOff()));
 
   const root = window;
-  root.body.fill();
-  root.child(banner).child(selfHeader).child(groupsBody).child(footer);
+  root.fill().child(banner).child(selfHeader).child(groupsBody).child(footer);
 
   void cx;
 

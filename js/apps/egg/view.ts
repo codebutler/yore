@@ -67,8 +67,7 @@ function eggView(cx: ViewCx): Omit<EggView, "dispose"> & { root: Window } {
   };
 
   const root = cx.window;
-  root.body.fill().bg(bgWindow()).color(fg());
-  root.child(device);
+  root.fill().bg(bgWindow()).color(fg()).child(device);
   root.own(stopRender);
   paint();
   return { root, paint, startRender, stopRender };

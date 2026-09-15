@@ -18,7 +18,7 @@ function tic80View(cx: ViewCx): Tic80View {
   // of the console. grow so window resize flows into it; minW/minH 0 so it can
   // shrink (aspectBody keeps the 256:144 frame ratio).
   const host = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#1a1c2c"));
-  cx.window.body.fill().p(0).bg(hex("#1a1c2c"));
+  cx.window.fill().p(0).bg(hex("#1a1c2c"));
   const root = cx.window.child(host);
   return {
     root,

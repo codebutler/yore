@@ -26,8 +26,8 @@ test("Solitaire chrome retains CardTable, stats rows, and outside dismissal", as
   });
 
   expect(renderer.mounts).toHaveLength(1);
-  expect(view.table.parent).toBe(view.root.body);
-  expect(view.root.body.state.paint.texture).toBe("felt");
+  expect(view.table.parent).toBe(view.root);
+  expect(view.root.state.paint.texture).toBe("felt");
 
   const statsPanel = descendants(view.root).find((node) => node.state.semantics.role === "dialog");
   expect(statsPanel?.state.layout.hidden).toBe(true);

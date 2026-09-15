@@ -198,8 +198,7 @@ function browseView(cx: ViewCx, pubkey: string) {
   );
 
   const root = cx.window;
-  root.body.flexCol().fill().bg(bgWindow());
-  root.child(crumbBar).child(area);
+  root.flexCol().fill().bg(bgWindow()).child(crumbBar).child(area);
 
   void navigate("/");
 

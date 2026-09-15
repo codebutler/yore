@@ -35,8 +35,7 @@ export function buildConsoleView(window: Window): ConsoleViewHandle {
       .color(fg());
     const stats = new Span();
     const root = window;
-    root.body.fill().bg(bgWindow());
-    root.child(log).child(new StatusBar().child(stats));
+    root.fill().bg(bgWindow()).child(log).child(new StatusBar().child(stats));
 
     return {
       root,

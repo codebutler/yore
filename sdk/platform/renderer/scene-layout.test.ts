@@ -11,6 +11,7 @@ import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { FRAME_INACTIVE_OPACITY } from "./frame-defaults.ts";
 import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
+import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
 
 const environment: SceneLayoutEnvironment = {
   metrics: {
@@ -329,32 +330,32 @@ test("inherited letter spacing preserves pixels across a font-size change", () =
 test("private collapsed-window layout preserves authored frame and body state", () => {
   const content = new Label("content");
   const root = new Window({ frame: { name: "Layout", width: 200, height: 140 } }).child(content);
-  const scene = new RetainedScene(root.snapshot()),
+  const scene = new RetainedScene(frameOf(root).snapshot()),
     layout = new SceneLayout();
   try {
     layout.flush(scene, environment);
-    const expanded = layout.get(root.id).rect;
-    const authoredRoot = structuredClone(scene.get(root.id).state.layout);
-    const authoredBody = structuredClone(scene.get(root.body.id).state.layout);
+    const expanded = layout.get(root.frameId()).rect;
+    const authoredRoot = structuredClone(scene.get(root.frameId()).state.layout);
+    const authoredBody = structuredClone(scene.get(root.id).state.layout);
 
     layout.flush(scene, {
       ...environment,
       frameCollapsed: true,
       windowPresentation: {
-        rootId: root.id,
-        bodyId: root.body.id,
+        rootId: root.frameId(),
+        bodyId: root.id,
         expandedWidth: expanded.width,
       },
     });
-    expect(layout.get(root.id).rect).toMatchObject({ width: expanded.width });
-    expect(layout.get(root.id).rect.height).toBeLessThan(expanded.height);
-    expect(layout.get(root.body.id).layout.hidden).toBe(true);
-    expect(scene.get(root.id).state.layout).toEqual(authoredRoot);
-    expect(scene.get(root.body.id).state.layout).toEqual(authoredBody);
+    expect(layout.get(root.frameId()).rect).toMatchObject({ width: expanded.width });
+    expect(layout.get(root.frameId()).rect.height).toBeLessThan(expanded.height);
+    expect(layout.get(root.id).layout.hidden).toBe(true);
+    expect(scene.get(root.frameId()).state.layout).toEqual(authoredRoot);
+    expect(scene.get(root.id).state.layout).toEqual(authoredBody);
 
     layout.flush(scene, environment);
-    expect(layout.get(root.id).rect).toEqual(expanded);
-    expect(layout.get(root.body.id).layout.hidden).toBe(authoredBody.hidden);
+    expect(layout.get(root.frameId()).rect).toEqual(expanded);
+    expect(layout.get(root.id).layout.hidden).toBe(authoredBody.hidden);
   } finally {
     layout.dispose();
     scene.dispose();
@@ -363,24 +364,25 @@ test("private collapsed-window layout preserves authored frame and body state", 
 
 test("inactive frame opacity is a default beneath authored Window paint", () => {
   const inherited = new Window({ frame: { name: "Inactive", width: 200, height: 140 } });
-  const authored = new Window({ frame: { name: "Authored", width: 200, height: 140 } }).opacity(
-    0.63,
-  );
-  const root = new Column().children([inherited, authored]);
+  const authored = new Window({ frame: { name: "Authored", width: 200, height: 140 } });
+  // Frame paint is renderer-owned: a Window's own fluent styles are content
+  // styles, so the authored frame opacity is set on the frame node itself.
+  frameOf(authored).opacity(0.63);
+  const root = new Column().children([frameOf(inherited), frameOf(authored)]);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
   try {
     layout.flush(scene, { ...environment, frameActive: false });
-    expect(layout.get(inherited.id).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
-    expect(layout.get(authored.id).paint.opacity).toBe(0.63);
+    expect(layout.get(inherited.frameId()).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
+    expect(layout.get(authored.frameId()).paint.opacity).toBe(0.63);
 
-    scene.apply([{ type: "paint", id: authored.id, changes: { opacity: undefined } }]);
+    scene.apply([{ type: "paint", id: authored.frameId(), changes: { opacity: undefined } }]);
     layout.flush(scene, { ...environment, frameActive: false });
-    expect(layout.get(authored.id).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
+    expect(layout.get(authored.frameId()).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
 
     layout.flush(scene, { ...environment, frameActive: true });
-    expect(layout.get(inherited.id).paint.opacity).toBeUndefined();
-    expect(layout.get(authored.id).paint.opacity).toBeUndefined();
+    expect(layout.get(inherited.frameId()).paint.opacity).toBeUndefined();
+    expect(layout.get(authored.frameId()).paint.opacity).toBeUndefined();
   } finally {
     layout.dispose();
     scene.dispose();
@@ -389,7 +391,7 @@ test("inactive frame opacity is a default beneath authored Window paint", () => 
 
 test("paper frame presentation restricts title layout and resize hit paint", () => {
   const root = new Window({ frame: { name: "Paper", paper: true, width: 200, height: 140 } });
-  const snapshot = root.snapshot();
+  const snapshot = frameOf(root).snapshot();
   const titlebar = snapshot.children.find((child) => child.kind === "window-titlebar")!;
   const resize = snapshot.children.find((child) => child.kind === "window-resize")!;
   expect(titlebar.children.some((child) => child.kind === "window-collapse")).toBe(false);
@@ -424,14 +426,14 @@ test("collapsed-window presentation uses the latest authored geometry and body l
   const root = new Window({ frame: { name: "Layout", width: 200, height: 140 } }).child(
     new Label("first"),
   );
-  const scene = new RetainedScene(root.snapshot()),
+  const scene = new RetainedScene(frameOf(root).snapshot()),
     layout = new SceneLayout();
   try {
     layout.flush(scene, environment);
     scene.apply([
       {
         type: "layout",
-        id: root.id,
+        id: root.frameId(),
         changes: {
           width: { unit: "px", value: 240 },
           height: { unit: "px", value: 180 },
@@ -439,42 +441,42 @@ test("collapsed-window presentation uses the latest authored geometry and body l
       },
     ]);
     layout.flush(scene, environment);
-    const latest = layout.get(root.id).rect;
+    const latest = layout.get(root.frameId()).rect;
     expect(latest).toMatchObject({ width: 240, height: 180 });
 
     layout.flush(scene, {
       ...environment,
       frameCollapsed: true,
       windowPresentation: {
-        rootId: root.id,
-        bodyId: root.body.id,
+        rootId: root.frameId(),
+        bodyId: root.id,
         expandedWidth: latest.width,
       },
     });
-    expect(layout.get(root.id).rect.width).toBe(240);
-    expect(layout.get(root.id).rect.height).toBeLessThan(180);
+    expect(layout.get(root.frameId()).rect.width).toBe(240);
+    expect(layout.get(root.frameId()).rect.height).toBeLessThan(180);
 
     const replacement = new Window({ frame: { name: "Replacement", width: 240, height: 180 } });
-    const replacementBody = replacement.body.snapshot();
-    const children = root
+    const replacementBody = replacement.snapshot();
+    const children = frameOf(root)
       .snapshot()
-      .children.map((child) => (child.id === root.body.id ? replacementBody : child));
-    scene.apply([{ type: "children", id: root.id, children }]);
+      .children.map((child) => (child.id === root.id ? replacementBody : child));
+    scene.apply([{ type: "children", id: root.frameId(), children }]);
     layout.flush(scene, environment);
-    const refreshed = layout.get(root.id).rect;
+    const refreshed = layout.get(root.frameId()).rect;
     layout.flush(scene, {
       ...environment,
       frameCollapsed: true,
       windowPresentation: {
-        rootId: root.id,
-        bodyId: replacement.body.id,
+        rootId: root.frameId(),
+        bodyId: replacement.id,
         expandedWidth: refreshed.width,
       },
     });
-    expect(layout.get(replacement.body.id).layout.hidden).toBe(true);
-    expect(scene.get(root.body.id).parent).toBeNull();
-    expect(scene.get(root.body.id).state.layout.hidden).toBeUndefined();
-    expect(() => layout.get(root.body.id)).toThrow("not laid out");
+    expect(layout.get(replacement.id).layout.hidden).toBe(true);
+    expect(scene.get(root.id).parent).toBeNull();
+    expect(scene.get(root.id).state.layout.hidden).toBeUndefined();
+    expect(() => layout.get(root.id)).toThrow("not laid out");
   } finally {
     layout.dispose();
     scene.dispose();

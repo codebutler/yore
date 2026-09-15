@@ -222,14 +222,14 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
 
   // ── Assembly ────────────────────────────────────────────────────────
   const root = cx.window;
-  root.body
+  root
     .fill()
     .bg(bgWindow())
     .minH(40 + 8 * CELL + 16);
   root.child(toolbar).child(grid.grow().minH(0));
   // Mobile: the 16-step grid is wider than a phone — no body min-width, the
   // grid (overflow:auto) scrolls horizontally instead of clipping.
-  if (!isMobile()) root.body.minW(LABEL_W + 16 * CELL + 24);
+  if (!isMobile()) root.minW(LABEL_W + 16 * CELL + 24);
 
   return {
     root,

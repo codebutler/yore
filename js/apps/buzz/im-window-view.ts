@@ -348,8 +348,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   });
 
   const root = window;
-  root.body.fill();
-  root.child(log).child(typing).child(toolbar).child(inputRow).child(actionbar);
+  root.fill().child(log).child(typing).child(toolbar).child(inputRow).child(actionbar);
 
   return {
     root,

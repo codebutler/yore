@@ -315,7 +315,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     body.padT(12).padX(14).padB(14);
   }
 
-  cx.window.body.fill();
+  cx.window.fill();
   const root = cx.window.child(body);
   return { root, resync, stopTick };
 }

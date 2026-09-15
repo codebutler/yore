@@ -114,10 +114,16 @@ type-only edge does not authorize platform code to decide shared policy.
 
 ## Window boundary
 
-`sdk/gui/Window` is the program-facing object. Renderer-native window handles
-and frame nodes are private implementation details used by the window system.
-Program lifecycle helpers return or accept the semantic `Window`; internal
-policy code may map it to renderer state without exposing that mapping.
+`sdk/gui/Window` is the program-facing object, and it IS the window's content
+root: a program composes and styles it like any other widget, in one fluent
+chain. Renderer-native window handles and the frame node that carries the
+chrome are private implementation details used by the window system — the frame
+is the mounted root the kernel admits window state on, reachable inside
+`sdk/gui` only through `windowFrameNode()`. Program lifecycle helpers return or
+accept the semantic `Window`; internal policy code may map it to renderer state
+without exposing that mapping. `Window.frameId()` is the one identity a host
+needs to look a window up in a renderer's frame registry; it resolves nothing
+else.
 
 Window policy (dirty-close decisions, singleton/instance routing, desktop
 membership, docking intent, modal parent choice) remains in program code as

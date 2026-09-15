@@ -150,8 +150,7 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
   foot.children([engineGroup, actions]);
 
   const root = window;
-  root.body.fill().minH(0);
-  root.children([head, grid, foot]);
+  root.fill().minH(0).children([head, grid, foot]);
 
   return { root, selected, query, engine };
 }

@@ -467,8 +467,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
   const status = new StatusBar().child(statusLabel);
 
   const root = window;
-  root.body.fill().minH(0);
-  root.children([toolbar, main, status]);
+  root.fill().minH(0).children([toolbar, main, status]);
 
   return { root, vms, selectedId, runningIds, statusText, netInfo };
 }

@@ -505,8 +505,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .minH(0)
     .bindShowA(treeShown);
   const root = cx.window;
-  root.body.fill().minW(360).minH(240);
-  root.child(toolbar).child(main).child(status);
+  root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 
   // previewStore mutations (render.js's overlay writes during a render, the
   // Store tab's edit/delete/clear/reseed) fire here. Coalesce into one

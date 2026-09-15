@@ -11,7 +11,7 @@ export interface Wasm4View {
 
 function wasm4View(cx: ViewCx): Wasm4View {
   const console = new Wasm4Console().fill();
-  cx.window.body.fill();
+  cx.window.fill();
   return {
     root: cx.window.child(console),
     console,

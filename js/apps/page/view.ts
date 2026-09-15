@@ -232,8 +232,12 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .children([counts, new Spacer(), statusPath, shareStatus]);
 
   const root = cx.window;
-  root.body.flexCol().fill().bg(bgWindow()).color(fg());
-  root.children([toolbar1, toolbar2, banner, editorHost, statusbar]);
+  root
+    .flexCol()
+    .fill()
+    .bg(bgWindow())
+    .color(fg())
+    .children([toolbar1, toolbar2, banner, editorHost, statusbar]);
 
   return {
     root,

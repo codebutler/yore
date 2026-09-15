@@ -246,7 +246,7 @@ function calcView(cx: ViewCx): { root: Window; engine: Engine } {
   cx.bindKeys(keymap);
 
   const root = cx.window.title("Calc");
-  root.body.gap(8).p(10).w(200).child(displayView(eng)).child(keypadView(eng, cx));
+  root.gap(8).p(10).w(200).child(displayView(eng)).child(keypadView(eng, cx));
   return { root, engine: eng };
 }
 

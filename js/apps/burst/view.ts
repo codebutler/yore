@@ -157,8 +157,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   statusbar.child(shareStatus);
 
   const root = window;
-  root.body.flexCol().fill().bg(bgWindow()).color(fg());
-  root.children([banner, workspace, statusbar]);
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([banner, workspace, statusbar]);
   return {
     root,
     canvas,

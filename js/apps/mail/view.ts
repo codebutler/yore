@@ -253,8 +253,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     .children([new Span().text("Your address:").color(fg(0.6)), idValue, new Spacer(), copyBtn]);
 
   const root = window;
-  root.body.flexCol().fill().bg(bgWindow()).color(fg());
-  root.children([toolbar, main, statusbar]);
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([toolbar, main, statusbar]);
 
   applyColumns("Inbox");
 

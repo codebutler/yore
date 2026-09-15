@@ -115,8 +115,7 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .children([status, new Spacer(), discardBtn, sendBtn]);
 
   const root = window;
-  root.body.flexCol().fill().bg(bgWindow()).color(fg());
-  root.children([headers, body, actions]);
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([headers, body, actions]);
 
   return {
     root,

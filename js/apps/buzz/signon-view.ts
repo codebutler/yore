@@ -141,8 +141,7 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
   const actions = new Box().flexRow().justify("end").padX(14).padT(8).padB(14).child(goBtn);
 
   const root = window;
-  root.body.w(220);
-  root.child(logo).child(form).child(actions);
+  root.w(220).child(logo).child(form).child(actions);
 
   return {
     root,

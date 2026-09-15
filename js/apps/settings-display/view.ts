@@ -237,9 +237,18 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     );
 
   const root = cx.window;
-  root.title("Appearance");
-  root.body.gap(12).padY(12).padX(14).size(16).minW(480).maxW(480).color(fg(0.9));
-  root.child(theme).child(effects).child(placement);
+  root
+    .title("Appearance")
+    .gap(12)
+    .padY(12)
+    .padX(14)
+    .size(16)
+    .minW(480)
+    .maxW(480)
+    .color(fg(0.9))
+    .child(theme)
+    .child(effects)
+    .child(placement);
 
   return { root, refresh };
 }

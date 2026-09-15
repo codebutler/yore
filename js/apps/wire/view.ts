@@ -835,8 +835,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(lobbyPane);
 
   const root = cx.window;
-  root.body.flexCol().fill().bg(fg(0.04));
-  root.child(new Tabs(TABS, store.activeTab)).child(body);
+  root.flexCol().fill().bg(fg(0.04)).child(new Tabs(TABS, store.activeTab)).child(body);
 
   // ---- small builders -------------------------------------------------------
   function pane(key: string): Box {

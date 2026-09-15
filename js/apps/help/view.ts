@@ -246,7 +246,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .grow()
     .minH(0);
 
-  cx.window.body.fill().minH(0);
+  cx.window.fill().minH(0);
   const root = cx.window.child(toolbar.flexNone()).child(split);
 
   async function navigate(value: string | null): Promise<void> {

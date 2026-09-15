@@ -430,8 +430,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
   );
 
   const win = cx.window;
-  win.body.fill().bg(bgWindow()).color(fg());
-  win.child(toolbar).child(split).child(status);
+  win.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split).child(status);
 
   return { root: win, rescan };
 }

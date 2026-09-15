@@ -182,8 +182,12 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
   statusbar.child(shareStatus);
 
   const root = window;
-  root.body.flexCol().fill().bg(bgWindow()).color(foregroundColor());
-  root.children([banner, toolbar, formulaBar, sheet, statusbar]);
+  root
+    .flexCol()
+    .fill()
+    .bg(bgWindow())
+    .color(foregroundColor())
+    .children([banner, toolbar, formulaBar, sheet, statusbar]);
   return {
     root,
     sheet,

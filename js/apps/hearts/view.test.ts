@@ -24,7 +24,7 @@ test("Hearts chrome composes CardTable and reactive overlays in one retained tre
   });
 
   expect(renderer.mounts).toHaveLength(1);
-  expect(view.table.parent).toBe(view.root.body);
+  expect(view.table.parent).toBe(view.root);
 
   const initial = descendants(view.root);
   const matchOverlay = initial.find((node) => node.state.paint.backdropBlur === 2);

@@ -231,8 +231,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   table.child(passRow).child(scorePanel).child(matchOverlay);
 
   const root = cx.window;
-  root.body.flexCol().fill().bg(bgWindow()).color(fg());
-  root.child(menu).child(table);
+  root.flexCol().fill().bg(bgWindow()).color(fg()).child(menu).child(table);
 
   return {
     root,

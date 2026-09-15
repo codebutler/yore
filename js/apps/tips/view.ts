@@ -132,7 +132,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
   // items("stretch") undoes flexRow()'s align-items:center so the banner
   // column stretches to the row's full height (the classic layout).
   const root = cx.window;
-  root.body.fill();
+  root.fill();
   root
     .child(new Box().flexRow().items("stretch").grow().minH(0).child(banner).child(content))
     .child(footer);

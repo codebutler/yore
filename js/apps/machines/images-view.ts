@@ -83,8 +83,7 @@ function imagesView(window: Window, opts: ImagesViewOpts): Omit<ImagesViewHandle
   foot.child(closeBtn);
 
   const root = window;
-  root.body.fill().minH(0);
-  root.children([body, foot]);
+  root.fill().minH(0).children([body, foot]);
 
   return { root, rows };
 }

@@ -148,8 +148,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   const statusbar = new StatusBar().child(status);
 
   const root = cx.window;
-  root.body.flexCol().boxBorder().fill().bg(bgWindow());
-  root.child(toolbar).child(host).child(statusbar);
+  root.flexCol().boxBorder().fill().bg(bgWindow()).child(toolbar).child(host).child(statusbar);
 
   return {
     root,

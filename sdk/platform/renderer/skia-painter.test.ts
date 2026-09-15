@@ -13,6 +13,7 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, resolveThemeColor, type ThemePalette } from "./skia-painter.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { RetainedScene } from "./retained-scene.ts";
+import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -298,8 +299,8 @@ test("retained scene painting updates actual pixels without rebuilding the widge
 
 test("frame bottom edge uses the private body viewport outside authored body paint", () => {
   const root = new Window({ frame: { name: "Edge", width: 100, height: 60 } });
-  root.body.opacity(0).translate(30, -20).child(new WindowBody().h(8));
-  const scene = new RetainedScene(root.snapshot());
+  root.opacity(0).translate(30, -20).child(new WindowBody().h(8));
+  const scene = new RetainedScene(frameOf(root).snapshot());
   const layout = new SceneLayout();
   const text = new SkiaText(kit, { ui: face, mono: face });
   const surface = kit.MakeSurface(120, 80)!;
@@ -319,7 +320,7 @@ test("frame bottom edge uses the private body viewport outside authored body pai
   };
   const edgePixel = () => {
     layout.flush(scene, environment);
-    const viewport = layout.windowBodyViewport(root.body.id);
+    const viewport = layout.windowBodyViewport(root.id);
     surface.getCanvas().clear(kit.WHITE);
     painter.paint(surface.getCanvas(), scene, layout);
     surface.flush();
@@ -343,12 +344,12 @@ test("frame bottom edge uses the private body viewport outside authored body pai
     scene.apply([
       {
         type: "paint",
-        id: root.body.id,
+        id: root.id,
         changes: { opacity: 1, background: black },
       },
     ]);
     layout.flush(scene, environment);
-    const viewport = layout.windowBodyViewport(root.body.id);
+    const viewport = layout.windowBodyViewport(root.id);
     surface.getCanvas().clear(kit.WHITE);
     painter.paint(surface.getCanvas(), scene, layout);
     surface.flush();
@@ -365,7 +366,7 @@ test("frame bottom edge uses the private body viewport outside authored body pai
     } finally {
       clipped.delete();
     }
-    scene.apply([{ type: "layout", id: root.body.id, changes: { hidden: true } }]);
+    scene.apply([{ type: "layout", id: root.id, changes: { hidden: true } }]);
     expect(edgePixel()).toBeLessThan(255);
   } finally {
     painter.dispose();

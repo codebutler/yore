@@ -1,6 +1,9 @@
-import type { Dispose, WidgetNode } from "../widget-kernel.ts";
+import type { Dispose, MountedWidgetTree, WidgetId, WidgetMountOptions } from "../widget-kernel.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { WidgetRenderer } from "../../platform/renderer/types.ts";
 import { computed, signal, type ReadSignal } from "../reactive.ts";
 import { buildApplicationWindow } from "../internal/window-frame/application-window.ts";
+import type { WindowFrameNode } from "../internal/window-frame/frame-node.ts";
 import { WindowFramePolicyController } from "../internal/window-frame/policy-controller.ts";
 import {
   normalizeWindowFrameGeometry,
@@ -27,8 +30,7 @@ import type {
   WindowFrameTitleEdit,
 } from "../../platform/renderer/window-frame-contract.ts";
 import type { Rect } from "../../platform/renderer/types.ts";
-import type { WindowBody } from "./window-body.ts";
-import { Widget } from "./widget.ts";
+import { WindowBody } from "./window-body.ts";
 
 export interface WindowOptions {
   readonly frame: WindowFrameOptions;
@@ -45,9 +47,23 @@ export interface DeferredWindowReveal {
   reveal(sheetOwnsAppear: boolean): boolean;
 }
 
-/** The semantic application-window root and its typed frame API. */
-export class Window extends Widget {
-  readonly body: WindowBody;
+/**
+ * The semantic application window: the program-facing content root, plus the
+ * typed frame API for its renderer-realized chrome.
+ *
+ * A Window IS its own content host, so ordinary fluent composition reads as one
+ * chain — `window.flexCol().fill().bg(windowColor()).child(toolbar)` styles and
+ * fills the content, exactly like any other widget. The frame around it
+ * (titlebar, resize grip) is renderer-owned and private; app code reaches it
+ * only through the named frame methods below.
+ *
+ * That split is the one sharp edge worth knowing: inherited widget methods act
+ * on CONTENT (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
+ * `measure()`), while the named frame methods act on the WINDOW
+ * (`setVisibility()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).
+ */
+export class Window extends WindowBody {
+  readonly #frame: WindowFrameNode;
   readonly visible: ReadSignal<boolean>;
   readonly #policy: WindowFramePolicyController;
   #name: string;
@@ -62,10 +78,11 @@ export class Window extends Widget {
   readonly #frameStateTick = signal(0);
   #frameStatePublication = 0;
   #lifecyclePublication = 0;
+  #disposingFrame = false;
   #deferredReveal: { active: boolean } | null = null;
 
   constructor(options: WindowOptions) {
-    super("application-window", "window");
+    super();
     validateWindowFrameInitialGeometry(options.frame);
     const frame = Object.freeze({ ...options.frame });
     validateWindowFrameInitialGeometry(frame);
@@ -74,31 +91,57 @@ export class Window extends Widget {
     this.#label = frame.label ?? frame.name;
     this.#identityGroup = frame.group ?? null;
     this.#groupLead = frame.groupLead ?? false;
-    const parts = buildApplicationWindow(this, frame);
-    this.body = parts.body;
+    this.#frame = buildApplicationWindow(this, frame, {
+      publishState: () => this.#frameStateTick.set(++this.#frameStatePublication),
+    });
     this.visible = computed(() => {
       this.#frameStateTick.get();
       return this.lifecycle === "mounted" ? this.frameState().visible : false;
     });
     this.#policy = new WindowFramePolicyController({
-      command: (command) => this.#rendererCommand(command),
+      command: (command) => this.#frame.sendCommand(command),
     });
-    this.onWindowFrameEvent(({ event }) => this.#policy.emit(event));
+    this.#frame.onWindowFrameEvent(({ event }) => this.#policy.emit(event));
   }
 
-  /** Ordinary fluent composition always appends to the isolated body. */
-  override child(child: WidgetNode): this {
-    this.body.child(child);
+  /** The renderer mounts the frame; the Window itself is its content child. */
+  override mount<TTarget, TTree>(
+    renderer: WidgetRenderer<TTarget, TTree>,
+    target: TTarget,
+    environment?: UiEnvironment,
+    options: WidgetMountOptions = {},
+  ): MountedWidgetTree<TTarget, TTree> {
+    return this.#frame.mount(renderer, target, environment, options);
+  }
+
+  override _mountableAsRoot(): boolean {
+    return this.#frame._mountableAsRoot();
+  }
+
+  /** Disposing a window disposes its frame, which cascades back into content. */
+  override dispose(): void {
+    if (this.#frame.lifecycle !== "disposed" && !this.#disposingFrame) {
+      this.#disposingFrame = true;
+      this.#frame.dispose();
+      return;
+    }
+    super.dispose();
+  }
+
+  /**
+   * Renderer identity of the realized frame.
+   *
+   * `id` stays the content root's, like any widget; only host code that looks a
+   * window up in a renderer's frame registry needs this one.
+   */
+  frameId(): WidgetId {
+    return this.#frame.id;
+  }
+
+  /** Observe pointers anywhere on the window, titlebar and resize grip included. */
+  onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): this {
+    this.#frame.onPointerEvent(...args);
     return this;
-  }
-
-  override addChildren(children: readonly WidgetNode[]): this {
-    for (const child of children) this.body.child(child);
-    return this;
-  }
-
-  override children(children: readonly WidgetNode[]): this {
-    return this.addChildren(children);
   }
 
   title(value: string | null): this {
@@ -181,7 +224,7 @@ export class Window extends Widget {
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
   selectInputLead(selected: boolean): this {
-    this.setInputRouteLead(selected);
+    this.#frame.setInputRouteLead(selected);
     return this;
   }
 
@@ -292,7 +335,7 @@ export class Window extends Widget {
 
   /** Associate this window with another semantic window for owner stacking. */
   owner(owner: Window | null): this {
-    this.#command({ type: "set-owner", ownerId: owner?.id ?? null });
+    this.#command({ type: "set-owner", ownerId: owner?.frameId() ?? null });
     return this;
   }
 
@@ -304,11 +347,11 @@ export class Window extends Widget {
 
   /** Read frame state as values; native classes/attributes remain renderer-private. */
   frameState(): Readonly<WindowFrameProjectionState> {
-    return this.readMountedWindowState();
+    return this.#frame.readState();
   }
 
   frameStateRevision(): number {
-    return this.mountedWindowStateRevision();
+    return this.#frame.stateRevision();
   }
 
   /** Apply accepted semantic state. onCommitted runs after semantic and renderer
@@ -336,7 +379,7 @@ export class Window extends Widget {
       current,
       reveal: (sheetOwnsAppear) => {
         if (!current()) return false;
-        this.reviseMountedWindowState({ visible: true }, () => {
+        this.#frame.reviseState({ visible: true }, () => {
           if (this.#deferredReveal === intent) {
             intent.active = false;
             this.#deferredReveal = null;
@@ -349,12 +392,12 @@ export class Window extends Widget {
   }
 
   captureFrameTransition(): WindowFrameTransition {
-    return this.captureMountedWindowState();
+    return this.#frame.captureState();
   }
 
   /** Store one coherent concrete paper appearance in retained Window state. */
   setPaperAppearance(appearance: WindowFramePaperAppearance | undefined): this {
-    this.content({
+    this.#frame.content({
       windowPaper:
         appearance === undefined ? undefined : copyWindowFramePaperAppearance(appearance),
     });
@@ -362,7 +405,7 @@ export class Window extends Widget {
   }
 
   paperColorId(): string | undefined {
-    return this.state.content.windowPaper?.colorId ?? undefined;
+    return this.#frame.state.content.windowPaper?.colorId ?? undefined;
   }
 
   isPinned(): boolean {
@@ -422,22 +465,12 @@ export class Window extends Widget {
   }
 
   paperSkin(): this {
-    return this.paint({ recipe: "paper-window" });
+    this.#frame.paint({ recipe: "paper-window" });
+    return this;
   }
 
   #command(command: WindowFrameCommand): WindowFrameCommandResult {
     return this.#policy.command(command);
-  }
-
-  #rendererCommand(command: WindowFrameCommand): WindowFrameCommandResult {
-    const result = this.invokeRenderer({ type: "window-frame", id: this.id, command });
-    if (result.type === "none") return result;
-    if (result.type !== "window-frame") throw new Error("renderer returned no window-frame result");
-    return result.result;
-  }
-
-  override _publishWindowFrameState(_revision: number): void {
-    this.#frameStateTick.set(++this.#frameStatePublication);
   }
 
   override _publishLifecycle(): void {
@@ -456,7 +489,7 @@ export class Window extends Widget {
       patch.closed !== undefined ||
       patch.offDesktop !== undefined;
     const pending = cancelDeferredReveal && availabilityWrite ? this.#deferredReveal : null;
-    return this.reviseMountedWindowState(
+    return this.#frame.reviseState(
       patch,
       () => {
         if (pending && this.#deferredReveal === pending) {

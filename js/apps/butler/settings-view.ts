@@ -79,7 +79,7 @@ function settingsView(
   const footer = new Box().flexRow().items("center").child(new Spacer()).child(doneBtn);
 
   const root = window;
-  root.body.flexCol().gap(10).padX(14).padY(14).bg(bgWindow());
+  root.flexCol().gap(10).padX(14).padY(14).bg(bgWindow());
   root
     .child(modelRow)
     .child(toolsBox)

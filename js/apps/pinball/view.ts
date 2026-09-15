@@ -80,8 +80,7 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
     .child(value(balls));
 
   const root = cx.window;
-  root.body.flexCol().w(360).bg(bgWindow()).color(fg());
-  root.child(toolbar).child(stageHost).child(statusbar);
+  root.flexCol().w(360).bg(bgWindow()).color(fg()).child(toolbar).child(stageHost).child(statusbar);
 
   return {
     root,

@@ -186,8 +186,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   void refresh();
 
   const root = cx.window;
-  root.title("Add/Remove Programs");
-  root.body.fill().bg(bgWindow());
+  root.title("Add/Remove Programs").fill().bg(bgWindow());
   root
     .child(
       new Label()

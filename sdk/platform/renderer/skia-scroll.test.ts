@@ -27,7 +27,7 @@ test("WindowBody scroll commands use authored content while its public viewport 
   const root = new Window({
     frame: { name: "Body scroll", noTitlebar: true, width: 100, height: 80 },
   });
-  root.body
+  root
     .boxContent()
     .p(5)
     .border({ rgb: [0, 0, 0], opacity: 1 }, 2)
@@ -35,7 +35,7 @@ test("WindowBody scroll commands use authored content while its public viewport 
   const child = new Box().w(60).h(250).flexNone();
   root.child(child);
   const events: Array<{ top: number; height: number }> = [];
-  root.body.onScrollEvent((event) => events.push(event));
+  root.onScrollEvent((event) => events.push(event));
   const surface = kit.MakeSurface(100, 80)!;
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
@@ -58,22 +58,22 @@ test("WindowBody scroll commands use authored content while its public viewport 
       },
     },
   });
-  const tree = renderer.tree(root.id);
+  const tree = renderer.tree(root.frameId());
   try {
     root.reveal(false);
     mounted.flush();
-    const viewport = root.body.measureLayout();
+    const viewport = root.measureLayout();
     const initialChildTop = tree.rect(child.id).top;
-    const metrics = tree.scrollMetrics(root.body.id);
+    const metrics = tree.scrollMetrics(root.id);
     expect(metrics.height).toBe(viewport.height - 4);
     expect(metrics.scrollHeight).toBeGreaterThan(metrics.height);
-    root.body.scrollTo(0, 30);
-    expect(root.body.measureLayout()).toEqual(viewport);
+    root.scrollTo(0, 30);
+    expect(root.measureLayout()).toEqual(viewport);
     expect(tree.rect(child.id).top).toBe(initialChildTop - 30);
     expect(events.at(-1)).toMatchObject({ top: 30, height: metrics.scrollHeight });
-    root.body.scrollToEnd();
-    expect(tree.scrollOffsets.get(root.body.id)?.top).toBe(metrics.scrollHeight - metrics.height);
-    expect(root.body.measureLayout()).toEqual(viewport);
+    root.scrollToEnd();
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(metrics.scrollHeight - metrics.height);
+    expect(root.measureLayout()).toEqual(viewport);
   } finally {
     mounted.dispose();
     text.dispose();

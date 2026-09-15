@@ -196,10 +196,10 @@ test("focused Slider keeps plain keys from the selected window shortcut binding"
     root.selectInputLead(true);
     root.reveal(false);
     slider.focus();
-    renderer.key(renderer.tree(root.id), "x");
+    renderer.key(renderer.tree(root.frameId()), "x");
     expect(shortcuts).toBe(0);
     slider.blur();
-    expect(renderer.key(renderer.tree(root.id), "x")).toBe(true);
+    expect(renderer.key(renderer.tree(root.frameId()), "x")).toBe(true);
     expect(shortcuts).toBe(1);
   } finally {
     view.dispose();
@@ -253,8 +253,8 @@ test("focused Slider keeps plain keys local while modified window accelerators s
     root.selectInputLead(true);
     root.reveal(false);
     slider.focus();
-    renderer.key(renderer.tree(root.id), "x");
-    renderer.key(renderer.tree(root.id), "x", {
+    renderer.key(renderer.tree(root.frameId()), "x");
+    renderer.key(renderer.tree(root.frameId()), "x", {
       shift: false,
       ctrl: true,
       alt: false,

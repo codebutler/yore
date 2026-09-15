@@ -1005,7 +1005,7 @@ function beaconView(
     .minH(0);
 
   const root = cx.window;
-  root.body.fill();
+  root.fill();
   root
     .child(toolbar.flexNone())
     .child(mainSplit)

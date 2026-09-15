@@ -210,7 +210,7 @@ test("window visibility projection restarts Progress and rollback restores its e
   const renderer = new SkiaWidgetRenderer();
   const bar = new Progress().w(120);
   const root = new Window({ frame: { name: "Progress" } });
-  root.body.child(bar);
+  root.child(bar);
   const mounted = root.mount(renderer, {
     kit,
     surface,
@@ -232,7 +232,7 @@ test("window visibility projection restarts Progress and rollback restores its e
       },
     },
   });
-  const tree = renderer.tree(root.id);
+  const tree = renderer.tree(root.frameId());
   const state = {
     visible: true,
     minimized: false,
@@ -249,14 +249,14 @@ test("window visibility projection restarts Progress and rollback restores its e
     const accepted = tree.frameProjectionAcceptedRevision;
     const firstRevision = tree.frameProjectionIssuedRevision + 1;
     const initialHide = renderer.prepareWindowFrameProjection(tree, {
-      id: root.id,
+      id: root.frameId(),
       revision: firstRevision,
       expectedAcceptedRevision: accepted,
       state: { ...state, visible: false },
     });
     initialHide.commit();
     const initialShow = renderer.prepareWindowFrameProjection(tree, {
-      id: root.id,
+      id: root.frameId(),
       revision: firstRevision + 1,
       expectedAcceptedRevision: firstRevision,
       state,
@@ -264,7 +264,7 @@ test("window visibility projection restarts Progress and rollback restores its e
     initialShow.commit();
     expect(tree.progressStarts.get(bar.id)).toBe(10);
     const hidden = renderer.prepareWindowFrameProjection(tree, {
-      id: root.id,
+      id: root.frameId(),
       revision: firstRevision + 2,
       expectedAcceptedRevision: firstRevision + 1,
       state: { ...state, visible: false },
@@ -275,7 +275,7 @@ test("window visibility projection restarts Progress and rollback restores its e
     expect(tree.progressStarts.get(bar.id)).toBe(10);
 
     const hide = renderer.prepareWindowFrameProjection(tree, {
-      id: root.id,
+      id: root.frameId(),
       revision: firstRevision + 3,
       expectedAcceptedRevision: firstRevision + 1,
       state: { ...state, visible: false },
@@ -283,7 +283,7 @@ test("window visibility projection restarts Progress and rollback restores its e
     hide.commit();
     time = 30;
     const show = renderer.prepareWindowFrameProjection(tree, {
-      id: root.id,
+      id: root.frameId(),
       revision: firstRevision + 4,
       expectedAcceptedRevision: firstRevision + 3,
       state,
@@ -292,7 +292,7 @@ test("window visibility projection restarts Progress and rollback restores its e
     expect(tree.progressStarts.get(bar.id)).toBe(30);
 
     const collapsed = renderer.prepareWindowFrameProjection(tree, {
-      id: root.id,
+      id: root.frameId(),
       revision: firstRevision + 5,
       expectedAcceptedRevision: firstRevision + 4,
       state: { ...state, collapsed: true },

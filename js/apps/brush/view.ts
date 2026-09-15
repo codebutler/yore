@@ -225,7 +225,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   const statusbar = new StatusBar().gap(10).children([statusLabel, coordsLabel, new Spacer()]);
   statusbar.child(shareStatus);
 
-  cx.window.body.flexCol().fill().bg(bgWindow());
+  cx.window.flexCol().fill().bg(bgWindow());
   const root = cx.window.children([workspace, statusbar]);
 
   return {

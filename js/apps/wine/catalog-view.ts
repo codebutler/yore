@@ -183,8 +183,7 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
   }).grow();
 
   const root = window;
-  root.body.fill().bg(bgWindow());
-  root.child(split).child(statusbar);
+  root.fill().bg(bgWindow()).child(split).child(statusbar);
 
   // The one data feed (replaces bindData): repaint on filter/rows change AND
   // on selection change, since rowClass is only read at render time.

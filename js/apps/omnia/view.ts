@@ -326,8 +326,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));
 
   const root = cx.window;
-  root.body.fill().bg(bgWindow());
-  root.child(toolbar).child(main).child(statusbar);
+  root.fill().bg(bgWindow()).child(toolbar).child(main).child(statusbar);
 
   // ── List rendering ──────────────────────────────────────────────────
 

@@ -210,8 +210,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     );
 
   const win = cx.window;
-  win.body.fill();
-  win.child(toolbar).child(filterBar).child(listWrap).child(status);
+  win.fill().child(toolbar).child(filterBar).child(listWrap).child(status);
 
   // A row is one expression: toggle · (editor when editing, else label) · due ·
   // delete, built on the canonical `ListRow` shell (leading = toggle, trailing

@@ -898,8 +898,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   });
 
   const root = cx.window;
-  root.title("TCP/IP");
-  root.body.fill().clip().size(16).color(fg(0.9));
+  root.title("TCP/IP").fill().clip().size(16).color(fg(0.9));
   root
     .child(
       new Tabs(

@@ -137,7 +137,7 @@ const environment = new UiEnvironment(
   },
 );
 environment.mount(root);
-assert.equal(root.body.environment, environment);
+assert.equal(root.environment, environment);
 const trace = [],
   frames = [];
 const policy = new SingleWindowPolicy(root, (intent) =>
@@ -148,7 +148,7 @@ try {
   const engine = mountCalc(root);
   root.selectInputLead(true);
   root.flush();
-  const tree = renderer.tree(root.id);
+  const tree = renderer.tree(root.frameId());
   const capture = async (name) => {
     root.flush();
     renderer.draw(tree);

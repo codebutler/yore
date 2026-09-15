@@ -13,8 +13,7 @@ export interface TuxRacerView {
 function tuxRacerView(cx: ViewCx): TuxRacerView {
   const host = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#000"));
   const root = cx.window;
-  root.body.fill().p(0).bg(hex("#000"));
-  root.child(host);
+  root.fill().p(0).bg(hex("#000")).child(host);
   return { root, host };
 }
 

@@ -431,8 +431,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   effect(() => window.title(slug.startsWith("#") ? slug : "#" + slug));
 
   const root = window;
-  root.body.fill();
-  root.child(head).child(split);
+  root.fill().child(head).child(split);
 
   return {
     root,

@@ -771,8 +771,7 @@ function surfView(
     .bindShowA(sidebarShown);
 
   const root = cx.window;
-  root.body.fill().minW(320).minH(220);
-  root.child(content).child(status);
+  root.fill().minW(320).minH(220).child(content).child(status);
 
   // Live sidebar/server updates + connectivity retries. Surf is multi-instance
   // (each window has its own subscriptions), so cleanup rides the view's own

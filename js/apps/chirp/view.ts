@@ -1499,7 +1499,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .child(threadView);
 
   const root = cx.window;
-  root.body.flexCol().fill().bg(bgWindow());
+  root.flexCol().fill().bg(bgWindow());
   root
     .child(new Tabs(TABS, tabSel))
     .child(body)

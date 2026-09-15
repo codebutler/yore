@@ -217,8 +217,15 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   });
 
   const root = cx.window;
-  root.body.flexCol().fill().relative().feltSurface().color(fg());
-  root.child(menu).child(table).child(statsPanel);
+  root
+    .flexCol()
+    .fill()
+    .relative()
+    .feltSurface()
+    .color(fg())
+    .child(menu)
+    .child(table)
+    .child(statsPanel);
 
   return {
     root,

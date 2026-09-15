@@ -137,11 +137,19 @@ unwound into stores — the audit that closed it is the reference for what
 
 ## Widgets: use the defaults, grow the toolkit
 
-- **Window content styles belong to `window.body`.** Apply layout, padding,
-  typography and paint there; keep title, geometry, lifecycle and frame events
-  on `window`. `window.child(...)` still appends to its body. The typecheck
-  gate rejects inherited content-style access on typed Window roots, including
-  optional calls and literal bracket access. Do not erase the type to bypass it.
+- **A Window IS its content root — style it in one chain.** `cx.window` is an
+  ordinary widget for composition: `window.flexCol().fill().bg(windowColor())
+  .child(toolbar).child(host)` reads as one fluent chain, with no `.body` hop
+  (the transitional `window.body` accessor is gone; so is the gate that
+  policed it). The frame around it — titlebar, resize grip, chrome — is a
+  private renderer-owned node the app never holds.
+  - **The one sharp edge:** inherited widget methods act on CONTENT
+    (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
+    `measure()`), while the NAMED frame methods act on the WINDOW
+    (`setVisibility()`, `rect()`, `setGeometry()`, `title()`, `onKey()`,
+    `onFramePointerEvent()`). If you need pointers anywhere on the window —
+    titlebar included, the way Show Desktop's restore guard does — use
+    `onFramePointerEvent`; the inherited route stops at the content.
 - **Don't re-declare what the defaults already do.** `WindowBody` is a
   border-box column with full width, flexible growth and zero minimum sizes. `Button` IS the OS-standard button: the base.css face (square,
   3px/12px padding), the dialog-chrome `min-width: 72px` (yore-dialog-btn's —

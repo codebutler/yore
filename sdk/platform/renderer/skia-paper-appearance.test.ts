@@ -7,6 +7,7 @@ import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget } from "./skia-renderer.ts";
 import type { WindowFramePaperAppearance } from "./types.ts";
+import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -35,7 +36,7 @@ function fixture(red: number) {
   });
   const marker = new Box().w(20).h(20).bg({ token: "accent", opacity: 1 });
   const baseMarker = new Box().w(20).h(20).bg({ token: "danger", opacity: 1 });
-  root.body.children([marker, baseMarker]);
+  root.children([marker, baseMarker]);
   root.setPaperAppearance(appearance(red));
   let base = themePalette("light");
   let invalidations = 0;
@@ -65,7 +66,7 @@ function fixture(red: number) {
   root.mount(renderer, target);
   root.reveal(false);
   root.setActive(true);
-  const tree = renderer.tree(root.id);
+  const tree = renderer.tree(root.frameId());
   const pixel = (id = marker.id) => {
     renderer.draw(tree);
     const rect = tree.rect(id);
@@ -142,7 +143,7 @@ test("Skia rejects nested or malformed paper updates before mutating the batch",
     const directRoot = new Window({
       frame: { name: "direct-paper", noTitlebar: true, noResize: true, width: 40, height: 40 },
     });
-    const directSnapshot = directRoot.snapshot();
+    const directSnapshot = frameOf(directRoot).snapshot();
     const directRenderer = new SkiaWidgetRenderer();
     const directTree = directRenderer.mount(
       {
@@ -165,36 +166,36 @@ test("Skia rejects nested or malformed paper updates before mutating the batch",
 
     const patchAppearance = appearance(140);
     host.renderer.apply(host.tree, [
-      { type: "content", id: host.root.id, changes: { windowPaper: patchAppearance } },
+      { type: "content", id: host.root.frameId(), changes: { windowPaper: patchAppearance } },
     ]);
     patchAppearance.palette.accent.rgb[0] = 2;
-    expect(host.tree.scene.get(host.root.id).state.content.windowPaper?.palette.accent.rgb[0]).toBe(
-      140,
-    );
+    expect(
+      host.tree.scene.get(host.root.frameId()).state.content.windowPaper?.palette.accent.rgb[0],
+    ).toBe(140);
     expect(host.pixel()).toEqual([140, 20, 30, 255]);
 
-    const before = host.tree.scene.get(host.root.body.id).state.layout.width;
+    const before = host.tree.scene.get(host.root.id).state.layout.width;
     const nested = new Window({
       frame: { name: "nested", paper: true, noTitlebar: true, noResize: true },
     });
     nested.setPaperAppearance(appearance(90));
     expect(() =>
       host.renderer.apply(host.tree, [
-        { type: "children", id: host.root.body.id, children: [nested.snapshot()] },
+        { type: "children", id: host.root.id, children: [frameOf(nested).snapshot()] },
       ]),
     ).toThrow("only on the tree root");
-    expect(host.tree.scene.has(nested.id)).toBe(false);
+    expect(host.tree.scene.has(nested.frameId())).toBe(false);
 
     expect(() =>
       Reflect.apply(host.renderer.apply, host.renderer, [
         host.tree,
         [
-          { type: "layout", id: host.root.body.id, changes: { width: 19 } },
-          { type: "content", id: host.root.id, changes: { windowPaper: false } },
+          { type: "layout", id: host.root.id, changes: { width: 19 } },
+          { type: "content", id: host.root.frameId(), changes: { windowPaper: false } },
         ],
       ]),
     ).toThrow("must be an object");
-    expect(host.tree.scene.get(host.root.body.id).state.layout.width).toBe(before);
+    expect(host.tree.scene.get(host.root.id).state.layout.width).toBe(before);
   } finally {
     host.dispose();
   }

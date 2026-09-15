@@ -396,8 +396,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
   const root = window;
-  root.body.fill().minH(0);
-  root.children([toolbar, stage, status]);
+  root.fill().minH(0).children([toolbar, stage, status]);
 
   return {
     root,

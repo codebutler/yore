@@ -536,7 +536,7 @@ async function doMountWindow(manifest: WindowManifest) {
     appWindow,
     appWindow.mount(renderer, modalHost ?? desktopRoot(), environment),
   );
-  const frame = renderer.applicationWindow(appWindow.id);
+  const frame = renderer.applicationWindow(appWindow.frameId());
   // Every mounted frame has one semantic identity, including system-owned
   // windows whose caller does not use the toolkit bridge. This lets the
   // app-facing registry return semantic Window values uniformly.

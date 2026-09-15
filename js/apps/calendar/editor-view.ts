@@ -58,8 +58,7 @@ function calendarEditorView(
   });
 
   const root = window;
-  root.body.flexCol().fill().bg(bgWindow()).color(fg());
-  root.children([formHost, actions]);
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([formHost, actions]);
 
   return {
     root,

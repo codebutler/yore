@@ -277,7 +277,7 @@ function speechView(
 
   const root = cx.window;
   root.title("Speech");
-  root.body
+  root
     .gap(10)
     .padY(12)
     .padX(14)

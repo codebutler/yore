@@ -1,0 +1,28 @@
+sdk/gui/widgets/widget.ts
+  s_c3e76b8ba3ed6a::t_acaeb2dcec2482 1134
+js/taskbar/start-menu.ts
+  s_c3e76b8ba3ed6a::t_0ecd09ff1e0859 775-779
+  s_c3e76b8ba3ed6a::t_932cf781670909 781
+  s_c3e76b8ba3ed6a::t_b7b001ad38be24 772-774
+  s_c3e76b8ba3ed6a::t_d41be93a68579d 780
+  s_c3e76b8ba3ed6a::t_46c6a9053bcc69 782-784
+  s_c3e76b8ba3ed6a::t_1fdcd6ac5e4960 725,759,767,771,785
+sdk/platform/renderer/types.ts
+  s_c3e76b8ba3ed6a::t_28c5cfa0542508 754-755
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e3c8d5e615fe6e07f3210ec6515ccd65f51c4f4f",
+  "prompts": {},
+  "sessions": {
+    "s_c3e76b8ba3ed6a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9e57c37-2cf7-41ac-87e9-b7225a048c8b",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

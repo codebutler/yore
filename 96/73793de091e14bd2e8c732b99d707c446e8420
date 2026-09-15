@@ -1,0 +1,68 @@
+sdk/platform/dev-hooks.ts
+  s_c07f84f6a62c57::t_52484f215af7b8 15-19
+sdk/platform/renderer/window-effects-dissolve.test.ts
+  s_c07f84f6a62c57::t_52484f215af7b8 1-29
+sdk/platform/renderer/dom-window-effects.ts
+  s_c07f84f6a62c57::t_52484f215af7b8 8-12,14,150-156,158,172,225
+sdk/platform/renderer/window-effects.ts
+  s_c07f84f6a62c57::t_52484f215af7b8 5,22,36-37
+  s_80765f7f6d3d5a::t_0bab22df1451d4 38-42
+sdk/platform/renderer/window-effects-snap.ts
+  s_c07f84f6a62c57::t_0e229c9e08e3a1 1-103,107-136
+  s_c07f84f6a62c57::t_0ae462b4204530 104-106
+sdk/platform/renderer/window-effects-contract.ts
+  s_c07f84f6a62c57::t_8c924931d27bc0 65-67,69-73
+  s_c07f84f6a62c57::t_2889b2f0d514d0 35-41
+sdk/platform/renderer/window-effects-dissolve.ts
+  s_c07f84f6a62c57::t_9ec62e407bed6f 1-487
+  s_f157a96b3785ce::t_87f3641cef4d32 488-489
+blog/2026-09-15-thanos-snap-close-effect.md
+  s_c07f84f6a62c57::t_604462ee736a20 1-156
+js/apps/settings-display/manifest.ts
+  s_c07f84f6a62c57::t_52484f215af7b8 22-24
+js/window-actions.ts
+  s_c07f84f6a62c57::t_74922db7d647a7 18
+  s_c07f84f6a62c57::t_52484f215af7b8 184-186
+js/window-effects/prefs.ts
+  s_c07f84f6a62c57::t_018a3878745511 3-7,10-12,14-16,20,22-23,26-31,54-77,79,83-89
+js/window-effects/prefs.test.ts
+  s_c07f84f6a62c57::t_774ffc646b11c5 3-17,21,25,36,40-82
+js/apps/settings-display/view.ts
+  s_c07f84f6a62c57::t_3b20b65dd20471 17,24-31,41-48,133,139,167-181,214-215
+sdk/platform/renderer/window-effects-burn.ts
+  s_c07f84f6a62c57::t_14661657518f5c 8-9,18-22,105-113,119-120,127
+js/apps/settings-display/help.md
+  s_c07f84f6a62c57::t_52484f215af7b8 19-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9673793de091e14bd2e8c732b99d707c446e8420",
+  "prompts": {},
+  "sessions": {
+    "s_80765f7f6d3d5a": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a7696c0b-f7d2-431c-aad0-bdff651ae26a",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c07f84f6a62c57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2fa0e1b2-dabc-4b26-910d-97292611f7f5",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_f157a96b3785ce": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "2fafca37-3f80-4e60-8a65-5b103d956360",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

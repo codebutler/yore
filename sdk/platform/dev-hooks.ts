@@ -14,9 +14,9 @@ export interface DevHooks {
   yoreFx: {
     get(name: "wobbly" | "genie" | "cube"): boolean;
     set(name: "wobbly" | "genie" | "cube", on: boolean): boolean;
-    close(): "none" | "burn" | "snap";
-    setClose(style: "none" | "burn" | "snap"): "none" | "burn" | "snap";
-    list(): Record<"wobbly" | "genie" | "cube", boolean> & { close: "none" | "burn" | "snap" };
+    close(): "fade" | "burn" | "dust";
+    setClose(style: "fade" | "burn" | "dust"): "fade" | "burn" | "dust";
+    list(): Record<"wobbly" | "genie" | "cube", boolean> & { close: "fade" | "burn" | "dust" };
   };
   yoreAccent: {
     get(): string;

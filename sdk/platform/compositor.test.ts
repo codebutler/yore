@@ -51,6 +51,15 @@ test("wrapWindow has no skip mode — a wrap is a plain host, in the mount's tas
   expect(mount).not.toContain('await import("../sdk/platform/compositor.ts")');
 });
 
+test("inactive window live alpha uses filter opacity because CSS opacity freezes", async () => {
+  const styles = await Bun.file(new URL("./renderer/base-styles.ts", import.meta.url)).text();
+  expect(styles).toContain("--yore-win-alpha: 0.92");
+  expect(styles).toContain("filter: opacity(var(--yore-win-alpha))");
+  expect(styles).toContain(
+    "html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active)",
+  );
+});
+
 test("desktop-host capture flushes window visibility before copying a cube face", async () => {
   const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
   expect(source).toContain("flushWindowHostVisibility");

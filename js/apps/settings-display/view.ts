@@ -38,12 +38,12 @@ const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "cube", label: "Desktop cube" },
 ];
 
-// One choice, not a toggle: burn and snap are alternative looks for the
-// same moment, so they share a dropdown with "None" as the off switch.
+// One choice, not a toggle: burn and dust are alternative looks for the
+// same moment, so they share a dropdown; "Fade" is the plain close.
 const CLOSE_OPTIONS: ReadonlyArray<{ value: CloseEffect; label: string }> = [
+  { value: "fade", label: "Fade" },
   { value: "burn", label: "Burn" },
-  { value: "snap", label: "Snap to dust" },
-  { value: "none", label: "None" },
+  { value: "dust", label: "Dust" },
 ];
 
 export interface DisplayView {
@@ -169,7 +169,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .disabled(!canFx)
     .bindValue(close)
     .onChange((raw) => {
-      const style = CLOSE_OPTIONS.find((o) => o.value === raw)?.value ?? "burn";
+      const style = CLOSE_OPTIONS.find((o) => o.value === raw)?.value ?? "fade";
       setCloseEffect(style);
       close.set(style);
     });

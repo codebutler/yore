@@ -540,13 +540,14 @@ describe("linux-store", () => {
     await v.mkdir(linuxBootDir());
     await v.mkdir(current);
     await v.mkdir(retained);
-    expect(await guestBootExportProgress(undefined, v)).toEqual({ written: 0 });
+    expect(await guestBootExportProgress(undefined, v)).toEqual({ written: 0, files: [] });
     await v.write(`${retained}/vmlinux.wasm`, {
       blob: new Blob([new Uint8Array(4 * 1048576)]),
     });
     expect(await guestBootExportProgress({ kernelBytes: 8 * 1048576 }, v)).toEqual({
       written: 4 * 1048576,
       expected: 8 * 1048576,
+      files: [{ path: `${retained}/vmlinux.wasm`, size: 4 * 1048576 }],
     });
     await v.write(`${current}/vmlinux.wasm`, {
       blob: new Blob([new Uint8Array(8 * 1048576)]),
@@ -559,6 +560,11 @@ describe("linux-store", () => {
     ).toEqual({
       written: 10 * 1048576,
       expected: 10 * 1048576,
+      files: [
+        { path: `${current}/initramfs.cpio.gz`, size: 2 * 1048576 },
+        { path: `${current}/vmlinux.wasm`, size: 8 * 1048576 },
+        { path: `${retained}/vmlinux.wasm`, size: 4 * 1048576 },
+      ],
     });
   });
 

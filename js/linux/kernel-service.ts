@@ -29,6 +29,7 @@ import { wrapNetForDebug } from "./net-debug.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
 import type { LinuxMode } from "./mode.ts";
 import { lastGuestStatusLine } from "./boot-progress.ts";
+import { liveWriteSizes } from "../vfs/open-write.ts";
 import { getDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { acquireResourceLock, type ResourceLock } from "../resource-lock.ts";
 import {
@@ -51,6 +52,16 @@ import {
   saveLinuxState,
   writeBootSelection,
 } from "./linux-store.ts";
+
+function bootExportDbg(payload: Record<string, unknown>) {
+  try {
+    if (globalThis.localStorage?.getItem("yore.linux.bootExportDebug") === "1") {
+      console.log("[linux-boot-export]", payload);
+    }
+  } catch {
+    /* private-mode / non-window */
+  }
+}
 
 const DISK_AUTOSAVE_MS = 30_000;
 const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
@@ -204,6 +215,13 @@ export function createKernelService(
 
   async function reportInstallingProgress(mode: LinuxMode) {
     const progress = await guestBootExportProgress(bootExportExpected ?? undefined);
+    bootExportDbg({
+      written: progress.written,
+      expected: progress.expected,
+      files: progress.files,
+      liveWrites: liveWriteSizes(),
+      detail: lastGuestStatus,
+    });
     reportBootProgress({
       stage: "installing",
       mode,

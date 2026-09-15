@@ -22,6 +22,7 @@ export const manifest = {
     "snap",
     "dust",
     "thanos",
+    "fade",
     "genie",
     "cube",
     "snap",

@@ -33,11 +33,11 @@ export interface WindowEffectRect {
 export type WindowEffectDirection = "minimize" | "restore";
 
 /**
- * The close-window dissolve looks. `burn` is Compiz's fire; `snap` turns the
+ * The close-window dissolve looks. `burn` is Compiz's fire; `dust` turns the
  * window to dust that blows away. Policy (`js/window-effects/prefs.ts`)
  * adds `none` on top of this as the user's off switch.
  */
-export type WindowCloseEffect = "burn" | "snap";
+export type WindowCloseEffect = "burn" | "dust";
 
 export interface WindowEffectsHost {
   readonly hostsEnabled: () => boolean;

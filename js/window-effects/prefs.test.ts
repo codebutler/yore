@@ -37,38 +37,38 @@ describe("window-effects/prefs", () => {
     const list = fxList();
     expect("genie" in list).toBe(true);
     expect("cube" in list).toBe(true);
-    expect(list.close).toBe("burn");
+    expect(list.close).toBe("fade");
   });
 });
 
 describe("window-effects/prefs close effect", () => {
   beforeEach(() => memStore.clear());
 
-  test("defaults to burn", () => {
-    expect(closeEffect()).toBe("burn");
+  test("defaults to fade", () => {
+    expect(closeEffect()).toBe("fade");
   });
 
   test("offers every style", () => {
-    expect([...CLOSE_EFFECTS].sort()).toEqual(["burn", "none", "snap"]);
+    expect([...CLOSE_EFFECTS].sort()).toEqual(["burn", "dust", "fade"]);
   });
 
   test("setCloseEffect persists the choice", () => {
-    expect(setCloseEffect("snap")).toBe("snap");
-    expect(closeEffect()).toBe("snap");
-    expect(memStore.get("yore.fx.close")).toBe("snap");
-    setCloseEffect("none");
-    expect(closeEffect()).toBe("none");
-  });
-
-  test("an unknown value falls back to burn", () => {
-    memStore.set("yore.fx.close", "explode");
+    expect(setCloseEffect("dust")).toBe("dust");
+    expect(closeEffect()).toBe("dust");
+    expect(memStore.get("yore.fx.close")).toBe("dust");
+    setCloseEffect("burn");
     expect(closeEffect()).toBe("burn");
-    expect(setCloseEffect("explode" as never)).toBe("burn");
   });
 
-  test("migrates the legacy burn toggle: off stays off", () => {
+  test("an unknown value falls back to fade", () => {
+    memStore.set("yore.fx.close", "explode");
+    expect(closeEffect()).toBe("fade");
+    expect(setCloseEffect("explode" as never)).toBe("fade");
+  });
+
+  test("migrates the legacy burn toggle: off becomes the plain fade", () => {
     memStore.set("yore.fx.burn", "0");
-    expect(closeEffect()).toBe("none");
+    expect(closeEffect()).toBe("fade");
   });
 
   test("migrates the legacy burn toggle: on stays burn", () => {
@@ -77,8 +77,8 @@ describe("window-effects/prefs close effect", () => {
   });
 
   test("an explicit choice wins over the legacy toggle", () => {
-    memStore.set("yore.fx.burn", "0");
-    memStore.set("yore.fx.close", "snap");
-    expect(closeEffect()).toBe("snap");
+    memStore.set("yore.fx.burn", "1");
+    memStore.set("yore.fx.close", "dust");
+    expect(closeEffect()).toBe("dust");
   });
 });

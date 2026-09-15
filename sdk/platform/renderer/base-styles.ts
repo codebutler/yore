@@ -162,6 +162,11 @@ html[data-html-canvas-hosts] .yore-window.fade-in {
 }
 html[data-html-canvas-hosts] .yore-window.fade-in.visible {
   --yore-win-alpha: 1;
+  /* Live html-in-canvas rasters the window element. CSS opacity on that
+   * node freezes in the paint cache (0.4 looks identical to 1; only
+   * opacity:0 culls). filter:opacity does not — measured on the hosted
+   * desktop. Cube faces still use --yore-win-alpha via globalAlpha. */
+  filter: opacity(var(--yore-win-alpha));
 }
 html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.active) {
   --yore-win-alpha: 0.92;
@@ -171,6 +176,7 @@ html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.active) {
 html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active),
 html[data-html-canvas-hosts] .yore-window.yore-run-dialog.fade-in.visible:not(.active) {
   --yore-win-alpha: 1;
+  filter: none;
 }
 
 

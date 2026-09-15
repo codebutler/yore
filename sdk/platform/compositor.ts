@@ -424,7 +424,9 @@ function targetAlpha(win: HTMLElement) {
  * `.active`, which re-runs the transition and freezes at a different value.
  *
  * So the element is always rasterized fully opaque and the alpha is applied
- * here, with `globalAlpha`, where we own every frame.
+ * here, with `globalAlpha` on the screen blit (cube faces). Live view is
+ * the html-in-canvas raster of the window element — CSS `opacity` on that
+ * node freezes, so inactive dim is `filter: opacity(...)` in base-styles.
  */
 function stepHostAlpha(host: HostCanvas, win: HTMLElement, now: number) {
   const target = targetAlpha(win);

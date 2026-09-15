@@ -14,7 +14,12 @@ const mib = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`;
 
 /** Last printable guest/kernel line for the first-boot toast. */
 export function lastGuestStatusLine(text: string): string | null {
-  const cleaned = text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\r/g, "\n");
+  const esc = String.fromCharCode(27);
+  const cleaned = text
+    .split(esc)
+    .map((chunk, i) => (i === 0 ? chunk : chunk.replace(/^\[[0-9;?]*[ -/]*[@-~]/, "")))
+    .join("")
+    .replace(/\r/g, "\n");
   const line = cleaned
     .split("\n")
     .map((part) => part.trim())

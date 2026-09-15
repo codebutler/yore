@@ -16,9 +16,9 @@ Compiz-style extras that warp live window textures. They need html-in-canvas
 browser doesn’t support that, the toggles are disabled.
 
 - **Wobbly windows** — jelly mesh while dragging or resizing.
-- **On close** — what happens to a window as it closes: **Burn** (fire
-  dissolve, the default), **Snap** (it crumbles to dust that blows away), or
-  **None**.
+- **On close** — what happens to a window as it closes: **Fade** (the plain
+  fade-out, the default), **Burn** (fire dissolve), or **Dust** (it crumbles
+  to dust that blows away).
 - **Genie minimize** — warp to/from the taskbar (and sheet dialogs).
 - **Desktop cube** — 3D cube when switching virtual desktops.
 

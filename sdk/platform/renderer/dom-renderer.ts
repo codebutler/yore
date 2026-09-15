@@ -2588,7 +2588,6 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     attachment.assistantCharacter
   ) {
     attachment.assistantCharacter.update(changes.assistantCharacter);
-    invalidateHostedDescendant(attachment.element);
   }
 }
 

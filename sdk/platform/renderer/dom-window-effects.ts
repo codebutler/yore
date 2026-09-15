@@ -11,7 +11,7 @@ import type {
   WindowEffectsHost,
 } from "./window-effects-contract.ts";
 import { runGenie } from "./window-effects-genie.ts";
-import { runSnap } from "./window-effects-snap.ts";
+import { runDust } from "./window-effects-dust.ts";
 import { beginWobble, cancelWobble } from "./window-effects-wobbly.ts";
 import { registerWindowEffects } from "./window-effects.ts";
 
@@ -147,7 +147,7 @@ async function genieRestore(
   return true;
 }
 
-const dissolveRuns: Record<WindowCloseEffect, typeof runBurn> = { burn: runBurn, snap: runSnap };
+const dissolveRuns: Record<WindowCloseEffect, typeof runBurn> = { burn: runBurn, dust: runDust };
 
 function dissolve(
   style: WindowCloseEffect,

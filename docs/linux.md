@@ -8,6 +8,14 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-09-14 (**first-boot copy uses live 9P writer size**).
+> The toast could sit on `7 MB / 50 MB` for the whole initramfs copy:
+> 9P `openWrite({ deferPersistence: true })` only flushes on close, so
+> `vfs.stat()` kept the just-closed kernel size while the second file grew
+> only in memory. `stat()` now reports the in-flight writer length.
+> Flip `localStorage["yore.linux.bootExportDebug"]="1"` for
+> `[linux-boot-export]` lines (written/expected/files/liveWrites).
+
 > **Last updated:** 2026-09-14 (**first-boot toast reports real export bytes**).
 > The post-kernel "Installing Linux… several minutes" toast was an
 > indeterminate wait for the guest to finish first activation and copy

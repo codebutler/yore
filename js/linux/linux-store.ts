@@ -785,6 +785,7 @@ const BOOT_EXPORT_SKIP = new Set([
 export type GuestBootExportProgress = {
   written: number;
   expected?: number;
+  files: Array<{ path: string; size: number }>;
 };
 
 async function exportFileSize(vfs: LinuxStoreVfs, path: string): Promise<number> {
@@ -795,22 +796,27 @@ async function exportFileSize(vfs: LinuxStoreVfs, path: string): Promise<number>
   }
 }
 
-/** Sum growing boot-export payloads in one directory. Stats only — never
- * reads the 50+ MiB bodies while the guest is still writing them. */
-async function exportDirBytes(vfs: LinuxStoreVfs, dir: string): Promise<number> {
+/** Per-file sizes in one export directory. Stats only — never reads the
+ * 50+ MiB bodies while the guest is still writing them. */
+async function exportDirFiles(
+  vfs: LinuxStoreVfs,
+  dir: string,
+): Promise<Array<{ path: string; size: number }>> {
   let entries: Array<{ path?: string; name?: string }>;
   try {
     entries = await vfs.list(dir);
   } catch {
-    return 0;
+    return [];
   }
-  let total = 0;
+  const files: Array<{ path: string; size: number }> = [];
   for (const entry of entries) {
     const name = entry.name ?? "";
     if (!name || BOOT_EXPORT_SKIP.has(name) || name.endsWith(".json")) continue;
-    total += await exportFileSize(vfs, entry.path ?? `${dir}/${name}`);
+    const path = entry.path ?? `${dir}/${name}`;
+    const size = await exportFileSize(vfs, path);
+    if (size > 0) files.push({ path, size });
   }
-  return total;
+  return files;
 }
 
 /** Host-visible first-boot copy progress. The guest writes kernel/initramfs
@@ -831,14 +837,22 @@ export async function guestBootExportProgress(
   } catch {
     /* boot tree may not exist yet */
   }
+  const files: Array<{ path: string; size: number }> = [];
   let written = 0;
   for (const dir of dirs) {
-    written = Math.max(written, await exportDirBytes(vfs, dir));
+    const listed = await exportDirFiles(vfs, dir);
+    files.push(...listed);
+    written = Math.max(
+      written,
+      listed.reduce((total, file) => total + file.size, 0),
+    );
   }
   const expectedBytes = (expected?.kernelBytes ?? 0) + (expected?.initramfsBytes ?? 0);
+  files.sort((a, b) => a.path.localeCompare(b.path));
   return {
     written,
     expected: expectedBytes > 0 ? Math.max(expectedBytes, written) : undefined,
+    files,
   };
 }
 

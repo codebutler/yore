@@ -182,7 +182,7 @@ export function destroyWindowGroup(
   const members = clusterMembers(win);
   const host = effects();
   const style = closeEffect();
-  if (style !== "none" && host.hostsEnabled() && !isMobile())
+  if (style !== "fade" && host.hostsEnabled() && !isMobile())
     host.dissolve(style, members, opts.origin);
   const expected = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
   for (const member of members) {

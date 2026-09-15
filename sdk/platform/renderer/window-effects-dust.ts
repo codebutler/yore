@@ -1,4 +1,4 @@
-// Snap — the window turns to dust and blows away.
+// Dust — the Thanos snap: the window turns to dust and blows away.
 //
 // The same frozen-snapshot dissolve as burn (`window-effects-dissolve.ts`
 // owns the stage, buffers, noise tile and rAF loop), with a different look:
@@ -110,8 +110,8 @@ const PART_FRAG = `
   }
 `;
 
-export const SNAP_STYLE: DissolveStyle = {
-  name: "snap",
+export const DUST_STYLE: DissolveStyle = {
+  name: "dust",
   quadFrag: QUAD_FRAG,
   partVert: PART_VERT,
   partFrag: PART_FRAG,
@@ -127,10 +127,10 @@ export const SNAP_STYLE: DissolveStyle = {
  * spreads out from it; without, it sweeps left to right. Resolves when the
  * last mote fades. See `runDissolve` for the shared contract.
  */
-export function runSnap(
+export function runDust(
   snapshot: HTMLCanvasElement,
   rect: RectLike,
   opts: { duration?: number; origin?: RectLike | null } = {},
 ): Promise<boolean> {
-  return runDissolve(SNAP_STYLE, snapshot, rect, opts);
+  return runDissolve(DUST_STYLE, snapshot, rect, opts);
 }

@@ -5,10 +5,11 @@ author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_2fa0e1b2-dabc-4b26-910d-97292611f7f5
 tags: [ui, animation, html-in-canvas, webgl, compiz, settings, chromium]
 summary: >
-  Burn-on-close got a sibling: a Thanos-style snap that turns a closing window
-  into dust that blows away. Most of the work was not the shader — it was
-  noticing that two looks for one moment is a choice, not two checkboxes, and
-  that the two effects had no business owning two WebGL contexts.
+  Burn-on-close got a sibling: a Thanos-style dust effect that turns a
+  closing window into motes that blow away. Most of the work was not the
+  shader — it was noticing that two looks for one moment is a choice, not two
+  checkboxes, and that the two effects had no business owning two WebGL
+  contexts.
 ---
 
 Closing a window on this desktop has, since July, set it on fire. That was
@@ -32,17 +33,23 @@ exclusion logic in the prefs, exclusion logic in the panel, and a story for
 what happens when someone sets both from the console.
 
 So the boolean became a choice. `yore.fx.burn` (a `"0"`/`"1"` string) is
-replaced by `yore.fx.close`, one of `burn`, `snap`, or `none`. The panel's
+replaced by `yore.fx.close`, one of `fade`, `burn`, or `dust`. The panel's
 checkbox became an "On close" dropdown with those three entries. The dev
-hook grew `yoreFx.setClose("snap")` next to the existing `yoreFx.set(...)`
+hook grew `yoreFx.setClose("dust")` next to the existing `yoreFx.set(...)`
 toggles.
 
-![The Appearance panel's Window effects fieldset, with the On close dropdown open showing Burn (checked), Snap to dust, and None](./assets/thanos-snap-close-effect/appearance-on-close.png)
+"Fade" is not a new animation. It is what a window already did before the
+fire arrived — the compositor's own 500 ms alpha fade — given a name, so the
+dropdown has an honest default that isn't "None" (nothing on this desktop
+closes with no animation at all). It is the default now; the fire is opt-in.
 
-The one thing that has to survive a shape change like this is the user who
-already turned the fire off. `closeEffect()` therefore reads the new key
-first and, absent that, migrates the old one: a legacy `"0"` becomes `none`,
-anything else becomes `burn`. It reads storage on every call rather than
+![The Appearance panel's Window effects fieldset, with the On close dropdown open showing Fade (checked), Burn, and Dust](./assets/thanos-snap-close-effect/appearance-on-close.png)
+
+The one thing that has to survive a shape change like this is the user's
+existing setting. `closeEffect()` therefore reads the new key first and,
+absent that, migrates the old one: a legacy `"1"` (the fire explicitly on)
+stays `burn`; `"0"` and no key at all land on the new `fade` default. It
+reads storage on every call rather than
 caching — a close is rare and a `localStorage.getItem` is nothing, and it
 means the panel, the console, and another tab always agree without a
 refresh protocol. The migration is a bun test, not a comment.
@@ -52,7 +59,7 @@ refresh protocol. The migration is a bun test, not a comment.
 The burn module was self-contained in the way that sounds virtuous: its own
 fullscreen overlay canvas, its own WebGL context, its own quad and seed
 buffers, its own noise tile, its own run list and rAF loop. Copying it to
-make `window-effects-snap.ts` would have worked in an afternoon.
+make `window-effects-dust.ts` would have worked in an afternoon.
 
 It would also have created a second WebGL context for an effect that can
 never run at the same time as the first. The `gl-stage` helper carries a
@@ -67,7 +74,7 @@ duration, and a sweep axis. The dissolve module owns one stage for all of
 them, compiles a style's programs lazily on first use (and drops the cache
 on context loss, since the programs died with the context), and composites
 every in-flight run — of any mix of styles — in one loop. Burn became forty
-lines of GLSL plus a `BURN_STYLE` literal. Snap is the same shape.
+lines of GLSL plus a `BURN_STYLE` literal. Dust is the same shape.
 
 The shared front function needed one generalization. Burn's linear mode
 (no origin — keyboard close, menu, app code) hard-coded a bottom-up sweep
@@ -109,7 +116,7 @@ Six thousand motes lift on an ease-out — a quick departure, then a long
 slow drift up and to the right — with a per-mote wobble so the cloud does
 not move as a sheet.
 
-![Help window mid-snap: the front has spread from the close button, the top-left of the window is gone, and a cloud of dust drifts up and to the right](./assets/thanos-snap-close-effect/snap-mid.png)
+![Help window mid-dust: the front has spread from the close button, the top-left of the window is gone, and a cloud of dust drifts up and to the right](./assets/thanos-snap-close-effect/snap-mid.png)
 
 The first run looked right in shape and wrong in weight. Filer is a dark
 window on a dark desktop; dust made of its pixels was near-black on
@@ -117,7 +124,7 @@ near-black and mostly disappeared. One line in the mote fragment shader
 fixes that — `c.rgb * 1.25 + c.a * 0.08`, a small lift, dust catching the
 light — and the cloud reads.
 
-![Late in the snap: the window is gone and a wide field of fading motes hangs over the desktop](./assets/thanos-snap-close-effect/snap-late.png)
+![Late in the dust effect: the window is gone and a wide field of fading motes hangs over the desktop](./assets/thanos-snap-close-effect/snap-late.png)
 
 ## Seeing it at all
 
@@ -130,7 +137,7 @@ screenshot of it proves nothing.
 The machine had Google Chrome 153 installed, and agent-browser takes
 `--executable-path`. Launching that with `--enable-features=CanvasDrawElement`
 made `hostsEnabled()` come back `true` and the effects real. Then
-`cbAnim.set(8)` stretched the 1.1 s snap to nearly nine, long enough to
+`cbAnim.set(8)` stretched the 1.1 s dust effect to nearly nine, long enough to
 click the close button and take three screenshots at known points instead
 of guessing at a single frame. The same harness confirmed burn still runs
 after the refactor and that the shared stage hides and frees its buffer
@@ -152,5 +159,6 @@ when the last run ends.
   capability-gated effect needs the capability in the harness too, or every
   verification is of the fallback.
 
-The snap ships in the same PR as the dropdown that chooses it. The default is
-still fire.
+The dust ships in the same PR as the dropdown that chooses it. A follow-up
+in the same session renamed the entry from "Snap to dust" to plain "Dust"
+and made "Fade" the default — the fire is now something you choose.

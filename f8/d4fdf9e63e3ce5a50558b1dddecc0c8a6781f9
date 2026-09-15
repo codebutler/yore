@@ -1,0 +1,19 @@
+.gitignore
+  s_d680b1777fd5e2::t_6cb6fb580f8692 115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f8d4fdf9e63e3ce5a50558b1dddecc0c8a6781f9",
+  "prompts": {},
+  "sessions": {
+    "s_d680b1777fd5e2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9156b7ea-e8a8-489f-827e-04e4c9b9f4b0",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

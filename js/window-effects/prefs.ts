@@ -1,12 +1,13 @@
 // Desktop-effect toggles.
 //
 // The Compiz-era extras (wobbly drag/resize, a close-window dissolve, genie
-// minimize, desktop cube) are on by default wherever the html-in-canvas hosts
-// are live, and off everywhere else — they need a window texture, which only
-// the permanent hosts can give us. The Appearance panel (`settings-display`)
-// is the control panel; the console knob still works too:
+// minimize, desktop cube) only run where the html-in-canvas hosts are live —
+// they need a window texture, which only the permanent hosts can give us.
+// Genie and the cube are on by default there; wobbly is opt-in (it decorates
+// every drag, which is a lot of jelly for a default). The Appearance panel
+// (`settings-display`) is the control panel; the console knob still works too:
 //
-//     yoreFx.set("wobbly", false)   // persists across reloads
+//     yoreFx.set("wobbly", true)    // persists across reloads
 //     yoreFx.get("genie")           // → true
 //     yoreFx.setClose("dust")       // "fade" | "burn" | "dust"
 //     yoreFx.list()                 // → { wobbly, genie, cube, close }
@@ -25,6 +26,7 @@ export type CloseEffect = "fade" | WindowCloseEffect;
 
 const KEY_PREFIX = "yore.fx.";
 const NAMES: FxName[] = ["wobbly", "genie", "cube"];
+const DEFAULTS: Record<FxName, boolean> = { wobbly: false, genie: true, cube: true };
 
 const CLOSE_KEY = "yore.fx.close";
 /** Pre-choice boolean; `"0"` meant the user turned the fire off. */
@@ -32,23 +34,21 @@ const LEGACY_BURN_KEY = "yore.fx.burn";
 export const CLOSE_EFFECTS: readonly CloseEffect[] = ["fade", "burn", "dust"];
 const DEFAULT_CLOSE: CloseEffect = "fade";
 
-const overrides = new Map<FxName, boolean>();
-
-function load(name: FxName): boolean {
-  const cached = overrides.get(name);
-  if (cached !== undefined) return cached;
-  const on = readLocalStorage(KEY_PREFIX + name) !== "0";
-  overrides.set(name, on);
-  return on;
-}
-
+/**
+ * Stored `"1"`/`"0"` wins; anything else is the effect's default. Read from
+ * storage each time (like `closeEffect`) so the panel, the console and
+ * another tab always agree — the reads happen at gesture starts, not per
+ * frame.
+ */
 export function fxEnabled(name: FxName): boolean {
-  return load(name);
+  const raw = readLocalStorage(KEY_PREFIX + name);
+  if (raw === "1") return true;
+  if (raw === "0") return false;
+  return DEFAULTS[name];
 }
 
 export function setFxEnabled(name: FxName, on: boolean): boolean {
   const v = !!on;
-  overrides.set(name, v);
   writeLocalStorage(KEY_PREFIX + name, v ? "1" : "0");
   return v;
 }

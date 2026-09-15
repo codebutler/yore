@@ -12,25 +12,35 @@ const memStore = new Map<string, string>();
 
 const { fxEnabled, setFxEnabled, fxList, closeEffect, setCloseEffect, CLOSE_EFFECTS } =
   await import("./prefs.ts");
-type FxName = "wobbly" | "genie" | "cube";
 
-const NAMES: FxName[] = ["wobbly", "genie", "cube"];
 
 describe("window-effects/prefs", () => {
-  beforeEach(() => {
-    memStore.clear();
-    for (const n of NAMES) setFxEnabled(n, true);
-  });
+  beforeEach(() => memStore.clear());
 
-  test("all toggles default on", () => {
+  test("genie and cube default on, wobbly off", () => {
     const list = fxList();
-    for (const n of NAMES) expect(list[n]).toBe(true);
+    expect(list.genie).toBe(true);
+    expect(list.cube).toBe(true);
+    expect(list.wobbly).toBe(false);
   });
 
-  test("setFxEnabled toggles one effect", () => {
+  test("setFxEnabled toggles one effect and persists it", () => {
     setFxEnabled("genie", false);
     expect(fxEnabled("genie")).toBe(false);
     expect(fxEnabled("cube")).toBe(true);
+    expect(memStore.get("yore.fx.genie")).toBe("0");
+    setFxEnabled("wobbly", true);
+    expect(fxEnabled("wobbly")).toBe(true);
+    expect(memStore.get("yore.fx.wobbly")).toBe("1");
+  });
+
+  test("a stored value wins over the default; garbage falls back to it", () => {
+    memStore.set("yore.fx.wobbly", "1");
+    expect(fxEnabled("wobbly")).toBe(true);
+    memStore.set("yore.fx.wobbly", "maybe");
+    expect(fxEnabled("wobbly")).toBe(false);
+    memStore.set("yore.fx.cube", "0");
+    expect(fxEnabled("cube")).toBe(false);
   });
 
   test("fxList includes genie, cube and the close choice", () => {

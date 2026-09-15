@@ -1174,7 +1174,7 @@ async function main() {
             const v=await import("/js/vfs/index.ts");
             const q=await import("/js/quick-look.ts");
             const path="/Home/Documents/Visual Baseline.svg";
-            await v.write(path,{type:"image",creator:"paint",body:"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#d9e7ff"/><circle cx="60" cy="60" r="36" fill="#335d9b"/><path d="M120 30h90v60h-90z" fill="#f4c95d"/></svg>')});
+            await v.write(path,{type:"image",creator:"brush",body:"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#d9e7ff"/><circle cx="60" cy="60" r="36" fill="#335d9b"/><path d="M120 30h90v60h-90z" fill="#f4c95d"/></svg>')});
             await q.openQuickLook(await v.stat(path));
             return true;
           })()`);

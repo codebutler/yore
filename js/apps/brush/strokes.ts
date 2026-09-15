@@ -1,5 +1,5 @@
 // Stroke envelope shape + an `applyStroke()` that replays a stroke onto
-// a canvas using the Paint primitives. Used by Paint's share mode: when
+// a canvas using the Brush primitives. Used by Brush's share mode: when
 // a local stroke completes we record it via the same path peers will
 // apply it on receive, so what the artist sees is exactly what arrives
 // for everyone else.
@@ -21,15 +21,15 @@
 //                            host's pre-share artwork, seeded once at start)
 
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
-import type { PaintDraft } from "./paint-window.ts";
+import type { BrushDraft } from "./brush-window.ts";
 import type { CanvasPixelEditor } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 
 const ERASER_COLOR = "#ffffff";
 
-// The wire envelope is a `PaintDraft` (the local in-progress-stroke shape
-// paint-window.ts already builds) plus the peer/replay-only fields
+// The wire envelope is a `BrushDraft` (the local in-progress-stroke shape
+// brush-window.ts already builds) plus the peer/replay-only fields
 // broadcastStroke (share.js) stamps on before pushing to the Y.Array.
-export interface StrokeEnvelope extends PaintDraft {
+export interface StrokeEnvelope extends BrushDraft {
   fromPubkey?: string;
   fromName?: string;
   ts?: number;

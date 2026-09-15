@@ -1,4 +1,4 @@
-// paint-window.ts — Paint's canvas driver. The stacked artwork, preview, and
+// brush-window.ts — Brush's canvas driver. The stacked artwork, preview, and
 // cursor canvases plus resize affordances are regular toolkit widgets composed
 // into the view's canvas Box. Drawing uses the renderer-owned pixel editor
 // capability and pointer capture stays inside Widget.onPointerStream.
@@ -26,8 +26,8 @@ import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { activateWindow } from "../../window-manager/index.ts";
 import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
 import { newStrokeId } from "./strokes.ts";
-import type { PaintViewHandle } from "./view.ts";
-import type { PaintShareState } from "./share.ts";
+import type { BrushViewHandle } from "./view.ts";
+import type { BrushShareState } from "./share.ts";
 import {
   toolLabel,
   clampDim,
@@ -39,31 +39,31 @@ import {
   HANDLE_HALF,
   HANDLE_NEAR_PX,
   TOOL_KEYS,
-} from "./paint-model.ts";
+} from "./brush-model.ts";
 
-// The yore-window handle as Paint uses it — the shared document-window shape
+// The yore-window handle as Brush uses it — the shared document-window shape
 // (js/document-window.ts's DocWin carries document policy state externally; no local
-// redeclaration) plus the members Paint drives that DocWin leaves optional or
-// doesn't model Paint's per-window application record; that record lives in
+// redeclaration) plus the members Brush drives that DocWin leaves optional or
+// doesn't model Brush's per-window application record; that record lives in
 // the handle-keyed window instance registry.
-export interface PaintWin extends DocWin {}
+export interface BrushWin extends DocWin {}
 
 // Structural slice of the lazily-imported collab module (./share.ts) the
 // driver calls through — index.ts stashes the module on entry.shareMod.
-export interface PaintShareModule {
-  broadcastStroke(entry: PaintEntry, stroke: PaintDraft): Promise<void>;
-  broadcastCursor(entry: PaintEntry, x: number, y: number): void;
-  stopSharing(entry: PaintEntry): Promise<void>;
-  startCursorLoop(entry: PaintEntry, cursors: Canvas): void;
-  stopCursorLoop(entry: PaintEntry, cursors: Canvas): void;
+export interface BrushShareModule {
+  broadcastStroke(entry: BrushEntry, stroke: BrushDraft): Promise<void>;
+  broadcastCursor(entry: BrushEntry, x: number, y: number): void;
+  stopSharing(entry: BrushEntry): Promise<void>;
+  startCursorLoop(entry: BrushEntry, cursors: Canvas): void;
+  stopCursorLoop(entry: BrushEntry, cursors: Canvas): void;
 }
-export interface PaintShareInfo {
+export interface BrushShareInfo {
   open(): void;
   toggle(): void;
   update(s: unknown): void;
   close(): void;
 }
-export interface PaintDraft {
+export interface BrushDraft {
   strokeId?: string;
   tool: string;
   color: string;
@@ -78,10 +78,10 @@ export interface PaintDraft {
 
 // The shared mutable per-window record. share.ts reads/writes
 // .baseEditor/.share/.win off this same object (its own structural slice).
-export interface PaintEntry {
-  win: PaintWin;
-  view: PaintViewHandle;
-  driver: PaintDriver | null;
+export interface BrushEntry {
+  win: BrushWin;
+  view: BrushViewHandle;
+  driver: BrushDriver | null;
   id: string | null;
   path: string | null;
   /** Renderer-owned pixel editor used for local and remote stroke replay. */
@@ -96,21 +96,21 @@ export interface PaintEntry {
   startY: number;
   lastX: number;
   lastY: number;
-  draft: PaintDraft | null;
+  draft: BrushDraft | null;
   history: ReturnType<typeof createHistory> | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
-  share: PaintShareState | null;
-  shareMod: PaintShareModule | null;
+  share: BrushShareState | null;
+  shareMod: BrushShareModule | null;
   isPeer: boolean;
   readOnly: boolean;
-  shareInfo: PaintShareInfo | null;
+  shareInfo: BrushShareInfo | null;
   unfollow: (() => void) | null;
   ready?: Promise<void>;
 }
 
-export const paintWindowInstanceKey = createWindowInstanceKey<PaintEntry>("paint");
+export const brushWindowInstanceKey = createWindowInstanceKey<BrushEntry>("brush");
 
-export interface PaintDriver {
+export interface BrushDriver {
   ready: Promise<void>;
   setTool(tool: string): void;
   setSize(size: number): void;
@@ -130,13 +130,13 @@ export interface PaintDriver {
   canvasSize(): { width: number; height: number };
   /** Collab: normalize to the shared board size, keep the artist's pixels. */
   prepCanvas(): void;
-  onShareStart(mod: PaintShareModule): void;
-  onShareStop(mod: PaintShareModule): void;
+  onShareStart(mod: BrushShareModule): void;
+  onShareStop(mod: BrushShareModule): void;
   onShareStatus(s: unknown): void;
 }
 
 // Build the canvas widgets into the view's canvas-wrap and return the driver.
-export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
+export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
   const view = entry.view;
 
   const mkCanvas = (): Canvas =>
@@ -351,7 +351,7 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
       baseEditor.fill(entry.bg);
       baseEditor.blitImage(img, 0, 0);
     } catch (err) {
-      console.error("[paint] draw failed:", err);
+      console.error("[brush] draw failed:", err);
     } finally {
       // Release any renderer-owned decode resources.
     }
@@ -377,9 +377,9 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
     // current on every scheduleSave, which is a save-path restructure, not
     // a patch — left as a disclosed limitation.
     return Promise.resolve(baseEditor.snapshot().src)
-      .then((body) => writeById(entry.id!, { type: "image", creator: "paint", body }))
+      .then((body) => writeById(entry.id!, { type: "image", creator: "brush", body }))
       .catch((err: unknown) => {
-        console.error("[paint] save failed:", err);
+        console.error("[brush] save failed:", err);
       });
   }
 
@@ -423,11 +423,11 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
   function activeColor(): string {
     return entry.button === 2 ? entry.bg : entry.fg;
   }
-  function startDraft(tool: string, color: string, size: number): PaintDraft | null {
+  function startDraft(tool: string, color: string, size: number): BrushDraft | null {
     if (!entry.share) return null;
     return { strokeId: newStrokeId(), tool, color, size };
   }
-  function broadcastDraft(draft: PaintDraft): void {
+  function broadcastDraft(draft: BrushDraft): void {
     if (entry.share && entry.shareMod) entry.shareMod.broadcastStroke(entry, draft);
   }
 
@@ -587,10 +587,10 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
     cursors.backing(baseEditor.width, baseEditor.height).setHidden(false);
   }
 
-  function onShareStart(mod: PaintShareModule): void {
+  function onShareStart(mod: BrushShareModule): void {
     mod.startCursorLoop(entry, cursors);
   }
-  function onShareStop(mod: PaintShareModule): void {
+  function onShareStop(mod: BrushShareModule): void {
     mod.stopCursorLoop(entry, cursors);
     entry.shareMod = null;
     entry.readOnly = false;
@@ -640,7 +640,7 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
   wireProximity();
   positionHandles();
   // The semantic Window already owns the active-window key route. Adapt its
-  // narrower key value to Paint's shared history sample without crossing back
+  // narrower key value to Brush's shared history sample without crossing back
   // to a native event or an opaque DOM handle.
   entry.win.onKey((k) =>
     onKey({
@@ -680,7 +680,7 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
     view.setStatus(toolLabel("pencil"));
   })();
 
-  const driver: PaintDriver = {
+  const driver: BrushDriver = {
     ready,
     setTool,
     setSize,

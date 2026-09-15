@@ -1,8 +1,8 @@
-// Paint — pure, DOM-free model: the tool/size catalogs the toolbox renders,
+// Brush — pure, DOM-free model: the tool/size catalogs the toolbox renders,
 // the tool→label map for the statusbar, and the canvas-dimension constants +
 // clamp. No widget, no `document` — importable headless under `bun test`
-// (paint-model.test.ts) and by the no-DOM gate. The interactive chrome lives
-// in view.ts; the canvas machinery in paint-window.ts.
+// (brush-model.test.ts) and by the no-DOM gate. The interactive chrome lives
+// in view.ts; the canvas machinery in brush-window.ts.
 
 export const SAVE_DEBOUNCE_MS = 600;
 export const UNDO_LIMIT = 24;
@@ -70,14 +70,14 @@ export const TOOL_KEYS: Record<string, string> = {
 const TOOL_LABELS: Record<string, string> = Object.fromEntries(TOOLS.map((t) => [t.id, t.label]));
 
 export function toolLabel(tool: string): string {
-  return TOOL_LABELS[tool] || "Paint";
+  return TOOL_LABELS[tool] || "Brush";
 }
 
 // The window title = the file's basename with its extension stripped.
 export function pathLabel(path: string | null | undefined): string {
-  if (!path) return "Paint";
+  if (!path) return "Brush";
   const base = path.slice(path.lastIndexOf("/") + 1);
-  return base.replace(/\.[^.]+$/, "") || "Paint";
+  return base.replace(/\.[^.]+$/, "") || "Brush";
 }
 
 export function clampDim(v: number): number {

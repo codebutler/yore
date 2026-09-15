@@ -1,9 +1,9 @@
-// Paint body view — the toolkit window for ONE paint window: the left toolbox
+// Brush body view — the toolkit window for ONE brush window: the left toolbox
 // (8-tool grid + 4 size pips), the fg/bg swatch stack + 28-color palette, and
 // the yore-statusbar (tool name, coords, collab share-status chip). The center
-// canvas-wrap is an empty `Box` owned by the view. paint-window.ts composes
+// canvas-wrap is an empty `Box` owned by the view. brush-window.ts composes
 // Canvas and Box widgets into it for the artwork, preview, cursors, and resize
-// handles. Everything else about a paint window (drawing, undo, file
+// handles. Everything else about a brush window (drawing, undo, file
 // load/save, collab, peer windows, followById) is lifecycle in index.ts over
 // the driver. Zero app CSS: fluent styles + token colors only (dark mode flips
 // for free); the Win95 bevels are inset box-shadows off the accent token, same
@@ -30,9 +30,9 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { PALETTE } from "./palette.ts";
-import { TOOLS, SIZES, toolLabel } from "./paint-model.ts";
+import { TOOLS, SIZES, toolLabel } from "./brush-model.ts";
 
-export interface PaintViewOpts {
+export interface BrushViewOpts {
   onToolPick: (tool: string) => void;
   onSizePick: (size: number) => void;
   /** A palette swatch was pressed. `secondary` = right button → sets bg. */
@@ -41,7 +41,7 @@ export interface PaintViewOpts {
   onShareStatusClick: () => void;
 }
 
-export interface PaintViewHandle {
+export interface BrushViewHandle {
   root: Window;
   canvasHost: Box;
   setActiveTool(tool: string): void;
@@ -63,7 +63,7 @@ const BEVEL = [
   { color: accent(0.3), offsetX: -1, offsetY: -1, blur: 0, spread: 0, inset: true },
 ] as const;
 
-function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
+function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   const activeTool = signal("pencil");
   const activeSize = signal(1);
   const fgColor = signal(hexColor("#000000"));
@@ -245,6 +245,6 @@ function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
   };
 }
 
-export function buildPaintView(window: Window, opts: PaintViewOpts): PaintViewHandle {
-  return mountView(window, (cx) => paintView(cx, opts));
+export function buildBrushView(window: Window, opts: BrushViewOpts): BrushViewHandle {
+  return mountView(window, (cx) => brushView(cx, opts));
 }

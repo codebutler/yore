@@ -1,11 +1,11 @@
-// Paint — MS-Paint-style pixel editor on the sdk/gui toolkit. One window per
+// Brush — MS-Paint-style pixel editor on the sdk/gui toolkit. One window per
 // open image, keyed by VFS inode (survives renames via followById). This file
 // is the DOM-free lifecycle (the no-DOM gate): every yore-window uses
-// `PaintWin`, the shared DocWin-based semantic policy handle. The
+// `BrushWin`, the shared DocWin-based semantic policy handle. The
 // toolbox/palette/status window is toolkit widgets (view.ts); the base/
 // preview/cursor canvases + drawing + undo + load/save + collab canvas prep
-// live in paint-window.ts as toolkit Canvas/Box composition. Pure logic is in
-// paint-model.ts; collab
+// live in brush-window.ts as toolkit Canvas/Box composition. Pure logic is in
+// brush-model.ts; collab
 // transport is share.ts (a stroke-streaming binding over
 // js/yorelink/yorelink-doc.ts — it reads the shared `entry`); replay is
 // strokes.ts. Mirrors the document-editor spine (see .claude/rules/gui-apps.md
@@ -26,14 +26,14 @@ import { setWindowHistory, setWindowRevert } from "../../window-manager/window-p
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { followById } from "../../follow-by-id.ts";
-import { buildPaintView, type PaintViewHandle, type PaintViewOpts } from "./view.ts";
+import { buildBrushView, type BrushViewHandle, type BrushViewOpts } from "./view.ts";
 import {
-  createPaintDriver,
-  paintWindowInstanceKey,
-  type PaintEntry,
-  type PaintWin,
-} from "./paint-window.ts";
-import { pathLabel } from "./paint-model.ts";
+  createBrushDriver,
+  brushWindowInstanceKey,
+  type BrushEntry,
+  type BrushWin,
+} from "./brush-window.ts";
+import { pathLabel } from "./brush-model.ts";
 import type * as ShareModule from "./share.ts";
 import type { DocumentCfg } from "../../document-window.ts";
 
@@ -60,14 +60,14 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function livePaints(): PaintWin[] {
-  return getAllInstanceWindows("paint");
+function liveBrushWindows(): BrushWin[] {
+  return getAllInstanceWindows("brush");
 }
-function isWinVisible(win: PaintWin): boolean {
+function isWinVisible(win: BrushWin): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
-function newEntry(path: string | null, win: PaintWin, view: PaintViewHandle): PaintEntry {
+function newEntry(path: string | null, win: BrushWin, view: BrushViewHandle): BrushEntry {
   return {
     win,
     view,
@@ -99,23 +99,23 @@ function newEntry(path: string | null, win: PaintWin, view: PaintViewHandle): Pa
 
 // Build the driver over the view's canvas Box + run its ready (loadInto +
 // history).
-function attachDriver(entry: PaintEntry): Promise<void> {
-  entry.driver = createPaintDriver(entry.view.canvasHost, entry);
+function attachDriver(entry: BrushEntry): Promise<void> {
+  entry.driver = createBrushDriver(entry.view.canvasHost, entry);
   return entry.driver.ready;
 }
 
 export function create() {
-  const paintDocumentCfg: DocumentCfg = {
+  const brushDocumentCfg: DocumentCfg = {
     type: "image",
-    appLabel: "Paint",
+    appLabel: "Brush",
     fileIcon: "px-image",
     folderIcon: "px-paint-brush",
-    draftBody: { type: "image", creator: "paint", body: "" },
+    draftBody: { type: "image", creator: "brush", body: "" },
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf", "png"],
       async build(win, format: string) {
-        const driver = getWindowInstance(win, paintWindowInstanceKey)?.driver;
+        const driver = getWindowInstance(win, brushWindowInstanceKey)?.driver;
         if (!driver) return null;
         if (format === "png") return driver.snapshot();
         const { pdfFromImageSources } = await import("../../../sdk/platform/vendors/pdf-export.ts");
@@ -124,7 +124,7 @@ export function create() {
       },
     },
     extraMenuItems: (win) => {
-      const entry = getWindowInstance(win, paintWindowInstanceKey);
+      const entry = getWindowInstance(win, brushWindowInstanceKey);
       return [
         { separator: true },
         {
@@ -144,7 +144,7 @@ export function create() {
 
   // The view's click callbacks resolve the entry lazily off a holder (the
   // driver doesn't exist when the view is built), then dispatch to the driver.
-  function paintViewOpts(getEntry: () => PaintEntry | undefined): PaintViewOpts {
+  function brushViewOpts(getEntry: () => BrushEntry | undefined): BrushViewOpts {
     return {
       onToolPick: (t) => getEntry()?.driver?.setTool(t),
       onSizePick: (s) => getEntry()?.driver?.setSize(s),
@@ -159,7 +159,7 @@ export function create() {
     };
   }
 
-  async function onShareClick(entry: PaintEntry): Promise<void> {
+  async function onShareClick(entry: BrushEntry): Promise<void> {
     if (entry.share) {
       const mod = await shareModule();
       await mod.stopSharing(entry);
@@ -168,7 +168,7 @@ export function create() {
     const link = await beginSharingHost(entry);
     if (link) {
       entry.shareInfo = makeShareInfo({
-        app: "paint",
+        app: "brush",
         role: "host",
         link,
         parentWin: entry.win,
@@ -178,7 +178,7 @@ export function create() {
     }
   }
 
-  async function beginSharingHost(entry: PaintEntry): Promise<string | null> {
+  async function beginSharingHost(entry: BrushEntry): Promise<string | null> {
     entry.driver?.prepCanvas();
     const mod = await shareModule();
     entry.shareMod = mod;
@@ -200,7 +200,7 @@ export function create() {
     return link;
   }
 
-  async function beginSharingPeer(entry: PaintEntry, descriptor: PeerDescriptor): Promise<void> {
+  async function beginSharingPeer(entry: BrushEntry, descriptor: PeerDescriptor): Promise<void> {
     entry.driver?.prepCanvas();
     const mod = await shareModule();
     entry.shareMod = mod;
@@ -220,11 +220,11 @@ export function create() {
   // { roomId, secret, hostPubkey }.
   async function mountPeerWindow(descriptor: PeerDescriptor): Promise<void> {
     bindLifecycleListeners();
-    let entryRef: PaintEntry | undefined;
+    let entryRef: BrushEntry | undefined;
     const { win, value } = await mountToolkitWindow(
       {
-        app: "paint",
-        title: "paint-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        app: "brush",
+        title: "brush-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
         label: "Connecting…",
         minimized: true,
         minWidth: 360,
@@ -234,23 +234,23 @@ export function create() {
         isolated: true,
       },
       (window) =>
-        buildPaintView(
+        buildBrushView(
           window,
-          paintViewOpts(() => entryRef),
+          brushViewOpts(() => entryRef),
         ),
     );
-    const view = value as PaintViewHandle;
+    const view = value as BrushViewHandle;
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
-    setWindowInstance(win, paintWindowInstanceKey, entry);
+    setWindowInstance(win, brushWindowInstanceKey, entry);
     entryRef = entry;
     entry.shareInfo = makeShareInfo({
-      app: "paint",
+      app: "brush",
       role: "peer",
       parentWin: entry.win,
       link: buildJoinUrl({
-        scheme: "paint",
+        scheme: "brush",
         secret: descriptor.secret,
         hostPubkey: descriptor.hostPubkey,
       }),
@@ -258,7 +258,7 @@ export function create() {
     });
     entry.ready = attachDriver(entry)
       .then(() => beginSharingPeer(entry, descriptor))
-      .catch((e) => console.error("[paint] peer join failed:", e));
+      .catch((e) => console.error("[brush] peer join failed:", e));
     showWindowGroup(win);
   }
 
@@ -276,8 +276,8 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = onAppWindowClose("paint", (w) => {
-      const entry = getWindowInstance(w, paintWindowInstanceKey);
+    beforeCloseUnsub = onAppWindowClose("brush", (w) => {
+      const entry = getWindowInstance(w, brushWindowInstanceKey);
       if (!entry) return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       entry.driver?.flushSave();
@@ -288,8 +288,8 @@ export function create() {
       }
     });
     unbindPageHide = onPageHide(() => {
-      for (const win of livePaints())
-        getWindowInstance(win, paintWindowInstanceKey)?.driver?.flushSave();
+      for (const win of liveBrushWindows())
+        getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave();
     });
   }
 
@@ -298,31 +298,31 @@ export function create() {
     let target = path;
     if (!target) {
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
-      if (getAllInstanceWindows("paint").length === 0) {
-        const opened = await restoreDrafts(paintDocumentCfg);
+      if (getAllInstanceWindows("brush").length === 0) {
+        const opened = await restoreDrafts(brushDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(paintDocumentCfg);
+      target = await createDraft(brushDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
       if (!isWritablePath(target)) {
-        console.warn("[paint] cannot open missing read-only file:", target);
+        console.warn("[brush] cannot open missing read-only file:", target);
         return;
       }
       await ensureParentFolders(target).catch(() => null);
-      entryStat = await vfsWrite(target, { type: "image", creator: "paint", body: "" });
+      entryStat = await vfsWrite(target, { type: "image", creator: "brush", body: "" });
     }
     const id = entryStat.id!;
     const startPath = entryStat.path!;
-    let entryRef: PaintEntry | undefined;
+    let entryRef: BrushEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
-        app: "paint",
+        app: "brush",
         instanceKey: id,
-        title: "paint:" + id,
+        title: "brush:" + id,
         label: pathLabel(startPath),
-        document: paintDocumentCfg,
+        document: brushDocumentCfg,
         minimized: true,
         minWidth: 360,
         minHeight: 260,
@@ -331,16 +331,16 @@ export function create() {
         isolated: true,
       },
       (window) =>
-        buildPaintView(
+        buildBrushView(
           window,
-          paintViewOpts(() => entryRef),
+          brushViewOpts(() => entryRef),
         ),
     );
     const mountedWin = win;
-    if (!getWindowInstance(mountedWin, paintWindowInstanceKey)) {
+    if (!getWindowInstance(mountedWin, brushWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
-      setWindowInstance(mountedWin, paintWindowInstanceKey, entry);
+      setWindowInstance(mountedWin, brushWindowInstanceKey, entry);
       entryRef = entry;
       await attachDriver(entry);
       wireOwnerWindow(entry);
@@ -350,7 +350,7 @@ export function create() {
 
   // Owner-window wiring (not peer windows): the document menu's Undo/Redo +
   // "Revert to ▸", and cross-source rename following.
-  function wireOwnerWindow(entry: PaintEntry): void {
+  function wireOwnerWindow(entry: BrushEntry): void {
     setWindowHistory(entry.win, entry.history);
     setWindowRevert(entry.win, {
       enabled: () => !entry.share && isWritablePath(entry.path!),
@@ -376,16 +376,16 @@ export function create() {
   }
 
   function hide(): void {
-    for (const win of livePaints()) {
+    for (const win of liveBrushWindows()) {
       if (isWinVisible(win)) {
-        getWindowInstance(win, paintWindowInstanceKey)?.driver?.flushSave();
+        getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave();
         hideWindowGroup(win);
       }
     }
   }
 
   function isVisible(): boolean {
-    return livePaints().some(isWinVisible);
+    return liveBrushWindows().some(isWinVisible);
   }
 
   function openFile(entry: { path?: string }): void {
@@ -393,8 +393,8 @@ export function create() {
   }
 
   function onQuit(): void {
-    for (const win of livePaints()) {
-      const entry = getWindowInstance(win, paintWindowInstanceKey);
+    for (const win of liveBrushWindows()) {
+      const entry = getWindowInstance(win, brushWindowInstanceKey);
       if (!entry) continue;
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);

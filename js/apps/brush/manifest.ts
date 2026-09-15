@@ -1,5 +1,5 @@
 export const manifest = {
-  label: "Paint",
+  label: "Brush",
   kind: "app",
   category: "studio",
   icon: "px-paint-brush",
@@ -7,6 +7,7 @@ export const manifest = {
   description: "Pixel image editor.",
   keywords: [
     "paint",
+    "brush",
     "draw",
     "image",
     "picture",
@@ -18,13 +19,13 @@ export const manifest = {
     "editor",
   ],
   opens: ["image"],
-  help: "js/apps/paint/help.md",
+  help: "js/apps/brush/help.md",
   creates: [
     {
       label: "Image",
       type: "image",
       defaultName: "New Image",
-      defaultRecord: { type: "image", creator: "paint", body: "" },
+      defaultRecord: { type: "image", creator: "brush", body: "" },
     },
   ],
   module: () => import("./index.ts"),

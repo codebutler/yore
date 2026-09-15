@@ -884,7 +884,7 @@ const SCENES = [
       const path = "/Home/Documents/Visual Baseline.svg";
       await v.write(path, {
         type: "image",
-        creator: "paint",
+        creator: "brush",
         body:
           "data:image/svg+xml," +
           encodeURIComponent(
@@ -906,10 +906,10 @@ const SCENES = [
         encodeURIComponent(
           `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="72"><rect width="180" height="72" fill="${fill}"/><circle cx="45" cy="36" r="22" fill="#335d9b"/><path d="M90 18h68v36H90z" fill="#f4c95d"/></svg>`,
         );
-      await v.write(path, { type: "image", creator: "paint", body: image("#d9e7ff") });
+      await v.write(path, { type: "image", creator: "brush", body: image("#d9e7ff") });
       const entry = await v.write(path, {
         type: "image",
-        creator: "paint",
+        creator: "brush",
         body: image("#efd9ff"),
       });
       void history.openVersionHistory(entry);

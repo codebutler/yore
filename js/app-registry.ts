@@ -245,7 +245,7 @@ import { manifest as slideManifest } from "./apps/slide/manifest.ts";
 import { manifest as mailManifest } from "./apps/mail/manifest.ts";
 import { manifest as solitaireManifest } from "./apps/solitaire/manifest.ts";
 import { manifest as heartsManifest } from "./apps/hearts/manifest.ts";
-import { manifest as paintManifest } from "./apps/paint/manifest.ts";
+import { manifest as brushManifest } from "./apps/brush/manifest.ts";
 import { manifest as burstManifest } from "./apps/burst/manifest.ts";
 import { manifest as clockManifest } from "./apps/clock/manifest.ts";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.ts";
@@ -358,7 +358,7 @@ export const APPS: Record<string, AppManifest> = {
   mail: mailManifest,
   solitaire: solitaireManifest,
   hearts: heartsManifest,
-  paint: paintManifest,
+  brush: brushManifest,
   burst: burstManifest,
   clock: clockManifest,
   calendar: calendarManifest,

@@ -1,17 +1,17 @@
 import { test, expect } from "bun:test";
-import { toolLabel, pathLabel, clampDim, TOOLS, SIZES, TOOL_KEYS } from "./paint-model.ts";
+import { toolLabel, pathLabel, clampDim, TOOLS, SIZES, TOOL_KEYS } from "./brush-model.ts";
 
 test("toolLabel maps known tools and falls back", () => {
   expect(toolLabel("pencil")).toBe("Pencil");
   expect(toolLabel("ellipse")).toBe("Ellipse");
-  expect(toolLabel("bogus")).toBe("Paint");
+  expect(toolLabel("bogus")).toBe("Brush");
 });
 
 test("pathLabel strips folder + extension", () => {
-  expect(pathLabel("/Home/Documents/Paint/Sketch.png")).toBe("Sketch");
+  expect(pathLabel("/Home/Documents/Brush/Sketch.png")).toBe("Sketch");
   expect(pathLabel("/Home/no-ext")).toBe("no-ext");
-  expect(pathLabel(null)).toBe("Paint");
-  expect(pathLabel("")).toBe("Paint");
+  expect(pathLabel(null)).toBe("Brush");
+  expect(pathLabel("")).toBe("Brush");
 });
 
 test("clampDim clamps to [8, 4000] and rounds", () => {

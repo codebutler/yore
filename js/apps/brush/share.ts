@@ -1,9 +1,9 @@
-// Paint's sharing surface. Wraps js/yorelink/yorelink-doc.ts (the generic Yjs +
+// Brush's sharing surface. Wraps js/yorelink/yorelink-doc.ts (the generic Yjs +
 // Trystero session controller shared with Page/Sheet/Slide) with a stroke-
 // streaming binding: instead of diffing whole document state on a schedule,
 // completed strokes are pushed one at a time into a Y.Array<StrokeEnvelope>
-// as they're drawn (broadcastStroke, called directly by paint-window.ts /
-// index.ts whenever a stroke finishes — Paint never uses doc-collab's
+// as they're drawn (broadcastStroke, called directly by brush-window.ts /
+// index.ts whenever a stroke finishes — Brush never uses doc-collab's
 // generic pushLocal/seed). Late joiners replay the full stroke history
 // because it's all sitting in the CRDT already.
 //
@@ -19,7 +19,7 @@
 
 import { type Y, type awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { hexColor, type Canvas, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
-import type { PaintDraft, PaintEntry } from "./paint-window.ts";
+import type { BrushDraft, BrushEntry } from "./brush-window.ts";
 import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { current as currentIdentity } from "../../identity.ts";
@@ -29,7 +29,7 @@ import { cursorColorForPubkey } from "../../cursor-colors.ts";
 // flooded by hundreds of pointermoves a second.
 const CURSOR_THROTTLE_MS = 50;
 
-export interface PaintShareState {
+export interface BrushShareState {
   ydoc: Y.Doc;
   yArr: Y.Array<StrokeEnvelope>;
   awareness: awarenessProtocol.Awareness;
@@ -37,15 +37,15 @@ export interface PaintShareState {
   rafId: number | null;
 }
 
-type PaintShareEntry = PaintEntry;
+type BrushShareEntry = BrushEntry;
 
-function shareState(entry: PaintShareEntry): PaintShareState | null {
+function shareState(entry: BrushShareEntry): BrushShareState | null {
   return entry.share ?? null;
 }
 
-const collab = createYoreLink<PaintShareEntry>({
+const collab = createYoreLink<BrushShareEntry>({
   appId: "yore-board",
-  scheme: "paint",
+  scheme: "brush",
   createBinding({ ydoc, awareness, entry }) {
     const yArr = ydoc.getArray<StrokeEnvelope>("strokes");
     entry.share = { ydoc, yArr, awareness, lastCursorSentAt: 0, rafId: null };
@@ -88,7 +88,7 @@ export const { isSharing, startHost, startPeer, stopSharing } = collab;
 // it to peers via Y.Array. The transact origin 'local' prevents the
 // binding's own observer from double-painting strokes that the local
 // pointer handler already drew.
-export async function broadcastStroke(entry: PaintShareEntry, stroke: PaintDraft): Promise<void> {
+export async function broadcastStroke(entry: BrushShareEntry, stroke: BrushDraft): Promise<void> {
   const share = shareState(entry);
   if (!isSharing(entry) || !share) return;
   const id = currentIdentity();
@@ -104,7 +104,7 @@ export async function broadcastStroke(entry: PaintShareEntry, stroke: PaintDraft
   }, "local");
 }
 
-export function broadcastCursor(entry: PaintShareEntry, x: number, y: number): void {
+export function broadcastCursor(entry: BrushShareEntry, x: number, y: number): void {
   const share = shareState(entry);
   if (!isSharing(entry) || !share) return;
   const now = Date.now();
@@ -117,7 +117,7 @@ export function broadcastCursor(entry: PaintShareEntry, x: number, y: number): v
   });
 }
 
-export function startCursorLoop(entry: PaintShareEntry, cursors: Canvas): void {
+export function startCursorLoop(entry: BrushShareEntry, cursors: Canvas): void {
   const share = shareState(entry);
   if (!share || share.rafId) return;
   const tick = () => {
@@ -134,14 +134,14 @@ export function startCursorLoop(entry: PaintShareEntry, cursors: Canvas): void {
   share.rafId = requestAnimationFrame(tick);
 }
 
-export function stopCursorLoop(entry: PaintShareEntry, cursors: Canvas): void {
+export function stopCursorLoop(entry: BrushShareEntry, cursors: Canvas): void {
   const share = shareState(entry);
   if (share?.rafId) cancelAnimationFrame(share.rafId);
   if (share) share.rafId = null;
   cursors.scene([]);
 }
 
-function renderCursors(entry: PaintShareEntry, cursors: Canvas): void {
+function renderCursors(entry: BrushShareEntry, cursors: Canvas): void {
   const primitives: CanvasPrimitive[] = [];
   const share = shareState(entry);
   if (!share) {

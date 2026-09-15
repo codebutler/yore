@@ -4,7 +4,7 @@ import type {
   CanvasPixelEditor,
   CanvasPixels,
 } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
-import type { PaintDraft } from "./paint-window.ts";
+import type { BrushDraft } from "./brush-window.ts";
 import { applyStroke } from "./strokes.ts";
 
 function editorFor(calls: string[]): CanvasPixelEditor {
@@ -38,7 +38,7 @@ function editorFor(calls: string[]): CanvasPixelEditor {
   };
 }
 
-function draft(tool: string): PaintDraft {
+function draft(tool: string): BrushDraft {
   return {
     tool,
     color: "#123456",
@@ -53,7 +53,7 @@ function draft(tool: string): PaintDraft {
   };
 }
 
-test("Paint stroke replay stays on closed editor-domain operations", () => {
+test("Brush stroke replay stays on closed editor-domain operations", () => {
   const calls: string[] = [];
   const editor = editorFor(calls);
 

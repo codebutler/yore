@@ -1,0 +1,45 @@
+js/linux/wayland-surface-backing.test.ts
+  s_29a48804be3583::t_2d827af75eb42d 1-29
+js/linux/wayland-surface-backing.ts
+  s_9723d9dff3dc3b::t_0764ca364bdd88 1-24
+js/linux/wayland-window-host.ts
+  s_9723d9dff3dc3b::t_a7ee01199e512c 13,23-24,28,30-33,36-37
+sdk/gui/widgets/canvas.test.ts
+  s_c3e76b8ba3ed6a::t_fd0245ee44728b 124,132-143
+sdk/gui/widgets/canvas.ts
+  s_9723d9dff3dc3b::t_e3bd0e99cd56d6 38,138-148
+sdk/platform/renderer/canvas-surface.ts
+  s_c3e76b8ba3ed6a::t_ede38b757f63d6 7,108,114-130,145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f1b8c8fd1be61f8c3bf8cd904020ffa8e1786717",
+  "prompts": {},
+  "sessions": {
+    "s_29a48804be3583": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d766e948-7d16-42c3-b360-7c4d04be024f",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_9723d9dff3dc3b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6292bc86-2945-43a2-9214-91045e946fd1",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c3e76b8ba3ed6a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9e57c37-2cf7-41ac-87e9-b7225a048c8b",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

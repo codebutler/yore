@@ -35,6 +35,7 @@ import { acquireResourceLock, type ResourceLock } from "../resource-lock.ts";
 import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
+  LINUX_ROOT,
   acknowledgeGuestBootExport,
   advertiseGuestBootDurability,
   archiveGuestBootMirror,
@@ -49,18 +50,27 @@ import {
   recoverInterruptedLinuxInstall,
   rollbackBootGeneration,
   resetLinuxState,
+  commitInstalledLinuxState,
   saveLinuxState,
   writeBootSelection,
 } from "./linux-store.ts";
 
-function bootExportDbg(payload: Record<string, unknown>) {
+function linuxDebug(flag: string, prefix: string, payload: Record<string, unknown>) {
   try {
-    if (globalThis.localStorage?.getItem("yore.linux.bootExportDebug") === "1") {
-      console.log("[linux-boot-export]", payload);
+    if (globalThis.localStorage?.getItem(flag) === "1") {
+      console.log(prefix, payload);
     }
   } catch {
     /* private-mode / non-window */
   }
+}
+
+function bootExportDbg(payload: Record<string, unknown>) {
+  linuxDebug("yore.linux.bootExportDebug", "[linux-boot-export]", payload);
+}
+
+function initDbg(payload: Record<string, unknown>) {
+  linuxDebug("yore.linux.initDebug", "[linux-init]", payload);
 }
 
 const DISK_AUTOSAVE_MS = 30_000;
@@ -125,6 +135,8 @@ export type LinuxBootProgress =
       written?: number;
       total?: number;
       detail?: string;
+      file?: string;
+      copying?: boolean;
     }
   | { stage: "saving"; mode: LinuxMode; written?: number; total?: number }
   | { stage: "ready"; mode: LinuxMode }
@@ -210,24 +222,40 @@ export function createKernelService(
     const line = lastGuestStatusLine(text);
     if (!line || line === lastGuestStatus) return;
     lastGuestStatus = line;
+    initDbg({ guest: line });
     if (!stateDiskInstalled && activeMode) void reportInstallingProgress(activeMode);
+  }
+
+  function isBootExportPath(path: string) {
+    return path.includes(`${LINUX_ROOT}/boot/`);
   }
 
   async function reportInstallingProgress(mode: LinuxMode) {
     const progress = await guestBootExportProgress(bootExportExpected ?? undefined);
-    bootExportDbg({
-      written: progress.written,
+    const written = progress.written;
+    const inflight = liveWriteSizes()
+      .filter((file) => isBootExportPath(file.path) && file.size > 0)
+      .sort((a, b) => b.size - a.size);
+    const file = inflight[0]?.path.split("/").pop();
+    const payload = {
+      written,
       expected: progress.expected,
       files: progress.files,
       liveWrites: liveWriteSizes(),
       detail: lastGuestStatus,
-    });
+      file,
+      copying: inflight.length > 0,
+    };
+    bootExportDbg(payload);
+    initDbg(payload);
     reportBootProgress({
       stage: "installing",
       mode,
-      written: progress.written,
+      written,
       total: progress.expected,
       detail: lastGuestStatus ?? undefined,
+      file,
+      copying: inflight.length > 0,
     });
   }
 
@@ -356,6 +384,12 @@ export function createKernelService(
             diskBytes: img.stateBaseline.diskBytes,
             base: img.stateBaseline.source,
           };
+          await saveLinuxState(state, undefined, mode);
+        } else if (state.installed && !state.base && img.stateBaseline) {
+          // An earlier commit dropped `base` after first activation. Re-pin the
+          // current image so rematerialize applies the preseeded ext2 under the
+          // incremental journal instead of replaying dirties onto zeros.
+          state = { ...state, base: img.stateBaseline.source };
           await saveLinuxState(state, undefined, mode);
         }
       }
@@ -683,14 +717,13 @@ export function createKernelService(
     stateDiskInstalled = true;
     return {
       manifest,
-      state: {
-        installed: true,
+      state: commitInstalledLinuxState(current, {
         bootMode: mode,
         diskBytes: current?.diskBytes ?? stateDiskBytes,
         generation: manifest.generation,
         kernelAbi: ENGINE_ABI,
         systemPath: manifest.system,
-      },
+      }),
     };
   }
 

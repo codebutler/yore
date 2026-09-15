@@ -12,6 +12,18 @@ export type LinuxBootProgressPresentation = {
 
 const mib = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`;
 
+const HOST_ENGINE_LOG = /^\[(?:wayland|vsock|snd|linux)\]|^Starting cpu /;
+
+/** Host-side engine chatter that must not look like guest/kernel progress. */
+export function isHostEngineLog(line: string): boolean {
+  return HOST_ENGINE_LOG.test(line);
+}
+
+/** Guest /init and activation lines (`yore: …` from nix-wasm bootstrap). */
+export function isUserspaceStatusLine(line: string): boolean {
+  return line.startsWith("yore:");
+}
+
 /** Last printable guest/kernel line for the first-boot toast. */
 export function lastGuestStatusLine(text: string): string | null {
   const esc = String.fromCharCode(27);
@@ -25,7 +37,7 @@ export function lastGuestStatusLine(text: string): string | null {
     .map((part) => part.trim())
     .filter(Boolean)
     .at(-1);
-  if (!line || line.startsWith("[worker error]")) return null;
+  if (!line || line.startsWith("[worker error]") || isHostEngineLog(line)) return null;
   return line.length > 72 ? `${line.slice(0, 71)}…` : line;
 }
 
@@ -55,16 +67,36 @@ export function presentLinuxBootProgress(
     case "installing": {
       const written = progress.written ?? 0;
       const hasBytes = progress.total != null && progress.total > 0 && written > 0;
+      const label = progress.file ? progress.file : "boot files";
+      const userspace = !!progress.detail && isUserspaceStatusLine(progress.detail);
+      // Leftover kernel/initramfs from a previous attempt is not this boot's
+      // copy. Until /init prints `yore:` or a writer is in flight, say so.
+      if (hasBytes && progress.copying === false && !userspace) {
+        return {
+          title,
+          text: progress.detail ? `Starting Linux… ${progress.detail}` : "Starting userspace…",
+        };
+      }
+      if (hasBytes && progress.copying === false) {
+        return {
+          title,
+          text: progress.detail
+            ? `Copied ${mib(written)}. ${progress.detail}`
+            : `Copied ${mib(written)} of boot files. Waiting for the next file…`,
+          value: written,
+          max: progress.total,
+        };
+      }
       if (hasBytes) {
         return {
           title,
-          text: `Copying boot files… ${mib(written)} / ${mib(progress.total!)}`,
+          text: `Copying ${label}… ${mib(written)} / ${mib(progress.total!)}`,
           value: written,
           max: progress.total,
         };
       }
       if (written > 0) {
-        return { title, text: `Copying boot files… ${mib(written)}` };
+        return { title, text: `Copying ${label}… ${mib(written)}` };
       }
       return {
         title,

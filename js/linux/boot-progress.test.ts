@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { lastGuestStatusLine, presentLinuxBootProgress } from "./boot-progress.ts";
+import { isHostEngineLog, lastGuestStatusLine, presentLinuxBootProgress } from "./boot-progress.ts";
 
 describe("Linux boot progress presentation", () => {
   test("keeps install and restore work visibly distinct", () => {
@@ -62,6 +62,41 @@ describe("Linux boot progress presentation", () => {
       value: 10 * 1048576,
       max: 40 * 1048576,
     });
+    expect(
+      presentLinuxBootProgress({
+        stage: "installing",
+        mode: "nommu",
+        written: 7 * 1048576,
+        total: 50 * 1048576,
+        file: "initramfs.cpio.gz",
+        copying: true,
+      }),
+    ).toMatchObject({
+      text: "Copying initramfs.cpio.gz… 7 MB / 50 MB",
+    });
+    expect(
+      presentLinuxBootProgress({
+        stage: "installing",
+        mode: "nommu",
+        written: 7 * 1048576,
+        total: 50 * 1048576,
+        copying: false,
+      }),
+    ).toMatchObject({
+      text: "Starting userspace…",
+    });
+    expect(
+      presentLinuxBootProgress({
+        stage: "installing",
+        mode: "nommu",
+        written: 7 * 1048576,
+        total: 50 * 1048576,
+        copying: false,
+        detail: "yore: copying seed store (this may take a while)…",
+      }),
+    ).toMatchObject({
+      text: "Copied 7 MB. yore: copying seed store (this may take a while)…",
+    });
   });
 
   test("surfaces the last guest line while first boot has no export bytes yet", () => {
@@ -77,6 +112,24 @@ describe("Linux boot progress presentation", () => {
     expect(lastGuestStatusLine("\x1b[32mok\x1b[0m\n[    2.1] Mounted /nix\n")).toBe(
       "[    2.1] Mounted /nix",
     );
+    expect(isHostEngineLog("[wayland] host idle-wake armed: raised_irqs[0] @0x7ed6d008")).toBe(
+      true,
+    );
+    expect(
+      lastGuestStatusLine("[wayland] host idle-wake armed: raised_irqs[0] @0x7ed6d008"),
+    ).toBeNull();
+    expect(
+      presentLinuxBootProgress({
+        stage: "installing",
+        mode: "nommu",
+        written: 7 * 1048576,
+        total: 50 * 1048576,
+        copying: false,
+        detail: "Run /init as init process",
+      }),
+    ).toMatchObject({
+      text: "Starting Linux… Run /init as init process",
+    });
   });
 
   test("marks ready and error states as finished", () => {

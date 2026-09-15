@@ -126,16 +126,21 @@ export function asBlob(data: BufferSource | Blob): Blob {
 }
 
 /** In-flight `openWrite` handles, including deferred 9P copies. `stat()` must
- * report `writer.size` — IndexedDB still holds the last flush. */
-const liveWriters = new Map<string, VfsWriter>();
+ * report `writer.size` — IndexedDB still holds the last flush.
+ * Lives on globalThis so Vite HMR cannot split the map from the writers. */
+type LiveWriterMap = Map<string, VfsWriter>;
+function liveWriterMap(): LiveWriterMap {
+  const g = globalThis as typeof globalThis & { __yoreLiveWriters?: LiveWriterMap };
+  return (g.__yoreLiveWriters ??= new Map());
+}
 
 export function liveWriteSize(path: string): number | undefined {
-  const writer = liveWriters.get(path);
+  const writer = liveWriterMap().get(path);
   return writer ? writer.size : undefined;
 }
 
 export function liveWriteSizes(): Array<{ path: string; size: number }> {
-  return [...liveWriters.entries()].map(([path, writer]) => ({ path, size: writer.size }));
+  return [...liveWriterMap().entries()].map(([path, writer]) => ({ path, size: writer.size }));
 }
 
 /** Persist / load surface used by createWriter — vfs/index wires real I/O. */
@@ -220,7 +225,7 @@ export async function createWriter(
         closed = false;
         throw error;
       }
-      if (liveWriters.get(path) === writer) liveWriters.delete(path);
+      if (liveWriterMap().get(path) === writer) liveWriterMap().delete(path);
     },
     async abort() {
       if (closed) return;
@@ -231,10 +236,10 @@ export async function createWriter(
         closed = false;
         throw error;
       }
-      if (liveWriters.get(path) === writer) liveWriters.delete(path);
+      if (liveWriterMap().get(path) === writer) liveWriterMap().delete(path);
       // Leave durable bytes as-is for append-resume.
     },
   };
-  liveWriters.set(path, writer);
+  liveWriterMap().set(path, writer);
   return writer;
 }

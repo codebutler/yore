@@ -8,6 +8,31 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-09-15 (**activation commit dropped the preseeded `base`**).
+> First boot of a schema-3 image pins `state.base` and rematerializes the
+> ext2 under later CBHD dirties. After the guest exported its boot mirror,
+> `prepareBootMirrorState` rewrote `state.json` without `base`. The next
+> cold boot replayed only those dirties onto zeros: `/init` mounted a
+> holey ext4, saw no `/.yore-linux-installed`, mkfs'd vdb ("first boot /
+> reset"), then failed `seed squashfs missing` because schema-3 has no
+> `/dev/vda`. Activation now keeps `base`; a second-boot repair re-pins
+> it when the current image still has a matching baseline. If this
+> session already persisted the mkfs wipe, Reset Linux and reboot.
+
+> **Last updated:** 2026-09-14 (**`/init` hang was a VFS Proxy + toast lie**).
+> After `Run /init as init process` the guest was silent and the toast said
+> `Copied 7 MB. [wayland] host idle-wake armed…`. That 7 MB is a leftover
+> kernel export from an earlier attempt; the Wayland line is host engine
+> chatter, not guest progress. `/init` (nix-wasm `bootstrap.nix`) mounts
+> YoreFS over 9P before it prints `yore:`. A `Proxy` around the VFS module
+> namespace — added so first-boot copy progress could see 9P writes — is a
+> likely hang on that first mount (`Reflect.get` + module namespace). The
+> engine again gets the real VFS; live writer sizes stay on
+> `globalThis.__yoreLiveWriters`. Host `[wayland]`/`[vsock]`/`[snd]` lines
+> are ignored, and leftover bytes without a `yore:` line read as
+> "Starting userspace…". Flip `localStorage["yore.linux.initDebug"]="1"`
+> for `[linux-init]` guest/export lines.
+
 > **Last updated:** 2026-09-14 (**first-boot copy uses live 9P writer size**).
 > The toast could sit on `7 MB / 50 MB` for the whole initramfs copy:
 > 9P `openWrite({ deferPersistence: true })` only flushes on close, so

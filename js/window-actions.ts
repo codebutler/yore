@@ -15,7 +15,7 @@ import { saveClusterOpenState } from "./window-manager/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
-import { fxEnabled } from "./window-effects/prefs.ts";
+import { closeEffect, fxEnabled } from "./window-effects/prefs.ts";
 import { WindowHandle } from "../sdk/platform/window.ts";
 import {
   applyFrameStateFor,
@@ -181,7 +181,9 @@ export function destroyWindowGroup(
   win.takeSheetTeardown()?.();
   const members = clusterMembers(win);
   const host = effects();
-  if (host.hostsEnabled() && fxEnabled("burn") && !isMobile()) host.burn(members, opts.origin);
+  const style = closeEffect();
+  if (style !== "none" && host.hostsEnabled() && !isMobile())
+    host.dissolve(style, members, opts.origin);
   const expected = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
   for (const member of members) {
     const transition = applyFrameStateFor(member, {

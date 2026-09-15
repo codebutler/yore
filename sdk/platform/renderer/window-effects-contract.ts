@@ -32,6 +32,13 @@ export interface WindowEffectRect {
 
 export type WindowEffectDirection = "minimize" | "restore";
 
+/**
+ * The close-window dissolve looks. `burn` is Compiz's fire; `snap` turns the
+ * window to dust that blows away. Policy (`js/window-effects/prefs.ts`)
+ * adds `none` on top of this as the user's off switch.
+ */
+export type WindowCloseEffect = "burn" | "snap";
+
 export interface WindowEffectsHost {
   readonly hostsEnabled: () => boolean;
   readonly minimizeTarget: (window: WindowHandle) => WindowEffectRect | null;
@@ -55,11 +62,15 @@ export interface WindowEffectsHost {
     onComplete: () => void,
   ) => Promise<boolean>;
   /**
-   * Burn closing windows away. `origin` is the control that triggered the
-   * close (viewport px); the fire spreads out from it. Without one the front
-   * sweeps up from the bottom edge.
+   * Dissolve closing windows away in the given style. `origin` is the
+   * control that triggered the close (viewport px); the effect spreads out
+   * from it. Without one the front sweeps along the style's own axis.
    */
-  readonly burn: (members: readonly WindowHandle[], origin?: WindowEffectRect | null) => void;
+  readonly dissolve: (
+    style: WindowCloseEffect,
+    members: readonly WindowHandle[],
+    origin?: WindowEffectRect | null,
+  ) => void;
   readonly morphResize: (window: WindowHandle, apply: () => void) => Promise<void>;
   /**
    * Jelly-mesh a live window for the length of a drag/resize. `grab` pins the

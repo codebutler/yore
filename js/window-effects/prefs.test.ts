@@ -1,14 +1,28 @@
 import { describe, expect, test, beforeEach } from "bun:test";
-import { fxEnabled, setFxEnabled, fxList, type FxName } from "./prefs.ts";
 
-const NAMES: FxName[] = ["wobbly", "burn", "genie", "cube"];
+const memStore = new Map<string, string>();
+(globalThis as unknown as { localStorage: Storage }).localStorage = {
+  getItem: (k: string) => memStore.get(k) ?? null,
+  setItem: (k: string, v: string) => void memStore.set(k, v),
+  removeItem: (k: string) => void memStore.delete(k),
+  clear: () => memStore.clear(),
+  key: () => null,
+  length: 0,
+} as Storage;
+
+const { fxEnabled, setFxEnabled, fxList, closeEffect, setCloseEffect, CLOSE_EFFECTS } =
+  await import("./prefs.ts");
+type FxName = "wobbly" | "genie" | "cube";
+
+const NAMES: FxName[] = ["wobbly", "genie", "cube"];
 
 describe("window-effects/prefs", () => {
   beforeEach(() => {
+    memStore.clear();
     for (const n of NAMES) setFxEnabled(n, true);
   });
 
-  test("all effects default on", () => {
+  test("all toggles default on", () => {
     const list = fxList();
     for (const n of NAMES) expect(list[n]).toBe(true);
   });
@@ -19,9 +33,52 @@ describe("window-effects/prefs", () => {
     expect(fxEnabled("cube")).toBe(true);
   });
 
-  test("fxList includes genie and cube", () => {
+  test("fxList includes genie, cube and the close choice", () => {
     const list = fxList();
     expect("genie" in list).toBe(true);
     expect("cube" in list).toBe(true);
+    expect(list.close).toBe("burn");
+  });
+});
+
+describe("window-effects/prefs close effect", () => {
+  beforeEach(() => memStore.clear());
+
+  test("defaults to burn", () => {
+    expect(closeEffect()).toBe("burn");
+  });
+
+  test("offers every style", () => {
+    expect([...CLOSE_EFFECTS].sort()).toEqual(["burn", "none", "snap"]);
+  });
+
+  test("setCloseEffect persists the choice", () => {
+    expect(setCloseEffect("snap")).toBe("snap");
+    expect(closeEffect()).toBe("snap");
+    expect(memStore.get("yore.fx.close")).toBe("snap");
+    setCloseEffect("none");
+    expect(closeEffect()).toBe("none");
+  });
+
+  test("an unknown value falls back to burn", () => {
+    memStore.set("yore.fx.close", "explode");
+    expect(closeEffect()).toBe("burn");
+    expect(setCloseEffect("explode" as never)).toBe("burn");
+  });
+
+  test("migrates the legacy burn toggle: off stays off", () => {
+    memStore.set("yore.fx.burn", "0");
+    expect(closeEffect()).toBe("none");
+  });
+
+  test("migrates the legacy burn toggle: on stays burn", () => {
+    memStore.set("yore.fx.burn", "1");
+    expect(closeEffect()).toBe("burn");
+  });
+
+  test("an explicit choice wins over the legacy toggle", () => {
+    memStore.set("yore.fx.burn", "0");
+    memStore.set("yore.fx.close", "snap");
+    expect(closeEffect()).toBe("snap");
   });
 });

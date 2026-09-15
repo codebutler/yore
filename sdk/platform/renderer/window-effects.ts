@@ -2,6 +2,7 @@
 // value rectangles; the active renderer supplies native realization.
 
 import type {
+  WindowCloseEffect,
   WindowEffectDirection,
   WindowEffectRect,
   WindowEffectsHost,
@@ -18,7 +19,7 @@ const noop: WindowEffectsHost = {
   flip: (_windows, _target, _direction, onComplete) => onComplete(),
   genieMinimize: async (_lead, _target, _members, _onComplete) => false,
   genieRestore: async (_lead, _target, _members, _onComplete) => false,
-  burn: () => {},
+  dissolve: () => {},
   morphResize: async (_window, apply) => apply(),
   wobble: () => null,
   compositor: windowEffectsCompositor,
@@ -32,4 +33,10 @@ export function windowEffects(): WindowEffectsHost {
   return installed ?? noop;
 }
 
-export type { WindowEffectDirection, WindowEffectRect, WindowEffectsHost, WindowWobbleGesture };
+export type {
+  WindowCloseEffect,
+  WindowEffectDirection,
+  WindowEffectRect,
+  WindowEffectsHost,
+  WindowWobbleGesture,
+};

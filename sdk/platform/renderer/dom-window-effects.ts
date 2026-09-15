@@ -5,8 +5,13 @@
 import { captureWindow, windowEffectsCompositor } from "../compositor.ts";
 import type { WindowHandle } from "../window.ts";
 import { runBurn } from "./window-effects-burn.ts";
-import type { WindowEffectRect, WindowEffectsHost } from "./window-effects-contract.ts";
+import type {
+  WindowCloseEffect,
+  WindowEffectRect,
+  WindowEffectsHost,
+} from "./window-effects-contract.ts";
 import { runGenie } from "./window-effects-genie.ts";
+import { runSnap } from "./window-effects-snap.ts";
 import { beginWobble, cancelWobble } from "./window-effects-wobbly.ts";
 import { registerWindowEffects } from "./window-effects.ts";
 
@@ -142,8 +147,15 @@ async function genieRestore(
   return true;
 }
 
-function burn(members: readonly WindowHandle[], origin?: WindowEffectRect | null): void {
+const dissolveRuns: Record<WindowCloseEffect, typeof runBurn> = { burn: runBurn, snap: runSnap };
+
+function dissolve(
+  style: WindowCloseEffect,
+  members: readonly WindowHandle[],
+  origin?: WindowEffectRect | null,
+): void {
   if (!windowEffectsCompositor.hostsEnabled()) return;
+  const run = dissolveRuns[style];
   const pending = members
     .filter((member) => !member.flag("minimized") && native(member).style.visibility !== "hidden")
     .map(async (member) => {
@@ -157,7 +169,7 @@ function burn(members: readonly WindowHandle[], origin?: WindowEffectRect | null
       if (!shot) continue;
       cancelWobble(native(shot.member), false);
       windowEffectsCompositor.skip(shot.member, true);
-      void runBurn(shot.snapshot.canvas, shot.snapshot.rect, { origin });
+      void run(shot.snapshot.canvas, shot.snapshot.rect, { origin });
     }
   });
 }
@@ -210,7 +222,7 @@ const domWindowEffects: WindowEffectsHost = {
   flip,
   genieMinimize,
   genieRestore,
-  burn,
+  dissolve,
   morphResize,
   wobble,
   compositor: windowEffectsCompositor,

@@ -43,7 +43,7 @@ function overInteractiveChrome(event: Event): boolean {
     return (
       node.classList.contains("yore-window") ||
       node.id === "yore-taskbar" ||
-      tag === "yore-desktop-icon" ||
+      node.classList.contains("yore-desktop-icon") ||
       tag === "a" ||
       tag === "button" ||
       tag === "input" ||

@@ -1,0 +1,496 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/widgets/box.ts";
+import { RetainedScene } from "./retained-scene.ts";
+import { SceneLayout } from "./scene-layout.ts";
+import { SkiaText } from "./skia-text.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+test("wrapped anonymous flex text retains its allocated width after paragraph measurement", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const root = new Box().flexRow().items("center").w(70).h(60).text("one two three");
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const typography = {
+    family: "ui" as const,
+    size: 20,
+    lineHeight: { unit: "px" as const, value: 20 },
+  };
+  try {
+    expect(text.measure("one two three", typography)).toMatchObject({ width: 104, height: 20 });
+    expect(text.measure("one two three", typography, 70)).toMatchObject({
+      width: 56,
+      height: 40,
+    });
+    layout.flush(scene, {
+      typography,
+      measureText: (value, style, width) => text.measure(value, style, width),
+      metrics: {
+        viewportWidth: 70,
+        viewportHeight: 60,
+        containingWidth: 70,
+        containingHeight: 60,
+        fontSize: 20,
+        characterWidth: 10,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+    });
+    expect(layout.get(root.id).textRect).toMatchObject({
+      left: 0,
+      top: 10,
+      width: 70,
+      height: 40,
+    });
+  } finally {
+    layout.dispose();
+    scene.dispose();
+    text.dispose();
+  }
+});
+
+test("text measurement and painting share glyph positions, spacing and baseline", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const surface = kit.MakeSurface(240, 80)!;
+  const paint = new kit.Paint();
+  let image;
+  try {
+    const style = {
+      size: 20,
+      letterSpacing: 0.05,
+      lineHeight: { unit: "px", value: 30 },
+      align: "right",
+    } as const;
+    const value = "12 ±÷×−";
+    const measured = text.measure(value, style);
+    expect(measured.height).toBe(30);
+    expect(measured.width).toBeGreaterThan(30);
+    expect(measured.baseline).toBeGreaterThan(0);
+    expect(measured.baseline).toBeLessThan(30);
+    expect(text.measure(value, { ...style, letterSpacing: 0 }).width).toBe(
+      measured.width - Array.from(value).length,
+    );
+    surface.getCanvas().clear(kit.BLACK);
+    paint.setColor(kit.WHITE);
+    expect(text.draw(surface.getCanvas(), value, style, 10, 10, 200, paint)).toEqual(measured);
+    surface.flush();
+    image = surface.makeImageSnapshot();
+    const pixels = image.readPixels(0, 0, {
+      width: 240,
+      height: 80,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+    let lit = 0;
+    for (let y = 0; y < 80; y++)
+      for (let x = 0; x < 240; x++) {
+        if (pixels[(y * 240 + x) * 4] === 0) continue;
+        lit++;
+        expect(x).toBeGreaterThanOrEqual(Math.floor(210 - measured.width));
+        expect(x).toBeLessThanOrEqual(210);
+        expect(y).toBeGreaterThanOrEqual(10);
+        expect(y).toBeLessThan(40);
+      }
+    expect(lit).toBeGreaterThan(50);
+    expect(text.resourceCount).toBe(1); // One owned paragraph font provider.
+    text.measure("99", style);
+    expect(text.resourceCount).toBe(1);
+  } finally {
+    image?.delete();
+    paint.delete();
+    surface.dispose();
+    text.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+  expect(() => text.measure("1", { size: 20 })).toThrow("disposed");
+  text.dispose();
+});
+
+test("unresolved fonts and missing glyphs fail explicitly", () => {
+  const text = new SkiaText(kit, { ui: face });
+  try {
+    expect(() => text.measure("1", { size: "inherit" })).toThrow("resolved");
+    expect(() => text.measure("1", { family: "display", size: 20 })).toThrow("not registered");
+    expect(() => text.measure("🙂", { size: 20 })).toThrow("Missing glyph");
+    expect(() => text.measure("1\n2", { size: 20, pre: true })).toThrow("preformatted");
+  } finally {
+    text.dispose();
+  }
+});
+
+test("display role preserves Bitcount color glyphs and fractional browser advances", () => {
+  const bytes = new Uint8Array(readFileSync(new URL("../../../fonts/gf-02.woff2", import.meta.url)))
+    .buffer;
+  const text = new SkiaText(kit, { display: bytes });
+  const surface = kit.MakeSurface(320, 60)!;
+  const paint = new kit.Paint();
+  try {
+    const style = { family: "display", size: 26, lineHeight: 1.05 } as const;
+    // Actual Chromium Canvas measureText with the same file: 78.00010681152344.
+    expect(text.measure("Error", style).width).toBeCloseTo(78.00010681152344, 3);
+    for (const value of ["0123456789", ".-", "Error"])
+      expect(text.measure(value, style).width).toBeGreaterThan(0);
+    surface.getCanvas().clear(kit.WHITE);
+    paint.setColor(kit.BLACK);
+    text.draw(surface.getCanvas(), "Error", style, 10, 10, 280, paint);
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: 320,
+        height: 60,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      let colored = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) colored++;
+      expect(colored).toBeGreaterThan(20);
+    } finally {
+      image.delete();
+    }
+  } finally {
+    paint.delete();
+    surface.dispose();
+    text.dispose();
+  }
+});
+
+test("normal text collapses ASCII whitespace but preserves non-breaking spaces", () => {
+  const text = new SkiaText(kit, { ui: face });
+  try {
+    const style = { size: 20, lineHeight: 1 } as const;
+    expect(text.measure(" \talpha\n beta ", style)).toEqual(text.measure("alpha beta", style));
+    expect(text.measure("", style).width).toBe(0);
+    expect(text.measure(" \t\n\r\f ", style).width).toBe(0);
+    expect(text.measure("\u00a0", style).width).toBeGreaterThan(0);
+    expect(text.measure("\u00a0alpha\u00a0", style).width).toBe(56);
+    expect(text.measure("alpha beta", style, 48).height).toBe(40);
+    expect(text.measure("alpha beta", { ...style, nowrap: true }, 48).height).toBe(20);
+    const ellipsis = { ...style, ellipsis: true } as const;
+    expect(text.intrinsic("alpha beta", ellipsis)).toEqual({ minWidth: 80, maxWidth: 80 });
+    expect(text.measure("alpha beta", ellipsis, 48)).toMatchObject({
+      width: 80,
+      height: 20,
+    });
+    expect(text.measure("alpha beta", ellipsis, 10).height).toBe(20);
+  } finally {
+    text.dispose();
+  }
+});
+
+test("unbreakable text preserves single-line overflow and alignment", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const surface = kit.MakeSurface(120, 50)!;
+  const paint = new kit.Paint();
+  try {
+    const style = { size: 20, lineHeight: 1 } as const;
+    const natural = text.measure("Button", style);
+    const constrained = text.measure("Button", style, 20);
+    expect(constrained).toEqual(natural);
+    expect(constrained.width).toBeGreaterThan(20);
+    const bounds: number[] = [];
+    for (const align of ["left", "center", "right"] as const) {
+      surface.getCanvas().clear(kit.BLACK);
+      paint.setColor(kit.WHITE);
+      expect(
+        text.draw(surface.getCanvas(), "Button", { ...style, align }, 50, 0, 20, paint),
+      ).toEqual(natural);
+      surface.flush();
+      const image = surface.makeImageSnapshot();
+      try {
+        const pixels = image.readPixels(0, 0, {
+          width: 120,
+          height: 50,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!;
+        let minX = 120;
+        for (let y = 0; y < 50; y++)
+          for (let x = 0; x < 120; x++) if (pixels[(y * 120 + x) * 4] > 0) minX = Math.min(minX, x);
+        bounds.push(minX);
+      } finally {
+        image.delete();
+      }
+    }
+    expect(bounds[0] - bounds[1]).toBeCloseTo((natural.width - 20) / 2, 0);
+    expect(bounds[1] - bounds[2]).toBeCloseTo((natural.width - 20) / 2, 0);
+
+    surface.getCanvas().clear(kit.BLACK);
+    surface.getCanvas().save();
+    surface.getCanvas().clipRect(kit.XYWHRect(50, 0, 20, 50), kit.ClipOp.Intersect, false);
+    text.draw(surface.getCanvas(), "Button", { ...style, align: "center" }, 50, 0, 20, paint);
+    surface.getCanvas().restore();
+    const clipped = surface.makeImageSnapshot();
+    try {
+      const pixels = clipped.readPixels(0, 0, {
+        width: 120,
+        height: 50,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      let clippedInk = 0;
+      for (let y = 0; y < 50; y++)
+        for (let x = 0; x < 120; x++)
+          if (pixels[(y * 120 + x) * 4] > 0) {
+            clippedInk++;
+            expect(x).toBeGreaterThanOrEqual(50);
+            expect(x).toBeLessThan(70);
+          }
+      expect(clippedInk).toBeGreaterThan(0);
+    } finally {
+      clipped.delete();
+    }
+  } finally {
+    paint.delete();
+    surface.dispose();
+    text.dispose();
+  }
+});
+
+test("italic synthesis changes pixels while preserving Paragraph geometry and resets", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const surface = kit.MakeSurface(180, 60)!;
+  const paint = new kit.Paint();
+  const style = { size: 24, lineHeight: 1 } as const;
+  const pixels = (italic: boolean) => {
+    surface.getCanvas().clear(kit.BLACK);
+    paint.setColor(kit.WHITE);
+    text.draw(surface.getCanvas(), "Italic", { ...style, italic }, 10, 5, 160, paint);
+    surface.flush();
+    const image = surface.makeImageSnapshot();
+    try {
+      return image.readPixels(0, 0, {
+        width: 180,
+        height: 60,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+    } finally {
+      image.delete();
+    }
+  };
+  try {
+    const regularMetrics = text.measure("Italic", style);
+    expect(text.measure("Italic", { ...style, italic: true })).toEqual(regularMetrics);
+    const regular = pixels(false);
+    const italic = pixels(true);
+    const reset = pixels(false);
+    expect(italic).not.toEqual(regular);
+    expect(reset).toEqual(regular);
+  } finally {
+    paint.delete();
+    surface.dispose();
+    text.dispose();
+  }
+});
+
+test("ellipsis preserves natural metrics and uses native aligned truncation", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const surface = kit.MakeSurface(260, 50)!;
+  const paint = new kit.Paint();
+  const value = "LEFTmiddlemiddleRIGHT";
+  const base = { family: "ui", size: 20, lineHeight: 1, ellipsis: true } as const;
+  const styled = {
+    ...base,
+    lineHeight: { unit: "px", value: 24 },
+    letterSpacing: 0.02,
+    italic: true,
+  } as const;
+  const raster = (width: number, align: "left" | "center" | "right", italic = false) => {
+    surface.getCanvas().clear(kit.BLACK);
+    paint.setColor(kit.WHITE);
+    const metrics = text.draw(
+      surface.getCanvas(),
+      value,
+      { ...base, align, italic },
+      10,
+      10,
+      width,
+      paint,
+    );
+    surface.flush();
+    const image = surface.makeImageSnapshot();
+    try {
+      return {
+        metrics,
+        pixels: Uint8Array.from(
+          image.readPixels(0, 0, {
+            width: 260,
+            height: 50,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!,
+        ),
+      };
+    } finally {
+      image.delete();
+    }
+  };
+  const inkBounds = (pixels: Uint8Array) => {
+    let minX = 260,
+      maxX = -1,
+      count = 0;
+    for (let y = 0; y < 50; y++)
+      for (let x = 0; x < 260; x++)
+        if (pixels[(y * 260 + x) * 4] > 0) {
+          count++;
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+        }
+    return { minX, maxX, count };
+  };
+  try {
+    const natural = text.measure(value, base);
+    expect(text.intrinsic(value, base)).toEqual({
+      minWidth: natural.width,
+      maxWidth: natural.width,
+    });
+
+    const fitting = (["left", "center", "right"] as const).map((align) => raster(220, align));
+    expect(fitting.map(({ metrics }) => metrics)).toEqual([natural, natural, natural]);
+    const fittingBounds = fitting.map(({ pixels }) => inkBounds(pixels));
+    expect(fittingBounds[0].minX).toBeLessThan(fittingBounds[1].minX);
+    expect(fittingBounds[1].minX).toBeLessThan(fittingBounds[2].minX);
+
+    const truncated = (["left", "center", "right"] as const).map((align) => raster(40, align));
+    expect(truncated.map(({ metrics }) => metrics)).toEqual([natural, natural, natural]);
+    expect(truncated[1].pixels).toEqual(truncated[0].pixels);
+    expect(truncated[2].pixels).toEqual(truncated[0].pixels);
+    expect(inkBounds(truncated[0].pixels)).toMatchObject({ minX: 11, maxX: 49 });
+
+    for (const width of [1, 0])
+      for (const align of ["left", "center", "right"] as const)
+        expect(inkBounds(raster(width, align).pixels).count).toBe(0);
+
+    const regular = raster(40, "left");
+    const italic = raster(40, "left", true);
+    expect(italic.metrics).toEqual(regular.metrics);
+    expect(italic.pixels).not.toEqual(regular.pixels);
+    expect(text.draw(surface.getCanvas(), value, styled, 10, 10, 40, paint)).toEqual(
+      text.measure(value, styled),
+    );
+    expect(text.resourceCount).toBe(1);
+    expect(text.draw(surface.getCanvas(), "", base, 0, 0, 40, paint)).toEqual(
+      text.measure("", base),
+    );
+    expect(text.draw(surface.getCanvas(), "\u00a0", base, 0, 0, 40, paint)).toEqual(
+      text.measure("\u00a0", base),
+    );
+    expect(text.resourceCount).toBe(1);
+    expect(() => text.draw(surface.getCanvas(), "alpha beta 🙂", base, 0, 0, 40, paint)).toThrow(
+      "Missing glyph",
+    );
+    expect(text.resourceCount).toBe(1);
+
+    surface.getCanvas().clear(kit.BLACK);
+    surface.getCanvas().save();
+    surface.getCanvas().clipRect(kit.XYWHRect(10, 10, 10, 24), kit.ClipOp.Intersect, false);
+    text.draw(surface.getCanvas(), value, styled, 10, 10, 40, paint);
+    surface.getCanvas().restore();
+    surface.flush();
+    const clipped = surface.makeImageSnapshot();
+    try {
+      const pixels = clipped.readPixels(0, 0, {
+        width: 260,
+        height: 50,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      let ink = 0;
+      for (let y = 0; y < 50; y++)
+        for (let x = 0; x < 260; x++)
+          if (pixels[(y * 260 + x) * 4] > 0) {
+            ink++;
+            expect(x).toBeGreaterThanOrEqual(10);
+            expect(x).toBeLessThan(20);
+          }
+      expect(ink).toBeGreaterThan(0);
+    } finally {
+      clipped.delete();
+    }
+  } finally {
+    paint.delete();
+    surface.dispose();
+    text.dispose();
+  }
+});
+
+test("ellipsis preserves display color glyphs when truncated", () => {
+  const display = new Uint8Array(
+    readFileSync(new URL("../../../fonts/gf-02.woff2", import.meta.url)),
+  ).buffer;
+  const text = new SkiaText(kit, { display });
+  const surface = kit.MakeSurface(100, 50)!;
+  const paint = new kit.Paint();
+  try {
+    surface.getCanvas().clear(kit.WHITE);
+    paint.setColor(kit.BLACK);
+    const style = {
+      family: "display",
+      size: 20,
+      lineHeight: { unit: "px", value: 24 },
+      letterSpacing: 0.02,
+      italic: true,
+      ellipsis: true,
+    } as const;
+    const natural = text.measure("Error 123456789", style);
+    expect(text.draw(surface.getCanvas(), "Error 123456789", style, 10, 10, 60, paint)).toEqual(
+      natural,
+    );
+    surface.flush();
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: 100,
+        height: 50,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      let colored = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) colored++;
+      expect(colored).toBeGreaterThan(10);
+    } finally {
+      image.delete();
+    }
+  } finally {
+    paint.delete();
+    surface.dispose();
+    text.dispose();
+  }
+});
+
+test("ellipsis draw preserves intrinsic width and whole-input admission beyond discovery width", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const surface = kit.MakeSurface(40, 30)!;
+  const paint = new kit.Paint();
+  const style = { family: "ui", size: 20, lineHeight: 1, ellipsis: true } as const;
+  const content = "x".repeat(130_000);
+  try {
+    const natural = text.measure(content, style);
+    expect(natural.width).toBe(1_040_000);
+    expect(text.draw(surface.getCanvas(), content, style, 0, 0, 40, paint)).toEqual(natural);
+    expect(() => text.draw(surface.getCanvas(), `${content}🙂`, style, 0, 0, 40, paint)).toThrow(
+      "Missing glyph",
+    );
+    expect(text.resourceCount).toBe(1);
+  } finally {
+    paint.delete();
+    surface.dispose();
+    text.dispose();
+  }
+});

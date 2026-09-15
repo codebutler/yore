@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // index.ts — the Terminal app lifecycle + orchestration. DOM-free (the no-DOM
 // gate): every yore-window handle it touches is an opaque value. Each Start/dock
 // launch opens a FRESH window (its own tab set) — like Filer's new-folder-per-
@@ -55,28 +56,31 @@ export function create() {
     // "+" left-click: one entry per menu:true provider (Yore Shell / Linux),
     // inheriting the active tab's cwd.
     const openNewTabMenu = (bounds: MenuBounds) => {
-      openMenu({
-        x: bounds.left,
-        y: bounds.bottom,
-        items: [
-          { header: "New Tab" },
-          ...PROVIDER_META.filter((p) => p.menu).map((p) => ({
-            label: p.label,
-            action: () => {
-              if (p.id === "remote") {
-                // Always a chooser — never dial a discovered peer implicitly.
-                void (async () => {
-                  const { pickRemoteServer } = await import("./remote-picker.ts");
-                  const peer = await pickRemoteServer();
-                  if (peer) await driver.newTab({ shell: "remote", peer });
-                })();
-                return;
-              }
-              void driver.newTab({ shell: p.id, cwd: driver.activeCwd() });
-            },
-          })),
-        ],
-      });
+      openMenu(
+        {
+          x: bounds.left,
+          y: bounds.bottom,
+          items: [
+            { header: "New Tab" },
+            ...PROVIDER_META.filter((p) => p.menu).map((p) => ({
+              label: p.label,
+              action: () => {
+                if (p.id === "remote") {
+                  // Always a chooser — never dial a discovered peer implicitly.
+                  void (async () => {
+                    const { pickRemoteServer } = await import("./remote-picker.ts");
+                    const peer = await pickRemoteServer();
+                    if (peer) await driver.newTab({ shell: "remote", peer });
+                  })();
+                  return;
+                }
+                void driver.newTab({ shell: p.id, cwd: driver.activeCwd() });
+              },
+            })),
+          ],
+        },
+        desktopEnvironment(),
+      );
     };
     // "+" right-click: two radio groups (renderer, shell) persisted via
     // localStorage. keepOpen so both can be set in one visit.
@@ -90,20 +94,23 @@ export function create() {
         radioGroup: group,
         action: () => store.setTabDefault(group, value),
       });
-      openMenu({
-        x: bounds.left,
-        y: bounds.bottom,
-        items: [
-          { header: "Default Renderer" },
-          radio("renderer", "Ghostty", "ghostty"),
-          radio("renderer", "xterm.js", "xterm"),
-          { separator: true },
-          { header: "Default Shell" },
-          ...PROVIDER_META.filter((p) => p.id !== "remote").map((p) =>
-            radio("shell", p.label, p.id),
-          ),
-        ],
-      });
+      openMenu(
+        {
+          x: bounds.left,
+          y: bounds.bottom,
+          items: [
+            { header: "Default Renderer" },
+            radio("renderer", "Ghostty", "ghostty"),
+            radio("renderer", "xterm.js", "xterm"),
+            { separator: true },
+            { header: "Default Shell" },
+            ...PROVIDER_META.filter((p) => p.id !== "remote").map((p) =>
+              radio("shell", p.label, p.id),
+            ),
+          ],
+        },
+        desktopEnvironment(),
+      );
     };
 
     const { win, value } = await mountToolkitWindow(

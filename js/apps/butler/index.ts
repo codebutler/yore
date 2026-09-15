@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // index.ts — Butler's DOM-free orchestrator (toolkit). Owns the app lifecycle
 // (a tray-resident singleton companion window), the persisted-for-context
 // conversation, the LLM turn orchestration (plain streamText + the grammar/
@@ -343,36 +344,39 @@ export function create() {
   // ── settings menu ──────────────────────────────────────────────────────
   function openSettingsMenu(x: number, y: number): void {
     const pendingTip = proactive?.pending() ?? null;
-    openMenu({
-      x,
-      y,
-      items: [
-        { label: "Voice", indicator: "check", current: store.voiceOn(), action: toggleVoice },
-        ...(pendingTip
-          ? [
-              { separator: true as const },
-              ...pendingTip.choices.map((c) => ({
-                label: c.label,
-                action: () => void onTipChoice(pendingTip, c.id, false),
-              })),
-              {
-                label: "Don't show this tip again",
-                action: () => {
-                  proactive?.dismissPending(true);
-                  tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
-                  driver?.clearReply();
-                  driver?.setTipExpanded(false);
+    openMenu(
+      {
+        x,
+        y,
+        items: [
+          { label: "Voice", indicator: "check", current: store.voiceOn(), action: toggleVoice },
+          ...(pendingTip
+            ? [
+                { separator: true as const },
+                ...pendingTip.choices.map((c) => ({
+                  label: c.label,
+                  action: () => void onTipChoice(pendingTip, c.id, false),
+                })),
+                {
+                  label: "Don't show this tip again",
+                  action: () => {
+                    proactive?.dismissPending(true);
+                    tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
+                    driver?.clearReply();
+                    driver?.setTipExpanded(false);
+                  },
                 },
-              },
-            ]
-          : []),
-        { separator: true },
-        { label: "Reset", action: resetChat },
-        { label: "Settings…", action: () => void openSettings() },
-        { separator: true },
-        { label: "Quit", action: () => quitApp("butler") },
-      ],
-    });
+              ]
+            : []),
+          { separator: true },
+          { label: "Reset", action: resetChat },
+          { label: "Settings…", action: () => void openSettings() },
+          { separator: true },
+          { label: "Quit", action: () => quitApp("butler") },
+        ],
+      },
+      desktopEnvironment(),
+    );
   }
 
   function toggleVoice(): void {
@@ -638,6 +642,9 @@ export function create() {
     }
     const trimmed = text.trim();
     if (!trimmed || !store.chat) return;
+    // Same-turn as the Enter gesture so the speech graph is running when
+    // the reply is spoken (the poke path already unlocks in onCharacterClick).
+    driver?.unlockVoice();
     store.pushUser(trimmed);
     driver?.clearReply();
     try {

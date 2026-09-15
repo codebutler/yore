@@ -2,6 +2,8 @@
 
 import { effect, type ReadSignal } from "../reactive.ts";
 import { Widget } from "./widget.ts";
+import type { ControlState } from "../../platform/renderer/types.ts";
+import { sliderState } from "../slider-model.ts";
 
 export class Slider extends Widget {
   constructor(opts?: { min: number; max: number; step?: number });
@@ -35,6 +37,21 @@ export class Slider extends Widget {
 
   value(value: number): this {
     return this.control({ value: String(value) });
+  }
+
+  override control(changes: Partial<ControlState>): this {
+    const range = sliderState({ ...this.state.control, ...changes });
+    return super.control({ ...changes, ...range, value: String(range.value) }).semantics({
+      valueNow: range.value,
+      valueMin: range.min,
+      valueMax: range.max,
+    });
+  }
+
+  override updateControlFromRenderer(changes: Partial<ControlState>): void {
+    const range = sliderState({ ...this.state.control, ...changes });
+    super.updateControlFromRenderer({ ...changes, ...range, value: String(range.value) });
+    this.semantics({ valueNow: range.value, valueMin: range.min, valueMax: range.max });
   }
 
   bindValue(value: ReadSignal<number>): this {

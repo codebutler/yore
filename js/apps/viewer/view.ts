@@ -338,7 +338,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .child(new Box().grow())
     .child(new Label().selectable().tabularNums().bindText(statusZoomText));
 
-  const root = window.fill().minH(0).child(toolbar).child(main).child(status);
+  const root = window;
+  root.body.fill().minH(0);
+  root.child(toolbar).child(main).child(status);
 
   return {
     root,

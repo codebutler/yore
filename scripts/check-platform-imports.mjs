@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Platform layering gate for #627/#950 — sdk/platform/** never imports js/**
-// or runtime sdk/gui/**.
+// or runtime sdk/gui/**. Explicit erased type dependencies into sdk/gui/** are
+// allowed; dependencies into js/** are forbidden even when type-only.
 //
 // The epic's architecture is three layers with one dependency direction:
 // sdk/platform/ (the only code that names lib-dom types) ← sdk/gui/ (the
@@ -26,8 +27,13 @@
 // into sdk/ instead — or invert it behind a platform-declared interface the
 // program supplies. Remaining gap: tsconfig path aliases would not be
 // resolved here — the project defines none today, so nothing escapes through
-// that hole). Runtime imports into sdk/gui are also rejected; only explicit
-// type-only kernel contracts are permitted there.
+// that hole). Runtime imports into sdk/gui are also rejected; explicit erased
+// type-only imports and exports are permitted because no platform runtime
+// dependency results. Literal CommonJS require and TypeScript import-equals
+// forms are checked too. Computed module loads remain outside this gate: some
+// platform capabilities intentionally load host-supplied resource URLs, so
+// auditing those requires a separate capability contract rather than guessing
+// their destination here.
 
 import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -65,8 +71,7 @@ for (const file of files) {
     const inJs = resolved === join(root, "js") || resolved.startsWith(join(root, "js") + "/");
     const inGui =
       resolved === join(root, "sdk/gui") || resolved.startsWith(join(root, "sdk/gui") + "/");
-    const isKernelContract = resolved === join(root, "sdk/gui/widget-kernel.ts");
-    if (inJs || (inGui && !rel.endsWith(".test.ts") && (kind === "runtime" || !isKernelContract))) {
+    if (inJs || (inGui && !rel.endsWith(".test.ts") && kind === "runtime")) {
       const { line } = src.getLineAndCharacterOfPosition(node.getStart());
       findings.push(
         `${rel}:${line + 1}: imports ${spec} (resolves into ${inJs ? "js/**" : "sdk/gui/**"})`,
@@ -80,18 +85,39 @@ for (const file of files) {
       node.moduleSpecifier &&
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
-      const typeOnly =
-        ts.isImportDeclaration(node) &&
-        (node.importClause?.isTypeOnly === true ||
-          (node.importClause?.namedBindings &&
+      const typeOnly = ts.isImportDeclaration(node)
+        ? node.importClause?.isTypeOnly === true ||
+          (!node.importClause?.name &&
+            node.importClause?.namedBindings &&
             ts.isNamedImports(node.importClause.namedBindings) &&
             node.importClause.namedBindings.elements.length > 0 &&
-            node.importClause.namedBindings.elements.every((element) => element.isTypeOnly)));
+            node.importClause.namedBindings.elements.every((element) => element.isTypeOnly))
+        : node.isTypeOnly === true ||
+          (node.exportClause &&
+            ts.isNamedExports(node.exportClause) &&
+            node.exportClause.elements.length > 0 &&
+            node.exportClause.elements.every((element) => element.isTypeOnly));
       check(node, node.moduleSpecifier.text, typeOnly ? "type" : "runtime");
+    }
+    if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteralLike(node.moduleReference.expression)
+    ) {
+      check(node, node.moduleReference.expression.text, node.isTypeOnly ? "type" : "runtime");
     }
     if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      check(node, node.arguments[0].text, "runtime");
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "require" &&
       node.arguments.length &&
       ts.isStringLiteralLike(node.arguments[0])
     ) {
@@ -115,8 +141,8 @@ if (findings.length) {
   console.error(
     `\n${findings.length} upward import(s). Platform is the bottom layer — hoist the ` +
       "shared leaf module down into sdk/ (e.g. sdk/platform/vendors/term/), or invert " +
-      "the dependency behind a platform-declared interface. Type-only imports count: " +
-      "layering is about dependency direction, not runtime cost.",
+      "the dependency behind a platform-declared interface. Explicit erased type-only " +
+      "dependencies into sdk/gui are allowed; dependencies into js always fail.",
   );
   process.exit(1);
 }

@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Body-owned taskbar composition. Each feature module returns its retained
 // Widget root; this entry point owns their order, docking geometry, and
 // lifecycle without exposing or rediscovering native elements.
@@ -18,7 +19,6 @@ import {
   transparentColor,
   windowColor,
 } from "../../sdk/gui/toolkit.ts";
-import { adoptTaskbarStyles } from "../../sdk/gui/taskbar.ts";
 import { applyEdge, edgeForPoint, getEdge, initEdge, isVertical, taskbarEdge } from "./edge.ts";
 import { createClock } from "./clock.ts";
 import { initTaskbarContextMenu } from "./context-menu.ts";
@@ -35,12 +35,11 @@ import { createTaskButtons } from "./task-buttons.ts";
 import { createTray, flushPending as flushTray } from "./tray.ts";
 import { initVolume } from "./volume.ts";
 import { installDomStyles } from "../../sdk/platform/renderer/dom-styles.ts";
+import { hostsEnabled, setHostedTaskbarDock } from "../../sdk/platform/compositor.ts";
 
 installDomStyles();
 
 export function initTaskbar(): Widget {
-  adoptTaskbarStyles();
-
   const mobile = isMobile();
   const vertical = computed(() => !mobile && isVertical(taskbarEdge.get()));
   const atTop = computed(() => mobile || taskbarEdge.get() === "top");
@@ -48,9 +47,12 @@ export function initTaskbar(): Widget {
   const atLeft = computed(() => !mobile && taskbarEdge.get() === "left");
   const atRight = computed(() => !mobile && taskbarEdge.get() === "right");
 
-  const root = new Surface({ shadow: false })
-    .controlId("yore-taskbar")
-    .fixed()
+  const root = new Surface({ shadow: false }).controlId("yore-taskbar");
+  // Hosted: fill the compositor's taskbar canvas (that canvas is placed
+  // on the desktop face). Unhosted: fixed to the viewport as before.
+  if (hostsEnabled()) root.absolute();
+  else root.fixed();
+  root
     .z(1000)
     .flexRow()
     .items("stretch")
@@ -70,16 +72,30 @@ export function initTaskbar(): Widget {
   root.own(
     effect(() => {
       const upright = vertical.get();
+      const hosted = hostsEnabled();
+      if (hosted) {
+        const thickness = mobile ? 40 : upright ? 132 : 28;
+        setHostedTaskbarDock(mobile ? "top" : taskbarEdge.get(), thickness);
+      }
       root
         .layout({
+          position: hosted ? "absolute" : "fixed",
           mode: upright ? "column" : "row",
-          top: atTop.get() || upright ? px(0) : undefined,
-          right: atRight.get() ? px(0) : upright ? undefined : px(0),
-          bottom: atBottom.get() || upright ? px(0) : undefined,
-          left: atLeft.get() ? px(0) : upright ? undefined : px(0),
+          top: hosted || atTop.get() || upright ? px(0) : undefined,
+          right: hosted ? px(0) : atRight.get() ? px(0) : upright ? undefined : px(0),
+          bottom: hosted || atBottom.get() || upright ? px(0) : undefined,
+          left: hosted ? px(0) : atLeft.get() ? px(0) : upright ? undefined : px(0),
         })
-        .w(upright ? 132 : percent(100))
-        .h(mobile ? "calc(40px + env(safe-area-inset-top))" : upright ? percent(100) : 28)
+        .w(hosted ? percent(100) : upright ? 132 : percent(100))
+        .h(
+          hosted
+            ? percent(100)
+            : mobile
+              ? "calc(40px + env(safe-area-inset-top))"
+              : upright
+                ? percent(100)
+                : 28,
+        )
         .borderTop(
           atBottom.get() ? accentColor(0.55) : foregroundColor(0.85),
           atBottom.get() ? 1 : 0,
@@ -183,8 +199,8 @@ export function initTaskbar(): Widget {
     buzz.noDrag(),
     showDesktop.noDrag(),
   ]);
-  root.open();
-  root.own(initStartMenu());
+  root.open(desktopEnvironment());
+  root.own(initStartMenu(start));
   root.own(initEdge(root));
   initTaskbarContextMenu(root);
   root.own(initVolume());

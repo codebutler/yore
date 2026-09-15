@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../../ui-environment.ts";
 // Scripts menu — opens from the Scripts button in the buddy-list
 // footer. Built dynamically each open from listScripts() so the per-
 // script enable toggles reflect current state. Show Console / Reload
@@ -31,9 +32,12 @@ export async function openScriptsMenu(anchor: { left: number; bottom: number }) 
       });
     }
   }
-  openMenu({
-    x: anchor.left,
-    y: anchor.bottom,
-    items,
-  });
+  openMenu(
+    {
+      x: anchor.left,
+      y: anchor.bottom,
+      items,
+    },
+    desktopEnvironment(),
+  );
 }

@@ -68,6 +68,12 @@ export function attachInlineCompletion<T>(
   let items: T[] = [];
   let highlightIndex = -1;
   let attached = true;
+  let cancelBlur: Dispose | null = null;
+
+  function cancelPendingBlur(): void {
+    cancelBlur?.();
+    cancelBlur = null;
+  }
 
   function reset(): void {
     listbox = null;
@@ -76,6 +82,7 @@ export function attachInlineCompletion<T>(
   }
 
   function destroy(): void {
+    cancelPendingBlur();
     listbox?.close();
     reset();
   }
@@ -100,15 +107,18 @@ export function attachInlineCompletion<T>(
     items = candidates;
     highlightIndex = -1;
     if (!listbox) {
-      const handle = openListbox<T>({
-        anchor: () => widget.rect(),
-        placement: "bottom-start",
-        renderRow,
-        onActivate: (item) => accept(item),
-        onDismiss: () => {
-          if (listbox === handle) reset();
+      const handle = openListbox<T>(
+        {
+          anchor: () => widget.rect(),
+          placement: "bottom-start",
+          renderRow,
+          onActivate: (item) => accept(item),
+          onDismiss: () => {
+            if (listbox === handle) reset();
+          },
         },
-      });
+        widget.requireEnvironment(),
+      );
       listbox = handle;
     }
     listbox.setItems(candidates);
@@ -149,13 +159,20 @@ export function attachInlineCompletion<T>(
   widget.onBlur(() => {
     // Delay so a pointerdown on a popover row (openListbox's own
     // pointerdown+preventDefault accept handler) lands first.
-    setTimeout(() => {
+    if (!attached) return;
+    cancelPendingBlur();
+    cancelBlur = widget.requireEnvironment().services.scheduler.delay(150, () => {
+      cancelBlur = null;
       if (attached) destroy();
-    }, 150);
+    });
   });
 
-  return () => {
+  widget.onFocus(cancelPendingBlur);
+  const dispose = () => {
+    if (!attached) return;
     attached = false;
     destroy();
   };
+  widget.own(dispose);
+  return dispose;
 }

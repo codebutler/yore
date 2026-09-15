@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Shared context-menu builders for file/folder icons. Used by both the
 // desktop (yore-desktop-icon right-click) and Filer (tile right-click +
 // empty-area right-click). Same code path both places so behavior stays
@@ -35,7 +36,7 @@ import type { MenuItem } from "../sdk/gui/menu.ts";
 import { Icon } from "../sdk/gui/toolkit.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+  import("../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
 }
 
 // The slice of a VFS entry the icon menus read. Callers (desktop, Filer,

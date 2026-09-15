@@ -31,7 +31,7 @@ export function buildApplicationWindow(
   options: WindowFrameOptions,
 ): WindowFrameParts {
   root.flexCol().content({ windowFrame: options });
-  const isPaper = options.skin === "paper";
+  const isPaper = options.paper === true;
   const compact = options.utility || isPaper || !!options.compact;
   const titlebar = options.noTitlebar ? null : buildTitlebar(options, isPaper, compact);
   if (titlebar) root.append(titlebar);
@@ -47,10 +47,12 @@ function buildTitlebar(
   isPaper: boolean,
   compact: boolean,
 ): WindowTitleBar {
-  const bar = new WindowTitleBar()
+  const bar = new WindowTitleBar({ drag: !options.noActivate })
     .flexRow()
     .justify(isPaper ? "start" : "center")
     .relative()
+    .boxBorder()
+    .flexNone()
     .h(compact ? 14 : 20)
     .padX(isPaper ? 4 : 6)
     .borderBottom(accentColor(0.55))
@@ -98,12 +100,14 @@ function buildTitlebar(
   title.child(new WindowTitleLabel(options.label ?? options.name, options.labelSuffix));
   if (options.document) title.child(new WindowTitleChevron());
   bar.child(title);
-  bar.child(
-    new WinButton("collapse", buttonSize)
-      .absolute()
-      .top(buttonTop)
-      .right(options.utility ? 4 : 6),
-  );
+  if (!options.noCollapse && !isPaper) {
+    bar.child(
+      new WinButton("collapse", buttonSize)
+        .absolute()
+        .top(buttonTop)
+        .right(options.utility ? 4 : 6),
+    );
+  }
   return bar;
 }
 

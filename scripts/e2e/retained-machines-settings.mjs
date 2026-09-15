@@ -145,7 +145,7 @@ try {
     await activate(sheet.getByRole("button", { name: "Cancel", exact: true }));
     await sheet.waitFor({ state: "detached", timeout: 5_000 });
 
-    await manager.locator("yore-close").click();
+    await manager.locator(".yore-close").click();
     await manager.waitFor({ state: "hidden" });
     assert.deepEqual(errors, []);
     console.log(

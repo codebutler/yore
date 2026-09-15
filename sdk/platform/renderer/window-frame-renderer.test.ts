@@ -1,30 +1,27 @@
+import { FRAME_CONTROL_PATHS } from "./frame-defaults.ts";
 import { expect, test } from "bun:test";
 import {
-  hasWindowFrameStyles,
-  registerWindowFrameStyles,
   WINDOW_DRAG_BLOCK_SELECTOR,
   WINDOW_DRAG_START_DISTANCE,
   WINDOW_FRAME_CSS,
+  windowDragMouseReleased,
   windowDragStarted,
 } from "./window-frame-renderer.ts";
 
-test("window frame styles are renderer-owned semantic resources", () => {
-  const resource = registerWindowFrameStyles([]);
-  expect(hasWindowFrameStyles(resource)).toBe(true);
-  expect(resource.id).toStartWith("window-frame-style-");
+test("window frame styles retain shared chrome rules", () => {
   expect(WINDOW_FRAME_CSS).toContain(".yore-window.fade-in.visible:not(.active)");
-  expect(WINDOW_FRAME_CSS).toContain("yore-titlebar");
-  expect(WINDOW_FRAME_CSS).toContain("yore-resize");
-  expect(WINDOW_FRAME_CSS).toContain("img/icons/pixelarticons/close.svg");
-  expect(WINDOW_FRAME_CSS).toContain("img/icons/hackernoon/regular/expand.svg");
+  expect(WINDOW_FRAME_CSS).toContain(".yore-titlebar");
+  expect(WINDOW_FRAME_CSS).toContain(".yore-resize");
+  expect(WINDOW_FRAME_CSS).toContain(encodeURIComponent(FRAME_CONTROL_PATHS.close));
+  expect(WINDOW_FRAME_CSS).toContain(encodeURIComponent(FRAME_CONTROL_PATHS.maximize));
   expect(WINDOW_FRAME_CSS).not.toContain("/sdk/img/");
-  expect(WINDOW_FRAME_CSS).toContain(".yore-window[data-dirty] yore-close");
+  expect(WINDOW_FRAME_CSS).toContain(".yore-window[data-dirty] .yore-close");
   expect(WINDOW_FRAME_CSS).toContain("rgb(200, 60, 60) 28%, var(--bg-button)) !important");
   expect(WINDOW_FRAME_CSS).toContain("rgb(200, 60, 60) 38%, var(--bg-button)) !important");
-});
-
-test("unknown style resource ids do not resolve", () => {
-  expect(hasWindowFrameStyles({ id: "missing" } as never)).toBe(false);
+  expect(WINDOW_FRAME_CSS).toContain("[data-yore-frame-projected-hidden]");
+  expect(WINDOW_FRAME_CSS).toContain("opacity: 0 !important");
+  expect(WINDOW_FRAME_CSS).toContain("pointer-events: none !important");
+  expect(WINDOW_FRAME_CSS).not.toContain('.yore-window[skin="paper"]:not(.active) .yore-titlebar');
 });
 
 test("document titles can distinguish clicks from native frame drags", () => {
@@ -34,14 +31,45 @@ test("document titles can distinguish clicks from native frame drags", () => {
   expect(windowDragStarted(3, 3)).toBe(true);
 });
 
+test("a mouse move with no buttons ends an armed titlebar drag", () => {
+  expect(windowDragMouseReleased({ pointerType: "mouse", buttons: 0 })).toBe(true);
+  expect(windowDragMouseReleased({ pointerType: "mouse", buttons: 1 })).toBe(false);
+  expect(windowDragMouseReleased({ pointerType: "touch", buttons: 0 })).toBe(false);
+});
+
+test("titlebar drag tracking survives child rebinds and lost capture", async () => {
+  const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
+  expect(source).toContain("bindDragTracking");
+  expect(source).toContain("lostpointercapture");
+  expect(source).toContain("setPointerCapture");
+  expect(source).toContain("windowDragMouseReleased");
+});
+
+test("drag and resize read authored layout, not a live bounding box", async () => {
+  const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
+  expect(source).toContain("function layoutFrameOf");
+  expect(source).toContain("layoutFrameOf(this.element)");
+  expect(source).toContain("windowHandle(element).frame()");
+});
+
+test("frame state projection leaves authored stacking to the window manager", async () => {
+  const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
+  const commit = source.slice(
+    source.indexOf("commit: () => {"),
+    source.indexOf("rollback: () => {"),
+  );
+  expect(commit).not.toContain("FRAME_Z_BANDS");
+  expect(commit).not.toContain("style.zIndex");
+});
+
 test("inactive title pills blend into the titlebar while dialogs remain filled", () => {
-  expect(WINDOW_FRAME_CSS).toContain(`.yore-window:not(.active) yore-title {
-  background: none !important;
+  expect(WINDOW_FRAME_CSS).toContain(`.yore-window:not(.active) .yore-title {
+  background: rgb(0 0 0 / 0) !important;
 }`);
   expect(WINDOW_FRAME_CSS).toContain(
-    "[data-document-title]:has(yore-title-label[contenteditable])",
+    "[data-document-title]:has(.yore-title-label[contenteditable])",
   );
   expect(WINDOW_FRAME_CSS).toContain(
-    ".yore-window.yore-run-dialog:not(.active) yore-title { background: var(--bg-button) !important; }",
+    ".yore-window.yore-run-dialog:not(.active) .yore-title { background: var(--bg-button) !important; }",
   );
 });

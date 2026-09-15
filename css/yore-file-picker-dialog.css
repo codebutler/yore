@@ -11,8 +11,8 @@
 /* The picker is a resizable dialog — the yore-window is tagged
    `.yore-file-picker-dialog` (customDialog's windowClass) so we can size it
    wider than the 440px default cap and let it resize. yore-window already
-   lays out as a flex column (titlebar + yore-body, yore-body filling); we make
-   yore-body a flex column too so the picker body (customDialog's `growBody`
+   lays out as a flex column (titlebar + WindowBody, the body filling); we make
+   the body host a flex column too so the picker body (customDialog's `growBody`
    option flexes the dialog's own bodyBox to fill it) grows with the window,
    and the whole thing reflows when the user drags the resize grip. `resize`
    shows its grip because yore-window has `overflow: hidden`; min-* are the
@@ -20,8 +20,8 @@
 
    Root selector uses the tag-agnostic `.yore-window` union (Phase 3c's
    mountWindow cutover) so the picker still matches once it mounts as a
-   WindowSurface `.yore-window` div — the `yore-body` descendant tag keeps
-   matching unchanged (WindowSurface stamps the same tag).
+   WindowSurface `.yore-window` div — the WindowBody host class keeps
+   matching unchanged.
 
    Selector includes `.yore-dialog` (the picker window always carries both
    classes — dialog.js's `classNames: "yore-dialog " + windowClass`) so this
@@ -42,7 +42,7 @@
   min-height: 340px;
   resize: both;
 }
-.yore-window.yore-file-picker-dialog yore-body {
+.yore-window.yore-file-picker-dialog .yore-window-body {
   display: flex;
   flex-direction: column;
   min-height: 0;

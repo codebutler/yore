@@ -225,7 +225,8 @@ function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
   const statusbar = new StatusBar().gap(10).children([statusLabel, coordsLabel, new Spacer()]);
   statusbar.child(shareStatus);
 
-  const root = cx.window.flexCol().fill().bg(bgWindow()).children([workspace, statusbar]);
+  cx.window.body.flexCol().fill().bg(bgWindow());
+  const root = cx.window.children([workspace, statusbar]);
 
   return {
     root,

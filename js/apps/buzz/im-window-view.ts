@@ -347,13 +347,9 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     if (window.visible.get()) void store.emitReadReceipts(pubkey);
   });
 
-  const root = window
-    .fill()
-    .child(log)
-    .child(typing)
-    .child(toolbar)
-    .child(inputRow)
-    .child(actionbar);
+  const root = window;
+  root.body.fill();
+  root.child(log).child(typing).child(toolbar).child(inputRow).child(actionbar);
 
   return {
     root,

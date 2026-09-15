@@ -1,0 +1,349 @@
+import { describe, expect, test } from "bun:test";
+import { FRAME_DEFAULTS } from "./frame-defaults.ts";
+import {
+  BUTTON_DEFAULTS,
+  DATA_TABLE_HEADER_DEFAULTS,
+  DATA_TABLE_HEADER_SORTABLE_DEFAULTS,
+  SEGMENTED_PILL_ITEM_DEFAULTS,
+  TAB_DEFAULTS,
+  TABS_DEFAULTS,
+  TOOL_BUTTON_DEFAULTS,
+  resolveWidgetStyle,
+} from "./widget-defaults.ts";
+import type { LinearGradientState, PaintState } from "./types.ts";
+
+const accent = (opacity: number) => ({ token: "accent", opacity }) as const;
+describe("shared widget defaults", () => {
+  test("cleared frame paint and layout reveal the shared base", () => {
+    const result = resolveWidgetStyle(
+      { boxSizing: undefined },
+      { shadow: undefined, background: undefined },
+      {},
+      FRAME_DEFAULTS,
+    );
+    expect(result.layout.boxSizing).toBe("border-box");
+    expect(result.paint.shadow).toEqual(FRAME_DEFAULTS.paint.shadow);
+    expect(result.paint.background).toEqual({ token: "window" });
+  });
+  test("plain buttons provide sizing and typography without CSS", () => {
+    const result = resolveWidgetStyle({}, { recipe: "button" });
+    expect(result.layout.minWidth).toEqual({ unit: "px", value: 72 });
+    expect(result.layout.padding).toEqual({ top: 3, right: 12, bottom: 3, left: 12 });
+    expect(result.paint.typography?.lineHeight).toEqual({ unit: "px", value: 18 });
+  });
+  test("cleared overrides reveal defaults while zero remains an override", () => {
+    const result = resolveWidgetStyle(
+      { minWidth: undefined, paddingLeft: 0 },
+      {
+        recipe: "button",
+        radius: undefined,
+        typography: { size: 18, letterSpacing: 0 },
+      },
+    );
+    expect(result.layout.minWidth).toEqual(BUTTON_DEFAULTS.layout.minWidth);
+    expect(result.layout.paddingLeft).toBe(0);
+    expect(result.paint.radius).toBe(0);
+    expect(result.paint.typography).toMatchObject({
+      size: 18,
+      letterSpacing: 0,
+      lineHeight: { unit: "px", value: 18 },
+    });
+  });
+  test("authored base values outrank recipe states; authored states outrank base", () => {
+    expect(
+      resolveWidgetStyle({}, { recipe: "button" }, { hovered: true }).paint.background,
+    ).toEqual(accent(0.1));
+    const base: PaintState = { recipe: "button", background: accent(0.07) };
+    expect(resolveWidgetStyle({}, base, { hovered: true }).paint.background).toEqual(accent(0.07));
+    const authored = {
+      ...base,
+      states: {
+        hover: { background: accent(0.16) },
+        pressed: { background: accent(0.2) },
+        selected: { background: accent(0.28) },
+      },
+    };
+    expect(
+      resolveWidgetStyle({}, authored, { hovered: true, pressed: true }).paint.background,
+    ).toEqual(accent(0.2));
+    expect(
+      resolveWidgetStyle({}, authored, { hovered: true, pressed: true, selected: true }).paint
+        .background,
+    ).toEqual(accent(0.28));
+  });
+  test("disabled buttons suppress hover and pressed but retain selection", () => {
+    const paint: PaintState = {
+      recipe: "button",
+      states: { hover: { background: accent(0.8) }, selected: { background: accent(0.3) } },
+    };
+    const context = { enabled: false, hovered: true, pressed: true };
+    const disabled = resolveWidgetStyle({}, paint, context);
+    expect(disabled.paint.background).toEqual({ token: "button" });
+    expect(disabled.paint.opacity).toBe(0.4);
+    expect(resolveWidgetStyle({}, paint, { ...context, selected: true }).paint.background).toEqual(
+      accent(0.3),
+    );
+  });
+  test("visible focus default and authored focus differ as in the DOM", () => {
+    expect(
+      resolveWidgetStyle({}, { recipe: "button" }, { focused: true }).paint.outline,
+    ).toBeUndefined();
+    expect(
+      resolveWidgetStyle({}, { recipe: "button" }, { focusVisible: true }).paint.outline,
+    ).toEqual(BUTTON_DEFAULTS.paint.states.focus.outline);
+    expect(
+      resolveWidgetStyle(
+        {},
+        { recipe: "button", states: { focus: { weight: "bold" } } },
+        { focused: true },
+      ).paint.typography?.weight,
+    ).toBe("bold");
+  });
+  test("specialized button recipes retain their distinct geometry and typography", () => {
+    const tool = resolveWidgetStyle({}, { recipe: "tool-button" });
+    expect(tool.layout).toMatchObject({
+      mode: "row",
+      inline: true,
+      minWidth: { unit: "px", value: 0 },
+      padding: { top: 3, right: 10, bottom: 3, left: 10 },
+    });
+    expect(tool.paint.typography).toMatchObject({
+      family: "mono",
+      lineHeight: { unit: "px", value: 14 },
+    });
+
+    const tint = resolveWidgetStyle({}, { recipe: "tint-button" });
+    expect(tint.layout.padding).toEqual({ top: 4, right: 12, bottom: 4, left: 12 });
+    expect(tint.paint.typography).toMatchObject({ size: 13, lineHeight: "normal" });
+    expect(tint.paint.typography?.family).toBeUndefined();
+
+    const ghost = resolveWidgetStyle({}, { recipe: "ghost-button" }, { enabled: false });
+    expect(ghost.layout.padding).toEqual({ top: 3, right: 12, bottom: 3, left: 12 });
+    expect(ghost.paint).toMatchObject({ opacity: 0.45, cursor: "pointer" });
+    expect(ghost.paint.pointerEvents).toBeUndefined();
+    expect(ghost.paint.typography?.family).toBeUndefined();
+    expect(ghost.paint.outline).toBeUndefined();
+  });
+  test("semantic pressed state is distinct from authored selection", () => {
+    expect(
+      resolveWidgetStyle({}, { recipe: "tool-button" }, { selected: true }).paint.background,
+    ).toEqual({ token: "button" });
+    expect(
+      resolveWidgetStyle({}, { recipe: "tool-button" }, { semanticPressed: true }).paint,
+    ).toMatchObject({
+      background: accent(0.22),
+      border: { color: accent(0.7) },
+    });
+    expect(
+      resolveWidgetStyle(
+        {},
+        {
+          recipe: "tool-button",
+          background: { rgb: [0, 0, 0], opacity: 0 },
+          states: { selected: { background: accent(0.31) } },
+        },
+        { selected: true },
+      ).paint,
+    ).toMatchObject({
+      background: accent(0.31),
+      border: { color: accent(0.4) },
+    });
+    expect(
+      resolveWidgetStyle({}, { recipe: "tint-button" }, { semanticPressed: true }).paint.background,
+    ).toEqual(accent(0.08));
+  });
+  test("authored values and clears keep precedence over specialized recipe states", () => {
+    const result = resolveWidgetStyle(
+      { padding: undefined, paddingLeft: 0 },
+      { recipe: "tool-button", background: accent(0.07), typography: { family: undefined } },
+      { hovered: true, semanticPressed: true },
+    );
+    expect(result.layout.padding).toEqual(TOOL_BUTTON_DEFAULTS.layout.padding);
+    expect(result.layout.paddingLeft).toBe(0);
+    expect(result.paint.background).toEqual(accent(0.07));
+    expect(result.paint.typography?.family).toBe("mono");
+    expect(
+      resolveWidgetStyle({}, { recipe: "tint-button" }).paint.typography?.family,
+    ).toBeUndefined();
+  });
+  test("disabled direct-icon Tool background clears images before selected refinement", () => {
+    const paint: PaintState = {
+      recipe: "tool-button",
+      background: { rgb: [1, 2, 3], opacity: 1 },
+      linearGradient: {
+        angleDegrees: 0,
+        stops: [
+          { color: accent(0.1), position: 0 },
+          { color: accent(0.2), position: 1 },
+        ],
+      },
+      border: { width: 1, pattern: "solid", color: accent(0.2) },
+      states: { selected: { background: accent(0.3) } },
+    };
+    const disabledIcon = resolveWidgetStyle({}, paint, {
+      enabled: false,
+      directIconChild: true,
+    });
+    expect(disabledIcon.paint.background).toEqual({ token: "button" });
+    expect(disabledIcon.paint.linearGradient).toBeUndefined();
+    expect(disabledIcon.paint.border).toEqual(paint.border);
+    expect(disabledIcon.paint).toMatchObject({
+      opacity: 0.4,
+      cursor: "default",
+      pointerEvents: "none",
+    });
+    expect(
+      resolveWidgetStyle({}, paint, {
+        enabled: false,
+        directIconChild: true,
+        selected: true,
+      }).paint.background,
+    ).toEqual(accent(0.3));
+  });
+  test("tabs keep semantic selection separate and disabled hover remains visible", () => {
+    const plain = resolveWidgetStyle({}, { recipe: "tab" }, { semanticPressed: true });
+    expect(plain.paint.background).toEqual(accent(0.04));
+    const selected = resolveWidgetStyle({}, { recipe: "tab" }, { semanticSelected: true });
+    expect(selected.paint).toMatchObject({
+      background: accent(0.16),
+      foreground: { token: "foreground", opacity: 0.95 },
+    });
+    expect(selected.paint.typography?.weight).toBe(600);
+    expect(
+      resolveWidgetStyle({}, { recipe: "tab" }, { enabled: false, hovered: true }).paint.foreground,
+    ).toEqual({ token: "foreground", opacity: 0.9 });
+    expect(resolveWidgetStyle({}, { recipe: "tabs" }).paint.scrollbar).toBe("thin");
+    expect(TABS_DEFAULTS.paint.scrollbar).toBe("thin");
+    expect(TAB_DEFAULTS.paint.outline).toBe("none");
+  });
+  test("pill topology follows complete sibling order and preserves authored radius", () => {
+    const first = resolveWidgetStyle(
+      {},
+      { recipe: "segmented-pill-item" },
+      { firstSibling: true, lastSibling: false },
+    );
+    expect(first.paint.radius).toEqual(SEGMENTED_PILL_ITEM_DEFAULTS.firstSibling.radius);
+    expect(first.paint.borderLeft?.width).toBeUndefined();
+    const middle = resolveWidgetStyle(
+      {},
+      { recipe: "segmented-pill-item" },
+      { firstSibling: false, lastSibling: false },
+    );
+    expect(middle.paint.radius).toBe(0);
+    expect(middle.paint.borderLeft?.width).toBe(0);
+    const single = resolveWidgetStyle(
+      {},
+      { recipe: "segmented-pill-item" },
+      { firstSibling: true, lastSibling: true },
+    );
+    expect(single.paint.radius).toEqual(SEGMENTED_PILL_ITEM_DEFAULTS.lastSibling.radius);
+    const authored = resolveWidgetStyle(
+      {},
+      { recipe: "segmented-pill-item", radius: 9 },
+      { firstSibling: false, lastSibling: true },
+    );
+    expect(authored.paint.radius).toBe(9);
+    expect(authored.paint.borderLeft?.width).toBe(0);
+    const disabledHover = resolveWidgetStyle(
+      {},
+      { recipe: "segmented-pill-item" },
+      { enabled: false, hovered: true },
+    );
+    expect(disabledHover.paint).toMatchObject({
+      opacity: 0.45,
+      background: { token: "foreground", opacity: 0.1 },
+    });
+  });
+  test("status and table header recipes preserve inherited and layered paint authority", () => {
+    const status = resolveWidgetStyle({}, { recipe: "status-bar" });
+    expect(status.layout).toMatchObject({
+      mode: "row",
+      align: "center",
+      minHeight: { unit: "px", value: 26 },
+      padding: { top: 4, right: 10, bottom: 4, left: 10 },
+    });
+    expect(status.paint).toMatchObject({
+      borderTop: { color: accent(0.3) },
+      background: accent(0.06),
+      foreground: { token: "foreground", opacity: 0.5 },
+      typography: { size: 14, nowrap: true },
+    });
+    expect(status.paint.typography?.family).toBeUndefined();
+    expect(status.paint.typography?.lineHeight).toBeUndefined();
+
+    const normal = resolveWidgetStyle({}, { recipe: "data-table-header" });
+    expect(normal.paint.background).toEqual({ token: "window" });
+    expect(normal.paint.linearGradient).toEqual(DATA_TABLE_HEADER_DEFAULTS.paint.linearGradient);
+    expect(normal.layout).toEqual({});
+
+    const hover = resolveWidgetStyle(
+      {},
+      { recipe: "data-table-header-sortable" },
+      { hovered: true },
+    );
+    const disabledHover = resolveWidgetStyle(
+      {},
+      { recipe: "data-table-header-sortable" },
+      { enabled: false, hovered: true },
+    );
+    expect(hover.paint.linearGradient).toEqual(
+      DATA_TABLE_HEADER_SORTABLE_DEFAULTS.paint.states.hover.linearGradient,
+    );
+    expect(disabledHover.paint.linearGradient).toEqual(hover.paint.linearGradient);
+
+    const authored = resolveWidgetStyle(
+      {},
+      { recipe: "data-table-header-sortable", background: accent(0.4) },
+      { hovered: true },
+    );
+    expect(authored.paint.background).toEqual(accent(0.4));
+    expect(authored.paint.linearGradient).toEqual(hover.paint.linearGradient);
+
+    const authoredHover = {
+      angleDegrees: 90,
+      stops: [
+        { color: accent(0.3), position: 0 },
+        { color: accent(0.1), position: 100 },
+      ],
+    } as const satisfies LinearGradientState;
+    const authoredSelected = {
+      angleDegrees: 0,
+      stops: [
+        { color: accent(0.5), position: 0 },
+        { color: accent(0.2), position: 100 },
+      ],
+    } as const satisfies LinearGradientState;
+    const selected = resolveWidgetStyle(
+      {},
+      {
+        recipe: "data-table-header-sortable",
+        background: accent(0.4),
+        states: {
+          hover: { linearGradient: authoredHover },
+          selected: { linearGradient: authoredSelected },
+        },
+      },
+      { hovered: true, selected: true },
+    );
+    expect(selected.paint.background).toEqual(accent(0.4));
+    expect(selected.paint.linearGradient).toEqual(authoredSelected);
+
+    const cleared = resolveWidgetStyle(
+      {},
+      {
+        recipe: "data-table-header-sortable",
+        states: { hover: { linearGradient: undefined } },
+      },
+      { hovered: true },
+    );
+    expect(cleared.paint.linearGradient).toEqual(
+      DATA_TABLE_HEADER_SORTABLE_DEFAULTS.paint.states.hover.linearGradient,
+    );
+  });
+  test("resolution never mutates authored state or the shared recipe", () => {
+    const paint: PaintState = { recipe: "button", typography: { size: 26 } };
+    resolveWidgetStyle({}, paint, { pressed: true });
+    expect(paint).toEqual({ recipe: "button", typography: { size: 26 } });
+    expect(BUTTON_DEFAULTS.paint.typography.size).toBe(14);
+  });
+});

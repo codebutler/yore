@@ -60,7 +60,7 @@ interface MatterApi {
 
 const Matter = (globalThis as typeof globalThis & { Matter?: MatterApi }).Matter as MatterApi;
 
-const OBSTACLE_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", "yore-desktop-icon"];
+const OBSTACLE_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", ".yore-desktop-icon"];
 
 const SPAWN_RATE = 70; // flakes/sec
 const MAX_BODIES = 600;

@@ -112,11 +112,9 @@ function yoreNetSettingsView(
     .pane("web", serverTab.widget)
     .pane("shell", sharingTabs.remoteShellWidget);
 
-  const root = cx.window
-    .fill()
-    .clip()
-    .size(16)
-    .color(fg(0.9))
+  const root = cx.window;
+  root.body.fill().clip().size(16).color(fg(0.9));
+  root
     .child(tabs)
     .child(
       new Box()

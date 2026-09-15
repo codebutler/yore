@@ -192,7 +192,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    canvasEl.scene(renderGame(game, W, H, prefersDark()), W, H);
+    canvasEl.scene(renderGame(game, W, H, prefersDark(container.requireEnvironment())), W, H);
     syncHud();
   }
 

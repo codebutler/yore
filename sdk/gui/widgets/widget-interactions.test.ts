@@ -1,3 +1,4 @@
+import { recordingEnvironment } from "../test-environment.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { signal } from "../reactive.ts";
@@ -70,10 +71,10 @@ test("motion frames can animate one translation axis without disturbing the othe
   expect(box.state.paint.transform).toMatchObject({ translateX: 3, translateY: -4 });
 });
 
-test("enter restores the exact resting paint state after its opening frame", async () => {
-  const renderer = new RecordingRenderer();
+test("enter restores the exact resting paint state after its opening frame", () => {
+  const { environment, renderer, scheduler } = recordingEnvironment(320, false);
   const box = new Box().transformOrigin("left", "top");
-  box.mount(renderer, "root");
+  environment.mount(box);
 
   box.enter({ opacity: 0, scale: 0.94 }, 120);
 
@@ -88,7 +89,7 @@ test("enter restores the exact resting paint state after its opening frame", asy
     },
   ]);
 
-  await Promise.resolve();
+  scheduler.advance(16);
 
   expect(box.state.paint.opacity).toBeUndefined();
   expect(box.state.paint.transform).toEqual({ originX: "left", originY: "top" });
@@ -98,6 +99,7 @@ test("enter restores the exact resting paint state after its opening frame", asy
     easing: "ease-out",
     delayMs: 0,
   });
+  environment.dispose();
 });
 
 test("flex shorthand accepts unitless zero as a typed zero-length basis", () => {

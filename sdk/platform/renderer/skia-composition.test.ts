@@ -1,0 +1,126 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/widgets/box.ts";
+import { themePalette } from "../theme-palette.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+
+test("surface composition preserves lower roots and follows explicit stacking and visibility", () => {
+  const surface = kit.MakeSurface(12, 8)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 12,
+        viewportHeight: 8,
+        containingWidth: 12,
+        containingHeight: 8,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+  };
+  const lower = new Box()
+    .w(8)
+    .h(8)
+    .bg({ rgb: [255, 0, 0], opacity: 1 });
+  const upper = new Box()
+    .w(8)
+    .h(8)
+    .bg({ rgb: [0, 0, 255], opacity: 1 });
+  const a = lower.mount(renderer, target);
+  const b = upper.mount(renderer, { ...target, left: 4 });
+  const lowerTree = renderer.tree(lower.id),
+    upperTree = renderer.tree(upper.id);
+  const pixel = (x: number) => {
+    const shot = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        shot.readPixels(x, 4, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      shot.delete();
+    }
+  };
+  try {
+    renderer.drawSurface(target, [lowerTree, upperTree]);
+    expect(pixel(1)).toEqual([255, 0, 0, 255]);
+    expect(pixel(5)).toEqual([0, 0, 255, 255]);
+    renderer.drawSurface(target, [upperTree, lowerTree]);
+    expect(pixel(5)).toEqual([255, 0, 0, 255]);
+    expect(pixel(10)).toEqual([0, 0, 255, 255]);
+    upperTree.visible = false;
+    renderer.drawSurface(target, [lowerTree, upperTree]);
+    expect(pixel(10)).toEqual([...target.palette.background.rgb, 255]);
+    renderer.drawSurface(target, []);
+    expect(pixel(1)).toEqual([...target.palette.background.rgb, 255]);
+    expect(() => renderer.drawSurface({ ...target, scale: 2 }, [lowerTree])).toThrow(
+      "share a surface",
+    );
+  } finally {
+    a.dispose();
+    b.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("surface composition rejects a stopped member before accessing the shared surface", () => {
+  const surface = kit.MakeSurface(12, 8)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 12,
+        viewportHeight: 8,
+        containingWidth: 12,
+        containingHeight: 8,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+  };
+  const lower = new Box().w(8).h(8);
+  const upper = new Box().w(8).h(8);
+  const lowerMount = lower.mount(renderer, target);
+  const upperMount = upper.mount(renderer, target);
+  const lowerTree = renderer.tree(lower.id);
+  const upperTree = renderer.tree(upper.id);
+
+  upperMount.dispose();
+  surface.dispose();
+  try {
+    expect(() => renderer.drawSurface(target, [lowerTree, upperTree])).toThrow("unmounted");
+  } finally {
+    lowerMount.dispose();
+    text.dispose();
+  }
+});

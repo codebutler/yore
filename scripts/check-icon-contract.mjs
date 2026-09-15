@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import { execFileSync } from "node:child_process";
+import { ICON_ASSETS } from "../sdk/platform/renderer/icon-assets.ts";
 // Static icon contract gate. Every literal icon requested by app/toolkit code
 // must be realized by the renderer's finite .px-* map, and every mapped local
 // asset must exist. Dynamic names still resolve through the same audited maps
@@ -9,7 +11,6 @@ import { join, relative } from "node:path";
 import ts from "typescript-api";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const STYLE_FILE = join(ROOT, "sdk", "platform", "renderer", "base-styles.ts");
 const SOURCE_ROOTS = [join(ROOT, "js"), join(ROOT, "sdk", "gui")];
 const ICON_PROPERTY_NAMES = new Set([
   "glyph",
@@ -65,14 +66,7 @@ function literalStrings(expression) {
   return [];
 }
 
-const styleSource = readFileSync(STYLE_FILE, "utf8");
-/** @type {Map<string, string>} */
-const mappings = new Map();
-for (const rule of styleSource.matchAll(/([^{}]+)\{([^{}]*--icon\s*:\s*url\(([^)]+)\)[^{}]*)\}/g)) {
-  for (const selector of rule[1].matchAll(/\.px-([a-z0-9][a-z0-9-]*)\b/g)) {
-    mappings.set(selector[1], rule[3].replace(/^['"]|['"]$/g, ""));
-  }
-}
+const mappings = new Map(Object.entries(ICON_ASSETS).map(([name, path]) => [name, `../${path}`]));
 
 /** @type {Map<string, Set<string>>} */
 const requested = new Map();
@@ -135,6 +129,18 @@ if (failures.length) {
   for (const failure of failures) console.error(`  ${failure}`);
   process.exit(1);
 }
+
+execFileSync(
+  process.execPath,
+  [join(ROOT, "scripts", "renderer", "build-icon-vectors.mjs"), "--check"],
+  { stdio: "inherit" },
+);
+
+execFileSync(
+  process.execPath,
+  [join(ROOT, "scripts", "renderer", "build-blueprint-filters.mjs"), "--check"],
+  { stdio: "inherit" },
+);
 
 console.log(
   `✓ icon contract gate: ${requested.size} literal names resolve through ${mappings.size} mapped assets.`,

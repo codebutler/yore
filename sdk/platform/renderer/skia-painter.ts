@@ -1,0 +1,1141 @@
+import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
+import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
+import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
+import { radialGeometry, radialRamp } from "./radial-gradient.ts";
+import { BLUEPRINT_FILTERS } from "./blueprint-filters.ts";
+import {
+  glyphIconLayers,
+  glyphMetrics,
+  glyphRaster,
+  glyphBadge,
+  GLYPH_SYNC_PERIOD_MS,
+} from "./glyph-layout.ts";
+import { SkiaIcons } from "./skia-icons.ts";
+import { roundedBox, paddingBoxRect, type RoundedBox } from "./box-geometry.ts";
+import type { Canvas, CanvasKit, Image, Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
+import { FRAME_EDGE, FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE } from "./frame-defaults.ts";
+import type {
+  BorderState,
+  Rect,
+  RgbColor,
+  ShadowState,
+  ThemeColor,
+  WidgetId,
+  PaintState,
+} from "./types.ts";
+import { RetainedScene } from "./retained-scene.ts";
+import { SceneLayout } from "./scene-layout.ts";
+import type { SkiaImages } from "./skia-images.ts";
+import { SkiaText } from "./skia-text.ts";
+
+import type { ThemePalette } from "../theme-palette.ts";
+export type { ThemePalette } from "../theme-palette.ts";
+
+export function resolveThemeColor(
+  value: ThemeColor,
+  palette: ThemePalette,
+  inherited: RgbColor,
+): RgbColor {
+  if ("rgb" in value) return value;
+  if ("mix" in value) {
+    const a = resolveThemeColor(value.mix[0], palette, inherited),
+      b = resolveThemeColor(value.mix[1], palette, inherited);
+    const weight = Math.max(0, Math.min(1, value.ratio));
+    const alpha = a.opacity * weight + b.opacity * (1 - weight);
+    const component = (i: number) =>
+      alpha ? (a.rgb[i] * a.opacity * weight + b.rgb[i] * b.opacity * (1 - weight)) / alpha : 0;
+    return { rgb: [component(0), component(1), component(2)], opacity: alpha };
+  }
+  if (value.token === "inherit") return inherited;
+  const base = palette[value.token];
+  return {
+    rgb: base.rgb,
+    opacity: base.opacity * ("opacity" in value ? value.opacity : 1),
+  };
+}
+
+/** Paint a committed retained layout; fonts and target lifetime belong to the host. */
+export class SkiaPainter {
+  readonly #icons: SkiaIcons;
+  #progressTile: Image | null = null;
+  #progressTilePixels = 0;
+  readonly #spins = new Map<WidgetId, number>();
+  #progressAnimating = false;
+  get animating(): boolean {
+    return this.#spins.size > 0 || this.#progressAnimating;
+  }
+  constructor(
+    readonly kit: CanvasKit,
+    readonly text: SkiaText,
+    readonly palette: ThemePalette | (() => ThemePalette),
+    readonly images?: SkiaImages,
+    readonly colorScheme: () => "light" | "dark" = () => "light",
+    readonly now?: () => number,
+    readonly reducedMotion: () => boolean | undefined = () => undefined,
+    readonly rasterScale: () => number = () => 1,
+  ) {
+    this.#icons = new SkiaIcons(kit);
+  }
+
+  #themePalette(): ThemePalette {
+    return typeof this.palette === "function" ? this.palette() : this.palette;
+  }
+
+  dispose(): void {
+    this.#icons.dispose();
+    this.#progressTile?.delete();
+    this.#progressTile = null;
+    this.#progressTilePixels = 0;
+    this.#spins.clear();
+    this.#progressAnimating = false;
+  }
+
+  #progressHatch(
+    canvas: Canvas,
+    clip: Rect,
+    origin: Rect,
+    phase: number,
+    foreground: RgbColor,
+  ): void {
+    if (clip.width <= 0 || clip.height <= 0) return;
+    const recipe = PROGRESS_INDETERMINATE_RECIPE;
+    const scale = this.rasterScale();
+    if (!Number.isFinite(scale) || scale <= 0) throw new Error("Surface scale must be positive");
+    const tilePixels = Math.max(1, Math.round(recipe.tileSize * scale));
+    if (this.#progressTile && this.#progressTilePixels !== tilePixels) {
+      this.#progressTile.delete();
+      this.#progressTile = null;
+    }
+    const tile = this.#progressTile ?? this.#makeProgressTile(tilePixels);
+    const logicalPerPixel = recipe.tileSize / tilePixels;
+    const paint = new this.kit.Paint();
+    let shader: ReturnType<Image["makeShaderOptions"]> | null = null;
+    let tint: ReturnType<CanvasKit["ColorFilter"]["MakeBlend"]> | null = null;
+    try {
+      shader = tile.makeShaderOptions(
+        this.kit.TileMode.Repeat,
+        this.kit.TileMode.Repeat,
+        this.kit.FilterMode.Linear,
+        this.kit.MipmapMode.None,
+        [logicalPerPixel, 0, origin.left + phase, 0, logicalPerPixel, origin.top, 0, 0, 1],
+      );
+      tint = this.kit.ColorFilter.MakeBlend(
+        this.#color({ token: "accent", opacity: 1 }, foreground),
+        this.kit.BlendMode.SrcIn,
+      );
+      paint.setAntiAlias(false);
+      paint.setColor(this.kit.WHITE);
+      paint.setAlphaf(recipe.hatchOpacity);
+      paint.setColorFilter(tint);
+      paint.setShader(shader);
+      canvas.save();
+      try {
+        canvas.clipRect(this.#rect(clip), this.kit.ClipOp.Intersect, false);
+        canvas.drawRect(this.#rect(clip), paint);
+      } finally {
+        canvas.restore();
+      }
+    } finally {
+      tint?.delete();
+      shader?.delete();
+      paint.delete();
+    }
+  }
+
+  #makeProgressTile(size: number): Image {
+    const surface = this.kit.MakeSurface(size, size);
+    if (!surface) throw new Error("Could not allocate Skia Progress hatch tile");
+    let paint: Paint | null = null;
+    let builder: InstanceType<CanvasKit["PathBuilder"]> | null = null;
+    let path: ReturnType<InstanceType<CanvasKit["PathBuilder"]>["detachAndDelete"]> | null = null;
+    try {
+      paint = new this.kit.Paint();
+      builder = new this.kit.PathBuilder();
+      const stripeStart = size * 2 * PROGRESS_INDETERMINATE_RECIPE.stops[0];
+      const stripeEnd = size * 2 * PROGRESS_INDETERMINATE_RECIPE.stops[1];
+      const secondStripeStart = size * 2 * PROGRESS_INDETERMINATE_RECIPE.stops[2];
+      const secondStripeEnd = size * 2;
+      const slope = Math.tan((-PROGRESS_INDETERMINATE_RECIPE.angleDegrees * Math.PI) / 180);
+      const appendBand = (start: number, end: number) => {
+        builder!
+          .moveTo(-size, start + slope * size)
+          .lineTo((start + size) / slope, -size)
+          .lineTo((end + size) / slope, -size)
+          .lineTo(-size, end + slope * size)
+          .close();
+      };
+      appendBand(stripeStart, stripeEnd);
+      appendBand(secondStripeStart, secondStripeEnd);
+      path = builder.detachAndDelete();
+      builder = null;
+      const canvas = surface.getCanvas();
+      canvas.clear(this.kit.TRANSPARENT);
+      paint.setAntiAlias(false);
+      paint.setColor(this.kit.WHITE);
+      canvas.drawPath(path, paint);
+      this.#progressTile = surface.makeImageSnapshot();
+      this.#progressTilePixels = size;
+      return this.#progressTile;
+    } finally {
+      path?.delete();
+      builder?.delete();
+      paint?.delete();
+      surface.dispose();
+    }
+  }
+
+  #glyphColor(opacity: number): RgbColor {
+    const palette = this.#themePalette();
+    return resolveThemeColor({ token: "accent", opacity }, palette, palette.foreground);
+  }
+
+  #color(value: ThemeColor, inherited: RgbColor): Float32Array {
+    const result = resolveThemeColor(value, this.#themePalette(), inherited);
+    return this.kit.Color(...result.rgb, result.opacity);
+  }
+
+  #rect(rect: Rect): Float32Array {
+    return this.kit.LTRBRect(rect.left, rect.top, rect.right, rect.bottom);
+  }
+
+  #rrect(box: RoundedBox): number[] {
+    return [box.rect.left, box.rect.top, box.rect.right, box.rect.bottom, ...box.radii];
+  }
+
+  #fillBox(canvas: Canvas, rect: Rect, style: PaintState, paint: Paint): void {
+    const box = roundedBox(rect, style, "border");
+    if (box.radii.some((radius) => radius > 0)) canvas.drawRRect(this.#rrect(box), paint);
+    else canvas.drawRect(this.#rect(rect), paint);
+  }
+
+  #border(
+    canvas: Canvas,
+    rect: Rect,
+    border: BorderState,
+    inherited: RgbColor,
+    radius: PaintState["radius"] = undefined,
+  ): void {
+    // Skia interprets stroke width zero as a device hairline; CSS omits it.
+    if (border.width <= 0) return;
+    const paint = new this.kit.Paint();
+    let effect: ReturnType<CanvasKit["PathEffect"]["MakeDash"]> | null = null;
+    try {
+      effect =
+        border.pattern === "solid"
+          ? null
+          : this.kit.PathEffect.MakeDash(
+              border.pattern === "dotted"
+                ? [border.width, border.width]
+                : [border.width * 3, border.width * 2],
+            );
+      paint.setColor(this.#color(border.color, inherited));
+      const box = roundedBox(rect, { radius }, "border");
+      paint.setAntiAlias(box.radii.some((value) => value > 0));
+      paint.setStyle(this.kit.PaintStyle.Stroke);
+      paint.setStrokeWidth(border.width);
+      if (effect) paint.setPathEffect(effect);
+      const inset = border.width / 2;
+      const bounds = this.kit.LTRBRect(
+        rect.left + inset,
+        rect.top + inset,
+        rect.right - inset,
+        rect.bottom - inset,
+      );
+      if (box.radii.some((value) => value > 0)) canvas.drawRRect([...bounds, ...box.radii], paint);
+      else canvas.drawRect(bounds, paint);
+    } finally {
+      paint.delete();
+      effect?.delete();
+    }
+  }
+
+  #borders(canvas: Canvas, rect: Rect, style: PaintState, inherited: RgbColor): void {
+    const overrides = [style.borderTop, style.borderRight, style.borderBottom, style.borderLeft];
+    if (!overrides.some((border) => border !== undefined) && style.border?.pattern !== "solid") {
+      if (style.border) this.#border(canvas, rect, style.border, inherited, style.radius);
+      return;
+    }
+    const borders = overrides.map((border) => border ?? style.border);
+    for (const border of borders)
+      if (border && border.width > 0 && border.pattern !== "solid")
+        throw new Error("Individual dashed borders are not implemented yet");
+    const outer = roundedBox(rect, style, "border");
+    const inner = roundedBox(rect, style, "padding");
+    const suppressesBaseSide =
+      style.border !== undefined &&
+      overrides.some((border) => border !== undefined && border.width <= 0);
+    if (!outer.radii.some((radius) => radius > 0) && !suppressesBaseSide) {
+      if (style.border) this.#border(canvas, rect, style.border, inherited, style.radius);
+      const paint = new this.kit.Paint();
+      try {
+        paint.setAntiAlias(false);
+        const edgeRects = [
+          (width: number) => ({
+            ...rect,
+            bottom: Math.min(rect.bottom, rect.top + width),
+            height: Math.min(rect.height, width),
+          }),
+          (width: number) => ({
+            ...rect,
+            left: Math.max(rect.left, rect.right - width),
+            width: Math.min(rect.width, width),
+          }),
+          (width: number) => ({
+            ...rect,
+            top: Math.max(rect.top, rect.bottom - width),
+            height: Math.min(rect.height, width),
+          }),
+          (width: number) => ({
+            ...rect,
+            right: Math.min(rect.right, rect.left + width),
+            width: Math.min(rect.width, width),
+          }),
+        ] as const;
+        for (let side = 0; side < overrides.length; side++) {
+          const border = overrides[side];
+          if (!border || border.width <= 0) continue;
+          paint.setColor(this.#color(border.color, inherited));
+          canvas.drawRect(this.#rect(edgeRects[side](border.width)), paint);
+        }
+      } finally {
+        paint.delete();
+      }
+      return;
+    }
+    const { left, top, right, bottom } = outer.rect;
+    const points = [
+      [left, top, right, top, inner.rect.right, inner.rect.top, inner.rect.left, inner.rect.top],
+      [
+        right,
+        top,
+        right,
+        bottom,
+        inner.rect.right,
+        inner.rect.bottom,
+        inner.rect.right,
+        inner.rect.top,
+      ],
+      [
+        right,
+        bottom,
+        left,
+        bottom,
+        inner.rect.left,
+        inner.rect.bottom,
+        inner.rect.right,
+        inner.rect.bottom,
+      ],
+      [
+        left,
+        bottom,
+        left,
+        top,
+        inner.rect.left,
+        inner.rect.top,
+        inner.rect.left,
+        inner.rect.bottom,
+      ],
+    ] as const;
+    const paint = new this.kit.Paint();
+    try {
+      paint.setAntiAlias(outer.radii.some((radius) => radius > 0));
+      const sameBorder = (a: BorderState | undefined, b: BorderState | undefined) => {
+        if (!a || !b) return a === b;
+        const palette = this.#themePalette();
+        const colorA = resolveThemeColor(a.color, palette, inherited);
+        const colorB = resolveThemeColor(b.color, palette, inherited);
+        return (
+          a.width === b.width &&
+          a.pattern === b.pattern &&
+          colorA.opacity === colorB.opacity &&
+          colorA.rgb.every((channel, index) => channel === colorB.rgb[index])
+        );
+      };
+      if (borders.every((border) => sameBorder(border, borders[0]))) {
+        const border = borders[0];
+        if (!border || border.width <= 0) return;
+        if (!outer.radii.some((radius) => radius > 0)) {
+          this.#border(canvas, rect, border, inherited, style.radius);
+          return;
+        }
+        paint.setColor(this.#color(border.color, inherited));
+        if (inner.rect.width > 0 && inner.rect.height > 0)
+          canvas.drawDRRect(this.#rrect(outer), this.#rrect(inner), paint);
+        else canvas.drawRRect(this.#rrect(outer), paint);
+        return;
+      }
+      for (let side = 0; side < borders.length; side++) {
+        const border = borders[side];
+        if (!border || border.width <= 0) continue;
+        const polygon = points[side];
+        let builder: InstanceType<CanvasKit["PathBuilder"]> | null = new this.kit.PathBuilder();
+        let path: ReturnType<InstanceType<CanvasKit["PathBuilder"]>["detachAndDelete"]> | null =
+          null;
+        try {
+          builder
+            .moveTo(polygon[0], polygon[1])
+            .lineTo(polygon[2], polygon[3])
+            .lineTo(polygon[4], polygon[5])
+            .lineTo(polygon[6], polygon[7])
+            .close();
+          path = builder.detachAndDelete();
+          builder = null;
+          paint.setColor(this.#color(border.color, inherited));
+          canvas.save();
+          try {
+            canvas.clipPath(path, this.kit.ClipOp.Intersect, false);
+            if (inner.rect.width > 0 && inner.rect.height > 0)
+              canvas.drawDRRect(this.#rrect(outer), this.#rrect(inner), paint);
+            else canvas.drawRRect(this.#rrect(outer), paint);
+          } finally {
+            canvas.restore();
+          }
+        } finally {
+          builder?.delete();
+          path?.delete();
+        }
+      }
+    } finally {
+      paint.delete();
+    }
+  }
+
+  #shadow(
+    canvas: Canvas,
+    rect: Rect,
+    shadow: ShadowState,
+    inherited: RgbColor,
+    radius: PaintState["radius"] = undefined,
+  ): void {
+    const paint = new this.kit.Paint();
+    let filter: ReturnType<CanvasKit["MaskFilter"]["MakeBlur"]> | null = null;
+    let saved = false;
+    try {
+      filter =
+        shadow.blur > 0
+          ? this.kit.MaskFilter.MakeBlur(this.kit.BlurStyle.Normal, shadow.blur / 2, true)
+          : null;
+      canvas.save();
+      saved = true;
+      // Outer shadows never tint the box interior, even with a transparent fill.
+      const shape = roundedBox(rect, { radius }, "border");
+      canvas.clipRRect(this.#rrect(shape), this.kit.ClipOp.Difference, true);
+      paint.setAntiAlias(true);
+      paint.setColor(this.#color(shadow.color, inherited));
+      if (filter) paint.setMaskFilter(filter);
+      const bounds = this.kit.LTRBRect(
+        rect.left + shadow.offsetX - shadow.spread,
+        rect.top + shadow.offsetY - shadow.spread,
+        rect.right + shadow.offsetX + shadow.spread,
+        rect.bottom + shadow.offsetY + shadow.spread,
+      );
+      if (bounds[2] > bounds[0] && bounds[3] > bounds[1]) {
+        const shadowRect = {
+          left: bounds[0],
+          top: bounds[1],
+          right: bounds[2],
+          bottom: bounds[3],
+          width: bounds[2] - bounds[0],
+          height: bounds[3] - bounds[1],
+        };
+        const shadowBox = roundedBox(
+          shadowRect,
+          {
+            radius: {
+              topLeft: shape.radii[0] + shadow.spread,
+              topRight: shape.radii[2] + shadow.spread,
+              bottomRight: shape.radii[4] + shadow.spread,
+              bottomLeft: shape.radii[6] + shadow.spread,
+            },
+          },
+          "border",
+        );
+        canvas.drawRRect(this.#rrect(shadowBox), paint);
+      }
+    } finally {
+      if (saved) canvas.restore();
+      paint.delete();
+      filter?.delete();
+    }
+  }
+
+  #insetShadow(
+    canvas: Canvas,
+    rect: Rect,
+    style: PaintState,
+    shadow: ShadowState,
+    inherited: RgbColor,
+  ): void {
+    const box = roundedBox(rect, style, "padding");
+    const hole = this.kit.LTRBRect(
+      box.rect.left + shadow.offsetX + shadow.spread,
+      box.rect.top + shadow.offsetY + shadow.spread,
+      box.rect.right + shadow.offsetX - shadow.spread,
+      box.rect.bottom + shadow.offsetY - shadow.spread,
+    );
+    const margin =
+      Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) +
+      Math.abs(shadow.spread) +
+      Math.max(0, shadow.blur) * 3 +
+      1;
+    const outer = this.kit.RRectXY(
+      this.kit.LTRBRect(
+        box.rect.left - margin,
+        box.rect.top - margin,
+        box.rect.right + margin,
+        box.rect.bottom + margin,
+      ),
+      0,
+      0,
+    );
+    const paint = new this.kit.Paint();
+    let filter: ReturnType<CanvasKit["MaskFilter"]["MakeBlur"]> | null = null;
+    let saved = false;
+    try {
+      filter =
+        shadow.blur > 0
+          ? this.kit.MaskFilter.MakeBlur(this.kit.BlurStyle.Normal, shadow.blur / 2, true)
+          : null;
+      canvas.save();
+      saved = true;
+      canvas.clipRRect(
+        [box.rect.left, box.rect.top, box.rect.right, box.rect.bottom, ...box.radii],
+        this.kit.ClipOp.Intersect,
+        true,
+      );
+      paint.setAntiAlias(true);
+      paint.setColor(this.#color(shadow.color, inherited));
+      if (filter) paint.setMaskFilter(filter);
+      if (hole[2] > hole[0] && hole[3] > hole[1]) {
+        canvas.drawDRRect(
+          outer,
+          [...hole, ...box.radii.map((radius) => Math.max(0, radius - shadow.spread))],
+          paint,
+        );
+      } else canvas.drawRRect(outer, paint);
+    } finally {
+      if (saved) canvas.restore();
+      paint.delete();
+      filter?.delete();
+    }
+  }
+
+  paint(
+    canvas: Canvas,
+    scene: RetainedScene,
+    layout: SceneLayout,
+    pendingSliders?: ReadonlySet<WidgetId>,
+    progressStarts?: Map<WidgetId, number>,
+  ): void {
+    void progressStarts;
+    const activeSpins = new Set<WidgetId>();
+    let progressAnimating = false;
+    const frameBodies = new Set<WidgetId>();
+    scene.walk((node) => {
+      if (node.kind !== "application-window") return;
+      const bodies = node.children.filter(
+        (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === node.id,
+      );
+      if (bodies.length === 1) frameBodies.add(bodies[0]);
+    });
+    const visit = (id: typeof scene.rootId, inherited: RgbColor) => {
+      const node = scene.get(id),
+        item = layout.get(id),
+        style = item.paint;
+      if (item.layout.hidden || style.visibility === "hidden") return;
+      const rect = item.rect,
+        content = item.contentRect;
+      const foreground = style.foreground
+        ? resolveThemeColor(style.foreground, this.#themePalette(), inherited)
+        : inherited;
+      if (style.texture || style.maskImage)
+        throw new Error(`Unsupported Skia paint feature on ${id}`);
+      canvas.save();
+      let layer: Paint | null = null;
+      try {
+        const [a, b, c, d, e, f] = item.transform;
+        canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
+        if (style.opacity !== undefined && style.opacity !== 1) {
+          layer = new this.kit.Paint();
+          layer.setAlphaf(style.opacity);
+          canvas.saveLayer(layer);
+        }
+        const shadows = style.shadows ?? (style.shadow ? [style.shadow] : []);
+        for (let i = shadows.length - 1; i >= 0; i--)
+          if (!shadows[i].inset) this.#shadow(canvas, rect, shadows[i], foreground, style.radius);
+        const paint = new this.kit.Paint();
+        try {
+          if (style.background) {
+            paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+            paint.setColor(this.#color(style.background, foreground));
+            this.#fillBox(canvas, rect, style, paint);
+          }
+          const gradient = style.repeatingLinearGradient ?? style.linearGradient;
+          if (gradient && gradient.stops.length >= 2) {
+            const radians = (gradient.angleDegrees * Math.PI) / 180;
+            const dx = Math.sin(radians),
+              dy = -Math.cos(radians);
+            const extent = Math.abs(rect.width * dx) + Math.abs(rect.height * dy);
+            const positions = gradient.stops.map((stop, i) => {
+              if (stop.position === undefined) return (i * extent) / (gradient.stops.length - 1);
+              if (typeof stop.position === "number") return (stop.position * extent) / 100;
+              if (stop.position.unit === "px") return stop.position.value;
+              if (stop.position.unit === "percent") return (stop.position.value * extent) / 100;
+              throw new Error("Gradient stop requires a pixel or percentage position");
+            });
+            const first = positions[0],
+              last = positions[positions.length - 1];
+            if (last <= first) throw new Error("Gradient must have a positive span");
+            const startX = (rect.left + rect.right) / 2 - (dx * extent) / 2;
+            const startY = (rect.top + rect.bottom) / 2 - (dy * extent) / 2;
+            const shader = this.kit.Shader.MakeLinearGradient(
+              [startX + dx * first, startY + dy * first],
+              [startX + dx * last, startY + dy * last],
+              gradient.stops.map((stop) => this.#color(stop.color, foreground)),
+              positions.map((position) => (position - first) / (last - first)),
+              style.repeatingLinearGradient ? this.kit.TileMode.Repeat : this.kit.TileMode.Clamp,
+            );
+            try {
+              paint.setColor(this.kit.WHITE);
+              paint.setShader(shader);
+              this.#fillBox(canvas, rect, style, paint);
+              paint.setShader(null);
+            } finally {
+              shader.delete();
+            }
+          }
+          if (
+            style.radialGradient &&
+            style.radialGradient.stops.length >= 2 &&
+            rect.width > 0 &&
+            rect.height > 0
+          ) {
+            const geometry = radialGeometry(style.radialGradient, paddingBoxRect(rect, style));
+            const ramp = radialRamp(style.radialGradient.stops, (value) =>
+              resolveThemeColor(value, this.#themePalette(), foreground),
+            );
+            const shader = this.kit.Shader.MakeRadialGradient(
+              [0, 0],
+              ramp.extent,
+              ramp.stops.map((stop) => this.kit.Color(...stop.color.rgb, stop.color.opacity)),
+              ramp.stops.map((stop) => stop.position),
+              this.kit.TileMode.Clamp,
+              [geometry.rx, 0, geometry.x, 0, geometry.ry, geometry.y, 0, 0, 1],
+              1,
+            );
+            try {
+              paint.setColor(this.kit.WHITE);
+              paint.setShader(shader);
+              this.#fillBox(canvas, rect, style, paint);
+            } finally {
+              paint.setShader(null);
+              shader.delete();
+            }
+          }
+          const indeterminateProgress =
+            node.kind === "progress" && node.state.control.progress == null;
+          let progressPhase = 0;
+          if (indeterminateProgress) {
+            const reduced = this.reducedMotion();
+            if (typeof reduced !== "boolean")
+              throw new Error("Skia Progress requires a host reduced-motion preference");
+            if (!reduced) {
+              if (!this.now) throw new Error("Skia Progress requires a host clock");
+              const time = this.now();
+              if (!Number.isFinite(time)) throw new Error("Invalid Skia animation time");
+              const start = progressStarts?.get(id);
+              if (start === undefined)
+                throw new Error("Animated Skia Progress is missing its lifecycle start");
+              progressPhase =
+                PROGRESS_INDETERMINATE_RECIPE.travelX *
+                (((time - start) % PROGRESS_INDETERMINATE_RECIPE.periodMs) /
+                  PROGRESS_INDETERMINATE_RECIPE.periodMs);
+              progressAnimating = true;
+            }
+            if (!style.linearGradient && !style.repeatingLinearGradient && !style.radialGradient)
+              this.#progressHatch(
+                canvas,
+                rect,
+                paddingBoxRect(rect, style),
+                progressPhase,
+                foreground,
+              );
+          }
+          for (let i = shadows.length - 1; i >= 0; i--)
+            if (shadows[i].inset) this.#insetShadow(canvas, rect, style, shadows[i], foreground);
+          this.#borders(canvas, rect, style, foreground);
+          if (indeterminateProgress) {
+            paint.setAntiAlias(false);
+            paint.setColor(
+              this.#color(
+                {
+                  token: "accent",
+                  opacity: PROGRESS_INDETERMINATE_RECIPE.trackOpacity,
+                },
+                foreground,
+              ),
+            );
+            canvas.drawRect(this.#rect(content), paint);
+            this.#progressHatch(canvas, content, content, progressPhase, foreground);
+          }
+          if (node.kind === "icon" && node.state.content.icon)
+            this.#icons.draw(canvas, node.state.content.icon, content, foreground);
+          if (node.kind === "glyph" && node.state.content.glyph) {
+            const glyph = node.state.content.glyph;
+            const metrics = glyphMetrics(glyph);
+            for (const layer of glyphIconLayers(glyph, content)) {
+              const color =
+                layer.role === "base" && glyph.inheritForeground
+                  ? foreground
+                  : this.#glyphColor(layer.role === "base" ? metrics.accent : 1);
+              const filters = [];
+              const layerPaint = new this.kit.Paint();
+              try {
+                if (layer.role === "overlay") {
+                  for (const [dx, dy] of [
+                    [1, 0],
+                    [-1, 0],
+                    [0, 1],
+                    [0, -1],
+                  ]) {
+                    const filter = this.kit.ImageFilter.MakeDropShadow(
+                      dx,
+                      dy,
+                      0,
+                      0,
+                      this.#color({ token: "window" }, foreground),
+                      filters.at(-1) ?? null,
+                    );
+                    filters.push(filter);
+                  }
+                  layerPaint.setImageFilter(filters.at(-1)!);
+                }
+                canvas.saveLayer(layerPaint);
+                try {
+                  this.#icons.draw(canvas, layer.icon, layer.rect, color);
+                } finally {
+                  canvas.restore();
+                }
+              } finally {
+                layerPaint.delete();
+                for (const filter of filters.reverse()) filter.delete();
+              }
+            }
+          }
+          const rasterGlyph = node.kind === "glyph" ? glyphRaster(node.state.content.glyph) : null;
+          const raster = node.kind === "image" || rasterGlyph ? this.images?.get(id) : null;
+          if (raster && content.width > 0 && content.height > 0) {
+            const width = raster.width(),
+              height = raster.height();
+            const fit = rasterGlyph
+              ? "contain"
+              : (node.state.content.imageFit ?? style.objectFit ?? "fill");
+            let scaleX = content.width / width,
+              scaleY = content.height / height;
+            if (fit !== "fill") {
+              const scale =
+                fit === "cover"
+                  ? Math.max(scaleX, scaleY)
+                  : fit === "none"
+                    ? 1
+                    : Math.min(scaleX, scaleY, fit === "scale-down" ? 1 : Infinity);
+              scaleX = scaleY = scale;
+            }
+            const left = content.left + (content.width - width * scaleX) / 2;
+            const top = content.top + (content.height - height * scaleY) / 2;
+            const imagePaint = new this.kit.Paint();
+            const filter = rasterGlyph?.blueprint
+              ? this.kit.ColorFilter.MakeMatrix([...BLUEPRINT_FILTERS[this.colorScheme()]])
+              : null;
+            if (filter) imagePaint.setColorFilter(filter);
+            canvas.save();
+            try {
+              canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
+              canvas.drawImageRectOptions(
+                raster,
+                this.kit.LTRBRect(0, 0, width, height),
+                this.kit.LTRBRect(left, top, left + width * scaleX, top + height * scaleY),
+                rasterGlyph ||
+                  style.imageRendering === "pixelated" ||
+                  style.imageRendering === "crisp-edges"
+                  ? this.kit.FilterMode.Nearest
+                  : this.kit.FilterMode.Linear,
+                this.kit.MipmapMode.None,
+                imagePaint,
+              );
+            } finally {
+              canvas.restore();
+              imagePaint.delete();
+              filter?.delete();
+            }
+          }
+          if (node.kind === "glyph" && node.state.content.glyph) {
+            const badge = glyphBadge(node.state.content.glyph, content);
+            if (badge) {
+              paint.setColor(this.#color({ token: "window" }, foreground));
+              canvas.drawRect(this.#rect(badge.box), paint);
+              this.#border(
+                canvas,
+                badge.box,
+                {
+                  width: 1,
+                  pattern: "solid",
+                  color: { token: "foreground", opacity: 0.7 },
+                },
+                foreground,
+              );
+              canvas.save();
+              try {
+                if (badge.kind === "syncing") {
+                  if (!this.now) throw new Error("Skia syncing glyph requires a host clock");
+                  const time = this.now();
+                  if (!Number.isFinite(time)) throw new Error("Invalid Skia animation time");
+                  const start = this.#spins.get(id) ?? time;
+                  this.#spins.set(id, start);
+                  activeSpins.add(id);
+                  canvas.rotate(
+                    (((time - start) % GLYPH_SYNC_PERIOD_MS) / GLYPH_SYNC_PERIOD_MS) * 360,
+                    badge.symbol.left + badge.symbol.width / 2,
+                    badge.symbol.top + badge.symbol.height / 2,
+                  );
+                }
+                this.#icons.drawAsset(canvas, badge.asset, badge.symbol, {
+                  rgb: [...this.#themePalette().foreground.rgb],
+                  opacity: 1,
+                });
+              } finally {
+                canvas.restore();
+              }
+            }
+          }
+          if (node.kind === "progress") {
+            const progress = node.state.control.progress;
+            const max = node.state.control.max;
+            if (
+              progress !== null &&
+              progress !== undefined &&
+              Number.isFinite(progress) &&
+              progress > 0 &&
+              Number.isFinite(max) &&
+              max! > 0
+            ) {
+              const box = item.contentRect;
+              // The GUI snapshot is authoritative. Bound only the realized
+              // drawing fraction so malformed backend input cannot escape its box.
+              const width = box.width * Math.max(0, Math.min(1, progress / max!));
+              const chunky = node.state.paint.recipe === "progress-chunky";
+              paint.setAntiAlias(false);
+              paint.setColor(
+                this.#color(
+                  {
+                    token: "accent",
+                    opacity: chunky
+                      ? PROGRESS_DEFAULTS.chunkyOpacity
+                      : PROGRESS_DEFAULTS.fillOpacity,
+                  },
+                  foreground,
+                ),
+              );
+              const period = chunky ? PROGRESS_DEFAULTS.chunkPeriod : width;
+              for (let x = 0; x < width; x += period) {
+                const span = Math.min(width - x, chunky ? PROGRESS_DEFAULTS.chunkWidth : width);
+                canvas.drawRect(this.kit.XYWHRect(box.left + x, box.top, span, box.height), paint);
+              }
+            }
+          }
+          if (node.kind === "slider" && !pendingSliders?.has(node.id)) {
+            const { track, thumb } = sliderGeometry(item.contentRect, {
+              min: node.state.control.min!,
+              max: node.state.control.max!,
+              value: Number(node.state.control.value),
+            });
+            paint.setAntiAlias(false);
+            paint.setColor(this.#color({ token: "input" }, foreground));
+            canvas.drawRect(this.#rect(track), paint);
+            this.#border(
+              canvas,
+              track,
+              {
+                width: 1,
+                pattern: "solid",
+                color: {
+                  token: "accent",
+                  opacity: SLIDER_DEFAULTS.trackBorderOpacity,
+                },
+              },
+              foreground,
+            );
+            paint.setColor(
+              this.#color(
+                {
+                  token: "accent",
+                  opacity: item.hovered ? 1 : SLIDER_DEFAULTS.thumbOpacity,
+                },
+                foreground,
+              ),
+            );
+            canvas.drawRect(this.#rect(thumb), paint);
+            this.#border(
+              canvas,
+              thumb,
+              {
+                width: 1,
+                pattern: "solid",
+                color: {
+                  token: "foreground",
+                  opacity: SLIDER_DEFAULTS.thumbBorderOpacity,
+                },
+              },
+              foreground,
+            );
+            if (item.focusVisible)
+              this.#border(
+                canvas,
+                {
+                  left: thumb.left - 2,
+                  top: thumb.top - 2,
+                  right: thumb.right + 2,
+                  bottom: thumb.bottom + 2,
+                  width: thumb.width + 4,
+                  height: thumb.height + 4,
+                },
+                {
+                  width: 1,
+                  pattern: "solid",
+                  color: {
+                    token: "accent",
+                    opacity: SLIDER_DEFAULTS.focusOpacity,
+                  },
+                },
+                foreground,
+              );
+          }
+          if ((node.kind === "checkbox" || node.kind === "radio") && item.checkRect) {
+            const checked = node.state.control.checked ?? false;
+            const controlStyle = checkControlPaint(
+              checked,
+              node.state.control.enabled !== false,
+              item.focusVisible,
+            );
+            const checkRect = item.checkRect;
+            const layerPaint = new this.kit.Paint();
+            canvas.save();
+            let dimmed = false;
+            try {
+              if (item.text !== null) {
+                if (controlStyle.opacity !== undefined) {
+                  layerPaint.setAlphaf(controlStyle.opacity);
+                  canvas.saveLayer(layerPaint);
+                  dimmed = true;
+                }
+                paint.setColor(this.#color(controlStyle.background!, foreground));
+                const radius = node.kind === "radio" ? checkRect.width / 2 : 0;
+                paint.setAntiAlias(radius > 0);
+                canvas.drawRRect(this.kit.RRectXY(this.#rect(checkRect), radius, radius), paint);
+                this.#border(canvas, checkRect, controlStyle.border!, foreground, radius);
+                if (controlStyle.outline && controlStyle.outline !== "none") {
+                  const out = controlStyle.outline;
+                  const distance = out.offset + out.width;
+                  this.#border(
+                    canvas,
+                    {
+                      left: checkRect.left - distance,
+                      top: checkRect.top - distance,
+                      right: checkRect.right + distance,
+                      bottom: checkRect.bottom + distance,
+                      width: checkRect.width + distance * 2,
+                      height: checkRect.height + distance * 2,
+                    },
+                    { ...out, pattern: out.pattern ?? "solid" },
+                    foreground,
+                  );
+                }
+              }
+              if (checked && node.kind === "radio") {
+                paint.setColor(this.#color({ token: "accent", opacity: 1 }, foreground));
+                paint.setAntiAlias(true);
+                canvas.drawCircle(
+                  (checkRect.left + checkRect.right) / 2,
+                  (checkRect.top + checkRect.bottom) / 2,
+                  CHECK_CONTROL_DEFAULTS.radioDot / 2,
+                  paint,
+                );
+                paint.setAntiAlias(false);
+              } else if (checked) {
+                const size = CHECK_CONTROL_DEFAULTS.mark;
+                const left = checkRect.left + (checkRect.width - size) / 2;
+                const top = checkRect.top + (checkRect.height - size) / 2;
+                this.#icons.draw(
+                  canvas,
+                  "check",
+                  {
+                    left,
+                    top,
+                    right: left + size,
+                    bottom: top + size,
+                    width: size,
+                    height: size,
+                  },
+                  this.#glyphColor(1),
+                );
+              }
+            } finally {
+              if (dimmed) canvas.restore();
+              canvas.restore();
+              layerPaint.delete();
+            }
+          }
+          if (item.text !== null) {
+            const textRect = item.textRect ?? content;
+            const textClipRect = item.textClipRect ?? textRect;
+            canvas.save();
+            try {
+              canvas.clipRect(this.#rect(textClipRect), this.kit.ClipOp.Intersect, false);
+              paint.setColor(this.kit.Color(...foreground.rgb, foreground.opacity));
+              this.text.draw(
+                canvas,
+                item.text,
+                style.typography!,
+                textRect.left,
+                textRect.top,
+                textRect.width,
+                paint,
+              );
+            } finally {
+              canvas.restore();
+            }
+          }
+          if (
+            item.layout.overflowX === "hidden" ||
+            item.layout.overflowY === "hidden" ||
+            item.layout.overflowX === "auto" ||
+            item.layout.overflowX === "scroll" ||
+            item.layout.overflowY === "scroll" ||
+            item.layout.overflowY === "auto"
+          ) {
+            const clip = roundedBox(rect, style, "padding");
+            canvas.clipRRect(
+              [clip.rect.left, clip.rect.top, clip.rect.right, clip.rect.bottom, ...clip.radii],
+              this.kit.ClipOp.Intersect,
+              !!style.radius,
+            );
+          }
+          for (const child of node.children) {
+            const childNode = scene.get(child);
+            if (childNode.kind === "window-body" && frameBodies.has(child)) {
+              const viewport = layout.windowBodyViewport(child);
+              canvas.save();
+              try {
+                canvas.clipRect(this.#rect(viewport), this.kit.ClipOp.Intersect, false);
+                visit(child, foreground);
+              } finally {
+                canvas.restore();
+              }
+            } else visit(child, foreground);
+          }
+          if (item.hovered && node.kind.startsWith("window-")) {
+            const rule = FRAME_CONTROL_RULE;
+            paint.setColor(
+              this.#color(
+                node.kind === "window-close"
+                  ? { token: "foreground", opacity: 1 }
+                  : { token: "inherit" },
+                foreground,
+              ),
+            );
+            if (node.kind === "window-close" || node.kind === "window-maximize") {
+              const path = this.kit.Path.MakeFromSVGString(
+                FRAME_CONTROL_PATHS[node.kind === "window-close" ? "close" : "maximize"],
+              );
+              if (!path) throw new Error("Invalid frame glyph path");
+              canvas.save();
+              try {
+                const inset = node.kind === "window-close" ? 1 : 2;
+                const extent = Math.min(rect.width, rect.height) - inset * 2;
+                canvas.translate(
+                  rect.left + (rect.width - extent) / 2,
+                  rect.top + (rect.height - extent) / 2,
+                );
+                canvas.scale(extent / 24, extent / 24);
+                paint.setAntiAlias(true);
+                canvas.drawPath(path, paint);
+                paint.setAntiAlias(false);
+              } finally {
+                canvas.restore();
+                path.delete();
+              }
+            } else if (node.kind === "window-minimize" || node.kind === "window-collapse") {
+              const center = (rect.top + rect.bottom) / 2;
+              const lines =
+                node.kind === "window-minimize"
+                  ? [rect.bottom - 3]
+                  : item.frameCollapsed
+                    ? [
+                        center - rule.thickness / 2 - rule.collapsedOffset,
+                        center - rule.thickness / 2 + rule.collapsedOffset,
+                      ]
+                    : [center - rule.thickness / 2];
+              for (const y of lines)
+                canvas.drawRect(
+                  this.kit.LTRBRect(
+                    rect.left + 1 + rule.inset,
+                    y,
+                    rect.right - 1 - rule.inset,
+                    y + rule.thickness,
+                  ),
+                  paint,
+                );
+            }
+          }
+          if (node.kind === "application-window" && !item.frameCollapsed) {
+            const directBodies = node.children
+              .map((child) => scene.get(child))
+              .filter((child) => child.kind === "window-body" && child.parent === node.id);
+            const viewport =
+              directBodies.length === 1 ? layout.windowBodyViewport(directBodies[0].id) : null;
+            if (viewport) {
+              paint.setColor(this.#color(FRAME_EDGE.color, foreground));
+              canvas.drawRect(
+                this.kit.LTRBRect(
+                  viewport.left,
+                  Math.max(viewport.top, viewport.bottom - FRAME_EDGE.width),
+                  viewport.right,
+                  viewport.bottom,
+                ),
+                paint,
+              );
+            }
+          }
+          if (style.outline && style.outline !== "none") {
+            const out = style.outline,
+              offset = out.offset + out.width;
+            this.#border(
+              canvas,
+              {
+                left: rect.left - offset,
+                right: rect.right + offset,
+                top: rect.top - offset,
+                bottom: rect.bottom + offset,
+                width: rect.width + offset * 2,
+                height: rect.height + offset * 2,
+              },
+              { ...out, pattern: out.pattern ?? "solid" },
+              foreground,
+            );
+          }
+        } finally {
+          paint.delete();
+        }
+      } finally {
+        if (layer) {
+          canvas.restore();
+          layer.delete();
+        }
+        canvas.restore();
+      }
+    };
+    if (scene.has(scene.rootId)) visit(scene.rootId, this.#themePalette().foreground);
+    for (const id of this.#spins.keys()) if (!activeSpins.has(id)) this.#spins.delete(id);
+    this.#progressAnimating = progressAnimating;
+  }
+}

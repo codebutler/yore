@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Screensaver runner — the full-screen takeover RUNTIME for a saver visual.
 //
 // This owns HOW a saver runs full-screen: it takes over the screen (a
@@ -17,7 +18,6 @@ import { startApp, stopApp, currentVisualId } from "./app-registry.ts";
 import { enterSaverMode, exitSaverMode } from "./canvas-grid.ts";
 import { property as busProperty } from "./bus.ts";
 import { ScreensaverBackdrop } from "../sdk/gui/toolkit.ts";
-import { mountWidget } from "../sdk/platform/widget-mount.ts";
 import { pushKeyboardHandler } from "../sdk/platform/keyboard.ts";
 import { onContextMenuShield, onScreensaverPointerActivity } from "../sdk/platform/input.ts";
 import { captureFocus, restoreFocus, type FocusRestoreToken } from "../sdk/platform/focus.ts";
@@ -25,7 +25,7 @@ import { requestStartMenuClose, setSaverShellState } from "../sdk/platform/shell
 
 async function closeAllMenus() {
   const m = await import("../sdk/gui/menu.ts");
-  m.closeAllMenus();
+  m.closeAllMenus(desktopEnvironment());
 }
 
 // Bus property mirroring the active flag. Subscribers fire with (next, prev) —
@@ -85,7 +85,7 @@ export function isInputShielded() {
 function ensureBackdrop() {
   if (backdrop) return backdrop;
   backdrop = new ScreensaverBackdrop();
-  mountWidget(backdrop);
+  desktopEnvironment().mount(backdrop);
   return backdrop;
 }
 

@@ -50,7 +50,9 @@ function internalsView(cx: ViewCx): { root: Window } {
     .minH(0);
 
   // .mon-body (fill + fg-.9; VT323 inherits through the shadow boundary).
-  const win = cx.window.fill().color(fg(0.9)).child(tabs).child(body);
+  const win = cx.window;
+  win.body.fill().color(fg(0.9));
+  win.child(tabs).child(body);
   return { root: win };
 }
 

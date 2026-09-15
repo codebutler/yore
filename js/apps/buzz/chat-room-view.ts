@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // chat-room-view.ts — a chat-room window (toolkit). Resizable two-pane layout:
 // message log + composer on the left, live member list on the right. Topic in
 // the header; right-click a member (or a name in the log) for IM / Get Info /
@@ -186,7 +187,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       if (m.fromPubkey) {
         const pk = m.fromPubkey;
         who.onRightClick((e) => {
-          openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName));
+          openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName), desktopEnvironment());
         });
       }
       row.child(who);
@@ -335,7 +336,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
     }
     row.onRightClick((e) => {
-      openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName));
+      openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName), desktopEnvironment());
     });
     row.onDoubleClick(() => {
       if (m.pubkey !== currentIdentity()?.signingPubkey) cb.onOpenIm(m.pubkey);
@@ -429,7 +430,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
 
   effect(() => window.title(slug.startsWith("#") ? slug : "#" + slug));
 
-  const root = window.fill().child(head).child(split);
+  const root = window;
+  root.body.fill();
+  root.child(head).child(split);
 
   return {
     root,

@@ -41,7 +41,7 @@ try {
   await win.getByRole("button", { name: "New Game" }).click();
   await win.getByText("Black to move", { exact: true }).waitFor();
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log("PASS Reversi parent hover, legal move, AI reply, reset, and close lifecycle");

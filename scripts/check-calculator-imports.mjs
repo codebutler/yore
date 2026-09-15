@@ -1,0 +1,49 @@
+#!/usr/bin/env bun
+import { inspectImportGraph } from "./renderer/import-graph.mjs";
+
+const browserModules = new Set([
+  "sdk/platform/dom.ts",
+  "sdk/platform/events.ts",
+  "sdk/platform/window.ts",
+  "sdk/platform/theme.ts",
+  "sdk/platform/fonts.ts",
+  "sdk/platform/storage.ts",
+  "sdk/platform/renderer/window-frame-renderer.ts",
+  "sdk/platform/renderer/app-styles.ts",
+  "sdk/platform/renderer/toolkit-styles.ts",
+]);
+const vendorRoots = [
+  "vendor/yoga/",
+  "vendor/canvaskit/",
+  "vendor/solid/",
+  "vendor/tanstack-table/",
+];
+const trusted = (name, dependency = {}) =>
+  vendorRoots.some((prefix) => name.startsWith(prefix)) ||
+  (dependency.typeOnly &&
+    name.startsWith("node_modules/@tanstack/table-core/") &&
+    name.endsWith(".d.ts"));
+const result = inspectImportGraph({
+  root: process.cwd(),
+  entries: [
+    "js/apps/calc/calc.ts",
+    "sdk/platform/renderer/skia-renderer.ts",
+    "scripts/renderer/single-window-policy.ts",
+  ],
+  forbidden: (name, dependency) =>
+    name.startsWith("sdk/platform/renderer/dom-") ||
+    browserModules.has(name) ||
+    name.startsWith("../") ||
+    ((name.startsWith("node_modules/") || name.startsWith("vendor/")) &&
+      !trusted(name, dependency)),
+  // Explicit reviewed vendor/declaration boundaries; runtime loaders are
+  // independently exercised by the browser-free subprocess scenarios.
+  trusted,
+});
+if (result.failures.length) {
+  console.error(result.failures.join("\n"));
+  process.exitCode = 1;
+} else
+  console.log(
+    `✓ calculator import graph: ${result.files.length} files, ${result.edges.length} edges; no browser realization imports.`,
+  );

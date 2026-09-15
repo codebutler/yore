@@ -375,13 +375,9 @@ export function buildChopperView(window: Window): ChopperView {
         base.root,
       ]);
 
-    const root = window
-      .fill()
-      .minW(640)
-      .minH(400)
-      .bg(bgWindow())
-      .color(fg())
-      .children([toolbar, radarBand, stage, statusbar]);
+    const root = window;
+    root.body.fill().minW(640).minH(400).bg(bgWindow()).color(fg());
+    root.children([toolbar, radarBand, stage, statusbar]);
 
     let peerRows: Box[] = [];
     let matchRows: Box[] = [];

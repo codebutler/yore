@@ -34,8 +34,10 @@
 // dialog on the second — see sdk/gui/floating-layer.ts for the paired z-band
 // contract.
 
-import { onGlobalKeys, type KeySample } from "../sdk/platform/input.ts";
+import type { KeySample } from "../sdk/platform/input.ts";
+import { desktopEnvironment } from "./ui-environment.ts";
 import { registerKeyboardBroker } from "../sdk/platform/keyboard.ts";
+import type { KeyboardRegistrationOptions } from "../sdk/platform/keyboard.ts";
 import { setDevHook } from "../sdk/platform/dev-hooks.ts";
 
 type KeyHandler = (e: KeySample) => boolean | void;
@@ -45,10 +47,27 @@ const stack: { name: string; handler: KeyHandler }[] = [];
 // Push a handler onto the stack. Returns an unregister function — call it
 // when the component closes. The optional `name` is for debugging only
 // (visible in window.__kbStack()).
-export function pushHandler(name: string, handler: KeyHandler) {
+export function pushHandler(
+  name: string,
+  handler: KeyHandler,
+  options?: KeyboardRegistrationOptions,
+) {
   const entry = { name, handler };
+  const unregister = desktopEnvironment().services.keyboard.push(
+    name,
+    (event) => {
+      if (event.kind !== "down") return;
+      try {
+        return handler(event);
+      } catch (error) {
+        console.error(`[keyboard] handler "${name}" threw:`, error);
+      }
+    },
+    options,
+  );
   stack.push(entry);
   return () => {
+    unregister();
     const i = stack.indexOf(entry);
     if (i >= 0) stack.splice(i, 1);
   };
@@ -60,25 +79,6 @@ export function pushHandler(name: string, handler: KeyHandler) {
 export function isTextInput(e: KeySample): boolean {
   return e.inText;
 }
-
-// Single global listener in the capture phase is owned by the platform input
-// capability. Walk the stack top-down; first handler returning true consumes.
-const onKey = (e: KeySample): void => {
-  if (e.kind !== "down") return;
-  for (let i = stack.length - 1; i >= 0; i--) {
-    let consumed = false;
-    try {
-      consumed = stack[i].handler(e) === true;
-    } catch (err) {
-      console.error('[keyboard] handler "' + stack[i].name + '" threw:', err);
-    }
-    if (consumed) {
-      e.consume();
-      return;
-    }
-  }
-};
-onGlobalKeys(onKey);
 
 // Debug hook — `window.__kbStack()` in DevTools lists currently-active
 // handlers from top (first to receive) to bottom. The browser-facing property

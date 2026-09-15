@@ -1,7 +1,6 @@
 // Retained anchored listbox widget (#950).
 
-import { viewport } from "../../platform/viewport.ts";
-import { mountWidget } from "../../platform/widget-mount.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import {
   Z_BANDS,
   computePlacement,
@@ -9,7 +8,6 @@ import {
   type Placement,
   type ZBand,
 } from "../floating-layer.ts";
-import { prefersReducedMotion } from "../motion-preference.ts";
 import { signal, type Signal } from "../reactive.ts";
 import { Widget, accentColor } from "./widget.ts";
 
@@ -55,10 +53,12 @@ export class Listbox<T> extends Widget {
   #revealed = false;
   #closed = false;
   #unmountOverlay: (() => void) | null = null;
+  #cancelHighlight: (() => void) | null = null;
 
   constructor(options: ListboxOptions<T>) {
     super("popover", "listbox");
     this.#options = options;
+    this.own(() => this.#cancelHighlight?.());
     const opensAbove = options.placement === "top-start";
     this.fixed()
       .z(Z_BANDS[options.band ?? "menu"])
@@ -77,11 +77,12 @@ export class Listbox<T> extends Widget {
   }
 
   /** Mount this standalone listbox through the renderer-owned body boundary. */
-  openOverlay(): this {
+  openOverlay(environment: UiEnvironment): this {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root listbox can open as an overlay");
     }
-    this.#unmountOverlay = mountWidget(this);
+    const mounted = environment.mount(this);
+    this.#unmountOverlay = () => mounted.dispose();
     return this;
   }
 
@@ -130,10 +131,14 @@ export class Listbox<T> extends Widget {
   }
 
   #applyHighlight(): void {
+    this.#cancelHighlight?.();
+    this.#cancelHighlight = null;
     this.#highlights.forEach((value, index) => value.set(index === this.#highlightIndex));
     const row = this.#rows[this.#highlightIndex];
     if (!row) return;
-    queueMicrotask(() => {
+    if (!this.environment) return;
+    this.#cancelHighlight = this.environment.services.scheduler.microtask(() => {
+      this.#cancelHighlight = null;
       if (row.lifecycle === "mounted") row.scrollIntoView();
     });
   }
@@ -155,13 +160,13 @@ export class Listbox<T> extends Widget {
       size.width,
       size.height,
       this.#options.placement ?? "bottom-start",
-      viewport(),
+      this.requireEnvironment().services.geometry.read(),
     );
     this.left(placed.left).top(placed.top).pointerEvents("auto");
 
     if (!this.#revealed) {
       this.#revealed = true;
-      if (prefersReducedMotion()) {
+      if (this.requireEnvironment().services.preferences.read().reducedMotion) {
         this.scale(1).opacity(1);
         return;
       }
@@ -177,13 +182,16 @@ export class Listbox<T> extends Widget {
 }
 
 /** Open a standalone retained typeahead listbox in the renderer-owned layer. */
-export function openListbox<T>(options: ListboxOptions<T>): ListboxHandle<T> {
+export function openListbox<T>(
+  options: ListboxOptions<T>,
+  environment: UiEnvironment,
+): ListboxHandle<T> {
   const listbox = new Listbox({
     ...options,
     placement: options.placement ?? "top-start",
-    maxHeight: options.maxHeight ?? Math.round(viewport().height * 0.6),
+    maxHeight: options.maxHeight ?? Math.round(environment.services.geometry.read().height * 0.6),
     band: options.band ?? "menu",
-  }).openOverlay();
+  }).openOverlay(environment);
   return {
     setItems: (items) => listbox.setItems(items),
     setHighlight: (index) => listbox.highlight(index),

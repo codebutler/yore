@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.gui.nodom.json",
+  "include": [
+    "js/apps/calc/calc.ts",
+    "sdk/platform/renderer/widget-defaults.ts",
+    "sdk/platform/renderer/yoga-layout.ts",
+    "sdk/platform/renderer/skia-text.ts",
+    "sdk/platform/renderer/skia-paragraph.ts",
+    "sdk/platform/renderer/retained-scene.ts",
+    "sdk/platform/renderer/scene-layout.ts",
+    "sdk/platform/renderer/skia-painter.ts",
+    "sdk/platform/renderer/skia-renderer.ts",
+    "scripts/renderer/single-window-policy.ts",
+    "sdk/platform/ui-environment.ts",
+    "sdk/platform/ui-scheduler.ts",
+    "sdk/platform/ui-keyboard.ts"
+  ],
+  "exclude": []
+}

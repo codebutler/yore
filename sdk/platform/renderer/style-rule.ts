@@ -243,8 +243,7 @@ let sheet: StyleSheetResource | null = null;
 let orderDeclared = false;
 
 /** The one shared stylesheet every `styleRule` class lives in. Adopt it BY
- *  REFERENCE — the page host (js/gui-app.ts) and every app
- *  window's root base sheets (js/app-styles.ts `appBaseSheets()`) —
+ *  REFERENCE — the page host and every DOM renderer isolation root —
  *  so a class inserted from any window is instantly visible in every other
  *  adopter, including windows that already mounted (cache hits) before this
  *  call: mutating the shared renderer resource applies live everywhere it's

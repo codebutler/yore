@@ -21,17 +21,15 @@ import { isMobile } from "../../mobile.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
 import { prefersDarkMode, onColorSchemeChange } from "../../../sdk/platform/preferences.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
-import { hexColor, type ThemeColor, type Window } from "../../../sdk/gui/toolkit.ts";
+import { type ThemeColor, type Window } from "../../../sdk/gui/toolkit.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 
-// The paper look rides the SYSTEM paper skin (sdk/gui/window-surface.ts's
-// `FRAME_CSS`, `.yore-window[skin="paper"]`) — structural chrome only; all color comes from
-// the inline custom properties applied here per window. Inline properties
-// inherit into the shadow root, so view.ts's widgets (var(--sticky-paper)
-// etc.) and the skin's scrollbar rules (var(--paper-thumb)) both see them.
-// The dark flip is a live matchMedia listener (inline styles can't carry a
-// media query) re-applying every open sticky's palette on scheme change —
+// The paper look rides the shared structural paper frame. One typed retained
+// appearance carries the selected color and concrete palette per Window; the
+// DOM renderer realizes its inherited custom properties, while Skia consumes
+// the retained accent without mutating the host theme palette. The dark flip
+// is a live matchMedia listener re-applying every open sticky's appearance —
 // wired by `wireDarkModeSync`, called once from index.ts's lifecycle binding
 // and disposed on quit (unlike the classic module-level listener this
 // replaced, which ran for the page's whole lifetime regardless of whether
@@ -40,12 +38,15 @@ import { paperPalette, PAPER_LINE } from "./colors.ts";
 function applyPaperProps(win: Window): void {
   const dark = prefersDarkMode();
   const pal = paperPalette(win.paperColorId(), dark);
-  win.setPaperPalette({
-    accent: pal.accent,
-    paper: pal.paper,
-    ink: pal.ink,
-    lineColor: dark ? PAPER_LINE.dark : PAPER_LINE.light,
-    thumb: pal.thumb,
+  win.setPaperAppearance({
+    colorId: win.paperColorId() ?? null,
+    palette: {
+      accent: pal.accent,
+      paper: pal.paper,
+      ink: pal.ink,
+      lineColor: dark ? PAPER_LINE.dark : PAPER_LINE.light,
+      thumb: pal.thumb,
+    },
   });
 }
 
@@ -60,7 +61,7 @@ export function wireDarkModeSync(): Dispose {
 /** The current-scheme paper fill for a color id — the context menu's
  *  swatch chips (resolved at menu-open time; menus are transient). */
 export function paperSwatch(colorId: string): ThemeColor {
-  return hexColor(paperPalette(colorId, prefersDarkMode()).paper);
+  return paperPalette(colorId, prefersDarkMode()).paper;
 }
 
 export interface Geom {
@@ -116,8 +117,12 @@ export function placeStickyWindow(winEl: Window, geom: Geom): void {
 }
 
 export function applyColor(winEl: Window, color: string | undefined): void {
-  winEl.setPaperColor(color);
-  applyPaperProps(winEl);
+  const dark = prefersDarkMode();
+  const pal = paperPalette(color, dark);
+  winEl.setPaperAppearance({
+    colorId: color ?? null,
+    palette: { ...pal, lineColor: dark ? PAPER_LINE.dark : PAPER_LINE.light },
+  });
 }
 
 export function isPinned(winEl: Window): boolean {

@@ -1,0 +1,1261 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { sliderFixture } from "../../gui/fixtures/slider.ts";
+import { mountView } from "../../gui/view.ts";
+import { Slider } from "../../gui/widgets/slider.ts";
+import { Window } from "../../gui/widgets/window.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaTree, SkiaWidgetRenderer } from "./skia-renderer.ts";
+import type { WidgetHostInputSink } from "./types.ts";
+import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
+import { themePalette } from "../theme-palette.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+
+test("slider keyboard changes are stepped, bounded and ordered after widget key handlers", () => {
+  const host = fixture();
+  const slider = host.sliders[1];
+  const events: string[] = [];
+  slider.onInput((value) => events.push(`input:${value}:${slider.state.semantics.valueNow}`));
+  slider.onChangeEvent((event) => {
+    events.push(`change:${event.value}`);
+  });
+  try {
+    slider.focus();
+    for (const key of [
+      "ArrowRight",
+      "ArrowDown",
+      "PageUp",
+      "Home",
+      "ArrowLeft",
+      "End",
+      "ArrowRight",
+    ])
+      expect(host.renderer.key(host.tree, key)).toBe(true);
+    expect(events).toEqual([
+      "input:51:51",
+      "change:51",
+      "input:50:50",
+      "change:50",
+      "input:60:60",
+      "change:60",
+      "input:0:0",
+      "change:0",
+      "input:100:100",
+      "change:100",
+    ]);
+    slider.onKeyEvent(() => ({ type: "prevent-default" }));
+    host.renderer.key(host.tree, "Home");
+    expect(slider.state.control.value).toBe("100");
+    slider.control({ enabled: false }).flush();
+    host.renderer.key(host.tree, "ArrowLeft");
+    expect(slider.state.control.value).toBe("100");
+    host.renderer.key(host.tree, "Tab");
+    expect(host.tree.focus).toBe(host.sliders[0].id);
+    host.renderer.key(host.tree, "Tab");
+    expect(host.tree.focus).toBe(host.sliders[2].id);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("slider disposal from input prevents a trailing change callback", () => {
+  const host = fixture();
+  let changes = 0;
+  host.sliders[0].onInput(() => host.root.dispose());
+  host.sliders[0].onChangeEvent(() => {
+    changes++;
+  });
+  try {
+    host.sliders[0].focus();
+    expect(() => host.renderer.key(host.tree, "ArrowRight")).not.toThrow();
+    expect(changes).toBe(0);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a throwing Slider key callback retires its operation and fresh input recovers", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  let throwOnce = true;
+  slider.onKeyEvent(() => {
+    if (throwOnce) {
+      throwOnce = false;
+      throw new Error("scripted Slider key callback failure");
+    }
+  });
+  try {
+    slider.focus();
+    expect(() => host.renderer.key(host.tree, "ArrowRight")).toThrow(
+      "scripted Slider key callback failure",
+    );
+    expect(host.renderer.key(host.tree, "ArrowRight")).toBe(true);
+    expect(slider.state.control.value).toBe("1");
+    expect(
+      host.renderer.keySample(host.tree, {
+        kind: "up",
+        key: "ArrowRight",
+        code: "ArrowRight",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+      }),
+    ).toBe(true);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("slider keyboard stepping retains decimal endpoints and clamps arithmetic overflow", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  try {
+    slider.control({ min: 0.1, max: 0.3, step: 0.1, value: "0.1" }).flush();
+    slider.focus();
+    host.renderer.key(host.tree, "ArrowRight");
+    expect(slider.state.control.value).toBe("0.2");
+    host.renderer.key(host.tree, "ArrowRight");
+    expect(slider.state.control.value).toBe("0.3");
+    host.renderer.key(host.tree, "ArrowRight");
+    expect(slider.state.control.value).toBe("0.3");
+    slider.control({ min: 0, max: 1.7e308, step: 1e308, value: "1e308" }).flush();
+    host.renderer.key(host.tree, "ArrowRight");
+    expect(slider.state.control.value).toBe("1e+308");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("shared key callbacks preserve reentrant authored range through change and ARIA", () => {
+  const host = fixture();
+  const slider = host.sliders[1];
+  const observations: string[] = [];
+  slider.onKeyEvent(() => {
+    observations.push("key");
+  });
+  slider.onInput(() => {
+    observations.push("input");
+    slider.control({ min: 10, max: 20, step: 2, value: "12" }).flush();
+  });
+  slider.onChangeEvent(() => {
+    observations.push(`change:${slider.state.control.value}:${slider.state.semantics.valueNow}`);
+  });
+  try {
+    slider.focus();
+    expect(host.renderer.key(host.tree, "ArrowRight")).toBe(true);
+    expect(observations).toEqual(["key", "input", "change:12:12"]);
+    expect(host.tree.scene.get(slider.id).state).toMatchObject({
+      control: { value: "12", min: 10, max: 20, step: 2 },
+      semantics: { valueNow: 12, valueMin: 10, valueMax: 20 },
+    });
+  } finally {
+    host.dispose();
+  }
+});
+
+test("focused Slider keeps plain keys from the selected window shortcut binding", () => {
+  const surface = kit.MakeSurface(160, 104)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Window({
+    frame: { name: "slider-keys", noTitlebar: true, noResize: true, width: 160, height: 104 },
+  });
+  const slider = new Slider(50);
+  root.child(slider);
+  let shortcuts = 0;
+  root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 160,
+        viewportHeight: 104,
+        containingWidth: 160,
+        containingHeight: 104,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const view = mountView(root, (cx) => {
+    cx.action("plain-x", () => shortcuts++);
+    cx.bindKeys({ x: "plain-x" });
+    return { root };
+  });
+  try {
+    root.selectInputLead(true);
+    root.reveal(false);
+    slider.focus();
+    renderer.key(renderer.tree(root.id), "x");
+    expect(shortcuts).toBe(0);
+    slider.blur();
+    expect(renderer.key(renderer.tree(root.id), "x")).toBe(true);
+    expect(shortcuts).toBe(1);
+  } finally {
+    view.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("focused Slider keeps plain keys local while modified window accelerators still run", () => {
+  const surface = kit.MakeSurface(160, 104)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Window({
+    frame: {
+      name: "slider-modified-keys",
+      noTitlebar: true,
+      noResize: true,
+      width: 160,
+      height: 104,
+    },
+  });
+  const slider = new Slider(50);
+  root.child(slider);
+  const invoked: string[] = [];
+  root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 160,
+        viewportHeight: 104,
+        containingWidth: 160,
+        containingHeight: 104,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const view = mountView(root, (cx) => {
+    cx.action("plain-x", () => invoked.push("plain"));
+    cx.action("modified-x", () => invoked.push("modified"));
+    cx.bindKeys({ x: "plain-x", "mod+x": "modified-x" });
+    return { root };
+  });
+  try {
+    root.selectInputLead(true);
+    root.reveal(false);
+    slider.focus();
+    renderer.key(renderer.tree(root.id), "x");
+    renderer.key(renderer.tree(root.id), "x", {
+      shift: false,
+      ctrl: true,
+      alt: false,
+      meta: false,
+    });
+    expect(invoked).toEqual(["modified"]);
+  } finally {
+    view.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+function fixture() {
+  const { root, sliders } = sliderFixture();
+  const surface = kit.MakeSurface(160, 104)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  let invalidations = 0;
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    invalidate: () => invalidations++,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 160,
+        viewportHeight: 104,
+        containingWidth: 160,
+        containingHeight: 104,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  return {
+    root,
+    sliders,
+    surface,
+    text,
+    renderer,
+    mounted,
+    tree: renderer.tree(root.id),
+    invalidations: () => invalidations,
+    dispose() {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+function mechanicalFixture() {
+  const { root, sliders } = sliderFixture();
+  const surface = kit.MakeSurface(160, 104)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  let invalidations = 0;
+  const unexpectedInput = (): never => {
+    throw new Error("Mechanical Slider fixture received unexpected input");
+  };
+  const inputs: WidgetHostInputSink = {
+    groupNamespace: "skia-slider-mechanical",
+    event: unexpectedInput,
+    observeFocus: unexpectedInput,
+    resolveFocus: unexpectedInput,
+    key: unexpectedInput,
+    button: unexpectedInput,
+    beginButtonOperation: unexpectedInput,
+    beginCheckOperation: unexpectedInput,
+    check: unexpectedInput,
+    beginSliderOperation: unexpectedInput,
+    slider: unexpectedInput,
+  };
+  const target = {
+    kit,
+    surface,
+    text,
+    invalidate: () => invalidations++,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 160,
+        viewportHeight: 104,
+        containingWidth: 160,
+        containingHeight: 104,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  };
+  const tree = new SkiaTree(root.snapshot(), target, () => ({ type: "ignored" }), inputs);
+  for (const slider of sliders) {
+    const state = slider.state.control;
+    const initial = renderer.prepareSliderProjection(tree, 1, {
+      id: slider.id,
+      value: state.value!,
+      min: state.min!,
+      max: state.max!,
+      step: state.step!,
+    });
+    initial.commit();
+    initial.publish();
+  }
+  invalidations = 0;
+  return {
+    root,
+    sliders,
+    surface,
+    text,
+    renderer,
+    tree,
+    invalidations: () => invalidations,
+    dispose() {
+      renderer.unmount(tree);
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+test("prepared Slider projection commits, rolls back, and publishes mechanically", () => {
+  const host = mechanicalFixture();
+  try {
+    const slider = host.sliders[1];
+    const prepared = host.renderer.prepareSliderProjection(host.tree, 2, {
+      id: slider.id,
+      value: "75",
+      min: 0,
+      max: 100,
+      step: 5,
+    });
+    expect(host.tree.scene.get(slider.id).state.control.value).toBe("50");
+    prepared.commit();
+    expect(host.invalidations()).toBe(0);
+    expect(host.tree.scene.get(slider.id).state).toMatchObject({
+      control: { value: "75", min: 0, max: 100, step: 5 },
+      semantics: { valueNow: 75, valueMin: 0, valueMax: 100 },
+    });
+    prepared.rollback();
+    prepared.rollback();
+    expect(host.tree.scene.get(slider.id).state).toMatchObject({
+      control: { value: "50", min: 0, max: 100, step: 1 },
+      semantics: { valueNow: 50, valueMin: 0, valueMax: 100 },
+    });
+    const accepted = host.renderer.prepareSliderProjection(host.tree, 3, {
+      id: slider.id,
+      value: "80",
+      min: 0,
+      max: 100,
+      step: 5,
+    });
+    accepted.commit();
+    accepted.publish();
+    expect(host.invalidations()).toBe(1);
+    expect(() => accepted.rollback()).toThrow("cannot roll back");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("Slider projection revisions are independent per control and reject superseded ABA", () => {
+  const host = mechanicalFixture();
+  try {
+    const [first, second] = host.sliders;
+    const older = host.renderer.prepareSliderProjection(host.tree, 2, {
+      id: first.id,
+      value: "25",
+      min: 0,
+      max: 100,
+      step: 1,
+    });
+    const independent = host.renderer.prepareSliderProjection(host.tree, 2, {
+      id: second.id,
+      value: "75",
+      min: 0,
+      max: 100,
+      step: 1,
+    });
+    const newer = host.renderer.prepareSliderProjection(host.tree, 3, {
+      id: first.id,
+      value: "30",
+      min: 0,
+      max: 100,
+      step: 1,
+    });
+    expect(() => older.commit()).toThrow("superseded");
+    independent.commit();
+    newer.commit();
+    newer.rollback();
+    independent.rollback();
+    expect(() => older.rollback()).toThrow("superseded");
+    expect(host.tree.scene.get(first.id).state.control.value).toBe("0");
+    expect(host.tree.scene.get(second.id).state.control.value).toBe("50");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("Slider projection restores partial scene writes and retires its per-id ledger", () => {
+  const host = mechanicalFixture();
+  const slider = host.sliders[0];
+  try {
+    const prepared = host.renderer.prepareSliderProjection(host.tree, 2, {
+      id: slider.id,
+      value: "40",
+      min: 0,
+      max: 100,
+      step: 10,
+    });
+    const apply = host.tree.scene.apply.bind(host.tree.scene);
+    host.tree.scene.apply = (patches) => {
+      apply(patches.slice(0, 1));
+      throw new Error("scripted Slider projection failure");
+    };
+    expect(() => prepared.commit()).toThrow("scripted Slider projection failure");
+    host.tree.scene.apply = apply;
+    prepared.rollback();
+    expect(host.tree.scene.get(slider.id).state).toMatchObject({
+      control: { value: "0", min: 0, max: 100, step: 1 },
+      semantics: { valueNow: 0, valueMin: 0, valueMax: 100 },
+    });
+    const detached = host.renderer.prepareSliderProjection(host.tree, 3, {
+      id: slider.id,
+      value: "50",
+      min: 0,
+      max: 100,
+      step: 10,
+    });
+    host.root.remove(slider);
+    const retirement = host.renderer.prepareSliderPatchStaging(host.tree, [
+      {
+        type: "children",
+        id: host.root.id,
+        children: host.sliders.slice(1).map((child) => child.snapshot()),
+      },
+    ]);
+    host.tree.scene.apply(retirement.patches);
+    retirement.complete();
+    expect(host.tree.sliderProjections.has(slider.id)).toBe(false);
+    expect(() => detached.commit()).toThrow("superseded");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("prepared Slider patch staging preserves accepted range and ARIA through stale patches", () => {
+  const host = mechanicalFixture();
+  try {
+    const first = host.sliders[0];
+    const stale = first.snapshot();
+    const staging = host.renderer.prepareSliderPatchStaging(host.tree, [
+      {
+        type: "children",
+        id: host.root.id,
+        children: [
+          {
+            ...stale,
+            state: {
+              ...stale.state,
+              control: { ...stale.state.control, value: "99", min: -5, max: 5, step: 2 },
+              semantics: {
+                ...stale.state.semantics,
+                valueNow: 99,
+                valueMin: -5,
+                valueMax: 5,
+              },
+            },
+          },
+          ...host.sliders.slice(1).map((slider) => slider.snapshot()),
+        ],
+      },
+      { type: "control", id: first.id, changes: { value: "75", enabled: false } },
+      {
+        type: "semantics",
+        id: first.id,
+        changes: { valueNow: 75, valueMin: 0, valueMax: 75, label: "preserved label" },
+      },
+    ]);
+    host.tree.scene.apply(staging.patches);
+    staging.complete();
+    expect(host.tree.scene.get(first.id).state).toMatchObject({
+      control: { value: "0", min: 0, max: 100, step: 1, enabled: false },
+      semantics: { valueNow: 0, valueMin: 0, valueMax: 100, label: "preserved label" },
+    });
+  } finally {
+    host.dispose();
+  }
+});
+
+test("prepared Slider patch staging isolates fresh values and retires detached ledgers", () => {
+  const host = mechanicalFixture();
+  try {
+    const fresh = new Slider(60, 0, 120, 10);
+    const insertion = host.renderer.prepareSliderPatchStaging(host.tree, [
+      {
+        type: "children",
+        id: host.root.id,
+        children: [...host.sliders.map((slider) => slider.snapshot()), fresh.snapshot()],
+      },
+    ]);
+    host.tree.scene.apply(insertion.patches);
+    insertion.complete();
+    expect(host.tree.pendingSliderProjections.has(fresh.id)).toBe(true);
+    const staged = host.tree.scene.get(fresh.id).state;
+    expect([
+      staged.control.value,
+      staged.control.min,
+      staged.control.max,
+      staged.control.step,
+    ]).toEqual([undefined, undefined, undefined, undefined]);
+    expect([
+      staged.semantics.valueNow,
+      staged.semantics.valueMin,
+      staged.semantics.valueMax,
+    ]).toEqual([undefined, undefined, undefined]);
+    const initial = host.renderer.prepareSliderProjection(host.tree, 1, {
+      id: fresh.id,
+      value: "60",
+      min: 0,
+      max: 120,
+      step: 10,
+    });
+    initial.commit();
+    expect(host.tree.pendingSliderProjections.has(fresh.id)).toBe(false);
+    initial.rollback();
+    expect(host.tree.pendingSliderProjections.has(fresh.id)).toBe(true);
+    const accepted = host.renderer.prepareSliderProjection(host.tree, 2, {
+      id: fresh.id,
+      value: "60",
+      min: 0,
+      max: 120,
+      step: 10,
+    });
+    accepted.commit();
+    accepted.publish();
+    expect(host.tree.scene.get(fresh.id).state).toMatchObject({
+      control: { value: "60", min: 0, max: 120, step: 10 },
+      semantics: { valueNow: 60, valueMin: 0, valueMax: 120 },
+    });
+
+    const retiring = host.sliders[0];
+    const retirement = host.renderer.prepareSliderPatchStaging(host.tree, [
+      {
+        type: "children",
+        id: host.root.id,
+        children: [...host.sliders.slice(1).map((slider) => slider.snapshot()), fresh.snapshot()],
+      },
+    ]);
+    host.tree.scene.apply(retirement.patches);
+    retirement.complete();
+    expect(host.tree.sliderProjections.has(retiring.id)).toBe(false);
+    expect(() =>
+      host.renderer.prepareSliderProjection(host.tree, 1, {
+        id: retiring.id,
+        value: "0",
+        min: 0,
+        max: 100,
+        step: 1,
+      }),
+    ).toThrow("not a Slider");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("slider track click and captured drag emit input then one committed change", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  const events: string[] = [];
+  slider.onInput((value) => events.push(`input:${value}`));
+  slider.onChangeEvent((event) => {
+    events.push(`change:${event.value}`);
+  });
+  try {
+    const delivery = host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9 });
+    expect(delivery).toMatchObject({
+      handled: true,
+      response: { type: "ignored" },
+      nativeDefault: "suppress",
+    });
+    expect(slider.state.control.value).toBe("50");
+    expect(events).toEqual(["input:50"]);
+    host.renderer.pointer(host.tree, { type: "move", x: 300, y: 150 });
+    expect(slider.state.control.value).toBe("100");
+    host.renderer.pointer(host.tree, { type: "up", x: 300, y: 150 });
+    expect(events).toEqual(["input:50", "input:100", "change:100"]);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    expect(host.tree.hover).toBeNull();
+    slider.value(50).flush();
+    events.length = 0;
+    // Pressing the thumb does not jump; movement maps its center to the pointer.
+    host.renderer.pointer(host.tree, { type: "down", x: 65, y: 9 });
+    expect(events).toEqual([]);
+    host.renderer.pointer(host.tree, { type: "move", x: 76.7, y: 9 });
+    expect(slider.state.control.value).toBe("58");
+    host.renderer.pointer(host.tree, { type: "cancel", x: 76.7, y: 9 });
+    expect(events).toEqual(["input:58"]);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("Slider input callback routing response propagates through synchronous capture", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  slider.onPointerEvent(() => ({ type: "stop-propagation" }));
+  slider.onInputEvent(() => ({ type: "prevent-default" }));
+  try {
+    expect(host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9 })).toMatchObject({
+      handled: true,
+      response: { type: "consume" },
+      nativeDefault: "suppress",
+    });
+    host.renderer.pointer(host.tree, { type: "cancel", x: 67.5, y: 9 });
+  } finally {
+    host.dispose();
+  }
+});
+
+test("coalesced Slider detach and reinsert retires the old route and accepts fresh input", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  const changes: number[] = [];
+  slider.onChangeEvent((event) => changes.push(Number(event.value)));
+  try {
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9, pointerId: 31 });
+    host.root.remove(slider);
+    host.root.insert(slider, 0).flush();
+    expect(() =>
+      host.renderer.pointer(host.tree, { type: "up", x: 130, y: 9, pointerId: 31 }),
+    ).not.toThrow();
+    expect(changes).toEqual([]);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    host.renderer.pointer(host.tree, { type: "down", x: 15, y: 9, pointerId: 32 });
+    host.renderer.pointer(host.tree, { type: "up", x: 15, y: 9, pointerId: 32 });
+    expect(changes).toHaveLength(1);
+    expect(host.tree.scene.get(slider.id).state.semantics.valueNow).toBe(
+      Number(slider.state.control.value),
+    );
+  } finally {
+    host.dispose();
+  }
+});
+
+test("reentrant Slider remount preserves the newer pointer owned by its new controller", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  const changes: number[] = [];
+  let remount = true;
+  slider.onInput(() => {
+    if (!remount) return;
+    remount = false;
+    host.root.remove(slider);
+    host.root.insert(slider, 0).flush();
+    host.renderer.pointer(host.tree, { type: "down", x: 100, y: 9, pointerId: 52 });
+  });
+  slider.onChangeEvent((event) => changes.push(Number(event.value)));
+  try {
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9, pointerId: 51 });
+    expect(host.tree.sliderPointerOperations.has(52)).toBe(true);
+    host.renderer.pointer(host.tree, { type: "up", x: 100, y: 9, pointerId: 52 });
+    expect(changes).toEqual([Number(slider.state.control.value)]);
+    expect(changes[0]).toBeGreaterThan(50);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("failed initial Slider projection rolls back and retries the same attachment", () => {
+  const host = fixture();
+  const fresh = new Slider(25);
+  const prepare = host.renderer.prepareSliderProjection.bind(host.renderer);
+  let failCommit = true;
+  host.renderer.prepareSliderProjection = (tree, revision, value) => {
+    const prepared = prepare(tree, revision, value);
+    if (value.id !== fresh.id || !failCommit) return prepared;
+    return {
+      commit: () => {
+        prepared.commit();
+        failCommit = false;
+        throw new Error("scripted initial Slider projection failure");
+      },
+      rollback: prepared.rollback,
+      publish: prepared.publish,
+    };
+  };
+  try {
+    expect(() => host.root.insert(fresh, 0).flush()).toThrow(
+      "scripted initial Slider projection failure",
+    );
+    expect(host.tree.pendingSliderProjections.has(fresh.id)).toBe(true);
+    expect(host.renderer.readInputAvailability(host.tree, fresh.id)).toEqual({
+      attached: true,
+      displayed: false,
+    });
+    host.mounted.flush();
+    expect(host.tree.pendingSliderProjections.has(fresh.id)).toBe(false);
+    expect(host.renderer.readInputAvailability(host.tree, fresh.id)).toEqual({
+      attached: true,
+      displayed: true,
+    });
+    fresh.focus();
+    expect(host.renderer.key(host.tree, "ArrowRight")).toBe(true);
+    expect(fresh.state.control.value).toBe("26");
+    expect(host.tree.scene.get(fresh.id).state.semantics.valueNow).toBe(26);
+  } finally {
+    host.renderer.prepareSliderProjection = prepare;
+    host.dispose();
+  }
+});
+
+test("persistent Slider admission failure stays isolated and retries once per explicit flush", async () => {
+  const host = fixture();
+  const fresh = new Slider(25);
+  let inputs = 0;
+  fresh.onInput(() => inputs++);
+  const prepare = host.renderer.prepareSliderProjection.bind(host.renderer);
+  let attempts = 0;
+  host.renderer.prepareSliderProjection = (tree, revision, value) => {
+    const prepared = prepare(tree, revision, value);
+    if (value.id !== fresh.id) return prepared;
+    attempts++;
+    return {
+      commit: () => {
+        prepared.commit();
+        throw new Error("persistent initial Slider projection failure");
+      },
+      rollback: prepared.rollback,
+      publish: prepared.publish,
+    };
+  };
+  try {
+    expect(() => host.root.insert(fresh, 0).flush()).toThrow(
+      "persistent initial Slider projection failure",
+    );
+    expect(attempts).toBe(1);
+    await Promise.resolve();
+    expect(attempts).toBe(1);
+    expect(host.renderer.readInputAvailability(host.tree, fresh.id)).toEqual({
+      attached: true,
+      displayed: false,
+    });
+    host.tree.flush();
+    const rect = host.tree.layout.get(fresh.id).contentRect;
+    host.renderer.draw(host.tree);
+    const image = host.surface.makeImageSnapshot();
+    try {
+      expect(
+        Array.from(
+          image.readPixels(
+            Math.floor(rect.left + rect.width / 2),
+            Math.floor(rect.top + rect.height / 2),
+            {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            },
+          )!,
+        ),
+      ).toEqual([255, 255, 255, 255]);
+    } finally {
+      image.delete();
+    }
+    host.renderer.pointer(host.tree, {
+      type: "down",
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+      pointerId: 41,
+    });
+    host.renderer.pointer(host.tree, {
+      type: "up",
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+      pointerId: 41,
+    });
+    expect(inputs).toBe(0);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(() => host.mounted.flush()).toThrow("persistent initial Slider projection failure");
+    expect(attempts).toBe(2);
+    expect(() => host.mounted.flush()).toThrow("persistent initial Slider projection failure");
+    expect(attempts).toBe(3);
+    host.renderer.prepareSliderProjection = prepare;
+    host.mounted.flush();
+    expect(host.renderer.readInputAvailability(host.tree, fresh.id)).toEqual({
+      attached: true,
+      displayed: true,
+    });
+  } finally {
+    host.renderer.prepareSliderProjection = prepare;
+    host.dispose();
+  }
+});
+
+test("a no-op key at the bound does not steal a dirty pointer commit", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  const events: string[] = [];
+  slider.onInput((value) => events.push(`input:${value}`));
+  slider.onChangeEvent((event) => events.push(`change:${event.value}`));
+  try {
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9, pointerId: 21 });
+    host.renderer.pointer(host.tree, { type: "move", x: 130, y: 9, pointerId: 21 });
+    expect(slider.state.control.value).toBe("100");
+    expect(host.renderer.key(host.tree, "ArrowRight")).toBe(true);
+    host.renderer.pointer(host.tree, { type: "up", x: 130, y: 9, pointerId: 21 });
+    expect(events.at(-1)).toBe("change:100");
+    expect(events.filter((event) => event.startsWith("change:"))).toEqual(["change:100"]);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("disabling or hiding an ancestor retires held Slider capture and active projection", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  const assertRetired = () => {
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    expect(host.tree.sliderActive.has(slider.id)).toBe(false);
+  };
+  try {
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9, pointerId: 22 });
+    expect(host.tree.sliderActive.has(slider.id)).toBe(true);
+    slider.control({ enabled: false }).flush();
+    assertRetired();
+
+    slider.control({ enabled: true }).flush();
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9, pointerId: 23 });
+    expect(host.tree.sliderActive.has(slider.id)).toBe(true);
+    host.root.hidden().flush();
+    assertRetired();
+  } finally {
+    host.dispose();
+  }
+});
+
+test("slider drag cancels when disabled or disposed from input", () => {
+  const host = fixture();
+  let changes = 0;
+  const slider = host.sliders[0];
+  slider.onInput(() => {
+    slider.control({ enabled: false }).flush();
+  });
+  slider.onChangeEvent(() => {
+    changes++;
+  });
+  try {
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9 });
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    host.renderer.pointer(host.tree, { type: "move", x: 130, y: 9 });
+    host.renderer.pointer(host.tree, { type: "up", x: 130, y: 9 });
+    expect(slider.state.control.value).toBe("50");
+    expect(changes).toBe(0);
+    host.sliders[1].onInput(() => host.mounted.dispose());
+    expect(() => host.renderer.pointer(host.tree, { type: "down", x: 120, y: 35 })).not.toThrow();
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    expect(host.tree.hover).toBeNull();
+    expect(host.tree.hoverPointerId).toBeNull();
+  } finally {
+    host.dispose();
+  }
+});
+
+test("slider dragging projects points through transformed ancestors", () => {
+  const host = fixture();
+  try {
+    host.root.translate(20, 10).scale(2).transformOrigin("left", "top").flush();
+    host.renderer.pointer(host.tree, { type: "down", x: 155, y: 28 });
+    expect(host.sliders[0].state.control.value).toBe("50");
+    host.renderer.pointer(host.tree, { type: "move", x: 274, y: 28 });
+    expect(host.sliders[0].state.control.value).toBe("100");
+    host.renderer.pointer(host.tree, { type: "up", x: 274, y: 28 });
+  } finally {
+    host.dispose();
+  }
+});
+
+test("pointer leave retires slider hover without interrupting a captured drag", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  let changes = 0;
+  slider.onChangeEvent(() => changes++);
+  try {
+    slider.focus();
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9, pointerId: 41 });
+    const valueAtLeave = slider.state.control.value;
+    const captureAtLeave = host.tree.captures.get(41);
+    const operationAtLeave = host.tree.sliderPointerOperations.get(41);
+    expect(host.tree.hover).toBe(slider.id);
+
+    expect(host.renderer.pointerLeave(host.tree, 41)).toBe(true);
+    expect(host.tree.hover).toBeNull();
+    expect(host.tree.captures.get(41)).toBe(captureAtLeave);
+    expect(host.tree.sliderPointerOperations.get(41)).toBe(operationAtLeave);
+    expect(host.tree.activePointers.has(41)).toBe(true);
+    expect(host.tree.focus).toBe(slider.id);
+    expect(slider.state.control.value).toBe(valueAtLeave);
+
+    host.renderer.pointer(host.tree, { type: "move", x: 100, y: 9, pointerId: 41 });
+    expect(host.tree.hover).toBe(slider.id);
+    expect(Number(slider.state.control.value)).toBeGreaterThan(Number(valueAtLeave));
+    host.renderer.pointer(host.tree, { type: "up", x: 100, y: 9, pointerId: 41 });
+    expect(changes).toBe(1);
+    expect(host.tree.captures.has(41)).toBe(false);
+    expect(host.tree.sliderPointerOperations.has(41)).toBe(false);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("Slider presentation cursor tracks disabled, thumb, active, and authored states", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  let inputs = 0;
+  let changes = 0;
+  slider.onInput(() => inputs++);
+  slider.onChangeEvent(() => changes++);
+  try {
+    host.renderer.pointer(host.tree, { type: "move", x: 30, y: 9, pointerId: 61 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("pointer");
+    slider.control({ enabled: false }).flush();
+    expect(host.renderer.pointerCursor(host.tree)).toBe("not-allowed");
+    expect(host.tree.hover).toBe(slider.id);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    expect(host.tree.focus).toBeNull();
+    expect(slider.state.control.value).toBe("0");
+    host.renderer.pointer(host.tree, { type: "down", x: 30, y: 9, pointerId: 63 });
+    host.renderer.pointer(host.tree, { type: "up", x: 30, y: 9, pointerId: 63 });
+    expect(inputs).toBe(0);
+    expect(changes).toBe(0);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    expect(host.tree.focus).toBeNull();
+    expect(slider.state.control.value).toBe("0");
+
+    host.renderer.pointer(host.tree, { type: "move", x: 10, y: 9, pointerId: 61 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("pointer");
+    host.renderer.pointer(host.tree, { type: "move", x: 30, y: 9, pointerId: 61 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("not-allowed");
+    slider.cursor("crosshair").flush();
+    host.renderer.pointer(host.tree, { type: "move", x: 30, y: 9, pointerId: 61 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("crosshair");
+    host.renderer.pointer(host.tree, { type: "move", x: 10, y: 9, pointerId: 61 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("pointer");
+
+    slider.control({ enabled: true }).flush();
+    host.renderer.pointer(host.tree, { type: "down", x: 10, y: 9, pointerId: 61 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("grabbing");
+    const activeOperation = host.tree.sliderPointerOperations.get(61);
+    host.renderer.pointer(host.tree, { type: "move", x: 300, y: 150, pointerId: 61 });
+    expect(host.renderer.pointerCursor(host.tree)).toBeNull();
+    expect(host.tree.sliderPointerOperations.get(61)).toBe(activeOperation);
+    host.renderer.pointer(host.tree, { type: "move", x: 10, y: 9, pointerId: 61 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("grabbing");
+    host.renderer.pointer(host.tree, { type: "up", x: 10, y: 9, pointerId: 61 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("pointer");
+    for (const member of host.sliders) host.root.remove(member);
+    host.root.flush();
+    expect(host.renderer.pointerCursor(host.tree)).toBeNull();
+    expect(host.tree.hover).toBeNull();
+  } finally {
+    host.dispose();
+  }
+});
+
+test("Slider thumb cursor uses transformed ancestor geometry", () => {
+  const host = fixture();
+  try {
+    host.sliders[0].value(50).flush();
+    host.root.translate(20, 10).scale(2).transformOrigin("left", "top").flush();
+    host.renderer.pointer(host.tree, { type: "move", x: 155, y: 28, pointerId: 62 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("pointer");
+    host.renderer.pointer(host.tree, { type: "down", x: 155, y: 28, pointerId: 62 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("grabbing");
+    host.renderer.pointer(host.tree, { type: "up", x: 155, y: 28, pointerId: 62 });
+    host.renderer.pointer(host.tree, { type: "move", x: 30, y: 28, pointerId: 62 });
+    expect(host.renderer.pointerCursor(host.tree)).toBe("pointer");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("disabled Slider hover paints without entering semantic input", () => {
+  const host = fixture();
+  const slider = host.sliders[3];
+  const pixels = () => {
+    host.renderer.draw(host.tree);
+    const image = host.surface.makeImageSnapshot();
+    try {
+      return image.readPixels(0, 0, {
+        width: 160,
+        height: 104,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+    } finally {
+      image.delete();
+    }
+  };
+  try {
+    const neutral = pixels();
+    host.renderer.pointer(host.tree, { type: "move", x: 67.5, y: 87, pointerId: 64 });
+    const hovered = pixels();
+    let changed = 0;
+    let max = 0;
+    for (let index = 0; index < neutral.length; index += 4) {
+      let pixelChanged = false;
+      for (let channel = 0; channel < 3; channel++) {
+        const delta = Math.abs(neutral[index + channel] - hovered[index + channel]);
+        max = Math.max(max, delta);
+        pixelChanged ||= delta > 0;
+      }
+      changed += Number(pixelChanged);
+    }
+    expect(host.tree.hover).toBe(slider.id);
+    expect(changed).toBe(140);
+    expect(max).toBe(10);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    expect(host.tree.focus).toBeNull();
+    expect(slider.state.control.value).toBe("50");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a reentrant pointer observation supersedes an older Slider hover correction", () => {
+  const host = fixture();
+  const [first, second] = host.sliders;
+  first.onInput(() => {
+    host.renderer.pointer(host.tree, { type: "move", x: 67.5, y: 35, pointerId: 42 });
+  });
+  try {
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9, pointerId: 41 });
+    expect(host.tree.hover).toBe(second.id);
+    expect(host.tree.hoverPointerId).toBe(42);
+    host.renderer.pointer(host.tree, { type: "cancel", x: 67.5, y: 9, pointerId: 41 });
+    expect(host.tree.hover).toBe(second.id);
+    expect(host.tree.hoverPointerId).toBe(42);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a reentrant outside press supersedes hover before an outer Slider down", () => {
+  const host = fixture();
+  const second = host.sliders[1];
+  second.onOutsidePress(() => {
+    host.renderer.pointer(host.tree, { type: "move", x: 67.5, y: 35, pointerId: 42 });
+  });
+  host.root.flush();
+  try {
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9, pointerId: 41 });
+    expect(host.tree.hover).toBe(second.id);
+    expect(host.tree.hoverPointerId).toBe(42);
+    host.renderer.pointer(host.tree, { type: "cancel", x: 67.5, y: 9, pointerId: 41 });
+    expect(host.tree.hover).toBe(second.id);
+    expect(host.tree.hoverPointerId).toBe(42);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("zero-travel and singular drag geometry preserve value and still retire capture", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  try {
+    slider.w(5).flush();
+    host.tree.flush();
+    const narrow = host.tree.layout.get(slider.id).contentRect;
+    expect(narrow.width).toBeLessThanOrEqual(
+      2 * SLIDER_DEFAULTS.borderWidth + SLIDER_DEFAULTS.thumbWidth,
+    );
+    host.renderer.pointer(host.tree, {
+      type: "down",
+      x: narrow.left + narrow.width / 2,
+      y: narrow.top + narrow.height / 2,
+      pointerId: 16,
+    });
+    host.renderer.pointer(host.tree, {
+      type: "up",
+      x: narrow.left + narrow.width / 2,
+      y: narrow.top + narrow.height / 2,
+      pointerId: 16,
+    });
+    expect(slider.state.control.value).toBe("0");
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+
+    slider.w(129).flush();
+    host.renderer.pointer(host.tree, { type: "down", x: 65, y: 9, pointerId: 17 });
+    const accepted = slider.state.control.value;
+    slider.scale(0).flush();
+    host.renderer.pointer(host.tree, { type: "move", x: 120, y: 9, pointerId: 17 });
+    host.renderer.pointer(host.tree, { type: "up", x: 120, y: 9, pointerId: 17 });
+    expect(slider.state.control.value).toBe(accepted);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("slider pointer defaults respect cancellation and detach releases a drag", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  let cancel = true;
+  slider.onPointerEvent(() => (cancel ? { type: "prevent-default" } : { type: "ignored" }));
+  try {
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9 });
+    expect(slider.state.control.value).toBe("0");
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    host.renderer.pointer(host.tree, { type: "up", x: 67.5, y: 9 });
+    cancel = false;
+    host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9 });
+    expect(slider.state.control.value).toBe("50");
+    host.root.remove(slider);
+    host.mounted.flush();
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+    host.renderer.pointer(host.tree, { type: "move", x: 130, y: 9 });
+    host.renderer.pointer(host.tree, { type: "up", x: 130, y: 9 });
+    expect(slider.state.control.value).toBe("50");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("slider intrinsic geometry and value-dependent thumb paint", async () => {
+  const { sliders, surface, renderer, mounted, text, tree } = fixture();
+  try {
+    renderer.draw(tree);
+    expect(
+      sliders.map((slider) => {
+        const { left, top, width, height } = slider.rect();
+        return { left, top, width, height };
+      }),
+    ).toEqual([0, 26, 52, 78].map((top) => ({ left: 4, top, width: 129, height: 18 })));
+    const snapshot = surface.makeImageSnapshot();
+    try {
+      await Bun.write("/private/tmp/yore-slider-skia.png", snapshot.encodeToBytes()!);
+      const pixel = (x: number, y: number) =>
+        Array.from(
+          snapshot.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!,
+        );
+      expect(pixel(8, 4)).not.toEqual([255, 255, 255, 255]);
+      expect(pixel(4, 4)).toEqual([255, 255, 255, 255]);
+      expect(pixel(68, 30)).not.toEqual([255, 255, 255, 255]);
+      expect(pixel(128, 56)).not.toEqual([255, 255, 255, 255]);
+      expect(pixel(132, 56)).toEqual([255, 255, 255, 255]);
+      expect(pixel(8, 30)).toEqual([255, 255, 255, 255]);
+      expect(pixel(68, 82)).not.toEqual(pixel(68, 30));
+    } finally {
+      snapshot.delete();
+    }
+    sliders[0].value(100).flush();
+    renderer.draw(tree);
+    const updated = surface.makeImageSnapshot();
+    try {
+      const bytes = updated.readPixels(0, 4, {
+        width: 160,
+        height: 1,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      expect(Array.from(bytes.slice(8 * 4, 9 * 4))).toEqual([255, 255, 255, 255]);
+      expect(Array.from(bytes.slice(128 * 4, 129 * 4))).not.toEqual([255, 255, 255, 255]);
+    } finally {
+      updated.delete();
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

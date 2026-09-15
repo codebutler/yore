@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Stickies — desktop-layer floating sticky notes, each a yore-window with
 // `sticky` + `noTaskButton` so it sits in the band between the wallpaper
 // and normal windows. Multi-window instanceKey app: one VFS record per
@@ -211,15 +212,18 @@ export function create() {
   function openTrayMenu(e: { x: number; y: number } | undefined): void {
     const x = e?.x ?? 0;
     const y = e?.y ?? 0;
-    openMenu({
-      x,
-      y,
-      items: [
-        { label: "New Sticky", action: () => createSticky(null) },
-        { separator: true },
-        { label: "Quit", action: () => quitStickies() },
-      ],
-    });
+    openMenu(
+      {
+        x,
+        y,
+        items: [
+          { label: "New Sticky", action: () => createSticky(null) },
+          { separator: true },
+          { label: "Quit", action: () => quitStickies() },
+        ],
+      },
+      desktopEnvironment(),
+    );
   }
   async function quitStickies(): Promise<void> {
     const { quitApp } = await import("../../app-registry.ts");
@@ -343,7 +347,7 @@ export function create() {
     items.push({ separator: true });
     items.push({ label: "Rename…", action: () => renameSticky(entry) });
     items.push({ label: "Delete", action: () => confirmDelete(entry.win) });
-    openMenu({ x, y, items });
+    openMenu({ x, y, items }, desktopEnvironment());
   }
 
   function applyWritability(entry: StickyEntry): void {
@@ -414,7 +418,7 @@ export function create() {
         instanceKey: id,
         title: "sticky:" + id,
         label: pathLabel(entryStat.path!),
-        skin: "paper",
+        paper: true,
         sticky: pinned,
         noTaskButton: pinned,
         noMaximize: true,

@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Desktop right-click menu. Two top-level rows with flyout submenus:
 //   Toys ▸ None, <all wallpaper apps>
 //   New  ▸ <every app's `creates:` entries>
@@ -81,14 +82,17 @@ function newItems() {
 export function initDesktopContextMenu() {
   onDesktopContextRequest(({ x, y }) => {
     import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
-      openMenu({
-        x,
-        y,
-        items: [
-          { label: "Toys", items: wallpaperItems },
-          { label: "New", items: newItems },
-        ],
-      });
+      openMenu(
+        {
+          x,
+          y,
+          items: [
+            { label: "Toys", items: wallpaperItems },
+            { label: "New", items: newItems },
+          ],
+        },
+        desktopEnvironment(),
+      );
     });
   });
 }

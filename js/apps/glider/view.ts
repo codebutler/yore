@@ -84,14 +84,9 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
     .child(label("Score"))
     .child(value(score));
 
-  const root = cx.window
-    .flexCol()
-    .w(512)
-    .bg(bgWindow())
-    .color(fg())
-    .child(toolbar)
-    .child(stageHost)
-    .child(statusbar);
+  const root = cx.window;
+  root.body.flexCol().w(512).bg(bgWindow()).color(fg());
+  root.child(toolbar).child(stageHost).child(statusbar);
 
   return {
     root,

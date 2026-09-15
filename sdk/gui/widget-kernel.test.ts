@@ -5,17 +5,469 @@ import type {
   RenderResult,
   WidgetRenderer,
   RenderSnapshot,
+  WidgetEventSink,
+  WidgetId,
+  HostFocusRequest,
 } from "../platform/renderer/types.ts";
 import {
   RecordingRenderer,
+  type RecordingTree,
   KeyedChildren,
   WidgetNode,
   resetWidgetIdsForTest,
 } from "./widget-kernel.ts";
+import { createSemanticGroupScope } from "./semantic-group-scope.ts";
+import { recordingEnvironment } from "./test-environment.ts";
+import { Grid } from "./widgets/grid.ts";
+import { px } from "./widgets/widget.ts";
 
 beforeEach(() => resetWidgetIdsForTest());
+const sharedCheckExecutor = {
+  checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+  radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
+} as const;
 
 describe("widget kernel", () => {
+  test("Grid auto-fill admission is atomic before detached or mounted layout mutation", () => {
+    const root = new WidgetNode("column").layout({
+      mode: "grid",
+      autoColumnsMin: 80,
+    });
+    const accepted = root.snapshot();
+    for (const field of ["autoColumnsMin", "autoFillColumnWidth"] as const)
+      for (const value of [0, -1, NaN, Infinity, -Infinity]) {
+        expect(() => root.layout({ [field]: value })).toThrow(
+          `${field} must be finite and greater than zero`,
+        );
+        expect(root.snapshot()).toEqual(accepted);
+      }
+
+    const renderer = new RecordingRenderer();
+    const mounted = root.mount(renderer, "grid");
+    renderer.batches.length = 0;
+    root.layout({ gap: 7 });
+    for (const field of ["autoColumnsMin", "autoFillColumnWidth"] as const)
+      for (const value of [0, -1, NaN, Infinity, -Infinity]) {
+        expect(() => root.layout({ [field]: value })).toThrow(
+          `${field} must be finite and greater than zero`,
+        );
+        expect(root.state.layout).toEqual({ ...accepted.state.layout, gap: 7 });
+        expect(renderer.batches).toEqual([]);
+      }
+    mounted.flush();
+    expect(renderer.batches).toEqual([[{ type: "layout", id: root.id, changes: { gap: 7 } }]]);
+
+    root.layout({ autoColumnsMin: undefined, autoFillColumnWidth: 60 });
+    mounted.flush();
+    expect(root.state.layout.autoColumnsMin).toBeUndefined();
+    expect(root.state.layout.autoFillColumnWidth).toBe(60);
+    expect(renderer.batches.at(-1)).toEqual([
+      {
+        type: "layout",
+        id: root.id,
+        changes: { autoColumnsMin: undefined, autoFillColumnWidth: 60 },
+      },
+    ]);
+    mounted.dispose();
+  });
+
+  test("Grid fluent column modes clear, switch, retain, and recover after rejection", () => {
+    const root = new Grid().gridAutoColumns(80);
+    expect(root.state.layout).toMatchObject({ autoColumnsMin: 80 });
+
+    expect(() => root.gridAutoFill(0)).toThrow(
+      "autoFillColumnWidth must be finite and greater than zero",
+    );
+    expect(root.state.layout).toMatchObject({ autoColumnsMin: 80 });
+
+    root.gap(3);
+    expect(root.state.layout).toMatchObject({ autoColumnsMin: 80, gap: 3 });
+    root.gridAutoFill(60);
+    expect(root.state.layout.autoColumnsMin).toBeUndefined();
+    expect(root.state.layout.autoFillColumnWidth).toBe(60);
+    root.gridCols(2);
+    expect(root.state.layout.columns).toBe(2);
+    expect(root.state.layout.columnTracks).toBeUndefined();
+    expect(root.state.layout.autoColumnsMin).toBeUndefined();
+    expect(root.state.layout.autoFillColumnWidth).toBeUndefined();
+    root.gridTracks([px(25), px(35)]);
+    expect(root.state.layout.columns).toBeUndefined();
+    expect(root.state.layout.columnTracks).toEqual([px(25), px(35)]);
+    expect(root.state.layout.autoColumnsMin).toBeUndefined();
+    expect(root.state.layout.autoFillColumnWidth).toBeUndefined();
+    root.gridAutoColumns(45);
+    expect(root.state.layout.columns).toBeUndefined();
+    expect(root.state.layout.columnTracks).toBeUndefined();
+    expect(root.state.layout.autoColumnsMin).toBe(45);
+    expect(root.state.layout.autoFillColumnWidth).toBeUndefined();
+    root.dispose();
+  });
+
+  test("explicit direct group scope shares focus routing across mounted roots", () => {
+    const scope = createSemanticGroupScope();
+    const calls: string[] = [];
+    const first = new WidgetNode("button").onKeyEvent(() => calls.push("first"));
+    const second = new WidgetNode("button").onKeyEvent(() => calls.push("second"));
+    const firstRenderer = new RecordingRenderer();
+    const secondRenderer = new RecordingRenderer();
+    const firstMount = first.mount(firstRenderer, "first", undefined, {
+      semanticGroupScope: scope,
+    });
+    const secondMount = second.mount(secondRenderer, "second", undefined, {
+      semanticGroupScope: scope,
+    });
+    firstRenderer.mounts[0].inputs.observeFocus({ id: first.id, focused: true });
+    secondRenderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "x",
+      code: "KeyX",
+      keyCode: 88,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    secondRenderer.mounts[0].inputs.observeFocus({ id: second.id, focused: true });
+    firstRenderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "y",
+      code: "KeyY",
+      keyCode: 89,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(calls).toEqual(["first", "second"]);
+    secondMount.dispose();
+    firstMount.dispose();
+  });
+
+  test("direct roots in one environment share its focus route", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const scope = createSemanticGroupScope();
+    const calls: string[] = [];
+    const first = new WidgetNode("button").onKeyEvent(() => calls.push("first"));
+    const second = new WidgetNode("button").onKeyEvent(() => calls.push("second"));
+    environment.mount(first, { semanticGroupScope: scope });
+    environment.mount(second, { semanticGroupScope: scope });
+
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: true });
+    renderer.mounts[1].inputs.key({
+      kind: "down",
+      key: "x",
+      code: "KeyX",
+      keyCode: 88,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+
+    expect(calls).toEqual(["first"]);
+    environment.dispose();
+  });
+
+  test("one group scope cannot mix headless and environment routing domains", () => {
+    const scope = createSemanticGroupScope();
+    const headless = new WidgetNode("button").mount(
+      new RecordingRenderer(),
+      "headless",
+      undefined,
+      { semanticGroupScope: scope },
+    );
+    const { environment } = recordingEnvironment();
+    expect(() =>
+      environment.mount(new WidgetNode("button"), { semanticGroupScope: scope }),
+    ).toThrow("another input-routing domain");
+    headless.dispose();
+    environment.dispose();
+  });
+
+  test("mounted shared-scope radios normalize before mount returns", () => {
+    const scope = createSemanticGroupScope();
+    const first = new WidgetNode("radio")
+      .control({ checked: true, group: "choice" })
+      .semantics({ checked: true });
+    const second = new WidgetNode("radio")
+      .control({ checked: true, group: "choice" })
+      .semantics({ checked: true });
+    const firstMount = first.mount(new RecordingRenderer(), "first", undefined, {
+      semanticGroupScope: scope,
+    });
+    const secondMount = second.mount(new RecordingRenderer(), "second", undefined, {
+      semanticGroupScope: scope,
+    });
+
+    expect(first.state.control.checked).toBe(false);
+    expect(first.state.semantics.checked).toBe(false);
+    expect(second.state.control.checked).toBe(true);
+    expect(second.state.semantics.checked).toBe(true);
+    secondMount.dispose();
+    firstMount.dispose();
+  });
+
+  test("authored checked and group writes use the mounted check transaction", () => {
+    const first = new WidgetNode("radio")
+      .control({ checked: true, group: "choice" })
+      .semantics({ checked: true });
+    const second = new WidgetNode("radio")
+      .control({ checked: false, group: "choice" })
+      .semantics({ checked: false });
+    const mounted = new WidgetNode("column")
+      .append(first)
+      .append(second)
+      .mount(new RecordingRenderer(), "checks");
+
+    second.control({ checked: true }).semantics({ checked: true });
+    expect(first.state.control.checked).toBe(false);
+    expect(second.state.control.checked).toBe(true);
+    second.control({ group: undefined });
+    first.control({ checked: true }).semantics({ checked: true });
+    expect(first.state.control.checked).toBe(true);
+    expect(second.state.control.checked).toBe(true);
+    expect(second.state.control.group).toBeUndefined();
+    mounted.dispose();
+  });
+
+  test("shared checkbox pointer activation publishes press before one coherent change", () => {
+    const observations: string[] = [];
+    const checkbox = new WidgetNode("checkbox")
+      .control({ checked: false, enabled: true })
+      .semantics({ checked: false })
+      .onPress(() => observations.push(`press:${checkbox.state.control.checked}`))
+      .onChangeEvent((event) => observations.push(`change:${event.checked}`));
+    const renderer = new RecordingRenderer();
+    const mounted = checkbox.mount(renderer, "check");
+    const inputs = renderer.mounts[0].inputs;
+    const operation = inputs.beginCheckOperation(checkbox.id, "pointer");
+    const sample = {
+      pointerId: 1,
+      pointerType: "mouse" as const,
+      button: 0,
+      buttons: 1,
+      clientX: 2,
+      clientY: 3,
+      pressure: 0.5,
+      width: 1,
+      height: 1,
+      tiltX: 0,
+      tiltY: 0,
+      twist: 0,
+      primary: true,
+      bounds: { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    };
+    inputs.check({
+      type: "check-pointer",
+      id: checkbox.id,
+      operation,
+      phase: "down",
+      inside: true,
+      sample,
+    });
+    const result = inputs.check({
+      type: "check-pointer",
+      id: checkbox.id,
+      operation,
+      phase: "up",
+      inside: true,
+      sample: { ...sample, buttons: 0, pressure: 0 },
+    });
+
+    expect(result).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(observations).toEqual(["press:false", "change:true"]);
+    expect(checkbox.state.semantics.checked).toBe(true);
+    expect(renderer.projectedCheckPressed).toEqual([
+      { id: checkbox.id, pressed: true },
+      { id: checkbox.id, pressed: false },
+    ]);
+    mounted.dispose();
+  });
+
+  test("a throwing check press retires its operation before the next activation", () => {
+    let throws = true;
+    let changes = 0;
+    const checkbox = new WidgetNode("checkbox")
+      .control({ checked: false })
+      .onPress(() => {
+        if (throws) throw new Error("press failed");
+      })
+      .onChangeEvent(() => {
+        changes++;
+      });
+    const renderer = new RecordingRenderer();
+    const mounted = checkbox.mount(renderer, "check");
+    expect(() => checkbox.activate()).toThrow("press failed");
+    expect(checkbox.state.control.checked).toBe(false);
+    throws = false;
+    checkbox.activate();
+    expect(checkbox.state.control.checked).toBe(true);
+    expect(changes).toBe(1);
+    mounted.dispose();
+  });
+
+  test("check pointer and press responses compose without losing either disposition", () => {
+    let pointerResponse: WidgetEventResponse = { type: "stop-propagation" };
+    let pressResponse: WidgetEventResponse = { type: "prevent-default" };
+    const checkbox = new WidgetNode("checkbox")
+      .control({ checked: false, enabled: true })
+      .onPointerEvent((event) => (event.phase === "up" ? pointerResponse : undefined))
+      .onPress(() => pressResponse);
+    const renderer = new RecordingRenderer();
+    const mounted = checkbox.mount(renderer, "check");
+    const inputs = renderer.mounts[0].inputs;
+    const sample = {
+      pointerId: 1,
+      pointerType: "mouse" as const,
+      button: 0,
+      buttons: 0,
+      clientX: 1,
+      clientY: 1,
+      pressure: 0,
+      width: 1,
+      height: 1,
+      tiltX: 0,
+      tiltY: 0,
+      twist: 0,
+      primary: true,
+      bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    };
+    const activate = () => {
+      const operation = inputs.beginCheckOperation(checkbox.id, "pointer");
+      inputs.check({
+        type: "check-pointer",
+        id: checkbox.id,
+        operation,
+        phase: "down",
+        inside: true,
+        sample,
+      });
+      return inputs.check({
+        type: "check-pointer",
+        id: checkbox.id,
+        operation,
+        phase: "up",
+        inside: true,
+        sample,
+      });
+    };
+    expect(activate().response).toEqual({ type: "consume" });
+    pointerResponse = { type: "prevent-default" };
+    pressResponse = { type: "stop-propagation" };
+    expect(activate().response).toEqual({ type: "consume" });
+    mounted.dispose();
+  });
+
+  test("focus loss retires a held check Space before focus returns", () => {
+    let changes = 0;
+    const checkbox = new WidgetNode("checkbox")
+      .control({ checked: false, enabled: true })
+      .onChangeEvent(() => changes++);
+    const renderer = new RecordingRenderer();
+    const mounted = checkbox.mount(renderer, "check");
+    const inputs = renderer.mounts[0].inputs;
+    inputs.observeFocus({ id: checkbox.id, focused: true });
+    const key = (kind: "down" | "up") =>
+      inputs.key({
+        kind,
+        key: " ",
+        code: "Space",
+        keyCode: 32,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    key("down");
+    inputs.observeFocus({ id: checkbox.id, focused: false });
+    inputs.observeFocus({ id: checkbox.id, focused: true });
+    key("up");
+    expect(changes).toBe(0);
+    expect(renderer.projectedCheckPressed.at(-1)).toEqual({ id: checkbox.id, pressed: false });
+    mounted.dispose();
+  });
+
+  test("native check settlement returns the public change response", () => {
+    const renderer = new RecordingRenderer({
+      keyboardDelivery: "direct",
+      tabExecutor: "shared",
+      buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+      checkExecutor: {
+        checkbox: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
+        radio: {
+          pointer: "native-peer",
+          key: "native-peer",
+          programmatic: "native-peer",
+          arrows: "shared",
+        },
+      },
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      legacyKeyDefault: "renderer",
+    });
+    const checkbox = new WidgetNode("checkbox")
+      .control({ checked: false, enabled: true })
+      .onPress(() => ({ type: "stop-propagation" }))
+      .onChangeEvent(() => ({ type: "prevent-default" }));
+    const mounted = checkbox.mount(renderer, "native-check");
+    const inputs = renderer.mounts[0].inputs;
+    const operation = inputs.beginCheckOperation(checkbox.id, "assistive");
+    const provisional = inputs.check({
+      type: "check-native-provisional",
+      id: checkbox.id,
+      operation,
+      cause: "assistive",
+      sample: {
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+        clickCount: 1,
+        bounds: { left: 0, top: 0, right: 1, bottom: 1, width: 1, height: 1 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      },
+      observed: [{ id: checkbox.id, checked: true }],
+    });
+    expect(provisional.response).toEqual({ type: "stop-propagation" });
+    const settlement = inputs.check({
+      type: "check-native-settlement",
+      id: checkbox.id,
+      operation,
+      observed: [{ id: checkbox.id, checked: true }],
+      notification: "change",
+    });
+    expect(settlement).toMatchObject({
+      response: { type: "prevent-default" },
+      nativeDefault: "suppress",
+    });
+    expect(checkbox.state.control.checked).toBe(true);
+    mounted.dispose();
+  });
+
   test("construction is renderer-free and mount realizes one complete semantic tree", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column").layout({ gap: 8 });
@@ -58,6 +510,214 @@ describe("widget kernel", () => {
       ],
     ]);
     expect(renderer.commands).toEqual([{ type: "focus", id: field.id }]);
+  });
+
+  test("drains patches queued reentrantly by renderer apply before a command", () => {
+    const field = new WidgetNode("text-field");
+    class ReentrantRenderer extends RecordingRenderer {
+      queued = false;
+      override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
+        super.apply(tree, patches);
+        if (!this.queued) {
+          this.queued = true;
+          field.semantics({ label: "Applied reentrantly" });
+        }
+      }
+    }
+    const renderer = new ReentrantRenderer();
+    const mounted = field.mount(renderer, "desktop");
+
+    field.control({ value: "ready" });
+    mounted.command({ type: "focus", id: field.id });
+
+    expect(renderer.batches).toEqual([
+      [{ type: "control", id: field.id, changes: { value: "ready" } }],
+      [{ type: "semantics", id: field.id, changes: { label: "Applied reentrantly" } }],
+    ]);
+    expect(renderer.commands).toEqual([{ type: "focus", id: field.id }]);
+    mounted.dispose();
+  });
+
+  test("a reentrant flush returns to the outer drain without duplicating a batch", () => {
+    const field = new WidgetNode("label");
+    let mounted: ReturnType<typeof field.mount>;
+    class ReentrantFlushRenderer extends RecordingRenderer {
+      nested = false;
+      override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
+        super.apply(tree, patches);
+        if (!this.nested) {
+          this.nested = true;
+          field.paint({ opacity: 0.5 });
+          mounted.flush();
+        }
+      }
+    }
+    const renderer = new ReentrantFlushRenderer();
+    mounted = field.mount(renderer, "desktop");
+    field.content({ text: "ready" });
+
+    mounted.flush();
+
+    expect(renderer.batches).toEqual([
+      [{ type: "content", id: field.id, changes: { text: "ready" } }],
+      [{ type: "paint", id: field.id, changes: { opacity: 0.5 } }],
+    ]);
+    mounted.dispose();
+  });
+
+  test("bounds runaway reentrant renderer updates without an automatic retry", async () => {
+    const field = new WidgetNode("label");
+    class RunawayRenderer extends RecordingRenderer {
+      runaway = true;
+      generation = 0;
+      override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
+        super.apply(tree, patches);
+        if (this.runaway) field.content({ text: String(++this.generation) });
+      }
+    }
+    const renderer = new RunawayRenderer();
+    const mounted = field.mount(renderer, "desktop");
+    field.content({ text: "start" });
+
+    expect(() => mounted.flush()).toThrow("exceeded 100 reentrant patch generations");
+    expect(renderer.batches).toHaveLength(100);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(renderer.batches).toHaveLength(100);
+
+    renderer.runaway = false;
+    mounted.flush();
+    expect(renderer.batches).toHaveLength(101);
+    mounted.dispose();
+  });
+
+  test("stops draining when renderer apply unmounts the tree", () => {
+    const field = new WidgetNode("label");
+    let mounted: ReturnType<typeof field.mount>;
+    class UnmountingRenderer extends RecordingRenderer {
+      override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
+        super.apply(tree, patches);
+        field.paint({ opacity: 0.5 });
+        mounted.unmount();
+      }
+    }
+    const renderer = new UnmountingRenderer();
+    mounted = field.mount(renderer, "desktop");
+    field.content({ text: "last" });
+
+    mounted.flush();
+
+    expect(renderer.batches).toEqual([
+      [{ type: "content", id: field.id, changes: { text: "last" } }],
+    ]);
+    expect(renderer.unmounts).toHaveLength(1);
+    expect(field.lifecycle).toBe("detached");
+  });
+
+  test("an outer unmount tears down once when apply initiates a nested unmount", () => {
+    const field = new WidgetNode("label");
+    let mounted: ReturnType<typeof field.mount>;
+    class NestedUnmountRenderer extends RecordingRenderer {
+      override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
+        super.apply(tree, patches);
+        mounted.unmount();
+      }
+    }
+    const renderer = new NestedUnmountRenderer();
+    mounted = field.mount(renderer, "desktop");
+    field.content({ text: "close" });
+
+    mounted.unmount();
+
+    expect(renderer.batches).toHaveLength(1);
+    expect(renderer.unmounts).toHaveLength(1);
+    expect(field.lifecycle).toBe("detached");
+  });
+
+  test("does not issue a command after its flush unmounts the renderer tree", () => {
+    const field = new WidgetNode("label");
+    let mounted: ReturnType<typeof field.mount>;
+    class CommandUnmountRenderer extends RecordingRenderer {
+      override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
+        super.apply(tree, patches);
+        mounted.unmount();
+      }
+    }
+    const renderer = new CommandUnmountRenderer();
+    mounted = field.mount(renderer, "desktop");
+    field.content({ text: "close" });
+
+    expect(() => mounted.command({ type: "focus", id: field.id })).toThrow(
+      "unmounted while flushing a command",
+    );
+    expect(renderer.commands).toEqual([]);
+    expect(renderer.unmounts).toHaveLength(1);
+  });
+
+  test("rejects readiness when its flush unmounts the renderer tree", async () => {
+    const field = new WidgetNode("label");
+    let mounted: ReturnType<typeof field.mount>;
+    class ReadinessUnmountRenderer extends RecordingRenderer {
+      readinessCalls = 0;
+      override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
+        super.apply(tree, patches);
+        mounted.unmount();
+      }
+      override whenReady(): Promise<void> {
+        this.readinessCalls++;
+        return Promise.resolve();
+      }
+    }
+    const renderer = new ReadinessUnmountRenderer();
+    mounted = field.mount(renderer, "desktop");
+    field.content({ text: "close" });
+
+    await expect(field.whenReady()).rejects.toThrow("unmounted while flushing readiness");
+    expect(renderer.readinessCalls).toBe(0);
+    expect(renderer.unmounts).toHaveLength(1);
+  });
+
+  test("does not replay a failed apply batch and preserves separately queued reentrant work", () => {
+    const field = new WidgetNode("label");
+    class ThrowingRenderer extends RecordingRenderer {
+      fail = true;
+      override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
+        super.apply(tree, patches);
+        if (this.fail) {
+          this.fail = false;
+          field.paint({ opacity: 0.5 });
+          throw new Error("apply failed");
+        }
+      }
+    }
+    const renderer = new ThrowingRenderer();
+    const mounted = field.mount(renderer, "desktop");
+    field.content({ text: "once" });
+
+    expect(() => mounted.flush()).toThrow("apply failed");
+    mounted.flush();
+
+    expect(renderer.batches).toEqual([
+      [{ type: "content", id: field.id, changes: { text: "once" } }],
+      [{ type: "paint", id: field.id, changes: { opacity: 0.5 } }],
+    ]);
+    mounted.dispose();
+  });
+
+  test("unmount still retires the renderer when its final flush fails", () => {
+    class FinalFlushFailureRenderer extends RecordingRenderer {
+      override apply(): void {
+        throw new Error("final flush failed");
+      }
+    }
+    const renderer = new FinalFlushFailureRenderer();
+    const field = new WidgetNode("label");
+    const mounted = field.mount(renderer, "desktop");
+    field.content({ text: "pending" });
+
+    expect(() => mounted.unmount()).toThrow("final flush failed");
+    expect(renderer.unmounts).toHaveLength(1);
+    expect(field.lifecycle).toBe("detached");
   });
 
   test("typed widget capabilities flush and issue semantic renderer commands", () => {
@@ -320,6 +980,102 @@ describe("widget kernel", () => {
     expect(response).toEqual({ type: "stop-propagation" });
   });
 
+  test("generic user interaction rejects disabled physical paths and revalidates during dispatch", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const root = new WidgetNode("row");
+    const owner = new WidgetNode("column")
+      .onPress(() => {
+        calls.push("first");
+        owner.control({ enabled: false });
+      })
+      .onPress(() => calls.push("stale same-node"));
+    const leaf = new WidgetNode("span");
+    owner.append(leaf);
+    root.append(owner).mount(renderer, "desktop");
+    const inputs = renderer.mounts[0].inputs;
+
+    leaf.control({ enabled: false });
+    expect(inputs.userInteractionEligible(owner.id, [leaf.id, owner.id, root.id])).toBe(false);
+    leaf.control({ enabled: true });
+    expect(inputs.userInteractionEligible(owner.id, [leaf.id, owner.id, root.id])).toBe(true);
+    expect(inputs.userInteractionEligible(owner.id, [owner.id, leaf.id, root.id])).toBe(false);
+
+    const response = renderer.emit({
+      type: "press",
+      id: owner.id,
+      button: 0,
+      clientX: 4,
+      clientY: 4,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+
+    expect(calls).toEqual(["first"]);
+    expect(response).toEqual({ type: "prevent-default" });
+  });
+
+  test("stops between handlers when a handler disposes its event target", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const root = new WidgetNode("row");
+    const button = new WidgetNode("button")
+      .onPress(() => {
+        calls.push("first");
+        button.dispose();
+        return { type: "prevent-default" };
+      })
+      .onPress(() => calls.push("stale target handler"));
+    root.onPress(() => calls.push("stale ancestor"));
+    root.append(button).mount(renderer, "desktop");
+
+    const response = renderer.emit({
+      type: "press",
+      id: button.id,
+      button: 0,
+      clientX: 1,
+      clientY: 1,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+
+    expect(calls).toEqual(["first"]);
+    expect(response).toEqual({ type: "prevent-default" });
+  });
+
+  test("terminates a captured route when a handler reparents the target", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const root = new WidgetNode("row");
+    const left = new WidgetNode("column")
+      .onPress(() => {
+        calls.push("move");
+        right.append(button);
+      }, "capture")
+      .onPress(() => calls.push("stale capture"), "capture");
+    const right = new WidgetNode("column");
+    const button = new WidgetNode("button").onPress(() => calls.push("stale target"));
+    root.append(left).append(right);
+    left.append(button);
+    root.mount(renderer, "desktop");
+
+    renderer.emit({
+      type: "press",
+      id: button.id,
+      button: 0,
+      clientX: 1,
+      clientY: 1,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+
+    expect(calls).toEqual(["move"]);
+    expect(button.parent).toBe(right);
+  });
+
   test("reparenting and reordering preserve child identity", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("row");
@@ -481,21 +1237,978 @@ describe("widget kernel", () => {
     expect(child.lifecycle).toBe("mounted");
   });
 
+  test("ignores callbacks from an old mount after the same root is remounted", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const root = new WidgetNode("button").onPress(() => calls.push("press"));
+    const first = root.mount(renderer, "first");
+    const oldTree = renderer.mounts[0];
+    first.unmount();
+    const second = root.mount(renderer, "second");
+    const event = {
+      type: "press" as const,
+      id: root.id,
+      button: 0,
+      clientX: 1,
+      clientY: 1,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    };
+
+    expect(renderer.emit(event, oldTree)).toEqual({ type: "ignored" });
+    expect(renderer.emit(event)).toEqual({ type: "ignored" });
+    expect(calls).toEqual(["press"]);
+    second.dispose();
+  });
+
   test("renderer mount failure leaves ownership detached and retryable", () => {
     class FailingRenderer implements WidgetRenderer<string, never> {
-      mount(_root: RenderSnapshot, _target: string): never {
+      readonly inputConfig = {
+        keyboardDelivery: "direct",
+        tabExecutor: "shared",
+        buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+        checkExecutor: {
+          checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+          radio: {
+            pointer: "shared",
+            key: "shared",
+            programmatic: "shared",
+            arrows: "shared",
+          },
+        },
+        sliderExecutor: { pointer: "shared", key: "shared" },
+        legacyKeyDefault: "renderer",
+      } as const;
+      mount(_root: RenderSnapshot, _target: string, _events: WidgetEventSink): never {
         throw new Error("mount failed");
       }
       apply(_tree: never, _patches: readonly RenderPatch[]): void {}
       command(_tree: never, _command: RenderCommand): RenderResult {
         return { type: "none" };
       }
+      keyDefault(): { handled: boolean; nativeDefault: "allow" } {
+        return { handled: false, nativeDefault: "allow" };
+      }
+      prepareCheckProjection(): never {
+        throw new Error("mount failed before check projection");
+      }
+      prepareSliderProjection(): never {
+        throw new Error("mount failed before Slider projection");
+      }
+      projectCheckPressed(): void {}
+      projectButtonPressed(): void {}
+      projectSliderActive(): void {}
+      releaseSliderCapture(): void {}
+      requestFocus(): "rejected" {
+        return "rejected";
+      }
+      legacyTabStops(): readonly WidgetId[] {
+        return [];
+      }
+      readInputAvailability(): { attached: true; displayed: true } {
+        return { attached: true, displayed: true };
+      }
       unmount(_tree: never): void {}
     }
 
-    const root = new WidgetNode("box");
+    const root = new WidgetNode("radio").control({ checked: true });
     expect(() => root.mount(new FailingRenderer(), "desktop")).toThrow("mount failed");
     expect(root.lifecycle).toBe("detached");
-    expect(root.mount(new RecordingRenderer(), "desktop")).toBeDefined();
+    expect(root.state.control.checked).toBe(true);
+    const renderer = new RecordingRenderer();
+    const mounted = root.mount(renderer, "desktop");
+    expect(renderer.mounts[0]?.root.state.control.checked).toBe(true);
+    mounted.dispose();
+  });
+
+  test("shared Button key routing waits for confirmed focus and activates once", () => {
+    const calls: string[] = [];
+    const button = new WidgetNode("button")
+      .onKeyEvent(() => calls.push("key"))
+      .onPress(() => calls.push("press"));
+    const renderer = new RecordingRenderer();
+    const mounted = button.mount(renderer, "desktop");
+    const input = {
+      kind: "down" as const,
+      key: "Enter",
+      code: "Enter",
+      keyCode: 13,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    };
+
+    button.focus();
+    renderer.mounts[0].inputs.key(input);
+    expect(calls).toEqual([]);
+    renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: true });
+    renderer.mounts[0].inputs.key(input);
+    expect(calls).toEqual(["key", "press"]);
+    mounted.dispose();
+  });
+
+  test("no-focus keys still reach the selected Calculator window shortcut", () => {
+    const calls: string[] = [];
+    const window = new WidgetNode("window");
+    const renderer = new RecordingRenderer();
+    const mounted = window.mount(renderer, "desktop");
+    mounted.command({
+      type: "window-frame",
+      id: window.id,
+      command: { type: "set-key-handler", handler: () => (calls.push("shortcut"), true) },
+    });
+    window.setInputRouteLead(true);
+    const result = renderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "9",
+      code: "Digit9",
+      keyCode: 57,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(calls).toEqual(["shortcut"]);
+    expect(result).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    mounted.dispose();
+  });
+
+  test("native Button correlation allocates Enter per down and retains Space across unrelated keys", () => {
+    const renderer = new RecordingRenderer({
+      keyboardDelivery: "direct",
+      tabExecutor: "native-peer",
+      buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
+      checkExecutor: sharedCheckExecutor,
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      legacyKeyDefault: "native-peer",
+    });
+    const button = new WidgetNode("button");
+    const mounted = button.mount(renderer, "desktop");
+    renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: true });
+    const send = (kind: "down" | "up", key: string, repeat = false) =>
+      renderer.mounts[0].inputs.key({
+        kind,
+        key,
+        code: key === " " ? "Space" : key === "Enter" ? "Enter" : "KeyX",
+        keyCode: 0,
+        location: 0,
+        repeat,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    send("down", "Enter");
+    send("down", "Enter", true);
+    send("down", " ");
+    send("down", "x");
+    send("up", "x");
+    send("up", " ");
+    expect(
+      renderer.preparedButtonKeys.map(({ operation, key, phase }) => ({ operation, key, phase })),
+    ).toEqual([
+      { operation: 1, key: "Enter", phase: "down" },
+      { operation: 2, key: "Enter", phase: "down" },
+      { operation: 3, key: " ", phase: "down" },
+      { operation: 3, key: " ", phase: "up" },
+    ]);
+    mounted.dispose();
+  });
+
+  test("native programmatic Button activation requests the host exactly once", () => {
+    const renderer = new RecordingRenderer({
+      keyboardDelivery: "direct",
+      tabExecutor: "native-peer",
+      buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
+      checkExecutor: sharedCheckExecutor,
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      legacyKeyDefault: "native-peer",
+    });
+    const button = new WidgetNode("button");
+    const mounted = button.mount(renderer, "desktop");
+    button.activate();
+    expect(renderer.requestedButtonActivations).toEqual([{ id: button.id, operation: 1 }]);
+    mounted.dispose();
+  });
+
+  test("native Button observations reject stale clicks and preserve press response distinctions", () => {
+    let pressResponse: { type: "stop-propagation" } | { type: "prevent-default" } = {
+      type: "stop-propagation",
+    };
+    const renderer = new RecordingRenderer({
+      keyboardDelivery: "direct",
+      tabExecutor: "native-peer",
+      buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
+      checkExecutor: sharedCheckExecutor,
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      legacyKeyDefault: "native-peer",
+    });
+    const button = new WidgetNode("button").onPress(() => pressResponse);
+    const mounted = button.mount(renderer, "desktop");
+    const native = (operation: number) => ({
+      type: "button-native-activation" as const,
+      id: button.id,
+      operation,
+      cause: "keyboard" as const,
+      sample: {
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+        clickCount: 1,
+        bounds: { left: 0, top: 0, right: 1, bottom: 1, width: 1, height: 1 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      },
+    });
+    expect(renderer.mounts[0].inputs.button(native(99))).toMatchObject({
+      handled: false,
+      nativeDefault: "suppress",
+    });
+    renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: true });
+    const enter = {
+      kind: "down" as const,
+      key: "Enter",
+      code: "Enter",
+      keyCode: 13,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    };
+    renderer.mounts[0].inputs.key(enter);
+    expect(renderer.mounts[0].inputs.button(native(1))).toMatchObject({
+      response: { type: "stop-propagation" },
+      nativeDefault: "allow",
+    });
+    pressResponse = { type: "prevent-default" };
+    renderer.mounts[0].inputs.key(enter);
+    expect(renderer.mounts[0].inputs.button(native(2))).toMatchObject({
+      response: { type: "prevent-default" },
+      nativeDefault: "suppress",
+    });
+    mounted.dispose();
+  });
+
+  test("a throwing Button pointerup retires only that arm and permits a fresh press", () => {
+    const renderer = new RecordingRenderer();
+    let throwUp = true;
+    let presses = 0;
+    const button = new WidgetNode("button")
+      .onPointerEvent((event) => {
+        if (event.phase === "up" && throwUp) {
+          throwUp = false;
+          throw new Error("pointerup failed");
+        }
+      })
+      .onPress(() => presses++);
+    const mounted = button.mount(renderer, "desktop");
+    const pointer = (operation: number, phase: "down" | "up") => ({
+      type: "button-pointer" as const,
+      id: button.id,
+      operation,
+      phase,
+      inside: true,
+      sample: {
+        pointerId: 1,
+        pointerType: "mouse" as const,
+        primary: true,
+        button: 0,
+        buttons: phase === "down" ? 1 : 0,
+        clientX: 1,
+        clientY: 1,
+        bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      },
+    });
+
+    renderer.mounts[0].inputs.button(pointer(1, "down"));
+    expect(() => renderer.mounts[0].inputs.button(pointer(1, "up"))).toThrow("pointerup failed");
+    expect(renderer.projectedButtonPressed.at(-1)).toEqual({ id: button.id, pressed: false });
+
+    renderer.mounts[0].inputs.button(pointer(2, "down"));
+    expect(renderer.mounts[0].inputs.button(pointer(2, "up"))).toMatchObject({ handled: true });
+    expect(presses).toBe(1);
+    mounted.dispose();
+  });
+
+  test("native Button observations suppress default after detach and reattach to the same path", () => {
+    const renderer = new RecordingRenderer({
+      keyboardDelivery: "direct",
+      tabExecutor: "native-peer",
+      buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
+      checkExecutor: sharedCheckExecutor,
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      legacyKeyDefault: "native-peer",
+    });
+    const root = new WidgetNode("row");
+    const left = new WidgetNode("column");
+    let presses = 0;
+    const button = new WidgetNode("button").onPress(() => {
+      presses++;
+      if (presses === 1) {
+        left.remove(button);
+        left.append(button);
+      }
+    });
+    root.append(left);
+    left.append(button);
+    const mounted = root.mount(renderer, "desktop");
+    const nativeProgrammatic = (operation: number) => ({
+      type: "button-native-activation" as const,
+      id: button.id,
+      operation,
+      cause: "programmatic" as const,
+      sample: {
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+        clickCount: 1,
+        bounds: { left: 0, top: 0, right: 1, bottom: 1, width: 1, height: 1 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      },
+    });
+
+    button.activate();
+    expect(renderer.mounts[0].inputs.button(nativeProgrammatic(1))).toMatchObject({
+      response: { type: "ignored" },
+      nativeDefault: "suppress",
+    });
+    button.activate();
+    expect(renderer.mounts[0].inputs.button(nativeProgrammatic(2))).toMatchObject({
+      response: { type: "ignored" },
+      nativeDefault: "allow",
+    });
+    expect(presses).toBe(2);
+    mounted.dispose();
+  });
+
+  test("native Button observations allow default after an unrelated sibling update", () => {
+    const renderer = new RecordingRenderer({
+      keyboardDelivery: "direct",
+      tabExecutor: "native-peer",
+      buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
+      checkExecutor: sharedCheckExecutor,
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      legacyKeyDefault: "native-peer",
+    });
+    const root = new WidgetNode("column");
+    const status = new WidgetNode("column");
+    const button = new WidgetNode("button").onPress(() => {
+      status.append(new WidgetNode("label"));
+    });
+    root.append(button).append(status);
+    const mounted = root.mount(renderer, "desktop");
+    button.activate();
+    expect(
+      renderer.mounts[0].inputs.button({
+        type: "button-native-activation",
+        id: button.id,
+        operation: 1,
+        cause: "programmatic",
+        sample: {
+          button: 0,
+          clientX: 0,
+          clientY: 0,
+          clickCount: 1,
+          bounds: { left: 0, top: 0, right: 1, bottom: 1, width: 1, height: 1 },
+          modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+        },
+      }),
+    ).toMatchObject({ response: { type: "ignored" }, nativeDefault: "allow" });
+    mounted.dispose();
+  });
+
+  test("shared Tab and Shift-Tab traverse Buttons and migrated checks", () => {
+    const renderer = new RecordingRenderer();
+    const first = new WidgetNode("button");
+    const check = new WidgetNode("checkbox");
+    const last = new WidgetNode("button");
+    const root = new WidgetNode("column").append(first).append(check).append(last);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const tab = (shift: boolean) =>
+      renderer.mounts[0].inputs.key({
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        keyCode: 9,
+        location: 0,
+        repeat: false,
+        shift,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+
+    expect(tab(false)).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: first.id });
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: true });
+    tab(false);
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: check.id });
+    renderer.mounts[0].inputs.observeFocus({ id: check.id, focused: true });
+    tab(true);
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: first.id });
+    mounted.dispose();
+  });
+
+  test("shared-scope Tab order is stable across roots and one radio representative", () => {
+    const scope = createSemanticGroupScope();
+    const buttonA = new WidgetNode("button");
+    const radioA = new WidgetNode("radio").control({ group: "g", checked: false });
+    const radioB = new WidgetNode("radio").control({ group: "g", checked: true });
+    const buttonB = new WidgetNode("button");
+    const rendererA = new RecordingRenderer();
+    const rendererB = new RecordingRenderer();
+    const mountA = new WidgetNode("column")
+      .append(buttonA)
+      .append(radioA)
+      .mount(rendererA, "a", undefined, { semanticGroupScope: scope });
+    const mountB = new WidgetNode("column")
+      .append(radioB)
+      .append(buttonB)
+      .mount(rendererB, "b", undefined, { semanticGroupScope: scope });
+    const key = (renderer: RecordingRenderer, shift: boolean) =>
+      renderer.mounts[0].inputs.key({
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        keyCode: 9,
+        location: 0,
+        repeat: false,
+        shift,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    rendererA.mounts[0].inputs.observeFocus({ id: buttonA.id, focused: true });
+    key(rendererA, false);
+    expect(rendererB.commands.at(-1)).toMatchObject({ type: "focus", id: radioB.id });
+    rendererB.mounts[0].inputs.observeFocus({ id: radioB.id, focused: true });
+    key(rendererB, false);
+    expect(rendererB.commands.at(-1)).toMatchObject({ type: "focus", id: buttonB.id });
+    rendererB.mounts[0].inputs.observeFocus({ id: buttonB.id, focused: true });
+    key(rendererB, true);
+    expect(rendererB.commands.at(-1)).toMatchObject({ type: "focus", id: radioB.id });
+    rendererB.mounts[0].inputs.observeFocus({ id: radioB.id, focused: true });
+    key(rendererB, true);
+    expect(rendererA.commands.at(-1)).toMatchObject({ type: "focus", id: buttonA.id });
+    mountB.dispose();
+    mountA.dispose();
+  });
+
+  test("radio arrows wait for matching confirmed focus and suppress host fallback", () => {
+    const first = new WidgetNode("radio").control({ group: "g", checked: true });
+    const second = new WidgetNode("radio").control({ group: "g", checked: false });
+    const renderer = new RecordingRenderer();
+    const mounted = new WidgetNode("column").append(first).append(second).mount(renderer, "radios");
+    const inputs = renderer.mounts[0].inputs;
+    inputs.observeFocus({ id: first.id, focused: true });
+    const arrow = () =>
+      inputs.key({
+        kind: "down",
+        key: "ArrowRight",
+        code: "ArrowRight",
+        keyCode: 39,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    renderer.focusOutcome = "rejected";
+    expect(arrow()).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(second.state.control.checked).toBe(false);
+    renderer.focusOutcome = "pending";
+    arrow();
+    const request = renderer.focusRequests.at(-1)!;
+    expect(second.state.control.checked).toBe(false);
+    inputs.resolveFocus(request.token, true);
+    expect(second.state.control.checked).toBe(true);
+    first.control({ checked: true });
+    second.control({ checked: false, group: "g" });
+    inputs.observeFocus({ id: first.id, focused: true });
+    arrow();
+    const stale = renderer.focusRequests.at(-1)!;
+    second.control({ group: "other" });
+    inputs.resolveFocus(stale.token, true);
+    expect(first.state.control.checked).toBe(true);
+    expect(second.state.control.checked).toBe(false);
+    mounted.dispose();
+  });
+
+  test("radio arrows preserve stop-only and reject reentrant confirmed focus", () => {
+    let keyResponse: WidgetEventResponse = { type: "stop-propagation" };
+    const first = new WidgetNode("radio")
+      .control({ group: "g", checked: true })
+      .onKeyEvent(() => keyResponse);
+    const third = new WidgetNode("button");
+    const second = new WidgetNode("radio")
+      .control({ group: "g", checked: false })
+      .onFocusEvent(({ focused }) => {
+        if (focused) third.focus();
+      });
+    const renderer = new RecordingRenderer();
+    renderer.focusOutcome = "confirmed";
+    const mounted = new WidgetNode("column")
+      .append(first)
+      .append(second)
+      .append(third)
+      .mount(renderer, "radios");
+    const inputs = renderer.mounts[0].inputs;
+    inputs.observeFocus({ id: first.id, focused: true });
+    const arrow = () =>
+      inputs.key({
+        kind: "down",
+        key: "ArrowRight",
+        code: "ArrowRight",
+        keyCode: 39,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    expect(arrow()).toMatchObject({
+      handled: true,
+      nativeDefault: "suppress",
+      response: { type: "stop-propagation" },
+    });
+    expect(first.state.control.checked).toBe(true);
+    expect(second.state.control.checked).toBe(false);
+
+    inputs.observeFocus({ id: first.id, focused: true });
+    const focusRequestCount = renderer.focusRequests.length;
+    keyResponse = { type: "prevent-default" };
+    expect(arrow()).toMatchObject({
+      handled: true,
+      nativeDefault: "suppress",
+      response: { type: "prevent-default" },
+    });
+    expect(renderer.focusRequests).toHaveLength(focusRequestCount);
+    expect(second.state.control.checked).toBe(false);
+    mounted.dispose();
+  });
+
+  test("radio arrows activate through press cancellation and authored peer reconciliation", () => {
+    let mode: "prevent" | "peer" = "prevent";
+    const pressChecked: boolean[] = [];
+    const first = new WidgetNode("radio").control({ group: "g", checked: true });
+    const third = new WidgetNode("radio").control({ group: "g", checked: false });
+    const second = new WidgetNode("radio").control({ group: "g", checked: false }).onPress(() => {
+      pressChecked.push(second.state.control.checked ?? false);
+      if (mode === "prevent") return { type: "prevent-default" };
+      third.control({ checked: true });
+    });
+    const renderer = new RecordingRenderer();
+    renderer.focusOutcome = "confirmed";
+    const mounted = new WidgetNode("column")
+      .append(first)
+      .append(second)
+      .append(third)
+      .mount(renderer, "radios");
+    const inputs = renderer.mounts[0].inputs;
+    const arrow = () =>
+      inputs.key({
+        kind: "down",
+        key: "ArrowRight",
+        code: "ArrowRight",
+        keyCode: 39,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    inputs.observeFocus({ id: first.id, focused: true });
+    arrow();
+    expect(pressChecked).toEqual([false]);
+    expect(first.state.control.checked).toBe(true);
+    expect(second.state.control.checked).toBe(false);
+
+    mode = "peer";
+    inputs.observeFocus({ id: first.id, focused: true });
+    arrow();
+    expect(pressChecked).toEqual([false, false]);
+    expect(second.state.control.checked).toBe(false);
+    expect(third.state.control.checked).toBe(true);
+    mounted.dispose();
+  });
+
+  test("shared pointer activation preserves pointer response when press is ignored", () => {
+    let pointerResponse: { type: "stop-propagation" } | { type: "consume" } = {
+      type: "stop-propagation",
+    };
+    const button = new WidgetNode("button").onPointerEvent((event) =>
+      event.phase === "up" ? pointerResponse : undefined,
+    );
+    const renderer = new RecordingRenderer();
+    const mounted = button.mount(renderer, "desktop");
+    const pointer = (phase: "down" | "up", operation: number) => ({
+      type: "button-pointer" as const,
+      id: button.id,
+      operation,
+      phase,
+      inside: true,
+      sample: {
+        pointerId: 1,
+        pointerType: "mouse" as const,
+        primary: true,
+        button: 0,
+        buttons: 1,
+        clientX: 1,
+        clientY: 1,
+        movementX: 0,
+        movementY: 0,
+        pressure: 0.5,
+        bounds: { left: 0, top: 0, right: 2, bottom: 2, width: 2, height: 2 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      },
+    });
+    renderer.mounts[0].inputs.button(pointer("down", 1));
+    expect(renderer.mounts[0].inputs.button(pointer("up", 1))).toMatchObject({
+      response: { type: "stop-propagation" },
+      nativeDefault: "suppress",
+    });
+    pointerResponse = { type: "consume" };
+    renderer.mounts[0].inputs.button(pointer("down", 2));
+    expect(renderer.mounts[0].inputs.button(pointer("up", 2))).toMatchObject({
+      response: { type: "consume" },
+      nativeDefault: "suppress",
+    });
+    mounted.dispose();
+  });
+
+  test("detach and reinsert retires a held shared Space operation", () => {
+    let presses = 0;
+    const focus: boolean[] = [];
+    const button = new WidgetNode("button")
+      .onPress(() => presses++)
+      .onFocusEvent(({ focused }) => focus.push(focused));
+    const left = new WidgetNode("column").append(button);
+    const right = new WidgetNode("column");
+    const root = new WidgetNode("row").append(left).append(right);
+    const renderer = new RecordingRenderer();
+    const mounted = root.mount(renderer, "desktop");
+    renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: true });
+    const space = (kind: "down" | "up") =>
+      renderer.mounts[0].inputs.key({
+        kind,
+        key: " ",
+        code: "Space",
+        keyCode: 32,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    space("down");
+    right.append(button);
+    space("up");
+    expect(presses).toBe(0);
+    expect(focus).toEqual([true, false]);
+    expect(renderer.projectedButtonPressed.at(-1)).toEqual({ id: button.id, pressed: false });
+    mounted.dispose();
+  });
+
+  test("same-root reparent preserves an unmigrated control's focus route", () => {
+    const keys: string[] = [];
+    const field = new WidgetNode("text-field").onKeyEvent(({ key }) => keys.push(key));
+    const left = new WidgetNode("column").append(field);
+    const right = new WidgetNode("column");
+    const root = new WidgetNode("row").append(left).append(right);
+    const renderer = new RecordingRenderer();
+    const mounted = root.mount(renderer, "desktop");
+    renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: true });
+
+    right.append(field);
+    renderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "x",
+      code: "KeyX",
+      keyCode: 88,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(keys).toEqual(["x"]);
+    expect(renderer.focusRequests).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("detach retires semantic focus before reinsertion and ignores a late host blur", () => {
+    const keys: string[] = [];
+    const focus: boolean[] = [];
+    const renderer = new RecordingRenderer();
+    const button = new WidgetNode("button")
+      .onKeyEvent(({ key }) => keys.push(key))
+      .onFocusEvent(({ focused }) => focus.push(focused));
+    const root = new WidgetNode("column").append(button);
+    const mounted = root.mount(renderer, "desktop");
+    renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: true });
+    root.remove(button);
+    root.append(button);
+    renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: false });
+    renderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "x",
+      code: "KeyX",
+      keyCode: 88,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(focus).toEqual([true, false]);
+    expect(keys).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("detach cancels a pending focus result and tolerates reparenting from focus loss", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("row");
+    const left = new WidgetNode("column");
+    const right = new WidgetNode("column");
+    let gained = 0;
+    const button = new WidgetNode("button").onFocusEvent(({ focused }) => {
+      if (focused) gained++;
+      else {
+        button.focus();
+        right.append(button);
+      }
+    });
+    root.append(left).append(right);
+    left.append(button);
+    const mounted = root.mount(renderer, "desktop");
+
+    button.focus();
+    const pendingToken = renderer.focusRequests.at(-1)!.token;
+    root.remove(left);
+    renderer.mounts[0].inputs.resolveFocus(pendingToken, true);
+    expect(gained).toBe(0);
+
+    root.append(left);
+    left.append(button);
+    renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: true });
+    expect(left.remove(button)).toBe(true);
+    expect(button.parent).toBe(right);
+    expect(left.childNodes).toEqual([]);
+    expect(gained).toBe(1);
+    mounted.dispose();
+  });
+
+  test("reparent aborts safely when focus loss disposes the insertion destination", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("row");
+    const source = new WidgetNode("column");
+    const destination = new WidgetNode("column");
+    const button = new WidgetNode("button").onFocusEvent(({ focused }) => {
+      if (!focused) destination.dispose();
+    });
+    root.append(source).append(destination);
+    source.append(button);
+    const mounted = root.mount(renderer, "desktop");
+    renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: true });
+
+    expect(() => destination.append(button)).toThrow(/widget \d+ is disposed/);
+    expect(button.parent).toBe(source);
+    expect(source.childNodes).toEqual([button]);
+    expect(destination.lifecycle).toBe("disposed");
+    mounted.dispose();
+  });
+
+  test("synchronous host focus observation counts as a successful Tab request", () => {
+    class SynchronousFocusRenderer extends RecordingRenderer {
+      readonly focusRequests: Array<WidgetId | null> = [];
+      override requestFocus(tree: RecordingTree<string>, request: HostFocusRequest): "confirmed" {
+        this.focusRequests.push(request.id);
+        if (request.id !== null) tree.inputs.observeFocus({ id: request.id, focused: true });
+        return "confirmed";
+      }
+    }
+    const renderer = new SynchronousFocusRenderer();
+    const first = new WidgetNode("button");
+    const second = new WidgetNode("button");
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "desktop");
+    const result = renderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "Tab",
+      code: "Tab",
+      keyCode: 9,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(result).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    renderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "Tab",
+      code: "Tab",
+      keyCode: 9,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(renderer.focusRequests).toEqual([first.id, second.id]);
+    mounted.dispose();
+  });
+
+  test("unrelated blur does not cancel another widget's pending focus result", () => {
+    const focused: string[] = [];
+    const first = new WidgetNode("button").onFocusEvent(({ focused: value }) => {
+      if (value) focused.push("first");
+    });
+    const second = new WidgetNode("button").onFocusEvent(({ focused: value }) => {
+      if (value) focused.push("second");
+    });
+    const root = new WidgetNode("column").append(first).append(second);
+    const renderer = new RecordingRenderer();
+    const mounted = root.mount(renderer, "desktop");
+    second.focus();
+    const token = renderer.focusRequests.at(-1)!.token;
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: false });
+    renderer.mounts[0].inputs.resolveFocus(token, true);
+    expect(focused).toEqual(["second"]);
+    mounted.dispose();
+  });
+
+  test("retiring the current owner releases only it and preserves pending focus", () => {
+    const gained: string[] = [];
+    const first = new WidgetNode("button");
+    const second = new WidgetNode("button").onFocusEvent(({ focused }) => {
+      if (focused) gained.push("second");
+    });
+    const root = new WidgetNode("column").append(first).append(second);
+    const renderer = new RecordingRenderer();
+    const mounted = root.mount(renderer, "desktop");
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: true });
+    second.focus();
+    const pendingToken = renderer.focusRequests.at(-1)!.token;
+
+    root.remove(first);
+    expect(renderer.focusRequests.at(-1)).toMatchObject({
+      id: null,
+      releaseId: first.id,
+      focusVisible: false,
+    });
+    renderer.mounts[0].inputs.resolveFocus(pendingToken, true);
+    expect(gained).toEqual(["second"]);
+    mounted.dispose();
+  });
+
+  test("pending focus success is rejected after its target becomes hidden", () => {
+    let focused = false;
+    const button = new WidgetNode("button").onFocusEvent(({ focused: value }) => {
+      focused = value;
+    });
+    const renderer = new RecordingRenderer();
+    const mounted = button.mount(renderer, "desktop");
+    button.focus();
+    const token = renderer.focusRequests.at(-1)!.token;
+    button.semantics({ hidden: true });
+    renderer.mounts[0].inputs.resolveFocus(token, true);
+    expect(focused).toBe(false);
+    mounted.dispose();
+  });
+
+  test("reentrant focus of a different owner defeats a synchronous stale confirmation", () => {
+    const gained: string[] = [];
+    const first = new WidgetNode("button").onFocusEvent(({ focused }) => {
+      if (focused) gained.push("first");
+    });
+    const second = new WidgetNode("button").onFocusEvent(({ focused }) => {
+      if (focused) gained.push("second");
+    });
+    class ReentrantFocusRenderer extends RecordingRenderer {
+      override requestFocus(tree: RecordingTree<string>, request: HostFocusRequest): "confirmed" {
+        tree.inputs.observeFocus({ id: second.id, focused: true });
+        return "confirmed";
+      }
+    }
+    const renderer = new ReentrantFocusRenderer();
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "desktop");
+    first.focus();
+    expect(gained).toEqual(["second"]);
+    mounted.dispose();
   });
 });

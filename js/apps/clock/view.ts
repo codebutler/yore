@@ -197,7 +197,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .maxH(mobile ? 320 : 180)
     .flexNone()
     .ariaLabel("Analog clock face")
-    .bindScene(computed(() => faceScene(time.get(), prefersDark())));
+    .bindScene(computed(() => faceScene(time.get(), prefersDark(cx.window.requireEnvironment()))));
 
   // ── Digital readout ──────────────────────────────────────────────────
   const timeText = computed(() => {
@@ -315,7 +315,8 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     body.padT(12).padX(14).padB(14);
   }
 
-  const root = cx.window.fill().child(body);
+  cx.window.body.fill();
+  const root = cx.window.child(body);
   return { root, resync, stopTick };
 }
 

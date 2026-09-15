@@ -1,0 +1,134 @@
+import type { Dispose, WidgetMountOptions, WidgetNode } from "../gui/widget-kernel.ts";
+import type { KeyInput, KeyboardBroker } from "./keyboard.ts";
+import type { ThemePalette } from "./theme-palette.ts";
+import type { TypographyState } from "./renderer/types.ts";
+
+export interface UiScheduler {
+  now(): number;
+  microtask(callback: () => void): Dispose;
+  frame(callback: (time: number) => void): Dispose;
+  delay(milliseconds: number, callback: () => void): Dispose;
+}
+
+export interface UiMount {
+  flush(): void;
+  unmount(): void;
+  dispose(): void;
+}
+
+export interface UiEnvironmentServices {
+  readonly geometry: {
+    read(): { readonly width: number; readonly height: number; readonly scale: number };
+    subscribe(listener: () => void): Dispose;
+  };
+  readonly preferences: {
+    read(): {
+      readonly palette: ThemePalette;
+      readonly colorScheme: "light" | "dark";
+      readonly reducedMotion: boolean;
+    };
+    subscribe(listener: () => void): Dispose;
+  };
+  readonly scheduler: UiScheduler;
+  readonly assets: { read(path: string, signal?: AbortSignal): Promise<Uint8Array> };
+  readonly fonts: {
+    ready(families: readonly NonNullable<TypographyState["family"]>[]): Promise<void>;
+  };
+  readonly keyboard: { push: KeyboardBroker; dispatch(event: KeyInput): boolean };
+}
+
+/** Host-owned services and root mounting. Native targets stay in the mount closure. */
+export class UiEnvironment {
+  readonly #mounts = new Set<UiMount>();
+  #disposed = false;
+  readonly #cleanups: Dispose[] = [];
+
+  constructor(
+    readonly services: UiEnvironmentServices,
+    private readonly mountRoot: (
+      root: WidgetNode,
+      environment: UiEnvironment,
+      options: WidgetMountOptions,
+    ) => UiMount,
+    private readonly releaseServices: Dispose = () => {},
+  ) {}
+
+  get disposed(): boolean {
+    return this.#disposed;
+  }
+  get mountedRoots(): number {
+    return this.#mounts.size;
+  }
+
+  mount(root: WidgetNode, options: WidgetMountOptions = {}): UiMount {
+    if (this.#disposed) throw new Error("UI environment is disposed");
+    if (root.lifecycle !== "detached" || root.parent)
+      throw new Error("UI environment can only mount a detached root");
+    const nativeMount = this.mountRoot(root, this, options);
+    return this.ownMount(root, nativeMount);
+  }
+
+  /** Host integration for a semantic root mounted into a specialized destination.
+   * The native target stays in that host; ownership and teardown stay here. */
+  ownMount(root: WidgetNode, nativeMount: UiMount): UiMount {
+    if (this.#disposed) {
+      nativeMount.dispose();
+      throw new Error("UI environment is disposed");
+    }
+    if (root.environment !== this) {
+      nativeMount.dispose();
+      throw new Error("Host mount did not attach the owning UI environment");
+    }
+    let closed = false;
+    const finish = (dispose: boolean) => {
+      if (closed) return;
+      closed = true;
+      this.#mounts.delete(mount);
+      if (dispose) nativeMount.dispose();
+      else nativeMount.unmount();
+    };
+    const mount: UiMount = {
+      flush: () => {
+        if (!closed) nativeMount.flush();
+      },
+      unmount: () => finish(false),
+      dispose: () => finish(true),
+    };
+    this.#mounts.add(mount);
+    root.own(() => mount.unmount());
+    return mount;
+  }
+
+  /** Register an environment-lifetime service subscription. */
+  own(dispose: Dispose): void {
+    if (this.#disposed) throw new Error("UI environment is disposed");
+    this.#cleanups.push(dispose);
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    const errors: unknown[] = [];
+    for (const mount of this.#mounts) {
+      try {
+        mount.dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    this.#mounts.clear();
+    for (const cleanup of this.#cleanups.splice(0).reverse()) {
+      try {
+        cleanup();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    try {
+      this.releaseServices();
+    } catch (error) {
+      errors.push(error);
+    }
+    if (errors.length) throw new AggregateError(errors, "UI environment teardown failed");
+  }
+}

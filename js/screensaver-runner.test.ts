@@ -31,6 +31,7 @@ test("platform owns the saver input, focus, and shell state contracts", () => {
   expect(focus).toContain("export function captureFocus");
   expect(focus).toContain("export function restoreFocus");
   expect(shell).toContain("export function setSaverShellState");
+  expect(shell).toContain("setScreenHostSaverMode");
   expect(shell).toContain("export function requestStartMenuClose");
 });
 

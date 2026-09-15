@@ -55,7 +55,9 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle
     .onInput(opts.onInput)
     .onBlur(() => opts.onBlur());
 
-  const root = cx.window.flexCol().fill().paperSkin().child(banner).child(area);
+  const root = cx.window;
+  root.body.flexCol().fill();
+  root.paperSkin().child(banner).child(area);
 
   return {
     root,

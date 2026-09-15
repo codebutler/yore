@@ -25,7 +25,13 @@ const BUTTON_KIND: Record<WinButtonKind, WindowControlWidgetKind> = {
 export class WinButton extends Widget {
   constructor(kind: WinButtonKind, size: number, paper = false) {
     super(BUTTON_KIND[kind]);
-    this.w(size).h(size).noDrag();
+    this.w(size)
+      .h(size)
+      .relative()
+      .flexNone()
+      .cursor("pointer")
+      .noDrag()
+      .active((style) => style.bg(mixColor(foregroundColor(), 0.1, buttonColor())));
     this.border(foregroundColor(0.7));
     this.bg(buttonColor());
     this.color(foregroundColor(0.7));

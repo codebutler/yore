@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
 
@@ -16,7 +17,13 @@ import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
 import { fxEnabled } from "./window-effects/prefs.ts";
 import { WindowHandle } from "../sdk/platform/window.ts";
-import { nativeWindowHandle } from "./window-manager/semantic-window.ts";
+import {
+  applyFrameStateFor,
+  captureFrameStateFor,
+  frameStateFor,
+  nativeWindowHandle,
+  semanticWindowForHandle,
+} from "./window-manager/semantic-window.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-manager/window-state.ts";
 import { getWindowClosePrompt } from "./window-manager/window-policy-state.ts";
 import { windowEffects } from "../sdk/platform/renderer/window-effects.ts";
@@ -59,8 +66,10 @@ function finishTarget(host: WindowEffectsHost, win: WindowHandle): void {
 function finishPlainMinimize(win: WindowHandle): void {
   for (const member of clusterMembers(win)) {
     if (member.flag("userClosed")) continue;
-    member.setFlags({ minimized: true, active: false });
+    const transition = applyFrameStateFor(member, { minimized: true, active: false });
+    if (!transition.current()) continue;
     removeFromActiveStack(member);
+    if (!transition.current()) continue;
     notifyWindowDeactivated(member);
   }
   focusPrevious();
@@ -72,6 +81,7 @@ export function showWindowGroup(
 ): void {
   const lead = native(value);
   const members = clusterMembers(lead);
+  const hidden = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
   for (const member of members) {
     if (member.flag("userClosed")) continue;
     const state = animationState(member);
@@ -79,12 +89,15 @@ export function showWindowGroup(
       clearTimeout(state.hideTimer);
       state.hideTimer = null;
     }
-    member.setFlags({ closed: false, visible: false, minimized: false });
+    hidden.set(
+      member,
+      applyFrameStateFor(member, { closed: false, visible: false, minimized: false }),
+    );
   }
   for (const member of members) {
-    if (!member.flag("userClosed")) {
+    if (!member.flag("userClosed") && hidden.get(member)?.current()) {
       member.settleVisibility();
-      member.setFlags({ visible: true });
+      if (hidden.get(member)?.current()) applyFrameStateFor(member, { visible: true });
     }
   }
   if (shouldBringToFront) bringToFront(lead);
@@ -94,8 +107,8 @@ export function showWindowGroup(
 
 export function requestAttention(value: WindowIdentity): void {
   const win = native(value);
-  if (win.flag("active") && !win.flag("minimized")) return;
-  win.setFlags({ attention: true });
+  if (frameStateFor(win).active && !frameStateFor(win).minimized) return;
+  applyFrameStateFor(win, { attention: true });
 }
 
 export function setWindowDirty(value: WindowIdentity, dirty = true): void {
@@ -126,49 +139,96 @@ export function hideWindowGroup(
     });
     return;
   }
-  for (const member of clusterMembers(win)) {
-    member.setFlags({ closed: true, visible: false, active: false });
+  const members = clusterMembers(win);
+  const completed = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
+  for (const member of members) {
+    const transition = applyFrameStateFor(member, {
+      closed: true,
+      visible: false,
+      active: false,
+    });
+    if (!transition.current()) continue;
     removeFromActiveStack(member);
     notifyWindowDeactivated(member);
     const state = animationState(member);
     if (state.hideTimer) clearTimeout(state.hideTimer);
-    state.hideTimer = setTimeout(() => {
-      member.setFlags({ minimized: true });
-      state.hideTimer = null;
+    const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
+      if (state.hideTimer === timer) state.hideTimer = null;
+      if (transition.current())
+        completed.set(member, applyFrameStateFor(member, { minimized: true }));
     }, SHOW_HIDE_MS);
+    state.hideTimer = timer;
   }
-  setTimeout(focusPrevious, SHOW_HIDE_MS);
-  setTimeout(() => notifyWindowClosed(win), SHOW_HIDE_MS);
+  setTimeout(() => {
+    if (
+      members.length > 0 &&
+      members.every((member) => completed.get(member)?.current() === true)
+    ) {
+      focusPrevious();
+      if (members.every((member) => completed.get(member)?.current() === true))
+        notifyWindowClosed(win);
+    }
+  }, SHOW_HIDE_MS);
 }
 
-export function destroyWindowGroup(value: WindowIdentity): void {
+export function destroyWindowGroup(
+  value: WindowIdentity,
+  opts: { origin?: WindowEffectRect | null } = {},
+): void {
   const win = native(value);
   if (win.flag("animating")) return;
   win.takeModalTeardown()?.();
   win.takeSheetTeardown()?.();
   const members = clusterMembers(win);
   const host = effects();
-  if (host.hostsEnabled() && fxEnabled("burn") && !isMobile()) host.burn(members);
+  if (host.hostsEnabled() && fxEnabled("burn") && !isMobile()) host.burn(members, opts.origin);
+  const expected = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
   for (const member of members) {
-    member.setFlags({ closed: true, visible: false, active: false });
+    const transition = applyFrameStateFor(member, {
+      closed: true,
+      visible: false,
+      active: false,
+    });
+    expected.set(member, transition);
+    if (!transition.current()) continue;
     removeFromActiveStack(member);
     notifyWindowDeactivated(member);
   }
   setTimeout(() => {
+    let complete = members.length > 0;
+    let removed = 0;
     for (const member of members) {
+      if (!expected.get(member)?.current()) {
+        complete = false;
+        continue;
+      }
       clearWindowAnimationState(member);
+      if (!expected.get(member)?.current()) {
+        complete = false;
+        continue;
+      }
       member.remove();
+      removed++;
     }
-    notifyWindowClosed(win);
+    if (complete && removed === members.length) {
+      notifyWindowClosed(win);
+      focusPrevious();
+    }
   }, SHOW_HIDE_MS);
-  setTimeout(focusPrevious, SHOW_HIDE_MS);
 }
 
 function notifyWindowClosed(win: WindowHandle): void {
   busEmit(TOPIC_WINDOW_CLOSED, win);
 }
 
-export function closeWindow(value: WindowIdentity): Promise<boolean> {
+/**
+ * Close a window through its close policy. `origin` is the control that asked
+ * for the close (viewport px) — the close effect starts from it.
+ */
+export function closeWindow(
+  value: WindowIdentity,
+  opts: { origin?: WindowEffectRect | null } = {},
+): Promise<boolean> {
   const win = native(value);
   if (win.flag("animating")) return Promise.resolve(false);
   const subordinate = win.group() !== null && !win.clusterLead();
@@ -177,7 +237,7 @@ export function closeWindow(value: WindowIdentity): Promise<boolean> {
     const action = win.closeAction();
     if (typeof action === "function") action(win);
     else if (subordinate) hideSingleWindow(win);
-    else destroyWindowGroup(win);
+    else destroyWindowGroup(win, { origin: opts.origin });
   };
   const prompt = getWindowClosePrompt(win);
   if (prompt) return prompt().then((ok) => (ok ? (finish(), true) : false));
@@ -191,14 +251,17 @@ export function closeWindow(value: WindowIdentity): Promise<boolean> {
 export function hideSingleWindow(value: WindowIdentity): void {
   const win = native(value);
   const state = animationState(win);
-  win.setFlags({ userClosed: true, closed: true, visible: false, active: false });
+  win.setFlags({ userClosed: true });
+  const transition = applyFrameStateFor(win, { closed: true, visible: false, active: false });
+  if (!transition.current()) return;
   if (state.hideTimer) clearTimeout(state.hideTimer);
   removeFromActiveStack(win);
   notifyWindowDeactivated(win);
-  state.hideTimer = setTimeout(() => {
-    win.setFlags({ minimized: true });
-    state.hideTimer = null;
+  const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
+    if (state.hideTimer === timer) state.hideTimer = null;
+    if (transition.current()) applyFrameStateFor(win, { minimized: true });
   }, FADE_MS);
+  state.hideTimer = timer;
   const group = win.group();
   if (group) saveClusterOpenState(group);
 }
@@ -207,15 +270,22 @@ export function showSingleWindow(value: WindowIdentity): void {
   const win = native(value);
   const state = animationState(win);
   if (state.hideTimer) clearTimeout(state.hideTimer);
-  win.setFlags({ userClosed: false, closed: false, visible: false, minimized: false });
+  win.setFlags({ userClosed: false });
+  const hidden = applyFrameStateFor(win, { closed: false, visible: false, minimized: false });
+  if (!hidden.current()) return;
   win.settleVisibility();
-  win.setFlags({ visible: true });
-  bringToFront(win);
+  if (!hidden.current()) return;
+  const revealed = applyFrameStateFor(win, { visible: true });
+  if (!revealed.current()) return;
+  const raised = bringToFront(win);
+  if (!raised?.current()) return;
   const group = win.group();
   if (group) {
     saveClusterOpenState(group);
     if (win.flag("detached"))
-      import("./window-manager/cluster.ts").then((module) => module.reflowCluster(group));
+      import("./window-manager/cluster.ts").then((module) => {
+        if (raised.current() && win.group() === group) module.reflowCluster(group);
+      });
   }
 }
 
@@ -237,9 +307,14 @@ export function minimizeWindow(value: WindowIdentity): void {
       focusPrevious();
       return;
     }
+    const expected = new Map(members.map((member) => [member, captureFrameStateFor(member)]));
     const done = () => {
       for (const member of members) {
+        if (!expected.get(member)?.current()) continue;
+        const transition = applyFrameStateFor(member, { minimized: true, active: false });
+        if (!transition.current()) continue;
         removeFromActiveStack(member);
+        if (!transition.current()) continue;
         notifyWindowDeactivated(member);
       }
       finishTarget(host, win);
@@ -258,7 +333,7 @@ export function minimizeWindow(value: WindowIdentity): void {
 /** Minimize every currently visible desktop window for the Show Desktop verb. */
 export function minimizeAllWindows(): void {
   for (const frame of listWindowHandles()) {
-    if (!frame.flag("minimized")) minimizeWindow(frame);
+    if (!frameStateFor(frame).minimized) minimizeWindow(frame);
   }
 }
 
@@ -271,17 +346,30 @@ export function restoreWindow(value: string | WindowIdentity): void {
   {
     const host = effects();
     const members = clusterMembers(win).filter((member) => !member.flag("userClosed"));
-    for (const member of members)
-      member.setFlags({ closed: false, minimized: false, animating: true });
+    for (const member of members) member.setFlags({ animating: true });
     bringToFront(win);
+    const expected = new Map(
+      members.map((member) => [
+        member,
+        applyFrameStateFor(member, { closed: false, minimized: false }),
+      ]),
+    );
     const target = host.minimizeTarget(win);
     if (!target) {
-      for (const member of members) member.setFlags({ animating: false, visible: true });
+      for (const member of members) {
+        if (!expected.get(member)?.current()) continue;
+        member.setFlags({ animating: false });
+        if (expected.get(member)?.current()) applyFrameStateFor(member, { visible: true });
+      }
       finishTarget(host, win);
       return;
     }
     const done = () => {
-      for (const member of members) member.setFlags({ animating: false, visible: true });
+      for (const member of members) {
+        if (!expected.get(member)?.current()) continue;
+        member.setFlags({ animating: false });
+        if (expected.get(member)?.current()) applyFrameStateFor(member, { visible: true });
+      }
       finishTarget(host, win);
     };
     if (host.hostsEnabled() && fxEnabled("genie")) {
@@ -295,15 +383,19 @@ export function restoreWindow(value: string | WindowIdentity): void {
 export function toggleMaximize(value: WindowIdentity): void {
   const win = native(value);
   if (win.flag("animating") || !win.canMaximize()) return;
-  if (win.flag("maximized")) unmaximizeWindow(win);
+  if (frameStateFor(win).maximized) unmaximizeWindow(win);
   else maximizeWindow(win);
 }
 
 export function maximizeWindow(value: WindowIdentity): void {
   const win = native(value);
-  if (win.flag("maximized") || !win.canMaximize()) return;
-  if (!win.flag("snapped")) animationState(win).preMaxRect = { ...win.frameStyle() };
-  win.setFlags({ snapped: false, maximized: true });
+  if (frameStateFor(win).maximized || !win.canMaximize()) return;
+  if (!win.flag("snapped")) {
+    const { left, top, width, height } = requiredSemanticWindow(win).authoredGeometry();
+    animationState(win).preMaxRect = { left, top, width, height };
+  }
+  win.setFlags({ snapped: false });
+  applyFrameStateFor(win, { maximized: true });
   win.setSnapRegion(null);
   const wa = workingArea();
   const apply = () => {
@@ -323,10 +415,10 @@ export function maximizeWindow(value: WindowIdentity): void {
 
 export function unmaximizeWindow(value: WindowIdentity): void {
   const win = native(value);
-  if (!win.flag("maximized")) return;
+  if (!frameStateFor(win).maximized) return;
   const apply = () => {
     restoreWindowRect(win);
-    win.setFlags({ maximized: false });
+    applyFrameStateFor(win, { maximized: false });
   };
   {
     const host = effects();
@@ -346,9 +438,12 @@ export function snapWindow(value: WindowIdentity, region: string): void {
     win.setSnapRegion(null);
     return;
   }
-  if (!win.flag("snapped") && !win.flag("maximized"))
-    animationState(win).preMaxRect = { ...win.frameStyle() };
-  win.setFlags({ maximized: false, snapped: true });
+  if (!win.flag("snapped") && !frameStateFor(win).maximized) {
+    const { left, top, width, height } = requiredSemanticWindow(win).authoredGeometry();
+    animationState(win).preMaxRect = { left, top, width, height };
+  }
+  win.setFlags({ snapped: true });
+  applyFrameStateFor(win, { maximized: false });
   win.setSnapRegion(region);
   win.setFrame({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
   if (!isMobile()) win.applyHeight(rect.height);
@@ -356,16 +451,21 @@ export function snapWindow(value: WindowIdentity, region: string): void {
 }
 
 function restoreWindowRect(win: WindowHandle): void {
-  const rect = animationState(win).preMaxRect ?? { left: "", top: "", width: "", height: "" };
-  win.setFrame({
-    left: rect.left || null,
-    top: rect.top || null,
-    width: rect.width || null,
-    height: rect.height || null,
-  });
-  if (!isMobile() && rect.height)
-    win.applyHeight(Number.parseFloat(rect.height) || win.frame().height);
+  const rect = animationState(win).preMaxRect ?? {
+    left: null,
+    top: null,
+    width: null,
+    height: null,
+  };
+  const semanticWindow = requiredSemanticWindow(win);
+  semanticWindow.setGeometry(rect);
   animationState(win).preMaxRect = null;
+}
+
+function requiredSemanticWindow(win: WindowHandle): Window {
+  const semanticWindow = semanticWindowForHandle(win);
+  if (!semanticWindow) throw new Error("Window handle has no semantic Window");
+  return semanticWindow;
 }
 
 const SNAP_MENU: Array<
@@ -390,7 +490,7 @@ const SNAP_MENU: Array<
 
 function openWindowSnapMenu(win: WindowHandle, anchor: WindowEffectRect): void {
   if (!win.canMaximize()) return;
-  const maximized = win.flag("maximized");
+  const maximized = frameStateFor(win).maximized;
   const region = win.snapRegion();
   void Promise.all([import("../sdk/gui/menu.ts"), import("../sdk/gui/toolkit.ts")]).then(
     ([menu, { Icon }]) => {
@@ -404,20 +504,23 @@ function openWindowSnapMenu(win: WindowHandle, anchor: WindowEffectRect): void {
             }
           : { separator: true },
       );
-      menu.openMenu({
-        x: anchor.left,
-        y: anchor.top + anchor.height + 2,
-        items: [
-          {
-            label: maximized ? "Restore" : "Maximize",
-            icon: new Icon("expand"),
-            current: maximized,
-            action: () => toggleMaximize(win),
-          },
-          { separator: true },
-          ...snapItems,
-        ],
-      });
+      menu.openMenu(
+        {
+          x: anchor.left,
+          y: anchor.top + anchor.height + 2,
+          items: [
+            {
+              label: maximized ? "Restore" : "Maximize",
+              icon: new Icon("expand"),
+              current: maximized,
+              action: () => toggleMaximize(win),
+            },
+            { separator: true },
+            ...snapItems,
+          ],
+        },
+        desktopEnvironment(),
+      );
     },
   );
 }
@@ -427,7 +530,7 @@ export function bindWindowFrameActions(windowView: Window, frame: WindowHandle):
     if (event.type !== "intent") return;
     switch (event.intent.type) {
       case "close":
-        void closeWindow(windowView);
+        void closeWindow(windowView, { origin: event.intent.anchor });
         break;
       case "minimize":
         minimizeWindow(windowView);

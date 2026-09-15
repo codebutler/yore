@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../../ui-environment.ts";
 // Week/day timeline view — a 7- (or 1-) column hourly grid built as toolkit
 // widgets. Timed events are absolutely positioned blocks; all-day events sit
 // in a header strip above the timeline. Clicking empty space in a column
@@ -123,11 +124,16 @@ export function buildTimelineView(
         const whenHour = hourAt(day, e);
         const whenDayStart = new Date(day);
         whenDayStart.setHours(9, 0, 0, 0);
-        openContextMenu(e.x, e.y, [
-          { header: formatDateLong(day) },
-          { label: `New Event at ${formatTime(whenHour)}`, action: () => onCreate(whenHour) },
-          { label: "New Event at 9:00 AM", action: () => onCreate(whenDayStart) },
-        ]);
+        openContextMenu(
+          e.x,
+          e.y,
+          [
+            { header: formatDateLong(day) },
+            { label: `New Event at ${formatTime(whenHour)}`, action: () => onCreate(whenHour) },
+            { label: "New Event at 9:00 AM", action: () => onCreate(whenDayStart) },
+          ],
+          desktopEnvironment(),
+        );
       });
     for (const ev of events) {
       if (ev.allDay) continue;

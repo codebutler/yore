@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // System-level "Document window" helper. Owns:
 //   - draft path/name allocation under /Home/Library/<AppLabel>/Drafts/
 //   - the click-the-title menu (New / Open / Rename / Move / Duplicate)
@@ -291,7 +292,7 @@ export async function openDocumentMenu(
     const extras = documentCfg.extraMenuItems(win);
     for (const item of extras) items.push(item);
   }
-  if (shouldOpen()) openMenu({ x: anchor.left, y: anchor.bottom, items });
+  if (shouldOpen()) openMenu({ x: anchor.left, y: anchor.bottom, items }, desktopEnvironment());
 }
 
 /** Install the complete document-window behavior from the semantic frame
@@ -303,7 +304,7 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
   installDocumentClose(handle, documentCfg);
   installDocumentRename(handle, documentCfg, () => {
     menuRequest++;
-    closeAllMenus();
+    closeAllMenus(desktopEnvironment());
   });
   installDocumentDirtyTracking(win, documentCfg);
   handle.onTitleClick((clickCount) => {

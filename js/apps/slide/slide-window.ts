@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Slide's app policy.  The stage is a public Slide widget: this module owns
 // the persisted stack, history, links, dialogs, collaboration and saving, but
 // never reaches through the widget for a DOM node.  The renderer turns the
@@ -392,11 +393,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       label: `Transition entering Card ${stack.current + 1}`,
       items: transitionItems,
     });
-    openMenu({
-      x: bounds.left,
-      y: bounds.bottom,
-      items,
-    });
+    openMenu(
+      {
+        x: bounds.left,
+        y: bounds.bottom,
+        items,
+      },
+      desktopEnvironment(),
+    );
   }
 
   function newCard(): void {

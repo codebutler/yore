@@ -250,7 +250,7 @@ try {
   } else {
     await activateWindow("menu");
     await menuWindow.getByRole("button", { name: "File" }).click();
-    const popup = page.locator('yore-surface[role="menu"]:visible');
+    const popup = page.locator('.yore-surface[role="menu"]:visible');
     await popup.waitFor();
     await menuWindow.screenshot({ path: `${out}/pc-950-retained-menu-button.png` });
     await popup.getByText("Open test item", { exact: true }).click();

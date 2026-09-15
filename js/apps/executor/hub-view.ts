@@ -252,14 +252,9 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     new Label().text("Settings apply on next Mac launch").size(12).color(fg(0.55)),
   );
 
-  const root = window
-    .fill()
-    .minH(0)
-    .child(tabs)
-    .child(appsPane)
-    .child(compatPane)
-    .child(settingsPane)
-    .child(footer);
+  const root = window;
+  root.body.fill().minH(0);
+  root.child(tabs).child(appsPane).child(compatPane).child(settingsPane).child(footer);
   return { root };
 }
 

@@ -206,12 +206,9 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   statusbar.child(shareStatus);
   statusbar.bindVisible(computed(() => !playActive.get()));
 
-  const root = window
-    .flexCol()
-    .fill()
-    .bg(windowColor())
-    .color(foregroundColor())
-    .children([toolbar, playBar, paintToolbar, stageHost, statusbar]);
+  const root = window;
+  root.body.flexCol().fill().bg(windowColor()).color(foregroundColor());
+  root.children([toolbar, playBar, paintToolbar, stageHost, statusbar]);
   return {
     root,
     stageHost,

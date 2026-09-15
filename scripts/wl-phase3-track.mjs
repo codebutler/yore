@@ -115,7 +115,7 @@ const before = await page.evaluate(
 );
 await page.evaluate(() => {
   const w = document.querySelector('.yore-window[app="linux"]');
-  const close = w.querySelector("yore-close");
+  const close = w.querySelector(".yore-close");
   if (close) close.click();
 });
 await pump(6, 700);

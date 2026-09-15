@@ -58,7 +58,9 @@ function classicubeView(cx: ViewCx): ClassicubeView {
     .bg(hex("#000"))
     .children([hostBox, overlay]);
 
-  const root = cx.window.fill().child(stage);
+  const root = cx.window;
+  root.body.fill();
+  root.child(stage);
   return { root, screenHost: hostBox, state, statusText };
 }
 

@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Shared "Locations" tree store — the places sidebar model used by BOTH
 // Filer (js/apps/filer/) and the open/save file picker (js/file-picker →
 // its toolkit port). Folders only, lazily loaded on expand; emitted as plain
@@ -312,20 +313,23 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
   ): Promise<void> {
     if (id === HOST_SLOT_ID) {
       const { openMenu } = await import("../sdk/gui/menu.ts");
-      openMenu({
-        x,
-        y,
-        items: [
-          {
-            label: "Connect Host Folder…",
-            icon: new Icon(HOST_ICON.slice(3)),
-            action: async () => {
-              const p = await activate(id);
-              if (p) onOpen(p);
+      openMenu(
+        {
+          x,
+          y,
+          items: [
+            {
+              label: "Connect Host Folder…",
+              icon: new Icon(HOST_ICON.slice(3)),
+              action: async () => {
+                const p = await activate(id);
+                if (p) onOpen(p);
+              },
             },
-          },
-        ],
-      });
+          ],
+        },
+        desktopEnvironment(),
+      );
       return;
     }
     let entry: unknown = null;

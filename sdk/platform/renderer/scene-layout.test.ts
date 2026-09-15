@@ -1,0 +1,520 @@
+import { expect, test } from "bun:test";
+import { Column } from "../../gui/widgets/column.ts";
+import { Box } from "../../gui/widgets/box.ts";
+import { Button } from "../../gui/widgets/button.ts";
+import { Grid } from "../../gui/widgets/grid.ts";
+import { Label } from "../../gui/widgets/label.ts";
+import { Slider } from "../../gui/widgets/slider.ts";
+import { Window } from "../../gui/widgets/window.ts";
+import { WindowBody } from "../../gui/widgets/window-body.ts";
+import { RetainedScene } from "./retained-scene.ts";
+import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
+import { FRAME_INACTIVE_OPACITY } from "./frame-defaults.ts";
+import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
+
+const environment: SceneLayoutEnvironment = {
+  metrics: {
+    viewportWidth: 320,
+    viewportHeight: 480,
+    containingWidth: 320,
+    containingHeight: 480,
+    fontSize: 20,
+    characterWidth: 10,
+    safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+  },
+  typography: { family: "ui", size: 20 },
+  measureText: (text, style, width) => ({
+    width: Math.min(width ?? Infinity, (text.length * Number(style.size)) / 2),
+    height: Number(style.size),
+  }),
+};
+
+test("leaf flex text realizes anonymous-item alignment from final available geometry", () => {
+  const centeredRow = new Box().flexRow().items("center").w(100).h(30).text("four");
+  const aroundRow = new Box().flexRow().justify("around").w(100).h(30).text("four");
+  const betweenRow = new Box().flexRow().justify("between").w(100).h(30).text("four");
+  const centeredColumn = new Box()
+    .flexCol()
+    .items("center")
+    .justify("end")
+    .w(100)
+    .h(50)
+    .text("four");
+  const stretchedColumn = new Box()
+    .flexCol()
+    .items("stretch")
+    .justify("center")
+    .textAlign("right")
+    .w(100)
+    .h(30)
+    .text("four");
+  const wrappedRow = new Box().flexRow().items("center").w(30).h(50).text("four");
+  const overflowingRow = new Box()
+    .flexRow()
+    .items("center")
+    .justify("center")
+    .nowrap()
+    .w(30)
+    .h(10)
+    .text("four");
+  const overflowingAroundRow = new Box()
+    .flexRow()
+    .items("center")
+    .justify("around")
+    .nowrap()
+    .w(30)
+    .h(10)
+    .text("four");
+  const plain = new Label("four").w(100).h(30);
+  const root = new Column().children([
+    centeredRow,
+    aroundRow,
+    betweenRow,
+    centeredColumn,
+    stretchedColumn,
+    wrappedRow,
+    overflowingRow,
+    overflowingAroundRow,
+    plain,
+  ]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const flexEnvironment: SceneLayoutEnvironment = {
+    ...environment,
+    measureText: (text, style, width) => {
+      const naturalWidth = (text.length * Number(style.size)) / 2;
+      return {
+        width: style.nowrap ? naturalWidth : Math.min(width ?? Infinity, naturalWidth),
+        height:
+          !style.nowrap && width !== undefined && width < naturalWidth ? 40 : Number(style.size),
+      };
+    },
+  };
+  try {
+    layout.flush(scene, flexEnvironment);
+    const textRect = (widget: Box) => {
+      const item = layout.get(widget.id),
+        text = item.textRect!;
+      return { ...text, left: text.left - item.rect.left, top: text.top - item.rect.top };
+    };
+    expect(textRect(centeredRow)).toMatchObject({
+      left: 0,
+      top: 5,
+      width: 40,
+      height: 20,
+    });
+    expect(textRect(aroundRow)).toMatchObject({ left: 30, width: 40 });
+    expect(textRect(betweenRow)).toMatchObject({ left: 0, width: 40 });
+    expect(textRect(centeredColumn)).toMatchObject({
+      left: 30,
+      top: 30,
+      width: 40,
+      height: 20,
+    });
+    expect(textRect(stretchedColumn)).toMatchObject({
+      left: 0,
+      top: 5,
+      width: 100,
+      height: 20,
+    });
+    expect(layout.get(stretchedColumn.id).paint.typography?.align).toBe("right");
+    expect(textRect(wrappedRow)).toMatchObject({
+      left: 0,
+      top: 5,
+      width: 30,
+      height: 40,
+    });
+    expect(textRect(overflowingRow)).toMatchObject({
+      left: -5,
+      top: -5,
+      width: 40,
+      height: 20,
+    });
+    expect(layout.get(overflowingRow.id).textClipRect).toEqual(
+      layout.get(overflowingRow.id).contentRect,
+    );
+    expect(textRect(overflowingAroundRow)).toMatchObject({
+      left: 0,
+      top: -5,
+      width: 40,
+      height: 20,
+    });
+    expect(layout.get(plain.id).textRect).toBeUndefined();
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("scene layout derives pill topology from the complete retained sibling order", () => {
+  const hidden = new Label("structural").hidden();
+  const firstPill = new Button("segmented-pill-item").text("first");
+  const lastPill = new Button("segmented-pill-item").text("last");
+  const root = new Box("segmented-pill-bar").child(hidden).child(firstPill).child(lastPill);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(firstPill.id).paint).toMatchObject({
+      radius: 0,
+      borderLeft: { width: 0 },
+    });
+    expect(layout.get(lastPill.id).paint).toMatchObject({
+      radius: { topLeft: 0, topRight: 3, bottomRight: 3, bottomLeft: 0 },
+      borderLeft: { width: 0 },
+    });
+    scene.apply([{ type: "children", id: root.id, children: [lastPill.snapshot()] }]);
+    layout.flush(scene, environment);
+    expect(layout.get(lastPill.id).paint).toMatchObject({
+      radius: { topLeft: 0, topRight: 3, bottomRight: 3, bottomLeft: 0 },
+    });
+    expect(layout.get(lastPill.id).paint.borderLeft).toBeUndefined();
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("root percentages use changing containing extents while nested percentages stay relative", () => {
+  let containingWidth = 400;
+  let containingHeight = 300;
+  const metrics = {
+    ...environment.metrics,
+    get containingWidth() {
+      return containingWidth;
+    },
+    get containingHeight() {
+      return containingHeight;
+    },
+  };
+  const child = new Box().w("50%").h("50%");
+  const root = new Box().w("50%").h("50%").child(child);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, { ...environment, metrics });
+    expect(layout.get(root.id).rect).toMatchObject({ width: 200, height: 150 });
+    expect(layout.get(child.id).rect).toMatchObject({ width: 100, height: 75 });
+    expect(scene.get(root.id).state.layout).toMatchObject({
+      width: { unit: "percent", value: 50 },
+      height: { unit: "percent", value: 50 },
+    });
+    containingWidth = 600;
+    containingHeight = 500;
+    layout.flush(scene, { ...environment, metrics });
+    expect(layout.get(root.id).rect).toMatchObject({ width: 300, height: 250 });
+    expect(layout.get(child.id).rect).toMatchObject({ width: 150, height: 125 });
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("an auto-sized root remains intrinsic when containing metrics change", () => {
+  const child = new Box().w(37).h(19);
+  const root = new Box().child(child);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).rect).toMatchObject({ width: 37, height: 19 });
+    layout.flush(scene, {
+      ...environment,
+      metrics: { ...environment.metrics, containingWidth: 900, containingHeight: 700 },
+    });
+    expect(layout.get(root.id).rect).toMatchObject({ width: 37, height: 19 });
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("Slider root cursor defaults preserve thumb-active separation and authored precedence", () => {
+  const resting = new Slider(25);
+  const active = new Slider(50);
+  const disabled = new Slider(75).control({ enabled: false });
+  const authored = new Slider(100).control({ enabled: false }).cursor("crosshair");
+  const root = new Column().child(resting).child(active).child(disabled).child(authored);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, {
+      ...environment,
+      interaction: (id) => ({ pressed: id === active.id || id === disabled.id }),
+    });
+
+    expect(layout.get(resting.id).paint.cursor).toBe("pointer");
+    expect(layout.get(active.id).paint.cursor).toBe("pointer");
+    expect(SLIDER_DEFAULTS.thumbCursor).toBe("pointer");
+    expect(SLIDER_DEFAULTS.thumbActiveCursor).toBe("grabbing");
+    expect(layout.get(disabled.id).paint.cursor).toBe("not-allowed");
+    expect(layout.get(disabled.id).paint.opacity).toBe(0.45);
+    expect(layout.get(authored.id).paint.cursor).toBe("crosshair");
+    expect(layout.get(authored.id).paint.opacity).toBe(0.45);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("scene layout resolves calculated widths against the parent's content box", () => {
+  const label = new Label("a deliberately long line").maxW("calc(100% - 20px)");
+  const root = new Column().w(200).p(10).child(label);
+  const scene = new RetainedScene(root.snapshot()),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).rect.width).toBe(200);
+    expect(layout.get(root.id).contentRect.width).toBe(180);
+    expect(layout.get(label.id).rect).toMatchObject({ left: 10, top: 10, width: 160, height: 20 });
+    expect(layout.get(root.id).rect.height).toBe(40);
+    expect(layout.get(label.id).paint.typography).toMatchObject({ family: "ui", size: 20 });
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("scene patches propagate measured content, spans and disposal into Yoga", () => {
+  const a = new Label("one"),
+    b = new Label("two"),
+    c = new Label("three");
+  const root = new Grid(2).w(200).gap(4).child(a).child(b).child(c);
+  const scene = new RetainedScene(root.snapshot()),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(c.id).rect.top).toBe(24);
+    scene.apply([
+      { type: "layout", id: a.id, changes: { columnSpan: 2 } },
+      { type: "paint", id: b.id, changes: { typography: { size: 30 } } },
+    ]);
+    layout.flush(scene, environment);
+    expect(layout.get(a.id).rect.width).toBe(200);
+    expect(layout.get(b.id).rect).toMatchObject({ top: 24, height: 30 });
+    expect(layout.get(root.id).rect.height).toBe(54);
+    scene.apply([{ type: "dispose", id: b.id }]);
+    layout.flush(scene, environment);
+    expect(layout.size).toBe(3);
+    expect(() => layout.get(b.id)).toThrow("not laid out");
+    expect(layout.get(root.id).rect.height).toBe(44);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+  expect(layout.size).toBe(0);
+});
+
+test("inherited letter spacing preserves pixels across a font-size change", () => {
+  const inherited = new Label("display").size(26);
+  const authored = new Label("button").size(18).letterSpacing(0.05);
+  const root = new Column().child(inherited).child(authored);
+  const scene = new RetainedScene(root.snapshot()),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, {
+      ...environment,
+      typography: { family: "ui", size: 14, letterSpacing: 0.03 },
+    });
+    const a = layout.get(inherited.id).paint.typography!;
+    const b = layout.get(authored.id).paint.typography!;
+    expect(Number(a.letterSpacing) * Number(a.size)).toBeCloseTo(0.42, 6);
+    expect(Number(b.letterSpacing) * Number(b.size)).toBeCloseTo(0.9, 6);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("private collapsed-window layout preserves authored frame and body state", () => {
+  const content = new Label("content");
+  const root = new Window({ frame: { name: "Layout", width: 200, height: 140 } }).child(content);
+  const scene = new RetainedScene(root.snapshot()),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const expanded = layout.get(root.id).rect;
+    const authoredRoot = structuredClone(scene.get(root.id).state.layout);
+    const authoredBody = structuredClone(scene.get(root.body.id).state.layout);
+
+    layout.flush(scene, {
+      ...environment,
+      frameCollapsed: true,
+      windowPresentation: {
+        rootId: root.id,
+        bodyId: root.body.id,
+        expandedWidth: expanded.width,
+      },
+    });
+    expect(layout.get(root.id).rect).toMatchObject({ width: expanded.width });
+    expect(layout.get(root.id).rect.height).toBeLessThan(expanded.height);
+    expect(layout.get(root.body.id).layout.hidden).toBe(true);
+    expect(scene.get(root.id).state.layout).toEqual(authoredRoot);
+    expect(scene.get(root.body.id).state.layout).toEqual(authoredBody);
+
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).rect).toEqual(expanded);
+    expect(layout.get(root.body.id).layout.hidden).toBe(authoredBody.hidden);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("inactive frame opacity is a default beneath authored Window paint", () => {
+  const inherited = new Window({ frame: { name: "Inactive", width: 200, height: 140 } });
+  const authored = new Window({ frame: { name: "Authored", width: 200, height: 140 } }).opacity(
+    0.63,
+  );
+  const root = new Column().children([inherited, authored]);
+  const scene = new RetainedScene(root.snapshot()),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, { ...environment, frameActive: false });
+    expect(layout.get(inherited.id).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
+    expect(layout.get(authored.id).paint.opacity).toBe(0.63);
+
+    scene.apply([{ type: "paint", id: authored.id, changes: { opacity: undefined } }]);
+    layout.flush(scene, { ...environment, frameActive: false });
+    expect(layout.get(authored.id).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
+
+    layout.flush(scene, { ...environment, frameActive: true });
+    expect(layout.get(inherited.id).paint.opacity).toBeUndefined();
+    expect(layout.get(authored.id).paint.opacity).toBeUndefined();
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("paper frame presentation restricts title layout and resize hit paint", () => {
+  const root = new Window({ frame: { name: "Paper", paper: true, width: 200, height: 140 } });
+  const snapshot = root.snapshot();
+  const titlebar = snapshot.children.find((child) => child.kind === "window-titlebar")!;
+  const resize = snapshot.children.find((child) => child.kind === "window-resize")!;
+  expect(titlebar.children.some((child) => child.kind === "window-collapse")).toBe(false);
+  const scene = new RetainedScene(snapshot),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, { ...environment, frameOptions: { paper: true }, frameActive: false });
+    expect(layout.get(titlebar.id).layout.hidden).toBe(true);
+    expect(layout.get(titlebar.id).rect.height).toBe(0);
+    expect(layout.get(resize.id).layout.hidden).not.toBe(true);
+    expect(layout.get(resize.id).paint).toMatchObject({ opacity: 0, pointerEvents: "none" });
+
+    scene.apply([
+      { type: "layout", id: titlebar.id, changes: { hidden: true } },
+      { type: "paint", id: resize.id, changes: { pointerEvents: "none" } },
+    ]);
+    layout.flush(scene, { ...environment, frameOptions: { paper: true }, frameActive: true });
+    expect(layout.get(titlebar.id).layout.hidden).toBe(true);
+    expect(layout.get(resize.id).paint.pointerEvents).toBe("none");
+    expect(layout.get(resize.id).paint.opacity).toBeUndefined();
+
+    scene.apply([{ type: "layout", id: titlebar.id, changes: { hidden: undefined } }]);
+    layout.flush(scene, { ...environment, frameOptions: { paper: true }, frameActive: true });
+    expect(layout.get(titlebar.id).rect.height).toBe(14);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("collapsed-window presentation uses the latest authored geometry and body lifetime", () => {
+  const root = new Window({ frame: { name: "Layout", width: 200, height: 140 } }).child(
+    new Label("first"),
+  );
+  const scene = new RetainedScene(root.snapshot()),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    scene.apply([
+      {
+        type: "layout",
+        id: root.id,
+        changes: {
+          width: { unit: "px", value: 240 },
+          height: { unit: "px", value: 180 },
+        },
+      },
+    ]);
+    layout.flush(scene, environment);
+    const latest = layout.get(root.id).rect;
+    expect(latest).toMatchObject({ width: 240, height: 180 });
+
+    layout.flush(scene, {
+      ...environment,
+      frameCollapsed: true,
+      windowPresentation: {
+        rootId: root.id,
+        bodyId: root.body.id,
+        expandedWidth: latest.width,
+      },
+    });
+    expect(layout.get(root.id).rect.width).toBe(240);
+    expect(layout.get(root.id).rect.height).toBeLessThan(180);
+
+    const replacement = new Window({ frame: { name: "Replacement", width: 240, height: 180 } });
+    const replacementBody = replacement.body.snapshot();
+    const children = root
+      .snapshot()
+      .children.map((child) => (child.id === root.body.id ? replacementBody : child));
+    scene.apply([{ type: "children", id: root.id, children }]);
+    layout.flush(scene, environment);
+    const refreshed = layout.get(root.id).rect;
+    layout.flush(scene, {
+      ...environment,
+      frameCollapsed: true,
+      windowPresentation: {
+        rootId: root.id,
+        bodyId: replacement.body.id,
+        expandedWidth: refreshed.width,
+      },
+    });
+    expect(layout.get(replacement.body.id).layout.hidden).toBe(true);
+    expect(scene.get(root.body.id).parent).toBeNull();
+    expect(scene.get(root.body.id).state.layout.hidden).toBeUndefined();
+    expect(() => layout.get(root.body.id)).toThrow("not laid out");
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("standalone and nested WindowBody wrappers preserve neutral host sizing", () => {
+  const standalone = new WindowBody()
+    .boxContent()
+    .w(60)
+    .h(40)
+    .p(5)
+    .border({ rgb: [40, 60, 120], opacity: 1 }, 2);
+  const standaloneScene = new RetainedScene(standalone.snapshot());
+  const standaloneLayout = new SceneLayout();
+  try {
+    standaloneLayout.flush(standaloneScene, environment);
+    expect(standaloneLayout.windowBodyViewport(standalone.id)).toMatchObject({
+      width: 74,
+      height: 54,
+    });
+    expect(standaloneLayout.get(standalone.id).rect).toMatchObject({ width: 74, height: 54 });
+  } finally {
+    standaloneLayout.dispose();
+  }
+
+  const nested = new WindowBody()
+    .boxContent()
+    .w(60)
+    .h(40)
+    .p(5)
+    .border({ rgb: [40, 60, 120], opacity: 1 }, 2);
+  const root = new Column().w(200).child(nested);
+  const nestedScene = new RetainedScene(root.snapshot());
+  const nestedLayout = new SceneLayout();
+  try {
+    nestedLayout.flush(nestedScene, environment);
+    expect(nestedLayout.windowBodyViewport(nested.id)).toMatchObject({ width: 200, height: 54 });
+    expect(nestedLayout.get(nested.id).rect).toMatchObject({ width: 74, height: 54 });
+  } finally {
+    nestedLayout.dispose();
+  }
+});

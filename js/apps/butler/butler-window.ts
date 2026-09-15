@@ -247,6 +247,12 @@ export function createButlerDriver(
 
       if (!store.voiceOn()) return resolve();
 
+      // Re-assert the speech graph. Enter-to-send unlocks in the same turn
+      // as the key (onSendClicked); a poke unlocks in onCharacterClick.
+      // This call is after TTS render, so it only helps a context that is
+      // already allowed to run.
+      voice.unlock();
+
       for (const s of segments) {
         s.node.text("");
         s.last = "";

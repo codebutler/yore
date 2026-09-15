@@ -403,7 +403,9 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .child(footBtn("settings-cog", "Preferences", () => cb.onOpenPrefs()))
     .child(footBtn("logout", "Sign Off", () => cb.onSignOff()));
 
-  const root = window.fill().child(banner).child(selfHeader).child(groupsBody).child(footer);
+  const root = window;
+  root.body.fill();
+  root.child(banner).child(selfHeader).child(groupsBody).child(footer);
 
   void cx;
 

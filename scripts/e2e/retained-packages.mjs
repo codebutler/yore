@@ -44,11 +44,11 @@ try {
   await sampleInstall.click();
   const installer = page.locator('.yore-window[app="installer"]');
   await installer.waitFor({ state: "visible" });
-  await installer.locator("yore-close").click();
+  await installer.locator(".yore-close").click();
   await installer.waitFor({ state: "hidden" });
   await win.waitFor({ state: "visible" });
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log("PASS Packages keyed rows, scrolling, install launch, close lifecycle");

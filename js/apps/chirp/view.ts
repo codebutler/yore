@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // view.ts — Chirp's toolkit UI. The window window (7-tab strip + statusbar) and
 // the whole multi-view body (composer, feeds, profile, thread, hashtag, lists,
 // search, relay, notifications) are toolkit widgets driven by the reactive
@@ -418,7 +419,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
                 await netReact(id, target.author, emoji);
               },
             }));
-            openMenu({ x: e.left, y: e.bottom, items });
+            openMenu({ x: e.left, y: e.bottom, items }, desktopEnvironment());
           }),
         )
         .child(
@@ -942,7 +943,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         await addToList(rec.id, pk, name);
       },
     });
-    openMenu({ x, y, items });
+    openMenu({ x, y, items }, desktopEnvironment());
   }
 
   // ---- Thread view ----------------------------------------------------------
@@ -1268,39 +1269,42 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   function openListMenu(x: number, y: number): void {
     const id = openListId.get();
     if (!id) return;
-    openMenu({
-      x,
-      y,
-      items: [
-        {
-          label: "Rename list…",
-          icon: new Icon("edit"),
-          action: async () => {
-            const list = (await getLists()).find((l) => l.id === id);
-            const name = await promptDialog("Rename list:", {
-              title: "Rename List",
-              defaultValue: list ? list.name : "",
-            });
-            if (name != null && name.trim()) await renameList(id, name);
+    openMenu(
+      {
+        x,
+        y,
+        items: [
+          {
+            label: "Rename list…",
+            icon: new Icon("edit"),
+            action: async () => {
+              const list = (await getLists()).find((l) => l.id === id);
+              const name = await promptDialog("Rename list:", {
+                title: "Rename List",
+                defaultValue: list ? list.name : "",
+              });
+              if (name != null && name.trim()) await renameList(id, name);
+            },
           },
-        },
-        {
-          label: "Delete list",
-          icon: new Icon("trash"),
-          action: async () => {
-            const list = (await getLists()).find((l) => l.id === id);
-            const ok = await confirmDialog(
-              `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
-              { title: "Delete List", okLabel: "Delete" },
-            );
-            if (!ok) return;
-            await deleteList(id);
-            openListId.set(null);
-            showTopLevel("lists");
+          {
+            label: "Delete list",
+            icon: new Icon("trash"),
+            action: async () => {
+              const list = (await getLists()).find((l) => l.id === id);
+              const ok = await confirmDialog(
+                `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
+                { title: "Delete List", okLabel: "Delete" },
+              );
+              if (!ok) return;
+              await deleteList(id);
+              openListId.set(null);
+              showTopLevel("lists");
+            },
           },
-        },
-      ],
-    });
+        ],
+      },
+      desktopEnvironment(),
+    );
   }
 
   // ---- Messages (NIP-17) view -----------------------------------------------
@@ -1494,10 +1498,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .child(hashtagView)
     .child(threadView);
 
-  const root = cx.window
-    .flexCol()
-    .fill()
-    .bg(bgWindow())
+  const root = cx.window;
+  root.body.flexCol().fill().bg(bgWindow());
+  root
     .child(new Tabs(TABS, tabSel))
     .child(body)
     .child(new StatusBar().selectable().child(new Label().bindText(statusText)));

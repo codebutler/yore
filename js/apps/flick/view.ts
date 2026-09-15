@@ -343,15 +343,12 @@ function flickView(
   setMessage("NO MOVIE LOADED");
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const root = cx.window
-    .fill()
-    .bg(bgWindow())
-    .minH(280)
-    .child(stage.grow().minH(0))
-    .child(transport.flexNone());
+  const root = cx.window;
+  root.body.fill().bg(bgWindow()).minH(280);
+  root.child(stage.grow().minH(0)).child(transport.flexNone());
   // Mobile: drop the desktop min-width so the transport/seek window fits
   // the viewport (the ASCII frame stays centered+clipped in the stage).
-  if (!isMobile()) root.minW(520);
+  if (!isMobile()) root.body.minW(520);
 
   return {
     root,

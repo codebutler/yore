@@ -33,7 +33,10 @@ try {
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [820, 560]);
   if (process.env.YORE_E2E_MEASURE === "1") {
     const measurements = await win.evaluate((node) => {
-      const root = node.$root;
+      const root =
+        node.$root ??
+        node.shadowRoot?.querySelector(".yore-window-body")?.shadowRoot ??
+        node.shadowRoot;
       const describe = (element) => {
         if (!(element instanceof HTMLElement)) return null;
         const rect = element.getBoundingClientRect();
@@ -74,12 +77,7 @@ try {
     assert.deepEqual(errors, []);
     console.log("PASS Help reference render");
   } else {
-    assert.equal(
-      await win.evaluate((node) =>
-        Boolean(node.$root.querySelector('[data-yore-recipe="window"]')),
-      ),
-      true,
-    );
+    assert.equal(await win.locator(".yore-window-body").count(), 1);
     assert.equal(await win.getByRole("tree").count(), 1);
     assert.equal(await win.getByRole("tab").count(), 2);
     assert.deepEqual(
@@ -114,9 +112,9 @@ try {
     await win.getByRole("heading", { name: "Help", exact: true }).waitFor();
 
     await win.evaluate((node) => {
-      window.__retainedHelpRoot = node.$root.querySelector('[data-yore-recipe="window"]');
+      window.__retainedHelpRoot = node;
     });
-    await win.locator("yore-close").click();
+    await win.locator(".yore-close").click();
     await win.waitFor({ state: "detached", timeout: 5_000 });
     assert.equal(await page.evaluate(() => window.__retainedHelpRoot?.isConnected), false);
     assert.deepEqual(errors, []);

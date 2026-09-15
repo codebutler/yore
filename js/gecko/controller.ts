@@ -9,7 +9,7 @@ import { listProxyDnsZones } from "../vnet/proxy/index.ts";
 import { ensureGuestServices } from "../guest-services.ts";
 import { pushHandler } from "../keyboard.ts";
 import { handlePrompt, showContextMenuAt, type GeckoPromptReq } from "./chrome.ts";
-import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import type {
   GeckoPromptReply,
   GeckoContextMenuActions,
@@ -17,7 +17,7 @@ import type {
   GeckoSurfaceController,
 } from "../../sdk/platform/renderer/engine-surface-contract.ts";
 
-export function createGeckoController(parent: WidgetNode | null): GeckoSurfaceController {
+export function createGeckoController(parent: Window | null): GeckoSurfaceController {
   return {
     async resources() {
       const mount = await ensureDisc("gecko");

@@ -92,7 +92,7 @@ try {
   }
   await win.getByText("Enable at least one saver to run when idle.", { exact: true }).waitFor();
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log("PASS Screen Saver selection, checkbox isolation, timeout, opt-out, close lifecycle");

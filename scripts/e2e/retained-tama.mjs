@@ -155,7 +155,7 @@ try {
     ],
   );
 
-  await win.locator("yore-titlebar").click({ position: { x: 120, y: 10 } });
+  await win.locator(".yore-titlebar").click({ position: { x: 120, y: 10 } });
   await page.keyboard.press("s");
   await page.waitForTimeout(100);
   const afterKeyboard = await page.evaluate(() => window.__retainedTamaMessages);
@@ -172,7 +172,7 @@ try {
   assert.equal(await canvas.evaluate((element) => element === window.__retainedTamaCanvas), true);
 
   await win.screenshot({ path: `${out}/pc-950-retained-tama.png` });
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   await page.waitForTimeout(1_000);
   const afterClose = await page.evaluate(() => window.__retainedTamaMessages);

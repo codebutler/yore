@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Egg — a virtual pet you raise from an egg, on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp; the whole
 // skeuomorphic shell is a retained LcdDevice whose screen accepts closed scene
@@ -45,7 +46,12 @@ export function create() {
       icon: "px-egg",
       onClick: () => void toggleAppVisibility("egg"),
       onContextMenu: (e) =>
-        openContextMenu(e.x, e.y, [{ label: "Quit", action: () => quitApp("egg") }]),
+        openContextMenu(
+          e.x,
+          e.y,
+          [{ label: "Quit", action: () => quitApp("egg") }],
+          desktopEnvironment(),
+        ),
     });
   }
 

@@ -79,7 +79,7 @@ export class EngineSurface {
     overlay.style.textAlign = "center";
     overlay.style.font = "14px/1.4 VT323,monospace";
     overlay.style.color = "rgb(var(--c-fg)/0.7)";
-    overlay.style.background = "rgb(var(--c-bg-window)/1)";
+    overlay.style.background = "var(--bg-window)";
     overlay.style.pointerEvents = "none";
     overlay.style.whiteSpace = "pre-wrap";
     overlay.textContent = "Starting…";

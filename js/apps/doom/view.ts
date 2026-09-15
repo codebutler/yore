@@ -15,7 +15,9 @@ export interface DoomView {
 
 function doomView(cx: ViewCx): DoomView {
   const stage = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#000"));
-  const root = cx.window.fill().bg(hex("#000")).child(stage);
+  const root = cx.window;
+  root.body.fill().bg(hex("#000"));
+  root.child(stage);
   return {
     root,
     stage,

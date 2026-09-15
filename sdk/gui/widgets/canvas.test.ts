@@ -76,6 +76,19 @@ test("Canvas retains sectors, ordered dither, and text as closed scene data", ()
   });
 });
 
+test("device-resolution scenes keep CSS backing and scene size in one content snapshot", () => {
+  const canvas = new Canvas()
+    .resolution("device")
+    .backing(320, 240)
+    .scene([{ type: "circle", center: [160, 120], radius: 40, fill: rgbColor(0, 0, 0) }]);
+
+  expect(canvas.snapshot().state.content).toMatchObject({
+    canvasScene: { width: 320, height: 240, resolution: "device" },
+    canvasSurface: { width: 320, height: 240, fixed: true },
+  });
+  canvas.dispose();
+});
+
 test("Canvas routes semantic resize samples without exposing a rendering context", () => {
   const renderer = new RecordingRenderer();
   const canvas = new Canvas();

@@ -145,7 +145,7 @@ try {
   await page.keyboard.press("Enter");
   await sheet.waitFor({ state: "hidden" });
 
-  await manager.locator("yore-close").click();
+  await manager.locator(".yore-close").click();
   await manager.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log("PASS Machines retained image rows, removal, empty state, reopen, and disposal");

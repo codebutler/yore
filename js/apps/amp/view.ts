@@ -227,17 +227,9 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(repeatBtn)
     .child(catBtn);
 
-  const root = cx.window
-    .flexCol()
-    .boxBorder()
-    .fill()
-    .gap(4)
-    .padX(6)
-    .padY(6)
-    .bg(bgWindow())
-    .child(displayGrid)
-    .child(seekHost)
-    .child(transport);
+  const root = cx.window;
+  root.body.flexCol().boxBorder().fill().gap(4).padX(6).padY(6).bg(bgWindow());
+  root.child(displayGrid).child(seekHost).child(transport);
 
   driver.attachNowPlaying(nowPlayingHost);
   driver.attachSeek(seekHost);
@@ -249,7 +241,9 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 function hostWindow(window: Window, attach: (host: Box) => void): ViewHandle {
   return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = cx.window.flexCol().fill().bg(bgWindow()).child(host);
+    const root = cx.window;
+    root.body.flexCol().fill().bg(bgWindow());
+    root.child(host);
     attach(host);
     return { root };
   });
@@ -264,7 +258,9 @@ export function buildPlaylistView(window: Window, driver: AmpDriver): ViewHandle
 export function buildSequencerView(window: Window, driver: AmpDriver): ViewHandle {
   return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = cx.window.flexCol().fill().bg(bgWindow()).child(host);
+    const root = cx.window;
+    root.body.flexCol().fill().bg(bgWindow());
+    root.child(host);
     driver.attachSequencer(host);
     return { root };
   });

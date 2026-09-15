@@ -2,7 +2,7 @@
 
 import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
-import { KeyedChildren, WidgetNode } from "../widget-kernel.ts";
+import { KeyedChildren, WidgetNode, type Dispose } from "../widget-kernel.ts";
 import { ListRow } from "./list-row.ts";
 import { SelectionModel } from "./selection-model.ts";
 import { Widget } from "./widget.ts";
@@ -12,12 +12,14 @@ export class List<T, K = T> extends Widget {
   #key: (value: T) => unknown = (value) => value;
   #row: ((value: ReadSignal<T>) => WidgetNode) | null = null;
   #wired = false;
+  #cancelScroll: Dispose | null = null;
   readonly #selection = signal<SelectionModel<unknown> | null>(null);
   readonly #nodes = new Map<unknown, WidgetNode>();
 
   constructor(source: ReadSignal<readonly T[]> | null = null) {
     super("list");
     this.#source = source;
+    this.own(() => this.#cancelScroll?.());
     this.semantics({ role: "list", focusable: true, tabIndex: 0 });
     this.onKeyEvent((event) => this.#onListKey(event));
   }
@@ -132,7 +134,11 @@ export class List<T, K = T> extends Widget {
     } else {
       selection.select(next);
     }
-    queueMicrotask(() => {
+    const environment = this.requireEnvironment();
+    this.#cancelScroll?.();
+    this.#cancelScroll = environment.services.scheduler.microtask(() => {
+      this.#cancelScroll = null;
+      if (this.environment !== environment || this.lifecycle !== "mounted") return;
       const node = this.#nodes.get(next);
       if (node?.lifecycle === "mounted") node.scrollIntoView("nearest");
     });

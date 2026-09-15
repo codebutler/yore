@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../../ui-environment.ts";
 // Month view — 7×6 grid of day cells built as toolkit widgets. Each cell
 // shows the day number + up to N event chips, with "+ K more" overflow.
 // Click a chip to edit; click empty space in a cell to create on that day.
@@ -108,10 +109,15 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
       .tooltip(formatDateLong(day))
       .onClick(() => onCreate(new Date(day)))
       .onRightClick((e) => {
-        openContextMenu(e.x, e.y, [
-          { header: formatDateLong(day) },
-          { label: "New Event", action: () => onCreate(new Date(day)) },
-        ]);
+        openContextMenu(
+          e.x,
+          e.y,
+          [
+            { header: formatDateLong(day) },
+            { label: "New Event", action: () => onCreate(new Date(day)) },
+          ],
+          desktopEnvironment(),
+        );
       })
       .children([dayNumRow, chipsList]);
     if (outside) cell.bg(accent(0.04)).color(fg(0.45));

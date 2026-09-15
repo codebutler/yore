@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
 // search, and the edition/layers menu. This is the "map-rendering machinery"
@@ -714,7 +715,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
         }),
       )),
     ];
-    openMenu({ x, y, items });
+    openMenu({ x, y, items }, desktopEnvironment());
   }
 
   // Toggle a streamed overlay on/off by catalog id.

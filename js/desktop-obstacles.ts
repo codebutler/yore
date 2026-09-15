@@ -5,7 +5,7 @@ import {
   punchDesktopObstacle,
 } from "../sdk/platform/renderer/desktop-obstacles.ts";
 
-const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", "yore-desktop-icon"];
+const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", ".yore-desktop-icon"];
 export function getObstacleRects(selectors = DEFAULT_SELECTORS) {
   return desktopObstacleRects(selectors);
 }

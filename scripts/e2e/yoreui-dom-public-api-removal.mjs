@@ -56,7 +56,7 @@ async function waitForDesktop() {
 }
 
 function menuRows() {
-  return page.locator('yore-surface[role="menu"]');
+  return page.locator('.yore-surface[role="menu"]');
 }
 
 try {
@@ -66,46 +66,67 @@ try {
     await page.evaluate(async () => {
       const { openMenu } = await import("/sdk/gui/menu.ts");
       window.__yoreMenuProbe = { actions: [], closes: 0 };
-      openMenu({
-        x: 180,
-        y: 150,
-        onClose: () => window.__yoreMenuProbe.closes++,
-        items: [
-          { label: "Alpha", action: () => window.__yoreMenuProbe.actions.push("alpha") },
-          {
-            label: "Disabled",
-            disabled: true,
-            action: () => window.__yoreMenuProbe.actions.push("disabled"),
-          },
-          {
-            label: "Lazy",
-            items: async () => [
-              { label: "Child", action: () => window.__yoreMenuProbe.actions.push("child") },
-            ],
-          },
-          {
-            label: "Radio A",
-            current: true,
-            indicator: "radio",
-            radioGroup: "mode",
-            keepOpen: true,
-            action: () => window.__yoreMenuProbe.actions.push("radio-a"),
-          },
-          {
-            label: "Radio B",
-            indicator: "radio",
-            radioGroup: "mode",
-            keepOpen: true,
-            action: () => window.__yoreMenuProbe.actions.push("radio-b"),
-          },
-          {
-            label: "Keep",
-            keepOpen: true,
-            action: () => window.__yoreMenuProbe.actions.push("keep"),
-          },
-          { label: "Zulu", action: () => window.__yoreMenuProbe.actions.push("zulu") },
-        ],
-      });
+      window.__yoreMenuKeys = [];
+      const keyboard = (await import("/js/ui-environment.ts")).desktopEnvironment().services
+        .keyboard;
+      const push = keyboard.push;
+      let registration = 0;
+      keyboard.push = (name, handler) => {
+        const id = ++registration;
+        window.__yoreMenuKeys.push({ register: id, name });
+        const off = push(name, (event) => {
+          const result = handler(event);
+          window.__yoreMenuKeys.push({ id, key: event.key, kind: event.kind, result });
+          return result;
+        });
+        return () => {
+          window.__yoreMenuKeys.push({ remove: id });
+          off();
+        };
+      };
+      openMenu(
+        {
+          x: 180,
+          y: 150,
+          onClose: () => window.__yoreMenuProbe.closes++,
+          items: [
+            { label: "Alpha", action: () => window.__yoreMenuProbe.actions.push("alpha") },
+            {
+              label: "Disabled",
+              disabled: true,
+              action: () => window.__yoreMenuProbe.actions.push("disabled"),
+            },
+            {
+              label: "Lazy",
+              items: async () => [
+                { label: "Child", action: () => window.__yoreMenuProbe.actions.push("child") },
+              ],
+            },
+            {
+              label: "Radio A",
+              current: true,
+              indicator: "radio",
+              radioGroup: "mode",
+              keepOpen: true,
+              action: () => window.__yoreMenuProbe.actions.push("radio-a"),
+            },
+            {
+              label: "Radio B",
+              indicator: "radio",
+              radioGroup: "mode",
+              keepOpen: true,
+              action: () => window.__yoreMenuProbe.actions.push("radio-b"),
+            },
+            {
+              label: "Keep",
+              keepOpen: true,
+              action: () => window.__yoreMenuProbe.actions.push("keep"),
+            },
+            { label: "Zulu", action: () => window.__yoreMenuProbe.actions.push("zulu") },
+          ],
+        },
+        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+      );
     });
     await menuRows().first().waitFor({ state: "visible" });
 
@@ -115,43 +136,46 @@ try {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowRight");
     await page.waitForFunction(
-      () => document.querySelectorAll('yore-surface[role="menu"]').length === 2,
+      () => document.querySelectorAll('.yore-surface[role="menu"]').length === 2,
     );
     await page.keyboard.press("Enter");
     await page.waitForFunction(
-      () => document.querySelectorAll('yore-surface[role="menu"]').length === 0,
+      () => document.querySelectorAll('.yore-surface[role="menu"]').length === 0,
     );
     assert.deepEqual(await page.evaluate(() => window.__yoreMenuProbe.actions), ["child"]);
 
     await page.evaluate(async () => {
       const { openMenu } = await import("/sdk/gui/menu.ts");
-      openMenu({
-        x: 180,
-        y: 150,
-        items: [
-          {
-            label: "Radio A",
-            current: true,
-            indicator: "radio",
-            radioGroup: "mode",
-            keepOpen: true,
-            action: () => window.__yoreMenuProbe.actions.push("radio-a"),
-          },
-          {
-            label: "Radio B",
-            indicator: "radio",
-            radioGroup: "mode",
-            keepOpen: true,
-            action: () => window.__yoreMenuProbe.actions.push("radio-b"),
-          },
-          {
-            label: "Keep",
-            keepOpen: true,
-            action: () => window.__yoreMenuProbe.actions.push("keep"),
-          },
-          { label: "Zulu", action: () => window.__yoreMenuProbe.actions.push("zulu") },
-        ],
-      });
+      openMenu(
+        {
+          x: 180,
+          y: 150,
+          items: [
+            {
+              label: "Radio A",
+              current: true,
+              indicator: "radio",
+              radioGroup: "mode",
+              keepOpen: true,
+              action: () => window.__yoreMenuProbe.actions.push("radio-a"),
+            },
+            {
+              label: "Radio B",
+              indicator: "radio",
+              radioGroup: "mode",
+              keepOpen: true,
+              action: () => window.__yoreMenuProbe.actions.push("radio-b"),
+            },
+            {
+              label: "Keep",
+              keepOpen: true,
+              action: () => window.__yoreMenuProbe.actions.push("keep"),
+            },
+            { label: "Zulu", action: () => window.__yoreMenuProbe.actions.push("zulu") },
+          ],
+        },
+        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+      );
     });
     await menuRows().first().waitFor({ state: "visible" });
     await page.keyboard.press("ArrowDown");
@@ -164,7 +188,7 @@ try {
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
     await page.waitForFunction(
-      () => document.querySelectorAll('yore-surface[role="menu"]').length === 0,
+      () => document.querySelectorAll('.yore-surface[role="menu"]').length === 0,
     );
     assert.deepEqual(await page.evaluate(() => window.__yoreMenuProbe.actions), [
       "child",
@@ -184,17 +208,20 @@ try {
           super.dispose();
         }
       }
-      window.__yorePopoverHandle = openPopover({
-        anchor: {
-          left: innerWidth - 12,
-          right: innerWidth - 4,
-          top: innerHeight - 12,
-          bottom: innerHeight - 4,
+      window.__yorePopoverHandle = openPopover(
+        {
+          anchor: {
+            left: innerWidth - 12,
+            right: innerWidth - 4,
+            top: innerHeight - 12,
+            bottom: innerHeight - 4,
+          },
+          placement: "bottom-end",
+          content: new Probe().w(180).h(90).text("Popover probe"),
+          onDismiss: () => window.__yorePopoverProbe.dismisses++,
         },
-        placement: "bottom-end",
-        content: new Probe().w(180).h(90).text("Popover probe"),
-        onDismiss: () => window.__yorePopoverProbe.dismisses++,
-      });
+        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+      );
     });
     const popover = page.locator(".yore-popup").filter({ hasText: "Popover probe" });
     await popover.waitFor({ state: "visible" });
@@ -210,11 +237,14 @@ try {
 
     await page.evaluate(async () => {
       const { Box, openPopover } = await import("/sdk/gui/toolkit.ts");
-      openPopover({
-        anchor: { left: 300, right: 340, top: 200, bottom: 220 },
-        content: new Box().text("Outside probe"),
-        onDismiss: () => window.__yorePopoverProbe.dismisses++,
-      });
+      openPopover(
+        {
+          anchor: { left: 300, right: 340, top: 200, bottom: 220 },
+          content: new Box().text("Outside probe"),
+          onDismiss: () => window.__yorePopoverProbe.dismisses++,
+        },
+        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+      );
     });
     const outside = page.locator(".yore-popup").filter({ hasText: "Outside probe" });
     await outside.waitFor({ state: "visible" });
@@ -242,7 +272,7 @@ try {
       const win = page.locator('.yore-window[app="yore-e2e"]');
       await win.waitFor({ state: "visible" });
       await win.getByText("Semantic body").waitFor({ state: "visible" });
-      await page.locator("#yore-quick-launch [data-id]").first().waitFor({ state: "visible" });
+      await page.locator("#yore-quick-launch [aria-label]").first().waitFor({ state: "visible" });
       const taskbarGeometry = await page.evaluate(() => {
         const bar = document.querySelector("#yore-taskbar");
         if (!bar) return null;
@@ -325,7 +355,7 @@ try {
         `window-button glyphs changed size or vertical center: ${JSON.stringify(taskbarGeometry)}`,
       );
       const beforeDrag = await win.boundingBox();
-      const titlebar = win.locator("yore-titlebar");
+      const titlebar = win.locator(".yore-titlebar");
       const tb = await titlebar.boundingBox();
       assert.ok(beforeDrag && tb);
       await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
@@ -335,7 +365,7 @@ try {
       const afterDrag = await win.boundingBox();
       assert.ok(afterDrag && afterDrag.x > beforeDrag.x + 40 && afterDrag.y > beforeDrag.y + 20);
 
-      const grip = win.locator("yore-resize");
+      const grip = win.locator(".yore-resize");
       const gr = await grip.boundingBox();
       assert.ok(gr);
       await page.mouse.move(gr.x + gr.width / 2, gr.y + gr.height / 2);
@@ -597,15 +627,18 @@ try {
     await page.evaluate(async () => {
       const { Box, openListbox } = await import("/sdk/gui/toolkit.ts");
       window.__yoreListboxProbe = { activated: [], dismissed: 0 };
-      const handle = openListbox({
-        anchor: { left: 220, right: 420, top: 260, bottom: 290 },
-        placement: "bottom-start",
-        matchWidth: true,
-        renderRow: (item) => new Box().padX(6).padY(6).text(item),
-        onActivate: (item) => window.__yoreListboxProbe.activated.push(item),
-        canDismissOutside: ({ x }) => x > 50,
-        onDismiss: () => window.__yoreListboxProbe.dismissed++,
-      });
+      const handle = openListbox(
+        {
+          anchor: { left: 220, right: 420, top: 260, bottom: 290 },
+          placement: "bottom-start",
+          matchWidth: true,
+          renderRow: (item) => new Box().padX(6).padY(6).text(item),
+          onActivate: (item) => window.__yoreListboxProbe.activated.push(item),
+          canDismissOutside: ({ x }) => x > 50,
+          onDismiss: () => window.__yoreListboxProbe.dismissed++,
+        },
+        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+      );
       handle.setItems(["First suggestion", "Second suggestion"]);
       handle.setHighlight(1);
       window.__yoreListboxHandle = handle;
@@ -630,34 +663,34 @@ try {
       await quickLook.openQuickLook(await vfs.stat("/Home/Documents"));
     });
     await page.waitForFunction(() =>
-      [...document.querySelectorAll("yore-surface")].some((host) =>
+      [...document.querySelectorAll(".yore-surface")].some((host) =>
         host.shadowRoot?.textContent?.includes("Documents"),
       ),
     );
     await page.evaluate(() => {
-      const host = [...document.querySelectorAll("yore-surface")].find((candidate) =>
+      const host = [...document.querySelectorAll(".yore-surface")].find((candidate) =>
         candidate.shadowRoot?.textContent?.includes("Documents"),
       );
       host?.setAttribute("data-yore-e2e", "quick-look");
     });
-    const quickLook = page.locator('yore-surface[data-yore-e2e="quick-look"]');
+    const quickLook = page.locator('.yore-surface[data-yore-e2e="quick-look"]');
     await quickLook.waitFor({ state: "visible" });
     await page.keyboard.press("Escape");
     await quickLook.waitFor({ state: "detached" });
 
     await page.evaluate(async () => (await import("/js/window-shortcuts.ts")).toggleHelp());
     await page.waitForFunction(() =>
-      [...document.querySelectorAll("yore-surface")].some((host) =>
+      [...document.querySelectorAll(".yore-surface")].some((host) =>
         host.shadowRoot?.textContent?.includes("KEYBOARD SHORTCUTS"),
       ),
     );
     await page.evaluate(() => {
-      const host = [...document.querySelectorAll("yore-surface")].find((candidate) =>
+      const host = [...document.querySelectorAll(".yore-surface")].find((candidate) =>
         candidate.shadowRoot?.textContent?.includes("KEYBOARD SHORTCUTS"),
       );
       host?.setAttribute("data-yore-e2e", "shortcut-help");
     });
-    const help = page.locator('yore-surface[data-yore-e2e="shortcut-help"]');
+    const help = page.locator('.yore-surface[data-yore-e2e="shortcut-help"]');
     await help.waitFor({ state: "visible" });
     await page.keyboard.press("Escape");
     await help.waitFor({ state: "detached" });
@@ -675,7 +708,7 @@ try {
       });
       document.body.appendChild(canvas);
       window.__yoreGeckoProbe = { rollups: 0 };
-      const { createPopupHost } = await import("/js/gecko/popup-host.ts");
+      const { createPopupHost } = await import("/sdk/platform/vendors/gecko-popup-host.ts");
       const host = createPopupHost({
         canvas,
         engineSize: () => ({ w: 400, h: 300 }),
@@ -694,7 +727,7 @@ try {
       window.__yoreGeckoHost = host;
       window.__yoreGeckoCanvas = canvas;
     });
-    const geckoPopup = page.locator(".yore-popup canvas").last();
+    const geckoPopup = page.locator('body > div[style*="z-index: 110000"] > canvas').last();
     await geckoPopup.waitFor({ state: "visible" });
     const popupRect = await geckoPopup.boundingBox();
     assert.ok(popupRect && popupRect.x >= 100 && popupRect.y >= 100);
@@ -778,10 +811,10 @@ try {
     const parent = page.locator('.yore-window[app="yore-sheet-parent"]');
     const sheet = page.locator('.yore-window.yore-dialog-sheet[name="Attached Sheet"]');
     await sheet.waitFor({ state: "visible" });
-    assert.equal(await parent.locator("yore-body").getAttribute("inert"), "");
+    assert.equal(await parent.locator(".yore-window-body").getAttribute("inert"), "");
     await sheet.getByRole("button", { name: "OK" }).click();
     await sheet.waitFor({ state: "detached" });
-    assert.equal(await parent.locator("yore-body").getAttribute("inert"), null);
+    assert.equal(await parent.locator(".yore-window-body").getAttribute("inert"), null);
 
     await page.evaluate(async () => {
       const { closeWindow } = await import("/js/window-actions.ts");
@@ -838,7 +871,7 @@ try {
     await page.waitForTimeout(150);
     const leadBefore = await lead.boundingBox();
     const childBefore = await child.boundingBox();
-    const title = await lead.locator("yore-titlebar").boundingBox();
+    const title = await lead.locator(".yore-titlebar").boundingBox();
     assert.ok(leadBefore && childBefore && title);
     await page.mouse.move(title.x + title.width / 2, title.y + title.height / 2);
     await page.mouse.down();
@@ -863,13 +896,15 @@ try {
     const documentState = await page.evaluate(async () => {
       const { windowHandle } = await import("/sdk/platform/window.ts");
       const handle = windowHandle(document.querySelector('.yore-window[app="text"][document]'));
-      handle._history?.undo?.();
-      handle._history?.redo?.();
+      const { getWindowHistory } = await import("/js/window-manager/window-policy-state.ts");
+      const history = getWindowHistory(handle);
+      history?.undo();
+      history?.redo();
       return {
         title: handle.label(),
-        canUndo: handle._history?.canUndo?.(),
-        hasUndo: typeof handle._history?.undo === "function",
-        hasRedo: typeof handle._history?.redo === "function",
+        canUndo: history?.canUndo(),
+        hasUndo: typeof history?.undo === "function",
+        hasRedo: typeof history?.redo === "function",
       };
     });
     assert.ok(documentState.title.length > 0);
@@ -887,21 +922,21 @@ try {
 
   await step("Wayland CSD and Wine native guest-window boundaries", async () => {
     await page.evaluate(async () => {
-      const { mountWindow } = await import("/js/app-mount.ts");
+      const { mountToolkitWindow } = await import("/js/gui-app.ts");
+      const { Box } = await import("/sdk/gui/toolkit.ts");
       const { showWindowGroup } = await import("/js/window-actions.ts");
-      const body = document.createElement("div");
-      body.textContent = "Guest-owned frame";
-      body.style.width = "100%";
-      body.style.height = "100%";
-      const win = await mountWindow({
-        app: "wine-e2e",
-        title: "Native Guest",
-        width: 340,
-        height: 280,
-        body,
-      });
+      const body = new Box().text("Guest-owned frame").w("100%").h("100%");
+      const { win } = await mountToolkitWindow(
+        {
+          app: "wine-e2e",
+          title: "Native Guest",
+          width: 340,
+          height: 280,
+        },
+        (window) => window.child(body),
+      );
       showWindowGroup(win);
-      win.setClientDecorated(true);
+      win.appearance({ clientDecorated: true });
       window.__yoreNativeGuest = win;
       window.__yoreNativeBody = body;
     });
@@ -909,11 +944,11 @@ try {
     await native.waitFor({ state: "visible" });
     assert.ok(await native.evaluate((el) => el.classList.contains("wl-csd")));
     await page.waitForFunction(() => {
-      const titlebar = document.querySelector('.yore-window[app="wine-e2e"] yore-titlebar');
+      const titlebar = document.querySelector('.yore-window[app="wine-e2e"] .yore-titlebar');
       return !!titlebar && getComputedStyle(titlebar).display === "none";
     });
     assert.equal(
-      await native.locator("yore-titlebar").evaluate((el) => getComputedStyle(el).display),
+      await native.locator(".yore-titlebar").evaluate((el) => getComputedStyle(el).display),
       "none",
     );
 
@@ -923,8 +958,8 @@ try {
       const host = createWineRootlessHost({
         mode: "native",
         appId: "wine-e2e",
-        getPrimaryHostEl: () => window.__yoreNativeBody,
-        getPrimaryWin: () => document.querySelector('.yore-window[app="wine-e2e"]'),
+        getPrimaryHost: () => window.__yoreNativeBody,
+        getPrimaryWin: () => window.__yoreNativeGuest,
         onHostToGuest: () => window.__yoreWineProbe.outbound++,
         onAdopted: () => window.__yoreWineProbe.adopted++,
       });
@@ -965,6 +1000,20 @@ try {
 
   assert.deepEqual(pageErrors, [], `page errors:\n${pageErrors.join("\n")}`);
   console.log(`\n${results.length} browser acceptance groups passed.`);
+} catch (error) {
+  console.error(
+    "UI contract failure state",
+    await page.evaluate(() => ({
+      menus: [...document.querySelectorAll('.yore-surface[role="menu"]')].map((node) => ({
+        visibility: getComputedStyle(node).visibility,
+        opacity: getComputedStyle(node).opacity,
+        text: node.shadowRoot?.textContent?.slice(-300) ?? node.textContent,
+      })),
+      probe: window.__yoreMenuProbe,
+      keys: window.__yoreMenuKeys?.slice(-30),
+    })),
+  );
+  throw error;
 } finally {
   await browser.close();
 }

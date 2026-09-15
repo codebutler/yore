@@ -16,7 +16,9 @@ export interface ScummvmView {
 
 function scummvmView(cx: ViewCx): ScummvmView {
   const host = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#000"));
-  const root = cx.window.fill().p(0).bg(hex("#000")).child(host);
+  const root = cx.window;
+  root.body.fill().p(0).bg(hex("#000"));
+  root.child(host);
   return {
     root,
     host,

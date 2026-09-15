@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Virtual desktops (workspaces) + the Compiz cube transition.
 //
 // A small fixed set of workspaces; every yore-window belongs to one (tracked in
@@ -27,6 +28,7 @@ import { scheduleIdle } from "../sdk/platform/dom.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
 import { computed, effect, signal, type Signal } from "../sdk/gui/reactive.ts";
 import { Box, accentColor as accent, foregroundColor as fg } from "../sdk/gui/toolkit.ts";
+import { applyFrameStateFor } from "./window-manager/semantic-window.ts";
 
 export const NUM_DESKTOPS = 4;
 
@@ -51,7 +53,7 @@ export function isOnCurrentWorkspace(win: WindowHandle) {
 
 function applyVisibility() {
   for (const win of listWindowHandles()) {
-    win.setFlags({ offDesktop: workspaceOf(win) !== current });
+    applyFrameStateFor(win, { offDesktop: workspaceOf(win) !== current });
   }
 }
 
@@ -59,17 +61,26 @@ export function currentDesktop() {
   return current;
 }
 
+/** True while a cube (or instant) switch is capturing faces / spinning.
+ *  Task buttons snap instead of playing enter/leave so each face's bar
+ *  already shows that desktop's windows when the overlay lifts. */
+export function isDesktopSwitching() {
+  return animating;
+}
+
 // Move a window to another desktop (used by the window context menu / drag).
 export function moveWindowToDesktop(win: WindowHandle, index: number) {
   win.setWorkspace(index);
-  if (index !== current) win.setFlags({ offDesktop: true });
+  if (index !== current) applyFrameStateFor(win, { offDesktop: true });
   busEmit(TOPIC_WINDOWS_CHANGED);
 }
 
 // Composite the live desktop into one canvas for a cube face.
-// Permanent hosts: the screen canvas bitmap IS the face — copy it.
-function captureDesktopFace() {
-  return captureDesktopHost();
+// Permanent hosts: flush host visibility (the cube has already covered the
+// live desktop) then wait for the screen onpaint so the incoming face is
+// the newly selected desktop, not the still-warm outgoing one.
+async function captureDesktopFace(opts?: { settleBar?: boolean }) {
+  return await captureDesktopHost(opts);
 }
 
 // Signed quarter turns from `current` to `target` — the SHORTEST way around
@@ -108,7 +119,7 @@ export async function switchToDesktop(target: number) {
   animating = true;
   try {
     const { primeCube, runCube } = await import("../sdk/platform/renderer/window-effects-cube.ts");
-    const fromFace = captureDesktopFace();
+    const fromFace = await captureDesktopFace();
     if (!fromFace) {
       current = target;
       applyVisibility();
@@ -129,11 +140,15 @@ export async function switchToDesktop(target: number) {
     for (let j = sign; Math.abs(j) <= Math.abs(steps); j += sign) {
       current = (((current + sign) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
       applyVisibility();
-      const face = captureDesktopFace();
+      // Task buttons and the buzz live in the screen host with the
+      // windows. Publish before capture so the incoming face's bar
+      // matches that desktop. The cube overlay is already up, so the
+      // live composite can change without a flash.
+      updateBuzz();
+      busEmit(TOPIC_WINDOWS_CHANGED);
+      const face = await captureDesktopFace({ settleBar: true });
       faces.push({ canvas: face || fromFace, phi: (j * Math.PI) / 2 });
     }
-    updateBuzz();
-    busEmit(TOPIC_WINDOWS_CHANGED);
     await runCube(faces, steps);
   } finally {
     animating = false;
@@ -262,7 +277,7 @@ export function createDesktopBuzz(): Box {
             action: () => switchToDesktop(i),
           });
         }
-        openContextMenu(event.x, event.y, items);
+        openContextMenu(event.x, event.y, items, desktopEnvironment());
       });
     });
   renderedBuzz = root;

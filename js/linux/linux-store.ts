@@ -775,6 +775,73 @@ export async function guestBootExportManifest(
   }
 }
 
+const BOOT_EXPORT_SKIP = new Set([
+  "manifest.json",
+  "committed.json",
+  "host-capabilities.json",
+  "selected.json",
+]);
+
+export type GuestBootExportProgress = {
+  written: number;
+  expected?: number;
+};
+
+async function exportFileSize(vfs: LinuxStoreVfs, path: string): Promise<number> {
+  try {
+    return (await vfs.stat(path))?.size ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Sum growing boot-export payloads in one directory. Stats only — never
+ * reads the 50+ MiB bodies while the guest is still writing them. */
+async function exportDirBytes(vfs: LinuxStoreVfs, dir: string): Promise<number> {
+  let entries: Array<{ path?: string; name?: string }>;
+  try {
+    entries = await vfs.list(dir);
+  } catch {
+    return 0;
+  }
+  let total = 0;
+  for (const entry of entries) {
+    const name = entry.name ?? "";
+    if (!name || BOOT_EXPORT_SKIP.has(name) || name.endsWith(".json")) continue;
+    total += await exportFileSize(vfs, entry.path ?? `${dir}/${name}`);
+  }
+  return total;
+}
+
+/** Host-visible first-boot copy progress. The guest writes kernel/initramfs
+ * (or numbered payload blobs) over 9P, then `manifest.json` last. */
+export async function guestBootExportProgress(
+  expected?: { kernelBytes?: number; initramfsBytes?: number },
+  v?: LinuxStoreVfs,
+): Promise<GuestBootExportProgress> {
+  const vfs = await vfsOf(v);
+  const root = linuxBootDir();
+  const dirs = [guestBootCurrentDir()];
+  try {
+    for (const entry of await vfs.list(root)) {
+      if (/^generation-[1-9][0-9]*$/.test(entry.name ?? "")) {
+        dirs.push(entry.path ?? `${root}/${entry.name}`);
+      }
+    }
+  } catch {
+    /* boot tree may not exist yet */
+  }
+  let written = 0;
+  for (const dir of dirs) {
+    written = Math.max(written, await exportDirBytes(vfs, dir));
+  }
+  const expectedBytes = (expected?.kernelBytes ?? 0) + (expected?.initramfsBytes ?? 0);
+  return {
+    written,
+    expected: expectedBytes > 0 ? Math.max(expectedBytes, written) : undefined,
+  };
+}
+
 /** Retire the shared compatibility payload after its mode-specific archive is
  * durable. The guest handoff is an export queue, not another recovery copy:
  * retaining its kernel + initramfs duplicates every generation in IndexedDB

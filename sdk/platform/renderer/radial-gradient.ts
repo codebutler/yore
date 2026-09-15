@@ -1,0 +1,71 @@
+import type { GradientStop, RadialGradientState, Rect, RgbColor, ThemeColor } from "./types.ts";
+
+/** CSS radial gradients default to farthest-corner sizing. */
+export function radialGeometry(value: RadialGradientState, rect: Rect) {
+  const x = rect.left + (rect.width * value.center[0]) / 100;
+  const y = rect.top + (rect.height * value.center[1]) / 100;
+  const dx = Math.max(Math.abs(x - rect.left), Math.abs(rect.right - x));
+  const dy = Math.max(Math.abs(y - rect.top), Math.abs(rect.bottom - y));
+  const radius = Math.hypot(dx, dy);
+  const rx = value.shape === "circle" ? radius : dx * Math.SQRT2;
+  const ry = value.shape === "circle" ? radius : dy * Math.SQRT2;
+  if (![x, y, rx, ry].every(Number.isFinite)) throw new Error("Invalid radial gradient geometry");
+  return { x, y, rx, ry };
+}
+
+/** Resolve omitted/decreasing stops, then crop the inaccessible negative radius. */
+export function radialRamp(stops: readonly GradientStop[], color: (value: ThemeColor) => RgbColor) {
+  if (stops.length < 2) throw new Error("Radial gradient requires at least two stops");
+  const positions = stops.map((stop) => stop.position);
+  positions[0] ??= 0;
+  positions[positions.length - 1] ??= 100;
+  let previous = -Infinity;
+  for (let i = 0; i < positions.length; i++) {
+    if (positions[i] === undefined) continue;
+    if (!Number.isFinite(positions[i])) throw new Error("Invalid radial gradient stop");
+    positions[i] = Math.max(previous, positions[i]!);
+    previous = positions[i]!;
+  }
+  for (let left = 0; left < positions.length - 1; ) {
+    let right = left + 1;
+    while (positions[right] === undefined) right++;
+    for (let i = left + 1; i < right; i++)
+      positions[i] =
+        positions[left]! + ((positions[right]! - positions[left]!) * (i - left)) / (right - left);
+    left = right;
+  }
+  let resolved = stops.map((stop, index) => ({
+    position: positions[index]!,
+    color: color(stop.color),
+  }));
+  const first = resolved.findIndex((stop) => stop.position >= 0);
+  if (first < 0 || resolved.at(-1)!.position === 0) {
+    const last = resolved.at(-1)!.color;
+    return {
+      extent: 1,
+      stops: [
+        { position: 0, color: last },
+        { position: 1, color: last },
+      ],
+    };
+  }
+  if (first > 0) {
+    const a = resolved[first - 1],
+      b = resolved[first];
+    const t = -a.position / (b.position - a.position);
+    const opacity = a.color.opacity * (1 - t) + b.color.opacity * t;
+    const channel = (index: number) =>
+      opacity === 0
+        ? 0
+        : (a.color.rgb[index] * a.color.opacity * (1 - t) +
+            b.color.rgb[index] * b.color.opacity * t) /
+          opacity;
+    const edge: RgbColor = { rgb: [channel(0), channel(1), channel(2)], opacity };
+    resolved = [{ position: 0, color: edge }, ...resolved.slice(first)];
+  }
+  const extent = Math.max(100, resolved.at(-1)!.position);
+  return {
+    extent: extent / 100,
+    stops: resolved.map((stop) => ({ ...stop, position: stop.position / extent })),
+  };
+}

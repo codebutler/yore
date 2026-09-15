@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isDesktopBackgroundTarget } from "../input.ts";
 import { desktopMarqueeRect, desktopMarqueeSelection } from "./desktop-marquee.ts";
 
 test("desktop marquee snaps in either drag direction", () => {
@@ -38,4 +39,12 @@ test("desktop marquee selects every intersecting icon", () => {
       },
     ]),
   ).toEqual(new Set(["inside", "overlap"]));
+});
+
+test("desktop background includes wallpaper and screen-host hits", () => {
+  const chrome = { closest: () => ({}) };
+  const wallpaper = { closest: () => null };
+  expect(isDesktopBackgroundTarget(chrome as EventTarget)).toBe(false);
+  expect(isDesktopBackgroundTarget(wallpaper as EventTarget)).toBe(true);
+  expect(isDesktopBackgroundTarget(null)).toBe(true);
 });

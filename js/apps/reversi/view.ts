@@ -121,15 +121,9 @@ function reversiView(cx: ViewCx, opts: ReversiViewOpts): ReversiViewBody {
   const boardHost = new Box().flexNone();
   const boardRow = new Box().flexNone().flexRow().justify("center").child(boardHost);
 
-  const root = cx.window
-    .flexCol()
-    .fill()
-    .gap(8)
-    .p(10)
-    .bg(bgWindow())
-    .color(fg())
-    .child(header)
-    .child(boardRow);
+  const root = cx.window;
+  root.body.flexCol().fill().gap(8).p(10).bg(bgWindow()).color(fg());
+  root.child(header).child(boardRow);
 
   return {
     root,

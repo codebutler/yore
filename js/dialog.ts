@@ -15,10 +15,11 @@
 
 import { pushHandler } from "./keyboard.ts";
 import type { KeySample } from "../sdk/platform/input.ts";
-import { windowAt, type WindowHandle } from "../sdk/platform/window.ts";
+import type { WindowHandle } from "../sdk/platform/window.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
+import { frameStateFor, semanticWindowHandle } from "./window-manager/semantic-window.ts";
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
-import type { StyleSheetResource } from "../sdk/platform/renderer/stylesheets.ts";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a fixed-position toolkit div by the platform renderer),
@@ -87,7 +88,7 @@ const sheetDialogs = new WeakMap<WindowHandle, { reject: () => void }>();
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
  *           cancelLabel?: any, extraButtons?: { label: string, value: any }[],
  *           mode?: any, parent?: any,
- *           cancel?: boolean, styles?: any[], windowClass?: string,
+ *           cancel?: boolean, windowClass?: string,
  *           growBody?: boolean, primaryEnabled?: boolean }} opts
  */
 function openDialog({
@@ -100,7 +101,6 @@ function openDialog({
   mode,
   parent,
   cancel: showCancel = true,
-  styles,
   windowClass,
   growBody = false,
   primaryEnabled = true,
@@ -112,9 +112,8 @@ function openDialog({
   cancelLabel?: string;
   extraButtons?: { label: string; value: unknown }[];
   mode?: string;
-  parent?: unknown;
+  parent?: Window | null;
   cancel?: boolean;
-  styles?: Array<StyleSheetResource | Promise<StyleSheetResource>>;
   windowClass?: string;
   growBody?: boolean;
   primaryEnabled?: boolean;
@@ -150,10 +149,9 @@ function openDialog({
     // a standalone centered modal. There is deliberately NO fallback to the
     // most-recently-focused window: attaching a sheet to whatever happens to
     // be active makes the dialog look like it belongs to an unrelated window.
-    // `parent` arrives either as a raw window element (js/ callers) or as the
-    // interned `WindowHandle` an app got from `elementWindow()`; `windowAt`
-    // accepts both and rejects anything that isn't a window frame itself.
-    let parentWin = windowAt(parent ?? null);
+    // Programs pass a semantic Window; only this internal host integration
+    // resolves its renderer-owned frame for the existing sheet mechanism.
+    let parentWin = parent ? semanticWindowHandle(parent) : null;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;
@@ -220,8 +218,8 @@ function openDialog({
     Promise.all([import("./app-mount.ts"), loadToolkit()]).then(([{ mountWindow }, tk]) => {
       const { Box, Button } = tk;
 
-      // Content — body + optional action row. yore-window wraps these in its
-      // <yore-body>; the chrome (titlebar + close) is the window's own.
+      // Content — body + optional action row. The window wraps these in its
+      // isolated WindowBody; the chrome (titlebar + close) is the window's own.
       const bodyBox = new Box()
         .selectable()
         .padX(16)
@@ -279,26 +277,14 @@ function openDialog({
         noResize: true,
         noTaskButton: true,
         noActivate: true,
-        // This body is built entirely from sdk/gui toolkit widgets (Button
-        // etc.), so it needs the SAME base-sheet layering a toolkit window
-        // gets from js/gui-app.ts's toolkitApp — without it, base-sheet.js's
-        // plain (unlayered) `button`/`button:hover`/`button:active` rules
-        // always outrank a toolkit widget's compiled pseudo-state class
-        // (ANY unlayered rule beats ANY `@layer`-wrapped one, regardless of
-        // specificity — js/app-styles.js's `layeredBaseSheets()` doc comment).
+        // The DOM renderer supplies the universal layered base for this toolkit body.
         // The default (non-primary) `.dialog()` face is invisible to this —
         // its values are deliberately identical to base.css's own — but the
         // PRIMARY face (accent .18/.28) genuinely differs, and previously
         // rendered correctly only because the deleted css/yore-dialog.css's
         // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
         // than base.css's bare `button{}`) coincidentally won that fight.
-        // Deleting that file exposed the gap (epic #420 dialogs PR4) — this
-        // module doesn't go through toolkitApp (it predates the toolkit
-        // window lifecycle and mounts directly via mountWindow), but
-        // `layeredBase` is a plain mountWindow passthrough field, not a
-        // toolkitApp-exclusive one, so opting in directly here is correct.
-        layeredBase: true,
-        styles: styles || [],
+        // Deleting that file exposed the gap (epic #420 dialogs PR4).
         ...(parentWin ? { sheet: parentWin } : { modal: true }),
         body: [bodyBox, btnsBox],
       }).then((w) => {
@@ -322,7 +308,8 @@ function openDialog({
         // sheet must consume Esc here, or it would fall through to the parent's
         // own Escape handler and close the parent out from under the sheet.
         offKeys = pushHandler("yore-dialog", (e: KeySample) => {
-          if (parentWin && !parentWin.flag("active") && parentWin.canActivate()) return false;
+          if (parentWin && !frameStateFor(parentWin).active && parentWin.canActivate())
+            return false;
           if (e.key === "Escape") {
             resolveWith(cancelValue);
             return true;
@@ -350,7 +337,9 @@ function openDialog({
   return dialogPromise;
 }
 
-export function alertDialog(message: string, opts = {}) {
+export type MessageDialogOptions = Omit<Parameters<typeof openDialog>[0], "message" | "mode">;
+
+export function alertDialog(message: string, opts: MessageDialogOptions = {}) {
   const p = openDialog({ ...opts, message, mode: "alert" });
   // Talking Alerts (Speech control panel): announce the alert through the
   // system voice. The module reads its own prefs and no-ops when disabled;
@@ -360,7 +349,7 @@ export function alertDialog(message: string, opts = {}) {
   return p;
 }
 
-export function confirmDialog(message: string, opts = {}) {
+export function confirmDialog(message: string, opts: MessageDialogOptions = {}) {
   return openDialog({ ...opts, message, mode: "confirm" });
 }
 
@@ -372,9 +361,6 @@ export function confirmDialog(message: string, opts = {}) {
 // okLabel to taste.
 // `body` is a `Widget` from sdk/gui/toolkit.ts; its whole tree is disposed when
 // the dialog settles, same as a toolkit view's own teardown.
-// `styles` adopts extra stylesheets (CSSStyleSheet | Promise) into the
-// dialog's shadow root so body markup that needs its own CSS is styled —
-// e.g. Butler still adopts its settings sheet.
 // `windowClass` adds a class to the yore-window itself (light DOM) for sizing /
 // making it resizable — the file picker uses it to be a 600×460 resizable
 // window instead of a shrink-to-fit dialog.
@@ -405,7 +391,7 @@ export function confirmDialog(message: string, opts = {}) {
 /**
  * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
  *           extraButtons?: { label: string, value: any }[],
- *           parent?: any, cancel?: boolean, styles?: any[],
+ *           parent?: any, cancel?: boolean,
  *           windowClass?: string, growBody?: boolean,
  *           primaryEnabled?: boolean }} [opts]
  */
@@ -417,7 +403,6 @@ export function customDialog({
   extraButtons,
   parent = null,
   cancel,
-  styles,
   windowClass,
   growBody,
   primaryEnabled,
@@ -427,9 +412,8 @@ export function customDialog({
   okLabel?: string;
   cancelLabel?: string;
   extraButtons?: { label: string; value: unknown }[];
-  parent?: unknown;
+  parent?: Window | null;
   cancel?: boolean;
-  styles?: Array<StyleSheetResource | Promise<StyleSheetResource>>;
   windowClass?: string;
   growBody?: boolean;
   primaryEnabled?: boolean;
@@ -442,7 +426,6 @@ export function customDialog({
     extraButtons,
     parent,
     cancel,
-    styles,
     windowClass,
     growBody,
     primaryEnabled,
@@ -562,7 +545,6 @@ export function progressDialog({
         noMaximize: true,
         noResize: true,
         noTaskButton: true,
-        layeredBase: true,
         body: [bodyBox, btnsBox],
       }).then((w) => {
         win = w;
@@ -621,7 +603,7 @@ export async function promptDialog(
     okLabel?: string;
     cancelLabel?: string;
     trim?: boolean;
-    parent?: unknown;
+    parent?: Window | null;
   } = {},
 ): Promise<string | null> {
   const { Box, Label, Input } = await loadToolkit();
@@ -666,7 +648,7 @@ export async function promptDate(
     defaultValue?: string;
     okLabel?: string;
     cancelLabel?: string;
-    parent?: unknown;
+    parent?: Window | null;
   } = {},
 ): Promise<string | null> {
   const { Box, Input, fg, accent } = await loadToolkit();
@@ -718,7 +700,7 @@ export async function textFieldDialog(
     okLabel?: string;
     cancelLabel?: string;
     trim?: boolean;
-    parent?: unknown;
+    parent?: Window | null;
     extraField?: {
       label: string;
       defaultValue?: string;

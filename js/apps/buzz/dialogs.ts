@@ -87,13 +87,9 @@ export function buildPrefsView(
       });
     }
 
-    const root = window
-      .w(300)
-      .flexCol()
-      .gap(10)
-      .padX(14)
-      .padT(12)
-      .padB(14)
+    const root = window;
+    root.body.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    root
       .child(dialogTitle("Preferences"))
       .child(new Box().flexCol().gap(3).child(fieldLabel("Screen Name")).child(nameInput))
       .child(new Box().flexCol().gap(3).child(fieldLabel("Profile")).child(profileInput))
@@ -144,12 +140,9 @@ export function buildAwayView(
       await opts.onConfirm(msg);
     }
 
-    const root = window
-      .w(380)
-      .flexCol()
-      .gap(10)
-      .padX(16)
-      .padY(14)
+    const root = window;
+    root.body.w(380).flexCol().gap(10).padX(16).padY(14);
+    root
       .child(dialogTitle("Edit Away Message"))
       .child(
         new Span()
@@ -195,13 +188,9 @@ export function buildGetinfoView(
         .child(new Span().size(11).uppercase().letterSpacing(0.06).color(fg(0.5)).text(label))
         .child(body);
 
-    const root = window
-      .w(300)
-      .flexCol()
-      .gap(10)
-      .padX(14)
-      .padT(12)
-      .padB(14)
+    const root = window;
+    root.body.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    root
       .child(
         new Box()
           .flexRow()
@@ -276,13 +265,9 @@ export function buildInviteView(
   const h = mountView(window, (cx: ViewCx) => {
     void cx;
     const roomLabel = opts.roomSlug.startsWith("#") ? opts.roomSlug : "#" + opts.roomSlug;
-    const root = window
-      .w(300)
-      .flexCol()
-      .gap(10)
-      .padX(14)
-      .padT(12)
-      .padB(14)
+    const root = window;
+    root.body.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    root
       .child(dialogTitle("Chat Invitation"))
       .child(
         new Box()
@@ -334,13 +319,9 @@ export function buildJoinChatView(
     }
     nameInput.onEnter(() => go());
     pwInput.onEnter(() => go());
-    const root = window
-      .w(300)
-      .flexCol()
-      .gap(10)
-      .padX(14)
-      .padT(12)
-      .padB(14)
+    const root = window;
+    root.body.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    root
       .child(dialogTitle("Join a Chat"))
       .child(new Box().flexCol().gap(3).child(fieldLabel("Chat name")).child(nameInput))
       .child(

@@ -1,0 +1,86 @@
+import type { Window } from "../../sdk/gui/widgets/window.ts";
+import type { WindowFrameIntent } from "../../sdk/platform/renderer/window-frame-contract.ts";
+
+/** Isolated host policy. Closing hides the retained application; disposal is explicit. */
+export class SingleWindowPolicy {
+  #disposed = false;
+  readonly #unsubscribe: () => void;
+
+  constructor(
+    readonly window: Window,
+    readonly record: (intent: WindowFrameIntent) => void = () => {},
+  ) {
+    this.#unsubscribe = window.onFrameEvent((event) => {
+      if (event.type !== "intent") return;
+      const intent = event.intent;
+      this.record(intent);
+      switch (intent.type) {
+        case "close":
+          if (window.canClose()) {
+            this.#applyAndSync({
+              closed: true,
+              minimized: false,
+              visible: false,
+              active: false,
+            });
+          }
+          break;
+        case "minimize":
+          if (window.canMinimize()) {
+            this.#applyAndSync({
+              closed: false,
+              minimized: true,
+              visible: false,
+              active: false,
+            });
+          }
+          break;
+        case "collapse":
+          window.toggleCollapse();
+          break;
+        case "activate":
+          if (!window.frameState().closed && !window.frameState().minimized) this.setActive(true);
+          break;
+        case "key-handler-changed":
+          break;
+        default:
+          throw new Error(`Isolated window policy does not support ${intent.type}`);
+      }
+    });
+  }
+
+  get state(): { closed: boolean; minimized: boolean } {
+    const state = this.window.frameState();
+    return { closed: state.closed, minimized: state.minimized };
+  }
+
+  #syncInputLead(transition: ReturnType<Window["applyFrameState"]>): void {
+    if (!transition.current()) return;
+    const state = transition.state;
+    this.window.selectInputLead(
+      state.active && state.visible && !state.minimized && !state.closed && !state.offDesktop,
+    );
+  }
+
+  #applyAndSync(patch: Parameters<Window["applyFrameState"]>[0]): void {
+    const transition = this.window.applyFrameState(patch);
+    this.#syncInputLead(transition);
+  }
+
+  /** Keep host window activation and shared keyboard lead selection together. */
+  setActive(active: boolean): void {
+    if (this.#disposed) throw new Error("Window policy is disposed");
+    this.#applyAndSync({ active });
+  }
+
+  restore(): void {
+    if (this.#disposed) throw new Error("Window policy is disposed");
+    this.#applyAndSync({ closed: false, minimized: false, visible: true, active: true });
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#unsubscribe();
+  }
+}

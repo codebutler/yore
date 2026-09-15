@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // index.ts — Buzz's DOM-free orchestrator (toolkit). Owns the app lifecycle:
 // the sign-on flow, the singleton buddy-list window, the per-peer IM windows
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
@@ -169,7 +170,12 @@ export function create() {
       icon: "px-buzz",
       onClick: () => toggleAppVisibility("buzz"),
       onContextMenu: (e) =>
-        openContextMenu(e.x, e.y, [{ label: "Quit", action: () => quitApp("buzz") }]),
+        openContextMenu(
+          e.x,
+          e.y,
+          [{ label: "Quit", action: () => quitApp("buzz") }],
+          desktopEnvironment(),
+        ),
     });
   }
 
@@ -306,19 +312,24 @@ export function create() {
     onBuddyContext: (target: RosterRec, point: { x: number; y: number }) => {
       const name = target.screenName || "";
       const isBuddy = store.isBuddy(target.pubkey);
-      openContextMenu(point.x, point.y, [
-        { label: "Send Instant Message", action: () => void openImWindow(target.pubkey) },
-        { label: "Get Info", action: () => void openGetinfo(target.pubkey) },
-        { label: "Warn", action: () => void warnAction(target.pubkey) },
-        isBuddy
-          ? { label: "Remove Contact", action: () => void store.removeBuddy(target.pubkey) }
-          : { label: "Add Contact", action: () => void store.addBuddy(target.pubkey, name) },
-        {
-          label: "Add to Address Book",
-          action: () => void addToAddressBook(target.pubkey, name),
-        },
-        { label: "Block", action: () => void store.blockBuddy(target.pubkey, name) },
-      ]);
+      openContextMenu(
+        point.x,
+        point.y,
+        [
+          { label: "Send Instant Message", action: () => void openImWindow(target.pubkey) },
+          { label: "Get Info", action: () => void openGetinfo(target.pubkey) },
+          { label: "Warn", action: () => void warnAction(target.pubkey) },
+          isBuddy
+            ? { label: "Remove Contact", action: () => void store.removeBuddy(target.pubkey) }
+            : { label: "Add Contact", action: () => void store.addBuddy(target.pubkey, name) },
+          {
+            label: "Add to Address Book",
+            action: () => void addToAddressBook(target.pubkey, name),
+          },
+          { label: "Block", action: () => void store.blockBuddy(target.pubkey, name) },
+        ],
+        desktopEnvironment(),
+      );
     },
   };
 

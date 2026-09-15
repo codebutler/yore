@@ -16,6 +16,7 @@ import "./long-press.ts";
 // the keyboard broker (which can stopImmediatePropagation chord keys).
 // Module-load order = listener-registration order on the same node.
 import "./meta-tracker.ts";
+import "./bootstrap-ui.ts";
 import { installCursorPaths } from "../sdk/platform/cursor-paths.ts";
 import { installDocumentBaseSheets } from "../sdk/platform/renderer/base-styles.ts";
 import "./accent-prefs.ts";
@@ -84,20 +85,16 @@ async function startSession() {
   // Register the shared layered surface styles before taskbar and desktop
   // startup can create body-mounted toolkit surfaces. The renderer owns this
   // contract; app-styles remains lazy until the first isolated surface needs it.
-  const { setSurfaceStyleProvider } = await import("../sdk/platform/renderer/dom-renderer.ts");
-  setSurfaceStyleProvider(() =>
-    import("../sdk/platform/renderer/app-styles.ts").then((module) => module.layeredBaseSheets()),
-  );
 
   // Taskbar must mount before eager apps so Egg can register its tray
   // icon during boot.
   initTaskbar();
 
-  // Permanent html-in-canvas hosts (desktop + nested window canvases) when
-  // the flag is on and the browser supports nesting. The body-owned taskbar
-  // remains outside this capturable graph.
-  // No-op otherwise — plain-DOM desktop; effects fall back to FLIP/fade/
-  // instant/tooltip (no reparent-capture middle path).
+  // Permanent html-in-canvas hosts (desktop + nested window canvases + the
+  // taskbar) when the flag is on and the browser supports nesting. The bar
+  // is lifted into the screen host so cube faces capture it with the
+  // desktop. No-op otherwise — plain-DOM desktop; effects fall back to
+  // FLIP/fade/instant/tooltip (no reparent-capture middle path).
   installDesktopHost();
 
   // Network service: registers its own (always-present) tray icon so the
@@ -169,7 +166,9 @@ async function startSession() {
 // and only become visible once #content carries `fonts-loaded` (see
 // app-mount.js), so this gate has to be in place before runBootSession mounts
 // the login window. The 500ms batch reveal then catches any fade-in windows.
-installFontReadyReveal();
+installFontReadyReveal(() => {
+  void import("./app-mount.ts").then(({ revealFontReadyWindows }) => revealFontReadyWindows());
+});
 
 // Gate the system on login: show the boot session (mobile warning + login),
 // THEN build the desktop behind the still-up curtain, THEN reveal it. Invite-

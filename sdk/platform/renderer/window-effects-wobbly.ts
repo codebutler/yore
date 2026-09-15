@@ -390,9 +390,10 @@ function frame(run: WobbleRun, now: number) {
  * instead: that's a resize, where the far corner is what the user is pulling
  * and the origin corner must stay put.
  *
- * Returns null — meaning "no wobble, carry on" — when the hosts are off, the
- * effect is disabled, or the window isn't wrapped. Callers must treat that as
- * the normal case: this is decoration, never a prerequisite.
+ * Returns null — meaning "no wobble, carry on" — when the hosts are off or
+ * the window isn't wrapped. The wobbly pref is a policy check (the effects
+ * host is only asked to run when `fxEnabled("wobbly")`). Callers must treat
+ * null as the normal case: this is decoration, never a prerequisite.
  */
 export function beginWobble(
   win: HTMLElement,

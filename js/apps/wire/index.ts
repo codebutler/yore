@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Wire — P2P file sharing (Napster/LimeWire-style). DOM-free lifecycle over the
 // sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive domain
 // model bridging the sibling `js/apps/wire/*.js` services, browse-window.ts is
@@ -43,7 +44,12 @@ export function create() {
       onClick: show,
       onContextMenu: (e) => {
         void import("../../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
-          openContextMenu(e.x, e.y, [{ label: "Quit", action: () => quitApp(APP_ID) }]),
+          openContextMenu(
+            e.x,
+            e.y,
+            [{ label: "Quit", action: () => quitApp(APP_ID) }],
+            desktopEnvironment(),
+          ),
         );
       },
     });

@@ -43,32 +43,32 @@ const APP_READY_WINDOW_IDS = {
 };
 
 const SELECTORS = {
-  taskbar: "#yore-taskbar, yore-taskbar, yore-surface#yore-taskbar, .yore-taskbar",
+  taskbar: "#yore-taskbar, yore-taskbar, .yore-surface#yore-taskbar, .yore-taskbar",
   startButton:
-    "#yore-start-button, yore-start-button, yore-surface#yore-start-button, .yore-start-button",
-  startMenu: "#yore-start-menu, yore-start-menu, yore-surface#yore-start-menu, .yore-start-menu",
-  quickLaunch: "#yore-quick-launch, yore-surface#yore-quick-launch, .yore-quick-launch",
+    "#yore-start-button, yore-start-button, .yore-surface#yore-start-button, .yore-start-button",
+  startMenu: "#yore-start-menu, yore-start-menu, .yore-surface#yore-start-menu, .yore-start-menu",
+  quickLaunch: "#yore-quick-launch, .yore-surface#yore-quick-launch, .yore-quick-launch",
   quickItems:
     "#yore-quick-launch [data-id], .yore-quick-launch [data-id], #yore-quick-launch [aria-label], .yore-quick-launch [aria-label], #yore-quick-launch yore-quick-launch-icon, .yore-quick-launch yore-quick-launch-icon",
   quickIcons:
     "#yore-quick-launch [data-id], .yore-quick-launch [data-id], #yore-quick-launch [aria-label], .yore-quick-launch [aria-label], #yore-quick-launch .px-icon, .yore-quick-launch .px-icon, #yore-quick-launch yore-quick-launch-icon, .yore-quick-launch yore-quick-launch-icon",
-  tasks: "#yore-tasks, yore-surface#yore-tasks, .yore-tasks",
+  tasks: "#yore-tasks, .yore-surface#yore-tasks, .yore-tasks",
   taskButtons:
     "#yore-tasks [id^='yore-task-button-'], .yore-tasks [id^='yore-task-button-'], yore-task-button",
-  clock: "#yore-clock, yore-clock, yore-surface#yore-clock, .yore-clock",
-  desktopBuzz: "#yore-desktop-buzz, yore-surface#yore-desktop-buzz, .yore-desktop-buzz",
+  clock: "#yore-clock, yore-clock, .yore-surface#yore-clock, .yore-clock",
+  desktopBuzz: "#yore-desktop-buzz, .yore-surface#yore-desktop-buzz, .yore-desktop-buzz",
   desktopCells:
     "#yore-desktop-buzz [aria-label^='Desktop '], .yore-desktop-buzz [aria-label^='Desktop '], [aria-label^='Desktop '][aria-checked]",
   showDesktop:
-    "#yore-show-desktop, yore-show-desktop, yore-surface#yore-show-desktop, .yore-show-desktop",
-  contextMenu: ".yore-context-menu, yore-surface[role='menu'], [data-yore-recipe='menu']",
+    "#yore-show-desktop, yore-show-desktop, .yore-surface#yore-show-desktop, .yore-show-desktop",
+  contextMenu: ".yore-context-menu, .yore-surface[role='menu'], [data-yore-recipe='menu']",
   butler:
-    "[app='butler'], [data-app='butler'], .yore-window[app='butler'], yore-surface[app='butler']",
+    "[app='butler'], [data-app='butler'], .yore-window[app='butler'], .yore-surface[app='butler']",
   butlerChevron:
     "[app='butler'] .px-chevron-right, [data-app='butler'] .px-chevron-right, .yore-window[app='butler'] .px-chevron-right, [app='butler'] .px-arrow-right",
-  toolbar: "[role='toolbar'], yore-toolbar, [style*='min-height: 30px'][style*='border-bottom']",
+  toolbar: "[role='toolbar'], .yore-toolbar, [style*='min-height: 30px'][style*='border-bottom']",
   toolbarApp: "[app='beacon'], [data-app='beacon'], .yore-window[app='beacon']",
-  quickLook: "yore-surface#yore-quick-look, .yore-ql-backdrop",
+  quickLook: ".yore-surface#yore-quick-look, .yore-ql-backdrop",
   quickLookPanel: "[data-pc-visual-quick-look-panel]",
   quickLookContent: "[data-pc-visual-quick-look-content]",
 };
@@ -805,7 +805,7 @@ async function main() {
       optional: true,
     });
     if (!closed) {
-      runner.run(["click", `${secondaryMarker} yore-close`], { optional: true });
+      runner.run(["click", `${secondaryMarker} .yore-close`], { optional: true });
       runner.run(["wait", "180"], { optional: true });
       closed = !evalPage(`Boolean(document.querySelector(${JSON.stringify(secondaryMarker)}))`, {
         optional: true,

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg">
   <!-- Recolor raster glyphs to the theme's foreground color (matches
-       what SVG px-icons render at via currentColor → --c-fg). Output
+       what SVG px-icons render at via currentColor and the foreground token). Output
        RGB is constant; the alpha row is luminance-driven so dark
        source pixels stay visible and light pixels drop to
        transparent. -->

@@ -1,0 +1,188 @@
+import type { RenderPatch, RenderSnapshot, WidgetId, WidgetState, WidgetKind } from "./types.ts";
+import { copyWindowFramePaperAppearance } from "./window-frame-contract.ts";
+
+export interface SceneNode {
+  readonly id: WidgetId;
+  readonly kind: WidgetKind;
+  readonly state: WidgetState;
+  readonly parent: WidgetId | null;
+  readonly children: readonly WidgetId[];
+}
+
+interface MutableNode {
+  id: WidgetId;
+  kind: WidgetKind;
+  state: WidgetState;
+  parent: WidgetId | null;
+  children: WidgetId[];
+}
+
+function copyState(state: WidgetState): WidgetState {
+  return {
+    layout: { ...state.layout },
+    paint: { ...state.paint },
+    content: {
+      ...state.content,
+      ...(state.content.windowPaper !== undefined
+        ? { windowPaper: copyWindowFramePaperAppearance(state.content.windowPaper) }
+        : {}),
+    },
+    control: { ...state.control },
+    semantics: { ...state.semantics },
+    interactions: { ...state.interactions },
+  };
+}
+
+/** Owned semantic scene shared by layout, paint, and input. No native handles. */
+export class RetainedScene {
+  readonly #nodes = new Map<WidgetId, MutableNode>();
+  #disposed = false;
+  #revision = 0;
+  readonly rootId: WidgetId;
+
+  constructor(root: RenderSnapshot) {
+    this.rootId = root.id;
+    this.#validate([root]);
+    this.#realize(root, null);
+  }
+
+  get revision(): number {
+    return this.#revision;
+  }
+  get size(): number {
+    return this.#nodes.size;
+  }
+
+  get(id: WidgetId): SceneNode {
+    this.#assertLive();
+    const node = this.#nodes.get(id);
+    if (!node) throw new Error(`Unknown scene node ${id}`);
+    return node;
+  }
+
+  has(id: WidgetId): boolean {
+    return !this.#disposed && this.#nodes.has(id);
+  }
+
+  #assertLive(): void {
+    if (this.#disposed) throw new Error("Scene is disposed");
+  }
+
+  #validate(snapshots: readonly RenderSnapshot[], ancestors: readonly WidgetId[] = []): void {
+    const seen = new Set<WidgetId>(ancestors);
+    const visit = (snapshot: RenderSnapshot) => {
+      if (seen.has(snapshot.id)) throw new Error(`Duplicate or cyclic scene node ${snapshot.id}`);
+      seen.add(snapshot.id);
+      const existing = this.#nodes.get(snapshot.id);
+      if (existing && existing.kind !== snapshot.kind)
+        throw new Error(`Scene node ${snapshot.id} changed kind`);
+      for (const child of snapshot.children) visit(child);
+    };
+    for (const snapshot of snapshots) visit(snapshot);
+  }
+
+  #detach(node: MutableNode): void {
+    if (node.parent !== null) {
+      const parent = this.#nodes.get(node.parent);
+      if (parent) parent.children = parent.children.filter((id) => id !== node.id);
+      node.parent = null;
+    }
+  }
+
+  #realize(snapshot: RenderSnapshot, parent: WidgetId | null): MutableNode {
+    let node = this.#nodes.get(snapshot.id);
+    if (!node) {
+      node = {
+        id: snapshot.id,
+        kind: snapshot.kind,
+        state: copyState(snapshot.state),
+        parent: null,
+        children: [],
+      };
+      this.#nodes.set(node.id, node);
+    } else {
+      this.#detach(node);
+      node.state = copyState(snapshot.state);
+      for (const id of node.children) {
+        const child = this.#nodes.get(id);
+        if (child?.parent === node.id) child.parent = null;
+      }
+    }
+    node.parent = parent;
+    for (const child of snapshot.children) this.#realize(child, node.id);
+    node.children = snapshot.children.map((child) => child.id);
+    return node;
+  }
+
+  #forget(id: WidgetId): void {
+    const node = this.#nodes.get(id);
+    if (!node) return; // Kernel teardown can emit child then parent disposal.
+    this.#detach(node);
+    for (const child of node.children) this.#forget(child);
+    this.#nodes.delete(id);
+  }
+
+  apply(patches: readonly RenderPatch[]): void {
+    this.#assertLive();
+    for (const patch of patches) {
+      if (patch.type === "dispose") {
+        this.#forget(patch.id);
+        continue;
+      }
+      const node = this.#nodes.get(patch.id);
+      if (!node) throw new Error(`Patch targets unknown scene node ${patch.id}`);
+      if (patch.type === "release") {
+        this.#detach(node);
+        continue;
+      }
+      if (patch.type === "children") {
+        const ancestors: WidgetId[] = [node.id];
+        let parent = node.parent;
+        while (parent !== null) {
+          ancestors.push(parent);
+          parent = this.#nodes.get(parent)?.parent ?? null;
+        }
+        this.#validate(patch.children, ancestors);
+        // Detach first, without destroying nodes: later patches in this same
+        // batch may move one to a different owner.
+        for (const id of node.children) {
+          const child = this.#nodes.get(id);
+          if (child?.parent === node.id) child.parent = null;
+        }
+        for (const child of patch.children) this.#realize(child, node.id);
+        node.children = patch.children.map((child) => child.id);
+      } else {
+        const changes =
+          patch.type === "content" && patch.changes.windowPaper !== undefined
+            ? {
+                ...patch.changes,
+                windowPaper: copyWindowFramePaperAppearance(patch.changes.windowPaper),
+              }
+            : patch.changes;
+        node.state = {
+          ...node.state,
+          [patch.type]: { ...node.state[patch.type], ...changes },
+        };
+      }
+    }
+    if (patches.length) this.#revision++;
+  }
+
+  /** Only attached nodes participate in layout/paint/input; detached nodes are retained. */
+  walk(visit: (node: SceneNode) => void): void {
+    this.#assertLive();
+    const traverse = (id: WidgetId) => {
+      const node = this.#nodes.get(id);
+      if (!node) return;
+      visit(node);
+      for (const child of node.children) traverse(child);
+    };
+    traverse(this.rootId);
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#nodes.clear();
+    this.#disposed = true;
+  }
+}

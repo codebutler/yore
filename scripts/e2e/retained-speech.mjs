@@ -80,7 +80,7 @@ try {
     import("/js/tts/index.ts").then((tts) => tts.preferredEngine() === "sam"),
   );
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log(

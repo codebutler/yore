@@ -62,11 +62,20 @@ type CubeStage = {
   _primed?: { fromTex: WebGLTexture; vw: number; vh: number } | null;
 };
 
+/** Cover the screen host (desktop, windows, and the hosted taskbar).
+ * The bar lives inside that host, so the overlay only needs to sit above
+ * the composite; `--z-taskbar` is the token the shell already uses. */
+function cubeStageZ(): number {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--z-taskbar").trim();
+  const z = Number.parseInt(raw, 10);
+  return Number.isFinite(z) ? z + 1 : 1001;
+}
+
 let _stage: CubeStage | null = null;
 /** Null when WebGL is unavailable — callers fall back to an instant switch. */
 function stage(): CubeStage | null {
   if (_stage) return _stage;
-  const base = createStage("yore-cube-stage", 95000, { alpha: false }, () => {
+  const base = createStage("yore-cube-stage", cubeStageZ(), { alpha: false }, () => {
     _stage = null;
   });
   if (!base) return null;
@@ -202,6 +211,7 @@ export function primeCube(fromCanvas: HTMLCanvasElement): boolean {
   const vh = window.innerHeight;
   st.canvas.width = Math.ceil(vw * dpr);
   st.canvas.height = Math.ceil(vh * dpr);
+  st.canvas.style.zIndex = String(cubeStageZ());
   st.canvas.style.display = "block";
   gl.viewport(0, 0, st.canvas.width, st.canvas.height);
   gl.bindBuffer(gl.ARRAY_BUFFER, st.uvBuf);

@@ -3,20 +3,19 @@
 // adoption are private browser-renderer mechanics.
 
 import { adoptStyleSheetResources, createStyleSheetResource } from "./stylesheets.ts";
-import { styleSheet } from "./style-rule.ts";
 
 const DESKTOP_STYLES = createStyleSheetResource(
   "desktop-icons",
   `
-yore-desktop {
+.yore-desktop {
   display: block;
   position: fixed;
   inset: 0;
   z-index: var(--z-desktop);
   pointer-events: auto;
 }
-body.saver-active yore-desktop { display: none; }
-yore-desktop-icon {
+body.saver-active .yore-desktop { display: none; }
+.yore-desktop-icon {
   position: absolute;
   width: 88px;
   display: flex;
@@ -30,8 +29,8 @@ yore-desktop-icon {
   font-size: 13px;
   letter-spacing: 0.03em;
 }
-yore-desktop-icon.dragging { opacity: 0.5; }
-yore-desktop-icon.drop-target {
+.yore-desktop-icon.dragging { opacity: 0.5; }
+.yore-desktop-icon.drop-target {
   background: rgb(var(--c-accent) / 0.28);
   outline: 1px dashed rgb(var(--c-accent) / 0.8);
 }
@@ -42,11 +41,11 @@ yore-desktop-icon.drop-target {
   border: 1px dashed rgb(var(--c-accent) / 0.7);
   background: rgb(var(--c-accent) / 0.12);
 }
-yore-desktop-icon.is-selected {
+.yore-desktop-icon.is-selected {
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
 }
-body:has(.yore-window.active) yore-desktop-icon.is-selected {
+body:has(.yore-window.active) .yore-desktop-icon.is-selected {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);
 }
@@ -101,7 +100,7 @@ export function adoptDesktopRendererStyles(): void {
 }
 
 export function adoptTaskbarRendererStyles(): void {
-  adoptOnce("taskbar", [styleSheet(), TASKBAR_STYLES]);
+  adoptOnce("taskbar", [TASKBAR_STYLES]);
 }
 
 export function adoptStartMenuRendererStyles(): void {

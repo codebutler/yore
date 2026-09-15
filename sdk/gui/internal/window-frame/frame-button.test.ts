@@ -18,8 +18,12 @@ test("WinButton preserves each semantic window-control state", () => {
         layout: {
           width: { unit: "px", value: 11 },
           height: { unit: "px", value: 11 },
+          position: "relative",
+          grow: 0,
+          shrink: 0,
         },
         paint: {
+          cursor: "pointer",
           border: {
             color: { token: "foreground", opacity: 0.7 },
             width: 1,
@@ -27,6 +31,14 @@ test("WinButton preserves each semantic window-control state", () => {
           },
           background: { token: "button" },
           foreground: { token: "foreground", opacity: 0.7 },
+          states: {
+            pressed: {
+              background: {
+                mix: [{ token: "foreground", opacity: 1 }, { token: "button" }],
+                ratio: 0.1,
+              },
+            },
+          },
         },
       },
     });

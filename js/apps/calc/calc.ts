@@ -14,6 +14,8 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
+export const CALC_FRAME_OPTIONS = { name: "Calc", noResize: true, noMaximize: true } as const;
+
 type Op = "+" | "-" | "*" | "/";
 const MAX = 12;
 
@@ -243,13 +245,8 @@ function calcView(cx: ViewCx): { root: Window; engine: Engine } {
   }
   cx.bindKeys(keymap);
 
-  const root = cx.window
-    .title("Calc")
-    .gap(8)
-    .p(10)
-    .w(200)
-    .child(displayView(eng))
-    .child(keypadView(eng, cx));
+  const root = cx.window.title("Calc");
+  root.body.gap(8).p(10).w(200).child(displayView(eng)).child(keypadView(eng, cx));
   return { root, engine: eng };
 }
 

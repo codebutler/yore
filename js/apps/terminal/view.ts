@@ -154,7 +154,9 @@ export function buildTerminalView(
   // inside it. grow + minH(0) so the window resize flows into the terminal.
   const panesHost = new Box().grow().relative().minH(0).bg(inputColor());
 
-  const root = window.flexCol().boxBorder().fill().bg(windowColor()).child(tabbar).child(panesHost);
+  const root = window;
+  root.body.flexCol().boxBorder().fill().bg(windowColor());
+  root.child(tabbar).child(panesHost);
   return {
     root,
     panesHost,

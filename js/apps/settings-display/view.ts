@@ -204,18 +204,10 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .text("Align window edges to the desktop’s 10px cell grid while dragging and resizing."),
     );
 
-  const root = cx.window
-    .title("Appearance")
-    .gap(12)
-    .padY(12)
-    .padX(14)
-    .size(16)
-    .minW(480)
-    .maxW(480)
-    .color(fg(0.9))
-    .child(theme)
-    .child(effects)
-    .child(placement);
+  const root = cx.window;
+  root.title("Appearance");
+  root.body.gap(12).padY(12).padX(14).size(16).minW(480).maxW(480).color(fg(0.9));
+  root.child(theme).child(effects).child(placement);
 
   return { root, refresh };
 }

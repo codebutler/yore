@@ -82,7 +82,8 @@ function imagesView(window: Window, opts: ImagesViewOpts): Omit<ImagesViewHandle
   const foot = new Box().flexRow().justify("end").gap(8).padX(10).padY(8).borderTop(fg(0.15));
   foot.child(closeBtn);
 
-  const root = window.fill().minH(0);
+  const root = window;
+  root.body.fill().minH(0);
   root.children([body, foot]);
 
   return { root, rows };

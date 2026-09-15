@@ -53,6 +53,7 @@ import {
 import type { WindowGeometry } from "./map-policy.ts";
 import { getDevHook } from "../../dev-hooks.ts";
 import type { WaylandSurfaceView, WaylandWindowHost } from "./contract.ts";
+import { applyWaylandBodySize } from "./window-body-size.ts";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one
@@ -131,7 +132,10 @@ export type WaylandCompositor = {
  *   client's window geometry inset (CSD shadow-margin crop; see applyWindowGeometry).
  * @property [_stopResizeObservation] watches the frame size to drive a per-frame
  *   guest configure during an interactive resize (smooth realtime resize; wireLifecycle).
- * @property [_framedSize] last "WxH" body size handed to setBodySize (reframe dedup).
+ * @property [_framedSize] window identity and last accepted "WxH" body size
+ *   handed to setBodySize (reframe dedup).
+ * @property [_bodySizeRequest] exact body-size request currently applying; a
+ *   synchronous nested paint replaces it so stale work cannot commit.
  */
 type SurfaceRecord = {
   win: WindowHandle | null;
@@ -166,7 +170,8 @@ type SurfaceRecord = {
   _cfgRaf?: number;
   _geomInset?: boolean;
   _stopResizeObservation?: () => void;
-  _framedSize?: string;
+  _framedSize?: { readonly win: WindowHandle; readonly framed: string };
+  _bodySizeRequest?: object;
   /** True while mountWindow is in flight — prevents a title + buffer pair
    *  from starting two mounts for the same surface. */
   _mapping?: boolean;
@@ -588,7 +593,7 @@ async function boot(host: WaylandWindowHost) {
     // event, #874 W2) also fires after a move, but the dedup in
     // configureGuestToBody no-ops when the size is unchanged.
     win.onGeomSettled(() => {
-      if (win.flag("maximized")) return;
+      if (host.frameState(win).maximized) return;
       configureGuestToBody(record);
     });
     // Smooth realtime resize. yore-window resizes its body continuously during a grip
@@ -770,7 +775,7 @@ async function boot(host: WaylandWindowHost) {
     if (record?.win) {
       // A previously-untitled dialog that later gets a WM_NAME should appear
       // in the taskbar under that name, not stay hidden as a nameless chip.
-      if (caption) record.win.setTaskButtonHidden(false);
+      if (caption) host.setTaskButtonHidden(record.win, false);
       record.win.setTitle(caption);
     }
   };
@@ -789,7 +794,7 @@ async function boot(host: WaylandWindowHost) {
   events.surfaceActivationUpdated = (compositorSurface, active) => {
     if (!active) return;
     const record = surfaces.get(keyOf(compositorSurface));
-    if (record?.win && !record.win.flag("active")) {
+    if (record?.win && !host.frameState(record.win).active) {
       try {
         record.win.activate();
       } catch (e) {
@@ -839,7 +844,7 @@ async function boot(host: WaylandWindowHost) {
     if (!record?.win) return;
     const win = record.win;
     if (maximized) {
-      if (!win.flag("maximized")) host.maximize(win);
+      if (!host.frameState(win).maximized) host.maximize(win);
       // Repaint the guest to fill the working area. CSD windows are borderless
       // (no titlebar / frame / body padding), so the body content box equals the
       // working area exactly — no measurement/animation-timing dependency.
@@ -855,7 +860,7 @@ async function boot(host: WaylandWindowHost) {
         console.debug("[wayland] configureSurfaceSize (maximize) failed", String(e));
       }
     } else {
-      if (win.flag("maximized")) host.unmaximize(win);
+      if (host.frameState(win).maximized) host.unmaximize(win);
       // 0×0 = "client picks its own size": GTK restores its remembered size and
       // commits; paintSurface then frames the yore-window to it.
       record._lastCfg = null;
@@ -887,7 +892,7 @@ async function boot(host: WaylandWindowHost) {
   // from the pointerdown that started the grab, so the moves arrive here.
   events.surfaceResizeRequested = (compositorSurface, edges) => {
     const record = surfaces.get(keyOf(compositorSurface));
-    if (!record?.win || record.win.flag("maximized")) return;
+    if (!record?.win || host.frameState(record.win).maximized) return;
     const win = record.win;
     const frame = win.frame();
     record._resizing = true;
@@ -1349,7 +1354,7 @@ function resetCanvasFill(record: SurfaceRecord) {
 // whole buffer, so the client's own drop-shadow fans out beyond that edge instead
 // of the grip sitting a shadow-margin (~26px) out in empty space (#143 follow-up).
 // The full-buffer canvas is positioned absolutely and offset by -(x,y) so the
-// geometry rect lands on the body box; yore-body's clip is relaxed so the shadow
+// geometry rect lands on the body box; the WindowBody clip is relaxed so the shadow
 // overflow shows. Pointer mapping is unaffected — surfaceCoords reads the canvas's
 // own bounding rect, which still spans the whole buffer.
 //
@@ -1385,7 +1390,7 @@ function applyWindowGeometry(
   // resize (the pointer drives it, and the guest is being told to repaint at that
   // size each frame — see the ResizeObserver in wireLifecycle). Leave the buffer
   // shown as-is and don't reframe — it converges to the inset on the next idle paint.
-  const shellOwnsSize = win.flag("maximized") || resizeInProgress(record, host);
+  const shellOwnsSize = host.frameState(win).maximized || resizeInProgress(record, host);
   if (shellOwnsSize) return;
 
   if (inset && geometry) {
@@ -1407,16 +1412,11 @@ function applyWindowGeometry(
 
   const bodyW = inset && geometry ? geometry.width : bw;
   const bodyH = inset && geometry ? geometry.height : bh;
-  // Reframe once per target-size change (not per frame) so it never fights a later
-  // user resize; re-assert after a layout settle since the first buffer can arrive
-  // mid-mount, before the body box is final (setBodySize is idempotent).
-  const framed = bodyW + "x" + bodyH;
-  if (record._framedSize !== framed) {
-    record._framedSize = framed;
-    win.setBodySize(Number(bodyW), Number(bodyH));
-    requestAnimationFrame(() => {
-      if (!win.flag("maximized") && !record._resizing)
-        win.setBodySize(Number(bodyW), Number(bodyH));
-    });
-  }
+  // Reframe once per accepted target-size change (not per frame) so it never
+  // fights a later user resize.
+  applyWaylandBodySize(record, Number(bodyW), Number(bodyH), {
+    setBodySize: host.setBodySize,
+    isMaximized: (window) => host.frameState(window).maximized,
+    isResizing: (window) => !!record._resizing || host.isResizing(window),
+  });
 }

@@ -348,15 +348,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .child(previewBody);
   preview.bindVisible(computed(() => store.preview.get().kind !== "none"));
 
-  const root = window
-    .fill()
-    .minH(0)
-    .relative()
-    .child(toolbar)
-    .child(pathBar)
-    .child(listArea)
-    .child(status)
-    .child(preview);
+  const root = window;
+  root.body.fill().minH(0).relative();
+  root.child(toolbar).child(pathBar).child(listArea).child(status).child(preview);
 
   return { root };
 }

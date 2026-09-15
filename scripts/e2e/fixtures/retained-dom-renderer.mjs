@@ -1,20 +1,486 @@
+import { SelectionModel } from "/sdk/gui/widgets/selection-model.ts";
+import { List } from "/sdk/gui/widgets/list.ts";
+import { Separator } from "/sdk/gui/widgets/separator.ts";
+import { Stack } from "/sdk/gui/widgets/stack.ts";
+import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
+import { DomWindowFrameAttachment } from "/sdk/platform/renderer/window-frame-renderer.ts";
+import { DomWidgetRenderer } from "/sdk/platform/renderer/dom-renderer.ts";
+import { Window } from "/sdk/gui/widgets/window.ts";
+import { Input } from "/sdk/gui/widgets/input.ts";
+import { WidgetNode } from "/sdk/gui/widget-kernel.ts";
+
+export async function runDomWindowCommitFocusOrderContract() {
+  const frame = document.createElement("section");
+  const body = document.createElement("div");
+  body.className = "yore-window-body";
+  const input = document.createElement("input");
+  body.append(input);
+  frame.append(body);
+  document.body.append(frame);
+  const attachment = new DomWindowFrameAttachment(
+    frame,
+    { name: "Commit focus order", width: 200, height: 100 },
+    () => {},
+  );
+  attachment.bindChildren(new Map([["window-body", body]]));
+  const state = (visible) => ({
+    visible,
+    minimized: false,
+    active: true,
+    closed: false,
+    collapsed: false,
+    maximized: false,
+    taskButtonHidden: false,
+    attention: false,
+    offDesktop: false,
+    pinned: false,
+  });
+  const initial = attachment.prepareProjection(
+    { id: "commit-focus-order", revision: 1, expectedAcceptedRevision: 0, state: state(true) },
+    () => true,
+  );
+  initial.commit();
+  initial.publish();
+  input.focus();
+  const order = [];
+  input.addEventListener("blur", () => order.push("blur"));
+  input.addEventListener("focusout", () => order.push("focusout"));
+  const hidden = attachment.prepareProjection(
+    { id: "commit-focus-order", revision: 2, expectedAcceptedRevision: 1, state: state(false) },
+    () => true,
+  );
+  order.push("commit-enter");
+  hidden.commit();
+  order.push("commit-exit");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  attachment.dispose();
+  frame.remove();
+  return order;
+}
+
+export function mountDomWindowFocusContract() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  let reenter = false;
+  let mounted;
+  const field = new Input().ariaLabel("Window focus contract").value("semantic");
+  const root = new Window({ frame: { name: "Focus contract", width: 260, height: 120 } }).child(
+    field,
+  );
+  field.onFocusEvent((event) => {
+    if (!event.focused && reenter) {
+      reenter = false;
+      root.setVisibility(true);
+      mounted.flush();
+      field.focus(true);
+    }
+  });
+  const environment = createDomUiEnvironment(host);
+  mounted = environment.mount(root);
+  root.setVisibility(true);
+  mounted.flush();
+  const frame = host.querySelector(".yore-window");
+  const body = frame?.querySelector(".yore-window-body");
+  const input = body?.shadowRoot?.querySelector('input[aria-label="Window focus contract"]');
+  if (
+    !(input instanceof HTMLInputElement) ||
+    !(frame instanceof HTMLElement) ||
+    !(body instanceof HTMLElement)
+  )
+    throw new Error("Window focus contract was not realized");
+  const flush = () => mounted.flush();
+  const deeplyFocused = () => {
+    let active = document.activeElement;
+    while (active instanceof HTMLElement && active.shadowRoot?.activeElement)
+      active = active.shadowRoot.activeElement;
+    return active === input;
+  };
+  window.__windowFocusContract = {
+    read: () => ({
+      value: input.value,
+      focused: deeplyFocused(),
+      rootInert: frame.inert,
+      bodyInert: body.inert,
+    }),
+    hide: () => {
+      root.setVisibility(false);
+      flush();
+    },
+    show: () => {
+      root.setVisibility(true);
+      flush();
+    },
+    minimize: () => {
+      root.applyFrameState({ minimized: true });
+      flush();
+    },
+    restore: () => {
+      root.applyFrameState({ minimized: false });
+      flush();
+    },
+    close: () => {
+      root.applyFrameState({ closed: true });
+      flush();
+    },
+    reopen: () => {
+      root.applyFrameState({ closed: false, visible: true });
+      flush();
+    },
+    collapse: () => {
+      root.applyFrameState({ collapsed: true });
+      flush();
+    },
+    expand: () => {
+      root.applyFrameState({ collapsed: false });
+      flush();
+    },
+    hideAndReenter: () => {
+      reenter = true;
+      root.setVisibility(false);
+      flush();
+    },
+    dispose: () => {
+      environment.dispose();
+      host.remove();
+      delete window.__windowFocusContract;
+    },
+  };
+}
+
+export function runDomWindowLegacyReleaseContract() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const gesture = new WidgetNode("box");
+  const root = new Window({ frame: { name: "Legacy release", width: 240, height: 100 } }).child(
+    gesture,
+  );
+  const renderer = new DomWidgetRenderer();
+  let tree;
+  let mode = "none";
+  let revision = 1;
+  let replacementCapture;
+  const events = (event) => {
+    if (event.type !== "drag" || event.phase !== "cancel") return { type: "ignored" };
+    if (mode === "reenter") {
+      const prepared = renderer.prepareWindowFrameProjection(tree, {
+        id: root.id,
+        revision: 2,
+        expectedAcceptedRevision: 1,
+        state: frameState(),
+      });
+      prepared.commit();
+      prepared.publish();
+      revision = 2;
+      replacementCapture = { attachment: tree.attachments.get(gesture.id) };
+      tree.genericPointerCaptures.set(event.pointerId, replacementCapture);
+    }
+    if (mode === "throw") throw new Error("injected legacy cancel failure");
+    return { type: "ignored" };
+  };
+  const inputs = new Proxy(
+    { groupNamespace: "legacy-release" },
+    { get: (target, key) => (key in target ? target[key] : () => ({ type: "ignored" })) },
+  );
+  const frameState = (changes = {}) => ({
+    visible: true,
+    minimized: false,
+    active: true,
+    closed: false,
+    collapsed: false,
+    maximized: false,
+    taskButtonHidden: false,
+    attention: false,
+    offDesktop: false,
+    pinned: false,
+    ...changes,
+  });
+  tree = renderer.mount(root.snapshot(), host, events, inputs);
+  const initial = renderer.prepareWindowFrameProjection(tree, {
+    id: root.id,
+    revision,
+    expectedAcceptedRevision: 0,
+    state: frameState(),
+  });
+  initial.commit();
+  initial.publish();
+  const attachment = tree.attachments.get(gesture.id);
+  const track = () => ({
+    attachment,
+    pointerType: "mouse",
+    startX: 1,
+    startY: 2,
+    lastX: 3,
+    lastY: 4,
+  });
+  const reentrantTrack = track(41);
+  tree.drags.set(41, reentrantTrack);
+  mode = "reenter";
+  renderer.releaseWindowLegacyInput(tree, { id: root.id, bodyOnly: true, acceptedRevision: 1 });
+  const reentrant = {
+    revision,
+    oldTrackPreserved: tree.drags.get(41) === reentrantTrack,
+    newCapturePreserved: tree.genericPointerCaptures.get(41) === replacementCapture,
+  };
+  tree.drags.delete(41);
+  tree.genericPointerCaptures.delete(41);
+
+  const throwingTrack = track(42);
+  tree.drags.set(42, throwingTrack);
+  mode = "throw";
+  let originalError = null;
+  try {
+    renderer.releaseWindowLegacyInput(tree, { id: root.id, bodyOnly: true, acceptedRevision: 2 });
+  } catch (error) {
+    originalError = error.errors?.[0]?.message ?? error.message;
+  }
+  const throwing = { originalError, oldTrackCleared: !tree.drags.has(42) };
+  renderer.unmount(tree);
+  host.remove();
+  return { reentrant, throwing };
+}
+
+export function runIntegratedDomWindowFrameProjectionContract() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = new Window({ frame: { name: "Integrated projection", width: 320, height: 300 } });
+  const renderer = new DomWidgetRenderer();
+  let operation = 0;
+  const inputs = new Proxy(
+    { groupNamespace: "window-projection" },
+    {
+      get(target, key) {
+        if (key in target) return target[key];
+        if (
+          key === "beginButtonOperation" ||
+          key === "beginCheckOperation" ||
+          key === "beginSliderOperation"
+        )
+          return () => ++operation;
+        if (key === "requestFocus") return () => "confirmed";
+        return () => ({ handled: false, nativeDefault: "allow", effect: { type: "none" } });
+      },
+    },
+  );
+  const snapshot = root.snapshot();
+  const tree = renderer.mount(snapshot, host, () => {}, inputs);
+  const state = (changes = {}) => ({
+    visible: true,
+    minimized: false,
+    active: true,
+    closed: false,
+    collapsed: false,
+    maximized: false,
+    taskButtonHidden: false,
+    attention: false,
+    offDesktop: false,
+    pinned: false,
+    ...changes,
+  });
+  const project = (revision, expectedAcceptedRevision, value) => {
+    const prepared = renderer.prepareWindowFrameProjection(tree, {
+      id: root.id,
+      revision,
+      expectedAcceptedRevision,
+      state: value,
+    });
+    prepared.commit();
+    prepared.publish();
+  };
+  project(1, 0, state());
+  project(2, 1, state({ collapsed: true }));
+  const frame = host.querySelector("section.yore-window");
+  const oldBody = frame?.querySelector(".yore-window-body");
+  if (!(frame instanceof HTMLElement) || !(oldBody instanceof HTMLElement))
+    throw new Error("integrated Window frame was not realized");
+  renderer.apply(tree, [
+    {
+      type: "layout",
+      id: root.id,
+      changes: { height: { unit: "px", value: 420 } },
+    },
+  ]);
+  const collapsedHeight = `${Math.round(Number.parseFloat(frame.style.height))}px`;
+
+  const replaceBody = (node) => {
+    if (node.kind === "window-body") return { ...node, id: `${node.id}:replacement` };
+    return { ...node, children: node.children.map(replaceBody) };
+  };
+  const replacementChildren = snapshot.children.map(replaceBody);
+  const pendingOldBody = renderer.prepareWindowFrameProjection(tree, {
+    id: root.id,
+    revision: 3,
+    expectedAcceptedRevision: 2,
+    state: state(),
+  });
+  renderer.apply(tree, [{ type: "children", id: root.id, children: replacementChildren }]);
+  let replacementRejected = false;
+  try {
+    pendingOldBody.commit();
+  } catch {
+    replacementRejected = true;
+  }
+  pendingOldBody.rollback();
+  const newBody = frame.querySelector(".yore-window-body");
+  const replacement = {
+    rejected: replacementRejected,
+    replaced: newBody !== oldBody,
+    newBodyInert: newBody?.inert,
+    newBodyHeight: newBody?.style.height,
+    oldBodyInert: oldBody.inert,
+  };
+  project(4, 2, state());
+  const expandedHeight = frame.style.height;
+  renderer.unmount(tree);
+  host.remove();
+  return { collapsedHeight, expandedHeight, replacement };
+}
+
+export async function runDomWindowFrameProjectionContract() {
+  const frame = document.createElement("section");
+  const titlebar = document.createElement("div");
+  titlebar.className = "yore-titlebar";
+  titlebar.style.height = "20px";
+  const body = document.createElement("div");
+  body.className = "yore-window-body";
+  body.style.height = "280px";
+  frame.append(titlebar, body);
+  document.body.append(frame);
+  const attachment = new DomWindowFrameAttachment(
+    frame,
+    { name: "Projection probe", width: 320, height: 300 },
+    () => {
+      throw new Error("projection emitted a frame event");
+    },
+  );
+  attachment.bindChildren(
+    new Map([
+      ["window-titlebar", titlebar],
+      ["window-body", body],
+    ]),
+  );
+  let current = true;
+  const state = (changes = {}) => ({
+    visible: true,
+    minimized: false,
+    active: true,
+    closed: false,
+    collapsed: false,
+    maximized: false,
+    taskButtonHidden: false,
+    attention: false,
+    offDesktop: false,
+    pinned: false,
+    ...changes,
+  });
+  const prepare = (revision, expectedAcceptedRevision, value) =>
+    attachment.prepareProjection(
+      { id: "projection-window", revision, expectedAcceptedRevision, state: value },
+      () => current,
+    );
+  const initial = prepare(1, 0, state());
+  initial.commit();
+  initial.publish();
+
+  const collapsed = prepare(2, 1, state({ collapsed: true }));
+  collapsed.commit();
+  collapsed.publish();
+  const expanded = prepare(3, 2, state());
+  expanded.commit();
+  expanded.publish();
+  const rollbackDuringExpand = prepare(4, 3, state({ collapsed: true }));
+  rollbackDuringExpand.commit();
+  rollbackDuringExpand.rollback();
+  await new Promise((resolve) => setTimeout(resolve, 240));
+  const rollback = {
+    collapsed: frame.classList.contains("collapsed"),
+    height: frame.style.height,
+    bodyHeight: body.style.height,
+    bodyTransition: body.style.transition,
+    inert: body.inert,
+  };
+
+  const collapseAgain = prepare(5, 3, state({ collapsed: true }));
+  collapseAgain.commit();
+  collapseAgain.publish();
+  const collapsedPhysicalHeight = frame.style.height;
+  attachment.applyAuthoredLayout(() => {
+    frame.style.height = "420px";
+  }, true);
+  const authoredWhileCollapsed = {
+    physicalHeight: frame.style.height,
+    retainedPhysicalHeight: collapsedPhysicalHeight,
+  };
+  const expandLatest = prepare(6, 5, state());
+  expandLatest.commit();
+  expandLatest.publish();
+  await new Promise((resolve) => setTimeout(resolve, 240));
+  authoredWhileCollapsed.expandedHeight = frame.style.height;
+
+  const replacedBodyProjection = prepare(7, 6, state({ collapsed: true }));
+  const replacementBody = document.createElement("div");
+  replacementBody.className = "yore-window-body";
+  frame.replaceChild(replacementBody, body);
+  attachment.bindChildren(
+    new Map([
+      ["window-titlebar", titlebar],
+      ["window-body", replacementBody],
+    ]),
+  );
+  let replacedBodyRejected = false;
+  try {
+    replacedBodyProjection.commit();
+  } catch {
+    replacedBodyRejected = true;
+  }
+  replacedBodyProjection.rollback();
+  const replacementProjection = prepare(8, 6, state());
+  replacementProjection.commit();
+  replacementProjection.publish();
+  const replacementBodyAvailable = !replacementBody.inert;
+
+  const pinned = prepare(9, 8, state({ pinned: true }));
+  pinned.commit();
+  pinned.publish();
+  if (!frame.hasAttribute("sticky") || !frame.hasAttribute("no-task-button"))
+    throw new Error("pinned Window presentation was not realized");
+  const taskButtonHidden = prepare(10, 9, state({ taskButtonHidden: true }));
+  taskButtonHidden.commit();
+  taskButtonHidden.publish();
+  if (frame.hasAttribute("sticky") || !frame.hasAttribute("no-task-button"))
+    throw new Error("task-button Window presentation was not realized independently");
+  const ordinary = prepare(11, 10, state());
+  ordinary.commit();
+  ordinary.publish();
+  if (frame.hasAttribute("sticky") || frame.hasAttribute("no-task-button"))
+    throw new Error("ordinary Window presentation retained policy attributes");
+
+  const stale = prepare(12, 11, state({ visible: false }));
+  current = false;
+  let staleCommitRejected = false;
+  try {
+    stale.commit();
+  } catch {
+    staleCommitRejected = true;
+  }
+  stale.rollback();
+  stale.publish();
+  const staleDidNotWrite = frame.classList.contains("visible");
+
+  attachment.dispose();
+  frame.remove();
+  return {
+    rollback,
+    authoredWhileCollapsed,
+    replacedBodyRejected,
+    replacementBodyAvailable,
+    staleCommitRejected,
+    staleDidNotWrite,
+  };
+}
+
 export async function runRetainedDomContract() {
-  const { WidgetNode, DomWidgetRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
-  const {
-    Box,
-    Button,
-    Checkbox,
-    Grid,
-    Heading,
-    Label,
-    List,
-    Progress,
-    Select,
-    SelectionModel,
-    Separator,
-    Slider,
-    Stack,
-  } = retainedWidgets;
+  const { WidgetNode, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { Box, Button, Checkbox, Grid, Heading, Label, Progress, Select, Slider } = retainedWidgets;
   const { computed, signal } = reactive;
   const routedEvents = [];
   const controlEvents = [];
@@ -135,7 +601,8 @@ export async function runRetainedDomContract() {
     .append(gesture)
     .append(collection);
 
-  const mounted = root.mount(new DomWidgetRenderer(), host);
+  const environment = createDomUiEnvironment(host);
+  const mounted = environment.mount(root);
   const input = host.querySelector('input[aria-label="Retained field"]');
   const scrollElement = host.querySelector('[aria-label="Contract scroller"]');
   if (!(input instanceof HTMLInputElement) || !(scrollElement instanceof HTMLElement)) {
@@ -271,8 +738,7 @@ export async function runRetainedDomContract() {
   ) {
     throw new Error("retained controls were not realized");
   }
-  checkboxElement.checked = true;
-  checkboxElement.dispatchEvent(new Event("change", { bubbles: true }));
+  checkboxElement.click();
   const labeledInput = [...host.querySelectorAll('input[type="checkbox"]')].find(
     (element) => element !== checkboxElement,
   );
@@ -432,10 +898,11 @@ export async function runRetainedDomContract() {
     title: compoundElement.title,
     text: tooltipElement?.textContent ?? null,
     open: tooltipElement?.classList.contains("open") ?? false,
-    wired: compoundElement.__cbTooltipWired === true,
+    closedAfterLeave: false,
   };
   compoundElement.dispatchEvent(new PointerEvent("pointerleave"));
-  mounted.dispose();
+  tooltipState.closedAfterLeave = !tooltipElement?.classList.contains("open");
+  environment.dispose();
 
   return {
     movedState,
@@ -455,8 +922,227 @@ export async function runRetainedDomContract() {
   };
 }
 
+// Native Button contract fixture. Trusted input is supplied by the retained
+// browser runner; this module only exposes toolkit state and native observations.
+export function mountRetainedButtonContract() {
+  const { retainedWidgets } = window.__retainedDomModules;
+  const { Box, Button, Label } = retainedWidgets;
+  const form = document.createElement("form");
+  form.id = "retained-button-contract-host";
+  form.style.cssText =
+    "position:fixed;left:20px;top:20px;z-index:2147483647;display:flex;gap:8px;padding:8px;background:white";
+  const secondForm = document.createElement("form");
+  secondForm.style.cssText = form.style.cssText;
+  secondForm.style.top = "120px";
+  const host = document.createElement("div");
+  const nativeInput = document.createElement("input");
+  nativeInput.name = "proof";
+  nativeInput.value = "initial";
+  nativeInput.defaultValue = "initial";
+  form.append(nativeInput, host);
+  document.body.append(form, secondForm);
+
+  const state = {
+    pointerResponse: "none",
+    keyResponse: "none",
+    pressResponse: "none",
+    presses: 0,
+    submits: 0,
+    resets: 0,
+    nativeClicks: 0,
+    formClicks: 0,
+    reparentOnPress: false,
+    appendStatusOnPress: false,
+    semanticFocused: false,
+    trace: [],
+  };
+  const respond = (event, mode) => {
+    if (mode === "prevent-default") event.preventDefault();
+    else if (mode === "consume") event.consume();
+  };
+  const submit = new Button("Contract submit")
+    .type("submit")
+    .onPointer((event) => {
+      state.trace.push(`pointer:${event.phase}`);
+      if (state.pointerResponse === event.phase) return { type: "prevent-default" };
+      if (state.pointerResponse === `consume-${event.phase}`) return { type: "consume" };
+    })
+    .onKeyEvent(() =>
+      state.keyResponse === "stop-propagation" ? { type: "stop-propagation" } : undefined,
+    )
+    .onFocusEvent((event) => {
+      state.semanticFocused = event.focused;
+    })
+    .onClick((event) => {
+      state.trace.push("press");
+      state.presses++;
+      respond(event, state.pressResponse);
+      if (state.reparentOnPress) {
+        state.reparentOnPress = false;
+        alternate.append(submit);
+        secondForm.append(host);
+        root.flush();
+      }
+      if (state.appendStatusOnPress) {
+        state.appendStatusOnPress = false;
+        alternate.append(new Label("Unrelated status"));
+        root.flush();
+      }
+    })
+    .onPress(() =>
+      state.pressResponse === "stop-propagation" ? { type: "stop-propagation" } : undefined,
+    );
+  const reset = new Button("Contract reset").type("reset").onClick(() => {
+    state.trace.push("reset-press");
+    state.presses++;
+  });
+  const source = new Box().flexRow().gap(8).children([submit, reset]);
+  const alternate = new Box().flexRow().gap(8);
+  const root = new Box().children([source, alternate]);
+  const environment = createDomUiEnvironment(host);
+  environment.mount(root);
+  const submitElement = [...host.querySelectorAll("button")].find(
+    (element) => element.textContent === "Contract submit",
+  );
+  const resetElement = [...host.querySelectorAll("button")].find(
+    (element) => element.textContent === "Contract reset",
+  );
+  if (
+    !(submitElement instanceof HTMLButtonElement) ||
+    !(resetElement instanceof HTMLButtonElement)
+  ) {
+    environment.dispose();
+    form.remove();
+    throw new Error("native Button contract was not realized");
+  }
+  submitElement.addEventListener("click", (event) => {
+    state.nativeClicks++;
+    state.trace.push(`native-click:${event.isTrusted ? "trusted" : "programmatic"}`);
+  });
+  form.addEventListener("click", () => {
+    state.formClicks++;
+    state.trace.push("form-click");
+  });
+  form.addEventListener("submit", (event) => {
+    state.submits++;
+    state.trace.push("submit");
+    event.preventDefault();
+  });
+  secondForm.addEventListener("submit", (event) => {
+    state.submits++;
+    state.trace.push("submit-second");
+    event.preventDefault();
+  });
+  form.addEventListener("reset", () => {
+    state.resets++;
+    state.trace.push("reset");
+  });
+
+  return {
+    read: () => ({
+      ...state,
+      trace: [...state.trace],
+      focused: document.activeElement === submitElement,
+      focusedLabel:
+        document.activeElement instanceof HTMLElement ? document.activeElement.textContent : null,
+      value: nativeInput.value,
+    }),
+    resetState() {
+      state.pointerResponse = "none";
+      state.keyResponse = "none";
+      state.pressResponse = "none";
+      state.reparentOnPress = false;
+      state.appendStatusOnPress = false;
+      state.presses = 0;
+      state.submits = 0;
+      state.resets = 0;
+      state.nativeClicks = 0;
+      state.formClicks = 0;
+      state.trace.length = 0;
+      nativeInput.value = "changed";
+      nativeInput.focus();
+    },
+    setPointerResponse(value) {
+      state.pointerResponse = value;
+    },
+    setKeyResponse(value) {
+      state.keyResponse = value;
+    },
+    setPressResponse(value) {
+      state.pressResponse = value;
+    },
+    activateSubmit: () => submit.activate(),
+    activateReset: () => reset.activate(),
+    disableSubmit: (value) => submit.disabled(value),
+    reparentSubmitOnPress: () => {
+      state.reparentOnPress = true;
+    },
+    appendStatusOnPress: () => {
+      state.appendStatusOnPress = true;
+    },
+    focusSubmit: () => submit.focus(),
+    removeAndReinsertFocusedSubmit() {
+      submit.focus();
+      source.remove(submit);
+      source.append(submit);
+      root.flush();
+    },
+    dispose() {
+      environment.dispose();
+      form.remove();
+      secondForm.remove();
+    },
+  };
+}
+
+export function mountRetainedWindowButtonLifecycle() {
+  const { Box, Button, Window } = window.__retainedDomModules.retainedWidgets;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const state = { presses: 0, semanticFocused: false };
+  const button = new Button("Window lifecycle button")
+    .onFocusEvent((event) => {
+      state.semanticFocused = event.focused;
+    })
+    .onClick(() => {
+      state.presses++;
+    });
+  const body = new Box().child(button);
+  const root = new Window({
+    frame: { name: "Window Button Lifecycle", width: 280, height: 100 },
+  }).child(body);
+  const environment = createDomUiEnvironment(host);
+  environment.mount(root);
+  // This fixture owns a standalone host, so admit its initial Window before
+  // testing focus retention across child detach/reinsert.
+  root.reveal(false);
+  const focusedElement = () => {
+    let active = document.activeElement;
+    while (active instanceof HTMLElement && active.shadowRoot?.activeElement)
+      active = active.shadowRoot.activeElement;
+    return active;
+  };
+  return {
+    removeAndReinsert() {
+      button.focus();
+      body.remove(button);
+      body.append(button);
+      root.flush();
+    },
+    read: () => ({
+      presses: state.presses,
+      semanticFocused: state.semanticFocused,
+      physicallyFocused: focusedElement()?.textContent === "Window lifecycle button",
+    }),
+    dispose() {
+      environment.dispose();
+      host.remove();
+    },
+  };
+}
+
 export function mountRetainedTreeContract() {
-  const { DomWidgetRenderer, retainedWidgets } = window.__retainedDomModules;
+  const { retainedWidgets } = window.__retainedDomModules;
   const { Tree } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-tree-contract-host";
@@ -501,7 +1187,8 @@ export function mountRetainedTreeContract() {
       if (key === "Delete") preventDefault();
     })
     .onMove((source, target) => state.moves.push(`${source}->${target ?? "root"}`));
-  const mounted = tree.mount(new DomWidgetRenderer(), host);
+  const environment = createDomUiEnvironment(host);
+  environment.mount(tree);
   const alpha = host.querySelector('[role="treeitem"][aria-label="Alpha.txt"]');
   if (!(alpha instanceof HTMLElement)) throw new Error("retained Tree rows were not realized");
 
@@ -510,7 +1197,7 @@ export function mountRetainedTreeContract() {
   window.__retainedTreeIdentity = () =>
     host.querySelector('[role="treeitem"][aria-label="Alpha.txt"]') === alpha;
   window.__retainedTreeDispose = () => {
-    mounted.dispose();
+    environment.dispose();
     host.remove();
   };
 
@@ -519,11 +1206,12 @@ export function mountRetainedTreeContract() {
     rowHeight: alpha.getBoundingClientRect().height,
     alphaPaddingLeft: getComputedStyle(alpha).paddingLeft,
     scrollbar: getComputedStyle(host.querySelector('[role="tree"]')).scrollbarWidth,
+    scrollbarSkin: host.querySelector('[role="tree"]').getAttribute("data-yore-scrollbar"),
   };
 }
 
 export function mountRetainedSplitViewContract(seedStorage = true) {
-  const { DomWidgetRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { retainedWidgets, reactive } = window.__retainedDomModules;
   const { Box, Label, SplitView } = retainedWidgets;
   const { signal } = reactive;
   const pixelKey = "yore-splitter.retained-split-contract";
@@ -591,7 +1279,8 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
     .h(190);
 
   const root = new Box().flexCol().gap(12).fill().children([pixelSplit, ratioSplit]);
-  const mounted = root.mount(new DomWidgetRenderer(), host);
+  const environment = createDomUiEnvironment(host);
+  environment.mount(root);
   const pixelElement = host.querySelector('[aria-label="Split pixel pane A"]');
   const ratioElement = host.querySelector('[aria-label="Split ratio pane A"]');
   if (!(pixelElement instanceof HTMLElement) || !(ratioElement instanceof HTMLElement)) {
@@ -629,14 +1318,14 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
     host.querySelector('[aria-label="Split pixel pane A"]') === pixelElement &&
     host.querySelector('[aria-label="Split ratio pane A"]') === ratioElement;
   window.__retainedSplitDispose = () => {
-    mounted.dispose();
+    environment.dispose();
     host.remove();
   };
   return state();
 }
 
 export function mountRetainedRailFilterContract() {
-  const { DomWidgetRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { retainedWidgets, reactive } = window.__retainedDomModules;
   const { Box, Label, SearchField, Sidebar } = retainedWidgets;
   const { signal } = reactive;
   const current = signal("all");
@@ -686,7 +1375,8 @@ export function mountRetainedRailFilterContract() {
     .child(search)
     .child(new Label("Filter contract").mT(16).opacity(0.6));
   const root = new Box().flexRow().items("stretch").fill().gap(12).children([sidebar, content]);
-  const mounted = root.mount(new DomWidgetRenderer(), host);
+  const environment = createDomUiEnvironment(host);
+  environment.mount(root);
   const navigation = host.querySelector('[role="navigation"]');
   const games = navigation?.querySelectorAll('[role="button"]')[1];
   const input = host.querySelector('[aria-label="Search programs"]');
@@ -727,14 +1417,14 @@ export function mountRetainedRailFilterContract() {
     navigation.querySelectorAll('[role="button"]')[1] === games &&
     host.querySelector('[aria-label="Search programs"]') === input;
   window.__retainedRailDispose = () => {
-    mounted.dispose();
+    environment.dispose();
     host.remove();
   };
   return read();
 }
 
 export function mountRetainedReorderContract() {
-  const { DomWidgetRenderer, retainedWidgets } = window.__retainedDomModules;
+  const { retainedWidgets } = window.__retainedDomModules;
   const { Box, Button, Label } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-reorder-contract-host";
@@ -799,7 +1489,8 @@ export function mountRetainedReorderContract() {
       },
     })
     .children([makeItem("alpha", "Alpha"), makeItem("beta", "Beta"), makeItem("gamma", "Gamma")]);
-  const mounted = strip.mount(new DomWidgetRenderer(), host);
+  const environment = createDomUiEnvironment(host);
+  environment.mount(strip);
   const alpha = host.querySelector('[aria-label="Reorder Alpha"]');
   if (!(alpha instanceof HTMLElement)) throw new Error("retained reorder items were not realized");
 
@@ -808,7 +1499,7 @@ export function mountRetainedReorderContract() {
   window.__retainedReorderIdentity = () =>
     host.querySelector('[aria-label="Reorder Alpha"]') === alpha;
   window.__retainedReorderDispose = () => {
-    mounted.dispose();
+    environment.dispose();
     host.remove();
   };
   return {
@@ -819,7 +1510,7 @@ export function mountRetainedReorderContract() {
 }
 
 export function mountRetainedIconGridContract() {
-  const { DomWidgetRenderer, retainedWidgets, keyboard } = window.__retainedDomModules;
+  const { retainedWidgets, keyboard } = window.__retainedDomModules;
   const { Box, IconGrid, Label } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-icon-grid-contract-host";
@@ -879,7 +1570,8 @@ export function mountRetainedIconGridContract() {
     return handled;
   });
   grid.own(offKeys);
-  const mounted = grid.mount(new DomWidgetRenderer(), host);
+  const environment = createDomUiEnvironment(host);
+  environment.mount(grid);
   const musicTile = [...host.querySelectorAll('[role="gridcell"]')].find((tile) =>
     tile.textContent.includes("Music"),
   );
@@ -893,7 +1585,7 @@ export function mountRetainedIconGridContract() {
       tile.textContent.includes("Music"),
     ) === musicTile;
   window.__retainedIconGridDispose = () => {
-    mounted.dispose();
+    environment.dispose();
     host.remove();
   };
   return {
@@ -904,7 +1596,7 @@ export function mountRetainedIconGridContract() {
 }
 
 export function mountRetainedVirtualListContract() {
-  const { DomWidgetRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { retainedWidgets, reactive } = window.__retainedDomModules;
   const { Box, Label, VirtualList } = retainedWidgets;
   const { computed, onCleanup, signal } = reactive;
   const host = document.createElement("div");
@@ -950,7 +1642,8 @@ export function mountRetainedVirtualListContract() {
         );
     },
   ).fill();
-  const mounted = list.mount(new DomWidgetRenderer(), host);
+  const environment = createDomUiEnvironment(host);
+  environment.mount(list);
 
   window.__retainedVirtualList = list;
   window.__retainedVirtualItems = items;
@@ -965,7 +1658,7 @@ export function mountRetainedVirtualListContract() {
       row.textContent.includes(label),
     ) === window.__retainedVirtualCaptured;
   window.__retainedVirtualDispose = () => {
-    mounted.dispose();
+    environment.dispose();
     host.remove();
   };
   return {

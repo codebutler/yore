@@ -1,9 +1,11 @@
 // Burn — Compiz's "close window with fire".
 //
 // The window's warm html-in-canvas bitmap is torn up by a noise-thresholded
-// dissolve that sweeps bottom-to-top, charring and igniting the edge as it
-// goes, while a few hundred additive embers peel off the burn line and drift
-// up. Two passes on one overlay:
+// dissolve that spreads out from the control that closed the window (the
+// titlebar close button) — or, with no such control (keyboard, menu, app
+// code), sweeps bottom-to-top — charring and igniting the edge as it goes,
+// while a few hundred additive embers peel off the burn line and drift up.
+// Two passes on one overlay:
 //
 //   1. the window quad — `discard` everything the front has consumed, darken
 //      the paper just ahead of it, add a hot rim right at it;
@@ -42,8 +44,26 @@ const QUAD_VERT = `
   }
 `;
 
-// The burn front is a noisy horizontal sweep. `d` is how far a texel still is
-// from being consumed; the scorch and the flame line are both functions of it,
+// How far a point (window uv) is from where the fire starts, 0..1. Radial mode
+// measures in screen pixels from the origin, so the front is a circle on
+// screen, and normalizes between the rect's nearest and farthest points from
+// it — the fire starts at once and finishes on schedule wherever the origin
+// is (even outside the rect, for a cluster member that didn't own the button).
+// Shared by both passes: the quad's front and the embers' ignition MUST agree.
+const FRONT_GLSL = `
+  uniform float u_radial;   // 0: bottom-up sweep, 1: out from u_origin
+  uniform vec2 u_origin;    // origin in window uv (may lie outside 0..1)
+  uniform vec2 u_px;        // window size in px
+  uniform vec2 u_range;     // nearest, farthest px distance from the origin
+  float frontDist(vec2 uv) {
+    if (u_radial < 0.5) return 1.0 - uv.y;  // 0 at the bottom edge
+    float r = length((uv - u_origin) * u_px);
+    return clamp((r - u_range.x) / max(u_range.y - u_range.x, 1.0), 0.0, 1.0);
+  }
+`;
+
+// The burn front is a noisy sweep away from the origin. `d` is how far a texel
+// still is from being consumed; the scorch and the flame line are both functions of it,
 // which is what keeps them glued to the ragged dissolve boundary. Two noise
 // octaves at different scales give the front big tongues plus fine fringe;
 // u_noiseScale keeps those features the same SIZE ON SCREEN whatever the
@@ -55,12 +75,13 @@ const QUAD_FRAG = `
   uniform sampler2D u_noise;
   uniform vec2 u_noiseScale;
   uniform float u_progress;
+  ${FRONT_GLSL}
 
   void main() {
     vec4 c = texture2D(u_tex, v_uv);
     float n = texture2D(u_noise, v_uv * u_noiseScale).r * 0.72
             + texture2D(u_noise, v_uv * u_noiseScale * 2.7 + 0.37).r * 0.28;
-    float height = 1.0 - v_uv.y;              // 0 at the bottom edge
+    float height = frontDist(v_uv);
     float burn = height * 0.72 + n * 0.38;    // ragged front
     float front = u_progress * 1.28;          // overshoot: finish the top row
     float d = burn - front;
@@ -85,9 +106,10 @@ const PART_VERT = `
   uniform float u_progress;
   uniform float u_dpr;
   varying float v_life;
+  ${FRONT_GLSL}
 
   void main() {
-    float height = 1.0 - a_seed.y;
+    float height = frontDist(a_seed.xy);
     float ignite = (height * 0.72 + a_seed.z * 0.38) / 1.28;
     float life = (u_progress - ignite) / 0.42;
     if (life < 0.0 || life > 1.0) {
@@ -118,9 +140,27 @@ const PART_FRAG = `
   }
 `;
 
+/** frontDist()'s uniforms, located once per program. */
+interface FrontUniforms {
+  radial: WebGLUniformLocation;
+  origin: WebGLUniformLocation;
+  px: WebGLUniformLocation;
+  range: WebGLUniformLocation;
+}
+
+function frontUniforms(gl: WebGLRenderingContext, prog: WebGLProgram): FrontUniforms {
+  return {
+    radial: uniform(gl, prog, "u_radial"),
+    origin: uniform(gl, prog, "u_origin"),
+    px: uniform(gl, prog, "u_px"),
+    range: uniform(gl, prog, "u_range"),
+  };
+}
+
 interface BurnStage extends EffectStage {
   quad: {
     prog: WebGLProgram;
+    front: FrontUniforms;
     clip: number;
     uv: number;
     progress: WebGLUniformLocation;
@@ -130,6 +170,7 @@ interface BurnStage extends EffectStage {
   };
   part: {
     prog: WebGLProgram;
+    front: FrontUniforms;
     seed: number;
     rect: WebGLUniformLocation;
     viewport: WebGLUniformLocation;
@@ -214,6 +255,7 @@ function stage(): BurnStage | null {
     ...base,
     quad: {
       prog: quadProg,
+      front: frontUniforms(gl, quadProg),
       clip: gl.getAttribLocation(quadProg, "a_clip"),
       uv: gl.getAttribLocation(quadProg, "a_uv"),
       progress: uniform(gl, quadProg, "u_progress"),
@@ -223,6 +265,7 @@ function stage(): BurnStage | null {
     },
     part: {
       prog: partProg,
+      front: frontUniforms(gl, partProg),
       seed: gl.getAttribLocation(partProg, "a_seed"),
       rect: uniform(gl, partProg, "u_rect"),
       viewport: uniform(gl, partProg, "u_viewport"),
@@ -238,8 +281,33 @@ function stage(): BurnStage | null {
 
 type RectLike = { left: number; top: number; width: number; height: number };
 
+/** Where the fire starts, precomputed for frontDist(). */
+type BurnOrigin = { u: number; v: number; near: number; far: number };
+
+/**
+ * The origin rect's center in `rect`'s uv, plus the nearest and farthest
+ * distances (px) from it to any point of `rect`. Null means bottom-up sweep.
+ */
+export function burnOrigin(rect: RectLike, origin: RectLike | null | undefined): BurnOrigin | null {
+  if (!origin || !(origin.width >= 0) || !(origin.height >= 0)) return null;
+  const x = origin.left + origin.width / 2 - rect.left;
+  const y = origin.top + origin.height / 2 - rect.top;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const nearX = Math.max(0, -x, x - rect.width);
+  const nearY = Math.max(0, -y, y - rect.height);
+  const farX = Math.max(Math.abs(x), Math.abs(x - rect.width));
+  const farY = Math.max(Math.abs(y), Math.abs(y - rect.height));
+  return {
+    u: x / rect.width,
+    v: y / rect.height,
+    near: Math.hypot(nearX, nearY),
+    far: Math.hypot(farX, farY),
+  };
+}
+
 type BurnRun = {
   rect: RectLike;
+  origin: BurnOrigin | null;
   tex: WebGLTexture;
   seedBuf: WebGLBuffer;
   start: number;
@@ -263,6 +331,14 @@ function seedBuffer(gl: WebGLRenderingContext): WebGLBuffer {
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   return buf;
+}
+
+function setFront(gl: WebGLRenderingContext, loc: FrontUniforms, run: BurnRun) {
+  const o = run.origin;
+  gl.uniform1f(loc.radial, o ? 1 : 0);
+  gl.uniform2f(loc.origin, o?.u ?? 0, o?.v ?? 0);
+  gl.uniform2f(loc.px, run.rect.width, run.rect.height);
+  gl.uniform2f(loc.range, o?.near ?? 0, o?.far ?? 1);
 }
 
 function drawRun(st: BurnStage, run: BurnRun, p: number, vw: number, vh: number, dpr: number) {
@@ -295,6 +371,7 @@ function drawRun(st: BurnStage, run: BurnRun, p: number, vw: number, vh: number,
   gl.uniform1i(st.quad.noise, 1);
   gl.activeTexture(gl.TEXTURE0);
   gl.uniform1f(st.quad.progress, p);
+  setFront(gl, st.quad.front, run);
   // ~one noise tile per 190 screen px, so flame detail reads the same on a
   // 200px dialog and a maximized editor.
   gl.uniform2f(st.quad.noiseScale, width / 190, height / 190);
@@ -312,6 +389,7 @@ function drawRun(st: BurnStage, run: BurnRun, p: number, vw: number, vh: number,
   gl.uniform2f(st.part.viewport, vw, vh);
   gl.uniform1f(st.part.progress, p);
   gl.uniform1f(st.part.dpr, dpr);
+  setFront(gl, st.part.front, run);
   gl.drawArrays(gl.POINTS, 0, PARTICLES);
   gl.disableVertexAttribArray(st.part.seed);
 }
@@ -360,7 +438,8 @@ function tick(now: number) {
 
 /**
  * Burn `snapshot` (a window's host bitmap) away over `rect`, in viewport
- * pixels. Resolves when the last ember dies. Several windows can burn at
+ * pixels. With `origin` (the closing control's rect, viewport px) the fire
+ * spreads out from it; without, it climbs from the bottom edge. Resolves when the last ember dies. Several windows can burn at
  * once — they share one overlay and one rAF loop.
  *
  * Returns false if there's no GL stage to draw on; the caller's ordinary
@@ -369,7 +448,7 @@ function tick(now: number) {
 export function runBurn(
   snapshot: HTMLCanvasElement,
   rect: RectLike,
-  opts: { duration?: number } = {},
+  opts: { duration?: number; origin?: RectLike | null } = {},
 ): Promise<boolean> {
   const st = stage();
   if (!st) return Promise.resolve(false);
@@ -378,6 +457,7 @@ export function runBurn(
   return new Promise<boolean>((resolve) => {
     const run: BurnRun = {
       rect,
+      origin: burnOrigin(rect, opts.origin),
       tex: textureFromCanvas(st.gl, snapshot),
       seedBuf: seedBuffer(st.gl),
       start: performance.now(),

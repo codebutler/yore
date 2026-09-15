@@ -1,0 +1,396 @@
+import { describe, expect, test } from "bun:test";
+import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
+import { resolveWidgetStyle } from "./widget-defaults.ts";
+import { Grid } from "../../gui/widgets/grid.ts";
+import { Button } from "../../gui/widgets/button.ts";
+import { Box } from "../../gui/widgets/box.ts";
+
+const metrics: LayoutMetrics = {
+  viewportWidth: 800,
+  viewportHeight: 600,
+  containingWidth: 200,
+  containingHeight: 300,
+  fontSize: 20,
+  characterWidth: 10,
+  safeArea: { top: 4, right: 0, bottom: 8, left: 0 },
+};
+const px = (value: number) => ({ unit: "px", value }) as const;
+
+describe("retained Yoga layout", () => {
+  test("public grow composition distributes against the original flex totals", () => {
+    const rootWidget = new Box().flexRow().w(540).h(30);
+    const childWidgets = [60, 30, 30].map((minimum) =>
+      new Box().grow().minW(minimum).maxW(180).h(30),
+    );
+    const root = new YogaLayoutBox();
+    const children = childWidgets.map(() => new YogaLayoutBox());
+    try {
+      root.update(rootWidget.state.layout, rootWidget.state.paint, metrics);
+      children.forEach((child, index) =>
+        child.update(childWidgets[index].state.layout, childWidgets[index].state.paint, metrics),
+      );
+      root.children(children);
+      root.calculate();
+      expect(children.map((child) => child.bounds().width)).toEqual([180, 180, 180]);
+      expect(children.map((child) => child.bounds().left)).toEqual([0, 180, 360]);
+    } finally {
+      root.dispose();
+    }
+  });
+
+  test("preserves fractional intrinsic flex and grid geometry until rasterization", () => {
+    const live = YogaLayoutBox.liveCount;
+    const flex = new YogaLayoutBox();
+    const measured = [30.099878, 36.119854, 24.079903].map(() => new YogaLayoutBox());
+    const grid = new YogaLayoutBox();
+    const cells = Array.from({ length: 4 }, () => new YogaLayoutBox());
+    const mixedGrid = new YogaLayoutBox();
+    const intrinsic = new YogaLayoutBox();
+    const fractional = new YogaLayoutBox();
+    try {
+      flex.update({ mode: "row", width: px(330), gap: 2, paddingLeft: 6 }, {}, metrics);
+      for (let index = 0; index < measured.length; index++) {
+        measured[index].update(
+          { paddingLeft: 14, paddingRight: 14 },
+          {
+            border: {
+              width: 1,
+              pattern: "solid",
+              color: { rgb: [0, 0, 0], opacity: 1 },
+            },
+          },
+          metrics,
+        );
+        const width = [30.099878, 36.119854, 24.079903][index];
+        measured[index].measure(() => ({ width, height: 14 }));
+      }
+      flex.children(measured);
+      flex.calculate();
+      let left = 6;
+      for (let index = 0; index < measured.length; index++) {
+        const width = [30.099878, 36.119854, 24.079903][index] + 30;
+        const bounds = measured[index].bounds();
+        expect(bounds.left).toBeCloseTo(left, 4);
+        expect(bounds.width).toBeCloseTo(width, 4);
+        expect(bounds.right).toBeCloseTo(left + width, 4);
+        expect(bounds).toMatchObject({ top: 0, height: 16, bottom: 16 });
+        left += width + 2;
+      }
+
+      grid.update({ mode: "grid", columns: 4, width: px(202), gap: 4 }, {}, metrics);
+      for (const cell of cells) cell.update({ height: px(10) }, {}, metrics);
+      grid.children(cells);
+      grid.calculate();
+      expect(cells.map((cell) => cell.bounds())).toEqual([
+        { left: 0, top: 0, width: 47.5, height: 10, right: 47.5, bottom: 10 },
+        { left: 51.5, top: 0, width: 47.5, height: 10, right: 99, bottom: 10 },
+        { left: 103, top: 0, width: 47.5, height: 10, right: 150.5, bottom: 10 },
+        { left: 154.5, top: 0, width: 47.5, height: 10, right: 202, bottom: 10 },
+      ]);
+
+      mixedGrid.update(
+        {
+          mode: "grid",
+          width: px(202),
+          gap: 4,
+          columnTracks: [{ unit: "max-content" }, { unit: "fraction", value: 1 }],
+        },
+        {},
+        metrics,
+      );
+      intrinsic.update({}, {}, metrics);
+      intrinsic.measure(() => ({ width: 30.25, height: 10 }));
+      fractional.update({ height: px(10) }, {}, metrics);
+      mixedGrid.children([intrinsic, fractional]);
+      mixedGrid.calculate();
+      expect(intrinsic.bounds()).toEqual({
+        left: 0,
+        top: 0,
+        width: 30.25,
+        height: 10,
+        right: 30.25,
+        bottom: 10,
+      });
+      expect(fractional.bounds()).toEqual({
+        left: 34.25,
+        top: 0,
+        width: 167.75,
+        height: 10,
+        right: 202,
+        bottom: 10,
+      });
+    } finally {
+      flex.dispose();
+      grid.dispose();
+      mixedGrid.dispose();
+    }
+    expect(YogaLayoutBox.liveCount).toBe(live);
+  });
+
+  test("real widget grid state lays out spans and resets them in place", () => {
+    const grid = new Grid(4).w(200).gap(4);
+    const button = new Button("0").minW(0).h(36).colSpan(2);
+    const root = new YogaLayoutBox();
+    const children = Array.from({ length: 4 }, () => new YogaLayoutBox());
+    const styles = resolveWidgetStyle(button.state.layout, button.state.paint);
+    try {
+      root.update(grid.state.layout, grid.state.paint, metrics);
+      for (const child of children) child.update(styles.layout, styles.paint, metrics);
+      root.children(children);
+      root.calculate();
+      expect(children.map((child) => child.bounds())).toEqual([
+        { left: 0, top: 0, width: 98, height: 36, right: 98, bottom: 36 },
+        { left: 102, top: 0, width: 98, height: 36, right: 200, bottom: 36 },
+        { left: 0, top: 40, width: 98, height: 36, right: 98, bottom: 76 },
+        { left: 102, top: 40, width: 98, height: 36, right: 200, bottom: 76 },
+      ]);
+      children[0].update({ ...styles.layout, columnSpan: undefined }, styles.paint, metrics);
+      root.calculate();
+      expect(children[0].bounds().width).toBe(47);
+      expect(children[1].bounds().left).toBe(51);
+      root.children([children[3], children[0], children[1], children[2]]);
+      root.calculate();
+      expect(children[3].bounds().top).toBe(0);
+      expect(children[0].bounds().left).toBe(102);
+    } finally {
+      root.dispose();
+    }
+    expect(() => children[0].bounds()).toThrow("disposed");
+    root.dispose();
+  });
+
+  test("explicit mixed tracks, row tracks and implicit rows update in place", () => {
+    const grid = new Grid()
+      .w(300)
+      .gap(10)
+      .gridTracks([px(60), { unit: "percent", value: 25 }, { unit: "fraction", value: 1 }])
+      .gridRows([px(20), px(30)])
+      .gridAutoRows(40);
+    const root = new YogaLayoutBox();
+    const children = Array.from({ length: 7 }, () => new YogaLayoutBox());
+    const update = () => {
+      root.update(grid.state.layout, grid.state.paint, metrics);
+      root.calculate();
+    };
+    try {
+      for (const child of children) child.update({}, {}, metrics);
+      root.children(children);
+      update();
+      expect(children.slice(0, 3).map((child) => child.bounds().width)).toEqual([60, 75, 145]);
+      expect(children[3].bounds()).toMatchObject({ top: 30, height: 30 });
+      expect(children[6].bounds()).toMatchObject({ top: 70, height: 40 });
+      expect(root.bounds().height).toBe(110);
+      grid.w(400);
+      update();
+      expect(children.slice(0, 3).map((child) => child.bounds().width)).toEqual([60, 100, 220]);
+      grid
+        .gridTracks([
+          { unit: "fraction", value: 1 },
+          { unit: "fraction", value: 1 },
+        ])
+        .gridRows([])
+        .gridAutoRows(25);
+      update();
+      expect(children[0].bounds()).toMatchObject({ width: 195, height: 25 });
+      expect(children[6].bounds()).toMatchObject({ top: 105, height: 25 });
+      expect(root.bounds().height).toBe(130);
+    } finally {
+      root.dispose();
+    }
+  });
+
+  test("standalone fill and calc fill tracks share the grid content-box basis", () => {
+    const values = [
+      { unit: "fill" } as const,
+      {
+        unit: "calculation",
+        left: { unit: "fill" },
+        operator: "add",
+        right: px(0),
+      } as const,
+    ];
+    for (const value of values) {
+      const fixed = new YogaLayoutBox();
+      const fixedChildren = [new YogaLayoutBox(), new YogaLayoutBox()];
+      const intrinsic = new YogaLayoutBox();
+      const intrinsicChildren = [new YogaLayoutBox(), new YogaLayoutBox()];
+      const outer = new YogaLayoutBox();
+      const nested = new YogaLayoutBox();
+      const nestedChildren = [new YogaLayoutBox(), new YogaLayoutBox()];
+      try {
+        fixed.update({ mode: "grid", width: px(100), columnTracks: [value, px(10)] }, {}, metrics);
+        for (const child of fixedChildren) child.update({ height: px(10) }, {}, metrics);
+        fixed.children(fixedChildren);
+        fixed.calculate();
+        expect(fixedChildren[1].bounds().left).toBe(100);
+
+        intrinsic.update(
+          {
+            mode: "grid",
+            width: { unit: "max-content" },
+            columnTracks: [value, { unit: "max-content" }],
+          },
+          {},
+          metrics,
+        );
+        intrinsicChildren[0].update({ width: px(20), height: px(10) }, {}, metrics);
+        intrinsicChildren[1].update({ width: px(40), height: px(10) }, {}, metrics);
+        intrinsic.children(intrinsicChildren);
+        intrinsic.calculate();
+        expect(intrinsic.bounds().width).toBe(60);
+        expect(intrinsicChildren[1].bounds().left).toBe(60);
+
+        outer.update({ width: px(200) }, {}, metrics);
+        nested.update(
+          {
+            mode: "grid",
+            width: { unit: "percent", value: 50 },
+            columnTracks: [value, px(10)],
+          },
+          {},
+          metrics,
+        );
+        for (const child of nestedChildren) child.update({ height: px(10) }, {}, metrics);
+        nested.children(nestedChildren);
+        outer.children([nested]);
+        outer.calculate();
+        expect(nested.bounds().width).toBe(100);
+        expect(nestedChildren[1].bounds().left).toBe(100);
+      } finally {
+        fixed.dispose();
+        intrinsic.dispose();
+        outer.dispose();
+      }
+    }
+  });
+
+  test("clearing retained padding, width, and border removes old geometry", () => {
+    const root = new YogaLayoutBox();
+    const child = new YogaLayoutBox();
+    try {
+      root.update(
+        { width: px(100), padding: { top: 8, right: 8, bottom: 8, left: 8 } },
+        { border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 1 } } },
+        metrics,
+      );
+      child.update({ height: px(20) }, {}, metrics);
+      root.children([child]);
+      root.calculate();
+      expect(child.bounds().left).toBe(9);
+      expect(child.bounds().width).toBe(82);
+      root.update({ width: px(120) }, {}, metrics);
+      root.calculate();
+      expect(child.bounds().left).toBe(0);
+      expect(child.bounds().width).toBe(120);
+    } finally {
+      root.dispose();
+    }
+  });
+
+  test("measured text dirties intrinsic grid rows after content changes", () => {
+    const root = new YogaLayoutBox();
+    const child = new YogaLayoutBox();
+    let height = 20;
+    try {
+      root.update({ mode: "grid", columns: 1, width: px(100) }, {}, metrics);
+      child.update({}, {}, metrics);
+      child.measure(() => ({ width: 40, height }));
+      root.children([child]);
+      root.calculate();
+      expect(root.bounds().height).toBe(20);
+      height = 38;
+      child.invalidateMeasurement();
+      root.calculate();
+      expect(root.bounds().height).toBe(38);
+    } finally {
+      root.dispose();
+    }
+  });
+
+  test("moving a node between owners preserves it when the old owner is disposed", () => {
+    const a = new YogaLayoutBox(),
+      b = new YogaLayoutBox(),
+      child = new YogaLayoutBox();
+    a.children([child]);
+    b.children([child]);
+    a.dispose();
+    b.update({ width: px(80) }, {}, metrics);
+    child.update({ height: px(12) }, {}, metrics);
+    b.calculate();
+    expect(child.bounds().width).toBe(80);
+    expect(() => child.children([b])).toThrow("Cyclic");
+    expect(() => b.children([child, child])).toThrow("Duplicate");
+    b.dispose();
+  });
+
+  test("column subgrid inherits gaps, updates, nests, reorders and resets", () => {
+    const root = new YogaLayoutBox();
+    const subgrid = new YogaLayoutBox();
+    const nested = new YogaLayoutBox();
+    const first = new YogaLayoutBox();
+    const second = new YogaLayoutBox();
+    try {
+      root.update(
+        { mode: "grid", width: px(210), columnTracks: [px(100), px(100)], columnGap: 10 },
+        {},
+        metrics,
+      );
+      subgrid.update({ mode: "grid", columnSubgrid: true, columnSpan: 2 }, {}, metrics);
+      first.update({ height: px(20) }, {}, metrics);
+      second.update({ height: px(20) }, {}, metrics);
+      subgrid.children([first, second]);
+      root.children([subgrid]);
+      root.calculate();
+      expect([first.bounds().width, second.bounds().left]).toEqual([100, 110]);
+
+      subgrid.update(
+        { mode: "grid", columnSubgrid: true, columnSpan: 2, columnGap: 0 },
+        {},
+        metrics,
+      );
+      root.calculate();
+      expect([first.bounds().width, second.bounds().left]).toEqual([105, 105]);
+
+      nested.update({ mode: "grid", columnSubgrid: true, columnSpan: 2 }, {}, metrics);
+      nested.children([second, first]);
+      subgrid.children([nested]);
+      root.calculate();
+      expect([second.bounds().left, first.bounds().left]).toEqual([0, 105]);
+
+      subgrid.children([first]);
+      root.calculate();
+      expect(first.bounds().width).toBe(105);
+      subgrid.update(
+        { mode: "grid", columnSubgrid: false, columnSpan: 2, columnTracks: [px(40)] },
+        {},
+        metrics,
+      );
+      root.calculate();
+      expect(first.bounds().width).toBe(40);
+    } finally {
+      root.dispose();
+      nested.dispose();
+    }
+  });
+
+  test("length calculations use explicit font, viewport, containing block and safe area metrics", () => {
+    expect(
+      resolveLayoutLength(
+        {
+          unit: "calculation",
+          left: { unit: "percent", value: 100 },
+          operator: "subtract",
+          right: px(100),
+        },
+        metrics,
+        "x",
+      ),
+    ).toBe(100);
+    expect(resolveLayoutLength({ unit: "em", value: 2 }, metrics, "x")).toBe(40);
+    expect(resolveLayoutLength({ unit: "character", value: 3 }, metrics, "x")).toBe(30);
+    expect(resolveLayoutLength({ unit: "viewport-height", value: 50 }, metrics, "y")).toBe(300);
+    expect(
+      resolveLayoutLength({ unit: "environment", name: "safe-area-inset-bottom" }, metrics, "y"),
+    ).toBe(8);
+  });
+});

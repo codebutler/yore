@@ -1,13 +1,14 @@
 // Browser realization of the desktop icon capability.
 //
-// Desktop policy supplies values and actions; this module owns the custom
-// element, pointer/HTML5 drag plumbing, selection, and geometry.  Nothing
+// Desktop policy supplies values and actions; this module owns the icon
+// hosts, pointer/HTML5 drag plumbing, selection, and geometry.  Nothing
 // above the platform layer needs to know that the desktop happens to be a
 // DOM surface.
 
 import type { ExternalDropFile, GlyphSpec } from "./types.ts";
 import { paintGlyph } from "./glyph-painter.ts";
 import { wireDesktopMarquee } from "./desktop-marquee.ts";
+import { DESKTOP_HOST_CLASS, DESKTOP_ICON_HOST_CLASS } from "./host-classes.ts";
 type Dispose = () => void;
 
 export interface DesktopArea {
@@ -80,7 +81,7 @@ const GRID = 40;
 const DRAG_TYPE = "application/x-grid-path";
 const ICON_DRAG_TYPE = "application/x-grid-icon";
 const NON_DESKTOP_GUARD =
-  ".yore-window, #yore-taskbar, #yore-start-menu, yore-surface, .yore-context-menu, .yore-popup";
+  ".yore-window, #yore-taskbar, #yore-start-menu, .yore-surface, .yore-context-menu, .yore-popup";
 
 function snap(value: number): number {
   return Math.round(value / GRID) * GRID;
@@ -104,7 +105,7 @@ function paths(data: DataTransfer | null): string[] {
 }
 
 export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopIconSurface {
-  const root = document.querySelector("yore-desktop") as HTMLElement | null;
+  const root = document.querySelector(`.${DESKTOP_HOST_CLASS}`) as HTMLElement | null;
   let models = new Map<string, DesktopIconModel>();
   let selected = new Set<string>();
   let mounted: Array<{ readonly element: HTMLElement; dispose: Dispose }> = [];
@@ -268,7 +269,8 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
       for (const item of mounted) item.dispose();
       root.replaceChildren();
       mounted = nextModels.map((model) => {
-        const element = document.createElement("yore-desktop-icon");
+        const element = document.createElement("div");
+        element.classList.add(DESKTOP_ICON_HOST_CLASS);
         element.dataset.id = model.id;
         if (model.isBuiltin) {
           element.dataset.builtin = model.id;
@@ -436,7 +438,7 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
       });
       const outside = (event: Event): void => {
         const target = event.target as HTMLElement | null;
-        if (!target?.closest("yore-desktop-icon")) {
+        if (!target?.closest(`.${DESKTOP_ICON_HOST_CLASS}`)) {
           selected.clear();
           for (const item of mounted) item.element.classList.remove("is-selected");
         }

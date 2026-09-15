@@ -50,14 +50,14 @@ try {
   await play.click();
   assert.equal(await play.getAttribute("aria-pressed"), "false");
 
-  await win.locator("yore-titlebar").click({ position: { x: 240, y: 10 } });
+  await win.locator(".yore-titlebar").click({ position: { x: 240, y: 10 } });
   await page.keyboard.press("Space");
   assert.equal(await play.getAttribute("aria-pressed"), "true");
   await page.keyboard.press("Space");
   assert.equal(await play.getAttribute("aria-pressed"), "false");
 
   await win.screenshot({ path: `${out}/pc-950-retained-groove.png` });
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
 
   await open();
@@ -73,7 +73,7 @@ try {
   await win.getByRole("button", { name: "CLEAR", exact: true }).click();
   assert.equal(await win.locator('button[aria-label*=" step "][aria-pressed="true"]').count(), 0);
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log(

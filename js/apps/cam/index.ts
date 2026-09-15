@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Cam — webcam piped through a selectable retro filter. Single-instance
 // window. DOM-free (#627 Phase 3 §4): the view (view.ts) builds the toolkit
 // window, the driver (cam-window.ts) drives the webcam pipeline (canvas /
@@ -43,7 +44,7 @@ export function create() {
           current: driver.noBg(),
           action: () => driver.toggleNoBg(),
         });
-        openMenu({ x: bounds.left, y: bounds.bottom, items });
+        openMenu({ x: bounds.left, y: bounds.bottom, items }, desktopEnvironment());
       }
 
       const view = buildCamView(window, {

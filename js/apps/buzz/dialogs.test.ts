@@ -14,6 +14,7 @@ function recordingWindow(renderer: RecordingRenderer, target = "test-window"): W
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
   root.own(() => mounted.unmount());
+  root.reveal(false);
   return root;
 }
 
@@ -91,7 +92,7 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
   expect(prefsChecks.map((node) => node.state.control.checked)).toEqual([true, false, true]);
   prefsRenderer.emit({ type: "input", id: prefsFields[0].id, value: "Gordon" });
   prefsRenderer.emit({ type: "input", id: prefsFields[1].id, value: "Silent professional" });
-  prefsRenderer.emit({ type: "change", id: prefsChecks[0].id, value: "on", checked: false });
+  prefsChecks[0].activate();
   const prefsSave = prefsNodes.find(
     (node) => node.kind === "button" && node.state.content.text === "Save",
   );

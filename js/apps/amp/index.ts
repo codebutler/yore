@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // index.ts — Amp's DOM-free orchestrator (toolkit). Owns the group="amp" window
 // cluster: a lead player window (compact skinned titlebar) plus the Viz,
 // Playlist, and Sequencer companion panels, all mounted via mountToolkitWindow
@@ -182,16 +183,19 @@ export function create() {
   function openBackendMenu(x: number, y: number): void {
     if (isAudioMode()) return;
     const cur = store.backendKey();
-    openMenu({
-      x,
-      y,
-      items: BACKEND_OPTIONS.map((opt) => ({
-        label: opt.label,
-        indicator: "radio",
-        current: opt.key === cur,
-        action: () => void swapBackend(opt.backend, opt.sf),
-      })),
-    });
+    openMenu(
+      {
+        x,
+        y,
+        items: BACKEND_OPTIONS.map((opt) => ({
+          label: opt.label,
+          indicator: "radio",
+          current: opt.key === cur,
+          action: () => void swapBackend(opt.backend, opt.sf),
+        })),
+      },
+      desktopEnvironment(),
+    );
   }
 
   function syncSequencerCatChannels(): void {
@@ -510,7 +514,7 @@ export function create() {
       label: "Amp",
       icon: "px-audio-waveform",
       onClick: () => toggleAppVisibility("amp"),
-      onContextMenu: (e) => openContextMenu(e.x, e.y, buildTrayMenu()),
+      onContextMenu: (e) => openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
     });
   }
   function buildTrayMenu(): MenuItem[] {

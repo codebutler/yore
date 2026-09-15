@@ -1,10 +1,19 @@
 // Browser dialog realization. Native hosts are kept below the semantic shell.
 
 import { pushKeyboardHandler } from "../keyboard.ts";
-import { disposeWindowHost, windowHostOf } from "../compositor.ts";
+import {
+  captureWindow,
+  disposeWindowHost,
+  setWindowHostAlpha,
+  setWindowHostBitmapFrozen,
+  setWindowHostSkipped,
+  windowEffectsCompositor,
+  windowHostOf,
+} from "../compositor.ts";
 import { viewport } from "../viewport.ts";
 import { type WindowHandle } from "../window.ts";
-import { sheetLayout } from "./sheet-layout.ts";
+import { sheetGlueRects, sheetLayout } from "./sheet-layout.ts";
+import { BASE_DURATION as GENIE_MS, runGenie } from "./window-effects-genie.ts";
 
 const DIALOG_HOST_CSS = `
 .yore-modal-host {
@@ -44,14 +53,53 @@ const DIALOG_HOST_CSS = `
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
 }
-.yore-window.yore-dialog-sheet yore-titlebar { display: none !important; }
+.yore-window.yore-dialog-sheet .yore-titlebar { display: none !important; }
 `;
 
 const SHEET_SLIDE_MS = 180;
 const sheetSlideTokens = new WeakMap<WindowHandle, object>();
 
+// `localStorage["yore.sheets.debug"] = "1"` → appear/dismiss genie decisions.
+let _sheetDbg: boolean | null = null;
+function sheetDbgOn() {
+  if (_sheetDbg === null) {
+    try {
+      _sheetDbg = localStorage.getItem("yore.sheets.debug") === "1";
+    } catch {
+      _sheetDbg = false;
+    }
+  }
+  return _sheetDbg;
+}
+function sheetDbg(msg: string, data?: unknown) {
+  if (sheetDbgOn()) console.log(`[sheets] ${msg}`, data ?? "");
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+function snapshotOpaqueRatio(canvas: HTMLCanvasElement | null | undefined): number {
+  if (!canvas?.width || !canvas.height) return 0;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return 0;
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  let opaque = 0;
+  const step = 16;
+  for (let i = 3; i < data.length; i += step) if (data[i] > 8) opaque++;
+  return opaque / (data.length / step);
+}
+
+function invalidateElementImage(el: HTMLElement): void {
+  const prev = el.style.contain;
+  el.style.contain = prev === "none" ? "strict" : "none";
+  void el.offsetHeight;
+  if (prev) el.style.contain = prev;
+  else el.style.removeProperty("contain");
+}
+
 function titlebarHeight(frame: WindowHandle): number {
-  return frame._platformElement().querySelector<HTMLElement>("yore-titlebar")?.offsetHeight ?? 0;
+  return frame._platformElement().querySelector<HTMLElement>(".yore-titlebar")?.offsetHeight ?? 0;
 }
 
 function cancelSheetSlide(frame: WindowHandle): void {
@@ -81,6 +129,26 @@ function slideFrame(frame: WindowHandle, left: number, top: number, duration: nu
 }
 
 let dialogHostStyleSheet: CSSStyleSheet | null = null;
+const sheetBodyInert = new WeakMap<HTMLElement, { count: number; original: boolean }>();
+
+function acquireSheetBody(body: HTMLElement | null): void {
+  if (!body) return;
+  const owned = sheetBodyInert.get(body);
+  if (owned) owned.count++;
+  else sheetBodyInert.set(body, { count: 1, original: body.inert });
+  body.inert = true;
+}
+
+function releaseSheetBody(body: HTMLElement | null): void {
+  if (!body) return;
+  const owned = sheetBodyInert.get(body);
+  if (!owned) return;
+  owned.count--;
+  if (owned.count > 0) return;
+  sheetBodyInert.delete(body);
+  body.inert = owned.original;
+}
+
 function ensureDialogHostStyles(): void {
   if (dialogHostStyleSheet) return;
   dialogHostStyleSheet = new CSSStyleSheet();
@@ -195,19 +263,46 @@ export function hostModal(
 export function attachSheet(
   frame: WindowHandle,
   parent: WindowHandle,
-  options: { onDismiss?: () => void } = {},
-): () => Promise<void> {
+  options: {
+    onDismiss?: () => void;
+    parentZIndex: () => number;
+    genieEnabled: () => boolean;
+    visibleCurrent: () => boolean;
+  },
+): SheetAttachment {
   ensureDialogHostStyles();
   const nativeParent = parent._platformElement(),
     nativeFrame = frame._platformElement();
   const dim = document.createElement("div");
   dim.className = "yore-dialog-sheet-dim";
   sheetOpen++;
-  const sheetFrame = windowHostOf(nativeFrame) ?? nativeFrame;
-  (sheetFrame.parentNode ?? document.body).insertBefore(dim, sheetFrame);
+  const parentHost = windowHostOf(nativeParent) ?? nativeParent;
+  (parentHost.parentNode ?? document.body).insertBefore(dim, parentHost.nextSibling);
   nativeFrame.classList.add("yore-dialog-sheet");
-  const body = nativeParent.querySelector<HTMLElement>("yore-body");
-  if (body) body.inert = true;
+  // Invisible → settle → prime genie → overlay up (live still alpha 0) →
+  // genie reveals. `.visible` sets `--yore-win-alpha: 1`, which
+  // `stepHostAlpha` interpolates as a second animation. Pin 0 so the live
+  // sheet sits in the tree, at the glued rect, contributing nothing until
+  // the overlay has already drawn its first frame. Do not skip or hide
+  // the host — skip is omit-from-composite, not "invisible", and waiting
+  // until the warp ends to become visible hides the warp.
+  const holdLiveHidden = () => {
+    nativeFrame.style.setProperty("--yore-win-alpha", "0");
+    setWindowHostAlpha(nativeFrame, 0);
+  };
+  if (options.genieEnabled() && windowEffectsCompositor.hostsEnabled()) {
+    const sized = frame.frame();
+    if (!(sized.width > 1) || !(sized.height > 1)) {
+      const computed = getComputedStyle(nativeFrame);
+      const width = parseFloat(computed.width);
+      const height = parseFloat(computed.height);
+      if (width > 1 && height > 1) frame.setFrame({ width, height });
+    }
+    holdLiveHidden();
+    sheetDbg("hold invisible", frame.frame());
+  }
+  const body = nativeParent.querySelector<HTMLElement>(".yore-window-body");
+  acquireSheetBody(body);
   const down = () => options.onDismiss?.();
   dim.addEventListener("mousedown", down);
   requestAnimationFrame(() => dim.classList.add("open"));
@@ -217,6 +312,18 @@ export function attachSheet(
   // position when the sheet closes. This is the behavior the semantic
   // renderer migration accidentally dropped from the former sheet host.
   const original = parent.frame();
+  const genieAtAttach = options.genieEnabled() && windowEffectsCompositor.hostsEnabled();
+  const slideDuration = genieAtAttach
+    ? windowEffectsCompositor.animationDuration(GENIE_MS)
+    : SHEET_SLIDE_MS;
+  let pendingParentTarget: { left: number; top: number } | null = null;
+  let parentSlideStarted = !genieAtAttach;
+  const startParentSlide = () => {
+    if (parentSlideStarted) return;
+    parentSlideStarted = true;
+    const target = pendingParentTarget;
+    if (target) slideFrame(parent, target.left, target.top, slideDuration);
+  };
   let placedForWidth = 0;
   let placedForHeight = 0;
   const place = () => {
@@ -232,26 +339,33 @@ export function attachSheet(
     placedForHeight = sheetRect.height;
     const layout = sheetLayout(original, sheetRect, areaProvider(), titlebarHeight(parent));
     if (layout.parentLeft !== original.left || layout.parentTop !== original.top) {
-      slideFrame(parent, layout.parentLeft, layout.parentTop, SHEET_SLIDE_MS);
+      pendingParentTarget = { left: layout.parentLeft, top: layout.parentTop };
+      if (parentSlideStarted)
+        slideFrame(parent, layout.parentLeft, layout.parentTop, slideDuration);
     }
   };
 
   let raf = 0;
   const pin = () => {
+    if (!frame.isConnected() || !parent.isConnected()) {
+      raf = 0;
+      return;
+    }
     place();
     const p = parent.frame(),
       s = frame.frame(),
       titleHeight = titlebarHeight(parent);
     const left = Math.round(p.left + p.width / 2 - s.width / 2);
     const top = Math.round(p.top + titleHeight);
-    const zIndex = Number.parseInt(parent.frameStyle().zIndex, 10) || 0;
+    const zIndex = options.parentZIndex();
     frame.setFrame({ left, top, zIndex });
     dim.style.left = `${p.left}px`;
     dim.style.top = `${p.top + titleHeight}px`;
     dim.style.width = `${p.width}px`;
     dim.style.height = `${Math.max(0, p.height - titleHeight)}px`;
     dim.style.zIndex = String(zIndex);
-    raf = requestAnimationFrame(pin);
+    if (frame.isConnected() && parent.isConnected()) raf = requestAnimationFrame(pin);
+    else raf = 0;
   };
   pin();
   const parentObserver = new MutationObserver(() => {
@@ -259,26 +373,224 @@ export function attachSheet(
   });
   parentObserver.observe(nativeParent.parentNode ?? document.body, { childList: true });
 
-  let tearingDown = false;
-  return () => {
-    if (tearingDown) return Promise.resolve();
-    tearingDown = true;
-    parentObserver.disconnect();
-    return new Promise<void>((resolve) => {
-      if (raf) cancelAnimationFrame(raf);
-      dim.removeEventListener("mousedown", down);
-      if (body) body.inert = false;
-      cancelSheetSlide(parent);
-      slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS);
-      dim.classList.add("closing");
-      nativeFrame.classList.remove("visible");
-      nativeFrame.style.opacity = "0";
-      setTimeout(() => {
-        dim.remove();
-        disposeWindowHost(nativeFrame);
-        sheetOpen = Math.max(0, sheetOpen - 1);
-        resolve();
-      }, SHEET_SLIDE_MS);
-    });
+  const capturedSheetHost = windowHostOf(nativeFrame);
+  const capturedParentHost = windowHostOf(nativeParent);
+  const sheetIdentityCurrent = () =>
+    frame.isConnected() && windowHostOf(nativeFrame) === capturedSheetHost;
+  const parentCurrent = () =>
+    parent.isConnected() && windowHostOf(nativeParent) === capturedParentHost;
+  const identitiesCurrent = () => sheetIdentityCurrent() && parentCurrent();
+  const glueRects = (size = frame.frame()) =>
+    sheetGlueRects(parent.frame(), size, titlebarHeight(parent));
+  const sheetRect = () => glueRects().sheet;
+  const neckRect = () => glueRects().neck;
+  const canGenie = () =>
+    options.genieEnabled() &&
+    options.visibleCurrent() &&
+    windowEffectsCompositor.hostsEnabled() &&
+    identitiesCurrent();
+  const restoreNativePresentation = () => {
+    if (!sheetIdentityCurrent()) return;
+    nativeFrame.style.removeProperty("--yore-win-alpha");
+    nativeFrame.style.visibility = "";
+    nativeFrame.style.opacity = "";
+    setWindowHostAlpha(nativeFrame, 1);
+    setWindowHostBitmapFrozen(nativeFrame, false);
+    setWindowHostSkipped(nativeFrame, false);
   };
+
+  let tearingDown = false;
+  let dismissal: Promise<boolean> | null = null;
+  let appearing: Promise<void> | null = null;
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    parentObserver.disconnect();
+    cancelSheetSlide(parent);
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    dim.removeEventListener("mousedown", down);
+    releaseSheetBody(body);
+    dim.remove();
+    if (sheetIdentityCurrent()) {
+      restoreNativePresentation();
+      disposeWindowHost(nativeFrame);
+    }
+    sheetOpen = Math.max(0, sheetOpen - 1);
+  };
+  const appear = (): Promise<void> => {
+    if (appearing) return appearing;
+    appearing = (async () => {
+      const sized = sheetRect();
+      if (!(sized.width > 1) || !(sized.height > 1)) {
+        const computed = getComputedStyle(nativeFrame);
+        const width = parseFloat(computed.width);
+        const height = parseFloat(computed.height);
+        if (width > 1 && height > 1) {
+          frame.setFrame({ width, height });
+          pin();
+          await nextFrame();
+        }
+      }
+      sheetDbg("appear", {
+        canGenie: canGenie(),
+        genieEnabled: options.genieEnabled(),
+        visible: options.visibleCurrent(),
+        hosts: windowEffectsCompositor.hostsEnabled(),
+        identities: identitiesCurrent(),
+        parentFrame: parent.frame(),
+        parentGbc: parent.screenRect(),
+        sheetAuthored: sheetRect(),
+        sheetGbc: frame.screenRect(),
+        neck: neckRect(),
+      });
+      if (!canGenie()) {
+        restoreNativePresentation();
+        if (identitiesCurrent() && options.visibleCurrent()) startParentSlide();
+        return;
+      }
+      holdLiveHidden();
+      let snapshot: Awaited<ReturnType<typeof captureWindow>> = null;
+      let opaqueRatio = 0;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        if (attempt > 0) {
+          invalidateElementImage(nativeFrame);
+          await nextFrame();
+        }
+        snapshot = await captureWindow(nativeFrame, { rect: sheetRect() }).catch(() => null);
+        opaqueRatio = snapshotOpaqueRatio(snapshot?.canvas);
+        const host = windowHostOf(nativeFrame);
+        sheetDbg("appear capture", {
+          attempt,
+          opaqueRatio,
+          parent: host?.parentElement?.id ?? null,
+          snapshot: snapshot
+            ? { width: snapshot.canvas.width, height: snapshot.canvas.height, rect: snapshot.rect }
+            : null,
+          canGenie: canGenie(),
+        });
+        if (snapshot && opaqueRatio > 0.05) break;
+      }
+      if (!snapshot || opaqueRatio <= 0.05 || !canGenie()) {
+        restoreNativePresentation();
+        if (identitiesCurrent() && options.visibleCurrent()) startParentSlide();
+        return;
+      }
+      const duration = slideDuration;
+      const warped = await runGenie(nativeFrame, neckRect, "restore", {
+        snapshot,
+        rect: sheetRect,
+        duration,
+        neck: "top",
+        onPrimed: () => {
+          startParentSlide();
+        },
+        onFinish: () => {
+          if (identitiesCurrent()) {
+            pin();
+            restoreNativePresentation();
+          }
+        },
+      }).catch(() => false);
+      sheetDbg("appear genie", { warped });
+      if (!warped) {
+        startParentSlide();
+        restoreNativePresentation();
+      }
+    })();
+    return appearing;
+  };
+  const performDismiss = async (requestHide: () => SheetHideReceipt | null): Promise<boolean> => {
+    if (finished) return true;
+    if (tearingDown) return false;
+    tearingDown = true;
+    await appearing?.catch(() => {});
+    if (!identitiesCurrent()) {
+      finish();
+      return true;
+    }
+    const useGenie = canGenie();
+    const capturedRect = sheetRect();
+    sheetDbg("dismiss", {
+      useGenie,
+      visible: options.visibleCurrent(),
+      hosts: windowEffectsCompositor.hostsEnabled(),
+      identities: identitiesCurrent(),
+      sheet: capturedRect,
+    });
+    const snapshot = useGenie
+      ? await captureWindow(nativeFrame, { rect: capturedRect }).catch(() => null)
+      : null;
+    let receipt: SheetHideReceipt | null;
+    try {
+      receipt = requestHide();
+    } catch (error) {
+      tearingDown = false;
+      restoreNativePresentation();
+      throw error;
+    }
+    if (!receipt?.current() || receipt.visible) {
+      tearingDown = false;
+      restoreNativePresentation();
+      return false;
+    }
+    parentObserver.disconnect();
+    dim.removeEventListener("mousedown", down);
+    cancelSheetSlide(parent);
+    dim.classList.add("closing");
+    if (snapshot && identitiesCurrent()) {
+      nativeFrame.style.visibility = "hidden";
+      setWindowHostSkipped(nativeFrame, true);
+      const closeDuration = windowEffectsCompositor.animationDuration(GENIE_MS);
+      const liveCloseRect = () => glueRects(capturedRect).sheet;
+      const warped = await runGenie(nativeFrame, neckRect, "minimize", {
+        snapshot,
+        rect: liveCloseRect,
+        duration: closeDuration,
+        neck: "top",
+        onPrimed: () => slideFrame(parent, original.left, original.top, closeDuration),
+      }).catch(() => false);
+      if (!warped) {
+        slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS);
+        await new Promise<void>((resolve) => setTimeout(resolve, SHEET_SLIDE_MS));
+      }
+    } else {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS);
+      nativeFrame.style.opacity = "0";
+      await new Promise<void>((resolve) => setTimeout(resolve, SHEET_SLIDE_MS));
+    }
+    if (receipt.current() || !frame.isConnected() || !parent.isConnected()) {
+      finish();
+      return true;
+    }
+    tearingDown = false;
+    restoreNativePresentation();
+    dim.classList.remove("closing");
+    dim.classList.add("open");
+    dim.addEventListener("mousedown", down);
+    parentObserver.observe(nativeParent.parentNode ?? document.body, { childList: true });
+    if (!raf) pin();
+    return false;
+  };
+  const dismiss = (requestHide: () => SheetHideReceipt | null): Promise<boolean> => {
+    if (dismissal) return dismissal;
+    dismissal = performDismiss(requestHide).finally(() => {
+      if (!finished && !tearingDown) dismissal = null;
+    });
+    return dismissal;
+  };
+  return { appear, dismiss };
+}
+
+export interface SheetHideReceipt {
+  readonly visible: boolean;
+  current(): boolean;
+}
+
+export interface SheetAttachment {
+  appear(): Promise<void>;
+  dismiss(requestHide: () => SheetHideReceipt | null): Promise<boolean>;
 }

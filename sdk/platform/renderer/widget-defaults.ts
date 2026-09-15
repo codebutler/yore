@@ -1,0 +1,468 @@
+// Semantic defaults shared by renderer implementations. DOM projects these
+// values into its recipe stylesheet; raster renderers resolve the same values.
+import type { LayoutState, NamedPaintStates, PaintState, PaintRefinementState } from "./types.ts";
+
+export const ICON_LAYOUT_DEFAULTS = {
+  width: { unit: "em", value: 1 },
+  height: { unit: "em", value: 1 },
+  grow: 0,
+  shrink: 0,
+} as const satisfies LayoutState;
+
+export const BUTTON_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    minWidth: { unit: "px", value: 72 },
+    padding: { top: 3, right: 12, bottom: 3, left: 12 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.4 } },
+    radius: 0,
+    background: { token: "button" },
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: {
+      align: "center",
+      size: 14,
+      letterSpacing: 0.05,
+      lineHeight: { unit: "px", value: 18 },
+    },
+    cursor: "pointer",
+    states: {
+      hover: { background: { token: "accent", opacity: 0.1 } },
+      pressed: { background: { token: "accent", opacity: 0.18 } },
+      focus: {
+        outline: { color: { token: "accent", opacity: 1 }, width: 2, offset: -2, pattern: "solid" },
+      },
+    },
+  },
+  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "none" },
+} as const satisfies { layout: LayoutState; paint: PaintState; disabled: PaintState };
+
+interface WidgetRecipeDefaults {
+  readonly layout: LayoutState;
+  readonly paint: PaintState;
+  readonly disabled?: PaintState;
+  readonly semanticPressed?: PaintRefinementState;
+  readonly semanticSelected?: PaintRefinementState;
+  readonly disabledDirectIcon?: PaintState;
+  readonly disabledHover?: PaintRefinementState;
+  readonly firstSibling?: PaintState;
+  readonly lastSibling?: PaintState;
+  readonly nonFirstSibling?: PaintState;
+}
+
+export const TOOL_BUTTON_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "row",
+    inline: true,
+    align: "center",
+    justify: "center",
+    grow: 0,
+    shrink: 0,
+    minWidth: { unit: "px", value: 0 },
+    gap: 6,
+    padding: { top: 3, right: 10, bottom: 3, left: 10 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.4 } },
+    radius: 0,
+    background: { token: "button" },
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: {
+      family: "mono",
+      align: "center",
+      size: 14,
+      letterSpacing: 0.04,
+      lineHeight: { unit: "px", value: 14 },
+    },
+    cursor: "pointer",
+    states: {
+      hover: { background: { token: "accent", opacity: 0.12 } },
+      pressed: { background: { token: "accent", opacity: 0.2 } },
+    },
+  },
+  semanticPressed: {
+    background: { token: "accent", opacity: 0.22 },
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
+  },
+  disabled: { opacity: 0.4, cursor: "default", pointerEvents: "none" },
+  disabledDirectIcon: {
+    background: { token: "button" },
+    linearGradient: undefined,
+    repeatingLinearGradient: undefined,
+    radialGradient: undefined,
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const TINT_BUTTON_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 4, right: 12, bottom: 4, left: 12 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.35 } },
+    radius: 0,
+    background: { token: "accent", opacity: 0.08 },
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: { align: "center", size: 13, letterSpacing: 0.05, lineHeight: "normal" },
+    cursor: "pointer",
+    states: {
+      hover: { background: { token: "accent", opacity: 0.18 } },
+      pressed: { background: { token: "accent", opacity: 0.18 } },
+    },
+  },
+  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "none" },
+} as const satisfies WidgetRecipeDefaults;
+
+export const GHOST_BUTTON_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 3, right: 12, bottom: 3, left: 12 },
+  },
+  paint: {
+    border: {
+      width: 1,
+      pattern: "solid",
+      color: { rgb: [0, 0, 0], opacity: 0 },
+    },
+    radius: 0,
+    background: { rgb: [0, 0, 0], opacity: 0 },
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: {
+      align: "center",
+      size: 14,
+      letterSpacing: 0.05,
+      lineHeight: { unit: "px", value: 18 },
+    },
+    cursor: "pointer",
+  },
+  disabled: { opacity: 0.45 },
+} as const satisfies WidgetRecipeDefaults;
+
+const DATA_TABLE_HEADER_OVERLAY = {
+  angleDegrees: 180,
+  stops: [
+    { color: { token: "accent", opacity: 0.12 } },
+    { color: { token: "accent", opacity: 0.12 } },
+  ],
+} as const;
+
+const DATA_TABLE_HEADER_HOVER_OVERLAY = {
+  angleDegrees: 180,
+  stops: [
+    { color: { token: "accent", opacity: 0.22 } },
+    { color: { token: "accent", opacity: 0.22 } },
+  ],
+} as const;
+
+export const STATUS_BAR_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "row",
+    align: "center",
+    minHeight: { unit: "px", value: 26 },
+    padding: { top: 4, right: 10, bottom: 4, left: 10 },
+  },
+  paint: {
+    borderTop: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.3 } },
+    background: { token: "accent", opacity: 0.06 },
+    foreground: { token: "foreground", opacity: 0.5 },
+    typography: { size: 14, nowrap: true },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const DATA_TABLE_HEADER_DEFAULTS = {
+  layout: {},
+  paint: {
+    background: { token: "window" },
+    linearGradient: DATA_TABLE_HEADER_OVERLAY,
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const DATA_TABLE_HEADER_SORTABLE_DEFAULTS = {
+  layout: {},
+  paint: {
+    ...DATA_TABLE_HEADER_DEFAULTS.paint,
+    states: { hover: { linearGradient: DATA_TABLE_HEADER_HOVER_OVERLAY } },
+  },
+  disabledHover: { linearGradient: DATA_TABLE_HEADER_HOVER_OVERLAY },
+} as const satisfies WidgetRecipeDefaults;
+
+export const SEGMENTED_BAR_DEFAULTS = {
+  layout: { boxSizing: "border-box", mode: "row", align: "center", justify: "center" },
+  paint: {
+    borderBottom: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.25 } },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const SEGMENTED_ITEM_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "block",
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 5, right: 14, bottom: 5, left: 14 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { rgb: [0, 0, 0], opacity: 0 } },
+    radius: 0,
+    background: { rgb: [0, 0, 0], opacity: 0 },
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: {
+      align: "center",
+      size: 14,
+      letterSpacing: 0.05,
+      lineHeight: { unit: "px", value: 18 },
+    },
+    cursor: "pointer",
+  },
+  semanticPressed: { background: { token: "accent", opacity: 0.45 } },
+  disabled: { opacity: 0.45 },
+} as const satisfies WidgetRecipeDefaults;
+
+export const SEGMENTED_PILL_BAR_DEFAULTS = {
+  layout: { boxSizing: "border-box", mode: "row", align: "stretch", gap: 1 },
+  paint: {},
+} as const satisfies WidgetRecipeDefaults;
+
+export const SEGMENTED_PILL_ITEM_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "block",
+    grow: 1,
+    shrink: 1,
+    basis: { unit: "px", value: 0 },
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 2, right: 0, bottom: 2, left: 0 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "foreground", opacity: 0.2 } },
+    radius: 0,
+    background: { rgb: [0, 0, 0], opacity: 0 },
+    foreground: { token: "foreground", opacity: 0.7 },
+    typography: { align: "center", size: 13, letterSpacing: 0.05, lineHeight: 1.2 },
+    cursor: "pointer",
+    states: { hover: { background: { token: "foreground", opacity: 0.1 } } },
+  },
+  semanticPressed: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.85 } },
+    background: { token: "accent", opacity: 0.85 },
+    foreground: { token: "window" },
+  },
+  disabled: { opacity: 0.45 },
+  disabledHover: { background: { token: "foreground", opacity: 0.1 } },
+  firstSibling: { radius: { topLeft: 3, topRight: 0, bottomRight: 0, bottomLeft: 3 } },
+  lastSibling: { radius: { topLeft: 0, topRight: 3, bottomRight: 3, bottomLeft: 0 } },
+  nonFirstSibling: {
+    borderLeft: { width: 0, pattern: "solid", color: { rgb: [0, 0, 0], opacity: 0 } },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const TABS_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "row",
+    wrap: false,
+    gap: 2,
+    padding: { top: 4, right: 6, bottom: 0, left: 6 },
+    overflowX: "auto",
+    overflowY: "hidden",
+  },
+  paint: {
+    borderBottom: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.4 } },
+    background: { token: "accent", opacity: 0.08 },
+    scrollbar: "thin",
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const TAB_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "row",
+    inline: true,
+    align: "center",
+    grow: 0,
+    shrink: 0,
+    basis: { unit: "auto" },
+    gap: 6,
+    margin: { top: 0, right: 0, bottom: -1, left: 0 },
+    padding: { top: 4, right: 14, bottom: 5, left: 14 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.3 } },
+    borderBottom: { width: 0, pattern: "solid", color: { token: "accent", opacity: 0.3 } },
+    radius: 0,
+    outline: "none",
+    background: { token: "accent", opacity: 0.04 },
+    foreground: { token: "foreground", opacity: 0.65 },
+    typography: { family: "mono", align: "center", size: 14, nowrap: true },
+    cursor: "pointer",
+    states: {
+      hover: { foreground: { token: "foreground", opacity: 0.9 } },
+      focus: {
+        outline: {
+          color: { token: "accent", opacity: 0.85 },
+          width: 1,
+          offset: -3,
+          pattern: "dotted",
+        },
+      },
+    },
+  },
+  semanticSelected: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.65 } },
+    borderBottom: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.16 } },
+    background: { token: "accent", opacity: 0.16 },
+    foreground: { token: "foreground", opacity: 0.95 },
+    weight: 600,
+  },
+  disabledHover: { foreground: { token: "foreground", opacity: 0.9 } },
+} as const satisfies WidgetRecipeDefaults;
+
+export const TABS_SUBTLE_DEFAULTS = {
+  layout: { ...TABS_DEFAULTS.layout, padding: { top: 3, right: 6, bottom: 0, left: 6 } },
+  paint: {
+    ...TABS_DEFAULTS.paint,
+    borderBottom: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.3 } },
+    background: { rgb: [0, 0, 0], opacity: 0 },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const TAB_SUBTLE_DEFAULTS = {
+  layout: { ...TAB_DEFAULTS.layout, padding: { top: 2, right: 10, bottom: 3, left: 10 } },
+  paint: {
+    ...TAB_DEFAULTS.paint,
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.25 } },
+    background: { token: "accent", opacity: 0.03 },
+    foreground: { token: "foreground", opacity: 0.6 },
+    typography: { family: "mono", align: "center", size: 13, nowrap: true },
+  },
+  semanticSelected: {
+    ...TAB_DEFAULTS.semanticSelected,
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.5 } },
+    borderBottom: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.12 } },
+    background: { token: "accent", opacity: 0.12 },
+  },
+  disabledHover: { foreground: { token: "foreground", opacity: 0.9 } },
+} as const satisfies WidgetRecipeDefaults;
+
+export interface WidgetPaintContext {
+  readonly enabled?: boolean;
+  readonly hovered?: boolean;
+  readonly parentHovered?: boolean;
+  readonly pressed?: boolean;
+  readonly selected?: boolean;
+  readonly semanticPressed?: boolean;
+  readonly semanticSelected?: boolean;
+  readonly directIconChild?: boolean;
+  readonly firstSibling?: boolean;
+  readonly lastSibling?: boolean;
+  readonly focused?: boolean;
+  readonly focusVisible?: boolean;
+  readonly focusWithin?: boolean;
+}
+
+// An explicitly cleared authored field reveals the recipe beneath it, just as
+// removing an inline declaration does in the DOM renderer.
+function defined<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, value]) => value !== undefined)) as T;
+}
+
+export function resolveWidgetStyle(
+  layout: LayoutState,
+  paint: PaintState,
+  context: WidgetPaintContext = {},
+  base?: { readonly layout?: LayoutState; readonly paint?: PaintState },
+): { layout: LayoutState; paint: PaintState } {
+  const defaults: WidgetRecipeDefaults | undefined =
+    paint.recipe === "button"
+      ? BUTTON_DEFAULTS
+      : paint.recipe === "tool-button"
+        ? TOOL_BUTTON_DEFAULTS
+        : paint.recipe === "tint-button"
+          ? TINT_BUTTON_DEFAULTS
+          : paint.recipe === "ghost-button"
+            ? GHOST_BUTTON_DEFAULTS
+            : paint.recipe === "status-bar"
+              ? STATUS_BAR_DEFAULTS
+              : paint.recipe === "data-table-header"
+                ? DATA_TABLE_HEADER_DEFAULTS
+                : paint.recipe === "data-table-header-sortable"
+                  ? DATA_TABLE_HEADER_SORTABLE_DEFAULTS
+                  : paint.recipe === "segmented-bar"
+                    ? SEGMENTED_BAR_DEFAULTS
+                    : paint.recipe === "segmented-item"
+                      ? SEGMENTED_ITEM_DEFAULTS
+                      : paint.recipe === "segmented-pill-bar"
+                        ? SEGMENTED_PILL_BAR_DEFAULTS
+                        : paint.recipe === "segmented-pill-item"
+                          ? SEGMENTED_PILL_ITEM_DEFAULTS
+                          : paint.recipe === "tabs"
+                            ? TABS_DEFAULTS
+                            : paint.recipe === "tab"
+                              ? TAB_DEFAULTS
+                              : paint.recipe === "tabs-subtle"
+                                ? TABS_SUBTLE_DEFAULTS
+                                : paint.recipe === "tab-subtle"
+                                  ? TAB_SUBTLE_DEFAULTS
+                                  : undefined;
+  const resolvedLayout: LayoutState = { ...base?.layout, ...defaults?.layout, ...defined(layout) };
+  let resolvedPaint: PaintState = { ...base?.paint, ...defaults?.paint };
+  const apply = (refinement: PaintRefinementState | undefined) => {
+    if (!refinement) return;
+    const { weight, underline, underlineColor, ...other } = defined(refinement);
+    resolvedPaint = {
+      ...resolvedPaint,
+      ...other,
+      typography: {
+        ...resolvedPaint.typography,
+        ...(weight === undefined ? {} : { weight }),
+        ...(underline === undefined ? {} : { underline }),
+        ...(underlineColor === undefined ? {} : { underlineColor }),
+      },
+    };
+  };
+  if (context.enabled !== false) {
+    if (context.hovered) apply(defaults?.paint.states?.hover);
+    if (context.pressed) apply(defaults?.paint.states?.pressed);
+  } else {
+    resolvedPaint = { ...resolvedPaint, ...defaults?.disabled };
+    if (context.hovered) apply(defaults?.disabledHover);
+  }
+  if (context.semanticPressed) apply(defaults?.semanticPressed);
+  if (context.semanticSelected) apply(defaults?.semanticSelected);
+  if (context.focusVisible) apply(defaults?.paint.states?.focus);
+  if (context.firstSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.firstSibling };
+  if (context.lastSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.lastSibling };
+  if (context.firstSibling === false)
+    resolvedPaint = { ...resolvedPaint, ...defaults?.nonFirstSibling };
+  // Authored static values outrank recipe pseudo-classes (DOM inline styles).
+  resolvedPaint = {
+    ...resolvedPaint,
+    ...defined(paint),
+    typography: {
+      ...resolvedPaint.typography,
+      ...defined(paint.typography ?? {}),
+    },
+  };
+  // Authored refinements outrank authored base values. This order matches the
+  // specificity and source order of the DOM renderer's refinement selectors.
+  const states: NamedPaintStates = paint.states ?? {};
+  if (context.parentHovered) apply(states.parentHover);
+  if (context.focused) apply(states.focus);
+  if (context.focusWithin) apply(states.focusWithin);
+  if (context.enabled !== false) {
+    if (context.hovered) apply(states.hover);
+    if (context.pressed) apply(states.pressed);
+  }
+  // The Tool Button's direct-icon disabled rule is an important background
+  // shorthand. It outranks authored base/focus/parent-hover declarations and
+  // clears images, while the later authored selected refinement still wins.
+  if (context.enabled === false && context.directIconChild && defaults?.disabledDirectIcon) {
+    resolvedPaint = { ...resolvedPaint, ...defaults.disabledDirectIcon };
+  }
+  if (context.selected) apply(states.selected);
+  return { layout: resolvedLayout, paint: resolvedPaint };
+}

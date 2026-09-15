@@ -49,9 +49,13 @@ const heavy = [
   () => run("bun", ["scripts/check-app-nodom.mjs"]),
   () => run("bun", ["scripts/check-programs-nodom.mjs"]),
   () => run("bun", ["scripts/check-gui-nodom.mjs"]),
+  // Unfiltered transitive graph for the first non-browser application host.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.calc.nodom.json"]),
 ];
 
 const light = [
+  ["bun", ["scripts/check-calculator-imports.mjs"]],
+  ["bun", ["scripts/build-theme-colors.mjs", "--check"]],
   ["bun", ["scripts/check-toyshell-dom.mjs"]],
   ["bun", ["scripts/check-gui-dom.mjs"]],
   ["bun", ["scripts/check-toolkit-purity.mjs"]],
@@ -64,7 +68,9 @@ const light = [
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],
   ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],
+  ["bun", ["scripts/renderer/audit-window-content.mjs", "--check"]],
   ["bun", ["scripts/check-platform-imports.mjs"]],
+  ["bun", ["scripts/check-gui-realization-imports.mjs"]],
   ["bun", ["scripts/check-app-platform-dom.mjs"]],
   ["bun", ["scripts/check-app-structural-dom.mjs"]],
   ["bun", ["scripts/check-app-canvas-facade.mjs"]],

@@ -4,6 +4,58 @@
 // ordering live here. This module has no DOM imports and no renderer-shaped
 // string protocol.
 
+import type { UiEnvironment } from "../platform/ui-environment.ts";
+import type { KeyInput } from "../platform/keyboard.ts";
+import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract.ts";
+import type {
+  PreparedWindowFrameProjection,
+  WindowFrameKeyHandler,
+  WindowFrameProjectionInput,
+  WindowFrameProjectionState,
+} from "../platform/renderer/window-frame-contract.ts";
+import { windowFramePartPresentation } from "../platform/renderer/window-frame-contract.ts";
+import {
+  buttonNativeDefault,
+  transitionButton,
+  initialButtonBehaviorState,
+  type ButtonBehaviorState,
+} from "./button-behavior.ts";
+import {
+  installInputRouting,
+  inputRoutingScopeFor,
+  InputRoutingScope,
+  type KeyRoutingResult,
+  type RootKeyRoute,
+} from "./input-routing-scope.ts";
+import type { FocusChange, FocusRequest } from "./focus-scope.ts";
+import {
+  createMountedGroupRoot,
+  createSemanticGroupScope,
+  semanticGroupNamespace,
+  type MountedGroupRoot,
+  type SemanticGroupScope,
+} from "./semantic-group-scope.ts";
+import {
+  mountedCheckControllerFor,
+  type MountedCheckController,
+  type MountedCheckRootContract,
+  type MountedCheckValue,
+} from "./mounted-check-controller.ts";
+import { MountedCheckInputCoordinator } from "./mounted-check-input.ts";
+import type { CheckBehaviorEffect } from "./check-behavior.ts";
+import {
+  MountedSliderController,
+  type MountedSliderSnapshot,
+} from "./mounted-slider-controller.ts";
+import {
+  MountedSliderInputCoordinator,
+  type MountedSliderInputHooks,
+} from "./mounted-slider-input.ts";
+import {
+  MountedWindowStateController,
+  type MountedWindowStateTransition,
+} from "./mounted-window-state.ts";
+
 import type {
   ContentState,
   ControlState,
@@ -27,7 +79,29 @@ import type {
   FileDragExport,
   FileDragSource,
   FileDropTarget,
+  ButtonControlInput,
+  ButtonControlResult,
+  WidgetHostInputSink,
+  KeyValueSample,
+  NativeButtonKeyCorrelation,
+  RendererInputConfig,
+  HostFocusRequest,
+  HostFocusRequestResult,
 } from "../platform/renderer/types.ts";
+import type {
+  CheckControlInput,
+  CheckControlResult,
+  CheckProjectionValue,
+  PreparedCheckProjection,
+  NativeCheckKeyCorrelation,
+} from "../platform/renderer/check-control-contract.ts";
+import type {
+  SliderControlInput,
+  SliderControlResult,
+  SliderProjectionValue,
+  PreparedSliderProjection,
+  NativeSliderKeyCorrelation,
+} from "../platform/renderer/slider-control-contract.ts";
 
 export type {
   ContentState,
@@ -55,6 +129,9 @@ export type {
 } from "../platform/renderer/types.ts";
 
 export type WidgetLifecycle = "detached" | "mounted" | "disposed";
+export interface WidgetMountOptions {
+  readonly semanticGroupScope?: SemanticGroupScope;
+}
 export type Dispose = () => void;
 export type WidgetEventPhase = "capture" | "bubble";
 export type WidgetEventHandler<E extends WidgetEvent = WidgetEvent> = (
@@ -64,6 +141,11 @@ export type WidgetEventHandler<E extends WidgetEvent = WidgetEvent> = (
 type PatchArea = "layout" | "paint" | "content" | "control" | "semantics" | "interactions";
 
 let nextWidgetId = 1;
+const headlessSemanticGroupOwner = Object.freeze({});
+const semanticGroupEnvironments = new WeakMap<
+  SemanticGroupScope,
+  UiEnvironment | typeof headlessSemanticGroupOwner
+>();
 
 function widgetId(): WidgetId {
   return nextWidgetId++ as WidgetId;
@@ -93,8 +175,44 @@ function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> |
 }
 
 function setLifecycle(node: WidgetNode, lifecycle: WidgetLifecycle): void {
-  node._lifecycle = lifecycle;
-  for (const child of node.childNodes) setLifecycle(child, lifecycle);
+  const entries: Array<{
+    node: WidgetNode;
+    generation: number;
+    owner: MountedRoot<unknown, unknown> | null;
+  }> = [];
+  const assign = (current: WidgetNode): void => {
+    entries.push({
+      node: current,
+      generation: current._attachmentGeneration,
+      owner: current._root ?? current._detachedRoot,
+    });
+    current._lifecycle = lifecycle;
+    for (const child of current.childNodes) assign(child);
+  };
+  assign(node);
+  // Publish only after the whole subtree has crossed the structural boundary.
+  // A lifecycle observer may synchronously remount/reparent; guards keep the
+  // stale publication tail from touching that newer attachment.
+  for (const entry of entries) {
+    if (
+      entry.node._lifecycle !== lifecycle ||
+      entry.node._attachmentGeneration !== entry.generation ||
+      (entry.node._root ?? entry.node._detachedRoot) !== entry.owner
+    )
+      continue;
+    entry.node._publishLifecycle();
+    if (
+      entry.node._lifecycle === lifecycle &&
+      entry.node._attachmentGeneration === entry.generation &&
+      (entry.node._root ?? entry.node._detachedRoot) === entry.owner
+    )
+      entry.node._scheduleMountedActions();
+  }
+}
+
+function bumpAttachmentGeneration(node: WidgetNode): void {
+  node._attachmentGeneration++;
+  for (const child of node.childNodes) bumpAttachmentGeneration(child);
 }
 
 function assertAlive(node: WidgetNode): void {
@@ -231,7 +349,10 @@ export class WidgetNode {
   _root: MountedRoot<unknown, unknown> | null = null;
   _detachedRoot: MountedRoot<unknown, unknown> | null = null;
   _lifecycle: WidgetLifecycle = "detached";
+  _attachmentGeneration = 0;
   #cleanups: Dispose[] = [];
+  #mountedActions: Array<() => void> = [];
+  #cancelMountedActions: Dispose | null = null;
   #fileDragSource: FileDragSource | null = null;
   #fileDropTarget: FileDropTarget | null = null;
   #fileDragExport: FileDragExport | null = null;
@@ -244,6 +365,17 @@ export class WidgetNode {
   >();
 
   constructor(readonly kind: WidgetKind) {}
+
+  /** Services of the current mounted owner; detached widgets have no ambient host. */
+  get environment(): UiEnvironment | null {
+    return this._root?.environment ?? null;
+  }
+
+  requireEnvironment(): UiEnvironment {
+    const environment = this.environment;
+    if (!environment) throw new Error("widget has no owning UI environment");
+    return environment;
+  }
 
   get lifecycle(): WidgetLifecycle {
     return this._lifecycle;
@@ -266,6 +398,7 @@ export class WidgetNode {
   }
 
   layout(changes: Partial<LayoutState>): this {
+    validateGridAutoFillLayout(changes);
     return this.#update("layout", changes);
   }
 
@@ -902,10 +1035,31 @@ export class WidgetNode {
 
     const oldParent = child.parent;
     const oldRoot = child._root ?? child._detachedRoot;
+    const newRoot = this._root;
+    if (oldParent && oldParent !== this) {
+      const oldAttachmentGeneration = child._attachmentGeneration;
+      // Temporary migration boundary: legacy native controls preserve focus and
+      // selection across an identity-preserving same-root move. Migrated
+      // Button/check input still retires, and attachment generation invalidates
+      // this delivery.
+      oldRoot?.cancelInput(child, { preserveLegacyFocus: oldRoot === newRoot });
+      assertAlive(this);
+      assertAlive(child);
+      if (child === this || child.contains(this)) throw new Error("widget cycle");
+      if (
+        child.parent !== oldParent ||
+        (child._root ?? child._detachedRoot) !== oldRoot ||
+        child._attachmentGeneration !== oldAttachmentGeneration
+      )
+        return this;
+    }
     if (oldParent) {
       const oldIndex = oldParent.childNodes.indexOf(child);
       if (oldIndex >= 0) oldParent.childNodes.splice(oldIndex, 1);
-      oldParent.#queueChildren();
+      // A same-root move is not a membership boundary. Queue its old-parent
+      // realization first, then reconcile checks after the destination has
+      // completed the structural transfer below.
+      oldParent.#queueChildren(oldRoot !== newRoot);
     }
 
     const existing = this.childNodes.indexOf(child);
@@ -914,7 +1068,8 @@ export class WidgetNode {
     this.childNodes.splice(at, 0, child);
     child.parent = this;
 
-    const newRoot = this._root;
+    if (oldParent !== this) bumpAttachmentGeneration(child);
+
     if (newRoot) {
       if (oldRoot && oldRoot !== newRoot) {
         oldRoot.queue({ type: "release", id: child.id, preserve: true });
@@ -942,7 +1097,14 @@ export class WidgetNode {
     assertAlive(this);
     const index = this.childNodes.indexOf(child);
     if (index < 0) return false;
-    this.childNodes.splice(index, 1);
+    (this._root ?? this._detachedRoot)?.cancelInput(child);
+    // Focus-loss callbacks may synchronously remove or reparent this child.
+    // Recheck the relationship before applying the original mutation.
+    if (child.parent !== this) return true;
+    const currentIndex = this.childNodes.indexOf(child);
+    if (currentIndex < 0) return true;
+    this.childNodes.splice(currentIndex, 1);
+    bumpAttachmentGeneration(child);
     child.parent = null;
     setDetachedRoot(child, this._root ?? this._detachedRoot);
     setLifecycle(child, "detached");
@@ -952,13 +1114,7 @@ export class WidgetNode {
 
   clearChildren(): this {
     assertAlive(this);
-    for (const child of this.childNodes) {
-      child.parent = null;
-      setDetachedRoot(child, this._root ?? this._detachedRoot);
-      setLifecycle(child, "detached");
-    }
-    this.childNodes.length = 0;
-    this.#queueChildren();
+    for (const child of this.childNodes.slice()) if (child.parent === this) this.remove(child);
     return this;
   }
 
@@ -977,6 +1133,47 @@ export class WidgetNode {
 
   flush(): void {
     this._root?.flush();
+  }
+
+  /** @internal Synchronous semantic window/group selection for the shared
+   * environment keyboard route. */
+  setInputRouteLead(selected: boolean): this {
+    if (!this._root) return this;
+    this._root.selectInputLead(selected);
+    return this;
+  }
+
+  /** Run once after attachment, with commands flushing the realized renderer tree.
+   * Detached widgets retain pending actions without polling a host clock. */
+  protected afterMount(action: () => void): void {
+    assertAlive(this);
+    this.#mountedActions.push(action);
+    this._scheduleMountedActions();
+  }
+
+  /** @internal Lifecycle scheduling; pending actions follow the current owner. */
+  _scheduleMountedActions(): void {
+    this.#cancelMountedActions?.();
+    this.#cancelMountedActions = null;
+    if (this.lifecycle !== "mounted" || !this.#mountedActions.length) return;
+    let cancelled = false;
+    const run = () => {
+      if (cancelled) return;
+      this.#cancelMountedActions = null;
+      if (this.lifecycle !== "mounted") return;
+      while (this.#mountedActions.length && this.lifecycle === "mounted") {
+        this.#mountedActions.shift()!();
+      }
+    };
+    if (this.environment) {
+      this.#cancelMountedActions = this.environment.services.scheduler.microtask(run);
+    } else {
+      // Low-level renderer mounts may omit services; no browser API is needed.
+      this.#cancelMountedActions = () => {
+        cancelled = true;
+      };
+      queueMicrotask(run);
+    }
   }
 
   whenReady(): Promise<void> {
@@ -1085,19 +1282,59 @@ export class WidgetNode {
     return this._root.command(command);
   }
 
+  /** Internal semantic Window state boundary. Concrete Window methods expose
+   * the typed public API without sending state reads to a renderer. */
+  protected readMountedWindowState(): Readonly<WindowFrameProjectionState> {
+    if (!this._root) throw new Error("widget is not mounted");
+    return this._root.windowFrameState(this.id);
+  }
+
+  protected reviseMountedWindowState(
+    patch: Partial<WindowFrameProjectionState>,
+    onAccepted?: () => void,
+    onCommitted?: (transition: MountedWindowStateTransition) => void,
+  ): MountedWindowStateTransition {
+    if (!this._root) throw new Error("widget is not mounted");
+    return this._root.reviseWindowFrameState(this.id, patch, onAccepted, onCommitted);
+  }
+
+  protected mountedWindowStateRevision(): number {
+    if (!this._root) throw new Error("widget is not mounted");
+    return this._root.windowFrameStateRevision(this.id);
+  }
+
+  protected captureMountedWindowState(): MountedWindowStateTransition {
+    if (!this._root) throw new Error("widget is not mounted");
+    return this._root.captureWindowFrameState(this.id);
+  }
+
+  /** Postcommit reactive publication hook overridden by Window. */
+  _publishWindowFrameState(_revision: number): void {}
+
+  _publishLifecycle(): void {}
+
   mount<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,
     target: TTarget,
+    environment?: UiEnvironment,
+    options: WidgetMountOptions = {},
   ): MountedWidgetTree<TTarget, TTree> {
     assertAlive(this);
+    if (environment?.disposed) throw new Error("UI environment is disposed");
     if (this.parent) throw new Error("only an unparented widget can be mounted as a root");
     if (this._root) throw new Error("widget is already attached to a renderer");
     const detachedRoot = this._detachedRoot;
-    const root = new MountedRoot(renderer, target, this);
+    const root = new MountedRoot(renderer, target, this, environment, options);
     root.start();
     if (detachedRoot) detachedRoot.queue({ type: "release", id: this.id, preserve: true });
     setRoot(this, root as MountedRoot<unknown, unknown>);
-    setLifecycle(this, "mounted");
+    try {
+      root.finishMount();
+      setLifecycle(this, "mounted");
+    } catch (error) {
+      root.unmount();
+      throw error;
+    }
     return new MountedWidgetTree(root);
   }
 
@@ -1112,9 +1349,13 @@ export class WidgetNode {
       parent.#queueChildren();
     }
     while (this.childNodes.length) this.childNodes[0].dispose();
+    this.#cancelMountedActions?.();
+    this.#cancelMountedActions = null;
+    this.#mountedActions = [];
     this.#handlers.clear();
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this._lifecycle = "disposed";
+    this._publishLifecycle();
     if (root) root.queue({ type: "dispose", id: this.id });
     this._root = null;
     this._detachedRoot = null;
@@ -1122,8 +1363,11 @@ export class WidgetNode {
 
   #update<A extends PatchArea>(area: A, changes: Partial<WidgetState[A]>): this {
     assertAlive(this);
+    if (this._root?.updateSliderState(this, area, changes)) return this;
+    if (this._root?.updateCheckState(this, area, changes)) return this;
     merge(this.state[area], changes);
     this._root?.queue({ type: area, id: this.id, changes } as RenderPatch);
+    this._root?.checkEligibilityChanged(this, area, changes);
     return this;
   }
 
@@ -1144,13 +1388,20 @@ export class WidgetNode {
     return this;
   }
 
-  _dispatch(event: WidgetEvent, phase: WidgetEventPhase): WidgetEventResponse {
+  _dispatch(
+    event: WidgetEvent,
+    phase: WidgetEventPhase,
+    isCurrent: () => boolean = () => true,
+  ): WidgetEventResponse {
     let response: WidgetEventResponse = { type: "ignored" };
     const handlers = this.#handlers.get(event.type)?.[phase] ?? [];
     for (const handler of handlers) {
+      if (!isCurrent()) return response;
       response = strongerEventResponse(response, handler(event));
+      if (!isCurrent()) return response;
       if (response.type === "consume") break;
     }
+    if (!isCurrent()) return response;
     if (phase === "bubble") {
       if (event.type === "file-drag-prepare") {
         const source = this.#fileDragSource;
@@ -1227,40 +1478,1002 @@ export class WidgetNode {
     return response;
   }
 
-  #queueChildren(): void {
+  #queueChildren(reconcileChecks = true): void {
     this._root?.queue({
       type: "children",
       id: this.id,
       children: this.childNodes.map((child) => child.snapshot()),
     });
+    if (reconcileChecks) {
+      this._root?.updateCheckMembership();
+      this._root?.updateSliderMembership();
+    }
   }
 }
 
-class MountedRoot<TTarget, TTree> {
+class MountedRoot<TTarget, TTree> implements RootKeyRoute {
+  static readonly MAX_FLUSH_GENERATIONS = 100;
   #tree!: TTree;
   #started = false;
   #stopped = false;
   #scheduled = false;
+  #scheduleTicket = 0;
+  #flushing = false;
+  #cancelScheduled: Dispose | null = null;
   #coalesced = new Map<string, RenderPatch>();
   #ordered: RenderPatch[] = [];
+  #inputScope: InputRoutingScope | null = null;
+  #keyHandler: WindowFrameKeyHandler | null = null;
+  #buttonOperations = 0;
+  #buttonStates = new Map<WidgetId, ButtonBehaviorState>();
+  #buttonKeyOperations = new Map<WidgetId, number>();
+  #retiringInput = new Set<WidgetId>();
+  #focusRequest: FocusRequest<RootKeyRoute> | null = null;
+  #focusRelease: { token: number; id: WidgetId } | null = null;
+  #focusReleaseToken = 0;
+  readonly #focusCompletions = new Map<number, (confirmed: boolean) => void>();
+  readonly #checkGroupRoot: MountedGroupRoot = createMountedGroupRoot();
+  readonly #checkController: MountedCheckController;
+  readonly #checkContract: MountedCheckRootContract;
+  readonly #checkInput: MountedCheckInputCoordinator;
+  #checkOperations = 0;
+  #checkAuthoredGeneration = 0;
+  readonly #checkNodeRevisions = new Map<WidgetId, number>();
+  readonly #checkKeyOperations = new Map<WidgetId, number>();
+  readonly #checkOperationRevisions = new Map<number, ReadonlyMap<WidgetId, number>>();
+  #hasChecks = false;
+  readonly #sliderInput = new MountedSliderInputCoordinator();
+  readonly #sliders = new Map<
+    WidgetId,
+    { node: WidgetNode; generation: number; controller: MountedSliderController }
+  >();
+  readonly #sliderAuthoredRevisions = new Map<WidgetId, number>();
+  readonly #sliderProjectionRevisions = new Map<WidgetId, number>();
+  #sliderAdmissionPending = false;
+  #windowState: MountedWindowStateController | null = null;
+  #windowProjectionIssued = 0;
+  #windowProjectionAccepted = 0;
 
   constructor(
     readonly renderer: WidgetRenderer<TTarget, TTree>,
     readonly target: TTarget,
     readonly node: WidgetNode,
-  ) {}
+    readonly environment?: UiEnvironment,
+    readonly options: WidgetMountOptions = {},
+  ) {
+    this.semanticGroupScope = options.semanticGroupScope ?? createSemanticGroupScope();
+    this.#checkController = mountedCheckControllerFor(this.semanticGroupScope);
+    this.#checkContract = this.#createCheckContract();
+    this.#checkInput = new MountedCheckInputCoordinator(this.#createCheckInputHooks());
+    if (options.semanticGroupScope) {
+      const owner = semanticGroupEnvironments.get(options.semanticGroupScope);
+      const requestedOwner = environment ?? headlessSemanticGroupOwner;
+      if (owner && owner !== requestedOwner)
+        throw new Error("semantic group scope belongs to another input-routing domain");
+      semanticGroupEnvironments.set(options.semanticGroupScope, requestedOwner);
+    }
+  }
+
+  readonly semanticGroupScope: SemanticGroupScope;
 
   start(): void {
     if (this.#started) return;
-    this.#tree = this.renderer.mount(this.node.snapshot(), this.target, (event) =>
-      this.#dispatch(event),
-    );
+    this.#checkController.assertMountAdmission();
+    const inputConfig = this.renderer.inputConfig;
+    if (inputConfig) {
+      if (!this.renderer.requestFocus)
+        throw new Error("Renderer input contract requires requestFocus");
+      if (!this.renderer.readInputAvailability)
+        throw new Error("Renderer input contract requires readInputAvailability");
+      if (inputConfig.buttonExecutor.key === "native-peer" && !this.renderer.prepareButtonKey)
+        throw new Error("Native Button key execution requires prepareButtonKey");
+      if (
+        inputConfig.buttonExecutor.programmatic === "native-peer" &&
+        !this.renderer.requestButtonActivation
+      )
+        throw new Error("Native Button programmatic execution requires requestButtonActivation");
+      if (
+        (inputConfig.buttonExecutor.pointer === "shared" ||
+          inputConfig.buttonExecutor.key === "shared") &&
+        !this.renderer.projectButtonPressed
+      )
+        throw new Error("Shared Button execution requires projectButtonPressed");
+      if (inputConfig.legacyKeyDefault === "renderer" && !this.renderer.keyDefault)
+        throw new Error("Renderer key defaults require keyDefault");
+      if (inputConfig.tabExecutor === "shared" && !this.renderer.legacyTabStops)
+        throw new Error("Shared Tab execution requires legacyTabStops");
+      const check = inputConfig.checkExecutor;
+      if (
+        (check.checkbox.key === "native-peer" || check.radio.key === "native-peer") &&
+        !this.renderer.prepareCheckKey
+      )
+        throw new Error("Native check key execution requires prepareCheckKey");
+      if (
+        (check.checkbox.programmatic === "native-peer" ||
+          check.radio.programmatic === "native-peer") &&
+        !this.renderer.requestCheckActivation
+      )
+        throw new Error("Native check programmatic execution requires requestCheckActivation");
+      if (
+        (check.checkbox.pointer === "shared" ||
+          check.checkbox.key === "shared" ||
+          check.radio.pointer === "shared" ||
+          check.radio.key === "shared") &&
+        !this.renderer.projectCheckPressed
+      )
+        throw new Error("Shared check execution requires projectCheckPressed");
+      const slider = inputConfig.sliderExecutor;
+      if (slider.key === "native-peer" && !this.renderer.prepareSliderKey)
+        throw new Error("Native Slider key execution requires prepareSliderKey");
+      if (
+        slider.pointer === "shared" &&
+        (!this.renderer.projectSliderActive || !this.renderer.releaseSliderCapture)
+      )
+        throw new Error("Shared Slider pointer execution requires active and capture hooks");
+    }
+    if (inputConfig?.keyboardDelivery === "broker") {
+      if (!this.environment) throw new Error("Broker keyboard delivery requires a UI environment");
+      this.#inputScope = installInputRouting(
+        this.environment,
+        this.environment.services.keyboard.push,
+        (dispose) => this.environment!.own(dispose),
+      );
+    } else if (inputConfig?.keyboardDelivery === "direct") {
+      this.#inputScope = this.environment
+        ? inputRoutingScopeFor(this.environment)
+        : this.options.semanticGroupScope
+          ? inputRoutingScopeFor(this.semanticGroupScope)
+          : new InputRoutingScope();
+    }
+    const eventSink = (event: WidgetEvent): WidgetEventResponse => {
+      return this.#dispatch(event);
+    };
+    const inputs: WidgetHostInputSink = {
+      event: eventSink,
+      userInteractionEligible: (ownerId, targetWidgets) =>
+        this.#userInteractionEligible(ownerId, targetWidgets),
+      observeFocus: (observation) => {
+        if (!this.#inputScope) return;
+        if (this.#retiringInput.has(observation.id)) return;
+        const target = this.#find(observation.id);
+        if (!target || target._root !== this) return;
+        if (observation.focused && !this.#eligible(target)) return;
+        const pending = this.#focusRequest;
+        if (
+          observation.focused ||
+          (this.#focusRequest?.owner?.root === this &&
+            this.#focusRequest.owner.id === observation.id)
+        )
+          this.#focusRequest = null;
+        this.#commitFocus(
+          this.#inputScope.focus.observe({ root: this, id: observation.id }, observation.focused),
+        );
+        if (
+          pending &&
+          (observation.focused ||
+            (pending.owner?.root === this && pending.owner.id === observation.id))
+        ) {
+          const actual = this.#inputScope.focus.current();
+          this.#completeFocusRequest(
+            pending.token,
+            pending.owner === null
+              ? actual === null
+              : actual?.root === pending.owner.root && actual.id === pending.owner.id,
+          );
+        }
+      },
+      resolveFocus: (token, confirmed) => {
+        if (this.#focusRelease?.token === token) {
+          this.#focusRelease = null;
+          return;
+        }
+        const request = this.#focusRequest;
+        if (!request || request.token !== token || !this.#inputScope) return;
+        this.#focusRequest = null;
+        const valid =
+          confirmed &&
+          (!request.owner ||
+            (request.owner.root.alive() &&
+              request.owner.root.ownsFocus(request.owner.id) &&
+              request.owner.root.focusEligible(request.owner.id)));
+        this.#commitFocus(this.#inputScope.focus.resolve(request, valid));
+        const actual = this.#inputScope.focus.current();
+        this.#completeFocusRequest(
+          token,
+          request.owner === null
+            ? actual === null
+            : actual?.root === request.owner.root && actual.id === request.owner.id,
+        );
+      },
+      key: (sample) => this.#inputScope?.dispatch(sample) ?? this.#keyResult(),
+      button: (input) => this.#receiveButton(input),
+      beginButtonOperation: () => ++this.#buttonOperations,
+      groupNamespace: semanticGroupNamespace(this.semanticGroupScope),
+      beginCheckOperation: () => ++this.#checkOperations,
+      check: (input) => this.#receiveCheck(input),
+      beginSliderOperation: () => this.#sliderInput.begin(),
+      slider: (input) => this.#receiveSlider(input),
+    };
+    this.#tree = this.renderer.mount(this.node.snapshot(), this.target, eventSink, inputs);
     this.#started = true;
+    if (inputConfig?.keyboardDelivery === "direct") {
+      if (this.options.semanticGroupScope) this.#inputScope?.selectLeadIfNone(this);
+      else this.#inputScope?.selectLead(this);
+    }
+  }
+
+  finishMount(): void {
+    this.#checkController.mount(this.#checkContract);
+    this.#hasChecks = this.#checkValues().length > 0;
+    this.#syncSliders();
+    this.#admitWindowFrameState();
+  }
+
+  #admitWindowFrameState(): void {
+    if (this.node.kind !== "application-window") return;
+    const frame = this.node.state.content.windowFrame;
+    if (!frame) throw new Error("Application Window has no frame options");
+    const generation = this.node._attachmentGeneration;
+    let controller!: MountedWindowStateController;
+    controller = new MountedWindowStateController({
+      id: this.node.id,
+      current: () =>
+        !this.#stopped &&
+        this.node._root === this &&
+        this.node._attachmentGeneration === generation &&
+        this.#windowState === controller,
+      issueRevision: () => ++this.#windowProjectionIssued,
+      acceptedProjectionRevision: () => this.#windowProjectionAccepted,
+      prepare: (input) => this.renderer.prepareWindowFrameProjection(this.#tree, input),
+      commitAccepted: (_state, revision) => {
+        this.#windowProjectionAccepted = revision;
+      },
+      rollbackAccepted: (_state, revision) => {
+        this.#windowProjectionAccepted = revision;
+      },
+      publishAccepted: (_state, revision) => this.node._publishWindowFrameState(revision),
+      suspend: ({ state, current }) => this.#suspendWindowInput(state, current),
+      retire: () => this.unmount(),
+    });
+    this.#windowState = controller;
+    controller.admit({
+      visible: false,
+      minimized: frame.minimized ?? false,
+      active: false,
+      closed: false,
+      collapsed: false,
+      maximized: false,
+      attention: false,
+      offDesktop: false,
+      taskButtonHidden: frame.noTaskButton ?? false,
+      pinned: frame.sticky ?? false,
+    });
+  }
+
+  windowFrameState(id: WidgetId): Readonly<WindowFrameProjectionState> {
+    if (id !== this.node.id || this.node.kind !== "application-window" || !this.#windowState)
+      throw new Error("Window frame state is not admitted");
+    const state = this.#windowState.accepted;
+    if (!state) throw new Error("Window frame state is not admitted");
+    return state;
+  }
+
+  windowFrameStateRevision(id: WidgetId): number {
+    this.windowFrameState(id);
+    return this.#windowState!.acceptedRevision;
+  }
+
+  reviseWindowFrameState(
+    id: WidgetId,
+    patch: Partial<WindowFrameProjectionState>,
+    onAccepted?: () => void,
+    onCommitted?: (transition: MountedWindowStateTransition) => void,
+  ): MountedWindowStateTransition {
+    this.windowFrameState(id);
+    return this.#windowState!.revise(patch, onAccepted, onCommitted);
+  }
+
+  captureWindowFrameState(id: WidgetId): MountedWindowStateTransition {
+    this.windowFrameState(id);
+    return this.#windowState!.capture();
+  }
+
+  #suspendWindowInput(
+    state: Readonly<WindowFrameProjectionState>,
+    currentRevision: () => boolean,
+  ): void {
+    const rootUnavailable = !state.visible || state.minimized || state.closed || state.offDesktop;
+    const frameOptions = this.node.state.content.windowFrame;
+    const paperTitleHidden =
+      frameOptions !== undefined &&
+      windowFramePartPresentation(frameOptions, state, "window-titlebar").hidden === true;
+    if (!rootUnavailable && !state.collapsed && !paperTitleHidden) return;
+    const nodes: WidgetNode[] = [];
+    const visit = (node: WidgetNode): void => {
+      nodes.push(node);
+      for (const child of node.childNodes) visit(child);
+    };
+    if (rootUnavailable) visit(this.node);
+    else {
+      for (const child of this.node.childNodes) {
+        if (state.collapsed && child.kind === "window-body") visit(child);
+        if (paperTitleHidden && child.kind === "window-titlebar") visit(child);
+      }
+    }
+    const ids = new Set(nodes.map((node) => node.id));
+    const failures: unknown[] = [];
+    const attempt = (operation: () => void): void => {
+      if (!currentRevision()) return;
+      try {
+        operation();
+      } catch (failure) {
+        failures.push(failure);
+      }
+    };
+
+    for (const node of nodes) {
+      if (!currentRevision()) break;
+      if (node.kind === "button") {
+        const value = this.#buttonStates.get(node.id);
+        if (value) {
+          const cancelled = transitionButton(
+            value,
+            { type: "button-cancel", reason: "hidden" },
+            {
+              eligible: false,
+              response: { type: "ignored" },
+              shortcutConsumed: false,
+              executor: this.renderer.inputConfig.buttonExecutor.pointer,
+            },
+          );
+          this.#buttonStates.set(node.id, cancelled.state);
+          this.#buttonKeyOperations.delete(node.id);
+          attempt(() => this.renderer.projectButtonPressed?.(this.#tree, node.id, false));
+        }
+      } else if (node.kind === "checkbox" || node.kind === "radio") {
+        const live = this.#checkInput.liveOperations(node.id);
+        let keys: readonly number[] = [];
+        attempt(() => {
+          keys = this.#checkInput.cancelKeyboard(node.id);
+        });
+        this.#checkKeyOperations.delete(node.id);
+        if (this.renderer.inputConfig.checkExecutor[node.kind].key === "native-peer")
+          for (const operation of keys) {
+            if (!currentRevision()) break;
+            attempt(() =>
+              this.renderer.prepareCheckKey?.(this.#tree, {
+                id: node.id,
+                operation,
+                key: " ",
+                phase: "cancel",
+              }),
+            );
+          }
+        attempt(() => this.#checkInput.suspendControl(node.id, live));
+      } else if (node.kind === "slider") {
+        const slider = this.#sliders.get(node.id)?.controller;
+        if (slider) {
+          const operations = slider.liveOperations();
+          attempt(() => slider.suspend());
+          for (const operation of operations) this.#sliderInput.cancelOperation(node.id, operation);
+        }
+      }
+    }
+    // Legacy renderer input currently supports root/body scopes. A hidden
+    // paper header must not cancel body input; its semantic focus/request
+    // cleanup is handled by the exact title subtree above.
+    if (rootUnavailable || state.collapsed)
+      attempt(() =>
+        this.renderer.releaseWindowLegacyInput(this.#tree, {
+          id: this.node.id,
+          bodyOnly: !rootUnavailable,
+          acceptedRevision: this.#windowProjectionAccepted,
+        }),
+      );
+    if (currentRevision() && this.#inputScope) {
+      const focusedBefore = this.#inputScope.focus.current();
+      const releaseId =
+        focusedBefore?.root === this && ids.has(focusedBefore.id) ? focusedBefore.id : null;
+      const requested = this.#inputScope.focus.requested();
+      if (requested?.root === this && ids.has(requested.id)) {
+        const request = this.#focusRequest;
+        if (request?.owner?.root === this && request.owner.id === requested.id) {
+          this.#focusRequest = null;
+          attempt(() => this.#completeFocusRequest(request.token, false));
+        }
+        attempt(() => this.#commitFocus(this.#inputScope!.focus.observe(requested, false)));
+      }
+      const focused = this.#inputScope.focus.current();
+      if (currentRevision() && focused?.root === this && ids.has(focused.id))
+        attempt(() => this.#commitFocus(this.#inputScope!.focus.observe(focused, false)));
+      if (currentRevision() && releaseId !== null && this.#inputScope.focus.current() === null)
+        attempt(() => this.#releaseHostFocus(releaseId));
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Window input suspension failed");
+  }
+
+  #createCheckContract(): MountedCheckRootContract {
+    return {
+      root: this.#checkGroupRoot,
+      captureValidity: () => {
+        const generation = this.node._attachmentGeneration;
+        const authoredGeneration = this.#checkAuthoredGeneration;
+        return () =>
+          !this.#stopped &&
+          this.node._root === this &&
+          this.node._attachmentGeneration === generation &&
+          this.#checkAuthoredGeneration === authoredGeneration;
+      },
+      values: () => this.#checkValues(),
+      prepareProjection: (revision, values) => {
+        // Live membership patches realize new checks in their adapter-isolated
+        // state before the cross-root prepared projection names/selects them.
+        this.flush();
+        return this.renderer.prepareCheckProjection(this.#tree, revision, values);
+      },
+      commitSemantic: (_revision, values) => this.#applyCheckValues(values),
+      rollbackSemantic: (_revision, values) => this.#applyCheckValues(values),
+      eligible: (id) => this.focusEligible(id),
+      requestFocus: (id, complete) => {
+        return this.#requestFocus(id, true, undefined, complete);
+      },
+      activateRadio: (id) => {
+        const target = this.#find(id);
+        if (!target || target.kind !== "radio") return;
+        this.#receiveCheck({
+          type: "check-programmatic-activation",
+          id,
+          operation: ++this.#checkOperations,
+        });
+      },
+      tabCandidates: () => {
+        const legacy = new Set(this.renderer.legacyTabStops?.(this.#tree) ?? []);
+        for (const id of legacy)
+          if (isMigratedInputKind(this.#find(id)?.kind))
+            throw new Error("legacyTabStops must not include migrated controls");
+        const candidates: Array<{
+          id: WidgetId;
+          kind: "ordinary" | "checkbox" | "radio";
+          group: string;
+          checked: boolean;
+          tabIndex: number;
+        }> = [];
+        const visit = (node: WidgetNode): void => {
+          const tabIndex = node.state.semantics.tabIndex ?? 0;
+          if (
+            this.#eligible(node) &&
+            (node.kind !== "slider" || this.#sliders.has(node.id)) &&
+            node.state.semantics.disabled !== true &&
+            node.state.semantics.hidden !== true &&
+            node.state.semantics.focusable !== false &&
+            tabIndex >= 0 &&
+            (node.kind === "button" ||
+              node.kind === "checkbox" ||
+              node.kind === "radio" ||
+              node.kind === "slider" ||
+              legacy.has(node.id))
+          )
+            candidates.push({
+              id: node.id,
+              kind: node.kind === "checkbox" || node.kind === "radio" ? node.kind : "ordinary",
+              group: node.state.control.group ?? "",
+              checked: node.state.control.checked ?? false,
+              tabIndex,
+            });
+          for (const child of node.childNodes) visit(child);
+        };
+        visit(this.node);
+        return candidates;
+      },
+      invalidateAuthored: (id) => {
+        this.#checkNodeRevisions.set(id, (this.#checkNodeRevisions.get(id) ?? 0) + 1);
+      },
+      retire: () => this.unmount(),
+    };
+  }
+
+  #checkValues(): readonly MountedCheckValue[] {
+    const values: MountedCheckValue[] = [];
+    const visit = (node: WidgetNode): void => {
+      if (node.kind === "checkbox" || node.kind === "radio")
+        values.push({
+          id: node.id,
+          kind: node.kind,
+          group: node.state.control.group ?? "",
+          checked: node.state.control.checked ?? false,
+        });
+      for (const child of node.childNodes) visit(child);
+    };
+    visit(this.node);
+    return values;
+  }
+
+  #applyCheckValues(values: readonly CheckProjectionValue[]): void {
+    for (const value of values) {
+      const node = this.#find(value.id);
+      if (!node || (node.kind !== "checkbox" && node.kind !== "radio"))
+        throw new Error("check transaction target is stale");
+      merge(node.state.control, { checked: value.checked, group: value.group ?? undefined });
+      merge(node.state.semantics, { checked: value.checked });
+    }
+  }
+
+  #receiveCheck(
+    input: CheckControlInput,
+    priorResponse?: WidgetEventResponse,
+    shortcutConsumed = false,
+  ): CheckControlResult {
+    if (
+      input.type === "check-native-provisional" &&
+      !this.#checkOperationRevisions.has(input.operation)
+    )
+      this.#checkOperationRevisions.set(
+        input.operation,
+        new Map(input.observed.map(({ id }) => [id, this.#checkNodeRevisions.get(id) ?? 0])),
+      );
+    try {
+      return this.#checkInput.receive(input, priorResponse, shortcutConsumed);
+    } catch (error) {
+      // A failed provisional delivery cannot be followed by a correlated host
+      // settlement because the adapter call itself did not complete.
+      if (input.type === "check-native-provisional")
+        this.#checkOperationRevisions.delete(input.operation);
+      try {
+        this.#checkInput.retire(input.id, input.operation);
+      } catch {
+        // Preserve the user/mechanical callback error that aborted delivery.
+      }
+      throw error;
+    } finally {
+      if (input.type === "check-native-settlement" || input.type === "check-operation-cancel")
+        this.#checkOperationRevisions.delete(input.operation);
+    }
+  }
+
+  #createCheckInputHooks(): ConstructorParameters<typeof MountedCheckInputCoordinator>[0] {
+    return {
+      current: (id) => {
+        const target = this.#find(id);
+        return Boolean(target && target._root === this && !this.#stopped);
+      },
+      capture: (input) => this.#captureRoute(input.id).isCurrent,
+      context: (id, input, response, shortcutConsumed) => {
+        const target = this.#find(id);
+        if (!target || (target.kind !== "checkbox" && target.kind !== "radio"))
+          throw new Error("check input target is stale");
+        const route = checkRoute(input);
+        return {
+          kind: target.kind,
+          eligible:
+            this.#eligible(target) &&
+            this.#realizedAvailable(id) &&
+            target.state.control.enabled !== false &&
+            target.state.semantics.disabled !== true &&
+            target.state.semantics.hidden !== true,
+          response,
+          shortcutConsumed,
+          executor: this.renderer.inputConfig.checkExecutor[target.kind][route],
+          currentChecked: target.state.control.checked ?? false,
+          authoredRevision: this.#checkNodeRevisions.get(id) ?? 0,
+        };
+      },
+      dispatchInput: (input) => {
+        if (input.type === "check-pointer")
+          return this.#dispatch({
+            type: "pointer",
+            id: input.id,
+            phase: input.phase,
+            ...input.sample,
+          });
+        if (input.type === "check-key")
+          return this.#dispatch({ type: "key", id: input.id, ...input.sample });
+        return { type: "ignored" };
+      },
+      publishPress: (input) => this.#dispatch(this.#checkPressEvent(input)),
+      requestFocus: (id) => {
+        this.#requestFocus(id, false);
+      },
+      applyEffect: (id, effect) => this.#applyCheckEffect(id, effect),
+      restoreEffect: (input) => ({
+        type: "restore-native-checks",
+        revision: this.#checkController.revision,
+        values:
+          input.type === "check-native-provisional"
+            ? input.observed.flatMap(({ id }) => {
+                const target = this.#find(id);
+                return target && (target.kind === "checkbox" || target.kind === "radio")
+                  ? [{ id, checked: target.state.control.checked ?? false }]
+                  : [];
+              })
+            : [],
+      }),
+    };
+  }
+
+  #checkPressEvent(input: CheckControlInput): Extract<WidgetEvent, { type: "press" }> {
+    if (input.type === "check-native-provisional")
+      return { type: "press", id: input.id, ...input.sample };
+    const pointer = input.type === "check-pointer" ? input.sample : null;
+    return {
+      type: "press",
+      id: input.id,
+      button: pointer?.button ?? 0,
+      clientX: pointer?.clientX ?? 0,
+      clientY: pointer?.clientY ?? 0,
+      clickCount: 1,
+      ...(pointer?.pointerType ? { pointerType: pointer.pointerType } : {}),
+      bounds: pointer?.bounds ?? {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+      },
+      modifiers:
+        pointer?.modifiers ??
+        (input.type === "check-key"
+          ? input.sample.modifiers
+          : { shift: false, alt: false, ctrl: false, meta: false }),
+    };
+  }
+
+  #applyCheckEffect(id: WidgetId, effect: CheckBehaviorEffect): WidgetEventResponse {
+    if (effect.type === "project-pressed") {
+      this.renderer.projectCheckPressed?.(this.#tree, id, effect.pressed);
+      return { type: "ignored" };
+    }
+    if (effect.type === "request-native-activation") {
+      this.renderer.requestCheckActivation?.(this.#tree, id, effect.operation);
+      return { type: "ignored" };
+    }
+    if (effect.type !== "transact") return { type: "ignored" };
+    const target = this.#find(id);
+    if (!target || (target.kind !== "checkbox" && target.kind !== "radio"))
+      return { type: "ignored" };
+    if (effect.proposal === "captured-default")
+      merge(target.state.control, {
+        checked: target.kind === "checkbox" ? !effect.capturedDefaultChecked : true,
+      });
+    else if (effect.proposal === "native-final") {
+      const captured = this.#checkOperationRevisions.get(effect.operation);
+      for (const observed of effect.observed ?? []) {
+        const observedTarget = this.#find(observed.id);
+        if (
+          observedTarget &&
+          (observedTarget.kind === "checkbox" || observedTarget.kind === "radio") &&
+          (captured?.get(observed.id) ?? -1) === (this.#checkNodeRevisions.get(observed.id) ?? 0)
+        )
+          merge(observedTarget.state.control, { checked: observed.checked });
+      }
+    }
+    let notificationResponse: WidgetEventResponse = { type: "ignored" };
+    this.#checkController.revise(
+      this.#checkContract,
+      target.state.control.checked ? target.id : undefined,
+      effect.notification === "change"
+        ? () => {
+            const current = this.#find(id);
+            if (!current) return;
+            notificationResponse = this.#dispatch({
+              type: "change",
+              id,
+              value: current.state.control.value ?? "",
+              checked: current.state.control.checked ?? false,
+            });
+          }
+        : undefined,
+    );
+    return notificationResponse;
+  }
+
+  updateSliderState<A extends PatchArea>(
+    node: WidgetNode,
+    area: A,
+    changes: Partial<WidgetState[A]>,
+  ): boolean {
+    if (node.kind !== "slider") return false;
+    if (area === "semantics") {
+      const semantic = changes as Partial<SemanticsState>;
+      if (!("valueNow" in semantic) && !("valueMin" in semantic) && !("valueMax" in semantic))
+        return false;
+      const { valueNow: _now, valueMin: _min, valueMax: _max, ...ordinary } = semantic;
+      merge(node.state.semantics, ordinary);
+      if (Object.keys(ordinary).length)
+        this.queue({ type: "semantics", id: node.id, changes: ordinary });
+      return true;
+    }
+    if (area !== "control") return false;
+    const control = changes as Partial<ControlState>;
+    if (!("value" in control) && !("min" in control) && !("max" in control) && !("step" in control))
+      return false;
+    const { value: _value, min: _min, max: _max, step: _step, ...ordinary } = control;
+    merge(node.state.control, changes as Partial<ControlState>);
+    if (Object.keys(ordinary).length)
+      this.queue({ type: "control", id: node.id, changes: ordinary });
+    this.checkEligibilityChanged(node, area, changes);
+    const entry = this.#sliders.get(node.id);
+    if (entry) {
+      this.#sliderAuthoredRevisions.set(
+        node.id,
+        (this.#sliderAuthoredRevisions.get(node.id) ?? 0) + 1,
+      );
+      entry.controller.authored();
+    }
+    return true;
+  }
+
+  updateSliderMembership(): void {
+    if (!this.#started || this.#stopped) return;
+    const hasSlider = (node: WidgetNode): boolean =>
+      node.kind === "slider" || node.childNodes.some(hasSlider);
+    if (!this.#sliders.size && !hasSlider(this.node)) return;
+    if (this.#flushing) {
+      this.#sliderAdmissionPending = true;
+      return;
+    }
+    // Structural realization occurs before callback-free Slider preparation.
+    this.flush();
+    if (!this.#stopped) this.#syncSliders();
+  }
+
+  #syncSliders(): void {
+    this.#sliderAdmissionPending = false;
+    const current = new Map<WidgetId, WidgetNode>();
+    const visit = (node: WidgetNode): void => {
+      if (node.kind === "slider") current.set(node.id, node);
+      for (const child of node.childNodes) visit(child);
+    };
+    visit(this.node);
+    for (const [id, entry] of this.#sliders) {
+      if (
+        current.get(id) === entry.node &&
+        entry.node._attachmentGeneration === entry.generation &&
+        entry.node._root === this
+      )
+        continue;
+      entry.controller.cancel();
+      this.#sliders.delete(id);
+      this.#sliderAuthoredRevisions.delete(id);
+      if (!current.has(id)) this.#sliderProjectionRevisions.delete(id);
+    }
+    for (const [id, node] of current) {
+      if (this.#sliders.has(id)) continue;
+      const generation = node._attachmentGeneration;
+      const controller = new MountedSliderController(
+        id,
+        {
+          current: () =>
+            !this.#stopped &&
+            node._root === this &&
+            node._attachmentGeneration === generation &&
+            this.#find(id) === node,
+          eligible: () =>
+            this.#eligible(node) &&
+            this.#realizedAvailable(id) &&
+            node.state.control.enabled !== false &&
+            node.state.semantics.disabled !== true &&
+            node.state.semantics.hidden !== true,
+          capture: () => this.#captureRoute(id).isCurrent,
+          snapshot: () => this.#sliderSnapshot(node),
+          control: () => node.state.control,
+          commitSemantic: (value, expectedAuthoredRevision) => {
+            if ((this.#sliderAuthoredRevisions.get(id) ?? 0) !== expectedAuthoredRevision)
+              throw new Error("Slider authored revision changed");
+            merge(node.state.control, {
+              value: value.value,
+              min: value.min,
+              max: value.max,
+              step: value.step,
+            });
+            merge(node.state.semantics, {
+              valueNow: Number(value.value),
+              valueMin: value.min,
+              valueMax: value.max,
+            });
+          },
+          rollbackSemantic: (value) => {
+            merge(node.state.control, {
+              value: value.value,
+              min: value.min,
+              max: value.max,
+              step: value.step,
+            });
+            merge(node.state.semantics, {
+              valueNow: Number(value.value),
+              valueMin: value.min,
+              valueMax: value.max,
+            });
+          },
+          prepareProjection: (revision, value) =>
+            this.renderer.prepareSliderProjection(this.#tree, revision, value),
+          dispatchInput: (value) =>
+            this.#dispatch({ type: "input", id, value: value.value }, false),
+          dispatchChange: (value) =>
+            this.#dispatch({ type: "change", id, value: value.value, checked: null }, false),
+          projectActive: (active) => {
+            if (
+              node._root === this &&
+              node._attachmentGeneration === generation &&
+              this.#find(id) === node
+            )
+              this.renderer.projectSliderActive?.(this.#tree, id, active);
+          },
+          releaseLogicalCapture: (operation, pointerId) =>
+            this.renderer.releaseSliderCapture?.(this.#tree, id, operation, pointerId),
+          projectionIssued: (revision) => this.#sliderProjectionRevisions.set(id, revision),
+          retire: () => {
+            if (node.lifecycle !== "disposed") node.dispose();
+          },
+        },
+        this.#sliderInput.issuedThrough,
+        this.#sliderProjectionRevisions.get(id) ?? 0,
+      );
+      this.#sliders.set(id, { node, generation, controller });
+      try {
+        controller.authored();
+      } catch (error) {
+        // Admission succeeds only after the initial authoritative projection.
+        // A failed first projection leaves the host's staged control isolated
+        // and removes the half-mounted controller. The next explicit flush
+        // deliberately retries this same attachment with a later revision.
+        this.#sliders.delete(id);
+        this.#sliderAuthoredRevisions.delete(id);
+        this.#sliderAdmissionPending = true;
+        try {
+          controller.cancel();
+        } catch {
+          // Preserve the projection failure that rejected admission.
+        }
+        throw error;
+      }
+    }
+  }
+
+  #receiveSlider(
+    input: SliderControlInput,
+    priorResponse: WidgetEventResponse = { type: "ignored" },
+    shortcutConsumed = false,
+  ): SliderControlResult {
+    return this.#sliderInput.receive(
+      input,
+      priorResponse,
+      shortcutConsumed,
+      this.#sliderInputHooks(),
+    );
+  }
+
+  #sliderInputHooks(): MountedSliderInputHooks {
+    return {
+      target: (id) => {
+        const entry = this.#sliders.get(id);
+        if (!entry) return null;
+        return {
+          controller: entry.controller,
+          current: () =>
+            this.#sliders.get(id) === entry &&
+            entry.node._root === this &&
+            entry.node._attachmentGeneration === entry.generation,
+          value: () => entry.node.state.control.value ?? "0",
+        };
+      },
+      dispatchPointer: (pointer) =>
+        this.#dispatch(
+          { type: "pointer", id: pointer.id, phase: pointer.phase, ...pointer.sample },
+          false,
+        ),
+      requestFocus: (id) => {
+        this.#requestFocus(id, false);
+      },
+      keyExecutor: () => this.renderer.inputConfig.sliderExecutor.key,
+      prepareKey: (id, operation, key, phase) =>
+        this.renderer.prepareSliderKey?.(this.#tree, { id, operation, key, phase }),
+    };
+  }
+
+  #sliderSnapshot(node: WidgetNode): MountedSliderSnapshot {
+    return {
+      id: node.id,
+      value: node.state.control.value ?? "0",
+      min: node.state.control.min ?? 0,
+      max: node.state.control.max ?? 100,
+      step: node.state.control.step ?? 1,
+      authoredRevision: this.#sliderAuthoredRevisions.get(node.id) ?? 0,
+    };
+  }
+
+  updateCheckState<A extends PatchArea>(
+    node: WidgetNode,
+    area: A,
+    changes: Partial<WidgetState[A]>,
+  ): boolean {
+    if (node.kind !== "checkbox" && node.kind !== "radio") return false;
+    if (area === "semantics" && "checked" in changes) {
+      const { checked: _checked, ...ordinary } = changes as Partial<SemanticsState>;
+      merge(node.state.semantics, ordinary);
+      merge(node.state.semantics, { checked: node.state.control.checked ?? false });
+      if (Object.keys(ordinary).length)
+        this.queue({ type: "semantics", id: node.id, changes: ordinary });
+      return true;
+    }
+    if (area !== "control" || (!("checked" in changes) && !("group" in changes))) return false;
+    const { checked, group, ...ordinary } = changes as Partial<ControlState>;
+    merge(node.state.control, ordinary);
+    const hasChecked = Object.prototype.hasOwnProperty.call(changes, "checked");
+    const hasGroup = Object.prototype.hasOwnProperty.call(changes, "group");
+    merge(node.state.control, {
+      ...(hasChecked ? { checked } : {}),
+      ...(hasGroup ? { group } : {}),
+    });
+    if (Object.keys(ordinary).length)
+      this.queue({ type: "control", id: node.id, changes: ordinary });
+    this.#checkAuthoredGeneration++;
+    this.#checkNodeRevisions.set(node.id, (this.#checkNodeRevisions.get(node.id) ?? 0) + 1);
+    if (node.kind === "radio" && hasChecked && checked === true) {
+      const authoredGroup = node.state.control.group ?? "";
+      if (authoredGroup) this.#checkController.markRadioSelectionIntent(authoredGroup);
+    }
+    this.#checkController.revise(
+      this.#checkContract,
+      node.state.control.checked ? node.id : undefined,
+    );
+    return true;
+  }
+
+  updateCheckMembership(): void {
+    const hasChecks = this.#checkValues().length > 0;
+    if (!this.#hasChecks && !hasChecks) return;
+    this.#checkAuthoredGeneration++;
+    this.#checkController.revise(this.#checkContract);
+    this.#hasChecks = hasChecks;
+  }
+
+  checkEligibilityChanged<A extends PatchArea>(
+    node: WidgetNode,
+    area: A,
+    changes: Partial<WidgetState[A]>,
+  ): void {
+    const becameUnavailable =
+      (area === "control" && (changes as Partial<ControlState>).enabled === false) ||
+      (area === "semantics" &&
+        ((changes as Partial<SemanticsState>).disabled === true ||
+          (changes as Partial<SemanticsState>).hidden === true)) ||
+      (area === "layout" && (changes as Partial<LayoutState>).hidden === true) ||
+      (area === "paint" && (changes as Partial<PaintState>).visibility === "hidden");
+    if (!becameUnavailable) return;
+    if (node.kind === "slider") {
+      this.#sliders.get(node.id)?.controller.cancel();
+      this.#sliderInput.cancelControl(node.id);
+      return;
+    }
+    // Ancestor availability is GUI semantic policy. Retire every mounted
+    // Slider operation in that subtree before a renderer mechanically hides it.
+    for (const [id, slider] of this.#sliders) {
+      let current: WidgetNode | null = slider.node.parent;
+      while (current && current !== node) current = current.parent;
+      if (current !== node) continue;
+      slider.controller.cancel();
+      this.#sliderInput.cancelControl(id);
+    }
+    if (node.kind !== "checkbox" && node.kind !== "radio") return;
+    const operations = this.#checkInput.cancelKeyboard(node.id);
+    this.#checkKeyOperations.delete(node.id);
+    if (this.renderer.inputConfig.checkExecutor[node.kind].key === "native-peer")
+      for (const operation of operations)
+        this.renderer.prepareCheckKey?.(this.#tree, {
+          id: node.id,
+          operation,
+          key: " ",
+          phase: "cancel",
+        });
   }
 
   queue(patch: RenderPatch): void {
     if (this.#stopped) return;
     if (patch.type === "dispose") {
+      this.#buttonStates.delete(patch.id);
+      this.#buttonKeyOperations.delete(patch.id);
       for (const key of this.#coalesced.keys()) {
         if (key.startsWith(`${patch.id}:`)) this.#coalesced.delete(key);
       }
@@ -1289,56 +2502,865 @@ class MountedRoot<TTarget, TTree> {
     } else {
       this.#ordered.push(patch);
     }
-    if (this.#scheduled) return;
+    // The active flush owns draining fresh generations. Scheduling here would
+    // create an automatic retry after a bounded runaway drain fails.
+    if (this.#flushing || this.#scheduled) return;
     this.#scheduled = true;
-    queueMicrotask(() => this.flush());
+    const ticket = ++this.#scheduleTicket;
+    if (this.environment) {
+      this.#cancelScheduled = this.environment.services.scheduler.microtask(() => {
+        if (ticket !== this.#scheduleTicket) return;
+        this.#cancelScheduled = null;
+        this.flush();
+      });
+    } else
+      queueMicrotask(() => {
+        if (ticket === this.#scheduleTicket) this.flush();
+      });
+  }
+
+  #cancelFlushSchedule(): void {
+    this.#scheduleTicket++;
+    this.#scheduled = false;
+    const cancel = this.#cancelScheduled;
+    this.#cancelScheduled = null;
+    cancel?.();
   }
 
   flush(): void {
-    if (this.#stopped) return;
-    this.#scheduled = false;
-    const patches = [...this.#coalesced.values(), ...this.#ordered];
-    if (!patches.length) return;
-    this.renderer.apply(this.#tree, patches);
-    this.#coalesced.clear();
-    this.#ordered = [];
+    if (this.#stopped || this.#flushing) return;
+    this.#cancelFlushSchedule();
+    this.#flushing = true;
+    let generations = 0;
+    try {
+      while (!this.#stopped && (this.#coalesced.size || this.#ordered.length)) {
+        if (generations++ >= MountedRoot.MAX_FLUSH_GENERATIONS) {
+          // Leave the undrained generation queued, but do not let a microtask
+          // retry an update cycle that has already proved runaway.
+          this.#cancelFlushSchedule();
+          throw new Error("Widget renderer exceeded 100 reentrant patch generations");
+        }
+        const coalesced = this.#coalesced;
+        const ordered = this.#ordered;
+        this.#coalesced = new Map();
+        this.#ordered = [];
+        // The detached batch is handed to the renderer exactly once. If apply
+        // throws, it may be partially realized and is deliberately not replayed;
+        // independently queued reentrant work remains in the fresh queues.
+        this.renderer.apply(this.#tree, [...coalesced.values(), ...ordered]);
+      }
+    } finally {
+      this.#flushing = false;
+    }
+    if (this.#sliderAdmissionPending && !this.#stopped) this.#syncSliders();
   }
 
   command(command: RenderCommand): RenderResult {
     this.flush();
+    if (this.#stopped) throw new Error("Widget tree was unmounted while flushing a command");
+    if (
+      this.#inputScope &&
+      command.type === "window-frame" &&
+      command.command.type === "set-key-handler"
+    ) {
+      this.#keyHandler = command.command.handler;
+      return { type: "none" };
+    }
+    if (this.#inputScope && (command.type === "focus" || command.type === "blur")) {
+      if (command.type === "blur") {
+        const current = this.#inputScope.focus.current();
+        if (current?.root !== this || current.id !== command.id) return { type: "none" };
+      }
+      this.#requestFocus(
+        command.type === "focus" ? command.id : null,
+        true,
+        command.type === "focus" ? command.preventScroll : undefined,
+      );
+      return { type: "none" };
+    }
+    if (
+      this.#inputScope &&
+      command.type === "activate" &&
+      this.#find(command.id)?.kind === "button"
+    ) {
+      const operation = ++this.#buttonOperations;
+      const result = this.#transitionButton(
+        { type: "button-programmatic-activation", id: command.id, operation },
+        { type: "ignored" },
+      );
+      if (result.effect.type === "request-native-activation")
+        this.renderer.requestButtonActivation?.(this.#tree, command.id, operation);
+      return { type: "none" };
+    }
+    const checkTarget = command.type === "activate" ? this.#find(command.id) : null;
+    if (checkTarget?.kind === "checkbox" || checkTarget?.kind === "radio") {
+      this.#receiveCheck({
+        type: "check-programmatic-activation",
+        id: command.id,
+        operation: ++this.#checkOperations,
+      });
+      return { type: "none" };
+    }
     return this.renderer.command(this.#tree, command);
+  }
+
+  alive = (): boolean => this.#started && !this.#stopped;
+  captureRoute = (id: WidgetId): (() => boolean) => this.#captureRoute(id).isCurrent;
+
+  focusLost = (id: WidgetId): void => {
+    const state = this.#buttonStates.get(id);
+    if (state) {
+      const cancelled = transitionButton(
+        state,
+        { type: "button-cancel", reason: "focus-loss" },
+        {
+          eligible: false,
+          response: { type: "ignored" },
+          shortcutConsumed: false,
+          executor: "shared",
+        },
+      );
+      this.#buttonStates.set(id, cancelled.state);
+      this.renderer.projectButtonPressed?.(this.#tree, id, false);
+    }
+    const check = this.#find(id);
+    if (check?.kind === "checkbox" || check?.kind === "radio") {
+      const operations = this.#checkInput.cancelKeyboard(id);
+      this.#checkKeyOperations.delete(id);
+      if (this.renderer.inputConfig.checkExecutor[check.kind].key === "native-peer")
+        for (const operation of operations)
+          this.renderer.prepareCheckKey?.(this.#tree, {
+            id,
+            operation,
+            key: " ",
+            phase: "cancel",
+          });
+    }
+    this.#sliders.get(id)?.controller.cancelKeyboard();
+    this.#sliderInput.cancelControl(id);
+    if (this.ownsFocus(id)) this.#dispatch({ type: "focus", id, focused: false });
+  };
+
+  focusGained = (id: WidgetId): void => {
+    if (this.ownsFocus(id)) this.#dispatch({ type: "focus", id, focused: true });
+  };
+
+  #commitFocus(change: FocusChange<RootKeyRoute>): void {
+    const same =
+      change.previous?.root === change.current?.root && change.previous?.id === change.current?.id;
+    if (same) return;
+    change.previous?.root.focusLost(change.previous.id);
+    if (!change.current || !this.#inputScope) return;
+    const actual = this.#inputScope.focus.current();
+    if (actual?.root !== change.current.root || actual.id !== change.current.id) return;
+    if (!actual.root.alive() || !actual.root.focusEligible(actual.id)) {
+      this.#inputScope.focus.observe(actual, false);
+      return;
+    }
+    actual.root.focusGained(actual.id);
+  }
+
+  #requestFocus(
+    id: WidgetId | null,
+    focusVisible: boolean,
+    preventScroll?: boolean,
+    complete?: (confirmed: boolean) => void,
+  ): boolean {
+    if (!this.#inputScope || !this.renderer.requestFocus) {
+      complete?.(false);
+      return false;
+    }
+    if (id !== null && (this.#retiringInput.has(id) || !this.focusEligible(id))) {
+      complete?.(false);
+      return false;
+    }
+    if (this.#focusRequest) this.#completeFocusRequest(this.#focusRequest.token, false);
+    const request = this.#inputScope.focus.request(id === null ? null : { root: this, id });
+    this.#focusRequest = request;
+    if (complete) this.#focusCompletions.set(request.token, complete);
+    const outcome = this.renderer.requestFocus(this.#tree, {
+      token: request.token,
+      id,
+      ...(preventScroll === undefined ? {} : { preventScroll }),
+      focusVisible,
+    });
+    if (outcome === "pending") return true;
+    if (this.#focusRequest?.token !== request.token) {
+      const current = this.#inputScope.focus.current();
+      const confirmed =
+        request.owner === null
+          ? current === null
+          : current?.root === request.owner.root && current.id === request.owner.id;
+      this.#completeFocusRequest(request.token, confirmed);
+      return confirmed;
+    }
+    this.#focusRequest = null;
+    const confirmed =
+      outcome === "confirmed" &&
+      (request.owner === null ||
+        (request.owner.root.alive() && request.owner.root.focusEligible(request.owner.id)));
+    this.#commitFocus(this.#inputScope.focus.resolve(request, confirmed));
+    const actual = this.#inputScope.focus.current();
+    const actualConfirmed =
+      request.owner === null
+        ? actual === null
+        : actual?.root === request.owner.root && actual.id === request.owner.id;
+    this.#completeFocusRequest(request.token, actualConfirmed);
+    return actualConfirmed;
+  }
+
+  #completeFocusRequest(token: number, confirmed: boolean): void {
+    const complete = this.#focusCompletions.get(token);
+    this.#focusCompletions.delete(token);
+    complete?.(confirmed);
+  }
+
+  selectInputLead(selected: boolean): void {
+    if (!this.#inputScope || this.#stopped) return;
+    this.#inputScope.selectLead(this, selected);
+  }
+
+  cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): void {
+    const nodes: WidgetNode[] = [];
+    const visit = (current: WidgetNode): void => {
+      nodes.push(current);
+      for (const child of current.childNodes) visit(child);
+    };
+    visit(node);
+    const ids = new Set(nodes.map((current) => current.id));
+    for (const id of ids) this.#retiringInput.add(id);
+    try {
+      let releasedFocus: WidgetId | null = null;
+      if (this.#inputScope) {
+        const requested = this.#inputScope.focus.requested();
+        const preserveRequested = Boolean(
+          options.preserveLegacyFocus &&
+          requested?.root === this &&
+          ids.has(requested.id) &&
+          !isMigratedInputKind(this.#find(requested.id)?.kind),
+        );
+        if (requested?.root === this && ids.has(requested.id) && !preserveRequested) {
+          if (this.#focusRequest?.owner?.root === this && ids.has(this.#focusRequest.owner.id))
+            this.#focusRequest = null;
+          this.#commitFocus(this.#inputScope.focus.observe(requested, false));
+        }
+        const current = this.#inputScope.focus.current();
+        const preserveCurrent = Boolean(
+          options.preserveLegacyFocus &&
+          current?.root === this &&
+          ids.has(current.id) &&
+          !isMigratedInputKind(this.#find(current.id)?.kind),
+        );
+        if (current?.root === this && ids.has(current.id) && !preserveCurrent) {
+          releasedFocus = current.id;
+          this.#commitFocus(this.#inputScope.focus.observe(current, false));
+        }
+      }
+      for (const current of nodes) {
+        if (this.#buttonStates.has(current.id))
+          this.renderer.projectButtonPressed?.(this.#tree, current.id, false);
+        this.#buttonStates.delete(current.id);
+        this.#buttonKeyOperations.delete(current.id);
+        if (current.kind === "checkbox" || current.kind === "radio") {
+          this.renderer.projectCheckPressed?.(this.#tree, current.id, false);
+          this.#checkInput.retireControl(current.id);
+          this.#checkKeyOperations.delete(current.id);
+          this.#checkNodeRevisions.delete(current.id);
+          for (const [operation, revisions] of this.#checkOperationRevisions)
+            if (revisions.has(current.id)) this.#checkOperationRevisions.delete(operation);
+        }
+        if (current.kind === "slider") {
+          const slider = this.#sliders.get(current.id);
+          slider?.controller.cancel();
+          this.#sliders.delete(current.id);
+          this.#sliderAuthoredRevisions.delete(current.id);
+          this.#sliderInput.cancelControl(current.id);
+        }
+      }
+      if (releasedFocus !== null) this.#releaseHostFocus(releasedFocus);
+    } finally {
+      for (const id of ids) this.#retiringInput.delete(id);
+    }
+  }
+
+  #releaseHostFocus(id: WidgetId): void {
+    if (!this.renderer.requestFocus || this.#stopped) return;
+    const release = { token: --this.#focusReleaseToken, id };
+    this.#focusRelease = release;
+    const outcome = this.renderer.requestFocus(this.#tree, {
+      token: release.token,
+      id: null,
+      releaseId: id,
+      focusVisible: false,
+    });
+    if (outcome !== "pending" && this.#focusRelease?.token === release.token)
+      this.#focusRelease = null;
+  }
+
+  ownsFocus = (id: WidgetId): boolean => {
+    const target = this.#find(id);
+    return Boolean(target && target._root === this && target.lifecycle === "mounted");
+  };
+
+  focusEligible = (id: WidgetId): boolean => {
+    const target = this.#find(id);
+    return Boolean(
+      target &&
+      (target.kind !== "slider" || this.#sliders.has(id)) &&
+      this.#eligible(target) &&
+      this.#realizedAvailable(id) &&
+      target.state.semantics.disabled !== true &&
+      target.state.semantics.hidden !== true,
+    );
+  };
+
+  #eligible(target: WidgetNode): boolean {
+    const windowOptions =
+      this.node.kind === "application-window" ? this.node.state.content.windowFrame : undefined;
+    const windowState = this.#windowState?.accepted;
+    if (this.node.kind === "application-window") {
+      const frame = this.#windowState?.accepted;
+      if (!frame) return false;
+      if (!frame.visible || frame.minimized || frame.closed || frame.offDesktop) return false;
+      if (frame.collapsed) {
+        let ancestor: WidgetNode | null = target;
+        while (ancestor && ancestor !== this.node) {
+          if (ancestor.kind === "window-body") return false;
+          ancestor = ancestor.parent;
+        }
+      }
+    }
+    let current: WidgetNode | null = target;
+    while (current) {
+      const projectedHidden =
+        windowOptions &&
+        windowState &&
+        (current.kind === "window-titlebar" ||
+          current.kind === "window-resize" ||
+          current.kind === "window-collapse")
+          ? windowFramePartPresentation(windowOptions, windowState, current.kind).hidden === true
+          : false;
+      if (
+        current._root !== this ||
+        current.lifecycle !== "mounted" ||
+        current.state.control.enabled === false ||
+        current.state.layout.hidden === true ||
+        current.state.paint.visibility === "hidden" ||
+        projectedHidden
+      )
+        return false;
+      if (current === this.node) return true;
+      current = current.parent;
+    }
+    return false;
+  }
+
+  #realizedAvailable(id: WidgetId): boolean {
+    const facts = this.renderer.readInputAvailability?.(this.#tree, id);
+    return Boolean(facts?.attached && facts.displayed);
+  }
+
+  publicKey = (id: WidgetId, input: KeyInput): WidgetEventResponse =>
+    this.#dispatch({
+      type: "key",
+      id,
+      kind: input.kind,
+      key: input.key,
+      code: input.code,
+      keyCode: input.keyCode,
+      location: input.location,
+      inText: input.inText,
+      repeat: input.repeat,
+      composing: input.composing,
+      modifiers: {
+        shift: input.shift,
+        alt: input.alt,
+        ctrl: input.ctrl,
+        meta: input.meta,
+      },
+    });
+
+  localKeyContext = (id: WidgetId, _input: KeyInput): boolean => this.#find(id)?.kind === "slider";
+
+  shortcut = (input: KeyInput): WidgetEventResponse => {
+    if (!this.#windowRootInputAvailable()) return { type: "ignored" };
+    if (!this.#keyHandler || input.kind !== "down") return { type: "ignored" };
+    let prevented = false;
+    const handled = this.#keyHandler({
+      key: input.key,
+      ctrl: input.ctrl,
+      meta: input.meta,
+      alt: input.alt,
+      shift: input.shift,
+      inText: input.inText,
+      inLocalControl: input.inLocalControl,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    return handled
+      ? { type: "consume" }
+      : prevented
+        ? { type: "prevent-default" }
+        : { type: "ignored" };
+  };
+
+  rendererDefault = (
+    id: WidgetId,
+    input: KeyInput,
+    response: WidgetEventResponse,
+    shortcutConsumed: boolean,
+  ): KeyRoutingResult => {
+    if (!this.ownsFocus(id)) return this.#keyResult();
+    if (input.key === "Tab") {
+      if (
+        input.kind !== "down" ||
+        input.composing ||
+        response.type === "prevent-default" ||
+        response.type === "consume"
+      )
+        return this.#keyResult(
+          response.type !== "ignored",
+          response.type === "ignored" ? "allow" : "suppress",
+          response,
+        );
+      if (this.renderer.inputConfig.tabExecutor === "native-peer")
+        return this.#keyResult(response.type !== "ignored", "allow", response);
+      return this.#tabDefault(id, input, response);
+    }
+    const target = this.#find(id);
+    if (target?.kind === "slider") {
+      const result = this.#sliderInput.key(
+        id,
+        input,
+        response,
+        shortcutConsumed,
+        this.#sliderInputHooks(),
+      );
+      if (result) return this.#keyResult(result.handled, result.nativeDefault, result.response);
+    }
+    if (target?.kind === "checkbox" || target?.kind === "radio") {
+      if (
+        target.kind === "radio" &&
+        input.kind === "down" &&
+        !input.composing &&
+        ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(input.key)
+      ) {
+        if (response.type === "prevent-default" || response.type === "consume" || shortcutConsumed)
+          return this.#keyResult(true, "suppress", response);
+        const group = target.state.control.group ?? "";
+        const peers = this.#checkController
+          .radioPeers(group)
+          .filter(({ root, id: peer }) => root.eligible(peer));
+        const current = peers.findIndex(
+          ({ root, id: peer }) => root === this.#checkContract && peer === id,
+        );
+        if (current < 0 || peers.length < 2) return this.#keyResult(true, "suppress", response);
+        const delta = input.key === "ArrowRight" || input.key === "ArrowDown" ? 1 : -1;
+        const next = peers[(current + delta + peers.length) % peers.length];
+        const sourceRoute = this.#captureRoute(id).isCurrent;
+        next.root.requestFocus(next.id, (confirmed) => {
+          const source = this.#find(id);
+          if (
+            confirmed &&
+            sourceRoute() &&
+            source?.kind === "radio" &&
+            (source.state.control.group ?? "") === group &&
+            this.#checkController
+              .radioPeers(group)
+              .some(({ root, id: peer }) => root === next.root && peer === next.id)
+          )
+            next.root.activateRadio(next.id);
+        });
+        return this.#keyResult(true, "suppress", response);
+      }
+      if (input.key !== " ") return this.#keyResult(false, "allow", response);
+      const existing = this.#checkKeyOperations.get(id);
+      const operation = existing ?? ++this.#checkOperations;
+      if (input.kind === "down" && !existing) this.#checkKeyOperations.set(id, operation);
+      const result = this.#receiveCheck(
+        {
+          type: "check-key",
+          id,
+          operation,
+          sample: {
+            kind: input.kind,
+            key: input.key,
+            code: input.code,
+            keyCode: input.keyCode,
+            location: input.location,
+            inText: input.inText,
+            repeat: input.repeat,
+            composing: input.composing,
+            modifiers: {
+              shift: input.shift,
+              alt: input.alt,
+              ctrl: input.ctrl,
+              meta: input.meta,
+            },
+          },
+        },
+        response,
+        shortcutConsumed,
+      );
+      const executor = this.renderer.inputConfig.checkExecutor[target.kind].key;
+      if (executor === "native-peer")
+        this.renderer.prepareCheckKey?.(this.#tree, {
+          id,
+          operation,
+          key: " ",
+          phase: input.composing || result.nativeDefault === "suppress" ? "cancel" : input.kind,
+        });
+      if (input.kind === "up" || input.composing) this.#checkKeyOperations.delete(id);
+      return result;
+    }
+    if (target?.kind === "button") {
+      if (input.key !== " " && input.key !== "Enter")
+        return this.#keyResult(false, "allow", response);
+      if (input.key === "Enter" && input.kind === "up")
+        return this.#keyResult(false, "allow", response);
+      let operation: number;
+      if (input.key === "Enter") operation = ++this.#buttonOperations;
+      else {
+        const existing = this.#buttonKeyOperations.get(id);
+        operation = existing ?? ++this.#buttonOperations;
+        if (input.kind === "down") this.#buttonKeyOperations.set(id, operation);
+      }
+      const result = this.#transitionButton(
+        {
+          type: "button-key",
+          id,
+          operation,
+          sample: {
+            kind: input.kind,
+            key: input.key,
+            code: input.code,
+            keyCode: input.keyCode,
+            location: input.location,
+            inText: input.inText,
+            repeat: input.repeat,
+            composing: input.composing,
+            modifiers: {
+              shift: input.shift,
+              alt: input.alt,
+              ctrl: input.ctrl,
+              meta: input.meta,
+            },
+          },
+        },
+        response,
+        shortcutConsumed,
+      );
+      if (
+        this.renderer.inputConfig?.buttonExecutor.key === "native-peer" &&
+        (input.key === " " || input.key === "Enter")
+      ) {
+        this.renderer.prepareButtonKey?.(this.#tree, {
+          id,
+          operation,
+          key: input.key,
+          phase: input.composing || result.nativeDefault === "suppress" ? "cancel" : input.kind,
+        });
+      }
+      if (input.key === " " && (input.kind === "up" || input.composing))
+        this.#buttonKeyOperations.delete(id);
+      return result;
+    }
+    if (response.type === "consume" || response.type === "prevent-default")
+      return this.#keyResult(true, "suppress", response);
+    const defaultResult = this.renderer.keyDefault?.(this.#tree, id, {
+      kind: input.kind,
+      key: input.key,
+      code: input.code,
+      keyCode: input.keyCode,
+      location: input.location,
+      repeat: input.repeat,
+      shift: input.shift,
+      alt: input.alt,
+      ctrl: input.ctrl,
+      meta: input.meta,
+      inText: input.inText,
+      inLocalControl: input.inLocalControl,
+      composing: input.composing,
+    });
+    return this.#keyResult(
+      defaultResult?.handled ?? false,
+      defaultResult?.nativeDefault ?? "allow",
+    );
+  };
+
+  noFocusDefault = (input: KeyInput, response: WidgetEventResponse): KeyRoutingResult => {
+    if (!this.#windowRootInputAvailable()) return this.#keyResult();
+    if (input.key !== "Tab" || input.kind !== "down" || input.composing)
+      return this.#keyResult(response.type !== "ignored", "allow", response);
+    if (this.renderer.inputConfig.tabExecutor === "native-peer")
+      return this.#keyResult(response.type !== "ignored", "allow", response);
+    return this.#tabDefault(null, input, response);
+  };
+
+  #tabDefault(
+    currentId: WidgetId | null,
+    input: KeyInput,
+    response: WidgetEventResponse,
+  ): KeyRoutingResult {
+    const stops = this.#checkController.tabStops().map((stop, order) => ({ ...stop, order }));
+    if (!stops.length) return this.#keyResult(false, "allow", response);
+    stops.sort((left, right) => {
+      const leftRank = left.tabIndex > 0 ? left.tabIndex : Number.MAX_SAFE_INTEGER;
+      const rightRank = right.tabIndex > 0 ? right.tabIndex : Number.MAX_SAFE_INTEGER;
+      return leftRank - rightRank || left.order - right.order;
+    });
+    const current =
+      currentId === null
+        ? -1
+        : stops.findIndex(({ root, id }) => root === this.#checkContract && id === currentId);
+    const next = input.shift
+      ? current <= 0
+        ? stops.length - 1
+        : current - 1
+      : (current + 1) % stops.length;
+    const requested = stops[next].root.requestFocus(stops[next].id, () => {});
+    return this.#keyResult(requested, requested ? "suppress" : "allow", response);
+  }
+
+  #windowRootInputAvailable(): boolean {
+    if (this.node.kind !== "application-window") return true;
+    const state = this.#windowState?.accepted;
+    return Boolean(state?.visible && !state.minimized && !state.closed && !state.offDesktop);
   }
 
   whenReady(id: WidgetId): Promise<void> {
     this.flush();
+    if (this.#stopped)
+      return Promise.reject(new Error("Widget tree was unmounted while flushing readiness"));
     return this.renderer.whenReady?.(this.#tree, id) ?? Promise.resolve();
   }
 
-  #dispatch(event: WidgetEvent): WidgetEventResponse {
-    const find = (node: WidgetNode): WidgetNode | null => {
-      if (node.id === event.id) return node;
+  #find(id: WidgetId): WidgetNode | null {
+    const visit = (node: WidgetNode): WidgetNode | null => {
+      if (node.id === id) return node;
       for (const child of node.childNodes) {
-        const found = find(child);
+        const found = visit(child);
         if (found) return found;
       }
       return null;
     };
-    const target = find(this.node);
-    if (!target || target._root !== this) return { type: "ignored" };
+    return visit(this.node);
+  }
 
-    if (event.type === "input") target.updateControlFromRenderer({ value: event.value });
-    if (event.type === "change") {
-      target.updateControlFromRenderer({
-        value: event.value,
-        ...(event.checked === null ? {} : { checked: event.checked }),
+  #keyResult(
+    handled = false,
+    nativeDefault: "allow" | "suppress" = "allow",
+    response: WidgetEventResponse = { type: "ignored" },
+  ): KeyRoutingResult {
+    return { handled, nativeDefault, response };
+  }
+
+  #receiveButton(input: ButtonControlInput): ButtonControlResult {
+    try {
+      return this.#receiveButtonUnchecked(input);
+    } catch (error) {
+      this.#retireFailedButtonOperation(input);
+      throw error;
+    }
+  }
+
+  #receiveButtonUnchecked(input: ButtonControlInput): ButtonControlResult {
+    const routeIsCurrent = this.#captureRoute(input.id).isCurrent;
+    let response: WidgetEventResponse = { type: "ignored" };
+    if (input.type === "button-pointer") {
+      response = this.#dispatch({
+        type: "pointer",
+        id: input.id,
+        phase: input.phase,
+        ...input.sample,
       });
+    } else if (input.type === "button-key") {
+      response = this.#dispatch({ type: "key", id: input.id, ...input.sample });
+    }
+    if (!routeIsCurrent() || (!this.ownsFocus(input.id) && input.type === "button-key"))
+      return { ...this.#keyResult(false, "suppress", response), effect: { type: "none" } };
+    if (!this.#find(input.id) || this.#stopped)
+      return { ...this.#keyResult(false, "suppress", response), effect: { type: "none" } };
+    return this.#transitionButton(input, response);
+  }
+
+  #retireFailedButtonOperation(input: ButtonControlInput): void {
+    const state = this.#buttonStates.get(input.id);
+    if (!state) return;
+    const executor =
+      input.type === "button-pointer" || input.type === "button-native-pointer"
+        ? this.renderer.inputConfig.buttonExecutor.pointer
+        : this.renderer.inputConfig.buttonExecutor.key;
+    const cancellation: ButtonControlInput | null =
+      input.type === "button-pointer"
+        ? { ...input, phase: "cancel", inside: false }
+        : input.type === "button-native-pointer"
+          ? { ...input, phase: "cancel" }
+          : input.type === "button-key"
+            ? { ...input, sample: { ...input.sample, kind: "up" } }
+            : null;
+    if (!cancellation) return;
+    const wasPressed = Boolean(state.pointerArm ?? state.keyArm);
+    const retired = transitionButton(state, cancellation, {
+      eligible: false,
+      response: { type: "ignored" },
+      shortcutConsumed: false,
+      executor,
+    });
+    this.#buttonStates.set(input.id, retired.state);
+    const isPressed = Boolean(retired.state.pointerArm ?? retired.state.keyArm);
+    if (executor === "shared" && wasPressed !== isPressed)
+      this.renderer.projectButtonPressed?.(this.#tree, input.id, isPressed);
+  }
+
+  #transitionButton(
+    input: ButtonControlInput,
+    response: WidgetEventResponse,
+    shortcutConsumed = false,
+  ): ButtonControlResult {
+    const target = this.#find(input.id);
+    if (
+      !target ||
+      target.kind !== "button" ||
+      (!this.ownsFocus(input.id) && input.type === "button-key")
+    )
+      return { ...this.#keyResult(false, "suppress", response), effect: { type: "none" } };
+    const route =
+      input.type === "button-pointer" || input.type === "button-native-pointer"
+        ? "pointer"
+        : input.type === "button-programmatic-activation"
+          ? "programmatic"
+          : input.type === "button-native-activation" && input.cause === "pointer"
+            ? "pointer"
+            : input.type === "button-native-activation" && input.cause === "programmatic"
+              ? "programmatic"
+              : "key";
+    const config = this.renderer.inputConfig;
+    if (!config) throw new Error("Button input requires an explicit renderer input contract");
+    const executor = config.buttonExecutor[route];
+    const eligible =
+      this.#eligible(target) &&
+      this.#realizedAvailable(input.id) &&
+      target.state.semantics.disabled !== true &&
+      target.state.semantics.hidden !== true;
+    const transitioned = transitionButton(
+      this.#buttonStates.get(input.id) ?? initialButtonBehaviorState(),
+      input,
+      { eligible, response, shortcutConsumed, executor },
+    );
+    const wasPressed = Boolean(
+      this.#buttonStates.get(input.id)?.pointerArm ?? this.#buttonStates.get(input.id)?.keyArm,
+    );
+    this.#buttonStates.set(input.id, transitioned.state);
+    const isPressed = Boolean(transitioned.state.pointerArm ?? transitioned.state.keyArm);
+    if (executor === "shared" && wasPressed !== isPressed)
+      this.renderer.projectButtonPressed?.(this.#tree, input.id, isPressed);
+    if (
+      transitioned.focusDefault === "allow" &&
+      input.type === "button-pointer" &&
+      input.phase === "down"
+    )
+      this.#requestFocus(input.id, false);
+    let finalResponse = response;
+    let activationRouteInvalidated = false;
+    if (transitioned.effect.type === "activate" && this.ownsFocus(input.id)) {
+      const activationRouteIsCurrent = this.#captureRoute(input.id).isCurrent;
+      const sample =
+        input.type === "button-native-activation"
+          ? input.sample
+          : {
+              button: 0,
+              clientX: input.type === "button-pointer" ? input.sample.clientX : 0,
+              clientY: input.type === "button-pointer" ? input.sample.clientY : 0,
+              clickCount: 1,
+              bounds:
+                input.type === "button-pointer"
+                  ? input.sample.bounds
+                  : {
+                      left: 0,
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      width: 0,
+                      height: 0,
+                    },
+              modifiers:
+                input.type === "button-pointer" || input.type === "button-key"
+                  ? input.sample.modifiers
+                  : { shift: false, alt: false, ctrl: false, meta: false },
+            };
+      finalResponse = strongerEventResponse(
+        finalResponse,
+        this.#dispatch({ type: "press", id: input.id, ...sample }),
+      );
+      activationRouteInvalidated = !activationRouteIsCurrent() || !this.ownsFocus(input.id);
+    }
+    return {
+      handled: transitioned.handled,
+      response: finalResponse,
+      nativeDefault:
+        transitioned.nativeDefault === "suppress" ||
+        activationRouteInvalidated ||
+        buttonNativeDefault(finalResponse) === "suppress"
+          ? "suppress"
+          : "allow",
+      effect:
+        transitioned.effect.type === "request-native-activation"
+          ? transitioned.effect
+          : { type: "none" },
+    };
+  }
+
+  #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
+    const target = this.#find(event.id);
+    if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
+    if (
+      updateFromRenderer &&
+      target.kind === "slider" &&
+      (event.type === "input" || event.type === "change")
+    )
+      return { type: "ignored" };
+
+    if (updateFromRenderer && event.type === "input")
+      target.updateControlFromRenderer({ value: event.value });
+    if (updateFromRenderer && event.type === "change") {
+      target.updateControlFromRenderer(
+        target.kind === "checkbox" || target.kind === "radio"
+          ? { value: event.value }
+          : {
+              value: event.value,
+              ...(event.checked === null ? {} : { checked: event.checked }),
+            },
+      );
     }
 
-    const path: WidgetNode[] = [];
-    for (let node: WidgetNode | null = target; node; node = node.parent) path.push(node);
+    const { path, isCurrent: pathIsCurrent } = this.#captureRoute(event.id);
+    if (!pathIsCurrent()) return { type: "ignored" };
+    const genericPress =
+      event.type === "press" &&
+      target.kind !== "button" &&
+      target.kind !== "checkbox" &&
+      target.kind !== "radio" &&
+      target.kind !== "slider";
+    const pathIds = path.map((node) => node.id);
+    const routeIsCurrent = (): boolean =>
+      pathIsCurrent() && (!genericPress || this.#userInteractionEligible(event.id, pathIds));
+    if (!routeIsCurrent()) return genericPress ? { type: "prevent-default" } : { type: "ignored" };
     let response: WidgetEventResponse = { type: "ignored" };
     for (let index = path.length - 1; index >= 0; index--) {
-      response = strongerEventResponse(response, path[index]._dispatch(event, "capture"));
+      if (!routeIsCurrent())
+        return genericPress
+          ? strongerEventResponse(response, { type: "prevent-default" })
+          : response;
+      response = strongerEventResponse(
+        response,
+        path[index]._dispatch(event, "capture", genericPress ? routeIsCurrent : pathIsCurrent),
+      );
+      if (!routeIsCurrent())
+        return genericPress
+          ? strongerEventResponse(response, { type: "prevent-default" })
+          : response;
       if (stopsPropagation(response)) return response;
     }
     // pointerenter/pointerleave are boundary events: native DOM dispatches a
@@ -1350,21 +3372,127 @@ class MountedRoot<TTarget, TTree> {
         ? path.slice(0, 1)
         : path;
     for (const node of bubblePath) {
-      response = strongerEventResponse(response, node._dispatch(event, "bubble"));
+      if (!routeIsCurrent())
+        return genericPress
+          ? strongerEventResponse(response, { type: "prevent-default" })
+          : response;
+      response = strongerEventResponse(
+        response,
+        node._dispatch(event, "bubble", genericPress ? routeIsCurrent : pathIsCurrent),
+      );
+      if (!routeIsCurrent())
+        return genericPress
+          ? strongerEventResponse(response, { type: "prevent-default" })
+          : response;
       if (stopsPropagation(response)) return response;
     }
     return response;
   }
 
+  #userInteractionEligible(ownerId: WidgetId, targetWidgets: readonly WidgetId[]): boolean {
+    const owner = this.#find(ownerId);
+    if (
+      !owner ||
+      owner._root !== this ||
+      owner.lifecycle !== "mounted" ||
+      targetWidgets.length === 0
+    )
+      return false;
+    let previous: WidgetNode | null = null;
+    let containsOwner = false;
+    const seen = new Set<WidgetId>();
+    for (const id of targetWidgets) {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      const node = this.#find(id);
+      if (!node || node._root !== this || node.lifecycle !== "mounted") return false;
+      if (previous && previous.parent !== node) return false;
+      if (
+        !this.#eligible(node) ||
+        !this.#realizedAvailable(id) ||
+        node.state.semantics.disabled === true ||
+        node.state.semantics.hidden === true
+      )
+        return false;
+      if (node === owner) containsOwner = true;
+      previous = node;
+    }
+    return containsOwner;
+  }
+
+  #captureRoute(id: WidgetId): { path: WidgetNode[]; isCurrent: () => boolean } {
+    const target = this.#find(id);
+    if (!target) return { path: [], isCurrent: () => false };
+    const path: WidgetNode[] = [];
+    for (let current: WidgetNode | null = target; current; current = current.parent)
+      path.push(current);
+    const attachmentGenerations = path.map((current) => current._attachmentGeneration);
+    const isCurrent = (): boolean => {
+      if (this.#stopped || target._root !== this || target.lifecycle !== "mounted") return false;
+      let current: WidgetNode | null = target;
+      for (let index = 0; index < path.length; index++) {
+        const expected = path[index];
+        if (current !== expected || current._root !== this || current.lifecycle !== "mounted")
+          return false;
+        if (current._attachmentGeneration !== attachmentGenerations[index]) return false;
+        current = current.parent;
+      }
+      return current === null && path.at(-1) === this.node;
+    };
+    return { path, isCurrent };
+  }
+
   unmount(): void {
     if (this.#stopped) return;
-    this.flush();
+    this.#sliderAdmissionPending = false;
+    const failures: unknown[] = [];
+    const attempt = (action: () => void): void => {
+      try {
+        action();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
+    attempt(() => this.flush());
+    if (this.#stopped) {
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1) throw new AggregateError(failures, "Mounted tree teardown failed");
+      return;
+    }
     this.#stopped = true;
-    this.renderer.unmount(this.#tree);
+    attempt(() => this.#inputScope?.remove(this));
+    this.#focusRequest = null;
+    this.#focusRelease = null;
+    for (const complete of this.#focusCompletions.values()) attempt(() => complete(false));
+    this.#focusCompletions.clear();
+    this.#buttonStates.clear();
+    this.#buttonKeyOperations.clear();
+    for (const entry of this.#sliders.values()) attempt(() => entry.controller.cancel());
+    this.#sliders.clear();
+    this.#sliderAuthoredRevisions.clear();
+    this.#sliderProjectionRevisions.clear();
+    this.#sliderInput.clear();
+    attempt(() => this.#checkController.detach(this.#checkContract));
+    attempt(() => this.renderer.unmount(this.#tree));
     setRoot(this.node, null);
-    if (this.node.lifecycle !== "disposed") setLifecycle(this.node, "detached");
+    if (this.node.lifecycle !== "disposed") attempt(() => setLifecycle(this.node, "detached"));
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Mounted tree teardown failed");
   }
 }
+
+function checkRoute(input: CheckControlInput): "pointer" | "key" | "programmatic" {
+  if (input.type === "check-pointer" || input.type === "check-native-pointer") return "pointer";
+  if (input.type === "check-key") return "key";
+  if (input.type === "check-native-provisional") {
+    if (input.cause === "pointer") return "pointer";
+    if (input.cause === "keyboard") return "key";
+  }
+  return "programmatic";
+}
+
+const isMigratedInputKind = (kind: WidgetKind | undefined): boolean =>
+  kind === "button" || kind === "checkbox" || kind === "radio" || kind === "slider";
 
 export class MountedWidgetTree<TTarget, TTree> {
   constructor(private readonly root: MountedRoot<TTarget, TTree>) {}
@@ -1375,6 +3503,10 @@ export class MountedWidgetTree<TTarget, TTree> {
 
   command(command: RenderCommand): RenderResult {
     return this.root.command(command);
+  }
+
+  selectInputLead(selected: boolean): void {
+    this.root.selectInputLead(selected);
   }
 
   unmount(): void {
@@ -1438,20 +3570,70 @@ export interface RecordingTree<TTarget = string> {
   readonly root: RenderSnapshot;
   readonly target: TTarget;
   readonly events: WidgetEventSink;
+  readonly inputs: WidgetHostInputSink;
 }
 
 export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
   TTarget,
   RecordingTree<TTarget>
 > {
+  constructor(
+    readonly inputConfig: RendererInputConfig = {
+      keyboardDelivery: "direct",
+      tabExecutor: "shared",
+      buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+      checkExecutor: {
+        checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+        radio: {
+          pointer: "shared",
+          key: "shared",
+          programmatic: "shared",
+          arrows: "shared",
+        },
+      },
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      legacyKeyDefault: "renderer",
+    },
+  ) {}
   readonly mounts: RecordingTree<TTarget>[] = [];
   readonly batches: RenderPatch[][] = [];
   readonly commands: RenderCommand[] = [];
   readonly commandResults: RenderResult[] = [];
   readonly unmounts: RecordingTree<TTarget>[] = [];
+  readonly keyDefaults: Array<{ id: WidgetId; sample: KeyValueSample }> = [];
+  readonly preparedButtonKeys: NativeButtonKeyCorrelation[] = [];
+  readonly requestedButtonActivations: Array<{ id: WidgetId; operation: number }> = [];
+  readonly projectedButtonPressed: Array<{ id: WidgetId; pressed: boolean }> = [];
+  readonly focusRequests: HostFocusRequest[] = [];
+  focusOutcome: HostFocusRequestResult = "pending";
+  readonly checkProjections: Array<{ revision: number; values: readonly CheckProjectionValue[] }> =
+    [];
+  readonly projectedCheckPressed: Array<{ id: WidgetId; pressed: boolean }> = [];
+  readonly preparedCheckKeys: NativeCheckKeyCorrelation[] = [];
+  readonly requestedCheckActivations: Array<{ id: WidgetId; operation: number }> = [];
+  readonly sliderProjections: Array<{ revision: number; value: SliderProjectionValue }> = [];
+  readonly preparedSliderKeys: NativeSliderKeyCorrelation[] = [];
+  readonly projectedSliderActive: Array<{ id: WidgetId; active: boolean }> = [];
+  readonly releasedSliderCaptures: Array<{
+    id: WidgetId;
+    operation: number;
+    pointerId: number;
+  }> = [];
+  readonly windowFrameProjections: WindowFrameProjectionInput[] = [];
+  readonly publishedWindowFrameProjections: WindowFrameProjectionInput[] = [];
+  readonly releasedWindowLegacyInput: Array<{ id: WidgetId; bodyOnly: boolean }> = [];
+  readonly #windowFrames = new WeakMap<
+    RecordingTree<TTarget>,
+    Map<WidgetId, { issued: number; accepted: WindowFrameProjectionInput | null }>
+  >();
 
-  mount(root: RenderSnapshot, target: TTarget, events: WidgetEventSink): RecordingTree<TTarget> {
-    const tree = { root, target, events };
+  mount(
+    root: RenderSnapshot,
+    target: TTarget,
+    events: WidgetEventSink,
+    inputs: WidgetHostInputSink,
+  ): RecordingTree<TTarget> {
+    const tree = { root, target, events, inputs };
     this.mounts.push(tree);
     return tree;
   }
@@ -1463,6 +3645,148 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
   command(_tree: RecordingTree<TTarget>, command: RenderCommand): RenderResult {
     this.commands.push(command);
     return this.commandResults.shift() ?? { type: "none" };
+  }
+
+  keyDefault(
+    _tree: RecordingTree<TTarget>,
+    id: WidgetId,
+    sample: KeyValueSample,
+  ): { handled: boolean; nativeDefault: "allow" | "suppress" } {
+    this.keyDefaults.push({ id, sample });
+    return { handled: true, nativeDefault: "allow" };
+  }
+
+  prepareButtonKey(_tree: RecordingTree<TTarget>, correlation: NativeButtonKeyCorrelation): void {
+    this.preparedButtonKeys.push(correlation);
+  }
+
+  requestButtonActivation(_tree: RecordingTree<TTarget>, id: WidgetId, operation: number): void {
+    this.requestedButtonActivations.push({ id, operation });
+  }
+
+  projectButtonPressed(_tree: RecordingTree<TTarget>, id: WidgetId, pressed: boolean): void {
+    this.projectedButtonPressed.push({ id, pressed });
+  }
+
+  requestFocus(_tree: RecordingTree<TTarget>, request: HostFocusRequest): HostFocusRequestResult {
+    this.focusRequests.push(request);
+    this.commands.push(
+      request.id === null
+        ? { type: "blur", id: this.rootId(_tree) }
+        : {
+            type: "focus",
+            id: request.id,
+            ...(request.preventScroll === undefined
+              ? {}
+              : { preventScroll: request.preventScroll }),
+          },
+    );
+    return this.focusOutcome;
+  }
+
+  legacyTabStops(): readonly WidgetId[] {
+    return [];
+  }
+
+  readInputAvailability(): { attached: true; displayed: true } {
+    return { attached: true, displayed: true };
+  }
+
+  prepareCheckProjection(
+    _tree: RecordingTree<TTarget>,
+    revision: number,
+    values: readonly CheckProjectionValue[],
+  ): PreparedCheckProjection {
+    return {
+      commit: () => this.checkProjections.push({ revision, values }),
+      rollback: () => {},
+      publish: () => {},
+    };
+  }
+
+  projectCheckPressed(_tree: RecordingTree<TTarget>, id: WidgetId, pressed: boolean): void {
+    this.projectedCheckPressed.push({ id, pressed });
+  }
+
+  prepareCheckKey(_tree: RecordingTree<TTarget>, correlation: NativeCheckKeyCorrelation): void {
+    this.preparedCheckKeys.push(correlation);
+  }
+
+  requestCheckActivation(_tree: RecordingTree<TTarget>, id: WidgetId, operation: number): void {
+    this.requestedCheckActivations.push({ id, operation });
+  }
+
+  prepareSliderProjection(
+    _tree: RecordingTree<TTarget>,
+    revision: number,
+    value: SliderProjectionValue,
+  ): PreparedSliderProjection {
+    return {
+      commit: () => this.sliderProjections.push({ revision, value }),
+      rollback: () => {},
+      publish: () => {},
+    };
+  }
+
+  prepareSliderKey(_tree: RecordingTree<TTarget>, correlation: NativeSliderKeyCorrelation): void {
+    this.preparedSliderKeys.push(correlation);
+  }
+
+  projectSliderActive(_tree: RecordingTree<TTarget>, id: WidgetId, active: boolean): void {
+    this.projectedSliderActive.push({ id, active });
+  }
+
+  releaseSliderCapture(
+    _tree: RecordingTree<TTarget>,
+    id: WidgetId,
+    operation: number,
+    pointerId: number,
+  ): void {
+    this.releasedSliderCaptures.push({ id, operation, pointerId });
+  }
+
+  prepareWindowFrameProjection(
+    tree: RecordingTree<TTarget>,
+    input: WindowFrameProjectionInput,
+  ): PreparedWindowFrameProjection {
+    let frames = this.#windowFrames.get(tree);
+    if (!frames) {
+      frames = new Map();
+      this.#windowFrames.set(tree, frames);
+    }
+    const entry = frames.get(input.id) ?? { issued: 0, accepted: null };
+    if (input.revision <= entry.issued) throw new Error("Window frame revision is not monotonic");
+    if ((entry.accepted?.revision ?? 0) !== input.expectedAcceptedRevision)
+      throw new Error("Window frame accepted revision mismatch");
+    const previous = entry.accepted;
+    entry.issued = input.revision;
+    frames.set(input.id, entry);
+    let committed = false;
+    return {
+      commit: () => {
+        if (entry.issued !== input.revision) throw new Error("Window frame projection is stale");
+        entry.accepted = input;
+        committed = true;
+        this.windowFrameProjections.push(input);
+      },
+      rollback: () => {
+        if (committed && entry.accepted === input) entry.accepted = previous;
+      },
+      publish: () => {
+        if (entry.accepted === input) this.publishedWindowFrameProjections.push(input);
+      },
+    };
+  }
+
+  releaseWindowLegacyInput(
+    _tree: RecordingTree<TTarget>,
+    input: { readonly id: WidgetId; readonly bodyOnly: boolean },
+  ): void {
+    this.releasedWindowLegacyInput.push(input);
+  }
+
+  private rootId(tree: RecordingTree<TTarget>): WidgetId {
+    return tree.root.id;
   }
 
   unmount(tree: RecordingTree<TTarget>): void {

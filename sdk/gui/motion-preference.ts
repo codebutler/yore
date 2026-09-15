@@ -1,4 +1,6 @@
-// GUI-facing reduced-motion query. Browser access remains platform-owned;
-// animation helpers and retained widgets consume this semantic preference.
+import type { UiEnvironment } from "../platform/ui-environment.ts";
 
-export { prefersReducedMotion } from "../platform/preferences.ts";
+/** Read the selected host's preference; GUI code never selects a browser adapter. */
+export function prefersReducedMotion(environment: UiEnvironment): boolean {
+  return environment.services.preferences.read().reducedMotion;
+}

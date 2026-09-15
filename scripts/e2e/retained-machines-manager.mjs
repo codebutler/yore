@@ -135,7 +135,7 @@ try {
     await page.mouse.up();
     assert.ok(Math.abs((await paneWidth()) - 200) < 2);
 
-    await manager.locator("yore-close").click();
+    await manager.locator(".yore-close").click();
     await manager.waitFor({ state: "detached", timeout: 5_000 });
     assert.equal(
       await page.evaluate(() => window.__retainedMachinesManagerRoot?.isConnected),
@@ -155,7 +155,7 @@ try {
       ),
       false,
     );
-    await manager.locator("yore-close").click();
+    await manager.locator(".yore-close").click();
     await manager.waitFor({ state: "detached", timeout: 5_000 });
 
     assert.deepEqual(errors, []);

@@ -378,7 +378,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .child(new Span("·").mL(8).mR(8).opacity(0.4))
     .child(new Span().bindText(statusLineText));
 
-  const root = cx.window.fill().child(toolbar).child(mainSplit).child(statusBar);
+  const root = cx.window;
+  root.body.fill();
+  root.child(toolbar).child(mainSplit).child(statusBar);
 
   return {
     root,

@@ -10,6 +10,7 @@ import {
   applyStateDiskOverlayBytes,
   loadBootMirror,
   guestBootExportManifest,
+  guestBootExportProgress,
   guestBootCommitMatches,
   loadBootGeneration,
   listBootGenerations,
@@ -530,6 +531,35 @@ describe("linux-store", () => {
     expect(state?.generation).toBe(2);
     expect(state?.kernelAbi).toBe(12);
     expect(state?.bootMode).toBe("mmu");
+  });
+
+  it("reports growing boot-export bytes without reading the payloads", async () => {
+    const v = memVfs();
+    const current = `${linuxBootDir()}/current`;
+    const retained = `${linuxBootDir()}/generation-1`;
+    await v.mkdir(linuxBootDir());
+    await v.mkdir(current);
+    await v.mkdir(retained);
+    expect(await guestBootExportProgress(undefined, v)).toEqual({ written: 0 });
+    await v.write(`${retained}/vmlinux.wasm`, {
+      blob: new Blob([new Uint8Array(4 * 1048576)]),
+    });
+    expect(await guestBootExportProgress({ kernelBytes: 8 * 1048576 }, v)).toEqual({
+      written: 4 * 1048576,
+      expected: 8 * 1048576,
+    });
+    await v.write(`${current}/vmlinux.wasm`, {
+      blob: new Blob([new Uint8Array(8 * 1048576)]),
+    });
+    await v.write(`${current}/initramfs.cpio.gz`, {
+      blob: new Blob([new Uint8Array(2 * 1048576)]),
+    });
+    expect(
+      await guestBootExportProgress({ kernelBytes: 8 * 1048576, initramfsBytes: 2 * 1048576 }, v),
+    ).toEqual({
+      written: 10 * 1048576,
+      expected: 10 * 1048576,
+    });
   });
 
   it("does not treat a guest boot export as ready until its final manifest exists", async () => {

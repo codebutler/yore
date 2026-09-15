@@ -87,7 +87,12 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
   });
   const arcs = computed<SunburstArc[]>(() => {
     const focus = focusNode.get();
-    return focus ? layoutSunburst(focus, { maxDepth: MAX_DEPTH, dark: prefersDark() }) : [];
+    return focus
+      ? layoutSunburst(focus, {
+          maxDepth: MAX_DEPTH,
+          dark: prefersDark(cx.window.requireEnvironment()),
+        })
+      : [];
   });
 
   function rescan(): void {
@@ -276,7 +281,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     const focus = focusNode.get();
     const hov = hovered.get();
     const sel = selected.get();
-    const dark = prefersDark();
+    const dark = prefersDark(cx.window.requireEnvironment());
     if (!focus) return [];
     const geom = sunburstGeom(size.w, size.h, MAX_DEPTH);
     const gapColor = dark ? rgb(28, 28, 28) : rgb(255, 255, 255);
@@ -390,7 +395,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     }
   });
 
-  const chartPane = new Box().flexCol().minW(0).minH(0).p(4).child(chart);
+  const chartPane = new Box().flexCol().grow().minW(0).minH(0).p(4).child(chart);
 
   const split = new SplitView(tablePane, chartPane, {
     persistKey: "usage.split.w",
@@ -424,7 +429,9 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       ),
   );
 
-  const win = cx.window.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split).child(status);
+  const win = cx.window;
+  win.body.fill().bg(bgWindow()).color(fg());
+  win.child(toolbar).child(split).child(status);
 
   return { root: win, rescan };
 }

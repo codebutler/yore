@@ -275,8 +275,9 @@ function speechView(
     .child(voicePage)
     .child(alertsPage);
 
-  const root = cx.window
-    .title("Speech")
+  const root = cx.window;
+  root.title("Speech");
+  root.body
     .gap(10)
     .padY(12)
     .padX(14)
@@ -286,9 +287,8 @@ function speechView(
     // window.
     .minW(480)
     .maxW(480)
-    .color(fg(0.9))
-    .child(optionsRow)
-    .child(pages);
+    .color(fg(0.9));
+  root.child(optionsRow).child(pages);
 
   // Stop any test utterance (hide); disposeVoice drops the audio graph too
   // (quit). The voice is a non-widget resource, so the build wrapper folds

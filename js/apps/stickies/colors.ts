@@ -3,24 +3,27 @@
 // not part of the theme system — dark mode uses a deeper paper tone rather
 // than inverting to blueprint chrome, so the metaphor reads in both modes.
 //
-// stickies-window.ts applies a palette to a window as INLINE custom
-// properties on the window host (custom properties inherit through the
-// shadow boundary for free); view.ts's widgets and the system paper-skin
-// chrome (sdk/gui/window-surface.ts's `FRAME_CSS`, `.yore-window[skin="paper"]`)
-// read them back via var(...). Headless-importable per the bun-test rule:
-// pure data + lookups.
+// stickies-window.ts retains one typed appearance on the semantic Window.
+// Renderers consume the owned accent; the DOM renderer also realizes the
+// paper, ink, line, and thumb colors as inherited custom properties.
+// Headless-importable per the bun-test rule: pure data + lookups.
 
-export interface PaperPalette {
-  /** rgb components, same shape as the global `--c-accent` token — every
-   *  `rgb(var(--c-accent) / α)` site in the system chrome picks it up. */
-  accent: string;
-  /** The note body fill (also the color-picker swatch). */
-  paper: string;
-  /** The note text color. */
-  ink: string;
-  /** The scrollbar thumb (`--paper-thumb`, read by the paper-skin rules). */
-  thumb: string;
-}
+import { hexColor, rgbColor } from "../../../sdk/gui/toolkit.ts";
+import type { WindowFramePaperPalette } from "../../../sdk/platform/renderer/types.ts";
+
+export type PaperPalette = Omit<WindowFramePaperPalette, "lineColor">;
+
+const palette = (
+  accent: readonly [number, number, number],
+  paper: string,
+  ink: string,
+  thumb: string,
+): PaperPalette => ({
+  accent: rgbColor(...accent),
+  paper: hexColor(paper),
+  ink: hexColor(ink),
+  thumb: hexColor(thumb),
+});
 
 interface PaperColorway {
   light: PaperPalette;
@@ -29,33 +32,33 @@ interface PaperColorway {
 
 export const PAPER_COLORWAYS: Record<string, PaperColorway> = {
   yellow: {
-    light: { accent: "200 168 0", paper: "#fff8c4", ink: "#4a3b00", thumb: "#c8a800" },
-    dark: { accent: "138 122 64", paper: "#3a3416", ink: "#f0e29a", thumb: "#8a7a40" },
+    light: palette([200, 168, 0], "#fff8c4", "#4a3b00", "#c8a800"),
+    dark: palette([138, 122, 64], "#3a3416", "#f0e29a", "#8a7a40"),
   },
   pink: {
-    light: { accent: "215 96 144", paper: "#ffd0e0", ink: "#4a1a2a", thumb: "#d76090" },
-    dark: { accent: "160 80 120", paper: "#3e1c28", ink: "#f5cad8", thumb: "#a05078" },
+    light: palette([215, 96, 144], "#ffd0e0", "#4a1a2a", "#d76090"),
+    dark: palette([160, 80, 120], "#3e1c28", "#f5cad8", "#a05078"),
   },
   green: {
-    light: { accent: "122 176 80", paper: "#d6f3c2", ink: "#1f3a0f", thumb: "#7ab050" },
-    dark: { accent: "90 128 64", paper: "#1f3a16", ink: "#d6f3c2", thumb: "#5a8040" },
+    light: palette([122, 176, 80], "#d6f3c2", "#1f3a0f", "#7ab050"),
+    dark: palette([90, 128, 64], "#1f3a16", "#d6f3c2", "#5a8040"),
   },
   blue: {
-    light: { accent: "74 143 200", paper: "#c8e6ff", ink: "#0f2a4a", thumb: "#4a8fc8" },
-    dark: { accent: "74 112 152", paper: "#15314c", ink: "#c8e6ff", thumb: "#4a7098" },
+    light: palette([74, 143, 200], "#c8e6ff", "#0f2a4a", "#4a8fc8"),
+    dark: palette([74, 112, 152], "#15314c", "#c8e6ff", "#4a7098"),
   },
   purple: {
-    light: { accent: "140 102 200", paper: "#e4d6ff", ink: "#2a1a4a", thumb: "#8c66c8" },
-    dark: { accent: "106 80 152", paper: "#2a1c4a", ink: "#e4d6ff", thumb: "#6a5098" },
+    light: palette([140, 102, 200], "#e4d6ff", "#2a1a4a", "#8c66c8"),
+    dark: palette([106, 80, 152], "#2a1c4a", "#e4d6ff", "#6a5098"),
   },
   gray: {
-    light: { accent: "138 138 138", paper: "#e6e6e6", ink: "#2a2a2a", thumb: "#8a8a8a" },
-    dark: { accent: "112 112 112", paper: "#2a2a2a", ink: "#d9d9d9", thumb: "#707070" },
+    light: palette([138, 138, 138], "#e6e6e6", "#2a2a2a", "#8a8a8a"),
+    dark: palette([112, 112, 112], "#2a2a2a", "#d9d9d9", "#707070"),
   },
 };
 
 /** Ruled-line tint for the note body — theme-flipping, not per-color. */
-export const PAPER_LINE = { light: "rgb(0 0 0 / 0.1)", dark: "rgb(255 255 255 / 0.1)" };
+export const PAPER_LINE = { light: rgbColor(0, 0, 0, 0.1), dark: rgbColor(255, 255, 255, 0.1) };
 
 export function paperPalette(color: string | undefined, dark: boolean): PaperPalette {
   const colorway = PAPER_COLORWAYS[color ?? "yellow"] ?? PAPER_COLORWAYS.yellow;

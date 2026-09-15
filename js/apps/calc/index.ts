@@ -4,11 +4,17 @@
 // toolkitApp tracks so active() and the verbs reach the focused one.
 
 import { toolkitApp } from "../../gui-app.ts";
-import { mountCalc } from "./calc.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "./calc.ts";
 
 export function create() {
   return toolkitApp(
-    { app: "calc", title: "Calc", minimized: true, noResize: true, noMaximize: true },
+    {
+      app: "calc",
+      title: CALC_FRAME_OPTIONS.name,
+      minimized: true,
+      noResize: CALC_FRAME_OPTIONS.noResize,
+      noMaximize: CALC_FRAME_OPTIONS.noMaximize,
+    },
     (window) => mountCalc(window),
   );
 }

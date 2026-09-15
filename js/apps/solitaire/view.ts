@@ -23,7 +23,7 @@ import {
   windowColor as bgWindow,
   rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
-import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { GAME_ORDER, GAME_LABELS, difficultyLabel } from "./store.ts";
 
 export interface SolitaireViewOpts {
@@ -208,40 +208,17 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
       ),
     );
 
-  // Dismiss on the next outside press. The one-tick arm preserves the classic
-  // behavior where the trophy press that opens the panel cannot close it in
-  // the same event turn; a later trophy press toggles it before the renderer's
-  // document-level outside route observes the click.
-  let dismissArmed = false;
-  let armTimer: ReturnType<typeof setTimeout> | null = null;
+  // The trigger owns toggling; its pointer-down must not dismiss before click.
   function setStatsVisible(on: boolean): void {
     statsVisible.set(on);
-    dismissArmed = false;
-    if (armTimer !== null) clearTimeout(armTimer);
-    armTimer = null;
-    if (on) {
-      armTimer = setTimeout(() => {
-        armTimer = null;
-        dismissArmed = statsVisible.get();
-      }, 0);
-    }
   }
-  statsPanel.bindOutsidePress(statsVisible, () => {
-    if (dismissArmed) setStatsVisible(false);
-  });
-  onCleanup(() => {
-    if (armTimer !== null) clearTimeout(armTimer);
+  statsPanel.bindOutsidePress(statsVisible, (event) => {
+    if (!event.targetWidgets.includes(statsBtn.id)) setStatsVisible(false);
   });
 
-  const root = cx.window
-    .flexCol()
-    .fill()
-    .relative()
-    .feltSurface()
-    .color(fg())
-    .child(menu)
-    .child(table)
-    .child(statsPanel);
+  const root = cx.window;
+  root.body.flexCol().fill().relative().feltSurface().color(fg());
+  root.child(menu).child(table).child(statsPanel);
 
   return {
     root,

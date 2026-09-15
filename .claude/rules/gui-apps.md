@@ -137,8 +137,13 @@ unwound into stores — the audit that closed it is the reference for what
 
 ## Widgets: use the defaults, grow the toolkit
 
-- **Don't re-declare what the defaults already do.** `Window` is flexCol +
-  border-box. `Button` IS the OS-standard button: the base.css face (square,
+- **Window content styles belong to `window.body`.** Apply layout, padding,
+  typography and paint there; keep title, geometry, lifecycle and frame events
+  on `window`. `window.child(...)` still appends to its body. The typecheck
+  gate rejects inherited content-style access on typed Window roots, including
+  optional calls and literal bracket access. Do not erase the type to bypass it.
+- **Don't re-declare what the defaults already do.** `WindowBody` is a
+  border-box column with full width, flexible growth and zero minimum sizes. `Button` IS the OS-standard button: the base.css face (square,
   3px/12px padding), the dialog-chrome `min-width: 72px` (yore-dialog-btn's —
   "OK"/"Close" shouldn't shrink to stamps), the standard hover/press wash
   (accent .1/.18), and the focus ring. Override per property only when the

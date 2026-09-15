@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders,
 // Mines, Turing, Tetris, Asteroids, Walls). Each game has two launch surfaces:
 //
@@ -73,7 +74,6 @@ import {
   Toolbar,
 } from "../../sdk/gui/toolkit.ts";
 import type { WindowFrameKeyInfo } from "../../sdk/platform/renderer/window-frame-contract.ts";
-import { mountWidget } from "../../sdk/platform/widget-mount.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { pushHandler } from "../keyboard.ts";
 import {
@@ -145,7 +145,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
     .h("100vh")
     .z(10000)
     .pointerEvents(pointerEvents);
-  const disposeMount = mountWidget(canvas);
+  const disposeMount = desktopEnvironment().mount(canvas).dispose;
 
   let box = applyCanvasTransform(canvas);
 
@@ -202,7 +202,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
       cleanups.push(off);
       return off;
     },
-    isDark: prefersDark,
+    isDark: () => prefersDark(canvas.requireEnvironment()),
     onQuit(fn: () => void) {
       cleanups.push(fn);
     },
@@ -308,7 +308,7 @@ export function makeWindowedHost({
       canvas.onPointerStream(opts);
       return () => {};
     },
-    isDark: prefersDark,
+    isDark: () => prefersDark(canvas.requireEnvironment()),
     onQuit(fn: () => void) {
       cleanups.push(fn);
     },

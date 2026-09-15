@@ -1,10 +1,17 @@
 import type { Dispose, WidgetNode } from "../widget-kernel.ts";
-import { signal, type ReadSignal } from "../reactive.ts";
+import { computed, signal, type ReadSignal } from "../reactive.ts";
 import { buildApplicationWindow } from "../internal/window-frame/application-window.ts";
 import { WindowFramePolicyController } from "../internal/window-frame/policy-controller.ts";
+import {
+  normalizeWindowFrameGeometry,
+  copyWindowFramePaperAppearance,
+  validateWindowFrameBodySize,
+  validateWindowFrameInitialGeometry,
+} from "../../platform/renderer/window-frame-contract.ts";
 import type {
   WindowFrameBooleanSource,
   WindowFrameAppearance,
+  WindowFrameAuthoredGeometry,
   WindowFrameCommand,
   WindowFrameCommandResult,
   WindowFrameEventSink,
@@ -13,10 +20,10 @@ import type {
   WindowFrameRect,
   WindowFrameKeyHandler,
   WindowFrameOptions,
-  WindowFramePaperPalette,
+  WindowFramePaperAppearance,
   WindowFrameContextSample,
   WindowFramePositionClamp,
-  WindowFrameState,
+  WindowFrameProjectionState,
   WindowFrameTitleEdit,
 } from "../../platform/renderer/window-frame-contract.ts";
 import type { Rect } from "../../platform/renderer/types.ts";
@@ -25,7 +32,17 @@ import { Widget } from "./widget.ts";
 
 export interface WindowOptions {
   readonly frame: WindowFrameOptions;
-  readonly visible?: ReadSignal<boolean>;
+}
+
+export interface WindowFrameTransition {
+  readonly state: Readonly<WindowFrameProjectionState>;
+  readonly revision: number;
+  current(): boolean;
+}
+
+export interface DeferredWindowReveal {
+  current(): boolean;
+  reveal(sheetOwnsAppear: boolean): boolean;
 }
 
 /** The semantic application-window root and its typed frame API. */
@@ -42,18 +59,27 @@ export class Window extends Widget {
   #icon: string | null = null;
   #iconImage: string | null = null;
   #taskLabel: string | null = null;
-  #pinned = false;
+  readonly #frameStateTick = signal(0);
+  #frameStatePublication = 0;
+  #lifecyclePublication = 0;
+  #deferredReveal: { active: boolean } | null = null;
 
   constructor(options: WindowOptions) {
     super("application-window", "window");
-    this.#frameOptions = options.frame;
-    this.#name = options.frame.name;
-    this.#label = options.frame.label ?? options.frame.name;
-    this.#identityGroup = options.frame.group ?? null;
-    this.#groupLead = options.frame.groupLead ?? false;
-    const parts = buildApplicationWindow(this, options.frame);
+    validateWindowFrameInitialGeometry(options.frame);
+    const frame = Object.freeze({ ...options.frame });
+    validateWindowFrameInitialGeometry(frame);
+    this.#frameOptions = frame;
+    this.#name = frame.name;
+    this.#label = frame.label ?? frame.name;
+    this.#identityGroup = frame.group ?? null;
+    this.#groupLead = frame.groupLead ?? false;
+    const parts = buildApplicationWindow(this, frame);
     this.body = parts.body;
-    this.visible = options.visible ?? signal(true);
+    this.visible = computed(() => {
+      this.#frameStateTick.get();
+      return this.lifecycle === "mounted" ? this.frameState().visible : false;
+    });
     this.#policy = new WindowFramePolicyController({
       command: (command) => this.#rendererCommand(command),
     });
@@ -103,9 +129,7 @@ export class Window extends Widget {
   }
 
   showsInTaskbar(): boolean {
-    return (
-      !(this.frameState().taskButtonHidden ?? this.#frameOptions.noTaskButton) && !this.#pinned
-    );
+    return !this.frameState().taskButtonHidden && !this.frameState().pinned;
   }
 
   canClose(): boolean {
@@ -155,6 +179,12 @@ export class Window extends Widget {
     return this;
   }
 
+  /** Host window/group policy selects which semantic root receives shortcuts. */
+  selectInputLead(selected: boolean): this {
+    this.setInputRouteLead(selected);
+    return this;
+  }
+
   override activate(): this {
     this.#command({ type: "activate" });
     return this;
@@ -165,6 +195,14 @@ export class Window extends Widget {
     const result = this.#command({ type: "read-frame" });
     if (result.type !== "frame") throw new Error("window frame returned no frame");
     return result.frame;
+  }
+
+  /** Read the renderer's complete authored geometry without resolving percentages. */
+  authoredGeometry(): WindowFrameAuthoredGeometry {
+    const result = this.#command({ type: "read-authored-geometry" });
+    if (result.type !== "authored-geometry")
+      throw new Error("window frame returned no authored geometry");
+    return result.geometry;
   }
 
   /** Select the identity used by the host's persisted geometry store. */
@@ -224,6 +262,7 @@ export class Window extends Widget {
   configure(identity: WindowFrameIdentity): this {
     this.#app = identity.app;
     this.#instanceKey = identity.instanceKey ?? null;
+    if (identity.startClosed) this.applyFrameState({ closed: true, visible: false });
     this.#command({ type: "configure", identity });
     return this;
   }
@@ -264,39 +303,74 @@ export class Window extends Widget {
   }
 
   /** Read frame state as values; native classes/attributes remain renderer-private. */
-  frameState(): WindowFrameState {
-    const result = this.#command({ type: "read-state" });
-    if (result.type !== "state") throw new Error("window frame returned no state");
-    return result.state;
+  frameState(): Readonly<WindowFrameProjectionState> {
+    return this.readMountedWindowState();
   }
 
-  /** Select the paper-note color while keeping the paper skin semantics. */
-  setPaperColor(colorId: string | undefined): this {
-    this.#command({ type: "set-paper-color", colorId: colorId ?? null });
+  frameStateRevision(): number {
+    return this.mountedWindowStateRevision();
+  }
+
+  /** Apply accepted semantic state. onCommitted runs after semantic and renderer
+   * commits, before reactive publication/input suspension, and may reenter or throw. */
+  applyFrameState(
+    patch: Partial<WindowFrameProjectionState>,
+    onCommitted?: (receipt: WindowFrameTransition) => void,
+  ): WindowFrameTransition {
+    return this.#applyFrameState(patch, true, onCommitted);
+  }
+
+  /** Capture one deferred reveal for this exact mounted lifetime. Explicit
+   * accepted availability writes cancel it; appearance/state refinements do not. */
+  deferReveal(): DeferredWindowReveal {
+    const lifetime = this.#lifecyclePublication;
+    const intent = { active: true };
+    if (this.#deferredReveal) this.#deferredReveal.active = false;
+    this.#deferredReveal = intent;
+    const current = () =>
+      intent.active &&
+      this.#deferredReveal === intent &&
+      this.lifecycle === "mounted" &&
+      this.#lifecyclePublication === lifetime;
+    return {
+      current,
+      reveal: (sheetOwnsAppear) => {
+        if (!current()) return false;
+        this.reviseMountedWindowState({ visible: true }, () => {
+          if (this.#deferredReveal === intent) {
+            intent.active = false;
+            this.#deferredReveal = null;
+          }
+        });
+        void sheetOwnsAppear;
+        return true;
+      },
+    };
+  }
+
+  captureFrameTransition(): WindowFrameTransition {
+    return this.captureMountedWindowState();
+  }
+
+  /** Store one coherent concrete paper appearance in retained Window state. */
+  setPaperAppearance(appearance: WindowFramePaperAppearance | undefined): this {
+    this.content({
+      windowPaper:
+        appearance === undefined ? undefined : copyWindowFramePaperAppearance(appearance),
+    });
     return this;
   }
 
   paperColorId(): string | undefined {
-    const result = this.#command({ type: "read-paper-color" });
-    if (result.type !== "paper-color") throw new Error("window returned no paper color");
-    return result.colorId ?? undefined;
-  }
-
-  /** Apply the finite palette used by the paper window skin. */
-  setPaperPalette(palette: WindowFramePaperPalette): this {
-    this.#command({ type: "set-paper-palette", palette });
-    return this;
+    return this.state.content.windowPaper?.colorId ?? undefined;
   }
 
   isPinned(): boolean {
-    const result = this.#command({ type: "read-pinned" });
-    if (result.type !== "pinned") throw new Error("window returned no pin state");
-    return result.pinned;
+    return this.frameState().pinned;
   }
 
   setPinned(pinned: boolean): this {
-    this.#pinned = pinned;
-    this.#command({ type: "set-pinned", pinned });
+    this.applyFrameState({ pinned });
     return this;
   }
 
@@ -306,32 +380,34 @@ export class Window extends Widget {
   }
 
   setVisibility(visible: boolean): this {
-    this.#command({ type: "set-visibility", visible });
+    this.applyFrameState({ visible });
     return this;
   }
 
   reveal(sheetOwnsAppear: boolean): this {
-    this.#command({ type: "reveal", sheetOwnsAppear });
+    void sheetOwnsAppear;
+    this.applyFrameState({ visible: true });
     return this;
   }
 
   setGeometry(geometry: WindowFrameGeometry): this {
-    this.#command({ type: "set-geometry", geometry });
+    this.#command({ type: "set-geometry", geometry: normalizeWindowFrameGeometry(geometry) });
     return this;
   }
 
   setBodySize(width: number, height: number): this {
+    validateWindowFrameBodySize(width, height);
     this.#command({ type: "set-body-size", width, height });
     return this;
   }
 
   setActive(active: boolean): this {
-    this.#command({ type: "set-active", active });
+    this.applyFrameState({ active });
     return this;
   }
 
   toggleCollapse(): this {
-    this.#command({ type: "toggle-collapse" });
+    this.applyFrameState({ collapsed: !this.frameState().collapsed });
     return this;
   }
 
@@ -358,5 +434,37 @@ export class Window extends Widget {
     if (result.type === "none") return result;
     if (result.type !== "window-frame") throw new Error("renderer returned no window-frame result");
     return result.result;
+  }
+
+  override _publishWindowFrameState(_revision: number): void {
+    this.#frameStateTick.set(++this.#frameStatePublication);
+  }
+
+  override _publishLifecycle(): void {
+    this.#lifecyclePublication++;
+    this.#frameStateTick.set(++this.#frameStatePublication);
+  }
+
+  #applyFrameState(
+    patch: Partial<WindowFrameProjectionState>,
+    cancelDeferredReveal: boolean,
+    onCommitted?: (receipt: WindowFrameTransition) => void,
+  ): WindowFrameTransition {
+    const availabilityWrite =
+      patch.visible !== undefined ||
+      patch.minimized !== undefined ||
+      patch.closed !== undefined ||
+      patch.offDesktop !== undefined;
+    const pending = cancelDeferredReveal && availabilityWrite ? this.#deferredReveal : null;
+    return this.reviseMountedWindowState(
+      patch,
+      () => {
+        if (pending && this.#deferredReveal === pending) {
+          pending.active = false;
+          this.#deferredReveal = null;
+        }
+      },
+      onCommitted,
+    );
   }
 }

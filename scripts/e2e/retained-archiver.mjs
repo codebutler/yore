@@ -249,7 +249,7 @@ try {
       "open",
     ]);
 
-    await win.locator("yore-close").click();
+    await win.locator(".yore-close").click();
     await win.waitFor({ state: "detached", timeout: 5_000 });
     assert.equal(
       await page.evaluate(() => window.__archiverProof.value.root.lifecycle),

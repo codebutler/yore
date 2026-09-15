@@ -1,3 +1,4 @@
+import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
 // autocomplete uses the toolkit's retained typeahead-listbox primitive —
@@ -22,7 +23,6 @@ import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import { openEntry } from "./file-opener.ts";
 import { glyphForEntry, glyphFromName } from "./icon-glyph.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.ts";
-import { importCss } from "../sdk/platform/renderer/css-import.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
 import { viewport } from "../sdk/platform/viewport.ts";
@@ -78,18 +78,15 @@ function loadPopupEngine() {
 // Run's body is built as sdk/gui toolkit widgets (see buildBody below) — every
 // visual property is a fluent call, so this module never depended on the
 // deleted css/yore-dialog.css's `.yore-dialog-body`/`.yore-dialog-buttons`/
-// `.yore-dialog-btn` rules, nor css/yore-run-dialog.css's body-content rules, to
-// render correctly (same discipline as js/dialog.js's PR1 conversion). Only
-// the window-frame rule (suppressing yore-run-dialog's roll-up button) is left
-// in CSS — chrome selectors can't be expressed as a widget call; the force-
+// `.yore-dialog-btn` rules to render correctly (same discipline as
+// js/dialog.js's PR1 conversion). The shared frame template owns Run's closed
+// collapse-control option. The force-
 // active rules that keep Run's OWN buttons clickable while unfocused live in
 // sdk/gui/window-surface.ts's FRAME_CSS (`.yore-window.yore-run-dialog`, epic
 // #420 dialogs PR4 — relocated from css/yore-dialog.css, which co-tenanted
 // both dialogs and Run). (The autocomplete popup is a separate
 // retained Listbox floater, styled with fluent toolkit widget calls — see
 // buildSuggestionRow below — not CSS either.)
-const runSheets = [importCss(import.meta.url, "../css/yore-run-dialog.css")];
-
 // The mounted Run window — a .yore-window div plus the window-manager's
 // expando methods this module touches.
 type RunWin = WindowHandle;
@@ -109,8 +106,11 @@ function close() {
     const w = activeWin;
     activeWin = null;
     activeInput = null;
-    w.setFlags({ visible: false }); // yore-window fade-out
-    setTimeout(() => w.remove(), 140);
+    // Run is short-lived, but it is still a normal mounted window. Route its
+    // teardown through the shared close lifecycle so renderer effects, frame
+    // state, process notification, retained-widget disposal, and focus repair
+    // have the same single owner as every other window.
+    void import("./window-actions.ts").then(({ destroyWindowGroup }) => destroyWindowGroup(w));
   }
 }
 
@@ -279,15 +279,15 @@ export async function openRunDialog(initialValue = "") {
 
   bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
 
-  // Main's generated focus refinement leaves this input borderless at rest
-  // and restores a one-pixel accent border while focused. Keep that odd but
-  // visible behavior: moving focus to Browse reduces the frame by two pixels.
+  // Always show a border — only its color signals focus — so focusing or
+  // blurring the field never changes the box size (a border that appears
+  // from nothing shifts everything below it).
   const input = new Input({ bare: true })
     .w("100%")
+    .border(accent(0.35))
     .focusStyle((s) => {
       s.border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1);
-    })
-    .noBorder();
+    });
   input.spellcheck(false);
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);
@@ -311,13 +311,20 @@ export async function openRunDialog(initialValue = "") {
   browseWidget.mR("auto");
   browseWidget.onPointerPress(async (event) => {
     event.preventDefault();
+    const owner = activeWin;
+    if (!owner) return;
     const { pickPath } = await import("./file-picker.ts");
+    if (activeWin !== owner) return;
     const picked = await pickPath({
       title: "Browse",
       mode: "any",
       startPath: "/Home",
-      parent: activeWin,
+      parent: semanticWindowForHandle(owner),
     });
+    // The picker can outlive the Run instance that opened it. A late result
+    // must not write to or focus a disposed input, or mutate a newly opened
+    // Run window through the module-level active state.
+    if (activeWin !== owner) return;
     if (picked) {
       input.value(picked);
       updateSuggestions();
@@ -391,39 +398,42 @@ export async function openRunDialog(initialValue = "") {
       return;
     }
     if (!activeListbox) {
-      const handle = engine.openListbox({
-        // A function, not a captured rect: Run's window can be dragged while
-        // the popup is open, so the anchor is re-measured on every render —
-        // matches the classic popup's per-render getBoundingClientRect().
-        anchor: () => input.rect(),
-        placement: "top-start",
-        matchWidth: true,
-        renderRow: buildSuggestionRow,
-        onActivate: (s, i) => {
-          state.selectedIndex = i;
-          activate(state);
-        },
-        onHover: (s, i) => {
-          if (state.selectedIndex !== i) {
+      const handle = engine.openListbox(
+        {
+          // A function, not a captured rect: Run's window can be dragged while
+          // the popup is open, so the anchor is re-measured on every render —
+          // matches the classic popup's per-render getBoundingClientRect().
+          anchor: () => input.rect(),
+          placement: "top-start",
+          matchWidth: true,
+          renderRow: buildSuggestionRow,
+          onActivate: (s, i) => {
             state.selectedIndex = i;
-            activeListbox?.setHighlight(i);
-          }
+            activate(state);
+          },
+          onHover: (s, i) => {
+            if (state.selectedIndex !== i) {
+              state.selectedIndex = i;
+              activeListbox?.setHighlight(i);
+            }
+          },
+          canDismissOutside: ({ x, y }) => {
+            if (hasOpenModalLayer()) return false;
+            const rect = activeWin?.screenRect();
+            return (
+              !rect ||
+              x < rect.left ||
+              x > rect.left + rect.width ||
+              y < rect.top ||
+              y > rect.top + rect.height
+            );
+          },
+          onDismiss: () => {
+            if (activeListbox === handle) activeListbox = null;
+          },
         },
-        canDismissOutside: ({ x, y }) => {
-          if (hasOpenModalLayer()) return false;
-          const rect = activeWin?.screenRect();
-          return (
-            !rect ||
-            x < rect.left ||
-            x > rect.left + rect.width ||
-            y < rect.top ||
-            y > rect.top + rect.height
-          );
-        },
-        onDismiss: () => {
-          if (activeListbox === handle) activeListbox = null;
-        },
-      });
+        input.requireEnvironment(),
+      );
       activeListbox = handle;
     }
     activeListbox.setItems(state.suggestions);
@@ -498,20 +508,12 @@ export async function openRunDialog(initialValue = "") {
     classNames: "yore-run-dialog",
     noMinimize: true,
     noMaximize: true,
+    noCollapse: true,
     noResize: true,
     noTaskButton: true,
     rememberGeom: false,
     width: 360,
-    // This body is built entirely from sdk/gui toolkit widgets (Button etc.),
-    // so it needs the SAME base-sheet layering a toolkit window gets from
-    // js/gui-app.ts's toolkitApp — without it, base-sheet.js's plain
-    // (unlayered) `button`/`button:hover`/`button:active` rules always
-    // outrank a toolkit widget's compiled pseudo-state class (issue #107;
-    // see js/dialog.js's identical `layeredBase: true` comment for the full
-    // rationale — this module predates the toolkit window lifecycle too and
-    // mounts directly via mountWindow, so opting in here is the same fix).
-    layeredBase: true,
-    styles: runSheets,
+    // The DOM renderer supplies the universal layered base for this toolkit body.
     body: [bodyBox, btnsBox],
     onClose: () => close(),
   });

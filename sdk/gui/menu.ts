@@ -25,7 +25,7 @@ import { Box } from "./widgets/box.ts";
 import { Icon } from "./widgets/icon.ts";
 import { Span } from "./widgets/span.ts";
 import { accentColor, em, foregroundColor, type Widget } from "./widgets/widget.ts";
-import type { ThemeColor } from "../platform/renderer/types.ts";
+import type { ThemeColor, WidgetId } from "../platform/renderer/types.ts";
 import { MenuIndicator } from "./widgets/menu-indicator.ts";
 import { MenuRow } from "./widgets/menu-row.ts";
 import { MenuSurface } from "./widgets/menu-surface.ts";
@@ -36,8 +36,7 @@ import {
   type Placement,
   type ZBand,
 } from "./floating-layer.ts";
-import { viewport } from "../platform/viewport.ts";
-import { pushKeyboardHandler } from "../platform/keyboard.ts";
+import type { UiEnvironment, UiScheduler } from "../platform/ui-environment.ts";
 // ── Public types ──
 
 export interface MenuItem {
@@ -94,8 +93,13 @@ export interface MenuOpenOpts {
 }
 
 /** Convenience 2-liner for the ~18 plain context-menu call sites. */
-export function openContextMenu(x: number, y: number, items: MenuItem[]): MenuHandle {
-  return openMenu({ x, y, items });
+export function openContextMenu(
+  x: number,
+  y: number,
+  items: MenuItem[],
+  environment: UiEnvironment,
+): MenuHandle {
+  return openMenu({ x, y, items }, environment);
 }
 
 // ── Pure positioning (bun-testable, no DOM) ──
@@ -229,7 +233,9 @@ interface SafeZoneState {
 
 export class SafeZone {
   private active: SafeZoneState | null = null;
-  private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingTimer: (() => void) | null = null;
+
+  constructor(private readonly scheduler: UiScheduler) {}
 
   begin(opts: {
     rect: Bounds;
@@ -252,7 +258,7 @@ export class SafeZone {
 
   end(): void {
     if (this.pendingTimer) {
-      clearTimeout(this.pendingTimer);
+      this.pendingTimer();
       this.pendingTimer = null;
     }
     this.active?.onActive(false);
@@ -272,25 +278,20 @@ export class SafeZone {
       action();
       return true;
     }
-    this.pendingTimer = setTimeout(() => {
+    this.pendingTimer = this.scheduler.delay(delay, () => {
       this.pendingTimer = null;
       action();
-    }, delay);
+    });
     return false;
   }
 
   cancelPending(): void {
     if (this.pendingTimer) {
-      clearTimeout(this.pendingTimer);
+      this.pendingTimer();
       this.pendingTimer = null;
     }
   }
 }
-
-// Module-scoped (menu-triangle.js's globals were module-scoped too — the
-// safe zone is only meaningful while the current deepest flyout is open, and
-// the whole menu engine is itself a module-scoped singleton stack).
-const safeZone = new SafeZone();
 
 // ── Typeahead (pure) ──
 
@@ -352,10 +353,42 @@ export class MenuStack<T = unknown> {
   }
 }
 
-const stack = new MenuStack<MenuSurface>();
+interface MenuContext {
+  readonly stack: MenuStack<MenuSurface>;
+  readonly safeZone: SafeZone;
+  sequence: number;
+}
+const contexts = new WeakMap<UiEnvironment, MenuContext>();
+function menuContext(environment: UiEnvironment): MenuContext {
+  let context = contexts.get(environment);
+  if (!context) {
+    context = {
+      stack: new MenuStack<MenuSurface>(),
+      safeZone: new SafeZone(environment.services.scheduler),
+      sequence: 0,
+    };
+    contexts.set(environment, context);
+  }
+  return context;
+}
 
-export function closeAllMenus(): void {
-  stack.closeAll();
+export function closeAllMenus(environment: UiEnvironment): void {
+  const context = menuContext(environment);
+  context.sequence++;
+  context.stack.closeAll();
+}
+
+/** Whether a press belongs to an active menu in this environment. */
+export function isMenuTarget(
+  environment: UiEnvironment,
+  targetWidgets: readonly WidgetId[],
+): boolean {
+  return (
+    contexts
+      .get(environment)
+      ?.stack.all()
+      .some((entry) => entry.data !== undefined && targetWidgets.includes(entry.data.id)) ?? false
+  );
 }
 
 // ── Keyboard nav (absorbed from context-menu-keyboard.js) ──
@@ -375,6 +408,7 @@ interface KbRow {
 
 /** Wire a freshly-mounted private menu level for keyboard navigation. */
 function wireMenuKeyboard(
+  environment: UiEnvironment,
   items: KbRow[],
   onClose: () => void,
   opts: { onLeft?: () => void; onActivateClose?: () => void } = {},
@@ -398,7 +432,8 @@ function wireMenuKeyboard(
     moveListeners.push(() => {});
   });
 
-  const unregisterBroker = pushKeyboardHandler("context-menu", (e) => {
+  const unregisterBroker = environment.services.keyboard.push("context-menu", (e) => {
+    if (e.kind !== "down") return;
     if (e.key === "Escape") {
       onClose();
       return true;
@@ -476,13 +511,14 @@ function applyHighlight(items: KbRow[], idx: number): void {
   items[idx]?.row.scrollIntoView();
 }
 
-// ── DOM engine ──
+// ── Environment-owned menu composition ──
 
 function toBounds(a: Bounds): Bounds {
   return { left: a.left, top: a.top, right: a.right, bottom: a.bottom };
 }
 
 interface LevelCtrl {
+  environment: UiEnvironment;
   surface: MenuSurface;
   container: Box;
   depth: number;
@@ -500,11 +536,12 @@ async function resolveItems(
 }
 
 function teardownLevel(ctrl: LevelCtrl): void {
+  if (ctrl.closed || ctrl.surface.lifecycle === "disposed") return;
   ctrl.closed = true;
   ctrl.unregisterKb?.();
   ctrl.parentRow?.setOpen(false);
   void ctrl.surface.exit({ opacity: 0, scale: 0.94 }, 120).then(() => ctrl.surface.close());
-  safeZone.end();
+  menuContext(ctrl.environment).safeZone.end();
 }
 
 interface RootAnchor {
@@ -518,6 +555,7 @@ interface RootAnchor {
 }
 
 interface MountOpts {
+  environment: UiEnvironment;
   items: MenuItem[];
   band?: ZBand;
   attachTo?: { parentRow: MenuRow; parentCtrl: LevelCtrl };
@@ -528,6 +566,7 @@ interface MountOpts {
 }
 
 function mountLevel(opts: MountOpts): void {
+  const { stack } = menuContext(opts.environment);
   stack.closeFrom(opts.depth);
 
   const surface = new MenuSurface();
@@ -544,9 +583,10 @@ function mountLevel(opts: MountOpts): void {
     .font("'VT323', monospace")
     .size(14)
     .padY(2);
-  surface.child(container).open();
+  surface.child(container).open(opts.environment);
 
   const ctrl: LevelCtrl = {
+    environment: opts.environment,
     surface,
     container,
     depth: opts.depth,
@@ -561,7 +601,11 @@ function mountLevel(opts: MountOpts): void {
     data: surface,
   });
 
-  const openedAt = performance.now();
+  surface.own(() => {
+    ctrl.closed = true;
+    ctrl.unregisterKb?.();
+  });
+  const openedAt = opts.environment.services.scheduler.now();
   const kbItems: KbRow[] = [];
   let rowCount = 0;
   for (const it of opts.items) {
@@ -572,17 +616,30 @@ function mountLevel(opts: MountOpts): void {
     rowCount++;
   }
 
+  // Keyboard ownership starts with semantic mounting, before fonts/styles
+  // finish. A fast Enter after ArrowRight must reach the new submenu.
+  ctrl.unregisterKb = wireMenuKeyboard(
+    ctrl.environment,
+    kbItems,
+    () => stack.closeFrom(ctrl.depth),
+    {
+      onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
+      onActivateClose: () => closeAllMenus(ctrl.environment),
+    },
+  );
+
   void surface
     .whenReady()
     .then(() => {
       if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
-      layoutLevel(ctrl, opts, kbItems);
+      layoutLevel(ctrl, opts);
     })
     .catch(() => undefined);
 }
 
-function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
-  const vp: Viewport = viewport();
+function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
+  const { safeZone } = menuContext(ctrl.environment);
+  const vp: Viewport = ctrl.environment.services.geometry.read();
   // offsetWidth/Height are layout-based (transform-free) — the menu starts
   // at scale(0.94) so getBoundingClientRect would report the pre-animation
   // size and clamp against the wrong edge.
@@ -653,17 +710,12 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   // browser default (1 / none), exactly what `enter()` assumes.
   ctrl.surface.enter({ opacity: 0, scale: 0.94 }, 100);
 
-  ctrl.unregisterKb = wireMenuKeyboard(kbItems, () => stack.closeFrom(ctrl.depth), {
-    onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
-    onActivateClose: closeAllMenus,
-  });
-
   // The renderer routes outside presses to every open surface. Keep clicks
   // within any menu level from dismissing the stack; anything else closes it.
   if (ctrl.depth === 0) {
     ctrl.surface.onOutsidePress((event) => {
-      if (event.targetIds.some((id) => id.startsWith("yore-context-menu-"))) return;
-      closeAllMenus();
+      if (isMenuTarget(ctrl.environment, event.targetWidgets)) return;
+      closeAllMenus(ctrl.environment);
     });
   }
 }
@@ -675,6 +727,7 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
     if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
     mountLevel({
       items,
+      environment: ctrl.environment,
       attachTo: {
         parentRow: row,
         parentCtrl: ctrl,
@@ -686,6 +739,7 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
 }
 
 function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; kb: KbRow | null } {
+  const { stack, safeZone } = menuContext(ctrl.environment);
   if (it.separator) {
     return { el: new Box().h(1).marginY(2).bg(accentColor(0.35)), kb: null };
   }
@@ -747,7 +801,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
         safeZone.cancelPending();
         return;
       }
-      if (performance.now() - openedAt < HOVER_OPEN_DELAY_MS) return;
+      if (ctrl.environment.services.scheduler.now() - openedAt < HOVER_OPEN_DELAY_MS) return;
       safeZone.open(pointer.x, pointer.y, () =>
         openChildren(it, row, ctrl, { x: pointer.x, y: pointer.y }),
       );
@@ -787,7 +841,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     row.onPointerPress((event) => {
       event.preventDefault();
       event.consume();
-      if (!it.keepOpen) closeAllMenus();
+      if (!it.keepOpen) closeAllMenus(ctrl.environment);
       doActivate();
     });
   }
@@ -818,10 +872,13 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
 /** Full js/menu.js feature-parity menu, built on Surface. Accepts EITHER
  *  anchor form: `{ x, y }` (context menus) or `{ anchor, placement?,
  *  matchWidth? }` (dropdowns — Select/MenuButton). */
-export function openMenu(opts: MenuOpenOpts): MenuHandle {
+export function openMenu(opts: MenuOpenOpts, environment: UiEnvironment): MenuHandle {
+  if (environment.disposed) throw new Error("UI environment is disposed");
+  const context = menuContext(environment);
+  const sequence = ++context.sequence;
   let cancelled = false;
   void resolveItems(opts.items).then((items) => {
-    if (cancelled) return; // close() ran before the (possibly async) items resolved
+    if (cancelled || environment.disposed || context.sequence !== sequence) return;
     const root: RootAnchor = opts.anchor
       ? {
           mode: "rect",
@@ -832,6 +889,7 @@ export function openMenu(opts: MenuOpenOpts): MenuHandle {
       : { mode: "point", x: opts.x ?? 0, y: opts.y ?? 0, cursorGap: opts.cursorGap };
     mountLevel({
       items,
+      environment,
       band: opts.band,
       depth: 0,
       cursor: null,
@@ -842,7 +900,7 @@ export function openMenu(opts: MenuOpenOpts): MenuHandle {
   return {
     close: () => {
       cancelled = true;
-      closeAllMenus();
+      if (context.sequence === sequence) closeAllMenus(environment);
     },
   };
 }

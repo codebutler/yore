@@ -7,7 +7,7 @@ import type { WindowHandle } from "../window.ts";
 import { runBurn } from "./window-effects-burn.ts";
 import type { WindowEffectRect, WindowEffectsHost } from "./window-effects-contract.ts";
 import { runGenie } from "./window-effects-genie.ts";
-import { cancelWobble } from "./window-effects-wobbly.ts";
+import { beginWobble, cancelWobble } from "./window-effects-wobbly.ts";
 import { registerWindowEffects } from "./window-effects.ts";
 
 const SHRINK_MS = 300;
@@ -70,13 +70,7 @@ function flip(
       }),
     ),
   ).then(() => {
-    for (const window of windows) {
-      window.setFlags(
-        direction === "minimize"
-          ? { minimized: true, active: false, animating: false }
-          : { animating: false, visible: true },
-      );
-    }
+    for (const window of windows) window.setFlags({ animating: false });
     onComplete();
   });
 }
@@ -103,7 +97,6 @@ async function genieMinimize(
   }).catch(() => false);
   if (!warped) return false;
   for (const member of members) {
-    member.setFlags({ minimized: true, active: false });
     native(member).style.visibility = "";
     windowEffectsCompositor.skip(member, false);
   }
@@ -149,7 +142,7 @@ async function genieRestore(
   return true;
 }
 
-function burn(members: readonly WindowHandle[]): void {
+function burn(members: readonly WindowHandle[], origin?: WindowEffectRect | null): void {
   if (!windowEffectsCompositor.hostsEnabled()) return;
   const pending = members
     .filter((member) => !member.flag("minimized") && native(member).style.visibility !== "hidden")
@@ -164,7 +157,7 @@ function burn(members: readonly WindowHandle[]): void {
       if (!shot) continue;
       cancelWobble(native(shot.member), false);
       windowEffectsCompositor.skip(shot.member, true);
-      void runBurn(shot.snapshot.canvas, shot.snapshot.rect);
+      void runBurn(shot.snapshot.canvas, shot.snapshot.rect, { origin });
     }
   });
 }
@@ -206,6 +199,10 @@ async function morphResize(window: WindowHandle, apply: () => void): Promise<voi
   canvas.remove();
 }
 
+function wobble(window: WindowHandle, grab: { readonly x: number; readonly y: number } | null) {
+  return beginWobble(native(window), grab);
+}
+
 const domWindowEffects: WindowEffectsHost = {
   hostsEnabled: windowEffectsCompositor.hostsEnabled,
   minimizeTarget,
@@ -215,6 +212,7 @@ const domWindowEffects: WindowEffectsHost = {
   genieRestore,
   burn,
   morphResize,
+  wobble,
   compositor: windowEffectsCompositor,
 };
 

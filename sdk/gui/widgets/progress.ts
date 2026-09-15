@@ -2,23 +2,27 @@
 
 import { effect, type ReadSignal } from "../reactive.ts";
 import { Widget, foregroundColor } from "./widget.ts";
+import type { ControlState } from "../../platform/renderer/types.ts";
+import { PROGRESS_DEFAULTS } from "../../platform/renderer/progress-defaults.ts";
+import { progressState } from "../progress-model.ts";
 
 export class Progress extends Widget {
-  #value: number | null;
-  #max: number;
-
   constructor(value: number | null = null, max = 100) {
     super("progress", "progress");
-    this.#max = Number.isFinite(max) && max > 0 ? max : 1;
-    this.#value = null;
-    this.control({ progress: null, max: this.#max }).semantics({ role: "progressbar" });
-    this.value(value);
+    this.control({ progress: value, max }).semantics({ role: "progressbar" });
   }
 
   value(value: number | null): this {
-    this.#value =
-      value == null ? null : Number.isFinite(value) ? Math.max(0, Math.min(this.#max, value)) : 0;
-    return this.control({ progress: this.#value });
+    return this.control({ progress: value });
+  }
+
+  override control(changes: Partial<ControlState>): this {
+    const state = progressState({ ...this.state.control, ...changes });
+    return super.control({ ...changes, ...state }).semantics({
+      valueMin: 0,
+      valueMax: state.max,
+      valueNow: state.progress ?? undefined,
+    });
   }
 
   bindValue(value: ReadSignal<number>): this {
@@ -26,18 +30,20 @@ export class Progress extends Widget {
   }
 
   chunky(): this {
-    return this.paint({ recipe: "progress-chunky" }).h(18).border(foregroundColor(0.4));
+    return this.paint({ recipe: "progress-chunky" })
+      .h(PROGRESS_DEFAULTS.chunkyHeight)
+      .border(foregroundColor(0.4));
   }
 
   fraction(value: number): this {
-    return this.value(Math.min(1, Math.max(0, value)) * this.#max);
+    return this.value(Math.min(1, Math.max(0, value)) * this.state.control.max!);
   }
 
   isIndeterminate(): boolean {
-    return this.#value == null;
+    return this.state.control.progress == null;
   }
 
   currentValue(): number {
-    return this.#value ?? 0;
+    return this.state.control.progress ?? 0;
   }
 }

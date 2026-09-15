@@ -17,6 +17,18 @@ const press = (id: WindowTitleBar["id"], clickCount: number) => ({
   modifiers: { shift: false, alt: false, ctrl: false, meta: false },
 });
 
+test("titlebar drag cursor is grab unless the frame opts out", () => {
+  expect(new WindowTitleBar().snapshot().state.paint).toMatchObject({
+    cursor: "grab",
+    touchAction: "none",
+    states: { pressed: { cursor: "grabbing" } },
+  });
+  expect(new WindowTitleBar({ drag: false }).snapshot().state.paint).toMatchObject({
+    cursor: "default",
+    touchAction: "none",
+  });
+});
+
 test("titlebar collapse double-click excludes controls and document titles semantically", () => {
   const renderer = new RecordingRenderer();
   const bar = new WindowTitleBar();

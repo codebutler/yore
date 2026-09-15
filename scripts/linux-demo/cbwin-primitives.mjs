@@ -67,7 +67,7 @@ const setup = await page.evaluate(async () => {
   }
   const csd = await mk("csd", 120, 120, true);
   const ctrl = await mk("ctrl", 600, 120, false);
-  const titleEl = csd.querySelector("yore-titlebar, .yore-titlebar");
+  const titleEl = csd.querySelector(".yore-titlebar, .yore-titlebar");
   const cRect = csd.$root?.querySelector(".probe-canvas")?.getBoundingClientRect();
   return {
     noTitlebarAttr: csd.hasAttribute("no-titlebar"),

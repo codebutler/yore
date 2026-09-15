@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Mandelbrot wallpaper. Click anywhere on the open desktop to zoom in
 // on that complex coordinate; right-click to zoom back out. R resets to
 // the overview, ESC quits. Iteration count drives a translucent
@@ -131,7 +132,7 @@ export function create() {
       .z(10000)
       .pointerEvents("none")
       .willChange("transform");
-    surface = new Surface({ shadow: false }).child(canvas).open();
+    surface = new Surface({ shadow: false }).child(canvas).open(desktopEnvironment());
     // will-change: transform promotes the canvas to its own GPU layer.
     // Without it, the sim-resolution canvas (much smaller than its CSS
     // box) sometimes failed to composite at all on this page — pixels
@@ -240,7 +241,7 @@ export function create() {
 
   function render() {
     if (!blit || !imageData || !iterBuf || !mask || !cellAlpha) return;
-    const isDark = prefersDark();
+    const isDark = prefersDark(surface!.requireEnvironment());
     // Two color stops: deep accent for cells near the boundary (high iter
     // count), light accent for cells that escape fast. Light-mode "deep"
     // is intentionally very dark so the set itself reads as a solid stain

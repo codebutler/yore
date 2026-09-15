@@ -49,14 +49,9 @@ function retroView(cx: ViewCx, opts: RetroViewOpts): RetroViewBody {
 
   const statusbar = new StatusBar().bindText(status);
 
-  const root = cx.window
-    .flexCol()
-    .fill()
-    .bg(bgWindow())
-    .color(fg())
-    .child(menubar)
-    .child(stageHost)
-    .child(statusbar);
+  const root = cx.window;
+  root.body.flexCol().fill().bg(bgWindow()).color(fg());
+  root.child(menubar).child(stageHost).child(statusbar);
 
   return {
     root,

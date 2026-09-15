@@ -1,10 +1,13 @@
 // Semantic shell-state capabilities. Browser document state stays here;
 // callers express shell policy rather than manipulating global DOM directly.
 
+import { setScreenHostSaverMode } from "./compositor.ts";
+
 /** Toggle the shell's full-screen saver presentation state. */
 export function setSaverShellState(active: boolean): void {
   if (typeof document === "undefined") return;
   document.body.classList.toggle("saver-active", active);
+  setScreenHostSaverMode(active);
 }
 
 export type Dispose = () => void;

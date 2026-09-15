@@ -27,25 +27,37 @@ test("Solitaire chrome retains CardTable, stats rows, and outside dismissal", as
 
   expect(renderer.mounts).toHaveLength(1);
   expect(view.table.parent).toBe(view.root.body);
-  expect(view.root.state.paint.texture).toBe("felt");
+  expect(view.root.body.state.paint.texture).toBe("felt");
 
   const statsPanel = descendants(view.root).find((node) => node.state.semantics.role === "dialog");
   expect(statsPanel?.state.layout.hidden).toBe(true);
 
   view.setStatsRows([{ name: "Klondike", value: "2 / 3" }]);
   view.setStatsVisible(true);
-  await new Promise((resolve) => setTimeout(resolve, 0));
+
   expect(statsPanel?.state.layout.hidden).toBe(false);
   expect(
     descendants(statsPanel as WidgetNode).some((node) => node.state.content.text === "2 / 3"),
   ).toBe(true);
+
+  const trigger = descendants(view.root).find(
+    (node) => node.state.semantics.label === "Statistics",
+  )!;
+  renderer.emit({
+    type: "outside-press",
+    id: statsPanel!.id,
+    clientX: 10,
+    clientY: 20,
+    targetWidgets: [trigger.id],
+  });
+  expect(view.isStatsVisible()).toBe(true);
 
   renderer.emit({
     type: "outside-press",
     id: (statsPanel as WidgetNode).id,
     clientX: 10,
     clientY: 20,
-    targetIds: [],
+    targetWidgets: [],
   });
   expect(view.isStatsVisible()).toBe(false);
   expect(statsPanel?.state.layout.hidden).toBe(true);

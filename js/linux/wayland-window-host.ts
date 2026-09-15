@@ -7,7 +7,9 @@ import {
   unmaximizeWindow,
 } from "../window-actions.ts";
 import { workingArea } from "../window-manager/index.ts";
+import { applyFrameStateFor, frameStateFor } from "../window-manager/semantic-window.ts";
 import { getResizingWindow } from "../state.ts";
+import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import type {
   WaylandKeySample,
   WaylandMountedWindow,
@@ -99,6 +101,14 @@ export const waylandWindowHost: WaylandWindowHost = {
   unmaximize: unmaximizeWindow,
   minimize: minimizeWindow,
   close: closeWindow,
+  setBodySize: setWaylandWindowBodySize,
+  setTaskButtonHidden: (handle, hidden) => {
+    applyFrameStateFor(handle, { taskButtonHidden: hidden });
+  },
+  frameState: (handle) => {
+    const state = frameStateFor(handle);
+    return { active: state.active, maximized: state.maximized };
+  },
   isResizing: (handle) => getResizingWindow() === handle,
   workingArea: () => {
     const area = workingArea();

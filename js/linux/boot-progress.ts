@@ -12,6 +12,18 @@ export type LinuxBootProgressPresentation = {
 
 const mib = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`;
 
+/** Last printable guest/kernel line for the first-boot toast. */
+export function lastGuestStatusLine(text: string): string | null {
+  const cleaned = text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\r/g, "\n");
+  const line = cleaned
+    .split("\n")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .at(-1);
+  if (!line || line.startsWith("[worker error]")) return null;
+  return line.length > 72 ? `${line.slice(0, 71)}…` : line;
+}
+
 export function presentLinuxBootProgress(
   progress: LinuxBootProgress,
 ): LinuxBootProgressPresentation {
@@ -35,8 +47,27 @@ export function presentLinuxBootProgress(
     }
     case "starting":
       return { title, text: `Starting ${mode} Linux…` };
-    case "installing":
-      return { title, text: "Installing Linux… This can take several minutes." };
+    case "installing": {
+      const written = progress.written ?? 0;
+      const hasBytes = progress.total != null && progress.total > 0 && written > 0;
+      if (hasBytes) {
+        return {
+          title,
+          text: `Copying boot files… ${mib(written)} / ${mib(progress.total!)}`,
+          value: written,
+          max: progress.total,
+        };
+      }
+      if (written > 0) {
+        return { title, text: `Copying boot files… ${mib(written)}` };
+      }
+      return {
+        title,
+        text: progress.detail
+          ? `Starting Linux… ${progress.detail}`
+          : "Starting the installed system…",
+      };
+    }
     case "saving": {
       const hasBytes = progress.total != null && progress.total > 0 && progress.written != null;
       return {

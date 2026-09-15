@@ -8,6 +8,7 @@ function recordingWindow(renderer: RecordingRenderer, target = "test-window"): W
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
   root.own(() => mounted.unmount());
+  root.reveal(false);
   return root;
 }
 
@@ -86,7 +87,7 @@ test("Machines Settings retains backend-defined controls and submits their real 
     checked: null,
   });
   renderer.emit({ type: "change", id: selects[1].id, value: "123", checked: null });
-  renderer.emit({ type: "change", id: checkbox!.id, value: "", checked: false });
+  checkbox!.activate();
   renderer.emit(press(ok!.id));
 
   expect(result).toEqual({

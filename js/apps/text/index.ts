@@ -228,11 +228,10 @@ export function create() {
       // window. leaveSession clears the editor's collab before destroying the
       // Y.Doc, so the editor stays usable for the brief post-close moment.
       if (share.isSharing(entry)) share.stopSharing(entry);
-      try {
-        entry.view.dispose();
-      } catch {
-        /* ignore */
-      }
+      // The mounted semantic Window owns the retained view and disposes it when
+      // its native frame disconnects. Disposing the view here would unmount the
+      // Window before closeWindow's document action can commit its closing
+      // frame state (and would also skip the renderer-owned close animation).
       // If this was the published doc, drop it (focus sync will republish another).
       clearDocumentContext("text");
     });

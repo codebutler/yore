@@ -54,7 +54,29 @@ export interface WindowEffectsHost {
     members: readonly WindowHandle[],
     onComplete: () => void,
   ) => Promise<boolean>;
-  readonly burn: (members: readonly WindowHandle[]) => void;
+  /**
+   * Burn closing windows away. `origin` is the control that triggered the
+   * close (viewport px); the fire spreads out from it. Without one the front
+   * sweeps up from the bottom edge.
+   */
+  readonly burn: (members: readonly WindowHandle[], origin?: WindowEffectRect | null) => void;
   readonly morphResize: (window: WindowHandle, apply: () => void) => Promise<void>;
+  /**
+   * Jelly-mesh a live window for the length of a drag/resize. `grab` pins the
+   * nearest lattice point (titlebar drag); `null` pins the origin corner
+   * (resize). Returns null when hosts are off or the window is not wrapped —
+   * callers treat that as the normal no-decoration case.
+   */
+  readonly wobble: (
+    window: WindowHandle,
+    grab: { readonly x: number; readonly y: number } | null,
+  ) => WindowWobbleGesture | null;
   readonly compositor?: WindowEffectsCompositor;
+}
+
+/** Handle returned by `wobble` so policy can settle or abort the decoration. */
+export interface WindowWobbleGesture {
+  readonly release: () => void;
+  readonly cancel: () => void;
+  readonly anchorAt: (x: number, y: number) => void;
 }

@@ -87,7 +87,7 @@ try {
   );
   await win.screenshot({ path: `${out}/pc-950-retained-code-blocks.png` });
 
-  await win.locator("yore-close").click();
+  await win.locator(".yore-close").click();
   await win.waitFor({ state: "detached", timeout: 10_000 });
   assert.equal(await page.evaluate(() => window.__retainedCodeBlockScreen.isConnected), false);
   assert.deepEqual(errors, []);

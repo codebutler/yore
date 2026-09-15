@@ -20,7 +20,6 @@ import { pushHandler } from "./keyboard.ts";
 
 import { autogenScreenName } from "./screen-names.ts";
 import { mountWindow } from "./app-mount.ts";
-import { importCss } from "../sdk/platform/renderer/css-import.ts";
 import { loginChime, logoutChime } from "./system-sounds.ts";
 import { confirmDialog } from "./dialog.ts";
 import { lockScreen } from "./screensaver-orchestrator.ts";
@@ -50,11 +49,8 @@ import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 // `.yore-dialog-body`/`.yore-dialog-buttons`/`.yore-dialog-btn` rules to render
 // correctly (same discipline as js/dialog.js's PR1 conversion). The curtain
 // itself stays light-DOM, styled globally by boot-session.css; the login
-// panel's own decorative bits (banner, field row, shuffle button) that
-// aren't covered by a toolkit widget default are composed inline below —
-// boot-session.css keeps only the curtain + a couple of decorative color
-// rules the toolkit has no fluent method for (gradients).
-const bootSheets = [importCss(import.meta.url, "../css/boot-session.css")];
+// panel's own decorative bits are composed inline below. boot-session.css
+// now styles only the light-DOM curtain.
 
 // Panels share one memoized toolkit import, resolved when the boot session is
 // actually rendered.
@@ -122,16 +118,7 @@ function mountPanel({
     noTaskButton: true,
     noActivate: true,
     noClose,
-    // This body is built entirely from sdk/gui toolkit widgets (Button etc.),
-    // so it needs the SAME base-sheet layering a toolkit window gets from
-    // js/gui-app.ts's toolkitApp — without it, base-sheet.js's plain
-    // (unlayered) `button`/`button:hover`/`button:active` rules always
-    // outrank a toolkit widget's compiled pseudo-state class (issue #107;
-    // see js/dialog.js's identical `layeredBase: true` comment for the full
-    // rationale — this module predates the toolkit window lifecycle too and
-    // mounts directly via mountWindow, so opting in here is the same fix).
-    layeredBase: true,
-    styles: bootSheets,
+    // The DOM renderer supplies the universal layered base for this toolkit body.
     body: [body, buttons],
   }).then((win) => {
     win.setDialogDismissAction(onDismiss || (() => {}));

@@ -1,0 +1,27 @@
+sdk/platform/compositor.ts
+  s_923797f04f51a1::t_5240bc78ed0216 26
+  s_923797f04f51a1::t_ec6e3e6f436e41 703
+  s_923797f04f51a1::t_eb6ba1a4e2a649 692-702
+sdk/platform/renderer/stacking-order.test.ts
+  s_923797f04f51a1::t_d44aadad0a2d69 5-6,9-11,15-16,22,26-30,34-38,42,46-47,52
+  s_923797f04f51a1::t_1001a217ce6ce4 1-4,7-8,12-14,17-21,23-25,31-33,39-41,43-45,48-51,53-55
+sdk/platform/renderer/stacking-order.ts
+  s_923797f04f51a1::t_20f09fe33aec07 15-17,25,27
+  s_923797f04f51a1::t_20f9ee1cca87bf 1-14,18-24,26,28-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0758bdd0896bec404e4387986c88ffc05c90d27a",
+  "prompts": {},
+  "sessions": {
+    "s_923797f04f51a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5e32d18-35df-451d-9eb8-1023774eb8be",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

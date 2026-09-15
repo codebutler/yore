@@ -4,6 +4,7 @@
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult, ThemeColor } from "./types.ts";
 import type { CanvasImage } from "./canvas-values-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
+import { invalidateHostedDescendant } from "../compositor.ts";
 import { drawableFrameSource } from "../camera-frame.ts";
 import { floodFill, pickColor, stampLine, strokeEllipse, strokeRect } from "./pixel-editor.ts";
 
@@ -104,11 +105,29 @@ export class DomCanvasSurface {
       }
       case "blit-image":
         this.#ensureNativeContext().drawImage(materializeImage(action.image), action.x, action.y);
+        invalidateHostedDescendant(this.#element);
         return { type: "none" };
       case "blit-pixels":
         const data = action.data;
         const imageData = new ImageData(new Uint8ClampedArray(data.data), data.width, data.height);
         const context = this.#ensureNativeContext();
+        const destWidth = action.destWidth ?? data.width;
+        const destHeight = action.destHeight ?? data.height;
+        if (
+          !action.dirty &&
+          (destWidth !== data.width || destHeight !== data.height) &&
+          destWidth > 0 &&
+          destHeight > 0
+        ) {
+          const source = new OffscreenCanvas(data.width, data.height);
+          const sourceContext = source.getContext("2d");
+          if (!sourceContext) throw new Error("Canvas: 2d context unavailable");
+          sourceContext.putImageData(imageData, 0, 0);
+          context.imageSmoothingEnabled = this.#element.style.imageRendering !== "pixelated";
+          context.drawImage(source, action.x, action.y, destWidth, destHeight);
+          invalidateHostedDescendant(this.#element);
+          return { type: "none" };
+        }
         if (action.dirty) {
           const [dirtyX, dirtyY, dirtyWidth, dirtyHeight] = action.dirty;
           context.putImageData(
@@ -123,6 +142,7 @@ export class DomCanvasSurface {
         } else {
           context.putImageData(imageData, action.x, action.y);
         }
+        invalidateHostedDescendant(this.#element);
         return { type: "none" };
       case "pixel-resize":
         this.#setBacking(action.width, action.height);

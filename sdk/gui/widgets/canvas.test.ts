@@ -121,12 +121,25 @@ test("Canvas claims narrow pixel blitting through renderer commands", () => {
   canvas.mount(renderer, "imperative-canvas");
 
   canvas.blitTarget().blitPixels(pixels, 0, 0);
+  canvas.blitTarget().blitPixels(pixels, 0, 0, undefined, { width: 320, height: 180 });
   expect(canvas.clientBox()).toEqual({ width: 320, height: 180, dpr: 2 });
   expect(renderer.commands).toEqual([
     {
       type: "canvas-surface",
       id: canvas.id,
       action: { type: "blit-pixels", data: pixels, x: 0, y: 0 },
+    },
+    {
+      type: "canvas-surface",
+      id: canvas.id,
+      action: {
+        type: "blit-pixels",
+        data: pixels,
+        x: 0,
+        y: 0,
+        destWidth: 320,
+        destHeight: 180,
+      },
     },
     { type: "canvas-surface", id: canvas.id, action: { type: "client-box" } },
   ]);

@@ -20,6 +20,22 @@ describe("window-effects platform seam", () => {
     expect(renderer).toContain("registerDomWindowEffectIdentity(");
   });
 
+  test("the minimize target's id is keyed on the frame identity at both ends", () => {
+    // The renderer registers the effects identity from the FRAME snapshot's id,
+    // so the taskbar must stamp its button with the frame id too — keying the
+    // button on the window's content id gives every window a null minimize
+    // target (no genie, instant minimize).
+    const renderer = readFileSync(new URL("./dom-renderer.ts", import.meta.url), "utf8");
+    expect(renderer).toContain(
+      "registerDomWindowEffectIdentity(windowHandle(attachment.element), String(snapshot.id))",
+    );
+    const identity = readFileSync(
+      new URL("../../../js/taskbar/window-identity.ts", import.meta.url),
+      "utf8",
+    );
+    expect(identity).toContain("`yore-task-button-${win.frameId()}`");
+  });
+
   test("window-manager policy starts wobble on drag and resize", () => {
     const wm = readFileSync(
       new URL("../../../js/window-manager/index.ts", import.meta.url),

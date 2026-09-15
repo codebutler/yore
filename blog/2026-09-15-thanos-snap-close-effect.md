@@ -187,3 +187,40 @@ fade in a second time.
 The dust ships in the same PR as the dropdown that chooses it. A follow-up
 in the same session renamed the entry from "Snap to dust" to plain "Dust"
 and made "Fade" the default — the fire is now something you choose.
+
+## Postscript: the genie that wasn't
+
+A later report on the same branch: minimize had gone instant — no genie, no
+warp, the window just vanished into the bar.
+
+There is a strong pull, with an effect this elaborate, to go straight to the
+mesh code. The genie is 380 lines of WebGL; obviously the bug is in there.
+It is not, and the reason it is worth writing down is that `minimizeWindow`
+has *four* silent fall-throughs to the plain FLIP — no minimize target, hosts
+disabled or the pref off, no window snapshot, no GL stage — and every one of
+them looks identical from the outside. Instrumenting all four and minimizing
+once answered in a single run what an afternoon of reading the shader would
+not have: the target was null, and nothing downstream ever ran.
+
+`minimizeTarget()` resolves a `yore-task-button-<id>` element, because the
+genie has to know where to pour the window. The id came back 58; the button
+in the DOM was 59. Earlier the same day, `Window` became its own content root
+and the frame that carries the chrome moved into a private node with its own
+widget id. A renderer only ever knows a window by the frame it mounted, so
+the effects host registers the frame's id — while the taskbar was still
+stamping its button with the window's content id. Two ids, off by one, in a
+lookup that returns null instead of throwing.
+
+The fix is one line at the taskbar. `Window.frameId()` already exists for
+exactly this correlation, and is documented as the one identity a host needs
+to look a window up in a renderer's registry; the task button's control id
+now uses it. A grep for every other place program code stringifies `win.id`
+found only model-map keys, so this was the single casualty.
+
+Two things generalize. **A capability-gated feature needs its gates traced,
+not its implementation read** — the four fall-throughs exist so a browser
+without html-in-canvas degrades quietly, and that same quietness is what hid
+a broken lookup from a browser that had every capability. And **when a
+refactor splits one identity into two, the compiler cannot help you**: both
+ids are `WidgetId`, both stringify, and the only thing that knew they had to
+be the same id was a `getElementById` that answers null.

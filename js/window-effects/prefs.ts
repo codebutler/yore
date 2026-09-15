@@ -1,16 +1,21 @@
 // Desktop-effect toggles.
 //
 // The Compiz-era extras (wobbly drag/resize, a close-window dissolve, genie
-// minimize, desktop cube) only run where the html-in-canvas hosts are live —
-// they need a window texture, which only the permanent hosts can give us.
-// Genie and the cube are on by default there; wobbly is opt-in (it decorates
-// every drag, which is a lot of jelly for a default). The Appearance panel
-// (`settings-display`) is the control panel; the console knob still works too:
+// minimize) only run where the html-in-canvas hosts are live — they need a
+// window texture, which only the permanent hosts can give us. Genie is on by
+// default there; wobbly is opt-in (it decorates every drag, which is a lot of
+// jelly for a default). The Appearance panel (`settings-display`) is the
+// control panel; the console knob still works too:
 //
 //     yoreFx.set("wobbly", true)    // persists across reloads
 //     yoreFx.get("genie")           // → true
 //     yoreFx.setClose("dust")       // "fade" | "burn" | "dust"
-//     yoreFx.list()                 // → { wobbly, genie, cube, close }
+//     yoreFx.list()                 // → { wobbly, genie, close }
+//
+// The desktop cube (virtual-desktop switch) has no toggle — it always plays
+// when the browser supports the permanent hosts (`hostsEnabled()`), same as
+// every other html-in-canvas extra's hard requirement; there's no reason to
+// let someone turn off a free 3D flourish that costs nothing when unsupported.
 //
 // The close effect is a CHOICE, not a toggle — fade, burn and dust are
 // mutually exclusive looks for the same moment — so it has its own key. Kept DOM-light
@@ -20,12 +25,12 @@ import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 import type { WindowCloseEffect } from "../../sdk/platform/renderer/window-effects-contract.ts";
 
-export type FxName = "wobbly" | "genie" | "cube";
+export type FxName = "wobbly" | "genie";
 export type CloseEffect = WindowCloseEffect;
 
 const KEY_PREFIX = "yore.fx.";
-const NAMES: FxName[] = ["wobbly", "genie", "cube"];
-const DEFAULTS: Record<FxName, boolean> = { wobbly: false, genie: true, cube: true };
+const NAMES: FxName[] = ["wobbly", "genie"];
+const DEFAULTS: Record<FxName, boolean> = { wobbly: false, genie: true };
 
 const CLOSE_KEY = "yore.fx.close";
 /** Pre-choice boolean; `"0"` meant the user turned the fire off. */

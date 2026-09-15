@@ -35,7 +35,6 @@ import { ACCENT_SWATCHES, accentId, setAccent, type AccentId } from "../../accen
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "wobbly", label: "Wobbly windows" },
   { id: "genie", label: "Genie minimize" },
-  { id: "cube", label: "Desktop cube" },
 ];
 
 // One choice, not a toggle: burn and dust are alternative looks for the

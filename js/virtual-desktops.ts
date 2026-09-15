@@ -22,7 +22,6 @@ import {
 import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import { captureDesktopHost, hostsEnabled } from "../sdk/platform/compositor.ts";
-import { fxEnabled } from "./window-effects/prefs.ts";
 import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 import { scheduleIdle } from "../sdk/platform/dom.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
@@ -108,7 +107,7 @@ export async function switchToDesktop(target: number) {
   const steps = ringSteps(target);
   const sign = steps > 0 ? 1 : -1;
 
-  if (!hostsEnabled() || !fxEnabled("cube")) {
+  if (!hostsEnabled()) {
     current = target;
     applyVisibility();
     updateBuzz();
@@ -205,7 +204,7 @@ export function initVirtualDesktops() {
   // throwaway draw) so the first desktop switch never stalls. Kick it off as
   // soon as the browser is idle after boot — earlier than a fixed timer — and
   // also on first buzz hover as a backstop against a very early click.
-  if (hostsEnabled() && fxEnabled("cube")) {
+  if (hostsEnabled()) {
     let warmed = false;
     const warm = () => {
       if (warmed) return;

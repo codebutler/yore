@@ -16,17 +16,15 @@ const { fxEnabled, setFxEnabled, fxList, closeEffect, setCloseEffect, CLOSE_EFFE
 describe("window-effects/prefs", () => {
   beforeEach(() => memStore.clear());
 
-  test("genie and cube default on, wobbly off", () => {
+  test("genie defaults on, wobbly off", () => {
     const list = fxList();
     expect(list.genie).toBe(true);
-    expect(list.cube).toBe(true);
     expect(list.wobbly).toBe(false);
   });
 
   test("setFxEnabled toggles one effect and persists it", () => {
     setFxEnabled("genie", false);
     expect(fxEnabled("genie")).toBe(false);
-    expect(fxEnabled("cube")).toBe(true);
     expect(memStore.get("yore.fx.genie")).toBe("0");
     setFxEnabled("wobbly", true);
     expect(fxEnabled("wobbly")).toBe(true);
@@ -38,14 +36,11 @@ describe("window-effects/prefs", () => {
     expect(fxEnabled("wobbly")).toBe(true);
     memStore.set("yore.fx.wobbly", "maybe");
     expect(fxEnabled("wobbly")).toBe(false);
-    memStore.set("yore.fx.cube", "0");
-    expect(fxEnabled("cube")).toBe(false);
   });
 
-  test("fxList includes genie, cube and the close choice", () => {
+  test("fxList includes genie and the close choice", () => {
     const list = fxList();
     expect("genie" in list).toBe(true);
-    expect("cube" in list).toBe(true);
     expect(list.close).toBe("fade");
   });
 });

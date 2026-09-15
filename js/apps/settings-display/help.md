@@ -20,7 +20,9 @@ browser doesn’t support that, the toggles are disabled.
   fade-out, the default), **Burn** (fire dissolve), or **Dust** (it crumbles
   to dust that blows away).
 - **Genie minimize** — warp to/from the taskbar (and sheet dialogs).
-- **Desktop cube** — 3D cube when switching virtual desktops.
+
+Virtual-desktop switches always play the 3D desktop cube when the browser
+supports html-in-canvas — there's no toggle for it.
 
 ## Window placement
 

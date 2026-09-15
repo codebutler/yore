@@ -1,0 +1,65 @@
+js/apps/brush/help.md
+  s_9723d9dff3dc3b::t_93304cfb922300 1,16,19,24
+  s_9723d9dff3dc3b::t_a79b3867f7aaf9 2-15,17-18,20-23,25
+js/apps/brush/strokes.ts
+  s_9723d9dff3dc3b::t_93304cfb922300 2
+  s_9723d9dff3dc3b::t_a79b3867f7aaf9 1,3-109
+js/apps/brush/share.ts
+  s_9723d9dff3dc3b::t_a79b3867f7aaf9 2-5,7-47,49-192
+  s_9723d9dff3dc3b::t_93304cfb922300 1,6,48
+sdk/platform/renderer/icon-assets.ts
+  s_de3779593c79a3::t_92bb2f3e59a440 113-114
+js/apps/viewer/view.ts
+  s_de3779593c79a3::t_429d6b04544512 129-131
+js/apps/brush/manifest.ts
+  s_9723d9dff3dc3b::t_308ba5ca79c258 2-27
+js/apps/brush/brush-model.ts
+  s_9723d9dff3dc3b::t_93304cfb922300 1,4,73,78,80
+  s_9723d9dff3dc3b::t_a79b3867f7aaf9 2-3,5-72,74-77,79,81-85
+js/apps/brush/strokes.test.ts
+  s_9723d9dff3dc3b::t_93304cfb922300 56
+  s_9723d9dff3dc3b::t_a79b3867f7aaf9 1-55,57-79
+js/apps/brush/view.ts
+  s_9723d9dff3dc3b::t_93304cfb922300 6
+  s_9723d9dff3dc3b::t_e2d2f056d6c33b 1
+  s_9723d9dff3dc3b::t_a79b3867f7aaf9 2-5,7-250
+js/apps/brush/brush-window.ts
+  s_9723d9dff3dc3b::t_a79b3867f7aaf9 2-43,45,48-110,112-353,355-379,381,383-642,644-704
+  s_9723d9dff3dc3b::t_ef8baf03cac233 1,44,46-47,111,354,380,382,643
+js/apps/tasks/store.ts
+  s_de3779593c79a3::t_94bd804c3f1e67 45
+js/apps/brush/brush-model.test.ts
+  s_9723d9dff3dc3b::t_a79b3867f7aaf9 1-6,8-10,12,15-33
+  s_9723d9dff3dc3b::t_93304cfb922300 7,11,13-14
+js/apps/tasks/manifest.ts
+  s_de3779593c79a3::t_114b516d83be76 5
+js/apps/tasks/tray.ts
+  s_de3779593c79a3::t_a6deba4750497d 24
+js/apps/brush/index.ts
+  s_9723d9dff3dc3b::t_847cfca82307df 1,64,110,113,171,226-227,249,253,261,279,301,310,314,321,323
+  s_9723d9dff3dc3b::t_a79b3867f7aaf9 2-63,65-109,111-112,114-170,172-225,228-248,250-252,254-260,262-278,280-300,302-309,311-313,315-320,322,324-422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "682d7da60afe95b9da8d44fd873997a77203d3b8",
+  "prompts": {},
+  "sessions": {
+    "s_9723d9dff3dc3b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6292bc86-2945-43a2-9214-91045e946fd1",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_de3779593c79a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1d587f1-c550-45c4-8a5d-cde2b84b07a9",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

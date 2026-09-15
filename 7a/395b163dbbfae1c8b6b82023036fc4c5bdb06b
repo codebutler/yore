@@ -1,0 +1,83 @@
+.claude/rules/document-windows.md
+  s_29a48804be3583::t_dbcde002895653 10,16,62
+.claude/rules/gui-apps.md
+  s_9723d9dff3dc3b::t_688c70e4ff4545 288,485,513,538,604
+.claude/rules/yorelink.md
+  s_29a48804be3583::t_fc5b09fee75540 8,13,16,20
+js/app-registry.ts
+  s_de3779593c79a3::t_c42acb069ef6ca 248,361
+js/apps/brush/brush-model.test.ts
+  s_9723d9dff3dc3b::t_cbdebb98dddb0d 2,7,11,13-14
+js/apps/brush/brush-model.ts
+  s_9723d9dff3dc3b::t_8e8dd80c66517b 1,4-5,73,78,80
+js/apps/brush/brush-window.ts
+  s_9723d9dff3dc3b::t_5343678e2244b2 1,29-30,42,44,46-47,49,53-58,60,66,81-84,99,102-103,106,111,113,133-134,139,354,380,382,426,430,590,593,643,683
+js/apps/brush/help.md
+  s_9723d9dff3dc3b::t_58f1669420c999 1,16,19,24
+js/apps/brush/index.ts
+  s_9723d9dff3dc3b::t_d1af4787253201 1,4,7-8,29,31-36,63-64,66,70,102-103,108,110,113,118,127,147,162,171,181,203,223,226-227,237,239,242,246,249,253,261,279-280,291-292,301-302,305,310,314,318,321,323,325,334,336,340,343,353,379,381,388,396-397
+js/apps/brush/manifest.ts
+  s_29a48804be3583::t_222c93f73eb8ea 2,10,22,28
+js/apps/brush/share.ts
+  s_9723d9dff3dc3b::t_9b321028d24418 1,5-6,22,32,40,42,46,48,91,107,120,137,144
+js/apps/brush/strokes.test.ts
+  s_9723d9dff3dc3b::t_fd2852bc001067 7,41,56
+js/apps/brush/strokes.ts
+  s_9723d9dff3dc3b::t_7985763dff318e 2,24,29-30,32
+js/apps/brush/view.ts
+  s_29a48804be3583::t_c1f5fcc7392b6d 1,4,6,33,35,44,66,248-249
+js/apps/cam/cam-window.ts
+  s_29a48804be3583::t_5212960ab108cf 200
+js/external-drop.ts
+  s_29a48804be3583::t_31a9eddfac30eb 82,151,153,158
+js/yorelink/yorelink-doc.ts
+  s_29a48804be3583::t_0275d852e9a947 7,11
+scripts/e2e/cut1-driver-smoke.mjs
+  s_c3e76b8ba3ed6a::t_d26ed130f7bdbf 102
+scripts/visual/capture-shell.mjs
+  s_c3e76b8ba3ed6a::t_e4d59b83fab3e2 1177
+scripts/visual/shoot-windows.mjs
+  s_c3e76b8ba3ed6a::t_b4d52f2ea8b52a 887,909,912
+js/apps/butler/eval/suite.ts
+  s_9723d9dff3dc3b::t_2f572dc93b1b62 71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7a395b163dbbfae1c8b6b82023036fc4c5bdb06b",
+  "prompts": {},
+  "sessions": {
+    "s_29a48804be3583": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d766e948-7d16-42c3-b360-7c4d04be024f",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_9723d9dff3dc3b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6292bc86-2945-43a2-9214-91045e946fd1",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c3e76b8ba3ed6a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9e57c37-2cf7-41ac-87e9-b7225a048c8b",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_de3779593c79a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1d587f1-c550-45c4-8a5d-cde2b84b07a9",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

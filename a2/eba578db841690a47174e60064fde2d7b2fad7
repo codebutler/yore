@@ -1,0 +1,24 @@
+js/window-actions.ts
+  s_c07f84f6a62c57::t_af55c899e1b4ca 39-41,222
+sdk/platform/compositor.ts
+  s_c07f84f6a62c57::t_af55c899e1b4ca 39-43,45-46,449-451
+sdk/platform/renderer/window-frame-renderer.ts
+  s_c07f84f6a62c57::t_af55c899e1b4ca 76,78-79,83,88
+  s_c07f84f6a62c57::t_a2d53f67726efc 77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a2eba578db841690a47174e60064fde2d7b2fad7",
+  "prompts": {},
+  "sessions": {
+    "s_c07f84f6a62c57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2fa0e1b2-dabc-4b26-910d-97292611f7f5",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+sdk/platform/renderer/window-effects-contract.ts
+  s_c07f84f6a62c57::t_67842db9bd977f 36-38,40,74-81
+sdk/platform/renderer/window-effects-fade.ts
+  s_c07f84f6a62c57::t_69722759fa652b 1-51
+sdk/platform/renderer/window-effects-dissolve.test.ts
+  s_c07f84f6a62c57::t_67842db9bd977f 2,30-66
+  s_c07f84f6a62c57::t_56e69282ab1af7 67
+js/window-effects/prefs.ts
+  s_c07f84f6a62c57::t_67842db9bd977f 15-16,24
+js/window-actions.ts
+  s_c07f84f6a62c57::t_67842db9bd977f 100,104-107,110,116-129,206
+sdk/platform/renderer/window-effects.ts
+  s_c07f84f6a62c57::t_67842db9bd977f 23
+sdk/platform/renderer/window-effects-dissolve.ts
+  s_c07f84f6a62c57::t_67842db9bd977f 243-248
+  s_c07f84f6a62c57::t_7787dcb2ab5b3c 3-14,46-49,54-60,69-70,72,77,104-105,107-111,116-120,133-135,137-138,241-242,249,258-259,261-272,308-344,351,354-355,381-385,403,407,411,418-423,428,434,463-464,471,486,502-505,514,534,543
+sdk/platform/renderer/window-frame-renderer.ts
+  s_c07f84f6a62c57::t_67842db9bd977f 76-82,85-86,91
+js/app-mount.ts
+  s_c07f84f6a62c57::t_67842db9bd977f 222,879-881,884,889
+blog/2026-09-15-thanos-snap-close-effect.md
+  s_c07f84f6a62c57::t_a7d76c1898a2e0 162-186
+sdk/platform/renderer/dom-window-effects.ts
+  s_c07f84f6a62c57::t_67842db9bd977f 5,13,21-22,153-157,184-218,268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7ef349f57231c16581f4f80d82571caedf9c35c0",
+  "prompts": {},
+  "sessions": {
+    "s_c07f84f6a62c57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2fa0e1b2-dabc-4b26-910d-97292611f7f5",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

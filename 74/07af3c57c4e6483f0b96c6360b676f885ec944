@@ -1,0 +1,23 @@
+js/apps/settings-display/help.md
+  s_c07f84f6a62c57::t_b5063a2f72dacb 18
+js/window-effects/prefs.test.ts
+  s_c07f84f6a62c57::t_b5063a2f72dacb 18,20,22-24,27,31-43
+js/window-effects/prefs.ts
+  s_c07f84f6a62c57::t_b5063a2f72dacb 4-8,10,29,37-42,44-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7407af3c57c4e6483f0b96c6360b676f885ec944",
+  "prompts": {},
+  "sessions": {
+    "s_c07f84f6a62c57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2fa0e1b2-dabc-4b26-910d-97292611f7f5",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

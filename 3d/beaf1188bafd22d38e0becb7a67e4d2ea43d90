@@ -1,0 +1,23 @@
+sdk/platform/renderer/assistant-character.ts
+  s_4237514119ab52::t_7693af114efc33 35,39
+  s_4237514119ab52::t_2af7bf3572beb9 111
+  s_4237514119ab52::t_3ac769cbbec76f 2-4,9
+  s_4237514119ab52::t_77c5a8c08d9d55 141-172,174-177
+  s_4237514119ab52::t_4f1c03d66e2386 14,22-23,99-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3dbeaf1188bafd22d38e0becb7a67e4d2ea43d90",
+  "prompts": {},
+  "sessions": {
+    "s_4237514119ab52": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b79b25c0-c6ba-4638-a527-aa8225052677",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

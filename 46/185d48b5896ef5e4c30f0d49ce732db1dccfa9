@@ -1,0 +1,35 @@
+js/apps/viewer/view.ts
+  s_29a48804be3583::t_34ac97a88857b5 129-131
+sdk/platform/renderer/icon-assets.ts
+  s_29a48804be3583::t_c8c54f848f3891 113-114
+js/apps/tasks/manifest.ts
+  s_de3779593c79a3::t_fcff904987ea32 5
+js/apps/tasks/store.ts
+  s_de3779593c79a3::t_ccac372b65d736 45
+js/apps/tasks/tray.ts
+  s_de3779593c79a3::t_51fe5dd05bc39c 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "46185d48b5896ef5e4c30f0d49ce732db1dccfa9",
+  "prompts": {},
+  "sessions": {
+    "s_29a48804be3583": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d766e948-7d16-42c3-b360-7c4d04be024f",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_de3779593c79a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1d587f1-c550-45c4-8a5d-cde2b84b07a9",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

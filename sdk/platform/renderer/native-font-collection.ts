@@ -6,7 +6,6 @@ type FontFamily = NonNullable<TypographyState["family"]>;
 const FONT_FAMILIES = new Set<string>([
   "ui",
   "mono",
-  "system-mono",
   "code",
   "classic-mono",
   "serif",

@@ -722,7 +722,7 @@ export async function toggleStartMenu() {
     { label: "Lock", icon: "px-lock", activate: () => lockScreen() },
     { label: "Log Off…", icon: "px-logout", activate: () => showLogOffDialog() },
   );
-  const sideText = ((await getIdentity()) as { hostname?: string }).hostname || "";
+  const hostname = ((await getIdentity()) as { hostname?: string }).hostname || "";
   if (token !== openToken) return;
   const mobile = isMobile();
   const narrow = !mobile && mediaConditionMatches("(max-width: 640px)");
@@ -756,7 +756,7 @@ export async function toggleStartMenu() {
       .borderRight(accentColor(0.35))
       .overflow("hidden")
       .child(
-        new Span(sideText)
+        new Span("YoreOS")
           .absolute()
           .left(percent(50))
           .bottom(12)
@@ -764,9 +764,25 @@ export async function toggleStartMenu() {
           .rotate(-90)
           .transformOrigin("left", "bottom")
           .nowrap()
+          .weight(700)
           .size(18)
           .letterSpacing(0.18)
           .color(windowColor()),
+      )
+      .child(
+        new Span(hostname)
+          .absolute()
+          .right(percent(50))
+          .top(12)
+          .translate(em(-0.5), 0)
+          .rotate(-90)
+          .transformOrigin("right", "top")
+          .nowrap()
+          .technicalFont()
+          .size(13)
+          .letterSpacing(0.1)
+          .color(windowColor())
+          .opacity(0.7),
       ),
   );
   const list = new Box()

@@ -1122,10 +1122,6 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "mono" } });
   }
 
-  systemMono(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, family: "system-mono" } });
-  }
-
   codeFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "code" } });
   }
@@ -1135,7 +1131,7 @@ export class Widget extends WidgetNode {
   font(value: string): this {
     const name = value.toLowerCase();
     if (name === "inherit") return this;
-    if (name === "monospace") return this.systemMono();
+    if (name === "monospace") return this.mono();
     if (name.includes("geist mono")) return this.codeFont();
     if (name.includes("vt323")) return this.mono();
     if (name.includes("mono")) return this.mono();

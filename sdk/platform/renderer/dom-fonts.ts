@@ -11,8 +11,6 @@ export function domFontFamily(
       return ui;
     case "mono":
       return `${coreFontStackNames("mono")},monospace`;
-    case "system-mono":
-      return "monospace";
     case "code":
       return "'Geist Mono','VT323',monospace";
     case "classic-mono":

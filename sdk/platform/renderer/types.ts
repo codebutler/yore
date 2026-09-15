@@ -751,6 +751,8 @@ export type CanvasSurfaceAction =
       readonly x: number;
       readonly y: number;
       readonly dirty?: readonly [number, number, number, number];
+      readonly destWidth?: number;
+      readonly destHeight?: number;
     }
   | {
       readonly type: "camera-sample";
@@ -963,7 +965,6 @@ export interface TypographyState {
   readonly family?:
     | "ui"
     | "mono"
-    | "system-mono"
     | "code"
     | "classic-mono"
     | "serif"

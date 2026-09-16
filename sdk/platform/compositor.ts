@@ -560,7 +560,7 @@ function pumpTransitionPaints() {
     if (!(el instanceof HTMLCanvasElement)) continue;
     const box = el.getBoundingClientRect();
     if (box.width > 0 && box.height > 0) syncBackingStore(el, box.width, box.height);
-    requestHostPaint(el);
+    requestHostPaint(el as HostCanvas);
   }
   requestHostPaint(_screenHost);
   _transitionPaintRaf = requestAnimationFrame(pumpTransitionPaints);
@@ -586,7 +586,7 @@ function watchFrameTransitions(el: HTMLElement) {
     if (el instanceof HTMLCanvasElement) {
       const box = el.getBoundingClientRect();
       if (box.width > 0 && box.height > 0) syncBackingStore(el, box.width, box.height);
-      requestHostPaint(el);
+      requestHostPaint(el as HostCanvas);
     }
     if (_screenHost) requestHostPaint(_screenHost);
   };

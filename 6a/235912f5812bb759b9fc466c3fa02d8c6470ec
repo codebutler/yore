@@ -1,0 +1,34 @@
+sdk/gui/widgets/widget.ts
+  s_e9e4685a77074a::t_87403cab27efda 102-103,108-113
+  s_e9e4685a77074a::t_f4f3b6391d8715 1867-1878,1880-1883
+  s_e9e4685a77074a::t_abd71bd0c4793f 1736,1744-1747,1759,1763
+  s_9686878639a7a6::t_0430a3fa3a753f 114
+sdk/gui/widgets/widget-reorder.test.ts
+  s_e9e4685a77074a::t_bce018d4808339 1-111
+sdk/gui/drag-reorder.ts
+  s_9686878639a7a6::t_c99f586618b7d2 9-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6a235912f5812bb759b9fc466c3fa02d8c6470ec",
+  "prompts": {},
+  "sessions": {
+    "s_9686878639a7a6": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8004a87f-d518-43a2-b3e1-2ca78c44fb76",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e9e4685a77074a": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "097e4bb0-8e1f-44a9-bc3a-492c1e610c94",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

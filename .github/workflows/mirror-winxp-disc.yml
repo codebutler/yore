@@ -34,7 +34,7 @@ concurrency: mirror-winxp-disc
 
 jobs:
   mirror:
-    runs-on: namespace-profile-md
+    runs-on: [self-hosted, linux, ARM64, lima]
     permissions:
       contents: read # publishes to R2 only — no commit-back to the repo
     steps:

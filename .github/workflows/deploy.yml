@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: namespace-profile-sm
+    runs-on: [self-hosted, linux, ARM64, lima]
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: JamesIves/github-pages-deploy-action@v4

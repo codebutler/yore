@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   sync:
-    runs-on: namespace-profile-sm
+    runs-on: [self-hosted, linux, ARM64, lima]
     steps:
       - name: Checkout pc
         uses: actions/checkout@v4.2.2

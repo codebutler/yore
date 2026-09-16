@@ -40,7 +40,7 @@ concurrency: gecko-disc
 
 jobs:
   rebuild:
-    runs-on: namespace-profile-lg
+    runs-on: [self-hosted, linux, ARM64, lima]
     timeout-minutes: 180
     permissions:
       contents: read # publishes to R2 only — no commit-back to the repo

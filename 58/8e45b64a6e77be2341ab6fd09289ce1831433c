@@ -1,0 +1,53 @@
+.github/workflows/atlas-data-disc.yml
+  s_2a3f7340ffee3e::t_288d6e3418fdd1 48
+.github/workflows/atlas-hydro-disc.yml
+  s_2a3f7340ffee3e::t_4395af607a2e1e 32
+.github/workflows/atlas-terrain-disc.yml
+  s_2a3f7340ffee3e::t_f934ee59622a7f 39
+.github/workflows/atlas-vintage-disc.yml
+  s_2a3f7340ffee3e::t_d0850951c5609e 53
+.github/workflows/boxedwine-fs-disc.yml
+  s_2a3f7340ffee3e::t_f231900bad4cf6 54
+.github/workflows/busybox-rebuild.yml
+  s_2a3f7340ffee3e::t_a56758a9bedd6f 33
+.github/workflows/deploy-preview-worker.yml
+  s_2a3f7340ffee3e::t_f9119241784d37 26
+.github/workflows/deploy.yml
+  s_2a3f7340ffee3e::t_bdcc7f7e46dc8f 21
+.github/workflows/e2e.yml
+  s_2a3f7340ffee3e::t_3a042aeb5f92ab 43,166,215,251,375
+.github/workflows/gecko-disc.yml
+  s_2a3f7340ffee3e::t_ad9c2fd462ff2d 43
+.github/workflows/linux-persistence-e2e.yml
+  s_2a3f7340ffee3e::t_d2f8695175903a 37
+.github/workflows/machines-tools-discs.yml
+  s_2a3f7340ffee3e::t_d3f375d4ec94ab 47
+.github/workflows/mirror-winxp-disc.yml
+  s_2a3f7340ffee3e::t_ee14f0fd04a905 37
+.github/workflows/omnia-disc.yml
+  s_2a3f7340ffee3e::t_ff1b848a524cdf 75
+.github/workflows/pr-preview.yml
+  s_2a3f7340ffee3e::t_452d8e7b52d95f 45,85
+.github/workflows/preview-base-sync.yml
+  s_2a3f7340ffee3e::t_f56d60383769e1 20
+.github/workflows/rebuild-catalogs.yml
+  s_2a3f7340ffee3e::t_160aefb927fcab 53
+.github/workflows/sync-linux-engine.yml
+  s_2a3f7340ffee3e::t_540190bea5337f 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "588e45b64a6e77be2341ab6fd09289ce1831433c",
+  "prompts": {},
+  "sessions": {
+    "s_2a3f7340ffee3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3f4327eb-fd71-414c-b2b2-1f4fe4f02ce1",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

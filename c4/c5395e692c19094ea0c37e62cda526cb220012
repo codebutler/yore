@@ -1,0 +1,19 @@
+.github/workflows/ci.yml
+  s_2a3f7340ffee3e::t_6dc504641f5975 42,76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c4c5395e692c19094ea0c37e62cda526cb220012",
+  "prompts": {},
+  "sessions": {
+    "s_2a3f7340ffee3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3f4327eb-fd71-414c-b2b2-1f4fe4f02ce1",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

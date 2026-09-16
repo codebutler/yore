@@ -1,0 +1,19 @@
+scripts/check-retained-widget-layout.mjs
+  s_be9c75076942e4::t_9c5ede4dc8b303 49-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6c6aba4b6a80f116de6ed34e824f1bb26b0c3a77",
+  "prompts": {},
+  "sessions": {
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

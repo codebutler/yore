@@ -6,7 +6,9 @@ import {
   captureWindow,
   primeWindowHost,
   setWindowHostAlpha,
+  stampHostShadow,
   windowEffectsCompositor,
+  windowShadow,
 } from "../compositor.ts";
 import { readLocalStorage } from "../storage.ts";
 import type { WindowHandle } from "../window.ts";
@@ -311,18 +313,18 @@ async function reveal(members: readonly WindowHandle[]): Promise<boolean> {
           : null,
       }),
     );
-    let snapshot = frame
-      ? await captureWindow(native(member), { rect: frame, shadow: true })
-      : null;
+    // Judge blankness on the unstamped host bitmap. Baking the drop-shadow
+    // halo first puts sliver pixels above the opaque>8 threshold — a
+    // still-empty host then skips the retry and the arrival overlay plays
+    // a hollow frame.
+    let snapshot = frame ? await captureWindow(native(member), { rect: frame }) : null;
     let stats = snapshot ? snapshotStats(snapshot.canvas) : { w: 0, h: 0, opaque: 0 };
     if (snapshot && stats.opaque === 0) {
       revealDbg("capture-blank", member.name(), { rect: snapshot.rect, ...stats });
       primeWindowHost(native(member));
       await nextFrame();
       primeWindowHost(native(member));
-      snapshot = frame
-        ? await captureWindow(native(member), { rect: frame, fresh: false, shadow: true })
-        : null;
+      snapshot = frame ? await captureWindow(native(member), { rect: frame, fresh: false }) : null;
       stats = snapshot ? snapshotStats(snapshot.canvas) : { w: 0, h: 0, opaque: 0 };
     }
     if (!snapshot || stats.opaque === 0) {
@@ -330,9 +332,10 @@ async function reveal(members: readonly WindowHandle[]): Promise<boolean> {
       release(member, false);
       return false;
     }
-    revealDbg("capture", member.name(), JSON.stringify({ rect: snapshot.rect, ...stats }));
+    const stamped = stampHostShadow(snapshot.canvas, snapshot.rect, windowShadow(native(member)));
+    revealDbg("capture", member.name(), JSON.stringify({ rect: stamped.rect, ...stats }));
     const duration = windowEffectsCompositor.animationDuration(REVEAL_MS);
-    const ok = await runFade(snapshot.canvas, snapshot.rect, {
+    const ok = await runFade(stamped.canvas, stamped.rect, {
       reverse: true,
       duration,
     }).catch((err: unknown) => {

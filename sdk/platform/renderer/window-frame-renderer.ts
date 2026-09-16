@@ -64,6 +64,24 @@ export function windowDragStarted(deltaX: number, deltaY: number): boolean {
   return Math.hypot(deltaX, deltaY) >= WINDOW_DRAG_START_DISTANCE;
 }
 
+/** Titlebar pointerdown preventDefault() keeps the body field focused, but it
+ * also suppresses the browser click. A press that never crossed the drag
+ * threshold has to synthesize that click on pointerup so document menus open. */
+export function shouldDispatchDocumentTitleClick(input: {
+  readonly pending: boolean;
+  readonly dragging: boolean;
+  readonly eventType: string;
+}): boolean {
+  return input.pending && !input.dragging && input.eventType === "pointerup";
+}
+
+export function documentTitleFromDragTarget(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  const title = target.closest<HTMLElement>("[data-document-title]");
+  if (!title || title.querySelector(".yore-title-label[contenteditable]")) return null;
+  return title;
+}
+
 /** Mouse pointerup can be lost (release off-window before capture, a
  *  rebind mid-press). A later hover must not inherit that armed gesture. */
 export function windowDragMouseReleased(pointer: {
@@ -267,10 +285,22 @@ export const WINDOW_FRAME_CSS = `
 .yore-window.wl-csd .yore-resize {
   display: none !important;
 }
-/* Bottom accent rule is painted on the body host (overflow clips it during
- * collapse). CSD and mobile have to win that inline background. */
-.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR} {
-  background-image: none !important;
+/* Bottom accent is a body ::after so it paints above full-bleed content
+ * (Stickies' ruled textarea) and overflow still clips it on collapse.
+ * CSD and mobile have to kill the overlay, not a body background. */
+${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--yore-frame-edge-width);
+  background: var(--yore-frame-edge-color);
+  pointer-events: none;
+  z-index: 1;
+}
+.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: none;
 }
 
 /* ── Mobile (Windows CE), frame half ────────────────────────────────
@@ -311,8 +341,8 @@ html.mobile .yore-window {
   border-width: 0 !important;
   box-shadow: none !important;
 }
-html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR} {
-  background-image: none !important;
+html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: none;
 }
 /* Hide non-lead cluster members on mobile so each cluster shows only its
  * lead. Amp is exempt — its onLayout pass stacks all members vertically
@@ -709,10 +739,10 @@ function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
   body.style.position = "relative";
   body.style.overflowX = WINDOW_BODY_VIEWPORT_LAYOUT.overflowX;
   body.style.overflowY = WINDOW_BODY_VIEWPORT_LAYOUT.overflowY;
-  body.style.backgroundImage = hidden ? "" : `linear-gradient(${edge}, ${edge})`;
-  body.style.backgroundSize = hidden ? "" : `100% ${FRAME_EDGE.width}px`;
-  body.style.backgroundPosition = hidden ? "" : "left bottom";
-  body.style.backgroundRepeat = hidden ? "" : "no-repeat";
+  // Color/width stay on the host so FRAME_EDGE remains the source of truth;
+  // the ::after overlay (WINDOW_FRAME_CSS) is what actually paints on top.
+  body.style.setProperty("--yore-frame-edge-color", hidden ? "transparent" : edge);
+  body.style.setProperty("--yore-frame-edge-width", hidden ? "0px" : `${FRAME_EDGE.width}px`);
 }
 
 function paintResizeGrip(handle: HTMLElement): void {

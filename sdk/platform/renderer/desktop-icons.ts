@@ -47,6 +47,8 @@ export interface DesktopIconModel {
 export interface DesktopIconSurfaceOptions {
   readonly workingArea: () => DesktopArea;
   readonly clampPosition: (position: DesktopIconPosition, area: DesktopArea) => DesktopIconPosition;
+  readonly snapPosition?: (position: DesktopIconPosition, area: DesktopArea) => DesktopIconPosition;
+  readonly slotSize?: { readonly width: number; readonly height: number };
   readonly onDesktopDrop?: (
     paths: readonly string[],
     point: { readonly x: number; readonly y: number },
@@ -77,14 +79,66 @@ export interface DesktopIconSurface {
   install(): Dispose;
 }
 
-const GRID = 40;
-const DRAG_TYPE = "application/x-grid-path";
-const ICON_DRAG_TYPE = "application/x-grid-icon";
+export const DESKTOP_FILE_DRAG_TYPE = "application/x-grid-path";
+export const DESKTOP_ICON_DRAG_TYPE = "application/x-grid-icon";
+const DRAG_TYPE = DESKTOP_FILE_DRAG_TYPE;
+const ICON_DRAG_TYPE = DESKTOP_ICON_DRAG_TYPE;
+// Windows / taskbar / menus — not empty desktop. Wallpaper and the
+// html-canvas screen host are intentionally absent: permanent hosts
+// punch pointer-events through `.yore-desktop`, so an uncaught drop
+// lands on those layers. Desktop icons are also absent — dropping on
+// a non-folder tile is still a reposition, matching pre-#971.
 const NON_DESKTOP_GUARD =
   ".yore-window, #yore-taskbar, #yore-start-menu, .yore-surface, .yore-context-menu, .yore-popup";
 
-function snap(value: number): number {
-  return Math.round(value / GRID) * GRID;
+export function isDesktopVfsPath(path: string): boolean {
+  const slash = path.lastIndexOf("/");
+  return slash > 0 && path.slice(0, slash) === "/Home/Desktop";
+}
+
+export function isDesktopGridDrag(types: Iterable<string> | null | undefined): boolean {
+  if (!types) return false;
+  const list = Array.from(types);
+  return list.includes(DRAG_TYPE) || list.includes(ICON_DRAG_TYPE);
+}
+
+// Uncaught drop on empty desktop: reposition the source icon.
+// Paths already on /Home/Desktop, or the furniture MIME (PC), are
+// presentation-only. Paths from elsewhere (Filer) are file imports
+// and must not flip the reposition flag — Filer's dragend never
+// consumes it.
+export function shouldRepositionUncaughtDesktopDrop(
+  types: Iterable<string> | null | undefined,
+  paths: readonly string[],
+): boolean {
+  if (!types) return false;
+  const list = Array.from(types);
+  if (list.includes(ICON_DRAG_TYPE)) return true;
+  return paths.length > 0 && paths.every(isDesktopVfsPath);
+}
+
+export function desktopIconPositionFromDrop(
+  drop: DesktopIconPosition,
+  grab: DesktopIconPosition,
+  area: Pick<DesktopArea, "right" | "top">,
+  width: number,
+): DesktopIconPosition {
+  return {
+    x: Math.max(0, area.right - drop.x + grab.x - width),
+    y: Math.max(0, drop.y - grab.y - area.top),
+  };
+}
+
+export function desktopIconDropSlots(
+  next: DesktopIconPosition,
+  source: DesktopIconPosition,
+  starts: readonly DesktopIconPosition[],
+  clamp: (position: DesktopIconPosition) => DesktopIconPosition,
+): DesktopIconPosition[] {
+  if (!starts.length) return [clamp(next)];
+  const dx = next.x - source.x;
+  const dy = next.y - source.y;
+  return starts.map((start) => clamp({ x: start.x + dx, y: start.y + dy }));
 }
 
 async function externalFiles(data: DataTransfer): Promise<ExternalDropFile[]> {
@@ -110,6 +164,11 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
   let selected = new Set<string>();
   let mounted: Array<{ readonly element: HTMLElement; dispose: Dispose }> = [];
   let installed = false;
+
+  const placeOnGrid = (position: DesktopIconPosition, area: DesktopArea): DesktopIconPosition => {
+    const clamped = options.clampPosition(position, area);
+    return options.snapPosition ? options.snapPosition(clamped, area) : clamped;
+  };
 
   const select = (id: string, additive = false): void => {
     if (!additive) selected.clear();
@@ -170,28 +229,39 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
       for (const item of start) {
         if (item.model.id !== model.id) findElement(item.model.id)?.classList.add("dragging");
       }
+      const bounds = element.getBoundingClientRect();
+      activeReposition = {
+        grab: { x: grabX, y: grabY },
+        width: bounds.width,
+        height: bounds.height,
+        source: model.position,
+        starts: start.length
+          ? start.map((item) => ({ x: item.right, y: item.top }))
+          : [model.position],
+      };
     };
-    const dragend = (event: Event): void => {
+    const dragend = (): void => {
+      hideDropSlots();
+      activeReposition = null;
       element.classList.remove("dragging");
       for (const item of start) findElement(item.model.id)?.classList.remove("dragging");
-      if ((event as DragEvent).clientX === 0 && (event as DragEvent).clientY === 0) return;
+      // Trust the drop event's point, not dragend's — some engines report
+      // (0,0) on dragend even after a real drop (#53). Esc/cancel never
+      // fires drop, so lastUncaughtDrop stays null and we stay put.
       const drop = lastUncaughtDrop;
       lastUncaughtDrop = null;
       if (!drop || !model.onReposition) return;
       const area = options.workingArea();
       const bounds = element.getBoundingClientRect();
-      const next = options.clampPosition(
-        {
-          x: Math.max(0, snap(area.right - drop.x + grabX - bounds.width)),
-          y: Math.max(0, snap(drop.y - grabY - area.top)),
-        },
+      const next = placeOnGrid(
+        desktopIconPositionFromDrop(drop, { x: grabX, y: grabY }, area, bounds.width),
         area,
       );
       if (start.length) {
         const dx = next.x - model.position.x;
         const dy = next.y - model.position.y;
         for (const item of start) {
-          const position = options.clampPosition({ x: item.right + dx, y: item.top + dy }, area);
+          const position = placeOnGrid({ x: item.right + dx, y: item.top + dy }, area);
           item.model.onReposition?.(position);
           const node = findElement(item.model.id);
           if (node) {
@@ -216,8 +286,51 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
   };
 
   let lastUncaughtDrop: { readonly x: number; readonly y: number } | null = null;
+  let activeReposition: {
+    readonly grab: DesktopIconPosition;
+    readonly width: number;
+    readonly height: number;
+    readonly source: DesktopIconPosition;
+    readonly starts: readonly DesktopIconPosition[];
+  } | null = null;
   const findElement = (id: string): HTMLElement | null =>
     mounted.find((item) => item.element.dataset.id === id)?.element || null;
+
+  const dropSlotHost = (): HTMLElement | null => {
+    if (!root) return null;
+    let host = root.querySelector<HTMLElement>('[data-yore-system="desktop-drop-slots"]');
+    if (!host) {
+      host = document.createElement("div");
+      host.dataset.yoreSystem = "desktop-drop-slots";
+      root.appendChild(host);
+    }
+    return host;
+  };
+
+  const hideDropSlots = (): void => {
+    root?.querySelector('[data-yore-system="desktop-drop-slots"]')?.replaceChildren();
+  };
+
+  const showDropSlots = (positions: readonly DesktopIconPosition[]): void => {
+    if (!activeReposition) return;
+    const host = dropSlotHost();
+    if (!host) return;
+    while (host.children.length < positions.length) {
+      const slot = document.createElement("div");
+      slot.dataset.yoreSystem = "desktop-drop-slot";
+      host.appendChild(slot);
+    }
+    while (host.children.length > positions.length) host.lastElementChild?.remove();
+    const width = options.slotSize?.width ?? activeReposition.width;
+    const height = options.slotSize?.height ?? activeReposition.height;
+    positions.forEach((position, index) => {
+      const slot = host.children[index] as HTMLElement;
+      slot.style.right = `${position.x}px`;
+      slot.style.top = `${position.y}px`;
+      slot.style.width = `${width}px`;
+      slot.style.height = `${height}px`;
+    });
+  };
 
   const wireDrop = (element: HTMLElement, model: DesktopIconModel): Dispose => {
     if (!model.folderDropPath && !model.onDrop) return () => {};
@@ -267,7 +380,9 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
       selected = new Set([...selected].filter((id) => nextModels.some((model) => model.id === id)));
       models = new Map(nextModels.map((model) => [model.id, model]));
       for (const item of mounted) item.dispose();
+      const slots = root.querySelector('[data-yore-system="desktop-drop-slots"]');
       root.replaceChildren();
+      if (slots) root.appendChild(slots);
       mounted = nextModels.map((model) => {
         const element = document.createElement("div");
         element.classList.add(DESKTOP_ICON_HOST_CLASS);
@@ -445,31 +560,59 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
       };
       const dragover = (event: Event): void => {
         const drag = event as DragEvent;
-        if (
-          !drag.dataTransfer ||
-          (!drag.dataTransfer.types.includes(DRAG_TYPE) &&
-            !drag.dataTransfer.types.includes("Files"))
-        )
-          return;
+        if (!drag.dataTransfer) return;
+        const grid = isDesktopGridDrag(drag.dataTransfer.types);
+        const files = drag.dataTransfer.types.includes("Files");
+        if (!grid && !files) return;
+        // Accept every grid drag (file + furniture) so drop fires and
+        // the browser doesn't play the snap-back animation.
         drag.preventDefault();
-        drag.dataTransfer.dropEffect = drag.dataTransfer.types.includes(DRAG_TYPE)
-          ? "move"
-          : "copy";
+        drag.dataTransfer.dropEffect = grid ? "move" : "copy";
+        if (!activeReposition || !grid) return;
+        const overDropTarget = Boolean(
+          (drag.target as HTMLElement | null)?.closest(".yore-desktop-icon.drop-target"),
+        );
+        if (eventTargetIsChrome(drag) || overDropTarget) {
+          hideDropSlots();
+          return;
+        }
+        const area = options.workingArea();
+        const next = placeOnGrid(
+          desktopIconPositionFromDrop(
+            { x: drag.clientX, y: drag.clientY },
+            activeReposition.grab,
+            area,
+            activeReposition.width,
+          ),
+          area,
+        );
+        showDropSlots(
+          desktopIconDropSlots(next, activeReposition.source, activeReposition.starts, (position) =>
+            placeOnGrid(position, area),
+          ),
+        );
       };
       const drop = (event: Event): void => {
         const drag = event as DragEvent;
-        if (!drag.dataTransfer || eventTargetIsChrome(drag)) return;
+        if (!drag.dataTransfer) return;
+        const grid = isDesktopGridDrag(drag.dataTransfer.types);
+        const files = drag.dataTransfer.types.includes("Files");
+        if (!grid && !files) return;
+        // Suppress snap-back even when the drop hit chrome (window /
+        // taskbar). Those drops stay cancelled; only empty desktop
+        // (including the html-canvas wallpaper / screen host) repositions.
+        if (grid) drag.preventDefault();
+        if (eventTargetIsChrome(drag)) return;
         const incoming = paths(drag.dataTransfer);
-        if (incoming.length) {
-          const desktopPaths = incoming.filter(
-            (path) => path.slice(0, path.lastIndexOf("/")) !== "/Home/Desktop",
-          );
-          if (!desktopPaths.length) return;
+        if (grid && shouldRepositionUncaughtDesktopDrop(drag.dataTransfer.types, incoming)) {
+          lastUncaughtDrop = { x: drag.clientX, y: drag.clientY };
+        }
+        const imported = incoming.filter((path) => !isDesktopVfsPath(path));
+        if (imported.length) {
           drag.preventDefault();
           drag.stopPropagation();
-          lastUncaughtDrop = { x: drag.clientX, y: drag.clientY };
-          void options.onDesktopDrop?.(desktopPaths, { x: drag.clientX, y: drag.clientY });
-        } else if (drag.dataTransfer.types.includes("Files")) {
+          void options.onDesktopDrop?.(imported, { x: drag.clientX, y: drag.clientY });
+        } else if (!grid && files) {
           drag.preventDefault();
           drag.stopPropagation();
           void externalFiles(drag.dataTransfer).then((files) =>
@@ -484,6 +627,8 @@ export function desktopIconSurface(options: DesktopIconSurfaceOptions): DesktopI
       window.addEventListener("resize", resize);
       return () => {
         installed = false;
+        hideDropSlots();
+        activeReposition = null;
         disposeMarquee();
         document.removeEventListener("pointerdown", outside);
         document.removeEventListener("dragover", dragover);

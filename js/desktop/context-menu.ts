@@ -12,7 +12,7 @@ import { setWallpaper, getWallpaper } from "./wallpaper.ts";
 import { createFile } from "../file-creator.ts";
 import { cursorPosition } from "../cursor.ts";
 import { workingArea } from "../window-manager/index.ts";
-import { clampToMain } from "./section-layout.ts";
+import { snapToCell } from "./section-layout.ts";
 import { Icon } from "../../sdk/gui/toolkit.ts";
 import { onDesktopContextRequest } from "../../sdk/platform/input.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
@@ -42,19 +42,15 @@ function wallpaperItems() {
 }
 
 // Desktop icons anchor top-right (right offset + top offset) and snap
-// to a 40-pixel grid. Translate the cursor to that coordinate system,
-// clamped into the main section so "New" can't drop a file into the
-// area owned by the Trash.
-const GRID = 40;
-function snap(v: number) {
-  return Math.round(v / GRID) * GRID;
-}
+// to the 96×80 icon cell grid. Translate the cursor to that coordinate
+// system, clamped into the main section so "New" can't drop a file into
+// the area owned by the Trash.
 function cursorToAnchor(cursor: { x: number; y: number }) {
   const { width } = viewport();
-  return clampToMain(
+  return snapToCell(
     {
-      x: Math.max(0, snap(width - cursor.x)),
-      y: Math.max(0, snap(cursor.y)),
+      x: Math.max(0, width - cursor.x),
+      y: Math.max(0, cursor.y),
     },
     workingArea(),
   );

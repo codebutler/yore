@@ -83,6 +83,16 @@ export function cellPosition(col: number, row: number) {
   return { x: MARGIN + col * COL_W, y: MARGIN + row * ROW_H };
 }
 
+// Snap a free / dragged point onto the icon cell grid (96×80, origin at
+// MARGIN). Drag used to snap to 40px — finer than a cell — so the drop
+// preview box and the icon would disagree, and two 40px-apart icons
+// could claim the same cellOf() and bounce on rerender.
+export function snapToCell(pos: { x: number; y: number }, area: { width: number; height: number }) {
+  const clamped = clampToMain(pos, area);
+  const { col, row } = cellOf(clamped);
+  return clampToMain(cellPosition(col, row), area);
+}
+
 // Next free cell, scanning column-major within the main section and
 // skipping any cell key already in `occupied`. Wraps into a new column
 // when the current one fills (or reaches the trash band). Falls back to

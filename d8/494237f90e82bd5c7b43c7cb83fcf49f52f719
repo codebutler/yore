@@ -1,0 +1,23 @@
+js/linux/kernel-service.ts
+  s_16923b861f06f6::t_fe50454fc4d40b 30,60
+sdk/platform/preferences.ts
+  s_16923b861f06f6::t_fe50454fc4d40b 65-96
+js/canvas-grid.ts
+  s_16923b861f06f6::t_fe50454fc4d40b 22-23,44-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d8494237f90e82bd5c7b43c7cb83fcf49f52f719",
+  "prompts": {},
+  "sessions": {
+    "s_16923b861f06f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97fdd95f-26fc-4afc-bcae-8fc029894749",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

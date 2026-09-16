@@ -1,0 +1,30 @@
+sdk/platform/vendors/ghostty-terminal.ts
+  s_a1b750f4df9b80::t_0ab711490677bd 141-142,160-161,163,169-189,191-209
+  s_a1b750f4df9b80::t_c67cf1d41b9660 514
+  s_a1b750f4df9b80::t_47695f9b4290f7 78-83,85,95,117,119-123,125-140,143-159,162,164-168,210
+  s_a1b750f4df9b80::t_e5b70d317aaece 349
+  s_a1b750f4df9b80::t_cf30c2ee5dfd0f 490
+  s_a1b750f4df9b80::t_5b061972b7e298 124
+  s_a1b750f4df9b80::t_2e7cb3c566d371 190
+  s_a1b750f4df9b80::t_bfb6f362dfbead 339
+  s_a1b750f4df9b80::t_451889fc95e040 211
+  s_a1b750f4df9b80::t_3dccfed380603b 415-418
+  s_a1b750f4df9b80::t_d125fd778c5a13 96-100
+  s_a1b750f4df9b80::t_cda16a463c491f 340-348
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "24c122dd0c03516e1a8204b0990897cfc45d9061",
+  "prompts": {},
+  "sessions": {
+    "s_a1b750f4df9b80": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "ede031cb-3667-44ec-9af1-2a23e7129edc",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

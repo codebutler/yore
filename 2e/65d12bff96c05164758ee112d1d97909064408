@@ -1,0 +1,33 @@
+sdk/platform/renderer/window-frame-renderer.ts
+  s_c5c86d4df7aa4a::t_41d9ab2e263f50 288-303
+  s_9846fbe9cb6734::t_6cc53b6d9b11b5 67-84
+  s_c5c86d4df7aa4a::t_56df643ec29c46 344-345
+  s_c5c86d4df7aa4a::t_4a1633d05cdde5 742-745
+sdk/platform/renderer/window-frame-renderer.test.ts
+  s_c5c86d4df7aa4a::t_14262dcc66ed7b 53-55
+  s_c5c86d4df7aa4a::t_ff63de4f025037 26-27,30-31,35-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2e65d12bff96c05164758ee112d1d97909064408",
+  "prompts": {},
+  "sessions": {
+    "s_9846fbe9cb6734": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ed0608-02cb-4d44-a033-d98e9f6af073",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c5c86d4df7aa4a": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "f18d2ec5-c59c-47bb-a52b-19a550c8d5c2",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

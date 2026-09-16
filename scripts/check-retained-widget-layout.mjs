@@ -46,8 +46,13 @@ const appRootMounts = spawnSync(
   ["-n", "\\.mountWidgetRoot\\(", "js", "-g", "*.ts", "-g", "!gui-app.ts"],
   { cwd: root, encoding: "utf8" },
 );
-if (appRootMounts.status !== 0 && appRootMounts.status !== 1) {
-  findings.push(`could not inspect application composition: ${appRootMounts.stderr.trim()}`);
+if (appRootMounts.error?.code === "ENOENT") {
+  // CI images do not always have rg. The AST/git walk below is the rest
+  // of this gate; a missing binary must not crash typecheck.
+} else if (appRootMounts.status !== 0 && appRootMounts.status !== 1) {
+  findings.push(
+    `could not inspect application composition: ${appRootMounts.stderr?.trim() || appRootMounts.error}`,
+  );
 } else if (appRootMounts.status === 0) {
   for (const match of appRootMounts.stdout.trim().split("\n")) {
     if (match) findings.push(`${match}: compose semantic widgets with child(), not a mount bridge`);

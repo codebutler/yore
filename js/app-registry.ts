@@ -775,23 +775,9 @@ async function loadApp(id: string) {
 // resource, stop a visual if applicable, and drop the record. Shared by
 // killApp (forceful) and quitApp (after the close flow's prompts have
 // all been confirmed).
-function detachRecordWindows(rec: ProcessRecord) {
-  for (const win of rec.windows) {
-    try {
-      win.remove();
-    } catch {
-      /* already detached */
-    }
-  }
-}
-
 function teardownApp(id: string) {
   const rec = processes.get(id);
   if (!rec) return;
-  // Detach hosted windows before onQuit disposes widgets. A pending host
-  // paint otherwise walks the torn-down tree and throws `widget N is
-  // disposed` onto whatever app opens next (host-driver smoke).
-  detachRecordWindows(rec);
   try {
     rec.instance?.onQuit?.();
   } catch (e) {
@@ -861,7 +847,6 @@ export function maybeQuit(id: string) {
   const rec = processes.get(id);
   if (!rec) return;
   if (rec.keepsRunning()) return;
-  detachRecordWindows(rec);
   try {
     rec.instance?.onQuit?.();
   } catch (e) {

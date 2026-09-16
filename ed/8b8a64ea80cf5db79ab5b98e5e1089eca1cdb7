@@ -1,0 +1,33 @@
+sdk/platform/renderer/window-frame-renderer.ts
+  s_be9c75076942e4::t_96b74bee754305 1140-1152
+  s_be9c75076942e4::t_e6e6b578178929 85-105
+  s_be9c75076942e4::t_9c9a7e13af6acb 793
+sdk/platform/renderer/window-frame-renderer.test.ts
+  s_be9c75076942e4::t_46b10816e597b8 93-101
+  s_be9c75076942e4::t_87b5826872f040 9-10
+  s_be9c75076942e4::t_357e275289b192 102-107
+docs/headless-calculator-renderer-plan.md
+  s_be9c75076942e4::t_c51be52ed46bf3 316-317
+  s_be9c75076942e4::t_f37143da120d46 56-59
+js/desktop/context-menu.ts
+  s_be9c75076942e4::t_49a28742ee5657 48,51-52,54
+sdk/platform/vendors/ghostty-terminal.ts
+  s_be9c75076942e4::t_96ffde609e8ca6 463-472,474-477,484-487,492-495
+  s_be9c75076942e4::t_5f85ea2892a6c8 169-176,178,181-184,190-193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ed8b8a64ea80cf5db79ab5b98e5e1089eca1cdb7",
+  "prompts": {},
+  "sessions": {
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

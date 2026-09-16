@@ -16,6 +16,7 @@ import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
 import { closeEffect, fxEnabled } from "./window-effects/prefs.ts";
+import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { WindowHandle } from "../sdk/platform/window.ts";
 import {
   applyFrameStateFor,
@@ -60,6 +61,10 @@ function animationState(win: WindowHandle) {
 
 function effects(): WindowEffectsHost {
   return windowEffects();
+}
+
+function revealDbg(...args: unknown[]): void {
+  if (readLocalStorage("yore.fx.revealDebug") === "1") console.log("[fx-reveal]", ...args);
 }
 
 function finishTarget(host: WindowEffectsHost, win: WindowHandle): void {
@@ -121,9 +126,16 @@ export function showWindowGroup(
  * Sheets and genie restores own their own arrival and must not call this.
  */
 export function playRevealEffect(values: readonly WindowIdentity[]): void {
-  if (!values.length || isMobile()) return;
+  if (!values.length || isMobile()) {
+    if (values.length) revealDbg("policy-skip", { mobile: isMobile() });
+    return;
+  }
   const host = effects();
-  if (!host.hostsEnabled()) return;
+  if (!host.hostsEnabled()) {
+    revealDbg("policy-skip", { reason: "hosts-off", n: values.length });
+    return;
+  }
+  revealDbg("policy-play", { n: values.length });
   void host.reveal(values.map((value) => native(value)));
 }
 
@@ -299,6 +311,7 @@ export function showSingleWindow(value: WindowIdentity): void {
   if (!hidden.current()) return;
   const revealed = applyFrameStateFor(win, { visible: true });
   if (!revealed.current()) return;
+  playRevealEffect([win]);
   const raised = bringToFront(win);
   if (!raised?.current()) return;
   const group = win.group();

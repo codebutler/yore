@@ -1,0 +1,25 @@
+sdk/platform/renderer/window-effects-reveal.test.ts
+  s_16923b861f06f6::t_66ef39251be66d 25-30
+sdk/platform/compositor.ts
+  s_16923b861f06f6::t_66ef39251be66d 675-677
+sdk/platform/renderer/dom-window-effects.ts
+  s_16923b861f06f6::t_66ef39251be66d 314-316
+sdk/platform/compositor.test.ts
+  s_16923b861f06f6::t_66ef39251be66d 57-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ce2d23eb2d4d3898b6f65f7ff67cb9527e02e392",
+  "prompts": {},
+  "sessions": {
+    "s_16923b861f06f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97fdd95f-26fc-4afc-bcae-8fc029894749",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

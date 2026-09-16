@@ -1,0 +1,71 @@
+js/window-actions.ts
+  s_9686878639a7a6::t_2de324722282b7 66-69
+  s_9686878639a7a6::t_79814f6c953d7d 130,135,138
+  s_9686878639a7a6::t_3e2ed4149a0b90 314
+  s_9686878639a7a6::t_5f2de20b55f250 129,131-132,134,136-137
+  s_9686878639a7a6::t_0db094ef67b3a0 19
+sdk/platform/compositor.test.ts
+  s_9686878639a7a6::t_c6c06935be3d1d 67-74
+  s_9686878639a7a6::t_75fef15cf69d12 61-66
+  s_9686878639a7a6::t_f644757ea1a431 52-60
+sdk/platform/compositor.ts
+  s_9686878639a7a6::t_a6bfefb4b1b730 642-668
+  s_9686878639a7a6::t_d3fd10176e0d9f 772
+  s_9686878639a7a6::t_0ef64a9eabf158 341-344,348-350
+  s_9686878639a7a6::t_59be3c110e6b23 1447-1452
+  s_9686878639a7a6::t_6c6dac403a7ba7 1335-1338
+  s_9686878639a7a6::t_2ae661f1341e5e 720-755,757-771,773-803,1377
+  s_9686878639a7a6::t_bb132657b66ed6 1352-1376
+  s_9686878639a7a6::t_5618785dd518f3 1504-1507
+  s_c870133234f98e::t_0bb6215e37fe30 1378
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_9686878639a7a6::t_86c43233461f30 45-46
+  s_9686878639a7a6::t_63d4939f430e46 39-43,48-55
+  s_9686878639a7a6::t_ba53afd23368a6 44
+  s_9686878639a7a6::t_491265d1df2407 47
+sdk/platform/renderer/dom-window-effects.ts
+  s_9686878639a7a6::t_1375056e31c25e 212-215,237,259,262-263,273-277,281-285,328,341
+  s_9686878639a7a6::t_39bdac34d27541 321-322
+  s_9686878639a7a6::t_ed9bcf53d8a23e 242-245,249-258
+  s_9686878639a7a6::t_8c40dbf23c470d 195-199
+  s_9686878639a7a6::t_1ebab5106fecff 267-268
+  s_9686878639a7a6::t_e279da39112a89 314
+  s_9686878639a7a6::t_344d9cd891d58b 331
+  s_9686878639a7a6::t_fc115b3ab28508 286,332,335-340
+  s_9686878639a7a6::t_5688e9a7453f3f 315-320,324-327
+  s_9686878639a7a6::t_e0ba07359c5fb9 30-47
+  s_9686878639a7a6::t_18a9c1f034e66a 5-10
+  s_9686878639a7a6::t_7403e513b56342 265-266,269-272
+  s_9686878639a7a6::t_95bb63e9594b33 216-236,238-239
+  s_9686878639a7a6::t_352fcdb0518a6a 11
+  s_9686878639a7a6::t_126c3f62b2a152 287-313
+  s_c870133234f98e::t_11e16c7766e9e7 240
+sdk/platform/renderer/window-effects-reveal.test.ts
+  s_9686878639a7a6::t_70ae980097a1cf 27-42
+  s_9686878639a7a6::t_9cb04111aabf5d 2
+  s_9686878639a7a6::t_0f3b45e842f6b0 1,3-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "01631f0aeaa7bb31cefc291050964f566bf8829b",
+  "prompts": {},
+  "sessions": {
+    "s_9686878639a7a6": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8004a87f-d518-43a2-b3e1-2ca78c44fb76",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c870133234f98e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ad93b8-fd3b-4a61-bdf5-a73d027df09d",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

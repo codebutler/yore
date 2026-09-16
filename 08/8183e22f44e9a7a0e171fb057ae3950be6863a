@@ -1,0 +1,27 @@
+js/apps/internals/network-log-view.test.ts
+  s_be9c75076942e4::t_d97b5897ad4ab2 2
+js/window-manager/deferred-window-reveals.test.ts
+  s_be9c75076942e4::t_7b80c356602905 4
+js/apps/calc/skia-renderer.test.ts
+  s_be9c75076942e4::t_a5beb4e95e3dec 6
+scripts/check-public-toolkit-api-allowlist.mjs
+  s_be9c75076942e4::t_e69c8241889c61 36-41
+js/taskbar/window-identity.test.ts
+  s_be9c75076942e4::t_2494ad5f3aa193 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "088183e22f44e9a7a0e171fb057ae3950be6863a",
+  "prompts": {},
+  "sessions": {
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

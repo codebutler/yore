@@ -1,0 +1,23 @@
+sdk/platform/renderer/dom-window-effects.ts
+  s_be9c75076942e4::t_ce25c8108dc49f 320,327,335-336,338
+  s_be9c75076942e4::t_bf0a416df78fdb 316-319
+  s_be9c75076942e4::t_fa32a8074caf51 9,11
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_be9c75076942e4::t_d6dd89bae0909f 48-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1a991230644cf452f898e2abfc1087794ae8c766",
+  "prompts": {},
+  "sessions": {
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

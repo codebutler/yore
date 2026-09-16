@@ -34,7 +34,7 @@ concurrency:
 
 jobs:
   persistence:
-    runs-on: namespace-profile-lg
+    runs-on: [self-hosted, linux, ARM64, lima]
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4.2.2

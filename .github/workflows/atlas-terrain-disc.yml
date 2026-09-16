@@ -36,7 +36,7 @@ concurrency: atlas-terrain-disc
 
 jobs:
   rebuild:
-    runs-on: namespace-profile-lg
+    runs-on: [self-hosted, linux, ARM64, lima]
     permissions:
       contents: read # publishes to R2 only — no commit-back to the repo (#297)
     steps:

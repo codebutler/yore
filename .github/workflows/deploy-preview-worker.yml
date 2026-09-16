@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: namespace-profile-sm
+    runs-on: [self-hosted, linux, ARM64, lima]
     steps:
       - uses: actions/checkout@v4.2.2
       # wrangler requires Node >=22; the runner's ambient node is v20, so pin

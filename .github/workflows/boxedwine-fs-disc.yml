@@ -51,7 +51,7 @@ concurrency: boxedwine-fs-disc
 
 jobs:
   publish:
-    runs-on: namespace-profile-md
+    runs-on: [self-hosted, linux, ARM64, lima]
     permissions:
       contents: read
     steps:

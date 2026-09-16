@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   sync-base:
-    runs-on: namespace-profile-sm
+    runs-on: [self-hosted, linux, ARM64, lima]
     steps:
       - uses: actions/checkout@v4.2.2
       # The apt rclone is an old build that hits Cloudflare R2's "501 Not

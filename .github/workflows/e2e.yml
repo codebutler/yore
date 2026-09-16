@@ -40,7 +40,7 @@ jobs:
   # a JS action), so the e2e status check still reports on every PR even when the
   # heavy jobs are skipped — no "expected — waiting" limbo on a required check.
   changes:
-    runs-on: namespace-profile-xs # trivial: checkout + paths-filter
+    runs-on: [self-hosted, linux, ARM64, lima] # trivial: checkout + paths-filter
     outputs:
       atlas: ${{ steps.filter.outputs.atlas }}
       guest: ${{ steps.filter.outputs.guest }}
@@ -163,7 +163,7 @@ jobs:
   atlas:
     needs: changes
     if: ${{ needs.changes.outputs.atlas == 'true' }}
-    runs-on: namespace-profile-md # Playwright + disc install, isolated pool
+    runs-on: [self-hosted, linux, ARM64, lima] # Playwright + disc install, isolated pool
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4.2.2
@@ -212,7 +212,7 @@ jobs:
   host-drivers:
     needs: changes
     if: ${{ needs.changes.outputs.hostdriver == 'true' }}
-    runs-on: namespace-profile-md # 37 app boots across several browser contexts
+    runs-on: [self-hosted, linux, ARM64, lima] # 37 app boots across several browser contexts
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4.2.2
@@ -248,7 +248,7 @@ jobs:
   guest-services:
     needs: changes
     if: ${{ needs.changes.outputs.guest == 'true' }}
-    runs-on: namespace-profile-md # v86 emulator + Playwright, isolated pool
+    runs-on: [self-hosted, linux, ARM64, lima] # v86 emulator + Playwright, isolated pool
     # ~3 min of real work (the suite runs its scenarios concurrently); the
     # generous cap only has to cover a cold image cache + a serial retry pass.
     timeout-minutes: 15
@@ -372,7 +372,7 @@ jobs:
   wine-ws2:
     needs: changes
     if: ${{ needs.changes.outputs.wine == 'true' }}
-    runs-on: namespace-profile-md # Playwright + the WAT compile
+    runs-on: [self-hosted, linux, ARM64, lima] # Playwright + the WAT compile
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4.2.2

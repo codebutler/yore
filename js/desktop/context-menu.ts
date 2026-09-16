@@ -15,7 +15,6 @@ import { workingArea } from "../window-manager/index.ts";
 import { snapToCell } from "./section-layout.ts";
 import { Icon } from "../../sdk/gui/toolkit.ts";
 import { onDesktopContextRequest } from "../../sdk/platform/input.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
 
 // Lazy — re-evaluates currentVisual/savedWp + wallpaper list each open.
 function wallpaperItems() {
@@ -46,13 +45,13 @@ function wallpaperItems() {
 // system, clamped into the main section so "New" can't drop a file into
 // the area owned by the Trash.
 function cursorToAnchor(cursor: { x: number; y: number }) {
-  const { width } = viewport();
+  const area = workingArea();
   return snapToCell(
     {
-      x: Math.max(0, width - cursor.x),
-      y: Math.max(0, cursor.y),
+      x: Math.max(0, area.right - cursor.x),
+      y: Math.max(0, cursor.y - area.top),
     },
-    workingArea(),
+    area,
   );
 }
 

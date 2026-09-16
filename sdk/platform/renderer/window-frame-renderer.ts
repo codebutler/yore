@@ -82,6 +82,27 @@ export function documentTitleFromDragTarget(target: EventTarget | null): HTMLEle
   return title;
 }
 
+const DOCUMENT_TITLE_MULTI_CLICK_MS = 400;
+
+export function documentTitleContainsPoint(
+  title: Pick<DOMRectReadOnly, "left" | "right" | "top" | "bottom">,
+  point: { readonly clientX: number; readonly clientY: number },
+): boolean {
+  return (
+    point.clientX >= title.left &&
+    point.clientX <= title.right &&
+    point.clientY >= title.top &&
+    point.clientY <= title.bottom
+  );
+}
+
+export function documentTitleClickDetail(
+  previous: { readonly timeStamp: number } | null,
+  timeStamp: number,
+): number {
+  return previous && timeStamp - previous.timeStamp <= DOCUMENT_TITLE_MULTI_CLICK_MS ? 2 : 1;
+}
+
 /** Mouse pointerup can be lost (release off-window before capture, a
  *  rebind mid-press). A later hover must not inherit that armed gesture. */
 export function windowDragMouseReleased(pointer: {
@@ -769,6 +790,7 @@ export class DomWindowFrameAttachment {
   private titleEditDispose: (() => void) | null = null;
   private dragClamp: WindowFramePositionClamp | null = null;
   private snapSource: (() => boolean) | null = null;
+  private lastTitleClick: { timeStamp: number } | null = null;
   private pendingDrag: {
     pointerId: number;
     x: number;
@@ -1115,15 +1137,19 @@ export class DomWindowFrameAttachment {
     }
     if (this.element.hasPointerCapture?.(pointer.pointerId))
       this.element.releasePointerCapture(pointer.pointerId);
-    if (title?.isConnected) {
-      title.dispatchEvent(
-        new MouseEvent("click", {
-          bubbles: true,
-          cancelable: true,
-          view: title.ownerDocument.defaultView,
-          detail: 1,
-        }),
-      );
+    if (title?.isConnected && documentTitleContainsPoint(title.getBoundingClientRect(), pointer)) {
+      const detail = documentTitleClickDetail(this.lastTitleClick, pointer.timeStamp);
+      this.lastTitleClick = { timeStamp: pointer.timeStamp };
+      const init: MouseEventInit = {
+        bubbles: true,
+        cancelable: true,
+        view: title.ownerDocument.defaultView,
+        detail,
+      };
+      title.dispatchEvent(new MouseEvent("click", init));
+      if (detail > 1) title.dispatchEvent(new MouseEvent("dblclick", init));
+    } else {
+      this.lastTitleClick = null;
     }
   }
 

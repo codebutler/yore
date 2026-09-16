@@ -6,6 +6,8 @@ import {
   WINDOW_DRAG_START_DISTANCE,
   WINDOW_FRAME_CSS,
   shouldDispatchDocumentTitleClick,
+  documentTitleContainsPoint,
+  documentTitleClickDetail,
   windowDragMouseReleased,
   windowDragStarted,
 } from "./window-frame-renderer.ts";
@@ -88,6 +90,21 @@ test("document titles can distinguish clicks from native frame drags", () => {
       eventType: "pointerup",
     }),
   ).toBe(false);
+  expect(
+    documentTitleContainsPoint(
+      { left: 10, right: 80, top: 4, bottom: 20 },
+      { clientX: 40, clientY: 10 },
+    ),
+  ).toBe(true);
+  expect(
+    documentTitleContainsPoint(
+      { left: 10, right: 80, top: 4, bottom: 20 },
+      { clientX: 90, clientY: 10 },
+    ),
+  ).toBe(false);
+  expect(documentTitleClickDetail(null, 1000)).toBe(1);
+  expect(documentTitleClickDetail({ timeStamp: 1000 }, 1300)).toBe(2);
+  expect(documentTitleClickDetail({ timeStamp: 1000 }, 1500)).toBe(1);
 });
 
 test("a mouse move with no buttons ends an armed titlebar drag", () => {

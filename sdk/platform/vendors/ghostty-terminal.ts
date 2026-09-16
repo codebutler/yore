@@ -166,17 +166,31 @@ function installScrollbarFlush(renderer: GhosttyCanvasRenderer): void {
   };
 }
 
+function scrollbarHit(term: GhosttyTerminal, event: MouseEvent): boolean {
+  const canvas = term.renderer?.canvas;
+  if (!canvas || term.getScrollbackLength() === 0) return false;
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  return x >= rect.width - SCROLLBAR_WIDTH && x <= rect.width;
+}
+
 function installScrollbarInput(term: GhosttyTerminal): void {
+  const previousDown = term.handleMouseDown?.bind(term);
   term.handleMouseDown = (event) => {
     const canvas = term.renderer?.canvas;
-    if (!canvas) return;
+    if (!canvas) {
+      previousDown?.(event);
+      return;
+    }
     const scrollback = term.getScrollbackLength();
-    if (scrollback === 0) return;
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     const barLeft = rect.width - SCROLLBAR_WIDTH;
-    if (x < barLeft || x > rect.width) return;
+    if (scrollback === 0 || x < barLeft || x > rect.width) {
+      previousDown?.(event);
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
@@ -446,17 +460,39 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     e.preventDefault();
     e.stopImmediatePropagation(); // keep ghostty's selection handlers from firing
   };
+  const endScrollbarDrag = () => {
+    if (!term.isDraggingScrollbar) return;
+    term.isDraggingScrollbar = false;
+    term.scrollbarDragStart = null;
+    const canvas = term.renderer?.canvas;
+    if (canvas) {
+      canvas.style.userSelect = "";
+      canvas.style.removeProperty("-webkit-user-select");
+    }
+  };
   const onMouseDown = (e: MouseEvent) => {
+    if (scrollbarHit(term, e)) {
+      term.handleMouseDown(e);
+      return;
+    }
     if (!mouseTrackingMode((m: number) => term.getMode(m))) return;
     dragging = true;
     heldButton = e.button;
     reportMouse("down", e, e.button);
   };
   const onMouseMove = (e: MouseEvent) => {
+    if (term.isDraggingScrollbar) {
+      term.processScrollbarDrag(e);
+      return;
+    }
     const mode = mouseTrackingMode((m: number) => term.getMode(m));
     if (mode === 1003 || (mode === 1002 && dragging)) reportMouse("move", e, heldButton);
   };
   const onMouseUp = (e: MouseEvent) => {
+    if (term.isDraggingScrollbar) {
+      endScrollbarDrag();
+      return;
+    }
     if (!dragging) return;
     dragging = false;
     if (mouseTrackingMode((m: number) => term.getMode(m))) reportMouse("up", e, heldButton);

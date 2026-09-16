@@ -53,9 +53,10 @@ implicit requirement for declaring the calculator rendered.
 - `js/apps/calc/index.ts` supplies desktop lifecycle through `toolkitApp`. The
   first milestone hosts the production calculator view directly; launching the
   full registry and desktop lifecycle belongs to milestone 3.
-- A recording-renderer probe can mount a semantic Window and then call
-  `mountCalc()`. The order matters: view construction issues `set-key-handler`
-  and `set-title` commands and currently requires an already mounted root.
+- A recording-renderer probe constructs `new Engine()`, mounts a semantic
+  Window, then calls `mountCalc(window, engine)`. The order matters: view
+  construction issues `set-key-handler` and `set-title` commands and currently
+  requires an already mounted root.
 - The resulting tree has 19 keypad buttons, a display label, a four-column grid,
   a window body, titlebar/title label, and close/minimize/collapse controls.
   The zero key spans two columns. The production window disables resizing and
@@ -312,7 +313,8 @@ Startup order is explicit:
 2. Create the semantic Window with the production calculator frame options and
    visible state. Share those options with the desktop entry point in a neutral
    app-local definition so the two hosts cannot drift.
-3. Mount that Window into `SkiaWidgetRenderer` before calling `mountCalc(window)`.
+3. Construct `new Engine()`, mount the Window into `SkiaWidgetRenderer`, then
+   call `mountCalc(window, engine)`.
 4. Build the real view, flush its patches, activate the isolated window, wait for
    readiness, perform layout, and render the first frame.
 5. Feed scripted input, render after committed updates, then dispose the mounted

@@ -22,7 +22,12 @@ test("a window that really opens at the origin keeps 0,0", () => {
 });
 
 test("empty boxes are ignored", () => {
-  expect(revealPlacement({ left: 0, top: 0, width: 0, height: 0 }, { left: 0, top: 0, width: 0, height: 0 })).toBeNull();
+  expect(
+    revealPlacement(
+      { left: 0, top: 0, width: 0, height: 0 },
+      { left: 0, top: 0, width: 0, height: 0 },
+    ),
+  ).toBeNull();
 });
 
 test("the 2px offset frame shadow expands the overlay down-right", () => {

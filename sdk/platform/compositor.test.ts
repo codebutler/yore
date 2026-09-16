@@ -54,7 +54,9 @@ test("dissolve snapshots bake the composite drop shadow into the overlay", async
   expect(source).toContain("export function stampHostShadow");
   expect(source).toContain("export function expandRectForShadow");
   expect(source).toContain("fillOuterShadow");
-  const effects = await Bun.file(new URL("./renderer/dom-window-effects.ts", import.meta.url)).text();
+  const effects = await Bun.file(
+    new URL("./renderer/dom-window-effects.ts", import.meta.url),
+  ).text();
   expect(effects).toContain("shadow: true");
 });
 

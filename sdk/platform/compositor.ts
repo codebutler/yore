@@ -672,10 +672,9 @@ export function shadowPad(shadow: Pick<WindowShadow, "dx" | "dy" | "blur" | "spr
   };
 }
 
-export function expandRectForShadow<T extends { left: number; top: number; width: number; height: number }>(
-  rect: T,
-  shadow: Pick<WindowShadow, "dx" | "dy" | "blur" | "spread">,
-): T {
+export function expandRectForShadow<
+  T extends { left: number; top: number; width: number; height: number },
+>(rect: T, shadow: Pick<WindowShadow, "dx" | "dy" | "blur" | "spread">): T {
   const pad = shadowPad(shadow);
   return {
     ...rect,

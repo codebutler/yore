@@ -311,7 +311,9 @@ async function reveal(members: readonly WindowHandle[]): Promise<boolean> {
           : null,
       }),
     );
-    let snapshot = frame ? await captureWindow(native(member), { rect: frame, shadow: true }) : null;
+    let snapshot = frame
+      ? await captureWindow(native(member), { rect: frame, shadow: true })
+      : null;
     let stats = snapshot ? snapshotStats(snapshot.canvas) : { w: 0, h: 0, opaque: 0 };
     if (snapshot && stats.opaque === 0) {
       revealDbg("capture-blank", member.name(), { rect: snapshot.rect, ...stats });

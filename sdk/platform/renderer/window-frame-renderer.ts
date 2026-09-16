@@ -774,6 +774,7 @@ export class DomWindowFrameAttachment {
     x: number;
     y: number;
     frame: WindowFrameRect;
+    title: HTMLElement | null;
   } | null = null;
   private drag: {
     pointerId: number;
@@ -1009,7 +1010,12 @@ export class DomWindowFrameAttachment {
         const deltaY = pointer.clientY - pending.y;
         if (!windowDragStarted(deltaX, deltaY)) return;
         this.pendingDrag = null;
-        this.drag = pending;
+        this.drag = {
+          pointerId: pending.pointerId,
+          x: pending.x,
+          y: pending.y,
+          frame: pending.frame,
+        };
         this.element.style.transition = "none";
         this.element.classList.add("dragging");
         document.documentElement.classList.add("yore-window-dragging");
@@ -1058,15 +1064,16 @@ export class DomWindowFrameAttachment {
       const pointer = event as PointerEvent;
       if (pointer.button !== 0) return;
       // A titlebar drag moves the window without becoming the focused
-      // control.  Preventing the pointer's focus default preserves the
-      // active field/button just as the legacy drag gesture did; the
-      // threshold below still lets document-title clicks open their menu.
+      // control. Preventing the pointer's focus default preserves the
+      // active field/button, but it also suppresses the browser click —
+      // finishPointerDrag synthesizes one when the press never dragged.
       event.preventDefault();
       this.pendingDrag = {
         pointerId: pointer.pointerId,
         x: pointer.clientX,
         y: pointer.clientY,
         frame: layoutFrameOf(this.element),
+        title: documentTitleFromDragTarget(target),
       };
       // Capture immediately so a release off the frame still ends the
       // gesture. Waiting for the move threshold left pendingDrag armed.
@@ -1075,9 +1082,17 @@ export class DomWindowFrameAttachment {
   }
 
   private finishPointerDrag(pointer: PointerEvent, options: { snap: boolean }): void {
-    const pending = this.pendingDrag?.pointerId === pointer.pointerId;
+    const pending = this.pendingDrag;
+    const wasPending = pending?.pointerId === pointer.pointerId;
     const dragging = this.drag?.pointerId === pointer.pointerId;
-    if (!pending && !dragging) return;
+    if (!wasPending && !dragging) return;
+    const title = shouldDispatchDocumentTitleClick({
+      pending: wasPending,
+      dragging,
+      eventType: pointer.type,
+    })
+      ? pending?.title
+      : null;
     this.pendingDrag = null;
     if (dragging) {
       const current = layoutFrameOf(this.element);
@@ -1100,6 +1115,16 @@ export class DomWindowFrameAttachment {
     }
     if (this.element.hasPointerCapture?.(pointer.pointerId))
       this.element.releasePointerCapture(pointer.pointerId);
+    if (title?.isConnected) {
+      title.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          view: title.ownerDocument.defaultView,
+          detail: 1,
+        }),
+      );
+    }
   }
 
   private bindResize(handle: HTMLElement): void {

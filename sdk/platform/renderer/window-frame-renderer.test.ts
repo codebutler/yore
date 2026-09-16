@@ -5,6 +5,7 @@ import {
   WINDOW_DRAG_BLOCK_SELECTOR,
   WINDOW_DRAG_START_DISTANCE,
   WINDOW_FRAME_CSS,
+  shouldDispatchDocumentTitleClick,
   windowDragMouseReleased,
   windowDragStarted,
 } from "./window-frame-renderer.ts";
@@ -60,6 +61,26 @@ test("document titles can distinguish clicks from native frame drags", () => {
   expect(windowDragStarted(WINDOW_DRAG_START_DISTANCE - 1, 0)).toBe(false);
   expect(windowDragStarted(WINDOW_DRAG_START_DISTANCE, 0)).toBe(true);
   expect(windowDragStarted(3, 3)).toBe(true);
+  expect(
+    shouldDispatchDocumentTitleClick({ pending: true, dragging: false, eventType: "pointerup" }),
+  ).toBe(true);
+  expect(
+    shouldDispatchDocumentTitleClick({ pending: true, dragging: true, eventType: "pointerup" }),
+  ).toBe(false);
+  expect(
+    shouldDispatchDocumentTitleClick({
+      pending: true,
+      dragging: false,
+      eventType: "pointercancel",
+    }),
+  ).toBe(false);
+  expect(
+    shouldDispatchDocumentTitleClick({
+      pending: false,
+      dragging: false,
+      eventType: "pointerup",
+    }),
+  ).toBe(false);
 });
 
 test("a mouse move with no buttons ends an armed titlebar drag", () => {
@@ -74,6 +95,8 @@ test("titlebar drag tracking survives child rebinds and lost capture", async () 
   expect(source).toContain("lostpointercapture");
   expect(source).toContain("setPointerCapture");
   expect(source).toContain("windowDragMouseReleased");
+  expect(source).toContain("documentTitleFromDragTarget");
+  expect(source).toContain("shouldDispatchDocumentTitleClick");
 });
 
 test("drag and resize read authored layout, not a live bounding box", async () => {

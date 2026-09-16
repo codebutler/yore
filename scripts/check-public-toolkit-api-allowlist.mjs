@@ -33,4 +33,9 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set();
  * source-file|module-specifier and values are imported=local bindings. This
  * catches a new binding in an already-known module as well as a new path.
  */
-export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([]);
+export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
+  [
+    "js/apps/calc/skia-renderer.test.ts|../../../sdk/gui/widgets/window-body.ts",
+    ["WindowBody=WindowBody"],
+  ],
+]);

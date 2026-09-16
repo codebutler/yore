@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Box } from "../../../sdk/gui/widgets/box.ts";
+import { Box } from "../../../sdk/gui/toolkit.ts";
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { RetainedScene } from "../../../sdk/platform/renderer/retained-scene.ts";
 import { SceneLayout } from "../../../sdk/platform/renderer/scene-layout.ts";

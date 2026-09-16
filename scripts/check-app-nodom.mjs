@@ -19,11 +19,14 @@ const forbiddenCanvasCasts = spawnSync(
   ],
   { encoding: "utf8" },
 );
-if (forbiddenCanvasCasts.error || ![0, 1].includes(forbiddenCanvasCasts.status)) {
-  console.error(
-    "No-DOM source scan failed:",
-    forbiddenCanvasCasts.error || forbiddenCanvasCasts.stderr,
-  );
+// CI images do not always have rg. The AST walk below is the authoritative
+// scan; a missing binary must not fail the gate before that walk runs.
+if (forbiddenCanvasCasts.error && forbiddenCanvasCasts.error.code !== "ENOENT") {
+  console.error("No-DOM source scan failed:", forbiddenCanvasCasts.error);
+  process.exit(1);
+}
+if (!forbiddenCanvasCasts.error && ![0, 1].includes(forbiddenCanvasCasts.status)) {
+  console.error("No-DOM source scan failed:", forbiddenCanvasCasts.stderr);
   process.exit(1);
 }
 if (forbiddenCanvasCasts.status === 0) {

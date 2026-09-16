@@ -1,0 +1,20 @@
+scripts/check-app-nodom.mjs
+  s_be9c75076942e4::t_094e336d0a0514 27
+  s_be9c75076942e4::t_7b872e268919d2 22-26,28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6fbfd9fb3b49b35c1b947d6e80737005ab7be217",
+  "prompts": {},
+  "sessions": {
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

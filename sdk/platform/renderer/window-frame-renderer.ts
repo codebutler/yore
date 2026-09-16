@@ -1637,6 +1637,19 @@ export class DomWindowFrameAttachment {
     const frame = windowHostOf(this.element) ?? this.element;
     const authoredFrameHeight = authoredGeometry(frame).height;
     const hadHeight = authoredFrameHeight !== null;
+    const startHeightTransition = () => {
+      // Height lives on the HOST when wrapped. A transition on the window
+      // child never moves the composite box — collapse then snaps the
+      // backing store to the titlebar on the first setFrame.
+      frame.style.transition = "height 0.15s ease";
+      if (frame !== this.element) this.element.style.transition = "height 0.15s ease";
+      void frame.offsetHeight;
+      void this.element.offsetHeight;
+    };
+    const clearHeightTransition = () => {
+      frame.style.removeProperty("transition");
+      this.element.style.removeProperty("transition");
+    };
     if (wasCollapsed) {
       this.element.classList.remove("collapsed");
       body.inert = false;
@@ -1659,7 +1672,7 @@ export class DomWindowFrameAttachment {
       body.style.transition = "height 0.15s ease";
       body.style.height = `${target}px`;
       if (expandedHeight !== null) {
-        this.element.style.transition = "height 0.15s ease";
+        startHeightTransition();
         setGeometry(this.element, {
           height: authoredHeight,
         });
@@ -1674,7 +1687,7 @@ export class DomWindowFrameAttachment {
         body.style.removeProperty("transition");
         dispose();
         this.collapseDispose = null;
-        this.element.style.removeProperty("transition");
+        clearHeightTransition();
       };
       const onEnd = (event: TransitionEvent) => {
         if (event.target !== body || event.propertyName !== "height") return;
@@ -1700,7 +1713,7 @@ export class DomWindowFrameAttachment {
     if (hadHeight) {
       this.collapsedExpandedHeight = cssLength(authoredFrameHeight);
       this.element.dataset.collapsedFromHeight = String(fullHeight);
-      this.element.style.transition = "height 0.15s ease";
+      startHeightTransition();
       setGeometry(this.element, { height: collapsedHeight });
     }
     let dispose: () => void = () => {};
@@ -1710,7 +1723,7 @@ export class DomWindowFrameAttachment {
       body.style.removeProperty("transition");
       dispose();
       this.collapseDispose = null;
-      this.element.style.removeProperty("transition");
+      clearHeightTransition();
     };
     const onEnd = (event: TransitionEvent) => {
       if (event.target !== body || event.propertyName !== "height") return;

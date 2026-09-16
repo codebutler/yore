@@ -93,6 +93,15 @@ test("inactive window live alpha uses filter opacity because CSS opacity freezes
   );
 });
 
+test("frame transitions pump height as well as left/top so collapse paints", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("function isFrameBoxTransition");
+  expect(source).toContain('e.propertyName === "height"');
+  expect(source).toContain("syncBackingStore(el, box.width, box.height)");
+  const handle = await Bun.file(new URL("./window.ts", import.meta.url)).text();
+  expect(handle).toContain("box.height > 0 ? box.height : parseFloat(host.style.height)");
+});
+
 test("desktop-host capture flushes window visibility before copying a cube face", async () => {
   const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
   expect(source).toContain("flushWindowHostVisibility");

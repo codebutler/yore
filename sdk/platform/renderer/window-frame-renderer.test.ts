@@ -46,6 +46,13 @@ test("resize grip and body edge paint from frame defaults, not stylesheet art", 
   expect(FRAME_RESIZE_GRIP.dark).toContain("%23a0c8ff");
 });
 
+test("collapse height transition runs on the host frame, not only the child", async () => {
+  const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
+  expect(source).toContain('frame.style.transition = "height 0.15s ease"');
+  expect(source).toContain("void frame.offsetHeight");
+  expect(source).toContain("clearHeightTransition");
+});
+
 test("window frame bind paints the body edge and resize grip inline", async () => {
   const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
   expect(source).toContain("function paintBodyBottomEdge");

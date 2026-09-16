@@ -540,34 +540,54 @@ function childDrawOrigin(child: HTMLElement): { x: number; y: number } {
   return { x: child.offsetLeft || 0, y: child.offsetTop || 0 };
 }
 
-/** Hosts currently interpolating CSS left/top — keep the screen painting. */
+/** Hosts currently interpolating CSS left/top/width/height — keep painting. */
 const _transitioningFrames = new Set<HTMLElement>();
 let _transitionPaintRaf = 0;
+
+function isFrameBoxTransition(e: TransitionEvent): boolean {
+  return (
+    e.propertyName === "left" ||
+    e.propertyName === "top" ||
+    e.propertyName === "width" ||
+    e.propertyName === "height"
+  );
+}
 
 function pumpTransitionPaints() {
   _transitionPaintRaf = 0;
   if (!_screenHost || _transitioningFrames.size === 0) return;
+  for (const el of _transitioningFrames) {
+    if (!(el instanceof HTMLCanvasElement)) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0) syncBackingStore(el, box.width, box.height);
+    requestHostPaint(el);
+  }
   requestHostPaint(_screenHost);
   _transitionPaintRaf = requestAnimationFrame(pumpTransitionPaints);
 }
 
 /**
- * CSS left/top transitions on a frame box don't dirty the layoutsubtree
- * canvas on their own — without a per-frame requestPaint the bitmap stays
- * on the pre-transition frame (or snaps once via setFrame). Watch the
- * host and pump paints for the duration of left/top transitions.
+ * CSS left/top/width/height transitions on a frame box don't dirty the
+ * layoutsubtree canvas on their own — without a per-frame requestPaint the
+ * bitmap stays on the pre-transition frame (or snaps once via setFrame).
+ * Watch the host and pump paints (and backing-store size) for the duration.
  */
 function watchFrameTransitions(el: HTMLElement) {
   const onRun = (e: TransitionEvent) => {
     if (e.target !== el) return;
-    if (e.propertyName !== "left" && e.propertyName !== "top") return;
+    if (!isFrameBoxTransition(e)) return;
     _transitioningFrames.add(el);
     if (!_transitionPaintRaf) _transitionPaintRaf = requestAnimationFrame(pumpTransitionPaints);
   };
   const onDone = (e: TransitionEvent) => {
     if (e.target !== el) return;
-    if (e.propertyName !== "left" && e.propertyName !== "top") return;
+    if (!isFrameBoxTransition(e)) return;
     _transitioningFrames.delete(el);
+    if (el instanceof HTMLCanvasElement) {
+      const box = el.getBoundingClientRect();
+      if (box.width > 0 && box.height > 0) syncBackingStore(el, box.width, box.height);
+      requestHostPaint(el);
+    }
     if (_screenHost) requestHostPaint(_screenHost);
   };
   el.addEventListener("transitionrun", onRun);

@@ -39,7 +39,7 @@ jobs:
   # so it never contends with anything below — kept as its own job.
   format:
     name: check (format:check, xxs)
-    runs-on: namespace-profile-xxs
+    runs-on: [self-hosted, linux, ARM64, lima]
     steps:
       - uses: actions/checkout@v4.2.2
         with:
@@ -73,7 +73,7 @@ jobs:
   # this one) or PRs will park on "expected — waiting" forever.
   checks:
     name: check (checks, xs)
-    runs-on: namespace-profile-xs
+    runs-on: [self-hosted, linux, ARM64, lima]
     steps:
       - uses: actions/checkout@v4.2.2
         with:

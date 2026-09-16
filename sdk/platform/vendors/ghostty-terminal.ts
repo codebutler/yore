@@ -75,7 +75,14 @@ interface GhosttyCanvasRenderer {
   lastViewportY: number;
   rgbToCSS(r: number, g: number, b: number): string;
   setTheme(theme: GhosttyTheme): void;
+  getMetrics(): { width: number; height: number };
+  renderScrollbar(viewportY: number, scrollback: number, rows: number, opacity?: number): void;
+  ctx: CanvasRenderingContext2D;
+  canvas: HTMLCanvasElement;
+  devicePixelRatio: number;
+  theme: GhosttyTheme;
   __cbColorRemap?: boolean;
+  __cbScrollbarFlush?: boolean;
 }
 interface GhosttyTerminal {
   cols: number;
@@ -85,6 +92,12 @@ interface GhosttyTerminal {
   buffer?: { active?: GhosttyBuffer };
   onLinkActivate?: (uri: string) => void;
   customWheelEventHandler?: (e: WheelEvent) => boolean;
+  handleMouseDown(event: MouseEvent): void;
+  processScrollbarDrag(event: MouseEvent): void;
+  isDraggingScrollbar: boolean;
+  scrollbarDragStart: number | null;
+  scrollbarDragStartViewportY: number;
+  viewportY: number;
   loadAddon(addon: GhosttyFitAddon): void;
   onData(cb: (s: string) => void): void;
   onResize(cb: (e: { cols: number; rows: number }) => void): void;
@@ -101,7 +114,101 @@ interface GhosttyTerminal {
 }
 interface GhosttyFitAddon {
   fit(): void;
+  proposeDimensions(): { cols: number; rows: number } | undefined;
 }
+
+const SCROLLBAR_WIDTH = 8;
+
+/** ghostty-web's FitAddon subtracts 15px for a classic layout scrollbar
+ *  this renderer does not use — it paints an 8px overlay on the canvas. */
+function hostCellFit(
+  host: HTMLElement,
+  metrics: { width: number; height: number },
+): { cols: number; rows: number } {
+  return {
+    cols: Math.max(2, Math.floor(host.clientWidth / metrics.width)),
+    rows: Math.max(1, Math.floor(host.clientHeight / metrics.height)),
+  };
+}
+
+function fillHostCanvas(host: HTMLElement | null): void {
+  const canvas = host?.querySelector("canvas");
+  if (!canvas) return;
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
+}
+
+/** Paint the overlay scrollbar flush to the canvas edges. Upstream insets it
+ *  4px on every side, which stacks on FitAddon's unused 15px gutter. */
+function installScrollbarFlush(renderer: GhosttyCanvasRenderer): void {
+  if (renderer.__cbScrollbarFlush) return;
+  renderer.__cbScrollbarFlush = true;
+  renderer.renderScrollbar = function renderScrollbarFlush(
+    viewportY: number,
+    scrollback: number,
+    rows: number,
+    opacity = 1,
+  ): void {
+    const ctx = this.ctx;
+    const height = this.canvas.height / this.devicePixelRatio;
+    const width = this.canvas.width / this.devicePixelRatio;
+    const x = width - SCROLLBAR_WIDTH;
+    ctx.clearRect(x, 0, SCROLLBAR_WIDTH, height);
+    ctx.fillStyle = this.theme.background ?? "";
+    ctx.fillRect(x, 0, SCROLLBAR_WIDTH, height);
+    if (opacity <= 0 || scrollback === 0) return;
+    const thumbH = Math.max(20, (rows / (scrollback + rows)) * height);
+    const thumbY = (height - thumbH) * (1 - viewportY / scrollback);
+    ctx.fillStyle = `rgba(128, 128, 128, ${0.1 * opacity})`;
+    ctx.fillRect(x, 0, SCROLLBAR_WIDTH, height);
+    ctx.fillStyle = `rgba(128, 128, 128, ${(viewportY > 0 ? 0.5 : 0.3) * opacity})`;
+    ctx.fillRect(x, thumbY, SCROLLBAR_WIDTH, thumbH);
+  };
+}
+
+function installScrollbarInput(term: GhosttyTerminal): void {
+  term.handleMouseDown = (event) => {
+    const canvas = term.renderer?.canvas;
+    if (!canvas) return;
+    const scrollback = term.getScrollbackLength();
+    if (scrollback === 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const barLeft = rect.width - SCROLLBAR_WIDTH;
+    if (x < barLeft || x > rect.width) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    const thumbH = Math.max(20, (term.rows / (scrollback + term.rows)) * rect.height);
+    const thumbY = (rect.height - thumbH) * (1 - term.viewportY / scrollback);
+    if (y >= thumbY && y <= thumbY + thumbH) {
+      term.isDraggingScrollbar = true;
+      term.scrollbarDragStart = y;
+      term.scrollbarDragStartViewportY = term.viewportY;
+      canvas.style.userSelect = "none";
+      canvas.style.setProperty("-webkit-user-select", "none");
+      return;
+    }
+    const fraction = 1 - y / rect.height;
+    term.scrollToLine(Math.max(0, Math.min(scrollback, Math.round(fraction * scrollback))));
+  };
+  term.processScrollbarDrag = (event) => {
+    const canvas = term.renderer?.canvas;
+    if (!canvas || term.scrollbarDragStart === null) return;
+    const scrollback = term.getScrollbackLength();
+    if (scrollback === 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const delta = event.clientY - rect.top - term.scrollbarDragStart;
+    const thumbH = Math.max(20, (term.rows / (scrollback + term.rows)) * rect.height);
+    const travel = rect.height - thumbH;
+    const lineDelta = travel === 0 ? 0 : Math.round((-delta / travel) * scrollback);
+    term.scrollToLine(
+      Math.max(0, Math.min(scrollback, term.scrollbarDragStartViewportY + lineDelta)),
+    );
+  };
+}
+
 interface GhosttyTerminalCtor {
   new (opts: {
     fontFamily: string;
@@ -229,6 +336,17 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   }
   const fit = new FitAddon();
   term.loadAddon(fit);
+  let host: HTMLElement | null = null;
+  const originalPropose = fit.proposeDimensions.bind(fit);
+  fit.proposeDimensions = () => {
+    const fallback = originalPropose();
+    const renderer = term.renderer;
+    if (!host || !renderer) return fallback;
+    const metrics = renderer.getMetrics();
+    if (!metrics?.width || !metrics.height) return fallback;
+    return hostCellFit(host, metrics);
+  };
+  installScrollbarInput(term);
 
   const dataCbs = new Set<(b: Uint8Array) => void>();
   const resizeCbs = new Set<(e: { cols: number; rows: number }) => void>();
@@ -294,16 +412,16 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   );
 
   term.onData((s: string) => emitData(enc.encode(s)));
-  term.onResize(({ cols, rows }: { cols: number; rows: number }) =>
-    fire(resizeCbs, { cols, rows }),
-  );
+  term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
+    fillHostCanvas(host);
+    fire(resizeCbs, { cols, rows });
+  });
 
   // ── Mouse + focus reporting ───────────────────────────────────────────────
   // The engine tracks the DECSET modes (getMode) but never sends the reports,
   // and its own mouse listeners do text selection. Attach capture-phase
   // listeners on the host so they preempt selection while a program has mouse
   // tracking on; pass through (do nothing) otherwise so selection still works.
-  let host: HTMLElement | null = null;
   let dragging = false;
   let heldButton = 0; // the button held during a drag (e.button is 0 on move)
   const cellFromEvent = (e: MouseEvent) => {
@@ -369,6 +487,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     } catch {
       /* not yet laid out */
     }
+    fillHostCanvas(host);
   };
 
   const subscribe =
@@ -392,6 +511,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       const el = hostHandle;
       host = el;
       term.open(el);
+      if (term.renderer) installScrollbarFlush(term.renderer);
       el.addEventListener("mousedown", onMouseDown, true);
       el.addEventListener("mousemove", onMouseMove, true);
       document.addEventListener("mouseup", onMouseUp, true);

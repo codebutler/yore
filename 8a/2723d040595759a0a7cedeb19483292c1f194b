@@ -1,0 +1,31 @@
+sdk/platform/renderer/window-frame-renderer.ts
+  s_9846fbe9cb6734::t_c00029738f7321 1085-1086,1088-1095
+  s_9846fbe9cb6734::t_05f52eb0881fe5 1013-1018
+  s_9846fbe9cb6734::t_aac14c5931f148 777
+  s_9846fbe9cb6734::t_33abee469f670f 1118-1127
+  s_9846fbe9cb6734::t_dd8c4decf6ffea 1067-1069,1076
+sdk/platform/renderer/window-frame-renderer.test.ts
+  s_9846fbe9cb6734::t_8bacbd835bd457 98-99
+  s_9846fbe9cb6734::t_3f7e542f6b1e83 8
+  s_9846fbe9cb6734::t_c1920cbf3da7da 64-83
+sdk/gui/widgets/window.test.ts
+  s_9846fbe9cb6734::t_b22a828682ce4f 119-133
+sdk/gui/internal/window-frame/application-window.ts
+  s_9846fbe9cb6734::t_b9c160070a642d 87-88,97,105,107-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8a2723d040595759a0a7cedeb19483292c1f194b",
+  "prompts": {},
+  "sessions": {
+    "s_9846fbe9cb6734": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ed0608-02cb-4d44-a033-d98e9f6af073",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

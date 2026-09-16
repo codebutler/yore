@@ -1,9 +1,10 @@
-// calc.ts — the calculator, on the GPUI-style toolkit. The engine publishes its
-// state as signals; the view is built with typed fluent widgets that bind to
-// those signals (Solid model — fine-grained, retained). No CSS anywhere; the
-// app talks to its window only through the Window seam.
+// view.ts — the calculator view, on the GPUI-style toolkit. The engine (in
+// ./engine.ts) publishes its state as signals; this view is built with typed
+// fluent widgets that bind to those signals (Solid model — fine-grained,
+// retained). No CSS anywhere; the app talks to its window only through the
+// Window seam.
 
-import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { computed } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Label,
@@ -13,179 +14,11 @@ import {
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { Engine, LAYOUT, type Key } from "./engine.ts";
 
+// Shared by the desktop entry and the headless renderer hosts so they can't
+// drift; lives here because those hosts must stay off the gui-app import graph.
 export const CALC_FRAME_OPTIONS = { name: "Calc", noResize: true, noMaximize: true } as const;
-
-type Op = "+" | "-" | "*" | "/";
-const MAX = 12;
-
-function fmt(n: number): string {
-  if (!Number.isFinite(n)) return "Error";
-  if (n === 0) return "0";
-  const abs = Math.abs(n);
-  if (abs >= 1e12 || abs < 1e-6) return n.toExponential(6).replace(/\.?0+e/, "e");
-  let s = parseFloat(n.toPrecision(12)).toString();
-  if (s.length > MAX) s = parseFloat(n.toPrecision(MAX - 1)).toString();
-  return s;
-}
-function applyOp(a: number, b: number, op: Op): number {
-  switch (op) {
-    case "+":
-      return a + b;
-    case "-":
-      return a - b;
-    case "*":
-      return a * b;
-    case "/":
-      return b === 0 ? Infinity : a / b;
-  }
-}
-
-export class Engine {
-  readonly display = signal("0");
-  readonly pending = signal<Op | null>(null);
-  private acc: number | null = null;
-  private op: Op | null = null;
-  private fresh = true;
-  private evaluated = false;
-
-  private cur(): number {
-    return parseFloat(this.display.get());
-  }
-  private syncPending(): void {
-    this.pending.set(this.evaluated ? null : this.op);
-  }
-
-  digit(d: string): void {
-    if (this.evaluated) {
-      this.acc = null;
-      this.op = null;
-    }
-    if (this.fresh || this.evaluated) {
-      this.display.set(d);
-    } else {
-      const cur = this.display.get();
-      if (cur.replace("-", "").replace(".", "").length < MAX) {
-        this.display.set(cur === "0" ? d : cur + d);
-      }
-    }
-    this.fresh = false;
-    this.evaluated = false;
-    this.syncPending();
-  }
-  dot(): void {
-    if (this.evaluated || this.fresh) {
-      this.display.set("0.");
-      this.fresh = false;
-      this.evaluated = false;
-    } else if (!this.display.get().includes(".")) {
-      this.display.set(this.display.get() + ".");
-    }
-    this.syncPending();
-  }
-  setOp(op: Op): void {
-    const cur = this.cur();
-    if (this.acc === null) {
-      this.acc = cur;
-    } else if (!this.fresh && this.op !== null) {
-      this.acc = applyOp(this.acc, cur, this.op);
-      this.display.set(fmt(this.acc));
-    }
-    this.op = op;
-    this.fresh = true;
-    this.evaluated = false;
-    this.syncPending();
-  }
-  equals(): void {
-    if (this.op === null || this.acc === null) return;
-    const r = applyOp(this.acc, this.cur(), this.op);
-    this.display.set(fmt(r));
-    this.acc = r;
-    this.op = null;
-    this.fresh = true;
-    this.evaluated = true;
-    this.syncPending();
-  }
-  clear(): void {
-    this.acc = null;
-    this.op = null;
-    this.fresh = true;
-    this.evaluated = false;
-    this.display.set("0");
-    this.syncPending();
-  }
-  negate(): void {
-    const d = this.display.get();
-    if (d !== "0") this.display.set(d.startsWith("-") ? d.slice(1) : "-" + d);
-  }
-  percent(): void {
-    this.display.set(fmt(this.cur() / 100));
-    this.fresh = false;
-  }
-}
-
-interface Key {
-  label: string;
-  run: (e: Engine) => void;
-  // Keyboard inputs (lowercased e.key) and script-verb aliases that trigger
-  // this action, in addition to clicking the button.
-  keys?: string[];
-  op?: Op;
-  span?: number;
-}
-const LAYOUT: Key[] = [
-  { label: "C", keys: ["c", "clear", "escape", "delete"], run: (e) => e.clear() },
-  { label: "±", keys: ["±", "negate"], run: (e) => e.negate() },
-  { label: "%", keys: ["%", "percent"], run: (e) => e.percent() },
-  { label: "÷", keys: ["/"], op: "/", run: (e) => e.setOp("/") },
-  { label: "7", keys: ["7"], run: (e) => e.digit("7") },
-  { label: "8", keys: ["8"], run: (e) => e.digit("8") },
-  { label: "9", keys: ["9"], run: (e) => e.digit("9") },
-  { label: "×", keys: ["*", "x"], op: "*", run: (e) => e.setOp("*") },
-  { label: "4", keys: ["4"], run: (e) => e.digit("4") },
-  { label: "5", keys: ["5"], run: (e) => e.digit("5") },
-  { label: "6", keys: ["6"], run: (e) => e.digit("6") },
-  { label: "−", keys: ["-"], op: "-", run: (e) => e.setOp("-") },
-  { label: "1", keys: ["1"], run: (e) => e.digit("1") },
-  { label: "2", keys: ["2"], run: (e) => e.digit("2") },
-  { label: "3", keys: ["3"], run: (e) => e.digit("3") },
-  { label: "+", keys: ["+"], op: "+", run: (e) => e.setOp("+") },
-  { label: "0", keys: ["0"], span: 2, run: (e) => e.digit("0") },
-  { label: ".", keys: ["."], run: (e) => e.dot() },
-  { label: "=", keys: ["=", "enter", "equals"], run: (e) => e.equals() },
-];
-
-// Run the LAYOUT action a key triggers. Returns false if no key matches (the
-// keyboard handler lets it pass through; the script verb turns it into BAD_ARGS).
-export function dispatchKey(eng: Engine, raw: string): boolean {
-  const k = raw.toLowerCase();
-  const entry = LAYOUT.find((key) => key.keys?.includes(k));
-  if (!entry) return false;
-  entry.run(eng);
-  return true;
-}
-
-function displayView(eng: Engine): Label {
-  return new Label()
-    .ariaLabel("Calculator display")
-    .bg(accent(0.04))
-    .color(fg(0.9))
-    .border(accent(0.3))
-    .rounded(0)
-    .padX(10)
-    .padY(8)
-    .minW(0)
-    .textAlign("right")
-    .size(26)
-    .lineHeight(1.05)
-    .displayFont()
-    .nowrap()
-    .bindText(eng.display);
-}
-
-function keypadView(eng: Engine, cx: ViewCx): Grid {
-  return new Grid(4).gap(4).children(LAYOUT.map((k) => keyView(eng, k, cx)));
-}
 
 // One keypad button, the original calculator look exactly: square 18px keys
 // with no rounding. Plain keys ride the shared Button default wash (accent .1
@@ -228,12 +61,12 @@ function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
 }
 
 // Calc as a GPUI-shaped View (a setup function, run once under the View's
-// ownership scope): the Engine is an owned model (cx.new); every LAYOUT key is a
-// named action; the keyboard keymap and the buttons both dispatch those actions.
-// The display/keypad views bind to the engine's signals and update in place (no
-// re-render). Returns the root window + the engine (the app-facing handle).
-function calcView(cx: ViewCx): { root: Window; engine: Engine } {
-  const model = cx.new(new Engine()); // GPUI cx.new — owned model
+// ownership scope): the engine is adopted as an owned model (cx.new); every
+// LAYOUT key is a named action; the keyboard keymap and the buttons both
+// dispatch those actions. The display/keypad views bind to the engine's
+// signals and update in place (no re-render).
+function calcView(cx: ViewCx, engine: Engine): { root: Window } {
+  const model = cx.new(engine); // GPUI cx.new — owned model
   const eng = model.peek();
 
   // Actions + keymap: each key label is an action running the engine method;
@@ -245,11 +78,29 @@ function calcView(cx: ViewCx): { root: Window; engine: Engine } {
   }
   cx.bindKeys(keymap);
 
-  const root = cx.window.title("Calc");
-  root.gap(8).p(10).w(200).child(displayView(eng)).child(keypadView(eng, cx));
-  return { root, engine: eng };
+  const display = new Label()
+    .ariaLabel("Calculator display")
+    .bg(accent(0.04))
+    .color(fg(0.9))
+    .border(accent(0.3))
+    .rounded(0)
+    .padX(10)
+    .padY(8)
+    .minW(0)
+    .textAlign("right")
+    .size(26)
+    .lineHeight(1.05)
+    .displayFont()
+    .nowrap()
+    .bindText(eng.display);
+
+  const keypad = new Grid(4).gap(4).children(LAYOUT.map((k) => keyView(eng, k, cx)));
+
+  const root = cx.window.title(CALC_FRAME_OPTIONS.name);
+  root.gap(8).p(10).w(200).child(display).child(keypad);
+  return { root };
 }
 
-export function mountCalc(window: Window): Engine {
-  return mountView(window, calcView).engine;
+export function mountCalc(window: Window, engine: Engine): void {
+  mountView(window, (cx) => calcView(cx, engine));
 }

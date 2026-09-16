@@ -6,7 +6,8 @@ import { createCanvasUiEnvironment } from "/sdk/platform/renderer/canvas-ui-envi
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts";
 import { Glyph } from "/sdk/gui/widgets/glyph.ts";
 import { Window } from "/sdk/gui/widgets/window.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "/js/apps/calc/calc.ts";
+import { Engine } from "/js/apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "/js/apps/calc/view.ts";
 import { SingleWindowPolicy } from "/scripts/renderer/single-window-policy.ts";
 
 let canvasAssets;
@@ -84,7 +85,8 @@ export async function mountCanvasCalculator(presentation = "software", left = 30
   environment.mount(root);
   const policy = new SingleWindowPolicy(root);
   policy.restore();
-  const engine = mountCalc(root);
+  const engine = new Engine();
+  mountCalc(root, engine);
   const outside = document.createElement("input");
   outside.setAttribute("aria-label", "Canvas calculator outside focus");
   outside.style.cssText = "position:fixed;left:-1000px;top:0";

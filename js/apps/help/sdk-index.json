@@ -44,14 +44,15 @@
         {
           "path": "js/anim-speed.ts",
           "title": "anim-speed",
-          "blurb": "Animation speed control — a global multiplier for the html-canvas effects (genie minimize/restore, the desktop cube).",
+          "blurb": "Animation speed control — a global multiplier for the compositor effects (genie minimize/restore, the desktop cube).",
           "exports": ["animScale", "setAnimScale", "shiftSlow", "animDuration"]
         },
         {
           "path": "js/app-mount.ts",
           "title": "app-mount",
-          "blurb": "mountWindow(manifest) — creates a <yore-window> from JS and inserts it into the desktop.",
+          "blurb": "",
           "exports": [
+            "revealFontReadyWindows",
             "getInstanceWindow",
             "getSingletonWindow",
             "clearInstanceCache",
@@ -75,7 +76,6 @@
             "unregisterWindow",
             "appWindows",
             "isAppWindowVisible",
-            "appWindowHandles",
             "registerTrayIcon",
             "unregisterTrayIcon",
             "quitApp",
@@ -111,22 +111,9 @@
           "exports": ["storage"]
         },
         {
-          "path": "js/app-styles.ts",
-          "title": "app-styles",
-          "blurb": "Shared stylesheet bundle adopted into every isolated app's shadow root.",
-          "exports": [
-            "windowBodySheet",
-            "layeredWindowBodySheet",
-            "LEGACY_BASE_LAYER",
-            "appBaseSheets",
-            "layeredBaseSheets",
-            "resolveAppSheets"
-          ]
-        },
-        {
           "path": "js/audio.ts",
           "title": "audio",
-          "blurb": "Audio POLICY: the desktop-wide master volume/mute preference (persisted + mirrored on the bus), the system beep, and …",
+          "blurb": "Audio POLICY: the desktop-wide master volume/mute preference (persisted + mirrored on the bus) and the system beep.",
           "exports": [
             "TOPIC_AUDIO",
             "audioProp",
@@ -135,7 +122,7 @@
             "setMasterVolume",
             "setMuted",
             "beep",
-            "loadScript"
+            "soundFontUrl"
           ]
         },
         {
@@ -173,21 +160,6 @@
           ]
         },
         {
-          "path": "js/base-sheet.ts",
-          "title": "base-sheet",
-          "blurb": "Toolkit-owned base layer — the reset/utility-class library (base.css), the .px-* glyph library (icons.css), and the c…",
-          "exports": [
-            "SCROLLBAR_CSS",
-            "baseSheet",
-            "iconsSheet",
-            "scrollbarSheet",
-            "layeredBaseSheet",
-            "layeredIconsSheet",
-            "layeredScrollbarSheet",
-            "installDocumentBaseSheets"
-          ]
-        },
-        {
           "path": "js/boot-flags.ts",
           "title": "boot-flags",
           "blurb": "Automation / headed-session guards for boot chrome.",
@@ -204,6 +176,12 @@
             "runBootSession",
             "revealDesktop"
           ]
+        },
+        {
+          "path": "js/bootstrap-ui.ts",
+          "title": "bootstrap-ui",
+          "blurb": "The desktop entry point chooses its renderer before launching any UI.",
+          "exports": ["desktopUi"]
         },
         {
           "path": "js/bus.ts",
@@ -236,12 +214,6 @@
           ]
         },
         {
-          "path": "js/css-import.ts",
-          "title": "css-import",
-          "blurb": "Cross-browser shim for `import sheet from './x.css' with { type: 'css' }`.",
-          "exports": ["absolutizeUrls", "importCss"]
-        },
-        {
           "path": "js/cursor.ts",
           "title": "cursor",
           "blurb": "Tracks the most recent pointer position on the window.",
@@ -254,15 +226,9 @@
           "exports": ["cursorColorForPubkey"]
         },
         {
-          "path": "js/cursor-paths.ts",
-          "title": "cursor-paths",
-          "blurb": "Absolute-resolve the custom cursor URLs so they survive subpath hosting.",
-          "exports": ["installCursorPaths"]
-        },
-        {
           "path": "js/desktop-obstacles.ts",
           "title": "desktop-obstacles",
-          "blurb": "Shared \"what are the windows / dock / chrome doing right now\" service.",
+          "blurb": "Semantic obstacle queries used by wallpaper toys.",
           "exports": ["getObstacleRects", "getObstacleCellSet", "fillObstacleMask", "punchObstacle"]
         },
         {
@@ -298,9 +264,15 @@
           "exports": ["buildExportMenuItem", "runExport"]
         },
         {
+          "path": "js/doc-export-record.ts",
+          "title": "doc-export-record",
+          "blurb": "Pure payload shaping for document exports.",
+          "exports": ["recordFor"]
+        },
+        {
           "path": "js/document-window.ts",
           "title": "document-window",
-          "blurb": "System-level \"Document window\" helper.",
+          "blurb": "",
           "exports": [
             "nextDraftName",
             "createDraft",
@@ -322,19 +294,6 @@
           "exports": ["dropOnFolder"]
         },
         {
-          "path": "js/drop-targets.ts",
-          "title": "drop-targets",
-          "blurb": "HTML5 drag-and-drop helpers shared by the desktop and Filer.",
-          "exports": [
-            "DRAG_TYPE",
-            "DRAG_TYPE_ICON",
-            "consumeUncaughtDropFlag",
-            "makeDraggable",
-            "readDragPaths",
-            "makeFolderDropTarget"
-          ]
-        },
-        {
           "path": "js/emscripten-slot.ts",
           "title": "emscripten-slot",
           "blurb": "Exclusive slot for classic-script SDL/emscripten engines.",
@@ -353,38 +312,16 @@
           "exports": ["YoreError"]
         },
         {
-          "path": "js/export-pdf.ts",
-          "title": "export-pdf",
-          "blurb": "PDF generation for the document-window Export feature.",
-          "exports": [
-            "pdfFromText",
-            "pdfFromImageSources",
-            "pdfFromElementPages",
-            "pdfFromTallElement",
-            "pdfFromHost"
-          ]
-        },
-        {
           "path": "js/external-drop.ts",
           "title": "external-drop",
           "blurb": "External file drag-and-drop import.",
-          "exports": [
-            "dataTransferHasFiles",
-            "extractDropFiles",
-            "recordForFile",
-            "importDropFilesInto"
-          ]
+          "exports": ["recordForFile", "importDropFilesInto", "importExternalDropFilesInto"]
         },
         {
           "path": "js/fancytext.ts",
           "title": "fancytext",
-          "blurb": "FancyText — picker dialog + 30-style SVG renderer.",
-          "exports": [
-            "FANCY_TEXT_STYLES",
-            "renderFancyText",
-            "renderFancyTextMarkup",
-            "openFancyTextPicker"
-          ]
+          "blurb": "FancyText picker and semantic renderer entry points shared by document apps.",
+          "exports": ["renderFancyTextMarkup", "openFancyTextPicker"]
         },
         {
           "path": "js/file-actions.ts",
@@ -413,14 +350,20 @@
         {
           "path": "js/file-picker.ts",
           "title": "file-picker",
-          "blurb": "Reusable file / directory picker dialog.",
+          "blurb": "",
           "exports": ["pickPath", "pickPath", "pickPath"]
+        },
+        {
+          "path": "js/file-transfer.ts",
+          "title": "file-transfer",
+          "blurb": "Value-only adapters between the VFS and the GUI file-transfer contract.",
+          "exports": ["prepareFileDragExport"]
         },
         {
           "path": "js/folder-view.ts",
           "title": "folder-view",
           "blurb": "Shared folder-view component.",
-          "exports": ["folderViewSheet", "createFolderView"]
+          "exports": ["createFolderView"]
         },
         {
           "path": "js/follow-by-id.ts",
@@ -462,10 +405,11 @@
           "title": "gui-app",
           "blurb": "mount an sdk/gui toolkit view inside a pc yore-window.",
           "exports": [
-            "windowChrome",
             "toolkitApp",
             "mountToolkitInstanceWindow",
             "onWindowClose",
+            "onAppWindowClose",
+            "frontmostAppWindow",
             "mountToolkitWindow"
           ]
         },
@@ -476,64 +420,28 @@
           "exports": ["createHostCommands", "installHostCommands"]
         },
         {
-          "path": "js/html-canvas.ts",
-          "title": "html-canvas",
-          "blurb": "html-in-canvas — permanent nested canvas hosts for system effects.",
-          "exports": [
-            "isSupported",
-            "isNestedSupported",
-            "hostsEnabled",
-            "screenHost",
-            "windowHostOf",
-            "windowShadow",
-            "wrapWindow",
-            "disposeWindowHost",
-            "installDesktopHost",
-            "setWindowHostSkipped",
-            "setWindowHostBitmapFrozen",
-            "captureDesktopHost",
-            "captureElement",
-            "captureWindow"
-          ]
-        },
-        {
           "path": "js/icon-glyph.ts",
           "title": "icon-glyph",
           "blurb": "Icon glyph resolution + painting.",
           "exports": [
+            "glyphFromName",
             "glyphForEntry",
             "glyphForApp",
             "glyphForPath",
-            "createGlyph",
-            "setGlyphSyncStatus",
-            "upgradeGlyphWhenDetected",
-            "paintGlyph"
+            "upgradeGlyphSpecWhenDetected"
           ]
         },
         {
           "path": "js/icon-menu.ts",
           "title": "icon-menu",
-          "blurb": "Shared context-menu builders for file/folder icons.",
+          "blurb": "",
           "exports": ["openIconMenu", "openFolderMenu"]
-        },
-        {
-          "path": "js/icon-tile.ts",
-          "title": "icon-tile",
-          "blurb": "Shared icon-tile behaviors.",
-          "exports": [
-            "iconTileSheet",
-            "adoptIconTileStyles",
-            "wireTileBehaviors",
-            "wireMarquee",
-            "arrowKeyTileNav",
-            "startInlineRename"
-          ]
         },
         {
           "path": "js/identicon.ts",
           "title": "identicon",
           "blurb": "Deterministic identicon avatars derived from a user's pubkey.",
-          "exports": ["identiconSvg", "identiconImg"]
+          "exports": ["identiconSvg"]
         },
         {
           "path": "js/identity.ts",
@@ -567,16 +475,10 @@
           "exports": ["netmaskFromPrefix", "buildInterfaces", "renderIfconfig", "runIfconfig"]
         },
         {
-          "path": "js/input-capture.ts",
-          "title": "input-capture",
-          "blurb": "Input-capture detection — leaf module (no listeners, safe under bun test).",
-          "exports": ["ATTR_CAPTURE_INPUT", "isInputCaptured"]
-        },
-        {
           "path": "js/keyboard.ts",
           "title": "keyboard",
           "blurb": "Global keyboard event broker.",
-          "exports": ["pushHandler", "isTextInput", "isTextInput", "isTextInput", "isTextInput"]
+          "exports": ["pushHandler", "isTextInput"]
         },
         {
           "path": "js/magic.ts",
@@ -617,12 +519,6 @@
           "exports": ["TOPIC_META_TAP"]
         },
         {
-          "path": "js/midi-fluidsynth.ts",
-          "title": "midi-fluidsynth",
-          "blurb": "FluidSynth WASM backend via js-synthesizer with the built-in SMF player.",
-          "exports": ["FluidSynthBackend"]
-        },
-        {
           "path": "js/midi-playback.ts",
           "title": "midi-playback",
           "blurb": "Shared MIDI playback helpers.",
@@ -643,7 +539,7 @@
         {
           "path": "js/notify.ts",
           "title": "notify",
-          "blurb": "Shared transient desktop notifications.",
+          "blurb": "",
           "exports": ["notify", "notifyProgress"]
         },
         {
@@ -655,7 +551,7 @@
         {
           "path": "js/path-bar.ts",
           "title": "path-bar",
-          "blurb": "Hybrid path bar — Back/Forward/Up nav buttons + a breadcrumb frame that toggles to a free-text path input, with folde…",
+          "blurb": "Retained Back/Forward/Up + breadcrumb/type-a-path widget shared by Filer and the file picker.",
           "exports": ["PathBar"]
         },
         {
@@ -680,7 +576,7 @@
         {
           "path": "js/places-tree.ts",
           "title": "places-tree",
-          "blurb": "Shared \"Locations\" tree store — the places sidebar model used by BOTH Filer (js/apps/filer/) and the open/save file p…",
+          "blurb": "",
           "exports": ["HOST_SLOT_ID", "isHostSlotId", "createTreeStore"]
         },
         {
@@ -698,7 +594,7 @@
         {
           "path": "js/quick-look.ts",
           "title": "quick-look",
-          "blurb": "Quick Look — a transient HUD that previews a VFS entry's contents without opening its parent app.",
+          "blurb": "",
           "exports": ["isQuickLookOpen", "closeQuickLook", "openQuickLook", "toggleQuickLook"]
         },
         {
@@ -710,7 +606,7 @@
         {
           "path": "js/run-dialog.ts",
           "title": "run-dialog",
-          "blurb": "Run dialog — keyboard-driven launcher.",
+          "blurb": "",
           "exports": ["openRunDialog", "initRunDialog"]
         },
         {
@@ -735,7 +631,7 @@
         {
           "path": "js/screensaver-runner.ts",
           "title": "screensaver-runner",
-          "blurb": "Screensaver runner — the full-screen takeover RUNTIME for a saver visual.",
+          "blurb": "",
           "exports": [
             "TOPIC_SCREENSAVER_ACTIVE",
             "screensaverActive",
@@ -746,22 +642,10 @@
           ]
         },
         {
-          "path": "js/shadow-selection.ts",
-          "title": "shadow-selection",
-          "blurb": "Selection helpers for contenteditable content that may live inside a window's shadow root.",
-          "exports": ["editorSelection", "savedRangeWithin", "restoreRange", "selectionInside"]
-        },
-        {
-          "path": "js/splitter.ts",
-          "title": "splitter",
-          "blurb": "Lightweight pane splitter — drag a thin divider between two flex children to resize them.",
-          "exports": ["wireSplitter"]
-        },
-        {
           "path": "js/ssh-client.ts",
           "title": "ssh-client",
           "blurb": "OpenSSH client for the Yore Shell (`ssh user@host`).",
-          "exports": ["parseSshArgv", "runSsh"]
+          "exports": ["parseSshArgv", "createSshReadQueue", "runSsh"]
         },
         {
           "path": "js/startup.ts",
@@ -794,34 +678,22 @@
           "exports": ["now", "yyyymmdd"]
         },
         {
-          "path": "js/tooltip.ts",
-          "title": "tooltip",
-          "blurb": "Global hover-tooltip manager.",
-          "exports": [
-            "showTooltipAt",
-            "hideTooltip",
-            "refreshIfShowing",
-            "tooltip",
-            "installTooltipManager"
-          ]
-        },
-        {
           "path": "js/type-detect.ts",
           "title": "type-detect",
           "blurb": "VFS-level file-type detection for entries that carry no useful type/creator metadata (extension-less files, terminal-…",
           "exports": ["detectEntry", "detectBytes"]
         },
         {
+          "path": "js/ui-environment.ts",
+          "title": "ui-environment",
+          "blurb": "",
+          "exports": ["desktopEnvironment", "installDesktopEnvironment"]
+        },
+        {
           "path": "js/undo-history.ts",
           "title": "undo-history",
           "blurb": "Reusable snapshot-based undo/redo history for the document apps (Page, Sheet, Slide, Text, Paint).",
-          "exports": [
-            "createHistory",
-            "historyKeydown",
-            "historyKeydown",
-            "historyKeydown",
-            "historyKeydown"
-          ]
+          "exports": ["createHistory", "historyKeydown"]
         },
         {
           "path": "js/url-schemes.ts",
@@ -848,11 +720,12 @@
         {
           "path": "js/virtual-desktops.ts",
           "title": "virtual-desktops",
-          "blurb": "Virtual desktops (workspaces) + the Compiz cube transition.",
+          "blurb": "",
           "exports": [
             "NUM_DESKTOPS",
             "isOnCurrentWorkspace",
             "currentDesktop",
+            "isDesktopSwitching",
             "moveWindowToDesktop",
             "switchToDesktop",
             "nextDesktop",
@@ -862,26 +735,16 @@
           ]
         },
         {
-          "path": "js/wasm-canvas.ts",
-          "title": "wasm-canvas",
-          "blurb": "Shadow-DOM canvas adapter for SDL2/Emscripten apps (#201, diagnosed in PR #196).",
-          "exports": [
-            "adaptShadowCanvas",
-            "installCanvasRefocus",
-            "routeWindowTitle",
-            "dropEngineEventListeners"
-          ]
-        },
-        {
           "path": "js/window-actions.ts",
           "title": "window-actions",
-          "blurb": "Window lifecycle: close / minimize / restore / maximize / show / hide.",
+          "blurb": "",
           "exports": [
             "SHOW_HIDE_MS",
             "TOPIC_BEFORE_MINIMIZE",
             "TOPIC_BEFORE_CLOSE",
             "TOPIC_WINDOW_CLOSED",
             "showWindowGroup",
+            "playRevealEffect",
             "requestAttention",
             "setWindowDirty",
             "hideWindowGroup",
@@ -890,6 +753,7 @@
             "hideSingleWindow",
             "showSingleWindow",
             "minimizeWindow",
+            "minimizeAllWindows",
             "restoreWindow",
             "toggleMaximize",
             "maximizeWindow",
@@ -907,7 +771,7 @@
         {
           "path": "js/window-shortcuts.ts",
           "title": "window-shortcuts",
-          "blurb": "Global window-level keyboard shortcuts.",
+          "blurb": "",
           "exports": ["initWindowShortcuts", "toggleHelp"]
         },
         {
@@ -915,12 +779,6 @@
           "title": "window-snap-prefs",
           "blurb": "Snap-windows-to-grid preference.",
           "exports": ["snapEnabled", "setSnapEnabled"]
-        },
-        {
-          "path": "js/windows.ts",
-          "title": "windows",
-          "blurb": "Thin compat layer over js/window-manager.",
-          "exports": ["layoutWindows", "initWindows", "openWindow"]
         }
       ]
     },
@@ -933,12 +791,6 @@
           "title": "seek-bar",
           "blurb": "Shared seek-bar component.",
           "exports": ["SeekBar", "createSeekBar"]
-        },
-        {
-          "path": "js/components/virtual-list.ts",
-          "title": "virtual-list",
-          "blurb": "Thin vanilla wrapper around @tanstack/virtual-core: renders only the visible window of a (potentially huge) flat list…",
-          "exports": ["createVirtualList"]
         }
       ]
     },
@@ -968,7 +820,7 @@
         {
           "path": "js/vfs/host-mount.ts",
           "title": "host-mount",
-          "blurb": "Host-folder mounting service — \"mounts\" a folder from the real host computer into the VFS via the File System Access …",
+          "blurb": "Host-folder mounting service.",
           "exports": [
             "supportsHostMounts",
             "mountHostFolder",
@@ -1071,6 +923,8 @@
             "truncateParts",
             "byteLengthOf",
             "asBlob",
+            "liveWriteSize",
+            "liveWriteSizes",
             "createWriter"
           ]
         },
@@ -1119,7 +973,7 @@
         {
           "path": "js/taskbar/context-menu.ts",
           "title": "context-menu",
-          "blurb": "Right-click menu for the taskbar.",
+          "blurb": "",
           "exports": ["initTaskbarContextMenu"]
         },
         {
@@ -1139,13 +993,13 @@
         {
           "path": "js/taskbar/index.ts",
           "title": "index",
-          "blurb": "Body-owned taskbar composition.",
+          "blurb": "",
           "exports": ["initTaskbar"]
         },
         {
           "path": "js/taskbar/quick-launch.ts",
           "title": "quick-launch",
-          "blurb": "Quick Launch strip — retained toolkit views over pinned alias entries.",
+          "blurb": "",
           "exports": [
             "isPinned",
             "pinToQuickLaunch",
@@ -1163,7 +1017,7 @@
         {
           "path": "js/taskbar/start-menu.ts",
           "title": "start-menu",
-          "blurb": "Start menu — VFS-backed rows rendered as toolkit widgets.",
+          "blurb": "",
           "exports": [
             "startMenuOpen",
             "positionQuickLaunchRoot",
@@ -1175,25 +1029,24 @@
         {
           "path": "js/taskbar/task-buttons.ts",
           "title": "task-buttons",
-          "blurb": "Task buttons.",
+          "blurb": "",
           "exports": ["createTaskButtons"]
         },
         {
           "path": "js/taskbar/task-preview.ts",
           "title": "task-preview",
-          "blurb": "Taskbar hover previews — a live thumbnail of the window above its task button.",
+          "blurb": "",
           "exports": ["attachPreview"]
         },
         {
           "path": "js/taskbar/tray.ts",
           "title": "tray",
-          "blurb": "System tray API.",
+          "blurb": "",
           "exports": [
             "createTray",
             "add",
             "has",
             "flashActivity",
-            "setStyleVars",
             "update",
             "remove",
             "flushPending",
@@ -1203,7 +1056,7 @@
         {
           "path": "js/taskbar/volume.ts",
           "title": "volume",
-          "blurb": "Volume control tray icon.",
+          "blurb": "",
           "exports": ["initVolume"]
         },
         {
@@ -1221,19 +1074,13 @@
         {
           "path": "js/desktop/context-menu.ts",
           "title": "context-menu",
-          "blurb": "Desktop right-click menu.",
+          "blurb": "",
           "exports": ["initDesktopContextMenu"]
-        },
-        {
-          "path": "js/desktop/icon-drag.ts",
-          "title": "icon-drag",
-          "blurb": "Desktop-icon source-side drag wiring via HTML5 DnD.",
-          "exports": ["wireDesktopIconDrag"]
         },
         {
           "path": "js/desktop/index.ts",
           "title": "index",
-          "blurb": "Desktop icon renderer.",
+          "blurb": "",
           "exports": ["saveBuiltinPosition", "initDesktop"]
         },
         {
@@ -1272,29 +1119,33 @@
         {
           "path": "js/window-manager/cluster.ts",
           "title": "cluster",
-          "blurb": "cross-window dock/cluster layout system (Amp's docked subordinate windows: Viz/Playlist/Sequencer hanging off the lea…",
+          "blurb": "Semantic cluster policy.",
           "exports": [
+            "restoreClusterDocks",
+            "saveClusterOpenState",
+            "restoreClusterOpenState",
             "ensureDefaultDocks",
             "isDescendantOf",
             "collectDockSubtree",
             "findDockTarget",
             "saveClusterDocks",
-            "bindClusterDrag",
-            "reflowCluster"
+            "reflowCluster",
+            "bindClusterDrag"
           ]
         },
         {
-          "path": "js/window-manager/dialog-host.ts",
-          "title": "dialog-host",
-          "blurb": "Modal hosting for mountWindow.",
-          "exports": ["createModalHost", "hostModal", "attachSheet"]
+          "path": "js/window-manager/deferred-window-reveals.ts",
+          "title": "deferred-window-reveals",
+          "blurb": "",
+          "exports": ["drainPendingWindowReveals"]
         },
         {
           "path": "js/window-manager/index.ts",
           "title": "index",
-          "blurb": "Window manager.",
+          "blurb": "DOM-free window policy.",
           "exports": [
             "TOPIC_WINDOWS_CHANGED",
+            "TOPIC_WINDOW_OPENED",
             "Z",
             "nextWindowZ",
             "nextStickyZ",
@@ -1307,12 +1158,11 @@
             "snapRectFor",
             "registerWindow",
             "unregisterWindow",
-            "listWindows",
             "listWindowHandles",
+            "listSemanticWindows",
             "setWindowRevealHook",
-            "setWindowOwner",
-            "clearWindowOwner",
             "bringToFront",
+            "activateWindow",
             "focusPrevious",
             "removeFromActiveStack",
             "activeWindow",
@@ -1320,7 +1170,6 @@
             "activeWindowGroup",
             "frontmostWindow",
             "notifyWindowDeactivated",
-            "syncWindowKeyHandler",
             "clampToViewport",
             "bindWindowFrame",
             "snap",
@@ -1333,16 +1182,59 @@
           ]
         },
         {
-          "path": "js/window-manager/window-el.ts",
-          "title": "window-el",
-          "blurb": "the shared \"is this a window\" selector.",
+          "path": "js/window-manager/semantic-window.ts",
+          "title": "semantic-window",
+          "blurb": "Internal bridge between the semantic application Window and the native window-manager handle.",
           "exports": [
-            "WINDOW_SEL",
-            "closestWindow",
-            "isWindowEl",
-            "isWindowMinimized",
-            "isWindowClosed"
+            "registerSemanticWindow",
+            "semanticWindowHandle",
+            "semanticWindowForHandle",
+            "frameStateFor",
+            "applyFrameStateFor",
+            "captureFrameStateFor",
+            "nativeWindowHandle"
           ]
+        },
+        {
+          "path": "js/window-manager/window-instance.ts",
+          "title": "window-instance",
+          "blurb": "Per-window application records live here instead of on renderer-owned DOM nodes.",
+          "exports": [
+            "createWindowInstanceKey",
+            "getWindowInstance",
+            "setWindowInstance",
+            "deleteWindowInstance"
+          ]
+        },
+        {
+          "path": "js/window-manager/window-policy-state.ts",
+          "title": "window-policy-state",
+          "blurb": "Per-window document policy state.",
+          "exports": [
+            "setWindowHistory",
+            "getWindowHistory",
+            "setWindowRevert",
+            "getWindowRevert",
+            "setWindowClosePrompt",
+            "getWindowClosePrompt",
+            "isWindowDocumentEdited",
+            "setWindowDocumentEdited",
+            "setWindowDocumentDirtyApplier",
+            "applyWindowDocumentDirty",
+            "clearWindowPolicyState"
+          ]
+        },
+        {
+          "path": "js/window-manager/window-preview.ts",
+          "title": "window-preview",
+          "blurb": "Semantic preview API; bitmap capture is renderer-owned.",
+          "exports": ["captureWindowPreview"]
+        },
+        {
+          "path": "js/window-manager/window-state.ts",
+          "title": "window-state",
+          "blurb": "Per-window policy state that must not be stored on the renderer-owned DOM node.",
+          "exports": ["windowAnimationState", "clearWindowAnimationState"]
         }
       ]
     },
@@ -1397,7 +1289,7 @@
         {
           "path": "js/network/tray.ts",
           "title": "tray",
-          "blurb": "YoreNet's always-on chrome: the tray icon (state glyph, click/context menu) and the toasts that narrate a dial (progr…",
+          "blurb": "",
           "exports": ["openNetworkStatus", "initNetwork"]
         }
       ]
@@ -1924,7 +1816,7 @@
         {
           "path": "js/lib/toy-shell.ts",
           "title": "toy-shell",
-          "blurb": "Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders, Mines, Turing, Tetris, Asteroids, Walls).",
+          "blurb": "",
           "exports": ["buildToyShell", "makeWallpaperHost", "makeWindowedHost"]
         },
         {
@@ -2670,7 +2562,12 @@
           "path": "js/linux/boot-progress.ts",
           "title": "boot-progress",
           "blurb": "",
-          "exports": ["presentLinuxBootProgress"]
+          "exports": [
+            "isHostEngineLog",
+            "isUserspaceStatusLine",
+            "lastGuestStatusLine",
+            "presentLinuxBootProgress"
+          ]
         },
         {
           "path": "js/linux/desktop-entries.ts",
@@ -2738,6 +2635,7 @@
             "linuxHomeDir",
             "ensureLinuxTree",
             "loadLinuxState",
+            "commitInstalledLinuxState",
             "saveLinuxState",
             "saveStateDiskOverlay",
             "appendStateDiskOverlay",
@@ -2752,6 +2650,7 @@
             "acknowledgeGuestBootExport",
             "guestBootCommitMatches",
             "guestBootExportManifest",
+            "guestBootExportProgress",
             "loadBootMirror",
             "loadBootGeneration",
             "listBootGenerations",
@@ -2786,35 +2685,22 @@
           ]
         },
         {
-          "path": "js/linux/wayland-compositor.ts",
-          "title": "wayland-compositor",
-          "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",
-          "exports": ["getWaylandCompositor"]
+          "path": "js/linux/wayland-surface-backing.ts",
+          "title": "wayland-surface-backing",
+          "blurb": "Device-pixel backing for a Wayland surface whose logical size is CSS px.",
+          "exports": ["waylandSurfaceBacking", "displayPixelRatio"]
         },
         {
-          "path": "js/linux/wl-map-policy.ts",
-          "title": "wl-map-policy",
-          "blurb": "when a guest Wayland toplevel becomes a yore-window.",
-          "exports": [
-            "clientDisplayTitle",
-            "bufferLooksLikeClient",
-            "shouldMapToplevel",
-            "hideFromTaskbar",
-            "geometryLooksLikeCsd",
-            "clientDrawsDecorations"
-          ]
+          "path": "js/linux/wayland-window-body-size.ts",
+          "title": "wayland-window-body-size",
+          "blurb": "",
+          "exports": ["setWaylandWindowBodySize"]
         },
         {
-          "path": "js/linux/wl-resize.ts",
-          "title": "wl-resize",
-          "blurb": "pure geometry for a guest-initiated (CSD) interactive resize.",
-          "exports": [
-            "RESIZE_TOP",
-            "RESIZE_BOTTOM",
-            "RESIZE_LEFT",
-            "RESIZE_RIGHT",
-            "computeResizeGeometry"
-          ]
+          "path": "js/linux/wayland-window-host.ts",
+          "title": "wayland-window-host",
+          "blurb": "",
+          "exports": ["waylandWindowHost"]
         }
       ]
     },
@@ -3275,7 +3161,7 @@
         {
           "path": "js/folder-sync/tray.ts",
           "title": "tray",
-          "blurb": "Tray icon while any sync share is configured.",
+          "blurb": "",
           "exports": ["syncTray"]
         }
       ]
@@ -3285,15 +3171,9 @@
       "label": "js/gecko",
       "modules": [
         {
-          "path": "js/gecko/boot.ts",
-          "title": "boot",
-          "blurb": "install the gecko disc, load the bundle, construct a Gecko instance with Module.tcpTransport wired to vnet hostConnect.",
-          "exports": ["GECKO_PKG", "engineEnv", "bootGecko"]
-        },
-        {
           "path": "js/gecko/chrome.ts",
           "title": "chrome",
-          "blurb": "map Gecko embedder chrome syscalls onto Yore OS widgets.",
+          "blurb": "",
           "exports": [
             "chromeDebugEnabled",
             "dbg",
@@ -3301,6 +3181,7 @@
             "reverseContextMenuInfo",
             "engineToViewport",
             "contextMenuItems",
+            "showContextMenuAt",
             "showContextMenu",
             "decodePopupProtocol",
             "encodePopupProtocol",
@@ -3309,10 +3190,10 @@
           ]
         },
         {
-          "path": "js/gecko/index.ts",
-          "title": "index",
-          "blurb": "js/gecko/ — cross-app Gecko engine service (hoisted like js/mail/, js/buddies/).",
-          "exports": ["createGeckoEngine"]
+          "path": "js/gecko/controller.ts",
+          "title": "controller",
+          "blurb": "Surf's Gecko policy bundle.",
+          "exports": ["createGeckoController"]
         },
         {
           "path": "js/gecko/poller.ts",
@@ -3327,12 +3208,6 @@
             "EVAL_LOCATION",
             "EVAL_TITLE"
           ]
-        },
-        {
-          "path": "js/gecko/popup-host.ts",
-          "title": "popup-host",
-          "blurb": "host nsMenuPopupFrame pixels in Yore Surfaces.",
-          "exports": ["createPopupHost"]
         },
         {
           "path": "js/gecko/transport.ts",
@@ -4012,7 +3887,7 @@
         {
           "path": "js/vfs/backends/host-fs.ts",
           "title": "host-fs",
-          "blurb": "hostFS — read/write VFS backend serving a host-computer folder through a File System Access API directory handle (Chr…",
+          "blurb": "hostFS — VFS backend for a platform-owned host-directory grant.",
           "exports": ["createHostFs"]
         },
         {
@@ -4340,68 +4215,16 @@
       "label": "js/window-effects",
       "modules": [
         {
-          "path": "js/window-effects/burn.ts",
-          "title": "burn",
-          "blurb": "Burn — Compiz's \"close window with fire\".",
-          "exports": ["BASE_DURATION", "runBurn"]
-        },
-        {
-          "path": "js/window-effects/cube.ts",
-          "title": "cube",
-          "blurb": "Compiz desktop cube — the 3D rotating-cube workspace switch.",
-          "exports": ["warmCube", "primeCube", "runCube"]
-        },
-        {
-          "path": "js/window-effects/genie.ts",
-          "title": "genie",
-          "blurb": "Genie minimize/restore — the macOS \"suck into the dock\" warp.",
-          "exports": ["BASE_DURATION", "runGenie"]
-        },
-        {
-          "path": "js/window-effects/gl-stage.ts",
-          "title": "gl-stage",
-          "blurb": "Shared WebGL plumbing for the window effects (genie, cube, wobbly, burn).",
-          "exports": [
-            "createStage",
-            "compileProgram",
-            "uniform",
-            "sizeStage",
-            "releaseStage",
-            "textureFromCanvas",
-            "updateTexture"
-          ]
-        },
-        {
           "path": "js/window-effects/prefs.ts",
           "title": "prefs",
           "blurb": "Desktop-effect toggles.",
-          "exports": ["fxEnabled", "setFxEnabled", "fxList"]
-        },
-        {
-          "path": "js/window-effects/wobbly.ts",
-          "title": "wobbly",
-          "blurb": "Wobbly windows — drag/resize a window and it wobbles like jelly.",
-          "exports": ["beginWobble", "cancelWobble", "isWobbling"]
-        },
-        {
-          "path": "js/window-effects/wobbly-model.ts",
-          "title": "wobbly-model",
-          "blurb": "Wobbly windows — the spring lattice, with no DOM or GL in sight.",
           "exports": [
-            "GRID",
-            "SPRING_K",
-            "FRICTION",
-            "restPoint",
-            "anchorIndexFor",
-            "MIDDLE_ANCHOR",
-            "createModel",
-            "setAnchor",
-            "setRect",
-            "snapToRest",
-            "stepModel",
-            "isSettled",
-            "patchPoint",
-            "evaluateMesh"
+            "CLOSE_EFFECTS",
+            "fxEnabled",
+            "setFxEnabled",
+            "closeEffect",
+            "setCloseEffect",
+            "fxList"
           ]
         }
       ]

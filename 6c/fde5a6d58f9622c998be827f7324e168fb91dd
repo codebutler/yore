@@ -1,0 +1,71 @@
+docs/renderer-grid-conformance.md
+  s_16923b861f06f6::t_5e8cb1c625b160 13
+  s_b967034ec92a99::t_e3f36c7e0bc09f 12
+js/apps/calc/view.ts
+  s_16923b861f06f6::t_d740258eb7d47a 5
+  s_16923b861f06f6::t_4db7eef7bc9254 1-4,81-88
+  s_16923b861f06f6::t_de57dd76bc0ad3 65-68
+  s_16923b861f06f6::t_881ad25abc5819 64
+  s_16923b861f06f6::t_d4ab33cf0e58c6 19-20
+  s_16923b861f06f6::t_027cd58656e7ba 90-93
+  s_16923b861f06f6::t_85a678278c3e62 101,104-105
+  s_16923b861f06f6::t_1756066695b3cc 69
+  s_16923b861f06f6::t_d3971c8677dbd0 89
+  s_16923b861f06f6::t_24dc652ad49e95 94-96,98-100
+  s_16923b861f06f6::t_f25730c1d7b2de 7,17,97
+tsconfig.calc.nodom.json
+  s_16923b861f06f6::t_3e47ea74049842 4
+js/apps/calc/skia-renderer.test.ts
+  s_16923b861f06f6::t_5e3a170a53b85e 48
+  s_16923b861f06f6::t_65934f5ad6e9f1 11
+  s_16923b861f06f6::t_361fe54657f8aa 10
+  s_16923b861f06f6::t_ab6c534e60bb0b 72-73
+js/apps/calc/scripting.ts
+  s_16923b861f06f6::t_980595419e576a 14
+js/apps/calc/engine.ts
+  s_16923b861f06f6::t_40d6f33f0de9c2 1-154
+js/apps/calc/manifest.ts
+  s_16923b861f06f6::t_3176ea39208438 2-4
+scripts/check-calculator-imports.mjs
+  s_16923b861f06f6::t_12ea42c93ca51b 29
+scripts/e2e/fixtures/canvas-host.mjs
+  s_16923b861f06f6::t_1101a0cc2cf626 9-10
+  s_16923b861f06f6::t_d69675f90f2d7d 88-89
+docs/headless-calculator-renderer-plan.md
+  s_16923b861f06f6::t_21925a22189334 48-52
+docs/app-isolation.md
+  s_16923b861f06f6::t_49af2c01385fcb 205,321
+docs/renderer-correction-plan.md
+  s_16923b861f06f6::t_a4c4f647fd77eb 553-554
+scripts/render-calc.mjs
+  s_16923b861f06f6::t_e4373c6653a130 19-20
+  s_16923b861f06f6::t_028e9d038d4253 149-150
+js/apps/calc/index.ts
+  s_16923b861f06f6::t_4f604fecd72b4c 8
+  s_16923b861f06f6::t_a2b1be21fa7979 7
+  s_16923b861f06f6::t_f98da7809966ee 19-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6cfde5a6d58f9622c998be827f7324e168fb91dd",
+  "prompts": {},
+  "sessions": {
+    "s_16923b861f06f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97fdd95f-26fc-4afc-bcae-8fc029894749",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b967034ec92a99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f432aafe-71cf-4f7f-b40e-8b54f70add03",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

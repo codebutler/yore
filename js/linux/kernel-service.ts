@@ -27,6 +27,7 @@ import * as vfs from "../vfs/index.ts";
 import * as vnet from "../vnet/index.ts";
 import { wrapNetForDebug } from "./net-debug.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import type { LinuxMode } from "./mode.ts";
 import { lastGuestStatusLine } from "./boot-progress.ts";
 import { liveWriteSizes } from "../vfs/open-write.ts";
@@ -56,13 +57,7 @@ import {
 } from "./linux-store.ts";
 
 function linuxDebug(flag: string, prefix: string, payload: Record<string, unknown>) {
-  try {
-    if (globalThis.localStorage?.getItem(flag) === "1") {
-      console.log(prefix, payload);
-    }
-  } catch {
-    /* private-mode / non-window */
-  }
+  if (readLocalStorage(flag) === "1") console.log(prefix, payload);
 }
 
 function bootExportDbg(payload: Record<string, unknown>) {

@@ -19,6 +19,8 @@ import {
   onAccentChange,
   onColorSchemeChange,
   prefersDarkMode,
+  themeChannels,
+  desktopBackground,
 } from "../sdk/platform/preferences.ts";
 import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 import { verticalScrollOffset, viewport } from "../sdk/platform/viewport.ts";
@@ -38,21 +40,10 @@ type GridTheme = {
   text: number[];
 };
 
-function triplet(name: string, fallback: number[]): number[] {
-  const raw = document.documentElement
-    ? getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-    : "";
-  const value = raw.split(/\s+/).map(Number);
-  return value.length === 3 && value.every(Number.isFinite) ? value : fallback;
-}
-
 function t(): GridTheme {
-  const accent = triplet("--c-accent", dark ? [120, 180, 255] : [40, 70, 140]);
-  const fg = triplet("--c-fg", dark ? [180, 215, 255] : [40, 60, 120]);
-  const bg =
-    (document.documentElement &&
-      getComputedStyle(document.documentElement).getPropertyValue("--bg-desktop").trim()) ||
-    (dark ? "#070e1a" : "#e4ecf5");
+  const accent = themeChannels("accent", dark ? [120, 180, 255] : [40, 70, 140]);
+  const fg = themeChannels("foreground", dark ? [180, 215, 255] : [40, 60, 120]);
+  const bg = desktopBackground(dark ? "#070e1a" : "#e4ecf5");
   return {
     bg,
     minor: accent,

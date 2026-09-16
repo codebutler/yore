@@ -62,3 +62,35 @@ export function onMediaConditionChange(
   result.addEventListener("change", listener);
   return () => result.removeEventListener?.("change", listener);
 }
+
+function documentRoot(): Element | null {
+  return (
+    (globalThis as typeof globalThis & { document?: Document }).document?.documentElement ?? null
+  );
+}
+
+/** RGB channels of a `--c-<token>` theme colour read off the document root, or
+ *  `fallback` when there is no document or the token is unset. */
+export function themeChannels(
+  token: "accent" | "foreground",
+  fallback: readonly [number, number, number],
+): [number, number, number] {
+  const root = documentRoot();
+  if (!root) return [fallback[0], fallback[1], fallback[2]];
+  const name = token === "foreground" ? "fg" : token;
+  const value = getComputedStyle(root)
+    .getPropertyValue(`--c-${name}`)
+    .trim()
+    .split(/\s+/)
+    .map(Number);
+  return value.length === 3 && value.every(Number.isFinite)
+    ? [value[0], value[1], value[2]]
+    : [fallback[0], fallback[1], fallback[2]];
+}
+
+/** The desktop background (`--bg-desktop`) as a CSS colour string, or `fallback`. */
+export function desktopBackground(fallback: string): string {
+  const root = documentRoot();
+  if (!root) return fallback;
+  return getComputedStyle(root).getPropertyValue("--bg-desktop").trim() || fallback;
+}

@@ -1,0 +1,28 @@
+sdk/platform/compositor.test.ts
+  s_9686878639a7a6::t_a2dcb8ac07c292 96-104
+sdk/platform/compositor.ts
+  s_9686878639a7a6::t_f4c0a377d5dc3b 543,547-555,559-564,570-573,578,584,586-590
+sdk/platform/renderer/window-frame-renderer.test.ts
+  s_9686878639a7a6::t_b926294f7ea7a0 49-55
+sdk/platform/renderer/window-frame-renderer.ts
+  s_9686878639a7a6::t_eec758ec9d6ad2 1640-1652,1675,1690
+  s_9686878639a7a6::t_68cbb35c387ce5 1716,1726
+sdk/platform/window.ts
+  s_9686878639a7a6::t_b965a83461d48a 193-198,200-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e8b4a6e2b618fa2704fa10636aac93a21b71aabe",
+  "prompts": {},
+  "sessions": {
+    "s_9686878639a7a6": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8004a87f-d518-43a2-b3e1-2ca78c44fb76",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

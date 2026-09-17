@@ -21,6 +21,9 @@ import { frameStateFor, semanticWindowHandle } from "./window-manager/semantic-w
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 
+/** A user-resizable dialog: the frame's resize grip, floored at these px sizes. */
+export type DialogResize = { minWidth: number; minHeight: number };
+
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a fixed-position toolkit div by the platform renderer),
 // a parented one is `sheet: parentWin`. The frame/chrome comes from the
@@ -104,6 +107,7 @@ function openDialog({
   windowClass,
   growBody = false,
   primaryEnabled = true,
+  resize = null,
 }: {
   title?: string;
   message?: string;
@@ -117,6 +121,7 @@ function openDialog({
   windowClass?: string;
   growBody?: boolean;
   primaryEnabled?: boolean;
+  resize?: DialogResize | null;
 }) {
   // The primary-button control handle (Risk #1 fix, shell-migration epic
   // #420 picker-family PR-A4): a caller that needs to enable/disable the OK
@@ -274,7 +279,14 @@ function openDialog({
         classNames: windowClass ? `yore-dialog ${windowClass}` : "yore-dialog",
         noMinimize: true,
         noMaximize: true,
-        noResize: true,
+        // Dialogs are fixed-size unless the caller opts into the frame's own
+        // resize grip (the file picker). Never CSS `resize: both`: under
+        // html-in-canvas hosts the browser's native resizer grows the window
+        // ELEMENT but not its host canvas, so the window is clipped at its
+        // original size — the grip goes through setFrame and keeps both in
+        // step, and it is the OS chrome rather than browser-native chrome.
+        noResize: !resize,
+        ...(resize ? { minWidth: resize.minWidth, minHeight: resize.minHeight } : {}),
         noTaskButton: true,
         noActivate: true,
         // The DOM renderer supplies the universal layered base for this toolkit body.
@@ -406,6 +418,7 @@ export function customDialog({
   windowClass,
   growBody,
   primaryEnabled,
+  resize,
 }: {
   title?: string;
   body?: WidgetNode;
@@ -417,6 +430,8 @@ export function customDialog({
   windowClass?: string;
   growBody?: boolean;
   primaryEnabled?: boolean;
+  /** Opt into the frame's resize grip with these px floors (default: fixed size). */
+  resize?: DialogResize | null;
 } = {}) {
   return openDialog({
     title,
@@ -429,6 +444,7 @@ export function customDialog({
     windowClass,
     growBody,
     primaryEnabled,
+    resize,
     mode: "custom",
   });
 }

@@ -124,3 +124,20 @@ test("desktop-host capture flushes window visibility before copying a cube face"
   expect(source).not.toContain("stampTaskbar");
   expect(source).not.toContain("pinTaskbar");
 });
+
+test("drawChild never rewrites an unchanged hit-test transform (no paint→mutation→paint loop)", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const body = source.slice(
+    source.indexOf("function drawChild("),
+    source.indexOf("function syncBackingStore("),
+  );
+  // Every inline-style write is compare-before-write: a hosted window's
+  // matrix is always the identity, and an unconditional none → identity
+  // toggle per paint fed the window's style MutationObserver, which asked
+  // for another paint — every hosted window repainted every frame forever.
+  expect(body).toContain("current !== IDENTITY_TRANSFORM");
+  expect(body).toContain('if (el.style.transformOrigin !== "0px 0px")');
+  expect(body).toContain("if (el.style.transform !== next) el.style.transform = next;");
+  expect(body).not.toContain("el.style.transform = t.toString();");
+  expect(source).toContain('const IDENTITY_TRANSFORM = "matrix(1, 0, 0, 1, 0, 0)";');
+});

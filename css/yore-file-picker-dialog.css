@@ -10,13 +10,21 @@
 
 /* The picker is a resizable dialog — the yore-window is tagged
    `.yore-file-picker-dialog` (customDialog's windowClass) so we can size it
-   wider than the 440px default cap and let it resize. yore-window already
-   lays out as a flex column (titlebar + WindowBody, the body filling); we make
-   the body host a flex column too so the picker body (customDialog's `growBody`
-   option flexes the dialog's own bodyBox to fill it) grows with the window,
-   and the whole thing reflows when the user drags the resize grip. `resize`
-   shows its grip because yore-window has `overflow: hidden`; min-* are the
-   resize floor.
+   wider than the 440px default cap. yore-window already lays out as a flex
+   column (titlebar + WindowBody, the body filling); we make the body host a
+   flex column too so the picker body (customDialog's `growBody` option flexes
+   the dialog's own bodyBox to fill it) grows with the window, and the whole
+   thing reflows when the user drags the resize grip.
+
+   Resizing is the FRAME's grip (customDialog's `resize` option), never CSS
+   `resize: both`. Under html-in-canvas hosts the browser's native resizer
+   grows this element but not the host canvas it is painted through, so the
+   picker stayed clipped at 600×460 while its content overflowed out of view;
+   the grip goes through the window handle and resizes both. For the same
+   reason there is no max-* here: the base `.yore-dialog` caps (440px wide,
+   viewport-tall) are lifted so the element can never clamp to a size the
+   host was not told about. The min-* floors mirror the grip's `minWidth` /
+   `minHeight` in js/file-picker.ts — keep the two pairs equal.
 
    Root selector uses the tag-agnostic `.yore-window` union (Phase 3c's
    mountWindow cutover) so the picker still matches once it mounts as a
@@ -36,11 +44,10 @@
 .yore-window.yore-dialog.yore-file-picker-dialog {
   width: 600px;
   height: 460px;
-  max-width: calc(100vw - 24px);
-  max-height: calc(100vh - 32px);
+  max-width: none;
+  max-height: none;
   min-width: 480px;
   min-height: 340px;
-  resize: both;
 }
 .yore-window.yore-file-picker-dialog .yore-window-body {
   display: flex;

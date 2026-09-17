@@ -1,0 +1,22 @@
+sdk/platform/compositor.test.ts
+  s_be9c75076942e4::t_07826da3c7c410 98-111
+sdk/platform/compositor.ts
+  s_be9c75076942e4::t_98efaa031e54ea 556-561,564
+  s_be9c75076942e4::t_eb1a4e2dc2b47c 1146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8dc54f75b619822106d9ee45a8ec44c4f4237fad",
+  "prompts": {},
+  "sessions": {
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -21,8 +21,20 @@ import { frameStateFor, semanticWindowHandle } from "./window-manager/semantic-w
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 
-/** A user-resizable dialog: the frame's resize grip, floored at these px sizes. */
-export type DialogResize = { minWidth: number; minHeight: number };
+/**
+ * A user-resizable dialog: the frame's resize grip, opening at `width` ×
+ * `height` and floored at the min sizes. The initial size is REQUIRED — a
+ * resizable window that mounts with no width/height gets mountWindow's
+ * 600×420 fallback stamped inline a microtask later, which would override
+ * whatever the dialog's CSS asked for (shrink-to-fit only skips that
+ * fallback for `noResize` windows).
+ */
+export type DialogResize = {
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+};
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a fixed-position toolkit div by the platform renderer),
@@ -286,7 +298,14 @@ function openDialog({
         // original size — the grip goes through setFrame and keeps both in
         // step, and it is the OS chrome rather than browser-native chrome.
         noResize: !resize,
-        ...(resize ? { minWidth: resize.minWidth, minHeight: resize.minHeight } : {}),
+        ...(resize
+          ? {
+              width: resize.width,
+              height: resize.height,
+              minWidth: resize.minWidth,
+              minHeight: resize.minHeight,
+            }
+          : {}),
         noTaskButton: true,
         noActivate: true,
         // The DOM renderer supplies the universal layered base for this toolkit body.

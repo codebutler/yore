@@ -49,6 +49,18 @@
   min-width: 480px;
   min-height: 340px;
 }
+/* Mobile: dialogs are full-screen (`html.mobile .yore-dialog { inset: 0;
+   width: auto; height: auto }` in window-frame-renderer.ts), but that rule is
+   (0,2,1) and the picker rule above is (0,3,0), so without this override the
+   picker's fixed 600×460 and 480×340 floors win on a phone and push its
+   controls off-screen. Same selector plus `html.mobile` (0,4,1) hands the
+   size back to the mobile layout. */
+html.mobile .yore-window.yore-dialog.yore-file-picker-dialog {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+}
 .yore-window.yore-file-picker-dialog .yore-window-body {
   display: flex;
   flex-direction: column;

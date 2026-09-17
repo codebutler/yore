@@ -95,6 +95,7 @@ jobs:
               - 'scripts/e2e/cut1-driver-smoke.mjs'
               - 'sdk/platform/**'
               - 'sdk/gui/toolkit.ts'
+              - 'sdk/gui/widget-kernel.ts'
               - 'js/apps/**/*-window.ts'
             atlas:
               - *shared

@@ -165,14 +165,17 @@ function emptyState(): WidgetState {
 function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   node._root = root;
   node._detachedRoot = null;
-  if (root?.environment) node._hosted = true;
+  // Recompute only while attached. Clearing the root on dispose must keep
+  // `_hosted` so leftover work after disconnect can no-op; a later headless
+  // remount sets it false again.
+  if (root) node._hosted = !!root.environment;
   for (const child of node.childNodes) setRoot(child, root);
 }
 
 function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   node._root = null;
   node._detachedRoot = root;
-  if (root?.environment) node._hosted = true;
+  if (root) node._hosted = !!root.environment;
   for (const child of node.childNodes) setDetachedRoot(child, root);
 }
 
@@ -1290,7 +1293,11 @@ export class WidgetNode {
   }
 
   protected invokeRenderer(command: RenderCommand): RenderResult {
-    if (!live(this)) return { type: "none" };
+    // Typed leftover readers (RichTextEditor#result, CodeEditor#result, …)
+    // unwrap a matching result kind. Returning `{ type: "none" }` here would
+    // just throw a second, worse error at those sites. Structural leftovers
+    // already no-op via `live()`; leftover typed commands keep failing loud.
+    assertAlive(this);
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.command(command);
   }

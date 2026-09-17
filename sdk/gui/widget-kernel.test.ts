@@ -1227,6 +1227,20 @@ describe("widget kernel", () => {
     });
   });
 
+  test("headless remount after a hosted unmount restores dispose throws", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const hosted = root.mount(renderer, "desktop");
+    root._hosted = true;
+    hosted.unmount();
+    expect(root._hosted).toBe(true);
+
+    const headless = root.mount(renderer, "desktop");
+    expect(root._hosted).toBe(false);
+    headless.dispose();
+    expect(() => root.paint({ opacity: 0 })).toThrow("is disposed");
+  });
+
   test("cross-renderer adoption releases the old attachment", () => {
     const first = new RecordingRenderer();
     const second = new RecordingRenderer();

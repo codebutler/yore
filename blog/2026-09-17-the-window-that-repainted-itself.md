@@ -6,8 +6,8 @@ session: https://claude.ai/code/session_266e1f25-8b0e-472b-bbdd-e58917761048
 pr: https://github.com/codebutler/pc/pull/978
 tags: [html-in-canvas, compositor, performance, dialogs, file-picker, chromium, debugging]
 summary: >
-  A one-line bug report — resizing the Browse window makes everything
-  flicker — turned into two measured defects on the html-in-canvas desktop:
+  A report of the whole desktop flickering while the Browse sheet was
+  resized turned into two measured defects on the html-in-canvas desktop:
   every hosted window had been repainting itself sixty times a second since
   July, and the file picker's CSS resize handle grew the window without
   growing the canvas it is painted through. Neither is the flicker itself,

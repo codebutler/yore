@@ -168,3 +168,28 @@ The shared worktree reloaded under me four times during this, because another
 agent was landing the very branch I had started on. By the time the fix was
 ready that branch was `main`. Sometimes the ground moves, and the counter
 still reads the same.
+
+## Postscript: the paper that was a hole
+
+The regression probe for the repaint fix had one more thing to say. Opening
+Brush under hosts showed the Terminal's text *through* its paper: the white
+canvas composited as a transparent hole. It was the same on `main`, so it was
+not the repaint change, but it was the same family of bug — a painter doing
+the right thing per element and the wrong thing for the set.
+
+![Brush on main under hosts: the paper is a hole and the Terminal shows through it](assets/2026-09-17-the-window-that-repainted-itself/brush-paper-hole-before.png)
+
+`paintDescendantCanvases` exists because `drawElementImage` flattens a
+descendant `<canvas>` onto black, so the compositor punches out each canvas's
+box and blits the live bitmap with alpha. It did that one canvas at a time:
+clear the box, draw the bitmap, next canvas. Brush stacks a fully transparent
+preview canvas on the exact box of its white paper. Clear paper, draw paper,
+clear the same box, draw nothing. The host's pixel at the paper's centre read
+`0,0,0,0` while the canvas's own pixel read `255,255,255,255`, which is the
+whole diagnosis in two numbers.
+
+The fix is two passes — every clear, then every blit in DOM order — and one
+test that the last `clearRect` precedes the first `drawImage`. Paper is white
+again, and strokes land on it.
+
+![Brush after the fix: white paper, a pencil stroke on it](assets/2026-09-17-the-window-that-repainted-itself/brush-paper-after.png)

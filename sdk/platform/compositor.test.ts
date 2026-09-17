@@ -17,8 +17,24 @@ test("window host paint reblits descendant canvases so buffer alpha is kept", as
   expect(source).toContain("paintDescendantCanvases");
   expect(source).toContain("eachDescendantCanvas");
   expect(source).toContain("child.shadowRoot");
-  expect(source).toContain("ctx.clearRect(x, y, width, height)");
-  expect(source).toContain("ctx.drawImage(canvas, x, y, width, height)");
+  expect(source).toContain("ctx.clearRect(b.x, b.y, b.w, b.h)");
+  expect(source).toContain("ctx.drawImage(b.canvas, b.x, b.y, b.w, b.h)");
+});
+
+test("stacked descendant canvases are all punched out before any is blitted", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const body = source.slice(
+    source.indexOf("function paintDescendantCanvases("),
+    source.indexOf("* How opaque this window WANTS to be"),
+  );
+  // A per-canvas clear+draw wipes any earlier canvas a later one overlaps
+  // (Brush's transparent preview sits on the exact box of its white paper).
+  // The clear loop must finish before the first drawImage.
+  const clearAt = body.indexOf("ctx.clearRect(");
+  const drawAt = body.indexOf("ctx.drawImage(");
+  expect(clearAt).toBeGreaterThan(-1);
+  expect(drawAt).toBeGreaterThan(clearAt);
+  expect(body.slice(drawAt)).not.toContain("ctx.clearRect(");
 });
 
 test("hosted descendant invalidation is inert without the canvas extension", () => {

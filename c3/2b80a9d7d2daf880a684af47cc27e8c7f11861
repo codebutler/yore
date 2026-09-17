@@ -1,0 +1,38 @@
+js/apps/brush/index.ts
+  s_bd2d891002ea14::t_89e2e478d06846 391-395
+js/apps/sheet/index.ts
+  s_bd2d891002ea14::t_89e2e478d06846 409-413
+js/app-registry.ts
+  s_bd2d891002ea14::t_89e2e478d06846 983-984,1012-1013,1022-1023,1036-1037,1042
+  s_bd2d891002ea14::t_c4e0fe3ce16e35 515
+js/apps/page/index.ts
+  s_bd2d891002ea14::t_89e2e478d06846 409-413
+js/gui-app.ts
+  s_bd2d891002ea14::t_89e2e478d06846 357-363
+js/apps/slide/index.ts
+  s_bd2d891002ea14::t_89e2e478d06846 441-445
+js/apps/burst/index.ts
+  s_bd2d891002ea14::t_89e2e478d06846 403-407
+js/apps/text/index.ts
+  s_bd2d891002ea14::t_89e2e478d06846 709-713
+blog/2026-09-16-hmr-rebuild-the-view-keep-the-window.md
+  s_bd2d891002ea14::t_d2c8e739670a69 206-211
+docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md
+  s_bd2d891002ea14::t_8ab297711d6b96 170-184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c32b80a9d7d2daf880a684af47cc27e8c7f11861",
+  "prompts": {},
+  "sessions": {
+    "s_bd2d891002ea14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4280581f-667b-4109-a571-57031eb999f7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

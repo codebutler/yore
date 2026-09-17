@@ -2,7 +2,7 @@
 // retained-view lifetime. UI composition lives in console-view.ts.
 
 import { mountToolkitWindow, onWindowClose } from "../../../gui-app.ts";
-import { showWindowGroup } from "../../../window-actions.ts";
+import { showWindowGroup, destroyWindowGroup } from "../../../window-actions.ts";
 import { update as updateTray } from "../../../taskbar/tray.ts";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { buildConsoleView, type ConsoleViewHandle } from "./console-view.ts";
@@ -40,6 +40,10 @@ function appendView(text: string, isError: boolean) {
 function releaseConsole(view: ConsoleViewHandle): void {
   view.dispose();
   if (consoleView !== view) return;
+  // A view's dispose only clears content; drop the ad-hoc frame as well so a
+  // released console does not linger as an empty registered window. On the
+  // × path the window is already closing and this is a no-op.
+  if (consoleWin) destroyWindowGroup(consoleWin);
   consoleView = null;
   consoleWin = null;
 }

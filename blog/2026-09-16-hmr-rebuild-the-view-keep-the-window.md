@@ -52,9 +52,12 @@ around every `build(window)` and disposes that one on release. Two marks on the
 same window, inner and outer; disposing the outer retires the inner, and a
 retired disposer is a no-op. The recording-renderer tests cover both orders.
 
-`Window` overrides one hook to also send `set-key-handler null`, because the
-key handler lives on the mounted root, not in the widget's state. The frame —
-title, geometry, stacking, close wiring — is untouched.
+`Window` extends the mark with the key handler in force at that moment and
+restores it on dispose, because the key handler lives on the mounted root,
+not in the widget's state. (The first cut cleared it to null unconditionally;
+review caught that an inner generation would then drop the enclosing view's
+shortcuts.) The frame — title, geometry, stacking, close wiring — is
+untouched.
 
 Twelve app view tests asserted the old contract (`view.dispose()` leaves the
 window `disposed`, the renderer sees one unmount). They now assert the new one:
@@ -131,6 +134,24 @@ refuses tray-resident apps for now (the old `onQuit` may remove the icon and
 the new `onShow` may not restore it). The fallback now captures the frame rect
 before teardown and restores it after `show()`, so even that path stops
 jumping windows. A shell edit still triggers a full reload, as it should.
+
+## What review caught
+
+Copilot and Bugbot left eleven threads, and most of them were right. Apps that
+wrap `toolkitApp` (`{ ...app, onQuit() { engine.teardown(); … } }` — DOOM,
+DOSBox, TIC-80, ClassiCube) would have had their engine teardown skipped by the
+hot path, which only knew the inner hooks; the seam now carries the exact
+instance object `toolkitApp` returned, and a wrapped instance falls back to
+quit-and-relaunch. Three call sites disposed a view on an ad-hoc window they
+had merely hidden (Mail's compose after send, Text's peer window, Buzz's
+console) and would have leaked an empty frame each time under the new dispose
+semantics; they now close the frame explicitly. The plugin derived the app id
+from the directory name, which is wrong for a directory holding two apps
+(`mines` and `mines-app`); it now parses the registry's manifest imports and
+`APPS` literal for the real entry modules. And `Date.now()` as a revision
+could repeat across two saves in one tick, so it is monotonic now. Each fix
+was checked in the browser: two saves 300 ms apart both landed, and an edit to
+`mines/app.ts` rebuilt `mines-app` in place.
 
 ## Main was broken when I got here
 

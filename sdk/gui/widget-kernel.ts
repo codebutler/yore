@@ -169,6 +169,8 @@ interface ContentGeneration {
   readonly state: RenderSnapshot["state"];
   readonly fileDragSource: FileDragSource | null;
   readonly fileDropTarget: FileDropTarget | null;
+  /** Subclass state captured by `_contentGenerationMark()` at the mark. */
+  readonly extra: unknown;
 }
 
 function emptyState(): WidgetState {
@@ -1186,6 +1188,7 @@ export class WidgetNode {
       state: this.snapshot().state,
       fileDragSource: this.#fileDragSource,
       fileDropTarget: this.#fileDropTarget,
+      extra: this._contentGenerationMark(),
     };
     this.#generations.push(generation);
     return () => this.#disposeContentGeneration(generation);
@@ -1223,13 +1226,20 @@ export class WidgetNode {
       if (Object.keys(changes).length)
         this.#update(area, changes as Partial<WidgetState[typeof area]>);
     }
-    this._contentGenerationDisposed();
+    this._contentGenerationDisposed(generation.extra);
+  }
+
+  /** @internal Capture subclass state the kernel does not track, at the mark;
+   * handed back to `_contentGenerationDisposed` when that generation ends. */
+  _contentGenerationMark(): unknown {
+    return undefined;
   }
 
   /** @internal Runs once per effective generation dispose (never for a retired
    * mark), after this widget's own content is back at the mark. Subclasses
-   * reset state the kernel does not track — a window drops its key handler. */
-  _contentGenerationDisposed(): void {}
+   * restore state the kernel does not track — a window puts back the key
+   * handler that was installed at the mark. */
+  _contentGenerationDisposed(_mark: unknown): void {}
 
   flush(): void {
     this._root?.flush();

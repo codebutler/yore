@@ -141,6 +141,7 @@ export interface AppInstance {
   // replaceAppModuleForDevelopment rebuild a window's content in place instead
   // of quitting and relaunching the app. Absent on every other instance shape.
   development?: {
+    readonly instance: object;
     owns(win: Window): boolean;
     release(win: Window): void;
     adopt(win: Window): Promise<void>;
@@ -947,25 +948,33 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
   if (typeof nextModule.create !== "function") return false;
 
   const windows = appWindows(id);
+  if (windows.length > 1 || windows.some((win) => win.instanceKey() != null)) return false;
+
+  // The seam belongs to the exact object toolkitApp returned. A wrapper
+  // (`{ ...app, onQuit() { engine.teardown(); app.onQuit(); } }`, or a
+  // show() that claims an emulator slot) carries lifecycle the seam cannot
+  // see, so a wrapped instance takes the full quit + relaunch below.
   const previous = rec.instance;
+  const previousSeam =
+    previous.development?.instance === previous ? previous.development : undefined;
+  let probed: AppInstance | null = null;
   if (
-    previous.development &&
-    windows.length > 0 &&
+    previousSeam &&
+    windows.length === 1 &&
     rec.tray.size === 0 &&
-    windows.every((win) => previous.development?.owns(win))
+    previousSeam.owns(windows[0])
   ) {
-    const next: AppInstance = nextModule.create();
-    if (next.development) {
-      for (const win of windows) previous.development.release(win);
+    probed = nextModule.create();
+    const nextSeam = probed.development?.instance === probed ? probed.development : undefined;
+    if (nextSeam) {
+      previousSeam.release(windows[0]);
       rec.module = nextModule;
-      rec.instance = next;
-      for (const win of windows) await next.development.adopt(win);
+      rec.instance = probed;
+      await nextSeam.adopt(windows[0]);
       notifyProcessesChanged();
       return true;
     }
   }
-
-  if (windows.length > 1 || windows.some((win) => win.instanceKey() != null)) return false;
 
   const wasVisible = windows.some((win) => !win.frameState().minimized);
   const frameRect = windows[0]?.frame() ?? null;
@@ -983,6 +992,9 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
 
   const nextRecord = ensureRecord(id);
   nextRecord.module = nextModule;
+  // A probe above already ran the factory once; reuse that instance rather
+  // than paying create-time work (listeners, closure state) a second time.
+  if (probed) nextRecord.instance = probed;
   const nextInstance = await loadApp(id);
 
   if (wasVisualActive) {

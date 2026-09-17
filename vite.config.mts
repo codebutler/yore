@@ -8,17 +8,57 @@ const root = import.meta.dirname;
 // view.ts re-evaluates view.ts + index.ts while store.ts keeps its URL — and
 // therefore its module identity and state. See handleHotUpdate.
 const moduleRevisions = new Map<string, number>();
+let lastRevision = 0;
 
-/** `js/apps/<id>` root + id when `file` lives under an app, else null. */
-function appOf(file: string): { id: string; appRoot: string; isIndex: boolean } | null {
+/** `js/apps/<dir>` root when `file` lives under an app directory, else null. */
+function appDirOf(file: string): { dir: string; appRoot: string } | null {
   const relative = path.relative(root, file).split(path.sep).join("/");
   const match = relative.match(/^js\/apps\/([^/]+)\/(.+)$/);
   if (!match) return null;
-  return {
-    id: match[1],
-    appRoot: path.join(root, "js", "apps", match[1]),
-    isIndex: match[2] === "index.ts",
-  };
+  return { dir: match[1], appRoot: path.join(root, "js", "apps", match[1]) };
+}
+
+/**
+ * App entry modules, keyed by absolute file → registry app id. Read from the
+ * registry's own source, not guessed from the directory: a directory can hold
+ * two apps (`mines` is the wallpaper at index.ts, `mines-app` the window at
+ * app.ts), and the registry is where an id meets its manifest's `module`
+ * thunk. Re-read on every update so an added app is picked up without a
+ * server restart.
+ */
+function appEntries(): Map<string, string> {
+  const registry = fs.readFileSync(path.join(root, "js", "app-registry.ts"), "utf8");
+  // import { a as b, c } from "./apps/<dir>/manifest.ts"
+  const bindings = new Map<string, { dir: string; exportName: string }>();
+  for (const m of registry.matchAll(
+    /import\s*\{([^}]*)\}\s*from\s*["']\.\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
+  )) {
+    for (const spec of m[1].split(",")) {
+      const [exportName, local = exportName] = spec.trim().split(/\s+as\s+/);
+      if (exportName) bindings.set(local.trim(), { dir: m[2], exportName: exportName.trim() });
+    }
+  }
+  // APPS = { <id>: <binding>, "<id>": <binding>, … }
+  const apps = registry.match(/export const APPS[^=]*=\s*\{([\s\S]*?)\n\};/);
+  const entries = new Map<string, string>();
+  if (!apps) return entries;
+  for (const m of apps[1].matchAll(/^\s*(?:"([^"]+)"|([\w-]+))\s*:\s*([\w$]+)\s*,/gm)) {
+    const id = m[1] ?? m[2];
+    const binding = bindings.get(m[3]);
+    if (!binding) continue;
+    const manifestPath = path.join(root, "js", "apps", binding.dir, "manifest.ts");
+    if (!fs.existsSync(manifestPath)) continue;
+    const manifest = fs.readFileSync(manifestPath, "utf8");
+    // The `module:` thunk inside `export const <exportName> = { … }`.
+    const block = manifest.match(
+      new RegExp(
+        `export const ${binding.exportName}\\b[\\s\\S]*?module:\\s*\\(\\)\\s*=>\\s*import\\(["']\\./([^"']+)["']\\)`,
+      ),
+    );
+    if (!block) continue;
+    entries.set(path.join(root, "js", "apps", binding.dir, block[1]), id);
+  }
+  return entries;
 }
 const rawRuntimeAssets = new Map([
   ["/movies/starwars", { file: "movies/starwars", type: "text/plain; charset=utf-8" }],
@@ -91,13 +131,15 @@ function yoreHmr(): Plugin {
     resolveId(source, importer) {
       if (!importer || !source.startsWith(".")) return;
       const cleanImporter = importer.split("?", 1)[0];
-      const app = appOf(cleanImporter);
+      const app = appDirOf(cleanImporter);
       if (!app) return;
 
       const cleanSource = source.split("?", 1)[0];
       const resolved = path.resolve(path.dirname(cleanImporter), cleanSource);
       if (resolved !== app.appRoot && !resolved.startsWith(app.appRoot + path.sep)) return;
-      if (resolved === path.join(app.appRoot, "index.ts")) return;
+      // Entry modules are imported by the registry (and re-imported by the
+      // dev client under their own entry query); never fork them.
+      if (appEntries().has(resolved)) return;
 
       // Only the modules an edit reached carry a fresh stamp; the rest keep
       // their existing URL and stay the same live module instance.
@@ -106,18 +148,27 @@ function yoreHmr(): Plugin {
     },
 
     handleHotUpdate(ctx: HmrContext) {
-      const app = appOf(ctx.file);
+      const app = appDirOf(ctx.file);
       const isAppSource =
         app && /\.(?:js|ts|tsx)$/.test(ctx.file) && !/[/\\]manifest\.(?:js|ts)$/.test(ctx.file);
       if (app && isAppSource) {
         // The edited file plus every app-local module that (transitively)
-        // imports it, stopping at index.ts — the entry the client re-imports.
-        const revision = Date.now();
+        // imports it, stopping at each registry entry module — those are what
+        // the client re-imports, one update per app reached.
+        const entries = appEntries();
+        // Monotonic: two saves inside one clock tick must not share a stamp,
+        // or the second re-import would hit the browser's module cache.
+        const revision = (lastRevision = Math.max(Date.now(), lastRevision + 1));
         const seen = new Set<string>();
+        const reached = new Set<string>();
         const visit = (file: string) => {
           if (seen.has(file)) return;
           seen.add(file);
-          if (file === path.join(app.appRoot, "index.ts")) return;
+          const id = entries.get(file);
+          if (id) {
+            reached.add(id);
+            return;
+          }
           moduleRevisions.set(file, revision);
           for (const mod of ctx.server.moduleGraph.getModulesByFile(file) ?? []) {
             for (const importer of mod.importers) {
@@ -128,11 +179,23 @@ function yoreHmr(): Plugin {
           }
         };
         visit(ctx.file);
-        ctx.server.ws.send({
-          type: "custom",
-          event: "yore:app-update",
-          data: { id: app.id, revision },
-        });
+        for (const id of reached) {
+          const entry = [...entries].find(([, appId]) => appId === id)?.[0];
+          if (!entry) continue;
+          ctx.server.ws.send({
+            type: "custom",
+            event: "yore:app-update",
+            data: {
+              id,
+              entry: "/" + path.relative(root, entry).split(path.sep).join("/"),
+              revision,
+            },
+          });
+        }
+        if (reached.size === 0) {
+          // No registry entry imports this file (yet): nothing live to rebuild.
+          console.info(`[yore-app-hmr] ${path.relative(root, ctx.file)}: no app entry reached`);
+        }
         return [];
       }
 

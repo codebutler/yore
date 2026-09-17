@@ -157,6 +157,9 @@ export function toolkitApp<T>(
   // (fresh build into the same frame, then onShow if it is showing). The
   // registry record — and every store/timer registered against it — stays.
   const development: ToolkitAppDevelopment = {
+    get instance() {
+      return instance;
+    },
     owns: (appWindow) => instances.has(appWindow),
     release(appWindow) {
       const value = instances.get(appWindow);
@@ -169,14 +172,23 @@ export function toolkitApp<T>(
     async adopt(appWindow) {
       adopt(appWindow);
       const value = instances.get(appWindow);
-      if (value !== undefined && !appWindow.frameState().minimized) await hooks.onShow?.(value);
+      // Same as show(): onShow runs whether or not the window is currently
+      // minimized — a restore goes through the window manager, not show(),
+      // so this is the one chance the new build gets to load/start.
+      if (value !== undefined) await hooks.onShow?.(value);
     },
   };
-  return { show, hide, isVisible, active, onQuit, development };
+  const instance = { show, hide, isVisible, active, onQuit, development };
+  return instance;
 }
 
 /** The per-window rebuild contract toolkitApp publishes for the dev loop. */
 export interface ToolkitAppDevelopment {
+  /** The exact object toolkitApp returned. An app that wraps it (`{ ...app,
+   *  onQuit() {…} }` to tear down an engine, claim an emulator slot in
+   *  `show()`, …) exposes a different object, and its wrapper lifecycle is
+   *  not part of this seam — the registry compares and falls back. */
+  readonly instance: object;
   owns(appWindow: Window): boolean;
   release(appWindow: Window): void;
   adopt(appWindow: Window): Promise<void>;

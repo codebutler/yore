@@ -37,13 +37,17 @@ plugin returned `[]` from `handleHotUpdate`, and it still does.
 What ships instead:
 
 - `handleHotUpdate` (app source only) walks the edited file's app-local
-  importers through Vite's module graph, stopping at `index.ts`, and stamps a
-  fresh revision on exactly those modules, then sends `yore:app-update` and
-  returns `[]`.
+  importers through Vite's module graph, stopping at each **registry entry
+  module**, and stamps a fresh, monotonic revision on exactly those modules,
+  then sends one `yore:app-update` `{ id, entry, revision }` per app reached
+  and returns `[]`. Entries come from parsing `js/app-registry.ts` (its
+  manifest imports + the `APPS` literal) and each manifest's `module:` thunk
+  — a directory can hold two apps (`mines` at `index.ts`, `mines-app` at
+  `app.ts`), so the directory name is not the id.
 - `resolveId` resolves each app-local relative import to
   `?yore-app-rev=<that module's revision>`; untouched modules keep their URL
   and therefore their live instance.
-- `js/dev-hmr-client.ts` re-imports `index.ts?yore-hmr-entry=<rev>` and hands
+- `js/dev-hmr-client.ts` re-imports `<entry>?yore-hmr-entry=<rev>` and hands
   the module to `hotReplaceApp` (`js/dev-hmr.ts`).
 - Anything outside `js/apps/`, plus `manifest.ts`, is a `full-reload`.
 - Effect: editing `view.ts` re-evaluates `view.ts` and `index.ts` only.
@@ -66,14 +70,18 @@ Generations nest: disposing an outer generation also retires any inner one
 begun after it; a retired generation's dispose is a no-op. Disposing the
 widget itself retires all generations.
 
-`Window` overrides it to also clear the window key handler
-(`set-key-handler null`). The frame — title, geometry, z-order, minimized
-state, close wiring — is untouched.
+`Window` extends the mark with the key handler in force at that moment and
+puts it back on dispose (null for the outermost generation, the enclosing
+view's handler for a nested one). The frame — title, geometry, z-order,
+minimized state, close wiring — is untouched.
 
-`mountView`'s `dispose` disposes a generation instead of the window. Every
-production caller of a view's `dispose` runs from `onQuit` / `onClose` /
-`onWindowClose`, where the registry removes the window anyway, so behavior is
-unchanged there.
+`mountView`'s `dispose` disposes a generation instead of the window. Nearly
+every production caller of a view's `dispose` runs from `onQuit` / `onClose`
+/ `onWindowClose`, where the registry removes the window anyway. The three
+that disposed a view on an ad-hoc window they had only *hidden* (Mail's
+compose after send/discard, Text's peer window after the session stops,
+Buzz's script console on release) now `destroyWindowGroup` the frame
+explicitly, since dispose no longer removes it for them.
 
 ### 2.3 `toolkitApp`: release / adopt
 
@@ -84,7 +92,14 @@ publishes an optional `development` seam on the instance:
 - `release(window)` — old `hooks.onQuit(value)`, dispose the generation, drop
   the value.
 - `adopt(window)` — new generation, `build(window)`, remember the value, run
-  `hooks.onShow(value)` if the window is not minimized.
+  `hooks.onShow(value)` (minimized or not — a later restore goes through the
+  window manager, never `show()`, so this is the new build's only chance).
+- `instance` — the exact object `toolkitApp` returned. Apps that wrap it
+  (`{ ...app, onQuit() { engine.teardown(); app.onQuit(); } }`, a `show()`
+  that claims the emulator slot — DOOM, DOSBox, TIC-80, Tux Racer,
+  ClassiCube, …) expose a different object whose wrapper lifecycle the seam
+  cannot see; the registry compares `development.instance === rec.instance`
+  and sends those through the fallback.
 
 The close hook reads the window's *current* value through a per-window
 indirection, since `onWindowClose` is once-per-window and a rebuilt window
@@ -94,13 +109,15 @@ must fire the new module's `onClose`, not the old one's.
 
 `replaceAppModuleForDevelopment`:
 
-- **Hot path** when the old and new instances both expose `development`, the
-  old one owns every live window, and the record has no tray icon (a tray
+- **Hot path** when the app has exactly one live window with no instanceKey,
+  the old and new instances both expose an *unwrapped* `development` seam,
+  the old one owns that window, and the record has no tray icon (a tray
   app's old `onQuit` may remove the icon and its new `onShow` may not restore
-  it; follow-up): release
-  each window, swap `rec.module` / `rec.instance`, adopt each window. Record
-  resources (`proc.*` timers, frames, teardowns) are *not* swept — the stores
-  that registered them are still live.
+  it; follow-up): release the window, swap `rec.module` / `rec.instance`,
+  adopt it. Record resources (`proc.*` timers, frames, teardowns) are *not*
+  swept — the stores that registered them are still live. When the probe
+  instance turns out not to qualify, the fallback reuses it instead of
+  running the factory a second time.
 - **Fallback** (everything else — instanceKey editors, tray apps, non-factory
   modules): today's teardown/remount, now capturing each window's frame rect
   before teardown and restoring it after `show()`.

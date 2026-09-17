@@ -741,4 +741,13 @@ test("Window content generation rebuilds content and clears the key handler with
     .onKey(() => true);
   expect(root.snapshot().children.map((c) => c.kind)).toEqual(["box"]);
   expect(key().handled).toBe(true);
+
+  // A nested generation puts back the ENCLOSING generation's key handler,
+  // not null: the outer view's shortcuts keep working after an inner
+  // generation (a mountView inside toolkitApp's own generation) is disposed.
+  const inner = root.beginContentGeneration();
+  root.onKey(() => false);
+  expect(key().handled).toBe(false);
+  inner();
+  expect(key().handled).toBe(true);
 });

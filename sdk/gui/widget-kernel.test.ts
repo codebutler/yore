@@ -1203,6 +1203,30 @@ describe("widget kernel", () => {
     expect(() => root.paint({ opacity: 0 })).toThrow("is disposed");
   });
 
+  test("hosted leftover mutations no-op after dispose instead of throwing", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const child = new WidgetNode("button");
+    root.append(child);
+    const mounted = root.mount(renderer, "desktop");
+    root._hosted = true;
+    child._hosted = true;
+    mounted.dispose();
+
+    expect(() => root.paint({ opacity: 0.2 })).not.toThrow();
+    expect(() => root.append(new WidgetNode("label"))).not.toThrow();
+    expect(() => root.focus()).not.toThrow();
+    expect(() => root.own(() => {})).not.toThrow();
+    expect(root.measure()).toEqual({
+      left: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+    });
+  });
+
   test("cross-renderer adoption releases the old attachment", () => {
     const first = new RecordingRenderer();
     const second = new RecordingRenderer();

@@ -51,7 +51,10 @@ export class WindowFrameNode extends Widget {
 
   /** Send one typed frame command to the renderer that realized this frame. */
   sendCommand(command: WindowFrameCommand): WindowFrameCommandResult {
-    const result = this.invokeRenderer({ type: "window-frame", id: this.id, command });
+    const read = command.type === "read-frame" || command.type === "read-authored-geometry";
+    const result = read
+      ? this.invokeRendererResult({ type: "window-frame", id: this.id, command })
+      : this.invokeRenderer({ type: "window-frame", id: this.id, command });
     if (result.type === "none") return result;
     if (result.type !== "window-frame") throw new Error("renderer returned no window-frame result");
     return result.result;

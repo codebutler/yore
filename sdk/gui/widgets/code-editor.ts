@@ -34,7 +34,7 @@ export class CodeEditor extends Widget {
   }
 
   #result(action: CodeEditorAction): CodeEditorResult {
-    const response = this.invokeRenderer({ type: "code-editor", id: this.id, action });
+    const response = this.invokeRendererResult({ type: "code-editor", id: this.id, action });
     if (response.type !== "code-editor") throw new Error("renderer returned no code-editor result");
     return response.result;
   }

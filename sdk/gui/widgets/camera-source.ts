@@ -69,7 +69,7 @@ export class CameraSource extends Widget {
 
   frame(): CameraFrame {
     if (this.lifecycle !== "mounted") throw new Error("camera source is not mounted");
-    const result = this.invokeRenderer({
+    const result = this.invokeRendererResult({
       type: "camera-source",
       id: this.id,
       action: { type: "frame" },

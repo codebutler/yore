@@ -407,6 +407,9 @@
           "exports": [
             "toolkitApp",
             "mountToolkitInstanceWindow",
+            "releaseInstanceWindowForDevelopment",
+            "isInstanceWindow",
+            "instanceWindowRebuilt",
             "onWindowClose",
             "onAppWindowClose",
             "frontmostAppWindow",
@@ -1204,6 +1207,7 @@
             "createWindowInstanceKey",
             "getWindowInstance",
             "setWindowInstance",
+            "clearWindowInstances",
             "deleteWindowInstance"
           ]
         },

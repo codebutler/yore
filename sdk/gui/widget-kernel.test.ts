@@ -1204,13 +1204,13 @@ describe("widget kernel", () => {
   });
 
   test("hosted leftover mutations no-op after dispose instead of throwing", () => {
-    const renderer = new RecordingRenderer();
+    const { environment } = recordingEnvironment();
     const root = new WidgetNode("column");
     const child = new WidgetNode("button");
     root.append(child);
-    const mounted = root.mount(renderer, "desktop");
-    root._hosted = true;
-    child._hosted = true;
+    const mounted = environment.mount(root);
+    expect(root._hosted).toBe(true);
+    expect(child._hosted).toBe(true);
     mounted.dispose();
 
     expect(() => root.paint({ opacity: 0.2 })).not.toThrow();
@@ -1225,20 +1225,22 @@ describe("widget kernel", () => {
       width: 0,
       height: 0,
     });
+    environment.dispose();
   });
 
   test("headless remount after a hosted unmount restores dispose throws", () => {
-    const renderer = new RecordingRenderer();
+    const { environment } = recordingEnvironment();
     const root = new WidgetNode("column");
-    const hosted = root.mount(renderer, "desktop");
-    root._hosted = true;
+    const hosted = environment.mount(root);
+    expect(root._hosted).toBe(true);
     hosted.unmount();
     expect(root._hosted).toBe(true);
 
-    const headless = root.mount(renderer, "desktop");
+    const headless = root.mount(new RecordingRenderer(), "desktop");
     expect(root._hosted).toBe(false);
     headless.dispose();
     expect(() => root.paint({ opacity: 0 })).toThrow("is disposed");
+    environment.dispose();
   });
 
   test("cross-renderer adoption releases the old attachment", () => {

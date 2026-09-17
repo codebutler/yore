@@ -1,0 +1,43 @@
+sdk/gui/widget-kernel.ts
+  s_be9c75076942e4::t_74ffc0e06c7369 1403
+  s_a62e6c71d77d7d::t_763a63407d9b9b 1162
+  s_be9c75076942e4::t_6f89b0f63024db 1019
+  s_be9c75076942e4::t_583034e8c97206 1236,1243,1250
+  s_be9c75076942e4::t_2fa0ab998e7816 1029
+  s_be9c75076942e4::t_e91889cff00f8e 1265,1272,1279,1286
+  s_be9c75076942e4::t_3f2d4f44474eba 1129
+  s_be9c75076942e4::t_b8b34f9ca9e3bc 1142
+  s_be9c75076942e4::t_99ba0fd6d0bb3e 224-232
+  s_be9c75076942e4::t_7466c3ce06844a 1110
+  s_be9c75076942e4::t_3eff137df3c338 1060
+  s_be9c75076942e4::t_4d762aa4bdf0c6 1199,1206,1213
+  s_be9c75076942e4::t_b6f779452aa31b 1101
+  s_be9c75076942e4::t_fc9c7227ed376a 1047
+  s_be9c75076942e4::t_5f0c540ed06d76 1193,1220,1228,1257,1293
+sdk/gui/widget-kernel.test.ts
+  s_be9c75076942e4::t_2137d0abd8b682 1206-1229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4e91f2bc200f79d86374be125aed01c95051029a",
+  "prompts": {},
+  "sessions": {
+    "s_a62e6c71d77d7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "266e1f25-8b0e-472b-bbdd-e58917761048",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

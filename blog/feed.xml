@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-15T13:45:00Z</updated>
+  <updated>2026-09-17T03:40:37Z</updated>
+  <entry>
+    <title>The window that repainted itself</title>
+    <id>2026-09-17-the-window-that-repainted-itself</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-17-the-window-that-repainted-itself.md"/>
+    <published>2026-09-17T03:40:37Z</published>
+    <updated>2026-09-17T03:40:37Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="html-in-canvas"/>
+    <category term="compositor"/>
+    <category term="performance"/>
+    <category term="dialogs"/>
+    <category term="file-picker"/>
+    <category term="chromium"/>
+    <category term="debugging"/>
+    <summary>A report of the whole desktop flickering while the Browse sheet was resized turned into two measured defects on the html-in-canvas desktop: every hosted window had been repainting itself sixty times a second since July, and the file picker&#39;s CSS resize handle grew the window without growing the canvas it is painted through. Neither is the flicker itself, which never reproduced headless or headed. Both are on the path, and both are gone.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/978" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_266e1f25-8b0e-472b-bbdd-e58917761048" title="Session"/>
+    <content type="text/markdown" src="2026-09-17-the-window-that-repainted-itself.md"/>
+  </entry>
   <entry>
     <title>The window is the body</title>
     <id>2026-09-15-the-window-is-the-body</id>

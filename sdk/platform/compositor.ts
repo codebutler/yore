@@ -429,20 +429,29 @@ function eachDescendantCanvas(root: ParentNode, visit: (canvas: HTMLCanvasElemen
 function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HTMLElement) {
   const dpr = dprNow();
   const origin = host.getBoundingClientRect();
+  // Two passes: punch out EVERY canvas box first, then blit every bitmap in
+  // DOM (paint) order. Clearing and drawing per canvas wiped any canvas a
+  // later one overlaps — Brush stacks a transparent preview canvas on the
+  // exact box of its white paper, so the paper composited as a hole showing
+  // whatever window sat behind it.
+  const blits: { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number }[] = [];
   eachDescendantCanvas(root, (canvas) => {
     if (!canvas.width || !canvas.height) return;
     const box = canvas.getBoundingClientRect();
     const x = (box.left - origin.left) * dpr;
     const y = (box.top - origin.top) * dpr;
-    const width = box.width * dpr;
-    const height = box.height * dpr;
-    if (width < 1 || height < 1) return;
-    ctx.save();
-    ctx.clearRect(x, y, width, height);
-    ctx.imageSmoothingEnabled = canvas.style.imageRendering !== "pixelated";
-    ctx.drawImage(canvas, x, y, width, height);
-    ctx.restore();
+    const w = box.width * dpr;
+    const h = box.height * dpr;
+    if (w < 1 || h < 1) return;
+    blits.push({ canvas, x, y, w, h });
   });
+  for (const b of blits) ctx.clearRect(b.x, b.y, b.w, b.h);
+  for (const b of blits) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = b.canvas.style.imageRendering !== "pixelated";
+    ctx.drawImage(b.canvas, b.x, b.y, b.w, b.h);
+    ctx.restore();
+  }
 }
 
 /**

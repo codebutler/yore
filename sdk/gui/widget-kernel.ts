@@ -255,6 +255,27 @@ function live(node: WidgetNode): boolean {
   throw new Error(`widget ${node.id} is disposed`);
 }
 
+const leftoverWindowState: Readonly<WindowFrameProjectionState> = Object.freeze({
+  visible: false,
+  minimized: false,
+  active: false,
+  closed: false,
+  collapsed: false,
+  maximized: false,
+  attention: false,
+  offDesktop: false,
+  taskButtonHidden: false,
+  pinned: false,
+});
+
+function leftoverWindowStateTransition(): MountedWindowStateTransition {
+  return {
+    state: leftoverWindowState,
+    revision: 0,
+    current: () => false,
+  };
+}
+
 function merge<T extends object>(target: T, changes: Partial<T>): void {
   for (const [key, value] of Object.entries(changes) as Array<[keyof T, T[keyof T] | undefined]>) {
     if (value === undefined) delete target[key];
@@ -1425,6 +1446,7 @@ export class WidgetNode {
     onAccepted?: () => void,
     onCommitted?: (transition: MountedWindowStateTransition) => void,
   ): MountedWindowStateTransition {
+    if (!live(this)) return leftoverWindowStateTransition();
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.reviseWindowFrameState(this.id, patch, onAccepted, onCommitted);
   }

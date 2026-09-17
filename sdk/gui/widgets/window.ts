@@ -468,6 +468,10 @@ export class Window extends WindowBody {
   }
 
   toggleCollapse(): this {
+    if (this.lifecycle === "disposed") {
+      this.applyFrameState({ collapsed: false });
+      return this;
+    }
     this.applyFrameState({ collapsed: !this.frameState().collapsed });
     return this;
   }

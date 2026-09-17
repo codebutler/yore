@@ -401,6 +401,11 @@ test("hosted leftover Window.frame throws is disposed while activate no-ops", ()
   expect(() => root.frame()).toThrow("is disposed");
   expect(() => root.rect()).toThrow("is disposed");
   expect(() => root.activate()).not.toThrow();
+  expect(() => root.setVisibility(false)).not.toThrow();
+  expect(() => root.setActive(false)).not.toThrow();
+  expect(() => root.setPinned(true)).not.toThrow();
+  expect(() => root.reveal(false)).not.toThrow();
+  expect(() => root.toggleCollapse()).not.toThrow();
   environment.dispose();
 });
 

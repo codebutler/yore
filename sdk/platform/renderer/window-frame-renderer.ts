@@ -64,6 +64,45 @@ export function windowDragStarted(deltaX: number, deltaY: number): boolean {
   return Math.hypot(deltaX, deltaY) >= WINDOW_DRAG_START_DISTANCE;
 }
 
+/** Titlebar pointerdown preventDefault() keeps the body field focused, but it
+ * also suppresses the browser click. A press that never crossed the drag
+ * threshold has to synthesize that click on pointerup so document menus open. */
+export function shouldDispatchDocumentTitleClick(input: {
+  readonly pending: boolean;
+  readonly dragging: boolean;
+  readonly eventType: string;
+}): boolean {
+  return input.pending && !input.dragging && input.eventType === "pointerup";
+}
+
+export function documentTitleFromDragTarget(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  const title = target.closest<HTMLElement>("[data-document-title]");
+  if (!title || title.querySelector(".yore-title-label[contenteditable]")) return null;
+  return title;
+}
+
+const DOCUMENT_TITLE_MULTI_CLICK_MS = 400;
+
+export function documentTitleContainsPoint(
+  title: Pick<DOMRectReadOnly, "left" | "right" | "top" | "bottom">,
+  point: { readonly clientX: number; readonly clientY: number },
+): boolean {
+  return (
+    point.clientX >= title.left &&
+    point.clientX <= title.right &&
+    point.clientY >= title.top &&
+    point.clientY <= title.bottom
+  );
+}
+
+export function documentTitleClickDetail(
+  previous: { readonly timeStamp: number } | null,
+  timeStamp: number,
+): number {
+  return previous && timeStamp - previous.timeStamp <= DOCUMENT_TITLE_MULTI_CLICK_MS ? 2 : 1;
+}
+
 /** Mouse pointerup can be lost (release off-window before capture, a
  *  rebind mid-press). A later hover must not inherit that armed gesture. */
 export function windowDragMouseReleased(pointer: {
@@ -267,10 +306,22 @@ export const WINDOW_FRAME_CSS = `
 .yore-window.wl-csd .yore-resize {
   display: none !important;
 }
-/* Bottom accent rule is painted on the body host (overflow clips it during
- * collapse). CSD and mobile have to win that inline background. */
-.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR} {
-  background-image: none !important;
+/* Bottom accent is a body ::after so it paints above full-bleed content
+ * (Stickies' ruled textarea) and overflow still clips it on collapse.
+ * CSD and mobile have to kill the overlay, not a body background. */
+${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--yore-frame-edge-width);
+  background: var(--yore-frame-edge-color);
+  pointer-events: none;
+  z-index: 1;
+}
+.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: none;
 }
 
 /* ── Mobile (Windows CE), frame half ────────────────────────────────
@@ -311,8 +362,8 @@ html.mobile .yore-window {
   border-width: 0 !important;
   box-shadow: none !important;
 }
-html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR} {
-  background-image: none !important;
+html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: none;
 }
 /* Hide non-lead cluster members on mobile so each cluster shows only its
  * lead. Amp is exempt — its onLayout pass stacks all members vertically
@@ -709,10 +760,10 @@ function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
   body.style.position = "relative";
   body.style.overflowX = WINDOW_BODY_VIEWPORT_LAYOUT.overflowX;
   body.style.overflowY = WINDOW_BODY_VIEWPORT_LAYOUT.overflowY;
-  body.style.backgroundImage = hidden ? "" : `linear-gradient(${edge}, ${edge})`;
-  body.style.backgroundSize = hidden ? "" : `100% ${FRAME_EDGE.width}px`;
-  body.style.backgroundPosition = hidden ? "" : "left bottom";
-  body.style.backgroundRepeat = hidden ? "" : "no-repeat";
+  // Color/width stay on the host so FRAME_EDGE remains the source of truth;
+  // the ::after overlay (WINDOW_FRAME_CSS) is what actually paints on top.
+  body.style.setProperty("--yore-frame-edge-color", hidden ? "transparent" : edge);
+  body.style.setProperty("--yore-frame-edge-width", hidden ? "0px" : `${FRAME_EDGE.width}px`);
 }
 
 function paintResizeGrip(handle: HTMLElement): void {
@@ -739,11 +790,13 @@ export class DomWindowFrameAttachment {
   private titleEditDispose: (() => void) | null = null;
   private dragClamp: WindowFramePositionClamp | null = null;
   private snapSource: (() => boolean) | null = null;
+  private lastTitleClick: { timeStamp: number } | null = null;
   private pendingDrag: {
     pointerId: number;
     x: number;
     y: number;
     frame: WindowFrameRect;
+    title: HTMLElement | null;
   } | null = null;
   private drag: {
     pointerId: number;
@@ -979,7 +1032,12 @@ export class DomWindowFrameAttachment {
         const deltaY = pointer.clientY - pending.y;
         if (!windowDragStarted(deltaX, deltaY)) return;
         this.pendingDrag = null;
-        this.drag = pending;
+        this.drag = {
+          pointerId: pending.pointerId,
+          x: pending.x,
+          y: pending.y,
+          frame: pending.frame,
+        };
         this.element.style.transition = "none";
         this.element.classList.add("dragging");
         document.documentElement.classList.add("yore-window-dragging");
@@ -1028,15 +1086,16 @@ export class DomWindowFrameAttachment {
       const pointer = event as PointerEvent;
       if (pointer.button !== 0) return;
       // A titlebar drag moves the window without becoming the focused
-      // control.  Preventing the pointer's focus default preserves the
-      // active field/button just as the legacy drag gesture did; the
-      // threshold below still lets document-title clicks open their menu.
+      // control. Preventing the pointer's focus default preserves the
+      // active field/button, but it also suppresses the browser click —
+      // finishPointerDrag synthesizes one when the press never dragged.
       event.preventDefault();
       this.pendingDrag = {
         pointerId: pointer.pointerId,
         x: pointer.clientX,
         y: pointer.clientY,
         frame: layoutFrameOf(this.element),
+        title: documentTitleFromDragTarget(target),
       };
       // Capture immediately so a release off the frame still ends the
       // gesture. Waiting for the move threshold left pendingDrag armed.
@@ -1045,9 +1104,17 @@ export class DomWindowFrameAttachment {
   }
 
   private finishPointerDrag(pointer: PointerEvent, options: { snap: boolean }): void {
-    const pending = this.pendingDrag?.pointerId === pointer.pointerId;
+    const pending = this.pendingDrag;
+    const wasPending = pending?.pointerId === pointer.pointerId;
     const dragging = this.drag?.pointerId === pointer.pointerId;
-    if (!pending && !dragging) return;
+    if (!wasPending && !dragging) return;
+    const title = shouldDispatchDocumentTitleClick({
+      pending: wasPending,
+      dragging,
+      eventType: pointer.type,
+    })
+      ? pending?.title
+      : null;
     this.pendingDrag = null;
     if (dragging) {
       const current = layoutFrameOf(this.element);
@@ -1070,6 +1137,25 @@ export class DomWindowFrameAttachment {
     }
     if (this.element.hasPointerCapture?.(pointer.pointerId))
       this.element.releasePointerCapture(pointer.pointerId);
+    if (title?.isConnected && documentTitleContainsPoint(title.getBoundingClientRect(), pointer)) {
+      const detail = documentTitleClickDetail(this.lastTitleClick, pointer.timeStamp);
+      this.lastTitleClick = { timeStamp: pointer.timeStamp };
+      const init: MouseEventInit = {
+        bubbles: true,
+        cancelable: true,
+        view: title.ownerDocument.defaultView,
+        detail,
+      };
+      title.dispatchEvent(new MouseEvent("click", init));
+      if (detail > 1) {
+        const label = this.titleLabel?.isConnected
+          ? this.titleLabel
+          : title.querySelector<HTMLElement>(".yore-title-label");
+        (label ?? title).dispatchEvent(new MouseEvent("dblclick", init));
+      }
+    } else {
+      this.lastTitleClick = null;
+    }
   }
 
   private bindResize(handle: HTMLElement): void {
@@ -1582,6 +1668,19 @@ export class DomWindowFrameAttachment {
     const frame = windowHostOf(this.element) ?? this.element;
     const authoredFrameHeight = authoredGeometry(frame).height;
     const hadHeight = authoredFrameHeight !== null;
+    const startHeightTransition = () => {
+      // Height lives on the HOST when wrapped. A transition on the window
+      // child never moves the composite box — collapse then snaps the
+      // backing store to the titlebar on the first setFrame.
+      frame.style.transition = "height 0.15s ease";
+      if (frame !== this.element) this.element.style.transition = "height 0.15s ease";
+      void frame.offsetHeight;
+      void this.element.offsetHeight;
+    };
+    const clearHeightTransition = () => {
+      frame.style.removeProperty("transition");
+      this.element.style.removeProperty("transition");
+    };
     if (wasCollapsed) {
       this.element.classList.remove("collapsed");
       body.inert = false;
@@ -1604,7 +1703,7 @@ export class DomWindowFrameAttachment {
       body.style.transition = "height 0.15s ease";
       body.style.height = `${target}px`;
       if (expandedHeight !== null) {
-        this.element.style.transition = "height 0.15s ease";
+        startHeightTransition();
         setGeometry(this.element, {
           height: authoredHeight,
         });
@@ -1619,7 +1718,7 @@ export class DomWindowFrameAttachment {
         body.style.removeProperty("transition");
         dispose();
         this.collapseDispose = null;
-        this.element.style.removeProperty("transition");
+        clearHeightTransition();
       };
       const onEnd = (event: TransitionEvent) => {
         if (event.target !== body || event.propertyName !== "height") return;
@@ -1645,7 +1744,7 @@ export class DomWindowFrameAttachment {
     if (hadHeight) {
       this.collapsedExpandedHeight = cssLength(authoredFrameHeight);
       this.element.dataset.collapsedFromHeight = String(fullHeight);
-      this.element.style.transition = "height 0.15s ease";
+      startHeightTransition();
       setGeometry(this.element, { height: collapsedHeight });
     }
     let dispose: () => void = () => {};
@@ -1655,7 +1754,7 @@ export class DomWindowFrameAttachment {
       body.style.removeProperty("transition");
       dispose();
       this.collapseDispose = null;
-      this.element.style.removeProperty("transition");
+      clearHeightTransition();
     };
     const onEnd = (event: TransitionEvent) => {
       if (event.target !== body || event.propertyName !== "height") return;

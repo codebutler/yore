@@ -12,6 +12,7 @@ import {
   cellOf,
   cellKey,
   cellPosition,
+  snapToCell,
   nextFreeSlot,
   resolvePositions,
 } from "./section-layout.ts";
@@ -80,6 +81,14 @@ describe("cell helpers", () => {
   test("cellKey is stable across nearby pixels (40px grid snap)", () => {
     expect(cellKey({ x: MARGIN + 4, y: MARGIN + 4 })).toBe("0,0");
     expect(cellKey({ x: MARGIN + COL_W, y: MARGIN })).toBe("1,0");
+  });
+
+  test("snapToCell lands on the icon cell origin, not the 40px drag grid", () => {
+    expect(snapToCell({ x: 50, y: 50 }, area(1200, 900))).toEqual(cellPosition(0, 0));
+    expect(snapToCell({ x: 136, y: 120 }, area(1200, 900))).toEqual(cellPosition(1, 1));
+    expect(snapToCell({ x: 40, y: 200 }, area(1200, 900))).toEqual(cellPosition(0, 2));
+    // A 40px-grid point that is not a cell origin still rounds to one.
+    expect(snapToCell({ x: 80, y: 80 }, area(1200, 900))).toEqual(cellPosition(0, 1));
   });
 });
 

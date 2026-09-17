@@ -190,9 +190,16 @@ function syncHostBacking(host: HTMLCanvasElement) {
   // DPR-sized, matching compositor.ts's syncBackingStore + drawChild's
   // device coordinates. Those three have to agree: a CSS-sized backing store
   // here renders the window at half size on a Retina display.
+  //
+  // Use the USED box, not style.width/height. Collapse writes the titlebar
+  // height onto style immediately and interpolates only the computed value
+  // — sizing the backing store from style snapped the bitmap to a shade
+  // on the first frame (expand still "worked" because the host jumped to
+  // full size and the body grew inside it).
   const dpr = window.devicePixelRatio || 1;
-  const cssW = parseFloat(host.style.width) || host.getBoundingClientRect().width || 1;
-  const cssH = parseFloat(host.style.height) || host.getBoundingClientRect().height || 1;
+  const box = host.getBoundingClientRect();
+  const cssW = box.width > 0 ? box.width : parseFloat(host.style.width) || 1;
+  const cssH = box.height > 0 ? box.height : parseFloat(host.style.height) || 1;
   const w = Math.max(1, Math.ceil(cssW * dpr));
   const h = Math.max(1, Math.ceil(cssH * dpr));
   if (host.width !== w) host.width = w;

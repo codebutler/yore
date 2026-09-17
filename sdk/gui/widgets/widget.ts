@@ -99,9 +99,18 @@ interface ReorderActive {
   readonly sourceId: string;
   readonly mime: string;
   readonly restore: ReorderPaint;
+  armed?: boolean;
+  holdTimer?: ReturnType<typeof setTimeout>;
   drop?: ReorderDrop;
   visual?: ReorderDropVisual;
 }
+
+/** Movement that turns a press into a reorder drag. Same distance as window
+ *  chrome — a click must not pick up the grabbing cursor. */
+const REORDER_ARM_DISTANCE = 4;
+/** Hold without movement also arms drag, so click-and-hold can start a
+ *  reorder before the pointer leaves the icon. */
+export const REORDER_ARM_HOLD_MS = 250;
 
 export const insets = (top: number, right = top, bottom = top, left = right) => ({
   top,
@@ -1724,7 +1733,7 @@ export class Widget extends WidgetNode {
       }
       if (Widget.#reorderActive) Widget.#finishReorder(Widget.#reorderActive);
       const restore = { opacity: this.state.paint.opacity, cursor: this.state.paint.cursor };
-      Widget.#reorderActive = {
+      const active: ReorderActive = {
         pointerId: event.pointerId,
         sourceHost: host,
         sourceItem: this,
@@ -1732,7 +1741,10 @@ export class Widget extends WidgetNode {
         mime: host.#reorderMime,
         restore,
       };
-      this.paint({ opacity: 0.4, cursor: "grabbing" });
+      Widget.#reorderActive = active;
+      active.holdTimer = setTimeout(() => {
+        if (Widget.#reorderActive === active) Widget.#armReorder(active);
+      }, REORDER_ARM_HOLD_MS);
       return { type: "prevent-default" };
     }
 
@@ -1744,10 +1756,11 @@ export class Widget extends WidgetNode {
       Widget.#finishReorder(active);
       return { type: "consume" };
     }
-    if (Math.hypot(event.deltaX, event.deltaY) < 4) {
+    if (Math.hypot(event.deltaX, event.deltaY) < REORDER_ARM_DISTANCE) {
       if (event.phase === "end") Widget.#finishReorder(active);
       return { type: "prevent-default" };
     }
+    Widget.#armReorder(active);
     const drop = Widget.#dropAt(active, event.clientX, event.clientY);
     Widget.#showReorderDrop(active, drop);
     if (event.phase === "move") return { type: "prevent-default" };
@@ -1851,7 +1864,23 @@ export class Widget extends WidgetNode {
     active.visual = undefined;
   }
 
+  static #armReorder(active: ReorderActive): void {
+    if (active.armed) return;
+    active.armed = true;
+    if (active.holdTimer !== undefined) {
+      clearTimeout(active.holdTimer);
+      active.holdTimer = undefined;
+    }
+    if (active.sourceItem.lifecycle !== "disposed") {
+      active.sourceItem.paint({ opacity: 0.4, cursor: "grabbing" });
+    }
+  }
+
   static #finishReorder(active: ReorderActive): void {
+    if (active.holdTimer !== undefined) {
+      clearTimeout(active.holdTimer);
+      active.holdTimer = undefined;
+    }
     Widget.#clearReorderDrop(active);
     if (active.sourceItem.lifecycle !== "disposed") active.sourceItem.paint(active.restore);
     active.drop = undefined;

@@ -84,6 +84,8 @@ function buildTitlebar(
     bar.child(button);
   });
   const title = new WindowTitle()
+    .inlineFlex()
+    .gap(compact ? 2 : 4)
     .font("'VT323', monospace")
     .size(compact ? 11 : 16)
     .letterSpacing(0.05)
@@ -92,8 +94,7 @@ function buildTitlebar(
     .lineHeight(compact ? "12px" : "18px")
     .color(isPaper ? accentColor() : foregroundColor(0.75))
     .bg(isPaper ? mixColor(accentColor(), 0.22, rgbColor(255, 255, 255)) : buttonColor())
-    .maxW(isPaper ? "calc(100% - 32px)" : "calc(100% - 100px)")
-    .ellipsis();
+    .maxW(isPaper ? "calc(100% - 32px)" : "calc(100% - 100px)");
   if (isPaper) {
     title.absolute().left("50%").noPointer();
     title.translate(percent(-50), px(0));
@@ -101,10 +102,12 @@ function buildTitlebar(
   if (!options.document) title.uppercase();
   if (options.document) {
     title.documentTitle();
-    if (options.documentIcon) title.child(new WindowTitleIcon(options.documentIcon));
+    if (options.documentIcon) title.child(new WindowTitleIcon(options.documentIcon).flexNone());
   }
-  title.child(new WindowTitleLabel(options.label ?? options.name, options.labelSuffix));
-  if (options.document) title.child(new WindowTitleChevron());
+  title.child(
+    new WindowTitleLabel(options.label ?? options.name, options.labelSuffix).minW(0).ellipsis(),
+  );
+  if (options.document) title.child(new WindowTitleChevron().flexNone());
   bar.child(title);
   if (!options.noCollapse && !isPaper) {
     bar.child(

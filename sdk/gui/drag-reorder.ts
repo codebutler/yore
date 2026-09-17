@@ -6,7 +6,9 @@
 //
 // Contract:
 //   - Widget.reorderable owns the DOM wiring and applies drag/drop appearance
-//     through the widget style system.
+//     through the widget style system. The grabbing cursor and ghost opacity
+//     wait until the press is held or the pointer moves — a click keeps the
+//     item's own cursor.
 //   - Each item carries its stable data-id + draggable="true"
 //     (Widget.reorderItem(id)).
 //   - Nested click targets that must NOT start a drag (a tab's close

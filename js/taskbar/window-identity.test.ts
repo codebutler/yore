@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Window } from "../../sdk/gui/widgets/window.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
 import { taskButtonControlId, taskButtonIdentity } from "./window-identity.ts";
 
 test("a task button's control id is keyed on the window's frame identity", () => {

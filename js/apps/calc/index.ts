@@ -4,7 +4,8 @@
 // toolkitApp tracks so active() and the verbs reach the focused one.
 
 import { toolkitApp } from "../../gui-app.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "./calc.ts";
+import { Engine } from "./engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "./view.ts";
 
 export function create() {
   return toolkitApp(
@@ -15,6 +16,10 @@ export function create() {
       noResize: CALC_FRAME_OPTIONS.noResize,
       noMaximize: CALC_FRAME_OPTIONS.noMaximize,
     },
-    (window) => mountCalc(window),
+    (window) => {
+      const engine = new Engine();
+      mountCalc(window, engine);
+      return engine;
+    },
   );
 }

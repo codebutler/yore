@@ -5,6 +5,9 @@ import {
   WINDOW_DRAG_BLOCK_SELECTOR,
   WINDOW_DRAG_START_DISTANCE,
   WINDOW_FRAME_CSS,
+  shouldDispatchDocumentTitleClick,
+  documentTitleContainsPoint,
+  documentTitleClickDetail,
   windowDragMouseReleased,
   windowDragStarted,
 } from "./window-frame-renderer.ts";
@@ -23,16 +26,17 @@ test("window frame styles retain shared chrome rules", () => {
   expect(WINDOW_FRAME_CSS).toContain("opacity: 0 !important");
   expect(WINDOW_FRAME_CSS).toContain("pointer-events: none !important");
   expect(WINDOW_FRAME_CSS).not.toContain('.yore-window[skin="paper"]:not(.active) .yore-titlebar');
-  expect(WINDOW_FRAME_CSS).not.toContain(`${WINDOW_BODY_HOST_SELECTOR}::after`);
+  expect(WINDOW_FRAME_CSS).toContain(`${WINDOW_BODY_HOST_SELECTOR}::after`);
+  expect(WINDOW_FRAME_CSS).toContain("pointer-events: none");
   expect(WINDOW_FRAME_CSS).not.toContain("M2 9 L9 2");
   expect(WINDOW_FRAME_CSS).toContain(
-    `.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR} {
-  background-image: none !important;
+    `.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: none;
 }`,
   );
   expect(WINDOW_FRAME_CSS).toContain(
-    `html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR} {
-  background-image: none !important;
+    `html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: none;
 }`,
   );
 });
@@ -44,12 +48,21 @@ test("resize grip and body edge paint from frame defaults, not stylesheet art", 
   expect(FRAME_RESIZE_GRIP.dark).toContain("%23a0c8ff");
 });
 
+test("collapse height transition runs on the host frame, not only the child", async () => {
+  const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
+  expect(source).toContain('frame.style.transition = "height 0.15s ease"');
+  expect(source).toContain("void frame.offsetHeight");
+  expect(source).toContain("clearHeightTransition");
+});
+
 test("window frame bind paints the body edge and resize grip inline", async () => {
   const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
   expect(source).toContain("function paintBodyBottomEdge");
   expect(source).toContain("function paintResizeGrip");
   expect(source).toContain("light-dark(${FRAME_RESIZE_GRIP.light}, ${FRAME_RESIZE_GRIP.dark})");
-  expect(source).toContain("linear-gradient(${edge}, ${edge})");
+  expect(source).toContain("--yore-frame-edge-color");
+  expect(source).toContain("--yore-frame-edge-width");
+  expect(source).toContain("${FRAME_EDGE.width}px");
 });
 
 test("document titles can distinguish clicks from native frame drags", () => {
@@ -57,6 +70,41 @@ test("document titles can distinguish clicks from native frame drags", () => {
   expect(windowDragStarted(WINDOW_DRAG_START_DISTANCE - 1, 0)).toBe(false);
   expect(windowDragStarted(WINDOW_DRAG_START_DISTANCE, 0)).toBe(true);
   expect(windowDragStarted(3, 3)).toBe(true);
+  expect(
+    shouldDispatchDocumentTitleClick({ pending: true, dragging: false, eventType: "pointerup" }),
+  ).toBe(true);
+  expect(
+    shouldDispatchDocumentTitleClick({ pending: true, dragging: true, eventType: "pointerup" }),
+  ).toBe(false);
+  expect(
+    shouldDispatchDocumentTitleClick({
+      pending: true,
+      dragging: false,
+      eventType: "pointercancel",
+    }),
+  ).toBe(false);
+  expect(
+    shouldDispatchDocumentTitleClick({
+      pending: false,
+      dragging: false,
+      eventType: "pointerup",
+    }),
+  ).toBe(false);
+  expect(
+    documentTitleContainsPoint(
+      { left: 10, right: 80, top: 4, bottom: 20 },
+      { clientX: 40, clientY: 10 },
+    ),
+  ).toBe(true);
+  expect(
+    documentTitleContainsPoint(
+      { left: 10, right: 80, top: 4, bottom: 20 },
+      { clientX: 90, clientY: 10 },
+    ),
+  ).toBe(false);
+  expect(documentTitleClickDetail(null, 1000)).toBe(1);
+  expect(documentTitleClickDetail({ timeStamp: 1000 }, 1300)).toBe(2);
+  expect(documentTitleClickDetail({ timeStamp: 1000 }, 1500)).toBe(1);
 });
 
 test("a mouse move with no buttons ends an armed titlebar drag", () => {
@@ -71,6 +119,8 @@ test("titlebar drag tracking survives child rebinds and lost capture", async () 
   expect(source).toContain("lostpointercapture");
   expect(source).toContain("setPointerCapture");
   expect(source).toContain("windowDragMouseReleased");
+  expect(source).toContain("documentTitleFromDragTarget");
+  expect(source).toContain("shouldDispatchDocumentTitleClick");
 });
 
 test("drag and resize read authored layout, not a live bounding box", async () => {

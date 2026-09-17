@@ -16,7 +16,8 @@ import { ManualUiScheduler } from "../sdk/platform/ui-scheduler.ts";
 import { UiKeyboard } from "../sdk/platform/ui-keyboard.ts";
 import { SingleWindowPolicy } from "./renderer/single-window-policy.ts";
 import { Window } from "../sdk/gui/widgets/window.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "../js/apps/calc/calc.ts";
+import { Engine } from "../js/apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "../js/apps/calc/view.ts";
 import { SkiaText } from "../sdk/platform/renderer/skia-text.ts";
 import { SkiaWidgetRenderer } from "../sdk/platform/renderer/skia-renderer.ts";
 
@@ -145,7 +146,8 @@ const policy = new SingleWindowPolicy(root, (intent) =>
 );
 policy.restore();
 try {
-  const engine = mountCalc(root);
+  const engine = new Engine();
+  mountCalc(root, engine);
   root.selectInputLead(true);
   root.flush();
   const tree = renderer.tree(root.frameId());

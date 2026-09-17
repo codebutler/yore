@@ -36,6 +36,30 @@ describe("window-effects platform seam", () => {
     expect(identity).toContain("`yore-task-button-${win.frameId()}`");
   });
 
+  test("reveal only pins composite alpha after the reverse fade actually ran", () => {
+    const effects = readFileSync(new URL("./dom-window-effects.ts", import.meta.url), "utf8");
+    expect(effects).toContain("reverse: true");
+    expect(effects).toContain("if (played) setWindowHostAlpha(native(member), 1)");
+    expect(effects).toContain("revealRect");
+    expect(effects).toContain("revealPlacement");
+    expect(effects).toContain("stats.opaque === 0");
+    expect(effects).toContain("primeWindowHost");
+    expect(effects).toContain("shadow: true");
+    const reveal = effects.slice(effects.indexOf("async function reveal"));
+    const revealBody = reveal.slice(0, reveal.indexOf("async function morphResize"));
+    expect(revealBody).toContain("stampHostShadow");
+    const stamp = revealBody.indexOf("stampHostShadow");
+    expect(stamp).toBeGreaterThan(revealBody.indexOf("stats.opaque === 0"));
+    expect(stamp).toBeLessThan(revealBody.indexOf("runFade"));
+    expect(revealBody.slice(0, stamp)).not.toContain("shadow: true");
+    const actions = readFileSync(new URL("../../../js/window-actions.ts", import.meta.url), "utf8");
+    const showSingle = actions.slice(actions.indexOf("export function showSingleWindow"));
+    expect(showSingle.indexOf("playRevealEffect([win])")).toBeGreaterThan(-1);
+    expect(showSingle.indexOf("playRevealEffect([win])")).toBeLessThan(
+      showSingle.indexOf("bringToFront(win)"),
+    );
+  });
+
   test("window-manager policy starts wobble on drag and resize", () => {
     const wm = readFileSync(
       new URL("../../../js/window-manager/index.ts", import.meta.url),

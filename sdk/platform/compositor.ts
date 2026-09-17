@@ -338,14 +338,16 @@ function syncWindowHostVisibility(host: HostCanvas) {
   if (host._cbSkipPaint) {
     host.style.display = "block";
     host.style.pointerEvents = host._cbSkipInteractive ? "auto" : "none";
-    return;
+  } else {
+    host.style.display = "block";
+    host.style.visibility = "";
+    host.style.pointerEvents = "auto";
   }
-  host.style.display = "block";
-  host.style.visibility = "";
-  host.style.pointerEvents = "auto";
   // display:none → block has no box until layout. Face capture waits
   // one frame after this; incoming windows still need a real box so
-  // the following onpaint can rasterize them.
+  // the following onpaint can rasterize them. Reveal (skip + hide:false)
+  // hits the same hole: a just-unminimized host is still display:none
+  // until this observer runs, and screenRect() is 0×0 without the reflow.
   void host.offsetWidth;
   void host._cbHostChild?.offsetWidth;
 }
@@ -538,34 +540,54 @@ function childDrawOrigin(child: HTMLElement): { x: number; y: number } {
   return { x: child.offsetLeft || 0, y: child.offsetTop || 0 };
 }
 
-/** Hosts currently interpolating CSS left/top — keep the screen painting. */
+/** Hosts currently interpolating CSS left/top/width/height — keep painting. */
 const _transitioningFrames = new Set<HTMLElement>();
 let _transitionPaintRaf = 0;
+
+function isFrameBoxTransition(e: TransitionEvent): boolean {
+  return (
+    e.propertyName === "left" ||
+    e.propertyName === "top" ||
+    e.propertyName === "width" ||
+    e.propertyName === "height"
+  );
+}
 
 function pumpTransitionPaints() {
   _transitionPaintRaf = 0;
   if (!_screenHost || _transitioningFrames.size === 0) return;
+  for (const el of _transitioningFrames) {
+    if (!(el instanceof HTMLCanvasElement)) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0) syncBackingStore(el, box.width, box.height);
+    requestHostPaint(el as HostCanvas);
+  }
   requestHostPaint(_screenHost);
   _transitionPaintRaf = requestAnimationFrame(pumpTransitionPaints);
 }
 
 /**
- * CSS left/top transitions on a frame box don't dirty the layoutsubtree
- * canvas on their own — without a per-frame requestPaint the bitmap stays
- * on the pre-transition frame (or snaps once via setFrame). Watch the
- * host and pump paints for the duration of left/top transitions.
+ * CSS left/top/width/height transitions on a frame box don't dirty the
+ * layoutsubtree canvas on their own — without a per-frame requestPaint the
+ * bitmap stays on the pre-transition frame (or snaps once via setFrame).
+ * Watch the host and pump paints (and backing-store size) for the duration.
  */
 function watchFrameTransitions(el: HTMLElement) {
   const onRun = (e: TransitionEvent) => {
     if (e.target !== el) return;
-    if (e.propertyName !== "left" && e.propertyName !== "top") return;
+    if (!isFrameBoxTransition(e)) return;
     _transitioningFrames.add(el);
     if (!_transitionPaintRaf) _transitionPaintRaf = requestAnimationFrame(pumpTransitionPaints);
   };
   const onDone = (e: TransitionEvent) => {
     if (e.target !== el) return;
-    if (e.propertyName !== "left" && e.propertyName !== "top") return;
+    if (!isFrameBoxTransition(e)) return;
     _transitioningFrames.delete(el);
+    if (el instanceof HTMLCanvasElement) {
+      const box = el.getBoundingClientRect();
+      if (box.width > 0 && box.height > 0) syncBackingStore(el, box.width, box.height);
+      requestHostPaint(el as HostCanvas);
+    }
     if (_screenHost) requestHostPaint(_screenHost);
   };
   el.addEventListener("transitionrun", onRun);
@@ -637,6 +659,32 @@ export type WindowShadow = {
   rgba: [number, number, number, number];
 };
 
+export type ShadowPad = { left: number; top: number; right: number; bottom: number };
+
+/** Extra CSS pixels a snapshot needs so an outer drop shadow isn't clipped. */
+export function shadowPad(shadow: Pick<WindowShadow, "dx" | "dy" | "blur" | "spread">): ShadowPad {
+  const halo = Math.max(0, shadow.blur) + Math.max(0, shadow.spread);
+  return {
+    left: Math.max(0, Math.ceil(-shadow.dx + halo)),
+    top: Math.max(0, Math.ceil(-shadow.dy + halo)),
+    right: Math.max(0, Math.ceil(shadow.dx + halo)),
+    bottom: Math.max(0, Math.ceil(shadow.dy + halo)),
+  };
+}
+
+export function expandRectForShadow<
+  T extends { left: number; top: number; width: number; height: number },
+>(rect: T, shadow: Pick<WindowShadow, "dx" | "dy" | "blur" | "spread">): T {
+  const pad = shadowPad(shadow);
+  return {
+    ...rect,
+    left: rect.left - pad.left,
+    top: rect.top - pad.top,
+    width: rect.width + pad.left + pad.right,
+    height: rect.height + pad.top + pad.bottom,
+  };
+}
+
 export function windowShadow(win: HTMLElement): WindowShadow | null {
   const s = parseBoxShadows(getComputedStyle(win).boxShadow)[0];
   if (!s) return null;
@@ -688,27 +736,90 @@ function paintWindowShadow(
     const sw = (w + s.spread * 2) * dpr;
     const sh = (h + s.spread * 2) * dpr;
     if (!(sw > 0) || !(sh > 0)) continue;
-    ctx.save();
-    // CSS clips a drop shadow to OUTSIDE the border box. Without this the
-    // fill sits under the window, and since a window isn't fully opaque
-    // (inactive windows render at .92) it darkened the whole surface.
-    // Even-odd across shadow-rect + window-rect = the visible sliver only.
-    const cut = new Path2D();
-    cut.rect(sx, sy, sw, sh);
-    cut.rect(x * dpr, y * dpr, w * dpr, h * dpr);
-    ctx.clip(cut, "evenodd");
-    ctx.fillStyle = s.color;
-    if (s.blur > 0) {
-      // Canvas blur is a Gaussian around the shape; CSS's blur radius is
-      // conventionally ~the same number, so pass it through.
-      ctx.shadowColor = s.color;
-      ctx.shadowBlur = s.blur * dpr;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
-    }
-    ctx.fillRect(sx, sy, sw, sh);
-    ctx.restore();
+    fillOuterShadow(ctx, s.color, s.blur * dpr, sx, sy, sw, sh, x * dpr, y * dpr, w * dpr, h * dpr);
   }
+}
+
+/**
+ * CSS clips a drop shadow to OUTSIDE the border box. Without this the
+ * fill sits under the window, and since a window isn't fully opaque
+ * (inactive windows render at .92) it darkened the whole surface.
+ * Even-odd across shadow-rect + window-rect = the visible sliver only.
+ */
+function fillOuterShadow(
+  ctx: CanvasRenderingContext2D,
+  color: string,
+  blur: number,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  winX: number,
+  winY: number,
+  winW: number,
+  winH: number,
+) {
+  ctx.save();
+  const cut = new Path2D();
+  cut.rect(sx, sy, sw, sh);
+  cut.rect(winX, winY, winW, winH);
+  ctx.clip(cut, "evenodd");
+  ctx.fillStyle = color;
+  if (blur > 0) {
+    // Canvas blur is a Gaussian around the shape; CSS's blur radius is
+    // conventionally ~the same number, so pass it through.
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+  }
+  ctx.fillRect(sx, sy, sw, sh);
+  ctx.restore();
+}
+
+/**
+ * Bake the composite-drawn drop shadow into a host snapshot so an effect
+ * overlay (fade / reveal / burn / dust) carries the same chrome the desktop
+ * paints. A skipped host is omitted from `paintWindowShadow`, so without
+ * this the shadow pops in only when the live window returns.
+ */
+export function stampHostShadow(
+  source: HTMLCanvasElement,
+  rect: CaptureRect,
+  shadow: WindowShadow | null,
+): { canvas: HTMLCanvasElement; rect: CaptureRect } {
+  if (!shadow || !shadowEnabled()) return { canvas: source, rect };
+  const pad = shadowPad(shadow);
+  if (pad.left + pad.top + pad.right + pad.bottom === 0) return { canvas: source, rect };
+  const dpr = source.width / (rect.width || 1);
+  if (!(dpr > 0)) return { canvas: source, rect };
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(source.width + (pad.left + pad.right) * dpr));
+  out.height = Math.max(1, Math.round(source.height + (pad.top + pad.bottom) * dpr));
+  const ctx = out.getContext("2d");
+  if (!ctx) return { canvas: source, rect };
+  const winX = pad.left * dpr;
+  const winY = pad.top * dpr;
+  const sx = (pad.left + shadow.dx - shadow.spread) * dpr;
+  const sy = (pad.top + shadow.dy - shadow.spread) * dpr;
+  const sw = (rect.width + shadow.spread * 2) * dpr;
+  const sh = (rect.height + shadow.spread * 2) * dpr;
+  const [r, g, b, a] = shadow.rgba;
+  fillOuterShadow(
+    ctx,
+    `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`,
+    shadow.blur * dpr,
+    sx,
+    sy,
+    sw,
+    sh,
+    winX,
+    winY,
+    source.width,
+    source.height,
+  );
+  ctx.drawImage(source, winX, winY);
+  return { canvas: out, rect: expandRectForShadow(rect, shadow) };
 }
 
 function paintScreenHost(host: HostCanvas) {
@@ -1240,6 +1351,10 @@ export function setWindowHostSkipped(
   host._cbSkipInteractive = skipped ? !!opts.interactive : false;
   const hide = opts.hide !== false;
   if (skipped) {
+    // Sync now, not on the MutationObserver turn: a just-unminimized
+    // window's host is still display:none, and reveal snapshots it in
+    // this task. Skip with hide:false needs a laid-out, paintable box.
+    syncWindowHostVisibility(host);
     host.style.pointerEvents = opts.interactive ? "auto" : "none";
     if (hide) {
       host.style.visibility = "hidden";
@@ -1251,6 +1366,33 @@ export function setWindowHostSkipped(
     host.style.pointerEvents = "auto";
   }
   if (_screenHost) requestHostPaint(_screenHost);
+}
+
+/**
+ * Put a just-shown window host into layout, size its backing store, and
+ * paint it NOW. `requestPaint` on a nested host whose parent has skipped
+ * it often never fires `onpaint` — a window that mounted minimized then
+ * has no bitmap, and reveal copies a transparent canvas.
+ */
+export function primeWindowHost(win: HTMLElement): boolean {
+  const host = windowHostOf(win);
+  if (!host) return false;
+  syncWindowHostVisibility(host);
+  const r = hostLayoutRect(host);
+  if (!(r.width > 0) || !(r.height > 0)) {
+    dbg("prime skip (no box)", winId(win));
+    return false;
+  }
+  syncBackingStore(host, r.width, r.height);
+  try {
+    host.onpaint?.();
+  } catch (err) {
+    dbg("prime onpaint failed", winId(win), err);
+    requestHostPaint(host);
+    return false;
+  }
+  dbg("prime", winId(win), r.width, r.height, "backing", host.width, host.height);
+  return true;
 }
 
 /** Pin the composite fade so an effect handoff does not restart from 0. */
@@ -1321,6 +1463,12 @@ type CaptureOpts = {
   dpr?: number;
   /** When false, copy the host bitmap without requestPaint. Default true. */
   fresh?: boolean;
+  /**
+   * Bake the desktop-composite drop shadow into the snapshot. Fade / reveal
+   * skip the host (so `paintWindowShadow` does not run) and must carry the
+   * sliver themselves; genie / morph leave this off.
+   */
+  shadow?: boolean;
 };
 
 function hostLayoutRect(host: HostCanvas): CaptureRect {
@@ -1372,6 +1520,10 @@ export async function captureWindow(win: HTMLElement, opts: CaptureOpts = {}) {
   const rect = opts.rect || hostLayoutRect(host);
   const canvas = await captureElement(win, { ...opts, rect });
   if (!canvas) return null;
+  if (opts.shadow) {
+    const stamped = stampHostShadow(canvas, rect, windowShadow(win));
+    return { canvas: stamped.canvas, rect: stamped.rect, dpr: opts.dpr || dprNow() };
+  }
   return { canvas, rect, dpr: opts.dpr || dprNow() };
 }
 

@@ -2,7 +2,15 @@
 // Window policy supplies handles and value rectangles; native lookup,
 // snapshots, transforms, and compositor handoff stay inside the DOM renderer.
 
-import { captureWindow, setWindowHostAlpha, windowEffectsCompositor } from "../compositor.ts";
+import {
+  captureWindow,
+  primeWindowHost,
+  setWindowHostAlpha,
+  stampHostShadow,
+  windowEffectsCompositor,
+  windowShadow,
+} from "../compositor.ts";
+import { readLocalStorage } from "../storage.ts";
 import type { WindowHandle } from "../window.ts";
 import { runBurn } from "./window-effects-burn.ts";
 import type {
@@ -20,6 +28,24 @@ const SHRINK_MS = 300;
 const MAXIMIZE_MS = 230;
 /** A window's arrival: the fade's tilt in reverse, at the fade-in's pace. */
 const REVEAL_MS = 500;
+
+// `localStorage["yore.fx.revealDebug"]="1"` → every handoff on the arrival
+// path (skip / rect / capture / fade / release). Second-report pops have
+// already been three different holes; the log is how we tell them apart.
+function revealDbg(...args: unknown[]): void {
+  if (readLocalStorage("yore.fx.revealDebug") === "1") console.log("[fx-reveal]", ...args);
+}
+
+function snapshotStats(canvas: HTMLCanvasElement): { w: number; h: number; opaque: number } {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx || !w || !h) return { w, h, opaque: 0 };
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let opaque = 0;
+  for (let i = 3; i < data.length; i += 16) if ((data[i] ?? 0) > 8) opaque++;
+  return { w, h, opaque };
+}
 
 type WindowSnapshot = NonNullable<Awaited<ReturnType<typeof captureWindow>>>;
 
@@ -168,7 +194,11 @@ function dissolve(
     .map(async (member) => {
       const frame = member.screenRect();
       if (!(frame.width > 0) || !(frame.height > 0)) return null;
-      const snapshot = await captureWindow(native(member), { rect: frame, fresh: false });
+      const snapshot = await captureWindow(native(member), {
+        rect: frame,
+        fresh: false,
+        shadow: true,
+      });
       return snapshot ? { member, snapshot } : null;
     });
   void Promise.all(pending).then((shots) => {
@@ -181,36 +211,139 @@ function dissolve(
   });
 }
 
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+/**
+ * Where to draw the reveal overlay. A skipped host has no hit-test
+ * transform yet (`drawChild` only writes `style.transform` when the
+ * screen composite paints it), so getBoundingClientRect is 0,0 with a
+ * real size — using that plays the fade at the origin, then the live
+ * window snaps into place. Prefer the authored style box whenever the
+ * live box is still parked at the origin.
+ */
+export function revealPlacement(
+  live: WindowEffectRect,
+  authored: WindowEffectRect,
+): WindowEffectRect | null {
+  const liveOk = live.width > 0 && live.height > 0;
+  const authoredOk = authored.width > 0 && authored.height > 0;
+  if (liveOk && (live.left !== 0 || live.top !== 0)) return live;
+  if (authoredOk && (authored.left !== 0 || authored.top !== 0)) return authored;
+  if (liveOk) return live;
+  if (authoredOk) return authored;
+  return null;
+}
+
+function revealRect(member: WindowHandle): WindowEffectRect | null {
+  return revealPlacement(member.screenRect(), member.styleRect());
+}
+
 async function reveal(members: readonly WindowHandle[]): Promise<boolean> {
-  if (!windowEffectsCompositor.hostsEnabled()) return false;
+  if (!windowEffectsCompositor.hostsEnabled()) {
+    revealDbg("abort", { reason: "hosts-off", n: members.length });
+    return false;
+  }
   const arriving = members.filter(
     (member) => !member.flag("minimized") && native(member).style.visibility !== "hidden",
   );
+  revealDbg("start", {
+    n: members.length,
+    arriving: arriving.map((member) => ({
+      name: member.name(),
+      minimized: member.flag("minimized"),
+      vis: native(member).style.visibility,
+      classes: native(member).className,
+      hosted: !!windowEffectsCompositor.windowHost(member),
+    })),
+  });
+  if (!arriving.length) return false;
   // Omit the live windows from the composite BEFORE anything awaits, so no
   // frame shows them un-tilted; `hide: false` keeps the host paintable for
-  // the capture (a hidden host blanks drawElementImage).
+  // the capture (a hidden host blanks drawElementImage). skip() also puts a
+  // just-unminimized host back in layout so the rect/capture below are real.
   for (const member of arriving) windowEffectsCompositor.skip(member, true, { hide: false });
-  const release = (member: WindowHandle) => {
-    // The composite's own fade-in ran (unseen) on the skipped host; pin it
-    // at full so the live window doesn't fade in a second time.
-    setWindowHostAlpha(native(member), 1);
+  // drawElementImage throws "No cached paint record" until Chromium has
+  // painted the DOM element at least once. A minimized mount is
+  // display:none, so an immediate onpaint after unminimize is empty and
+  // used to fade a transparent snapshot (the window then popped in). Two
+  // frames is what produced a non-zero snapshot in the revealDebug log.
+  await nextFrame();
+  await nextFrame();
+  for (const member of arriving) primeWindowHost(native(member));
+  const release = (member: WindowHandle, played: boolean) => {
+    // Only pin alpha when the tilt overlay actually ran. A failed capture
+    // used to pin it at 1 and kill the compositor's own fade — the window
+    // popped in instead of arriving as the fade's inverse.
+    if (played) setWindowHostAlpha(native(member), 1);
     windowEffectsCompositor.skip(member, false);
   };
   const runs = arriving.map(async (member) => {
-    const frame = member.screenRect();
-    const snapshot =
-      frame.width > 0 && frame.height > 0
-        ? await captureWindow(native(member), { rect: frame })
-        : null;
-    if (!snapshot) {
-      release(member);
+    let frame = revealRect(member);
+    if (!frame) {
+      await nextFrame();
+      frame = revealRect(member);
+    }
+    const host = windowEffectsCompositor.windowHost(member);
+    revealDbg(
+      "rect",
+      member.name(),
+      JSON.stringify({
+        frame,
+        live: member.screenRect(),
+        authored: member.styleRect(),
+        host: host
+          ? {
+              w: host.width,
+              h: host.height,
+              display: host.style.display,
+              vis: host.style.visibility,
+              box: {
+                left: host.style.left,
+                top: host.style.top,
+                width: host.style.width,
+                height: host.style.height,
+              },
+              gbc: (() => {
+                const r = host.getBoundingClientRect();
+                return { left: r.left, top: r.top, w: r.width, h: r.height };
+              })(),
+            }
+          : null,
+      }),
+    );
+    // Judge blankness on the unstamped host bitmap. Baking the drop-shadow
+    // halo first puts sliver pixels above the opaque>8 threshold — a
+    // still-empty host then skips the retry and the arrival overlay plays
+    // a hollow frame.
+    let snapshot = frame ? await captureWindow(native(member), { rect: frame }) : null;
+    let stats = snapshot ? snapshotStats(snapshot.canvas) : { w: 0, h: 0, opaque: 0 };
+    if (snapshot && stats.opaque === 0) {
+      revealDbg("capture-blank", member.name(), { rect: snapshot.rect, ...stats });
+      primeWindowHost(native(member));
+      await nextFrame();
+      primeWindowHost(native(member));
+      snapshot = frame ? await captureWindow(native(member), { rect: frame, fresh: false }) : null;
+      stats = snapshot ? snapshotStats(snapshot.canvas) : { w: 0, h: 0, opaque: 0 };
+    }
+    if (!snapshot || stats.opaque === 0) {
+      revealDbg("capture-miss", member.name(), { frame, ...stats });
+      release(member, false);
       return false;
     }
-    const ok = await runFade(snapshot.canvas, snapshot.rect, {
+    const stamped = stampHostShadow(snapshot.canvas, snapshot.rect, windowShadow(native(member)));
+    revealDbg("capture", member.name(), JSON.stringify({ rect: stamped.rect, ...stats }));
+    const duration = windowEffectsCompositor.animationDuration(REVEAL_MS);
+    const ok = await runFade(stamped.canvas, stamped.rect, {
       reverse: true,
-      duration: windowEffectsCompositor.animationDuration(REVEAL_MS),
-    }).catch(() => false);
-    release(member);
+      duration,
+    }).catch((err: unknown) => {
+      revealDbg("fade-throw", member.name(), err);
+      return false;
+    });
+    revealDbg("fade-done", member.name(), { ok, duration });
+    release(member, ok);
     return ok;
   });
   return (await Promise.all(runs)).some(Boolean);

@@ -550,7 +550,8 @@ The calculator remains the first end-to-end checkpoint (**existing construction*
 ```ts
 const root = new Window({ frame: CALC_FRAME_OPTIONS });
 environment.mount(root); // DOM or CPU/Skia environment chosen by the host.
-const engine = mountCalc(root); // Same production view, Grid, and handlers.
+const engine = new Engine();
+mountCalc(root, engine); // Same production view, Grid, and handlers.
 ```
 
 Add a shared regression for its keyboard precedence, then exercise the real

@@ -33,7 +33,7 @@ function concreteRealization(path) {
   );
 }
 
-const entries = productionSources(guiRoot);
+const entries = productionSources(guiRoot).sort();
 const result = inspectImportGraph({
   root,
   entries,

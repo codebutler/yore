@@ -3,11 +3,11 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Window } from "../../../sdk/gui/widgets/window.ts";
+import { Label, Window } from "../../../sdk/gui/toolkit.ts";
 import { WindowBody } from "../../../sdk/gui/widgets/window-body.ts";
-import { Label } from "../../../sdk/gui/widgets/label.ts";
 import type { WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import { mountCalc } from "./calc.ts";
+import { Engine } from "./engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "./view.ts";
 import { YogaLayoutBox } from "../../../sdk/platform/renderer/yoga-layout.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
 import { SkiaWidgetRenderer } from "../../../sdk/platform/renderer/skia-renderer.ts";
@@ -44,7 +44,7 @@ function calculator() {
   const surface = kit.MakeSurface(320, 480)!;
   const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
-  const root = new Window({ frame: { name: "Calc", noResize: true, noMaximize: true } });
+  const root = new Window({ frame: CALC_FRAME_OPTIONS });
   const target = {
     kit,
     text,
@@ -68,7 +68,8 @@ function calculator() {
     },
   };
   const mounted = root.mount(renderer, target);
-  const engine = mountCalc(root);
+  const engine = new Engine();
+  mountCalc(root, engine);
   root.reveal().setActive(true).selectInputLead(true).flush();
   const tree = renderer.tree(root.frameId());
   const button = (label: string) => {

@@ -165,12 +165,14 @@ function emptyState(): WidgetState {
 function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   node._root = root;
   node._detachedRoot = null;
+  if (root?.environment) node._hosted = true;
   for (const child of node.childNodes) setRoot(child, root);
 }
 
 function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   node._root = null;
   node._detachedRoot = root;
+  if (root?.environment) node._hosted = true;
   for (const child of node.childNodes) setDetachedRoot(child, root);
 }
 
@@ -348,6 +350,7 @@ export class WidgetNode {
   parent: WidgetNode | null = null;
   _root: MountedRoot<unknown, unknown> | null = null;
   _detachedRoot: MountedRoot<unknown, unknown> | null = null;
+  _hosted = false;
   _lifecycle: WidgetLifecycle = "detached";
   _attachmentGeneration = 0;
   #cleanups: Dispose[] = [];
@@ -1020,7 +1023,10 @@ export class WidgetNode {
   }
 
   updateControlFromRenderer(changes: Partial<ControlState>): void {
-    assertAlive(this);
+    if (this.lifecycle === "disposed") {
+      if (this._hosted) return;
+      throw new Error(`widget ${this.id} is disposed`);
+    }
     merge(this.state.control, changes);
   }
 
@@ -1368,7 +1374,12 @@ export class WidgetNode {
   }
 
   #update<A extends PatchArea>(area: A, changes: Partial<WidgetState[A]>): this {
-    assertAlive(this);
+    if (this.lifecycle === "disposed") {
+      // Hosted trees drop leftover paints after disconnect. Headless mounts
+      // still throw so tests catch updates after an explicit dispose.
+      if (this._hosted) return this;
+      throw new Error(`widget ${this.id} is disposed`);
+    }
     if (this._root?.updateSliderState(this, area, changes)) return this;
     if (this._root?.updateCheckState(this, area, changes)) return this;
     merge(this.state[area], changes);

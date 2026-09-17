@@ -53,7 +53,16 @@ import { listWindowHandles, workingArea } from "../window-manager/index.ts";
 import { frameStateFor } from "../window-manager/semantic-window.ts";
 import { on as busOn } from "../bus.ts";
 import { TOPIC_EDGE } from "../taskbar/edge.ts";
-import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from "./section-layout.ts";
+import {
+  trashPosition,
+  clampToMain,
+  snapToCell,
+  resolvePositions,
+  COL_W,
+  ROW_H,
+  ICON_W,
+  ICON_H,
+} from "./section-layout.ts";
 import { dropOnFolder } from "../drop-action.ts";
 import { importExternalDropFilesInto } from "../external-drop.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.ts";
@@ -136,6 +145,8 @@ function ensureDesktop() {
   return (desktop ??= desktopIconSurface({
     workingArea: () => workingArea(),
     clampPosition: (position, area) => clampToMain(position, area),
+    snapPosition: (position, area) => snapToCell(position, area),
+    slotSize: { width: COL_W, height: ROW_H },
     onDesktopDrop: async (paths, point) => {
       for (let index = 0; index < paths.length; index += 1) {
         const source = paths[index];
@@ -145,10 +156,10 @@ function ensureDesktop() {
           const area = workingArea();
           await vfsPatch(
             `/Home/Desktop/${name}`,
-            clampToMain(
+            snapToCell(
               {
                 x: area.right - point.x - ICON_W / 2,
-                y: point.y - ICON_H / 2 + index * 40 - area.top,
+                y: point.y - ICON_H / 2 + index * ROW_H - area.top,
               },
               area,
             ),
@@ -162,10 +173,10 @@ function ensureDesktop() {
       for (let index = 0; index < paths.length; index += 1) {
         await vfsPatch(
           paths[index],
-          clampToMain(
+          snapToCell(
             {
               x: area.right - point.x - ICON_W / 2,
-              y: point.y - ICON_H / 2 + index * 40 - area.top,
+              y: point.y - ICON_H / 2 + index * ROW_H - area.top,
             },
             area,
           ),

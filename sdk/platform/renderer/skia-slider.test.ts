@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { sliderFixture } from "../../gui/fixtures/slider.ts";
@@ -1216,7 +1218,7 @@ test("slider intrinsic geometry and value-dependent thumb paint", async () => {
     ).toEqual([0, 26, 52, 78].map((top) => ({ left: 4, top, width: 129, height: 18 })));
     const snapshot = surface.makeImageSnapshot();
     try {
-      await Bun.write("/private/tmp/yore-slider-skia.png", snapshot.encodeToBytes()!);
+      await Bun.write(join(tmpdir(), "yore-slider-skia.png"), snapshot.encodeToBytes()!);
       const pixel = (x: number, y: number) =>
         Array.from(
           snapshot.readPixels(x, y, {

@@ -11,7 +11,7 @@
 import { z } from "../../../vendor/zod/zod.mjs";
 import { loadAppModule } from "../../app-registry.ts";
 import { YoreError } from "../../errors.ts";
-import { Engine, dispatchKey } from "./calc.ts";
+import { Engine, dispatchKey } from "./engine.ts";
 
 interface CalcApp {
   show(): Promise<void>;

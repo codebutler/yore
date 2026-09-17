@@ -116,6 +116,7 @@ test("Canvas claims narrow pixel blitting through renderer commands", () => {
   const canvas = new Canvas().backing(160, 90);
   renderer.commandResults.push(
     { type: "none" },
+    { type: "none" },
     { type: "canvas-client-box", box: { width: 320, height: 180, dpr: 2 } },
   );
   canvas.mount(renderer, "imperative-canvas");

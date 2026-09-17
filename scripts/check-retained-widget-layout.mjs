@@ -41,18 +41,6 @@ function kebabCase(name) {
 }
 
 const findings = [];
-const appRootMounts = spawnSync(
-  "rg",
-  ["-n", "\\.mountWidgetRoot\\(", "js", "-g", "*.ts", "-g", "!gui-app.ts"],
-  { cwd: root, encoding: "utf8" },
-);
-if (appRootMounts.status !== 0 && appRootMounts.status !== 1) {
-  findings.push(`could not inspect application composition: ${appRootMounts.stderr.trim()}`);
-} else if (appRootMounts.status === 0) {
-  for (const match of appRootMounts.stdout.trim().split("\n")) {
-    if (match) findings.push(`${match}: compose semantic widgets with child(), not a mount bridge`);
-  }
-}
 const toolkit = parse(toolkitPath);
 const legacyToolkitClasses = toolkit.statements.filter(
   (statement) => ts.isClassDeclaration(statement) && isExported(statement),
@@ -85,6 +73,14 @@ if (tracked.status !== 0) {
         isLegacyClassImport(absolute, node.arguments[0].text)
       ) {
         legacyClassImports += 1;
+      } else if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === "mountWidgetRoot" &&
+        path.startsWith("js/") &&
+        !path.endsWith("/gui-app.ts")
+      ) {
+        findings.push(`${path}: compose semantic widgets with child(), not a mount bridge`);
       }
       ts.forEachChild(node, visit);
     };

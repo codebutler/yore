@@ -49,6 +49,31 @@ test("skipped hosts hide the canvas box and keep the window child visible", asyn
   expect(source).not.toContain("yore-win-capture-dock");
 });
 
+test("dissolve snapshots bake the composite drop shadow into the overlay", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("export function stampHostShadow");
+  expect(source).toContain("export function expandRectForShadow");
+  expect(source).toContain("fillOuterShadow");
+  const effects = await Bun.file(
+    new URL("./renderer/dom-window-effects.ts", import.meta.url),
+  ).text();
+  expect(effects).toContain("shadow: true");
+});
+
+test("primeWindowHost paints a just-shown host instead of waiting on requestPaint", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("export function primeWindowHost");
+  expect(source).toContain("host.onpaint?.()");
+});
+
+test("skipping a host syncs it back into layout before reveal snapshots it", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("syncWindowHostVisibility(host)");
+  const skip = source.slice(source.indexOf("export function setWindowHostSkipped"));
+  expect(skip.indexOf("syncWindowHostVisibility(host)")).toBeGreaterThan(-1);
+  expect(skip.indexOf("syncWindowHostVisibility(host)")).toBeLessThan(skip.indexOf("if (hide)"));
+});
+
 test("wrapWindow has no skip mode — a wrap is a plain host, in the mount's task", async () => {
   const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
   expect(source).toContain("export function wrapWindow(handle: WindowHandle): HostCanvas | null");
@@ -68,6 +93,15 @@ test("inactive window live alpha uses filter opacity because CSS opacity freezes
   expect(styles).toContain(
     "html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active)",
   );
+});
+
+test("frame transitions pump height as well as left/top so collapse paints", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(source).toContain("function isFrameBoxTransition");
+  expect(source).toContain('e.propertyName === "height"');
+  expect(source).toContain("syncBackingStore(el, box.width, box.height)");
+  const handle = await Bun.file(new URL("./window.ts", import.meta.url)).text();
+  expect(handle).toContain("box.height > 0 ? box.height : parseFloat(host.style.height)");
 });
 
 test("desktop-host capture flushes window visibility before copying a cube face", async () => {

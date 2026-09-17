@@ -34,12 +34,20 @@ body.saver-active .yore-desktop { display: none; }
   background: rgb(var(--c-accent) / 0.28);
   outline: 1px dashed rgb(var(--c-accent) / 0.8);
 }
-[data-yore-system="selection-marquee"] {
+[data-yore-system="selection-marquee"],
+[data-yore-system="desktop-drop-slot"] {
   position: absolute;
   z-index: 1;
   pointer-events: none;
+  box-sizing: border-box;
   border: 1px dashed rgb(var(--c-accent) / 0.7);
   background: rgb(var(--c-accent) / 0.12);
+}
+[data-yore-system="desktop-drop-slots"] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
 }
 .yore-desktop-icon.is-selected {
   background: rgb(var(--c-accent) / 0.18);

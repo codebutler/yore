@@ -116,6 +116,21 @@ test("Window composes exact titlebar, body, and resize semantics", () => {
     "window-title",
     "window-collapse",
   ]);
+  const title = snapshot.children[0]?.children.find((child) => child.kind === "window-title");
+  expect(title?.state.layout).toMatchObject({ mode: "row", inline: true, gap: 4 });
+  expect(title?.children.map((child) => child.kind)).toEqual([
+    "icon",
+    "window-title-label",
+    "text-run",
+  ]);
+  expect(title?.children[1]).toMatchObject({
+    kind: "window-title-label",
+    state: { content: { windowTitleLabel: "Notes" } },
+  });
+  expect(title?.children[2]).toMatchObject({
+    kind: "text-run",
+    state: { content: { text: "▾" } },
+  });
 });
 
 test("Window noActivate titlebars use the default cursor", () => {

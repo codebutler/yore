@@ -11,8 +11,21 @@ export function inspectImportGraph({
   traverseTypeOnly = true,
 }) {
   const visited = new Set(),
+    failing = new Map(),
     failures = [],
     edges = [];
+  const fileOf = (location) => location.slice(0, location.lastIndexOf(":"));
+  // Remember, per file on a failing chain, the tail of that chain from the
+  // file onward, so a later chain that reaches the file after it was visited
+  // is still reported — otherwise which entry wins depends on readdir order.
+  const rememberFailing = (chain, tail) => {
+    for (let i = 0; i < chain.length; i++) {
+      const key = fileOf(chain[i]);
+      const list = failing.get(key) ?? [];
+      list.push(`${chain.slice(i).join(" -> ")}${tail}`);
+      failing.set(key, list);
+    }
+  };
   const options = {
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     allowJs: true,
@@ -22,9 +35,14 @@ export function inspectImportGraph({
     const name = relative(root, file).replaceAll("\\", "/");
     if (forbidden(name, dependency)) {
       failures.push(`${chain.join(" -> ")}: forbidden dependency ${name}`);
+      rememberFailing(chain, `: forbidden dependency ${name}`);
       return;
     }
-    if (visited.has(file)) return;
+    if (visited.has(file)) {
+      for (const tail of failing.get(name) ?? [])
+        failures.push(chain.length ? `${chain.join(" -> ")} -> ${tail}` : tail);
+      return;
+    }
     visited.add(file);
     if (!existsSync(file)) {
       failures.push(`${chain.join(" -> ")}: missing ${name}`);
@@ -119,5 +137,9 @@ export function inspectImportGraph({
       );
   };
   for (const entry of entries) visit(resolve(root, entry), []);
-  return { files: [...visited].map((file) => relative(root, file)), edges, failures };
+  return {
+    files: [...visited].map((file) => relative(root, file)),
+    edges,
+    failures: [...new Set(failures)],
+  };
 }

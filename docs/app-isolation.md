@@ -202,7 +202,7 @@ Static enforcement that an app is DOM-free (and therefore sandbox-ready):
   `Element`, `HTMLElement`, `CSSStyleSheet`, `KeyboardEvent`, … becomes a hard
   compile error.
 
-Verified: under no-dom, `calc.ts` + `scripting.ts` have **zero** DOM errors of
+Verified: under no-dom, `view.ts`/`engine.ts` + `scripting.ts` have **zero** DOM errors of
 their own — every error is in the toolkit/`gui-app` they transitively import.
 So the no-dom gate passes the moment an app depends only on a **DOM-free
 capability interface** instead of the DOM-building toolkit directly. That's the
@@ -318,5 +318,5 @@ Incremental, app-by-app, desktop stays working throughout.
 - Zod arg-schema validation in the dispatcher + the calc pilot (§4).
 - `scripting:` manifest field + lazy handler module (`docs/cross-app-scripting.md`
   §7).
-- The DOM-free calc app (`calc.ts`/`scripting.ts` pass a no-dom check today).
+- The DOM-free calc app (`view.ts`/`engine.ts`/`scripting.ts` pass a no-dom check today).
 - One strict root `tsconfig.json` for all `.ts` (the split in §5 forks from it).

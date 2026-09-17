@@ -1,0 +1,44 @@
+docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md
+  s_bd2d891002ea14::t_6052f1b34a7ef6 40-46,50,73-76,78-84,95-102,112-114,116-120
+js/apps/mail/index.ts
+  s_bd2d891002ea14::t_1274a824a143ab 589-591,593
+  s_bd2d891002ea14::t_99f5ef93dbfc2e 15
+js/apps/text/index.ts
+  s_bd2d891002ea14::t_1274a824a143ab 23,674-675,677
+js/gui-app.ts
+  s_bd2d891002ea14::t_1274a824a143ab 160-162,175-178,181-182,187-191
+vite.config.mts
+  s_bd2d891002ea14::t_2453727fab281f 11,13-14,18-61,134,140-142,151,156-161,163,167-171,182-198
+sdk/gui/widgets/window.test.ts
+  s_bd2d891002ea14::t_99f5ef93dbfc2e 744-752
+sdk/gui/widget-kernel.ts
+  s_bd2d891002ea14::t_1274a824a143ab 172-173,1191,1229-1235,1240-1242
+js/apps/buzz/scripts/console.ts
+  s_bd2d891002ea14::t_1274a824a143ab 5,43-46
+sdk/gui/widgets/window.ts
+  s_bd2d891002ea14::t_1274a824a143ab 220-221,223,228-240
+blog/2026-09-16-hmr-rebuild-the-view-keep-the-window.md
+  s_bd2d891002ea14::t_6052f1b34a7ef6 55-60,138-154
+  s_bd2d891002ea14::t_2586173d4c91bd 155
+js/app-registry.ts
+  s_bd2d891002ea14::t_4115de669d5abc 962-963,965
+  s_bd2d891002ea14::t_1274a824a143ab 144,951-956,958-960,967-970,972-973,995-997
+js/dev-hmr-client.ts
+  s_bd2d891002ea14::t_2453727fab281f 7-10,15,20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f83bcefa5467ada8ac49e3173462c403c81c0565",
+  "prompts": {},
+  "sessions": {
+    "s_bd2d891002ea14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4280581f-667b-4109-a571-57031eb999f7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -44,6 +44,21 @@
     <content type="text/markdown" src="2026-09-17-the-utah-teapot-in-a-worker.md"/>
   </entry>
   <entry>
+    <title>HMR that keeps the window: rebuild the view, not the app</title>
+    <id>2026-09-16-hmr-rebuild-the-view-keep-the-window</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-16-hmr-rebuild-the-view-keep-the-window.md"/>
+    <published>2026-09-17T03:40:00Z</published>
+    <updated>2026-09-17T03:40:00Z</updated>
+    <category term="dev-loop"/>
+    <category term="vite"/>
+    <category term="hmr"/>
+    <category term="toolkit"/>
+    <category term="sdk-gui"/>
+    <summary>Editing an app file in the Vite dev loop used to quit and relaunch the app — window jumps, stores reload, state gone. Now the window&#39;s content is rebuilt in place. Getting there meant adding a &quot;content generation&quot; seam to the widget kernel, and then discovering the hard way why the original transport had bypassed Vite&#39;s module graph on purpose.</summary>
+    <link rel="related" href="https://claude.ai/code/session_4280581f-667b-4109-a571-57031eb999f7" title="Session"/>
+    <content type="text/markdown" src="2026-09-16-hmr-rebuild-the-view-keep-the-window.md"/>
+  </entry>
+  <entry>
     <title>The window is the body</title>
     <id>2026-09-15-the-window-is-the-body</id>
     <link rel="alternate" type="text/markdown" href="2026-09-15-the-window-is-the-body.md"/>

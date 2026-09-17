@@ -553,8 +553,15 @@ function isFrameBoxTransition(e: TransitionEvent): boolean {
   );
 }
 
+function pruneTransitioningFrames() {
+  for (const el of _transitioningFrames) {
+    if (!el.isConnected) _transitioningFrames.delete(el);
+  }
+}
+
 function pumpTransitionPaints() {
   _transitionPaintRaf = 0;
+  pruneTransitioningFrames();
   if (!_screenHost || _transitioningFrames.size === 0) return;
   for (const el of _transitioningFrames) {
     if (!(el instanceof HTMLCanvasElement)) continue;
@@ -1136,6 +1143,7 @@ function watchContextLoss(host: HostCanvas) {
 
 /** Unwire + drop a host canvas, and repaint the desktop without it. */
 function tearDownHost(host: HostCanvas) {
+  _transitioningFrames.delete(host);
   host.onpaint = null;
   host._cbSkipPaint = true;
   host._cbGeomUnbind?.();

@@ -1,0 +1,45 @@
+js/app-registry.ts
+  s_971f3c2b83a7bc::t_f16c07bbb4fe88 317,410
+js/apps/teapot/help.md
+  s_971f3c2b83a7bc::t_8011607bdb75b1 1-21
+js/apps/teapot/index.ts
+  s_971f3c2b83a7bc::t_86f6a347d5340b 1-81
+js/apps/teapot/manifest.ts
+  s_971f3c2b83a7bc::t_3cd99d962ef2b6 1-14
+js/apps/teapot/teapot-geometry.test.ts
+  s_971f3c2b83a7bc::t_3fbc35217195d5 1-61
+js/apps/teapot/teapot-geometry.ts
+  s_971f3c2b83a7bc::t_0622544d4a898a 1-244
+js/apps/teapot/teapot-worker.ts
+  s_a62e6c71d77d7d::t_269d1ad3229922 1-277
+js/apps/teapot/view.ts
+  s_a62e6c71d77d7d::t_047d93b5c11a90 1-68
+sdk/platform/renderer/icon-assets.ts
+  s_971f3c2b83a7bc::t_3b273c124cf074 138
+sdk/platform/renderer/icon-vectors.ts
+  s_971f3c2b83a7bc::t_588a1fd52e0ef1 3178-3194,4116-4132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5bdd31a6312eab3514afee07f2c980157473b84e",
+  "prompts": {},
+  "sessions": {
+    "s_971f3c2b83a7bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f42919a-7071-46a2-865b-dd9802f41d3d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a62e6c71d77d7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "266e1f25-8b0e-472b-bbdd-e58917761048",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

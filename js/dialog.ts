@@ -172,6 +172,7 @@ function openDialog({
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;
+    const resizable = mobile ? null : resize;
     if (parentWin && !parentWin.isConnected()) {
       parentWin = null;
     }
@@ -297,13 +298,16 @@ function openDialog({
         // ELEMENT but not its host canvas, so the window is clipped at its
         // original size — the grip goes through setFrame and keeps both in
         // step, and it is the OS chrome rather than browser-native chrome.
-        noResize: !resize,
-        ...(resize
+        // Mobile dialogs are full-screen (html.mobile .yore-dialog), so a
+        // grip is meaningless there and an inline width/height would beat
+        // that rule's `width: auto` — leave the size to the mobile layout.
+        noResize: !resizable,
+        ...(resizable
           ? {
-              width: resize.width,
-              height: resize.height,
-              minWidth: resize.minWidth,
-              minHeight: resize.minHeight,
+              width: resizable.width,
+              height: resizable.height,
+              minWidth: resizable.minWidth,
+              minHeight: resizable.minHeight,
             }
           : {}),
         noTaskButton: true,

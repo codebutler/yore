@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { recordingEnvironment } from "../test-environment.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { WebView } from "./web-view.ts";
 
@@ -67,4 +68,14 @@ test("WebView routes same-origin frame messages through closed renderer commands
 
   renderer.emit({ type: "web-view-message", id: view.id, message: { type: "ready" } });
   expect(calls).toEqual([{ type: "ready" }]);
+});
+
+test("hosted leftover WebView.postMessage no-ops after dispose", () => {
+  const { environment, renderer } = recordingEnvironment();
+  const view = new WebView().source("/player.html");
+  const mounted = environment.mount(view);
+  mounted.dispose();
+  expect(() => view.postMessage({ cmd: "load" })).not.toThrow();
+  expect(renderer.commands).toEqual([]);
+  environment.dispose();
 });

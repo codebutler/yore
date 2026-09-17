@@ -126,7 +126,7 @@ export class Slide extends Widget {
   }
 
   #result(action: SlideAction): SlideResult {
-    const response = this.invokeRenderer({ type: "slide", id: this.id, action });
+    const response = this.invokeRendererResult({ type: "slide", id: this.id, action });
     if (response.type !== "slide") throw new Error("renderer returned no slide result");
     return response.result;
   }

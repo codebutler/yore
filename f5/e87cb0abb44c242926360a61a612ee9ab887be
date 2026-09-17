@@ -1,0 +1,40 @@
+js/app-registry.ts
+  s_bd2d891002ea14::t_abcc584d3b6e5a 967-1003,1008,1012-1017,1022-1027
+  s_bd2d891002ea14::t_12bf6b904774ac 930-945,1006,1010
+sdk/platform/window.ts
+  s_bd2d891002ea14::t_a1b413453b8c4b 914-920
+CLAUDE.md
+  s_bd2d891002ea14::t_a5658369d1d1fd 160
+js/taskbar/task-buttons.ts
+  s_bd2d891002ea14::t_12bf6b904774ac 644-648
+docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md
+  s_bd2d891002ea14::t_a5658369d1d1fd 125-152
+js/window-manager/window-instance.ts
+  s_bd2d891002ea14::t_a1b413453b8c4b 47-52
+js/window-manager/index.ts
+  s_bd2d891002ea14::t_a1b413453b8c4b 192-194,197
+sdk/gui/widgets/window.ts
+  s_bd2d891002ea14::t_abcc584d3b6e5a 182-186
+blog/2026-09-16-hmr-rebuild-the-view-keep-the-window.md
+  s_bd2d891002ea14::t_a5658369d1d1fd 156-180
+js/gui-app.ts
+  s_bd2d891002ea14::t_a1b413453b8c4b 19,227-231,280,287-293,300-324,337,346,349
+js/apps/filer/filer-window.ts
+  s_bd2d891002ea14::t_a1b413453b8c4b 156,209-214,216,268,271,411,419
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f5e87cb0abb44c242926360a61a612ee9ab887be",
+  "prompts": {},
+  "sessions": {
+    "s_bd2d891002ea14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4280581f-667b-4109-a571-57031eb999f7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

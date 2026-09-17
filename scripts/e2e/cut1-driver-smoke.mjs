@@ -133,7 +133,15 @@ const ALL = [...MAIN, ...SOLO, ...PACKAGE, ...HEAVY];
 function wireErrors(page) {
   page.__pageErrors = []; // uncaught exceptions/rejections — the real crash signal
   page.__consoleErrors = []; // console.error — context only, never gates pass/fail
-  page.on("pageerror", (e) => page.__pageErrors.push(`${e.message}`.slice(0, 300)));
+  page.on("pageerror", (e) =>
+    page.__pageErrors.push(
+      String(e.stack || e.message)
+        .split("\n")
+        .slice(0, 8)
+        .join(" | ")
+        .slice(0, 900),
+    ),
+  );
   page.on("console", (m) => {
     if (m.type() === "error") page.__consoleErrors.push(m.text().slice(0, 300));
   });

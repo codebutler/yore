@@ -314,6 +314,7 @@ import {
 } from "./apps/walls/manifest.ts";
 import { appManifest as tetrisAppManifest } from "./apps/tetris/manifest.ts";
 import { appManifest as asteroidsAppManifest } from "./apps/asteroids/manifest.ts";
+import { manifest as teapotManifest } from "./apps/teapot/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
 import { manifest as matrixManifest } from "./apps/matrix/manifest.ts";
@@ -406,6 +407,7 @@ export const APPS: Record<string, AppManifest> = {
   "walls-app": wallsAppManifest,
   "tetris-app": tetrisAppManifest,
   "asteroids-app": asteroidsAppManifest,
+  teapot: teapotManifest,
 
   pinball: pinballManifest,
   glider: gliderManifest,

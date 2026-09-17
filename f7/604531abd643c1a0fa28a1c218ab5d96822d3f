@@ -1,0 +1,22 @@
+sdk/gui/internal/window-frame/frame-node.ts
+  s_be9c75076942e4::t_0c6eb72d57be0b 54-57
+sdk/gui/widgets/window.test.ts
+  s_be9c75076942e4::t_724c637834477b 396-406
+  s_be9c75076942e4::t_46c22f0bc32a63 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f7604531abd643c1a0fa28a1c218ab5d96822d3f",
+  "prompts": {},
+  "sessions": {
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

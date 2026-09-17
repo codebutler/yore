@@ -348,9 +348,10 @@ export function attachSheet(
   let raf = 0;
   // Last glue geometry actually written. `setFrame` requests a host paint
   // unconditionally, so writing the same numbers every animation frame kept
-  // the sheet, its parent, and the screen composite repainting for as long
-  // as the sheet was open (measured 95 paints in 95 idle frames). Only
-  // write when the parent moved, the sheet resized, or the z-order changed.
+  // the sheet host and the screen composite repainting for as long as the
+  // sheet was open (measured on its own, with the drawChild loop already
+  // fixed: 124 sheet-host paints in 124 idle frames). Only write when the
+  // parent moved, the sheet resized, or the z-order changed.
   let applied: {
     left: number;
     top: number;

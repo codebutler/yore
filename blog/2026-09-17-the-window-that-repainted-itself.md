@@ -14,10 +14,11 @@ summary: >
   are gone.
 ---
 
-The report was one line: resizing the Browse window causes everything to
-flicker. No screenshot, no browser, no "sometimes". The Browse window is the
-file picker the Run dialog opens as a sheet, so the repro looked easy. It was
-not, and what turned up instead is the reason this post exists.
+The report was a single symptom: the whole desktop flickered while the Browse
+window was being resized. No screenshot, no browser version, no "sometimes".
+The Browse window is the file picker the Run dialog opens as a sheet, so the
+repro looked easy. It was not, and what turned up instead is the reason this
+post exists.
 
 ## Which "resize"?
 
@@ -91,11 +92,11 @@ Retina display, is a fair candidate for "expensive".
 
 ## The second loop
 
-Killing the first loop exposed the second. With the Browse sheet open and
-nothing moving:
+Killing the first loop exposed the second. With `drawChild` fixed, the Browse
+sheet open, and nothing moving:
 
 ```
-{"frames":95,"paints":{"Run":95,"yore-screen":95}}
+{"frames":124,"paints":{"Browse":124,"yore-screen":124}}
 ```
 
 `attachSheet` runs a `requestAnimationFrame` loop called `pin` that keeps the
@@ -103,6 +104,9 @@ sheet glued under its parent's titlebar. Each tick it called
 `frame.setFrame({ left, top, zIndex })` with whatever numbers it computed, and
 `setFrame` requests a host paint unconditionally. Same shape, different
 mechanism: a per-frame write that nobody compared against the previous one.
+(I nearly shipped this one on a number from a broken control run — a sheet
+that had never opened — which is its own small lesson about reading the
+whole log line, not just the counter.)
 
 ## The fix, and what it did not fix
 

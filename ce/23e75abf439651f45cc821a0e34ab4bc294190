@@ -1,0 +1,29 @@
+scripts/renderer/import-graph.mjs
+  s_be9c75076942e4::t_9fe4d51d240efb 38-43
+  s_be9c75076942e4::t_1a255c507f98b3 140-144
+  s_971f3c2b83a7bc::t_b775805ac14a78 14,17-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ce23e75abf439651f45cc821a0e34ab4bc294190",
+  "prompts": {},
+  "sessions": {
+    "s_971f3c2b83a7bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f42919a-7071-46a2-865b-dd9802f41d3d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

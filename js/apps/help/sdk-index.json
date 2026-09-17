@@ -1100,6 +1100,7 @@
             "cellOf",
             "cellKey",
             "cellPosition",
+            "snapToCell",
             "nextFreeSlot",
             "resolvePositions"
           ]

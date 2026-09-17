@@ -48,8 +48,9 @@ for (let i = 0; i < 8; i++) {
 }
 
 await page.evaluate(async () => {
-  const mod = await import("/js/linux/wayland-compositor.ts");
-  window.__comp = await mod.getWaylandCompositor();
+  const mod = await import("/sdk/platform/vendors/wayland/compositor.ts");
+  const host = await import("/js/linux/wayland-window-host.ts");
+  window.__comp = await mod.getWaylandCompositor(host.waylandWindowHost);
 });
 // Wait for the canvas to paint.
 for (let i = 0; i < 12; i++) {
@@ -114,7 +115,7 @@ const before = await page.evaluate(
 );
 await page.evaluate(() => {
   const w = document.querySelector('.yore-window[app="linux"]');
-  const close = w.querySelector("yore-close");
+  const close = w.querySelector(".yore-close");
   if (close) close.click();
 });
 await pump(6, 700);

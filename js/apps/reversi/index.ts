@@ -1,8 +1,7 @@
 // Reversi (Othello) — single-game windowed app on the sdk/gui toolkit. DOM-free
-// lifecycle (the no-DOM gate): windowing goes through toolkitApp, the header
-// chrome is widgets (view.ts), and the 8×8 board + AI (reversi-window.ts, over
-// the pure reversi-model.ts rules) live behind a `.hostEl()` host. Mirrors the
-// Hearts toolkit port. Human plays Black (moves first); the AI plays White.
+// lifecycle (the no-DOM gate): windowing goes through toolkitApp, while the
+// header and the complete 8×8 board are semantic retained widgets. The pure
+// reversi-model.ts rules remain independent. Human plays Black; the AI is White.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildReversiView, type ReversiView } from "./view.ts";
@@ -23,16 +22,14 @@ export function create() {
       noResize: true,
       noMaximize: true,
     },
-    (chrome) => {
-      const view = buildReversiView(chrome, {
+    (window) => {
+      const view = buildReversiView(window, {
         onNew: () => driver?.newGame(),
       });
-      view.withBoardHost((boardEl) => {
-        driver = createReversiDriver(boardEl, {
-          setScore: (b, w) => view.setScore(b, w),
-          setStatus: (text) => view.setStatus(text),
-          activate: () => chrome.activate(),
-        });
+      driver = createReversiDriver(view.boardHost, {
+        setScore: (b, w) => view.setScore(b, w),
+        setStatus: (text) => view.setStatus(text),
+        activate: () => window.activate(),
       });
       return view;
     },

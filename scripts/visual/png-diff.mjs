@@ -7,6 +7,8 @@
 // (count of changed pixels + a red-highlight diff image); different
 // dimensions → flagged as DIMENSION CHANGED (a strong regression signal),
 // no pixel diff. Files present in only one side are reported as added/removed.
+// A scene may set `pixelCompare:false` when its pixels are intentionally
+// volatile; its geometry/style remains covered by compare-shell's manifest.
 
 import { readdir, mkdir, readFile, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
@@ -20,9 +22,26 @@ if (!beforeDir || !afterDir || !outDir) {
 await mkdir(outDir, { recursive: true });
 
 const pngs = async (d) => (await readdir(d).catch(() => [])).filter((f) => f.endsWith(".png"));
+const excludedByManifest = async (d) => {
+  let manifest;
+  try {
+    manifest = JSON.parse(await readFile(`${d}/manifest.json`, "utf8"));
+  } catch {
+    return new Set();
+  }
+  return new Set(
+    Object.entries(manifest.scenes || {})
+      .filter(([, scene]) => scene?.pixelCompare === false)
+      .flatMap(([name]) => [`${name}.png`, `${name}__desktop.png`]),
+  );
+};
 const before = new Set(await pngs(beforeDir));
 const after = new Set(await pngs(afterDir));
-const all = [...new Set([...before, ...after])].sort();
+const excluded = new Set([
+  ...(await excludedByManifest(beforeDir)),
+  ...(await excludedByManifest(afterDir)),
+]);
+const all = [...new Set([...before, ...after])].filter((file) => !excluded.has(file)).sort();
 
 const rows = [];
 for (const f of all) {
@@ -98,5 +117,10 @@ await writeFile(`${outDir}/report.html`, html);
 console.log(`\n=== Visual regression: ${changedRows.length} changed of ${rows.length} windows ===`);
 for (const r of changedRows) {
   console.log(`  ${r.status.toUpperCase().padEnd(7)} ${r.f}${r.detail ? "  " + r.detail : ""}`);
+}
+if (excluded.size) {
+  console.log(
+    `  SKIPPED ${excluded.size} volatile capture(s) marked pixelCompare:false in manifest`,
+  );
 }
 console.log(`\nReport: ${outDir}/report.html`);

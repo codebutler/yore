@@ -1,13 +1,11 @@
-// Calendar — the DOM-free lifecycle (the no-DOM gate). The singleton main
-// window (toolbar + rail + view host) is a toolkit view (view.ts) over a small
-// DOM driver (calendar-window.ts: mini-month + the classic views/*.js grids);
-// the per-open event editor is a utility window (editor-view.ts) over the
-// calendar-editor-window.ts form driver. This file owns the store subscription,
+// Calendar — the DOM-free lifecycle. The singleton main window, mini-month,
+// active calendar view, and per-open event editor are all toolkit widgets.
+// This file owns the store subscription,
 // tray, Mail integration, scripting verbs, and the editor save/delete
 // orchestration. The store / recurrence / invites / views / tray are the
 // shared .js services (imported here, unchanged).
 
-import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
+import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { toggleAppVisibility } from "../../app-registry.ts";
 import { confirmDialog } from "../../dialog.ts";
@@ -33,9 +31,9 @@ import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
 import { createCalendarDriver, type CalendarDriver } from "./calendar-window.ts";
 import { buildView } from "./views/index.ts";
 import type { CalEvent } from "./views/common.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import { buildCalendarEditorView } from "./editor-view.ts";
-import { createEditorDriver, type EditorDriver } from "./calendar-editor-window.ts";
+import { createEditorDriver } from "./calendar-editor-window.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 // Mail-renderer registration — module-level so it survives across Calendar
 // launches (Calendar registering its invite-card renderer with Mail is a
@@ -59,9 +57,15 @@ async function installMailIntegration(): Promise<void> {
 
 export function create() {
   let view: CalendarViewHandle | undefined;
-  let driver: CalendarDriver | undefined;
   let currentViewName: ViewName = "month";
   let focusDate = startOfMonth(now());
+  const driver: CalendarDriver = createCalendarDriver({
+    onPickDay: (date) => {
+      focusDate = date;
+      renderCurrentView();
+    },
+    getFocus: () => focusDate,
+  });
   let activeCategories: Set<string> | null = null;
   let storeUnsub: (() => void) | null = null;
   let storeWired = false;
@@ -81,12 +85,13 @@ export function create() {
       minWidth: 640,
       minHeight: 420,
     },
-    (chrome) => {
-      const v = buildCalendarView(chrome, {
+    (window) => {
+      const v = buildCalendarView(window, {
+        miniMonth: driver.root,
         onSelectView: (name) => switchView(name),
         onToday: () => {
           focusDate = startOfMonth(now());
-          driver?.setBrowsing(focusDate);
+          driver.setBrowsing(focusDate);
           renderCurrentView();
         },
         onNewEvent: () => void openEditor({ defaultDate: focusDate }),
@@ -99,35 +104,17 @@ export function create() {
       return v;
     },
     {
-      onShow: () => {
-        ensureDriver();
-        renderCurrentView();
-      },
+      onShow: () => renderCurrentView(),
+      onQuit: (calendarView) => calendarView.dispose(),
     },
   );
-
-  function ensureDriver(): void {
-    if (driver || !view) return;
-    let miniEl: Host | null = null;
-    view.withMiniMonthHost((el) => (miniEl = el));
-    // `.hostEl()` above fires synchronously, so this is set by now — TS
-    // control-flow narrowing doesn't reach across that closure boundary.
-    driver = createCalendarDriver(miniEl!, {
-      onPickDay: (d) => {
-        focusDate = d;
-        renderCurrentView();
-      },
-      getFocus: () => focusDate,
-    });
-    activeCategories = view.getActiveCategories();
-  }
 
   function wireStoreOnce(): void {
     if (storeWired) return;
     storeWired = true;
     storeUnsub = onChange(() => {
       if (app.isVisible()) renderCurrentView();
-      driver?.refreshMini();
+      driver.refreshMini();
     });
     watchVfs();
     void installMailIntegration();
@@ -156,7 +143,7 @@ export function create() {
   }
 
   function renderCurrentView(): void {
-    if (!driver || !view) return;
+    if (!view) return;
     view.setTitle(headerFor(currentViewName, focusDate));
     const events = filterByCategories(getAllSync(), activeCategories) as CalEvent[];
     const widget = buildView(currentViewName, {
@@ -186,9 +173,10 @@ export function create() {
     const seed: CalendarEventRecord | NewEventSeed = parent || newEventSeed(defaultDate);
     const isRecurring = !!seed.recur;
     const instanceOriginalStart = event?.originalStart;
+    const editorDriver = createEditorDriver(seed);
 
     const winTitle = "calendar-editor:" + ++editorCounter + ":" + (seed.id || "new");
-    const { win, value } = await mountToolkitWindow(
+    const { win, value: editorView } = await mountToolkitWindow(
       {
         app: "calendar",
         title: winTitle,
@@ -202,25 +190,20 @@ export function create() {
         width: 520,
         height: 620,
       },
-      (chrome) =>
-        buildCalendarEditorView(chrome, {
+      (window) =>
+        buildCalendarEditorView(window, {
+          form: editorDriver.root,
           isNew,
           onSave: () => void doSave(),
           onCancel: () => closeWindow(win),
           onDelete: () => void doDelete(),
         }),
     );
-    const evh = value;
-    let editorDriver: EditorDriver | undefined;
-    evh?.withFormHost((el) => {
-      editorDriver = createEditorDriver(el, seed);
-    });
-
+    if (editorView) onWindowClose(win, () => editorView.dispose());
     showWindowGroup(win);
-    setTimeout(() => editorDriver?.focusTitle(), 50);
+    setTimeout(() => editorDriver.focusTitle(), 50);
 
     async function doSave(): Promise<void> {
-      if (!editorDriver) return;
       try {
         const data = editorDriver.collect();
         // Condition on `parent` (not `isNew`) so TS narrows it non-null in
@@ -256,7 +239,7 @@ export function create() {
     parent: CalendarEventRecord,
     isRecurring: boolean,
     instanceOriginalStart: number | undefined,
-    win: unknown,
+    win: Window,
   ): Promise<void> {
     try {
       if (isRecurring && instanceOriginalStart != null) {

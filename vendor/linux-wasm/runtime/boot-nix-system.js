@@ -20,7 +20,7 @@ import { createNixCacheExport } from "./nix-cache.js";
  *   baseUrl?: string|URL,             // baseUrl-mode: dir holding the artifacts
  *   vmlinux?: ArrayBuffer|Blob,       // bytes-mode: kernel wasm bytes
  *   initramfs?: ArrayBuffer|Blob,     // bytes-mode: initramfs.cpio.gz bytes
- *   squashfs?: ArrayBuffer | (() => Promise<ArrayBuffer>),
+ *   squashfs?: ArrayBuffer | (() => Promise<ArrayBuffer>), // optional in bytes-mode; omitted = no squashfs (preseeded state disk)
  *   stateDisk?: { image: ArrayBuffer|SharedArrayBuffer|Uint8Array, onDirty?: () => void },  // #177: RW /dev/vdb; >64 MiB must be a full SharedArrayBuffer
  *   nixCacheBaseUrl?: string,         // bytes-mode: the lazy nix-cache base URL
  *   onModuleCached?: () => void,
@@ -45,7 +45,12 @@ export async function bootNixSystem(opts) {
         "file:///",
       )
     : null;
-  const u = (p) => new URL(p, base).href;
+  const u = (p) => {
+    if (!base) {
+      throw new Error("bootNixSystem: baseUrl is required to resolve " + p);
+    }
+    return new URL(p, base).href;
+  };
 
   const toUrl = (bytesOrBlob) =>
     URL.createObjectURL(bytesOrBlob instanceof Blob ? bytesOrBlob : new Blob([bytesOrBlob]));
@@ -54,11 +59,13 @@ export async function bootNixSystem(opts) {
   const initrdUrl = opts.initramfs != null ? toUrl(opts.initramfs) : u("initramfs.cpio.gz");
 
   // The base store squashfs: caller-provided bytes (pc) or fetched from baseUrl.
+  // Preseeded installed images ship no squashfs — the system lives on the state
+  // disk — so bytes-mode may omit it. Do not resolve against a null base.
   let squashfs;
   if (useNix) {
     if (typeof opts.squashfs === "function") squashfs = await opts.squashfs();
     else if (opts.squashfs) squashfs = opts.squashfs;
-    else squashfs = await (await fetch(u("base.squashfs"))).arrayBuffer();
+    else if (hasBaseUrl) squashfs = await (await fetch(u("base.squashfs"))).arrayBuffer();
   }
 
   const nixCacheBase =

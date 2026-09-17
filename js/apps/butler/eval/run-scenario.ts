@@ -12,7 +12,7 @@ const stripThink = (s: string | undefined | null) =>
   (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
 
 /**
- * @param {import('./suite.ts').Scenario} scenario
+ * @param {Scenario} scenario
  * @param {{ engine: ToolTurnDeps['engine'], execToolCall: ToolTurnDeps['execToolCall'],
  *   specs: ToolTurnDeps['specs'], persona?: string, extra?: object }} deps
  * @returns {Promise<{ calls: RanCall[], reply: string, ms: number, steps: number,

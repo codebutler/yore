@@ -40,12 +40,11 @@ await page.addInitScript(() => {
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("yore-taskbar", { timeout: 20000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 
 const winCount = () =>
   page.evaluate(() => document.querySelectorAll('.yore-window[app="terminal"]').length);
-const trayShown = () =>
-  page.evaluate(() => !!document.querySelector('yore-tray-icon[data-id="linux"]'));
+const trayShown = () => page.evaluate(() => !!document.querySelector("#yore-tray > #linux"));
 const termText = () =>
   page.evaluate(() =>
     [...document.querySelectorAll('.yore-window[app="terminal"]')]

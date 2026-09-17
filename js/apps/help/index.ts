@@ -11,7 +11,7 @@ import { buildHelpView, type HelpView } from "./view.ts";
 export function create() {
   const app = toolkitApp<HelpView>(
     { app: "help", title: "Help", singleton: true, width: 820, height: 560 },
-    (chrome) => buildHelpView(chrome),
+    (window) => buildHelpView(window),
     { onQuit: (view) => view.dispose() },
   );
 

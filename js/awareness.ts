@@ -6,10 +6,12 @@
 // Document text is intentionally allowed: Butler's model is on-device.
 
 import { on as busOn } from "./bus.ts";
-import { TOPIC_WINDOWS_CHANGED, activeWindow } from "./window-manager/index.ts";
+import { TOPIC_WINDOWS_CHANGED, activeWindowHandle } from "./window-manager/index.ts";
+import { dialogPolicyState } from "../sdk/platform/renderer/dialog-host.ts";
 import { activityProp } from "./activity.ts";
 import { networkState } from "./network/index.ts";
 import { screensaverActive } from "./screensaver-runner.ts";
+import { onAwarenessActivity } from "../sdk/platform/input.ts";
 import {
   TOPIC_AWARENESS,
   awarenessProp,
@@ -25,6 +27,7 @@ import {
   emptySnapshot,
 } from "./awareness-state.ts";
 import { minutesUntil as minutesUntilPure } from "./awareness-model.ts";
+import type { AwarenessSnapshot } from "./awareness-model.ts";
 
 export {
   TOPIC_AWARENESS,
@@ -53,7 +56,7 @@ export function minutesUntil(dtStart: number, fromMs?: number): number {
   return minutesUntilEra(dtStart);
 }
 
-function patch(partial: Partial<import("./awareness-model.ts").AwarenessSnapshot>): void {
+function patch(partial: Partial<AwarenessSnapshot>): void {
   const cur = awarenessProp.get();
   awarenessProp.set({
     ...cur,
@@ -62,7 +65,7 @@ function patch(partial: Partial<import("./awareness-model.ts").AwarenessSnapshot
   });
 }
 
-// ── install (DOM) ──────────────────────────────────────────────────────────
+// ── install (shell signals) ────────────────────────────────────────────────
 
 let installed = false;
 let lastActivityTs = Date.now();
@@ -76,15 +79,15 @@ function noteActivity(): void {
 }
 
 function refreshFocus(): void {
-  const w = activeWindow();
-  if (!w) {
+  const handle = activeWindowHandle();
+  if (!handle) {
     const cur = awarenessProp.get();
     if (cur.focus !== null) patch({ focus: null });
     return;
   }
-  const appId = w.getAttribute("app") || "";
-  const windowId = w.getAttribute("data-window-id") || w.id || null;
-  const title = w.getAttribute("label") || w.getAttribute("name") || appId || "Window";
+  const appId = handle.app() || "";
+  const windowId = handle.instanceKey() || null;
+  const title = handle.label() || handle.name() || appId || "Window";
   const cur = awarenessProp.get();
   const f = cur.focus;
   if (f && f.appId === appId && f.windowId === windowId && f.title === title) return;
@@ -92,18 +95,7 @@ function refreshFocus(): void {
 }
 
 function refreshModal(): void {
-  // Only the two actual modality markers: `.yore-modal-host` (alertDialog/
-  // confirmDialog/customDialog's `modal: true` path, js/dialog.ts) and
-  // `.yore-dialog-sheet-dim` (their `sheet: parentWin` path, always inserted
-  // alongside `.yore-dialog-sheet` — js/window-manager/dialog-host.ts
-  // attachSheet). Bare `.yore-dialog` is NOT a modality signal: progressDialog
-  // (js/dialog.ts) uses that same class for a deliberately non-modal floating
-  // window ("please wait" with no backdrop, desktop stays interactive) — an
-  // earlier version of this selector matched it too and wrongly gated
-  // Butler's proactive tips for the whole duration of background work.
-  const open = !!(
-    document.querySelector(".yore-modal-host") || document.querySelector(".yore-dialog-sheet-dim")
-  );
+  const open = dialogPolicyState().modalOpen;
   const cur = awarenessProp.get();
   if (cur.modalOpen === open) return;
   patch({ modalOpen: open });
@@ -169,10 +161,7 @@ export function installAwareness(): () => void {
   // frozen". pointermove was resetting idleMs on every jitter (and while
   // the user watched the proactiveDebug console), so tips never cleared
   // the gate idle check.
-  document.addEventListener("pointerdown", noteActivity, { passive: true });
-  document.addEventListener("keydown", noteActivity, { passive: true });
-  document.addEventListener("wheel", noteActivity, { passive: true });
-  document.addEventListener("touchstart", noteActivity, { passive: true });
+  unsubs.push(onAwarenessActivity(noteActivity));
 
   idleTimer = setInterval(() => {
     tickIdle();
@@ -190,9 +179,5 @@ export function uninstallAwareness(): void {
     clearInterval(idleTimer);
     idleTimer = null;
   }
-  document.removeEventListener("pointerdown", noteActivity);
-  document.removeEventListener("keydown", noteActivity);
-  document.removeEventListener("wheel", noteActivity);
-  document.removeEventListener("touchstart", noteActivity);
   awarenessProp.set(emptySnapshot());
 }

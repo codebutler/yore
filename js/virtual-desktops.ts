@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Virtual desktops (workspaces) + the Compiz cube transition.
 //
 // A small fixed set of workspaces; every yore-window belongs to one (tracked in
@@ -13,38 +14,45 @@
 // Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar buzz (its own group
 // next to Show Desktop).
 
-import { listWindows, setWindowRevealHook, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.ts";
+import {
+  listWindowHandles,
+  setWindowRevealHook,
+  TOPIC_WINDOWS_CHANGED,
+} from "./window-manager/index.ts";
 import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
-import { fxEnabled } from "./window-effects/prefs.ts";
-import type { WindowEl } from "./window-manager/window-el.ts";
+import { captureDesktopHost, hostsEnabled } from "../sdk/platform/compositor.ts";
+import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
+import { scheduleIdle } from "../sdk/platform/dom.ts";
+import type { MenuItem } from "../sdk/gui/menu.ts";
+import { computed, effect, signal, type Signal } from "../sdk/gui/reactive.ts";
+import { Box, accentColor as accent, foregroundColor as fg } from "../sdk/gui/toolkit.ts";
+import { applyFrameStateFor } from "./window-manager/semantic-window.ts";
 
 export const NUM_DESKTOPS = 4;
 
 let current = 0;
 let animating = false;
 
-function workspaceOf(win: WindowEl) {
-  const w = win.dataset.workspace;
-  return w == null ? current : parseInt(w, 10) || 0;
+function workspaceOf(win: WindowHandle) {
+  return win.workspace() ?? current;
 }
 
 // Windows with no explicit workspace stick to whatever desktop is current —
 // stamp them so a later switch leaves them behind correctly.
 function stampUnassigned() {
-  for (const win of listWindows()) {
-    if (win.dataset.workspace == null) win.dataset.workspace = String(current);
+  for (const win of listWindowHandles()) {
+    if (win.workspace() == null) win.setWorkspace(current);
   }
 }
 
-export function isOnCurrentWorkspace(win: WindowEl) {
+export function isOnCurrentWorkspace(win: WindowHandle) {
   return workspaceOf(win) === current;
 }
 
 function applyVisibility() {
-  for (const win of listWindows()) {
-    win.classList.toggle("yore-ws-hidden", workspaceOf(win) !== current);
+  for (const win of listWindowHandles()) {
+    applyFrameStateFor(win, { offDesktop: workspaceOf(win) !== current });
   }
 }
 
@@ -52,17 +60,26 @@ export function currentDesktop() {
   return current;
 }
 
+/** True while a cube (or instant) switch is capturing faces / spinning.
+ *  Task buttons snap instead of playing enter/leave so each face's bar
+ *  already shows that desktop's windows when the overlay lifts. */
+export function isDesktopSwitching() {
+  return animating;
+}
+
 // Move a window to another desktop (used by the window context menu / drag).
-export function moveWindowToDesktop(win: WindowEl, index: number) {
-  win.dataset.workspace = String(index);
-  if (index !== current) win.classList.add("yore-ws-hidden");
+export function moveWindowToDesktop(win: WindowHandle, index: number) {
+  win.setWorkspace(index);
+  if (index !== current) applyFrameStateFor(win, { offDesktop: true });
   busEmit(TOPIC_WINDOWS_CHANGED);
 }
 
 // Composite the live desktop into one canvas for a cube face.
-// Permanent hosts: the screen canvas bitmap IS the face — copy it.
-function captureDesktopFace() {
-  return captureDesktopHost();
+// Permanent hosts: flush host visibility (the cube has already covered the
+// live desktop) then wait for the screen onpaint so the incoming face is
+// the newly selected desktop, not the still-warm outgoing one.
+async function captureDesktopFace(opts?: { settleBar?: boolean }) {
+  return await captureDesktopHost(opts);
 }
 
 // Signed quarter turns from `current` to `target` — the SHORTEST way around
@@ -90,7 +107,7 @@ export async function switchToDesktop(target: number) {
   const steps = ringSteps(target);
   const sign = steps > 0 ? 1 : -1;
 
-  if (!hostsEnabled() || !fxEnabled("cube")) {
+  if (!hostsEnabled()) {
     current = target;
     applyVisibility();
     updateBuzz();
@@ -100,8 +117,8 @@ export async function switchToDesktop(target: number) {
 
   animating = true;
   try {
-    const { primeCube, runCube } = await import("./window-effects/cube.ts");
-    const fromFace = captureDesktopFace();
+    const { primeCube, runCube } = await import("../sdk/platform/renderer/window-effects-cube.ts");
+    const fromFace = await captureDesktopFace();
     if (!fromFace) {
       current = target;
       applyVisibility();
@@ -122,11 +139,15 @@ export async function switchToDesktop(target: number) {
     for (let j = sign; Math.abs(j) <= Math.abs(steps); j += sign) {
       current = (((current + sign) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
       applyVisibility();
-      const face = captureDesktopFace();
+      // Task buttons and the buzz live in the screen host with the
+      // windows. Publish before capture so the incoming face's bar
+      // matches that desktop. The cube overlay is already up, so the
+      // live composite can change without a flash.
+      updateBuzz();
+      busEmit(TOPIC_WINDOWS_CHANGED);
+      const face = await captureDesktopFace({ settleBar: true });
       faces.push({ canvas: face || fromFace, phi: (j * Math.PI) / 2 });
     }
-    updateBuzz();
-    busEmit(TOPIC_WINDOWS_CHANGED);
     await runCube(faces, steps);
   } finally {
     animating = false;
@@ -143,76 +164,30 @@ export function prevDesktop() {
 // ── Taskbar buzz ────────────────────────────────────────────────────
 // A 2×2 cell grid in its own taskbar group (next to Show Desktop). Clicking a
 // square switches to that desktop; right-click picks one from a menu.
-function buzzEl() {
-  return document.querySelector<HTMLElement>("yore-taskbar .yore-desktop-buzz");
-}
-
-function renderBuzz() {
-  const el = buzzEl();
-  if (!el) return;
-  el.textContent = "";
-  const grid = document.createElement("span");
-  grid.className = "yore-buzz";
-  for (let i = 0; i < NUM_DESKTOPS; i++) {
-    const cell = document.createElement("button");
-    cell.type = "button";
-    cell.className = "yore-buzz-cell" + (i === current ? " is-active" : "");
-    cell.title = "";
-    cell.setAttribute("aria-label", `Desktop ${i + 1}`);
-    // Click a square → spin straight to that desktop (rotating through any in
-    // between). stopPropagation so the buzz's own click doesn't also fire.
-    cell.addEventListener("click", (e) => {
-      e.stopPropagation();
-      switchToDesktop(i);
-    });
-    grid.appendChild(cell);
-  }
-  el.appendChild(grid);
-  el.dataset.tooltip = `Desktop ${current + 1} of ${NUM_DESKTOPS}`;
-}
+let renderedBuzz: Box | null = null;
+let buzzActive: Signal<boolean>[] = [];
+let buzzLabel: Signal<string> | null = null;
 
 function updateBuzz() {
-  renderBuzz();
+  for (let i = 0; i < buzzActive.length; i++) buzzActive[i].set(i === current);
+  buzzLabel?.set(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
 }
 
 export function initVirtualDesktops() {
   // Activating a window that's parked on another desktop (app re-launch,
   // taskbar, etc.) spins the cube back to that desktop instead of doing
   // nothing. Returns true when a switch was kicked off.
-  setWindowRevealHook((win: WindowEl) => {
-    const ws = workspaceOf(win);
+  setWindowRevealHook((win) => {
+    const ws = workspaceOf(windowHandle(win));
     if (ws === current) return false;
     switchToDesktop(ws);
     return true;
   });
 
-  const el = buzzEl();
-  if (el) {
-    renderBuzz();
-    // Only the squares themselves switch desktops (wired per-cell in
-    // renderBuzz); the gaps/background are inert.
-    el.addEventListener("contextmenu", async (ev) => {
-      const e = /** @type {MouseEvent} */ (ev);
-      e.preventDefault();
-      e.stopPropagation();
-      const { openContextMenu } = await import("../sdk/gui/menu.ts");
-      /** @type {import("../sdk/gui/menu.ts").MenuItem[]} */
-      const items: import("../sdk/gui/menu.ts").MenuItem[] = [];
-      for (let i = 0; i < NUM_DESKTOPS; i++) {
-        items.push({
-          label: `Desktop ${i + 1}`,
-          indicator: /** @type {"radio"} */ ("radio"),
-          current: i === current,
-          radioGroup: "virtual-desktops",
-          action: () => switchToDesktop(i),
-        });
-      }
-      openContextMenu(e.clientX, e.clientY, items);
-    });
-  }
+  updateBuzz();
 
   pushHandler("virtual-desktops", (e) => {
-    if (!e.ctrlKey || !e.altKey || e.metaKey) return false;
+    if (!e.ctrl || !e.alt || e.meta) return false;
     if (isTextInput(e)) return false;
     if (e.key === "ArrowRight") {
       nextDesktop();
@@ -229,16 +204,90 @@ export function initVirtualDesktops() {
   // throwaway draw) so the first desktop switch never stalls. Kick it off as
   // soon as the browser is idle after boot — earlier than a fixed timer — and
   // also on first buzz hover as a backstop against a very early click.
-  if (hostsEnabled() && fxEnabled("cube")) {
+  if (hostsEnabled()) {
     let warmed = false;
     const warm = () => {
       if (warmed) return;
       warmed = true;
-      import("./window-effects/cube.ts").then((m) => m.warmCube?.()).catch(() => {});
+      import("../sdk/platform/renderer/window-effects-cube.ts")
+        .then((m) => m.warmCube?.())
+        .catch(() => {});
     };
-    const ric = window.requestIdleCallback;
-    if (ric) ric(warm, { timeout: 1500 });
-    else setTimeout(warm, 800);
-    if (el) el.addEventListener("pointerenter", warm, { once: true });
+    scheduleIdle(warm, 1500);
+    renderedBuzz?.onPointer((event) => {
+      if (event.phase === "enter") warm();
+    });
   }
+}
+
+export function createDesktopBuzz(): Box {
+  const active = Array.from({ length: NUM_DESKTOPS }, (_, i) => signal(i === current));
+  const label = signal(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
+  const grid = new Box().cols(2).gap(2).w(16).h(16).radioGroup();
+  for (let i = 0; i < NUM_DESKTOPS; i++) {
+    const hovered = signal(false);
+    const cell = new Box()
+      .rounded(1)
+      .color(fg(0.9))
+      .size(14)
+      .letterSpacing(0.05)
+      .lineHeight("18px")
+      .cursor("pointer")
+      .ariaLabel(`Desktop ${i + 1}`)
+      .radioControl()
+      .bindCheckedState(active[i])
+      .tabIndex(0)
+      .bindBackground(
+        computed(() =>
+          active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),
+        ),
+      )
+      .onPointer((event) => {
+        if (event.phase === "enter") hovered.set(true);
+        if (event.phase === "leave") hovered.set(false);
+      })
+      .onClick((event) => {
+        event.consume();
+        switchToDesktop(i);
+      })
+      .onKeyEvent((event) => {
+        if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+        void switchToDesktop(i);
+        return { type: "consume" };
+      });
+    grid.child(cell);
+  }
+  const root = new Box()
+    .inlineFlex()
+    .items("center")
+    .justify("center")
+    .h("100%")
+    .bindTooltip(label)
+    .child(grid)
+    .onRightClick((event) => {
+      void import("../sdk/gui/menu.ts").then(({ openContextMenu }) => {
+        const items: MenuItem[] = [];
+        for (let i = 0; i < NUM_DESKTOPS; i++) {
+          items.push({
+            label: `Desktop ${i + 1}`,
+            indicator: "radio",
+            current: i === current,
+            radioGroup: "virtual-desktops",
+            action: () => switchToDesktop(i),
+          });
+        }
+        openContextMenu(event.x, event.y, items, desktopEnvironment());
+      });
+    });
+  renderedBuzz = root;
+  buzzActive = active;
+  buzzLabel = label;
+  root.own(effect(() => root.ariaLabel(label.get())));
+  root.own(() => {
+    if (renderedBuzz !== root) return;
+    renderedBuzz = null;
+    buzzActive = [];
+    buzzLabel = null;
+  });
+  return root;
 }

@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Desktop right-click menu. Two top-level rows with flyout submenus:
 //   Toys ▸ None, <all wallpaper apps>
 //   New  ▸ <every app's `creates:` entries>
@@ -5,21 +6,15 @@
 // outside, viewport clamping) live in sdk/gui/menu.ts. The "New" submenu
 // is registry-driven — adding a new createable type means adding a
 // `creates:` entry to the owning app, no changes here.
-//
-// Dynamic import of the .ts engine: this module is statically imported by
-// main.js (part of the pre-swControlled boot graph), so a static import of
-// a .ts file would break the first uncontrolled page load — see main.js's
-// `swControlled` comment.
 
 import { appsByCategory, currentVisualId, creatableFiles } from "../app-registry.ts";
 import { setWallpaper, getWallpaper } from "./wallpaper.ts";
 import { createFile } from "../file-creator.ts";
 import { cursorPosition } from "../cursor.ts";
 import { workingArea } from "../window-manager/index.ts";
-import { clampToMain } from "./section-layout.ts";
-
-const DESKTOP_GUARD =
-  ".yore-window, yore-taskbar, yore-start-menu, yore-desktop-icon, .yore-context-menu, a, button, input, textarea, select, label, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
+import { snapToCell } from "./section-layout.ts";
+import { Icon } from "../../sdk/gui/toolkit.ts";
+import { onDesktopContextRequest } from "../../sdk/platform/input.ts";
 
 // Lazy — re-evaluates currentVisual/savedWp + wallpaper list each open.
 function wallpaperItems() {
@@ -46,20 +41,17 @@ function wallpaperItems() {
 }
 
 // Desktop icons anchor top-right (right offset + top offset) and snap
-// to a 40-pixel grid. Translate the cursor to that coordinate system,
-// clamped into the main section so "New" can't drop a file into the
-// area owned by the Trash.
-const GRID = 40;
-function snap(v: number) {
-  return Math.round(v / GRID) * GRID;
-}
+// to the 96×80 icon cell grid. Translate the cursor to that coordinate
+// system, clamped into the main section so "New" can't drop a file into
+// the area owned by the Trash.
 function cursorToAnchor(cursor: { x: number; y: number }) {
-  return clampToMain(
+  const area = workingArea();
+  return snapToCell(
     {
-      x: Math.max(0, snap(window.innerWidth - cursor.x)),
-      y: Math.max(0, snap(cursor.y)),
+      x: Math.max(0, area.right - cursor.x),
+      y: Math.max(0, cursor.y - area.top),
     },
-    workingArea(),
+    area,
   );
 }
 
@@ -71,10 +63,10 @@ function cursorToAnchor(cursor: { x: number; y: number }) {
 function newItems() {
   return creatableFiles().map((spec) => ({
     label: spec.label,
-    icon: spec.icon ?? undefined,
+    icon: spec.icon ? new Icon(spec.icon.slice(3)) : undefined,
     action: () => {
       const at = cursorToAnchor(cursorPosition());
-      return createFile(spec as unknown as Parameters<typeof createFile>[0], "/Home/Desktop", {
+      return createFile(spec, "/Home/Desktop", {
         x: at.x,
         y: at.y,
       });
@@ -83,21 +75,19 @@ function newItems() {
 }
 
 export function initDesktopContextMenu() {
-  document.addEventListener("contextmenu", (e) => {
-    const tgt = e.target as HTMLElement;
-    if (tgt.closest && tgt.closest(DESKTOP_GUARD)) return;
-    e.preventDefault();
-    const x = e.clientX;
-    const y = e.clientY;
+  onDesktopContextRequest(({ x, y }) => {
     import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
-      openMenu({
-        x,
-        y,
-        items: [
-          { label: "Toys", items: wallpaperItems },
-          { label: "New", items: newItems },
-        ],
-      });
+      openMenu(
+        {
+          x,
+          y,
+          items: [
+            { label: "Toys", items: wallpaperItems },
+            { label: "New", items: newItems },
+          ],
+        },
+        desktopEnvironment(),
+      );
     });
   });
 }

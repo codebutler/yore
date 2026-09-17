@@ -12,7 +12,7 @@ import {
   splitKeyframesRules,
   transitionValue,
   LAYER_ORDER,
-} from "./style-rule.ts";
+} from "../platform/renderer/style-rule.ts";
 
 test("cssText: plain properties serialize as flat declarations", () => {
   const css = cssText(".foo", { color: "red", "font-size": "13px" });
@@ -41,6 +41,16 @@ test("cssText: & nesting resolves compound/structural selectors (::before, .clas
     "&.bar::before": { inset: "0" },
   });
   expect(css).toBe('.foo::before{content:"";position:absolute;}.foo.bar::before{inset:0;}');
+});
+
+test("cssText: structural scrollbar overrides preserve important precedence", () => {
+  const css = cssText(".foo", {
+    "&::-webkit-scrollbar": {
+      width: "10px !important",
+      height: "10px !important",
+    },
+  });
+  expect(css).toBe(".foo::-webkit-scrollbar{width:10px!important;height:10px!important;}");
 });
 
 test("cssText: @media wraps its declarations, scoped to the selector", () => {

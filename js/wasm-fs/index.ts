@@ -45,7 +45,6 @@ import {
 } from "./paths.ts";
 import type { EmscriptenFS } from "../emscripten-types.ts";
 
-/** @typedef {import('./paths.ts').FsChange} FsChange */
 type TreeFile = { path: string; bytes: Uint8Array };
 interface MirrorBridge {
   readFile(rel: string): Uint8Array | null;

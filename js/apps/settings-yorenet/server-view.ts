@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Settings → YoreNet — Web Site tab (folded in from the retired Server app).
 // A service-header band (globe icon tile, name, one-line description, LED,
 // labeled "Serving" checkbox — the ONE switch, collapsing Sharing's old Web
@@ -8,6 +9,7 @@
 // header LED/checkbox reflect the on/off state. Model ops live in
 // ./server-store.ts; this file is widgets + signals only.
 
+import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import {
   Box,
   Span,
@@ -26,16 +28,12 @@ import {
   TableCell,
   StatTile,
   EmptyState,
-  signal,
-  computed,
   bindWidget,
-  accent,
-  fg,
-  bgWindow,
-  success,
-  danger,
-  monoFont,
-  type ReadSignal,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  successColor as success,
+  dangerColor as danger,
   treeBranchIds,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
@@ -230,7 +228,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   // monospace/break-all value styling every info row here shares.
   const statTile = (label: string, value: string | ReadSignal<string>): StatTile => {
     const t = new StatTile(label, value);
-    t.valueWidget.font(monoFont()).wordBreak("break-all");
+    t.valueWidget.codeFont().wordBreak("break-all");
     return t;
   };
 
@@ -253,25 +251,24 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
     const pubkeyTile = identityTile("Pubkey", pubkey);
     pubkeyTile.valueWidget
-      .cls("yore-selectable")
+      .selectable()
       .tooltip("Click to copy")
       .cursor("pointer")
       .onClick(() => {
-        const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
-        nav.clipboard?.writeText(pubkey.get()).catch(() => {});
+        pubkeyTile.valueWidget.writeClipboard(pubkey.get());
       });
 
     return panel(
       new Box()
         .cols(2)
-        .gap("4px 16px")
+        .gaps(4, 16)
         .size(13)
         .child(identityTile("Hostname", hostname))
         .child(pubkeyTile)
         .child(identityTile("Docroot", "/Home/Library/Web/Public")),
       new Box()
         .cols(2)
-        .gap("4px 16px")
+        .gaps(4, 16)
         .size(13)
         .child(
           statTile(
@@ -295,9 +292,9 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .flexRow()
         .gap(8)
         .child(
-          new Button()
-            .icon("external-link", "Visit live site")
-            .onClick(() => cx.dispatch("visit-site")),
+          new Button().icon("external-link", "Visit live site").onClick(() => {
+            cx.dispatch("visit-site");
+          }),
         ),
     );
   }
@@ -318,7 +315,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
             label: `${new Date(v.ts).toLocaleString()} — ${String(v.value)}`,
             action: () => kvRestore(k, v.value),
           }));
-    openMenu({ x: anchor.left, y: anchor.bottom, items });
+    openMenu({ x: anchor.left, y: anchor.bottom, items }, desktopEnvironment());
   }
 
   const cellBtn = (icon: string) =>
@@ -329,7 +326,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     for (const row of rows) {
       const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).vAlign("top");
       const tdKey = td()
-        .weight(600)
+        .weight("bold")
         .nowrap()
         .color(row.deleted ? fg(0.45) : accent())
         .text(row.k);
@@ -361,7 +358,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .child(
           cellBtn("clock")
             .tooltip("History")
-            .onClick((e) => void openKvHistory(e, row.k)),
+            .onClick((e) => void openKvHistory(e.bounds, row.k)),
         );
       const tdDel = td().align("right");
       if (!row.deleted) {
@@ -437,10 +434,10 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       new TableHeaderCell()
         .sticky(0)
         .bg(bgWindow())
-        .weight(600)
+        .weight("bold")
         .color(fg(0.7))
         .size(11)
-        .upper()
+        .uppercase()
         .letterSpacing(0.05)
         .padY(3)
         .padX(6)
@@ -450,7 +447,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .text(text);
     const td = (text: string) =>
       new TableCell().padY(3).padX(6).align("left").borderBottom(fg(0.08)).nowrap().text(text);
-    const table = new Table().wFull().borderCollapse().size(12).font(monoFont());
+    const table = new Table().wFull().borderCollapse().size(12).codeFont();
     const thead = new TableHead().child(
       new TableRow().children(["Time", "Peer", "Kind", "Path", "Status", "ms"].map(th)),
     );
@@ -463,13 +460,13 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       tr.child(td(fmtTime(e.time)))
         .child(
           td(shortPeer(e.peer))
-            .font(monoFont())
+            .codeFont()
             .color(e.ok ? fg(0.7) : danger()),
         )
         .child(td(KIND_LABEL[e.kind] || String(e.kind)))
         .child(
           td(e.path || "—")
-            .font(monoFont())
+            .codeFont()
             .clip()
             .ellipsis()
             .maxW(240),

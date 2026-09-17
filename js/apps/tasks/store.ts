@@ -42,7 +42,7 @@ interface Slot {
 }
 
 const ROOT = "/Home/Library/Tasks";
-const ROOT_ICON = appFolderIcon("px-checklist");
+const ROOT_ICON = appFolderIcon("px-list-box");
 export const TOPIC_TASKS_CHANGED = "yore.tasks.changed";
 
 // id → { id, inodeId, task }

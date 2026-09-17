@@ -1,25 +1,19 @@
 // screen-host.ts — mounting a running VM's guest screen (the backend's
-// `boot()` attaches a `<canvas>` that the emulator paints into directly) into
-// vm-view's `screenHost` (`Widget.hostEl`'s opaque element), and fitting the
+// `boot()` composes a retained Canvas or TerminalSurface) into vm-view's
+// retained `screenHost`, and fitting the
 // yore-window to the guest's native resolution afterward. Also the one lookup
-// that finds the "Machines" manager window among `appWindows("machines")` by
-// its `name` attribute, for the gallery sheet's `sheet:` anchor.
+// that finds the "Machines" manager window among the app's live windows by
+// `Window.name()`, for the gallery sheet's `sheet:` anchor.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The screen container arrives as a `Host` handle
-// (`host.query`, `sdk/platform/dom.ts`); the yore-window stays `unknown` and
-// is resized through `windowHandle(win).setFrame(...)` (`sdk/platform/
-// window.ts`) — neither side of this file ever names a DOM type. `appWindows()`
-// (js/app-registry.ts, a DOM-typed module outside js/apps/) returns real
-// elements, but its own return-type errors under the no-DOM lib don't count
-// against this file's gate (only js/apps/** diagnostics do) — same tolerated
-// pattern archiver/index.ts already rides for the identical
-// `appWindows(...).find(w => w.classList...)` shape.
+// (`host.query`); the yore-window is a semantic Window
+// resized through `setGeometry(...)` — neither side of this file names a DOM type.
 
-import { appWindows } from "../../app-registry.ts";
-import { viewport, type Host } from "../../../sdk/platform/dom.ts";
-import { windowHandle } from "../../../sdk/platform/window.ts";
-import type { BootProgress } from "./backends/backend-types.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
+import { viewport } from "../../../sdk/platform/viewport.ts";
+import type { Box, Window } from "../../../sdk/gui/toolkit.ts";
+import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";
 
 // The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the
 // inferred surface is loose). Typed structurally to what this file calls.
@@ -30,17 +24,19 @@ interface VmBackend {
     savedState: unknown,
     onProgress?: (p: BootProgress) => void,
     diskOverlay?: unknown,
-  ): Promise<unknown>;
+  ): Promise<VmHandle>;
 }
 
-/** The one "Machines" manager yore-window among `appWindows("machines")` —
+/** The one "Machines" manager yore-window among the app's live windows —
  *  which also includes every running-VM window (same app id, instance-
- *  keyed). `mountWindow` sets a window's `name` attr from its manifest
- *  title, so the manager is the one titled "Machines". Used as the gallery
- *  sheet's `sheet:` anchor. Returned as `unknown` so DOM-free callers keep
- *  treating the handle as opaque. */
-export function findManagerWindow(): unknown {
-  return appWindows("machines").find((w) => w.getAttribute("name") === "Machines") ?? null;
+ *  keyed). `mountWindow` sets a window's name from its manifest title, so
+ *  the manager is the one titled "Machines". Used as the gallery sheet's
+ *  `sheet:` anchor. */
+export function findManagerWindow(): Window | null {
+  for (const w of getAllInstanceWindows("machines")) {
+    if (w.name() === "Machines") return w;
+  }
+  return null;
 }
 
 // Size the VM window to the guest's native screen resolution (capped to the
@@ -50,47 +46,43 @@ export function findManagerWindow(): unknown {
 // sizing from backends/screen.ts scales the screen to contain within the
 // host, so it's never clipped or scrolled. Ported from the classic
 // vm-window.js. `win` is an opaque yore-window handle, resized through
-// `windowHandle(win).setFrame(...)`; `host` is the screenHost `.hostEl()`
-// box — `host.query`/`El.observeAttrs`/`El.canvasSize` do the actual DOM work.
-function fitWindowToGuest(win: unknown, host: Host): void {
-  const canvas = host.query("canvas");
-  if (!canvas) return;
+// `win.setGeometry(...)`; guest geometry comes from the backend's
+// value-only GuestDisplay channel.
+function fitWindowToGuest(win: Window, display: GuestDisplay): void {
   const CHROME_W = 6; // borders
   const CHROME_H = 58; // toolbar + statusbar + borders
-  const apply = () => {
-    const { width: gw, height: gh } = canvas.canvasSize();
+  const apply = ({ width: gw, height: gh }: { width: number; height: number }) => {
     if (!gw || !gh) return;
     const vp = viewport();
     const w = Math.min(gw + CHROME_W, Math.round(vp.width * 0.95));
     const h = Math.min(gh + CHROME_H, Math.round(vp.height * 0.92));
-    windowHandle(win).setFrame({ width: w, height: h });
+    win.setGeometry({ width: w, height: h });
   };
-  apply();
-  // Re-fit when the guest switches resolution (e.g. text → graphical).
-  canvas.observeAttrs(["width", "height"], apply);
+  apply(display.size());
+  display.onSizeChange(apply);
 }
 
 /**
- * Boot `backend` into `hostEl` (vm-view's `screenHost` — a `Box().hostEl()`
- * element) and fit `winEl` (the yore-window) to the guest's resolution once
+ * Boot `backend` into vm-view's retained `screenHost` and fit `winEl` (the
+ * yore-window) to the guest's resolution once
  * booted. Returns the backend's `VmHandle` (opaque to the DOM-free caller).
  */
 export async function bootGuestScreen(
-  hostEl: Host,
-  winEl: unknown,
+  host: Box,
+  winEl: Window,
   backend: unknown,
   profile: unknown,
   savedState: unknown,
   onProgress?: (p: BootProgress) => void,
   diskOverlay?: unknown,
-): Promise<unknown> {
+): Promise<VmHandle> {
   const handle = await (backend as VmBackend).boot(
-    hostEl,
+    host,
     profile,
     savedState,
     onProgress,
     diskOverlay,
   );
-  fitWindowToGuest(winEl, hostEl);
+  if (handle.display) fitWindowToGuest(winEl, handle.display);
   return handle;
 }

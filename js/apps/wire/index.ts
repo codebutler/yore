@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Wire — P2P file sharing (Napster/LimeWire-style). DOM-free lifecycle over the
 // sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive domain
 // model bridging the sibling `js/apps/wire/*.js` services, browse-window.ts is
@@ -41,9 +42,14 @@ export function create() {
       label: "Wire",
       icon: "px-lime",
       onClick: show,
-      onContextMenu: (e: { clientX: number; clientY: number }) => {
+      onContextMenu: (e) => {
         void import("../../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
-          openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp(APP_ID) }]),
+          openContextMenu(
+            e.x,
+            e.y,
+            [{ label: "Quit", action: () => quitApp(APP_ID) }],
+            desktopEnvironment(),
+          ),
         );
       },
     });
@@ -108,7 +114,7 @@ export function create() {
       minWidth: 580,
       minHeight: 380,
     },
-    (chrome) => buildWireView(chrome, { store }),
+    (window) => buildWireView(window, { store }),
     {
       onShow() {
         ensureTray(() => void app.show());

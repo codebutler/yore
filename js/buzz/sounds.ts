@@ -4,6 +4,7 @@
 // don't pay for it.
 
 import { current as currentIdentity } from "../identity.ts";
+import { isPageHidden } from "../../sdk/platform/lifecycle.ts";
 
 // Tone.js ships with no .d.ts (vendor/tone/tone.mjs is a bare bundle), so
 // this is a narrow structural view of exactly the surface this file
@@ -90,7 +91,7 @@ async function ensureStarted(): Promise<ToneStatic | null> {
 }
 
 function isAllowed(): boolean {
-  if (document.hidden) return false;
+  if (isPageHidden()) return false;
   const id = currentIdentity();
   if (id && id.prefs && id.prefs.soundsEnabled === false) return false;
   return true;

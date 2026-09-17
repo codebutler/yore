@@ -9,7 +9,7 @@
 //   exporter: {
 //     formats: ['pdf', 'md'],            // ids from FORMAT_META, or () => [...]
 //     async build(win, formatId) {       // produce the bytes for one format
-//       // 'pdf'   → return a Blob (use js/export-pdf.js helpers)
+//       // 'pdf'   → return a Blob or Uint8Array
 //       // 'png'   → return a PNG data: URL string
 //       // others  → return a string (md/html/csv/txt)
 //     },
@@ -26,13 +26,13 @@ import { alertDialog, confirmDialog } from "./dialog.ts";
 import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "./vfs/index.ts";
 import type { DocWin, DocumentCfg } from "./document-window.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
+import { recordFor, type ExportFormatMeta } from "./doc-export-record.ts";
 
 // `record` tells the VFS writer how to store the payload:
 //   'file'  → binary/opaque blob record (PDF, HTML, CSV)
 //   'txt'   → editable plaintext record (Markdown, plain text)
 //   'image' → image record backed by a data: URL (PNG)
-type FormatMeta = { label: string; ext: string; mime: string; record: string };
-const FORMAT_META: Record<string, FormatMeta> = {
+const FORMAT_META: Record<string, ExportFormatMeta> = {
   pdf: { label: "PDF", ext: "pdf", mime: "application/pdf", record: "file" },
   md: { label: "Markdown", ext: "md", mime: "text/markdown", record: "txt" },
   txt: { label: "Plain Text", ext: "txt", mime: "text/plain", record: "txt" },
@@ -58,12 +58,10 @@ function stripExt(name: string) {
 // Current path of the document this window shows — resolved live from the
 // inode so it tracks renames/moves (same approach as document-window.js).
 async function currentPath(win: DocWin): Promise<string | null> {
-  const id = win?.dataset?.instanceKey;
-  if (!id) return null;
+  const id = win.instanceKey();
+  if (typeof id !== "string" || id.length === 0) return null;
   try {
-    // Cast: js/vfs's pathFor signature is mid-conversion (junk call-site
-    // union); it resolves to the record's path string, or null.
-    return (await vfsPathFor(id)) as string | null;
+    return await vfsPathFor(id);
   } catch {
     return null;
   }
@@ -153,27 +151,4 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
     console.error("[export] write failed:", e);
     await alertDialog("Could not save the export.", { title: "Export failed" });
   }
-}
-
-// Shape a VFS record for the chosen format from whatever build() returned.
-function recordFor(meta: FormatMeta, content: unknown, name: string) {
-  if (meta.record === "image") {
-    return { type: "image", creator: "export", body: String(content) };
-  }
-  if (meta.record === "txt") {
-    return { type: "txt", creator: "export", body: String(content ?? "") };
-  }
-  // 'file' — opaque blob record (the VFS catch-all type for PDFs etc.).
-  const blob =
-    content instanceof Blob
-      ? content
-      : new Blob([String(content ?? "")], { type: `${meta.mime};charset=utf-8` });
-  return {
-    type: "file",
-    blob,
-    mime: meta.mime,
-    size: blob.size,
-    origName: name,
-    icon: "px-file-text",
-  };
 }

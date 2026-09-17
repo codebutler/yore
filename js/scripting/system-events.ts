@@ -18,7 +18,8 @@ import { subscribe as vfsSubscribe } from "../vfs/index.ts";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../window-actions.ts";
 import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.ts";
 import { listOwnedTopics } from "./dictionary.ts";
-import { isWindowEl } from "../window-manager/window-el.ts";
+import { windowAt } from "../../sdk/platform/window.ts";
+import { TOPIC_WINDOW_OPENED } from "../window-manager/index.ts";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).
@@ -78,16 +79,15 @@ export function isEmittableByScript(topic: string) {
   return true;
 }
 
-// The slice of a yore-window element the window.* snapshots read. Handlers
-// receive whatever the internal topics carry, so narrowing is structural.
-type WindowElLike = { getAttribute?: (name: string) => string | null } | null | undefined;
-
 // Snapshot a yore-window into the shape scripts see in window.* payloads.
-function snapshotWindow(winEl: WindowElLike) {
+// Bus payloads and MutationObserver nodes may still be raw elements —
+// intern via windowAt, then read semantic handle fields.
+function snapshotWindow(winRaw: unknown) {
+  const win = windowAt(winRaw);
   return {
-    app: winEl?.getAttribute?.("app") || null,
-    label: winEl?.getAttribute?.("label") || null,
-    group: winEl?.getAttribute?.("group") || null,
+    app: win?.app() || null,
+    label: win?.label() || null,
+    group: win?.group() || null,
   };
 }
 
@@ -113,36 +113,20 @@ export function installScriptingBridges() {
   // window.* — wrap the existing cb.window.* topics with sanitized snapshots
   unsubs.push(
     busOn(TOPIC_WINDOW_CLOSED, (winEl: unknown) => {
-      busEmit("window.closed", snapshotWindow(winEl as WindowElLike));
+      busEmit("window.closed", snapshotWindow(winEl));
     }),
   );
   unsubs.push(
     busOn(TOPIC_BEFORE_MINIMIZE, (winEl: unknown) => {
-      busEmit("window.minimized", snapshotWindow(winEl as WindowElLike));
+      busEmit("window.minimized", snapshotWindow(winEl));
     }),
   );
 
-  // window.opened — no existing internal topic fires when a window
-  // appears (registerWindow only emits the coarse cb.processes.changed
-  // tick). MutationObserver on document.body with subtree catches every
-  // window arrival — they mount into #content for normal windows and
-  // into a <dialog> for modal/sheet windows; both descend from body. A
-  // window is either a `<yore-window>` custom element or a WindowSurface's
-  // `.yore-window` div (isWindowEl is tag-agnostic since Phase 3b/3c).
-  if (typeof MutationObserver !== "undefined") {
-    const mo = new MutationObserver((records) => {
-      for (const rec of records) {
-        for (const node of rec.addedNodes) {
-          const el = node as WindowElLike;
-          if (isWindowEl(el)) {
-            busEmit("window.opened", snapshotWindow(el));
-          }
-        }
-      }
-    });
-    mo.observe(document.body, { childList: true, subtree: true });
-    unsubs.push(() => mo.disconnect());
-  }
+  unsubs.push(
+    busOn(TOPIC_WINDOW_OPENED, (winRaw: unknown) => {
+      busEmit("window.opened", snapshotWindow(winRaw));
+    }),
+  );
 
   // app.changed — coarse process-roster tick
   unsubs.push(

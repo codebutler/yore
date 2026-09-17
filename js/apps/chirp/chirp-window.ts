@@ -1,6 +1,6 @@
 // chirp-window.ts — Chirp's two irreducibly-imperative composer needs, now
 // DOM-free per #627/#807: local file picking moved into sdk/platform
-// (`pickLocalFile` in sdk/platform/dom.ts — the capability-host pattern
+// (`pickLocalFile` in sdk/platform/files.ts — the capability-host pattern
 // PR #806 landed), and the `@mention` autocomplete popover rides
 // `sdk/gui/inline-completion.ts` — an app-neutral widget (trigger character +
 // candidate source are opts, no Chirp-specific naming baked in), NOT the
@@ -11,25 +11,25 @@
 import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
 import { current, setScreenName } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
-import { pickLocalFile, type Host } from "../../../sdk/platform/dom.ts";
+import { pickLocalFile } from "../../../sdk/platform/files.ts";
 import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
 import {
   Box,
   Input,
   TextArea,
   Button,
-  FieldLabel,
   Widget,
   Span,
-  Bold,
   Badge,
+  Bold,
   Dot,
   Panel,
   IconButton,
-  fg,
-  accent,
-  monoFont,
   Img,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as input,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
 import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
@@ -83,8 +83,8 @@ export interface AutocompleteHost {
  *  own `@`-trigger + screen-name-list instantiation of the app-neutral
  *  `sdk/gui/inline-completion.ts` widget. Returns a disposer that removes
  *  the listeners and the shared popover. */
-export function attachAutocomplete(hostEl: Host, host: AutocompleteHost): () => void {
-  return attachInlineCompletion<string>(hostEl, {
+export function attachAutocomplete(field: TextArea, host: AutocompleteHost): () => void {
+  return attachInlineCompletion<string>(field, {
     trigger: "@",
     getCandidates: (fragment) => host.getCandidates(fragment),
   });
@@ -94,14 +94,13 @@ export function attachAutocomplete(hostEl: Host, host: AutocompleteHost): () => 
 // Edit Profile — a customDialog form (name / bio / links / avatar upload).
 // Given the current user's cached profile, it publishes the edited profile
 // event and updates the cross-app screen name; `onSaved` lets the view
-// re-skin already-rendered feeds. Toolkit widgets throughout except the
-// avatar preview (a raw `<img>` via `createEl`, for the live blob-URL
-// preview); the upload button drives the platform file picker instead of a
-// hidden `<input type=file>`.
+// re-skin already-rendered feeds. Toolkit widgets own the form and live
+// avatar preview; the upload button drives the platform file picker instead
+// of a hidden file input.
 // ---------------------------------------------------------------------------
 export interface EditProfileDeps {
   profile: unknown; // the user's latest ProfileEvent, or undefined
-  parentWin: unknown;
+  parentWin: Window;
   onSaved: () => void;
 }
 
@@ -119,13 +118,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   // avatar-hash fetch can both be in flight, and a late-resolving identicon
   // must not clobber a real avatar that already landed (or a user's in-dialog
   // upload).
-  const preview = new Img()
-    .w(64)
-    .h(64)
-    .rounded("50%")
-    .style("object-fit", "cover")
-    .bg(fg(0.08))
-    .style("flex", "0 0 auto");
+  const preview = new Img().w(64).h(64).rounded(999).objectFit("cover").bg(fg(0.08)).flexNone();
   let hasCustomAvatar = false;
   const showIdenticon = () => {
     identiconSvg(myPk, 64).then((svg: string) => {
@@ -192,15 +185,13 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
 
   // Reproduces the classic `fieldStyle` recipe exactly (full width,
   // border-box, 4/6 padding, bg-input, fg(1) text, fg(.25) border).
-  function styleField<T extends Widget>(w: T): T {
-    return w
-      .w("100%")
-      .boxBorder()
-      .padX(6)
-      .padY(4)
-      .bg("var(--bg-input)")
-      .color(fg(1))
-      .border(fg(0.25));
+  function styleField(w: Input): Input;
+  function styleField(w: TextArea): TextArea;
+  function styleField(w: Input | TextArea): Input | TextArea {
+    if (w instanceof Input) {
+      return w.wFull().boxBorder().padX(6).padY(4).bg(input()).color(fg()).border(fg(0.25));
+    }
+    return w.wFull().boxBorder().padX(6).padY(4).bg(input()).color(fg()).border(fg(0.25));
   }
 
   const nameInputWidget = styleField(new Input({ bare: true }))
@@ -209,7 +200,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .placeholder("Display name");
 
   const bioInputWidget = styleField(new TextArea())
-    .attr("maxlength", "200")
+    .maxLen(200)
     .rows(3)
     .value((prof && prof.bio) || "")
     .placeholder("A short bio")
@@ -226,7 +217,8 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .placeholder("name@example.com");
 
   const field = (labelText: string, control: Widget) => {
-    const wrap = new FieldLabel().flexCol().gap(4);
+    const wrap = new Box().flexCol().gap(4);
+    control.ariaLabel(labelText);
     wrap.child(new Box().opacity(0.7).text(labelText));
     wrap.child(control);
     return wrap;
@@ -318,7 +310,7 @@ function formatWhen(ts: number): string {
 /** Chirp's Settings dialog: the NIP-65 relay list editor, the Blossom server
  *  list, and the audit log of media uploaded from this desktop with
  *  best-effort per-server delete. */
-export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Promise<void> {
+export async function openChirpSettings(deps: { parentWin?: Window } = {}): Promise<void> {
   const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
 
   // ── relays panel ──
@@ -333,31 +325,24 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   const syncSave = () => saveBtn.disabled(!relaysDirty());
 
   function relayRow(url: string): Widget {
-    return new Box()
-      .flexRow()
-      .gap(8)
-      .items("center")
-      .padY(4)
-      .padX(2)
-      .borderBottom(fg(0.08))
-      .child(new Dot(6).bg(accent(0.6)))
-      .child(new Span().grow().minW(0).font(monoFont()).size(14).color(fg(0.9)).text(url))
-      .child(
-        new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
-          relays = relays.filter((u) => u !== url);
-          relayStatus.text("");
-          renderRelays();
-        }),
-      );
+    const row = new Box().flexRow().gap(8).items("center").padY(4).padX(2).borderBottom(fg(0.08));
+    row.child(new Dot(6).bg(accent(0.6)));
+    return row.child(new Span().grow().minW(0).codeFont().size(14).color(fg(0.9)).text(url)).child(
+      new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
+        relays = relays.filter((u) => u !== url);
+        relayStatus.text("");
+        renderRelays();
+      }),
+    );
   }
 
   function renderRelays(): void {
-    relayListBox.el.textContent = "";
+    relayListBox.clearChildren();
     for (const url of relays) relayListBox.child(relayRow(url));
     syncSave();
   }
 
-  const relayInput = new Input().placeholder("wss://relay.example.com").font(monoFont()).size(14);
+  const relayInput = new Input().placeholder("wss://relay.example.com").codeFont().size(14);
 
   function addRelay(): void {
     relayStatus.text("");
@@ -441,15 +426,10 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   // ── blossom servers panel ──
   const serversPanel = new Panel("Blossom media servers").gap(6);
   for (const url of blossomServers()) {
-    serversPanel.child(
-      new Box()
-        .flexRow()
-        .gap(8)
-        .items("center")
-        .padY(2)
-        .child(new Dot(6).bg(accent(0.7)))
-        .child(new Span().font(monoFont()).size(14).color(fg(0.85)).text(url)),
-    );
+    const row = new Box().flexRow().gap(8).items("center").padY(2);
+    row.child(new Dot(6).bg(accent(0.7)));
+    row.child(new Span().codeFont().size(14).color(fg(0.85)).text(url));
+    serversPanel.child(row);
   }
   serversPanel.child(
     hint(
@@ -466,8 +446,8 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
       .flexRow()
       .gap(6)
       .items("center")
-      .child(new Bold().font(monoFont()).size(14).text(shortHash(row.sha256)));
-    if (deleted) head.child(new Badge().text("deleted").bg(fg(0.15)));
+      .child(new Bold(shortHash(row.sha256)).codeFont().size(14));
+    if (deleted) head.child(new Badge("deleted").bg(fg(0.15)));
     return new Box()
       .flexRow()
       .gap(10)
@@ -491,7 +471,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
                 `${row.mime} · ${formatBytes(row.size)} · ${row.sourceApp} · ${formatWhen(row.uploadedAt)}`,
               ),
           )
-          .child(new Span().size(12).color(fg(0.45)).font(monoFont()).text(row.server)),
+          .child(new Span().size(12).color(fg(0.45)).codeFont().text(row.server)),
       )
       .child(
         new Button(deleted ? "Deleted" : "Delete")
@@ -504,7 +484,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
 
   async function renderList(): Promise<void> {
     const rows = await listUploads({ includeDeleted: true });
-    listBox.el.textContent = "";
+    listBox.clearChildren();
     if (!rows.length) {
       listBox.child(new Span().size(14).color(fg(0.5)).italic().padY(10).text("No uploads yet."));
       return;
@@ -553,7 +533,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
 
   await customDialog({
     title: "Chirp Settings",
-    body: body.el,
+    body,
     okLabel: "Close",
     cancel: false,
     parent: deps.parentWin ?? null,

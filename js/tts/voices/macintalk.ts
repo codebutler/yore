@@ -16,7 +16,7 @@ import { stripMarkup } from "./text.ts";
 let worker: Worker | null = null;
 let nextId = 1;
 const pending = new Map() as Map<number, { resolve: Function; reject: Function }>;
-let opts = {} as { voice?: string };
+let opts: { voice?: string } = {};
 
 function getWorker() {
   if (!worker) {
@@ -53,8 +53,8 @@ function request(voice: string, text: string): Promise<{ pcm: Float32Array; samp
 export default {
   id: "macintalk",
   label: "MacinTalk 3",
-  configure(cfg: {}) {
-    opts = cfg || {};
+  configure(cfg: Readonly<Record<string, string | number | undefined>>) {
+    opts = typeof cfg.voice === "string" ? { voice: cfg.voice } : {};
   },
   // Warm the worker + wasm on selection (first message triggers the load;
   // an empty text renders nothing but forces boot).

@@ -124,7 +124,7 @@ await page.evaluate(async () => {
 await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
 
 async function clickInstallerNext() {
-  const next = page.locator('.yore-window[app="installer"] .setup-next');
+  const next = page.locator('.yore-window[app="installer"] [aria-label="Installer next"]');
   try {
     if (!(await next.count())) return false;
     const btn = next.first();
@@ -142,7 +142,7 @@ while (Date.now() < deadline) {
   await clickInstallerNext();
   const st = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
-    const canvas = win?.querySelector("yore-body")?.shadowRoot?.querySelector("canvas");
+    const canvas = win?.querySelector(".yore-window-body")?.shadowRoot?.querySelector("canvas");
     return {
       title: win?.querySelector(".yore-title-label")?.textContent?.trim() || "",
       vis: canvas ? getComputedStyle(canvas).visibility : "missing",
@@ -161,7 +161,7 @@ await page.locator('.yore-window[app="surf"]').screenshot({
 
 const hit = await page.evaluate(() => {
   const win = document.querySelector('.yore-window[app="surf"]');
-  const canvas = win?.querySelector("yore-body")?.shadowRoot?.querySelector("canvas");
+  const canvas = win?.querySelector(".yore-window-body")?.shadowRoot?.querySelector("canvas");
   if (!canvas) return null;
   const r = canvas.getBoundingClientRect();
   // Page CSS px (40,80) + padding into the link box.
@@ -204,7 +204,7 @@ if (!menuCount) {
   // Evidence dump: was the callback wired?
   const dump = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
-    const canvas = win?.querySelector("yore-body")?.shadowRoot?.querySelector("canvas");
+    const canvas = win?.querySelector(".yore-window-body")?.shadowRoot?.querySelector("canvas");
     return {
       canvasVis: canvas ? getComputedStyle(canvas).visibility : "missing",
       menus: document.querySelectorAll(".yore-context-menu").length,

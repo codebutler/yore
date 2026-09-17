@@ -12,7 +12,7 @@
 // spellcheck, native undo, clipboard — STAYS native: this primitive observes
 // and commands the control, it never re-implements it.
 //
-// Same idiom as `pointer-lock.ts`: an opaque `El` in, a typed DOM-free
+// Same idiom as `pointer-lock.ts`: a native element in, a typed value-level
 // capability out. The toolkit's `Input`/`TextArea` widgets are the first
 // consumers (their internals ride this instead of casting events themselves);
 // Sheet's cell editor and Burst's text overlay (stages 4/5) are next.
@@ -33,7 +33,7 @@
 //   primitive so the plain-text cases don't carry the rich-text risk
 //   (Decision 1).
 
-import { keySampleFrom, type Dispose, type El, type KeySample } from "./dom.ts";
+import { keySampleFrom, type Dispose, type KeySample } from "./dom.ts";
 
 /** A contiguous range of text, as integer offsets into the field's value
  *  (UTF-16 code units — the same space `value().length` and
@@ -74,6 +74,8 @@ export interface TextField {
   // ── value (strings only — Decision 4's posture: content crosses as values) ──
   value(): string;
   setValue(s: string): void;
+  /** Notify typed input observers after a toolkit-owned programmatic edit. */
+  notifyInput(): void;
 
   // ── selection (offsets in value()'s space — Decision 2) ──
   /** The current selection/caret, or null when the control doesn't expose one.
@@ -124,8 +126,11 @@ export interface TextField {
 
 /** Build a `TextField` over `el` — see `TextField` for the contract. `el`
  *  must wrap a native `<input>` or `<textarea>`. */
-export function attachTextField(el: El): TextField {
-  const node = el.raw as HTMLInputElement | HTMLTextAreaElement;
+export function attachTextField(el: HTMLElement): TextField {
+  if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) {
+    throw new Error("attachTextField requires an input or textarea");
+  }
+  const node = el;
 
   // Composition state is tracked here, once, for the field's lifetime — both
   // `isComposing()` and nothing else; the per-event `composing` flags come off
@@ -146,6 +151,9 @@ export function attachTextField(el: El): TextField {
     },
     setValue(s: string): void {
       node.value = s;
+    },
+    notifyInput(): void {
+      node.dispatchEvent(new Event("input", { bubbles: true }));
     },
 
     selection(): TextSelection | null {
@@ -171,7 +179,7 @@ export function attachTextField(el: El): TextField {
     isComposing(): boolean {
       return composing;
     },
-    // Attribute toggles, matching `El.setDisabled`/`setReadOnly` — for these
+    // Attribute toggles, matching `HTMLElement.setDisabled`/`setReadOnly` — for these
     // two the content attribute and the live property stay in sync, and the
     // attribute form keeps CSS `:disabled`/`[readonly]` selectors honest.
     setDisabled(on: boolean): void {
@@ -185,7 +193,7 @@ export function attachTextField(el: El): TextField {
 
     onInput(fn: (s: InputSample) => void): Dispose {
       const listener = (e: Event) => {
-        // Usually an `InputEvent`, but a PROGRAMMATIC `El.notifyInput()`
+        // Usually an `InputEvent`, but a PROGRAMMATIC `programmatic input notification()`
         // dispatches a bare `Event("input")` — read the InputEvent fields
         // defensively so a synthetic notification flattens to
         // `{ inputType: "", data: null, composing: false }`.
@@ -316,8 +324,7 @@ function offsetToPoint(host: HTMLElement, offset: number): { node: Node; offset:
  *  editor with `setReadOnly(false)` and closes it with `setReadOnly(true)`, so
  *  the element's editability is explicit at the call site rather than a side
  *  effect of attaching. */
-export function attachEditableText(el: El): TextField {
-  const node = el.raw;
+export function attachEditableText(node: HTMLElement): TextField {
   const root = node.getRootNode() as Document | ShadowRoot;
 
   let composing = false;
@@ -404,6 +411,9 @@ export function attachEditableText(el: El): TextField {
     },
     setValue(s: string): void {
       node.textContent = s;
+    },
+    notifyInput(): void {
+      node.dispatchEvent(new Event("input", { bubbles: true }));
     },
 
     /** NEVER null for this flavor — a `contenteditable` always has a caret, so

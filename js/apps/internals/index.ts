@@ -21,7 +21,7 @@ export function create() {
       minWidth: 560,
       minHeight: 360,
     },
-    (chrome) => buildInternalsView(chrome),
+    (window) => buildInternalsView(window),
     {
       onQuit: (view) => view.dispose(),
     },

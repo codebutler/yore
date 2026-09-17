@@ -1,28 +1,7 @@
-// burst-window.ts — Burst's DOM driver. view.ts builds the tool toolbox, the
-// symbol-edit banner, and the statusbar as toolkit widgets and hands out TWO
-// empty host boxes via `.hostEl()`: the canvas stage (pane A of the SplitView)
-// and the right rail (pane B). This file owns the stage — the SVG document
-// canvas + selection overlay, the select/move/resize/rotate interaction with
-// pixel-snap, the pen tool, the floating-<textarea> text editor, marquee
-// selection, the symbol-edit mode, undo history, and file load/save. The rail
-// (Properties/Layers) is a toolkit widget tree built by panels.ts's
-// `createPanelsView` — this file's only DOM touch on it is mounting
-// `panelsView.root.el` into the `.hostEl()` rail host (issue #554 PR-B1;
-// panels.js used to build the rail as raw DOM directly). DOM-typed driver:
-// checked with the real `dom` lib by tsconfig.drivers.json (whose `files`
-// list also exempts it from the no-DOM gate), zero `any` — the `.hostEl()`
-// elements are cast once at entry and the model.js document shapes are typed
-// structurally below, extending panels.ts's own domain shapes (BurstFill/
-// BurstStroke/BurstEffect/BurstStyle/BurstSlice/BurstSymbol/BurstObj/
-// BurstLayer/BurstDoc — the canonical structural types panels.ts reads/
-// mutates) with the extra geometry fields canvas interaction needs. Pure
-// data/geometry lives in model.js; serialize.js/boolean.js/share.js stay .js.
-// render.ts/export.ts are DOM-typed drivers too (issue #554 PR-B3e), imported
-// as this file's own render entry points.
-//
-// The bulk of this file is a faithful move of the classic index.js interaction
-// code; the only changes are DOM lookups → driver-owned refs and chrome writes
-// (tool state, status text, coords, symbol banner) → view-handle setters.
+// Burst's DOM-free document controller. The application owns its document,
+// history, VFS, tools, and model mutations. Its VectorCanvas receives a closed
+// SVG scene and returns semantic pointer/text events; native SVG nodes, pointer
+// capture, measurement, and the floating textarea remain renderer-private.
 
 import {
   newDoc,
@@ -61,119 +40,62 @@ import {
   addStyle,
 } from "./model.ts";
 import { serialize, parse } from "./serialize.ts";
-import { renderDoc, drawSelection, drawPathEdit, pathData } from "./render.ts";
+import { renderDoc, drawSelection, drawPathEdit, pathGeometry } from "./render.ts";
+import { createVectorSurface, type VectorSurfaceBuilder } from "./vector-surface.ts";
+import { createPanelsView, type BurstPanelsCallbacks, type BurstPanelsHandle } from "./panels.ts";
+import type {
+  BurstBox,
+  BurstDoc,
+  BurstEffect,
+  BurstFill,
+  BurstId,
+  BurstLayer,
+  BurstObj,
+  BurstPathPoint,
+  BurstSlice,
+  BurstStroke,
+  BurstStyle,
+  BurstSymbol,
+} from "./burst-types.ts";
+import type { VectorCanvasNode } from "../../../sdk/platform/renderer/vector-canvas-contract.ts";
 import {
-  createPanelsView,
-  type BurstId,
-  type BurstFill,
-  type BurstStroke,
-  type BurstEffect,
-  type BurstStyle,
-  type BurstSlice,
-  type BurstObj as BurstPanelObj,
-  type BurstLayer as BurstPanelLayer,
-  type BurstDoc as BurstPanelDoc,
-  type BurstSymbol as BurstPanelSymbol,
-  type BurstPanelsCallbacks,
-  type BurstPanelsHandle,
-} from "./panels.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+  type Box,
+  type VectorCanvas,
+  type VectorCanvasDoubleClick,
+  type VectorCanvasPointerSample,
+  type VectorCanvasTextEdit,
+  type WindowKeyInfo,
+} from "../../../sdk/gui/toolkit.ts";
+import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
-import { isTextInput } from "../../keyboard.ts";
-import { activateWindow } from "../../windows.ts";
 import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { promptDialog } from "../../dialog.ts";
 import type { BurstViewHandle } from "./view.ts";
+import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
+import { setWindowHistory } from "../../window-manager/window-policy-state.ts";
 
-export type { BurstId, BurstFill, BurstStroke, BurstEffect, BurstStyle, BurstSlice };
+export type {
+  BurstBox,
+  BurstDoc,
+  BurstEffect,
+  BurstFill,
+  BurstId,
+  BurstLayer,
+  BurstObj,
+  BurstPathPoint,
+  BurstSlice,
+  BurstStroke,
+  BurstStyle,
+  BurstSymbol,
+};
 
-const SVGNS = "http://www.w3.org/2000/svg";
 const CLOSE_DIST = 8; // px from the first anchor that closes a pen path
 const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 40;
 const MIN_SIZE = 2;
 
-// Flush pending debounced saves when the page unloads (reload/tab close). The
-// one genuine `window` global Burst needs, parked here behind a callback (same
-// as text-window.ts / slide-window.ts) so index.ts stays free of it.
-export function bindPageHide(fn: () => void): () => void {
-  window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
-}
-
-// Create an SVG surface capability for render.ts functions. Encapsulates DOM
-// element creation so render.ts stays DOM-free.
-function createSvgSurface() {
-  return {
-    el(name: string, attrs: Record<string, string | number>) {
-      const el = document.createElementNS(SVGNS, name);
-      for (const [k, v] of Object.entries(attrs)) {
-        if (k.includes("-")) {
-          el.setAttribute(k, String(v));
-        } else if (k === "href") {
-          el.setAttributeNS("http://www.w3.org/1999/xlink", "href", String(v));
-        } else {
-          el.setAttribute(k, String(v));
-        }
-      }
-      return el;
-    },
-    createFragment() {
-      return document.createDocumentFragment();
-    },
-  };
-}
-
-// ── structural slices of model.js's document shapes (checkJs:false), built
-// on panels.ts's canonical shapes (BurstFill/BurstStroke/BurstEffect/
-// BurstStyle/BurstSlice imported above and re-exported) so a value this file
-// hands to `panelsView.renderProps`/`renderLayers` structurally satisfies
-// what panels.ts declares it reads — no cast at the call site. ──────────
-export interface BurstBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-export interface BurstPathPoint {
-  x: number;
-  y: number;
-  h1?: number[] | null;
-  h2?: number[] | null;
-}
-export interface BurstObj extends BurstPanelObj {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  x2?: number;
-  y2?: number;
-  rx?: number;
-  points?: BurstPathPoint[];
-  subpaths?: { x: number; y: number }[][];
-  closed?: boolean;
-  text?: string;
-  font?: string;
-  size?: number;
-  weight?: number;
-  align?: "left" | "center" | "right";
-  lineHeight?: number;
-  src?: string;
-  children?: BurstObj[];
-}
-export interface BurstLayer extends Omit<BurstPanelLayer, "objects"> {
-  objects: BurstObj[];
-}
-export interface BurstSymbol extends BurstPanelSymbol {
-  children: BurstObj[];
-}
-export interface BurstDoc extends Omit<BurstPanelDoc, "layers" | "symbols"> {
-  layers: BurstLayer[];
-  symbols?: BurstSymbol[];
-  nextId: number;
-}
 type DragState =
   | { mode: "rotate"; cx: number; cy: number; startRot: number; startAngle: number }
   | { mode: "resize"; handle: string; startBox: BurstBox; recorded: boolean }
@@ -200,29 +122,16 @@ export interface BurstShareInfo {
 }
 // The yore-window handle as Burst uses it (methods/state are stamped by
 // app-mount / index.ts and are deliberately local to window-shaped values).
-export interface BurstWin extends HTMLElement {
-  setTitle(label: string): void;
-  setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void;
-  // Declared explicitly (not just inherited) so the DOM-free index.ts — which
-  // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
-  // fails to resolve — still sees the members it drives on the opaque handle.
-  dataset: Record<string, string | undefined>;
-  _history?: DocWin["_history"];
-  _revert?: DocWin["_revert"];
-}
+export interface BurstWin extends DocWin {}
 
 // The shared mutable per-window record. share.js reads .share/.serializeDoc/.win.
 export interface BurstEntry {
   win: BurstWin;
   view: BurstViewHandle;
   driver: BurstDriver | null;
-  root: Node | null;
   path: string | null;
   id: string | null;
   doc: BurstDoc;
-  canvas: SVGSVGElement | null;
-  overlay: SVGSVGElement | null;
-  stage: HTMLElement | null;
   panels: BurstPanelsHandle | null;
   tool: string;
   snap: boolean;
@@ -235,7 +144,7 @@ export interface BurstEntry {
   drag: DragState | null;
   marquee: BurstBox | null;
   pen: PenState | null;
-  editing: { obj: BurstObj; textarea: HTMLTextAreaElement; isNew: boolean } | null;
+  editing: { obj: BurstObj; isNew: boolean } | null;
   symbolEdit: {
     symbol: BurstSymbol;
     mainDoc: BurstDoc;
@@ -252,6 +161,8 @@ export interface BurstEntry {
   ready?: Promise<void>;
 }
 
+export const burstWindowInstanceKey = createWindowInstanceKey<BurstEntry>("burst");
+
 export interface BurstDriver {
   ready: Promise<void>;
   pickTool(tool: string): void;
@@ -265,93 +176,20 @@ export interface BurstDriver {
   getDoc(): BurstDoc;
 }
 
-// Adopted-once sheet: the classic canvas/overlay/text-editor rules from
-// style.css — everything the Properties/Layers rail needed is now expressed
-// as panels.ts widget styles (issue #554 PR-B1), same as the toolbox/
-// statusbar/symbol-banner chrome already was. Keyed on the shadow root.
-const BURST_CSS = `
-.burst-canvas-wrap {
-  overflow: auto; display: flex; align-items: center; justify-content: center;
-  padding: 16px; background: rgb(var(--c-fg) / 0.06);
-}
-.burst-stage {
-  position: relative; background-color: #fff;
-  background-image: linear-gradient(45deg, #ddd 25%, transparent 25%),
-    linear-gradient(-45deg, #ddd 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #ddd 75%),
-    linear-gradient(-45deg, transparent 75%, #ddd 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
-  box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
-}
-.burst-canvas, .burst-overlay { display: block; shape-rendering: geometricPrecision; }
-.burst-overlay { position: absolute; inset: 0; touch-action: none; }
-.burst-stage.tool-draw .burst-overlay { cursor: var(--cursor-crosshair); }
-.burst-text-edit {
-  position: absolute; margin: 0; padding: 0;
-  border: 1px dashed rgb(var(--c-accent) / 0.8); background: rgb(255 255 255 / 0.85);
-  color: inherit; resize: none; overflow: hidden; line-height: 1.3; white-space: pre; outline: none;
-}
-`;
-
-const adoptedRoots = new WeakSet<Node>();
-function adoptSheet(rootNode: ShadowRoot | Document): void {
-  if (adoptedRoots.has(rootNode)) return;
-  adoptedRoots.add(rootNode);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(BURST_CSS);
-  rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
-}
-
 export function createBurstDriver(
-  hosts: { stage: Host; rail: Host },
+  hosts: { canvas: VectorCanvas; rail: Box },
   entry: BurstEntry,
 ): BurstDriver {
-  // ── Stage DOM (pane A) ──────────────────────────────────────────────────
-  const wrap = hosts.stage.node().raw;
-  wrap.className = "burst-canvas-wrap";
-  const stage = document.createElement("div");
-  stage.className = "burst-stage";
-  const canvas = document.createElementNS(SVGNS, "svg");
-  canvas.setAttribute("class", "burst-canvas");
-  const overlay = document.createElementNS(SVGNS, "svg");
-  overlay.setAttribute("class", "burst-overlay");
-  stage.append(canvas, overlay);
-  wrap.append(stage);
-  entry.stage = stage;
-  entry.canvas = canvas;
-  entry.overlay = overlay;
-
-  // ── Rail (pane B) — a panels.ts widget tree mounted whole ───────────────
-  const rail = hosts.rail.node().raw;
   const panelsView = createPanelsView(panelCallbacks(entry));
-  rail.appendChild(panelsView.root.el);
+  hosts.rail.child(panelsView.root);
   entry.panels = panelsView;
-
-  entry.root = stage.getRootNode();
-  adoptSheet(entry.root as ShadowRoot | Document);
   entry.serializeDoc = () => serialize(entry.doc);
+  hosts.canvas
+    .onVectorPointer((sample) => onCanvasPointer(entry, sample))
+    .onVectorDoubleClick((click) => onDoubleClick(entry, click))
+    .onTextEdit((edit) => onTextEdit(entry, edit));
 
-  // Pointer interaction lives on the overlay (top layer).
-  overlay.addEventListener("pointerdown", (e: PointerEvent) => onPointerDown(entry, e));
-  overlay.addEventListener("pointermove", (e: PointerEvent) => onPointerMove(entry, e));
-  overlay.addEventListener("pointerup", (e: PointerEvent) => onPointerUp(entry, e));
-  overlay.addEventListener("pointercancel", (e: PointerEvent) => onPointerUp(entry, e));
-  // Double-click a text object (select tool) to re-edit it in place.
-  overlay.addEventListener("dblclick", (e: MouseEvent) => {
-    if (entry.tool !== "select") return;
-    const p = docPoint(entry, e);
-    const hit = topmostAt(entry.doc, p.x, p.y) as BurstObj | null;
-    if (hit?.kind === "text") {
-      selOnly(entry, hit.id);
-      entry.history?.record();
-      openTextEditor(entry, hit, false);
-    } else if (hit?.kind === "instance") {
-      enterSymbolEdit(entry, hit);
-    }
-  });
-
-  entry.win.setKeyHandler!((e: KeyboardEvent) => onKey(entry, e));
+  entry.win.onKey((e) => onKey(entry, e));
 
   const ready = (async () => {
     await loadDoc(entry);
@@ -368,7 +206,7 @@ export function createBurstDriver(
       },
       max: UNDO_LIMIT,
     });
-    entry.win._history = entry.history;
+    setWindowHistory(entry.win, entry.history);
     setTool(entry, "select");
     renderAll(entry);
   })();
@@ -377,7 +215,7 @@ export function createBurstDriver(
   const driver: BurstDriver = {
     ready,
     pickTool(tool) {
-      activateWindow(entry.win);
+      entry.win.activate();
       setTool(entry, tool);
     },
     toggleSnap() {
@@ -385,7 +223,7 @@ export function createBurstDriver(
       entry.view.setSnap(entry.snap);
     },
     placeImage() {
-      activateWindow(entry.win);
+      entry.win.activate();
       placeImage(entry);
     },
     exitSymbolEdit() {
@@ -521,21 +359,43 @@ function renderAll(entry: BurstEntry): void {
 }
 
 function renderCanvasOnly(entry: BurstEntry): void {
-  const surface = createSvgSurface();
-  renderDoc(entry.canvas!, entry.doc, surface);
+  const surface = createVectorSurface();
+  renderDoc(surface, entry.doc);
   if (entry.pen) {
-    drawPenPreview(entry);
-    return;
-  }
-  if (entry.tool === "subselect") {
+    drawPenPreview(entry, surface);
+  } else if (entry.tool === "subselect") {
     const obj = selectedObj(entry);
     if (obj?.kind === "path") {
-      drawPathEdit(entry.overlay!, entry.doc, obj, 1, surface);
-      return;
+      drawPathEdit(surface, entry.doc, obj, 1);
+    } else {
+      drawSelection(surface, entry.doc, [], null, 1, entry.doc.slices);
     }
+  } else {
+    const objs = entry.tool === "select" ? selectedObjs(entry) : [];
+    drawSelection(surface, entry.doc, objs, entry.marquee, 1, entry.doc.slices);
   }
-  const objs = entry.tool === "select" ? selectedObjs(entry) : [];
-  drawSelection(entry.overlay!, entry.doc, objs, entry.marquee, 1, entry.doc.slices, surface);
+  const editing = entry.editing;
+  entry.view.canvas.scene(
+    surface.state({
+      cursor: entry.tool === "select" || entry.tool === "subselect" ? "default" : "crosshair",
+      ...(editing
+        ? {
+            textEditor: {
+              key: String(editing.obj.id),
+              value: editing.obj.text ?? "",
+              x: editing.obj.x,
+              y: editing.obj.y,
+              width: Math.max(40, editing.obj.w),
+              height: Math.max(editing.obj.size ?? 0, editing.obj.h),
+              fontFamily: editing.obj.font,
+              fontSize: editing.obj.size,
+              lineHeight: editing.obj.lineHeight,
+              color: (editing.obj.fill?.type === "solid" ? editing.obj.fill.color : null) ?? "#000",
+            },
+          }
+        : {}),
+    }),
+  );
 }
 
 function saveStyleFromSelection(entry: BurstEntry): void {
@@ -563,8 +423,10 @@ async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> 
   });
   if (!target) return;
   try {
-    const { toPNGRegion } = await import("./export.ts");
-    const body = await toPNGRegion(entry.doc, slice, 2);
+    const body = await entry.view.canvas.exportPng({
+      scale: 2,
+      region: { x: slice.x, y: slice.y, width: slice.w, height: slice.h },
+    });
     const { write: vfsWrite } = await import("../../vfs/index.ts");
     await vfsWrite(target, { type: "image", creator: "burst", body });
   } catch (err) {
@@ -581,59 +443,56 @@ function applyStyleToSelection(entry: BurstEntry, style: BurstStyle): void {
   scheduleSave(entry);
 }
 
-function drawPenPreview(entry: BurstEntry): void {
-  const overlay = entry.overlay!;
+function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void {
   const doc = entry.doc;
-  overlay.setAttribute("width", String(doc.width));
-  overlay.setAttribute("height", String(doc.height));
-  overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
   const pts = entry.pen!.points;
-  const frag = document.createDocumentFragment();
-  const line = (x1: number, y1: number, x2: number, y2: number, color: string) => {
-    const l = document.createElementNS(SVGNS, "line");
-    l.setAttribute("x1", String(x1));
-    l.setAttribute("y1", String(y1));
-    l.setAttribute("x2", String(x2));
-    l.setAttribute("y2", String(y2));
-    l.setAttribute("stroke", color);
-    l.setAttribute("stroke-width", "1");
-    return l;
-  };
+  const nodes: VectorCanvasNode[] = [];
+  const line = (x1: number, y1: number, x2: number, y2: number, color: string) => ({
+    kind: "line" as const,
+    x1,
+    y1,
+    x2,
+    y2,
+    stroke: { color, width: 1 },
+  });
   if (pts.length) {
-    const path = document.createElementNS(SVGNS, "path");
-    path.setAttribute("d", pathData({ points: pts, closed: false }));
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", "#1e90ff");
-    path.setAttribute("stroke-width", "1");
-    frag.appendChild(path);
+    const path = {
+      ...pathGeometry({ points: pts, closed: false }),
+      paint: { type: "solid" as const, color: "none" },
+      stroke: { color: "#1e90ff", width: 1 },
+    } as VectorCanvasNode;
+    nodes.push(path);
     const lastPt = pts[pts.length - 1];
     const cursor = entry.pen!.cursor;
-    if (cursor) frag.appendChild(line(lastPt.x, lastPt.y, cursor.x, cursor.y, "#9ec5ff"));
+    if (cursor) nodes.push(line(lastPt.x, lastPt.y, cursor.x, cursor.y, "#9ec5ff"));
     for (const p of pts) {
-      if (p.h2) frag.appendChild(line(p.x, p.y, p.h2[0], p.h2[1], "#1e90ff"));
-      if (p.h1) frag.appendChild(line(p.x, p.y, p.h1[0], p.h1[1], "#1e90ff"));
+      if (p.h2) nodes.push(line(p.x, p.y, p.h2[0], p.h2[1], "#1e90ff"));
+      if (p.h1) nodes.push(line(p.x, p.y, p.h1[0], p.h1[1], "#1e90ff"));
       for (const h of [p.h1, p.h2]) {
         if (!h) continue;
-        const c = document.createElementNS(SVGNS, "circle");
-        c.setAttribute("cx", String(h[0]));
-        c.setAttribute("cy", String(h[1]));
-        c.setAttribute("r", "3");
-        c.setAttribute("fill", "#1e90ff");
-        frag.appendChild(c);
+        nodes.push({
+          kind: "ellipse",
+          cx: h[0],
+          cy: h[1],
+          radiusX: 3,
+          radiusY: 3,
+          paint: { type: "solid", color: "#1e90ff" },
+        });
       }
     }
     for (const p of pts) {
-      const m = document.createElementNS(SVGNS, "rect");
-      m.setAttribute("x", String(p.x - 3));
-      m.setAttribute("y", String(p.y - 3));
-      m.setAttribute("width", "6");
-      m.setAttribute("height", "6");
-      m.setAttribute("fill", "#ffffff");
-      m.setAttribute("stroke", "#1e90ff");
-      frag.appendChild(m);
+      nodes.push({
+        kind: "rectangle",
+        x: p.x - 3,
+        y: p.y - 3,
+        width: 6,
+        height: 6,
+        paint: { type: "solid", color: "#ffffff" },
+        stroke: { color: "#1e90ff", width: 1 },
+      });
     }
   }
-  overlay.replaceChildren(frag);
+  surface.setOverlay(nodes, doc.width, doc.height);
 }
 
 function statusText(entry: BurstEntry): string {
@@ -650,12 +509,27 @@ function selectObject(entry: BurstEntry, id: BurstId | null): void {
   setSelection(entry, id == null ? [] : [id]);
 }
 
-// ── Pointer coordinate mapping ────────────────────────────────────────
-function docPoint(entry: BurstEntry, e: MouseEvent): { x: number; y: number } {
-  const r = entry.canvas!.getBoundingClientRect();
-  const sx = entry.doc.width / r.width;
-  const sy = entry.doc.height / r.height;
-  return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy };
+function onCanvasPointer(entry: BurstEntry, sample: VectorCanvasPointerSample): void {
+  if (sample.phase === "down") onPointerDown(entry, sample);
+  else if (sample.phase === "move") onPointerMove(entry, sample);
+  else onPointerUp(entry);
+}
+
+function onDoubleClick(entry: BurstEntry, click: VectorCanvasDoubleClick): void {
+  if (entry.tool !== "select") return;
+  const hit = topmostAt(entry.doc, click.x, click.y) as BurstObj | null;
+  if (hit?.kind === "text") {
+    selOnly(entry, hit.id);
+    entry.history?.record();
+    openTextEditor(entry, hit, false);
+  } else if (hit?.kind === "instance") {
+    enterSymbolEdit(entry, hit);
+  }
+}
+
+function onTextEdit(entry: BurstEntry, edit: VectorCanvasTextEdit): void {
+  if (String(entry.editing?.obj.id) !== edit.key) return;
+  commitText(entry, edit.text);
 }
 
 function maybeSnap(entry: BurstEntry, v: number): number {
@@ -663,17 +537,15 @@ function maybeSnap(entry: BurstEntry, v: number): number {
 }
 
 // ── Pointer interaction ───────────────────────────────────────────────
-function onPointerDown(entry: BurstEntry, e: PointerEvent): void {
+function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   if (e.button !== 0) return;
-  activateWindow(entry.win);
+  entry.win.activate();
   if (entry.readOnly) return; // peers follow the host's view, no editing
-  const p = docPoint(entry, e);
-  const target = e.target as HTMLElement | null;
+  const p = e;
 
   if (entry.tool === "select") {
     const obj = selectedObj(entry);
-    if (target?.dataset?.rotate && obj && entry.selectedIds.size === 1) {
-      entry.overlay!.setPointerCapture(e.pointerId);
+    if (e.hit?.kind === "rotate" && obj && entry.selectedIds.size === 1) {
       entry.history?.record();
       const b = bbox(obj);
       const cx = b.x + b.w / 2;
@@ -687,17 +559,15 @@ function onPointerDown(entry: BurstEntry, e: PointerEvent): void {
       };
       return;
     }
-    const handle = target?.dataset?.handle;
+    const handle = e.hit?.kind === "handle" ? e.hit.key : null;
     if (handle && obj && entry.selectedIds.size === 1) {
-      entry.overlay!.setPointerCapture(e.pointerId);
       entry.history?.record();
       entry.drag = { mode: "resize", handle, startBox: bbox(obj) as BurstBox, recorded: true };
       return;
     }
     const hit = topmostAt(entry.doc, p.x, p.y) as BurstObj | null;
     if (hit) {
-      entry.overlay!.setPointerCapture(e.pointerId);
-      if (e.shiftKey) {
+      if (e.modifiers.shift) {
         toggleSelection(entry, hit.id);
       } else if (!entry.selectedIds.has(hit.id)) {
         selectObject(entry, hit.id);
@@ -706,13 +576,12 @@ function onPointerDown(entry: BurstEntry, e: PointerEvent): void {
         ? { mode: "move", startX: p.x, startY: p.y, recorded: false }
         : null;
     } else {
-      entry.overlay!.setPointerCapture(e.pointerId);
-      if (!e.shiftKey && entry.selectedIds.size) selectObject(entry, null);
+      if (!e.modifiers.shift && entry.selectedIds.size) selectObject(entry, null);
       entry.drag = {
         mode: "marquee",
         originX: p.x,
         originY: p.y,
-        add: e.shiftKey,
+        add: e.modifiers.shift,
         base: new Set(entry.selectedIds),
       };
     }
@@ -721,15 +590,14 @@ function onPointerDown(entry: BurstEntry, e: PointerEvent): void {
 
   if (entry.tool === "subselect") {
     const obj = selectedObj(entry);
-    const anchorIdx = target?.dataset?.anchor;
-    const hpt = target?.dataset?.hpt;
-    if (obj?.kind === "path" && (anchorIdx != null || hpt != null)) {
-      entry.overlay!.setPointerCapture(e.pointerId);
+    const anchorIdx = e.hit?.kind === "anchor" ? e.hit.anchor : undefined;
+    const hpt = e.hit?.kind === "control" ? e.hit.hpt : undefined;
+    if (obj?.kind === "path" && (anchorIdx !== undefined || hpt !== undefined)) {
       entry.history?.record();
       entry.drag =
-        hpt != null
-          ? { mode: "handle", idx: Number(hpt.split(":")[0]), which: Number(hpt.split(":")[1]) }
-          : { mode: "anchor", idx: Number(anchorIdx) };
+        hpt !== undefined
+          ? { mode: "handle", idx: hpt.index, which: hpt.which }
+          : { mode: "anchor", idx: anchorIdx! };
       return;
     }
     const hit = topmostAt(entry.doc, p.x, p.y) as BurstObj | null;
@@ -739,13 +607,11 @@ function onPointerDown(entry: BurstEntry, e: PointerEvent): void {
   }
 
   if (entry.tool === "slice") {
-    entry.overlay!.setPointerCapture(e.pointerId);
     entry.drag = { mode: "slice", originX: snapPx(p.x), originY: snapPx(p.y), rect: null };
     return;
   }
 
   if (entry.tool === "pen") {
-    entry.overlay!.setPointerCapture(e.pointerId);
     const pt = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
     const pts = entry.pen?.points;
     if (pts && pts.length >= 3 && dist(pt, pts[0]) <= CLOSE_DIST) {
@@ -771,7 +637,6 @@ function onPointerDown(entry: BurstEntry, e: PointerEvent): void {
     return;
   }
 
-  entry.overlay!.setPointerCapture(e.pointerId);
   entry.drag = {
     mode: "create",
     originX: maybeSnap(entry, p.x),
@@ -812,8 +677,8 @@ function beginShape(entry: BurstEntry, drag: Extract<DragState, { mode: "create"
   return obj;
 }
 
-function onPointerMove(entry: BurstEntry, e: PointerEvent): void {
-  const p = docPoint(entry, e);
+function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
+  const p = e;
   entry.view.setCoords(`${Math.round(p.x)}, ${Math.round(p.y)}`);
   if (entry.pen) {
     entry.pen.cursor = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
@@ -823,7 +688,7 @@ function onPointerMove(entry: BurstEntry, e: PointerEvent): void {
       a.h2 = [p.x, p.y];
       a.h1 = [2 * a.x - p.x, 2 * a.y - p.y];
     }
-    drawPenPreview(entry);
+    renderCanvasOnly(entry);
     return;
   }
   const drag = entry.drag;
@@ -883,7 +748,7 @@ function onPointerMove(entry: BurstEntry, e: PointerEvent): void {
   } else if (drag.mode === "rotate") {
     const ang = (Math.atan2(p.y - drag.cy, p.x - drag.cx) * 180) / Math.PI;
     let rot = drag.startRot + (ang - drag.startAngle);
-    if (entry.snap || e.shiftKey) rot = Math.round(rot / 15) * 15;
+    if (entry.snap || e.modifiers.shift) rot = Math.round(rot / 15) * 15;
     obj.rotation = ((rot % 360) + 360) % 360;
   } else if (drag.mode === "anchor" && obj.kind === "path") {
     const a = obj.points![drag.idx];
@@ -907,7 +772,7 @@ function onPointerMove(entry: BurstEntry, e: PointerEvent): void {
     const key: "h1" | "h2" = drag.which === 1 ? "h1" : "h2";
     const other: "h1" | "h2" = drag.which === 1 ? "h2" : "h1";
     a[key] = [p.x, p.y];
-    if (a[other] && !e.altKey) a[other] = [2 * a.x - p.x, 2 * a.y - p.y];
+    if (a[other] && !e.modifiers.alt) a[other] = [2 * a.x - p.x, 2 * a.y - p.y];
     syncPathBox(obj);
   }
   renderAll(entry);
@@ -937,15 +802,13 @@ function applyResize(
   setBox(obj, box);
 }
 
-function onPointerUp(entry: BurstEntry, e: PointerEvent): void {
+function onPointerUp(entry: BurstEntry): void {
   if (entry.pen && entry.pen.activeIndex != null) {
     entry.pen.activeIndex = null;
-    entry.overlay!.releasePointerCapture?.(e.pointerId);
-    drawPenPreview(entry);
+    renderCanvasOnly(entry);
     return;
   }
   if (!entry.drag) return;
-  entry.overlay!.releasePointerCapture?.(e.pointerId);
   const drag = entry.drag;
   entry.drag = null;
 
@@ -989,50 +852,14 @@ function onPointerUp(entry: BurstEntry, e: PointerEvent): void {
 
 // ── Text editing ──────────────────────────────────────────────────────
 function openTextEditor(entry: BurstEntry, obj: BurstObj, isNew: boolean): void {
-  if (entry.editing) commitText(entry);
-  const stage = entry.stage!;
-  const ta = document.createElement("textarea");
-  ta.className = "burst-text-edit";
-  ta.value = obj.text || "";
-  ta.style.left = obj.x + "px";
-  ta.style.top = obj.y + "px";
-  ta.style.fontFamily = obj.font || "";
-  ta.style.fontSize = obj.size + "px";
-  ta.style.lineHeight = String(obj.lineHeight);
-  ta.style.color = (obj.fill?.type === "solid" ? obj.fill.color : null) || "#000";
-  const autosize = () => {
-    ta.style.width = "auto";
-    ta.style.height = "auto";
-    ta.style.width = Math.max(40, ta.scrollWidth + 4) + "px";
-    ta.style.height = Math.max(obj.size || 0, ta.scrollHeight) + "px";
-  };
-  ta.addEventListener("input", autosize);
-  ta.addEventListener("keydown", (ev: KeyboardEvent) => {
-    ev.stopPropagation();
-    if (ev.key === "Enter" && !ev.shiftKey) {
-      ev.preventDefault();
-      commitText(entry);
-    } else if (ev.key === "Escape") {
-      ev.preventDefault();
-      commitText(entry);
-    }
-  });
-  entry.editing = { obj, textarea: ta, isNew };
-  stage.appendChild(ta);
-  autosize();
-  requestAnimationFrame(() => {
-    ta.focus();
-    ta.select();
-    ta.addEventListener("blur", () => commitText(entry));
-  });
+  entry.editing = { obj, isNew };
+  renderCanvasOnly(entry);
 }
 
-function commitText(entry: BurstEntry): void {
+function commitText(entry: BurstEntry, text: string): void {
   const ed = entry.editing;
   if (!ed) return;
   entry.editing = null;
-  const text = ed.textarea.value;
-  ed.textarea.remove();
   if (!text.trim()) {
     removeById(entry.doc, ed.obj.id);
     entry.selectedIds.delete(ed.obj.id);
@@ -1043,21 +870,18 @@ function commitText(entry: BurstEntry): void {
   }
   ed.obj.text = text;
   renderAll(entry);
-  const node = entry.canvas!.querySelector(`[data-id="${ed.obj.id}"]`) as SVGGraphicsElement | null;
-  if (node && node.getBBox) {
-    try {
-      const b = node.getBBox();
-      ed.obj.x = b.x;
-      ed.obj.y = b.y;
-      ed.obj.w = b.width;
-      ed.obj.h = b.height;
-    } catch {
-      /* getBBox can throw on a detached node — ignore, keep the model box */
-    }
-  }
   if (ed.isNew) setTool(entry, "select");
-  renderAll(entry);
-  scheduleSave(entry);
+  requestAnimationFrame(() => {
+    const bounds = entry.view.canvas.measureNode(String(ed.obj.id));
+    if (bounds) {
+      ed.obj.x = bounds.x;
+      ed.obj.y = bounds.y;
+      ed.obj.w = bounds.width;
+      ed.obj.h = bounds.height;
+      renderAll(entry);
+    }
+    scheduleSave(entry);
+  });
 }
 
 // ── Image placement ───────────────────────────────────────────────────
@@ -1088,22 +912,19 @@ async function placeImage(entry: BurstEntry): Promise<void> {
   scheduleSave(entry);
 }
 
-function blobToDataURL(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const fr = new FileReader();
-    fr.onload = () => resolve(fr.result as string);
-    fr.onerror = reject;
-    fr.readAsDataURL(blob);
-  });
+async function blobToDataURL(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return `data:${blob.type || "application/octet-stream"};base64,${btoa(binary)}`;
 }
 
-function imageSize(src: string): Promise<{ w: number; h: number }> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve({ w: img.naturalWidth || 100, h: img.naturalHeight || 100 });
-    img.onerror = reject;
-    img.src = src;
-  });
+async function imageSize(src: string): Promise<{ w: number; h: number }> {
+  const bitmap = await decodeImage(src);
+  return { w: bitmap.width || 100, h: bitmap.height || 100 };
 }
 
 // ── Persistence ───────────────────────────────────────────────────────
@@ -1144,10 +965,8 @@ function scheduleSave(entry: BurstEntry): void {
 // ── UI plumbing ───────────────────────────────────────────────────────
 function setTool(entry: BurstEntry, tool: string): void {
   if (entry.pen && tool !== "pen") finishPen(entry, false);
-  if (entry.editing) commitText(entry);
   entry.tool = tool;
   entry.view.setActiveTool(tool);
-  entry.stage!.classList.toggle("tool-draw", tool !== "select" && tool !== "subselect");
   renderAll(entry);
 }
 
@@ -1307,7 +1126,7 @@ function enterSymbolEdit(entry: BurstEntry, instance: BurstObj): void {
     },
     max: UNDO_LIMIT,
   });
-  entry.win._history = entry.history;
+  setWindowHistory(entry.win, entry.history);
   entry.view.setEditBanner(symbol.name);
   renderAll(entry);
 }
@@ -1320,7 +1139,7 @@ function exitSymbolEdit(entry: BurstEntry): void {
   se.mainDoc.nextId = Math.max(se.mainDoc.nextId, entry.doc.nextId);
   entry.doc = se.mainDoc;
   entry.history = se.mainHistory;
-  entry.win._history = entry.history;
+  setWindowHistory(entry.win, entry.history);
   entry.activeLayerId = se.mainActiveLayerId;
   entry.symbolEdit = null;
   entry.selectedIds = new Set();
@@ -1359,22 +1178,22 @@ function ungroupSelection(entry: BurstEntry): void {
   scheduleSave(entry);
 }
 
-function onKey(entry: BurstEntry, e: KeyboardEvent): boolean {
-  if (isTextInput(e)) return false;
+function onKey(entry: BurstEntry, e: WindowKeyInfo): boolean {
+  if (e.inText) return false;
   if (entry.symbolEdit && e.key === "Escape") {
     exitSymbolEdit(entry);
     return true;
   }
   if (entry.readOnly) return false;
-  if (e.metaKey || e.ctrlKey) {
+  if (e.meta || e.ctrl) {
     if (historyKeydown(entry.history!, e)) return true;
     const k = e.key.toLowerCase();
     if (k === "]") {
-      reorderSelection(entry, e.shiftKey ? "front" : "up");
+      reorderSelection(entry, e.shift ? "front" : "up");
       return true;
     }
     if (k === "[") {
-      reorderSelection(entry, e.shiftKey ? "back" : "down");
+      reorderSelection(entry, e.shift ? "back" : "down");
       return true;
     }
     if (k === "a") {
@@ -1387,15 +1206,15 @@ function onKey(entry: BurstEntry, e: KeyboardEvent): boolean {
       return true;
     }
     if (k === "g") {
-      if (e.shiftKey) ungroupSelection(entry);
+      if (e.shift) ungroupSelection(entry);
       else groupSelection(entry);
       return true;
     }
     return false;
   }
-  if (e.altKey) return false;
+  if (e.alt) return false;
   if (e.key.startsWith("Arrow") && entry.selectedIds.size) {
-    const step = e.shiftKey ? 10 : 1;
+    const step = e.shift ? 10 : 1;
     const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
     const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
     nudgeSelection(entry, dx, dy);

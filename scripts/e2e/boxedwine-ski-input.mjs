@@ -92,7 +92,7 @@ async function dismissChrome(page) {
       const app = w.getAttribute("app") || "";
       const label = w.querySelector(".yore-title-label")?.textContent || "";
       if (app === "stickies" || /tip of the day/i.test(label)) {
-        w.querySelector("yore-close, .yore-close")?.click();
+        w.querySelector(".yore-close, .yore-close")?.click();
       }
     }
     for (const b of document.querySelectorAll(
@@ -130,7 +130,7 @@ await page.evaluate(() => {
 });
 await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
-await page.waitForSelector("yore-taskbar", { timeout: 60000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
 await page.waitForTimeout(500);
 await dismissChrome(page);
 

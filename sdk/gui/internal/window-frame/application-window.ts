@@ -1,0 +1,132 @@
+import {
+  accentColor,
+  buttonColor,
+  foregroundColor,
+  mixColor,
+  percent,
+  px,
+  rgbColor,
+  transparentColor,
+  type Widget,
+} from "../../widgets/widget.ts";
+import type { WindowFrameOptions } from "../../../platform/renderer/window-frame-contract.ts";
+import { WinButton } from "./frame-button.ts";
+import {
+  registerWindowFrameNode,
+  WindowFrameNode,
+  type WindowFrameNodeHooks,
+} from "./frame-node.ts";
+import { WindowResizeHandle } from "./resize-handle.ts";
+import { WindowTitle } from "./title.ts";
+import { WindowTitleBar } from "./title-bar.ts";
+import { WindowTitleChevron } from "./title-chevron.ts";
+import { WindowTitleIcon } from "./title-icon.ts";
+import { WindowTitleLabel } from "./title-label.ts";
+
+/**
+ * Build the renderer-neutral chrome around a semantic Window's content.
+ *
+ * The frame — not the content — is the mounted root, so the returned node owns
+ * the window's renderer identity while `body` (the Window itself) is simply its
+ * content child, between the titlebar and the resize grip.
+ */
+export function buildApplicationWindow(
+  body: Widget,
+  options: WindowFrameOptions,
+  hooks: WindowFrameNodeHooks,
+): WindowFrameNode {
+  const frame = new WindowFrameNode(hooks);
+  frame.flexCol().content({ windowFrame: options });
+  const isPaper = options.paper === true;
+  const compact = options.utility || isPaper || !!options.compact;
+  const titlebar = options.noTitlebar ? null : buildTitlebar(options, isPaper, compact);
+  if (titlebar) frame.append(titlebar);
+  frame.append(body);
+  registerWindowFrameNode(body, frame);
+  const resizeHandle = options.noResize ? null : buildResizeHandle(options);
+  if (resizeHandle) frame.append(resizeHandle);
+  return frame;
+}
+
+function buildTitlebar(
+  options: WindowFrameOptions,
+  isPaper: boolean,
+  compact: boolean,
+): WindowTitleBar {
+  const bar = new WindowTitleBar({ drag: !options.noActivate })
+    .flexRow()
+    .justify(isPaper ? "start" : "center")
+    .relative()
+    .boxBorder()
+    .flexNone()
+    .h(compact ? 14 : 20)
+    .padX(isPaper ? 4 : 6)
+    .borderBottom(accentColor(0.55))
+    .repeatingLinearGradient(0, [
+      { color: transparentColor(), position: px(0) },
+      { color: transparentColor(), position: px(1) },
+      { color: accentColor(0.25), position: px(1) },
+      { color: accentColor(0.25), position: px(2) },
+    ]);
+  const buttonSize = compact ? 8 : 11;
+  const buttonTop = ((compact ? 14 : 20) - buttonSize) / 2;
+  const gap = compact ? 10 : 14;
+  const leftStart = compact ? 4 : 6;
+  const buttons: WinButton[] = [];
+  if (!options.noClose) buttons.push(new WinButton("close", buttonSize, isPaper));
+  if (!options.noMinimize) buttons.push(new WinButton("min", buttonSize));
+  if (!options.noMaximize) buttons.push(new WinButton("max", buttonSize));
+  buttons.forEach((button, index) => {
+    button
+      .absolute()
+      .top(buttonTop)
+      .left(leftStart + index * gap);
+    bar.child(button);
+  });
+  const title = new WindowTitle()
+    .inlineFlex()
+    .gap(compact ? 2 : 4)
+    .font("'VT323', monospace")
+    .size(compact ? 11 : 16)
+    .letterSpacing(0.05)
+    .padX(isPaper ? 6 : 10)
+    .h(compact ? 12 : 18)
+    .lineHeight(compact ? "12px" : "18px")
+    .color(isPaper ? accentColor() : foregroundColor(0.75))
+    .bg(isPaper ? mixColor(accentColor(), 0.22, rgbColor(255, 255, 255)) : buttonColor())
+    .maxW(isPaper ? "calc(100% - 32px)" : "calc(100% - 100px)");
+  if (isPaper) {
+    title.absolute().left("50%").noPointer();
+    title.translate(percent(-50), px(0));
+  }
+  if (!options.document) title.uppercase();
+  if (options.document) {
+    title.documentTitle();
+    if (options.documentIcon) title.child(new WindowTitleIcon(options.documentIcon).flexNone());
+  }
+  title.child(
+    new WindowTitleLabel(options.label ?? options.name, options.labelSuffix).minW(0).ellipsis(),
+  );
+  if (options.document) title.child(new WindowTitleChevron().flexNone());
+  bar.child(title);
+  if (!options.noCollapse && !isPaper) {
+    bar.child(
+      new WinButton("collapse", buttonSize)
+        .absolute()
+        .top(buttonTop)
+        .right(options.utility ? 4 : 6),
+    );
+  }
+  return bar;
+}
+
+function buildResizeHandle(options: WindowFrameOptions): WindowResizeHandle {
+  return new WindowResizeHandle()
+    .absolute()
+    .bottom(0)
+    .right(0)
+    .w(10)
+    .h(10)
+    .cursor(options.resizeY ? "ns-resize" : "nwse-resize")
+    .z(10);
+}

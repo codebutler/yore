@@ -35,7 +35,7 @@ await page.addInitScript(() => {
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("yore-taskbar", { timeout: 20000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[cbwin] desktop up");
 
 // Mount a CSD-style window (noTitlebar + canvas[data-no-drag]) and a control
@@ -67,7 +67,7 @@ const setup = await page.evaluate(async () => {
   }
   const csd = await mk("csd", 120, 120, true);
   const ctrl = await mk("ctrl", 600, 120, false);
-  const titleEl = csd.querySelector("yore-titlebar, .yore-titlebar");
+  const titleEl = csd.querySelector(".yore-titlebar, .yore-titlebar");
   const cRect = csd.$root?.querySelector(".probe-canvas")?.getBoundingClientRect();
   return {
     noTitlebarAttr: csd.hasAttribute("no-titlebar"),

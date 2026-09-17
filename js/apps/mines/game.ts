@@ -8,10 +8,21 @@
 
 import { CELL } from "../../state.ts";
 import type { ObstacleRect, ToyHost } from "../../lib/toy-shell-types.ts";
-import type { KeySample, PointerSample } from "../../../sdk/platform/dom.ts";
+import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;
+
+function parseColor(value: string) {
+  const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+  if (match) return rgbColor(+match[1], +match[2], +match[3], match[4] ? +match[4] : 1);
+  if (value.startsWith("#")) {
+    const n = Number.parseInt(value.slice(1), 16);
+    return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255);
+  }
+  return rgbColor(0, 0, 0);
+}
 
 interface MinesCell {
   wall: boolean;
@@ -258,6 +269,7 @@ export function createGame(
   }
 
   function drawGlyph(
+    primitives: CanvasPrimitive[],
     cx: number,
     cy: number,
     text: string,
@@ -265,22 +277,37 @@ export function createGame(
     sizePx: number,
     bold: boolean,
   ) {
-    const ctx = host.surface.ctx();
-    ctx.fillStyle = color ?? "#000";
-    ctx.font = (bold ? "700 " : "") + sizePx + 'px "VT323", monospace';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, cx, cy);
+    const value = color ? parseColor(color) : rgbColor(0, 0, 0);
+    primitives.push({
+      type: "text",
+      at: [cx, cy],
+      text,
+      color: value,
+      size: sizePx,
+      family: "display",
+      weight: bold ? "bold" : "normal",
+      align: "center",
+      baseline: "middle",
+    });
   }
 
-  function drawPixelBomb(cx: number, cy: number, size: number, color: string) {
-    const ctx = host.surface.ctx();
-    ctx.fillStyle = color;
+  function drawPixelBomb(
+    primitives: CanvasPrimitive[],
+    cx: number,
+    cy: number,
+    size: number,
+    color: string,
+  ) {
     const s = size / 24;
     const x0 = cx - size / 2;
     const y0 = cy - size / 2;
     const px = (x: number, y: number, w: number, h: number) =>
-      ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
+      primitives.push({
+        type: "rectangle",
+        origin: [x0 + x * s, y0 + y * s],
+        size: [w * s, h * s],
+        fill: parseColor(color),
+      });
     px(8, 8, 8, 2);
     px(8, 18, 8, 2);
     px(6, 10, 2, 8);
@@ -292,14 +319,23 @@ export function createGame(
     px(18, 0, 2, 2);
   }
 
-  function drawPixelFlag(cx: number, cy: number, size: number, color: string) {
-    const ctx = host.surface.ctx();
-    ctx.fillStyle = color;
+  function drawPixelFlag(
+    primitives: CanvasPrimitive[],
+    cx: number,
+    cy: number,
+    size: number,
+    color: string,
+  ) {
     const s = size / 24;
     const x0 = cx - size / 2;
     const y0 = cy - size / 2;
     const px = (x: number, y: number, w: number, h: number) =>
-      ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
+      primitives.push({
+        type: "rectangle",
+        origin: [x0 + x * s, y0 + y * s],
+        size: [w * s, h * s],
+        fill: parseColor(color),
+      });
     px(4, 2, 2, 20);
     px(4, 4, 16, 2);
     px(16, 6, 2, 2);
@@ -310,21 +346,19 @@ export function createGame(
 
   function render() {
     if (!state) return;
-    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
     const numberColors = dark ? NUMBER_COLORS_DARK : NUMBER_COLORS_LIGHT;
-    const unrevealedFill = dark ? "rgba(120, 180, 255, 0.10)" : "rgba(50, 95, 175, 0.07)";
-    const unrevealedStroke = dark ? "rgba(120, 180, 255, 0.22)" : "rgba(50, 95, 175, 0.18)";
-    const revealedFill = dark ? "rgba(120, 180, 255, 0.03)" : "rgba(50, 95, 175, 0.025)";
+    const unrevealedFill = dark ? rgbColor(120, 180, 255, 0.1) : rgbColor(50, 95, 175, 0.07);
+    const unrevealedStroke = dark ? rgbColor(120, 180, 255, 0.22) : rgbColor(50, 95, 175, 0.18);
+    const revealedFill = dark ? rgbColor(120, 180, 255, 0.03) : rgbColor(50, 95, 175, 0.025);
     const flagColor = dark ? "rgba(255, 133, 133, 0.95)" : "rgba(201, 48, 48, 0.9)";
     const mineHitFill = "rgba(201, 48, 48, 0.85)";
     const textColor = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
-    const panelBg = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
-    const panelBorder = dark ? "rgba(140, 195, 255, 0.6)" : "rgba(40, 70, 140, 0.55)";
-
-    ctx.clearRect(0, 0, W, H);
+    const panelBg = dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9);
+    const panelBorder = dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55);
+    const primitives: CanvasPrimitive[] = [];
 
     for (let r = 0; r < state!.rows; r++) {
       for (let c = 0; c < state!.cols; c++) {
@@ -335,14 +369,23 @@ export function createGame(
 
         if (cell.revealed) {
           if (cell.mine) {
-            ctx.fillStyle = idx(c, r) === state!.losingIdx ? mineHitFill : unrevealedFill;
-            ctx.fillRect(x, y, GCELL, GCELL);
-            drawPixelBomb(x + GCELL / 2, y + GCELL / 2, 22, textColor);
+            primitives.push({
+              type: "rectangle",
+              origin: [x, y],
+              size: [GCELL, GCELL],
+              fill: idx(c, r) === state!.losingIdx ? parseColor(mineHitFill) : unrevealedFill,
+            });
+            drawPixelBomb(primitives, x + GCELL / 2, y + GCELL / 2, 22, textColor);
           } else {
-            ctx.fillStyle = revealedFill;
-            ctx.fillRect(x, y, GCELL, GCELL);
+            primitives.push({
+              type: "rectangle",
+              origin: [x, y],
+              size: [GCELL, GCELL],
+              fill: revealedFill,
+            });
             if (cell.n > 0) {
               drawGlyph(
+                primitives,
                 x + GCELL / 2,
                 y + GCELL / 2,
                 String(cell.n),
@@ -353,12 +396,21 @@ export function createGame(
             }
           }
         } else {
-          ctx.fillStyle = unrevealedFill;
-          ctx.fillRect(x, y, GCELL, GCELL);
-          ctx.strokeStyle = unrevealedStroke;
-          ctx.strokeRect(x + 0.5, y + 0.5, GCELL - 1, GCELL - 1);
+          primitives.push({
+            type: "rectangle",
+            origin: [x, y],
+            size: [GCELL, GCELL],
+            fill: unrevealedFill,
+          });
+          primitives.push({
+            type: "rectangle",
+            origin: [x, y],
+            size: [GCELL - 1, GCELL - 1],
+            fill: rgbColor(0, 0, 0, 0),
+            stroke: unrevealedStroke,
+          });
           if (cell.flagged) {
-            drawPixelFlag(x + GCELL / 2, y + GCELL / 2, 22, flagColor);
+            drawPixelFlag(primitives, x + GCELL / 2, y + GCELL / 2, 22, flagColor);
           }
         }
       }
@@ -371,34 +423,66 @@ export function createGame(
     if (!host.isWindowed) {
       const remaining = state!.totalMines - state!.flagCount;
       const hud = `MINES · ${String(remaining).padStart(3, "0")}  TIME ${String(sec).padStart(3, "0")}  R restart · ESC quit`;
-      ctx.font = '20px "VT323", monospace';
       const padX = 12;
-      const w = ctx.measureText(hud).width + padX * 2;
-      ctx.fillStyle = panelBg;
-      ctx.fillRect(20, 20, w, 36);
-      ctx.strokeStyle = panelBorder;
-      ctx.strokeRect(20.5, 20.5, w, 36);
-      ctx.fillStyle = textColor;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText(hud, 20 + padX, 38);
+      const w = host.surface.measureText(hud, 20, "display") + padX * 2;
+      primitives.push({
+        type: "rectangle",
+        origin: [20, 20],
+        size: [w, 36],
+        fill: panelBg,
+        stroke: panelBorder,
+      });
+      primitives.push({
+        type: "text",
+        at: [20 + padX, 38],
+        text: hud,
+        color: parseColor(textColor),
+        size: 20,
+        family: "display",
+        align: "left",
+        baseline: "middle",
+      });
     } else if (sec !== lastPublishedSec) {
       // Timer ticked while playing — push to the statusbar.
       publishState();
     }
 
     if (state!.phase === "won" || state!.phase === "lost") {
-      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = textColor;
-      ctx.textAlign = "center";
-      ctx.font = '64px "VT323", monospace';
-      ctx.fillText(state!.phase === "won" ? "CLEARED!" : "BOOM", W / 2, H / 2 - 30);
-      ctx.font = '24px "VT323", monospace';
-      ctx.fillText(`Time: ${sec}s`, W / 2, H / 2 + 16);
-      ctx.font = '20px "VT323", monospace';
-      ctx.fillText("Click anywhere · R · ESC", W / 2, H / 2 + 56);
+      primitives.push({
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 - 30],
+        text: state!.phase === "won" ? "CLEARED!" : "BOOM",
+        color: parseColor(textColor),
+        size: 64,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 16],
+        text: `Time: ${sec}s`,
+        color: parseColor(textColor),
+        size: 24,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 56],
+        text: "Click anywhere · R · ESC",
+        color: parseColor(textColor),
+        size: 20,
+        family: "display",
+        align: "center",
+      });
     }
+    host.surface.scene(primitives, W, H);
   }
 
   function loop() {

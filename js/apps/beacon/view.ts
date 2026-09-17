@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Beacon view (sdk/gui toolkit, DOM-free) — a feed reader with two backends.
 // P2P feeds: a "feed" is a peer's pubkey; subscribing means following that
 // pubkey, posts are signed events broadcast to online followers and
@@ -7,7 +8,7 @@
 // subscription sidebar, headline list, reading pane. You can also publish
 // to your own (P2P) feed.
 //
-// The sidebar drives the OS yore-sidebar-* chrome through the toolkit's Sidebar
+// The sidebar drives the OS yore-sidebar-* window through the toolkit's Sidebar
 // component (richer per-item content — unread pills, online dots, discover
 // add-glyphs — via its Widget-label/trailing/onContext spec); post bodies
 // render in sandboxed iframes because they come from untrusted peers.
@@ -19,14 +20,13 @@
 // hand that state to the pure feed-store functions.
 
 import {
-  Window,
   Box,
   Label,
   Span,
   Heading,
   Button,
   ToolButton,
-  ContentFrame,
+  WebView,
   EmptyState,
   Icon,
   Input,
@@ -42,16 +42,18 @@ import {
   type SidebarGroup,
   type SidebarItemSpec,
   Widget,
-  signal,
-  computed,
-  effect,
   bindWidget,
   each,
-  accent,
-  fg,
-  bgWindow,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  em,
+  percent,
+  transparentColor as transparent,
+  type ContextPressSample,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, effect, untrack } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   start as netStart,
@@ -120,7 +122,6 @@ interface RosterPeer {
   pubkey: string;
   screenName?: string;
 }
-type Pointerish = Event & { clientX: number; clientY: number };
 
 export interface BeaconView {
   openUrl(url: string): Promise<void>;
@@ -246,7 +247,8 @@ function beaconView(
   }
   function updateTrayBadge(): void {
     if (!tray.has(TRAY_ID)) return;
-    tray.update(TRAY_ID, { attention: totalUnread() > 0 && !cx.chrome.visible.get() });
+    const attention = totalUnread() > 0 && !cx.window.visible.get();
+    untrack(() => tray.update(TRAY_ID, { attention }));
   }
   const refresh = () => {
     bump();
@@ -324,7 +326,7 @@ function beaconView(
       items.push({ separator: true });
       items.push({ label: "Delete post…", action: () => deletePost(ev) });
     }
-    openContextMenu(x, y, items);
+    openContextMenu(x, y, items, desktopEnvironment());
   }
 
   // ---- network event handling ---------------------------------------
@@ -489,12 +491,20 @@ function beaconView(
     new ToolButton()
       .tooltip(tip)
       .child(new Icon(icon))
-      .onClick(() => cx.dispatch(action));
-  const searchInput = new Input({ bare: true })
+      .onClick(() => {
+        cx.dispatch(action);
+      });
+  const searchInput = new Input()
     .grow()
     .minW(0)
-    .attr("autocomplete", "off")
-    .attr("spellcheck", "false")
+    .h(24)
+    .minH(24)
+    .padY(4)
+    .padX(6)
+    .size(14)
+    .color(fg(0.9))
+    .autocomplete("off")
+    .spellcheck(false)
     .placeholder("Search posts…");
   searchInput.onInput((v) => searchQuery.set(v));
   const toolbar = new Toolbar()
@@ -518,10 +528,8 @@ function beaconView(
   // ---- sidebar --------------------------------------------------------
   // Per-item context menu: mark read / unsubscribe (subscriptions only).
   // Shared by every non-discover item (top items + subscriptions).
-  function feedContextMenu(value: string): (e: Event) => void {
+  function feedContextMenu(value: string): (e: ContextPressSample) => void {
     return (e) => {
-      e.preventDefault();
-      const p = e as Pointerish;
       const items: MenuItem[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
       if (subSet.has(value)) {
         items.push({ separator: true });
@@ -540,7 +548,7 @@ function beaconView(
           },
         });
       }
-      openContextMenu(p.clientX, p.clientY, items);
+      openContextMenu(e.clientX, e.clientY, items, desktopEnvironment());
     };
   }
   function mkItem(value: string, label: string, count: number): SidebarItemSpec {
@@ -550,12 +558,11 @@ function beaconView(
       trailing:
         count > 0
           ? new Badge()
-              .mL("auto")
               .tabularNums()
               .bg(accent(0.2))
               .color(accent(1))
               .padX(6)
-              .size("0.85em")
+              .size(em(0.85))
               .text(String(count))
           : undefined,
       onContext: feedContextMenu(value),
@@ -572,7 +579,7 @@ function beaconView(
     return {
       id: "discover:" + f.pubkey,
       label: name,
-      trailing: new Icon("plus").mL("auto").w(14).h(14).opacity(0.6),
+      trailing: new Icon("plus").w(14).h(14).opacity(0.6),
     };
   }
 
@@ -618,9 +625,8 @@ function beaconView(
     // `main` assembly below), which is now the boundary line.
     return new Sidebar(groups, railValue, { onChange: (v) => void onSidebarPick(v) })
       .wFull()
-      .h("100%")
+      .h(percent(100))
       .scrollY()
-      .boxBorder()
       .noBorder();
   });
 
@@ -658,7 +664,7 @@ function beaconView(
     });
 
     const dot = new Dot(7).mT(6);
-    dot.own(effect(() => void dot.bg(isUnread.get() ? accent(1) : "transparent")));
+    dot.own(effect(() => void dot.bg(isUnread.get() ? accent(1) : transparent())));
 
     const title = new Label()
       .clip()
@@ -668,11 +674,11 @@ function beaconView(
     title.own(
       effect(() => {
         if (isUnread.get()) title.weight(700);
-        else title.unset("font-weight");
+        else title.weight("normal");
       }),
     );
 
-    const meta = new Label().opacity(0.55).size("0.9em").clip().ellipsis().nowrap();
+    const meta = new Label().opacity(0.55).size(em(0.9)).clip().ellipsis().nowrap();
     meta.own(
       effect(() => {
         dataTick.get(); // roster/subs changes can update the author's display name
@@ -693,10 +699,8 @@ function beaconView(
     })
       .items("start")
       .child(main);
-    row.on("contextmenu", (e) => {
-      e.preventDefault();
-      const p = e as Pointerish;
-      openPostMenu(p.clientX, p.clientY, ev);
+    row.onContextPress((event) => {
+      openPostMenu(event.clientX, event.clientY, ev);
     });
     return row;
   }
@@ -728,7 +732,7 @@ function beaconView(
 
   // ---- reader pane ----------------------------------------------------
   function articlePane(ev: BeaconEvent): Widget {
-    const metaRow = new Box().m("0 14px 8px").opacity(0.6).borderBottom(fg(0.15)).padB(8);
+    const metaRow = new Box().marginX(14).mB(8).opacity(0.6).borderBottom(fg(0.15)).padB(8);
     metaRow.child(
       new Span(
         `${nameForAuthor(ev.author)} · ${ev.format === "html" ? timeLabel(ev) : fullTime(ev.ts)}`,
@@ -739,7 +743,8 @@ function beaconView(
     if (ev.author !== myPubkey() && !subSet.has(ev.author) && isPeerFeedId(ev.author)) {
       metaRow.child(new Span(" "));
       metaRow.child(
-        new Button("Subscribe")
+        new Button()
+          .text("Subscribe")
           .minW(0)
           .mL(4)
           .padY(1)
@@ -758,18 +763,18 @@ function beaconView(
     // Both render in the same sandboxed iframe (RSS content is still remote/
     // untrusted in the general case), so scripts never execute either way.
     const bodyHtml = ev.format === "html" ? ev.body || "" : mdToHtml(ev.body || "");
-    const frame = new ContentFrame()
-      .attr("sandbox", ARTICLE_SANDBOX)
-      .attr("srcdoc", wrapMarkdownHtml(bodyHtml, ARTICLE_CSS))
+    const frame = new WebView()
+      .sandbox(ARTICLE_SANDBOX)
+      .document(wrapMarkdownHtml(bodyHtml, ARTICLE_CSS))
       .grow()
       .wFull()
-      .borderNone()
+      .noBorder()
       .bg(bgWindow());
     return (
       new Box()
         .flexCol()
-        .h("100%")
-        .child(new Heading(1, ev.title || "(untitled)").m("12px 14px 4px").size("1.4em"))
+        .h(percent(100))
+        .child(new Heading(1, ev.title || "(untitled)").mT(12).marginX(14).mB(4).size(20))
         .child(metaRow)
         // items("stretch") undoes flexRow's align-items:center — the classic
         // .bc-article-body stretched the iframe to the full remaining height.
@@ -783,20 +788,25 @@ function beaconView(
     // Classic .bc-compose-title declared font-size 1.2em, but base.css
     // input[type="text"] (0-1-1) out-specified it — the input PAINTED at the
     // base 14px face. Port what painted; only the padding override was live.
-    const titleInput = new Input({ bare: true })
+    const titleInput = new Input()
       .wFull()
-      .boxBorder()
+      .flexNone()
+      .h(24)
+      .minH(24)
       .padY(4)
       .padX(6)
+      .size(14)
+      .color(fg(0.9))
       .placeholder("Post title")
-      .attr("maxlength", "200");
+      .maxLen(200);
     const body = new TextArea()
       .grow()
       .minH(0)
       .resize("none")
+      .color(fg(0.9))
       .placeholder("Write your post… Markdown supported.");
-    const preview = new ContentFrame()
-      .attr("sandbox", ARTICLE_SANDBOX)
+    const preview = new WebView()
+      .sandbox(ARTICLE_SANDBOX)
       .grow()
       .minH(0)
       .wFull()
@@ -807,7 +817,8 @@ function beaconView(
     titleInput.onInput(sync);
     body.onInput(sync);
 
-    const publish = new Button("Publish")
+    const publish = new Button()
+      .text("Publish")
       .bindDisabled(computed(() => !canPublish.get()))
       .onClick(async () => {
         const title = titleInput.getValue().trim();
@@ -822,7 +833,7 @@ function beaconView(
         }
       });
     publish.own(effect(() => void publish.opacity(canPublish.get() ? 1 : 0.5)));
-    publish.own(effect(() => void publish.cursor(canPublish.get() ? "pointer" : "not-allowed")));
+    publish.own(effect(() => void publish.cursor(canPublish.get() ? "pointer" : "default")));
 
     // Write ↔ Preview: refresh the srcdoc when switching to Preview.
     body.bindHidden(computed(() => composeTab.get() === "preview"));
@@ -831,9 +842,11 @@ function beaconView(
       effect(() => {
         if (composeTab.get() === "preview") {
           // Same wrapper + sheet as the reader, so Preview is WYSIWYG.
-          preview.attr("srcdoc", wrapMarkdownHtml(mdToHtml(body.getValue() || ""), ARTICLE_CSS));
+          preview.document(wrapMarkdownHtml(mdToHtml(body.getValue() || ""), ARTICLE_CSS));
         } else {
-          body.focus();
+          queueMicrotask(() => {
+            if (body.lifecycle === "mounted") body.focus();
+          });
         }
       }),
     );
@@ -842,7 +855,6 @@ function beaconView(
       .absolute()
       .inset(0)
       .flexCol()
-      .boxBorder()
       .padY(10)
       .padX(12)
       .gap(8)
@@ -856,7 +868,8 @@ function beaconView(
               { value: "preview", label: "Preview" },
             ],
             composeTab,
-          ).attr("variant", "subtle"),
+            { variant: "subtle" },
+          ),
         ),
       )
       .child(body)
@@ -866,7 +879,7 @@ function beaconView(
           .flexRow()
           .justify("end")
           .gap(8)
-          .child(new Button("Cancel").onClick(() => closeComposer()))
+          .child(new Button().text("Cancel").onClick(() => closeComposer()))
           .child(publish),
       );
     queueMicrotask(() => titleInput.focus());
@@ -902,10 +915,10 @@ function beaconView(
         // osStyle({overlay:true}) matches the real OS <yore-empty>[data-overlay]
         // pixel-for-pixel — the plain EmptyState recipe above is a different,
         // toolkit-native look.
-        return new EmptyState().osStyle({ overlay: true }).text("Select a post to read.");
+        return new EmptyState("Select a post to read.", { overlay: true });
       })
         .flexCol()
-        .h("100%"),
+        .h(percent(100)),
     );
 
   // ---- deep links -----------------------------------------------------
@@ -941,7 +954,7 @@ function beaconView(
   const offNet = networkState.on(() => updateStatus());
   // Badge follows window visibility (tray attention clears when visible).
   effect(() => {
-    cx.chrome.visible.get();
+    cx.window.visible.get();
     updateTrayBadge();
   });
   ensureTray();
@@ -991,13 +1004,17 @@ function beaconView(
     .grow()
     .minH(0);
 
-  const root = new Window(cx.chrome)
-    .fill()
+  const root = cx.window;
+  root.fill();
+  root
     .child(toolbar.flexNone())
     .child(mainSplit)
-    .child(new StatusBar().cls("yore-selectable").child(new Label().bindText(statusText)));
+    .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
 
+  let cleaned = false;
   function cleanup(): void {
+    if (cleaned) return;
+    cleaned = true;
     tray.remove(TRAY_ID);
     offSubs?.();
     offNet?.();
@@ -1008,16 +1025,16 @@ function beaconView(
   return { root, openUrl, refreshTray: updateTrayBadge, cleanup };
 }
 
-export function buildBeaconView(chrome: WindowChrome, hooks: { requestShow(): void }): BeaconView {
-  const { openUrl, refreshTray, cleanup, dispose } = mountView(chrome, (cx) =>
+export function buildBeaconView(window: Window, hooks: { requestShow(): void }): BeaconView {
+  const { openUrl, refreshTray, cleanup, dispose } = mountView(window, (cx) =>
     beaconView(cx, hooks),
   );
   return {
     openUrl,
     refreshTray,
     dispose: () => {
-      cleanup();
       dispose();
+      cleanup();
     },
   };
 }

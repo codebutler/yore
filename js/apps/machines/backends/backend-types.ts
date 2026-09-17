@@ -154,16 +154,12 @@
 //
 // ── DOM-FREE (#627 Phase 3 §3) ───────────────────────────────────────────────
 //
-// Checked with the no-DOM lib by tsconfig.nodom.json. `Backend.boot`'s
-// `container` parameter is an opaque `Host` handle end-to-end — the manager's
-// `.hostEl()` handout for the guest screen, forwarded untouched from
-// screen-host.ts through every backend's `boot()`. Nothing in this file (or
-// any backend) unwraps it directly: each backend passes it straight to
-// `screen.ts`'s `mountGuestScreen(container, canvasEl)`, which does the one
-// unavoidable `.mount()` call. `VmHandle`'s methods are likewise plain
-// data/functions — no DOM type is named anywhere in this contract.
+// Checked with the no-DOM lib by tsconfig.nodom.json. `Backend.boot` receives
+// the retained screen container and composes a semantic Canvas through
+// `screen.ts`. `VmHandle` methods remain plain data/functions; no native
+// node crosses this contract.
 
-import type { Host } from "../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 
 /** Stable gallery entry for one bootable OS/config. `config` is
  *  backend-private: the manager persists it opaquely and hands it back to
@@ -290,7 +286,17 @@ export interface BootProgress {
   error?: string;
 }
 
+/** Guest framebuffer geometry in native pixels. Backends publish resolution
+ * changes through this value-only channel so the Machines window can refit
+ * without querying a renderer-owned canvas or observing native attributes. */
+export interface GuestDisplay {
+  size(): { width: number; height: number };
+  onSizeChange(callback: (size: { width: number; height: number }) => void): void;
+}
+
 export interface VmHandle {
+  /** Optional native guest-display geometry. Text-only backends omit it. */
+  display?: GuestDisplay;
   pause(): void;
   resume(): void;
   reset(): void;
@@ -338,7 +344,7 @@ export interface Backend {
   /** optional: the profile's downloadable part-streamed OS images (see header) */
   imageAssets?(profile: Profile): ImageAsset[];
   boot(
-    container: Host,
+    container: Box,
     profile: Profile,
     savedState?: Blob,
     onProgress?: (p: BootProgress) => void,

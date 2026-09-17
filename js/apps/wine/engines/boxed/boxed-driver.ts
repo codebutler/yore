@@ -4,7 +4,7 @@
 // Guest wineyore.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/yorewm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
-import type { Host } from "../../../../../sdk/platform/dom.ts";
+import { Canvas, transparentColor, type Box } from "../../../../../sdk/gui/toolkit.ts";
 import {
   createSockSab,
   createSockReadySab,
@@ -12,7 +12,7 @@ import {
   type NetBackend,
   type SockServicer,
 } from "../../worker/winsock.ts";
-import { installCanvasRefocus } from "../../../../wasm-canvas.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../../../sdk/platform/input.ts";
 import {
   createWmSab,
   createWmServicer,
@@ -37,6 +37,9 @@ import {
 } from "./mounts.ts";
 import { createSab, createServicer } from "../../../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../../../sync-fs/vfs-backing.ts";
+import type * as VnetModule from "../../../../vnet/index.ts";
+import { readLocalStorage } from "../../../../../sdk/platform/storage.ts";
+import { createWorkerCanvas, postCanvasToWorker } from "../../../../../sdk/platform/canvas.ts";
 
 type FsServicer = ReturnType<typeof createServicer>;
 
@@ -44,6 +47,26 @@ const VENDOR = new URL("../../../../../vendor/boxedwine/", import.meta.url).href
 
 /** Live BoxedWine instances (Phase 3 memory cap). */
 let boxedLiveCount = 0;
+
+interface BoxedWineDiagnostics {
+  readFile(path?: string): Promise<Uint8Array>;
+  profile(action: "start" | "stop"): Promise<void>;
+}
+
+// Automation imports these typed diagnostics directly. Keeping the active
+// session in the module avoids publishing app callbacks on `window` merely so
+// a browser test can reach them.
+let activeDiagnostics: BoxedWineDiagnostics | null = null;
+
+export function readBoxedWineDebugFile(path?: string): Promise<Uint8Array> {
+  if (!activeDiagnostics) return Promise.reject(new Error("BoxedWine diagnostics are unavailable"));
+  return activeDiagnostics.readFile(path);
+}
+
+export function controlBoxedWineProfile(action: "start" | "stop"): Promise<void> {
+  if (!activeDiagnostics) return Promise.reject(new Error("BoxedWine diagnostics are unavailable"));
+  return activeDiagnostics.profile(action);
+}
 
 /** Freeze watchdog: no heartbeat for this long while running → warn. */
 const WATCHDOG_MS = 12_000;
@@ -80,7 +103,7 @@ export interface BoxedBootOpts {
 }
 
 function makeHostBackend(): NetBackend {
-  let seam: Promise<typeof import("../../../../vnet/index.ts")> | null = null;
+  let seam: Promise<typeof VnetModule> | null = null;
   async function vnetReady() {
     seam ??= import("../../../../vnet/index.ts");
     const vnet = await seam;
@@ -102,25 +125,27 @@ function makeHostBackend(): NetBackend {
 }
 
 export function createBoxedWineDriver(
-  hostEl: Host,
+  hostWidget: Box,
   callbacks: WineCallbacks,
   bootOpts: BoxedBootOpts = {},
 ): WineDriver {
-  const host = hostEl.node().raw;
-  host.replaceChildren();
+  const host = hostWidget;
+  host.clearChildren();
   // Transparent host — a black fill showed as L-gutters around the rootless
   // canvas whenever the boot window size didn't match the guest HWND.
-  host.style.cssText =
-    "position:relative;width:100%;height:100%;min-height:0;background:transparent;overflow:hidden;";
+  host.relative().wFull().hFull().minH(0).bg(transparentColor()).clip();
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 800;
-  canvas.height = 600;
-  canvas.style.cssText =
-    "display:block;width:100%;height:100%;image-rendering:pixelated;background:transparent;outline:0;";
-  canvas.tabIndex = -1;
-  canvas.oncontextmenu = (e) => e.preventDefault();
-  host.appendChild(canvas);
+  const canvas = new Canvas()
+    .backing(800, 600)
+    .display("block")
+    .wFull()
+    .hFull()
+    .pixelated()
+    .bg(transparentColor())
+    .noOutline()
+    .tabIndex(-1)
+    .keepFocused();
+  host.child(canvas);
 
   let worker: Worker | null = null;
   let running = false;
@@ -148,6 +173,28 @@ export function createBoxedWineDriver(
     number,
     { resolve: () => void; reject: (error: Error) => void }
   >();
+  const diagnostics: BoxedWineDiagnostics = {
+    readFile: (path = "/d_drive/wine-debug.log") =>
+      new Promise<Uint8Array>((resolve, reject) => {
+        if (!worker) {
+          reject(new Error("BoxedWine worker is not running"));
+          return;
+        }
+        const id = nextDebugFileId++;
+        debugFileReads.set(id, { resolve, reject });
+        worker.postMessage({ type: "debug-read-file", id, path });
+      }),
+    profile: (action) =>
+      new Promise<void>((resolve, reject) => {
+        if (!worker) {
+          reject(new Error("BoxedWine worker is not running"));
+          return;
+        }
+        const id = nextDebugFileId++;
+        profileControls.set(id, { resolve, reject });
+        worker.postMessage({ type: "profile-control", id, action });
+      }),
+  };
   const inputCleanups: (() => void)[] = [];
   /**
    * Per-bridge SAB round counts. EVERY host bridge (wm / net / audio / Z: /
@@ -174,7 +221,7 @@ export function createBoxedWineDriver(
    */
   function startInputStats(): void {
     if (inputStatsTimer != null) return;
-    if (localStorage.getItem("yore.wine.bwInputDebug") !== "1") return;
+    if (readLocalStorage("yore.wine.bwInputDebug") !== "1") return;
     let prev = "";
     inputStatsTimer = setInterval(() => {
       const s = wmServicer?.stats();
@@ -267,6 +314,7 @@ export function createBoxedWineDriver(
       pending.reject(new Error("BoxedWine stopped during guest profiling"));
     }
     profileControls.clear();
+    if (activeDiagnostics === diagnostics) activeDiagnostics = null;
     if (worker) {
       try {
         worker.postMessage({ type: "quit" });
@@ -286,25 +334,25 @@ export function createBoxedWineDriver(
     }
   }
 
-  /** Forward DOM events on the placeholder canvas → Worker SDL inject. */
+  /** Forward retained canvas events → Worker SDL inject. */
   function attachInput(w: Worker): void {
-    installCanvasRefocus(canvas, { isLive: () => running });
+    let active = true;
     const buttons = [false, false, false];
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (ev: MouseEvent) => {
-      const r = canvas.getBoundingClientRect();
+    const frac = (sample: PointerSample) => {
+      const r = canvas.measure();
       const wdt = r.width || 1;
       const hgt = r.height || 1;
       return {
-        fx: Math.min(1, Math.max(0, (ev.clientX - r.left) / wdt)),
-        fy: Math.min(1, Math.max(0, (ev.clientY - r.top) / hgt)),
+        fx: Math.min(1, Math.max(0, (sample.clientX - r.left) / wdt)),
+        fy: Math.min(1, Math.max(0, (sample.clientY - r.top) / hgt)),
       };
     };
-    const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
-      if (!running) return;
+    const sendMouse = (kind: string, sample: PointerSample, button?: number, deltaY = 0) => {
+      if (!active || !running) return;
       // Once rootless owns the primary host, SDL canvas input is unused.
-      if (!canvas.isConnected) return;
-      const { fx, fy } = frac(ev);
+      if (canvas.lifecycle !== "mounted") return;
+      const { fx, fy } = frac(sample);
       w.postMessage({
         type: "input",
         ev: "mouse",
@@ -313,66 +361,75 @@ export function createBoxedWineDriver(
         fy,
         button: button ?? 0,
         buttons: buttonsMask(),
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
-        deltaY: kind === "wheel" ? (ev as WheelEvent).deltaY : 0,
+        ctrl: sample.ctrl,
+        shift: sample.shift,
+        alt: sample.alt,
+        meta: sample.meta,
+        deltaY,
       });
     };
-    const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
-    const onDown = (ev: MouseEvent) => {
-      canvas.focus({ preventScroll: true });
-      if (ev.button < 3) buttons[ev.button] = true;
-      sendMouse("mousedown", ev, ev.button);
-    };
-    const onUp = (ev: MouseEvent) => {
-      if (ev.button < 3) buttons[ev.button] = false;
-      sendMouse("mouseup", ev, ev.button);
-    };
-    const onWheel = (ev: WheelEvent) => {
-      ev.preventDefault();
-      sendMouse("wheel", ev);
-    };
-    canvas.addEventListener("mousemove", onMove);
-    canvas.addEventListener("mousedown", onDown);
-    window.addEventListener("mouseup", onUp);
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    inputCleanups.push(() => {
-      canvas.removeEventListener("mousemove", onMove);
-      canvas.removeEventListener("mousedown", onDown);
-      window.removeEventListener("mouseup", onUp);
-      canvas.removeEventListener("wheel", onWheel);
+    canvas.onPointerStream({
+      onMove: (sample) => sendMouse("mousemove", sample),
+      onDown: (sample) => {
+        canvas.focus();
+        if (sample.button < 3) buttons[sample.button] = true;
+        sendMouse("mousedown", sample, sample.button);
+      },
+      onContextMenu: (sample) => sample.preventDefault(),
+    });
+    canvas.onWheel((sample) => {
+      if (!active || !running || canvas.lifecycle !== "mounted") {
+        return { type: "prevent-default" };
+      }
+      const r = canvas.measure();
+      const fx = Math.min(1, Math.max(0, (sample.clientX - r.left) / (r.width || 1)));
+      const fy = Math.min(1, Math.max(0, (sample.clientY - r.top) / (r.height || 1)));
+      w.postMessage({
+        type: "input",
+        ev: "mouse",
+        kind: "wheel",
+        fx,
+        fy,
+        button: 0,
+        buttons: buttonsMask(),
+        ctrl: sample.modifiers.ctrl,
+        shift: sample.modifiers.shift,
+        alt: sample.modifiers.alt,
+        meta: sample.modifiers.meta,
+        deltaY: sample.deltaY,
+      });
+      return { type: "prevent-default" };
+    });
+    const disposeUp = onGlobalPointerStream({
+      family: "mouse",
+      onUp: (sample) => {
+        if (sample.button < 3) buttons[sample.button] = false;
+        sendMouse("mouseup", sample, sample.button);
+      },
     });
 
-    const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
-    const hasFocus = () => canvas.isConnected && canvasRoot.activeElement === canvas;
-    const sendKey = (kind: string, ev: KeyboardEvent) => {
-      if (!running || !hasFocus()) return;
-      ev.preventDefault();
+    canvas.onKeyEvent((sample) => {
+      if (!active || !running) return;
       w.postMessage({
         type: "input",
         ev: "key",
-        kind,
-        key: ev.key,
-        code: ev.code,
-        keyCode: ev.keyCode,
+        kind: sample.kind === "down" ? "keydown" : "keyup",
+        key: sample.key,
+        code: sample.code,
+        keyCode: sample.keyCode,
         charCode: 0,
-        location: ev.location,
-        repeat: ev.repeat,
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
+        location: sample.location,
+        repeat: sample.repeat,
+        ctrl: sample.modifiers.ctrl,
+        shift: sample.modifiers.shift,
+        alt: sample.modifiers.alt,
+        meta: sample.modifiers.meta,
       });
-    };
-    const onKeyDown = (ev: KeyboardEvent) => sendKey("keydown", ev);
-    const onKeyUp = (ev: KeyboardEvent) => sendKey("keyup", ev);
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
+      return { type: "prevent-default" };
+    });
     inputCleanups.push(() => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
+      active = false;
+      disposeUp();
     });
   }
 
@@ -423,7 +480,7 @@ export function createBoxedWineDriver(
 
     const netSab = createSockSab();
     const netReadySab = createSockReadySab();
-    const bwNetDebug = localStorage.getItem("yore.wine.bwNetDebug") === "1";
+    const bwNetDebug = readLocalStorage("yore.wine.bwNetDebug") === "1";
     netServicer = createSockServicer(netSab, makeHostBackend(), undefined, {
       sabWake: true,
       readySab: netReadySab,
@@ -460,8 +517,8 @@ export function createBoxedWineDriver(
         callbacks.setTitle(program);
       },
       onHostToGuest: (bytes) => wmServicer?.pushHostToGuest(bytes),
-      getPrimaryHostEl: () => host,
-      getPrimaryWin: () => (callbacks.getPrimaryWin?.() as HTMLElement | null) ?? null,
+      getPrimaryHost: () => host,
+      getPrimaryWin: () => callbacks.getPrimaryWin?.() ?? null,
       onPaintTrace: (op, args, result, dt) => {
         strace.rec({
           side: "main",
@@ -566,10 +623,10 @@ export function createBoxedWineDriver(
     // for whole guest slices — suspected trigger of the 20-38s renderer
     // suspensions at window-reveal moments. Rootless guests never paint the
     // SDL canvas anyway (pixels arrive via /dev/yorewm).
-    const offscreen =
-      localStorage.getItem("yore.wine.boxedDetachedCanvas") === "1"
-        ? new OffscreenCanvas(canvas.width, canvas.height)
-        : canvas.transferControlToOffscreen();
+    const canvasTransfer =
+      readLocalStorage("yore.wine.boxedDetachedCanvas") === "1"
+        ? createWorkerCanvas(800, 600)
+        : canvas.transferToWorker(800, 600);
     worker = new Worker(new URL("./boxed-worker.ts", import.meta.url));
     attachInput(worker);
     lastHeartbeat = Date.now();
@@ -649,7 +706,7 @@ export function createBoxedWineDriver(
           callbacks.setTitle(program);
         }
         try {
-          canvas.focus({ preventScroll: true });
+          canvas.focus();
         } catch {
           /* ignore */
         }
@@ -775,7 +832,7 @@ export function createBoxedWineDriver(
       }
     }
 
-    const transfer: Transferable[] = [offscreen];
+    const transfer: Transferable[] = [];
     let zipPayload: Uint8Array | null = null;
     if (appZipBytes) {
       // Copy into a fresh buffer so we can transfer without retaining SAB views.
@@ -789,10 +846,11 @@ export function createBoxedWineDriver(
     boxedLiveCount += 1;
     counted = true;
 
-    worker.postMessage(
+    postCanvasToWorker(
+      worker,
+      canvasTransfer,
       {
         type: "boot",
-        canvas: offscreen,
         vendorBase: VENDOR,
         rootZip,
         rootZipBytes,
@@ -811,14 +869,14 @@ export function createBoxedWineDriver(
         overlayHost: drives.overlayHost,
         zDriveHost: drives.zDriveHost,
         bwNetDebug,
-        bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
-        bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
+        bwWmDebug: readLocalStorage("yore.wine.bwWmDebug") === "1",
+        bwAudioDebug: readLocalStorage("yore.wine.bwAudioDebug") === "1",
         // WINEDEBUG: default -all (yore-boot). Opt in with yore.wine.wineDebug
         // (e.g. "+yorewm,+loaddll,+tid"). +loaddll on the ST interpreter is a
         // TRACE tax on every DLL wineboot loads — it is why a "tiny" app sat
         // in wineboot for minutes with the panel looking idle.
-        wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
-        wineDebugFile: localStorage.getItem("yore.wine.wineDebugFile") || undefined,
+        wineDebug: readLocalStorage("yore.wine.wineDebug") || undefined,
+        wineDebugFile: readLocalStorage("yore.wine.wineDebugFile") || undefined,
         // Date.now() is the shared clock across Window and Worker. The worker
         // uses this to timestamp diagnostics before postMessage delivery.
         traceWallStart: straceWallStart,
@@ -836,36 +894,10 @@ export function createBoxedWineDriver(
     // worker-local MEMFS; automation retrieves one buffer after the measured
     // interval instead of paying a postMessage for every trace line.
     if (
-      localStorage.getItem("yore.wine.wineDebugFile") ||
-      localStorage.getItem("yore.wine.guestProfile") === "1"
+      readLocalStorage("yore.wine.wineDebugFile") ||
+      readLocalStorage("yore.wine.guestProfile") === "1"
     ) {
-      const debugWindow = window as typeof window & {
-        yoreWineDebugRead?: (path?: string) => Promise<Uint8Array>;
-        yoreWineProfileStart?: () => Promise<void>;
-        yoreWineProfileStop?: () => Promise<void>;
-      };
-      debugWindow.yoreWineDebugRead = (path = "/d_drive/wine-debug.log") =>
-        new Promise<Uint8Array>((resolve, reject) => {
-          if (!worker) {
-            reject(new Error("BoxedWine worker is not running"));
-            return;
-          }
-          const id = nextDebugFileId++;
-          debugFileReads.set(id, { resolve, reject });
-          worker.postMessage({ type: "debug-read-file", id, path });
-        });
-      const profileControl = (action: "start" | "stop") =>
-        new Promise<void>((resolve, reject) => {
-          if (!worker) {
-            reject(new Error("BoxedWine worker is not running"));
-            return;
-          }
-          const id = nextDebugFileId++;
-          profileControls.set(id, { resolve, reject });
-          worker.postMessage({ type: "profile-control", id, action });
-        });
-      debugWindow.yoreWineProfileStart = () => profileControl("start");
-      debugWindow.yoreWineProfileStop = () => profileControl("stop");
+      activeDiagnostics = diagnostics;
     }
   }
 

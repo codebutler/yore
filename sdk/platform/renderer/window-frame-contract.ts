@@ -1,0 +1,477 @@
+// Renderer-neutral contract for an application window frame.
+//
+// The browser frame, titlebar controls, and pointer mechanics are renderer
+// details. The window manager sees only these options, value events, and
+// commands. In particular, this module contains no element, event, style
+// sheet, or other browser-owned type.
+
+import type {
+  RenderSnapshot,
+  RgbColor,
+  WidgetId,
+  WidgetKind,
+  WindowFramePaperAppearance,
+} from "./types.ts";
+export type { WindowFramePaperAppearance, WindowFramePaperPalette } from "./types.ts";
+
+export type WindowFrameDispose = () => void;
+
+export interface WindowFrameRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A frame length in target-coordinate pixels or as a percentage of the
+ * target containing extent. Null clears authored geometry to the host default. */
+export type WindowFrameLength =
+  | number
+  | { readonly unit: "percent"; readonly value: number }
+  | null;
+
+export interface WindowFrameGeometry {
+  readonly left?: WindowFrameLength;
+  readonly top?: WindowFrameLength;
+  readonly width?: WindowFrameLength;
+  readonly height?: WindowFrameLength;
+  readonly zIndex?: number | null;
+}
+
+/** Complete authored frame geometry. Null means the host default is in use. */
+export interface WindowFrameAuthoredGeometry {
+  readonly left: WindowFrameLength;
+  readonly top: WindowFrameLength;
+  readonly width: WindowFrameLength;
+  readonly height: WindowFrameLength;
+  readonly zIndex: number | null;
+}
+
+const lengthGeometryKeys = ["left", "top", "width", "height"] as const;
+
+/** Validates a complete geometry patch before host mutation. Omitted fields
+ * are no-ops; an explicitly present undefined is the legacy spelling of reset
+ * and is canonicalized to null. */
+export function normalizeWindowFrameGeometry(geometry: WindowFrameGeometry): WindowFrameGeometry {
+  const normalized: {
+    left?: WindowFrameLength;
+    top?: WindowFrameLength;
+    width?: WindowFrameLength;
+    height?: WindowFrameLength;
+    zIndex?: number | null;
+  } = {};
+  for (const key of lengthGeometryKeys) {
+    if (!Object.prototype.hasOwnProperty.call(geometry, key)) continue;
+    const value = geometry[key] ?? null;
+    if (value !== null) {
+      if (
+        typeof value !== "number" &&
+        (typeof value !== "object" || value.unit !== "percent" || typeof value.value !== "number")
+      )
+        throw new Error(`Unsupported frame ${key} length`);
+      const number = typeof value === "number" ? value : value.value;
+      if (!Number.isFinite(number)) throw new Error(`Frame ${key} must be finite`);
+      if ((key === "width" || key === "height") && number < 0)
+        throw new Error(`Frame ${key} must be nonnegative`);
+    }
+    normalized[key] =
+      value !== null && typeof value !== "number" ? { unit: "percent", value: value.value } : value;
+  }
+  if (Object.prototype.hasOwnProperty.call(geometry, "zIndex")) {
+    const zIndex = geometry.zIndex ?? null;
+    if (zIndex !== null && (!Number.isFinite(zIndex) || !Number.isInteger(zIndex)))
+      throw new Error("Frame zIndex must be a finite integer");
+    normalized.zIndex = zIndex;
+  }
+  return normalized;
+}
+
+export function resolveWindowFrameLength(
+  value: WindowFrameLength | undefined,
+  containingExtent: number,
+): number | null | undefined {
+  if (value === null || value === undefined || typeof value === "number") return value;
+  const resolved = (value.value * containingExtent) / 100;
+  if (!Number.isFinite(resolved)) throw new Error("Resolved frame length must be finite");
+  return resolved;
+}
+
+/**
+ * An opaque reference to one renderer-owned bundle of application styles.
+ * The DOM renderer is responsible for minting and resolving these values;
+ * the window protocol never transports individual native style sheets.
+ */
+/** The complete configuration currently accepted by the window frame host. */
+export interface WindowFrameOptions {
+  readonly name: string;
+  readonly label?: string;
+  readonly labelSuffix?: string;
+  readonly group?: string;
+  readonly groupLead?: boolean;
+  /** Show the close control on a subordinate cluster member. */
+  readonly independentClose?: boolean;
+  /** Mobile separator rendered between stacked cluster members. */
+  readonly mobileClusterSeparator?: "subtle" | "strong";
+  readonly minId?: string;
+  readonly dockTo?: string;
+  readonly dockSide?: "top" | "bottom" | "left" | "right";
+  readonly dockAlign?: "start" | "center" | "end";
+  readonly dockFitHeight?: boolean | string;
+  readonly dockFitWidth?: boolean;
+
+  readonly noResize?: boolean;
+  readonly resizeY?: boolean;
+  readonly noClose?: boolean;
+  readonly noMinimize?: boolean;
+  readonly noMaximize?: boolean;
+  readonly noCollapse?: boolean;
+  readonly noTitlebar?: boolean;
+  readonly dragAnywhere?: boolean;
+  readonly noActivate?: boolean;
+  readonly noTaskButton?: boolean;
+  readonly utility?: boolean;
+  readonly compact?: boolean;
+  readonly sticky?: boolean;
+  readonly alwaysOnTop?: boolean;
+
+  readonly minWidth?: number | "content";
+  readonly minHeight?: number | "content";
+  readonly aspectBody?: string;
+
+  readonly document?: boolean;
+  readonly documentIcon?: string;
+  readonly paper?: boolean;
+  readonly mobile?: boolean;
+
+  readonly minimized?: boolean;
+  readonly width?: number;
+  readonly height?: number;
+  readonly left?: number;
+  readonly top?: number;
+}
+
+/** Validate the numeric geometry admitted by an initial Window snapshot.
+ * Mount-time options intentionally remain narrower than geometry commands. */
+export function validateWindowFrameInitialGeometry(options: WindowFrameOptions): void {
+  if (options.paper !== undefined && typeof options.paper !== "boolean")
+    throw new Error("window frame paper option must be boolean");
+  const geometry: {
+    left?: WindowFrameLength;
+    top?: WindowFrameLength;
+    width?: WindowFrameLength;
+    height?: WindowFrameLength;
+  } = {};
+  for (const key of lengthGeometryKeys) {
+    const value = options[key];
+    if (value === undefined) continue;
+    if (typeof value !== "number") throw new Error(`Initial frame ${key} must be numeric`);
+    geometry[key] = value;
+  }
+  normalizeWindowFrameGeometry(geometry);
+}
+
+/** Preflight every Window embedded in a retained snapshot before realization. */
+export function validateWindowFrameSnapshotGeometry(snapshot: RenderSnapshot): void {
+  if (snapshot.state.content.windowFrame)
+    validateWindowFrameInitialGeometry(snapshot.state.content.windowFrame);
+  for (const child of snapshot.children) validateWindowFrameSnapshotGeometry(child);
+}
+
+function copyPaperColor(value: RgbColor, name: string, opaque = false): RgbColor {
+  if (!value || typeof value !== "object")
+    throw new Error(`window paper ${name} must be a valid${opaque ? " opaque" : ""} RGB color`);
+  const rgb = value.rgb;
+  const opacity = value.opacity;
+  const red = rgb?.[0],
+    green = rgb?.[1],
+    blue = rgb?.[2];
+  if (
+    !Array.isArray(rgb) ||
+    rgb.length !== 3 ||
+    !Number.isFinite(red) ||
+    red < 0 ||
+    red > 255 ||
+    !Number.isFinite(green) ||
+    green < 0 ||
+    green > 255 ||
+    !Number.isFinite(blue) ||
+    blue < 0 ||
+    blue > 255 ||
+    !Number.isFinite(opacity) ||
+    opacity < 0 ||
+    opacity > 1 ||
+    (opaque && opacity !== 1)
+  )
+    throw new Error(`window paper ${name} must be a valid${opaque ? " opaque" : ""} RGB color`);
+  return Object.freeze({
+    rgb: Object.freeze([red, green, blue] as const),
+    opacity,
+  });
+}
+
+/** Validate and own one coherent paper appearance before retained mutation. */
+export function copyWindowFramePaperAppearance(
+  value: WindowFramePaperAppearance,
+): WindowFramePaperAppearance {
+  if (!value || typeof value !== "object")
+    throw new Error("window paper appearance must be an object");
+  const colorId = value.colorId;
+  const palette = value.palette;
+  if (colorId !== null && typeof colorId !== "string")
+    throw new Error("window paper color id must be a string or null");
+  if (!palette || typeof palette !== "object") throw new Error("window paper palette is required");
+  const accent = palette.accent;
+  const paper = palette.paper;
+  const ink = palette.ink;
+  const lineColor = palette.lineColor;
+  const thumb = palette.thumb;
+  return Object.freeze({
+    colorId,
+    palette: Object.freeze({
+      accent: copyPaperColor(accent, "accent", true),
+      paper: copyPaperColor(paper, "paper"),
+      ink: copyPaperColor(ink, "ink"),
+      lineColor: copyPaperColor(lineColor, "line color"),
+      thumb: copyPaperColor(thumb, "thumb"),
+    }),
+  });
+}
+
+/** Own every paper appearance in a snapshot before a renderer mutates its tree. */
+export function copyWindowFramePaperSnapshot(snapshot: RenderSnapshot): RenderSnapshot {
+  const { windowPaper, ...content } = snapshot.state.content;
+  if (windowPaper !== undefined && snapshot.kind !== "application-window")
+    throw new Error("window paper appearance requires an application-window");
+  const children = snapshot.children.map(copyWindowFramePaperSnapshot);
+  return {
+    ...snapshot,
+    state: {
+      ...snapshot.state,
+      content: {
+        ...content,
+        windowPaper:
+          windowPaper === undefined ? undefined : copyWindowFramePaperAppearance(windowPaper),
+      },
+    },
+    children,
+  };
+}
+
+/** Validate an exact application-body content size before host mutation. */
+export function validateWindowFrameBodySize(width: number, height: number): void {
+  if (!Number.isFinite(width) || width <= 0)
+    throw new Error("Window body width must be finite and positive");
+  if (!Number.isFinite(height) || height <= 0)
+    throw new Error("Window body height must be finite and positive");
+}
+
+/** Mount-time identity and persisted state represented by the frame host. */
+export interface WindowFrameIdentity {
+  readonly app: string;
+  readonly classNames?: string;
+  readonly instanceKey?: string | number | null;
+  readonly trayId?: string;
+  readonly startClosed?: boolean;
+  readonly userClosed?: boolean;
+}
+
+/** Renderer-owned appearance and stacking policy for a mounted window. */
+export interface WindowFrameAppearance {
+  readonly clientDecorated?: boolean;
+  readonly independentStack?: boolean;
+  readonly detached?: boolean;
+  readonly group?: string | null;
+  readonly groupLead?: boolean;
+  readonly independentClose?: boolean;
+  readonly mobileClusterSeparator?: "subtle" | "strong" | null;
+  readonly icon?: string | null;
+  readonly iconImage?: string | null;
+  readonly taskLabel?: string | null;
+}
+
+/** Complete accepted state projected by the semantic Window owner. */
+export interface WindowFrameProjectionState {
+  readonly visible: boolean;
+  readonly minimized: boolean;
+  readonly active: boolean;
+  readonly closed: boolean;
+  readonly collapsed: boolean;
+  readonly maximized: boolean;
+  readonly attention: boolean;
+  readonly offDesktop: boolean;
+  readonly taskButtonHidden: boolean;
+  readonly pinned: boolean;
+}
+
+export type WindowFramePresentationPart = Extract<
+  WidgetKind,
+  "window-titlebar" | "window-resize" | "window-collapse"
+>;
+
+/** Restrictive realized presentation derived from immutable frame intent and
+ * one accepted state. Missing fields preserve authored presentation. */
+export function windowFramePartPresentation(
+  options: Pick<WindowFrameOptions, "paper">,
+  state: Pick<WindowFrameProjectionState, "active">,
+  part: WindowFramePresentationPart,
+): { readonly hidden?: true; readonly opacity?: 0; readonly pointerEvents?: "none" } {
+  if (options.paper !== true) return {};
+  if (part === "window-collapse") return { hidden: true };
+  if (state.active) return {};
+  return part === "window-titlebar" ? { hidden: true } : { opacity: 0, pointerEvents: "none" };
+}
+
+/** Per-attachment monotonic input for a prepared Window realization. */
+export interface WindowFrameProjectionInput {
+  readonly id: WidgetId;
+  readonly revision: number;
+  readonly expectedAcceptedRevision: number;
+  readonly state: Readonly<WindowFrameProjectionState>;
+}
+
+export interface PreparedWindowFrameProjection {
+  /** Apply the prevalidated realization without public callbacks. */
+  commit(): void;
+  /** Restore the prior accepted realization after a prepublication failure. */
+  rollback(): void;
+  /** Publish presentation work; a superseded token is a successful no-op. */
+  publish(): void;
+}
+
+export interface WindowFrameRendererContract<TTree> {
+  prepareWindowFrameProjection(
+    tree: TTree,
+    input: WindowFrameProjectionInput,
+  ): PreparedWindowFrameProjection;
+  /** Postcommit cleanup for renderer-owned generic/legacy input state only.
+   * Explicit generic capture is released silently; tracked generic gestures
+   * may publish their existing cancel fact. Migrated controls and focus are
+   * owned by shared GUI coordinators. */
+  releaseWindowLegacyInput(
+    tree: TTree,
+    input: {
+      readonly id: WidgetId;
+      readonly bodyOnly: boolean;
+      /** Exact accepted frame projection whose unavailable subtree is retired. */
+      readonly acceptedRevision: number;
+    },
+  ): void;
+}
+
+/** Coordinates and cancellation for a window-level context-menu gesture. */
+export interface WindowFrameContextSample {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly preventDefault: () => void;
+}
+
+export interface WindowFrameKeyInfo {
+  readonly key: string;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly inText: boolean;
+  readonly inLocalControl?: boolean;
+  readonly preventDefault: () => void;
+}
+
+export type WindowFrameKeyHandler = (event: WindowFrameKeyInfo) => boolean | void;
+
+export interface WindowFrameTitleEdit {
+  readonly initial: string;
+  readonly onCommit: (next: string) => void;
+  readonly onCancel: () => void;
+}
+
+export interface WindowDragStart {
+  readonly pointer: { readonly x: number; readonly y: number };
+  readonly frame: WindowFrameRect;
+}
+
+export interface WindowDragMove {
+  readonly frame: WindowFrameRect;
+  readonly delta: { readonly x: number; readonly y: number };
+}
+
+export interface WindowGestureEnd {
+  readonly frame: WindowFrameRect;
+}
+
+export interface WindowResizeStart {
+  readonly frame: WindowFrameRect;
+}
+
+export type WindowFrameIntent =
+  | { readonly type: "close"; readonly anchor?: WindowFrameRect }
+  | { readonly type: "minimize" }
+  | { readonly type: "maximize" }
+  | { readonly type: "collapse" }
+  | { readonly type: "snap-menu"; readonly anchor: WindowFrameRect }
+  | { readonly type: "activate" }
+  | { readonly type: "key-handler-changed" };
+
+/** Value-only events emitted by the frame and its gesture controls. */
+export type WindowFrameEvent =
+  | { readonly type: "intent"; readonly intent: WindowFrameIntent }
+  | { readonly type: "drag-start"; readonly gesture: WindowDragStart }
+  | { readonly type: "drag-move"; readonly gesture: WindowDragMove }
+  | { readonly type: "drag-end"; readonly gesture: WindowGestureEnd }
+  | { readonly type: "resize-start"; readonly gesture: WindowResizeStart }
+  | { readonly type: "resize-move"; readonly gesture: WindowGestureEnd }
+  | { readonly type: "resize-end"; readonly gesture: WindowGestureEnd }
+  | { readonly type: "geometry-settled"; readonly frame: WindowFrameRect };
+
+export type WindowFramePositionClamp = (
+  left: number,
+  top: number,
+) => {
+  readonly left: number;
+  readonly top: number;
+};
+
+/** A live policy source, sampled for each gesture step. */
+export type WindowFrameBooleanSource = () => boolean;
+
+/** Commands a renderer can execute for the frame host. */
+export type WindowFrameCommand =
+  | { readonly type: "configure"; readonly identity: WindowFrameIdentity }
+  | { readonly type: "set-appearance"; readonly appearance: WindowFrameAppearance }
+  | { readonly type: "set-owner"; readonly ownerId: number | null }
+  | { readonly type: "detach" }
+  | { readonly type: "set-geometry"; readonly geometry: WindowFrameGeometry }
+  | {
+      readonly type: "move-to";
+      readonly left: number;
+      readonly top: number;
+      readonly durationMs: number;
+    }
+  | { readonly type: "read-frame" }
+  | { readonly type: "read-authored-geometry" }
+  | { readonly type: "set-geometry-persistence-key"; readonly key: string | null }
+  | {
+      readonly type: "on-context-menu";
+      readonly handler: (sample: WindowFrameContextSample) => void;
+    }
+  | { readonly type: "set-title"; readonly title: string | null }
+  | { readonly type: "set-key-handler"; readonly handler: WindowFrameKeyHandler | null }
+  | { readonly type: "begin-title-edit"; readonly edit: WindowFrameTitleEdit }
+  | { readonly type: "set-body-size"; readonly width: number; readonly height: number }
+  | { readonly type: "activate" }
+  | { readonly type: "set-drag-clamp"; readonly clamp: WindowFramePositionClamp | null }
+  | {
+      readonly type: "set-snap-to-grid";
+      readonly source: WindowFrameBooleanSource | null;
+    };
+
+export type WindowFrameCommandResult =
+  | { readonly type: "none" }
+  | { readonly type: "frame"; readonly frame: WindowFrameRect }
+  | { readonly type: "authored-geometry"; readonly geometry: WindowFrameAuthoredGeometry }
+  | { readonly type: "dispose"; readonly dispose: WindowFrameDispose }
+  | { readonly type: "completion"; readonly completion: Promise<void> }
+  | { readonly type: "title-edit"; readonly dispose: WindowFrameDispose };
+
+export type WindowFrameCommandHandler = (command: WindowFrameCommand) => WindowFrameCommandResult;
+
+export type WindowFrameEventSink = (event: WindowFrameEvent) => void;

@@ -41,7 +41,7 @@ await page.addInitScript(() => {
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("yore-taskbar", { timeout: 20000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[csd] desktop up");
 
 const out = await page.evaluate(async () => {

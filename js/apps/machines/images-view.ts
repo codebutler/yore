@@ -6,26 +6,25 @@
 // boot of a machine that needs the image re-offers the download.
 
 import {
-  Window,
   Box,
   Span,
   Icon,
   Button,
   EmptyState,
-  signal,
-  computed,
-  fg,
-  success,
+  foregroundColor as fg,
+  successColor as success,
   each,
-  type Signal,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 import type { InstalledImageRow } from "./image-store.ts";
 
 export interface ImagesViewHandle {
   root: Window;
   rows: Signal<InstalledImageRow[]>;
+  dispose(): void;
 }
 
 export interface ImagesViewOpts {
@@ -33,15 +32,15 @@ export interface ImagesViewOpts {
   onClose: () => void;
 }
 
-export function buildImagesView(chrome: WindowChrome, opts: ImagesViewOpts): ImagesViewHandle {
+function imagesView(window: Window, opts: ImagesViewOpts): Omit<ImagesViewHandle, "dispose"> {
   const rows = signal<InstalledImageRow[]>([]);
 
   const list = each<InstalledImageRow>(rows, (row) => {
     const state = row.complete
-      ? new Span("Downloaded").color(success()).size("0.85em")
+      ? new Span("Downloaded").color(success()).size(13)
       : new Span(`Partial — ${fmtMem(row.bytesPresent)} of ${fmtMem(row.size)}`)
           .opacity(0.7)
-          .size("0.85em");
+          .size(13);
     return new Box()
       .flexRow()
       .items("center")
@@ -61,7 +60,8 @@ export function buildImagesView(chrome: WindowChrome, opts: ImagesViewOpts): Ima
       )
       .child(new Span(fmtMem(row.size)).flexNone().opacity(0.8).nowrap())
       .child(
-        new Button("Remove")
+        new Button()
+          .text("Remove")
           .flexNone()
           .minW(0)
           .padX(10)
@@ -70,20 +70,24 @@ export function buildImagesView(chrome: WindowChrome, opts: ImagesViewOpts): Ima
       );
   });
 
-  const empty = new EmptyState()
-    .osStyle({ overlay: true })
-    .text("No disk images downloaded — a machine that needs one offers the download on Start.")
-    .bindVisible(computed(() => rows.get().length === 0));
+  const empty = new EmptyState(
+    "No disk images downloaded — a machine that needs one offers the download on Start.",
+    { overlay: true },
+  ).bindVisible(computed(() => rows.get().length === 0));
 
-  const body = new Box().flex("1 1 auto").minH(0).relative().scroll();
+  const body = new Box().grow().minH(0).relative().scroll();
   body.children([list, empty]);
 
-  const closeBtn = new Button("Close").minW(76).padX(14).padY(3).onClick(opts.onClose);
+  const closeBtn = new Button().text("Close").minW(76).padX(14).padY(3).onClick(opts.onClose);
   const foot = new Box().flexRow().justify("end").gap(8).padX(10).padY(8).borderTop(fg(0.15));
   foot.child(closeBtn);
 
-  const root = new Window(chrome).fill().minH(0);
-  root.children([body, foot]);
+  const root = window;
+  root.fill().minH(0).children([body, foot]);
 
   return { root, rows };
+}
+
+export function buildImagesView(window: Window, opts: ImagesViewOpts): ImagesViewHandle {
+  return mountView(window, () => imagesView(window, opts));
 }

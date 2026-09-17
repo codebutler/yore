@@ -19,7 +19,7 @@ export function create() {
       noResize: true,
       noMaximize: true,
     },
-    (chrome) => buildScreensaverView(chrome, { requestHide: () => app.hide() }),
+    (window) => buildScreensaverView(window, { requestHide: () => app.hide() }),
     {
       onShow: (view) => view.refresh(),
       onQuit: (view) => view.dispose(),

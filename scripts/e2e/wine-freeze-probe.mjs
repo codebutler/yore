@@ -136,7 +136,7 @@ await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
   timeout: 60000,
 });
-await page.waitForSelector("yore-taskbar", { timeout: 60000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
 
 if (CONTROL) {
   // No guest to watch — install the same heartbeat standalone so the metric is
@@ -209,7 +209,7 @@ if (CONTROL) {
       for (const w of document.querySelectorAll(".yore-window")) {
         const app = w.getAttribute("app") || "";
         if (app === "stickies" || app === "tips")
-          w.querySelector("yore-close,.yore-close")?.click();
+          w.querySelector(".yore-close,.yore-close")?.click();
       }
       const vfs = await import("/js/vfs/index.ts");
       const dir = noProbe
@@ -270,7 +270,7 @@ if (CONTROL) {
         const win = document.querySelector('.yore-window[app="installer"]');
         if (!win || win.classList.contains("minimized")) return false;
         const btn =
-          win.querySelector("button.setup-next") ||
+          win.querySelector('button[aria-label="Installer next"]') ||
           [...(win.$root?.querySelectorAll("button") || [])].find((b) =>
             /^(Next|Finish)/i.test((b.textContent || "").trim()),
           );

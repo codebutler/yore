@@ -68,7 +68,7 @@ function calcEval(expr: unknown) {
 // plausible result WITHOUT touching the desktop. Deterministic (fixed time,
 // canned app list) so runs are comparable across models.
 export function simulatedTools() {
-  const APPS = ["surf", "mail", "calc", "text", "amp", "paint", "filer"];
+  const APPS = ["surf", "mail", "calc", "text", "amp", "brush", "filer"];
   return async (call: { name: string; arguments: object }) => {
     // Raw tool-call arguments, shape depends entirely on which tool was
     // named — narrow field-by-field below rather than trusting a static type.

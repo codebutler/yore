@@ -6,6 +6,8 @@
 // DOM-free at module load (vnet + wasm_exec are dynamic) so parseSshArgv is
 // bun-testable as a leaf.
 
+import { loadSshClient } from "../sdk/platform/vendors/ssh.ts";
+
 const enc = new TextEncoder();
 
 type HostSocket = {
@@ -14,52 +16,6 @@ type HostSocket = {
   onData: ((bytes: Uint8Array) => void) | null;
   onClose: ((error: boolean) => void) | null;
 };
-
-type SshEngine = {
-  dial: (opts: Record<string, unknown>) => Promise<unknown>;
-};
-
-declare global {
-  // eslint-disable-next-line no-var
-  var __cbSshClient: SshEngine | undefined;
-}
-
-let enginePromise: Promise<SshEngine> | null = null;
-
-async function loadEngine(): Promise<SshEngine> {
-  if (globalThis.__cbSshClient) return globalThis.__cbSshClient;
-  if (enginePromise) return enginePromise;
-  enginePromise = (async () => {
-    const execUrl = new URL("../vendor/ssh-client/wasm_exec.js", import.meta.url);
-    const wasmUrl = new URL("../vendor/ssh-client/ssh-client.wasm", import.meta.url);
-    await new Promise<void>((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = execUrl.href;
-      s.onload = () => resolve();
-      s.onerror = () => reject(new Error("ssh: failed to load wasm_exec.js"));
-      document.head.appendChild(s);
-    });
-    // Go's wasm_exec.js defines globalThis.Go
-    const Go = (
-      globalThis as unknown as {
-        Go: new () => {
-          importObject: WebAssembly.Imports;
-          run: (i: WebAssembly.Instance) => Promise<void>;
-        };
-      }
-    ).Go;
-    const go = new Go();
-    const result = await WebAssembly.instantiateStreaming(fetch(wasmUrl.href), go.importObject);
-    // run() blocks forever (select {} in main); don't await.
-    void go.run(result.instance);
-    for (let i = 0; i < 50 && !globalThis.__cbSshClient; i++) {
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    if (!globalThis.__cbSshClient) throw new Error("ssh: engine did not export __cbSshClient");
-    return globalThis.__cbSshClient;
-  })();
-  return enginePromise;
-}
 
 export interface SshCtx {
   argv: string[];
@@ -105,7 +61,7 @@ export function parseSshArgv(argv: string[]): {
 /**
  * Bridge a HostSocket (push-based) into the pull-based Read the Go client wants.
  */
-function socketReadQueue(): {
+export function createSshReadQueue(): {
   read: () => Promise<Uint8Array | null>;
   feed: (b: Uint8Array) => void;
   eof: () => void;
@@ -157,19 +113,18 @@ export async function runSsh(ctx: SshCtx): Promise<number> {
     const { hostConnect } = await import("./vnet/index.ts");
     sock = await hostConnect(host, port);
   } catch (e) {
-    ctx.stderr.write(
-      enc.encode(`ssh: connect to host ${host} port ${port}: ${(e as Error)?.message ?? e}\n`),
-    );
+    const message = e instanceof Error ? e.message : String(e);
+    ctx.stderr.write(enc.encode(`ssh: connect to host ${host} port ${port}: ${message}\n`));
     return 255;
   }
 
-  const tcpQ = socketReadQueue();
+  const tcpQ = createSshReadQueue();
   sock.onData = (b) => tcpQ.feed(b);
   sock.onClose = () => tcpQ.eof();
 
   const ws = ctx.winsize?.() ?? { cols: 80, rows: 24 };
   try {
-    const engine = await loadEngine();
+    const engine = await loadSshClient();
     await engine.dial({
       user,
       password,
@@ -184,7 +139,8 @@ export async function runSsh(ctx: SshCtx): Promise<number> {
     });
     return 0;
   } catch (e) {
-    ctx.stderr.write(enc.encode(`ssh: ${(e as Error)?.message ?? e}\n`));
+    const message = e instanceof Error ? e.message : String(e);
+    ctx.stderr.write(enc.encode(`ssh: ${message}\n`));
     sock.close();
     return 255;
   }

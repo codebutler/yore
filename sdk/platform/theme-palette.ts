@@ -1,0 +1,216 @@
+import type { RgbColor, ThemeColor } from "./renderer/types.ts";
+
+export type ThemePalette = Readonly<
+  Record<Exclude<Extract<ThemeColor, { token: string }>["token"], "inherit">, RgbColor>
+>;
+export type ThemeMode = "light" | "dark";
+type Rgb = readonly [number, number, number];
+
+/** Semantic palette source for browser stylesheets and non-browser hosts. */
+export const THEME_PALETTES = {
+  light: {
+    accents: {
+      blue: {
+        accent: [40, 70, 140],
+        foreground: [40, 60, 120],
+      },
+      purple: {
+        accent: [90, 45, 140],
+        foreground: [75, 40, 120],
+      },
+      pink: {
+        accent: [150, 40, 95],
+        foreground: [125, 35, 80],
+      },
+      red: {
+        accent: [150, 40, 45],
+        foreground: [125, 35, 40],
+      },
+      orange: {
+        accent: [160, 85, 30],
+        foreground: [130, 70, 25],
+      },
+      yellow: {
+        accent: [130, 105, 20],
+        foreground: [105, 85, 18],
+      },
+      green: {
+        accent: [25, 105, 55],
+        foreground: [20, 85, 45],
+      },
+      gray: {
+        accent: [70, 78, 88],
+        foreground: [55, 60, 68],
+      },
+    },
+    colors: {
+      warning: [184, 78, 20],
+      share: [16, 138, 96],
+      success: [24, 130, 70],
+      danger: [200, 45, 45],
+      window: [242, 246, 250],
+      background: [242, 246, 250],
+      button: [228, 236, 245],
+      input: [255, 255, 255],
+    },
+    scrollTrack: [234, 239, 246],
+  },
+  dark: {
+    accents: {
+      blue: {
+        accent: [120, 180, 255],
+        foreground: [180, 215, 255],
+      },
+      purple: {
+        accent: [185, 145, 255],
+        foreground: [210, 185, 255],
+      },
+      pink: {
+        accent: [255, 145, 195],
+        foreground: [255, 190, 220],
+      },
+      red: {
+        accent: [255, 130, 130],
+        foreground: [255, 185, 185],
+      },
+      orange: {
+        accent: [255, 175, 105],
+        foreground: [255, 205, 155],
+      },
+      yellow: {
+        accent: [255, 220, 110],
+        foreground: [255, 235, 170],
+      },
+      green: {
+        accent: [115, 215, 155],
+        foreground: [165, 230, 195],
+      },
+      gray: {
+        accent: [175, 185, 200],
+        foreground: [205, 212, 222],
+      },
+    },
+    colors: {
+      warning: [255, 176, 84],
+      share: [80, 214, 162],
+      success: [100, 210, 130],
+      danger: [255, 110, 110],
+      window: [21, 30, 44],
+      background: [21, 30, 44],
+      button: [7, 14, 26],
+      input: [12, 20, 34],
+    },
+    scrollTrack: [23, 34, 50],
+  },
+} as const;
+export type AccentId = keyof typeof THEME_PALETTES.light.accents;
+export const ACCENT_IDS = Object.keys(THEME_PALETTES.light.accents) as AccentId[];
+
+export type ThemeSurfaces = {
+  readonly window: Rgb;
+  readonly background: Rgb;
+  readonly button: Rgb;
+  readonly input: Rgb;
+  readonly scrollTrack: Rgb;
+  readonly desktop: Rgb;
+  readonly start: Rgb;
+};
+
+const START_WASH = { light: 0.16, dark: 0.22 } as const;
+
+/** Designed blue surfaces, hue-shifted (and chroma-scaled) to the selected accent. */
+export function themeSurfaces(mode: ThemeMode, accent: AccentId = "blue"): ThemeSurfaces {
+  const theme = THEME_PALETTES[mode];
+  if (!theme || !theme.accents[accent]) throw new Error("Unknown theme or accent");
+  const { colors, scrollTrack } = theme;
+  const from = theme.accents.blue.accent;
+  const to = theme.accents[accent].accent;
+  const surface = (value: Rgb): Rgb => (accent === "blue" ? value : retint(value, from, to));
+  const window = surface(colors.window);
+  const button = surface(colors.button);
+  return {
+    window,
+    background: surface(colors.background),
+    button,
+    input: surface(colors.input),
+    scrollTrack: surface(scrollTrack),
+    desktop: button,
+    start: mixRgb(to, window, START_WASH[mode]),
+  };
+}
+
+export function themePalette(mode: ThemeMode, accent: AccentId = "blue"): ThemePalette {
+  const theme = THEME_PALETTES[mode];
+  if (!theme || !theme.accents[accent]) throw new Error("Unknown theme or accent");
+  const colors = { ...theme.accents[accent], ...themeSurfaces(mode, accent) };
+  const rgb = (channels: Rgb): RgbColor => ({
+    rgb: [...channels],
+    opacity: 1,
+  });
+  return {
+    accent: rgb(colors.accent),
+    foreground: rgb(colors.foreground),
+    background: rgb(colors.background),
+    window: rgb(colors.window),
+    button: rgb(colors.button),
+    input: rgb(colors.input),
+    warning: rgb(theme.colors.warning),
+    share: rgb(theme.colors.share),
+    success: rgb(theme.colors.success),
+    danger: rgb(theme.colors.danger),
+  };
+}
+
+function mixRgb(top: Rgb, bottom: Rgb, amount: number): Rgb {
+  return [
+    Math.round(top[0] * amount + bottom[0] * (1 - amount)),
+    Math.round(top[1] * amount + bottom[1] * (1 - amount)),
+    Math.round(top[2] * amount + bottom[2] * (1 - amount)),
+  ];
+}
+
+function retint(source: Rgb, fromAccent: Rgb, toAccent: Rgb): Rgb {
+  const src = rgbToOklch(source);
+  const from = rgbToOklch(fromAccent);
+  const to = rgbToOklch(toAccent);
+  const chromaScale = from.C > 1e-6 ? to.C / from.C : 1;
+  return oklchToRgb({ L: src.L, C: src.C * chromaScale, H: to.H });
+}
+
+type Oklch = { L: number; C: number; H: number };
+
+function srgbToLinear(channel: number): number {
+  const value = channel / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function linearToSrgb(channel: number): number {
+  const value = channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055;
+  return Math.round(Math.min(255, Math.max(0, value * 255)));
+}
+
+function rgbToOklch([red, green, blue]: Rgb): Oklch {
+  const lr = srgbToLinear(red);
+  const lg = srgbToLinear(green);
+  const lb = srgbToLinear(blue);
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const b = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return { L, C: Math.hypot(a, b), H: Math.atan2(b, a) };
+}
+
+function oklchToRgb({ L, C, H }: Oklch): Rgb {
+  const a = C * Math.cos(H);
+  const b = C * Math.sin(H);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    linearToSrgb(+4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    linearToSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    linearToSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  ];
+}

@@ -47,8 +47,8 @@ for (let i = 0; i < 40; i++) {
     const root = w.$root || w.shadowRoot;
     const canvas = root && root.querySelector("canvas");
     if (!canvas || canvas.width <= 1) return null;
-    const tb = w.querySelector("yore-titlebar, .yore-titlebar");
-    const body = w.querySelector("yore-body");
+    const tb = w.querySelector(".yore-titlebar, .yore-titlebar");
+    const body = w.querySelector(".yore-window-body");
     const r = (el) => {
       if (!el) return null;
       const b = el.getBoundingClientRect();
@@ -96,7 +96,7 @@ console.log(
 
 await page.evaluate(() => {
   const w = [...document.querySelectorAll('.yore-window[app="linux"]')].at(-1);
-  const close = w && w.querySelector("yore-close, .yore-close");
+  const close = w && w.querySelector(".yore-close, .yore-close");
   if (close) close.click();
   else console.log("no close button found");
 });

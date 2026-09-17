@@ -1,12 +1,11 @@
 // sdk/gui/inline-completion.ts — a generic "trigger-character + fragment"
-// inline completion popover for an opaque `.hostEl()` text-field handout.
+// inline completion popover owned by an exact Input or TextArea.
 // App-neutral: the trigger character, the candidate source, and the row
 // renderer are all caller-supplied opts — nothing here names any one app's
-// grammar or CSS classes. Built on `openListbox` (sdk/gui/listbox.ts, itself
-// built on `Surface` — sdk/gui/surface.ts), the SAME anchored/update-in-place/
+// grammar or CSS classes. Built on the retained `openListbox`
+// (sdk/gui/widgets/listbox.ts), the SAME anchored/update-in-place/
 // caller-owned-highlight primitive run-dialog's suggestion popup and Buzz's
-// `@mention` autocomplete (js/apps/buzz/buzz-window.ts) already use — not a
-// hand-rolled `document.body` floater with its own globally-adopted sheet.
+// `@mention` autocomplete use. The renderer owns its document-level portal.
 //
 // First consumer: Chirp's composer/reply fields
 // (js/apps/chirp/chirp-window.ts), replacing an earlier
@@ -17,13 +16,15 @@
 // lives in sdk/gui (an app-neutral widget layer, same posture as
 // `openListbox`/`openMenu`), not sdk/platform (the DOM-capability boundary).
 //
-// The host element arrives as a `Host` handle and is unwrapped via
-// `Host.node()` (sdk/platform/dom.ts) — same posture as every other
-// `.hostEl()` consumer — so a DOM-free caller never holds a DOM type itself.
+// Text-control mechanics stay behind Input/TextArea's typed value, selection,
+// key, focus, and geometry APIs; callers never hold a DOM value.
 
-import { Box, type Widget } from "./toolkit.ts";
-import { openListbox, type ListboxHandle } from "./listbox.ts";
-import type { Host, Dispose } from "../platform/dom.ts";
+import { Box } from "./widgets/box.ts";
+import type { Input } from "./widgets/input.ts";
+import type { TextArea } from "./widgets/text-area.ts";
+import type { Widget } from "./widgets/widget.ts";
+import { openListbox, type ListboxHandle } from "./widgets/listbox.ts";
+import type { Dispose } from "./reactive.ts";
 
 export interface InlineCompletionOpts<T> {
   /** The single character that starts a completion fragment (e.g. "@"). */
@@ -45,11 +46,13 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Attach trigger-character inline completion to an opaque `.hostEl()`
- *  textarea/input handout. Returns a disposer that removes the listeners and
+/** Attach trigger-character inline completion to an exact textarea/input
+ *  widget. Returns a disposer that removes the listeners and
  *  closes any open popover. */
-export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOpts<T>): Dispose {
-  const el = hostEl.node();
+export function attachInlineCompletion<T>(
+  widget: Input | TextArea,
+  opts: InlineCompletionOpts<T>,
+): Dispose {
   const triggerRe = new RegExp(escapeRegExp(opts.trigger) + "([A-Za-z0-9_]*)$");
   const label = opts.label ?? ((item: T) => String(item));
   const insertText = opts.insertText ?? label;
@@ -64,24 +67,36 @@ export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOp
   let listbox: ListboxHandle<T> | null = null;
   let items: T[] = [];
   let highlightIndex = -1;
+  let attached = true;
+  let cancelBlur: Dispose | null = null;
 
-  function destroy(): void {
-    listbox?.close();
+  function cancelPendingBlur(): void {
+    cancelBlur?.();
+    cancelBlur = null;
+  }
+
+  function reset(): void {
     listbox = null;
     items = [];
     highlightIndex = -1;
   }
 
+  function destroy(): void {
+    cancelPendingBlur();
+    listbox?.close();
+    reset();
+  }
+
   function accept(item: T): void {
-    const before = el.getValue().slice(0, el.selectionStart());
-    const after = el.getValue().slice(el.selectionStart());
+    const selection = widget.getSelection()?.from ?? 0;
+    const value = widget.getValue();
+    const before = value.slice(0, selection);
+    const after = value.slice(selection);
     const replaced = before.replace(triggerRe, opts.trigger + insertText(item) + " ");
-    el.setValue(replaced + after);
     const pos = replaced.length;
-    el.setSelectionRange(pos, pos);
-    el.notifyInput();
+    widget.editValue(replaced + after, pos);
     destroy();
-    el.focus();
+    widget.focus();
   }
 
   function render(candidates: T[]): void {
@@ -92,55 +107,72 @@ export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOp
     items = candidates;
     highlightIndex = -1;
     if (!listbox) {
-      listbox = openListbox<T>({
-        anchor: () => el.measure(),
-        placement: "bottom-start",
-        renderRow,
-        onActivate: (item) => accept(item),
-      });
+      const handle = openListbox<T>(
+        {
+          anchor: () => widget.rect(),
+          placement: "bottom-start",
+          renderRow,
+          onActivate: (item) => accept(item),
+          onDismiss: () => {
+            if (listbox === handle) reset();
+          },
+        },
+        widget.requireEnvironment(),
+      );
+      listbox = handle;
     }
     listbox.setItems(candidates);
     listbox.setHighlight(-1);
   }
 
   function onInput(): void {
-    const before = el.getValue().slice(0, el.selectionStart());
+    const selection = widget.getSelection()?.from ?? 0;
+    const before = widget.getValue().slice(0, selection);
     const m = triggerRe.exec(before);
     if (m) render(opts.getCandidates(m[1]));
     else destroy();
   }
 
-  const offInput = el.on("input", onInput);
+  widget.onInput(() => {
+    if (attached) onInput();
+  });
 
-  const offKeys = el.onKeys((k) => {
-    if (k.kind !== "down") return;
+  widget.onKeyDown((key) => {
+    if (!attached) return;
     if (!listbox) return;
-    if (k.key === "ArrowDown") {
-      k.preventDefault();
+    if (key.key === "ArrowDown") {
+      key.preventDefault();
       highlightIndex = Math.min(highlightIndex + 1, items.length - 1);
       listbox.setHighlight(highlightIndex);
-    } else if (k.key === "ArrowUp") {
-      k.preventDefault();
+    } else if (key.key === "ArrowUp") {
+      key.preventDefault();
       highlightIndex = Math.max(highlightIndex - 1, 0);
       listbox.setHighlight(highlightIndex);
-    } else if (k.key === "Enter" && highlightIndex >= 0) {
-      k.preventDefault();
+    } else if (key.key === "Enter" && highlightIndex >= 0) {
+      key.preventDefault();
       accept(items[highlightIndex]);
-    } else if (k.key === "Escape") {
+    } else if (key.key === "Escape") {
       destroy();
     }
   });
 
-  const offBlur = el.on("blur", () => {
+  widget.onBlur(() => {
     // Delay so a pointerdown on a popover row (openListbox's own
     // pointerdown+preventDefault accept handler) lands first.
-    setTimeout(() => destroy(), 150);
+    if (!attached) return;
+    cancelPendingBlur();
+    cancelBlur = widget.requireEnvironment().services.scheduler.delay(150, () => {
+      cancelBlur = null;
+      if (attached) destroy();
+    });
   });
 
-  return () => {
-    offInput();
-    offKeys();
-    offBlur();
+  widget.onFocus(cancelPendingBlur);
+  const dispose = () => {
+    if (!attached) return;
+    attached = false;
     destroy();
   };
+  widget.own(dispose);
+  return dispose;
 }

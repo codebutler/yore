@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Quick Look — a transient HUD that previews a VFS entry's contents
 // without opening its parent app. Triggered by Space on a selected
 // icon (Filer / Desktop) or via the right-click menu.
@@ -16,45 +17,27 @@
 // images preview inline, everything else shows the real `file`-style
 // description card. Types with nothing to show fall back to "No preview".
 //
-// ── Toolkit widgets via memoized dynamic import (boot-graph discipline) ──
-// This module is statically imported by js/desktop/index.js, which sits in
-// main.js's pre-swControlled static graph — so it must stay plain .js and
-// must NEVER statically import a `.ts` file (the very first uncontrolled
-// page load can't parse raw TypeScript; see js/path-bar.js / js/file-picker.js
-// for the identical idiom). sdk/gui/toolkit.ts, sdk/gui/surface.ts, and
-// js/app-styles.js are loaded lazily inside loadEngine() instead, cached
-// after first resolution so every call after the very first is instant.
+// ── Toolkit widgets via memoized dynamic import ──
+// The toolkit, surface, and app sheets load on first use and are cached for
+// subsequent previews.
 //
-// The HUD builds its chrome from toolkit widgets and composes through the
-// widget handle (`.style()` for ad-hoc properties with no fluent setter —
-// custom `--yore-glyph-*` vars, `overflow`, the checkerboard background —
-// `.child()` for appends). It reaches a widget's `.el` in only three
-// deliberate spots, all genuine boundaries: the Surface host (`se`) it
-// attaches its own shadow root to + hit-tests backdrop clicks against, the
-// `shadow.appendChild(panel.el)` mount of the panel INTO that shadow root, and
-// `glyphBox.el` handed to `paintGlyph` (a raw-element DOM service).
+// The HUD builds its chrome from toolkit widgets and typed style modifiers;
+// the renderer-owned Overlay provides body mounting, shadow isolation, and
+// typed backdrop hit testing.
 //
-// ── The Surface + shadow + layered-base cascade ──
-// A body-mounted floater built from toolkit widgets loses the cascade
-// unless its content lives in a shadow root with layeredBaseSheets()
-// adopted (see sdk/gui/surface.ts's header comment) — otherwise unlayered
-// base.css beats the toolkit's @layer-wrapped widget state classes. This
-// mirrors openPopover() in sdk/gui/surface.ts: a Surface host, stamped
-// `yore-popup` (the hit-test contract — a click on the panel must not read
-// as "clicked outside" and deactivate the window underneath), with its OWN
-// shadow root adopting layeredBaseSheets(). Unlike a popover, the Surface
-// here doubles as the dimmed, full-viewport backdrop (flex-centering its
-// shadow content) rather than a small anchored bubble.
+// ── The Quick Look overlay + layered-base cascade ────────────────────────
+// Overlay owns the body portal, optional shadow root, layered style adoption,
+// and backdrop hit testing. Unlike a popover, it doubles as the dimmed,
+// full-viewport backdrop (flex-centering its content).
 
 import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "./vfs/index.ts";
-import { paintGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 // Type-only (erased at compile time — no runtime toolkit import, so the
-// lazy-load boot-graph note above still holds): the render widgets are Widget
-// instances, so setBodyContent can append them through the handle.
-import type { Widget } from "../sdk/gui/toolkit.ts";
+// lazy-load boot-graph note above still holds): the render widgets are
+// semantic toolkit instances.
 import { detectEntry, type Detection } from "./type-detect.ts";
 import { pushHandler } from "./keyboard.ts";
-import { SCROLLBAR_CSS } from "./base-sheet.ts";
+import { SCROLLBAR_CSS } from "../sdk/platform/renderer/base-styles.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).
@@ -77,40 +60,20 @@ type QlDetection = Detection;
 
 // A mounted body widget — every renderer returns one of these (toolkit
 // widgets satisfy it structurally).
-type QlWidget = Widget;
-
 type Engine = Awaited<ReturnType<typeof loadEngine>>;
+type QlBodyWidget =
+  | InstanceType<Engine["Box"]>
+  | InstanceType<Engine["Img"]>
+  | InstanceType<Engine["WebView"]>;
 type Shell = {
-  surface: InstanceType<Engine["Surface"]>;
+  surface: InstanceType<Engine["Overlay"]>;
   panel: InstanceType<Engine["Box"]>;
-  glyphBox: InstanceType<Engine["Box"]>;
+  glyphBox: InstanceType<Engine["Glyph"]>;
   title: InstanceType<Engine["Box"]>;
   sub: InstanceType<Engine["Box"]>;
   body: InstanceType<Engine["Box"]>;
-  bodyContent: QlWidget | null;
+  bodyContent: QlBodyWidget | null;
 };
-
-// keyboard.ts's pushHandler signature is over-inferred from its many call
-// sites — retype it structurally at the import seam.
-const pushKeyHandler = pushHandler as unknown as (
-  name: string,
-  handler: (e: KeyboardEvent) => boolean,
-) => () => void;
-
-// The one CSS-only thing inline styles can't express — the dark-mode
-// backdrop tint. Adopted via Surface.rootCss (a Widget escape hatch; see
-// gui-apps.md — this module sits outside js/apps/**, so the toolkit-purity
-// gate banning app-side rootCss doesn't apply here) onto `document` (a
-// Surface lives in light DOM, not inside a shadow root, so rootCss's
-// "adopt into the containing root" falls back to document — same posture
-// as any other system-window global rule per CLAUDE.md's App isolation
-// section).
-const BACKDROP_CSS = `
-.yore-ql-backdrop { background: rgb(0 0 0 / 0.18); }
-@media (prefers-color-scheme: dark) {
-  .yore-ql-backdrop { background: rgb(0 0 0 / 0.45); }
-}
-`;
 
 const TEXT_PREVIEW_BYTES = 64 * 1024;
 
@@ -134,8 +97,8 @@ export function closeQuickLook() {
   keyOff?.();
   keyOff = null;
   // Fade the whole backdrop (panel + dim) out, then tear down — mirrors the
-  // classic .yore-ql-backdrop.closing 120ms fade-out.
-  void s.surface.exit({ opacity: "0" }, 120).then(() => teardownShell(s));
+  // classic backdrop closing 120ms fade-out.
+  void s.surface.exit({ opacity: 0 }, 120).then(() => teardownShell(s));
 }
 
 // Open (or repaint) Quick Look for `entry`. Re-uses the existing panel
@@ -158,7 +121,7 @@ export async function openQuickLook(entry: QlEntry) {
   }
   if (!shell) {
     shell = s;
-    keyOff = pushKeyHandler("quick-look", (e) => {
+    keyOff = pushHandler("quick-look", (e) => {
       if (e.key === "Escape" || e.key === " " || e.code === "Space") {
         closeQuickLook();
         return true;
@@ -167,8 +130,8 @@ export async function openQuickLook(entry: QlEntry) {
     });
     // Open animation runs once — the backdrop fades in (120ms), the panel
     // pops in (140ms, scale + fade) — matching the classic keyframes.
-    s.surface.enter({ opacity: "0" }, 120);
-    s.panel.enter({ opacity: "0", transform: "scale(0.96)" }, 140);
+    s.surface.enter({ opacity: 0 }, 120);
+    s.panel.enter({ opacity: 0, scale: 0.96 }, 140);
   }
 
   if (currentEntry === entry) paintHeader(s, entry);
@@ -202,83 +165,81 @@ function loadEngine() {
 function buildEnginePromise() {
   return Promise.all([
     import("../sdk/gui/toolkit.ts"),
-    import("../sdk/gui/surface.ts"),
-    import("./app-styles.ts"),
     // Side-effect only: registers the toolkit's Glyph-widget icon provider
     // (setGlyphProvider → paintGlyph). Without this, a Glyph widget built
     // before any toolkit app window has ever mounted would silently paint
     // nothing — Quick Look can be the very first toolkit surface to open.
     import("./gui-app.ts"),
-  ]).then(([tk, surfaceMod, stylesMod]) => ({
+  ]).then(([tk]) => ({
     Box: tk.Box,
     Img: tk.Img,
     Glyph: tk.Glyph,
-    ContentFrame: tk.ContentFrame,
-    accent: tk.accent,
-    fg: tk.fg,
-    danger: tk.danger,
-    bgWindow: tk.bgWindow,
-    Surface: surfaceMod.Surface,
-    layeredBaseSheets: stylesMod.layeredBaseSheets,
+    WebView: tk.WebView,
+    accent: tk.accentColor,
+    fg: tk.foregroundColor,
+    autoLength: tk.autoLength,
+    percent: tk.percent,
+    viewportWidth: tk.viewportWidth,
+    viewportHeight: tk.viewportHeight,
+    danger: tk.dangerColor,
+    bgWindow: tk.windowColor,
+    rgb: tk.rgbColor,
+    Overlay: tk.Overlay,
   }));
 }
 
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
 async function buildShell(tk: Engine): Promise<Shell> {
-  const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
+  const { Box, Glyph, Overlay, accent, fg, bgWindow, rgb, viewportWidth } = tk;
 
-  const surface = new Surface();
-  surface.cls("yore-popup"); // hit-test contract — see sdk/gui/menu.ts's header
-  surface.cls("yore-ql-backdrop");
-  surface.band("modal");
-  surface.style("inset", "0");
-  surface.style("display", "flex");
-  surface.style("align-items", "center");
-  surface.style("justify-content", "center");
-  // Boundary: this module IS a floating-layer host — it attaches its OWN shadow
-  // root to the Surface element and hit-tests backdrop clicks against it.
-  const se = surface.el;
-  surface.rootCss(BACKDROP_CSS);
-  surface.mountToBody();
-  // Dismiss on a click landing directly on the dimmed backdrop (the host's
-  // own painted area) — not inside the panel, which is shadow content.
-  se.addEventListener("pointerdown", (e) => {
-    if (e.target === se) closeQuickLook();
-  });
+  const surface = new Overlay()
+    .backdrop(0.18, 0.45)
+    .controlId("yore-quick-look")
+    .z(800)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .onBackdropPress(() => closeQuickLook())
+    .open(desktopEnvironment());
 
-  const shadow = se.attachShadow({ mode: "open" });
-  shadow.adoptedStyleSheets = await layeredBaseSheets();
-
-  const panel = new Box().flexCol();
-  panel.bg(bgWindow());
-  panel.color(fg());
-  panel.w("min(720px, 80vw)");
-  panel.maxH("78vh");
-  panel.style("border", `2px solid ${accent()}`);
-  panel.style("box-shadow", `0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`);
+  const panel = new Box()
+    .flexCol()
+    .bg(bgWindow())
+    .color(fg())
+    .w(viewportWidth(80))
+    .maxW(720)
+    .maxH("78vh")
+    .border(accent(), 2)
+    .shadows([
+      { color: rgb(0, 0, 0, 0.25), offsetX: 0, offsetY: 24, blur: 64, spread: 0 },
+      { color: accent(0.18), offsetX: 8, offsetY: 8, blur: 0, spread: 0 },
+    ]);
 
   // Structural rules come from .yore-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
-  // retired css/yore-quick-look.css's `.yore-ql-glyph` block.
-  const glyphBox = new Box().cls("yore-glyph");
-  glyphBox.style("--yore-glyph-icon", "28px");
-  glyphBox.style("--yore-glyph-overlay", "14px");
-  glyphBox.style("--yore-glyph-overlay-offset", "-3px");
-  glyphBox.style("--yore-glyph-accent", "1");
+  // retired Quick Look stylesheet's glyph block.
+  const glyphBox = new Glyph("px-file", {
+    box: 28,
+    icon: 28,
+    overlay: 14,
+    overlayOffset: -3,
+    accent: 1,
+  });
 
-  const title = new Box().size(18).color(fg()).ellipsis();
-  title.lineHeight(1.1);
-  const sub = new Box().size(13).color(fg(0.6)).ellipsis();
-  sub.lineHeight(1.1);
-  const titleWrap = new Box().flexCol();
-  titleWrap.minW(0);
-  titleWrap.grow(1);
+  const title = new Box().size(18).color(fg()).ellipsis().lineHeight(1.1);
+  const sub = new Box().size(13).color(fg(0.6)).ellipsis().lineHeight(1.1);
+  const titleWrap = new Box().flexCol().minW(0).grow(1);
   titleWrap.children([title, sub]);
 
-  const header = new Box().flexRow().gap(10).padX(12).padY(10).flexNone();
-  header.borderBottom(accent(0.4));
-  header.bg(accent(0.08));
+  const header = new Box()
+    .flexRow()
+    .gap(10)
+    .padX(12)
+    .padY(10)
+    .flexNone()
+    .borderBottom(accent(0.4))
+    .bg(accent(0.08));
   header.children([glyphBox, titleWrap]);
 
   // growAuto() (flex-basis: auto), not grow() (flex-basis: 0 — a DEFINITE
@@ -289,29 +250,19 @@ async function buildShell(tk: Engine): Promise<Shell> {
   // instead of growing to fit a taller min-height child (e.g. the folder/
   // detect-card wraps), overflowing silently. growAuto() still shrinks
   // (flex-shrink:1) when the panel hits its max-height cap on tall content.
-  const body = new Box().p(14).growAuto().minH(120).size(16);
-  body.style("overflow", "auto");
+  const body = new Box().p(14).growAuto().minH(120).size(16).overflow("auto");
 
   panel.children([header, body]);
-  // Boundary: mount the panel INTO the surface's own shadow root.
-  shadow.appendChild(panel.el);
-  surface.own(() => panel.dispose());
+  surface.child(panel);
 
   return { surface, panel, glyphBox, title, sub, body, bodyContent: null };
 }
 
 function paintHeader(s: Shell, entry: QlEntry) {
-  // Boundary: paintGlyph / upgradeGlyphWhenDetected are raw-element DOM
-  // services — the glyph box is painted through its element.
-  const ge = s.glyphBox.el;
-  while (ge.firstChild) ge.removeChild(ge.firstChild);
-  if (!paintGlyph(ge, glyphForEntry(entry))) {
-    // Last-resort generic icon
-    paintGlyph(ge, "px-file");
-  }
-  // Generic files upgrade to their libmagic-detected family icon (cached,
-  // so this resolves instantly when the body renderer already detected).
-  upgradeGlyphWhenDetected(ge, entry);
+  s.glyphBox.spec(glyphForEntry(entry) || "px-file");
+  upgradeGlyphSpecWhenDetected(entry, (spec) => {
+    if (currentEntry === entry) s.glyphBox.spec(spec);
+  });
   s.title.text((entry.label as string | undefined) || entry.name || "");
   s.sub.text(subtitleFor(entry));
 }
@@ -388,7 +339,7 @@ async function swapBody(s: Shell, entry: QlEntry, tk: Engine) {
   }
 }
 
-function setBodyContent(s: Shell, widget: QlWidget) {
+function setBodyContent(s: Shell, widget: QlBodyWidget) {
   s.bodyContent?.dispose();
   s.body.child(widget);
   s.bodyContent = widget;
@@ -415,55 +366,38 @@ function buildEmptyBox(tk: Engine, text: string) {
 
 function buildDocBox(tk: Engine, text: string) {
   const { Box, fg } = tk;
-  const box = new Box();
-  box.whiteSpace("pre-wrap");
-  box.wordBreak("break-word");
-  box.lineHeight(1.4);
-  box.color(fg(0.9));
-  box.maxH("60vh");
-  box.text(text);
-  return box;
+  return new Box()
+    .preWrap()
+    .wordBreak("break-word")
+    .lineHeight(1.4)
+    .color(fg(0.9))
+    .maxH("60vh")
+    .text(text);
 }
 
 const MONO_FONT = "'Geist Mono', 'VT323', monospace";
 
 function buildMetaLine(tk: Engine, text: string) {
   const { Box, fg } = tk;
-  const meta = new Box();
-  meta.style("align-self", "flex-end");
-  meta.size(13);
-  meta.color(fg(0.55));
-  meta.font(MONO_FONT);
-  meta.text(text);
-  return meta;
-}
-
-function checkerboardBg(accent: Engine["accent"]) {
-  const c = accent(0.06);
-  return (
-    `linear-gradient(45deg, ${c} 25%, transparent 25%) 0 0 / 16px 16px,` +
-    `linear-gradient(-45deg, ${c} 25%, transparent 25%) 0 8px / 16px 16px,` +
-    `linear-gradient(45deg, transparent 75%, ${c} 75%) 8px -8px / 16px 16px,` +
-    `linear-gradient(-45deg, transparent 75%, ${c} 75%) 8px 0 / 16px 16px`
-  );
+  return new Box().alignSelf("end").size(13).color(fg(0.55)).font(MONO_FONT).text(text);
 }
 
 function buildPreviewImg(tk: Engine, url: string) {
-  const { Img, accent } = tk;
+  const { Img, autoLength, percent, viewportHeight } = tk;
   const img = new Img().src(url);
   // Img defaults to fill() (width/height 100%) — override back to the
   // classic "natural size, capped" shape (no forced stretch).
-  img.style("width", "auto");
-  img.style("height", "auto");
-  img.style("max-width", "100%");
-  img.style("max-height", "60vh");
-  img.style("background", checkerboardBg(accent));
+  img.w(autoLength());
+  img.h(autoLength());
+  img.maxW(percent(100));
+  img.maxH(viewportHeight(60));
+  img.checkerboardSurface();
   return img;
 }
 
 // ── Per-type renderers ───────────────────────────────────────────────
 
-async function renderForEntry(entry: QlEntry, tk: Engine): Promise<QlWidget> {
+async function renderForEntry(entry: QlEntry, tk: Engine): Promise<QlBodyWidget> {
   switch (entry.type) {
     case "page":
       return renderDoc(entry, tk);
@@ -539,9 +473,7 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     .align("center")
     .p(16);
   if (det.icon) {
-    const glyph = new Glyph(det.icon).cls("yore-glyph");
-    glyph.style("--yore-glyph-icon", "40px");
-    glyph.style("--yore-glyph-accent", "1");
+    const glyph = new Glyph(det.icon, { box: 40, icon: 40, accent: 1 });
     wrap.child(glyph);
   }
   const desc = new Box().size(18).color(fg(0.9)).maxW("60ch");
@@ -623,11 +555,10 @@ function injectQuickLookChrome(html: string) {
 }
 
 async function renderPage(entry: QlEntry, tk: Engine) {
-  const { Box, ContentFrame, accent, fg } = tk;
-  const wrap = new Box();
+  const { Box, WebView, fg } = tk;
+  const wrap = new Box().flexRow();
   wrap.w("100%");
   wrap.h("60vh");
-  wrap.style("display", "flex");
   if (!entry.file) {
     wrap.text("(no source)");
     return wrap;
@@ -642,14 +573,14 @@ async function renderPage(entry: QlEntry, tk: Engine) {
       if (!res.ok) throw new Error("HTTP " + res.status);
       const text = await res.text();
       const pre = new Box();
-      pre.whiteSpace("pre-wrap");
+      pre.preWrap();
       pre.wordBreak("break-word");
       pre.lineHeight(1.45);
       pre.font(MONO_FONT);
       pre.size(14);
       pre.color(fg(0.92));
       pre.maxH("60vh");
-      pre.style("overflow", "auto");
+      pre.overflow("auto");
       pre.w("100%");
       pre.text(text);
       wrap.child(pre);
@@ -657,22 +588,22 @@ async function renderPage(entry: QlEntry, tk: Engine) {
       wrap.text("Cannot load: " + (err as Error).message);
     }
   } else {
-    const frame = new ContentFrame();
+    const frame = new WebView();
     frame.sandbox("allow-same-origin");
     // Render into srcdoc (not src=) so we can inject the shared token +
     // scrollbar stylesheets — the glimpsed page then gets the desktop's custom
     // scrollbar instead of the native browser one. Falls back to a direct
     // src= load if the fetch fails.
-    frame.w("100%");
-    frame.h("100%");
-    frame.style("border", `1px solid ${accent(0.3)}`);
-    frame.style("background", "white");
+    frame.w({ unit: "percent", value: 100 });
+    frame.h({ unit: "percent", value: 100 });
+    frame.border({ token: "accent", opacity: 0.3 });
+    frame.bg({ rgb: [255, 255, 255], opacity: 1 });
     try {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);
-      frame.srcdoc(injectQuickLookChrome(await res.text()));
+      frame.document(injectQuickLookChrome(await res.text()));
     } catch {
-      frame.src(entry.file);
+      frame.source(entry.file);
     }
     wrap.child(frame);
   }
@@ -698,7 +629,7 @@ async function renderFolder(entry: QlEntry, tk: Engine) {
 // Aliases: re-dispatch into the resolved entry so the user sees what
 // the alias actually points at (a doc → doc preview, a folder → item
 // count, etc.). A broken alias just reports "No preview".
-async function renderAlias(entry: QlEntry, tk: Engine): Promise<QlWidget> {
+async function renderAlias(entry: QlEntry, tk: Engine): Promise<QlBodyWidget> {
   let resolved: Awaited<ReturnType<typeof resolveAlias>> | null = null;
   try {
     resolved = await resolveAlias(entry.path as string);

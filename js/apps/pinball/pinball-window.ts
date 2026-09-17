@@ -1,10 +1,10 @@
 // pinball-window.ts — the DOM-FREE playfield driver for Pinball (#627 Phase 3
-// capability-host port). The toolkit view (view.ts) builds the chrome (New
-// Game toolbar + SCORE/BALL statusbar) and hands this file the empty stage
-// host element via `.hostEl()`; everything genuinely per-frame — the 2D
+// capability-host port). The toolkit view (view.ts) builds the window (New
+// Game toolbar + SCORE/BALL statusbar) and hands this file a retained stage
+// Box; everything genuinely per-frame — the 2D
 // canvas, the game-over overlay, the hand-rolled arcade physics, and the rAF
-// loop — lives here, expressed entirely through `sdk/platform/dom.ts` +
-// `canvas.ts`'s opaque handles (`El`/`CanvasEl`/`Host`, the module-level
+// loop — lives here, expressed entirely through retained Box/Canvas widgets
+// and typed platform operations (the module-level
 // `onGlobalKeys`). No DOM type is named anywhere in this file —
 // it's checked DOM-free by tsconfig.nodom.json, same gate as every other
 // toolkit app. (It used to be a DOM-typed `tsconfig.drivers.json` driver, back
@@ -20,15 +20,16 @@
 // sub-stepped 6× per frame so the ball can't tunnel; ball speed is clamped after
 // each sub-step.
 
+import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import {
-  createEl,
-  onGlobalKeys,
-  type El,
-  type Dispose,
-  type Host,
-  type KeySample,
-} from "../../../sdk/platform/dom.ts";
-import { asCanvas } from "../../../sdk/platform/canvas.ts";
+  Box,
+  Canvas,
+  Label,
+  accentColor as accent,
+  foregroundColor as fg,
+} from "../../../sdk/gui/toolkit.ts";
+import type { CanvasPrimitive, ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -136,71 +137,13 @@ function flipperTip(
   return { x: pivot.x + dx, y: pivot.y + dy };
 }
 
-// The classic style.css stage/canvas/overlay rules, verbatim (bare selectors —
-// the shadow root is the scope). Adopted into the host's root once per root.
-const STAGE_CSS = `
-@keyframes pinball-overlay-pulse {
-  0%, 100% { opacity: 0.85; }
-  50%      { opacity: 1;    }
-}
-.pinball-stage {
-  position: relative;
-  width: 360px;
-  height: 600px;
-  background: rgb(var(--c-fg) / 0.04);
-}
-.pinball-canvas {
-  display: block;
-  width: 360px;
-  height: 600px;
-  background:
-    radial-gradient(circle at 50% 35%, rgb(var(--c-accent) / 0.10), rgb(var(--c-accent) / 0.02) 70%),
-    rgb(var(--c-fg) / 0.03);
-}
-.pinball-overlay {
-  position: absolute;
-  inset: 0;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 10px;
-  font-family: 'VT323', monospace;
-  color: rgb(var(--c-fg) / 0.95);
-  text-shadow: 0 0 6px rgb(var(--c-accent) / 0.6);
-  background: rgb(var(--c-accent) / 0.10);
-  backdrop-filter: blur(1px);
-  text-align: center;
-  cursor: var(--cursor-pointer);
-}
-.pinball-overlay.is-visible {
-  display: flex;
-  animation: pinball-overlay-pulse 1.6s ease-in-out infinite;
-}
-.pinball-overlay .pinball-overlay-title {
-  font-size: 42px;
-  letter-spacing: 0.04em;
-}
-.pinball-overlay .pinball-overlay-sub {
-  font-size: 18px;
-  color: rgb(var(--c-fg) / 0.7);
-}
-`;
-
-const styledRoots = new WeakSet<El>();
-function ensureStyles(el: El): void {
-  if (styledRoots.has(el)) return;
-  styledRoots.add(el);
-  el.adopt(STAGE_CSS);
-}
-
 interface Palette {
-  accent: string;
-  accentDim: string;
-  accentSoft: string;
-  fg: string;
-  fgDim: string;
-  fgSoft: string;
+  accent: ThemeColor;
+  accentDim: ThemeColor;
+  accentSoft: ThemeColor;
+  fg: ThemeColor;
+  fgDim: ThemeColor;
+  fgSoft: ThemeColor;
 }
 
 export interface PinballKey {
@@ -225,22 +168,40 @@ export interface PinballDriver {
   stop(): void;
 }
 
-export function createPinballDriver(host: Host, sink: PinballSink): PinballDriver {
-  const stage = host.node();
-  ensureStyles(stage);
-  stage.addClass("pinball-stage");
-
-  const canvas = createEl("canvas");
-  canvas.addClass("pinball-canvas");
-  stage.append(canvas);
-  const canvasEl = asCanvas(canvas);
+export function createPinballDriver(container: Box, sink: PinballSink): PinballDriver {
+  const stage = new Box().relative().w(PF_W).h(PF_H).bg(fg(0.04));
+  container.child(stage);
+  const canvasEl = new Canvas()
+    .w(PF_W)
+    .h(PF_H)
+    .bg(fg(0.03))
+    .radialGradient(
+      "circle",
+      [50, 35],
+      [{ color: accent(0.1) }, { color: accent(0.02), position: 70 }],
+    );
+  stage.child(canvasEl);
   canvasEl.setBacking(PF_W, PF_H);
 
-  const overlayEl = createEl("div");
-  overlayEl.addClass("pinball-overlay");
-  stage.append(overlayEl);
-  let ctx: OffscreenCanvasRenderingContext2D | null = null;
-
+  const overlay = new Box()
+    .absolute()
+    .inset()
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(10)
+    .font("'VT323', monospace")
+    .color(fg(0.95))
+    .textShadow(accent(0.6), 0, 0, 6)
+    .bg(accent(0.1))
+    .backdropBlur(1)
+    .align("center")
+    .cursor("pointer")
+    .display("none")
+    .onClick(() => {
+      if (state.phase === "gameover") startNewGame();
+    });
+  stage.child(overlay);
   let rafId: number | null = null;
   let lastT = 0;
   let palette: Palette | null = null;
@@ -388,20 +349,16 @@ export function createPinballDriver(host: Host, sink: PinballSink): PinballDrive
   }
 
   function setOverlay(on: boolean): void {
-    overlayEl.clearChildren();
+    overlay.clearChildren();
     if (!on) {
-      overlayEl.removeClass("is-visible");
+      overlay.display("none");
       return;
     }
-    const title = createEl("div");
-    title.addClass("pinball-overlay-title");
-    title.text("GAME OVER");
-    const sub = createEl("div");
-    sub.addClass("pinball-overlay-sub");
-    sub.text("Click to play again");
-    overlayEl.append(title);
-    overlayEl.append(sub);
-    overlayEl.addClass("is-visible");
+    overlay
+      .child(new Label().text("GAME OVER").size(42).letterSpacing(0.04))
+      .child(new Label().text("Click to play again").size(18).color(fg(0.7)))
+      .display("flex")
+      .pulse(1600);
   }
 
   function updateScore(): void {
@@ -503,108 +460,123 @@ export function createPinballDriver(host: Host, sink: PinballSink): PinballDrive
   // ── Render ─────────────────────────────────────────────────────────
 
   function readPalette(): Palette {
-    const accent = (stage.computedStyle("--c-accent") || "180 180 200").trim();
-    const fg = (stage.computedStyle("--c-fg") || "230 230 230").trim();
     return {
-      accent: `rgb(${accent})`,
-      accentDim: `rgb(${accent} / 0.35)`,
-      accentSoft: `rgb(${accent} / 0.18)`,
-      fg: `rgb(${fg})`,
-      fgDim: `rgb(${fg} / 0.55)`,
-      fgSoft: `rgb(${fg} / 0.25)`,
+      accent: accent(1),
+      accentDim: accent(0.35),
+      accentSoft: accent(0.18),
+      fg: fg(1),
+      fgDim: fg(0.55),
+      fgSoft: fg(0.25),
     };
   }
 
   function render(): void {
-    if (!ctx) ctx = canvasEl.ctx();
     if (!palette) palette = readPalette();
     const p = palette;
-
-    ctx.clearRect(0, 0, PF_W, PF_H);
-
-    ctx.fillStyle = p.accentSoft;
-    ctx.fillRect(PLUNGER_LANE_X, 0, PLUNGER_LANE_W, PF_H);
-
-    ctx.strokeStyle = p.accent;
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
+    const primitives: CanvasPrimitive[] = [];
+    primitives.push({
+      type: "rectangle",
+      origin: [PLUNGER_LANE_X, 0],
+      size: [PLUNGER_LANE_W, PF_H],
+      fill: p.accentSoft,
+    });
     for (const w of walls) {
-      ctx.beginPath();
-      ctx.moveTo(w.ax, w.ay);
-      ctx.lineTo(w.bx, w.by);
-      ctx.stroke();
+      primitives.push({
+        type: "line",
+        from: [w.ax, w.ay],
+        to: [w.bx, w.by],
+        color: p.accent,
+        width: 3,
+        cap: "round",
+      });
     }
-
-    ctx.strokeStyle = p.fg;
-    ctx.lineWidth = 6;
     for (const s of slings) {
-      ctx.beginPath();
-      ctx.moveTo(s.ax, s.ay);
-      ctx.lineTo(s.bx, s.by);
-      ctx.stroke();
+      primitives.push({
+        type: "line",
+        from: [s.ax, s.ay],
+        to: [s.bx, s.by],
+        color: p.fg,
+        width: 6,
+        cap: "round",
+      });
     }
 
     for (const b of bumpers) {
-      ctx.fillStyle = p.accentSoft;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = p.accent;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      primitives.push({
+        type: "circle",
+        center: [b.x, b.y],
+        radius: b.r,
+        fill: p.accentSoft,
+        stroke: p.accent,
+        strokeWidth: 2,
+      });
     }
 
     const now = performance.now();
     state.flashes = state.flashes.filter((f) => f.until > now);
     for (const f of state.flashes) {
       const t = (f.until - now) / 140;
-      ctx.strokeStyle = p.fg;
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = t;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r + (1 - t) * 10, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      primitives.push({
+        type: "circle",
+        center: [f.x, f.y],
+        radius: f.r + (1 - t) * 10,
+        stroke: fg(t),
+        strokeWidth: 2,
+      });
     }
 
-    drawFlipper(LEFT_PIVOT, state.leftAngle, true);
-    drawFlipper(RIGHT_PIVOT, state.rightAngle, false);
-
-    ctx.fillStyle = p.fg;
-    ctx.beginPath();
-    ctx.arc(state.bx, state.by, BALL_R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = p.accentSoft;
-    ctx.beginPath();
-    ctx.arc(state.bx - 2, state.by - 2, BALL_R * 0.45, 0, Math.PI * 2);
-    ctx.fill();
+    drawFlipper(primitives, LEFT_PIVOT, state.leftAngle, true);
+    drawFlipper(primitives, RIGHT_PIVOT, state.rightAngle, false);
+    primitives.push({
+      type: "circle",
+      center: [state.bx, state.by],
+      radius: BALL_R,
+      fill: p.fg,
+    });
+    primitives.push({
+      type: "circle",
+      center: [state.bx - 2, state.by - 2],
+      radius: BALL_R * 0.45,
+      fill: p.accentSoft,
+    });
 
     if (state.phase === "plunger") {
       const x = PLUNGER_LANE_X + PLUNGER_LANE_W / 2;
-      ctx.strokeStyle = p.fgDim;
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(x, PF_H - 6);
-      ctx.lineTo(x, PF_H - 6 - 30 * (1 - state.charge));
-      ctx.stroke();
+      primitives.push({
+        type: "line",
+        from: [x, PF_H - 6],
+        to: [x, PF_H - 6 - 30 * (1 - state.charge)],
+        color: p.fgDim,
+        width: 6,
+        cap: "round",
+      });
     }
+    canvasEl.scene(primitives, PF_W, PF_H);
   }
 
   // Only called from render(), after its `!ctx`/`!palette` guards — assert.
-  function drawFlipper(pivot: { x: number; y: number }, angle: number, leftSide: boolean): void {
+  function drawFlipper(
+    primitives: CanvasPrimitive[],
+    pivot: { x: number; y: number },
+    angle: number,
+    leftSide: boolean,
+  ): void {
     const tip = flipperTip(pivot, angle, leftSide);
-    const c = ctx!;
-    c.strokeStyle = palette!.fg;
-    c.lineWidth = FLIPPER_THICKNESS;
-    c.lineCap = "round";
-    c.beginPath();
-    c.moveTo(pivot.x, pivot.y);
-    c.lineTo(tip.x, tip.y);
-    c.stroke();
-    c.fillStyle = palette!.accent;
-    c.beginPath();
-    c.arc(pivot.x, pivot.y, 3, 0, Math.PI * 2);
-    c.fill();
+    const p = palette!;
+    primitives.push({
+      type: "line",
+      from: [pivot.x, pivot.y],
+      to: [tip.x, tip.y],
+      color: p.fg,
+      width: FLIPPER_THICKNESS,
+      cap: "round",
+    });
+    primitives.push({
+      type: "circle",
+      center: [pivot.x, pivot.y],
+      radius: 3,
+      fill: p.accent,
+    });
   }
 
   // ── Input ──────────────────────────────────────────────────────────
@@ -636,7 +608,7 @@ export function createPinballDriver(host: Host, sink: PinballSink): PinballDrive
   // released while focus has moved elsewhere (Alt-tab, a click on another
   // window) must still clear its held-key flag, or it sticks "on" forever.
   // Down handling has no such concern (it goes through the arbitrated
-  // `cx.chrome.onKey` in view.ts, which only fires while this window is
+  // `cx.window.onKey` in view.ts, which only fires while this window is
   // active), so only "up" samples are handled here.
   function onDocumentKeyUp(k: KeySample): void {
     if (k.kind !== "up") return;
@@ -656,10 +628,6 @@ export function createPinballDriver(host: Host, sink: PinballSink): PinballDrive
       }
     }
   }
-
-  overlayEl.on("click", () => {
-    if (state.phase === "gameover") startNewGame();
-  });
 
   function loop(now: number): void {
     rafId = requestAnimationFrame(loop);
@@ -702,6 +670,7 @@ export function createPinballDriver(host: Host, sink: PinballSink): PinballDrive
       state.rightActive = false;
       state.spaceHeld = false;
       state.phase = "ready";
+      stage.dispose();
     },
   };
 }

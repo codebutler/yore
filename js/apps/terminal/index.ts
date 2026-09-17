@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // index.ts — the Terminal app lifecycle + orchestration. DOM-free (the no-DOM
 // gate): every yore-window handle it touches is an opaque value. Each Start/dock
 // launch opens a FRESH window (its own tab set) — like Filer's new-folder-per-
@@ -7,28 +8,21 @@
 // (SIGHUP the shells + dispose renderers on close), and the published
 // openWith() intent the Linux app calls. All the DOM/renderer/session work is
 // in the typed driver (terminal-window.ts) behind the view's panes host; the
-// reactive tab metadata is in store.ts; the chrome widgets are in view.ts.
+// reactive tab metadata is in store.ts; the window widgets are in view.ts.
 
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
 import { appWindows } from "../../app-registry.ts";
-import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
+import { setWindowClosePrompt } from "../../window-manager/window-policy-state.ts";
 
-// Window handle type with properties this file accesses — a DOM-free
-// structural interface (never HTMLElement); its one member is optional, so
-// `mountToolkitWindow`'s opaque `win` return assigns to it directly with no
-// cast (window-manager's `isWindowMinimized` covers everything else this
-// file used to read off the handle).
-interface TerminalWindow {
-  _closePrompt?: () => Promise<boolean>;
-}
-
+// `mountToolkitWindow` returns the semantic toolkit Window. Terminal only
+// reads its typed frame state and routes policy operations through gui-app.
 export function create() {
   // Live drivers, for the force-quit teardown path (normal closes tear down via
   // onWindowClose below). Not keyed by DOM — this file can't hold DOM handles.
@@ -62,28 +56,31 @@ export function create() {
     // "+" left-click: one entry per menu:true provider (Yore Shell / Linux),
     // inheriting the active tab's cwd.
     const openNewTabMenu = (bounds: MenuBounds) => {
-      openMenu({
-        x: bounds.left,
-        y: bounds.bottom,
-        items: [
-          { header: "New Tab" },
-          ...PROVIDER_META.filter((p) => p.menu).map((p) => ({
-            label: p.label,
-            action: () => {
-              if (p.id === "remote") {
-                // Always a chooser — never dial a discovered peer implicitly.
-                void (async () => {
-                  const { pickRemoteServer } = await import("./remote-picker.ts");
-                  const peer = await pickRemoteServer();
-                  if (peer) await driver.newTab({ shell: "remote", peer });
-                })();
-                return;
-              }
-              void driver.newTab({ shell: p.id, cwd: driver.activeCwd() });
-            },
-          })),
-        ],
-      });
+      openMenu(
+        {
+          x: bounds.left,
+          y: bounds.bottom,
+          items: [
+            { header: "New Tab" },
+            ...PROVIDER_META.filter((p) => p.menu).map((p) => ({
+              label: p.label,
+              action: () => {
+                if (p.id === "remote") {
+                  // Always a chooser — never dial a discovered peer implicitly.
+                  void (async () => {
+                    const { pickRemoteServer } = await import("./remote-picker.ts");
+                    const peer = await pickRemoteServer();
+                    if (peer) await driver.newTab({ shell: "remote", peer });
+                  })();
+                  return;
+                }
+                void driver.newTab({ shell: p.id, cwd: driver.activeCwd() });
+              },
+            })),
+          ],
+        },
+        desktopEnvironment(),
+      );
     };
     // "+" right-click: two radio groups (renderer, shell) persisted via
     // localStorage. keepOpen so both can be set in one visit.
@@ -97,20 +94,23 @@ export function create() {
         radioGroup: group,
         action: () => store.setTabDefault(group, value),
       });
-      openMenu({
-        x: bounds.left,
-        y: bounds.bottom,
-        items: [
-          { header: "Default Renderer" },
-          radio("renderer", "Ghostty", "ghostty"),
-          radio("renderer", "xterm.js", "xterm"),
-          { separator: true },
-          { header: "Default Shell" },
-          ...PROVIDER_META.filter((p) => p.id !== "remote").map((p) =>
-            radio("shell", p.label, p.id),
-          ),
-        ],
-      });
+      openMenu(
+        {
+          x: bounds.left,
+          y: bounds.bottom,
+          items: [
+            { header: "Default Renderer" },
+            radio("renderer", "Ghostty", "ghostty"),
+            radio("renderer", "xterm.js", "xterm"),
+            { separator: true },
+            { header: "Default Shell" },
+            ...PROVIDER_META.filter((p) => p.id !== "remote").map((p) =>
+              radio("shell", p.label, p.id),
+            ),
+          ],
+        },
+        desktopEnvironment(),
+      );
     };
 
     const { win, value } = await mountToolkitWindow(
@@ -122,18 +122,16 @@ export function create() {
         minWidth: 360,
         minHeight: 220,
       },
-      (chrome) => {
+      (window) => {
         store = createTerminalStore(`w${++windowSeq}`);
-        const view = buildTerminalView(chrome, store, {
+        const view = buildTerminalView(window, store, {
           onActivate: (id) => driver.activate(id),
           onCloseTab: (id) => driver.closeTab(id),
           onAdoptTab: (srcId, targetId, after) => adoptTab(driver, srcId, targetId, after),
           onNewTab: openNewTabMenu,
           onNewTabDefaults: openDefaultsMenu,
         });
-        view.withHost((el) => {
-          driver = createTerminalDriver(el, store, { onEmpty: () => closeWindow(win) });
-        });
+        driver = createTerminalDriver(view.panesHost, store, { onEmpty: () => closeWindow(win) });
         return { driver, store };
       },
     );
@@ -144,8 +142,7 @@ export function create() {
     // Close kills the shells; warn first if more than one is running. Cast
     // `win` ONCE into the local `TerminalWindow` view here (at the point
     // it's produced) rather than inline at each use site.
-    const term = win as TerminalWindow;
-    term._closePrompt = async () => {
+    setWindowClosePrompt(win, async () => {
       const n = inst.store.count();
       if (n <= 1) return true;
       return Boolean(
@@ -154,7 +151,7 @@ export function create() {
           okLabel: "Close",
         }),
       );
-    };
+    });
     // TOPIC_BEFORE_CLOSE fires while the window is still in the DOM — SIGHUP
     // every shell + dispose its renderer there.
     onWindowClose(win, () => {
@@ -180,12 +177,12 @@ export function create() {
 
   function hide(): void {
     for (const w of appWindows("terminal")) {
-      if (!isWindowMinimized(w)) hideWindowGroup(w);
+      if (!w.frameState().minimized) hideWindowGroup(w);
     }
   }
 
   function isVisible(): boolean {
-    return appWindows("terminal").some((w) => !isWindowMinimized(w));
+    return appWindows("terminal").some((w) => !w.frameState().minimized);
   }
 
   function onQuit(): void {

@@ -5,6 +5,7 @@
 // not just File Sharing), and this desktop's Nostr identity panel. Model ops
 // live in ./store.ts; this file is widgets + signals only.
 
+import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import {
   Box,
   Span,
@@ -16,14 +17,11 @@ import {
   Input,
   Panel,
   Spacer,
-  signal,
-  computed,
-  accent,
-  fg,
-  success,
-  warn,
-  monoFont,
-  type ReadSignal,
+  accentColor as accent,
+  foregroundColor as fg,
+  successColor as success,
+  warningColor as warn,
+  autoLength,
 } from "../../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../../sdk/gui/view.ts";
 import {
@@ -133,23 +131,17 @@ export function buildStatusView(): StatusViewHandle {
   // --bg-input. Mirror what actually painted, not the dead declarations.
   const hostInput = new Input()
     .size(16)
-    .h("auto")
+    .h(autoLength())
     .padY(4)
     .padX(6)
     .color(fg(0.9))
     .maxLen(64)
-    .attr("spellcheck", "false")
-    .attr("autocomplete", "off")
+    .spellcheck(false)
+    .autocomplete("off")
     // base.css `input:focus` also paints an inset outline (accent .6, offset
     // -1) that the classic sheet's `outline: none` (lower specificity) never
     // suppressed — restore it over the Input default's `outline: none`.
-    .focusStyle((s) =>
-      s
-        .border(accent(0.7))
-        .bg(accent(0.12))
-        .outline(`1px solid ${accent(0.6)}`)
-        .outlineOffset(-1),
-    )
+    .focusStyle((s) => s.border(accent(0.7)).bg(accent(0.12)).outline(accent(0.6), 1, -1))
     .onEnter(() => void saveHostname());
 
   async function saveHostname(): Promise<void> {
@@ -175,15 +167,9 @@ export function buildStatusView(): StatusViewHandle {
     hostInput.value(netFsId.hostname);
   }
 
-  async function copyText(text: string, btn: Button): Promise<void> {
+  function copyText(text: string, btn: Button): void {
     if (!text) return;
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
-    try {
-      await nav.clipboard?.writeText(text);
-    } catch (e) {
-      console.warn("[settings-yorenet] clipboard:", e);
-      return;
-    }
+    btn.writeClipboard(text);
     btn.text("Copied!").disabled(true);
     setTimeout(() => btn.text("Copy").disabled(false), 1200);
   }
@@ -194,7 +180,8 @@ export function buildStatusView(): StatusViewHandle {
 
   // ── hero: fabric status (no stat tiles — the StatusBar carries those) ──
 
-  const connectBtn = new Button("Connect")
+  const connectBtn = new Button()
+    .text("Connect")
     .tint()
     .nowrap()
     .bindText(connectLabel)
@@ -210,12 +197,14 @@ export function buildStatusView(): StatusViewHandle {
     .bg(accent(0.08))
     .borderBottom(accent(0.25))
     .child(
-      new Dot(11).bindColor(dotColor).bindStyle(
-        "box-shadow",
+      new Dot(11).bindColor(dotColor).bindShadows(
         computed(() =>
           online.get()
-            ? `0 0 8px ${success(0.6)}, 0 0 0 2px ${success(0.25)}`
-            : `inset 0 0 0 1px ${fg(0.2)}`,
+            ? [
+                { offsetX: 0, offsetY: 0, blur: 8, spread: 0, color: success(0.6) },
+                { offsetX: 0, offsetY: 0, blur: 0, spread: 2, color: success(0.25) },
+              ]
+            : [{ offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: fg(0.2), inset: true }],
         ),
       ),
     )
@@ -256,7 +245,12 @@ export function buildStatusView(): StatusViewHandle {
         .gap(6)
         .child(hostInput)
         .child(shuffleBtn)
-        .child(new Button("Save").tint().onClick(() => void saveHostname())),
+        .child(
+          new Button()
+            .text("Save")
+            .tint()
+            .onClick(() => void saveHostname()),
+        ),
     )
     .child(
       hint(
@@ -266,7 +260,8 @@ export function buildStatusView(): StatusViewHandle {
 
   // ── identity panel ──
 
-  const copyNpubBtn = new Button("Copy")
+  const copyNpubBtn = new Button()
+    .text("Copy")
     .tint()
     .nowrap()
     .bindDisabled(computed(() => !npub.get().startsWith("npub")))
@@ -283,7 +278,7 @@ export function buildStatusView(): StatusViewHandle {
           new Span()
             .grow()
             .minW(0)
-            .font(monoFont())
+            .codeFont()
             .size(14)
             .lineHeight(1.4)
             .wordBreak("break-all")

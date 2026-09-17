@@ -8,7 +8,7 @@
 // different dump via "Open With ▸ Tama" on a .b file (installRomFrom), which
 // persists to /Home/Library/Tama/ and takes precedence over the bundled ROM.
 
-import { signal } from "../../../sdk/gui/toolkit.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
 import { readBlob, mkdir, write } from "../../vfs/index.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { plausibleRomSize } from "./rom.ts";

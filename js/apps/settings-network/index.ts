@@ -23,7 +23,7 @@ export function create() {
       width: 600,
       height: 640,
     },
-    (chrome) => buildNetworkView(chrome, { requestHide: () => app.hide() }),
+    (window) => buildNetworkView(window, { requestHide: () => app.hide() }),
     {
       onShow: (view) => view.refresh(),
       onQuit: (view) => view.dispose(),

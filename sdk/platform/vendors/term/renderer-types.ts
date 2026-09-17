@@ -6,14 +6,13 @@
 // (#627 — layering is about dependency direction; the app importing DOWN
 // from here is fine).
 //
-// DOM-FREE: `open()` takes platform's opaque `El` node handle (never
-// `HTMLElement`) and `onKey()` delivers `KeySample`s (never a raw
+// DOM-FREE: `open()` takes a platform `Host` and `onKey()` delivers `KeySample`s (never a raw
 // `KeyboardEvent`) — the two members that used to name DOM types directly.
 // The actual element construction, CSS adoption, and mouse/keyboard DOM
 // wiring live entirely inside the two vendor wrappers; this file only
 // types the contract between them and the DOM-free driver.
 
-import type { El, KeySample } from "../../dom.ts";
+import type { KeySample } from "../../dom.ts";
 
 export interface PromptMark {
   line: number;
@@ -25,7 +24,8 @@ export interface TerminalRenderer {
   write(bytes: Uint8Array): void;
   onData(cb: (b: Uint8Array) => void): () => void;
   onResize(cb: (cols: number, rows: number) => void): () => void;
-  open(host: El): void;
+  open(host: HTMLElement): void;
+  rehost(host: HTMLElement): void;
   fit(): void;
   cols(): number;
   rows(): number;

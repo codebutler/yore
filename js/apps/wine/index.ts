@@ -9,7 +9,7 @@
 //     decorations).
 //
 // DOM-free lifecycle (the no-DOM gate): view.ts / catalog-view.ts build the
-// chrome, wine-worker-shell.ts (the DOM driver) owns the canvas/engine and
+// window, wine-worker-shell.ts (the DOM driver) owns the canvas/engine and
 // drives the guest Worker (worker/guest-main.ts).
 //
 // openFile sniffs the exe header (pe.ts): Win32 PE boots here; a DOS-only MZ
@@ -17,7 +17,8 @@
 // machine" regardless of which app the extension routed to. `.hlp` files boot
 // the vendored Microsoft winhlp32.exe under wine-assembly (not BoxedWine).
 
-import { appWindows, loadAppModule } from "../../app-registry.ts";
+import { isAppWindowVisible, loadAppModule } from "../../app-registry.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
@@ -55,6 +56,7 @@ import {
 import { EXE_COMPANION_REMOTES } from "./companions.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
 import { hlpBootInput, loadWinHlp32 } from "./hlp-open.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 const RUNTIME_DLL_BASE = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
 
@@ -179,6 +181,7 @@ export function create() {
   // Live drivers for onQuit teardown (the registry drops windows before
   // toolkit hooks could reach them — same reasoning as DOSBox/ClassiCube).
   const drivers = new Set<WineDriver>();
+  const catalogViews = new Set<DemosViewHandle>();
 
   async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<void> {
     let name = entryName(entry);
@@ -281,7 +284,7 @@ export function create() {
     }
 
     // wineyore.drv paints the full HWND (incl. Win98 NC). Match Assembly: default
-    // native/CSD so guest chrome IS the frame. Forcing managed here while the
+    // native/CSD so guest window IS the frame. Forcing managed here while the
     // rootless host used wineDecorations() (native) produced double titlebars
     // + black gutters. User can still pick managed via cb.wine.decorations.
     const mode = wineDecorations();
@@ -292,7 +295,7 @@ export function create() {
     // Per-instance group so Calc + Notepad don't share one taskbar cluster /
     // z-stack, and sibling guest windows can independent-stack within it.
     const group = "wine-" + wineInstanceToken(String(entry.id ?? entry.path));
-    let winRef: unknown = null;
+    let primaryWindow: Window | null = null;
     let instRef: WineWindowInstance | null = null;
     const { win, value } = await mountToolkitInstanceWindow<WineWindowInstance>(
       {
@@ -307,37 +310,38 @@ export function create() {
         // guest surface at adoption — no separate progress dialog, which the
         // WM could out-live anyway (a taskbar-button click un-minimizes a
         // booting window whether or not a dialog is up, which is how the blank
-        // frameless box got on screen). Yore chrome stays until adoption even in
+        // frameless box got on screen). Yore window stays until adoption even in
         // native/CSD mode so the boot panel is titled, draggable and
         // cancellable via ×; the driver strips it by tagging `wl-csd`, which
         // hides the titlebar (window-surface.ts).
         // BoxedWine rootless resizes to the guest HWND on CREATE; these are
         // only the pre-adopt boot panel size (keep modest so native/CSD
-        // doesn't flash a huge empty chrome box).
+        // doesn't flash a huge empty window box).
         width: useBoxed ? 480 : 380,
         height: useBoxed ? 320 : 150,
-        onClose: (w: unknown) => {
+        onClose: (w) => {
           if (!instRef?.driver.requestClose()) destroyWindowGroup(w);
         },
       },
-      (chrome) => {
+      (window) => {
+        primaryWindow = window;
         // Native/CSD hands the frame to the guest at adoption and never
         // updates the Yore title after that, so keep it the bare program label —
         // it's what the taskbar button shows for the rest of the session.
-        chrome.setTitle(native ? label : useBoxed ? title : labelName + " — Wine");
+        window.title(native ? label : useBoxed ? title : labelName + " — Wine");
         const view = buildWineView(
-          chrome,
+          window,
           native,
           label,
           useBoxed ? "Starting BoxedWine…" : "Starting…",
         );
         let driver: WineDriver | undefined;
-        view.withHost((el) => {
+        {
           const cbs = {
             onStatus: (m: string) => view.setStatus(m),
             onAdopted: () => {
               view.clearLoading();
-              if (winRef) showWindowGroup(winRef);
+              if (primaryWindow) showWindowGroup(primaryWindow);
             },
             onFailed: (message: string) => {
               try {
@@ -345,14 +349,14 @@ export function create() {
               } catch {
                 /* ignore */
               }
-              if (winRef) destroyWindowGroup(winRef);
+              if (primaryWindow) destroyWindowGroup(primaryWindow);
               void alertDialog(message, { title: useBoxed ? "BoxedWine" : "Wine" });
             },
-            setTitle: (t: string) => chrome.setTitle(t),
-            getPrimaryWin: () => winRef,
+            setTitle: (t: string) => window.title(t),
+            getPrimaryWin: () => primaryWindow,
           };
           driver = useBoxed
-            ? createBoxedWineDriver(el, cbs, {
+            ? createBoxedWineDriver(view.host, cbs, {
                 appZip: packagedBoxed ? boxedPkg!.appZip : "app.zip",
                 appZipBytes: packagedBoxed ? undefined : appZipBytes,
                 program,
@@ -360,12 +364,11 @@ export function create() {
                 instanceKey: String(entry.id ?? entry.path),
                 decorations: mode,
               })
-            : createWineWorkerDriver(el, cbs, mode, group);
-        });
+            : createWineWorkerDriver(view.host, cbs, mode, group);
+        }
         return { driver: driver!, booted: false };
       },
     );
-    winRef = win;
     const inst = value;
     instRef = inst;
     onWindowClose(win, () => {
@@ -510,10 +513,10 @@ export function create() {
         minWidth: 480,
         minHeight: 300,
       },
-      (chrome) => {
-        chrome.setTitle("Wine");
+      (window) => {
+        window.title("Wine");
         let viewRef: DemosViewHandle | undefined;
-        const view = buildDemosView(chrome, {
+        const view = buildDemosView(window, {
           groups: ALL_DEMO_GROUPS,
           onRun: (demo) => void runDemo(viewRef!, demo),
           onRemove: (demo) => void removeDemoFlow(viewRef!, demo),
@@ -524,19 +527,21 @@ export function create() {
         return view;
       },
     );
+    catalogViews.add(value);
+    onWindowClose(win, () => {
+      catalogViews.delete(value);
+      value.dispose();
+    });
     showWindowGroup(win);
     void refreshCatalog(value);
   }
 
   function hide(): void {
-    for (const w of appWindows("wine")) hideWindowGroup(w);
+    for (const w of getAllInstanceWindows("wine")) hideWindowGroup(w);
   }
 
   function isVisible(): boolean {
-    return appWindows("wine").some(
-      (w: unknown) =>
-        !(w as { classList: { contains(name: string): boolean } }).classList.contains("minimized"),
-    );
+    return isAppWindowVisible("wine");
   }
 
   return {
@@ -556,6 +561,8 @@ export function create() {
     onQuit(): void {
       for (const d of drivers) d.teardown();
       drivers.clear();
+      for (const view of catalogViews) view.dispose();
+      catalogViews.clear();
     },
   };
 }

@@ -1,0 +1,163 @@
+// Renderer-neutral contract for the retained rich-text capability. The
+// vocabulary is deliberately document-shaped: HTML is Page's persisted codec,
+// while native nodes, ranges, selectors, classes, CSS, and events remain
+// renderer-private.
+
+import type { Rect } from "./types.ts";
+
+export type RichTextProfile = "word-processor";
+
+export interface RichTextRange {
+  readonly from: number;
+  readonly to: number;
+}
+
+export interface RichTextSelection extends RichTextRange {
+  readonly direction: "forward" | "backward" | "none";
+}
+
+export interface RichTextInputSample {
+  readonly inputType: string;
+  readonly data: string | null;
+  readonly composing: boolean;
+}
+
+export interface RichTextPasteSample {
+  readonly text: string;
+  readonly html: string;
+  readonly shift: boolean;
+}
+
+export type RichTextPasteVerdict =
+  | "default"
+  | "cancel"
+  | { readonly insertText: string }
+  | { readonly insertHtml: string };
+
+export interface RichTextEmbedInfo {
+  readonly id: string;
+  readonly kind: "fancytext" | "clipart";
+  readonly from: number;
+  readonly rect: Rect;
+}
+
+export interface RichTextLinkInfo {
+  readonly from: number;
+  readonly to: number;
+  readonly href: string;
+  readonly text: string;
+}
+
+export interface RichTextHtmlNode {
+  readonly nodeType: number;
+  readonly nodeValue: string | null;
+  readonly tagName: string;
+  readonly textContent: string;
+  readonly childNodes: readonly RichTextHtmlNode[];
+  readonly children: readonly RichTextHtmlNode[];
+  readonly attrs: Readonly<Record<string, string>>;
+  readonly outerHTML: string;
+}
+
+export type RichTextFormatCommand =
+  | "bold"
+  | "italic"
+  | "underline"
+  | "strikeThrough"
+  | "subscript"
+  | "superscript"
+  | "justifyLeft"
+  | "justifyCenter"
+  | "justifyRight"
+  | "insertUnorderedList"
+  | "insertOrderedList"
+  | "outdent"
+  | "indent"
+  | "undo"
+  | "redo"
+  | "formatBlock"
+  | "fontName"
+  | "fontSize"
+  | "foreColor";
+
+export interface RichTextFormatState {
+  readonly active: ReadonlySet<RichTextFormatCommand>;
+  readonly block: string;
+}
+
+export type RichTextAction =
+  | { readonly type: "read-html" }
+  | { readonly type: "set-html"; readonly html: string }
+  | { readonly type: "read-offset-text" }
+  | { readonly type: "read-plain-text" }
+  | { readonly type: "read-length" }
+  | { readonly type: "read-nodes" }
+  | { readonly type: "read-selection" }
+  | { readonly type: "set-selection"; readonly selection: RichTextRange }
+  | { readonly type: "read-selected-text" }
+  | {
+      readonly type: "format";
+      readonly command: RichTextFormatCommand;
+      readonly value?: string;
+    }
+  | {
+      readonly type: "read-format-state";
+      readonly commands: readonly RichTextFormatCommand[];
+    }
+  | {
+      readonly type: "insert-inline";
+      readonly html: string;
+      readonly at?: RichTextRange;
+    }
+  | { readonly type: "read-link"; readonly at: number }
+  | {
+      readonly type: "set-link";
+      readonly range: RichTextRange;
+      readonly href: string | null;
+      readonly text?: string;
+    }
+  | {
+      readonly type: "set-highlights";
+      readonly ranges: readonly RichTextRange[];
+      readonly activeIndex: number;
+    }
+  | { readonly type: "clear-highlights" }
+  | { readonly type: "reveal-highlight"; readonly index: number }
+  | { readonly type: "replace-range"; readonly range: RichTextRange; readonly text: string }
+  | { readonly type: "read-selected-embed" }
+  | { readonly type: "read-embed-rect"; readonly embedId: string }
+  | { readonly type: "read-embed-layout"; readonly embedId: string }
+  | {
+      readonly type: "read-embed-attribute";
+      readonly embedId: string;
+      readonly name: "data-text" | "data-style";
+    }
+  | {
+      readonly type: "replace-embed";
+      readonly embedId: string;
+      readonly html: string;
+    }
+  | { readonly type: "remove-embed"; readonly embedId: string }
+  | { readonly type: "select-embed"; readonly embedId: string | null }
+  | {
+      readonly type: "set-embed-layout";
+      readonly embedId: string;
+      readonly layout: "left" | "right" | "inline";
+    }
+  | { readonly type: "set-editable"; readonly editable: boolean }
+  | { readonly type: "focus" }
+  | { readonly type: "read-host-rect" }
+  | { readonly type: "print" }
+  | { readonly type: "export-pdf" };
+
+export type RichTextResult =
+  | { readonly type: "string"; readonly value: string }
+  | { readonly type: "nullable-string"; readonly value: string | null }
+  | { readonly type: "number"; readonly value: number }
+  | { readonly type: "nodes"; readonly value: readonly RichTextHtmlNode[] }
+  | { readonly type: "selection"; readonly value: RichTextSelection | null }
+  | { readonly type: "format-state"; readonly value: RichTextFormatState }
+  | { readonly type: "link"; readonly value: RichTextLinkInfo | null }
+  | { readonly type: "embed"; readonly value: RichTextEmbedInfo | null }
+  | { readonly type: "rect"; readonly value: Rect | null }
+  | { readonly type: "bytes-task"; readonly value: Promise<Uint8Array> };

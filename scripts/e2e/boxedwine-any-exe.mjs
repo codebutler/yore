@@ -26,7 +26,7 @@ await page.goto(`${BASE}/?user=boxedany&mocknet=1`, {
   timeout: 120000,
 });
 await page.waitForFunction(
-  () => !!document.querySelector("yore-taskbar") && !!navigator.serviceWorker?.controller,
+  () => !!document.querySelector("#yore-taskbar") && !!navigator.serviceWorker?.controller,
   null,
   { timeout: 90000 },
 );
@@ -36,7 +36,7 @@ await page.evaluate(() => {
 });
 await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(
-  () => !!document.querySelector("yore-taskbar") && !!navigator.serviceWorker?.controller,
+  () => !!document.querySelector("#yore-taskbar") && !!navigator.serviceWorker?.controller,
   null,
   { timeout: 90000 },
 );

@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../../ui-environment.ts";
 // Week/day timeline view — a 7- (or 1-) column hourly grid built as toolkit
 // widgets. Timed events are absolutely positioned blocks; all-day events sit
 // in a header strip above the timeline. Clicking empty space in a column
@@ -7,7 +8,17 @@
 // day.ts) — same contract as month.ts: a pure builder returning a fresh
 // widget tree per render, no DOM lifecycle of its own.
 
-import { Box, accent, fg, type Widget, type ClickInfo } from "../../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  accentColor as accent,
+  foregroundColor as fg,
+  hexColor as hex,
+  rgbColor as rgb,
+  transparentColor as transparent,
+  fr,
+  px,
+  type Widget,
+} from "../../../../sdk/gui/toolkit.ts";
 import {
   startOfWeek,
   addDays,
@@ -51,16 +62,16 @@ export function buildTimelineView(
   const winEnd = addDays(start, cols).getTime();
   const events = expandEvents(rawEvents, { start: winStart, end: winEnd }) as CalEvent[];
 
-  const gridCols = `56px repeat(${cols}, 1fr)`;
+  const gridCols = [px(56), ...Array.from({ length: cols }, () => fr(1))];
 
   // Header row: blank gutter cell + per-day labels.
-  const header = new Box().gridCols(gridCols).bg(accent(0.06)).borderBottom(accent(0.3));
+  const header = new Box().gridTracks(gridCols).bg(accent(0.06)).borderBottom(accent(0.3));
   header.child(gutterCell());
   for (const day of days) header.child(dayHeadCell(day, sameDay(day, today)));
 
   // All-day strip — one row of chips per day. Hidden when no all-day
   // events fall within the visible range.
-  const allDayStrip = new Box().gridCols(gridCols).bg(accent(0.06)).borderBottom(accent(0.3));
+  const allDayStrip = new Box().gridTracks(gridCols).bg(accent(0.06)).borderBottom(accent(0.3));
   allDayStrip.child(gutterCell("all-day"));
   let anyAllDay = false;
   for (const day of days) {
@@ -93,26 +104,36 @@ export function buildTimelineView(
 
   const grid = new Box()
     .relative()
-    .gridCols(`repeat(${cols}, 1fr)`)
+    .gridCols(cols)
     .h(HOURS * HOUR_PX);
-  const hourLines = `repeating-linear-gradient(to bottom, transparent 0 ${HOUR_PX - 1}px, ${accent(0.18)} ${HOUR_PX - 1}px ${HOUR_PX}px)`;
   for (const day of days) {
     const isToday = sameDay(day, today);
     const col = new Box()
       .relative()
       .borderRight(accent(0.12))
-      .bg(isToday ? `${hourLines} ${accent(0.04)}` : hourLines)
+      .bg(isToday ? accent(0.04) : transparent())
+      .repeatingLinearGradient(180, [
+        { color: transparent(), position: px(0) },
+        { color: transparent(), position: px(HOUR_PX - 1) },
+        { color: accent(0.18), position: px(HOUR_PX - 1) },
+        { color: accent(0.18), position: px(HOUR_PX) },
+      ])
       .cursor("pointer")
       .onClick((e) => onCreate(hourAt(day, e)))
       .onRightClick((e) => {
         const whenHour = hourAt(day, e);
         const whenDayStart = new Date(day);
         whenDayStart.setHours(9, 0, 0, 0);
-        openContextMenu(e.x, e.y, [
-          { header: formatDateLong(day) },
-          { label: `New Event at ${formatTime(whenHour)}`, action: () => onCreate(whenHour) },
-          { label: "New Event at 9:00 AM", action: () => onCreate(whenDayStart) },
-        ]);
+        openContextMenu(
+          e.x,
+          e.y,
+          [
+            { header: formatDateLong(day) },
+            { label: `New Event at ${formatTime(whenHour)}`, action: () => onCreate(whenHour) },
+            { label: "New Event at 9:00 AM", action: () => onCreate(whenDayStart) },
+          ],
+          desktopEnvironment(),
+        );
       });
     for (const ev of events) {
       if (ev.allDay) continue;
@@ -122,7 +143,11 @@ export function buildTimelineView(
     grid.child(col);
   }
 
-  const body = new Box().growAuto().relative().gridCols("56px 1fr").scroll();
+  const body = new Box()
+    .growAuto()
+    .relative()
+    .gridTracks([px(56), fr(1)])
+    .scroll();
   body.children([gutter, grid]);
 
   // Now-marker — only render when "today" is within the visible range.
@@ -134,10 +159,10 @@ export function buildTimelineView(
         .left(56)
         .right(0)
         .h(1)
-        .bg("rgb(201 58 58)")
+        .bg(rgb(201, 58, 58))
         .noPointer()
         .z(2)
-        .shadow("0 0 4px rgb(201 58 58 / 0.6)")
+        .shadow(rgb(201, 58, 58, 0.6), 0, 0, 4)
         .top((minutes / 60) * HOUR_PX),
     );
   }
@@ -148,7 +173,7 @@ export function buildTimelineView(
   return root;
 }
 
-function hourAt(day: Date, click: ClickInfo): Date {
+function hourAt(day: Date, click: { readonly y: number; readonly top: number }): Date {
   const y = click.y - click.top;
   const hour = Math.max(0, Math.min(23, Math.floor(y / HOUR_PX)));
   const when = new Date(day);
@@ -195,19 +220,19 @@ function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   const color = categoryColor(ev.category || "other");
   const label = ev.title || "(untitled)";
   return new Box()
-    .bg(color)
-    .color("rgb(255 255 255)")
+    .bg(hex(color))
+    .color(rgb(255, 255, 255))
     .padX(4)
     .padY(1)
     .size(11)
     .rounded(2)
     .cursor("pointer")
     .ellipsis()
-    .hover((s) => s.bg(brighten(color)))
+    .hover((s) => s.bg(hex(brighten(color))))
     .tooltip(label)
     .text(label)
-    .on("click", (e) => {
-      e.stopPropagation();
+    .onClick((event) => {
+      event.consume();
       onEdit(ev);
     });
 }
@@ -236,9 +261,9 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .right(2)
     .top((topMin / 60) * HOUR_PX)
     .h((heightMin / 60) * HOUR_PX)
-    .bg(color)
-    .color("rgb(255 255 255)")
-    .border("rgb(0 0 0 / 0.18)")
+    .bg(hex(color))
+    .color(rgb(255, 255, 255))
+    .border(rgb(0, 0, 0, 0.18))
     .rounded(2)
     .size(11)
     .lineHeight(1.2)
@@ -249,11 +274,11 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .items("stretch")
     .gap(1)
     .clip()
-    .hover((s) => s.bg(brighten(color)))
+    .hover((s) => s.bg(hex(brighten(color))))
     .tooltip(tip)
     .children([timeLbl, titleLbl])
-    .on("click", (e) => {
-      e.stopPropagation();
+    .onClick((event) => {
+      event.consume();
       onEdit(ev);
     });
 }

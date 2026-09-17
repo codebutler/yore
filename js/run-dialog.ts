@@ -1,6 +1,7 @@
+import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
-// autocomplete uses sdk/gui/listbox.ts's typeahead-listbox primitive —
+// autocomplete uses the toolkit's retained typeahead-listbox primitive —
 // an anchored, update-in-place popup that floats above the dialog (no
 // backdrop, dialog anchored bottom-left); the input never loses focus
 // while it's open (arrow keys move a caller-owned highlight, rows
@@ -8,39 +9,35 @@
 //
 // Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
 //
-// This module is in js/main.js's pre-swControlled static import graph (it's
-// imported at boot so the F2 handler is armed immediately), so it must not
-// statically import a .ts module — the first uncontrolled page load can't
-// transpile raw TypeScript. sdk/gui/listbox.ts + sdk/gui/toolkit.ts (for the
-// suggestion rows) are loaded lazily instead, on first actual open — always
-// well after the service worker has taken control.
+// The suggestion UI is loaded lazily on first open so arming the global F2
+// handler does not construct or evaluate the popup engine.
 
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import type { ListboxHandle } from "../sdk/gui/listbox.ts";
-import type { GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
+import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
+import type { ListboxHandle } from "../sdk/gui/toolkit.ts";
+import type { GlyphIcon, GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { mountWindow } from "./app-mount.ts";
 import { APPS, openApp, loadAppModule } from "./app-registry.ts";
 import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import { openEntry } from "./file-opener.ts";
-import { paintGlyph, glyphForEntry } from "./icon-glyph.ts";
+import { glyphForEntry, glyphFromName } from "./icon-glyph.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.ts";
-import { pickPath } from "./file-picker.ts";
-import { importCss } from "./css-import.ts";
+import type { WindowHandle } from "../sdk/platform/window.ts";
+import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
+import { viewport } from "../sdk/platform/viewport.ts";
 
 const MAX_SUGGESTIONS = 8;
 
 // One autocomplete row: a VFS path match or a windowed-app match.
 type Suggestion =
   | { kind: "path"; entry: VfsEntry; label?: string; icon: GlyphSpec | null }
-  | { kind?: undefined; id: string; label: string; icon: string | null };
+  | { kind?: undefined; id: string; label: string; icon: GlyphIcon | null };
 
 // The toolkit Input widget — RunState/activeInput hold this widget handle
 // (not a raw <input>) once the popup engine loads. Type-only reference to the
-// (dynamically loaded) toolkit module — erased at transpile time, same
-// pattern as `ToolkitMod` below, so this stays legal in the pre-swControlled
-// static import graph.
-type InputWidget = InstanceType<(typeof import("../sdk/gui/toolkit.ts"))["Input"]>;
+// (dynamically loaded) toolkit module — erased at transpile time.
+type InputWidget = InstanceType<(typeof ToolkitModule)["Input"]>;
 
 interface RunState {
   input: InputWidget;
@@ -53,73 +50,67 @@ interface RunState {
 // need. Cached after first resolution — the module graph is warm for every
 // open after the first (see the header comment for why this can't be a
 // static import).
-type ToolkitMod = typeof import("../sdk/gui/toolkit.ts");
+type ToolkitMod = typeof ToolkitModule;
 type PopupEngine = {
-  openListbox: (typeof import("../sdk/gui/listbox.ts"))["openListbox"];
+  openListbox: ToolkitMod["openListbox"];
   Box: ToolkitMod["Box"];
   Span: ToolkitMod["Span"];
   Input: ToolkitMod["Input"];
   Button: ToolkitMod["Button"];
-  accent: ToolkitMod["accent"];
-  fg: ToolkitMod["fg"];
+  Glyph: ToolkitMod["Glyph"];
+  accent: ToolkitMod["accentColor"];
+  hex: ToolkitMod["hexColor"];
 };
 let enginePromise: Promise<PopupEngine> | null = null;
 function loadPopupEngine() {
-  return (enginePromise ??= Promise.all([
-    import("../sdk/gui/listbox.ts"),
-    import("../sdk/gui/toolkit.ts"),
-  ]).then(([listboxMod, toolkitMod]) => ({
-    openListbox: listboxMod.openListbox,
+  return (enginePromise ??= import("../sdk/gui/toolkit.ts").then((toolkitMod) => ({
+    openListbox: toolkitMod.openListbox,
     Box: toolkitMod.Box,
     Span: toolkitMod.Span,
     Input: toolkitMod.Input,
     Button: toolkitMod.Button,
-    accent: toolkitMod.accent,
-    fg: toolkitMod.fg,
+    Glyph: toolkitMod.Glyph,
+    accent: toolkitMod.accentColor,
+    hex: toolkitMod.hexColor,
   })));
 }
 
 // Run's body is built as sdk/gui toolkit widgets (see buildBody below) — every
 // visual property is a fluent call, so this module never depended on the
 // deleted css/yore-dialog.css's `.yore-dialog-body`/`.yore-dialog-buttons`/
-// `.yore-dialog-btn` rules, nor css/yore-run-dialog.css's body-content rules, to
-// render correctly (same discipline as js/dialog.js's PR1 conversion). Only
-// the window-frame rule (suppressing yore-run-dialog's roll-up button) is left
-// in CSS — chrome selectors can't be expressed as a widget call; the force-
+// `.yore-dialog-btn` rules to render correctly (same discipline as
+// js/dialog.js's PR1 conversion). The shared frame template owns Run's closed
+// collapse-control option. The force-
 // active rules that keep Run's OWN buttons clickable while unfocused live in
 // sdk/gui/window-surface.ts's FRAME_CSS (`.yore-window.yore-run-dialog`, epic
 // #420 dialogs PR4 — relocated from css/yore-dialog.css, which co-tenanted
 // both dialogs and Run). (The autocomplete popup is a separate
-// sdk/gui/listbox.ts floater, styled with fluent toolkit widget calls — see
+// retained Listbox floater, styled with fluent toolkit widget calls — see
 // buildSuggestionRow below — not CSS either.)
-const runSheets = [importCss(import.meta.url, "../css/yore-run-dialog.css")];
-
 // The mounted Run window — a .yore-window div plus the window-manager's
 // expando methods this module touches.
-type RunWin = HTMLElement & { activate?: () => void };
+type RunWin = WindowHandle;
 
 let activeWin: RunWin | null = null;
 let activeListbox: ListboxHandle<Suggestion> | null = null; // once open
 let activeInput: InputWidget | null = null;
 let activeKeyUnregister: (() => void) | null = null;
-let activeOutsideListener: ((e: PointerEvent) => void) | null = null;
 
 function close() {
   if (activeKeyUnregister) {
     activeKeyUnregister();
     activeKeyUnregister = null;
   }
-  if (activeOutsideListener) {
-    document.removeEventListener("pointerdown", activeOutsideListener, true);
-    activeOutsideListener = null;
-  }
   closePopup();
   if (activeWin) {
     const w = activeWin;
     activeWin = null;
     activeInput = null;
-    w.classList.remove("visible"); // yore-window fade-out
-    setTimeout(() => w.remove(), 140);
+    // Run is short-lived, but it is still a normal mounted window. Route its
+    // teardown through the shared close lifecycle so renderer effects, frame
+    // state, process notification, retained-widget disposal, and focus repair
+    // have the same single owner as every other window.
+    void import("./window-actions.ts").then(({ destroyWindowGroup }) => destroyWindowGroup(w));
   }
 }
 
@@ -134,10 +125,14 @@ function closePopup() {
 // static at runtime. kind:'app' matches what launchApp toggles cleanly
 // (excludes wallpapers/savers/games-as-takeovers).
 function appCandidates() {
-  const out: { id: string; label: string; icon: string | null }[] = [];
+  const out: { id: string; label: string; icon: GlyphIcon | null }[] = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== "app") continue;
-    out.push({ id, label: entry.label || id, icon: entry.icon || null });
+    out.push({
+      id,
+      label: entry.label || id,
+      icon: entry.icon ? glyphFromName(entry.icon) : null,
+    });
   }
   return out;
 }
@@ -271,7 +266,7 @@ export async function openRunDialog(initialValue = "") {
   // renderSuggestions) can just close over `engine` without re-checking
   // readiness per keystroke.
   const engine = await loadPopupEngine();
-  const { Box, Input, Button, accent } = engine;
+  const { Box, Input, Button, accent, hex } = engine;
 
   // Body content only — the titlebar/close/frame come from yore-window once
   // this is mounted below. Run is a non-modal floating window (no backdrop).
@@ -281,31 +276,20 @@ export async function openRunDialog(initialValue = "") {
   // rule won every overlapping property, so only its own declarations ever
   // painted — "port what painted").
   const bodyBox = new Box().padT(10).padX(12).padB(12).size(15);
-  // `.el` boundary: mountWindow's `body:` option (js/app-mount.ts) takes raw
-  // DOM Nodes, not toolkit widgets — this module mounts directly via
-  // mountWindow rather than the toolkitApp lifecycle, so the widget tree's
-  // root elements cross into that DOM-level API here.
-  const body = bodyBox.el;
 
   bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
 
-  // Bare Input, no toolkit chrome — the adopted base sheet's
-  // `input[type="text"]` rule (font/size/letter-spacing/color/bg/border/
-  // padding/box-sizing) out-specifies `.yore-run-input`'s own resting
-  // declarations at every overlapping property (0-1-1 beats 0-1-0), so the
-  // base face is what actually painted at rest; only `.yore-run-input:focus`'s
-  // border-color + box-shadow (a :focus-qualified class selector beats the
-  // base's plain `input:focus`) ever won. "Port what painted", not "fix".
-  const input = new Input({ bare: true }).w("100%").focusStyle((s) => {
-    // `shadow` isn't in the toolkit's StyleRefinement key list (yet), but
-    // the refinement object IS the widget, so the call captures fine at
-    // runtime — restate that structurally rather than widening the toolkit.
-    (s.border(accent(0.95)) as unknown as { shadow: (v: string) => void }).shadow(
-      `0 0 0 1px ${accent(0.35)}`,
-    );
-  });
-  input.attr("spellcheck", "false");
-  input.attr("autocomplete", "off");
+  // Always show a border — only its color signals focus — so focusing or
+  // blurring the field never changes the box size (a border that appears
+  // from nothing shifts everything below it).
+  const input = new Input({ bare: true })
+    .w("100%")
+    .border(accent(0.35))
+    .focusStyle((s) => {
+      s.border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1);
+    });
+  input.spellcheck(false);
+  input.autocomplete("off");
   if (initialValue) input.value(initialValue);
   bodyBox.child(input);
   activeInput = input;
@@ -315,26 +299,32 @@ export async function openRunDialog(initialValue = "") {
   // `--c-error` custom property with that literal as its fallback, so the
   // fallback is what actually painted in every theme; not a token this
   // module invents, "port what painted"). Hidden unless there's a message.
-  const errorWidget = new Box().mT(6).size(13).color("rgb(200 60 60 / 1)");
+  const errorWidget = new Box().mT(6).size(13).color(hex("#c83c3c"));
   errorWidget.setHidden(true);
   bodyBox.child(errorWidget);
 
   const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
-  // `.el` boundary: same mountWindow `body:` reason as `body` above.
-  const btns = btnsBox.el;
   // Browse… sits far-left (margin-right:auto) — opens the file picker as a
   // SHEET attached to this Run window (it slides out of Run, dimming it),
   // and fills the input with the chosen path. Run stays open underneath.
   const browseWidget = new Button("Browse…").dialog();
-  browseWidget.style("margin-right", "auto");
-  browseWidget.on("mousedown", async (e) => {
-    e.preventDefault();
+  browseWidget.mR("auto");
+  browseWidget.onPointerPress(async (event) => {
+    event.preventDefault();
+    const owner = activeWin;
+    if (!owner) return;
+    const { pickPath } = await import("./file-picker.ts");
+    if (activeWin !== owner) return;
     const picked = await pickPath({
       title: "Browse",
       mode: "any",
       startPath: "/Home",
-      parent: activeWin,
+      parent: semanticWindowForHandle(owner),
     });
+    // The picker can outlive the Run instance that opened it. A late result
+    // must not write to or focus a disposed input, or mutate a newly opened
+    // Run window through the module-level active state.
+    if (activeWin !== owner) return;
     if (picked) {
       input.value(picked);
       updateSuggestions();
@@ -343,14 +333,14 @@ export async function openRunDialog(initialValue = "") {
   });
   btnsBox.child(browseWidget);
   const cancelWidget = new Button("Cancel").dialog();
-  cancelWidget.on("mousedown", (e) => {
-    e.preventDefault();
+  cancelWidget.onPointerPress((event) => {
+    event.preventDefault();
     close();
   });
   btnsBox.child(cancelWidget);
   const okWidget = new Button("Run").dialog({ primary: true });
-  okWidget.on("mousedown", (e) => {
-    e.preventDefault();
+  okWidget.onPointerPress((event) => {
+    event.preventDefault();
     activate(state);
   });
   btnsBox.child(okWidget);
@@ -371,10 +361,7 @@ export async function openRunDialog(initialValue = "") {
   // optional corner-overlay badge — the classic "doc with creator badge"
   // look), a nowrap label, and — for a path match — a right-ellipsized hint
   // showing the full VFS path. `Box`/`Span` come from the lazily-loaded
-  // toolkit (see loadPopupEngine); run-dialog.js is a classic (non-toolkit)
-  // module, so touching `.el` directly (for paintGlyph, which wants a raw
-  // DOM container) is fine — the no-DOM/toolkit-purity gates only cover
-  // js/apps/**/*.ts.
+  // toolkit (see loadPopupEngine).
   function buildSuggestionRow(s: Suggestion) {
     const row = new engine.Box().flexRow().gap(10).padX(10).padY(4).lineHeight("16px");
     const icoBox = new engine.Box()
@@ -385,36 +372,18 @@ export async function openRunDialog(initialValue = "") {
       .inlineFlex()
       .justify("center");
     if (s.icon) {
-      paintGlyph(icoBox.el, s.icon);
-      // Both rules below were previously run-dialog-only CSS (the now-deleted
-      // css/yore-run-dialog.css block) with no shared home elsewhere, so
-      // they're inlined here instead of reaching for a rule that no longer
-      // exists. Base .px-icon defaults to 1em (js/base-sheet.js) — force the
-      // classic 16px so the glyph doesn't shrink to the ambient font-size.
-      for (const glyphEl of icoBox.el.querySelectorAll<HTMLElement>(".px-icon")) {
-        glyphEl.style.width = "16px";
-        glyphEl.style.height = "16px";
-      }
-      // The corner-overlay badge (glyph.overlay — the classic "doc with
-      // creator badge" look) overrides that to a smaller corner chip.
-      const overlay = icoBox.el.querySelector<HTMLElement>(".yore-glyph-overlay");
-      if (overlay) {
-        overlay.style.position = "absolute";
-        overlay.style.right = "-3px";
-        overlay.style.bottom = "-3px";
-        overlay.style.width = "9px";
-        overlay.style.height = "9px";
-        overlay.style.color = "rgb(var(--c-accent) / 1)";
-        overlay.style.filter = [
-          "drop-shadow(1px 0 0 var(--bg-window))",
-          "drop-shadow(-1px 0 0 var(--bg-window))",
-          "drop-shadow(0 1px 0 var(--bg-window))",
-          "drop-shadow(0 -1px 0 var(--bg-window))",
-        ].join(" ");
-      }
+      icoBox.child(
+        new engine.Glyph(s.icon, {
+          box: 16,
+          icon: 16,
+          overlay: 9,
+          overlayOffset: -3,
+          accent: 1,
+        }),
+      );
     }
     row.child(icoBox);
-    row.child(new engine.Span(s.label).flexNone().whiteSpace("nowrap"));
+    row.child(new engine.Span(s.label).flexNone().nowrap());
     if (s.kind === "path" && s.entry?.path) {
       row.child(
         new engine.Span(s.entry.path).grow().align("right").opacity(0.55).size(13).ellipsis(),
@@ -429,26 +398,43 @@ export async function openRunDialog(initialValue = "") {
       return;
     }
     if (!activeListbox) {
-      activeListbox = engine.openListbox({
-        // A function, not a captured rect: Run's window can be dragged while
-        // the popup is open, so the anchor is re-measured on every render —
-        // matches the classic popup's per-render getBoundingClientRect().
-        anchor: () => input.rect(),
-        placement: "top-start",
-        matchWidth: true,
-        className: "yore-run-popup",
-        renderRow: buildSuggestionRow,
-        onActivate: (s, i) => {
-          state.selectedIndex = i;
-          activate(state);
-        },
-        onHover: (s, i) => {
-          if (state.selectedIndex !== i) {
+      const handle = engine.openListbox(
+        {
+          // A function, not a captured rect: Run's window can be dragged while
+          // the popup is open, so the anchor is re-measured on every render —
+          // matches the classic popup's per-render getBoundingClientRect().
+          anchor: () => input.rect(),
+          placement: "top-start",
+          matchWidth: true,
+          renderRow: buildSuggestionRow,
+          onActivate: (s, i) => {
             state.selectedIndex = i;
-            activeListbox?.setHighlight(i);
-          }
+            activate(state);
+          },
+          onHover: (s, i) => {
+            if (state.selectedIndex !== i) {
+              state.selectedIndex = i;
+              activeListbox?.setHighlight(i);
+            }
+          },
+          canDismissOutside: ({ x, y }) => {
+            if (hasOpenModalLayer()) return false;
+            const rect = activeWin?.screenRect();
+            return (
+              !rect ||
+              x < rect.left ||
+              x > rect.left + rect.width ||
+              y < rect.top ||
+              y > rect.top + rect.height
+            );
+          },
+          onDismiss: () => {
+            if (activeListbox === handle) activeListbox = null;
+          },
         },
-      });
+        input.requireEnvironment(),
+      );
+      activeListbox = handle;
     }
     activeListbox.setItems(state.suggestions);
     activeListbox.setHighlight(state.selectedIndex);
@@ -484,34 +470,31 @@ export async function openRunDialog(initialValue = "") {
   }
 
   input.onInput(() => updateSuggestions());
-  input.onKey((key, preventDefault) => {
-    if (key === "Enter") {
-      preventDefault();
+  input.onKey((event) => {
+    if (event.kind !== "down") return;
+    if (event.key === "Enter") {
       activate(state);
-      return;
+      return { type: "consume" };
     }
-    if (key === "ArrowDown") {
-      preventDefault();
+    if (event.key === "ArrowDown") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex = (state.selectedIndex + 1) % state.suggestions.length;
       updateHighlight();
-      return;
+      return { type: "consume" };
     }
-    if (key === "ArrowUp") {
-      preventDefault();
+    if (event.key === "ArrowUp") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex =
         (state.selectedIndex - 1 + state.suggestions.length) % state.suggestions.length;
       updateHighlight();
-      return;
+      return { type: "consume" };
     }
-    if (key === "Tab") {
+    if (event.key === "Tab") {
       const sel = state.suggestions[state.selectedIndex];
       if (!sel) return;
-      preventDefault();
       input.value((sel.kind === "path" ? sel.entry.path : sel.label) ?? "");
       updateSuggestions();
-      return;
+      return { type: "consume" };
     }
   });
 
@@ -525,56 +508,34 @@ export async function openRunDialog(initialValue = "") {
     classNames: "yore-run-dialog",
     noMinimize: true,
     noMaximize: true,
+    noCollapse: true,
     noResize: true,
     noTaskButton: true,
     rememberGeom: false,
     width: 360,
-    // This body is built entirely from sdk/gui toolkit widgets (Button etc.),
-    // so it needs the SAME base-sheet layering a toolkit window gets from
-    // js/gui-app.ts's toolkitApp — without it, base-sheet.js's plain
-    // (unlayered) `button`/`button:hover`/`button:active` rules always
-    // outrank a toolkit widget's compiled pseudo-state class (issue #107;
-    // see js/dialog.js's identical `layeredBase: true` comment for the full
-    // rationale — this module predates the toolkit window lifecycle too and
-    // mounts directly via mountWindow, so opting in here is the same fix).
-    layeredBase: true,
-    styles: runSheets,
-    body: [body, btns],
+    // The DOM renderer supplies the universal layered base for this toolkit body.
+    body: [bodyBox, btnsBox],
     onClose: () => close(),
   });
   activeWin = win;
-  // Anchor bottom-left, just above the taskbar. Under permanent html-canvas
-  // hosts, left/top live on the `yore-win-host` — poking `win.style` is a no-op
-  // (and mountWindow may already have cascaded a top-left seed). Dynamic
-  // import: this file is in the pre-SW boot graph and can't statically pull
-  // a `.ts` module.
+  // Anchor bottom-left, just above the taskbar. Under permanent compositor
+  // hosts, left/top live on the host — styling the semantic window is a no-op
+  // (and mountWindow may already have cascaded a top-left seed).
   {
     const { windowHandle } = await import("../sdk/platform/window.ts");
     const frame = windowHandle(win);
-    const h = frame.frameNode().offsetHeight() || win.offsetHeight || 121;
+    const h = frame.offsetSize().height || 121;
     frame.setFrame({
       left: 16,
-      top: Math.max(8, window.innerHeight - h - 56),
+      // Preserve main's 56px bottom offset explicitly.
+      top: Math.max(8, viewport().height - h - 56),
     });
   }
   // Run is a normal window for focus purposes: bring it to the front + make it
   // active on open (and it activates on click like any window). Browse opens
   // the picker with an explicit `parent`, so Run no longer needs to stay out of
   // the activation stack.
-  win.activate?.();
-
-  // A click outside Run dismisses the autocomplete popup but does NOT close
-  // Run itself — Run stays open until Esc / Cancel / Run / a pick. pointerdown
-  // capture so we beat any in-app handlers.
-  activeOutsideListener = (e: PointerEvent) => {
-    if (win.contains(e.target as Node | null)) return;
-    if (activeListbox?.contains(e.target as Node)) return;
-    // A dialog/sheet is open on top of Run (e.g. the Browse picker): let it
-    // own input — don't even close the popup from its dim.
-    if (document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim")) return;
-    closePopup();
-  };
-  document.addEventListener("pointerdown", activeOutsideListener, true);
+  win.activate();
 
   // Escape is staged: an open autocomplete popup swallows the first press
   // (just dismiss the suggestions), and only a second press — with no popup —
@@ -598,7 +559,7 @@ export async function openRunDialog(initialValue = "") {
 export function initRunDialog() {
   pushHandler("run-dialog-launcher", (e) => {
     if (e.key !== "F2") return false;
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+    if (e.meta || e.ctrl || e.alt || e.shift) return false;
     if (isTextInput(e)) return false;
     openRunDialog();
     return true;

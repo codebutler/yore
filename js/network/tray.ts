@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // YoreNet's always-on chrome: the tray icon (state glyph, click/context menu)
 // and the toasts that narrate a dial (progress while connecting, a Retry toast
 // when one fails). Split out of the fabric in issue #843 — this file knows
@@ -8,18 +9,18 @@
 // through its public API (ensureOnline / disconnect / cancelConnect).
 //
 // The Status window is loaded LAZILY (first time the user opens it), so the
-// boot graph — main.ts statically imports this module — never pulls the
-// toolkit in. Same discipline as the fabric's own `swControlled` note.
+// initial tray module evaluation never pulls the Status-window toolkit in.
 
 import {
   add as addTray,
   update as updateTray,
-  setStyleVars as setTrayStyleVars,
   flashActivity as flashTrayActivity,
 } from "../taskbar/tray.ts";
 import { notify, notifyProgress } from "../notify.ts";
 import { on as busOn } from "../bus.ts";
-import { MenuItem } from "../../sdk/gui/menu.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
+import type * as StatusWindowModule from "./status-window.ts";
+import { accentColor, foregroundColor, successColor, warningColor } from "../../sdk/gui/toolkit.ts";
 import {
   ensureOnline,
   disconnect,
@@ -34,11 +35,8 @@ import {
   type NetworkProgress,
 } from "./index.ts";
 
-// Dynamic import: this module is in main.ts's pre-swControlled boot graph, so
-// a static import of the .ts menu engine would break the first uncontrolled
-// page load — see main.ts's `swControlled` comment.
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
 }
 
 // ── Tray icon ───────────────────────────────────────────────────────────
@@ -52,18 +50,16 @@ const TRAY_ID = "network";
 // three unrelated icons.
 const TRAY_ICON = "px-modem";
 
-// State → tint. Tokens only (never raw hex) so both themes track — .px-icon
-// paints with `background-color: currentColor`, so setting `color` on the
-// tray element tints the mask.
+// State → tint. Semantic colors (never raw CSS) keep both themes in sync.
 //   offline    : dim  — present but inert
 //   connecting : warn — in progress
 //   online     : accent at 0 peers (reachable, nobody around yet),
 //                success once at least one peer is connected
 const TRAY_COLOR = {
-  offline: "rgb(var(--c-fg) / 0.45)",
-  connecting: "rgb(var(--c-warn) / 0.95)",
-  alone: "rgb(var(--c-accent) / 0.9)",
-  peered: "rgb(var(--c-success) / 0.95)",
+  offline: foregroundColor(0.45),
+  connecting: warningColor(0.95),
+  alone: accentColor(0.9),
+  peered: successColor(0.95),
 } as const;
 
 const LABEL_PER_STATE: Record<string, string> = {
@@ -87,8 +83,7 @@ function updateTrayForState() {
   }
   // The peer count moved out of the glyph and into the tooltip + Status
   // window; the tint distinguishes connected-with-peers from alone.
-  updateTray(TRAY_ID, { icon: TRAY_ICON, attention: false, label });
-  setTrayStyleVars(TRAY_ID, { color });
+  updateTray(TRAY_ID, { icon: TRAY_ICON, attention: false, label, color });
 }
 
 // ── Status window (lazy) ────────────────────────────────────────────────
@@ -96,7 +91,7 @@ function updateTrayForState() {
 // Held only once the user has actually opened Status. Until then the module
 // is never fetched, and "is Status open?" is trivially false — which is all
 // the fail-toast gate below needs.
-type StatusMod = typeof import("./status-window.ts");
+type StatusMod = typeof StatusWindowModule;
 let statusMod: StatusMod | null = null;
 
 async function loadStatus(): Promise<StatusMod> {
@@ -128,7 +123,7 @@ function trayClick() {
   else openNetworkStatus();
 }
 
-function trayContext(e: { clientX: number; clientY: number }) {
+function trayContext(e: { x: number; y: number }) {
   const state = getState();
   const items: MenuItem[] = [];
   if (state === "online") {
@@ -142,7 +137,7 @@ function trayContext(e: { clientX: number; clientY: number }) {
     label: "Status…",
     action: () => openNetworkStatus(),
   });
-  openContextMenu(e.clientX, e.clientY, items);
+  openContextMenu(e.x, e.y, items);
 }
 
 // ── Connect toast ───────────────────────────────────────────────────────
@@ -207,10 +202,7 @@ export function initNetwork() {
     onClick: trayClick,
     onContextMenu: trayContext,
   });
-  // The tint is a style var on the icon element, which only exists once the
-  // tray has rendered it — set it through the same path every later state
-  // change uses rather than leaving the first paint untinted.
-  setTrayStyleVars(TRAY_ID, { color: TRAY_COLOR.offline });
+  updateTray(TRAY_ID, { color: TRAY_COLOR.offline });
   networkState.on((next: string) => onStateChange(next));
   peerStatsProp.on(() => updateTrayForState());
   busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, onProgress);

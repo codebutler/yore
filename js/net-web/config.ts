@@ -13,6 +13,7 @@
 
 import { property as busProperty } from "../bus.ts";
 import { getIdentity } from "../net-fs/identity.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 // Authoring source — what Weave reads + writes. The user's working copy.
 export const SITE_ROOT = "/Home/Site";
@@ -31,7 +32,7 @@ export const TOPIC_SERVING_ENABLED = "yore.netweb.enabled";
 
 function readServing() {
   try {
-    return localStorage.getItem(SERVING_KEY) !== "0";
+    return readLocalStorage(SERVING_KEY) !== "0";
   } catch {
     return true;
   }
@@ -45,7 +46,7 @@ export function getServingEnabledSync() {
 
 export function setServingEnabled(on: boolean) {
   try {
-    localStorage.setItem(SERVING_KEY, on ? "1" : "0");
+    writeLocalStorage(SERVING_KEY, on ? "1" : "0");
   } catch {
     /* private mode */
   }

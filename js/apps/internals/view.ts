@@ -5,13 +5,11 @@
 // explicit mount/unmount tab controllers.
 
 import {
-  Window,
-  Box,
   Tabs,
   signal,
   bindWidget,
-  fg,
-  type WindowChrome,
+  foregroundColor as fg,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildProcessesTab } from "./view-processes.ts";
@@ -36,8 +34,8 @@ export interface InternalsView {
   dispose(): void;
 }
 
-export function buildInternalsView(chrome: WindowChrome): InternalsView {
-  const { dispose } = mountView(chrome, internalsView);
+export function buildInternalsView(window: Window): InternalsView {
+  const { dispose } = mountView(window, internalsView);
   return { dispose };
 }
 
@@ -52,11 +50,12 @@ function internalsView(cx: ViewCx): { root: Window } {
     .minH(0);
 
   // .mon-body (fill + fg-.9; VT323 inherits through the shadow boundary).
-  const win = new Window(cx.chrome).fill().color(fg(0.9)).child(tabs).child(body);
+  const win = cx.window;
+  win.fill().color(fg(0.9)).child(tabs).child(body);
   return { root: win };
 }
 
-function buildTab(id: string): Box {
+function buildTab(id: string) {
   switch (id) {
     case "performance":
       return buildPerformanceTab();

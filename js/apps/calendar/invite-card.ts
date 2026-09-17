@@ -11,28 +11,20 @@
 // (identity) plus calendar's own invites/categories/date modules, never the
 // Mail app module, so the Mail app carries no Calendar dependency.
 //
-// The card renders inside MAIL's window (js/apps/mail/mail-window.ts's
-// `createMailPreview` hands us its `.hostEl()` element directly), which is a
-// toolkit app — its shadow root already has the layered base sheets AND the
-// toolkit's compiled styleRule sheet adopted, so the toolkit widgets built
-// here (Button, Box, …) style correctly with zero extra plumbing. Mail is
-// singleton/toolkit end-to-end now (no classic document-rooted preview path
-// survives), so the "adopt into whatever root — Mail's shadow, or `document`
-// otherwise" case the old CSS-adoption machinery hedged against no longer
-// exists; this file needs no per-root stylesheet adoption at all.
-//
-// The container arrives as an opaque `unknown` handout (Mail's own driver
-// hands it over via its preview-renderer registry — `PreviewRenderer`'s
-// signature stays `unknown` on both sides by design, since the registry is
-// envelope/host-shape-agnostic; see js/mail/preview-renderers.ts) — narrowed
-// once to `Host` (it genuinely IS one: Mail's `createMailPreview` receives it
-// from `.hostEl()` and forwards it straight through), and the built widget
-// tree is handed back through it via `Widget.mountInto`, so this file is
-// DOM-free end to end (#627 Phase 3): checked with the no-DOM lib by
-// tsconfig.nodom.json.
+// The card is one retained widget subtree returned through Mail's kind-based
+// preview registry. Mail owns its placement and lifecycle; this renderer owns
+// only calendar-specific composition and actions.
 
-import { Box, Span, Label, Button, type Widget } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import {
+  Box,
+  Span,
+  Label,
+  Button,
+  rgbColor as rgb,
+  fr,
+  px,
+  type Widget,
+} from "../../../sdk/gui/toolkit.ts";
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
@@ -64,16 +56,17 @@ interface EnvelopeSlice {
 }
 
 function appendRow(card: Box, label: string, value: Widget): void {
-  const row = new Box().gridCols("70px 1fr").gap(6).size(13);
-  row.child(new Span(label).color("rgba(0, 0, 0, 0.5)").size(12));
+  const row = new Box()
+    .gridTracks([px(70), fr(1)])
+    .gap(6)
+    .size(13);
+  row.child(new Span(label).color(rgb(0, 0, 0, 0.5)).size(12));
   row.child(value);
   card.child(row);
 }
 
-export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): void {
+export function renderInviteCard(envUnknown: unknown): Widget {
   const env = envUnknown as EnvelopeSlice | null | undefined;
-  const host = hostUnknown as Host;
-  host.reset({ padding: "8px 0" });
 
   let payload: InvitePayload | null = null;
   try {
@@ -85,17 +78,18 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
   if (!payload || !payload.eventId) {
     const err = new Label()
       .text("(Could not parse invite payload.)")
-      .color("rgb(201 58 58)")
+      .color(rgb(201, 58, 58))
       .italic();
-    err.mountInto(host);
-    return;
+    return new Box().child(err);
   }
   const invite = payload;
 
-  const color = categoryColor(invite.category || "");
+  const colorHex = categoryColor(invite.category || "");
+  const colorValue = Number.parseInt(colorHex.slice(1), 16);
+  const color = rgb((colorValue >> 16) & 0xff, (colorValue >> 8) & 0xff, colorValue & 0xff);
   const card = new Box()
     .borderLeft(color, 3)
-    .bg("rgb(58 125 255 / 0.04)")
+    .bg(rgb(58, 125, 255, 0.04))
     .padX(12)
     .padY(8)
     .size(14)
@@ -106,7 +100,7 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
     new Label()
       .text("You have been invited")
       .size(11)
-      .upper()
+      .uppercase()
       .color(color)
       .letterSpacing(0.05)
       .weight(700),
@@ -152,22 +146,25 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
         .mT(4)
         .padX(8)
         .padY(4)
-        .bg("rgba(0, 0, 0, 0.04)")
+        .bg(rgb(0, 0, 0, 0.04))
         .size(13)
-        .whiteSpace("pre-wrap")
+        .preWrap()
         .text(invite.notes),
     );
   }
 
-  const status = new Label().size(12).color("rgba(0, 0, 0, 0.55)").minH(16);
+  const status = new Label()
+    .size(12)
+    .color(rgb(0, 0, 0, 0.55))
+    .minH(16);
   card.child(status);
 
   // The Accept/Decline rest-state colors are pinned regardless of hover —
   // the classic CSS locked them with `!important` (beating base.css's
   // `button:hover`/`:active` accent wash), so hover/active here re-assert
   // the same literal color instead of the Button default's accent wash.
-  const acceptColor = { bg: "rgb(44 168 95 / 0.18)", border: "rgb(44 168 95 / 0.5)" };
-  const declineColor = { bg: "rgb(201 58 58 / 0.12)", border: "rgb(201 58 58 / 0.4)" };
+  const acceptColor = { bg: rgb(44, 168, 95, 0.18), border: rgb(44, 168, 95, 0.5) };
+  const declineColor = { bg: rgb(201, 58, 58, 0.12), border: rgb(201, 58, 58, 0.4) };
   const acceptBtn = new Button("Accept")
     .minW(0)
     .h(22)
@@ -213,5 +210,5 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
 
   card.child(new Box().flexRow().gap(6).mT(4).children([acceptBtn, declineBtn]));
 
-  card.mountInto(host);
+  return new Box().padY(8).child(card);
 }

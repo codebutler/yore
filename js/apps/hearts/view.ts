@@ -1,27 +1,25 @@
-// Hearts body view — the toolkit chrome for the Hearts window: a menu strip
+// Hearts body view — the toolkit window for the Hearts window: a menu strip
 // (title + New + mute toggle) over the CardTable widget (the felt board —
 // every card element and press gesture lives inside it; #627 Phase 4 absorbed
-// the old DOM driver), plus the in-board overlay chrome as widgets: the Pass
+// the old DOM driver), plus the in-board overlay window as widgets: the Pass
 // button, the score panel, and the match-over card, all positioned absolutely
 // in board coordinates as the widget's children. Zero app CSS.
 
 import { CardTable } from "../../../sdk/gui/card-table.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
-  Grid,
   Label,
   Button,
   Icon,
   Spacer,
   each,
-  signal,
-  computed,
-  accent,
-  fg,
-  bgButton,
-  bgWindow,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  buttonColor as bgButton,
+  windowColor as bgWindow,
+  rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import type { MatchOverRow } from "./hearts.ts";
@@ -54,7 +52,7 @@ export interface HeartsView {
 // what painted. Toolkit Button's default is the wider dialog-command face, so
 // each property that differs is overridden.
 function menuButton(label?: string): Button {
-  const b = new Button(label)
+  const b = new Button()
     .minW(0)
     .size(16)
     .padX(10)
@@ -65,15 +63,9 @@ function menuButton(label?: string): Button {
     .color(fg(0.9))
     .hover((s) => s.bg(accent(0.12)))
     .active((s) => s.bg(accent(0.22)));
+  if (label !== undefined) b.text(label);
   return b;
 }
-
-// The classic `.hearts-board` felt gradient (identical to solitaire's, but
-// hearts paints it on the board itself — the Window behind stays bg-window).
-const FELT =
-  `radial-gradient(circle at 30% 20%, ${accent(0.08)}, transparent 60%),` +
-  `radial-gradient(circle at 70% 80%, ${accent(0.1)}, transparent 55%),` +
-  `${accent(0.05)}`;
 
 type HeartsViewBody = Omit<HeartsView, "dispose">;
 
@@ -85,7 +77,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   const matchOver = signal<MatchOverRow[] | null>(null);
 
   cx.action("new", () => {
-    cx.chrome.activate();
+    cx.window.activate();
     opts.onNew();
   });
   cx.action("mute", () => muted.set(opts.onToggleMute()));
@@ -93,14 +85,11 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
 
   const newBtn = menuButton("New")
     .tooltip("New game (N)")
-    .onClick(() => cx.dispatch("new"));
+    .onClick(() => void cx.dispatch("new"));
   const muteBtn = menuButton()
     .tooltip("Mute (M)")
-    .bindAttr(
-      "aria-pressed",
-      computed(() => (muted.get() ? "true" : "false")),
-    )
-    .onClick(() => cx.dispatch("mute"))
+    .bindPressed(muted)
+    .onClick(() => void cx.dispatch("mute"))
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
 
   const menu = new Box()
@@ -112,25 +101,20 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .padY(6)
     .borderBottom(accent(0.3))
     .bg(accent(0.06))
-    .child(
-      new Label().text("Hearts").font("'Instrument Serif', serif").size(20).color(fg()).padX(4),
-    )
+    .child(new Label().text("Hearts").serif().size(20).color(fg()).padX(4))
     .child(new Spacer())
     .child(newBtn)
     .child(muteBtn);
 
-  // ── the board + its overlay chrome ──
+  // ── the board + its overlay window ──
 
-  const table = new CardTable().bg(FELT);
+  const table = new CardTable().felt();
 
   // The classic `.hearts-pass-btn`: centered at the board's top edge.
-  const passBtn = new Button("Pass")
-    .absolute()
-    .top(6)
-    .left("50%")
-    .translate("-50%")
+  const passBtn = new Button()
+    .text("Pass")
     .minW(0)
-    .font("'VT323', monospace")
+    .mono()
     .size(16)
     .padY(4)
     .padX(16)
@@ -138,15 +122,17 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .bg(accent(0.18))
     .color(fg())
     .bindDisabled(computed(() => !passEnabled.get()))
-    .bindStyle(
-      "display",
-      computed(() => (passVisible.get() ? "" : "none")),
-    )
-    .bindStyle(
-      "opacity",
-      computed(() => (passEnabled.get() ? "" : "0.45")),
-    )
+    .bindVisible(passVisible)
+    .bindOpacity(computed(() => (passEnabled.get() ? 1 : 0.45)))
     .onClick(() => opts.onPassClick());
+  const passRow = new Box()
+    .absolute()
+    .top(6)
+    .left(0)
+    .right(0)
+    .flexRow()
+    .justify("center")
+    .child(passBtn);
 
   // The classic `.hearts-score`: top-right, one line per seat.
   const scorePanel = new Box()
@@ -178,31 +164,30 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .padX(22)
     .bg(bgWindow())
     .border(accent(0.5))
-    .shadow("0 8px 24px rgb(0 0 0 / 0.4)")
-    .font("'VT323', monospace")
+    .shadow(rgb(0, 0, 0, 0.4), 0, 8, 24)
+    .mono()
     .color(fg())
     .align("center")
     .child(
-      new Label()
-        .bindText(matchTitle)
-        .font("'Instrument Serif', serif")
-        .weight(400)
-        .size(30)
-        .letterSpacing(0.02)
-        .padB(12),
+      new Label().bindText(matchTitle).serif().weight(400).size(30).letterSpacing(0.02).padB(12),
     )
     .child(
       each(matchRows, (row) =>
-        new Grid()
-          .gridCols("24px 1fr auto")
+        new Box()
+          .flexRow()
           .gap(8)
           .padY(4)
           .padX(6)
           .size(18)
           .when(row.winner, (w) => w.bg(accent(0.16)).weight(600))
-          .child(new Label().text(String(row.place) + "."))
-          .child(new Label().text(row.seat))
-          .child(new Label().text(String(row.score))),
+          .child(
+            new Label()
+              .w(24)
+              .flexNone()
+              .text(String(row.place) + "."),
+          )
+          .child(new Label().grow().text(row.seat))
+          .child(new Label().flexNone().text(String(row.score))),
       ),
     )
     .child(
@@ -211,9 +196,10 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
         .flexRow()
         .justify("center")
         .child(
-          new Button("New Match")
+          new Button()
+            .text("New Match")
             .minW(0)
-            .font("'VT323', monospace")
+            .mono()
             .size(16)
             .padY(6)
             .padX(18)
@@ -226,28 +212,26 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     );
   const matchOverlay = new Box()
     .absolute()
-    .inset(0)
+    .top(0)
+    .right(0)
+    .bottom(0)
+    .left(0)
     .flexRow()
     .items("center")
     .justify("center")
-    .bg("rgb(0 0 0 / 0.35)")
+    .bg(rgb(0, 0, 0, 0.35))
     .z(1500)
     .backdropBlur(2)
-    .bindStyle(
-      "display",
-      computed(() => (matchOver.get() ? "" : "none")),
-    )
+    .bindVisible(computed(() => matchOver.get() !== null))
     .child(matchCard);
 
-  table.child(passBtn).child(scorePanel).child(matchOverlay);
+  // The overlays are ordinary retained CardTable children. Piles/cards are
+  // appended by the game after setup, so their z-bands paint over pass/score
+  // window while matchOverlay's explicit z(1500) remains modal.
+  table.child(passRow).child(scorePanel).child(matchOverlay);
 
-  const root = new Window(cx.chrome)
-    .flexCol()
-    .fill()
-    .bg(bgWindow())
-    .color(fg())
-    .child(menu)
-    .child(table);
+  const root = cx.window;
+  root.flexCol().fill().bg(bgWindow()).color(fg()).child(menu).child(table);
 
   return {
     root,
@@ -261,6 +245,6 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   };
 }
 
-export function buildHeartsView(chrome: WindowChrome, opts: HeartsViewOpts): HeartsView {
-  return mountView(chrome, (cx) => heartsView(cx, opts));
+export function buildHeartsView(window: Window, opts: HeartsViewOpts): HeartsView {
+  return mountView(window, (cx) => heartsView(cx, opts));
 }

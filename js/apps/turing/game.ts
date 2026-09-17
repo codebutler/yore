@@ -24,11 +24,12 @@ const PRESETS = [
 ];
 
 import type { ToyHost } from "../../lib/toy-shell-types.ts";
-import type { KeySample, PointerSample } from "../../../sdk/platform/dom.ts";
+import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 
 export function createGame(host: ToyHost) {
   let paused = false;
-  let imageData: ImageData | null = null;
+  let imageData: CanvasPixels | null = null;
   let rafId: number | null = null;
   let destroyed = false;
   let preset = PRESETS[0];
@@ -49,9 +50,7 @@ export function createGame(host: ToyHost) {
     // transform (the DPR one the host applied is meaningless here — we
     // write the backing buffer directly); restate identity for clarity.
     host.surface.setBacking(cols, rows);
-    const ctx = host.surface.ctx();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    imageData = ctx.createImageData(cols, rows);
+    imageData = { width: cols, height: rows, data: new Uint8ClampedArray(cols * rows * 4) };
     const N = cols * rows;
     U = new Float32Array(N);
     V = new Float32Array(N);
@@ -210,7 +209,7 @@ export function createGame(host: ToyHost) {
       data[off + 2] = b;
       data[off + 3] = a;
     }
-    host.surface.ctx().putImageData(imageData!, 0, 0);
+    host.surface.blitPixels(imageData!, 0, 0);
   }
 
   function loop() {

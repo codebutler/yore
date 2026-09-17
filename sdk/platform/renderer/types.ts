@@ -1,0 +1,2262 @@
+// Renderer-neutral retained UI protocol (#950).
+//
+// This vocabulary is deliberately closed and semantic. It must not grow
+// generic tag, attribute, selector, class, style-property, or native-call
+// operations. Concrete renderers choose native representation privately.
+
+import type {
+  RichTextAction,
+  RichTextEmbedInfo,
+  RichTextInputSample,
+  RichTextPasteSample,
+  RichTextPasteVerdict,
+  RichTextProfile,
+  RichTextResult,
+  RichTextSelection,
+} from "./rich-text-contract.ts";
+import type {
+  CodeEditorAction,
+  CodeEditorResult,
+  CodeEditorSelection,
+  CodeEditorState,
+} from "./code-editor-contract.ts";
+import type {
+  EngineSurfaceAction,
+  EngineSurfaceLocation,
+  EngineSurfaceLocationChange,
+  EngineSurfaceState,
+} from "./engine-surface-contract.ts";
+import type { MediaPlayerAction } from "./media-player-contract.ts";
+import type { CameraFrame, CameraSourceAction, DrawableFrame } from "./camera-source-contract.ts";
+import type {
+  CheckExecutorConfig,
+  CheckHostInputContract,
+  CheckRendererContract,
+} from "./check-control-contract.ts";
+import type {
+  SliderExecutionContract,
+  SliderHostInputContract,
+  SliderRendererContract,
+} from "./slider-control-contract.ts";
+import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
+import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
+import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
+import type { GlyphSpec } from "./glyph-contract.ts";
+import type { WebViewMessage } from "./web-view-contract.ts";
+import type {
+  TerminalKey,
+  TerminalMark,
+  TerminalNotification,
+  TerminalSurfaceAction,
+  TerminalSurfaceSize,
+  TerminalSurfaceState,
+  TerminalViewport,
+} from "./terminal-surface-contract.ts";
+import type { ExternalDropFile, FileDragExport } from "./file-transfer-contract.ts";
+import type {
+  SheetAction,
+  SheetCellCommit,
+  SheetClear,
+  SheetFill,
+  SheetImageAction,
+  SheetHistoryAction,
+  SheetResize,
+  SheetSelectionChange,
+  SheetState,
+} from "./sheet-contract.ts";
+import type {
+  SlideAction,
+  SlideHistoryAction,
+  SlideImageRequest,
+  SlideObjectChange,
+  SlideObjectEditRequest,
+  SlidePaintChange,
+  SlidePlayLink,
+  SlidePlayNavigation,
+  SlidePlayStop,
+  SlideResult,
+  SlideSelectionChange,
+  SlideState,
+  SlideTextEdit,
+} from "./slide-contract.ts";
+import type {
+  VectorCanvasAction,
+  VectorCanvasBounds,
+  VectorCanvasDoubleClick,
+  VectorCanvasPointerSample,
+  VectorCanvasState,
+  VectorCanvasTextEdit,
+} from "./vector-canvas-contract.ts";
+import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
+import type { KeyInput } from "../keyboard.ts";
+import type { CanvasImage, CanvasPixels, CanvasWorkerTransfer } from "./canvas-values-contract.ts";
+export type {
+  CanvasDither,
+  CanvasCameraSurface,
+  CanvasImage,
+  CanvasPixels,
+  CanvasPixelEditor,
+  CanvasWorkerTransfer,
+} from "./canvas-values-contract.ts";
+import type {
+  WindowFrameCommand,
+  WindowFrameCommandResult,
+  WindowFrameEvent,
+} from "./window-frame-contract.ts";
+export type {
+  EngineSurfaceAction,
+  DoomBootPolicy,
+  DoomMode,
+  DoomSurfaceController,
+  EngineSurfaceController,
+  EngineSurfaceKind,
+  EngineSurfaceLoad,
+  EngineSurfaceLocation,
+  EngineSurfaceLocationChange,
+  EngineSurfaceState,
+  GeckoPromptReply,
+  GeckoPromptRequest,
+  GeckoContextMenuActions,
+  GeckoContextMenuFlags,
+  GeckoContextMenuInfo,
+  GeckoContextMenuRequest,
+  GeckoSocket,
+  GeckoSurfaceController,
+} from "./engine-surface-contract.ts";
+export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
+export type {
+  CameraConstraints,
+  CameraFrame,
+  CameraSourceAction,
+  DrawableFrame,
+} from "./camera-source-contract.ts";
+export type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
+export type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
+export type {
+  InteractiveTerminalState,
+  TerminalConsoleState,
+  TerminalKey,
+  TerminalMark,
+  TerminalNotification,
+  TerminalSurfaceAction,
+  TerminalSurfaceSize,
+  TerminalSurfaceState,
+  TerminalViewport,
+} from "./terminal-surface-contract.ts";
+export type {
+  ExternalDropFile,
+  FileDragExport,
+  FileDragSource,
+  FileDropTarget,
+} from "./file-transfer-contract.ts";
+
+export type {
+  RichTextAction,
+  RichTextEmbedInfo,
+  RichTextFormatCommand,
+  RichTextFormatState,
+  RichTextHtmlNode,
+  RichTextInputSample,
+  RichTextLinkInfo,
+  RichTextPasteSample,
+  RichTextPasteVerdict,
+  RichTextProfile,
+  RichTextRange,
+  RichTextResult,
+  RichTextSelection,
+} from "./rich-text-contract.ts";
+export type {
+  CodeEditorAction,
+  CodeEditorCollaborationId,
+  CodeEditorLanguage,
+  CodeEditorResult,
+  CodeEditorSelection,
+  CodeEditorState,
+} from "./code-editor-contract.ts";
+export type {
+  SheetAction,
+  SheetCell,
+  SheetCellCommit,
+  SheetCellValue,
+  SheetClear,
+  SheetDocument,
+  SheetFill,
+  SheetImage,
+  SheetImageAction,
+  SheetHistoryAction,
+  SheetPosition,
+  SheetResize,
+  SheetSelection,
+  SheetSelectionChange,
+  SheetState,
+} from "./sheet-contract.ts";
+export type {
+  SlideAction,
+  SlideBackground,
+  SlideCard,
+  SlideDocument,
+  SlideHistoryAction,
+  SlideImageRequest,
+  SlideLayer,
+  SlideMode,
+  SlideObject,
+  SlideObjectChange,
+  SlideObjectEditRequest,
+  SlidePaintChange,
+  SlidePaintTool,
+  SlidePlayLink,
+  SlidePlayNavigation,
+  SlidePlayStop,
+  SlideResult,
+  SlideSelectionChange,
+  SlideState,
+  SlideTextEdit,
+  SlideTextRun,
+  SlideTool,
+} from "./slide-contract.ts";
+export type {
+  VectorCanvasAction,
+  VectorCanvasBounds,
+  VectorCanvasColorStop,
+  VectorCanvasDoubleClick,
+  VectorCanvasEffect,
+  VectorCanvasHit,
+  VectorCanvasHitKind,
+  VectorCanvasModifiers,
+  VectorCanvasNode,
+  VectorCanvasPointerSample,
+  VectorCanvasPaint,
+  VectorCanvasPathPoint,
+  VectorCanvasState,
+  VectorCanvasStroke,
+  VectorCanvasTextEdit,
+  VectorCanvasTextEditor,
+  VectorCanvasTransform,
+} from "./vector-canvas-contract.ts";
+export type { GlyphComposite, GlyphIcon, GlyphSpec } from "./glyph-contract.ts";
+export type { WebViewMessage } from "./web-view-contract.ts";
+export type {
+  PointerSample,
+  PointerStreamCtl,
+  PointerStreamOpts,
+} from "./pointer-stream-contract.ts";
+export type {
+  WindowDragMove,
+  WindowDragStart,
+  WindowFrameBooleanSource,
+  WindowFrameCommand,
+  WindowFrameCommandHandler,
+  WindowFrameCommandResult,
+  WindowFrameAppearance,
+  WindowFrameDispose,
+  WindowFrameEvent,
+  WindowFrameEventSink,
+  WindowFrameGeometry,
+  WindowFrameIdentity,
+  WindowFrameIntent,
+  WindowFrameKeyHandler,
+  WindowFrameKeyInfo,
+  WindowFrameLength,
+  WindowFrameOptions,
+  WindowFramePositionClamp,
+  WindowFrameProjectionInput,
+  WindowFrameProjectionState,
+  WindowFrameRect,
+  WindowFrameRendererContract,
+  PreparedWindowFrameProjection,
+  WindowFrameTitleEdit,
+  WindowGestureEnd,
+  WindowResizeStart,
+} from "./window-frame-contract.ts";
+
+export type WidgetId = number & { readonly __widgetId: unique symbol };
+
+export type WidgetKind =
+  | "application-window"
+  | "window-body"
+  | "surface"
+  | "screensaver-backdrop"
+  | "preview-stamp"
+  | "desktop-icon-label"
+  | "selection-marquee"
+  | "assistant-character"
+  | "window-close"
+  | "window-minimize"
+  | "window-maximize"
+  | "window-collapse"
+  | "window-resize"
+  | "window-titlebar"
+  | "window-title"
+  | "window-title-label"
+  | "box"
+  | "row"
+  | "column"
+  | "grid"
+  | "stack"
+  | "scroll-view"
+  | "split-view"
+  | "label"
+  | "text-run"
+  | "field-label"
+  | "text"
+  | "paragraph"
+  | "article"
+  | "code-block"
+  | "heading"
+  | "icon"
+  | "glyph"
+  | "icon-grid-label"
+  | "link"
+  | "image"
+  | "separator"
+  | "badge"
+  | "fieldset"
+  | "form"
+  | "legend"
+  | "button"
+  | "text-field"
+  | "text-area"
+  | "checkbox"
+  | "radio"
+  | "slider"
+  | "select"
+  | "option"
+  | "option-group"
+  | "progress"
+  | "list"
+  | "tree"
+  | "data-table"
+  | "table-head"
+  | "table-body"
+  | "table-row"
+  | "table-header-cell"
+  | "table-cell"
+  | "menu"
+  | "dialog"
+  | "sheet"
+  | "slide"
+  | "popover"
+  | "tooltip"
+  | "canvas"
+  | "rich-text-editor"
+  | "code-editor"
+  | "media-player"
+  | "web-view"
+  | "html-document"
+  | "engine-surface"
+  | "terminal-surface"
+  | "flash-console"
+  | "pdf-pages"
+  | "pdf-thumbnails"
+  | "wasm4-console"
+  | "vector-canvas";
+
+export type Length =
+  | { readonly unit: "px"; readonly value: number }
+  | { readonly unit: "em"; readonly value: number }
+  | { readonly unit: "character"; readonly value: number }
+  | { readonly unit: "percent"; readonly value: number }
+  | { readonly unit: "viewport-width"; readonly value: number }
+  | { readonly unit: "viewport-height"; readonly value: number }
+  | { readonly unit: "fraction"; readonly value: number }
+  | {
+      readonly unit: "calculation";
+      readonly left: Length;
+      readonly operator: "add" | "subtract";
+      readonly right: Length;
+    }
+  | {
+      readonly unit: "environment";
+      readonly name:
+        | "safe-area-inset-top"
+        | "safe-area-inset-right"
+        | "safe-area-inset-bottom"
+        | "safe-area-inset-left";
+    }
+  | { readonly unit: "none" }
+  | { readonly unit: "auto" }
+  | { readonly unit: "fill" }
+  | { readonly unit: "content" }
+  | { readonly unit: "max-content" };
+
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+export interface LayoutState {
+  readonly boxSizing?: "border-box" | "content-box";
+  readonly mode?: "block" | "row" | "column" | "grid" | "stack" | "contents";
+  readonly inline?: boolean;
+  readonly position?: "relative" | "absolute" | "fixed";
+  readonly inset?: Insets;
+  readonly top?: Length;
+  readonly right?: Length;
+  readonly bottom?: Length;
+  readonly left?: Length;
+  readonly width?: Length;
+  readonly height?: Length;
+  readonly minWidth?: Length;
+  readonly minHeight?: Length;
+  readonly maxWidth?: Length;
+  readonly maxHeight?: Length;
+  readonly grow?: number;
+  readonly shrink?: number;
+  readonly basis?: Length;
+  readonly gap?: number;
+  readonly rowGap?: number;
+  readonly columnGap?: number;
+  readonly padding?: Insets;
+  readonly paddingTop?: number;
+  readonly paddingTopSafeArea?: number;
+  readonly paddingRight?: number;
+  readonly paddingBottom?: number;
+  readonly paddingBottomSafeArea?: number;
+  readonly paddingLeft?: number;
+  readonly margin?: Insets;
+  readonly marginLeft?: Length;
+  readonly marginRight?: Length;
+  readonly align?: "start" | "center" | "end" | "stretch" | "baseline";
+  readonly alignSelf?: "auto" | "start" | "center" | "end" | "stretch" | "baseline";
+  readonly justify?: "start" | "center" | "end" | "between" | "around";
+  readonly contentAlign?: "start" | "center" | "end" | "stretch" | "between" | "around";
+  readonly wrap?: boolean;
+  readonly columns?: number;
+  readonly columnTracks?: readonly Length[];
+  readonly columnSubgrid?: boolean;
+  readonly rowTracks?: readonly Length[];
+  readonly autoRowTrack?: Length | "min-content" | "max-content";
+  readonly autoColumnsMin?: number;
+  readonly autoFillColumnWidth?: number;
+  readonly columnSpan?: number;
+  readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";
+  readonly overflowY?: "visible" | "hidden" | "auto" | "scroll";
+  readonly contentVisibility?: "visible" | "auto" | "hidden";
+  readonly intrinsicWidth?: number;
+  readonly intrinsicHeight?: number;
+  readonly containLayout?: boolean;
+  readonly resize?: "none" | "horizontal" | "vertical" | "both";
+  readonly tableLayout?: "auto" | "fixed";
+  readonly borderCollapse?: boolean;
+  readonly tableColumnSpan?: number;
+  readonly aspectRatio?: number;
+  readonly zIndex?: number;
+  readonly stickyTop?: number;
+  /** Named table/inline alignment, or an em offset for baseline-tuned glyphs. */
+  readonly verticalAlign?: "top" | "middle" | "bottom" | number;
+  readonly hidden?: boolean;
+}
+
+export interface RgbColor {
+  readonly rgb: readonly [number, number, number];
+  readonly opacity: number;
+}
+
+export interface WindowFramePaperPalette {
+  readonly accent: RgbColor;
+  readonly paper: RgbColor;
+  readonly ink: RgbColor;
+  readonly lineColor: RgbColor;
+  readonly thumb: RgbColor;
+}
+
+export interface WindowFramePaperAppearance {
+  readonly colorId: string | null;
+  readonly palette: WindowFramePaperPalette;
+}
+
+export type ThemeColor =
+  | {
+      readonly token:
+        | "accent"
+        | "background"
+        | "foreground"
+        | "warning"
+        | "success"
+        | "danger"
+        | "share";
+      readonly opacity: number;
+    }
+  | { readonly token: "window" | "button" | "input" | "inherit" }
+  | {
+      readonly mix: readonly [ThemeColor, ThemeColor];
+      /** Fraction contributed by the first color, from 0 through 1. */
+      readonly ratio: number;
+    }
+  | RgbColor;
+
+/** Renderer-neutral gradient values. The renderer creates native gradients
+ * only while realizing these retained scene values. */
+export interface CanvasGradientStop {
+  readonly offset: number;
+  readonly color: ThemeColor;
+}
+
+export interface CanvasLinearGradientValue {
+  readonly type: "linear-gradient";
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+  readonly stops: readonly CanvasGradientStop[];
+}
+
+export interface CanvasRadialGradientValue {
+  readonly type: "radial-gradient";
+  readonly center: readonly [number, number];
+  readonly radius: readonly [number, number];
+  readonly stops: readonly CanvasGradientStop[];
+}
+
+export interface CanvasConicGradientValue {
+  readonly type: "conic-gradient";
+  readonly angle: number;
+  readonly center: readonly [number, number];
+  readonly stops: readonly CanvasGradientStop[];
+}
+
+export type CanvasFill =
+  | ThemeColor
+  | CanvasLinearGradientValue
+  | CanvasRadialGradientValue
+  | CanvasConicGradientValue;
+
+export interface CanvasShadow {
+  readonly color: ThemeColor;
+  readonly blur: number;
+  readonly offset?: readonly [number, number];
+}
+
+export interface CanvasDitherSpec {
+  readonly density: number;
+  readonly surface: ThemeColor;
+}
+
+export interface CanvasLine {
+  readonly type: "line";
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+  readonly color: ThemeColor;
+  readonly width?: number;
+  readonly cap?: "butt" | "round" | "square";
+  readonly shadow?: CanvasShadow;
+}
+
+export interface CanvasRectangle {
+  readonly type: "rectangle";
+  readonly origin: readonly [number, number];
+  readonly size: readonly [number, number];
+  readonly fill: CanvasFill;
+  readonly stroke?: ThemeColor;
+  readonly strokeWidth?: number;
+  readonly dither?: CanvasDitherSpec;
+  readonly shadow?: CanvasShadow;
+}
+
+export interface CanvasCircle {
+  readonly type: "circle";
+  readonly center: readonly [number, number];
+  readonly radius: number;
+  readonly fill?: CanvasFill;
+  readonly stroke?: CanvasFill;
+  readonly strokeWidth?: number;
+  readonly shadow?: CanvasShadow;
+}
+
+export interface CanvasEllipse {
+  readonly type: "ellipse";
+  readonly center: readonly [number, number];
+  readonly radius: readonly [number, number];
+  readonly rotation?: number;
+  readonly fill?: CanvasFill;
+  readonly stroke?: CanvasFill;
+  readonly strokeWidth?: number;
+  readonly shadow?: CanvasShadow;
+}
+
+export interface CanvasSector {
+  readonly type: "sector";
+  readonly center: readonly [number, number];
+  readonly innerRadius: number;
+  readonly outerRadius: number;
+  /** Radians clockwise from 12 o'clock. */
+  readonly startAngle: number;
+  /** Radians clockwise from 12 o'clock. */
+  readonly endAngle: number;
+  readonly fill: CanvasFill;
+  readonly dither?: {
+    readonly density: number;
+    readonly surface: ThemeColor;
+  };
+  readonly stroke?: ThemeColor;
+  readonly strokeWidth?: number;
+  readonly fillOpacity?: number;
+}
+
+export interface CanvasText {
+  readonly type: "text";
+  readonly at: readonly [number, number];
+  readonly text: string;
+  readonly color: ThemeColor;
+  readonly size: number;
+  readonly family?: "ui" | "mono" | "display";
+  readonly weight?: "normal" | "bold" | number;
+  readonly align?: "left" | "center" | "right";
+  readonly baseline?: "top" | "middle" | "alphabetic" | "bottom";
+  readonly shadow?: CanvasShadow;
+}
+
+/** A closed path value. Commands are data, rather than methods on a path
+ * object, so paths can be retained, serialized, and rendered off-thread. */
+export type CanvasPathCommand =
+  | { readonly type: "move" | "line"; readonly to: readonly [number, number] }
+  | {
+      readonly type: "quadratic";
+      readonly control: readonly [number, number];
+      readonly to: readonly [number, number];
+    }
+  | {
+      readonly type: "cubic";
+      readonly control1: readonly [number, number];
+      readonly control2: readonly [number, number];
+      readonly to: readonly [number, number];
+    }
+  | {
+      readonly type: "arc";
+      readonly center: readonly [number, number];
+      readonly radius: number;
+      readonly startAngle: number;
+      readonly endAngle: number;
+      readonly anticlockwise?: boolean;
+    }
+  | { readonly type: "close" };
+
+export interface CanvasPath {
+  readonly type: "path";
+  readonly commands: readonly CanvasPathCommand[];
+  readonly fill?: CanvasFill;
+  readonly stroke?: CanvasFill;
+  readonly strokeWidth?: number;
+  readonly cap?: "butt" | "round" | "square";
+  readonly join?: "miter" | "round" | "bevel";
+  readonly fillRule?: "nonzero" | "evenodd";
+  readonly shadow?: CanvasShadow;
+}
+
+export interface CanvasImagePrimitive {
+  readonly type: "image";
+  readonly image: CanvasImage;
+  readonly origin: readonly [number, number];
+  readonly size?: readonly [number, number];
+  readonly source?: readonly [number, number, number, number];
+  readonly opacity?: number;
+  readonly pixelated?: boolean;
+}
+
+export interface CanvasPixelsPrimitive {
+  readonly type: "pixels";
+  readonly pixels: CanvasPixels;
+  readonly origin: readonly [number, number];
+}
+
+export interface CanvasTransform {
+  readonly translate?: readonly [number, number];
+  readonly scale?: readonly [number, number];
+  readonly rotate?: number;
+}
+
+export interface CanvasClip {
+  readonly type: "rectangle";
+  readonly origin: readonly [number, number];
+  readonly size: readonly [number, number];
+}
+
+export interface CanvasGroup {
+  readonly type: "group";
+  readonly children: readonly CanvasPrimitive[];
+  readonly transform?: CanvasTransform;
+  readonly clip?: CanvasClip;
+  readonly opacity?: number;
+}
+
+export type CanvasPrimitive =
+  | CanvasLine
+  | CanvasRectangle
+  | CanvasCircle
+  | CanvasEllipse
+  | CanvasSector
+  | CanvasText
+  | CanvasPath
+  | CanvasImagePrimitive
+  | CanvasPixelsPrimitive
+  | CanvasGroup;
+
+export interface CanvasSceneState {
+  readonly width: number;
+  readonly height: number;
+  readonly pixelated?: boolean;
+  readonly resolution?: "fixed" | "device";
+  readonly primitives: readonly CanvasPrimitive[];
+}
+
+/** Native-canvas configuration that stays value-only in retained state. The
+ * renderer owns the actual element and drawing surface; imperative callers
+ * request that surface through CanvasSurfaceAction. */
+export interface CanvasSurfaceState {
+  readonly width?: number;
+  readonly height?: number;
+  readonly fixed: boolean;
+  readonly pixelated: boolean;
+  /** Keep keyboard focus on an engine/game canvas when its owning window
+   *  chrome receives pointer or focus activity. Realization stays private to
+   *  the renderer; applications only declare the input policy. */
+  readonly refocusWithinWindow?: boolean;
+}
+
+export interface CanvasClientBox {
+  readonly width: number;
+  readonly height: number;
+  readonly dpr: number;
+}
+
+export type CanvasSurfaceAction =
+  | {
+      readonly type: "set-backing";
+      readonly width: number;
+      readonly height: number;
+    }
+  | { readonly type: "fit-backing" }
+  | { readonly type: "client-box" }
+  | {
+      readonly type: "measure-text";
+      readonly text: string;
+      readonly size: number;
+      readonly family?: "ui" | "mono" | "display";
+      readonly weight?: "normal" | "bold" | number;
+    }
+  | {
+      readonly type: "transfer-to-worker";
+      readonly width: number;
+      readonly height: number;
+    }
+  | {
+      readonly type: "blit-image";
+      readonly image: CanvasImage;
+      readonly x: number;
+      readonly y: number;
+    }
+  | {
+      readonly type: "blit-pixels";
+      readonly data: CanvasPixels;
+      readonly x: number;
+      readonly y: number;
+      readonly dirty?: readonly [number, number, number, number];
+      readonly destWidth?: number;
+      readonly destHeight?: number;
+    }
+  | {
+      readonly type: "camera-sample";
+      readonly frame: DrawableFrame;
+      readonly width: number;
+      readonly height: number;
+    }
+  | {
+      readonly type: "camera-frame";
+      readonly frame: DrawableFrame;
+      readonly width: number;
+      readonly height: number;
+      readonly mirror: boolean;
+    }
+  | {
+      readonly type: "camera-overlay";
+      readonly color: ThemeColor;
+      readonly composite?: "source-over" | "screen";
+      readonly scanlines?: { readonly step: number; readonly height: number };
+    }
+  | { readonly type: "camera-snapshot" }
+  | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
+  | {
+      readonly type: "pixel-resize";
+      readonly width: number;
+      readonly height: number;
+    }
+  | { readonly type: "pixel-clear" }
+  | { readonly type: "pixel-fill"; readonly color: string }
+  | {
+      readonly type: "pixel-stamp-line";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly color: string;
+      readonly size: number;
+    }
+  | {
+      readonly type: "pixel-stroke-rect";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly color: string;
+      readonly size: number;
+    }
+  | {
+      readonly type: "pixel-stroke-ellipse";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly color: string;
+      readonly size: number;
+    }
+  | {
+      readonly type: "pixel-flood-fill";
+      readonly x: number;
+      readonly y: number;
+      readonly color: string;
+    }
+  | {
+      readonly type: "pixel-pick-color";
+      readonly x: number;
+      readonly y: number;
+    }
+  | { readonly type: "pixel-read" }
+  | { readonly type: "pixel-overlay"; readonly pixels: CanvasPixels }
+  | { readonly type: "pixel-snapshot" }
+  | { readonly type: "request-pointer-lock" }
+  | { readonly type: "exit-pointer-lock" };
+
+export interface BorderState {
+  readonly width: number;
+  readonly color: ThemeColor;
+  readonly pattern: "solid" | "dashed" | "dotted";
+}
+
+export interface ShadowState {
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly blur: number;
+  readonly spread: number;
+  readonly color: ThemeColor;
+  readonly inset?: boolean;
+}
+
+export interface OutlineState {
+  readonly width: number;
+  readonly color: ThemeColor;
+  readonly offset: number;
+  readonly pattern?: "solid" | "dashed" | "dotted";
+}
+
+export interface GradientStop {
+  readonly color: ThemeColor;
+  readonly position?: number;
+}
+
+export interface LinearGradientState {
+  readonly angleDegrees: number;
+  readonly stops: readonly GradientStop[];
+}
+
+export interface RepeatingGradientStop {
+  readonly color: ThemeColor;
+  readonly position?: Length;
+}
+
+export interface RepeatingLinearGradientState {
+  readonly angleDegrees: number;
+  readonly stops: readonly RepeatingGradientStop[];
+}
+
+export interface RadialGradientState {
+  readonly shape: "circle" | "ellipse";
+  readonly center: readonly [number, number];
+  readonly stops: readonly GradientStop[];
+}
+
+export interface TransformState {
+  readonly translateX?: number | Length;
+  readonly translateY?: number | Length;
+  readonly scaleX?: number;
+  readonly scaleY?: number;
+  readonly rotateDegrees?: number;
+  readonly rotateYDegrees?: number;
+  readonly originX?: "left" | "center" | "right";
+  readonly originY?: "top" | "center" | "bottom";
+}
+
+export type MotionProperty =
+  | "width"
+  | "height"
+  | "minWidth"
+  | "minHeight"
+  | "maxWidth"
+  | "maxHeight"
+  | "padding"
+  | "margin"
+  | "marginLeft"
+  | "marginRight"
+  | "opacity"
+  | "brightness"
+  | "transform"
+  | "background"
+  | "foreground"
+  | "border"
+  | "borderTop"
+  | "borderRight"
+  | "borderBottom"
+  | "borderLeft"
+  | "shadow";
+
+export interface MotionState {
+  readonly properties: readonly MotionProperty[];
+  readonly durationMs: number;
+  readonly delayMs?: number;
+  readonly easing: "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out";
+}
+
+export type AnimationState =
+  | {
+      readonly kind: "marquee";
+      readonly durationMs: number;
+      readonly steps: number;
+    }
+  | {
+      readonly kind: "pulse";
+      readonly durationMs: number;
+    }
+  | {
+      readonly kind: "attention";
+      readonly durationMs: number;
+    }
+  | {
+      readonly kind: "background-pulse";
+      readonly durationMs: number;
+      readonly from: ThemeColor;
+      readonly to: ThemeColor;
+    };
+
+export interface PaintRefinementState {
+  readonly foreground?: ThemeColor;
+  readonly background?: ThemeColor;
+  readonly linearGradient?: LinearGradientState;
+  readonly border?: BorderState;
+  readonly borderBottom?: BorderState;
+  readonly shadow?: ShadowState;
+  readonly outline?: OutlineState;
+  readonly transform?: TransformState;
+  readonly opacity?: number;
+  readonly weight?: "normal" | "medium" | "bold" | number;
+  readonly underline?: boolean;
+  readonly underlineColor?: ThemeColor;
+  readonly cursor?: PaintState["cursor"];
+}
+
+export interface NamedPaintStates {
+  readonly hover?: PaintRefinementState;
+  readonly parentHover?: PaintRefinementState;
+  readonly pressed?: PaintRefinementState;
+  readonly selected?: PaintRefinementState;
+  readonly focus?: PaintRefinementState;
+  readonly focusWithin?: PaintRefinementState;
+}
+
+export interface TypographyState {
+  readonly family?:
+    | "ui"
+    | "mono"
+    | "code"
+    | "classic-mono"
+    | "serif"
+    | "display"
+    | "workbench"
+    | "technical"
+    | "chat"
+    | "handwriting";
+  readonly size?: number | Length | "inherit";
+  readonly weight?: "normal" | "medium" | "bold" | number;
+  readonly lineHeight?: number | Length | "normal";
+  readonly align?: "left" | "center" | "right";
+  readonly uppercase?: boolean;
+  readonly nowrap?: boolean;
+  readonly strike?: boolean;
+  readonly underline?: boolean;
+  readonly underlineColor?: ThemeColor;
+  readonly wrapAnywhere?: boolean;
+  readonly italic?: boolean;
+  readonly letterSpacing?: number | "inherit";
+  readonly ellipsis?: boolean;
+  readonly pre?: boolean;
+  readonly preLine?: boolean;
+  readonly preWrap?: boolean;
+  readonly wordBreak?: "normal" | "break-all" | "break-word";
+  readonly tabularNumbers?: boolean;
+  readonly textShadow?: Omit<ShadowState, "spread" | "inset">;
+}
+
+export type PaintRecipe =
+  | "plain"
+  | "link"
+  | "window"
+  | "toolbar"
+  | "tool-button"
+  | "button"
+  | "tint-button"
+  | "ghost-button"
+  | "input"
+  | "bare-input"
+  | "select"
+  | "listbox"
+  | "list-row"
+  | "scroll-region"
+  | "data-table-header"
+  | "data-table-header-sortable"
+  | "segmented-bar"
+  | "segmented-item"
+  | "segmented-pill-bar"
+  | "segmented-pill-item"
+  | "tabs"
+  | "tab"
+  | "tabs-subtle"
+  | "tab-subtle"
+  | "taskbar-start"
+  | "status-bar"
+  | "throbber"
+  | "progress"
+  | "progress-chunky"
+  | "paper-window"
+  | "ruled-note"
+  | "empty-state"
+  | "card-table-scene"
+  | "card-table-felt"
+  | "card-pile"
+  | "card-pile-clear"
+  | "icon-grid"
+  | "icon-grid-tile"
+  | "playing-card"
+  | "playing-card-back"
+  | "card-status"
+  | "lcd-device-shell"
+  | "lcd-bezel"
+  | "lcd-glow"
+  | "lcd-button"
+  | "lcd-brand";
+
+export interface PaintState {
+  readonly foreground?: ThemeColor;
+  readonly background?: ThemeColor;
+  readonly linearGradient?: LinearGradientState;
+  readonly repeatingLinearGradient?: RepeatingLinearGradientState;
+  readonly radialGradient?: RadialGradientState;
+  readonly border?: BorderState;
+  readonly borderTop?: BorderState;
+  readonly borderRight?: BorderState;
+  readonly borderBottom?: BorderState;
+  readonly borderLeft?: BorderState;
+  readonly shadow?: ShadowState;
+  readonly shadows?: readonly ShadowState[];
+  readonly outline?: OutlineState | "none";
+  readonly transform?: TransformState;
+  readonly motion?: MotionState;
+  readonly animation?: AnimationState;
+  readonly states?: NamedPaintStates;
+  readonly radius?:
+    | number
+    | {
+        readonly topLeft: number;
+        readonly topRight: number;
+        readonly bottomRight: number;
+        readonly bottomLeft: number;
+      };
+  readonly opacity?: number;
+  readonly visibility?: "visible" | "hidden";
+  readonly brightness?: number;
+  readonly backdropBlur?: number;
+  readonly texture?: "felt" | "checkerboard";
+  readonly typography?: TypographyState;
+  readonly cursor?:
+    | "default"
+    | "pointer"
+    | "text"
+    | "grab"
+    | "grabbing"
+    | "move"
+    | "cell"
+    | "copy"
+    | "crosshair"
+    | "not-allowed"
+    | "none"
+    | "zoom-in"
+    | "col-resize"
+    | "row-resize"
+    | "ew-resize"
+    | "ns-resize"
+    | "nwse-resize"
+    | {
+        readonly image: string;
+        readonly hotspot: readonly [number, number];
+        readonly fallback: "default" | "pointer";
+      };
+  readonly pointerEvents?: "auto" | "none";
+  readonly touchAction?: "auto" | "none" | "manipulation";
+  readonly userSelect?: "auto" | "none" | "text";
+  readonly imageRendering?: "auto" | "pixelated" | "crisp-edges";
+  readonly objectFit?: "contain" | "cover" | "fill" | "none" | "scale-down";
+  readonly willChange?: "transform";
+  readonly maskImage?: string;
+  readonly scrollbar?: "auto" | "thin" | "none";
+  readonly recipe?: PaintRecipe;
+}
+
+export type HtmlDocumentResource =
+  | {
+      readonly key: string;
+      readonly state: "ready";
+      readonly source?: string;
+    }
+  | {
+      readonly key: string;
+      readonly state: "loading" | "missing" | "hidden";
+    };
+
+export interface HtmlDocumentPopover {
+  readonly html: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+}
+
+export interface ContentState {
+  /** Renderer-owned frame configuration for a semantic application window. */
+  readonly windowFrame?: WindowFrameOptions;
+  /** Concrete per-window paper color data, independent of native styling. */
+  readonly windowPaper?: WindowFramePaperAppearance;
+  /** Renderer-owned body surface configuration. */
+  readonly surface?: SurfaceState;
+  readonly text?: string;
+  /** Leading title text, kept separate from semantic suffix children. */
+  readonly windowTitleLabel?: string;
+  /** Marks a document-title pill whose double-click is reserved for rename. */
+  readonly documentTitle?: boolean;
+  readonly elementId?: string;
+  readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  readonly icon?: string;
+  readonly trailingIcon?: string;
+  readonly externalHref?: string;
+  readonly glyph?: GlyphState;
+  readonly imageSource?: string;
+  readonly imageAlt?: string;
+  readonly imageFit?: "contain" | "cover" | "fill";
+  readonly imageLoading?: "lazy" | "eager";
+  readonly mediaType?: "audio" | "video";
+  readonly mediaSource?: string;
+  readonly mediaControls?: boolean;
+  readonly mediaFit?: "contain" | "cover" | "fill";
+  readonly mediaPixelated?: boolean;
+  readonly cameraSource?: boolean;
+  readonly webSource?: string;
+  readonly webDocument?: string;
+  readonly webSandbox?: string;
+  readonly webReferrerPolicy?: "no-referrer";
+  readonly htmlDocument?: string;
+  readonly htmlProfile?: "markdown";
+  readonly htmlStyles?: string;
+  readonly htmlMobile?: boolean;
+  readonly htmlResources?: readonly HtmlDocumentResource[];
+  readonly htmlPopover?: HtmlDocumentPopover;
+  readonly richTextProfile?: RichTextProfile;
+  readonly codeEditor?: CodeEditorState;
+  readonly engineSurface?: EngineSurfaceState;
+  readonly terminalSurface?: TerminalSurfaceState;
+  readonly tooltip?: string;
+  readonly canvasScene?: CanvasSceneState;
+  readonly canvasSurface?: CanvasSurfaceState;
+  readonly assistantCharacter?: AssistantCharacterState;
+  readonly sheet?: SheetState;
+  readonly slide?: SlideState;
+  readonly vectorCanvas?: VectorCanvasState;
+}
+
+export interface SurfaceState {
+  /** Keep the surface contents isolated from document CSS. */
+  readonly shadow: boolean;
+  /** Optional finite compatibility marker stamped by the renderer. */
+  readonly marker?: "context-menu";
+  /** Theme-aware backdrop opacity, expressed as light/dark values. */
+  readonly backdrop?: { readonly light: number; readonly dark: number };
+}
+
+export interface GlyphState {
+  readonly spec: GlyphSpec | null;
+  readonly metrics: {
+    readonly box: number;
+    readonly icon: number;
+    readonly overlay?: number;
+    readonly overlayOffset?: number;
+    readonly inside?: number;
+    readonly badge?: number;
+    readonly accent?: number;
+  };
+  readonly inheritForeground?: boolean;
+  readonly isAlias: boolean;
+  readonly isShared: boolean;
+  readonly isSyncing: boolean;
+}
+
+export interface AssistantCharacterState {
+  readonly asleep: boolean;
+  readonly gesture: string | null;
+  readonly gestureRevision: number;
+  readonly waveform: readonly number[] | null;
+}
+
+export interface TextSelection {
+  readonly start: number;
+  readonly end: number;
+  readonly direction?: "forward" | "backward" | "none";
+}
+
+export interface ControlState {
+  readonly value?: string;
+  readonly buttonType?: "button" | "submit" | "reset";
+  readonly inputType?:
+    | "text"
+    | "search"
+    | "url"
+    | "color"
+    | "date"
+    | "time"
+    | "number"
+    | "range"
+    | "password";
+  readonly checked?: boolean;
+  readonly group?: string;
+  readonly selected?: boolean;
+  readonly enabled?: boolean;
+  readonly readOnly?: boolean;
+  readonly required?: boolean;
+  readonly placeholder?: string;
+  readonly maxLength?: number;
+  readonly autocomplete?: "on" | "off";
+  readonly autocapitalize?: "none" | "sentences" | "words" | "characters";
+  readonly spellcheck?: boolean;
+  readonly inputMode?: "numeric";
+  readonly rows?: number;
+  readonly autoGrowRows?: number;
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
+  readonly progress?: number | null;
+}
+
+export interface SemanticsState {
+  readonly role?:
+    | "button"
+    | "checkbox"
+    | "dialog"
+    | "heading"
+    | "group"
+    | "grid"
+    | "gridcell"
+    | "list"
+    | "listbox"
+    | "listitem"
+    | "link"
+    | "menu"
+    | "menuitem"
+    | "navigation"
+    | "option"
+    | "progressbar"
+    | "radio"
+    | "radiogroup"
+    | "search"
+    | "separator"
+    | "slider"
+    | "status"
+    | "tab"
+    | "tablist"
+    | "toolbar"
+    | "textbox"
+    | "tree"
+    | "treeitem";
+  readonly label?: string;
+  readonly description?: string;
+  readonly focusable?: boolean;
+  readonly tabIndex?: number;
+  readonly orientation?: "horizontal" | "vertical";
+  readonly valueNow?: number;
+  readonly valueMin?: number;
+  readonly valueMax?: number;
+  readonly disabled?: boolean;
+  readonly busy?: boolean;
+  readonly expanded?: boolean;
+  readonly pressed?: boolean;
+  readonly checked?: boolean;
+  readonly selected?: boolean;
+  readonly current?: boolean;
+  readonly hidden?: boolean;
+  readonly capturesInput?: boolean;
+  readonly live?: "off" | "polite" | "assertive";
+}
+
+export interface InteractionState {
+  readonly "window-frame"?: boolean;
+  readonly press?: boolean;
+  readonly outsidePress?: boolean;
+  readonly contextPress?: boolean;
+  readonly input?: boolean;
+  readonly change?: boolean;
+  readonly submit?: boolean;
+  readonly pointer?: boolean;
+  readonly wheel?: boolean;
+  readonly keyboard?: boolean;
+  readonly focus?: boolean;
+  readonly windowTitleLabelEdit?: boolean;
+  readonly scroll?: boolean;
+  readonly resize?: boolean;
+  readonly visibility?: { readonly root: WidgetId; readonly marginPx: number };
+  readonly drag?: boolean;
+  readonly dragBlock?: boolean;
+  readonly drop?: boolean;
+  readonly fileDragSource?: boolean;
+  readonly fileDropTarget?: boolean;
+  readonly link?: boolean;
+  readonly imageLoad?: boolean;
+  readonly imageError?: boolean;
+  readonly htmlIntent?: boolean;
+  readonly htmlWord?: boolean;
+  readonly htmlPopoverDismiss?: boolean;
+  readonly richTextInput?: boolean;
+  readonly richTextPaste?: boolean;
+  readonly richTextSelection?: boolean;
+  readonly richTextLink?: boolean;
+  readonly richTextEmbed?: boolean;
+  readonly richTextEmbedGeometry?: boolean;
+  readonly richTextUrlPolicy?: boolean;
+  readonly codeEditorChange?: boolean;
+  readonly codeEditorSelection?: boolean;
+  readonly codeEditorFocus?: boolean;
+  readonly webViewNavigation?: boolean;
+  readonly webViewLoad?: boolean;
+  readonly webViewMessage?: boolean;
+  readonly engineSurfaceStatus?: boolean;
+  readonly engineSurfaceLocation?: boolean;
+  readonly engineSurfaceTitle?: boolean;
+  readonly engineSurfaceNewWindow?: boolean;
+  readonly terminalData?: boolean;
+  readonly terminalResize?: boolean;
+  readonly terminalReady?: boolean;
+  readonly terminalError?: boolean;
+  readonly terminalTitle?: boolean;
+  readonly terminalBell?: boolean;
+  readonly terminalCwd?: boolean;
+  readonly terminalClipboard?: boolean;
+  readonly terminalNotification?: boolean;
+  readonly terminalLink?: boolean;
+  readonly terminalMarks?: boolean;
+  readonly terminalViewport?: boolean;
+  readonly terminalKey?: boolean;
+  readonly mediaLoaded?: boolean;
+  readonly mediaTime?: boolean;
+  readonly mediaPlaying?: boolean;
+  readonly mediaPlayResult?: boolean;
+  readonly cameraStartResult?: boolean;
+  readonly wasm4OpenFile?: boolean;
+  readonly flashOpenFile?: boolean;
+  readonly flashStatus?: boolean;
+  readonly flashState?: boolean;
+  readonly canvasPointerLock?: boolean;
+  readonly sheetSelectionChange?: boolean;
+  readonly sheetCellCommit?: boolean;
+  readonly sheetResize?: boolean;
+  readonly sheetImageAction?: boolean;
+  readonly sheetClear?: boolean;
+  readonly sheetFill?: boolean;
+  readonly sheetHistory?: boolean;
+  readonly slideSelectionChange?: boolean;
+  readonly slideObjectChange?: boolean;
+  readonly slideImageRequest?: boolean;
+  readonly slideObjectEditRequest?: boolean;
+  readonly slideTextEdit?: boolean;
+  readonly slidePaintChange?: boolean;
+  readonly slideHistory?: boolean;
+  readonly slidePlayLink?: boolean;
+  readonly slidePlayNavigation?: boolean;
+  readonly slidePlayStop?: boolean;
+  readonly vectorCanvasPointer?: boolean;
+  readonly vectorCanvasDoubleClick?: boolean;
+  readonly vectorCanvasTextEdit?: boolean;
+}
+
+export interface WidgetState {
+  readonly layout: LayoutState;
+  readonly paint: PaintState;
+  readonly content: ContentState;
+  readonly control: ControlState;
+  readonly semantics: SemanticsState;
+  readonly interactions: InteractionState;
+}
+
+export interface RenderSnapshot {
+  readonly id: WidgetId;
+  readonly kind: WidgetKind;
+  readonly state: WidgetState;
+  readonly children: readonly RenderSnapshot[];
+}
+
+export type RenderPatch =
+  | {
+      readonly type: "layout";
+      readonly id: WidgetId;
+      readonly changes: Partial<LayoutState>;
+    }
+  | {
+      readonly type: "paint";
+      readonly id: WidgetId;
+      readonly changes: Partial<PaintState>;
+    }
+  | {
+      readonly type: "content";
+      readonly id: WidgetId;
+      readonly changes: Partial<ContentState>;
+    }
+  | {
+      readonly type: "control";
+      readonly id: WidgetId;
+      readonly changes: Partial<ControlState>;
+    }
+  | {
+      readonly type: "semantics";
+      readonly id: WidgetId;
+      readonly changes: Partial<SemanticsState>;
+    }
+  | {
+      readonly type: "interactions";
+      readonly id: WidgetId;
+      readonly changes: Partial<InteractionState>;
+    }
+  | {
+      readonly type: "children";
+      readonly id: WidgetId;
+      readonly children: readonly RenderSnapshot[];
+    }
+  | { readonly type: "release"; readonly id: WidgetId; readonly preserve: true }
+  | { readonly type: "dispose"; readonly id: WidgetId };
+
+export interface Rect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export type RenderCommand =
+  | {
+      readonly type: "focus";
+      readonly id: WidgetId;
+      readonly preventScroll?: boolean;
+    }
+  | { readonly type: "blur"; readonly id: WidgetId }
+  | { readonly type: "activate"; readonly id: WidgetId }
+  | { readonly type: "measure"; readonly id: WidgetId }
+  /** Measure the untransformed layout box, in renderer viewport coordinates. */
+  | { readonly type: "measure-layout"; readonly id: WidgetId }
+  | {
+      readonly type: "scroll-into-view";
+      readonly id: WidgetId;
+      readonly block: "nearest" | "start" | "center" | "end";
+    }
+  | {
+      readonly type: "scroll-to";
+      readonly id: WidgetId;
+      readonly left: number;
+      readonly top: number;
+    }
+  | { readonly type: "scroll-to-end"; readonly id: WidgetId }
+  | { readonly type: "read-text-selection"; readonly id: WidgetId }
+  | {
+      readonly type: "set-text-selection";
+      readonly id: WidgetId;
+      readonly selection: TextSelection;
+    }
+  | {
+      readonly type: "capture-pointer";
+      readonly id: WidgetId;
+      readonly pointerId: number;
+    }
+  | {
+      readonly type: "release-pointer";
+      readonly id: WidgetId;
+      readonly pointerId: number;
+    }
+  | {
+      readonly type: "write-clipboard";
+      readonly id: WidgetId;
+      readonly text: string;
+    }
+  | {
+      readonly type: "window-frame";
+      readonly id: WidgetId;
+      readonly command: WindowFrameCommand;
+    }
+  | {
+      readonly type: "window-title-label";
+      readonly id: WidgetId;
+      readonly action:
+        | { readonly type: "begin-edit"; readonly initial: string }
+        | { readonly type: "cancel-edit" };
+    }
+  | {
+      readonly type: "rich-text";
+      readonly id: WidgetId;
+      readonly action: RichTextAction;
+    }
+  | {
+      readonly type: "code-editor";
+      readonly id: WidgetId;
+      readonly action: CodeEditorAction;
+    }
+  | {
+      readonly type: "web-view-post-message";
+      readonly id: WidgetId;
+      readonly message: WebViewMessage;
+      readonly transfer: readonly ArrayBuffer[];
+    }
+  | {
+      readonly type: "engine-surface";
+      readonly id: WidgetId;
+      readonly action: EngineSurfaceAction;
+    }
+  | {
+      readonly type: "terminal-surface";
+      readonly id: WidgetId;
+      readonly action: TerminalSurfaceAction;
+    }
+  | {
+      readonly type: "media-player";
+      readonly id: WidgetId;
+      readonly action: MediaPlayerAction;
+    }
+  | {
+      readonly type: "camera-source";
+      readonly id: WidgetId;
+      readonly action: CameraSourceAction;
+    }
+  | {
+      readonly type: "wasm4-console";
+      readonly id: WidgetId;
+      readonly action: Wasm4ConsoleAction;
+    }
+  | {
+      readonly type: "flash-console";
+      readonly id: WidgetId;
+      readonly action: FlashConsoleAction;
+    }
+  | {
+      readonly type: "pdf-viewer-surface";
+      readonly id: WidgetId;
+      readonly thumbnailsId: WidgetId;
+    }
+  | {
+      readonly type: "canvas-surface";
+      readonly id: WidgetId;
+      readonly action: CanvasSurfaceAction;
+    }
+  | {
+      readonly type: "sheet";
+      readonly id: WidgetId;
+      readonly action: SheetAction;
+    }
+  | {
+      readonly type: "slide";
+      readonly id: WidgetId;
+      readonly action: SlideAction;
+    }
+  | {
+      readonly type: "vector-canvas";
+      readonly id: WidgetId;
+      readonly action: VectorCanvasAction;
+    };
+
+export type RenderResult =
+  | { readonly type: "none" }
+  | { readonly type: "window-frame"; readonly result: WindowFrameCommandResult }
+  | { readonly type: "rect"; readonly rect: Rect }
+  | {
+      readonly type: "text-selection";
+      readonly selection: TextSelection | null;
+    }
+  | { readonly type: "rich-text"; readonly result: RichTextResult }
+  | { readonly type: "code-editor"; readonly result: CodeEditorResult }
+  | { readonly type: "terminal-size"; readonly size: TerminalSurfaceSize }
+  | { readonly type: "terminal-marks"; readonly marks: readonly TerminalMark[] }
+  | { readonly type: "terminal-viewport"; readonly viewport: TerminalViewport }
+  | { readonly type: "canvas-client-box"; readonly box: CanvasClientBox }
+  | { readonly type: "canvas-text-width"; readonly width: number }
+  | {
+      readonly type: "canvas-transfer";
+      readonly transfer: CanvasWorkerTransfer;
+    }
+  | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
+  | { readonly type: "canvas-color"; readonly color: string }
+  | { readonly type: "canvas-image"; readonly image: CanvasImage }
+  | { readonly type: "camera-frame"; readonly frame: CameraFrame }
+  | {
+      readonly type: "vector-canvas-measure";
+      readonly bounds: VectorCanvasBounds | null;
+    }
+  | { readonly type: "vector-canvas-svg"; readonly source: string }
+  | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
+  | { readonly type: "slide"; readonly result: SlideResult }
+  | { readonly type: "pdf-viewer-surface"; readonly surface: PdfViewerSurface };
+
+export interface EventModifiers {
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+}
+
+export type WidgetEvent =
+  | {
+      readonly type: "window-frame";
+      readonly id: WidgetId;
+      readonly event: WindowFrameEvent;
+    }
+  | {
+      readonly type: "press";
+      readonly id: WidgetId;
+      readonly button: number;
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly clickCount: number;
+      readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
+      readonly bounds: Rect;
+      readonly modifiers: EventModifiers;
+    }
+  | {
+      readonly type: "outside-press";
+      readonly id: WidgetId;
+      readonly clientX: number;
+      readonly clientY: number;
+      /** Semantic widgets at the physical press target, nearest first.
+       * Includes owning ancestors across surfaces; never native element IDs.
+       * Empty when the press does not hit a realized widget. */
+      readonly targetWidgets: readonly WidgetId[];
+    }
+  | {
+      readonly type: "context-press";
+      readonly id: WidgetId;
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly modifiers: EventModifiers;
+    }
+  | { readonly type: "input"; readonly id: WidgetId; readonly value: string }
+  | {
+      readonly type: "change";
+      readonly id: WidgetId;
+      readonly value: string;
+      readonly checked: boolean | null;
+    }
+  | { readonly type: "submit"; readonly id: WidgetId }
+  | {
+      readonly type: "key";
+      readonly id: WidgetId;
+      readonly kind: "down" | "up";
+      readonly key: string;
+      readonly code: string;
+      readonly keyCode?: number;
+      readonly location?: number;
+      readonly inText?: boolean;
+      readonly repeat: boolean;
+      readonly composing: boolean;
+      readonly modifiers: EventModifiers;
+    }
+  | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
+  | {
+      readonly type: "window-title-label-edit";
+      readonly id: WidgetId;
+      readonly outcome:
+        | { readonly type: "commit"; readonly value: string }
+        | { readonly type: "cancel" };
+    }
+  | { readonly type: "link"; readonly id: WidgetId; readonly href: string }
+  | { readonly type: "image-load"; readonly id: WidgetId }
+  | { readonly type: "image-error"; readonly id: WidgetId }
+  | {
+      readonly type: "file-drag-prepare";
+      readonly id: WidgetId;
+    }
+  | {
+      readonly type: "file-drag-start";
+      readonly id: WidgetId;
+    }
+  | {
+      readonly type: "file-drag-end";
+      readonly id: WidgetId;
+    }
+  | {
+      readonly type: "file-drop-over";
+      readonly id: WidgetId;
+      readonly paths: readonly string[];
+      readonly external: boolean;
+    }
+  | {
+      readonly type: "file-drop";
+      readonly id: WidgetId;
+      readonly drop:
+        | { readonly type: "internal"; readonly paths: readonly string[] }
+        | {
+            readonly type: "external";
+            readonly files: readonly ExternalDropFile[];
+          };
+    }
+  | {
+      readonly type: "html-intent";
+      readonly id: WidgetId;
+      readonly intent: { readonly name: string; readonly value: string };
+    }
+  | {
+      readonly type: "html-word";
+      readonly id: WidgetId;
+      readonly word: string;
+      readonly x: number;
+      readonly y: number;
+    }
+  | { readonly type: "html-popover-dismiss"; readonly id: WidgetId }
+  | {
+      readonly type: "rich-text-input";
+      readonly id: WidgetId;
+      readonly sample: RichTextInputSample;
+    }
+  | {
+      readonly type: "rich-text-paste";
+      readonly id: WidgetId;
+      readonly sample: RichTextPasteSample;
+    }
+  | {
+      readonly type: "rich-text-selection";
+      readonly id: WidgetId;
+      readonly selection: RichTextSelection | null;
+    }
+  | {
+      readonly type: "rich-text-link";
+      readonly id: WidgetId;
+      readonly href: string;
+    }
+  | {
+      readonly type: "rich-text-embed";
+      readonly id: WidgetId;
+      readonly embed: (RichTextEmbedInfo & { readonly double: boolean }) | null;
+    }
+  | {
+      readonly type: "rich-text-embed-geometry";
+      readonly id: WidgetId;
+      readonly geometry: { readonly id: string; readonly rect: Rect } | null;
+    }
+  | {
+      readonly type: "rich-text-url-policy";
+      readonly id: WidgetId;
+      readonly href: string;
+    }
+  | {
+      readonly type: "code-editor-change";
+      readonly id: WidgetId;
+      readonly document: string;
+      readonly userEdit: boolean;
+    }
+  | {
+      readonly type: "code-editor-selection";
+      readonly id: WidgetId;
+      readonly selection: CodeEditorSelection;
+    }
+  | { readonly type: "code-editor-focus"; readonly id: WidgetId }
+  | {
+      readonly type: "web-view-navigation";
+      readonly id: WidgetId;
+      readonly navigation:
+        | { readonly type: "link"; readonly href: string }
+        | {
+            readonly type: "form";
+            readonly verb: "GET" | "POST";
+            readonly fields: Readonly<Record<string, string>>;
+            readonly action: string;
+          };
+    }
+  | { readonly type: "web-view-load"; readonly id: WidgetId }
+  | {
+      readonly type: "web-view-message";
+      readonly id: WidgetId;
+      readonly message: WebViewMessage;
+    }
+  | {
+      readonly type: "engine-surface-status";
+      readonly id: WidgetId;
+      readonly message: string;
+    }
+  | {
+      readonly type: "engine-surface-location";
+      readonly id: WidgetId;
+      readonly location: EngineSurfaceLocation;
+      readonly change: EngineSurfaceLocationChange;
+    }
+  | {
+      readonly type: "engine-surface-title";
+      readonly id: WidgetId;
+      readonly title: string;
+    }
+  | {
+      readonly type: "engine-surface-new-window";
+      readonly id: WidgetId;
+      readonly url: string;
+    }
+  | {
+      readonly type: "terminal-data";
+      readonly id: WidgetId;
+      readonly bytes: Uint8Array;
+    }
+  | {
+      readonly type: "terminal-resize";
+      readonly id: WidgetId;
+      readonly size: TerminalSurfaceSize;
+    }
+  | {
+      readonly type: "terminal-ready";
+      readonly id: WidgetId;
+      readonly size: TerminalSurfaceSize;
+    }
+  | {
+      readonly type: "terminal-error";
+      readonly id: WidgetId;
+      readonly message: string;
+    }
+  | {
+      readonly type: "terminal-title";
+      readonly id: WidgetId;
+      readonly title: string;
+    }
+  | { readonly type: "terminal-bell"; readonly id: WidgetId }
+  | {
+      readonly type: "terminal-cwd";
+      readonly id: WidgetId;
+      readonly path: string;
+    }
+  | {
+      readonly type: "terminal-clipboard";
+      readonly id: WidgetId;
+      readonly text: string;
+    }
+  | {
+      readonly type: "terminal-notification";
+      readonly id: WidgetId;
+      readonly notification: TerminalNotification;
+    }
+  | {
+      readonly type: "terminal-link";
+      readonly id: WidgetId;
+      readonly url: string;
+    }
+  | {
+      readonly type: "terminal-marks";
+      readonly id: WidgetId;
+      readonly marks: readonly TerminalMark[];
+    }
+  | {
+      readonly type: "terminal-viewport";
+      readonly id: WidgetId;
+      readonly viewport: TerminalViewport;
+    }
+  | {
+      readonly type: "terminal-key";
+      readonly id: WidgetId;
+      readonly key: TerminalKey;
+    }
+  | { readonly type: "media-loaded"; readonly id: WidgetId }
+  | {
+      readonly type: "media-time";
+      readonly id: WidgetId;
+      readonly currentTime: number;
+      readonly duration: number;
+    }
+  | {
+      readonly type: "media-playing";
+      readonly id: WidgetId;
+      readonly playing: boolean;
+    }
+  | {
+      readonly type: "media-play-result";
+      readonly id: WidgetId;
+      readonly requestId: number;
+      readonly error: string | null;
+    }
+  | {
+      readonly type: "camera-start-result";
+      readonly id: WidgetId;
+      readonly requestId: number;
+      readonly error: {
+        readonly name: string;
+        readonly message: string;
+      } | null;
+    }
+  | { readonly type: "wasm4-open-file"; readonly id: WidgetId }
+  | { readonly type: "flash-open-file"; readonly id: WidgetId }
+  | {
+      readonly type: "flash-status";
+      readonly id: WidgetId;
+      readonly message: string;
+    }
+  | {
+      readonly type: "flash-state";
+      readonly id: WidgetId;
+      readonly state: FlashConsoleState;
+    }
+  | {
+      readonly type: "canvas-pointer-lock";
+      readonly id: WidgetId;
+      readonly locked: boolean;
+    }
+  | {
+      readonly type: "sheet-selection-change";
+      readonly id: WidgetId;
+      readonly change: SheetSelectionChange;
+    }
+  | {
+      readonly type: "sheet-cell-commit";
+      readonly id: WidgetId;
+      readonly commit: SheetCellCommit;
+    }
+  | {
+      readonly type: "sheet-resize";
+      readonly id: WidgetId;
+      readonly resize: SheetResize;
+    }
+  | {
+      readonly type: "sheet-image-action";
+      readonly id: WidgetId;
+      readonly action: SheetImageAction;
+    }
+  | {
+      readonly type: "sheet-clear";
+      readonly id: WidgetId;
+      readonly clear: SheetClear;
+    }
+  | {
+      readonly type: "sheet-fill";
+      readonly id: WidgetId;
+      readonly fill: SheetFill;
+    }
+  | {
+      readonly type: "sheet-history";
+      readonly id: WidgetId;
+      readonly action: SheetHistoryAction;
+    }
+  | {
+      readonly type: "slide-selection-change";
+      readonly id: WidgetId;
+      readonly change: SlideSelectionChange;
+    }
+  | {
+      readonly type: "slide-object-change";
+      readonly id: WidgetId;
+      readonly change: SlideObjectChange;
+    }
+  | {
+      readonly type: "slide-image-request";
+      readonly id: WidgetId;
+      readonly request: SlideImageRequest;
+    }
+  | {
+      readonly type: "slide-object-edit-request";
+      readonly id: WidgetId;
+      readonly request: SlideObjectEditRequest;
+    }
+  | {
+      readonly type: "slide-text-edit";
+      readonly id: WidgetId;
+      readonly edit: SlideTextEdit;
+    }
+  | {
+      readonly type: "slide-paint-change";
+      readonly id: WidgetId;
+      readonly change: SlidePaintChange;
+    }
+  | {
+      readonly type: "slide-history";
+      readonly id: WidgetId;
+      readonly action: SlideHistoryAction;
+    }
+  | {
+      readonly type: "slide-play-link";
+      readonly id: WidgetId;
+      readonly link: SlidePlayLink;
+    }
+  | {
+      readonly type: "slide-play-navigation";
+      readonly id: WidgetId;
+      readonly navigation: SlidePlayNavigation;
+    }
+  | {
+      readonly type: "slide-play-stop";
+      readonly id: WidgetId;
+      readonly stop: SlidePlayStop;
+    }
+  | {
+      readonly type: "vector-canvas-pointer";
+      readonly id: WidgetId;
+      readonly sample: VectorCanvasPointerSample;
+    }
+  | {
+      readonly type: "vector-canvas-double-click";
+      readonly id: WidgetId;
+      readonly click: VectorCanvasDoubleClick;
+    }
+  | {
+      readonly type: "vector-canvas-text-edit";
+      readonly id: WidgetId;
+      readonly edit: VectorCanvasTextEdit;
+    }
+  | {
+      readonly type: "scroll";
+      readonly id: WidgetId;
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+    }
+  | {
+      readonly type: "resize";
+      readonly id: WidgetId;
+      readonly width: number;
+      readonly height: number;
+    }
+  | {
+      readonly type: "visibility";
+      readonly id: WidgetId;
+      readonly visible: boolean;
+    }
+  | {
+      readonly type: "pointer";
+      readonly id: WidgetId;
+      readonly phase: "down" | "move" | "up" | "cancel" | "enter" | "leave";
+      readonly pointerId: number;
+      readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+      readonly primary: boolean;
+      readonly button: number;
+      readonly buttons: number;
+      /** Native click count for popup/guest protocols that distinguish
+       * single and multiple presses. */
+      readonly detail?: number;
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly movementX: number;
+      readonly movementY: number;
+      readonly pressure: number;
+      readonly bounds: Rect;
+      readonly modifiers: EventModifiers;
+    }
+  | {
+      readonly type: "wheel";
+      readonly id: WidgetId;
+      readonly deltaX: number;
+      readonly deltaY: number;
+      readonly unit: "pixel" | "line" | "page";
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly bounds: Rect;
+      readonly modifiers: EventModifiers;
+    }
+  | {
+      readonly type: "drag";
+      readonly id: WidgetId;
+      readonly phase: "start" | "move" | "end" | "cancel";
+      readonly pointerId: number;
+      readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+      readonly startX: number;
+      readonly startY: number;
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly deltaX: number;
+      readonly deltaY: number;
+      readonly stepX: number;
+      readonly stepY: number;
+      readonly bounds: Rect;
+      readonly modifiers: EventModifiers;
+    };
+
+export type WidgetEventResponse =
+  | { readonly type: "ignored" }
+  | { readonly type: "prevent-default" }
+  | { readonly type: "stop-propagation" }
+  | { readonly type: "consume" }
+  | {
+      readonly type: "file-drag-start";
+      readonly paths: readonly string[];
+      readonly export: FileDragExport | null;
+    }
+  | {
+      readonly type: "file-drop-over";
+      readonly accepted: boolean;
+      readonly effect: "copy" | "move" | "link" | "none";
+    }
+  | { readonly type: "rich-text-paste"; readonly verdict: RichTextPasteVerdict }
+  | { readonly type: "rich-text-url-policy"; readonly allowed: boolean };
+
+/** Closed adapter input for shared Button behavior. Public widget events remain
+ * the existing WidgetEvent union and are dispatched by the GUI coordinator.
+ * Operation IDs come from one monotonic per-mount allocator shared by every
+ * Button route; all phases of one interaction carry the same ID. */
+export type ButtonControlInput =
+  | {
+      /** Shared-execution/custom-control pointer input. Native peers report
+       * their completed click through button-native-activation instead. */
+      readonly type: "button-pointer";
+      readonly id: WidgetId;
+      readonly operation: number;
+      readonly phase: "down" | "up" | "cancel";
+      readonly inside: boolean;
+      readonly sample: Omit<
+        Extract<WidgetEvent, { readonly type: "pointer" }>,
+        "type" | "id" | "phase"
+      >;
+    }
+  | {
+      readonly type: "button-native-pointer";
+      readonly id: WidgetId;
+      readonly operation: number;
+      readonly phase: "down" | "cancel";
+      readonly pointerId: number;
+    }
+  | {
+      readonly type: "button-key";
+      readonly id: WidgetId;
+      readonly operation: number;
+      readonly sample: Omit<Extract<WidgetEvent, { readonly type: "key" }>, "type" | "id">;
+    }
+  | {
+      readonly type: "button-native-activation";
+      readonly id: WidgetId;
+      readonly operation: number;
+      readonly cause: "pointer" | "keyboard" | "programmatic" | "assistive";
+      readonly sample: Omit<Extract<WidgetEvent, { readonly type: "press" }>, "type" | "id">;
+    }
+  | {
+      readonly type: "button-programmatic-activation";
+      readonly id: WidgetId;
+      readonly operation: number;
+    };
+
+export type KeyValueSample = Omit<KeyInput, "preventDefault" | "stopPropagation" | "consume">;
+
+export interface RendererInputConfig {
+  readonly keyboardDelivery: "broker" | "direct";
+  readonly tabExecutor: "shared" | "native-peer";
+  readonly buttonExecutor: {
+    readonly pointer: "shared" | "native-peer";
+    readonly key: "shared" | "native-peer";
+    readonly programmatic: "shared" | "native-peer";
+  };
+  readonly checkExecutor: CheckExecutorConfig;
+  readonly sliderExecutor: SliderExecutionContract;
+  readonly legacyKeyDefault: "renderer" | "native-peer";
+}
+
+export interface FocusObservation {
+  readonly id: WidgetId;
+  readonly focused: boolean;
+}
+
+export interface HostFocusRequest {
+  readonly token: number;
+  readonly id: WidgetId | null;
+  /** When clearing focus during subtree retirement, release only this owner.
+   * Hosts must treat a different active owner as a confirmed no-op. */
+  readonly releaseId?: WidgetId;
+  readonly preventScroll?: boolean;
+  readonly focusVisible: boolean;
+}
+
+export type HostFocusRequestResult = "confirmed" | "pending" | "rejected";
+
+export interface KeyDeliveryResult {
+  readonly handled: boolean;
+  readonly response: WidgetEventResponse;
+  readonly nativeDefault: "allow" | "suppress";
+}
+
+export interface KeyDefaultResult {
+  readonly handled: boolean;
+  readonly nativeDefault: "allow" | "suppress";
+}
+
+export interface ButtonControlResult extends KeyDeliveryResult {
+  readonly effect:
+    | { readonly type: "none" }
+    | {
+        readonly type: "request-native-activation";
+        readonly operation: number;
+      };
+}
+
+export interface NativeButtonKeyCorrelation {
+  readonly id: WidgetId;
+  readonly operation: number;
+  readonly key: " " | "Enter";
+  readonly phase: "down" | "up" | "cancel";
+}
+
+export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
+  event(event: WidgetEvent): WidgetEventResponse;
+  /** Tests a current physical retained path before a host performs a user
+   * interaction default. `targetWidgets` is nearest target first. */
+  userInteractionEligible(ownerId: WidgetId, targetWidgets: readonly WidgetId[]): boolean;
+  observeFocus(observation: FocusObservation): void;
+  resolveFocus(token: number, confirmed: boolean): void;
+  key(sample: KeyInput): KeyDeliveryResult;
+  button(input: ButtonControlInput): ButtonControlResult;
+  beginButtonOperation(
+    id: WidgetId,
+    route: "pointer" | "keyboard" | "programmatic" | "native-observation",
+  ): number;
+}
+
+export type WidgetEventSink = (event: WidgetEvent) => WidgetEventResponse;
+
+export interface WidgetRenderer<TTarget, TTree>
+  extends
+    CheckRendererContract<TTree>,
+    SliderRendererContract<TTree>,
+    WindowFrameRendererContract<TTree> {
+  readonly inputConfig: RendererInputConfig;
+  mount(
+    root: RenderSnapshot,
+    target: TTarget,
+    events: WidgetEventSink,
+    inputs: WidgetHostInputSink,
+  ): TTree;
+  apply(tree: TTree, patches: readonly RenderPatch[]): void;
+  command(tree: TTree, command: RenderCommand): RenderResult;
+  /** Executes the retained mechanical key behavior after shared public and
+   * shortcut stages. It must not re-enter the host key-input sink. */
+  keyDefault?(tree: TTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult;
+  /** Prepare correlation before allowing the original native Button key default. */
+  prepareButtonKey?(tree: TTree, correlation: NativeButtonKeyCorrelation): void;
+  requestButtonActivation?(tree: TTree, id: WidgetId, operation: number): void;
+  projectButtonPressed?(tree: TTree, id: WidgetId, pressed: boolean): void;
+  requestFocus?(tree: TTree, request: HostFocusRequest): HostFocusRequestResult;
+  /** Temporary non-Button stops retained until those controls migrate. */
+  legacyTabStops?(tree: TTree): readonly WidgetId[];
+  /** Mechanical realization facts only; `displayed` means participation in
+   * the presented tree, including legacy collapsed/hidden frame state. It
+   * excludes viewport intersection, clipping, occlusion, pointer-events,
+   * enabled state, focusability, and hit-test policy. The frame dependency is
+   * retired when semantic frame presentation moves above renderers in Step 5. */
+  readInputAvailability?(
+    tree: TTree,
+    id: WidgetId,
+  ): { readonly attached: boolean; readonly displayed: boolean };
+  /** Resolve when renderer-owned asynchronous realization for a widget is complete. */
+  whenReady?(tree: TTree, id: WidgetId): Promise<void>;
+  unmount(tree: TTree): void;
+}

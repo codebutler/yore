@@ -3,9 +3,8 @@
 // CodeEditor (CodeMirror, language:null = plain) split against a live
 // markdown/html preview, with a yore-statusbar (line/col + word/char counts, a
 // preview-toggle eye, and the collab share-status chip) — all in view.ts. This
-// file is the DOM-free lifecycle (the no-DOM gate): every yore-window handle it
-// touches is typed only as the local `WinHandle` structural interface (never
-// a real DOM element type), the same posture as stickies' index.ts. Pure
+// file is the DOM-free lifecycle (the no-DOM gate): every yore-window uses the
+// shared typed document-window policy handle. Pure
 // logic lives in text-model.ts; the
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
@@ -21,12 +20,17 @@ import {
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
-import { frontmostWindow } from "../../window-manager/index.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { markDocumentEdited } from "../../document-window.ts";
+import {
+  frontmostAppWindow,
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../gui-app.ts";
+import type { MenuItem } from "../../../sdk/gui/menu.ts";
+import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../document-window.ts";
 import { clearDocumentContext, setDocumentContext } from "../../awareness-state.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import * as share from "./share.ts";
@@ -40,8 +44,18 @@ import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
 import { splitSpeechChunks } from "../../tts/chunk.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+import {
+  createWindowInstanceKey,
+  getWindowInstance,
+  setWindowInstance,
+} from "../../window-manager/window-instance.ts";
+import {
+  isWindowDocumentEdited,
+  setWindowHistory,
+  setWindowRevert,
+} from "../../window-manager/window-policy-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
-import { bindPageHide } from "./text-window.ts";
 import {
   SAVE_DEBOUNCE_MS,
   PREVIEW_DEBOUNCE_MS,
@@ -55,33 +69,14 @@ import {
 // Opaque yore-window handle this DOM-free file touches (checked under
 // tsconfig.nodom.json — no real DOM type is available here). Mirrors
 // gui-app.ts's CbWindow plus the document-window fields app-mount.js
-// stamps on it (`_instance`, `_history`, `_revert` — see
-// .claude/rules/document-windows.md).
-interface WinHandle {
-  classList: { contains(cls: string): boolean };
-  dataset: { closed?: string };
-  getAttribute(name: string): string | null;
-  setTitle(title: string): void;
-  _documentEdited?: boolean;
-  _instance?: TextEntry;
-  _history?: {
-    canUndo(): boolean;
-    canRedo(): boolean;
-    undo(): void;
-    redo(): void;
-  };
-  _revert?: {
-    enabled(): boolean;
-    flush(): void | Promise<void>;
-    apply(): Promise<void>;
-  };
-}
+// stamps the shared document-window fields on it.
+type WinHandle = DocWin;
 
 interface TextEntry {
   win: WinHandle;
   view: TextViewHandle;
-  // Alias for share.js, which reads .editor.getValue()/.setCollab() and
-  // .win.getAttribute("label") off the entry.
+  // Alias for share.ts, which reads the document and attaches the platform's
+  // branded collaboration registration to this retained editor.
   editor: TextViewHandle["editor"];
   id: string | null;
   path: string | null;
@@ -93,6 +88,8 @@ interface TextEntry {
   unfollow: (() => void) | null;
   shareInfo: ReturnType<typeof makeShareInfo> | null;
 }
+
+const textWindowInstanceKey = createWindowInstanceKey<TextEntry>("text");
 
 // mkdir each segment of the parent chain so a lazy-created scratch file can land
 // in a nested folder that doesn't exist yet.
@@ -112,10 +109,10 @@ async function ensureParentFolders(path: string): Promise<void> {
 }
 
 function liveTexts(): WinHandle[] {
-  return getAllInstanceWindows("text") as WinHandle[];
+  return getAllInstanceWindows("text");
 }
 function isWinVisible(win: WinHandle): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+  return !win.isMinimized() && !win.isClosed();
 }
 
 // js/tts/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
@@ -132,7 +129,7 @@ interface VoiceEngineGroup {
 }
 
 export function create() {
-  const textDocumentCfg = {
+  const textDocumentCfg: DocumentCfg = {
     type: "txt",
     appLabel: "Text",
     fileIcon: "px-file-text",
@@ -142,34 +139,36 @@ export function create() {
     exporter: {
       formats: ["pdf", "md"],
       async build(win: WinHandle, format: string) {
-        const text = (win._instance as TextEntry | undefined)?.view.editor.getValue() ?? "";
+        const text = getWindowInstance(win, textWindowInstanceKey)?.view.editor.getValue() ?? "";
         if (format === "md") return text; // already plain text / markdown
-        const { pdfFromText } = await import("../../export-pdf.ts");
+        const { pdfFromText } = await import("../../../sdk/platform/vendors/pdf-export.ts");
         return pdfFromText(text);
       },
     },
-    extraMenuItems: (win: WinHandle) => {
-      const entry = win._instance as TextEntry | undefined;
+    extraMenuItems: (win: WinHandle): MenuItem[] => {
+      const entry = getWindowInstance(win, textWindowInstanceKey);
       return [
-        { type: "separator" },
+        { separator: true },
         {
           label: speakingEntry === entry ? "Stop Speaking" : "Speak",
           action: () => (speakingEntry === entry ? stopSpeaking() : entry && speakDocument(entry)),
         },
         {
           label: "Voice",
-          items: groupedEngines().flatMap(({ group, engines }: VoiceEngineGroup) => [
+          items: groupedEngines().flatMap<MenuItem>(({ group, engines }: VoiceEngineGroup) => [
             { header: group },
-            ...engines.map((e: VoiceEngineOption) => ({
-              label: e.short,
-              indicator: "radio",
-              trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
-              current: e.id === preferredEngine(),
-              action: () => setPreferredEngine(e.id),
-            })),
+            ...engines.map(
+              (e: VoiceEngineOption): MenuItem => ({
+                label: e.short,
+                indicator: "radio",
+                trailingIconName: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+                current: e.id === preferredEngine(),
+                action: () => setPreferredEngine(e.id),
+              }),
+            ),
           ]),
         },
-        { type: "separator" },
+        { separator: true },
         {
           label: entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
@@ -213,14 +212,14 @@ export function create() {
   let windowsUnsub: (() => void) | null = null;
   let unbindPageHide: (() => void) | null = null;
   function entryOf(win: WinHandle | null | undefined): TextEntry | undefined {
-    return win?._instance;
+    return win ? getWindowInstance(win, textWindowInstanceKey) : undefined;
   }
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: WinHandle) => {
+    beforeCloseUnsub = onAppWindowClose("text", (win) => {
       const entry = entryOf(win);
-      if (!entry || win.getAttribute("app") !== "text") return;
+      if (!entry || win?.app() !== "text") return;
       if (entry === speakingEntry) stopSpeaking();
       flushSave(entry);
       entry.unfollow?.();
@@ -229,16 +228,15 @@ export function create() {
       // window. leaveSession clears the editor's collab before destroying the
       // Y.Doc, so the editor stays usable for the brief post-close moment.
       if (share.isSharing(entry)) share.stopSharing(entry);
-      try {
-        entry.view.dispose();
-      } catch {
-        /* ignore */
-      }
+      // The mounted semantic Window owns the retained view and disposes it when
+      // its native frame disconnects. Disposing the view here would unmount the
+      // Window before closeWindow's document action can commit its closing
+      // frame state (and would also skip the renderer-owned close animation).
       // If this was the published doc, drop it (focus sync will republish another).
       clearDocumentContext("text");
     });
     windowsUnsub = busOn(TOPIC_WINDOWS_CHANGED, () => syncAwarenessFocus());
-    unbindPageHide = bindPageHide(() => {
+    unbindPageHide = onPageHide(() => {
       for (const win of liveTexts()) flushSave(entryOf(win));
     });
   }
@@ -262,10 +260,10 @@ export function create() {
       // Cold launch: restore every persisted draft as its own window.
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (getAllInstanceWindows("text").length === 0) {
-        const opened = await restoreDrafts(textDocumentCfg as Parameters<typeof restoreDrafts>[0]);
+        const opened = await restoreDrafts(textDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(textDocumentCfg as Parameters<typeof createDraft>[0]);
+      target = await createDraft(textDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -297,16 +295,16 @@ export function create() {
         height: wide ? 460 : 360,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildTextView(
-          chrome,
+          window,
           viewOpts(() => entryRef),
         ),
     );
-    const mountedWin = win as unknown as WinHandle;
+    const mountedWin = win;
 
-    // First mount only (cache hits skip straight through — _instance is set).
-    if (!mountedWin._instance) {
+    // First mount only (cache hits skip straight through — the registry is set).
+    if (!getWindowInstance(mountedWin, textWindowInstanceKey)) {
       const initial = await readFileBody(id, startPath);
       view.editor.setValue(initial);
       const entry: TextEntry = {
@@ -322,7 +320,7 @@ export function create() {
         unfollow: null,
         shareInfo: null,
       };
-      mountedWin._instance = entry;
+      setWindowInstance(mountedWin, textWindowInstanceKey, entry);
       entryRef = entry;
       wireOwnerWindow(entry);
     }
@@ -336,7 +334,7 @@ export function create() {
   function viewOpts(getEntry: () => TextEntry | undefined): TextViewOpts {
     return {
       initialDoc: "",
-      language: null as string | null,
+      language: null,
       readOnly: false,
       onChange: () => {
         const e = getEntry();
@@ -372,10 +370,10 @@ export function create() {
     // Seed the editor's language/read-only for the loaded file.
     entry.view.editor.language(languageForPath(entry.path));
 
-    // Document menu Undo/Redo route through win._history. Disabled during a
+    // Document menu Undo/Redo route through the window history policy. Disabled during a
     // share session — Y.UndoManager owns undo then (reachable via Mod-Z), and a
     // whole-doc CM undo would clobber remote peers.
-    entry.win._history = {
+    setWindowHistory(entry.win, {
       canUndo: () => !isSharing(entry) && entry.view.editor.canUndo(),
       canRedo: () => !isSharing(entry) && entry.view.editor.canRedo(),
       undo: () => {
@@ -384,12 +382,12 @@ export function create() {
       redo: () => {
         if (!isSharing(entry)) entry.view.editor.redo();
       },
-    };
+    });
 
     // Document menu "Revert to ▸" (VFS version history). Disabled while collab
     // is live. setValue suppresses onChange, so applying the restored body
     // doesn't schedule a save of its own (the record already holds it).
-    entry.win._revert = {
+    setWindowRevert(entry.win, {
       enabled: () => !isSharing(entry) && isWritablePath(entry.path!),
       flush: () => flushSave(entry),
       apply: async () => {
@@ -398,7 +396,7 @@ export function create() {
         updateStatus(entry);
         renderPreview(entry);
       },
-    };
+    });
 
     applyWritability(entry);
     updateStatus(entry);
@@ -408,7 +406,7 @@ export function create() {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        entry.win.title(pathLabel(newPath));
         applyWritability(entry);
         // A rename can change the extension (notes.txt → notes.md), so
         // re-evaluate syntax highlighting AND preview eligibility.
@@ -423,7 +421,7 @@ export function create() {
   }
 
   // ── Preview ────────────────────────────────────────────────────────────
-  // Reconcile the preview chrome with the current file + toggle state. The pane
+  // Reconcile the preview window with the current file + toggle state. The pane
   // shows only for .md/.html when the toggle is on; the eye shows for any
   // previewable file.
   function syncPreview(entry: TextEntry): void {
@@ -472,13 +470,13 @@ export function create() {
     if (awarenessTimer) clearTimeout(awarenessTimer);
     awarenessTimer = setTimeout(() => {
       awarenessTimer = null;
-      const front = frontmostWindow("text") as WinHandle | null;
+      const front = frontmostAppWindow("text");
       if (!front || front !== entry.win || !isWinVisible(entry.win)) return;
       setDocumentContext({
         appId: "text",
         path: entry.path,
         title: pathLabel(entry.path) || "Text",
-        dirty: !!entry.win._documentEdited,
+        dirty: isWindowDocumentEdited(entry.win),
         text: entry.view.editor.getValue(),
         selection: null,
       });
@@ -486,7 +484,7 @@ export function create() {
   }
 
   function syncAwarenessFocus(): void {
-    const front = frontmostWindow("text") as WinHandle | null;
+    const front = frontmostAppWindow("text");
     const entry = front && isWinVisible(front) ? entryOf(front) : undefined;
     if (entry) publishAwareness(entry);
     else clearDocumentContext("text");
@@ -546,7 +544,7 @@ export function create() {
     hostDocName: string;
   }
 
-  // Drive chrome from a session status update. Host stays editable; a peer is
+  // Drive window from a session status update. Host stays editable; a peer is
   // editable only while connected, and the banner narrates connecting /
   // disconnected states.
   function onShareStatus(entry: TextEntry, s: ShareStatusPayload): void {
@@ -555,7 +553,7 @@ export function create() {
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
     if (hostDocName && entry.path !== hostDocName) {
-      entry.win.setTitle(hostDocName);
+      entry.win.title(hostDocName);
       entry.path = hostDocName;
       entry.view.editor.language(languageForPath(hostDocName));
       syncPreview(entry);
@@ -602,7 +600,7 @@ export function create() {
 
   // Mount a transient session window for a joining peer. No instanceKey → fresh
   // window each call. No document config → no draft/rename/recents. The peer
-  // window shows its connecting state in the window chrome (chip + banner).
+  // window shows its connecting state in the window window (chip + banner).
   async function mountPeerWindow(descriptor: {
     roomId: string;
     secret: string;
@@ -619,14 +617,14 @@ export function create() {
         height: 360,
         isolated: true,
       },
-      (chrome) =>
-        buildTextView(chrome, {
+      (window) =>
+        buildTextView(window, {
           ...viewOpts(() => entryRef),
           readOnly: true,
         }),
     );
     if (!view) return;
-    const mountedWin = win as unknown as WinHandle;
+    const mountedWin = win;
     const entry: TextEntry = {
       win: mountedWin,
       view,
@@ -641,7 +639,7 @@ export function create() {
       unfollow: null,
       shareInfo: null,
     };
-    mountedWin._instance = entry;
+    setWindowInstance(mountedWin, textWindowInstanceKey, entry);
     entryRef = entry;
     updateStatus(entry);
     showWindowGroup(mountedWin);
@@ -674,7 +672,7 @@ export function create() {
           /* ignore */
         }
         try {
-          entry.win.dataset.closed = "1";
+          entry.win.setVisibility(false);
         } catch {
           /* ignore */
         }
@@ -744,27 +742,29 @@ export function create() {
   // minimized-only Text is still running — APP_NOT_RUNNING only when there is
   // truly no live window.
   function frontEntry(): TextEntry {
-    const wins = liveTexts().filter((w) => !w.dataset.closed);
-    const front = frontmostWindow("text") as WinHandle | null;
+    const wins = liveTexts().filter((w) => !w.isClosed());
+    const front = frontmostAppWindow("text");
     const win =
       (front && wins.includes(front) ? front : null) ||
-      wins.find((w) => w.classList.contains("active")) ||
+      wins.find((w) => w.isActive()) ||
       wins[wins.length - 1];
     if (!win) {
       throw new YoreError("No Text window is open", "APP_NOT_RUNNING");
     }
-    return win._instance!;
+    const entry = getWindowInstance(win, textWindowInstanceKey);
+    if (!entry) throw new YoreError("Text window has no application state", "APP_NOT_RUNNING");
+    return entry;
   }
 
   async function newDoc(args: { text?: string } = {}): Promise<string> {
     bindLifecycleListeners();
     const { createDraft } = await import("../../document-window.ts");
-    const target = await createDraft(textDocumentCfg as Parameters<typeof createDraft>[0]);
+    const target = await createDraft(textDocumentCfg);
     await show(target);
     const text = typeof args.text === "string" ? args.text : "";
     if (text) {
       const entry = liveTexts()
-        .map((w) => w._instance as TextEntry)
+        .map((w) => getWindowInstance(w, textWindowInstanceKey))
         .find((e) => e && e.path === target);
       if (entry) {
         entry.view.editor.setValue(text); // suppresses onChange → save explicitly

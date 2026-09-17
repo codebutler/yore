@@ -11,26 +11,27 @@
 // program, you'll hear it as cat-piano, which is on-brand for this mode.
 //
 // #807 DOM-free port: every `AudioContext`/`AudioNode`/`Window` this file used
-// to hold is gone. The AudioContext/destination the caller passes into init()
-// stay OPAQUE (`unknown`) — this file never reads a member off them directly;
-// the numbers it needs (currentTime, sampleRate, latency) come from the loose
+// to hold is gone. The shared platform audio graph is acquired by `init()`;
+// the numbers it needs (currentTime, sampleRate, latency) come from the
 // sdk/platform/audio.ts seam (audioNow/audioSampleRate/workletLatencySec), and
 // the one call that genuinely needs the live context (loadWorkletModule) goes
-// through
-// its no-context variant (loadSharedWorkletModule), which loads onto the same
-// shared context the caller handed us.
+// through its no-context variant (loadSharedWorkletModule).
 
-import { loadScript } from "../../audio.ts";
+import { loadRuntimeBundle } from "../../../sdk/platform/vendors/runtime-bundle.ts";
 import {
+  ensureAudio,
+  getAudioCtx,
+  getMasterGain,
   loadSharedWorkletModule,
   audioNow,
   audioSampleRate,
   workletLatencySec,
 } from "../../../sdk/platform/audio.ts";
 import { storage } from "../../app-state.ts";
+import type { AmpMidi } from "./backend.ts";
 
 // Structural view of the vendored js-synthesizer surface this backend uses
-// (window.JSSynth is a UMD global loaded via loadScript). `ctx`/`dest` stay
+// (window.JSSynth is a UMD global realized by the platform bundle loader). `ctx`/`dest` stay
 // opaque — this file never names AudioContext/AudioNode.
 type OpaqueAudioNode = {
   connect(dest: unknown): void;
@@ -54,13 +55,7 @@ type SynthPair = { synth: JsSynth; node: OpaqueAudioNode };
 
 // The slice of the parsed-MIDI model (js/midi.js) this backend reads.
 type MidiNote = { time: number; duration: number; midi: number };
-type MidiTrack = {
-  notes?: MidiNote[];
-  channel?: number;
-  instrument: { number: number };
-  name?: string;
-};
-export type ParsedMidi = { tracks: MidiTrack[]; duration?: number; durationTicks?: number };
+export type ParsedMidi = AmpMidi;
 
 type ChannelAggregate = { channel: number; notes: MidiNote[]; programs: number[]; names: string[] };
 
@@ -266,9 +261,13 @@ export class HybridBackend {
   vocalChannels: Set<number> = new Set();
   userMutedChannels: Set<number> = new Set();
 
-  async init(audioCtx: unknown, destination: unknown) {
+  async init() {
+    ensureAudio();
+    const audioCtx = getAudioCtx();
+    const destination = getMasterGain();
+    if (!audioCtx || !destination) throw new Error("shared audio graph unavailable");
     installConsoleOverrideHelper();
-    await loadScript(JS_SYNTH_URL);
+    await loadRuntimeBundle(JS_SYNTH_URL);
     await loadSharedWorkletModule(LIBFLUIDSYNTH_URL);
     await loadSharedWorkletModule(JS_SYNTH_WORKLET_URL);
     [this.main, this.cat] = await Promise.all([

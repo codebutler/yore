@@ -15,197 +15,51 @@
 //     onOpen:          (entry) => {...}, // dblclick / Enter
 //     onSelectionChange: (paths) => {},  // Set<path>
 //   });
-//   container.appendChild(view.el);
+//   view.mountInto(container);
 //
-// Handle: { el, refresh, navigate, setViewMode, getSelection,
-//           setSelection, destroy }.
-//
-// ── FOLDER_VIEW_CSS / folderViewSheet() ──
-// Shell-migration epic #420, picker-family PR-A2. This module builds the
-// `.yore-folder-view*` DOM itself (the flex container, list-mode chrome —
-// `-list-wrap`/`-list-name`/`-list-glyph` — and icon-mode tile content —
-// `-tile`/`-glyph`/`-name` — plus the shared `-error` state), so it owns
-// their styling too, same posture as js/icon-tile.js's iconTileSheet() for
-// the marquee/rename micro-DOM it builds. `css/yore-folder-view.css` used to
-// carry these rules as a separately-adopted sheet; retired in favor of ONE
-// lazily-constructed CSSStyleSheet a caller drops into its own
-// `styles: [...]` array (filer-window.ts, file-picker.js's pickerSheets),
-// exactly like iconTileSheet(). IconGrid (sdk/gui/toolkit.ts) still owns the
-// grid CONTAINER's layout as fluent styles (see PR-A1) — this sheet only
-// covers content this module paints itself.
-//   - `folderViewSheet()` — lazily constructs (once) and returns the shared
-//     CSSStyleSheet instance. Never called at module scope: this module
-//     sits in js/main.js's eager static import graph (see the note below),
-//     and must stay importable headless per the bun-test rule — no DOM at
-//     module load, and `CSSStyleSheet` doesn't exist outside a browser.
+// Handle: { mountInto, refresh, navigate, setViewMode, getSelection,
+//           setSelection, destroy }. The entire view is a semantic widget
+// tree; native drag/drop and painting stay behind the renderer contract.
 
 import { list as vfsList, isWritablePath, isSharedPath, isUserReadOnly } from "./vfs/index.ts";
-import {
-  createGlyph,
-  glyphForEntry,
-  upgradeGlyphWhenDetected,
-  setGlyphSyncStatus,
-} from "./icon-glyph.ts";
-// arrowKeyTileNav is the one icon-tile.js helper still imported directly —
-// it drives handleArrowKey below, which is scoped to the WHOLE view root
-// (not a single grid instance: icon mode rebuilds a fresh IconGrid every
-// render, list mode has no tiles at all) so it isn't a fit for
-// IconGrid.arrowNav()'s per-instance API. wireTileBehaviors/wireGridDeselect/
-// wireMarquee moved into the toolkit's IconGrid widget (shell-migration epic
-// #420, picker-family PR-A1) — see buildIconBody below.
-import { arrowKeyTileNav } from "./icon-tile.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
+// IconGrid owns tile selection, marquee, context projection, and spatial
+// keyboard navigation. Folder View routes finite key values into the current
+// grid and receives selected path ids back.
 import { getSyncStatus, subscribeSyncStatus } from "./folder-sync/status.ts";
-import { tooltip } from "./tooltip.ts";
-import { makeDraggable, makeFolderDropTarget } from "./drop-targets.ts";
 import { dropOnFolder } from "./drop-action.ts";
-import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
+import { importExternalDropFilesInto } from "./external-drop.ts";
+import { prepareFileDragExport } from "./file-transfer.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
-import { wrapEl, type Host } from "../sdk/platform/dom.ts";
-// `sdk/gui/table-grid.ts` (list mode) and `sdk/gui/toolkit.ts` (icon mode's
-// IconGrid) are both loaded lazily (dynamic import, at the point of use
-// below), NOT a static top-level import: this module is reachable from
-// js/main.js's eager static import graph (main.js → run-dialog.js →
-// file-picker.js → folder-view.js), and a page can't parse raw TypeScript
-// before sw.js has claimed it — see CLAUDE.md's TypeScript section ("a page
-// must be SW-controlled before it imports .ts") and js/base-sheet.js's
-// header for the same constraint.
+import {
+  Box,
+  DataTable,
+  Glyph,
+  IconGrid,
+  IconGridLabel,
+  Span,
+  dangerColor,
+  foregroundColor,
+  type IconGridLabel as IconGridLabelWidget,
+  type IconGridKeyInput,
+  type Widget,
+} from "../sdk/gui/toolkit.ts";
+
+interface FolderViewHost {
+  child: (widget: Widget) => unknown;
+}
 
 export interface FolderViewHandle {
-  el: unknown; // opaque; use mountInto() in DOM-free contexts
-  mountInto: (host: Host) => void;
+  mountInto: (host: FolderViewHost) => void;
   refresh: () => void;
   navigate: (path: string) => void;
   setViewMode: (mode: string) => void;
   getSelection: () => Set<string>;
   setSelection: (paths: Set<string> | Iterable<string>) => void;
   setEntries: (entries: unknown[] | null) => void;
-  handleArrowKey: (e: {
-    metaKey?: boolean;
-    ctrlKey?: boolean;
-    altKey?: boolean;
-    shiftKey?: boolean;
-    key: string;
-  }) => boolean;
+  handleArrowKey: (e: IconGridKeyInput) => boolean;
   destroy: () => void;
-}
-
-const FOLDER_VIEW_CSS = `
-.yore-folder-view {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* ── List-view body ──────────────────────────────────────────────── */
-.yore-folder-view-list-wrap {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-}
-/* Phase 2d retired the <yore-table> custom element — createTableGrid
-   renders into a .yore-table-host div. Keep the flex fill so list mode
-   stretches to the pane height (thead sticky; empty space scrolls with
-   the host, matching icon-mode's full-pane grid). */
-.yore-folder-view-list-wrap > .yore-table-host {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.yore-folder-view-list-wrap > .yore-table-host tbody tr:hover { cursor: var(--cursor-default); }
-.yore-folder-view-list-wrap > .yore-table-host tbody tr.dragging { opacity: 0.5; }
-.yore-folder-view-list-wrap > .yore-table-host tbody tr.drop-target {
-  outline: 1px solid rgb(var(--c-accent) / 0.85);
-  outline-offset: -1px;
-}
-.yore-folder-view-list-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.yore-folder-view-list-glyph {
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.yore-folder-view-list-glyph .px-icon,
-.yore-folder-view-list-glyph img {
-  width: 18px;
-  height: 18px;
-}
-
-/* ── Icon-view body ──────────────────────────────────────────────── */
-/* The grid CONTAINER (layout, background grid-lines, marquee positioning
-   context) is the toolkit's IconGrid widget (sdk/gui/toolkit.ts — shell-
-   migration epic #420, picker-family PR-A1) — fluent styles there, not
-   here. Tile CONTENT is this module's own DOM (IconGrid.tile() is an
-   escape hatch, same posture as DataTable's onRowEl), so its styling
-   stays here. */
-
-.yore-folder-view-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 4px;
-  width: 80px;
-  font-family: 'VT323', monospace;
-  font-size: 13px;
-  color: rgb(var(--c-fg) / 0.85);
-}
-.yore-folder-view-tile.is-selected {
-  background: rgb(var(--c-accent) / 0.18);
-  outline: 1px dashed rgb(var(--c-accent) / 0.55);
-}
-.yore-folder-view-tile.drop-target {
-  background: rgb(var(--c-accent) / 0.28);
-  outline: 1px solid rgb(var(--c-accent) / 0.85);
-}
-.yore-folder-view-tile.dragging {
-  opacity: 0.5;
-}
-.yore-folder-view-tile[data-selectable="false"] {
-  opacity: 0.45;
-}
-/* Unfocused window: muted gray selection, matching the desktop's
-   inactive treatment. Only fires when the view is hosted inside a
-   yore-window (Filer). Picker dialogs aren't .active-tracked, so this
-   rule is a no-op there. Tag-agnostic union (Phase 3c's mountWindow
-   cutover) so this still matches a WindowSurface .yore-window div. */
-.yore-window:not(.active) .yore-folder-view-tile.is-selected {
-  background: rgb(var(--c-fg) / 0.08);
-  outline-color: rgb(var(--c-fg) / 0.35);
-}
-
-.yore-folder-view-name {
-  text-align: center;
-  word-break: break-word;
-  max-width: 76px;
-  line-height: 1.1;
-}
-
-.yore-folder-view-error {
-  padding: 12px;
-  color: rgb(var(--c-error, 200 60 60) / 1);
-  font-family: 'VT323', monospace;
-}
-`;
-
-let folderSheet: CSSStyleSheet | null = null;
-
-// Lazily constructs (once) and returns the shared CSSStyleSheet — for a
-// shadow-DOM caller to include in its own `styles: [...]` array. Never
-// invoked at module scope (see the header note above).
-export function folderViewSheet() {
-  if (!folderSheet) {
-    folderSheet = new CSSStyleSheet();
-    folderSheet.replaceSync(FOLDER_VIEW_CSS);
-  }
-  return folderSheet;
 }
 
 // The slice of a VFS entry this view reads — structural, since entries
@@ -243,10 +97,6 @@ function formatBytes(n: number) {
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
   if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
   return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB";
-}
-
-function cssEscape(s: string) {
-  return typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : String(s).replace(/"/g, '\\"');
 }
 
 /**
@@ -303,36 +153,43 @@ export function createFolderView(opts: {
     ? (opts.entries as FolderEntry[])
     : null;
 
-  const root = document.createElement("div");
-  root.className = "yore-folder-view";
-  root.dataset.viewMode = mode;
+  const root = new Box().flexCol().growAuto().minH(0);
 
   // Icon mode's toolkit IconGrid instance — each render builds a fresh one
   // (mirrors the pre-widget "fresh grid div every render" shape); we hold
   // the latest so doRender (next render) and destroy() can dispose it
-  // (unwires its marquee listener, disconnects its rootCss ResizeObserver).
+  // (unwires its marquee and interaction state).
   // null in list mode / before the first icon-mode render.
   /** @type {{ dispose: () => void } | null} */
-  let iconGrid: { dispose: () => void } | null = null;
+  let iconGrid: IconGrid | null = null;
+  let body: Widget | null = null;
+  let renderGeneration = 0;
+  let destroyed = false;
 
   // Fire-and-forget — handle errors locally so callers stay sync.
   function render() {
-    doRender().catch((err) => {
+    if (destroyed) return;
+    const generation = ++renderGeneration;
+    doRender(generation).catch((err) => {
+      if (destroyed || generation !== renderGeneration) return;
       console.error("[folder-view] render:", err);
-      while (root.firstChild) root.removeChild(root.firstChild);
-      const errEl = document.createElement("div");
-      errEl.className = "yore-folder-view-error yore-selectable";
-      errEl.textContent = "Render failed: " + (err?.message || err);
-      root.appendChild(errEl);
+      iconGrid = null;
+      body?.dispose();
+      body = new Span()
+        .p(12)
+        .color(dangerColor())
+        .mono()
+        .selectable()
+        .text("Render failed: " + (err?.message || err));
+      root.replaceChildren([body]);
     });
   }
 
-  async function doRender() {
-    if (iconGrid) {
-      iconGrid.dispose();
-      iconGrid = null;
-    }
-    while (root.firstChild) root.removeChild(root.firstChild);
+  async function doRender(generation: number) {
+    iconGrid = null;
+    body?.dispose();
+    body = null;
+    root.clearChildren();
     let entries: FolderEntry[] = [];
     let listErr: Error | null = null;
     if (entriesOverride) {
@@ -346,26 +203,24 @@ export function createFolderView(opts: {
         listErr = e as Error;
       }
     }
+    if (destroyed || generation !== renderGeneration) return;
     entries = sortEntries(entries);
     onListChange(entries);
+    if (destroyed || generation !== renderGeneration) return;
     if (mode === "list") {
-      root.appendChild(await buildListBody(entries, listErr));
+      body = buildListBody(entries, listErr);
     } else {
-      root.appendChild(await buildIconBody(entries, listErr));
+      body = buildIconBody(entries, listErr);
     }
+    root.replaceChildren([body]);
   }
 
   function notifySelection() {
     onSelectionChange(new Set(selectionSet));
   }
 
-  async function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
-    const { IconGrid, Box } = await import("../sdk/gui/toolkit.ts");
-    // Keep the historical `.yore-folder-view-tile` class — filer-window.ts
-    // queries it directly (`.yore-folder-view-tile.is-selected`) and
-    // folderViewSheet()'s tile rules still target it (see IconGrid's
-    // class doc for why the selector is a fixed constructor opt).
-    const grid = /** @type {any} */ (new IconGrid({ tileSelector: ".yore-folder-view-tile" }));
+  function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
+    const grid = new IconGrid();
     iconGrid = grid;
 
     // Drop-into-folder targets the *current* folder — for search results
@@ -373,226 +228,185 @@ export function createFolderView(opts: {
     // grid background isn't a meaningful drop target.
     const folderWritable =
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
-    if (folderWritable) {
-      grid.setData("folderDropPath", currentPath);
-      makeFolderDropTarget(
-        grid.el,
-        async (srcPaths) => {
-          for (const sp of srcPaths) await dropOnFolder(sp, currentPath);
-        },
-        {
-          onExternalDrop: async (dt: DataTransfer) => {
-            const files = extractDropFiles(dt);
-            if (files.length) await importDropFilesInto(files, currentPath);
-          },
-        },
-      );
-    }
+    if (folderWritable) configureFolderDropTarget(grid, currentPath);
 
     if (listErr) {
       grid.child(
-        new Box()
-          .cls("yore-folder-view-error")
-          .cls("yore-selectable")
+        new Span()
+          .p(12)
+          .color(dangerColor())
+          .mono()
+          .selectable()
           .text("Cannot list " + currentPath + ": " + listErr.message),
       );
     }
 
     for (const entry of entries) {
-      const tile = buildTile(entry, grid.el);
-      if (selectionSet.has(entry.path)) tile.classList.add("is-selected");
-      // grid.tile() appends + wires icon-tile.js's click/dblclick/
-      // contextmenu contract (wireTileBehaviors) — MUST run before the
-      // click-sync listener below so select() (adding .is-selected) has
-      // already happened by the time syncSelectionFromGrid reads the DOM.
-      grid.tile(tile, {
-        onOpen: () => onOpen(entry),
-        onContextMenu: (e) =>
-          openIconMenu(e.clientX, e.clientY, entry, {
-            onOpen: (en) => onOpen(en as FolderEntry),
-            // Scope inline-rename's tile lookup to this view's root (a
-            // shadow root when the host app is isolated, e.g. Filer).
-            root: (e.target as Node).getRootNode(),
-          }),
+      const syncStatus = getSyncStatus(entry.path);
+      const glyph = new Glyph(glyphForEntry(entry), {
+        box: 28,
+        icon: 24,
+        overlay: 12,
+        overlayOffset: -2,
+        badge: 9,
+        isAlias: entry.type === "alias" || entry.type === "shortcut",
+        isShared: entry.type === "folder" && isSharedPath(entry.path),
+        isSyncing: syncStatus !== "idle",
       });
-      // wireTileBehaviors stopPropagation prevents the grid-level click
-      // listener below from firing on tile clicks. Sync selection here so
-      // selectionSet + onSelectionChange stay in step with the DOM.
-      tile.addEventListener("click", () => syncSelectionFromGrid(grid.el));
+      if (syncStatus !== "idle") {
+        glyph.tooltip(syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
+      }
+      glyph.own(
+        subscribeSyncStatus((path, state) => {
+          if (path === entry.path) glyph.syncing(state !== "idle");
+        }),
+      );
+      upgradeGlyphSpecWhenDetected(entry, (spec) => glyph.spec(spec));
+
+      const label = new IconGridLabel((entry.label || entry.name) as string)
+        .maxW(76)
+        .lineHeight(1.1)
+        .textAlign("center")
+        .wordBreak("break-word");
+      const content = new Span()
+        .flexCol()
+        .items("center")
+        .gap(2)
+        .mono()
+        .size(13)
+        .color(foregroundColor(0.85))
+        .child(glyph)
+        .child(label);
+      grid.tile(content, {
+        id: entry.path,
+        selected: selectionSet.has(entry.path),
+        selectable: isGridEntrySelectable(entry),
+        dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
+        configure: (tile) => configureGridTile(entry, tile, grid),
+        onOpen: () => onOpen(entry),
+        onContext: ({ x, y }) =>
+          openIconMenu(
+            x,
+            y,
+            { ...entry, id: entry.path, type: entry.type || "file" },
+            {
+              onOpen: (en) => onOpen(en as FolderEntry),
+              onRename: (onCommit) => label.beginRename({ onCommit }),
+            },
+          ),
+      });
     }
 
-    grid.marquee();
+    grid.onSelectionChange(syncSelectionFromGrid);
 
-    // After a marquee or stock click, sync selectionSet from the DOM.
-    grid.on("click", () => syncSelectionFromGrid(grid.el));
-    // Marquee finishes with pointerup (its synthetic click is swallowed).
-    // Sync selection on pointerup so marquee result lands in selectionSet.
-    grid.on("pointerup", () => syncSelectionFromGrid(grid.el));
-
-    grid.on("contextmenu", (e) => {
-      const me = e as MouseEvent;
-      const target = me.target as HTMLElement;
-      if (target.closest(".yore-folder-view-tile")) return;
-      me.preventDefault();
-      // Consume so the event doesn't reach document-level handlers
-      // (e.g. the desktop's Toys/New menu) when hosted outside a window.
-      me.stopPropagation();
-      openFolderMenu(me.clientX, me.clientY, currentPath, {
+    grid.onEmptyContextMenu((event) => {
+      openFolderMenu(event.x, event.y, currentPath, {
         onRefresh: () => refresh(),
       });
     });
 
-    return grid.el;
+    return new Box().flexCol().grow().minH(0).child(grid);
   }
 
-  function syncSelectionFromGrid(grid: Element) {
-    const next = new Set<string>();
-    for (const tile of grid.querySelectorAll(".yore-folder-view-tile.is-selected")) {
-      const t = tile as HTMLElement;
-      // Skip tiles that can't be a result: filtered-out files
-      // (data-selectable=false) and navigate-only folders.
-      if (t.dataset.selectable === "false" || t.dataset.navigateOnly === "true") continue;
-      if (t.dataset.path) next.add(t.dataset.path);
-    }
+  function syncSelectionFromGrid(ids: ReadonlySet<string>) {
+    const next = new Set(ids);
     const same = next.size === selectionSet.size && [...next].every((p) => selectionSet.has(p));
     selectionSet = next;
     if (!same) notifySelection();
   }
 
-  function buildTile(entry: FolderEntry, grid: HTMLElement) {
-    const tile = document.createElement("div");
-    tile.className = "yore-folder-view-tile";
-    tile.dataset.path = entry.path;
-    if (
+  function isGridEntrySelectable(entry: FolderEntry): boolean {
+    if (entry.type === "folder") return acceptFolders;
+    return !selectableTypes || selectableTypes.includes(entry.type);
+  }
+
+  function configureGridTile(entry: FolderEntry, tile: Widget, grid: IconGrid): void {
+    let draggingPaths: readonly string[] = [];
+    const priorOpacity = new Map<string, number | undefined>();
+    tile.w(80).fileDragSource({
+      paths: () => {
+        if (!grid.selectedIds().has(entry.path)) return [entry.path];
+        const paths = [...grid.selectedIds()];
+        return paths.length > 1 ? paths : [entry.path];
+      },
+      prepareExport: () => prepareFileDragExport(entry.path),
+      onStart: (paths) => {
+        draggingPaths = paths;
+        for (const p of paths) {
+          const widget = grid.tileWidget(p);
+          if (!widget) continue;
+          priorOpacity.set(p, widget.state.paint.opacity);
+          widget.opacity(0.5);
+        }
+      },
+      onEnd: () => {
+        for (const path of draggingPaths) {
+          grid.tileWidget(path)?.paint({ opacity: priorOpacity.get(path) });
+        }
+        priorOpacity.clear();
+        draggingPaths = [];
+      },
+    });
+
+    const targetPath =
       entry.type === "folder" &&
       isWritablePath(entry.path) &&
       !isUserReadOnly(entry.path) &&
       !readOnly
-    ) {
-      tile.dataset.folderDropPath = entry.path;
-    }
-    if (entry.type === "folder") {
-      // Folders are always navigable (double-click descends), so they
-      // must never render as disabled. When the consumer won't accept a
-      // folder as the result (acceptFolders === false), mark it
-      // navigate-only — excluded from the selection set but NOT dimmed.
-      if (!acceptFolders) tile.dataset.navigateOnly = "true";
-    } else if (selectableTypes && !selectableTypes.includes(entry.type)) {
-      tile.dataset.selectable = "false";
-    }
-
-    const syncStatus = getSyncStatus(entry.path);
-    const glyphEl = createGlyph(glyphForEntry(entry), {
-      className: "yore-folder-view-glyph",
-      isAlias: entry.type === "alias" || entry.type === "shortcut",
-      isShared: entry.type === "folder" && isSharedPath(entry.path),
-      syncStatus,
-    });
-    glyphEl.dataset.syncPath = entry.path;
-    if (syncStatus !== "idle") {
-      tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
-    }
-    tile.appendChild(glyphEl);
-    // Generic files upgrade to their libmagic-detected family icon in place.
-    upgradeGlyphWhenDetected(glyphEl, entry);
-
-    const name = document.createElement("div");
-    name.className = "yore-folder-view-name";
-    name.dataset.role = "name";
-    name.textContent = (entry.label || entry.name) as string;
-    tile.appendChild(name);
-
-    // Click/dblclick/contextmenu wiring (icon-tile.js's wireTileBehaviors)
-    // + the click-sync listener are wired by the caller via
-    // IconGrid.tile() — see buildIconBody. Ordering matters (select() must
-    // run before syncSelectionFromGrid reads the DOM), so both live at the
-    // one call site instead of split across this function and the widget.
-
-    // Drag wiring (formerly in js/apps/filer/tile-drag.js). Selectable
-    // source even for read-only entries — drop targets handle rejection.
-    makeDraggable(tile, entry.path, {
-      getDragPaths: () => {
-        if (!tile.classList.contains("is-selected")) return [entry.path];
-        const paths = [...grid.querySelectorAll(".yore-folder-view-tile.is-selected")]
-          .map((t) => (t as HTMLElement).dataset.path)
-          .filter((p): p is string => Boolean(p));
-        return paths.length > 1 ? paths : [entry.path];
-      },
-      onDragStart: ({ paths }) => {
-        if (paths.length <= 1) return;
-        for (const p of paths) {
-          const t = grid.querySelector(`.yore-folder-view-tile[data-path="${cssEscape(p)}"]`);
-          if (t) t.classList.add("dragging");
-        }
-      },
-      onDragEnd: () => {
-        for (const t of grid.querySelectorAll(".yore-folder-view-tile.dragging")) {
-          t.classList.remove("dragging");
-        }
-      },
-    });
-    const targetPath = tile.dataset.folderDropPath;
+        ? entry.path
+        : null;
     if (targetPath) {
-      makeFolderDropTarget(
-        tile,
-        async (srcPaths) => {
+      tile.fileDropTarget({
+        accepts: (paths) => paths.every((path) => path !== entry.path),
+        onDrop: async (srcPaths) => {
           for (const sp of srcPaths) await dropOnFolder(sp, targetPath);
         },
-        {
-          accept: (sps) => sps.every((sp) => sp !== entry.path),
-          onExternalDrop: async (dt: DataTransfer) => {
-            const files = extractDropFiles(dt);
-            if (files.length) await importDropFilesInto(files, targetPath);
-          },
+        onExternalDrop: async (files) => {
+          if (files.length) await importExternalDropFilesInto(files, targetPath);
         },
-      );
+      });
     } else if (isDropletEntry(entry)) {
       // Droplet tiles (a stamped .wren script) accept file drops — each
       // dropped path dispatches to the droplet's Main.onOpen(path)
       // handler.
-      makeFolderDropTarget(
-        tile,
-        async (srcPaths) => {
+      tile.fileDropTarget({
+        accepts: (paths) => paths.every((path) => path !== entry.path),
+        onDrop: async (srcPaths) => {
           const { openPathsWithDroplet } = await import("./scripting/droplets.ts");
-          await openPathsWithDroplet(entry, srcPaths);
+          await openPathsWithDroplet(entry, [...srcPaths]);
         },
-        { accept: (sps) => sps.every((sp) => sp !== entry.path) },
-      );
+      });
     }
-    return tile;
   }
 
-  async function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
-    const { createTableGrid } = await import("../sdk/gui/table-grid.ts");
-    const wrap = document.createElement("div");
-    wrap.className = "yore-folder-view-list-wrap";
+  function configureFolderDropTarget(widget: Widget, targetPath: string): void {
+    widget.fileDropTarget({
+      onDrop: async (paths) => {
+        for (const path of paths) await dropOnFolder(path, targetPath);
+      },
+      onExternalDrop: async (files) => {
+        if (files.length) await importExternalDropFilesInto(files, targetPath);
+      },
+    });
+  }
+
+  function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
+    const wrap = new Box().flexCol().growAuto().minH(0).relative();
 
     // See buildIconBody — no drop-into-folder when displaying override
     // entries (search results don't share a parent folder).
     const folderWritable =
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
-    if (folderWritable) {
-      wrap.dataset.folderDropPath = currentPath;
-      makeFolderDropTarget(
-        wrap,
-        async (srcPaths) => {
-          for (const sp of srcPaths) await dropOnFolder(sp, currentPath);
-        },
-        {
-          onExternalDrop: async (dt: DataTransfer) => {
-            const files = extractDropFiles(dt);
-            if (files.length) await importDropFilesInto(files, currentPath);
-          },
-        },
-      );
-    }
 
     if (listErr) {
-      const err = document.createElement("div");
-      err.className = "yore-folder-view-error yore-selectable";
-      err.textContent = "Cannot list " + currentPath + ": " + listErr.message;
-      wrap.appendChild(err);
-      return wrap;
+      return wrap.child(
+        new Span()
+          .p(12)
+          .color(dangerColor())
+          .mono()
+          .selectable()
+          .text("Cannot list " + currentPath + ": " + listErr.message),
+      );
     }
 
     // Row selection. Honors `multi` for range/Cmd; single-pick clears on
@@ -607,6 +421,8 @@ export function createFolderView(opts: {
       anch = p;
       break;
     }
+    const rowWidgets = new Map<string, Widget>();
+    const rowLabels = new Map<string, IconGridLabelWidget>();
 
     function commitSelection() {
       selectionSet = new Set(sel);
@@ -615,9 +431,8 @@ export function createFolderView(opts: {
       grid.refresh();
     }
 
-    const tableHost = document.createElement("div");
-    const grid = createTableGrid<FolderEntry>(tableHost, {
-      onRowClick: (row, index, ev) => {
+    const grid = new DataTable<FolderEntry>()
+      .onRowClick((row, index, info) => {
         if (
           row.type === "folder"
             ? !acceptFolders
@@ -625,8 +440,8 @@ export function createFolderView(opts: {
         ) {
           return; // row isn't selectable in this picker mode
         }
-        const orderedRows = grid.getVisibleRows();
-        if (multi && ev && ev.shiftKey && anch) {
+        const orderedRows = grid.visibleRows();
+        if (multi && info.shift && anch) {
           const aIdx = orderedRows.findIndex((r) => r.path === anch);
           const bIdx = orderedRows.findIndex((r) => r.path === row.path);
           if (aIdx >= 0 && bIdx >= 0) {
@@ -638,7 +453,7 @@ export function createFolderView(opts: {
             sel.add(row.path);
             anch = row.path;
           }
-        } else if (multi && ev && (ev.metaKey || ev.ctrlKey)) {
+        } else if (multi && info.ctrlOrMeta) {
           if (sel.has(row.path)) sel.delete(row.path);
           else sel.add(row.path);
           anch = row.path;
@@ -648,166 +463,143 @@ export function createFolderView(opts: {
           anch = row.path;
         }
         commitSelection();
-      },
-      onRowDblClick: (row) => onOpen(row),
-    });
-    grid.setPersist("folder-view.list");
-    grid.setColumns([
-      {
-        id: "name",
-        header: "Name",
-        sortable: true,
-        width: 280,
-        accessor: (r) => (r.label || r.name || "").toLowerCase(),
-        cell: (r) => {
-          const wrap = document.createElement("span");
-          wrap.className = "yore-folder-view-list-name";
-          const syncStatus = getSyncStatus(r.path);
-          const glyphEl = createGlyph(glyphForEntry(r), {
-            className: "yore-folder-view-list-glyph",
-            isAlias: r.type === "alias" || r.type === "shortcut",
-            isShared: r.type === "folder" && isSharedPath(r.path),
-            syncStatus,
-          });
-          glyphEl.dataset.syncPath = r.path;
-          if (syncStatus !== "idle") {
-            tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
-          }
-          wrap.appendChild(glyphEl);
-          upgradeGlyphWhenDetected(glyphEl, r);
-          const label = document.createElement("span");
-          label.textContent = r.label || r.name || "";
-          wrap.appendChild(label);
-          return wrap;
-        },
-      },
-      { id: "type", header: "Kind", sortable: true, width: 110, accessor: (r) => kindLabel(r) },
-      {
-        id: "size",
-        header: "Size",
-        sortable: true,
-        width: 90,
-        align: "right",
-        accessor: (r) => (r.type === "folder" ? -1 : r.size || 0),
-        cell: (r) => (r.type === "folder" ? "—" : formatBytes(r.size || 0)),
-      },
-      {
-        id: "modified",
-        header: "Modified",
-        sortable: true,
-        width: 150,
-        accessor: (r) => r.modifiedAt || 0,
-        cell: (r) => (r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—"),
-      },
-    ]);
-    grid.setData(entries);
-
-    grid.setRowClass((r) => (sel.has(r.path) ? "is-selected" : null));
-
-    grid.host.addEventListener("contextmenu", (e) => {
-      const trEl = (e.target as HTMLElement).closest("tbody tr");
-      // Consume so the event doesn't reach document-level handlers
-      // (e.g. the desktop's Toys/New menu) when hosted outside a window.
-      e.stopPropagation();
-      if (!trEl) {
-        e.preventDefault();
-        openFolderMenu(e.clientX, e.clientY, currentPath, {
-          onRefresh: () => refresh(),
-        });
-        return;
-      }
-      const idx = Array.prototype.indexOf.call(trEl.parentElement!.children, trEl);
-      const rows = grid.getVisibleRows();
-      const entry = rows[idx];
-      if (!entry) return;
-      e.preventDefault();
-      openIconMenu(e.clientX, e.clientY, entry, {
-        onOpen: (en) => onOpen(en as FolderEntry),
-        root: (e.target as Node).getRootNode(),
-      });
-    });
-
-    grid.setOnRowEl((tr, entry) => {
-      makeDraggable(tr, entry.path, {
-        getDragPaths: () => {
-          if (!sel.has(entry.path)) return [entry.path];
-          const paths = [...sel];
-          return paths.length > 1 ? paths : [entry.path];
-        },
-        onDragStart: ({ paths }) => {
-          if (paths.length <= 1) return;
-          const pathSet = new Set(paths);
-          for (const otherTr of grid.host.querySelectorAll("tbody tr")) {
-            const idx = Array.prototype.indexOf.call(otherTr.parentElement!.children, otherTr);
-            const rows = grid.getVisibleRows();
-            const e = rows[idx];
-            if (e && pathSet.has(e.path)) otherTr.classList.add("dragging");
-          }
-        },
-        onDragEnd: () => {
-          for (const t of grid.host.querySelectorAll("tbody tr.dragging")) {
-            t.classList.remove("dragging");
-          }
-        },
-      });
-      if (
-        entry.type === "folder" &&
-        isWritablePath(entry.path) &&
-        !isUserReadOnly(entry.path) &&
-        !readOnly
-      ) {
-        makeFolderDropTarget(
-          tr,
-          async (srcPaths) => {
-            for (const sp of srcPaths) await dropOnFolder(sp, entry.path);
+      })
+      .onRowDblClick((row) => onOpen(row))
+      .configureRow((entry, _index, row) => {
+        rowWidgets.set(entry.path, row);
+        let draggingPaths: readonly string[] = [];
+        const priorOpacity = new Map<string, number | undefined>();
+        row.cursor("default").fileDragSource({
+          paths: () => {
+            if (!sel.has(entry.path)) return [entry.path];
+            const paths = [...sel];
+            return paths.length > 1 ? paths : [entry.path];
           },
-          {
-            accept: (sps) => sps.every((sp) => sp !== entry.path),
-            onExternalDrop: async (dt: DataTransfer) => {
-              const files = extractDropFiles(dt);
-              if (files.length) await importDropFilesInto(files, entry.path);
+          prepareExport: () => prepareFileDragExport(entry.path),
+          onStart: (paths) => {
+            draggingPaths = paths;
+            for (const path of paths) {
+              const widget = rowWidgets.get(path);
+              if (!widget) continue;
+              priorOpacity.set(path, widget.state.paint.opacity);
+              widget.opacity(0.5);
+            }
+          },
+          onEnd: () => {
+            for (const path of draggingPaths) {
+              rowWidgets.get(path)?.paint({ opacity: priorOpacity.get(path) });
+            }
+            priorOpacity.clear();
+            draggingPaths = [];
+          },
+        });
+        if (
+          entry.type === "folder" &&
+          isWritablePath(entry.path) &&
+          !isUserReadOnly(entry.path) &&
+          !readOnly
+        ) {
+          row.fileDropTarget({
+            accepts: (paths) => paths.every((path) => path !== entry.path),
+            onDrop: async (paths) => {
+              for (const path of paths) await dropOnFolder(path, entry.path);
             },
+            onExternalDrop: async (files) => {
+              if (files.length) await importExternalDropFilesInto(files, entry.path);
+            },
+          });
+        }
+      })
+      .onRowContextMenu((entry, _index, event) => {
+        openIconMenu(
+          event.x,
+          event.y,
+          { ...entry, id: entry.path, type: entry.type || "file" },
+          {
+            onOpen: (value) => onOpen(value as FolderEntry),
+            onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
           },
         );
-      }
-    });
+      })
+      .onEmptyContextMenu((event) => {
+        openFolderMenu(event.x, event.y, currentPath, {
+          onRefresh: () => refresh(),
+        });
+      })
+      .persist("folder-view.list")
+      .rowClass((row) => (sel.has(row.path) ? "is-selected" : null));
+    const tableSlot = new Box().flexCol().grow().minH(0).child(grid);
 
-    wrap.appendChild(grid.host);
-    return wrap;
+    grid
+      .columns([
+        {
+          id: "name",
+          header: "Name",
+          sortable: true,
+          width: 280,
+          accessor: (r) => (r.label || r.name || "").toLowerCase(),
+          cell: (r) => {
+            const syncStatus = getSyncStatus(r.path);
+            const glyph = new Glyph(glyphForEntry(r), {
+              box: 18,
+              icon: 18,
+              overlay: 18,
+              overlayOffset: -2,
+              inside: 18,
+              badge: 9,
+              isAlias: r.type === "alias" || r.type === "shortcut",
+              isShared: r.type === "folder" && isSharedPath(r.path),
+              isSyncing: syncStatus !== "idle",
+            });
+            if (syncStatus !== "idle") {
+              glyph.tooltip(syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
+            }
+            glyph.own(
+              subscribeSyncStatus((path, state) => {
+                if (path === r.path) glyph.syncing(state !== "idle");
+              }),
+            );
+            upgradeGlyphSpecWhenDetected(r, (spec) => glyph.spec(spec));
+            const label = new IconGridLabel(r.label || r.name || "");
+            rowLabels.set(r.path, label);
+            return new Span().inlineFlex().items("center").gap(6).child(glyph).child(label);
+          },
+        },
+        { id: "type", header: "Kind", sortable: true, width: 110, accessor: (r) => kindLabel(r) },
+        {
+          id: "size",
+          header: "Size",
+          sortable: true,
+          width: 90,
+          align: "right",
+          accessor: (r) => (r.type === "folder" ? -1 : r.size || 0),
+          cell: (r) => (r.type === "folder" ? "—" : formatBytes(r.size || 0)),
+        },
+        {
+          id: "modified",
+          header: "Modified",
+          sortable: true,
+          width: 150,
+          accessor: (r) => r.modifiedAt || 0,
+          cell: (r) => (r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—"),
+        },
+      ])
+      .data(entries);
+    if (folderWritable) configureFolderDropTarget(grid, currentPath);
+
+    return wrap.child(tableSlot);
   }
 
-  // Arrow-key tile navigation (icon mode only — list mode has no tiles,
-  // so the handler no-ops there). Built once; queries tiles live so it
-  // picks up each re-render. After a move it syncs selectionSet from the
-  // DOM so the selection model + onSelectionChange stay in step — without
-  // this, arrow-navigation would move the visible highlight but leave the
-  // selection model (and selection-survives-refresh) stale.
-  const arrowNav = arrowKeyTileNav({
-    getTiles: () => [...root.querySelectorAll(".yore-folder-view-tile")],
-  });
-  function handleArrowKey(e: {
-    metaKey?: boolean;
-    ctrlKey?: boolean;
-    altKey?: boolean;
-    shiftKey?: boolean;
-    key: string;
-  }): boolean {
-    const consumed = arrowNav(e);
-    if (consumed) {
-      // IconGrid's own container class (see buildIconBody) — the widget no
-      // longer stamps the retired `.yore-folder-view-grid` class (its layout/
-      // background styling moved into the widget itself).
-      const grid = /** @type {HTMLElement | null} */ (root.querySelector(".yore-icon-grid"));
-      if (grid) syncSelectionFromGrid(grid);
-    }
-    return consumed;
+  // The surrounding window/dialog routes finite key values here; IconGrid
+  // owns the spatial navigation algorithm and emits the resulting ids.
+  function handleArrowKey(e: IconGridKeyInput): boolean {
+    return iconGrid?.handleKey(e) ?? false;
   }
 
   function setViewMode(next: string) {
     if (next !== "icons" && next !== "list") return;
     if (next === mode) return;
     mode = next;
-    root.dataset.viewMode = mode;
     render();
   }
 
@@ -846,28 +638,21 @@ export function createFolderView(opts: {
   }
 
   function destroy() {
-    unsubSync?.();
-    unsubSync = null;
-    if (iconGrid) {
-      iconGrid.dispose();
-      iconGrid = null;
-    }
-    while (root.firstChild) root.removeChild(root.firstChild);
+    if (destroyed) return;
+    destroyed = true;
+    renderGeneration += 1;
+    iconGrid = null;
+    body = null;
+    // The window/dialog renderer may already have disposed the owned widget
+    // tree before the caller's async cleanup resumes. Widget disposal is
+    // deliberately idempotent; mutating children first is not.
+    root.dispose();
   }
-
-  // Live sync overlays: patch glyph classes without a full folder refresh.
-  let unsubSync: (() => void) | null = subscribeSyncStatus((path, state) => {
-    for (const el of root.querySelectorAll<HTMLElement>(`[data-sync-path]`)) {
-      if (el.dataset.syncPath !== path) continue;
-      setGlyphSyncStatus(el, state);
-    }
-  });
 
   render();
   return {
-    el: root as unknown,
-    mountInto(host: Host) {
-      host.mount(wrapEl(root));
+    mountInto(host: FolderViewHost) {
+      host.child(root);
     },
     refresh,
     navigate,

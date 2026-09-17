@@ -1,0 +1,305 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/widgets/box.ts";
+import { rgbColor } from "../../gui/widgets/widget.ts";
+import { themePalette } from "../theme-palette.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const border = (rgb: readonly [number, number, number], width: number) => ({
+  width,
+  pattern: "solid" as const,
+  color: rgbColor(...rgb),
+});
+
+function render(children: readonly Box[], width = 100, height = 40) {
+  const root = new Box()
+    .w(width)
+    .h(height)
+    .bg(rgbColor(230, 230, 230))
+    .children(children);
+  const surface = kit.MakeSurface(width, height)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: width,
+        viewportHeight: height,
+        containingWidth: width,
+        containingHeight: height,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  renderer.draw(renderer.tree(root.id));
+  const image = surface.makeImageSnapshot();
+  const pixels = image.readPixels(0, 0, {
+    width,
+    height,
+    colorType: kit.ColorType.RGBA_8888,
+    alphaType: kit.AlphaType.Unpremul,
+    colorSpace: kit.ColorSpace.SRGB,
+  })!;
+  image.delete();
+  mounted.dispose();
+  text.dispose();
+  surface.dispose();
+  return (x: number, y: number) =>
+    Array.from(pixels.slice((y * width + x) * 4, (y * width + x) * 4 + 4));
+}
+
+test("scalar and equivalent named corners paint byte-identical solid borders", () => {
+  const scalar = new Box()
+    .absolute()
+    .left(0)
+    .top(0)
+    .w(40)
+    .h(40)
+    .bg(rgbColor(20, 30, 40))
+    .border(rgbColor(200, 20, 30), 4)
+    .rounded(9);
+  const named = new Box()
+    .w(40)
+    .h(40)
+    .paint({
+      background: rgbColor(20, 30, 40),
+      border: border([200, 20, 30], 4),
+      radius: { topLeft: 9, topRight: 9, bottomRight: 9, bottomLeft: 9 },
+    });
+  const scalarPixel = render([scalar], 40, 40);
+  const namedPixel = render([named], 40, 40);
+  for (let y = 0; y < 40; y++)
+    for (let x = 0; x < 40; x++) expect(scalarPixel(x, y)).toEqual(namedPixel(x, y));
+});
+
+test("uniform and structurally equal per-edge translucent borders paint byte-identically", () => {
+  const color = { rgb: [200, 20, 30] as const, opacity: 0.45 };
+  const uniform = new Box()
+    .w(40)
+    .h(40)
+    .paint({
+      background: rgbColor(20, 30, 40),
+      border: { width: 4, pattern: "solid", color },
+      radius: { topLeft: 9, topRight: 4, bottomRight: 7, bottomLeft: 2 },
+    });
+  const edge = () => ({
+    width: 4,
+    pattern: "solid" as const,
+    color: { ...color },
+  });
+  const explicit = new Box()
+    .w(40)
+    .h(40)
+    .paint({
+      background: rgbColor(20, 30, 40),
+      borderTop: edge(),
+      borderRight: edge(),
+      borderBottom: edge(),
+      borderLeft: edge(),
+      radius: { topLeft: 9, topRight: 4, bottomRight: 7, bottomLeft: 2 },
+    });
+  const uniformPixel = render([uniform], 40, 40);
+  const explicitPixel = render([explicit], 40, 40);
+  for (let y = 0; y < 40; y++)
+    for (let x = 0; x < 40; x++) expect(uniformPixel(x, y)).toEqual(explicitPixel(x, y));
+});
+
+test("solid per-edge borders omit zero sides and keep colors in non-overlapping regions", () => {
+  const item = new Box()
+    .w(40)
+    .h(30)
+    .paint({
+      background: rgbColor(180, 40, 190),
+      radius: { topLeft: 8, topRight: 4, bottomRight: 10, bottomLeft: 2 },
+      borderTop: border([220, 20, 30], 3),
+      borderRight: border([20, 180, 40], 5),
+      borderBottom: border([20, 80, 230], 7),
+      borderLeft: border([220, 180, 20], 0),
+    });
+  const pixel = render([item], 40, 30);
+  expect(pixel(0, 15)).toEqual([180, 40, 190, 255]);
+  expect(pixel(20, 1)).toEqual([220, 20, 30, 255]);
+  expect(pixel(38, 15)).toEqual([20, 180, 40, 255]);
+  expect(pixel(20, 27)).toEqual([20, 80, 230, 255]);
+  expect(pixel(0, 0)).toEqual([230, 230, 230, 255]);
+});
+
+test("an explicit zero edge suppresses a uniform solid border", () => {
+  const item = new Box()
+    .w(40)
+    .h(30)
+    .paint({
+      background: rgbColor(180, 40, 190),
+      border: border([220, 20, 30], 3),
+      borderLeft: border([220, 20, 30], 0),
+    });
+  const pixel = render([item], 40, 30);
+  expect(pixel(0, 15)).toEqual([180, 40, 190, 255]);
+  expect(pixel(20, 1)).toEqual([220, 20, 30, 255]);
+  expect(pixel(38, 15)).toEqual([220, 20, 30, 255]);
+  expect(pixel(20, 28)).toEqual([220, 20, 30, 255]);
+});
+
+test("an oversized solid edge is cropped by the fixed raster surface", () => {
+  const item = new Box()
+    .w(40)
+    .h(30)
+    .paint({
+      background: rgbColor(180, 40, 190),
+      borderLeft: border([220, 20, 30], 70),
+    });
+  const pixel = render([item], 40, 30);
+  expect(pixel(0, 0)).toEqual([220, 20, 30, 255]);
+  expect(pixel(20, 15)).toEqual([220, 20, 30, 255]);
+  expect(pixel(39, 29)).toEqual([220, 20, 30, 255]);
+});
+
+test("rounded overflow clipping constrains child paint and child hit testing", () => {
+  const child = new Box()
+    .absolute()
+    .inset(0)
+    .bg(rgbColor(20, 80, 230))
+    .cursor("copy");
+  const item = new Box()
+    .relative()
+    .clip()
+    .w(100)
+    .h(100)
+    .cursor("pointer")
+    .paint({
+      radius: { topLeft: 60, topRight: 40, bottomRight: 0, bottomLeft: 0 },
+      borderLeft: border([220, 20, 30], 70),
+    })
+    .child(child);
+  const root = new Box()
+    .w(100)
+    .h(100)
+    .bg(rgbColor(230, 230, 230))
+    .cursor("crosshair")
+    .child(item);
+  const surface = kit.MakeSurface(100, 100)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 100,
+        containingWidth: 100,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    renderer.draw(tree);
+    const image = surface.makeImageSnapshot();
+    const pixels = image.readPixels(0, 0, {
+      width: 100,
+      height: 100,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+    image.delete();
+    const pixel = (x: number, y: number) =>
+      Array.from(pixels.slice((y * 100 + x) * 4, (y * 100 + x) * 4 + 4));
+
+    expect(pixel(99, 1)).toEqual([230, 230, 230, 255]);
+    expect(pixel(95, 5)).toEqual([230, 230, 230, 255]);
+    expect(pixel(75, 50)).toEqual([20, 80, 230, 255]);
+    expect(pixel(1, 50)).toEqual([220, 20, 30, 255]);
+
+    for (const [x, y, cursor] of [
+      [99, 1, "crosshair"],
+      [95, 5, "crosshair"],
+      [75, 50, "copy"],
+      [1, 50, "pointer"],
+    ] as const) {
+      renderer.pointer(tree, { type: "move", x, y, pointerId: 1 });
+      expect(renderer.pointerCursor(tree)).toBe(cursor);
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("asymmetric rounded hit geometry matches the normalized painted border", () => {
+  const item = new Box()
+    .w(100)
+    .h(100)
+    .cursor("copy")
+    .paint({
+      radius: { topLeft: 60, topRight: 40, bottomRight: 0, bottomLeft: 0 },
+      borderTop: border([220, 20, 20], 0),
+      borderRight: border([220, 20, 20], 0),
+      borderBottom: border([220, 20, 20], 0),
+      borderLeft: border([220, 20, 20], 70),
+    });
+  const root = new Box().w(100).h(100).cursor("crosshair").child(item);
+  const surface = kit.MakeSurface(100, 100)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 100,
+        containingWidth: 100,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    for (const [x, y, cursor] of [
+      [1, 1, "crosshair"],
+      [30, 10, "copy"],
+      [60, 1, "copy"],
+      [99, 1, "crosshair"],
+      [75, 50, "copy"],
+      [1, 99, "copy"],
+    ] as const) {
+      renderer.pointer(tree, { type: "move", x, y, pointerId: 1 });
+      expect(renderer.pointerCursor(tree)).toBe(cursor);
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

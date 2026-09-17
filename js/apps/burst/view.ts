@@ -1,35 +1,29 @@
-// Burst body view — the toolkit chrome for ONE Burst window: the left tool
-// toolbox (select / shape / pen / subselect / text / slice tools, then the
-// place-image action + pixel-snap toggle), the symbol-edit banner (shown while
-// editing a symbol master), and the yore-statusbar (status text + live pointer
-// coords + the collab share chip). The one irreducibly-DOM region — the SVG
-// document canvas + selection overlay — is an empty host box handed to
-// burst-window.ts (the DOM driver) via `.hostEl()`; the Properties/Layers rail
-// is a SECOND host box, but the driver only mounts a panels.ts widget tree
-// into it (`createPanelsView` — issue #554 PR-B1) rather than owning its DOM
-// directly. Both hosts sit in a resizable SplitView. Zero app CSS: fluent
-// styles + token colors only; the canvas's own styling is the driver's
-// adopted sheet.
+// Burst body view — the toolkit tree for one Burst window. The left toolbox,
+// vector canvas, Properties/Layers rail, symbol-edit banner, and status bar
+// are ordinary widgets composed fluently in a resizable SplitView. The canvas
+// accepts closed SVG scene values and emits semantic interaction samples; its
+// native SVG and text editor stay private to the renderer.
 
 import {
-  Window,
-  Box,
   Label,
   Button,
+  Box,
   IconButton,
   SplitView,
   StatusBar,
   ShareStatus,
+  VectorCanvas,
   signal,
   computed,
-  accent,
-  fg,
-  bgWindow,
-  bgButton,
+  accentColor as accent,
+  accentColor,
+  autoLength,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  buttonColor as bgButton,
   type ShareStatusInfo,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 // Tool ids match the classic data-tool values / setTool names. Glyphs are BARE
 // px- names (IconButton prepends `px-`), same sprites the classic template used.
@@ -54,10 +48,8 @@ export interface BurstViewOpts {
 
 export interface BurstViewHandle {
   root: Window;
-  /** Hand the canvas stage host (SplitView pane A) to the driver. */
-  withStageHost(fn: (el: Host) => void): void;
-  /** Hand the Properties/Layers rail host (SplitView pane B) to the driver. */
-  withRailHost(fn: (el: Host) => void): void;
+  canvas: VectorCanvas;
+  railHost: Box;
   setActiveTool(tool: string): void;
   setSnap(on: boolean): void;
   setStatus(text: string): void;
@@ -68,16 +60,16 @@ export interface BurstViewHandle {
   clearShareStatus(): void;
 }
 
-export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): BurstViewHandle {
+export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHandle {
   const activeTool = signal("select");
   const snap = signal(true);
   const statusText = signal("Ready");
   const coordsText = signal("");
   const editName = signal("");
 
-  const activeStyle = (s: { border: (c: string) => unknown; bg: (c: string) => unknown }) => {
-    s.border(accent(0.6));
-    s.bg(accent(0.15));
+  const activeStyle: Parameters<IconButton["selected"]>[1] = (s) => {
+    s.border(accentColor(0.6));
+    s.bg(accentColor(0.15));
   };
 
   // ── Left tool toolbox (vertical) ──────────────────────────────────────────
@@ -136,15 +128,12 @@ export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): Burst
         .minW(0)
         .onClick(() => opts.onExitSymbol()),
     )
-    .bindStyle(
-      "display",
-      computed(() => (editName.get() ? "flex" : "none")),
-    );
+    .bindVisible(computed(() => Boolean(editName.get())));
 
   // ── Canvas stage (pane A) + rail (pane B) ─────────────────────────────────
-  const stageHost = new Box().grow().minW(0).minH(0);
+  const canvas = new VectorCanvas();
   const railHost = new Box().minH(0);
-  const split = new SplitView(stageHost, railHost, {
+  const split = new SplitView(canvas, railHost, {
     fixedPane: "b",
     defaultPx: 200,
     min: 150,
@@ -162,21 +151,17 @@ export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): Burst
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const status = new Label().bindText(statusText);
-  const coords = new Label().bindText(coordsText).mL("auto").tabularNums().cls("yore-selectable");
+  const coords = new Label().bindText(coordsText).mL(autoLength()).tabularNums().selectable();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
-  const statusbar = new StatusBar().items("center").child(status).child(coords).child(shareStatus);
+  const statusbar = new StatusBar().items("center").child(status).child(coords);
+  statusbar.child(shareStatus);
 
-  const root = new Window(chrome)
-    .flexCol()
-    .fill()
-    .bg(bgWindow())
-    .color(fg())
-    .children([banner, workspace, statusbar]);
-
+  const root = window;
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([banner, workspace, statusbar]);
   return {
     root,
-    withStageHost: (fn) => stageHost.hostEl(fn),
-    withRailHost: (fn) => railHost.hostEl(fn),
+    canvas,
+    railHost,
     setActiveTool: (tool) => activeTool.set(tool),
     setSnap: (on) => snap.set(on),
     setStatus: (text) => statusText.set(text),

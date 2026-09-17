@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Slider failure cleanup fixture</title>
+<script type="module">
+  const expected = "injected Slider";
+  const projectionFailure = "injected Slider runtime projection failure";
+  const errors = [];
+  addEventListener("error", (event) => {
+    const message = String(event.error?.message ?? event.message ?? event.error);
+    errors.push(message);
+    if (message.includes(expected)) event.preventDefault();
+  });
+  const { mountSliderFixture } = await import("./slider.mjs");
+  const fixture = mountSliderFixture();
+  const slider = fixture.sliders[0];
+  slider.value(50).flush();
+  const input = document.querySelector('input[type="range"]');
+  const original = input.setAttribute.bind(input);
+  let inject = true;
+  input.setAttribute = (name, value) => {
+    if (inject && name === "aria-valuenow" && value !== "50") {
+      inject = false;
+      throw new Error(projectionFailure);
+    }
+    original(name, value);
+  };
+  const events = [];
+  const nativeEvents = [];
+  for (const type of ["pointerdown", "pointerup", "input", "change"])
+    input.addEventListener(type, (event) =>
+      nativeEvents.push({ type, value: input.value, defaultPrevented: event.defaultPrevented }),
+    );
+  slider.onPointerEvent((event) => events.push(`pointer:${event.phase}`));
+  slider.onInput((value) => events.push(`input:${value}`));
+  slider.onChangeEvent((event) => events.push(`change:${event.value}`));
+  window.__sliderFailure = {
+    fixture,
+    slider,
+    input,
+    errors,
+    events,
+    installKeyThrow() {
+      let throws = true;
+      slider.onKeyEvent(() => {
+        if (!throws) return;
+        throws = false;
+        throw new Error("injected Slider key callback failure");
+      });
+      slider.focus();
+    },
+    state: () => ({
+      native: input.value,
+      gui: slider.state.control.value,
+      aria: input.getAttribute("aria-valuenow"),
+      errors: [...errors],
+      events: [...events],
+      nativeEvents: [...nativeEvents],
+    }),
+  };
+</script>

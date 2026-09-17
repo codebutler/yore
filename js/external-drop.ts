@@ -24,36 +24,7 @@ import { write as vfsWrite, uniqueName } from "./vfs/index.ts";
 import { pluginsFoldClaiming, loadPlugin } from "./vfs/plugins.js";
 import { sniffMagic } from "./magic.ts";
 import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
-
-// True iff a DataTransfer is carrying OS files (the "Files" type is
-// stamped by the browser for cross-origin file drags).
-export function dataTransferHasFiles(dt: { types?: ArrayLike<string> } | null | undefined) {
-  if (!dt || !dt.types) return false;
-  for (const t of Array.from(dt.types)) if (t === "Files") return true;
-  return false;
-}
-
-// Walk a DataTransfer's items list and return the dropped File objects.
-// The bytes are copied into userFS at import time, so no live OS handle
-// is retained (see the module header). Returns File[].
-export function extractDropFiles(dataTransfer: DataTransfer): File[] {
-  if (!dataTransfer) return [];
-  const out: File[] = [];
-  const items = dataTransfer.items;
-  if (items && items.length) {
-    for (const item of items) {
-      if (item.kind !== "file") continue;
-      const file = item.getAsFile();
-      if (file) out.push(file);
-    }
-    return out;
-  }
-  // Fallback for legacy DataTransfer.files.
-  if (dataTransfer.files) {
-    for (const file of dataTransfer.files) out.push(file);
-  }
-  return out;
-}
+import type { ExternalDropFile } from "../sdk/gui/toolkit.ts";
 
 // Map a magic-sniffed kind to a pixelarticon glyph class — used as a
 // fallback for the catch-all `file` type where there's no per-type
@@ -108,7 +79,7 @@ function readAsDataURL(blob: Blob) {
 // Paint's <img>.src path can decode any of these. SVG is handled by
 // the text route (kept inline as a Note) since Paint doesn't render
 // vector content onto its canvas.
-const PAINT_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
+const BRUSH_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
 
 function makeBlob(file: Blob, mime: string) {
   // Slice clones the bytes into a detached Blob — clipping the
@@ -177,14 +148,14 @@ export async function recordForFile(file: File) {
     }
   }
 
-  // Raster image → Paint (editable). Data URL keeps Paint's loader path
+  // Raster image → Brush (editable). Data URL keeps Brush's loader path
   // (single <img>.src ingest) unchanged.
-  if (kind === "image" && PAINT_MIMES.has(mime)) {
+  if (kind === "image" && BRUSH_MIMES.has(mime)) {
     const body = await readAsDataURL(file).catch(() => null);
     if (typeof body === "string" && body.startsWith("data:")) {
       return {
         nameHint: title,
-        record: { type: "image", kind, mime, creator: "paint", body, origName: baseName },
+        record: { type: "image", kind, mime, creator: "brush", body, origName: baseName },
       };
     }
   }
@@ -265,4 +236,19 @@ export async function importDropFilesInto(files: File[], destFolder: string) {
     }
   }
   return paths;
+}
+
+export function importExternalDropFilesInto(
+  files: readonly ExternalDropFile[],
+  destFolder: string,
+): Promise<string[]> {
+  return importDropFilesInto(
+    files.map(
+      (file) =>
+        new File([Uint8Array.from(file.bytes)], file.name, {
+          type: file.mime || "application/octet-stream",
+        }),
+    ),
+    destFolder,
+  );
 }

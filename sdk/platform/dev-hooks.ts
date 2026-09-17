@@ -7,14 +7,38 @@ export interface DevHooks {
   doomHost: (matchId?: string) => void;
   doomJoin: (matchId: string, routerPubkey?: string) => void;
   __linuxWlDebug: boolean;
+  yoreSnap: {
+    get(): boolean;
+    set(on: boolean): boolean;
+  };
+  yoreFx: {
+    get(name: "wobbly" | "genie"): boolean;
+    set(name: "wobbly" | "genie", on: boolean): boolean;
+    close(): "fade" | "burn" | "dust";
+    setClose(style: "fade" | "burn" | "dust"): "fade" | "burn" | "dust";
+    list(): Record<"wobbly" | "genie", boolean> & { close: "fade" | "burn" | "dust" };
+  };
+  yoreAccent: {
+    get(): string;
+    set(id: string): string;
+    list(): ReadonlyArray<{ id: string; label: string }>;
+  };
+  cbAnim: {
+    get(): number;
+    set(value: number | string): number;
+    readonly SHIFT_FACTOR: number;
+  };
+  __kbStack: () => string[];
 }
 
 type DevHookWindow = Window & Partial<DevHooks>;
 
 export function setDevHook<K extends keyof DevHooks>(name: K, value: DevHooks[K]): void {
+  if (typeof window === "undefined") return;
   Object.assign(window as DevHookWindow, { [name]: value });
 }
 
 export function getDevHook<K extends keyof DevHooks>(name: K): DevHooks[K] | undefined {
+  if (typeof window === "undefined") return undefined;
   return (window as DevHookWindow)[name] as DevHooks[K] | undefined;
 }

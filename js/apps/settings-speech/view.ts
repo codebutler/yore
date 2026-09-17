@@ -6,11 +6,11 @@
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
-  Widget,
   Span,
   Button,
   Checkbox,
@@ -18,10 +18,7 @@ import {
   Slider,
   Icon,
   FormRow,
-  signal,
-  computed,
-  fg,
-  type WindowChrome,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
@@ -86,11 +83,12 @@ function speechView(
     void voice.speak(text);
   }
 
-  function speakerButton(onClick: () => void): Widget {
+  function speakerButton(onClick: () => void): Button {
     // Square glyph button: zero out the Button face's padding/minW and
     // flex-center the icon (flexRow also centers vertically). size pins the
     // 1em px-icon at 16px.
-    return new Button("")
+    return new Button()
+      .text("")
       .minW(0)
       .w(26)
       .h(26)
@@ -115,7 +113,7 @@ function speechView(
         ...engines.map((e) => ({
           value: e.id,
           label: e.short,
-          trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+          trailingIcon: e.id === DEFAULT_ENGINE ? "star-solid" : undefined,
         })),
       ]),
     )
@@ -231,7 +229,7 @@ function speechView(
         .gap(2)
         .child(delaySlider)
         .child(delayTicks)
-        .child(new Label().size(16).opacity(0.65).align("center").text("Seconds")),
+        .child(new Label().size(16).opacity(0.65).textAlign("center").text("Seconds")),
     )
     .child(
       speakerButton(() => {
@@ -277,8 +275,9 @@ function speechView(
     .child(voicePage)
     .child(alertsPage);
 
-  const root = new Window(cx.chrome)
-    .title("Speech")
+  const root = cx.window;
+  root.title("Speech");
+  root
     .gap(10)
     .padY(12)
     .padX(14)
@@ -288,9 +287,8 @@ function speechView(
     // window.
     .minW(480)
     .maxW(480)
-    .color(fg(0.9))
-    .child(optionsRow)
-    .child(pages);
+    .color(fg(0.9));
+  root.child(optionsRow).child(pages);
 
   // Stop any test utterance (hide); disposeVoice drops the audio graph too
   // (quit). The voice is a non-widget resource, so the build wrapper folds
@@ -306,8 +304,8 @@ function speechView(
   return { root, refresh, stop, disposeVoice };
 }
 
-export function buildSpeechView(chrome: WindowChrome): SpeechView {
-  const { refresh, stop, disposeVoice, dispose } = mountView(chrome, (cx) => speechView(cx));
+export function buildSpeechView(window: Window): SpeechView {
+  const { refresh, stop, disposeVoice, dispose } = mountView(window, (cx) => speechView(cx));
   return {
     refresh,
     stop,

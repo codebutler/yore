@@ -21,6 +21,7 @@ import {
 } from "./vsock-mux.ts";
 import { serveCtlVsock } from "../../../guest-ctl/vsock.ts";
 import type { CtlSeams } from "../../../guest-ctl/protocol.ts";
+import type { VsockConnection } from "./vsock-mux.ts";
 
 const GUEST_PORT = 55000;
 const GUEST_BUF = 64 * 1024;
@@ -91,7 +92,7 @@ function makeMux() {
 
 test("REQUEST to a listening port completes the handshake and fires onConnection", () => {
   const { mux, sent } = makeMux();
-  let conn: import("./vsock-mux.ts").VsockConnection | null = null;
+  let conn: VsockConnection | null = null;
   mux.listen(1024, (c) => {
     conn = c;
   });
@@ -137,7 +138,7 @@ test("guest RW delivers payload and acks with a credit update", () => {
 
 test("host write emits OP_RW with the payload and correct addressing", () => {
   const { mux, sent } = makeMux();
-  let conn!: import("./vsock-mux.ts").VsockConnection;
+  let conn!: VsockConnection;
   mux.listen(1024, (c) => {
     conn = c;
   });
@@ -155,7 +156,7 @@ test("host write emits OP_RW with the payload and correct addressing", () => {
 
 test("host writes over the guest's credit window queue, then flush on a credit update", () => {
   const { mux, sent } = makeMux();
-  let conn!: import("./vsock-mux.ts").VsockConnection;
+  let conn!: VsockConnection;
   mux.listen(1024, (c) => {
     conn = c;
   });
@@ -179,7 +180,7 @@ test("host writes over the guest's credit window queue, then flush on a credit u
 test("guest SHUTDOWN(both) closes the connection and fires onClose", () => {
   const { mux, sent } = makeMux();
   let closed = false;
-  let conn!: import("./vsock-mux.ts").VsockConnection;
+  let conn!: VsockConnection;
   mux.listen(1024, (c) => {
     conn = c;
     c.onClose(() => {
@@ -203,7 +204,7 @@ test("guest SHUTDOWN(both) closes the connection and fires onClose", () => {
 
 test("host close() emits SHUTDOWN(both) + RST", () => {
   const { mux, sent } = makeMux();
-  let conn!: import("./vsock-mux.ts").VsockConnection;
+  let conn!: VsockConnection;
   mux.listen(1024, (c) => {
     conn = c;
   });

@@ -14,28 +14,26 @@
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
 
+import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import {
-  Window,
   Box,
-  Label,
-  Para,
+  Checkbox,
+  FormRow,
   Icon,
   Img,
+  Label,
   ListRow,
-  TabbedPane,
-  StatusBar,
-  FormRow,
-  Select,
-  Checkbox,
   Panel,
+  Paragraph as Para,
+  Select,
+  StatusBar,
+  TabbedPane,
   each,
-  signal,
-  fg,
-  bgWindow,
-  type Widget,
-  type ReadSignal,
-  type WindowChrome,
+  foregroundColor as fg,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildCompatView } from "./compat-view.ts";
 import type { CompatEntry } from "./compat-store.ts";
 import {
@@ -78,7 +76,7 @@ export interface ExecutorHubHandle {
   root: Window;
 }
 
-function appGlyph(icon: string): Widget {
+function appGlyph(icon: string) {
   return icon.startsWith("data:")
     ? new Img().src(icon).w(24).h(24)
     : new Icon(icon.replace(/^px-/, "")).size(22);
@@ -209,10 +207,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     );
 }
 
-export function buildExecutorHubView(
-  chrome: WindowChrome,
-  opts: ExecutorHubOpts,
-): ExecutorHubHandle {
+function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHandle {
   const current = signal("apps");
   const tabs = new TabbedPane(
     [
@@ -232,7 +227,7 @@ export function buildExecutorHubView(
         leading: appGlyph(app.icon),
         borderBottom: true,
         onClick: () => opts.onLaunch(app),
-      }).child(new Label().grow().minW(0).text(app.name)),
+      }).children([new Label().grow().minW(0).text(app.name)]),
     list,
   );
   const hint = new Para(
@@ -257,7 +252,8 @@ export function buildExecutorHubView(
     new Label().text("Settings apply on next Mac launch").size(12).color(fg(0.55)),
   );
 
-  const root = new Window(chrome)
+  const root = window;
+  root
     .fill()
     .minH(0)
     .child(tabs)
@@ -266,4 +262,8 @@ export function buildExecutorHubView(
     .child(settingsPane)
     .child(footer);
   return { root };
+}
+
+export function buildExecutorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHandle {
+  return mountView(window, () => executorHubView(window, opts));
 }

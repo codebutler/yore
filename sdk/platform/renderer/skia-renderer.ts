@@ -1,0 +1,2780 @@
+import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
+import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
+import { glyphRaster } from "./glyph-layout.ts";
+import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
+import type { CanvasKit, Surface } from "../../../vendor/canvaskit/canvaskit.cjs";
+import type {
+  EventModifiers,
+  HostFocusRequest,
+  HostFocusRequestResult,
+  KeyDefaultResult,
+  KeyDeliveryResult,
+  KeyValueSample,
+  LayoutState,
+  PaintState,
+  Rect,
+  RgbColor,
+  RenderCommand,
+  RenderPatch,
+  RenderResult,
+  RenderSnapshot,
+  RendererInputConfig,
+  WidgetEventSink,
+  WidgetEventResponse,
+  WidgetHostInputSink,
+  WidgetId,
+  WidgetKind,
+  WidgetRenderer,
+  WidgetState,
+} from "./types.ts";
+import type {
+  CheckProjectionValue,
+  CheckRendererContract,
+  PreparedCheckProjection,
+} from "./check-control-contract.ts";
+import type {
+  PreparedSliderProjection,
+  SliderControlEffect,
+  SliderControlResult,
+  SliderProjectionValue,
+  SliderRendererContract,
+} from "./slider-control-contract.ts";
+import type {
+  PreparedWindowFrameProjection,
+  WindowFrameCommand,
+  WindowFrameCommandResult,
+  WindowFrameGeometry,
+  WindowFrameAuthoredGeometry,
+  WindowFrameProjectionInput,
+  WindowFrameProjectionState,
+  WindowFrameRendererContract,
+} from "./window-frame-contract.ts";
+import {
+  normalizeWindowFrameGeometry,
+  copyWindowFramePaperAppearance,
+  copyWindowFramePaperSnapshot,
+  resolveWindowFrameLength,
+  validateWindowFrameBodySize,
+  validateWindowFrameSnapshotGeometry,
+  type WindowFrameLength,
+} from "./window-frame-contract.ts";
+import { RetainedScene } from "./retained-scene.ts";
+import {
+  validateGridAutoFillLayoutInput,
+  validateGridAutoFillSnapshot,
+} from "./layout-contract.ts";
+import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
+import { scrollAlignmentDelta } from "./scroll-alignment.ts";
+import { SkiaImages, type SkiaImageResult } from "./skia-images.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
+
+function validateSkiaWindowPaperScope(snapshot: RenderSnapshot, rootId: WidgetId): void {
+  if (snapshot.state.content.windowPaper !== undefined && snapshot.id !== rootId)
+    throw new Error("Skia window paper appearance is supported only on the tree root");
+  for (const child of snapshot.children) validateSkiaWindowPaperScope(child, rootId);
+}
+
+export interface SkiaTarget {
+  readonly kit: CanvasKit;
+  readonly surface: Surface;
+  readonly text: SkiaText;
+  readonly palette: ThemePalette;
+  readonly colorScheme?: "light" | "dark";
+  /** Host-owned live monotonic clock. Its getter must not throw. */
+  readonly clock?: { now(): number };
+  /** Host-owned live preference sample. Getters must not throw. */
+  readonly reducedMotion?: boolean;
+  readonly environment: Omit<
+    SceneLayoutEnvironment,
+    "interaction" | "measureText" | "frameActive" | "frameCollapsed"
+  >;
+  readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
+  readonly invalidate?: () => void;
+  readonly scale: number;
+  readonly left?: number;
+  readonly top?: number;
+}
+
+export interface SkiaPointerSample {
+  readonly type: "move" | "down" | "up" | "cancel";
+  readonly x: number;
+  readonly y: number;
+  readonly pointerId?: number;
+  readonly button?: number;
+  readonly buttons?: number;
+  readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
+  readonly primary?: boolean;
+  readonly pressure?: number;
+  readonly modifiers?: EventModifiers;
+  /** Physical host stream retention, separate from widget logical capture.
+   * Direct/headless callers default down-time transport to confirmed. */
+  readonly streamCapture?: "confirmed" | "refused" | "lost";
+}
+
+export interface SkiaKeySample {
+  readonly kind: "down" | "up";
+  readonly key: string;
+  readonly code: string;
+  readonly keyCode?: number;
+  readonly location?: number;
+  readonly repeat: boolean;
+  readonly composing: boolean;
+  readonly modifiers: EventModifiers;
+}
+
+export interface SkiaWheelSample {
+  readonly x: number;
+  readonly y: number;
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly unit?: "pixel" | "line" | "page";
+  /** Host-selected logical pixels per line for line-mode input. */
+  readonly lineStep?: number;
+  readonly modifiers?: EventModifiers;
+}
+
+function snapshotsContainProgress(snapshots: readonly RenderSnapshot[]): boolean {
+  return snapshots.some(
+    (snapshot) => snapshot.kind === "progress" || snapshotsContainProgress(snapshot.children),
+  );
+}
+
+function admitProgress(
+  target: SkiaTarget,
+  snapshots: readonly RenderSnapshot[],
+): number | undefined {
+  if (!snapshotsContainProgress(snapshots)) return undefined;
+  const reducedMotion = target.reducedMotion;
+  if (typeof reducedMotion !== "boolean")
+    throw new Error("Skia Progress requires a host reduced-motion preference");
+  if (!target.clock || typeof target.clock.now !== "function")
+    throw new Error("Skia Progress requires a host clock");
+  const now = target.clock.now();
+  if (!Number.isFinite(now)) throw new Error("Invalid Skia animation time");
+  return now;
+}
+
+function sampleProgressClock(target: SkiaTarget): number {
+  const now = target.clock!.now();
+  if (!Number.isFinite(now)) throw new Error("Invalid Skia animation time");
+  return now;
+}
+
+export class SkiaTree {
+  readonly scene: RetainedScene;
+  readonly layout = new SceneLayout();
+  readonly painter: SkiaPainter;
+  readonly images: SkiaImages;
+  readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
+  readonly imageSources = new Map<WidgetId, string>();
+  readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
+  readonly progressStarts = new Map<WidgetId, number>();
+  progressReducedMotion: boolean | undefined;
+  stopped = false;
+  focus: WidgetId | null = null;
+  focusVisible = false;
+  hover: WidgetId | null = null;
+  hoverPointerId: number | null = null;
+  presentationPath: readonly WidgetId[] = [];
+  pointerPresentation: {
+    readonly pointerId: number;
+    readonly x: number;
+    readonly y: number;
+  } | null = null;
+  pressed: WidgetId | null = null;
+  pressedPath: readonly WidgetId[] | null = null;
+  keyPressed: WidgetId | null = null;
+  readonly checkPressed = new Set<WidgetId>();
+  checkProjectionRevision = 0;
+  checkProjectionIssuedRevision = 0;
+  checkProjectionToken: object | null = null;
+  readonly sliderProjections = new Map<
+    WidgetId,
+    { issued: number; accepted: number; token: object | null }
+  >();
+  readonly pendingSliderProjections = new Set<WidgetId>();
+  pointerId: number | null = null;
+  readonly sliderActive = new Set<WidgetId>();
+  readonly sliderPointerOperations = new Map<
+    number,
+    { id: WidgetId; operation: number; bounds: Rect; onThumb: boolean }
+  >();
+  readonly captures = new Map<number, { id: WidgetId; bounds: Rect; sliderOperation?: number }>();
+  readonly activePointers = new Set<number>();
+  readonly pointerSamples = new Map<number, SkiaPointerSample>();
+  readonly pointerStreamCaptures = new Map<number, "confirmed" | "refused">();
+  readonly buttonPointerOperations = new Map<
+    number,
+    { id: WidgetId; operation: number; bounds: Rect }
+  >();
+  readonly checkPointerOperations = new Map<
+    number,
+    { id: WidgetId; operation: number; bounds: Rect }
+  >();
+  left: number;
+  top: number;
+  readonly defaultLeft: number;
+  readonly defaultTop: number;
+  authoredLeft: WindowFrameLength;
+  authoredTop: WindowFrameLength;
+  active = true;
+  visible = true;
+  collapsed = false;
+  frameProjectionState: Readonly<WindowFrameProjectionState> | null = null;
+  frameProjectionIssuedRevision = 0;
+  frameProjectionAcceptedRevision = 0;
+  frameProjectionToken: object | null = null;
+  expandedFrame: Rect | null = null;
+  expandedSize: Pick<LayoutState, "width" | "height"> | null = null;
+  readonly bodyVisibility = new Map<WidgetId, boolean | undefined>();
+
+  constructor(
+    root: RenderSnapshot,
+    readonly target: SkiaTarget,
+    readonly events: WidgetEventSink,
+    readonly inputs: WidgetHostInputSink,
+    progressStart?: number,
+  ) {
+    const pendingSliders = new Set<WidgetId>();
+    this.scene = new RetainedScene(
+      stageSliderSnapshot(stageCheckSnapshot(root), () => undefined, pendingSliders),
+    );
+    for (const id of pendingSliders) this.pendingSliderProjections.add(id);
+    this.images = new SkiaImages(target.kit, (source, signal) => {
+      if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
+      return target.assets.read(source, signal);
+    });
+    let cachedBase: ThemePalette | null = null;
+    let cachedAccent: RgbColor | undefined;
+    let cachedPalette: ThemePalette = target.palette;
+    const windowPalette = (): ThemePalette => {
+      const base = target.palette;
+      const accent = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette.accent;
+      if (base !== cachedBase || accent !== cachedAccent) {
+        cachedBase = base;
+        cachedAccent = accent;
+        cachedPalette = accent ? { ...base, accent } : base;
+      }
+      return cachedPalette;
+    };
+    this.painter = new SkiaPainter(
+      target.kit,
+      target.text,
+      windowPalette,
+      this.images,
+      () => target.colorScheme ?? "light",
+      target.clock ? () => target.clock!.now() : undefined,
+      () => target.reducedMotion,
+      () => target.scale,
+    );
+    if (progressStart !== undefined) {
+      this.progressReducedMotion = target.reducedMotion;
+      const seedProgress = (id: WidgetId, ancestorHidden: boolean): void => {
+        const node = this.scene.get(id);
+        const hidden = ancestorHidden || node.state.layout.hidden === true;
+        if (node.kind === "progress" && node.state.control.progress == null && !hidden)
+          this.progressStarts.set(node.id, progressStart);
+        for (const child of node.children) seedProgress(child, hidden);
+      };
+      seedProgress(this.scene.rootId, false);
+    }
+    const options = root.state.content.windowFrame;
+    this.defaultLeft = target.left ?? 0;
+    this.defaultTop = target.top ?? 0;
+    this.authoredLeft = target.left === undefined ? (options?.left ?? null) : null;
+    this.authoredTop = target.top === undefined ? (options?.top ?? null) : null;
+    this.left = this.defaultLeft;
+    this.top = this.defaultTop;
+    this.visible = !options?.minimized;
+    if (options?.width !== undefined || options?.height !== undefined)
+      this.scene.apply([
+        {
+          type: "layout",
+          id: root.id,
+          changes: {
+            ...(options.width === undefined ? {} : { width: { unit: "px", value: options.width } }),
+            ...(options.height === undefined
+              ? {}
+              : { height: { unit: "px", value: options.height } }),
+          },
+        },
+      ]);
+  }
+
+  syncImages(): void {
+    const live = new Set<WidgetId>();
+    this.scene.walk((node) => {
+      const source =
+        node.kind === "image"
+          ? node.state.content.imageSource
+          : node.kind === "glyph"
+            ? glyphRaster(node.state.content.glyph)?.source
+            : undefined;
+      if (!source) return;
+      live.add(node.id);
+      if (this.imageSources.get(node.id) === source) return;
+      this.imageSources.set(node.id, source);
+      const job = this.images.set(node.id, source);
+      this.imageJobs.set(node.id, job);
+      void job
+        .then((result) => {
+          if (this.stopped || this.imageJobs.get(node.id) !== job || result.state === "cancelled")
+            return;
+          this.reconcileScrollOffsets();
+          if (this.stopped || this.imageJobs.get(node.id) !== job) return;
+          this.events({
+            type: result.state === "ready" ? "image-load" : "image-error",
+            id: node.id,
+          });
+          if (!this.stopped) this.target.invalidate?.();
+        })
+        .catch((error) => {
+          console.error("Skia image notification failed", error);
+        });
+    });
+    for (const id of this.imageSources.keys()) {
+      if (live.has(id)) continue;
+      this.imageSources.delete(id);
+      this.imageJobs.delete(id);
+      this.images.delete(id);
+    }
+  }
+
+  flush(expandedOnly = false): void {
+    if (this.stopped) throw new Error("Skia tree is unmounted");
+    const left = resolveWindowFrameLength(
+      this.authoredLeft,
+      this.target.environment.metrics.containingWidth,
+    );
+    const top = resolveWindowFrameLength(
+      this.authoredTop,
+      this.target.environment.metrics.containingHeight,
+    );
+    this.left = left ?? this.defaultLeft;
+    this.top = top ?? this.defaultTop;
+    const presentationPath = new Set(this.presentationPath);
+    const focusWithin = new Set<WidgetId>();
+    for (let id = this.focus; id !== null && this.scene.has(id); id = this.scene.get(id).parent)
+      focusWithin.add(id);
+    const environment: SceneLayoutEnvironment = {
+      ...this.target.environment,
+      scrollOffset: (id) => this.scrollOffsets.get(id),
+      imageSize: (id) => {
+        const image = this.images.get(id);
+        return image ? { width: image.width(), height: image.height() } : undefined;
+      },
+      frameActive: this.active,
+      frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
+      frameCollapsed: this.collapsed,
+      measureText: (value, style, width) => this.target.text.measure(value, style, width),
+      interaction: (id) => {
+        const parent = this.scene.has(id) ? this.scene.get(id).parent : null;
+        return {
+          hovered: presentationPath.has(id),
+          parentHovered: parent !== null && presentationPath.has(parent),
+          pressed:
+            this.pressed === id ||
+            this.keyPressed === id ||
+            this.checkPressed.has(id) ||
+            this.sliderActive.has(id),
+          focused: this.focus === id,
+          focusVisible: this.focus === id && this.focusVisible,
+          focusWithin: focusWithin.has(id),
+        };
+      },
+    };
+    this.layout.flush(this.scene, environment);
+    if (!this.scene.has(this.scene.rootId)) {
+      this.expandedFrame = null;
+      return;
+    }
+    this.expandedFrame = this.layout.get(this.scene.rootId).rect;
+    if (!this.collapsed || expandedOnly) return;
+    const body = attachedWindowBody(this, this.scene.rootId);
+    if (!body) return;
+    this.layout.flush(this.scene, {
+      ...environment,
+      frameCollapsed: true,
+      windowPresentation: {
+        rootId: this.scene.rootId,
+        bodyId: body.id,
+        expandedWidth: this.expandedFrame.width,
+      },
+    });
+  }
+
+  scrollMetrics(id: WidgetId) {
+    const item = this.layout.get(id),
+      offset = this.scrollOffsets.get(id);
+    const { left, top, width, height } = paddingBoxRect(item.rect, item.paint);
+    const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
+    const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
+    const extent = (axis: "x" | "y") => {
+      let end = axis === "x" ? left + width : top + height;
+      const visit = (childId: WidgetId) => {
+        const child = this.layout.get(childId);
+        if (child.layout.hidden) return;
+        // Transforms can extend scrollable overflow but cannot shrink its
+        // original layout extent. Project through descendants only: this
+        // scroll container's own transform does not change its local units.
+        const bounds = this.projectedRect(childId, id, true);
+        end = Math.max(
+          end,
+          axis === "x"
+            ? bounds.right + (offset?.left ?? 0) + paddingRight
+            : bounds.bottom + (offset?.top ?? 0) + paddingBottom,
+        );
+        const overflow = axis === "x" ? child.layout.overflowX : child.layout.overflowY;
+        if (overflow && overflow !== "visible") return;
+        for (const descendant of this.scene.get(childId).children) visit(descendant);
+      };
+      for (const child of this.scene.get(id).children) visit(child);
+      return end - (axis === "x" ? left : top);
+    };
+    return { left, top, width, height, scrollWidth: extent("x"), scrollHeight: extent("y") };
+  }
+
+  reconcileScrollOffsets(): void {
+    // Scroll callbacks may remove nodes, replace assets, or unmount the tree.
+    const ids = [...this.scrollOffsets.keys()];
+    for (const id of ids) {
+      if (this.stopped) return;
+      let attached = false;
+      this.scene.walk((node) => {
+        if (node.id === id) attached = true;
+      });
+      if (!attached) this.scrollOffsets.delete(id);
+      else {
+        const offset = this.scrollOffsets.get(id);
+        if (offset) this.scrollTo(id, offset.left, offset.top);
+      }
+    }
+  }
+
+  scrollTo(id: WidgetId, left: number, top: number): void {
+    if (!Number.isFinite(left) || !Number.isFinite(top))
+      throw new Error("Scroll offsets must be finite");
+    this.flush();
+    const metrics = this.scrollMetrics(id),
+      layout = this.layout.get(id).layout;
+    const previous = this.scrollOffsets.get(id) ?? { left: 0, top: 0 };
+    const next = {
+      left:
+        layout.overflowX && layout.overflowX !== "visible"
+          ? Math.max(0, Math.min(left, metrics.scrollWidth - metrics.width))
+          : 0,
+      top:
+        layout.overflowY && layout.overflowY !== "visible"
+          ? Math.max(0, Math.min(top, metrics.scrollHeight - metrics.height))
+          : 0,
+    };
+    if (previous.left === next.left && previous.top === next.top) return;
+    this.scrollOffsets.set(id, next);
+    this.flush();
+    this.events({
+      type: "scroll",
+      id,
+      ...next,
+      width: metrics.scrollWidth,
+      height: metrics.scrollHeight,
+    });
+    if (!this.stopped) this.target.invalidate?.();
+  }
+
+  scrollIntoView(id: WidgetId, block: "nearest" | "start" | "center" | "end"): void {
+    const ancestors: WidgetId[] = [];
+    for (
+      let parent = this.scene.get(id).parent;
+      parent !== null;
+      parent = this.scene.get(parent).parent
+    )
+      ancestors.push(parent);
+    for (const parent of ancestors) {
+      if (this.stopped || !this.scene.has(id) || !this.scene.has(parent)) return;
+      const currentAncestors: WidgetId[] = [];
+      for (let owner: WidgetId | null = id; owner !== null; owner = this.scene.get(owner).parent)
+        currentAncestors.push(owner);
+      if (!currentAncestors.includes(parent) || currentAncestors.at(-1) !== this.scene.rootId)
+        return;
+      this.flush();
+      const target = this.projectedRect(id, parent),
+        viewport = this.scrollMetrics(parent);
+      const offset = this.scrollOffsets.get(parent) ?? { left: 0, top: 0 };
+      this.scrollTo(
+        parent,
+        offset.left +
+          scrollAlignmentDelta(
+            target.left,
+            target.right,
+            viewport.left,
+            viewport.left + viewport.width,
+            "nearest",
+          ),
+        offset.top +
+          scrollAlignmentDelta(
+            target.top,
+            target.bottom,
+            viewport.top,
+            viewport.top + viewport.height,
+            block,
+          ),
+      );
+    }
+  }
+
+  /** Project into an ancestor's untransformed coordinate space. Layout must be current. */
+  projectedRect(id: WidgetId, ancestor: WidgetId | null, overflow = false): Rect {
+    return this.#projectRect(this.layout.get(id).rect, id, ancestor, overflow);
+  }
+
+  #projectRect(
+    rect: Rect,
+    start: WidgetId | null,
+    ancestor: WidgetId | null,
+    overflow = false,
+  ): Rect {
+    const corners = (rect: Rect) => [
+      { x: rect.left, y: rect.top },
+      { x: rect.right, y: rect.top },
+      { x: rect.left, y: rect.bottom },
+      { x: rect.right, y: rect.bottom },
+    ];
+    const bounds = (points: { x: number; y: number }[]): Rect => {
+      const left = Math.min(...points.map((point) => point.x));
+      const right = Math.max(...points.map((point) => point.x));
+      const top = Math.min(...points.map((point) => point.y));
+      const bottom = Math.max(...points.map((point) => point.y));
+      return { left, right, top, bottom, width: right - left, height: bottom - top };
+    };
+    let points = corners(rect);
+    for (let current = start; current !== ancestor; current = this.scene.get(current).parent) {
+      if (current === null) throw new Error("Projection target is not an ancestor");
+      const matrix = this.layout.get(current).transform;
+      const projected = points.map((point) => transformPoint(matrix, point));
+      points = overflow ? corners(bounds([...points, ...projected])) : projected;
+    }
+    return bounds(points);
+  }
+
+  visualRect(id: WidgetId): Rect {
+    this.flush();
+    const rect =
+      this.scene.get(id).kind === "window-body"
+        ? this.#projectRect(this.layout.windowBodyViewport(id), this.scene.get(id).parent, null)
+        : this.projectedRect(id, null);
+    return {
+      ...rect,
+      left: rect.left + this.left,
+      right: rect.right + this.left,
+      top: rect.top + this.top,
+      bottom: rect.bottom + this.top,
+    };
+  }
+
+  rect(id: WidgetId): Rect {
+    this.flush();
+    const rect =
+      this.scene.get(id).kind === "window-body"
+        ? this.layout.windowBodyViewport(id)
+        : this.layout.get(id).rect;
+    return {
+      ...rect,
+      left: rect.left + this.left,
+      right: rect.right + this.left,
+      top: rect.top + this.top,
+      bottom: rect.bottom + this.top,
+    };
+  }
+}
+
+const modifiers: EventModifiers = { shift: false, ctrl: false, alt: false, meta: false };
+const strongerRoutingResponse = (
+  current: WidgetEventResponse,
+  next: WidgetEventResponse,
+): WidgetEventResponse => {
+  if (next.type === "ignored") return current;
+  if (
+    next.type === "rich-text-paste" ||
+    next.type === "rich-text-url-policy" ||
+    next.type === "file-drag-start" ||
+    next.type === "file-drop-over"
+  )
+    return next;
+  if (
+    current.type === "rich-text-paste" ||
+    current.type === "rich-text-url-policy" ||
+    current.type === "file-drag-start" ||
+    current.type === "file-drop-over"
+  )
+    return current;
+  if (current.type === "ignored") return next;
+  if (current.type === next.type) return current;
+  return { type: "consume" };
+};
+const frameIntents = {
+  "window-close": "close",
+  "window-minimize": "minimize",
+  "window-maximize": "maximize",
+  "window-collapse": "collapse",
+} as const;
+
+const isCheckKind = (kind: WidgetKind | undefined): boolean =>
+  kind === "checkbox" || kind === "radio";
+
+function attachedSceneNode(tree: SkiaTree, id: WidgetId) {
+  let attached: ReturnType<RetainedScene["get"]> | undefined;
+  tree.scene.walk((node) => {
+    if (node.id === id) attached = node;
+  });
+  return attached;
+}
+
+function attachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
+  const root = attachedSceneNode(tree, rootId);
+  if (!root) return undefined;
+  for (const id of root.children) {
+    const child = tree.scene.get(id);
+    if (child.kind === "window-body" && child.parent === rootId) return child;
+  }
+}
+
+function requiredAttachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
+  const root = attachedSceneNode(tree, rootId);
+  if (!root) throw new Error("Window frame root is detached");
+  const bodies = root.children
+    .map((id) => tree.scene.get(id))
+    .filter((child) => child.kind === "window-body" && child.parent === rootId);
+  if (bodies.length !== 1) throw new Error("Window frame requires one attached body");
+  return bodies[0];
+}
+
+function stageSliderSnapshot(
+  snapshot: RenderSnapshot,
+  acceptedState: (id: WidgetId) => WidgetState | undefined,
+  fresh: Set<WidgetId>,
+): RenderSnapshot {
+  const accepted = acceptedState(snapshot.id);
+  let state = snapshot.state;
+  if (snapshot.kind === "slider") {
+    if (accepted) {
+      state = {
+        ...state,
+        control: {
+          ...state.control,
+          value: accepted.control.value,
+          min: accepted.control.min,
+          max: accepted.control.max,
+          step: accepted.control.step,
+        },
+        semantics: {
+          ...state.semantics,
+          valueNow: accepted.semantics.valueNow,
+          valueMin: accepted.semantics.valueMin,
+          valueMax: accepted.semantics.valueMax,
+        },
+      };
+    } else {
+      fresh.add(snapshot.id);
+      const { value: _value, min: _min, max: _max, step: _step, ...control } = state.control;
+      const {
+        valueNow: _valueNow,
+        valueMin: _valueMin,
+        valueMax: _valueMax,
+        ...semantics
+      } = state.semantics;
+      state = { ...state, control, semantics };
+    }
+  }
+  return {
+    ...snapshot,
+    state,
+    children: snapshot.children.map((child) => stageSliderSnapshot(child, acceptedState, fresh)),
+  };
+}
+
+function stageCheckSnapshot(
+  snapshot: RenderSnapshot,
+  acceptedState?: (id: WidgetId) => WidgetState | undefined,
+): RenderSnapshot {
+  const accepted = acceptedState?.(snapshot.id);
+  const checked = accepted?.control.checked ?? false;
+  const state = isCheckKind(snapshot.kind)
+    ? {
+        ...snapshot.state,
+        control: {
+          ...snapshot.state.control,
+          checked,
+          group: accepted?.control.group,
+        },
+        semantics: { ...snapshot.state.semantics, checked: accepted?.semantics.checked ?? checked },
+      }
+    : snapshot.state;
+  return {
+    ...snapshot,
+    state,
+    children: snapshot.children.map((child) => stageCheckSnapshot(child, acceptedState)),
+  };
+}
+
+export class SkiaWidgetRenderer
+  implements
+    WidgetRenderer<SkiaTarget, SkiaTree>,
+    CheckRendererContract<SkiaTree>,
+    SliderRendererContract<SkiaTree>,
+    WindowFrameRendererContract<SkiaTree>
+{
+  readonly inputConfig: RendererInputConfig = {
+    keyboardDelivery: "direct",
+    tabExecutor: "shared",
+    buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+    checkExecutor: {
+      checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+      radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
+    },
+    sliderExecutor: { pointer: "shared", key: "shared" },
+    legacyKeyDefault: "renderer",
+  };
+  readonly #trees = new Map<WidgetId, SkiaTree>();
+
+  tree(id: WidgetId): SkiaTree {
+    const tree = this.#trees.get(id);
+    if (!tree) throw new Error(`No Skia tree mounted for ${id}`);
+    return tree;
+  }
+  mount(
+    root: RenderSnapshot,
+    target: SkiaTarget,
+    events: WidgetEventSink,
+    inputs: WidgetHostInputSink,
+  ): SkiaTree {
+    if (!Number.isFinite(target.scale) || target.scale <= 0)
+      throw new Error("Surface scale must be positive");
+    if (target.left !== undefined && !Number.isFinite(target.left))
+      throw new Error("Surface left must be finite");
+    if (target.top !== undefined && !Number.isFinite(target.top))
+      throw new Error("Surface top must be finite");
+    const admittedRoot = copyWindowFramePaperSnapshot(root);
+    validateWindowFrameSnapshotGeometry(admittedRoot);
+    validateSkiaWindowPaperScope(admittedRoot, admittedRoot.id);
+    validateGridAutoFillSnapshot(admittedRoot);
+    if (this.#trees.has(root.id)) throw new Error("Root is already mounted");
+    const progressStart = admitProgress(target, [admittedRoot]);
+    const tree = new SkiaTree(admittedRoot, target, events, inputs, progressStart);
+    this.#trees.set(admittedRoot.id, tree);
+    try {
+      tree.syncImages();
+      return tree;
+    } catch (error) {
+      this.unmount(tree);
+      throw error;
+    }
+  }
+
+  apply(tree: SkiaTree, patches: readonly RenderPatch[]): void {
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    patches = patches.map((patch): RenderPatch => {
+      if (patch.type === "children")
+        return { ...patch, children: patch.children.map(copyWindowFramePaperSnapshot) };
+      if (patch.type === "content" && "windowPaper" in patch.changes) {
+        const { windowPaper, ...changes } = patch.changes;
+        return {
+          ...patch,
+          changes: {
+            ...changes,
+            windowPaper:
+              windowPaper === undefined ? undefined : copyWindowFramePaperAppearance(windowPaper),
+          },
+        };
+      }
+      return patch;
+    });
+    const paperAppearanceChanged = patches.some(
+      (patch) => patch.type === "content" && "windowPaper" in patch.changes,
+    );
+    const futureKinds = new Map<WidgetId, WidgetKind>();
+    tree.scene.walk((node) => futureKinds.set(node.id, node.kind));
+    const collectKinds = (snapshot: RenderSnapshot): void => {
+      futureKinds.set(snapshot.id, snapshot.kind);
+      for (const child of snapshot.children) collectKinds(child);
+    };
+    for (const patch of patches)
+      if (patch.type === "children") for (const child of patch.children) collectKinds(child);
+    for (const patch of patches) {
+      if (patch.type === "layout") validateGridAutoFillLayoutInput(patch.changes);
+      if (patch.type === "children")
+        for (const child of patch.children) {
+          validateGridAutoFillSnapshot(child);
+          validateSkiaWindowPaperScope(child, tree.scene.rootId);
+        }
+      if (patch.type === "content" && "windowPaper" in patch.changes) {
+        if (futureKinds.get(patch.id) !== "application-window")
+          throw new Error("window paper appearance requires an application-window");
+        if (patch.id !== tree.scene.rootId)
+          throw new Error("Skia window paper appearance is supported only on the tree root");
+      }
+    }
+    const inserted = patches.flatMap((patch) => (patch.type === "children" ? patch.children : []));
+    for (const snapshot of inserted) validateWindowFrameSnapshotGeometry(snapshot);
+    const insertedStart = admitProgress(tree.target, inserted);
+    const insertedReducedMotion =
+      insertedStart === undefined ? undefined : tree.target.reducedMotion;
+    const kinds = new Map<WidgetId, WidgetKind>();
+    tree.scene.walk((node) => kinds.set(node.id, node.kind));
+    const acceptedState = (id: WidgetId) =>
+      tree.scene.has(id) && isCheckKind(tree.scene.get(id).kind)
+        ? tree.scene.get(id).state
+        : undefined;
+    const staged: RenderPatch[] = [];
+    for (const patch of patches) {
+      if (patch.type === "children") {
+        const children = patch.children.map((child) => {
+          const collect = (snapshot: RenderSnapshot): void => {
+            kinds.set(snapshot.id, snapshot.kind);
+            for (const nested of snapshot.children) collect(nested);
+          };
+          collect(child);
+          return stageCheckSnapshot(child, acceptedState);
+        });
+        staged.push({ ...patch, children });
+        continue;
+      }
+      if (patch.type === "control" && isCheckKind(kinds.get(patch.id))) {
+        const { checked: _checked, group: _group, ...changes } = patch.changes;
+        if (Object.keys(changes).length) staged.push({ ...patch, changes });
+        continue;
+      }
+      if (patch.type === "semantics" && isCheckKind(kinds.get(patch.id))) {
+        const { checked: _checked, ...changes } = patch.changes;
+        if (Object.keys(changes).length) staged.push({ ...patch, changes });
+        continue;
+      }
+      staged.push(patch);
+    }
+    const sliderStaging = this.prepareSliderPatchStaging(tree, staged);
+    type ProgressObservation = {
+      readonly path: readonly WidgetId[];
+      readonly progress: number | null | undefined;
+      readonly layoutHidden: boolean;
+    };
+    const observeProgress = (): Map<WidgetId, ProgressObservation> => {
+      const result = new Map<WidgetId, ProgressObservation>();
+      const visit = (id: WidgetId, path: readonly WidgetId[], ancestorHidden: boolean): void => {
+        if (!tree.scene.has(id)) return;
+        const node = tree.scene.get(id);
+        const hidden = ancestorHidden || node.state.layout.hidden === true;
+        const nodePath = [...path, id];
+        if (node.kind === "progress")
+          result.set(id, {
+            path: nodePath,
+            progress: node.state.control.progress,
+            layoutHidden: hidden,
+          });
+        for (const child of node.children) visit(child, nodePath, hidden);
+      };
+      visit(tree.scene.rootId, [], false);
+      return result;
+    };
+    let progressBefore = observeProgress();
+    const progressRelevant = (patch: RenderPatch): boolean =>
+      patch.type === "children" ||
+      patch.type === "release" ||
+      patch.type === "dispose" ||
+      (patch.type === "control" && "progress" in patch.changes) ||
+      (patch.type === "layout" && "hidden" in patch.changes);
+    if (
+      (progressBefore.size === 0 && insertedStart === undefined) ||
+      !sliderStaging.patches.some(progressRelevant)
+    ) {
+      tree.scene.apply(sliderStaging.patches);
+    } else {
+      const needsFreshStart =
+        insertedStart !== undefined ||
+        sliderStaging.patches.some(
+          (patch) =>
+            (patch.type === "control" &&
+              "progress" in patch.changes &&
+              patch.changes.progress == null) ||
+            (patch.type === "layout" && "hidden" in patch.changes && patch.changes.hidden !== true),
+        );
+      const progressStart =
+        insertedStart ?? (needsFreshStart ? sampleProgressClock(tree.target) : undefined);
+      for (const patch of sliderStaging.patches) {
+        const relevant = progressRelevant(patch);
+        tree.scene.apply([patch]);
+        if (!relevant) continue;
+        const progressAfter = observeProgress();
+        if (tree.progressReducedMotion === undefined && progressAfter.size > 0)
+          tree.progressReducedMotion = insertedReducedMotion;
+        for (const id of progressBefore.keys())
+          if (!progressAfter.has(id)) tree.progressStarts.delete(id);
+        for (const [id, after] of progressAfter) {
+          const before = progressBefore.get(id);
+          const fresh =
+            !before ||
+            before.path.length !== after.path.length ||
+            before.path.some((part, index) => part !== after.path[index]);
+          if (after.layoutHidden || after.progress != null) tree.progressStarts.delete(id);
+          else if (
+            progressStart !== undefined &&
+            (fresh || before.layoutHidden || before.progress != null)
+          )
+            tree.progressStarts.set(id, progressStart);
+        }
+        progressBefore = progressAfter;
+      }
+    }
+    sliderStaging.complete();
+    if (!tree.scene.has(tree.scene.rootId)) return;
+    if (tree.stopped) return;
+    tree.syncImages();
+    tree.reconcileScrollOffsets();
+    if (tree.stopped) return;
+    this.#reconcileInput(tree);
+    if (paperAppearanceChanged && !tree.stopped) tree.target.invalidate?.();
+  }
+
+  observeProgressMotion(tree: SkiaTree, reduced?: boolean): void {
+    if (
+      tree.stopped ||
+      this.#trees.get(tree.scene.rootId) !== tree ||
+      tree.progressReducedMotion === undefined
+    )
+      return;
+    reduced ??= tree.target.reducedMotion;
+    if (typeof reduced !== "boolean") {
+      throw new Error("Skia Progress requires a host reduced-motion preference");
+    }
+    const before = tree.progressReducedMotion;
+    const start =
+      before === true && !reduced && tree.visible ? sampleProgressClock(tree.target) : null;
+    tree.progressReducedMotion = reduced;
+    if (start === null) return;
+    const visit = (id: WidgetId, ancestorHidden: boolean): void => {
+      if (!tree.scene.has(id)) return;
+      const node = tree.scene.get(id);
+      const hidden = ancestorHidden || node.state.layout.hidden === true;
+      if (node.kind === "progress" && node.state.control.progress == null && !hidden)
+        tree.progressStarts.set(id, start);
+      for (const child of node.children) visit(child, hidden);
+    };
+    visit(tree.scene.rootId, false);
+  }
+
+  /** Preserve accepted Slider projections while ordinary structural and
+   * presentation patches apply. The caller completes staging only after the
+   * scene update succeeds. */
+  prepareSliderPatchStaging(tree: SkiaTree, patches: readonly RenderPatch[]) {
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    const kinds = new Map<WidgetId, WidgetKind>();
+    tree.scene.walk((node) => kinds.set(node.id, node.kind));
+    const acceptedState = (id: WidgetId) => {
+      const node = attachedSceneNode(tree, id);
+      const ledger = tree.sliderProjections.get(id);
+      return node?.kind === "slider" && ledger && ledger.accepted > 0 ? node.state : undefined;
+    };
+    const fresh = new Set<WidgetId>();
+    const staged: RenderPatch[] = [];
+    for (const patch of patches) {
+      if (patch.type === "children") {
+        const children = patch.children.map((child) => {
+          const collect = (snapshot: RenderSnapshot): void => {
+            kinds.set(snapshot.id, snapshot.kind);
+            for (const nested of snapshot.children) collect(nested);
+          };
+          collect(child);
+          return stageSliderSnapshot(child, acceptedState, fresh);
+        });
+        staged.push({ ...patch, children });
+        continue;
+      }
+      if (patch.type === "control" && kinds.get(patch.id) === "slider") {
+        const { value: _value, min: _min, max: _max, step: _step, ...changes } = patch.changes;
+        if (Object.keys(changes).length) staged.push({ ...patch, changes });
+        continue;
+      }
+      if (patch.type === "semantics" && kinds.get(patch.id) === "slider") {
+        const {
+          valueNow: _valueNow,
+          valueMin: _valueMin,
+          valueMax: _valueMax,
+          ...changes
+        } = patch.changes;
+        if (Object.keys(changes).length) staged.push({ ...patch, changes });
+        continue;
+      }
+      staged.push(patch);
+    }
+    let completed = false;
+    return {
+      patches: staged as readonly RenderPatch[],
+      complete: () => {
+        if (completed) throw new Error("Slider patch staging is already complete");
+        completed = true;
+        const attached = new Set<WidgetId>();
+        tree.scene.walk((node) => attached.add(node.id));
+        for (const id of tree.sliderProjections.keys())
+          if (!attached.has(id)) tree.sliderProjections.delete(id);
+        for (const id of tree.pendingSliderProjections)
+          if (!attached.has(id)) tree.pendingSliderProjections.delete(id);
+        for (const id of fresh) if (attached.has(id)) tree.pendingSliderProjections.add(id);
+      },
+    };
+  }
+
+  draw(tree: SkiaTree): void {
+    this.drawSurface(tree.target, [tree]);
+  }
+
+  /** Compose roots back-to-front, clearing and presenting the surface once. */
+  drawSurface(
+    target: Pick<SkiaTarget, "kit" | "surface" | "scale" | "palette">,
+    trees: readonly SkiaTree[],
+  ): void {
+    // Reject the complete composition before any tree observation or native
+    // surface access. A stopped member must not permit a partial frame.
+    for (const tree of trees) if (tree.stopped) throw new Error("Skia tree is unmounted");
+    for (const tree of trees) {
+      if (
+        tree.target.surface !== target.surface ||
+        tree.target.kit !== target.kit ||
+        tree.target.scale !== target.scale
+      )
+        throw new Error("Composed Skia roots must share a surface, engine, and scale");
+      this.observeProgressMotion(tree);
+      this.#preparePointerPresentation(tree);
+    }
+    const { kit, surface, scale, palette } = target;
+    const canvas = surface.getCanvas();
+    canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+    for (const tree of trees) {
+      if (!tree.visible) continue;
+      canvas.save();
+      try {
+        canvas.scale(scale, scale);
+        canvas.translate(tree.left, tree.top);
+        tree.painter.paint(
+          canvas,
+          tree.scene,
+          tree.layout,
+          tree.pendingSliderProjections,
+          tree.progressStarts,
+        );
+      } finally {
+        canvas.restore();
+      }
+    }
+    surface.flush();
+  }
+
+  // A retained node can still exist after release. Input requires an attached,
+  // visible, enabled ancestry, including when a window body is collapsed.
+  #eligible(
+    tree: SkiaTree,
+    id: WidgetId,
+    point?: { x: number; y: number },
+    { presentation = false }: { presentation?: boolean } = {},
+  ): boolean {
+    if (!tree.visible || !tree.scene.has(id)) return false;
+    const ancestry: WidgetId[] = [];
+    let current: WidgetId | null = id;
+    while (current !== null) {
+      ancestry.push(current);
+      current = tree.scene.get(current).parent;
+    }
+    if (ancestry.at(-1) !== tree.scene.rootId) return false;
+    for (const ancestor of ancestry.reverse()) {
+      const node = tree.scene.get(ancestor);
+      const item = tree.layout.get(ancestor);
+      if (
+        item.layout.hidden ||
+        item.paint.visibility === "hidden" ||
+        (!presentation && node.state.control.enabled === false) ||
+        (point && item.paint.pointerEvents === "none")
+      )
+        return false;
+      if (point) {
+        const parent = node.parent === null ? undefined : tree.scene.get(node.parent);
+        const frameBody =
+          node.kind === "window-body" &&
+          parent?.kind === "application-window" &&
+          parent.children.filter((child) => tree.scene.get(child).kind === "window-body").length ===
+            1;
+        if (frameBody) {
+          const viewport = tree.layout.windowBodyViewport(ancestor);
+          if (
+            point.x < viewport.left ||
+            point.x >= viewport.right ||
+            point.y < viewport.top ||
+            point.y >= viewport.bottom
+          )
+            return false;
+          if (ancestor === id) continue;
+        }
+        if (!(ancestor === id && node.kind === "window-body")) {
+          const local = inverseTransformPoint(item.transform, point);
+          if (!local) return false;
+          point = local;
+        }
+        const { layout } = item;
+        const rect =
+          ancestor === id && node.kind === "window-body"
+            ? tree.layout.windowBodyViewport(id)
+            : ancestor === id
+              ? item.rect
+              : paddingBoxRect(item.rect, item.paint);
+        const clipX = ancestor === id || (layout.overflowX && layout.overflowX !== "visible");
+        const clipY = ancestor === id || (layout.overflowY && layout.overflowY !== "visible");
+        if (clipX && (point.x < rect.left || point.x >= rect.right)) return false;
+        if (clipY && (point.y < rect.top || point.y >= rect.bottom)) return false;
+        if (
+          clipX &&
+          clipY &&
+          item.paint.radius &&
+          !(ancestor === id && node.kind === "window-body") &&
+          !roundedBoxContains(
+            roundedBox(item.rect, item.paint, ancestor === id ? "border" : "padding"),
+            point,
+          )
+        )
+          return false;
+      }
+    }
+    return true;
+  }
+
+  #reconcileInput(tree: SkiaTree): void {
+    tree.flush();
+    const cancelledButtons = new Set<number>();
+    for (const [pointerId, tracked] of tree.buttonPointerOperations) {
+      if (tree.scene.has(tracked.id) && this.#eligible(tree, tracked.id)) continue;
+      const sample = tree.pointerSamples.get(pointerId);
+      if (sample)
+        this.#sendButtonPointer(
+          tree,
+          tracked.id,
+          { ...sample, type: "cancel", buttons: 0, pressure: 0 },
+          false,
+        );
+      else tree.buttonPointerOperations.delete(pointerId);
+      cancelledButtons.add(pointerId);
+      if (tree.stopped) return;
+    }
+    for (const [pointerId, tracked] of tree.checkPointerOperations) {
+      if (tree.scene.has(tracked.id) && this.#eligible(tree, tracked.id)) continue;
+      const sample = tree.pointerSamples.get(pointerId);
+      if (sample)
+        this.#sendCheckPointer(
+          tree,
+          tracked.id,
+          { ...sample, type: "cancel", buttons: 0, pressure: 0 },
+          false,
+        );
+      else tree.checkPointerOperations.delete(pointerId);
+      cancelledButtons.add(pointerId);
+      if (tree.stopped) return;
+    }
+    if (tree.focus !== null && !this.#eligible(tree, tree.focus)) this.#focus(tree, null);
+    for (const field of ["pressed"] as const) {
+      const id = tree[field];
+      if (id !== null && !this.#eligible(tree, id)) tree[field] = null;
+    }
+    if (
+      tree.pressed !== null &&
+      (tree.pressedPath === null ||
+        !tree.inputs.userInteractionEligible(tree.pressed, tree.pressedPath))
+    )
+      tree.pressed = null;
+    if (tree.pressed === null) {
+      tree.pressedPath = null;
+      tree.pointerId = null;
+    }
+    for (const [pointerId, tracked] of tree.sliderPointerOperations)
+      if (!tree.scene.has(tracked.id) || !this.#eligible(tree, tracked.id)) {
+        tree.sliderPointerOperations.delete(pointerId);
+        this.releaseSliderCapture(tree, tracked.id, tracked.operation, pointerId);
+      }
+    if (
+      tree.keyPressed !== null &&
+      (tree.focus !== tree.keyPressed || !this.#eligible(tree, tree.keyPressed))
+    )
+      tree.keyPressed = null;
+    for (const [pointerId, capture] of tree.captures) {
+      if (this.#eligible(tree, capture.id)) continue;
+      tree.captures.delete(pointerId);
+      tree.activePointers.delete(pointerId);
+      const sample = tree.pointerSamples.get(pointerId);
+      if (sample && tree.scene.has(capture.id) && !cancelledButtons.has(pointerId))
+        this.#sendPointer(
+          tree,
+          capture.id,
+          { ...sample, type: "cancel", buttons: 0, pressure: 0 },
+          capture.bounds,
+        );
+      tree.pointerSamples.delete(pointerId);
+      if (tree.stopped) return;
+    }
+  }
+
+  #focus(tree: SkiaTree, id: WidgetId | null, visible = false): HostFocusRequestResult {
+    tree.flush();
+    if (tree.stopped) return "rejected";
+    if (id !== null && !this.#eligible(tree, id)) return "rejected";
+    const old = tree.focus;
+    tree.focus = id;
+    tree.focusVisible = visible;
+    if (old !== id) {
+      tree.keyPressed = null;
+      if (old !== null) tree.inputs.observeFocus({ id: old, focused: false });
+      if (tree.stopped || tree.focus !== id) return "rejected";
+      if (id !== null) tree.inputs.observeFocus({ id, focused: true });
+      if (tree.stopped || tree.focus !== id) return "rejected";
+    }
+    return "confirmed";
+  }
+
+  command(tree: SkiaTree, command: RenderCommand): RenderResult {
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    tree.scene.get(command.id);
+    switch (command.type) {
+      case "measure":
+        return { type: "rect", rect: tree.visualRect(command.id) };
+      case "measure-layout":
+        return { type: "rect", rect: tree.rect(command.id) };
+      case "scroll-into-view":
+        tree.scrollIntoView(command.id, command.block);
+        return { type: "none" };
+      case "scroll-to":
+        tree.scrollTo(command.id, command.left, command.top);
+        return { type: "none" };
+      case "scroll-to-end":
+        tree.flush();
+        tree.scrollTo(
+          command.id,
+          tree.scrollOffsets.get(command.id)?.left ?? 0,
+          tree.scrollMetrics(command.id).scrollHeight,
+        );
+        return { type: "none" };
+      case "capture-pointer":
+        tree.flush();
+        if (!tree.activePointers.has(command.pointerId))
+          throw new Error(`Pointer ${command.pointerId} is not active`);
+        if (this.#eligible(tree, command.id))
+          tree.captures.set(command.pointerId, {
+            id: command.id,
+            bounds: tree.visualRect(command.id),
+          });
+        return { type: "none" };
+      case "release-pointer":
+        if (tree.captures.get(command.pointerId)?.id === command.id)
+          tree.captures.delete(command.pointerId);
+        return { type: "none" };
+      case "focus":
+        this.#focus(tree, command.id, true);
+        return { type: "none" };
+      case "blur":
+        if (tree.focus === command.id) this.#focus(tree, null);
+        return { type: "none" };
+      case "activate":
+        if (["button", "checkbox", "radio"].includes(tree.scene.get(command.id).kind))
+          throw new Error("Skia control activation must route through its mounted semantic root");
+        this.#press(tree, command.id, 0, 0, modifiers);
+        return { type: "none" };
+      case "window-frame":
+        return { type: "window-frame", result: this.#frame(tree, command.command) };
+      default:
+        throw new Error(`Skia command ${command.type} is not supported yet`);
+    }
+  }
+
+  requestFocus(tree: SkiaTree, request: HostFocusRequest): HostFocusRequestResult {
+    if (tree.stopped) return "rejected";
+    if (request.id === null && request.releaseId !== undefined && tree.focus !== request.releaseId)
+      return "confirmed";
+    return this.#focus(tree, request.id, request.focusVisible);
+  }
+
+  readInputAvailability(tree: SkiaTree, id: WidgetId): { attached: boolean; displayed: boolean } {
+    if (tree.stopped || !tree.scene.has(id)) return { attached: false, displayed: false };
+    tree.flush();
+    const ancestry: WidgetId[] = [];
+    for (let current: WidgetId | null = id; current !== null; ) {
+      ancestry.push(current);
+      current = tree.scene.get(current).parent;
+    }
+    const attached = ancestry.at(-1) === tree.scene.rootId;
+    if (attached && tree.pendingSliderProjections.has(id))
+      return { attached: true, displayed: false };
+    const displayed =
+      attached &&
+      tree.visible &&
+      ancestry.every((ancestor) => {
+        const realized = tree.layout.get(ancestor);
+        return !realized.layout.hidden && realized.paint.visibility !== "hidden";
+      });
+    return { attached, displayed };
+  }
+
+  observeHostBlur(tree: SkiaTree): void {
+    if (tree.stopped || tree.focus === null) return;
+    this.#focus(tree, null);
+  }
+
+  #geometry(tree: SkiaTree, geometry: WindowFrameGeometry): void {
+    const normalized = normalizeWindowFrameGeometry(geometry);
+    if ("zIndex" in normalized) throw new Error("Skia stacking belongs to a multi-window host");
+    const metrics = tree.target.environment.metrics;
+    const left = resolveWindowFrameLength(normalized.left, metrics.containingWidth);
+    const top = resolveWindowFrameLength(normalized.top, metrics.containingHeight);
+    resolveWindowFrameLength(normalized.width, metrics.containingWidth);
+    resolveWindowFrameLength(normalized.height, metrics.containingHeight);
+    // Validate the complete command before changing any geometry.
+    tree.scene.apply([
+      {
+        type: "layout",
+        id: tree.scene.rootId,
+        changes: {
+          ...(!("width" in normalized)
+            ? {}
+            : {
+                width:
+                  normalized.width === null
+                    ? undefined
+                    : typeof normalized.width === "number"
+                      ? { unit: "px", value: normalized.width }
+                      : normalized.width,
+              }),
+          ...(!("height" in normalized)
+            ? {}
+            : {
+                height:
+                  normalized.height === null
+                    ? undefined
+                    : typeof normalized.height === "number"
+                      ? { unit: "px", value: normalized.height }
+                      : normalized.height,
+              }),
+        },
+      },
+    ]);
+    if ("left" in normalized) {
+      tree.authoredLeft = normalized.left ?? null;
+      tree.left = left ?? tree.defaultLeft;
+    }
+    if ("top" in normalized) {
+      tree.authoredTop = normalized.top ?? null;
+      tree.top = top ?? tree.defaultTop;
+    }
+    tree.events({
+      type: "window-frame",
+      id: tree.scene.rootId,
+      event: { type: "geometry-settled", frame: tree.rect(tree.scene.rootId) },
+    });
+  }
+
+  #frame(tree: SkiaTree, command: WindowFrameCommand): WindowFrameCommandResult {
+    const root = tree.scene.rootId;
+    switch (command.type) {
+      case "set-geometry":
+        this.#geometry(tree, command.geometry);
+        return { type: "none" };
+      case "move-to":
+        if (command.durationMs !== 0)
+          throw new Error("Animated Skia frame movement requires a host clock");
+        this.#geometry(tree, { left: command.left, top: command.top });
+        return { type: "completion", completion: Promise.resolve() };
+      case "set-title": {
+        const patches: RenderPatch[] = [];
+        const title = command.title ?? tree.scene.get(root).state.content.windowFrame?.name ?? "";
+        tree.scene.walk((node) => {
+          if (node.kind === "window-title-label")
+            patches.push({ type: "content", id: node.id, changes: { windowTitleLabel: title } });
+        });
+        tree.scene.apply(patches);
+        return { type: "none" };
+      }
+      case "read-frame":
+        return { type: "frame", frame: tree.rect(root) };
+      case "read-authored-geometry": {
+        const layout = tree.scene.get(root).state.layout;
+        const authored = (value: typeof layout.width): WindowFrameAuthoredGeometry["width"] => {
+          if (value === undefined) return null;
+          if (value.unit === "px") return value.value;
+          if (value.unit === "percent") return { unit: "percent", value: value.value };
+          throw new Error(`Unsupported authored window frame length: ${value.unit}`);
+        };
+        return {
+          type: "authored-geometry",
+          geometry: {
+            left:
+              tree.authoredLeft !== null && typeof tree.authoredLeft === "object"
+                ? { unit: "percent", value: tree.authoredLeft.value }
+                : tree.authoredLeft,
+            top:
+              tree.authoredTop !== null && typeof tree.authoredTop === "object"
+                ? { unit: "percent", value: tree.authoredTop.value }
+                : tree.authoredTop,
+            width: authored(layout.width),
+            height: authored(layout.height),
+            zIndex: null,
+          },
+        };
+      }
+      case "activate":
+        tree.events({
+          type: "window-frame",
+          id: root,
+          event: { type: "intent", intent: { type: "activate" } },
+        });
+        return { type: "none" };
+      case "set-body-size": {
+        validateWindowFrameBodySize(command.width, command.height);
+        const body = requiredAttachedWindowBody(tree, root);
+        const rootLayout = tree.scene.get(root).state.layout;
+        const restore: RenderPatch[] = [
+          {
+            type: "layout",
+            id: root,
+            changes: { width: rootLayout.width, height: rootLayout.height },
+          },
+        ];
+        try {
+          tree.flush(true);
+          const frame = tree.layout.get(root);
+          const viewport = tree.layout.windowBodyViewport(body.id);
+          const frameChromeWidth = frame.rect.width - frame.contentRect.width;
+          const frameChromeHeight = frame.rect.height - frame.contentRect.height;
+          const borderBoxWidth = frame.rect.width + command.width - viewport.width;
+          const borderBoxHeight = frame.rect.height + command.height - viewport.height;
+          const width =
+            frame.layout.boxSizing === "content-box"
+              ? borderBoxWidth - frameChromeWidth
+              : borderBoxWidth;
+          const height =
+            frame.layout.boxSizing === "content-box"
+              ? borderBoxHeight - frameChromeHeight
+              : borderBoxHeight;
+          if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0)
+            throw new Error("Window body size cannot be realized");
+          let finalWidth = width,
+            finalHeight = height;
+          for (let pass = 0; pass < 4; pass++) {
+            tree.scene.apply([
+              {
+                type: "layout",
+                id: root,
+                changes: {
+                  width: { unit: "px", value: finalWidth },
+                  height: { unit: "px", value: finalHeight },
+                },
+              },
+            ]);
+            tree.flush(true);
+            const viewport = tree.layout.windowBodyViewport(body.id);
+            const dw = command.width - viewport.width;
+            const dh = command.height - viewport.height;
+            if (Math.abs(dw) <= 0.01 && Math.abs(dh) <= 0.01) break;
+            finalWidth += dw;
+            finalHeight += dh;
+            if (
+              !Number.isFinite(finalWidth) ||
+              finalWidth <= 0 ||
+              !Number.isFinite(finalHeight) ||
+              finalHeight <= 0
+            )
+              throw new Error("Window body size cannot be realized");
+          }
+          const retainedBody = tree.layout.windowBodyViewport(body.id);
+          const retainedFrame = tree.layout.get(root).contentRect;
+          if (
+            Math.abs(command.width - retainedBody.width) > 0.01 ||
+            Math.abs(command.height - retainedBody.height) > 0.01 ||
+            retainedBody.left < retainedFrame.left - 0.01 ||
+            retainedBody.top < retainedFrame.top - 0.01 ||
+            retainedBody.right > retainedFrame.right + 0.01 ||
+            retainedBody.bottom > retainedFrame.bottom + 0.01
+          ) {
+            throw new Error("Window body size cannot be realized");
+          }
+          tree.flush();
+        } catch (error) {
+          try {
+            tree.scene.apply(restore);
+            tree.flush();
+          } catch (cleanupError) {
+            throw new AggregateError([error, cleanupError], "Window body sizing failed");
+          }
+          throw error;
+        }
+        return { type: "none" };
+      }
+      default:
+        throw new Error(`Skia frame command ${command.type} is not supported yet`);
+    }
+  }
+
+  #hit(tree: SkiaTree, x: number, y: number): WidgetId | null {
+    if (!tree.visible) return null;
+    tree.flush();
+    let found: WidgetId | null = null;
+    tree.scene.walk((node) => {
+      if (!this.#eligible(tree, node.id, { x: x - tree.left, y: y - tree.top })) return;
+      found = node.id;
+    });
+    return found;
+  }
+
+  #presentationHit(tree: SkiaTree, x: number, y: number): WidgetId | null {
+    if (!tree.visible) return null;
+    let found: WidgetId | null = null;
+    tree.scene.walk((node) => {
+      if (
+        this.#eligible(tree, node.id, { x: x - tree.left, y: y - tree.top }, { presentation: true })
+      )
+        found = node.id;
+    });
+    return found;
+  }
+
+  #preparePointerPresentation(tree: SkiaTree): WidgetId[] {
+    if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return [];
+    tree.flush();
+    const observation = tree.pointerPresentation;
+    const path = this.#targetWidgets(
+      tree,
+      observation ? this.#presentationHit(tree, observation.x, observation.y) : null,
+    );
+    const pathChanged =
+      path.length !== tree.presentationPath.length ||
+      path.some((id, index) => tree.presentationPath[index] !== id);
+    const hover = this.#pointerTarget(tree, path);
+    const owner = hover === null ? null : observation!.pointerId;
+    if (pathChanged) tree.presentationPath = path;
+    if (pathChanged || tree.hover !== hover || tree.hoverPointerId !== owner) {
+      tree.hover = hover;
+      tree.hoverPointerId = owner;
+      tree.flush();
+    }
+    return path;
+  }
+
+  pointerCursor(tree: SkiaTree): PaintState["cursor"] | null {
+    if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return null;
+    const path = this.#preparePointerPresentation(tree);
+    const observation = tree.pointerPresentation;
+    for (const id of path) {
+      const node = tree.scene.get(id);
+      if (node.kind === "slider" && observation) {
+        const { thumb } = sliderGeometry(tree.layout.get(id).contentRect, {
+          min: node.state.control.min!,
+          max: node.state.control.max!,
+          value: Number(node.state.control.value),
+        });
+        const point = this.#sliderPoint(tree, id, observation);
+        if (
+          point &&
+          point.x >= thumb.left &&
+          point.x < thumb.right &&
+          point.y >= thumb.top &&
+          point.y < thumb.bottom
+        )
+          return tree.sliderActive.has(id)
+            ? SLIDER_DEFAULTS.thumbActiveCursor
+            : SLIDER_DEFAULTS.thumbCursor;
+      }
+      const cursor = tree.layout.get(id).paint.cursor;
+      if (cursor !== undefined) return cursor;
+    }
+    return null;
+  }
+
+  #targetWidgets(tree: SkiaTree, hit: WidgetId | null): WidgetId[] {
+    const path: WidgetId[] = [];
+    for (let id = hit; id !== null; id = tree.scene.get(id).parent) path.push(id);
+    return path;
+  }
+
+  #pointerTarget(tree: SkiaTree, path: readonly WidgetId[]): WidgetId | null {
+    return (
+      path.find((id) => {
+        const node = tree.scene.get(id);
+        return (
+          node.kind === "button" ||
+          node.kind === "checkbox" ||
+          node.kind === "radio" ||
+          node.kind === "slider" ||
+          node.kind in frameIntents ||
+          node.state.interactions.press ||
+          node.state.interactions.pointer
+        );
+      }) ?? null
+    );
+  }
+
+  #outsidePress(
+    tree: SkiaTree,
+    sample: SkiaPointerSample,
+    targetWidgets: readonly WidgetId[],
+  ): void {
+    const candidates: WidgetId[] = [];
+    tree.scene.walk((node) => {
+      if (
+        node.state.interactions.outsidePress &&
+        !targetWidgets.includes(node.id) &&
+        this.#eligible(tree, node.id)
+      )
+        candidates.push(node.id);
+    });
+    // Snapshot before callbacks: opening a new overlay must not dismiss it on
+    // the same press, and disposing a root must stop delivery to its children.
+    for (const id of candidates) {
+      if (tree.stopped) return;
+      if (!tree.scene.has(id)) continue;
+      tree.events({
+        type: "outside-press",
+        id,
+        clientX: sample.x,
+        clientY: sample.y,
+        targetWidgets,
+      });
+    }
+  }
+
+  #press(tree: SkiaTree, id: WidgetId, x: number, y: number, keys: EventModifiers): void {
+    const node = tree.scene.get(id);
+    if (node.kind === "button") throw new Error("Skia Button press requires shared behavior");
+    if (node.kind === "checkbox" || node.kind === "radio")
+      throw new Error("Skia check activation requires shared behavior");
+    tree.flush();
+    if (!this.#eligible(tree, id)) return;
+    if (node.kind in frameIntents) {
+      const type = frameIntents[node.kind as keyof typeof frameIntents];
+      tree.events({
+        type: "window-frame",
+        id: tree.scene.rootId,
+        event: { type: "intent", intent: { type } },
+      });
+    } else {
+      tree.events({
+        type: "press",
+        id,
+        button: 0,
+        clientX: x,
+        clientY: y,
+        clickCount: 1,
+        pointerType: "mouse",
+        bounds: tree.visualRect(id),
+        modifiers: keys,
+      });
+    }
+  }
+
+  #sendPointer(tree: SkiaTree, id: WidgetId, sample: SkiaPointerSample, bounds?: Rect) {
+    const pointerId = sample.pointerId ?? 1;
+    const previous = tree.pointerSamples.get(pointerId);
+    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttons =
+      sample.buttons ??
+      (sample.type === "up" || sample.type === "cancel"
+        ? 0
+        : sample.type === "down"
+          ? buttonMask
+          : tree.activePointers.has(pointerId)
+            ? (previous?.buttons ?? 1)
+            : 0);
+    const pointerType = sample.pointerType ?? previous?.pointerType ?? "mouse";
+    const primary = sample.primary ?? previous?.primary ?? true;
+    tree.pointerSamples.set(pointerId, { ...sample, buttons, pointerType, primary });
+    return tree.events({
+      type: "pointer",
+      id,
+      phase: sample.type,
+      pointerId,
+      pointerType,
+      primary,
+      button: sample.button ?? 0,
+      buttons,
+      detail: 1,
+      clientX: sample.x,
+      clientY: sample.y,
+      movementX: previous ? sample.x - previous.x : 0,
+      movementY: previous ? sample.y - previous.y : 0,
+      pressure: sample.pressure ?? (buttons ? 0.5 : 0),
+      bounds: bounds ?? tree.visualRect(id),
+      modifiers: sample.modifiers ?? modifiers,
+    });
+  }
+
+  #sendButtonPointer(tree: SkiaTree, id: WidgetId, sample: SkiaPointerSample, inside: boolean) {
+    if (sample.type === "move") throw new Error("Button behavior does not accept pointer moves");
+    const pointerId = sample.pointerId ?? 1;
+    const previous = tree.pointerSamples.get(pointerId);
+    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttons =
+      sample.buttons ??
+      (sample.type === "up" || sample.type === "cancel"
+        ? 0
+        : sample.type === "down"
+          ? buttonMask
+          : (previous?.buttons ?? 0));
+    const pointerType = sample.pointerType ?? previous?.pointerType ?? "mouse";
+    const primary = sample.primary ?? previous?.primary ?? true;
+    tree.pointerSamples.set(pointerId, { ...sample, buttons, pointerType, primary });
+    let tracked = tree.buttonPointerOperations.get(pointerId);
+    if (sample.type === "down") {
+      tracked = {
+        id,
+        operation: tree.inputs.beginButtonOperation(id, "pointer"),
+        bounds: tree.visualRect(id),
+      };
+      tree.buttonPointerOperations.set(pointerId, tracked);
+    }
+    if (!tracked || tracked.id !== id) return undefined;
+    const result = tree.inputs.button({
+      type: "button-pointer",
+      id,
+      operation: tracked.operation,
+      phase: sample.type,
+      inside,
+      sample: {
+        pointerId,
+        pointerType,
+        primary,
+        button: sample.button ?? 0,
+        buttons,
+        detail: 1,
+        clientX: sample.x,
+        clientY: sample.y,
+        movementX: previous ? sample.x - previous.x : 0,
+        movementY: previous ? sample.y - previous.y : 0,
+        pressure: sample.pressure ?? (buttons ? 0.5 : 0),
+        bounds: tracked.bounds,
+        modifiers: sample.modifiers ?? modifiers,
+      },
+    });
+    if (sample.type !== "down") tree.buttonPointerOperations.delete(pointerId);
+    return result.response;
+  }
+
+  #sendCheckPointer(tree: SkiaTree, id: WidgetId, sample: SkiaPointerSample, inside: boolean) {
+    if (sample.type === "move") throw new Error("Check behavior does not accept pointer moves");
+    const pointerId = sample.pointerId ?? 1;
+    const previous = tree.pointerSamples.get(pointerId);
+    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttons =
+      sample.buttons ??
+      (sample.type === "up" || sample.type === "cancel"
+        ? 0
+        : sample.type === "down"
+          ? buttonMask
+          : (previous?.buttons ?? 0));
+    const pointerType = sample.pointerType ?? previous?.pointerType ?? "mouse";
+    const primary = sample.primary ?? previous?.primary ?? true;
+    tree.pointerSamples.set(pointerId, { ...sample, buttons, pointerType, primary });
+    let tracked = tree.checkPointerOperations.get(pointerId);
+    if (sample.type === "down") {
+      tracked = {
+        id,
+        operation: tree.inputs.beginCheckOperation(id, "pointer"),
+        bounds: tree.visualRect(id),
+      };
+      tree.checkPointerOperations.set(pointerId, tracked);
+    }
+    if (!tracked || tracked.id !== id) return undefined;
+    const result = tree.inputs.check({
+      type: "check-pointer",
+      id,
+      operation: tracked.operation,
+      phase: sample.type,
+      inside,
+      sample: {
+        pointerId,
+        pointerType,
+        primary,
+        button: sample.button ?? 0,
+        buttons,
+        detail: 1,
+        clientX: sample.x,
+        clientY: sample.y,
+        movementX: previous ? sample.x - previous.x : 0,
+        movementY: previous ? sample.y - previous.y : 0,
+        pressure: sample.pressure ?? (buttons ? 0.5 : 0),
+        bounds: tracked.bounds,
+        modifiers: sample.modifiers ?? modifiers,
+      },
+    });
+    if (sample.type !== "down") tree.checkPointerOperations.delete(pointerId);
+    return result.response;
+  }
+
+  /** Returns whether widget handling or default scrolling consumed the sample. */
+  wheel(tree: SkiaTree, sample: SkiaWheelSample): boolean {
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    if (![sample.x, sample.y, sample.deltaX, sample.deltaY].every(Number.isFinite))
+      throw new Error("Wheel values must be finite");
+    const unit = sample.unit ?? "pixel";
+    const hit = this.#hit(tree, sample.x, sample.y);
+    if (hit === null) return false;
+    const path = this.#targetWidgets(tree, hit),
+      keys = sample.modifiers ?? modifiers;
+    const response = tree.events({
+      type: "wheel",
+      id: hit,
+      deltaX: sample.deltaX,
+      deltaY: sample.deltaY,
+      unit,
+      clientX: sample.x,
+      clientY: sample.y,
+      bounds: tree.visualRect(hit),
+      modifiers: keys,
+    });
+    if (tree.stopped || response.type === "consume" || response.type === "prevent-default")
+      return true;
+    // Zoom gestures remain host policy unless the widget consumes them.
+    if (keys.ctrl) return false;
+    if (unit === "line" && (!Number.isFinite(sample.lineStep) || sample.lineStep! <= 0))
+      throw new Error("Line-mode wheel input requires a positive host lineStep");
+
+    let x = sample.deltaX,
+      y = sample.deltaY,
+      consumed = false;
+    if (keys.shift && x === 0) {
+      x = y;
+      y = 0;
+    }
+    for (const id of path) {
+      if (tree.stopped) return true;
+      tree.flush();
+      if (!this.#eligible(tree, id)) continue;
+      const layout = tree.layout.get(id).layout,
+        metrics = tree.scrollMetrics(id);
+      const previous = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
+      const scrollX = layout.overflowX === "auto" || layout.overflowX === "scroll";
+      const scrollY = layout.overflowY === "auto" || layout.overflowY === "scroll";
+      const stepX = unit === "page" ? metrics.width : unit === "line" ? sample.lineStep! : 1;
+      const stepY = unit === "page" ? metrics.height : unit === "line" ? sample.lineStep! : 1;
+      tree.scrollTo(
+        id,
+        previous.left + (scrollX ? x * stepX : 0),
+        previous.top + (scrollY ? y * stepY : 0),
+      );
+      if (tree.stopped) return true;
+      const next = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
+      if (next.left !== previous.left) {
+        x = 0;
+        consumed = true;
+      }
+      if (next.top !== previous.top) {
+        y = 0;
+        consumed = true;
+      }
+      if (x === 0 && y === 0) break;
+    }
+    return consumed;
+  }
+
+  #sliderPoint(tree: SkiaTree, id: WidgetId, sample: { readonly x: number; readonly y: number }) {
+    const ancestry: WidgetId[] = [];
+    for (
+      let current: WidgetId | null = id;
+      current !== null;
+      current = tree.scene.get(current).parent
+    )
+      ancestry.push(current);
+    let point: { x: number; y: number } | null = {
+      x: sample.x - tree.left,
+      y: sample.y - tree.top,
+    };
+    for (const ancestor of ancestry.reverse()) {
+      point = inverseTransformPoint(tree.layout.get(ancestor).transform, point);
+      if (!point) return null;
+    }
+    return point;
+  }
+
+  #sliderFacts(tree: SkiaTree, id: WidgetId, sample: SkiaPointerSample) {
+    tree.flush();
+    const point = this.#sliderPoint(tree, id, sample);
+    if (!point) return { fraction: null, onThumb: false };
+    const rect = tree.layout.get(id).contentRect;
+    const travel = rect.width - SLIDER_DEFAULTS.borderWidth * 2 - SLIDER_DEFAULTS.thumbWidth;
+    if (travel <= 0) return { fraction: null, onThumb: false };
+    const fraction = Math.max(
+      0,
+      Math.min(1, (point.x - rect.left - SLIDER_DEFAULTS.thumbWidth / 2) / travel),
+    );
+    const control = tree.scene.get(id).state.control;
+    const { thumb } = sliderGeometry(rect, {
+      min: control.min!,
+      max: control.max!,
+      value: Number(control.value),
+    });
+    return {
+      fraction,
+      onThumb:
+        point.x >= thumb.left &&
+        point.x <= thumb.right &&
+        point.y >= thumb.top &&
+        point.y <= thumb.bottom,
+    };
+  }
+
+  #applySliderEffects(
+    tree: SkiaTree,
+    id: WidgetId,
+    operation: number,
+    effects: readonly SliderControlEffect[],
+  ): KeyDeliveryResult {
+    let delivered: KeyDeliveryResult = {
+      handled: false,
+      response: { type: "ignored" },
+      nativeDefault: "allow",
+    };
+    const merge = (next: KeyDeliveryResult) => {
+      delivered = {
+        handled: delivered.handled || next.handled,
+        response: strongerRoutingResponse(delivered.response, next.response),
+        nativeDefault:
+          delivered.nativeDefault === "suppress" || next.nativeDefault === "suppress"
+            ? "suppress"
+            : "allow",
+      };
+    };
+    for (const effect of effects) {
+      if (effect.type === "restore-native-value")
+        throw new Error("Skia Slider cannot restore a native value");
+      if (effect.operation !== operation) continue;
+      if (effect.type === "request-logical-capture") {
+        const tracked = tree.sliderPointerOperations.get(effect.pointerId);
+        if (!tracked || tracked.id !== id || tracked.operation !== operation) continue;
+        const confirmed = tree.pointerStreamCaptures.get(effect.pointerId) === "confirmed";
+        if (confirmed)
+          tree.captures.set(effect.pointerId, {
+            id,
+            bounds: tracked.bounds,
+            sliderOperation: operation,
+          });
+        const result = tree.inputs.slider({
+          type: "slider-capture-result",
+          id,
+          operation,
+          pointerId: effect.pointerId,
+          result: confirmed ? "confirmed" : "refused",
+        });
+        merge(result);
+        merge(this.#applySliderEffects(tree, id, operation, result.effects));
+      } else this.releaseSliderCapture(tree, id, operation, effect.pointerId);
+    }
+    return delivered;
+  }
+
+  #sendSliderPointer(
+    tree: SkiaTree,
+    id: WidgetId,
+    sample: SkiaPointerSample,
+  ): SliderControlResult | undefined {
+    const pointerId = sample.pointerId ?? 1;
+    let tracked = tree.sliderPointerOperations.get(pointerId);
+    let measured: { fraction: number | null; onThumb: boolean } | null = null;
+    if (tree.scene.has(id) && !tree.pendingSliderProjections.has(id))
+      measured = this.#sliderFacts(tree, id, sample);
+    if (!measured && !tracked) return undefined;
+    const facts = measured ?? { fraction: null, onThumb: tracked!.onThumb };
+    if (sample.type === "down") {
+      tracked = {
+        id,
+        operation: tree.inputs.beginSliderOperation(id, "pointer"),
+        bounds: tree.visualRect(id),
+        onThumb: facts.onThumb,
+      };
+      tree.sliderPointerOperations.set(pointerId, tracked);
+    }
+    if (!tracked || tracked.id !== id) return undefined;
+    const previous = tree.pointerSamples.get(pointerId);
+    tree.pointerSamples.set(pointerId, sample);
+    const result = tree.inputs.slider({
+      type: "slider-pointer",
+      id,
+      operation: tracked.operation,
+      phase: sample.type,
+      pointerId,
+      fraction: facts.fraction,
+      onThumb: tracked.onThumb,
+      streamCapture:
+        sample.streamCapture === "lost"
+          ? "lost"
+          : (tree.pointerStreamCaptures.get(pointerId) ?? "refused"),
+      sample: {
+        pointerId,
+        pointerType: sample.pointerType ?? previous?.pointerType ?? "mouse",
+        primary: sample.primary ?? previous?.primary ?? true,
+        button: sample.button ?? 0,
+        buttons: sample.buttons ?? (sample.type === "down" ? 1 : 0),
+        detail: 1,
+        clientX: sample.x,
+        clientY: sample.y,
+        movementX: previous ? sample.x - previous.x : 0,
+        movementY: previous ? sample.y - previous.y : 0,
+        pressure: sample.pressure ?? (sample.type === "up" || sample.type === "cancel" ? 0 : 0.5),
+        bounds: tracked.bounds,
+        modifiers: sample.modifiers ?? modifiers,
+      },
+    });
+    const effectDelivery = this.#applySliderEffects(tree, id, tracked.operation, result.effects);
+    if (
+      sample.type === "down" &&
+      tree.sliderPointerOperations.get(pointerId) === tracked &&
+      tree.captures.get(pointerId)?.sliderOperation !== tracked.operation
+    )
+      tree.sliderPointerOperations.delete(pointerId);
+    if (sample.type === "up" || sample.type === "cancel")
+      if (tree.sliderPointerOperations.get(pointerId) === tracked)
+        tree.sliderPointerOperations.delete(pointerId);
+    return {
+      handled: result.handled || effectDelivery.handled,
+      response: strongerRoutingResponse(result.response, effectDelivery.response),
+      nativeDefault:
+        result.nativeDefault === "suppress" || effectDelivery.nativeDefault === "suppress"
+          ? "suppress"
+          : "allow",
+      effects: [],
+    };
+  }
+
+  pointer(tree: SkiaTree, sample: SkiaPointerSample): KeyDeliveryResult {
+    try {
+      return this.#pointer(tree, sample);
+    } catch (error) {
+      this.#abortPointerStream(tree, sample.pointerId ?? 1);
+      throw error;
+    }
+  }
+
+  pointerLeave(tree: SkiaTree, pointerId: number): boolean {
+    if (
+      tree.stopped ||
+      this.#trees.get(tree.scene.rootId) !== tree ||
+      tree.pointerPresentation?.pointerId !== pointerId
+    )
+      return false;
+    tree.pointerPresentation = null;
+    tree.presentationPath = [];
+    tree.hover = null;
+    tree.hoverPointerId = null;
+    tree.flush();
+    return true;
+  }
+
+  #pointer(tree: SkiaTree, sample: SkiaPointerSample): KeyDeliveryResult {
+    const delivered = (response: WidgetEventResponse = { type: "ignored" }): KeyDeliveryResult => ({
+      handled: response.type !== "ignored",
+      response,
+      nativeDefault:
+        response.type === "prevent-default" || response.type === "consume" ? "suppress" : "allow",
+    });
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    const id = sample.pointerId ?? 1;
+    if (sample.streamCapture === "lost" && !tree.pointerStreamCaptures.has(id)) return delivered();
+    if (sample.type === "down")
+      tree.pointerStreamCaptures.set(
+        id,
+        sample.streamCapture === "refused" ? "refused" : "confirmed",
+      );
+    if (sample.type === "cancel") {
+      if (tree.pointerPresentation?.pointerId === id) tree.pointerPresentation = null;
+    } else tree.pointerPresentation = { pointerId: id, x: sample.x, y: sample.y };
+    const presentationPath = this.#preparePointerPresentation(tree);
+    const targetWidgets = this.#targetWidgets(tree, this.#hit(tree, sample.x, sample.y));
+    const hit = this.#pointerTarget(tree, targetWidgets);
+    if (sample.type === "down") this.#outsidePress(tree, sample, targetWidgets);
+    if (tree.stopped) return delivered();
+    const currentHit = hit !== null && this.#eligible(tree, hit) ? hit : null;
+    const ending = sample.type === "up" || sample.type === "cancel";
+    if (sample.type === "down") tree.activePointers.add(id);
+    const capture = tree.captures.get(id);
+    const target = capture?.id ?? currentHit;
+    // Establish default press state before callbacks, so a callback that hides
+    // or releases its owner can cancel it through the normal patch path.
+    const primaryDown =
+      sample.type === "down" && (sample.button ?? 0) === 0 && tree.pointerId === null;
+    if (primaryDown) {
+      const presentationTarget = presentationPath.every((candidate) => tree.scene.has(candidate))
+        ? this.#pointerTarget(tree, presentationPath)
+        : null;
+      const genericTarget =
+        presentationTarget !== null &&
+        !["button", "checkbox", "radio", "slider"].includes(tree.scene.get(presentationTarget).kind)
+          ? presentationTarget
+          : null;
+      tree.pointerId = id;
+      tree.pressed =
+        genericTarget !== null &&
+        tree.inputs.userInteractionEligible(genericTarget, presentationPath)
+          ? genericTarget
+          : currentHit !== null &&
+              ["button", "checkbox", "radio", "slider"].includes(tree.scene.get(currentHit).kind)
+            ? null
+            : genericTarget === null
+              ? currentHit
+              : null;
+      tree.pressedPath = tree.pressed === null ? null : presentationPath;
+    }
+    const armedButton = tree.buttonPointerOperations.get(id)?.id ?? null;
+    const armedCheck = tree.checkPointerOperations.get(id)?.id ?? null;
+    const armedSlider = tree.sliderPointerOperations.get(id)?.id ?? null;
+    const buttonTarget =
+      sample.type === "down" && target !== null && tree.scene.get(target).kind === "button"
+        ? target
+        : ending
+          ? armedButton
+          : null;
+    const checkTarget =
+      sample.type === "down" &&
+      target !== null &&
+      ["checkbox", "radio"].includes(tree.scene.get(target).kind)
+        ? target
+        : ending
+          ? armedCheck
+          : null;
+    const sliderTarget =
+      sample.type === "down" &&
+      target !== null &&
+      tree.scene.get(target).kind === "slider" &&
+      !tree.pendingSliderProjections.has(target)
+        ? target
+        : sample.type === "move" || ending
+          ? armedSlider
+          : null;
+    let sliderDelivery: SliderControlResult | undefined;
+    const response =
+      buttonTarget !== null
+        ? this.#sendButtonPointer(tree, buttonTarget, sample, currentHit === buttonTarget)
+        : checkTarget !== null
+          ? this.#sendCheckPointer(tree, checkTarget, sample, currentHit === checkTarget)
+          : sliderTarget !== null
+            ? ((sliderDelivery = this.#sendSliderPointer(tree, sliderTarget, sample)),
+              sliderDelivery?.response)
+            : target === null
+              ? undefined
+              : this.#sendPointer(tree, target, sample);
+    if (
+      primaryDown &&
+      tree.pointerId === id &&
+      tree.pressed !== null &&
+      !tree.inputs.userInteractionEligible(tree.pressed, presentationPath)
+    ) {
+      tree.pressed = null;
+      tree.pressedPath = null;
+    }
+    const delivery = () =>
+      sliderDelivery
+        ? {
+            handled: sliderDelivery.handled,
+            response: sliderDelivery.response,
+            nativeDefault: sliderDelivery.nativeDefault,
+          }
+        : delivered(response);
+    if (tree.stopped) return delivery();
+    if (ending) {
+      const pressed = tree.pointerId === id ? tree.pressed : null;
+      const pressedPath = tree.pointerId === id ? tree.pressedPath : null;
+      if (tree.pointerId === id) {
+        tree.pressed = null;
+        tree.pressedPath = null;
+        tree.pointerId = null;
+      }
+      const endingCapture = capture;
+      if (endingCapture && tree.captures.get(id) === endingCapture) tree.captures.delete(id);
+      tree.activePointers.delete(id);
+      tree.pointerSamples.delete(id);
+      tree.pointerStreamCaptures.delete(id);
+      if (tree.stopped) return delivery();
+      if (
+        sample.type === "up" &&
+        pressed !== null &&
+        pressedPath !== null &&
+        pressed === currentHit &&
+        tree.scene.has(pressed) &&
+        tree.scene.get(pressed).kind !== "button" &&
+        tree.inputs.userInteractionEligible(pressed, pressedPath) &&
+        tree.inputs.userInteractionEligible(pressed, presentationPath)
+      )
+        this.#press(tree, pressed, sample.x, sample.y, sample.modifiers ?? modifiers);
+    }
+    return delivery();
+  }
+
+  /** Exception-only mechanical teardown. Shared input coordinators retire
+   * their own operation in the throwing sink call before control returns. */
+  #abortPointerStream(tree: SkiaTree, pointerId: number): void {
+    if (tree.stopped) return;
+    tree.buttonPointerOperations.delete(pointerId);
+    tree.checkPointerOperations.delete(pointerId);
+    tree.sliderPointerOperations.delete(pointerId);
+    tree.captures.delete(pointerId);
+    tree.activePointers.delete(pointerId);
+    tree.pointerSamples.delete(pointerId);
+    tree.pointerStreamCaptures.delete(pointerId);
+    if (tree.pointerId === pointerId) {
+      tree.pointerId = null;
+      tree.pressed = null;
+      tree.pressedPath = null;
+    }
+  }
+
+  key(tree: SkiaTree, key: string, keys: EventModifiers = modifiers): boolean {
+    return this.keySample(tree, {
+      kind: "down",
+      key,
+      code: key,
+      repeat: false,
+      composing: false,
+      modifiers: keys,
+    });
+  }
+
+  keySample(tree: SkiaTree, sample: SkiaKeySample): boolean {
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    const result = tree.inputs.key({
+      kind: sample.kind,
+      key: sample.key,
+      code: sample.code,
+      keyCode: sample.keyCode ?? 0,
+      location: sample.location ?? 0,
+      repeat: sample.repeat,
+      composing: sample.composing,
+      shift: sample.modifiers.shift,
+      alt: sample.modifiers.alt,
+      ctrl: sample.modifiers.ctrl,
+      meta: sample.modifiers.meta,
+      inText: false,
+      inLocalControl:
+        tree.focus !== null && tree.scene.has(tree.focus)
+          ? tree.scene.get(tree.focus).state.interactions.keyboard === true
+          : false,
+      preventDefault: () => {},
+      consume: () => {},
+    });
+    return result.handled || result.nativeDefault === "suppress";
+  }
+
+  keyDefault(tree: SkiaTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult {
+    if (tree.focus !== id) return { handled: false, nativeDefault: "allow" };
+    const handled = this.#legacyKeyDefault(tree, {
+      kind: sample.kind,
+      key: sample.key,
+      code: sample.code,
+      keyCode: sample.keyCode,
+      location: sample.location,
+      repeat: sample.repeat,
+      composing: sample.composing,
+      modifiers: {
+        shift: sample.shift,
+        alt: sample.alt,
+        ctrl: sample.ctrl,
+        meta: sample.meta,
+      },
+    });
+    return { handled, nativeDefault: handled ? "suppress" : "allow" };
+  }
+
+  projectButtonPressed(tree: SkiaTree, id: WidgetId, pressed: boolean): void {
+    if (tree.stopped || !tree.scene.has(id)) return;
+    if (tree.scene.get(id).kind !== "button")
+      throw new Error("Button pressed projection requires a Button");
+    if (pressed) tree.keyPressed = id;
+    else if (tree.keyPressed === id) tree.keyPressed = null;
+    tree.target.invalidate?.();
+  }
+
+  prepareCheckProjection(
+    tree: SkiaTree,
+    revision: number,
+    values: readonly CheckProjectionValue[],
+  ): PreparedCheckProjection {
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    if (!Number.isSafeInteger(revision) || revision <= tree.checkProjectionIssuedRevision)
+      throw new Error("Check projection revision must advance");
+    const ids = new Set<WidgetId>();
+    const snapshots = values.map((value) => {
+      if (ids.has(value.id)) throw new Error(`Duplicate check projection id ${value.id}`);
+      ids.add(value.id);
+      const node = tree.scene.get(value.id);
+      if (node.kind !== "checkbox" && node.kind !== "radio")
+        throw new Error(`Check projection target ${value.id} is not a check control`);
+      return {
+        node,
+        value,
+        checked: node.state.control.checked,
+        group: node.state.control.group,
+        ariaChecked: node.state.semantics.checked,
+      };
+    });
+    const priorRevision = tree.checkProjectionRevision;
+    const token = {};
+    tree.checkProjectionIssuedRevision = revision;
+    tree.checkProjectionToken = token;
+    let phase: "prepared" | "committing" | "committed" | "published" | "rolled-back" = "prepared";
+    const validate = () => {
+      if (tree.stopped) throw new Error("Skia tree is unmounted");
+      if (tree.checkProjectionToken !== token)
+        throw new Error("Check projection was superseded by a newer revision");
+      for (const snapshot of snapshots)
+        if (
+          !tree.scene.has(snapshot.value.id) ||
+          tree.scene.get(snapshot.value.id) !== snapshot.node
+        )
+          throw new Error(`Check projection target ${snapshot.value.id} changed lifetime`);
+    };
+    return {
+      commit: () => {
+        if (phase !== "prepared") throw new Error(`Check projection cannot commit from ${phase}`);
+        validate();
+        if (tree.checkProjectionRevision !== priorRevision)
+          throw new Error("Check projection base revision changed");
+        phase = "committing";
+        tree.scene.apply(
+          snapshots.flatMap(({ value }) => [
+            {
+              type: "control" as const,
+              id: value.id,
+              changes: { checked: value.checked, group: value.group ?? undefined },
+            },
+            {
+              type: "semantics" as const,
+              id: value.id,
+              changes: { checked: value.checked },
+            },
+          ]),
+        );
+        tree.checkProjectionRevision = revision;
+        phase = "committed";
+      },
+      rollback: () => {
+        if (phase === "rolled-back") return;
+        if (phase === "published") throw new Error("Published check projection cannot roll back");
+        validate();
+        if (phase === "committing" || phase === "committed") {
+          tree.scene.apply(
+            snapshots.flatMap((snapshot) => [
+              {
+                type: "control" as const,
+                id: snapshot.value.id,
+                changes: { checked: snapshot.checked, group: snapshot.group },
+              },
+              {
+                type: "semantics" as const,
+                id: snapshot.value.id,
+                changes: { checked: snapshot.ariaChecked },
+              },
+            ]),
+          );
+          tree.checkProjectionRevision = priorRevision;
+        }
+        phase = "rolled-back";
+      },
+      publish: () => {
+        if (phase !== "committed") throw new Error(`Check projection cannot publish from ${phase}`);
+        validate();
+        phase = "published";
+        if (snapshots.length) tree.target.invalidate?.();
+      },
+    };
+  }
+
+  projectCheckPressed(tree: SkiaTree, id: WidgetId, pressed: boolean): void {
+    if (tree.stopped || !tree.scene.has(id)) return;
+    const kind = tree.scene.get(id).kind;
+    if (kind !== "checkbox" && kind !== "radio")
+      throw new Error("Check pressed projection requires a check control");
+    if (pressed) tree.checkPressed.add(id);
+    else tree.checkPressed.delete(id);
+    tree.target.invalidate?.();
+  }
+
+  prepareSliderProjection(
+    tree: SkiaTree,
+    revision: number,
+    value: SliderProjectionValue,
+  ): PreparedSliderProjection {
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    if (!Number.isSafeInteger(revision) || revision < 1)
+      throw new Error("Slider projection revision must be a positive safe integer");
+    const node = tree.scene.get(value.id);
+    if (node.kind !== "slider" || attachedSceneNode(tree, value.id) !== node)
+      throw new Error(`Slider projection target ${value.id} is not a Slider`);
+    const numericValue = Number(value.value);
+    if (
+      !Number.isFinite(value.min) ||
+      !Number.isFinite(value.max) ||
+      !Number.isFinite(value.step) ||
+      value.step <= 0 ||
+      !Number.isFinite(numericValue)
+    )
+      throw new Error("Slider projection requires finite normalized values and a positive step");
+    const ledger = tree.sliderProjections.get(value.id) ?? {
+      issued: 0,
+      accepted: 0,
+      token: null,
+    };
+    if (revision <= ledger.issued) throw new Error("Slider projection revision must advance");
+    const priorAccepted = ledger.accepted;
+    const token = {};
+    ledger.issued = revision;
+    ledger.token = token;
+    tree.sliderProjections.set(value.id, ledger);
+    const snapshot = {
+      value: node.state.control.value,
+      min: node.state.control.min,
+      max: node.state.control.max,
+      step: node.state.control.step,
+      valueNow: node.state.semantics.valueNow,
+      valueMin: node.state.semantics.valueMin,
+      valueMax: node.state.semantics.valueMax,
+      pending: tree.pendingSliderProjections.has(value.id),
+    };
+    let phase: "prepared" | "committing" | "committed" | "published" | "rolled-back" = "prepared";
+    const validate = () => {
+      if (tree.stopped) throw new Error("Skia tree is unmounted");
+      if (tree.sliderProjections.get(value.id) !== ledger || ledger.token !== token)
+        throw new Error("Slider projection was superseded by a newer revision or lifetime");
+      if (!tree.scene.has(value.id) || tree.scene.get(value.id) !== node)
+        throw new Error(`Slider projection target ${value.id} changed lifetime`);
+      if (attachedSceneNode(tree, value.id) !== node)
+        throw new Error(`Slider projection target ${value.id} is detached`);
+    };
+    return {
+      commit: () => {
+        if (phase !== "prepared") throw new Error(`Slider projection cannot commit from ${phase}`);
+        validate();
+        if (ledger.accepted !== priorAccepted)
+          throw new Error("Slider projection base revision changed");
+        phase = "committing";
+        tree.scene.apply([
+          {
+            type: "control",
+            id: value.id,
+            changes: { value: value.value, min: value.min, max: value.max, step: value.step },
+          },
+          {
+            type: "semantics",
+            id: value.id,
+            changes: { valueNow: numericValue, valueMin: value.min, valueMax: value.max },
+          },
+        ]);
+        ledger.accepted = revision;
+        tree.pendingSliderProjections.delete(value.id);
+        phase = "committed";
+      },
+      rollback: () => {
+        if (phase === "rolled-back") return;
+        if (phase === "published") throw new Error("Published Slider projection cannot roll back");
+        validate();
+        if (phase === "committing" || phase === "committed") {
+          tree.scene.apply([
+            {
+              type: "control",
+              id: value.id,
+              changes: {
+                value: snapshot.value,
+                min: snapshot.min,
+                max: snapshot.max,
+                step: snapshot.step,
+              },
+            },
+            {
+              type: "semantics",
+              id: value.id,
+              changes: {
+                valueNow: snapshot.valueNow,
+                valueMin: snapshot.valueMin,
+                valueMax: snapshot.valueMax,
+              },
+            },
+          ]);
+          ledger.accepted = priorAccepted;
+          if (snapshot.pending) tree.pendingSliderProjections.add(value.id);
+          else tree.pendingSliderProjections.delete(value.id);
+        }
+        phase = "rolled-back";
+      },
+      publish: () => {
+        if (phase !== "committed")
+          throw new Error(`Slider projection cannot publish from ${phase}`);
+        validate();
+        phase = "published";
+        tree.target.invalidate?.();
+      },
+    };
+  }
+
+  projectSliderActive(tree: SkiaTree, id: WidgetId, active: boolean): void {
+    if (tree.stopped || !tree.scene.has(id)) return;
+    if (tree.scene.get(id).kind !== "slider")
+      throw new Error("Slider active projection requires a Slider");
+    if (active) tree.sliderActive.add(id);
+    else tree.sliderActive.delete(id);
+    tree.target.invalidate?.();
+  }
+
+  legacyTabStops(_tree: SkiaTree): readonly WidgetId[] {
+    return [];
+  }
+
+  releaseSliderCapture(tree: SkiaTree, id: WidgetId, operation: number, pointerId: number): void {
+    const capture = tree.captures.get(pointerId);
+    if (capture?.id === id && capture.sliderOperation === operation)
+      tree.captures.delete(pointerId);
+  }
+
+  prepareWindowFrameProjection(
+    tree: SkiaTree,
+    input: WindowFrameProjectionInput,
+  ): PreparedWindowFrameProjection {
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    const node = attachedSceneNode(tree, input.id);
+    if (node?.id !== tree.scene.rootId || node.kind !== "application-window")
+      throw new Error("Window frame projection requires the attached application-window root");
+    const body = attachedWindowBody(tree, input.id);
+    if (!body) throw new Error("Window frame projection requires its direct attached window body");
+    if (!Number.isSafeInteger(input.revision) || input.revision <= 0)
+      throw new Error("Window frame projection revision must be a positive safe integer");
+    if (
+      !Number.isSafeInteger(input.expectedAcceptedRevision) ||
+      input.expectedAcceptedRevision < 0 ||
+      input.expectedAcceptedRevision !== tree.frameProjectionAcceptedRevision
+    )
+      throw new Error("Window frame projection accepted revision changed");
+    if (input.revision <= tree.frameProjectionIssuedRevision)
+      throw new Error("Window frame projection revision must advance");
+    const fields = [
+      "visible",
+      "minimized",
+      "active",
+      "closed",
+      "collapsed",
+      "maximized",
+      "attention",
+      "offDesktop",
+      "taskButtonHidden",
+      "pinned",
+    ] as const;
+    if (fields.some((field) => typeof input.state[field] !== "boolean"))
+      throw new Error("Window frame projection requires complete boolean state");
+
+    const state = Object.freeze({ ...input.state });
+    const projectedVisible =
+      state.visible && !state.minimized && !state.closed && !state.offDesktop;
+    let hasProgress = false;
+    tree.scene.walk((candidate) => {
+      if (candidate.kind === "progress") hasProgress = true;
+    });
+    const visibilityStart =
+      !tree.visible && projectedVisible && hasProgress
+        ? sampleProgressClock(tree.target)
+        : undefined;
+    const token = {};
+    const prior = {
+      accepted: tree.frameProjectionAcceptedRevision,
+      state: tree.frameProjectionState,
+      visible: tree.visible,
+      active: tree.active,
+      collapsed: tree.collapsed,
+      progressStarts: new Map(tree.progressStarts),
+    };
+    tree.frameProjectionIssuedRevision = input.revision;
+    tree.frameProjectionToken = token;
+    let phase: "prepared" | "committed" | "rolled-back" | "published" = "prepared";
+    const owns = () =>
+      !tree.stopped &&
+      attachedSceneNode(tree, input.id) === node &&
+      attachedWindowBody(tree, input.id) === body &&
+      tree.frameProjectionToken === token;
+    return {
+      commit: () => {
+        if (phase !== "prepared")
+          throw new Error(`Window frame projection cannot commit from ${phase}`);
+        if (!owns()) throw new Error("Window frame projection target changed lifetime");
+        if (tree.frameProjectionAcceptedRevision !== input.expectedAcceptedRevision)
+          throw new Error("Window frame projection accepted revision changed");
+        phase = "committed";
+        tree.frameProjectionState = state;
+        tree.frameProjectionAcceptedRevision = input.revision;
+        if (tree.visible && !projectedVisible) tree.progressStarts.clear();
+        tree.visible = projectedVisible;
+        if (visibilityStart !== undefined) {
+          const restoreProgress = (id: WidgetId, ancestorHidden: boolean): void => {
+            const candidate = tree.scene.get(id);
+            const hidden = ancestorHidden || candidate.state.layout.hidden === true;
+            if (
+              candidate.kind === "progress" &&
+              candidate.state.control.progress == null &&
+              !hidden
+            )
+              tree.progressStarts.set(id, visibilityStart);
+            for (const child of candidate.children) restoreProgress(child, hidden);
+          };
+          restoreProgress(tree.scene.rootId, false);
+        }
+        tree.active = state.active;
+        tree.collapsed = state.collapsed;
+        tree.flush();
+      },
+      rollback: () => {
+        if (phase === "rolled-back") return;
+        if (phase !== "prepared" && phase !== "committed")
+          throw new Error(`Window frame projection cannot roll back from ${phase}`);
+        if (!owns()) {
+          phase = "rolled-back";
+          return;
+        }
+        tree.frameProjectionAcceptedRevision = prior.accepted;
+        tree.frameProjectionState = prior.state;
+        tree.frameProjectionToken = null;
+        tree.visible = prior.visible;
+        tree.active = prior.active;
+        tree.collapsed = prior.collapsed;
+        tree.progressStarts.clear();
+        for (const [id, start] of prior.progressStarts) tree.progressStarts.set(id, start);
+        tree.flush();
+        phase = "rolled-back";
+      },
+      publish: () => {
+        if (phase !== "committed")
+          throw new Error(`Window frame projection cannot publish from ${phase}`);
+        phase = "published";
+        if (!owns() || tree.frameProjectionAcceptedRevision !== input.revision) return;
+        tree.target.invalidate?.();
+      },
+    };
+  }
+
+  releaseWindowLegacyInput(
+    tree: SkiaTree,
+    input: { readonly id: WidgetId; readonly bodyOnly: boolean; readonly acceptedRevision: number },
+  ): void {
+    if (tree.stopped) return;
+    const root = attachedSceneNode(tree, input.id);
+    if (root?.id !== tree.scene.rootId || root.kind !== "application-window") return;
+    const body = attachedWindowBody(tree, input.id);
+    const target = input.bodyOnly ? body?.id : root.id;
+    if (target === undefined) return;
+    const owns = (): boolean =>
+      !tree.stopped &&
+      tree.frameProjectionAcceptedRevision === input.acceptedRevision &&
+      attachedSceneNode(tree, input.id) === root &&
+      (!input.bodyOnly || attachedWindowBody(tree, input.id)?.id === target);
+    if (!owns()) return;
+    const contains = (id: WidgetId | null): boolean => {
+      for (let current = id; current !== null && tree.scene.has(current); ) {
+        if (current === target) return true;
+        current = tree.scene.get(current).parent;
+      }
+      return false;
+    };
+    for (const [pointerId, capture] of tree.captures) {
+      if (capture.sliderOperation !== undefined || !contains(capture.id)) continue;
+      if (tree.captures.get(pointerId) === capture) tree.captures.delete(pointerId);
+    }
+    const pressed = tree.pressed;
+    const pointerId = tree.pointerId;
+    const pressedSample = pointerId === null ? undefined : tree.pointerSamples.get(pointerId);
+    const keyPressed = tree.keyPressed;
+    const hover = tree.hover;
+    if (
+      pressed !== null &&
+      pointerId !== null &&
+      contains(pressed) &&
+      !["button", "checkbox", "radio", "slider"].includes(tree.scene.get(pressed).kind)
+    ) {
+      const sample = tree.pointerSamples.get(pointerId);
+      try {
+        if (sample)
+          this.#sendPointer(
+            tree,
+            pressed,
+            { ...sample, type: "cancel", buttons: 0, pressure: 0 },
+            tree.visualRect(pressed),
+          );
+      } finally {
+        if (
+          tree.pressed === pressed &&
+          tree.pointerId === pointerId &&
+          tree.pointerSamples.get(pointerId) === pressedSample
+        ) {
+          tree.pressed = null;
+          tree.pressedPath = null;
+          tree.pointerId = null;
+        }
+      }
+      if (!owns()) return;
+    }
+    if (contains(keyPressed) && owns() && tree.keyPressed === keyPressed) tree.keyPressed = null;
+    if (contains(hover) && owns() && tree.hover === hover) {
+      tree.hover = null;
+      tree.hoverPointerId = null;
+    }
+  }
+
+  #legacyKeyDefault(tree: SkiaTree, sample: SkiaKeySample): boolean {
+    const { key, modifiers: keys } = sample;
+    if (tree.stopped) throw new Error("Skia tree is unmounted");
+    if (!tree.visible || !tree.active) {
+      tree.keyPressed = null;
+      return false;
+    }
+    this.#reconcileInput(tree);
+    const armed = tree.keyPressed;
+    if (sample.kind === "up" && key === " ") tree.keyPressed = null;
+    if (sample.composing) return false;
+    if (sample.kind === "up") {
+      if (key === " " && armed !== null && tree.focus === armed && this.#eligible(tree, armed)) {
+        this.#press(tree, armed, 0, 0, keys);
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
+  whenReady(tree: SkiaTree, id: WidgetId): Promise<void> {
+    tree.scene.get(id);
+    tree.flush();
+    return Promise.resolve();
+  }
+  unmount(tree: SkiaTree): void {
+    if (tree.stopped) return;
+    this.#trees.delete(tree.scene.rootId);
+    tree.scrollOffsets.clear();
+    tree.images.dispose();
+    tree.painter.dispose();
+    tree.imageSources.clear();
+    tree.imageJobs.clear();
+    tree.layout.dispose();
+    tree.scene.dispose();
+    tree.focus = tree.hover = tree.pressed = tree.keyPressed = null;
+    tree.presentationPath = [];
+    tree.pressedPath = null;
+    tree.hoverPointerId = null;
+    tree.pointerPresentation = null;
+    tree.pointerId = null;
+    tree.sliderPointerOperations.clear();
+    tree.sliderActive.clear();
+    tree.captures.clear();
+    tree.activePointers.clear();
+    tree.pointerSamples.clear();
+    tree.pointerStreamCaptures.clear();
+    tree.buttonPointerOperations.clear();
+    tree.checkPointerOperations.clear();
+    tree.checkPressed.clear();
+    tree.sliderProjections.clear();
+    tree.pendingSliderProjections.clear();
+    tree.progressStarts.clear();
+    tree.frameProjectionState = null;
+    tree.frameProjectionToken = null;
+    tree.expandedFrame = null;
+    tree.expandedSize = null;
+    tree.bodyVisibility.clear();
+    tree.stopped = true;
+  }
+}

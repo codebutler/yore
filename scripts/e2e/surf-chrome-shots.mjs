@@ -126,7 +126,7 @@ await page.evaluate(async () => {
 });
 
 async function clickInstallerNext() {
-  const next = page.locator('.yore-window[app="installer"] .setup-next');
+  const next = page.locator('.yore-window[app="installer"] [aria-label="Installer next"]');
   try {
     if (!(await next.count())) return false;
     const btn = next.first();
@@ -148,7 +148,7 @@ while (Date.now() < deadline) {
   });
   const vis = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
-    const canvas = win?.querySelector("yore-body")?.shadowRoot?.querySelector("canvas");
+    const canvas = win?.querySelector(".yore-window-body")?.shadowRoot?.querySelector("canvas");
     return canvas ? getComputedStyle(canvas).visibility : "missing";
   });
   console.log("title:", title, "canvas:", vis);
@@ -169,7 +169,7 @@ console.log("wrote file:// shots");
 // (this is what geckoOnContextMenu will call once disc v5 ships).
 const opened = await page.evaluate(async () => {
   const win = document.querySelector('.yore-window[app="surf"]');
-  const canvas = win?.querySelector("yore-body")?.shadowRoot?.querySelector("canvas");
+  const canvas = win?.querySelector(".yore-window-body")?.shadowRoot?.querySelector("canvas");
   if (!canvas) return { ok: false, why: "no canvas" };
   const r = canvas.getBoundingClientRect();
   const { showContextMenu } = await import("/js/gecko/chrome.ts");

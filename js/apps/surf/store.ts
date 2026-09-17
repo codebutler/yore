@@ -14,7 +14,7 @@
 
 import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.ts";
 import { escapeHtml, isHtmlPath } from "../../markdown.ts";
-import { SCROLLBAR_CSS } from "../../base-sheet.ts";
+import { SCROLLBAR_CSS } from "../../../sdk/platform/renderer/base-styles.ts";
 import {
   resolveHost,
   hostnameFor,
@@ -502,7 +502,7 @@ export function aboutFlagsDoc(geckoOn: boolean): string {
 }
 
 // COLOR LITERALS — MUST stay in sync with css/tokens.css (the source of
-// truth). This doc renders inside a sandboxed ContentFrame srcdoc iframe: a
+// truth). This doc renders inside a sandboxed retained WebView document: a
 // separate document, so the desktop's :root custom properties (--c-fg,
 // --c-accent, --bg-window) do NOT inherit into it and `var(...)` would
 // resolve to nothing. And this module is headless-importable (no DOM), so it

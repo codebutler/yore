@@ -21,6 +21,8 @@ import { quitApp, maybeQuit, openApp, getProc } from "../../app-registry.ts";
 import { showWindowGroup } from "../../window-actions.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { signal } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type * as VfsModule from "../../vfs/index.ts";
 import type { HubApp } from "./hub-view.ts";
 import { buildExecutorView } from "./view.ts";
 import { createExecutorDriver, type ExecutorInstance } from "./executor-window.ts";
@@ -34,6 +36,7 @@ import {
   type ExecutorDecorations,
   type ExecutorPrefs,
 } from "./settings.ts";
+import { readLocalStorageResult, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 // ── openFile: bring a classic Mac file to the Mac, then run it ──
 // The classic-mac VFS plugin routes Mac software here (folded records'
@@ -75,7 +78,7 @@ interface PlaceResult {
 // where the record carries no Mac xattrs and a plain copy would land an
 // unrecognized, unlaunchable file.
 async function foldRawMacBinary(
-  vfs: typeof import("../../vfs/index.ts"),
+  vfs: typeof VfsModule,
   path: string,
 ): Promise<{ record: object } | null> {
   try {
@@ -317,18 +320,16 @@ function createManager() {
         group: "executor-framed",
         groupLead: true,
       },
-      (chrome) => {
-        const view = buildExecutorView(chrome);
-        view.withHost((el) => {
-          driver = createExecutorDriver(el, {
-            onGuestExit: () => onInstanceExit(FRAMED_KEY),
-            startupApp: () => startupApp,
-            instanceKey: FRAMED_KEY,
-            group: "executor-framed",
-            appLabel: "Executor",
-            appIcon: "px-apple",
-            idbfsDir: idbfsDirFor(FRAMED_KEY),
-          });
+      (window) => {
+        const view = buildExecutorView(window);
+        driver = createExecutorDriver(view.host, {
+          onGuestExit: () => onInstanceExit(FRAMED_KEY),
+          startupApp: () => startupApp,
+          instanceKey: FRAMED_KEY,
+          group: "executor-framed",
+          appLabel: "Executor",
+          appIcon: "px-apple",
+          idbfsDir: idbfsDirFor(FRAMED_KEY),
         });
         return null;
       },
@@ -347,9 +348,9 @@ function createManager() {
   // Settings (upstream CLI shortlist + window mode). The in-flight promise
   // IS the singleton cache (CLAUDE.md's concurrency-safe hand-cache); it
   // clears on close so the next open remounts.
-  let hubWin: Promise<{ win: unknown }> | null = null;
+  let hubWin: Promise<{ win: Window }> | null = null;
 
-  type VfsMod = typeof import("../../vfs/index.ts");
+  type VfsMod = typeof VfsModule;
 
   // Seed the bundled classic Mac apps (vendor/executor/apps/*.bin) into the
   // Mac folder ONE TIME each, so the hub's Installed Apps list offers real
@@ -395,21 +396,9 @@ function createManager() {
     const name = appNameFromPath(startupApp);
     return BUNDLED_APPS.find((a) => a.name === name)?.bpp ?? null;
   }
-  // localStorage via a structural cast — same DOM-free posture as settings.ts
-  // (the no-DOM gate's webworker lib has no localStorage on globalThis).
-  type MaybeStorage = {
-    localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
-  };
-  async function seedOneApp(
-    vfs: VfsMod,
-    ls: NonNullable<MaybeStorage["localStorage"]> | undefined,
-    app: (typeof BUNDLED_APPS)[number],
-  ): Promise<void> {
-    try {
-      if (ls?.getItem(app.seedKey) === "1") return;
-    } catch {
-      return; // storage disabled — skip rather than re-seed every open
-    }
+  async function seedOneApp(vfs: VfsMod, app: (typeof BUNDLED_APPS)[number]): Promise<void> {
+    const stored = readLocalStorageResult(app.seedKey);
+    if (!stored.available || stored.value === "1") return;
     try {
       const dst = MAC_DIR + "/" + app.name;
       if (!(await vfs.stat(dst).catch(() => null))) {
@@ -423,14 +412,13 @@ function createManager() {
         for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
         await vfs.write(dst, plan.record);
       }
-      ls?.setItem(app.seedKey, "1");
+      writeLocalStorage(app.seedKey, "1");
     } catch (e) {
       console.warn(`[executor] ${app.name} seed failed:`, e);
     }
   }
   async function seedDefaultApps(vfs: VfsMod): Promise<void> {
-    const ls = (globalThis as MaybeStorage).localStorage;
-    for (const app of BUNDLED_APPS) await seedOneApp(vfs, ls, app);
+    for (const app of BUNDLED_APPS) await seedOneApp(vfs, app);
   }
 
   async function scanApps(vfs: VfsMod): Promise<HubApp[]> {
@@ -451,7 +439,7 @@ function createManager() {
     return out;
   }
 
-  async function mountHub(): Promise<{ win: unknown }> {
+  async function mountHub(): Promise<{ win: Window }> {
     const [{ loadCompatDb }, { buildExecutorHubView }, vfs] = await Promise.all([
       import("./compat-store.ts"),
       import("./hub-view.ts"),
@@ -473,8 +461,8 @@ function createManager() {
         minWidth: 480,
         minHeight: 340,
       },
-      (chrome) =>
-        buildExecutorHubView(chrome, {
+      (window) =>
+        buildExecutorHubView(window, {
           apps,
           onLaunch: (a) => launch(a.key, a.startupApp, a.name, a.icon),
           compatEntries,

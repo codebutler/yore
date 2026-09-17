@@ -20,10 +20,11 @@ import { readBlob, readFork } from "./vfs/index.ts";
 import { pluginsClaiming, loadPlugin } from "./vfs/plugins.js";
 import { sniffMagic } from "./magic.ts";
 import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
+import type { GlyphIcon, GlyphSpec } from "../sdk/platform/renderer/glyph-contract.ts";
 
 // kind → glyph class, same families external-drop assigns at import time
 // (matches vfs/mime.js's iconForMime, plus the archive family).
-const ICON_BY_KIND: Record<string, string> = {
+const ICON_BY_KIND: Record<string, GlyphIcon> = {
   image: "px-image",
   audio: "px-volume-1",
   video: "px-video",
@@ -34,10 +35,7 @@ const ICON_BY_KIND: Record<string, string> = {
 // A glyph spec: a px-* class string, or a composited icon object (a raster
 // `fileImg`, or a `{ base, inside }` overlay) — the same shape paintGlyph and
 // icon-glyph's GlyphSpec accept.
-export type DetectionIcon =
-  | string
-  | { fileImg?: string; base?: string; inside?: string; [k: string]: unknown }
-  | null;
+export type DetectionIcon = GlyphSpec | null;
 
 export interface Detection {
   mime: string;

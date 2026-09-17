@@ -11,7 +11,7 @@ import {
   xor,
 } from "../../../vendor/polygon-clipping/polygon-clipping.mjs";
 import { bbox, allocId, defaultFill, defaultStroke } from "./model.ts";
-import type { BurstObj, BurstDoc } from "./burst-window.ts";
+import type { BurstObj, BurstDoc } from "./burst-types.ts";
 
 const ELLIPSE_SEGMENTS = 48; // samples around an ellipse
 

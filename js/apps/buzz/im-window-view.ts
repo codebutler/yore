@@ -4,27 +4,24 @@
 // buzz-window.ts), and the action bar (avatar + warn/block/add-contact/get-info
 // + send). One window per peer pubkey (mounted instance-keyed by index.ts).
 
+import { each } from "../../../sdk/gui/each.ts";
+import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import {
   Box,
   Button,
   Icon,
   Img,
   Span,
-  TextArea,
-  Window,
-  accent,
-  bgButton,
-  computed,
-  each,
-  effect,
-  fg,
-  signal,
-  type Signal,
-  type WindowChrome,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
+  hexColor as hex,
+  transparentColor as transparent,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { createComposer, scrollToBottom } from "./buzz-window.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { createComposer } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { Body, ImMsg, BuzzStore } from "./store.ts";
 
@@ -47,15 +44,13 @@ export interface ImViewHandle {
   markRead(): void;
 }
 
-export function buildImView(chrome: WindowChrome, opts: ImViewOpts): ImViewHandle {
-  const h = mountView(chrome, (cx) => imView(cx, chrome, opts));
+export function buildImView(window: Window, opts: ImViewOpts): ImViewHandle {
+  const h = mountView(window, () => imView(window, opts));
   return { root: h.root, dispose: h.dispose, focusInput: h.focusInput, markRead: h.markRead };
 }
 
-const RECEIPT_COLOR: Record<string, string> = {
-  read: accent(1),
-  delivered: accent(0.7),
-};
+const receiptColor = (state: string | undefined) =>
+  state === "read" ? accent(1) : state === "delivered" ? accent(0.7) : fg(0.4);
 
 function bodySpan(body: Body): Span {
   const span = new Span();
@@ -73,7 +68,7 @@ function bodySpan(body: Body): Span {
     if (st.bold) span.weight(700);
     if (st.italic) span.italic();
     if (st.underline) span.underline();
-    if (st.color) span.color(st.color);
+    if (st.color) span.color(hex(st.color));
   }
   return span;
 }
@@ -84,8 +79,7 @@ interface Internal {
   markRead(): void;
 }
 
-function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
-  void cx;
+function imView(window: Window, opts: ImViewOpts): Internal {
   const { store, pubkey, cb } = opts;
   const convo = store.imConvo(pubkey);
 
@@ -124,7 +118,6 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
   }
 
   // ── message log ────────────────────────────────────────────────────────
-  let logEl: Host | null = null;
   function renderMsg(m: ImMsg): Box {
     if (m.system) {
       return new Box()
@@ -140,7 +133,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
         .child(new Span().color(accent(0.4)).text(" — "));
     }
     const fromSelf = m.direction === "out";
-    const row = new Box().mY(2).wrapAnywhere();
+    const row = new Box().mT(2).mB(2).wrapAnywhere();
     row.child(
       new Span()
         .weight(400)
@@ -151,12 +144,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     );
     row.child(bodySpan(m.body));
     if (fromSelf) {
-      row.child(
-        new Icon(receiptGlyph(m.state))
-          .size(12)
-          .mL(6)
-          .color(m.state ? RECEIPT_COLOR[m.state] || fg(0.4) : fg(0.4)),
-      );
+      row.child(new Icon(receiptGlyph(m.state)).size(12).mL(6).color(receiptColor(m.state)));
     }
     return row;
   }
@@ -167,18 +155,17 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .scrollY()
     .padX(10)
     .padY(6)
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .size(13)
     .lineHeight(1.45)
     .color(fg(0.9))
-    .cls("yore-selectable")
+    .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
-  log.hostEl((el) => {
-    logEl = el;
-  });
   effect(() => {
     convo.messages.get();
-    setTimeout(() => scrollToBottom(logEl), 0);
+    setTimeout(() => {
+      if (log.lifecycle === "mounted") log.scrollToEnd();
+    }, 0);
   });
 
   const typing = new Box()
@@ -202,13 +189,9 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
       .bg(bgButton())
       .color(fg(0.8))
       .child(new Icon(glyph))
-      .bindStyle(
-        "background",
-        computed(() => (sig.get() ? accent(0.22) : "var(--bg-button)")),
-      )
+      .bindBackground(computed(() => (sig.get() ? accent(0.22) : bgButton())))
       .onClick(() => {
         sig.set(!sig.get());
-        composer.applyPreview();
       });
   }
 
@@ -228,8 +211,8 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .items("center")
     .border(accent(0.3))
     .bg(bgButton())
-    .padX(2);
-  colorSlot.hostEl((el) => composer.bindColor(el));
+    .padX(2)
+    .child(composer.colorInput);
 
   const toolbar = new Box()
     .flexRow()
@@ -248,17 +231,19 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .child(smileyBtn);
 
   // ── composer input ───────────────────────────────────────────────────────
-  const textarea = new TextArea()
+  const textarea = composer.textarea
     .grow()
     .wFull()
-    .rows(3)
     .resize("none")
-    .font("'Cairo', 'Geist Mono', sans-serif")
+    .chatFont()
     .size(13)
     .lineHeight(1.4)
     .padX(6)
-    .padY(4);
-  textarea.hostEl((el) => composer.bindTextarea(el));
+    .padY(4)
+    .bindWeight(computed(() => (bold.get() ? 700 : 400)))
+    .bindItalic(italic)
+    .bindUnderline(underline)
+    .bindForeground(computed(() => (color.get() === "#000000" ? fg() : hex(color.get()))));
   const inputRow = new Box()
     .flexRow()
     .gap(6)
@@ -280,8 +265,8 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
       .padY(4)
       .minW(54)
       .noBorder()
-      .bg("transparent")
-      .color(primary ? accent(1) : fg(0.75))
+      .bg(transparent())
+      .color(primary ? accent() : fg(0.75))
       .tooltip(label)
       .child(new Icon(glyph).size(18))
       .child(new Span().text(label))
@@ -317,19 +302,12 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padY(4)
     .minW(54)
     .noBorder()
-    .bg("transparent")
+    .bg(transparent())
     .color(fg(0.75))
     .child(
       new Icon("user-plus")
         .size(18)
-        .bindClass(
-          "px-user-x",
-          computed(() => store.isBuddy(pubkey)),
-        )
-        .bindClass(
-          "px-user-plus",
-          computed(() => !store.isBuddy(pubkey)),
-        ),
+        .bindName(computed(() => (store.isBuddy(pubkey) ? "user-x" : "user-plus"))),
     )
     .child(
       new Span().bindText(
@@ -360,22 +338,17 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .child(actionBtn("send", "Send", () => void doSend(), true));
 
   // Keep the window title in sync with the peer's screen name.
-  effect(() => chrome.setTitle(convo.screenName.get()));
+  effect(() => window.title(convo.screenName.get()));
 
   // Fire read receipts whenever the thread changes while the window is visible,
   // and on the initial visible pass.
   effect(() => {
     convo.messages.get();
-    if (chrome.visible.get()) void store.emitReadReceipts(pubkey);
+    if (window.visible.get()) void store.emitReadReceipts(pubkey);
   });
 
-  const root = new Window(chrome)
-    .fill()
-    .child(log)
-    .child(typing)
-    .child(toolbar)
-    .child(inputRow)
-    .child(actionbar);
+  const root = window;
+  root.fill().child(log).child(typing).child(toolbar).child(inputRow).child(actionbar);
 
   return {
     root,

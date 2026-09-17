@@ -4,11 +4,11 @@
 // connect/disconnect → teardown) so each app only supplies its doc shape.
 //
 // This mirrors the proven lifecycle in js/apps/text/share.js and
-// js/apps/paint/share.js (which predate this helper and keep their own
+// js/apps/brush/share.js (which predate this helper and keep their own
 // copies, including cursor overlays). New document apps (Page, Sheet,
 // Slide) build on this instead.
 //
-// One session per process, matching Text/Paint: starting a second window
+// One session per process, matching Text/Brush: starting a second window
 // sharing leaves the first.
 //
 // Usage:
@@ -32,6 +32,7 @@ import { joinSession } from "./y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "./invite.ts";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.ts";
 import { networkState } from "../network/index.ts";
+import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 interface DocBinding {
   seed?: () => void;
@@ -59,13 +60,11 @@ interface YoreLinkHooks {
 }
 
 // The minimal shape yorelink-doc.ts itself needs off an app's window entry —
-// just enough to read the host's document title for peers (`win.getAttribute
-// ("label")`). Not used as a generic constraint on TEntry (every field here
-// is optional, and TS flags a type arg with none of these property names as
-// a likely mistake — "weak type" checking) — instead cast to this shape at
-// the one place yorelink-doc.ts itself reads off an app's entry.
+// the interned WindowHandle's title (`win.label()`). Not used as a generic
+// constraint on TEntry — cast to this shape at the one place this module
+// reads off an app's entry.
 interface YoreLinkEntryBase {
-  win?: { getAttribute(name: string): string | null } | null;
+  win?: WindowHandle | null;
 }
 
 interface YoreLinkSession {
@@ -229,8 +228,7 @@ export function createYoreLink<TEntry extends object>({
       password: conn.password,
       role: conn.role,
       expectHostPubkey: conn.expectHostPubkey,
-      docName:
-        conn.role === "host" ? (entry as YoreLinkEntryBase).win?.getAttribute("label") || "" : "",
+      docName: conn.role === "host" ? (entry as YoreLinkEntryBase).win?.label() || "" : "",
       ydoc,
       awareness,
       hooks: {

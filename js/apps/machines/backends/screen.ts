@@ -5,43 +5,66 @@
 // overflow) and letterbox sizing on the canvas (scale to fit, preserve
 // aspect, never upscale past the guest's native resolution, never scroll).
 //
-// Inline styles, not a stylesheet: this module creates these elements and
-// the emulator workers only paint pixels into the canvas — nothing else
-// styles them, so there is no cascade to fight and no app CSS to carry.
-//
-// DOM-free: uses El primitives from sdk/platform/dom.ts.
+// Guest geometry is published as plain values for window fitting; every
+// backend supplies a retained Canvas and native realization stays private.
 
-import { createEl, type El, type Host } from "../../../../sdk/platform/dom.ts";
+import { Box, Canvas } from "../../../../sdk/gui/toolkit.ts";
 
-import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
+import type { GuestDisplay } from "./backend-types.ts";
+
+export interface GuestScreenMount extends GuestDisplay {
+  setSize(width: number, height: number): void;
+  dispose(): void;
+}
+
+class MountedGuestScreen implements GuestScreenMount {
+  readonly #listeners = new Set<(size: { width: number; height: number }) => void>();
+  #size: { width: number; height: number };
+
+  constructor(
+    readonly root: Box,
+    initialSize: { width: number; height: number },
+  ) {
+    this.#size = initialSize;
+  }
+
+  size(): { width: number; height: number } {
+    return { ...this.#size };
+  }
+
+  setSize(width: number, height: number): void {
+    const next = { width: Math.max(1, width), height: Math.max(1, height) };
+    if (next.width === this.#size.width && next.height === this.#size.height) return;
+    this.#size = next;
+    for (const listener of this.#listeners) listener(this.size());
+  }
+
+  onSizeChange(callback: (size: { width: number; height: number }) => void): void {
+    this.#listeners.add(callback);
+  }
+
+  dispose(): void {
+    this.#listeners.clear();
+    this.root.dispose();
+  }
+}
 
 /**
- * Wrap `canvas` in a centering letterbox and mount it into `container`
- * (vm-view's screen host — an opaque `.hostEl()` handout). `canvas` is a
- * platform `El` (every caller now builds its guest-screen canvas through
- * `sdk/platform/dom.ts`/`engine-host.ts`, never a raw element). Returns the
- * wrapper element.
+ * Wrap `canvas` in a centering letterbox and mount it into `container`.
+ * The Canvas remains owned by the retained Widget tree.
  */
-export function mountGuestScreen(container: Host, canvas: El): El {
-  const screen = createEl("div");
-  screen.style("position", "absolute");
-  screen.style("inset", "0");
-  screen.style("display", "flex");
-  screen.style("alignItems", "center");
-  screen.style("justifyContent", "center");
+export function mountGuestScreen(
+  container: Box,
+  canvas: Canvas,
+  initialSize: { width: number; height: number },
+): GuestScreenMount {
+  const screen = new Box().absolute().inset(0).flexRow().items("center").justify("center");
 
-  const canvasEl = canvas;
-  canvasEl.style("display", "block");
-  canvasEl.style("width", "auto");
-  canvasEl.style("height", "auto");
-  canvasEl.style("maxWidth", "100%");
-  canvasEl.style("maxHeight", "100%");
-  canvasEl.style("imageRendering", "pixelated");
+  canvas.w("auto").h("auto").maxW("100%").maxH("100%").pixelated();
   // Host Start-menu shortcuts (Meta tap / Ctrl+Esc) must yield while this
   // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
-  canvasEl.attr(ATTR_CAPTURE_INPUT, "");
-
-  screen.append(canvasEl);
-  container.mount(screen);
-  return screen;
+  canvas.capturesInput();
+  screen.child(canvas);
+  container.child(screen);
+  return new MountedGuestScreen(screen, initialSize);
 }

@@ -171,8 +171,5 @@ function sumSizes<V>(map: Map<string, V>, sizeOf?: (v: V) => number) {
   return n;
 }
 
-// Dev convenience: window.cbBus exposes the whole bus surface in the
-// browser console.
-if (typeof window !== "undefined") {
-  setDevHook("cbBus", { on, emit, property, onAny, snapshotProperties, debug });
-}
+// Dev convenience: cbBus exposes the whole bus surface in the browser console.
+setDevHook("cbBus", { on, emit, property, onAny, snapshotProperties, debug });

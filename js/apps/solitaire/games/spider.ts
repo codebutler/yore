@@ -125,7 +125,7 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
   }
 
   function snapshot(): SpiderSnapshot {
-    return { completed, ...table.snapshot() };
+    return { completed, ...table.pileSnapshot() };
   }
 
   function restore(snap: SpiderSnapshot): void {

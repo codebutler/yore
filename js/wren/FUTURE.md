@@ -72,7 +72,7 @@ until something concrete depends on it.
 
 ## Wren-as-language in CodeMirror
 
-`js/code-editor.js` exports the existing `wrenStreamParser` only as a nested
+`sdk/platform/code-editor-vendor.ts` exports the existing `wrenStreamParser` only as a nested
 parser inside `<?wren ?>` regions of markdown/html. Script Editor uses the
 same parser top-level via `language: "wren"`. The parser is StreamLanguage
 (tokenizer-only, no AST) — fine for highlighting, won't support things like

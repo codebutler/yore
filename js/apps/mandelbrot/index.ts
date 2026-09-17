@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Mandelbrot wallpaper. Click anywhere on the open desktop to zoom in
 // on that complex coordinate; right-click to zoom back out. R resets to
 // the overview, ESC quits. Iteration count drives a translucent
@@ -12,30 +13,23 @@
 // (continuous escape time) softens the contour bands so they don't
 // alias at the boundary.
 //
-// #627: DOM-free. Draws through a platform CanvasEl (a real fullscreen
-// canvas, mounted via mountCanvasToDocumentBody — same "js/lib/toy-shell.ts
-// makeWallpaperHost" shape every other full-window canvas wallpaper uses).
+// #627: DOM-free. Draws through the GUI Canvas Widget mounted as a fullscreen
+// surface, matching every other full-window canvas wallpaper.
 // Input rides onGlobalPointerStream with `family: "mouse"` + `phase:
 // "capture"`, which reproduces the classic document-capture mouse listeners
 // exactly; the viewport reads go through platform's viewport()/onWindowResize
-// seams. Dark-mode reads through sdk/gui/toolkit's prefersDark() instead of
-// matchMedia.
+// seams. Dark-mode reads through sdk/gui/color-scheme's reactive capability
+// instead of matchMedia.
 
 import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
-import {
-  onGlobalPointerStream,
-  onWindowResize,
-  viewport,
-  type Dispose,
-  type PointerSample,
-} from "../../../sdk/platform/dom.ts";
-import {
-  createCanvas,
-  mountCanvasToDocumentBody,
-  type CanvasEl,
-} from "../../../sdk/platform/canvas.ts";
-import { prefersDark } from "../../../sdk/gui/toolkit.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
+import { onWindowResize } from "../../../sdk/platform/display.ts";
+import { viewport } from "../../../sdk/platform/viewport.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
+import { Canvas, Surface } from "../../../sdk/gui/toolkit.ts";
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read
@@ -74,11 +68,11 @@ function adaptiveMaxIter(halfW: number) {
 export function create() {
   let active = false;
   let paused = false;
-  let canvas: CanvasEl | null = null;
-  let ctx: OffscreenCanvasRenderingContext2D | null = null;
-  let imageData: ImageData | null = null;
+  let canvas: Canvas | null = null;
+  let blit: ReturnType<Canvas["blitTarget"]> | null = null;
+  let imageData: CanvasPixels | null = null;
   let rafId: number | null = null;
-  let disposeMount: Dispose | null = null;
+  let surface: Surface | null = null;
   let unregisterKey: Dispose | null = null;
   let unregisterPointer: Dispose | null = null;
   let unregisterResize: Dispose | null = null;
@@ -118,12 +112,10 @@ export function create() {
       rafId = null;
     }
     detach();
-    if (disposeMount) {
-      disposeMount();
-      disposeMount = null;
-    }
+    surface?.close();
+    surface = null;
     canvas = null;
-    ctx = null;
+    blit = null;
     iterBuf = mask = cellAlpha = imageData = null;
   }
 
@@ -132,20 +124,20 @@ export function create() {
   }
 
   function buildCanvas() {
-    canvas = createCanvas();
+    canvas = new Canvas()
+      .fixed()
+      .inset()
+      .w("100vw")
+      .h("100vh")
+      .z(10000)
+      .pointerEvents("none")
+      .willChange("transform");
+    surface = new Surface({ shadow: false }).child(canvas).open(desktopEnvironment());
     // will-change: transform promotes the canvas to its own GPU layer.
     // Without it, the sim-resolution canvas (much smaller than its CSS
     // box) sometimes failed to composite at all on this page — pixels
     // were in the backing store but never blitted to the screen. The
     // hint is essentially free here since we repaint every frame anyway.
-    canvas.style("position", "fixed");
-    canvas.style("inset", "0");
-    canvas.style("width", "100vw");
-    canvas.style("height", "100vh");
-    canvas.style("z-index", "10000");
-    canvas.style("pointer-events", "none");
-    canvas.style("will-change", "transform");
-    disposeMount = mountCanvasToDocumentBody(canvas);
   }
 
   function allocate() {
@@ -157,8 +149,8 @@ export function create() {
     cols = Math.max(2, Math.ceil(box.width / SIM_SCALE));
     rows = Math.max(2, Math.ceil(box.height / SIM_SCALE));
     canvas.setBacking(cols, rows);
-    ctx = canvas.ctx();
-    imageData = ctx.createImageData(cols, rows);
+    blit = canvas.blitTarget();
+    imageData = { width: cols, height: rows, data: new Uint8ClampedArray(cols * rows * 4) };
     const N = cols * rows;
     iterBuf = new Float32Array(N);
     mask = new Uint8Array(N);
@@ -248,8 +240,8 @@ export function create() {
   }
 
   function render() {
-    if (!ctx || !imageData || !iterBuf || !mask || !cellAlpha) return;
-    const isDark = prefersDark();
+    if (!blit || !imageData || !iterBuf || !mask || !cellAlpha) return;
+    const isDark = prefersDark(surface!.requireEnvironment());
     // Two color stops: deep accent for cells near the boundary (high iter
     // count), light accent for cells that escape fast. Light-mode "deep"
     // is intentionally very dark so the set itself reads as a solid stain
@@ -304,7 +296,7 @@ export function create() {
       data[off + 2] = b;
       data[off + 3] = a;
     }
-    ctx.putImageData(imageData, 0, 0);
+    blit.blitPixels(imageData, 0, 0);
   }
 
   function advanceCamera() {
@@ -361,7 +353,7 @@ export function create() {
   }
 
   function attach() {
-    unregisterKey = pushHandler("mandelbrot", (e: { key: string }) => {
+    unregisterKey = pushHandler("mandelbrot", (e) => {
       if (e.key === "Escape") {
         stop();
         return true;

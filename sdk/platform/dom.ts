@@ -1,45 +1,31 @@
-// sdk/platform/dom.ts — the node-handle primitive (#627 Phase 2, opener).
+// sdk/platform/dom.ts — legacy aggregate for DOM-owning infrastructure.
 //
-// #627's architecture: `sdk/platform/` is the ONLY layer allowed to touch the
-// DOM; `sdk/gui/` (the toolkit) and every program above it compose platform
-// primitives through OPAQUE HANDLES and never name a lib-dom type. This module
-// is the first and most foundational primitive — the one the whole toolkit
-// hangs off, since every widget is ultimately a styled element with children
-// and event handlers.
+// Application code uses the focused capability modules under sdk/platform
+// (input, lifecycle, display, files, and so on); the #950 app gate prevents
+// this broad adapter from becoming an application dependency again. The
+// aggregate remains for DOM-owning infrastructure that still needs several
+// element-scoped mechanics together.
 //
-// `El` wraps a single DOM element and exposes the exact, closed set of writes
-// the toolkit's `Widget` base performs on it (inventoried from toolkit.ts: a
-// style setter, class/attr/text mutators, child append, an auto-disposing
-// event listener, and adopted-sheet plumbing). The toolkit's ~50 fluent style
-// methods all funnel through `Widget.set()`, so routing that one method through
-// `El.style()` moves the bulk of the toolkit's DOM writes behind this handle in
-// a single move.
-//
-// TRANSITION NOTE (`raw`): the boundary is not enforced yet. `El.raw` exposes
-// the underlying `HTMLElement` for the DOM-boundary code that hasn't migrated —
-// the toolkit's own intricate bits (the pointer-drag loop, `getComputedStyle`,
-// `getBoundingClientRect`), the widget subclasses that reach the native element
-// (`Input`/`Canvas`/…), and the future-platform files (`surface.ts`,
-// `window-surface.ts`, `menu.ts`, `gui-app.ts`) that read `widget.el`. Each of
-// those is migrated in a later phase; `raw` shrinks to zero and is removed when
-// the no-DOM gate flips `sdk/gui/` (Phase 6). Until then, `raw` keeps the tree
-// green while the write path is rerouted through the handle.
-//
-// Named `El` (not `Node`) deliberately: this file compiles with the `dom` lib,
-// where `Node` is a global DOM type — a class named `Node` here would shadow it.
+// Widget owns its HTMLElement directly. This module contains the reusable DOM
+// operations needed by imperative owners and projects browser events into the
+// existing value-level samples used by DOM-free callers.
 
 import { windowHandle, type WindowHandle } from "./window.ts";
-// Circular by design, same posture as the `window.ts` import above: canvas.ts
-// imports `El`/`createEl` from this file, and `Host.canvas()` (below) needs
-// canvas.ts's `CanvasEl` to hand back a real drawing surface. Both sides only
-// touch the other's exports from inside function/method bodies, never at
-// module-top-level, so the live-binding ES-module cycle resolves cleanly.
-import { asCanvas, type CanvasEl, type CanvasContextOptions } from "./canvas.ts";
 import type { ClientHintNavigator } from "./types/browser.ts";
+import type {
+  PointerSample,
+  PointerStreamCtl,
+  PointerStreamOpts,
+} from "./renderer/pointer-stream-contract.ts";
 
 export { setDevHook } from "./dev-hooks.ts";
 
 export type Dispose = () => void;
+export type {
+  PointerSample,
+  PointerStreamCtl,
+  PointerStreamOpts,
+} from "./renderer/pointer-stream-contract.ts";
 
 // The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal (not imported) so `sdk/platform/`
@@ -47,6 +33,26 @@ export type Dispose = () => void;
 // `engine-host.ts`'s private copy; keep both in sync if the window frame's
 // class ever changes.
 const TK_WINDOW_SEL = ".yore-window";
+
+/** Resolve the one pointer-routing fact wallpaper games need without exposing
+ * a selector or composed DOM path to their value-level input contract. */
+function overInteractiveChrome(event: Event): boolean {
+  return event.composedPath().some((node) => {
+    if (!(node instanceof Element)) return false;
+    const tag = node.tagName.toLowerCase();
+    return (
+      node.classList.contains("yore-window") ||
+      node.id === "yore-taskbar" ||
+      node.classList.contains("yore-desktop-icon") ||
+      tag === "a" ||
+      tag === "button" ||
+      tag === "input" ||
+      tag === "textarea" ||
+      tag === "select" ||
+      tag === "label"
+    );
+  });
+}
 
 /** A layout rectangle, in CSS pixels relative to the viewport — the DOM-free
  *  shape of `getBoundingClientRect()`. The toolkit anchors menus/click-info to
@@ -60,55 +66,7 @@ export interface Rect {
   readonly height: number;
 }
 
-/** A single pointer observation delivered by `El.onDrag` / `El.onPointerStream`
- *  — plain data, never a raw `PointerEvent` (the toolkit and everything above
- *  it are DOM-free). `button` mirrors `PointerEvent.button` (0 left / 1 middle
- *  / 2 right) — `onDrag`'s own gesture is always left-button and ignores it,
- *  but `onPointerStream` callers that must tell buttons apart (a game routing
- *  left-click to "fire" and right-click to "bomb") need it on the sample
- *  itself. `preventDefault()` lets a caller suppress the browser's default
- *  action for one specific sample (e.g. a right-button down that shouldn't
- *  arm the context menu) without ever naming `PointerEvent`. */
-export interface PointerSample {
-  readonly pointerId: number;
-  readonly button: number;
-  readonly clientX: number;
-  readonly clientY: number;
-  /** Relative motion since the previous move event on this target (the raw
-   *  `MouseEvent.movementX`/`movementY`) — meaningful WITHOUT a pointer lock
-   *  too (an ordinary mousemove always reports it), unlike
-   *  `pointer-lock.ts`'s `onDelta`, which is scoped to a LOCKED element and
-   *  document-wide. A seamless/absolute tracking surface (Machines' v86/qemu
-   *  guest screens) reads this directly instead of re-deriving deltas from
-   *  consecutive `clientX`/`clientY` samples. */
-  readonly movementX: number;
-  readonly movementY: number;
-  readonly shift: boolean;
-  readonly alt: boolean;
-  /** ctrl/meta modifiers — added for ScummVM's mouse-forward-to-worker path
-   *  (the guest reads them on mouse events, not just keys). */
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  /** Mirrors `MouseEvent.detail` — the click-count a multi-click gesture
-   *  carries (1 = single, 2 = double, …); a guest protocol that forwards
-   *  raw mouse events (DOSBox) needs this alongside the coordinates. */
-  readonly detail: number;
-  readonly pointerType: "mouse" | "touch" | "pen";
-  preventDefault(): void;
-  /** `preventDefault()` + `stopPropagation()` in one call — a wallpaper game
-   *  marking a pointer "handled" so the desktop underneath (whose chrome the
-   *  pointer-events:none canvas lets the event reach) doesn't also act on it,
-   *  and so a right-button `onContextMenu` suppresses the native menu. Same
-   *  idiom as `KeySample.consume()`. */
-  consume(): void;
-  /** Composed-path closest test — true when the pointer landed on (or inside)
-   *  an element matching `selector`, false otherwise. A wallpaper game skips
-   *  pointers that hit real desktop chrome (`hits(".yore-window, yore-taskbar, …")`)
-   *  without ever naming a DOM node; pierces shadow roots. */
-  hits(selector: string): boolean;
-}
-
-/** One key transition (keydown or keyup) from `El.onKeys` or the module-level
+/** One key transition (keydown or keyup) from `onElementKeys` or the module-level
  *  `onGlobalKeys` — plain data, never a raw `KeyboardEvent`. `key`/`code` are
  *  the DOM strings verbatim (`key` is the logical character, `code` the
  *  physical position — SDL/engine ports key off `code`), but the SAMPLE
@@ -158,7 +116,7 @@ export interface KeySample {
   consume(): void;
 }
 
-/** One wheel tick from `El.onWheel` — plain data, never a raw `WheelEvent`.
+/** One wheel tick from `onElementWheel` — plain data, never a raw `WheelEvent`.
  *  `x`/`y` are client coordinates (where the wheel event landed); `dx`/`dy`
  *  are ALWAYS normalized to CSS pixels, regardless of the browser's reported
  *  `deltaMode` (line- or page-based wheels are scaled up first), so a caller
@@ -184,9 +142,9 @@ export interface WheelSample {
   consume(): void;
 }
 
-/** Options for `El.onPointerStream` — a free-running pointer observation
+/** Options for `onElementPointerStream` — a free-running pointer observation
  *  stream on ONE element (down/move/up/cancel), distinct from the capture-drag
- *  GESTURE `El.onDrag` already provides: a paint canvas or a game that
+ *  GESTURE `onElementDrag` already provides: a paint canvas or a game that
  *  hit-tests/paints on every move (not just during a drag) rides this instead.
  *  `capture: true` calls `setPointerCapture` on down, so move/up/cancel keep
  *  arriving for that pointer even once it leaves the element's bounds (or the
@@ -194,51 +152,9 @@ export interface WheelSample {
  *  "firing" flag) needs so it can never get stuck on. Without `capture`, move
  *  only fires while the pointer is physically over the element, same as a
  *  plain DOM listener. */
-/** Per-gesture control handed to `PointerStreamOpts.onDown` — see its doc. */
-export interface PointerStreamCtl {
-  capture(): void;
-}
 const NOOP_STREAM_CTL: PointerStreamCtl = { capture: () => {} };
-
-export interface PointerStreamOpts {
-  capture?: boolean;
-  /** `onGlobalPointerStream` only. Binds the down/move/up/cancel trio on
-   *  `document` in the CAPTURE phase instead of the default `window` bubble
-   *  phase — so a handler runs BEFORE every downstream listener in the path
-   *  and its `consume()` (stopPropagation) actually swallows the event for
-   *  them. A wallpaper that has to beat the desktop's own mouse handling (and
-   *  not merely observe it at the last node in the path) opts in here. */
-  phase?: "capture";
-  /** `onGlobalPointerStream` only. Uses the legacy MOUSE event family
-   *  (`mousedown`/`mousemove`/`mouseup`) instead of pointer events for the
-   *  down/move/up trio. Two behaviors differ and a caller may depend on
-   *  either: `preventDefault()` on a `mousemove` suppresses text selection
-   *  (a `pointermove` has no such default action), and some browsers cancel
-   *  the whole gesture when `preventDefault()` is called on a `pointerdown`.
-   *  `onCancel` has no mouse counterpart and stays on `pointercancel`. */
-  family?: "mouse";
-  /** `ctl.capture()` takes pointer capture for THIS pointer only — the
-   *  conditional-capture gesture shape (a card table that captures when the
-   *  press lands on a draggable card but must leave a press on an overlay
-   *  button alone — a blanket `capture: true` would retarget the button's
-   *  click to the stream element and break it). Element-scoped streams only;
-   *  the global stream passes a no-op. */
-  onDown?(p: PointerSample, ctl: PointerStreamCtl): void;
-  onMove?(p: PointerSample): void;
-  onUp?(p: PointerSample): void;
-  onCancel?(p: PointerSample): void;
-  /** A completed primary/secondary click (`click` event — down+up on the same
-   *  target). Distinct from `onDown` so a game can act on release, and so a
-   *  wallpaper stream can listen capture-phase to beat the desktop. */
-  onClick?(p: PointerSample): void;
-  /** A context-menu request (`contextmenu` event, right button). `consume()`
-   *  suppresses the native/desktop menu — the reason this can't be folded into
-   *  an `onDown` with `button === 2` (the menu fires on its own event). */
-  onContextMenu?(p: PointerSample): void;
-}
-
 // Shared KeyboardEvent → KeySample / WheelEvent → WheelSample conversions,
-// used by both the element-scoped (`El.onKeys`/`onWheel`) and module-level
+// used by both the element-scoped (`onElementKeys`/`onWheel`) and module-level
 // (`onGlobalKeys`) listeners below. The cast from `Event` lives HERE, once,
 // at the platform boundary — nothing above this file ever names
 // `KeyboardEvent`/`WheelEvent`.
@@ -249,7 +165,7 @@ export interface PointerStreamOpts {
 // Mirrors js/keyboard.ts's `isTextInput` (which platform can't import — that's
 // a js/ program module), inlined here so the cast to a DOM node lives at the
 // platform boundary alone.
-function eventInText(e: Event): boolean {
+export function eventInText(e: Event): boolean {
   const t = e.composedPath()[0] ?? e.target;
   if (!(t instanceof Element)) return false;
   if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return true;
@@ -303,7 +219,7 @@ function wheelSampleFrom(e: WheelEvent): WheelSample {
 }
 
 // Shared `MouseEvent`/`PointerEvent` → `PointerSample` conversion, used by
-// `El.onDrag`, `El.onPointerStream`, and the module-level
+// `onElementDrag`, `onElementPointerStream`, and the module-level
 // `onGlobalPointerStream`. Accepts a plain `MouseEvent` (a `click`/
 // `contextmenu` event is one, and lacks pointerId/pointerType) as well as a
 // `PointerEvent` (its subclass). The cast to the DOM event lives HERE, once,
@@ -327,16 +243,16 @@ export function pointerSampleFrom(e: MouseEvent): PointerSample {
     meta: e.metaKey,
     detail: e.detail,
     pointerType,
+    overInteractiveChrome: overInteractiveChrome(e),
     preventDefault: () => e.preventDefault(),
     consume: () => {
       e.preventDefault();
       e.stopPropagation();
     },
-    hits: (sel) => e.composedPath().some((n) => n instanceof Element && n.matches(sel)),
   };
 }
 
-/** Options for `El.onDrag` — the one pointer-capture drag loop. Callbacks
+/** Options for `onElementDrag` — the one pointer-capture drag loop. Callbacks
  *  receive `PointerSample`s; the caller layers axis/snap/delta domain logic on
  *  top. `ignoreSelector` skips a pointerdown that originates on a matching
  *  descendant (an interactive control inside a drag surface); `cursor` is
@@ -367,7 +283,7 @@ export interface DragMechanics {
 }
 
 /** A single Web-Animations keyframe, expressed as plain property → value data
- *  — no DOM `Keyframe` type crosses the boundary (see `El.animate`). Mirrors
+ *  — no DOM `Keyframe` type crosses the boundary (see `HTMLElement.animate`). Mirrors
  *  `sdk/gui/toolkit.ts`'s `AnimFrame`, duplicated here since platform can't
  *  depend on the toolkit (the dependency runs the other way). */
 export type AnimFrame = Record<string, string | number>;
@@ -390,7 +306,7 @@ const microAdopted = new WeakMap<Node, Set<string>>();
 
 // Returns whether the sheet is (now) adopted into the element's root — false
 // while the element hasn't landed in a shadow root / the document yet, so the
-// caller knows to try again later (see `El.adoptWhenRooted`).
+// caller knows to try again later (see `adoptElementWhenRooted`).
 export function adoptMicroSheet(el: Element, css: string): boolean {
   const root = el.getRootNode();
   if (!(root instanceof ShadowRoot) && root !== document) return false;
@@ -420,7 +336,7 @@ export function adoptMicroSheet(el: Element, css: string): boolean {
 /** The resolved event target, tested against selectors without naming a DOM
  *  type. `closest(sel)` mirrors `Element.closest(sel) != null` (does the target
  *  or any ancestor match?); `dataOf(sel, key)` reads `data-<key>` off the
- *  nearest matching ancestor (a row's `data-node-id`). */
+ *  nearest matching ancestor (a row's stable `data-id`). */
 export interface DelegatedTarget {
   closest(selector: string): boolean;
   dataOf(selector: string, key: string): string | null;
@@ -451,8 +367,7 @@ export interface DragData {
   /** ESCAPE HATCH: the underlying `DataTransfer` (null if none) — for the
    *  OS-file-ingest boundary alone, where the drop handler must reach the
    *  browser's `DataTransfer.items` / `getAsFileSystemHandle` to pull real
-   *  host files in. Never used by DOM-free consumers; the DnD equivalent of
-   *  `El.raw`. */
+   *  host files in. Never used by DOM-free consumers. */
   raw(): DataTransfer | null;
 }
 
@@ -477,1110 +392,259 @@ function resolveDelegatedTarget(path: readonly EventTarget[]): DelegatedTarget {
   };
 }
 
-// CSS property names for setProperty/getPropertyValue are kebab-case;
-// custom properties (`--x`) are case-sensitive and pass through untouched.
-function normalizeStyleProp(prop: string): string {
-  return prop.startsWith("--") ? prop : prop.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
+/** Element-scoped DOM operations retained after the old `HTMLElement` wrapper was
+ * removed. These own the listener/observer mechanics and expose only the
+ * existing value-level event samples. Widget uses the same mechanics
+ * internally; DOM-owning app drivers call these with their native element. */
+export function onElement(
+  element: Element,
+  event: string,
+  handler: (event: Event) => void,
+): Dispose {
+  element.addEventListener(event, handler);
+  return () => element.removeEventListener(event, handler);
 }
 
-// ── the node handle ──────────────────────────────────────────────────────
-export class El {
-  /** TRANSITIONAL raw element access — see the module header. Not part of the
-   *  DOM-free contract; shrinks to zero across the port. New callers should use
-   *  the methods below, never `raw`. */
-  readonly raw: HTMLElement;
-
-  constructor(tagOrEl: string | HTMLElement) {
-    this.raw = typeof tagOrEl === "string" ? document.createElement(tagOrEl) : tagOrEl;
-  }
-
-  // ── styling ──
-  /** Set an inline style property (or a `--custom` property — the toolkit's
-   *  `--yore-v-*` state-value indirection sets those through here too).
-   *  Accepts camelCase too: `setProperty` only understands kebab-case, and a
-   *  caller ported off `el.style.alignItems = …` (the IDL spelling) would
-   *  otherwise silently no-op — a class of invisible layout regression the
-   *  P3 driver reviews actually caught in the wild (machines' screen host). */
-  style(prop: string, value: string): void {
-    this.raw.style.setProperty(normalizeStyleProp(prop), value);
-  }
-  clearStyle(prop: string): void {
-    this.raw.style.removeProperty(normalizeStyleProp(prop));
-  }
-
-  // ── text / classes / attributes ──
-  text(s: string): void {
-    this.raw.textContent = s;
-  }
-  /** The element's text content, read side of `text()` ("" when empty). */
-  readText(): string {
-    return this.raw.textContent ?? "";
-  }
-  /** Replace only the element's LEADING text run (the text node before any
-   *  element children), creating it if absent — a titlebar label keeps its
-   *  trailing `.yore-title-suffix` span across retitles, where `text()` would
-   *  wipe it. */
-  setLeadingText(s: string): void {
-    const first = this.raw.firstChild;
-    if (first && first.nodeType === Node.TEXT_NODE) first.nodeValue = s;
-    else this.raw.insertBefore(document.createTextNode(s), first);
-  }
-  /** The element's LEADING text run — the read side of `setLeadingText()`, ""
-   *  when there is none. `readText()` would fold in a trailing marker span's
-   *  text (a titlebar label's `.yore-title-suffix`), which a rename edit must
-   *  never treat as part of the name. */
-  readLeadingText(): string {
-    const first = this.raw.firstChild;
-    return first && first.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
-  }
-  /** Select just the element's LEADING text run (see `setLeadingText`) —
-   *  the select-all seed for a rename edit on a label that also carries a
-   *  trailing marker span, which `selectContents()` would sweep into the
-   *  selection (and the first keystroke would then delete). No-op when there
-   *  is no leading text node. Light-DOM only, same as `selectContents`. */
-  selectLeadingText(): void {
-    const first = this.raw.firstChild;
-    if (!first || first.nodeType !== Node.TEXT_NODE) return;
-    const sel = window.getSelection();
-    if (!sel) return;
-    const range = document.createRange();
-    range.selectNodeContents(first);
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }
-  /** Select the element's entire text content (collapsing any prior
-   *  selection) — a titlebar label entering rename seeds the edit with
-   *  everything selected. Light-DOM only; a shadow-rooted editor uses
-   *  js/shadow-selection.js instead. */
-  selectContents(): void {
-    const sel = window.getSelection();
-    if (!sel) return;
-    const range = document.createRange();
-    range.selectNodeContents(this.raw);
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }
-  addClass(c: string): void {
-    this.raw.classList.add(c);
-  }
-  removeClass(c: string): void {
-    this.raw.classList.remove(c);
-  }
-  toggleClass(c: string, on: boolean): void {
-    this.raw.classList.toggle(c, on);
-  }
-  attr(name: string, value: string): void {
-    this.raw.setAttribute(name, value);
-  }
-  removeAttr(name: string): void {
-    this.raw.removeAttribute(name);
-  }
-  /** The `hidden` DOM property (bindHidden) — distinct from `display:none` so a
-   *  later inline `display` can still win, matching the toolkit's intent. */
-  setHidden(on: boolean): void {
-    this.raw.hidden = on;
-  }
-  isHidden(): boolean {
-    // `hidden` is an enumerated attribute (`"" | "until-found" | boolean`);
-    // coerce to the shown/hidden boolean, matching a bare `!el.hidden` read.
-    return !!this.raw.hidden;
-  }
-  /** Set a `data-*` attribute via the dataset API — `setData("dockTo", v)`
-   *  writes `data-dock-to` (a window frame stamps its identity/dock hints this
-   *  way; the WM/cluster code reads them back). */
-  setData(key: string, value: string): void {
-    this.raw.dataset[key] = value;
-  }
-  /** Read a `data-*` value (undefined if unset) — the collapse animation
-   *  stashes/restores the pre-collapse outer height here. */
-  getData(key: string): string | undefined {
-    return this.raw.dataset[key];
-  }
-  removeData(key: string): void {
-    delete this.raw.dataset[key];
-  }
-  /** Read an inline style property value ("" if unset) — a window frame checks
-   *  whether it has an explicit inline height before collapsing. */
-  readStyle(prop: string): string {
-    return this.raw.style.getPropertyValue(normalizeStyleProp(prop));
-  }
-  /** Dispatch a bubbling-less CustomEvent by name. (Geometry settles are NOT
-   *  an event anymore — the window frame announces them through
-   *  `WindowHandle.emitGeomSettled` / `onGeomSettled`, #874 W2.) */
-  dispatch(event: string): void {
-    this.raw.dispatchEvent(new CustomEvent(event));
-  }
-
-  // ── structure ──
-  append(child: El): void {
-    this.raw.appendChild(child.raw);
-  }
-  /** Append a plain text node — for an icon-then-label combo (an icon `El`
-   *  child followed by a trailing text run) where `.text()` can't be used
-   *  because it REPLACES all existing children; this only adds one. */
-  appendText(s: string): void {
-    this.raw.appendChild(document.createTextNode(s));
-  }
-  /** Insert `child` immediately before the existing child `ref` (a reactive
-   *  list that keeps a trailing widget pinned last), or append at the end
-   *  when `ref` is null — mirrors `Node.insertBefore`'s own
-   *  null-ref-means-append contract. */
-  insertBefore(child: El, ref: El | null): void {
-    this.raw.insertBefore(child.raw, ref ? ref.raw : null);
-  }
-  /** Insert `child` immediately after the existing child `ref` — the
-   *  reorder counterpart to `insertBefore` (a dragged row moving forward
-   *  past a sibling lands right after it, not right before). */
-  insertAfter(child: El, ref: El): void {
-    this.raw.insertBefore(child.raw, ref.raw.nextSibling);
-  }
-  /** Insert `child` as the first child (a header band pushed above existing
-   *  content). */
-  prepend(child: El): void {
-    this.raw.insertBefore(child.raw, this.raw.firstChild);
-  }
-  /** Remove every child (a Tree rebuilding its rows on each render). */
-  clearChildren(): void {
-    while (this.raw.firstChild) this.raw.removeChild(this.raw.firstChild);
-  }
-  remove(): void {
-    this.raw.remove();
-  }
-  /** First descendant matching `selector`, wrapped as an `El` (null if none).
-   *  Used by strip-level utilities (drag-reorder clearing/finding items) that
-   *  can't hold per-child handles. */
-  query(selector: string): El | null {
-    const hit = this.raw.querySelector(selector);
-    return hit instanceof HTMLElement ? new El(hit) : null;
-  }
-  /** All descendants matching `selector`, each wrapped as an `El`. */
-  queryAll(selector: string): El[] {
-    const out: El[] = [];
-    for (const n of this.raw.querySelectorAll(selector)) {
-      if (n instanceof HTMLElement) out.push(new El(n));
-    }
-    return out;
-  }
-  /** The nearest ancestor (starting at this element) matching `selector`,
-   *  wrapped as an `El` (null if none) — a DOM-free `Element.closest`, for a
-   *  driver that resolved a descendant via `queryAll` and needs its owning
-   *  container (a reader pane resolving a plate `<img>` to its `<figure>`). */
-  closest(selector: string): El | null {
-    const hit = this.raw.closest(selector);
-    return hit instanceof HTMLElement ? new El(hit) : null;
-  }
-  /** This element's parent, wrapped as an `El` (null at the root). */
-  parent(): El | null {
-    const p = this.raw.parentElement;
-    return p instanceof HTMLElement ? new El(p) : null;
-  }
-  /** Identity comparison against another `El` — the DOM-free replacement for
-   *  `elA === elB` (two `El` wrappers of the same underlying node don't
-   *  compare equal by reference, only their `.raw` does). */
-  sameAs(other: El | null): boolean {
-    return !!other && this.raw === other.raw;
-  }
-  /** Replace this element's content with raw HTML (unlike `text`, which sets
-   *  `textContent`) — for a driver rendering already-trusted markup (a
-   *  caption banner, a definition popover) it builds itself, never
-   *  attacker-controlled input. */
-  html(markup: string): void {
-    this.raw.innerHTML = markup;
-  }
-  /** This element's OWN already-attached shadow root, wrapped as an
-   *  `ElRoot` (null if none) — the read-only counterpart to `attachShadow`
-   *  (which CREATES one) for a driver that was handed an already-shadow-
-   *  hosting widget's element via `.hostEl()` (e.g. the toolkit `HtmlView`
-   *  widget, which attaches its content shadow root in its own
-   *  constructor). */
-  shadowContent(): ElRoot | null {
-    return this.raw.shadowRoot ? new ElRoot(this.raw.shadowRoot) : null;
-  }
-
-  // ── events (caller owns the returned disposer) ──
-  on(event: string, handler: (e: Event) => void): Dispose {
-    this.raw.addEventListener(event, handler);
-    return () => this.raw.removeEventListener(event, handler);
-  }
-
-  /** Delegated listener: fires the handler with a DOM-free view of the target
-   *  (resolved off the composed path, so shadow content works) and the event.
-   *  `capture` runs the listener in the capture phase (a window's swallow-click
-   *  guard must beat the app's own click handlers). Caller owns the disposer. */
-  onDelegated(
-    event: string,
-    handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
-    opts?: { capture?: boolean },
-  ): Dispose {
-    const listener = (e: Event) => {
-      const target = resolveDelegatedTarget(e.composedPath());
-      const me = e as MouseEvent;
-      handler(target, {
-        x: me.clientX,
-        y: me.clientY,
-        shift: me.shiftKey,
-        alt: me.altKey,
-        preventDefault: () => e.preventDefault(),
-        stopPropagation: () => e.stopPropagation(),
-      });
-    };
-    const capture = !!opts?.capture;
-    this.raw.addEventListener(event, listener, capture);
-    return () => this.raw.removeEventListener(event, listener, capture);
-  }
-
-  /** Delegated HTML5 drag listener — like `onDelegated` but the event view
-   *  carries the drag payload (`data`) and a `relatedInside()` real-leave test.
-   *  A Tree's row reorder / a table's column drag ride this. */
-  onDragDelegated(
-    event: string,
-    handler: (target: DelegatedTarget, e: DelegatedDragEvent) => void,
-  ): Dispose {
-    const listener = (e: Event) => {
-      const de = e as DragEvent;
-      const dt = de.dataTransfer;
-      const data: DragData = {
-        getData: (m) => dt?.getData(m) ?? "",
-        setData: (m, v) => dt?.setData(m, v),
-        setDropEffect: (eff) => {
-          if (dt) dt.dropEffect = eff;
-        },
-        setEffectAllowed: (eff) => {
-          if (dt) dt.effectAllowed = eff as DataTransfer["effectAllowed"];
-        },
-        hasType: (m) => !!dt && dt.types.includes(m),
-        raw: () => dt,
-      };
-      handler(resolveDelegatedTarget(de.composedPath()), {
-        x: de.clientX,
-        y: de.clientY,
-        shift: de.shiftKey,
-        alt: de.altKey,
-        preventDefault: () => de.preventDefault(),
-        stopPropagation: () => de.stopPropagation(),
-        data,
-        relatedInside: () => this.raw.contains(de.relatedTarget as Node | null),
-      });
-    };
-    this.raw.addEventListener(event, listener);
-    return () => this.raw.removeEventListener(event, listener);
-  }
-  /** Synthesize a click (a keyboard Enter/Space forwarding to the element's
-   *  own click handler, so the same path runs whether clicked or key-fired). */
-  click(): void {
-    this.raw.click();
-  }
-
-  // ── form controls ──
-  // The live value/checked properties do NOT reflect to content attributes
-  // (once the user edits, `getAttribute` is stale), so these are genuine
-  // property accessors — the reason a form field can't ride on `attr` alone.
-  // `disabled`/`readonly` DO reflect, so those toggle the content attribute
-  // (behaviorally identical, and it keeps the cast surface minimal).
-  /** The control's current value (input / textarea / select / range). */
-  getValue(): string {
-    return (this.raw as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
-  }
-  setValue(v: string): void {
-    (this.raw as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value = v;
-  }
-  /** The live checked state (checkbox / radio). */
-  getChecked(): boolean {
-    return (this.raw as HTMLInputElement).checked;
-  }
-  setChecked(on: boolean): void {
-    (this.raw as HTMLInputElement).checked = on;
-  }
-  setDisabled(on: boolean): void {
-    if (on) this.raw.setAttribute("disabled", "");
-    else this.raw.removeAttribute("disabled");
-  }
-  setReadOnly(on: boolean): void {
-    if (on) this.raw.setAttribute("readonly", "");
-    else this.raw.removeAttribute("readonly");
-  }
-  hasAttr(name: string): boolean {
-    return this.raw.hasAttribute(name);
-  }
-  /** `preventScroll` matters when grabbing focus into a freshly-mounted engine
-   *  canvas — without it the browser scrolls the container to reveal the
-   *  focused element (the DOOM boot focus-grab regression the P3 reviews
-   *  caught when a migration dropped the flag). */
-  focus(opts?: { preventScroll?: boolean }): void {
-    this.raw.focus(opts);
-  }
-  blur(): void {
-    this.raw.blur();
-  }
-  /** Select the whole value (input / textarea) — the "rename this" affordance. */
-  selectAll(): void {
-    (this.raw as HTMLInputElement | HTMLTextAreaElement).select();
-  }
-  /** Place the selection/caret at [start, end] (input / textarea) — caret-to-end
-   *  after an autofocus. */
-  setSelectionRange(start: number, end: number): void {
-    (this.raw as HTMLInputElement | HTMLTextAreaElement).setSelectionRange(start, end);
-  }
-  /** The current caret/selection start offset (input / textarea) — falls back
-   *  to the value's length when the control reports null (no active
-   *  selection), matching the common `el.selectionStart ?? value.length`
-   *  idiom every caller of this otherwise needs to repeat. */
-  selectionStart(): number {
-    const el = this.raw as HTMLInputElement | HTMLTextAreaElement;
-    return el.selectionStart ?? el.value.length;
-  }
-  /** The current caret/selection end offset — see `selectionStart`. */
-  selectionEnd(): number {
-    const el = this.raw as HTMLInputElement | HTMLTextAreaElement;
-    return el.selectionEnd ?? el.value.length;
-  }
-  /** Dispatch a genuine bubbling `input` Event on this element — for a
-   *  PROGRAMMATIC value edit (an autocomplete popover accepting a
-   *  suggestion) that must still notify any `input`-bound listener attached
-   *  to it, same as if the user had typed. Distinct from `dispatch()`'s bare
-   *  non-bubbling `CustomEvent` marker. */
-  notifyInput(): void {
-    this.raw.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-  /** The rendered content height (textarea auto-grow measures this against a
-   *  max, then sets an explicit height). */
-  scrollHeight(): number {
-    return this.raw.scrollHeight;
-  }
-  /** Layout content-box width, in CSS px (a chunky progress bar snapping its
-   *  fill to whole blocks needs the live inner width). */
-  clientWidth(): number {
-    return this.raw.clientWidth;
-  }
-  clientHeight(): number {
-    return this.raw.clientHeight;
-  }
-  /** Border-box width/height, in CSS px — the TRANSFORM-FREE size (a window
-   *  frame carries a fade-in `scale()`, so `getBoundingClientRect` would report
-   *  the scaled size; offset* reports the true layout size the frame's resize
-   *  math needs). */
-  offsetWidth(): number {
-    return this.raw.offsetWidth;
-  }
-  offsetHeight(): number {
-    return this.raw.offsetHeight;
-  }
-  /** Border-box left offset relative to the nearest positioned ancestor
-   *  (`HTMLElement.offsetLeft`) — an absolutely-positioned overlay
-   *  (Amp sequencer's playhead) computing its position relative to a
-   *  sibling needs this, not `measure()` (viewport-relative, wrong once
-   *  scroll/position differ from the positioned ancestor's origin). */
-  offsetLeft(): number {
-    return this.raw.offsetLeft;
-  }
-  /** Border-box top offset relative to the nearest positioned ancestor
-   *  (`HTMLElement.offsetTop`) — the vertical counterpart of `offsetLeft`,
-   *  read by an absolutely-positioned overlay item (Sheet's floating clipart/
-   *  FancyText images) that drags in its container's own coordinate space. */
-  offsetTop(): number {
-    return this.raw.offsetTop;
-  }
-  /** Whether the element currently carries class `c` (a window frame branches on
-   *  its own `collapsed`/`maximized`/`active` state marker). */
-  hasClass(c: string): boolean {
-    return this.raw.classList.contains(c);
-  }
-  /** Whether the element is currently attached to a document/shadow-root tree
-   *  (`Node.isConnected`) — a live-poll loop (a lobby match-list refresh timer)
-   *  uses this to stop once its window has been torn down, without holding an
-   *  opaque top-level host handle just to ask "am I still mounted". */
-  isConnected(): boolean {
-    return this.raw.isConnected;
-  }
-  /** Whether `node` is this element or a descendant of it — a containment
-   *  hit-test (an outside-pointer handler checking whether a click landed
-   *  inside a menu/submenu). */
-  contains(node: Node): boolean {
-    return this.raw.contains(node);
-  }
-  /** Whether `node` IS this element — an identity check (matching a submenu
-   *  stack entry against the flyout a hovered row's `closest()` resolved to). */
-  is(node: Node): boolean {
-    return this.raw === node;
-  }
-  /** Whether this element currently holds DOM focus — shadow-root-aware: an
-   *  element mounted inside a shadow root reads `activeElement` off its OWN
-   *  root, since `document.activeElement` retargets to the shadow HOST once
-   *  the element is inside one (same retargeting `pointer-lock.ts`'s
-   *  `locked()` reads around, and `js/shadow-selection.ts`'s header
-   *  comment). An engine-host input bridge (DOSBox) gates its keyboard
-   *  forwarding on this instead of a raw `document.activeElement` read. */
-  hasFocus(): boolean {
-    const root = this.raw.getRootNode() as ShadowRoot | Document;
-    return this.raw.isConnected && root.activeElement === this.raw;
-  }
-
-  /** Reference equality against another `El` — the DOM-free counterpart to
-   *  `is(node)` for a caller that only ever holds `El` handles (a drag/reorder
-   *  handler comparing the hit-tested row against the row being dragged). */
-  equals(other: El): boolean {
-    return this.raw === other.raw;
-  }
-  /** Zero-based index of `child` among THIS element's direct children, or -1
-   *  if `child` isn't one — a drag-reorder computing which direction a
-   *  dragged row crossed a sibling in. */
-  childIndex(child: El): number {
-    return Array.prototype.indexOf.call(this.raw.children, child.raw);
-  }
-  /** Hit-test at viewport coordinates (`elementFromPoint`, resolved against
-   *  this element's own root so it works inside a shadow-rooted app body),
-   *  then walk up from the hit to the nearest ancestor-or-self matching
-   *  `selector` that is a DIRECT CHILD of this element. Returns that child as
-   *  an `El`, or null. For a pointer-CAPTURED drag gesture specifically: once
-   *  an element holds pointer capture, every subsequent event's own target is
-   *  pinned to the capturing element, not whatever the pointer is visually
-   *  over — so "which sibling row is under the cursor right now" (Amp's
-   *  Winamp-style playlist reorder) needs a genuine coordinate hit-test
-   *  instead of the event's `composedPath()`. */
-  elementUnderPoint(x: number, y: number, selector: string): El | null {
-    const root = this.raw.getRootNode() as Document | ShadowRoot;
-    let hit: Element | null = root.elementFromPoint(x, y);
-    while (hit && hit !== this.raw) {
-      if (hit.matches(selector) && hit.parentNode === this.raw) return new El(hit as HTMLElement);
-      hit = hit.parentElement;
-    }
-    return null;
-  }
-  /** Hit-test at viewport coordinates against this element's own root, then
-   *  walk up from the hit to the nearest ancestor-or-self matching `selector`,
-   *  bounded by this element (the match must be a DESCENDANT of it — any
-   *  depth, unlike `elementUnderPoint`'s direct-child rule). Returns that
-   *  descendant as an `El`, or null. The DOM-free form of
-   *  `document.elementFromPoint(x, y)?.closest(sel)`: a drag that tracks
-   *  "which grid cell is under the pointer now" (Sheet's range-select and
-   *  fill-handle gestures) needs the coordinate hit-test, and its cells sit
-   *  two levels down (`table > tbody > tr > td`). */
-  closestUnderPoint(x: number, y: number, selector: string): El | null {
-    const root = this.raw.getRootNode() as Document | ShadowRoot;
-    let hit: Element | null = root.elementFromPoint(x, y);
-    while (hit && hit !== this.raw) {
-      if (hit.matches(selector) && this.raw.contains(hit)) return new El(hit as HTMLElement);
-      hit = hit.parentElement;
-    }
-    return null;
-  }
-  /** The closest ancestor window frame (`.yore-window`), resolved by walking up
-   *  through one shadow boundary (`getRootNode().host`) when this element
-   *  sits inside an app's shadow-DOM body — the same lookup `EngineHost` does
-   *  internally for its own titlebar routing (`sdk/platform/engine-host.ts`'s
-   *  private `TK_WINDOW_SEL` constant). Returns the interned `WindowHandle`
-   *  (#874 W1 — never an element, and `===`-comparable), suitable for
-   *  `pickPath({ parent })` / `customDialog({ parent })`, which resolve it back
-   *  to a real window internally — `null` if this element isn't (yet) inside a
-   *  mounted window. */
-  closestWindow(): WindowHandle | null {
-    const root = this.raw.getRootNode();
-    if (!(root instanceof ShadowRoot)) return null;
-    const win = root.host.closest(TK_WINDOW_SEL);
-    return win ? windowHandle(win) : null;
-  }
-  /** Attach (and return) an open shadow root — the app-isolation host. The
-   *  ShadowRoot is a boundary object: app-mount and the mounted app render
-   *  their own DOM into it, so it's handed back raw (the frame stores it as its
-   *  content root, the same posture as the WM element handoffs). */
-  attachShadow(): ShadowRoot {
-    return this.raw.attachShadow({ mode: "open" });
-  }
-
-  // ── <progress> reads/writes ──
-  // `.value`/`.position` are computed native reads with no attribute mirror
-  // (position is value/max, or -1 when indeterminate), so a progress bar's
-  // state queries go through these rather than `getValue`/`attr`.
-  progressValue(): number {
-    return (this.raw as HTMLProgressElement).value;
-  }
-  progressPosition(): number {
-    return (this.raw as HTMLProgressElement).position;
-  }
-  /** Set the live `.value` PROPERTY (not the `value` content attribute —
-   *  `attr("value", …)` only sets the initial state; a driver updating a
-   *  progress bar during a download must write the property). */
-  setProgressValue(v: number): void {
-    (this.raw as HTMLProgressElement).value = v;
-  }
-
-  // ── measurement / layout reads ──
-  /** This element's layout box, viewport-relative (getBoundingClientRect). */
-  measure(): Rect {
-    const r = this.raw.getBoundingClientRect();
-    return {
-      left: r.left,
-      top: r.top,
-      right: r.right,
-      bottom: r.bottom,
-      width: r.width,
-      height: r.height,
-    };
-  }
-  /** A resolved computed-style property (e.g. the live `grid-template-columns`
-   *  track list). */
-  computedStyle(prop: string): string {
-    return getComputedStyle(this.raw).getPropertyValue(normalizeStyleProp(prop));
-  }
-  /** Force a synchronous layout flush (read `offsetHeight`) so a just-applied
-   *  inline style is committed before the next mutation — the transition
-   *  `from`-state trick. */
-  reflow(): void {
-    void this.raw.offsetHeight;
-  }
-  /** Observe the element's content box; `fn(w, h)` fires on layout changes in
-   *  CSS px. Owns the observer; the returned disposer stops it. */
-  observeSize(fn: (w: number, h: number) => void): Dispose {
-    const ro = new ResizeObserver(() => fn(this.raw.clientWidth, this.raw.clientHeight));
-    ro.observe(this.raw);
-    return () => ro.disconnect();
-  }
-  /** Observe attribute mutations on this element (`MutationObserver` scoped
-   *  to `attributes: true, attributeFilter: names`); `fn()` fires on each
-   *  mutation batch. Owns the observer; the returned disposer stops it. A
-   *  guest-screen canvas whose `width`/`height` content attributes change at
-   *  runtime (Machines' `screen-host.ts` re-fitting the window to a guest
-   *  resolution change) is the reference use — CSS layout size alone
-   *  (`observeSize`) can't see this, since the canvas is letterbox-scaled
-   *  independently of its intrinsic backing size. */
-  observeAttrs(names: string[], fn: () => void): Dispose {
-    const mo = new MutationObserver(() => fn());
-    mo.observe(this.raw, { attributes: true, attributeFilter: names });
-    return () => mo.disconnect();
-  }
-  /** The `<canvas>` `width`/`height` IDL properties — numeric, canvas-
-   *  specific (NOT a generic attribute read: these have their own per-spec
-   *  parsing/defaulting). Machines' guest-screen re-fit reads a guest's
-   *  native framebuffer resolution this way. Throws if this element isn't a
-   *  canvas. */
-  canvasSize(): { width: number; height: number } {
-    if (!(this.raw instanceof HTMLCanvasElement)) {
-      throw new Error("El.canvasSize: element is not a <canvas>");
-    }
-    return { width: this.raw.width, height: this.raw.height };
-  }
-
-  // ── scrolling ──
-  /** Scroll the nearest scrollable ancestor just enough to reveal this element. */
-  scrollIntoViewNearest(): void {
-    this.raw.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
-  /** Reveal the i-th child — index-based so keyboard nav needn't hold child
-   *  handles (the model index is the address). */
-  scrollChildIntoViewNearest(i: number): void {
-    this.raw.children[i]?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
-  /** Set this element's own vertical scroll offset directly. */
-  setScrollTop(top: number): void {
-    this.raw.scrollTop = top;
-  }
-  /** Read this element's own vertical scroll offset (an infinite-scroll
-   *  "near the bottom yet?" check pairs this with `clientHeight()` and
-   *  `scrollHeight()`). */
-  scrollTop(): number {
-    return this.raw.scrollTop;
-  }
-  scrollWidth(): number {
-    return this.raw.scrollWidth;
-  }
-  setScrollLeft(left: number): void {
-    this.raw.scrollLeft = left;
-  }
-
-  // ── pointer-drag (the one capture loop) ──
-  /** pointerdown → pointer capture → per-move samples → pointerup/cancel
-   *  release, on THIS element as the drag surface. Capture keeps move/end
-   *  arriving even if the pointer leaves the surface — no document listeners.
-   *  A second pointerdown mid-drag is ignored (single-pointer gestures). The
-   *  caller gets plain `PointerSample`s and layers its own axis/snap/delta
-   *  logic; all the DOM (capture, cursor, ignore-selector, preventDefault)
-   *  lives here. Returns a disposer that detaches everything.
-   *
-   *  `opts.scope: "window"` swaps the capture routing for window-scoped
-   *  move/up/cancel listeners — the one shape capture can't serve, a gesture
-   *  that reparents its own drag surface (see `DragMechanics.scope`). */
-  onDrag(opts: DragMechanics): Dispose {
-    const windowScoped = opts.scope === "window";
-    // Where the in-gesture listeners live: on the element (whose pointer
-    // capture is what keeps them arriving even off-surface) or on the window.
-    const stream: EventTarget = windowScoped ? window : this.raw;
-    let active: { pointerId: number; prevCursor: string } | null = null;
-    const sample = (pe: PointerEvent): PointerSample => pointerSampleFrom(pe);
-    const onMove = (ev: Event) => {
-      const pe = ev as PointerEvent;
-      if (!active || pe.pointerId !== active.pointerId) return;
-      opts.onMove(sample(pe));
-    };
-    const detach = () => {
-      stream.removeEventListener("pointermove", onMove);
-      stream.removeEventListener("pointerup", onEnd);
-      stream.removeEventListener("pointercancel", onEnd);
-    };
-    const onEnd = (ev: Event) => {
-      const pe = ev as PointerEvent;
-      if (!active || pe.pointerId !== active.pointerId) return;
-      const s = sample(pe);
-      if (!windowScoped && this.raw.hasPointerCapture(pe.pointerId)) {
-        this.raw.releasePointerCapture(pe.pointerId);
-      }
-      if (opts.cursor) this.raw.style.cursor = active.prevCursor;
-      active = null;
-      detach();
-      opts.onEnd?.(s);
-    };
-    const onStart = (ev: Event) => {
-      const pe = ev as PointerEvent;
-      if (pe.button !== 0 || active) return;
-      if (opts.ignoreSelector) {
-        const sel = opts.ignoreSelector;
-        if (pe.composedPath().some((el) => el instanceof Element && el.matches(sel))) return;
-      }
-      pe.preventDefault();
-      const prevCursor = this.raw.style.cursor;
-      if (opts.cursor) this.raw.style.cursor = opts.cursor;
-      if (!windowScoped) this.raw.setPointerCapture(pe.pointerId);
-      active = { pointerId: pe.pointerId, prevCursor };
-      stream.addEventListener("pointermove", onMove);
-      stream.addEventListener("pointerup", onEnd);
-      stream.addEventListener("pointercancel", onEnd);
-      opts.onStart?.(sample(pe));
-    };
-    this.raw.addEventListener("pointerdown", onStart);
-    return () => {
-      this.raw.removeEventListener("pointerdown", onStart);
-      detach();
-    };
-  }
-
-  // ── keyboard / wheel / free pointer stream (#627 Phase 3 §1) ──
-  /** keydown+keyup on THIS element, as `KeySample`s — fires only while the
-   *  element (or a descendant) holds DOM focus, same as any plain keydown/
-   *  keyup listener would. The element-scoped half of the keyboard
-   *  vocabulary; the module-level `onGlobalKeys` below is the window-wide
-   *  half (for the "keyup anywhere clears held state" pattern several games
-   *  need, where DOM focus can't be relied on to still be on the element by
-   *  the time the key is released). */
-  onKeys(fn: (k: KeySample) => void): Dispose {
-    const down = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "down"));
-    const up = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "up"));
-    this.raw.addEventListener("keydown", down);
-    this.raw.addEventListener("keyup", up);
-    return () => {
-      this.raw.removeEventListener("keydown", down);
-      this.raw.removeEventListener("keyup", up);
-    };
-  }
-
-  /** Wheel ticks on this element, as normalized `WheelSample`s. Registered
-   *  non-passive so `consume()` can actually suppress the browser's default
-   *  scroll/zoom (a passive listener's `preventDefault()` is a silent no-op). */
-  onWheel(fn: (w: WheelSample) => void): Dispose {
-    const handler = (ev: Event) => fn(wheelSampleFrom(ev as WheelEvent));
-    this.raw.addEventListener("wheel", handler, { passive: false });
-    return () => this.raw.removeEventListener("wheel", handler);
-  }
-
-  /** A free-running pointer observation stream on this element — see
-   *  `PointerStreamOpts` for the down/move/up/cancel shape and what
-   *  `capture` does. Unlike `onDrag`, this never calls `preventDefault()` or
-   *  touches `cursor` itself — a caller that needs either does so through the
-   *  `PointerSample`/`El` methods, on its own terms. */
-  onPointerStream(opts: PointerStreamOpts): Dispose {
-    const onDown = (ev: Event) => {
-      const pe = ev as PointerEvent;
-      if (opts.capture) this.raw.setPointerCapture(pe.pointerId);
-      opts.onDown?.(pointerSampleFrom(pe), {
-        capture: () => this.raw.setPointerCapture(pe.pointerId),
-      });
-    };
-    const onMove = (ev: Event) => opts.onMove?.(pointerSampleFrom(ev as PointerEvent));
-    const onUp = (ev: Event) => {
-      const pe = ev as PointerEvent;
-      // Covers both the blanket `capture: true` mode and a per-gesture
-      // `ctl.capture()` — release is by actual held state, not by option.
-      if (this.raw.hasPointerCapture(pe.pointerId)) {
-        this.raw.releasePointerCapture(pe.pointerId);
-      }
-      opts.onUp?.(pointerSampleFrom(pe));
-    };
-    const onCancel = (ev: Event) => opts.onCancel?.(pointerSampleFrom(ev as PointerEvent));
-    this.raw.addEventListener("pointerdown", onDown);
-    this.raw.addEventListener("pointermove", onMove);
-    this.raw.addEventListener("pointerup", onUp);
-    this.raw.addEventListener("pointercancel", onCancel);
-    // `click`/`contextmenu` are higher-level than the pointer events above
-    // (they don't exist in the pointer-event stream) — wired only when a
-    // handler asks for them so a pure down/move/up consumer adds no listeners.
-    const onClick = opts.onClick
-      ? (ev: Event) => opts.onClick?.(pointerSampleFrom(ev as MouseEvent))
-      : null;
-    const onContextMenu = opts.onContextMenu
-      ? (ev: Event) => opts.onContextMenu?.(pointerSampleFrom(ev as MouseEvent))
-      : null;
-    if (onClick) this.raw.addEventListener("click", onClick);
-    if (onContextMenu) this.raw.addEventListener("contextmenu", onContextMenu);
-    return () => {
-      this.raw.removeEventListener("pointerdown", onDown);
-      this.raw.removeEventListener("pointermove", onMove);
-      this.raw.removeEventListener("pointerup", onUp);
-      this.raw.removeEventListener("pointercancel", onCancel);
-      if (onClick) this.raw.removeEventListener("click", onClick);
-      if (onContextMenu) this.raw.removeEventListener("contextmenu", onContextMenu);
-    };
-  }
-
-  // ── animation ──
-  /** Awaitable WAAPI animation on this element — plain keyframe DATA, never a
-   *  DOM `Keyframe` type (mirrors `sdk/gui/toolkit.ts`'s free-function
-   *  `animate(widget, …)`, duplicated here since a DOM-free program driving
-   *  an `El` directly — not a toolkit `Widget` — needs the same escape hatch;
-   *  terminal-window.ts's visual-bell flash is the first caller). Always
-   *  resolves (a cancelled animation's rejected `.finished` is swallowed),
-   *  same contract as the toolkit's version. */
-  animate(frames: AnimFrame[], o: AnimateOpts): Promise<void> {
-    const anim = this.raw.animate(frames as Keyframe[], {
-      duration: o.duration,
-      easing: o.easing,
-      iterations: o.iterations,
-      fill: o.fill,
+export function onElementDelegated(
+  element: Element | ShadowRoot,
+  event: string,
+  handler: (target: DelegatedTarget, event: DelegatedEvent) => void,
+  opts?: { capture?: boolean },
+): Dispose {
+  const listener = (nativeEvent: Event) => {
+    const mouse = nativeEvent as MouseEvent;
+    handler(resolveDelegatedTarget(nativeEvent.composedPath()), {
+      x: mouse.clientX,
+      y: mouse.clientY,
+      shift: mouse.shiftKey,
+      alt: mouse.altKey,
+      preventDefault: () => nativeEvent.preventDefault(),
+      stopPropagation: () => nativeEvent.stopPropagation(),
     });
-    return anim.finished.then(
-      () => undefined,
-      () => undefined,
-    );
-  }
-
-  // ── adopted sheets ──
-  /** Adopt a micro-sheet into this element's containing root right now; returns
-   *  false if it hasn't landed in a shadow root / the document yet. */
-  adopt(css: string): boolean {
-    return adoptMicroSheet(this.raw, css);
-  }
-  /** Adopt a micro-sheet as soon as the element lands in a real root, retrying
-   *  until it does (Chromium delivers an initial ResizeObserver callback even
-   *  for a detached element, so a one-shot would miss widgets built detached —
-   *  e.g. a modal built in a fragment then moved into its host). Owns the
-   *  observer; the returned disposer stops it. */
-  adoptWhenRooted(css: string): Dispose {
-    const ro = new ResizeObserver(() => {
-      if (adoptMicroSheet(this.raw, css)) ro.disconnect();
-    });
-    ro.observe(this.raw);
-    return () => ro.disconnect();
-  }
+  };
+  const capture = !!opts?.capture;
+  element.addEventListener(event, listener, capture);
+  return () => element.removeEventListener(event, listener, capture);
 }
 
-/** A DOM-free handle onto a shadow-root CONTENT SCOPE — the same query/
- *  mutate/delegate vocabulary `El` exposes for a single element, but for a
- *  root that OWNS a subtree rather than being an element itself. Reached via
- *  `El.shadowContent()` (an already-attached shadow root, e.g. an `HtmlView`
- *  widget's nested content root handed out through `.hostEl()`) — never
- *  constructed directly by a driver. Content-rendering (`HtmlView.loadHtml`)
- *  stays on the toolkit widget; this is for the imperative DOM-side work a
- *  widget's declarative API can't express (Omnia's reader-host: figure/
- *  nation-media hydration, the dblclick definition popover). */
-export class ElRoot {
-  private readonly raw: ShadowRoot;
-  constructor(raw: ShadowRoot) {
-    this.raw = raw;
-  }
-
-  /** First descendant matching `selector`, wrapped as an `El` (null if none). */
-  query(selector: string): El | null {
-    const hit = this.raw.querySelector(selector);
-    return hit instanceof HTMLElement ? new El(hit) : null;
-  }
-  /** All descendants matching `selector`, each wrapped as an `El`. */
-  queryAll(selector: string): El[] {
-    const out: El[] = [];
-    for (const n of this.raw.querySelectorAll(selector)) {
-      if (n instanceof HTMLElement) out.push(new El(n));
-    }
-    return out;
-  }
-  /** Append `child` as this root's last child. */
-  append(child: El): void {
-    this.raw.appendChild(child.raw);
-  }
-  /** Insert `child` immediately before `ref` (append at the end when `ref`
-   *  is null) — mirrors `Node.insertBefore`'s own null-ref-means-append
-   *  contract. */
-  insertBefore(child: El, ref: El | null): void {
-    this.raw.insertBefore(child.raw, ref ? ref.raw : null);
-  }
-
-  /** Delegated listener scoped to this root: fires `handler` with a DOM-free
-   *  view of the target (resolved off the composed path, so content the root
-   *  itself rendered still resolves) and the event. Caller owns the disposer.
-   *  Same contract as `El.onDelegated`. */
-  onDelegated(
-    event: string,
-    handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
-  ): Dispose {
-    const listener = (e: Event) => {
-      const target = resolveDelegatedTarget(e.composedPath());
-      const me = e as MouseEvent;
-      handler(target, {
-        x: me.clientX,
-        y: me.clientY,
-        shift: me.shiftKey,
-        alt: me.altKey,
-        preventDefault: () => e.preventDefault(),
-        stopPropagation: () => e.stopPropagation(),
-      });
+export function onElementDragDelegated(
+  element: HTMLElement,
+  event: string,
+  handler: (target: DelegatedTarget, event: DelegatedDragEvent) => void,
+): Dispose {
+  const listener = (nativeEvent: Event) => {
+    const drag = nativeEvent as DragEvent;
+    const transfer = drag.dataTransfer;
+    const data: DragData = {
+      getData: (mime) => transfer?.getData(mime) ?? "",
+      setData: (mime, value) => transfer?.setData(mime, value),
+      setDropEffect: (effect) => {
+        if (transfer) transfer.dropEffect = effect;
+      },
+      setEffectAllowed: (effect) => {
+        if (transfer) transfer.effectAllowed = effect as DataTransfer["effectAllowed"];
+      },
+      hasType: (mime) => !!transfer && transfer.types.includes(mime),
+      raw: () => transfer,
     };
-    this.raw.addEventListener(event, listener);
-    return () => this.raw.removeEventListener(event, listener);
-  }
-
-  /** The current selection's plain text, scoped to this root where the
-   *  browser exposes `ShadowRoot.getSelection()` (Chromium), falling back to
-   *  the document-wide selection otherwise (a reader pane's dblclick lookup,
-   *  when the caret-range word expansion comes up empty). */
-  selectionText(): string {
-    const withSel = this.raw as ShadowRoot & { getSelection?: () => Selection | null };
-    const sel = withSel.getSelection ? withSel.getSelection() : window.getSelection();
-    return (sel?.toString() || "").trim();
-  }
+    handler(resolveDelegatedTarget(drag.composedPath()), {
+      x: drag.clientX,
+      y: drag.clientY,
+      shift: drag.shiftKey,
+      alt: drag.altKey,
+      preventDefault: () => drag.preventDefault(),
+      stopPropagation: () => drag.stopPropagation(),
+      data,
+      relatedInside: () => element.contains(drag.relatedTarget as Node | null),
+    });
+  };
+  element.addEventListener(event, listener);
+  return () => element.removeEventListener(event, listener);
 }
 
-export function createEl(tag: string): El {
-  return new El(tag);
-}
-
-/** Wrap an EXISTING element in an `El` handle — the bridge for `js/` programs
- *  that already hold a raw element (a taskbar item, a desktop icon) and want to
- *  drive it through platform primitives (`onDragDelegated`, `measure`, …)
- *  instead of hand-rolling `addEventListener`/`DataTransfer`. The element the
- *  caller passes is a lib-dom type, so this is only callable from a dom-typed
- *  (`js/`) module, never from the DOM-free toolkit. */
-export function wrapEl(el: HTMLElement): El {
-  return new El(el);
-}
-
-// ── the opaque host handle (#627 — Cut 1: the coercion seams deleted) ──────
-// An opaque handle is a REAL TYPE, never `unknown`. `unknown` is not
-// abstraction: it permits forgery (a program can pass a `<div>`, a string, or
-// another app's element), it is undiscoverable (no IDE surface, no compile-time
-// contract), and it defers the contract to a runtime throw.
-//
-// `Host` names "the element a widget handed out through `.hostEl()`", and
-// unlike its predecessor (the brand-only `HostEl` interface + 17 free
-// functions operating on an `unknown`), IT HAS METHODS. That used to be two
-// design gaps seen from two sides: the handle had no methods, so every
-// operation had to be a free function, and a free function crossing the
-// layer boundary could not name a type (`unknown` all the way down). Giving
-// the handle its own surface deletes both at once.
-//
-// A program may HOLD a `Host` and hand it back to platform. Three separate
-// mechanisms keep it from doing anything else, and they are NOT all the type
-// system:
-//
-//   1. INSPECTION — blocked by TypeScript's nominal typing for classes with a
-//      private constructor: `host.el` is a compile error, in every tsconfig
-//      (there is no public field to read).
-//   2. LITERAL FORGERY — blocked the same way. `{}` or `{ el: someEl }` is
-//      not assignable to `Host` without a cast (no public shape to match).
-//   3. PROVENANCE (minting) — blocked by a GATE, not by the type system.
-//      `scripts/check-host-mint.mjs` restricts imports of `asHost` to
-//      `sdk/gui/**` and `sdk/platform/**`. Without it, nothing would stop a
-//      program: ES modules have no module-private exports, `asHost` sits in
-//      the same file as `createEl`, and every DOM driver already imports
-//      `createEl` — so `asHost(createEl("div"))` would type-check from a
-//      program with no cast at all. (This was the exact hole in the
-//      predecessor's brand-only design; a private constructor closes
-//      "construct one directly" but a public mint function is still a public
-//      function, and the gate is what keeps THAT restricted.)
-//
-// A deliberate `el as unknown as Host` still compiles and always will —
-// TypeScript cannot forbid it. That is banned by rule 1 of
-// `.claude/rules/platform-layering.md` and caught in review, not by a gate;
-// unlike an innocuous-looking `asHost(...)` call, it is loud at the call site.
-//
-// The private constructor + module-private symbol factory is the same shape
-// `sdk/platform/window.ts`'s `WindowHandle` already uses. `Host` does not
-// intern (no identity-comparison caller has appeared — `WindowHandle` interns
-// because five identity-keyed collections depend on `a === b`; nothing here
-// does), so the symbol-keyed factory is a plain `new Host(el)`, not a `WeakMap` lookup.
-
-/** An opaque handle to an element a widget owns and handed out through
- *  `.hostEl()`. Hold it, hand it back to a `sdk/platform/` seam — never read
- *  it, never construct one. The runtime value IS the element (wrapped in an
- *  `El`); the class exists so an operation on it is a METHOD, not a free
- *  function taking `unknown`. */
-const HOST_MINT = Symbol("Host mint");
-
-export class Host {
-  /** @internal — construct via `asHost()`, never directly (the private
-   *  constructor blocks `new Host(...)` from every file but this one; `asHost`
-   *  itself is gated by `scripts/check-host-mint.mjs`, not by TypeScript — see
-   *  the module note above). */
-  private constructor(private readonly el: El) {}
-
-  /** @internal — the sole symbol-keyed construction point, called only from `asHost()`
-   *  below (in this same module, outside the class body, which is why this
-   *  symbol is module-private, so program code cannot name this method). */
-  static [HOST_MINT](el: El): Host {
-    return new Host(el);
-  }
-
-  // ── structure ──
-  /** Append `child` into this host — the "the module renders into my box"
-   *  seam (a canvas driver, a playback backend, an emscripten engine
-   *  building its own subtree and mounting it once). */
-  mount(child: El): void {
-    this.el.append(child);
-  }
-  /** Append one host-or-node as a child of this host — the general form of
-   *  `mount`, for a caller that may be handed either another `.hostEl()`
-   *  handout or a plain `El` it built itself (a shared system module that
-   *  deliberately exposes its own raw element for a DOM-owning host to
-   *  adopt — Filer's path-bar/folder-view adoption is the reference shape). */
-  append(child: Host | El): void {
-    this.el.append(child instanceof Host ? child.el : child);
-  }
-  /** Remove every child of this host (a preview body clearing between
-   *  messages, a Tree rebuilding its rows). */
-  clear(): void {
-    this.el.clearChildren();
-  }
-  /** Clear this host and apply inline styles — the template-rendering
-   *  layer's reset-for-reuse shape (invite-card.ts and similar renderers
-   *  publishing into a shared preview host). */
-  reset(styles?: Record<string, string>): void {
-    this.el.clearChildren();
-    for (const [prop, value] of Object.entries(styles ?? {})) {
-      this.el.style(prop, value);
+export function onElementDrag(element: HTMLElement, opts: DragMechanics): Dispose {
+  const windowScoped = opts.scope === "window";
+  const stream: EventTarget = windowScoped ? window : element;
+  let active: { pointerId: number; prevCursor: string } | null = null;
+  const onMove = (nativeEvent: Event) => {
+    const event = nativeEvent as PointerEvent;
+    if (!active || event.pointerId !== active.pointerId) return;
+    opts.onMove(pointerSampleFrom(event));
+  };
+  const detach = () => {
+    stream.removeEventListener("pointermove", onMove);
+    stream.removeEventListener("pointerup", onEnd);
+    stream.removeEventListener("pointercancel", onEnd);
+  };
+  const onEnd = (nativeEvent: Event) => {
+    const event = nativeEvent as PointerEvent;
+    if (!active || event.pointerId !== active.pointerId) return;
+    if (!windowScoped && element.hasPointerCapture(event.pointerId)) {
+      element.releasePointerCapture(event.pointerId);
     }
-  }
-  /** Set this host's text content (a preview body falling back to plain
-   *  text when a message has no registered custom-kind renderer). */
-  text(s: string): void {
-    this.el.text(s);
-  }
-  /** Set an inline style property on this host (Mail's preview body sets
-   *  `white-space`/`word-break` once at construction; a guest-resolution
-   *  re-fit writes it live). */
-  style(prop: string, value: string): void {
-    this.el.style(prop, value);
-  }
-  /** Add/remove a state class on this host (Amp's `is-overflowing` marquee
-   *  state). */
-  toggleClass(cls: string, on: boolean): void {
-    this.el.toggleClass(cls, on);
-  }
-  /** Add a class to this host — for a driver that styles the host element
-   *  it was handed without ever unwrapping it via `.node()` at the call
-   *  site (Amp's now-playing/playlist body states, the sequencer's own
-   *  root class). */
-  addClass(cls: string): void {
-    this.el.addClass(cls);
-  }
-  /** Set (replace) the `class` attribute on this host — for a driver that
-   *  stamps its host's whole class list in one shot rather than adding to
-   *  whatever's already there (Egg's tama-body class, set once at boot). */
-  setClass(cls: string): void {
-    this.el.attr("class", cls);
-  }
-  /** This host's content-box width in CSS px — the one-shot read a driver
-   *  needs when its host is also the measured surface (Amp's marquee
-   *  compares its text's `scrollWidth` against it to decide whether to
-   *  scroll); `onResize` is the reactive counterpart. */
-  clientWidth(): number {
-    return this.el.clientWidth();
-  }
-  /** First descendant of this host matching `selector`, wrapped as `El`
-   *  (null if none) — for a driver that never unwraps its host itself
-   *  (Machines' `screen-host.ts` locating the guest canvas a backend
-   *  mounted into its `.hostEl()` screen host). */
-  query(selector: string): El | null {
-    return this.el.query(selector);
-  }
-  /** This host's OWN already-attached shadow content root (null if none) —
-   *  for a driver that never unwraps its host itself (Omnia's reader-host,
-   *  handed the `WebView` widget's element, whose content shadow root the
-   *  widget attaches in its own constructor). */
-  shadowContent(): ElRoot | null {
-    return this.el.shadowContent();
-  }
-
-  // ── CSS ──
-  /** Adopt a micro-sheet into this host's containing root as soon as it
-   *  lands in one, retrying until it does — how a driver gets the CSS-only
-   *  rules inline styles can't express (`@keyframes`, `::-webkit-scrollbar`,
-   *  `:host(...)`) into its window's shadow root without ever unwrapping the
-   *  host. Returns the observer's disposer. */
-  adoptSheet(css: string): Dispose {
-    return this.el.adoptWhenRooted(css);
-  }
-  /** Adopt a micro-sheet into this host's containing root IMMEDIATELY (no
-   *  retry) — distinct from `adoptSheet`, which retries until the host
-   *  lands in a root. Returns false if the host hasn't landed in a shadow
-   *  root / the document yet (the caller's own responsibility to retry, or
-   *  to know the host is already rooted — Glider's stage CSS, adopted right
-   *  after the driver mounts its host into an already-rooted window). */
-  adoptStyles(css: string): boolean {
-    return this.el.adopt(css);
-  }
-
-  // ── events ──
-  /** Observe this host's content-box size — for a driver that never unwraps
-   *  its host itself (the terminal driver's "refit the active tab as the
-   *  window resizes" watch). Owns the observer; the returned disposer stops
-   *  it. */
-  onResize(fn: (w: number, h: number) => void): Dispose {
-    return this.el.observeSize(fn);
-  }
-  /** Fire `fn` on any `pointerdown` anywhere inside this host — the
-   *  terminal driver's "any click in the panes refocuses the active tab"
-   *  watch, for a driver that never unwraps its host itself. */
-  onPointerDown(fn: () => void): Dispose {
-    return this.el.on("pointerdown", fn);
-  }
-  /** Delegated listener on this host — same contract as `El.onDelegated`
-   *  (DOM-free target + event views, composed-path resolution), for a
-   *  driver that never unwraps its host (Amp's right-click-anywhere backend
-   *  menu, wired identically on all four of its surfaces). */
-  onDelegated(
-    event: string,
-    handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
-    opts?: { capture?: boolean },
-  ): Dispose {
-    return this.el.onDelegated(event, handler, opts);
-  }
-
-  // ── canvas ──
-  /** Create a fresh `<canvas>`, attach it as a child of this host, and hand
-   *  back the `CanvasEl` — the seam a driver reaches when its whole body IS
-   *  a canvas (a game playfield, a MIDI piano-roll, a guest VM screen). */
-  canvas(contextOptions?: CanvasContextOptions): CanvasEl {
-    const el = createEl("canvas");
-    this.el.append(el);
-    return asCanvas(el, contextOptions);
-  }
-
-  // ── escape hatch ──
-  /** The full `El` node handle underneath this host — append/text/measure/
-   *  style/query/listeners, the whole surface. For a DOM-typed DRIVER
-   *  (`tsconfig.drivers.json`) that owns the element's DOM outright, or
-   *  platform-internal code that genuinely needs more than the narrow
-   *  surface above (butler's character/reply hosts; window-positioning
-   *  reads/writes off a `closestWindow()` result). Prefer the named methods
-   *  above when they cover the need — this is the one place the brand's
-   *  "never read it" posture is deliberately lifted, for the caller that is
-   *  allowed to own the DOM outright. */
-  node(): El {
-    return this.el;
-  }
+    if (opts.cursor) element.style.cursor = active.prevCursor;
+    active = null;
+    detach();
+    opts.onEnd?.(pointerSampleFrom(event));
+  };
+  const onStart = (nativeEvent: Event) => {
+    const event = nativeEvent as PointerEvent;
+    if (event.button !== 0 || active) return;
+    const ignoreSelector = opts.ignoreSelector;
+    if (
+      ignoreSelector &&
+      event
+        .composedPath()
+        .some((target) => target instanceof Element && target.matches(ignoreSelector))
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const prevCursor = element.style.cursor;
+    if (opts.cursor) element.style.cursor = opts.cursor;
+    if (!windowScoped) element.setPointerCapture(event.pointerId);
+    active = { pointerId: event.pointerId, prevCursor };
+    stream.addEventListener("pointermove", onMove);
+    stream.addEventListener("pointerup", onEnd);
+    stream.addEventListener("pointercancel", onEnd);
+    opts.onStart?.(pointerSampleFrom(event));
+  };
+  element.addEventListener("pointerdown", onStart);
+  return () => {
+    element.removeEventListener("pointerdown", onStart);
+    detach();
+  };
 }
 
-/** Mint the opaque host handle for an element platform (or the toolkit, the
- *  one layer above that still legitimately holds `El`s) owns. This is the ONLY
- *  mint, and `scripts/check-host-mint.mjs` — not the type system — is what
- *  keeps a program from calling it: the gate allows this import only from
- *  `sdk/gui/**` and `sdk/platform/**`. */
-export function asHost(el: El): Host {
-  return Host[HOST_MINT](el);
+export function onElementKeys(element: HTMLElement, fn: (key: KeySample) => void): Dispose {
+  const down = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "down"));
+  const up = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "up"));
+  element.addEventListener("keydown", down);
+  element.addEventListener("keyup", up);
+  return () => {
+    element.removeEventListener("keydown", down);
+    element.removeEventListener("keyup", up);
+  };
+}
+
+export function onElementWheel(element: HTMLElement, fn: (wheel: WheelSample) => void): Dispose {
+  const handler = (event: Event) => fn(wheelSampleFrom(event as WheelEvent));
+  element.addEventListener("wheel", handler, { passive: false });
+  return () => element.removeEventListener("wheel", handler);
+}
+
+export function onElementPointerStream(element: HTMLElement, opts: PointerStreamOpts): Dispose {
+  const onDown = (nativeEvent: Event) => {
+    const event = nativeEvent as PointerEvent;
+    if (opts.capture) element.setPointerCapture(event.pointerId);
+    opts.onDown?.(pointerSampleFrom(event), {
+      capture: () => element.setPointerCapture(event.pointerId),
+    });
+  };
+  const onMove = (event: Event) => opts.onMove?.(pointerSampleFrom(event as PointerEvent));
+  const onUp = (nativeEvent: Event) => {
+    const event = nativeEvent as PointerEvent;
+    if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
+    opts.onUp?.(pointerSampleFrom(event));
+  };
+  const onCancel = (event: Event) => opts.onCancel?.(pointerSampleFrom(event as PointerEvent));
+  const onClick = opts.onClick
+    ? (event: Event) => opts.onClick?.(pointerSampleFrom(event as MouseEvent))
+    : null;
+  const onContextMenu = opts.onContextMenu
+    ? (event: Event) => opts.onContextMenu?.(pointerSampleFrom(event as MouseEvent))
+    : null;
+  element.addEventListener("pointerdown", onDown);
+  element.addEventListener("pointermove", onMove);
+  element.addEventListener("pointerup", onUp);
+  element.addEventListener("pointercancel", onCancel);
+  if (onClick) element.addEventListener("click", onClick);
+  if (onContextMenu) element.addEventListener("contextmenu", onContextMenu);
+  return () => {
+    element.removeEventListener("pointerdown", onDown);
+    element.removeEventListener("pointermove", onMove);
+    element.removeEventListener("pointerup", onUp);
+    element.removeEventListener("pointercancel", onCancel);
+    if (onClick) element.removeEventListener("click", onClick);
+    if (onContextMenu) element.removeEventListener("contextmenu", onContextMenu);
+  };
+}
+
+export function observeElementSize(
+  element: HTMLElement,
+  fn: (width: number, height: number) => void,
+): Dispose {
+  const observer = new ResizeObserver(() => fn(element.clientWidth, element.clientHeight));
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
+export function observeElementAttrs(
+  element: HTMLElement,
+  names: string[],
+  fn: () => void,
+): Dispose {
+  const observer = new MutationObserver(fn);
+  observer.observe(element, { attributes: true, attributeFilter: names });
+  return () => observer.disconnect();
+}
+
+export function adoptElementWhenRooted(element: HTMLElement, css: string): Dispose {
+  const observer = new ResizeObserver(() => {
+    if (adoptMicroSheet(element, css)) observer.disconnect();
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
+export function elementWindow(element: HTMLElement): WindowHandle | null {
+  const root = element.getRootNode();
+  if (!(root instanceof ShadowRoot)) return null;
+  const windowElement = root.host.closest(TK_WINDOW_SEL);
+  return windowElement ? windowHandle(windowElement) : null;
+}
+
+export function elementHasFocus(element: HTMLElement): boolean {
+  const root = element.getRootNode();
+  return (
+    element.isConnected &&
+    (root instanceof Document || root instanceof ShadowRoot) &&
+    root.activeElement === element
+  );
+}
+
+export function childUnderPoint(
+  element: HTMLElement,
+  x: number,
+  y: number,
+  selector: string,
+): HTMLElement | null {
+  const root = element.getRootNode();
+  if (!(root instanceof Document) && !(root instanceof ShadowRoot)) return null;
+  let hit: Element | null = root.elementFromPoint(x, y);
+  while (hit && hit !== element) {
+    if (hit instanceof HTMLElement && hit.matches(selector) && hit.parentNode === element) {
+      return hit;
+    }
+    hit = hit.parentElement;
+  }
+  return null;
+}
+
+export function descendantUnderPoint(
+  element: HTMLElement,
+  x: number,
+  y: number,
+  selector: string,
+): HTMLElement | null {
+  const root = element.getRootNode();
+  if (!(root instanceof Document) && !(root instanceof ShadowRoot)) return null;
+  let hit: Element | null = root.elementFromPoint(x, y);
+  while (hit && hit !== element) {
+    if (hit instanceof HTMLElement && hit.matches(selector) && element.contains(hit)) return hit;
+    hit = hit.parentElement;
+  }
+  return null;
 }
 
 /** Open the native OS file picker via a transient hidden `<input type=file>`,
@@ -1607,9 +671,7 @@ export function pickLocalFile(accept: string, onFile: (file: File) => void): voi
  *  layer, listbox dropdowns) clamps against this to keep from spilling off the
  *  edge, and hand-rolling `window.innerWidth` at each of those sites is exactly
  *  the raw-DOM reach this seam exists to absorb. */
-export function viewport(): { width: number; height: number } {
-  return { width: window.innerWidth, height: window.innerHeight };
-}
+export { viewport } from "./viewport.ts";
 
 /** The current `devicePixelRatio` (1 when the platform reports none) — the
  *  DOM-free read a backing-store sizing driver needs to pick a crisp
@@ -1680,9 +742,7 @@ export function wordAtPoint(x: number, y: number): string {
  *  (`prefers-color-scheme: dark`) — the DOM-free read of a one-shot
  *  `matchMedia` query (a paper/skin re-apply reads this at the moment it
  *  needs the current scheme, e.g. stickies' `applyPaperProps`). */
-export function prefersDarkMode(): boolean {
-  return !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-}
+export { prefersDarkMode, onColorSchemeChange, prefersReducedMotion } from "./preferences.ts";
 
 /** Fires `fn()` whenever the OS/browser dark/light preference FLIPS — does
  *  NOT fire immediately with the current state (same posture as a raw
@@ -1690,13 +750,6 @@ export function prefersDarkMode(): boolean {
  *  `prefersDarkMode()` for the initial read). The DOM-free replacement for a
  *  nodom-checked module's own `MediaQueryList` listener. Returns a disposer;
  *  a no-op disposer if `matchMedia` isn't available. */
-export function onColorSchemeChange(fn: () => void): Dispose {
-  const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
-  if (!mq) return () => {};
-  mq.addEventListener("change", fn);
-  return () => mq.removeEventListener("change", fn);
-}
-
 /** Schedule `cb` on the browser's idle queue (`requestIdleCallback`) when
  *  available, falling back to a same-turn `setTimeout` otherwise — the
  *  DOM-free replacement for a nodom-checked module's own capability probe
@@ -1712,7 +765,7 @@ export function scheduleIdle(cb: () => void, timeout = 500): void {
 }
 
 // ── module-level window events (#627 Phase 3 §1) ────────────────────────
-// Window-scoped — not tied to any one `El` — for the "keyup anywhere / blur
+// Window-scoped — not tied to any one `HTMLElement` — for the "keyup anywhere / blur
 // clears held keys" pattern several games need (asteroids/tetris/chopper):
 // a movement key's DOWN is handled through an arbitrated, focus-scoped path
 // (an element's `onKeys`, or a window's own key-routing), but its UP must
@@ -1725,7 +778,7 @@ export function scheduleIdle(cb: () => void, timeout = 500): void {
 /** keydown+keyup on the browser `window`, as `KeySample`s — registered in the
  *  capture phase so it observes every key transition regardless of which
  *  element (or shadow root) currently holds focus. See the module note above
- *  for when to reach for this over the element-scoped `El.onKeys`. */
+ *  for when to reach for this over the element-scoped `onElementKeys`. */
 export function onGlobalKeys(fn: (k: KeySample) => void): Dispose {
   const down = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "down"));
   const up = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "up"));
@@ -1756,7 +809,7 @@ export function onPageHide(fn: () => void): Dispose {
 }
 
 /** Fires on every browser window resize — the module-level counterpart to
- *  `El.observeSize` for state that must track the VIEWPORT itself, not one
+ *  `HTMLElement.observeSize` for state that must track the VIEWPORT itself, not one
  *  element's box (a rootless engine's guest screen following the desktop
  *  size — Executor). */
 export function onWindowResize(fn: () => void): Dispose {
@@ -1773,16 +826,16 @@ export function onWindowResize(fn: () => void): Dispose {
  *  never calls `boot()`). `isLive` gates the handler off after teardown; the
  *  listener itself leaks harmlessly (the window is usually removed with the
  *  app). */
-export function installFocusGuard(el: El, opts?: { isLive?(): boolean }): void {
+export function installFocusGuard(el: HTMLElement, opts?: { isLive?(): boolean }): void {
   const isLive = opts?.isLive ?? (() => true);
-  const node = el.raw;
+  const node = el;
   const root = node.getRootNode() as ShadowRoot | Document;
   const rootHost = "host" in root ? root.host : null;
   const win = ((rootHost as Element | null) || node).closest(TK_WINDOW_SEL);
   if (!win) return;
   const refocus = () => {
     if (isLive() && node.isConnected && root.activeElement !== node) {
-      node.focus({ preventScroll: true });
+      node.focus();
     }
   };
   win.addEventListener("pointerdown", refocus, true);
@@ -1824,7 +877,7 @@ export function onWindowNetworkEvents(fn: () => void): Dispose {
 }
 
 /** A window/document-scoped pointer stream — the module-level counterpart to
- *  `El.onPointerStream`, for a surface that must observe pointer activity it
+ *  `onElementPointerStream`, for a surface that must observe pointer activity it
  *  can't receive on its own element: a wallpaper game's fullscreen canvas is
  *  `pointer-events: none` (so desktop windows underneath stay draggable), so a
  *  canvas-scoped listener sees nothing and the stream has to ride the window
@@ -1836,9 +889,9 @@ export function onWindowNetworkEvents(fn: () => void): Dispose {
  *  in the CAPTURE phase so a handler can `consume()` before the desktop's own
  *  bubble-phase context-menu/click handlers run. `capture`
  *  (setPointerCapture) has no meaning without an owning element and is ignored
- *  here. Each sample's `hits(selector)` resolves against the real element under
- *  the pointer (the canvas being transparent), the DOM-free replacement for the
- *  games' old `e.target.closest(chromeSelector)` desktop-chrome guard. */
+ *  here. Each sample reports the semantic `overInteractiveChrome` fact resolved
+ *  against the real element under the pointer (the canvas being transparent),
+ *  replacing the games' old `e.target.closest(chromeSelector)` guard. */
 export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
   const disposers: Dispose[] = [];
   const bind = (
@@ -1874,37 +927,12 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
   };
 }
 
-// ── opaque pc-window handles (#627 Phase 3 §2 — the toy-shell seam) ──────
-// `mountWindow()`/`getSingletonWindow()` (js/app-mount.ts) hand back a real
-// window element, typed DOM-side as `WindowEl` — but a DOM-free composer
-// (`js/lib/toy-shell.ts`) only ever holds it as `unknown` and must still
-// reach its ONE non-El-shaped capability: the window-ACTIVATION-scoped key
-// route (CbWindow/WindowSurface's `setKeyHandler`, pushed/popped onto the
-// keyboard broker as the window becomes/stops being the active app window —
-// NOT plain DOM focus, so `El.onKeys` is not a substitute). The cast lives
-// here, once, so toy-shell never names `KeyboardEvent`.
-
-interface KeyHandlerHost {
-  setKeyHandler(fn: ((e: KeyboardEvent) => boolean | void) | null): void;
-}
-
-/** Register (or, passing `null`, clear) a `KeySample`-based handler on an
- *  opaque pc-window handle. */
-export function setOpaqueWindowKeyHandler(
-  win: unknown,
-  fn: ((k: KeySample) => boolean | void) | null,
-): void {
-  (win as KeyHandlerHost).setKeyHandler(
-    fn ? (e) => fn(keySampleFrom(e, e.type === "keyup" ? "up" : "down")) : null,
-  );
-}
-
-/** Append an `El` directly to `document.body` — the body-mounted-floater
+/** Append an `HTMLElement` directly to `document.body` — the body-mounted-floater
  *  pattern for a DOM-free composer (a wallpaper's fullscreen canvas layer)
  *  that isn't going through the toolkit's `Surface` (no z-band chrome, just
  *  a raw layer at its own fixed z-index). Returns a disposer that removes it. */
-export function mountToDocumentBody(el: El): Dispose {
-  document.body.appendChild(el.raw);
+export function mountToDocumentBody(el: HTMLElement): Dispose {
+  document.body.appendChild(el);
   return () => el.remove();
 }
 

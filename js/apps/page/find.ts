@@ -20,13 +20,12 @@ import {
   Icon,
   Input,
   Label,
-  accent,
-  fg,
-  monoFont,
-  signal,
-  type Signal,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
+  type RichTextRange,
 } from "../../../sdk/gui/toolkit.ts";
-import type { TextRange } from "../../../sdk/platform/rich-text.ts";
+import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { PageEntry } from "./driver.ts";
 
 interface FindState {
@@ -36,7 +35,7 @@ interface FindState {
   replace: Input;
   count: Label;
   caseSensitive: Signal<boolean>;
-  matches: TextRange[];
+  matches: RichTextRange[];
   activeIdx: number;
 }
 
@@ -72,20 +71,19 @@ export function closeFind(entry: PageEntry): void {
 // border, letter-spacing) still comes from the adopted base sheet, so only the
 // declarations the app sheet actually contributed are restated here.
 
-const fieldStyle = (i: Input) =>
-  i.grow().minW(80).h(22).boxBorder().padX(6).padY(0).font(monoFont()).size(12);
+const fieldStyle = (i: Input) => i.grow().minW(80).h(22).padX(6).padY(0).codeFont().size(12);
 
 const panelButton = (label?: string) =>
-  new Button(label)
+  new Button()
+    .when(label !== undefined, (button) => button.text(label ?? ""))
     .minW(0)
     .h(22)
-    .boxBorder()
     .padX(8)
     .padY(0)
-    .font(monoFont())
+    .codeFont()
     .size(12)
     .border(accent(0.35))
-    .bg("var(--bg-button)")
+    .bg(bgButton())
     .color(fg(0.85))
     .cursor("pointer")
     .hover((s) => s.bg(accent(0.1)));
@@ -96,28 +94,22 @@ function mountPanel(entry: PageEntry): FindState {
 
   const search = fieldStyle(new Input({ bare: true }).type("search").placeholder("Find"));
   const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"));
-  const count = new Label()
-    .text("0/0")
-    .minW(44)
-    .align("right")
-    .font(monoFont())
-    .size(11)
-    .color(fg(0.6));
+  const count = new Label().text("0/0").minW(44).align("right").codeFont().size(11).color(fg(0.6));
 
   const prevBtn = panelButton().tooltip("Previous (Shift+Enter)").child(new Icon("chevron-up"));
   const nextBtn = panelButton().tooltip("Next (Enter)").child(new Icon("chevron-down"));
   const closeBtn = panelButton().tooltip("Close (Esc)").child(new Icon("cancel"));
   const replOne = panelButton("Replace");
   const replAll = panelButton("Replace all");
-  const caseToggle = new Checkbox("Match case").font(monoFont()).size(11).color(fg(0.7));
+  const caseToggle = new Checkbox("Match case").codeFont().size(11).color(fg(0.7));
 
   const row = () => new Box().flexRow().items("center").gap(4);
   const row1 = row().children([search, count, prevBtn, nextBtn, closeBtn]);
   const row2 = row().children([replace, replOne, replAll, caseToggle]);
 
   const panel = new Box()
-    // Functional hook: the driver's print sheet hides `.write-find-panel`.
-    .cls("write-find-panel")
+    .searchRegion()
+    .ariaLabel("Find and replace")
     .flexCol()
     .gap(4)
     .padX(6)
@@ -144,15 +136,15 @@ function mountPanel(entry: PageEntry): FindState {
     caseSensitive.set(on);
     runSearch(entry, state);
   });
-  search.onKeys((k) => {
+  search.onKey((k) => {
     if (k.kind !== "down") return;
     if (k.key === "Enter") {
-      k.preventDefault();
-      step(entry, state, k.shift ? -1 : 1);
+      step(entry, state, k.modifiers.shift ? -1 : 1);
+      return { type: "consume" };
     } else if (k.key === "Escape") {
-      k.preventDefault();
       closeFind(entry);
       entry.surface?.focus();
+      return { type: "consume" };
     }
   });
   replace.onEscape(() => {

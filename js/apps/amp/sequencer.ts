@@ -13,20 +13,21 @@
 //   └─────────┴──────────────────────────────────┘
 //     labels      horizontally-scrolling notes
 //
-// Labels are plain DOM (so the mute dots stay clickable and don't scroll
-// out of view). Notes are a single offscreen-rendered canvas wider than
-// the scroll pane; tick() just snaps scrollLeft each frame.
-//
-// #807 DOM-free port: `mountSequencer(hostEl)` builds the two-pane structure
-// ONCE (via sdk/platform's El/CanvasEl) and returns a `SequencerHandle` the
-// caller (amp-window.ts) re-uses across every subsequent MIDI load —
-// `CanvasEl` wraps `transferControlToOffscreen()`, a one-shot operation, so
-// building a fresh canvas per song (the classic root+querySelector shape)
-// would throw on the second load. State is closure-local per mount, not a
-// WeakMap<HTMLElement,…> keyed by a root the no-DOM gate can't name.
+// Labels are ordinary widgets (so the mute dots stay clickable and don't
+// scroll out of view). Notes are one Canvas widget wider than the scroll pane;
+// tick() only advances the horizontal scroll position.
 
-import { createEl, type El, type Host } from "../../../sdk/platform/dom.ts";
-import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import {
+  Box,
+  Canvas,
+  Icon,
+  Span,
+  accentColor as accent,
+  foregroundColor as fg,
+  rgbColor as rgb,
+  transparentColor as transparent,
+} from "../../../sdk/gui/toolkit.ts";
+import type { CanvasPrimitive } from "../../../sdk/platform/renderer/types.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -73,8 +74,38 @@ export interface SequencerHandle {
 
 // Deterministic-but-distinct hue per track index. Golden-angle spacing
 // keeps adjacent tracks visually separable.
-function colorFor(idx: number): string {
-  return `hsl(${(idx * 137.5) % 360} 60% 55%)`;
+function colorFor(idx: number) {
+  const hue = ((idx * 137.5) % 360) / 60;
+  const x = Math.round(180 + 50 * Math.cos(hue));
+  const y = Math.round(150 + 50 * Math.sin(hue));
+  return rgb(x, y, 220);
+}
+
+// The retained paint API accepts closed RGB values rather than CSS color
+// strings. Keep the CSS HSL string for the canvas and derive the equivalent
+// RGB value for the label dot/border.
+function colorValueFor(idx: number) {
+  const hue = ((idx * 137.5) % 360) / 60;
+  const chroma = 0.54;
+  const x = chroma * (1 - Math.abs((hue % 2) - 1));
+  const match = 0.28;
+  const [red, green, blue] =
+    hue < 1
+      ? [chroma, x, 0]
+      : hue < 2
+        ? [x, chroma, 0]
+        : hue < 3
+          ? [0, chroma, x]
+          : hue < 4
+            ? [0, x, chroma]
+            : hue < 5
+              ? [x, 0, chroma]
+              : [chroma, 0, x];
+  return rgb(
+    Math.round((red + match) * 255),
+    Math.round((green + match) * 255),
+    Math.round((blue + match) * 255),
+  );
 }
 
 function trackName(track: SequencerTrack, idx: number): string {
@@ -91,149 +122,155 @@ function activeTracks(midi: SequencerMidi): SequencerTrack[] {
 interface SeqState {
   midi: SequencerMidi;
   tracks: SequencerTrack[];
-  rowEls: El[];
+  rows: Array<{ row: Box; dot: Span; cat: Icon }>;
   muted: Set<number>;
   catChannels: Set<number>;
   onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void;
 }
 
-/** Build the two-pane sequencer DOM inside `hostEl` (an opaque `.hostEl()`
- *  handout) and return a handle to drive it. Call once per panel mount. */
-export function mountSequencer(hostEl: Host): SequencerHandle {
-  hostEl.addClass("amp-sequencer");
+/** Build the two-pane sequencer widgets inside `host` once per panel mount. */
+export function mountSequencer(host: Box): SequencerHandle {
+  host.flexRow().relative().fill().clip().color(fg(0.85));
 
-  const labels = createEl("div");
-  labels.addClass("amp-sequencer-labels");
-  const labelsInner = createEl("div");
-  labelsInner.addClass("seq-labels-inner");
-  labels.append(labelsInner);
+  const labelsInner = new Box();
+  const labels = new Box()
+    .flexNone()
+    .w(90)
+    .clip()
+    .borderRight(accent(0.25))
+    .bg(accent(0.06))
+    .mono()
+    .size(12)
+    .child(labelsInner);
+  const canvas = new Canvas();
+  const scroll = new Box().grow().minW(0).scroll().hideScrollbar().bg(accent(0.03)).child(canvas);
+  const playhead = new Box()
+    .absolute()
+    .top(0)
+    .bottom(0)
+    .w(1)
+    .bg(rgb(220, 60, 60, 0.95))
+    .pointerEvents("none");
 
-  const scroll = createEl("div");
-  scroll.addClass("amp-sequencer-scroll");
-  const canvasNode = createEl("canvas");
-  canvasNode.addClass("amp-sequencer-canvas");
-  scroll.append(canvasNode);
-  const canvas: CanvasEl = asCanvas(canvasNode);
-
-  const playhead = createEl("div");
-  playhead.addClass("amp-sequencer-playhead");
-
-  hostEl.mount(labels);
-  hostEl.mount(scroll);
-  hostEl.mount(playhead);
+  host.children([labels, scroll, playhead]);
 
   let st: SeqState | null = null;
+  let scrollTop = 0;
 
   // Mirror the scroll pane's vertical scroll onto the labels column. Bound
   // once at mount time — no re-init-time rebind hazard (the classic
   // root+querySelector shape guarded this with a dataset flag; here the
   // listener is simply only ever attached once).
-  scroll.on("scroll", () => {
-    if (!st) return;
-    labelsInner.style("transform", `translateY(${-scroll.scrollTop()}px)`);
+  scroll.onScrollEvent((event) => {
+    const { top } = event;
+    scrollTop = top;
+    if (st) labelsInner.translate(0, -top);
   });
 
   function buildLabels(tracks: SequencerTrack[], state: SeqState): void {
     labelsInner.clearChildren();
-    state.rowEls = tracks.map((t, i) => {
-      const row = createEl("div");
-      row.addClass("seq-track-label");
-      row.style("height", ROW_HEIGHT + "px");
-      if (state.muted.has(i)) row.addClass("is-muted");
+    state.rows = tracks.map((t, i) => {
+      const colorValue = colorValueFor(i);
+      const row = new Box().flexRow().items("center").gap(6).padX(6).boxBorder().h(ROW_HEIGHT);
+      const dot = new Span()
+        .flexNone()
+        .w(10)
+        .h(10)
+        .rounded(999)
+        .cursor("pointer")
+        .onClick(() => {
+          const nowMuted = !state.muted.has(i);
+          if (nowMuted) state.muted.add(i);
+          else state.muted.delete(i);
+          row.color(fg(nowMuted ? 0.45 : 0.85));
+          dot
+            .bg(nowMuted ? transparent() : colorValue)
+            .border(nowMuted ? colorValue : transparent());
+          renderCanvas(state);
+          if (state.onMuteToggle) {
+            const channel = typeof t.channel === "number" ? t.channel : -1;
+            state.onMuteToggle(i, channel, nowMuted);
+          }
+          return { type: "consume" };
+        });
+      const muted = state.muted.has(i);
+      row.color(fg(muted ? 0.45 : 0.85));
+      dot.bg(muted ? transparent() : colorValue).border(muted ? colorValue : transparent());
 
-      const dot = createEl("span");
-      dot.addClass("seq-track-dot");
-      dot.style("--seq-track-color", colorFor(i));
-      dot.onDelegated("click", (_t, e) => {
-        e.stopPropagation();
-        const nowMuted = !state.muted.has(i);
-        if (nowMuted) state.muted.add(i);
-        else state.muted.delete(i);
-        row.toggleClass("is-muted", nowMuted);
-        renderCanvas(state);
-        if (state.onMuteToggle) {
-          const channel = typeof t.channel === "number" ? t.channel : -1;
-          state.onMuteToggle(i, channel, nowMuted);
-        }
-      });
-      row.append(dot);
-
-      const name = createEl("span");
-      name.addClass("seq-track-name");
-      name.text(trackName(t, i));
-      row.append(name);
+      const name = new Span(trackName(t, i)).growAuto().minW(0).ellipsis();
 
       // Cat-mode indicator: shown when this track's channel is currently
       // being re-routed through the cat synth. Hidden by default; the
       // .has-cat class on the row makes it visible.
-      const cat = createEl("span");
-      cat.addClass("seq-track-cat");
-      cat.addClass("px-icon");
-      cat.addClass("px-cat");
-      cat.attr("title", "Cat mode: this track is replaced with cat sounds");
-      row.append(cat);
+      const cat = new Icon("cat").tooltip("Cat mode: this track is replaced with cat sounds");
 
       const isCat = typeof t.channel === "number" && state.catChannels.has(t.channel);
-      row.toggleClass("has-cat", isCat);
+      cat.hidden(!isCat);
 
-      labelsInner.append(row);
-      return row;
+      row.children([dot, name, cat]);
+      labelsInner.child(row);
+      return { row, dot, cat };
     });
   }
 
   function renderCanvas(state: SeqState): void {
     const { midi, tracks } = state;
     const dur = midi.duration || 1;
-    const dpr = canvas.dpr();
     const cssW = Math.max(1, Math.ceil(dur * PX_PER_SEC));
     // Match the canvas height to the actual track grid so labels line up
     // 1:1 with note rows even when the scroll pane is taller (extra space
     // shows as background below the last row).
     const cssH = Math.max(ROW_HEIGHT, tracks.length * ROW_HEIGHT);
-    canvas.style("width", cssW + "px");
-    canvas.style("height", cssH + "px");
-    canvas.setBacking(Math.round(cssW * dpr), Math.round(cssH * dpr));
-    const c = canvas.ctx();
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.clearRect(0, 0, cssW, cssH);
+    canvas.w(cssW).h(cssH).resolution("device");
+    const primitives: CanvasPrimitive[] = [];
 
     // Row striping for legibility.
-    c.fillStyle = "rgba(0, 0, 0, 0.045)";
     for (let i = 0; i < tracks.length; i++) {
-      if (i % 2 === 0) c.fillRect(0, i * ROW_HEIGHT, cssW, ROW_HEIGHT);
+      if (i % 2 === 0)
+        primitives.push({
+          type: "rectangle",
+          origin: [0, i * ROW_HEIGHT],
+          size: [cssW, ROW_HEIGHT],
+          fill: rgb(0, 0, 0, 0.045),
+        });
     }
 
     // Bar-line ticks every second so the eye reads tempo even without
     // an explicit ruler. Subtle so they don't compete with notes.
-    c.fillStyle = "rgba(0, 0, 0, 0.06)";
     for (let s = 1; s * PX_PER_SEC < cssW; s++) {
-      c.fillRect(s * PX_PER_SEC, 0, 1, cssH);
+      primitives.push({
+        type: "rectangle",
+        origin: [s * PX_PER_SEC, 0],
+        size: [1, cssH],
+        fill: rgb(0, 0, 0, 0.06),
+      });
     }
 
     const noteH = Math.max(2, ROW_HEIGHT - ROW_GAP * 2);
     for (let i = 0; i < tracks.length; i++) {
       const t = tracks[i];
       const isMuted = state.muted.has(i);
-      c.fillStyle = colorFor(i);
-      c.globalAlpha = isMuted ? 0.2 : 1;
       for (const note of t.notes) {
         const x = note.time * PX_PER_SEC;
         const w = Math.max(1, note.duration * PX_PER_SEC);
-        c.fillRect(x, i * ROW_HEIGHT + ROW_GAP, w, noteH);
+        const fill = colorFor(i);
+        primitives.push({
+          type: "rectangle",
+          origin: [x, i * ROW_HEIGHT + ROW_GAP],
+          size: [w, noteH],
+          fill: { rgb: fill.rgb, opacity: fill.opacity * (isMuted ? 0.2 : 1) },
+        });
       }
-      c.globalAlpha = 1;
     }
+    canvas.scene(primitives, cssW, cssH);
   }
 
   // Place the playhead overlay at PLAYHEAD_FRAC across the scroll pane.
   // Done from JS (not pure CSS) so it tracks the scroll pane's actual
   // width including subsequent resizes.
   function positionPlayhead(): void {
-    const x = scroll.clientWidth() * PLAYHEAD_FRAC;
-    // Playhead is sibling to scroll in the panel body; offset by the
-    // scroll pane's own left coordinate so it sits inside the scroll
-    // pane's viewport visually.
-    playhead.style("left", scroll.offsetLeft() + x + "px");
+    const x = scroll.rect().width * PLAYHEAD_FRAC;
+    playhead.left(90 + x);
   }
 
   function init(
@@ -245,7 +282,7 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
     const state: SeqState = {
       midi,
       tracks,
-      rowEls: [],
+      rows: [],
       muted: new Set(),
       catChannels: new Set(),
       onMuteToggle: opts.onMuteToggle,
@@ -253,17 +290,17 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
     st = state;
     buildLabels(tracks, state);
     renderCanvas(state);
-    scroll.setScrollLeft(0);
-    scroll.setScrollTop(0);
+    scrollTop = 0;
+    scroll.scrollTo(0, 0);
     positionPlayhead();
   }
 
   function tick(currentSec: number): void {
     if (!st) return;
     positionPlayhead();
-    const playheadX = scroll.clientWidth() * PLAYHEAD_FRAC;
+    const playheadX = scroll.rect().width * PLAYHEAD_FRAC;
     const target = Math.max(0, currentSec * PX_PER_SEC - playheadX);
-    scroll.setScrollLeft(target);
+    scroll.scrollTo(target, scrollTop);
   }
 
   function relayout(): void {
@@ -278,10 +315,10 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
     if (!st) return;
     st.catChannels = new Set(channels || []);
     st.tracks.forEach((t, i) => {
-      const row = st!.rowEls[i];
+      const row = st!.rows[i];
       if (!row) return;
       const isCat = typeof t.channel === "number" && st!.catChannels.has(t.channel);
-      row.toggleClass("has-cat", isCat);
+      row.cat.hidden(!isCat);
     });
   }
 

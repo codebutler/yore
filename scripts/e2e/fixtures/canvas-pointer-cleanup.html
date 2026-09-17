@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Canvas pointer cleanup contract</title>
+<script type="module">
+  import { mountCanvasSliderFixture } from "/scripts/e2e/fixtures/canvas-host.mjs";
+  window.__sliders = await mountCanvasSliderFixture();
+  window.__canvasPointerCleanupReady = true;
+</script>

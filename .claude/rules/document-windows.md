@@ -1,35 +1,80 @@
 ---
 paths:
-  - "js/document-window.js"
-  - "js/app-mount.js"
-  - "js/follow-by-id.js"
+  - "js/document-window.ts"
+  - "js/app-mount.ts"
+  - "js/follow-by-id.ts"
   - "js/apps/text/**"
   - "js/apps/page/**"
   - "js/apps/sheet/**"
-  - "js/apps/paint/**"
+  - "js/apps/slide/**"
+  - "js/apps/brush/**"
+  - "js/apps/burst/**"
 ---
 
 # Document windows — the shared file-backed-editor contract
 
-File-backed editors (Page, Sheet, Text, Paint) share a system-level "document window" chrome and lifecycle defined in `js/document-window.js`. Opt in from the app's `mountWindow({...})` manifest; do not roll your own titlebar menu, draft folder, or unsaved-changes UI.
+Text, Page, Sheet, Slide, Brush, and Burst share the semantic document-window
+chrome and lifecycle in `js/document-window.ts`. Do not build another titlebar
+menu, draft store, dirty flag, close prompt, or recents list in an app.
 
-> **Toolkit (sdk/gui) editors** opt in the same way, via the `document:` (+ `isolated: true`) passthrough on **`mountToolkitInstanceWindow`** (`js/gui-app.ts`) — the toolkit forwards it verbatim to `mountWindow` and treats it as opaque. The DOM-free `index.ts` drives `markDocumentEdited` / `followById` / `win._history` / `win._revert` over the opaque `win` handle (never a DOM type), exactly as this contract describes. The full copy-me recipe — mount, drafts, collab/`ShareStatus`, peer windows, the heavy-body `.hostEl()` driver — lives in **`.claude/rules/gui-apps.md` § "Porting a file-backed document editor"**, with `js/apps/text/` as the reference. This file remains the source of truth for the *mechanism* (chrome/drafts/promotion/recents/close hooks); gui-apps.md is the source of truth for the *toolkit port shape*.
+## Mounting
 
-- **Opt in.** Pass `document: { type, appLabel, fileIcon, draftBody, open }` to `mountWindow`. Fields:
-  - `type` — file-record type code (`'page'`, `'sheet'`, `'txt'`, `'image'`).
-  - `appLabel` — human-cased dir segment under `/Home/Library/<AppLabel>/Drafts/` and `/Home/Documents/<AppLabel>/`. Stable identity — don't rename casually.
-  - `fileIcon` — `px-` class for the title-bar file glyph (left of the label).
-  - `draftBody` — body record or `() => body` for newly-created drafts (same shape as `vfs.write`).
-  - `open(path)` — app's `show(path)` (called for New with the new draft path, and for Open/Recents/Duplicate with the chosen path).
-- **Chrome.** `yore-window` stamps `.yore-title-icon` + `.yore-title-label` + `.yore-title-chevron` inside `.yore-title` when the `document` attribute is set. Single-click on the title opens the document menu (250ms-deferred so dblclick can pre-empt). Double-click on the label starts inline rename. Title is NOT uppercased — `text-transform: none` so filenames render as-typed. Apps must NOT construct titlebar UI by hand.
-- **Caching.** Document apps mount with `instanceKey: <inode>` so the window cache is keyed by VFS id, not path — survives rename/move. `win.dataset.instanceKey` is the inode, and `currentPath(win)` resolves it on demand via `vfs.pathFor` (do not cache the path in app state for menu actions — the helper handles it).
-- **Drafts.** New documents live at `/Home/Library/<AppLabel>/Drafts/Draft` (then `Draft 2`, `Draft 3`, …; gaps are reclaimed). Drafts persist for reload survival, but window ↔ draft is 1:1 — `restoreDrafts(documentCfg)` reopens every persisted draft at cold launch, and apps should only `createDraft(documentCfg)` if `restoreDrafts` returned 0. Don't pre-seed a scratch file; don't keep drafts around that aren't currently open.
-- **Edited flag.** Apps MUST call `markDocumentEdited(win)` on the first user-driven content mutation (typically in the input/change handler — calls after the first are no-ops). This flag drives:
-  - Red close-button tint (`data-dirty` attribute) — only flips on for *edited* drafts; saved files and untouched drafts stay clean.
-  - Close behavior: untouched drafts hard-delete silently; edited drafts prompt "Delete this draft?" then `moveToTrash` on confirm.
-- **Promotion.** Drafts auto-promote out of `/Drafts/` into `/Home/Documents/<AppLabel>/<name>` when the user renames them inline or picks "Save…" from the menu. After promotion `isDraftPath` returns false and the close flow reverts to the default hide (no delete prompt). Saved files rename in place.
-- **Recents.** Maintained per-app in `localStorage` under `yore.document.recents:<AppLabel>` (top 10, deduped). Auto-noted from the `followById` subscription whenever a window's path resolves to a non-draft location. Surfaced as a submenu in the document menu.
-- **Cross-app rename detection.** Apps subscribe to `followById(inode, { onPath, onGone })` from `js/follow-by-id.js` so that external Filer renames/moves propagate. `onPath` must update both `win.setAttribute('label', …)` AND `.yore-title-label.firstChild.nodeValue` so the rendered titlebar text reflows. `onGone` hides the window. The document helper's own `installDocumentDirtyTracking` uses the same hook to recompute `data-dirty` on path changes.
-- **Wiring (handled by `app-mount.js`).** When `manifest.document` is set, app-mount stamps the chrome attributes, wires the click→menu handler (with 250ms single/double disambiguation + edit-mode guard), and calls `installDocumentClose`, `installDocumentRename`, `installDocumentDirtyTracking`. Apps don't call these directly.
-- **Window close hooks** (generic, on `yore-window`): `win._closePrompt(win) → bool` is authoritative when set (skips the generic dirty-cluster check); `win._closeAction()` overrides the hide step entirely. The document helper sets both; apps using a document config should NOT also set these.
-- **Reference apps.** `js/apps/text/` (toolkit, `.ts`) is the minimal template — the `CodeEditor` widget (`language: null` for plain) with `onUserEdit → markDocumentEdited` so only LOCAL edits flip the dirty flag (remote yCollab applies don't — the editor's onUserEdit gates on a CM `userEvent` and ySync dispatches carry none), following the inode via `followById`. Page/Sheet/Slide/Paint/Burst follow the same shape (see gui-apps.md § "Porting a file-backed document editor") with their own body persistence — Paint keeps its canvas stack in a `paint-window.ts` `.hostEl()` driver, Page/Sheet their contenteditable/grid bodies likewise.
+Use `mountToolkitInstanceWindow` with:
+
+- `instanceKey: <inode>` so identity survives rename/move;
+- `document: DocumentCfg` for the shared document commands and chrome;
+- `isolated: true` and the app's semantic `Window` tree.
+
+The app stores the returned semantic `Window`. It must not hold a native frame,
+renderer `WindowHandle`, dataset/class state, or structural stand-in.
+
+`DocumentCfg` supplies the file type, app label, icon, draft body, open action,
+optional exporter, and typed extra menu items. It is app policy; native titlebar
+realization remains renderer-owned.
+
+## Lifecycle and state
+
+- New documents are persistent drafts under
+  `/Home/Library/<AppLabel>/Drafts/`. On cold launch call `restoreDrafts`; create
+  a draft only when none were restored.
+- Call `markDocumentEdited(window)` only for user-originated mutations. Remote
+  collaboration updates do not mark the local document dirty.
+- Dirty state, close prompts/actions, history, and current path are stored in
+  typed state keyed by semantic window identity. Never add raw frame expandos.
+- Draft close deletes an untouched draft silently and confirms deletion of an
+  edited draft. Saved documents use the normal close lifecycle.
+- Rename or Save promotes a draft into `/Home/Documents/<AppLabel>/`; move and
+  rename continue following the inode with `followById`.
+- Recents are maintained by the shared helper through the platform storage
+  capability. Apps do not read `localStorage` directly.
+- Register typed close/page-lifecycle hooks once to flush saves, collaboration,
+  timers, and resources. Do not subscribe to native events or inspect the
+  frame.
+
+## Editor bodies
+
+Choose the domain widget matching the document:
+
+- Text: `CodeEditor`;
+- Page: `RichTextEditor`;
+- Sheet: `Sheet`;
+- Slide: `Slide`;
+- Brush: closed `Canvas` pixel/scene operations;
+- Burst: `VectorCanvas`.
+
+The app owns document data, history policy, persistence, and collaboration. The
+renderer owns native editors, canvas/SVG nodes, selection/caret/IME, clipboard
+mechanics, measurement, and cleanup. There is no `.hostEl()`, app-local DOM
+driver, native event, or `unknown` bridge.
+
+## Verification
+
+For any document-window change run the full gates plus focused tests for:
+
+- existing-file compatibility and draft restore/promotion;
+- dirty-close and `TOPIC_BEFORE_CLOSE` ordering;
+- rename/move follow behavior and recents;
+- undo/redo, find, read-only, collaboration dirtiness;
+- Page selection, caret, IME composition, sanitized paste exactly once;
+- renderer cleanup and zero browser `pageerror`;
+- agent-browser interaction and visual parity against the known-good revision.

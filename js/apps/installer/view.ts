@@ -5,29 +5,32 @@
 // installerUI() controller in index.ts; the view renders state and resolves
 // footer clicks, nothing more.
 
+import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Button,
   Checkbox,
   Icon,
   Progress,
-  Widget,
   ListRow,
-  signal,
-  computed,
-  effect,
   bindWidget,
-  accent,
-  fg,
-  bgInput,
-  bgWindow,
-  type Signal,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as bgInput,
+  windowColor as bgWindow,
+  em,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.ts";
+
+class InstallerPage extends Box {
+  constructor(kind: "welcome" | "finish" | "progress" | "components") {
+    super();
+    this.ariaLabel(`Installer ${kind}`);
+  }
+}
 
 /** Format a byte count in human-friendly SI units (matches the decimal MB the
  *  components page shows). e.g. 4_700_000 → "4.7 MB", 512 → "512 B". */
@@ -63,9 +66,7 @@ export interface FooterCfg {
 
 type Page =
   // Welcome and Finish share the banner layout; `role` keeps the classic
-  // data-page hook (external drivers — scripts/e2e/disc-wizard-shot.mjs,
-  // scripts/linux-demo/disc-boot-cc.mjs — target [data-page] + .setup-* /
-  // .nsis-finish-title, so the port carries them as inert hooks).
+  // External drivers target the visible page and accessible action names.
   | { kind: "banner"; role: "welcome" | "finish"; title: string; text: string }
   | { kind: "components"; title: string; text: string; rows: ComponentRow[] }
   | { kind: "progress" };
@@ -78,7 +79,7 @@ interface ComponentRow extends ComponentSpec {
 export interface InstallerView {
   retitle(title: string): void;
   /** Banner page — used for both Welcome and Finish (role = the classic
-   *  data-page hook external drivers target). */
+   *  semantic page element external drivers target). */
   showBanner(role: "welcome" | "finish", title: string, text: string): void;
   showComponents(title: string, text: string, components: ComponentSpec[]): void;
   /** pkgIds of the checked component rows (empty when not on that page). */
@@ -136,9 +137,8 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 
   // Banner page (Welcome / Finish): accent vertical strip with a large glyph,
   // then a big title + intro copy.
-  function bannerPage(role: "welcome" | "finish", title: string, text: string): Widget {
-    return new Box()
-      .attr("data-page", role)
+  function bannerPage(role: "welcome" | "finish", title: string, text: string): Box {
+    return new InstallerPage(role)
       .flexRow()
       .items("stretch")
       .grow()
@@ -150,7 +150,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .flexRow()
           .items("center")
           .justify("center")
-          .bg(`linear-gradient(160deg, ${accent(0.85)}, ${accent(0.45)})`)
+          .linearGradient(160, [{ color: accent(0.85) }, { color: accent(0.45) }])
           // The glyph uses the window background colour so it reads light on
           // the accent band in light mode (and flips with the theme).
           // (Was `rgb(var(--c-bg))` — a nonexistent token, and --bg-* tokens
@@ -164,20 +164,14 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .justify("center")
           .gap(12)
           .p(22)
-          .child(
-            new Label()
-              .cls(role === "finish" ? "nsis-finish-title" : "nsis-welcome-title")
-              .size("1.4em")
-              .weight(700)
-              .text(title),
-          )
+          .child(new Label(title).size(em(1.4)).weight("bold"))
           .child(new Label().color(fg(0.75)).preLine().text(text)),
       );
   }
 
   // Interior-page header band: bold heading + subtitle, installer glyph at
   // right, divider underneath.
-  function headerBand(head: Widget, sub: Widget): Widget {
+  function headerBand(head: Box | Label, sub: Box | Label): Box {
     return new Box()
       .flexRow()
       .items("center")
@@ -191,7 +185,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .child(headerIcon());
   }
 
-  function progressPage(): Widget {
+  function progressPage(): InstallerPage {
     const stats = new Box()
       .flexRow()
       .justify("between")
@@ -204,12 +198,11 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
     // Error state paints the message in full accent (.setup.is-error).
     const msg = new Label().bindText(message);
     msg.own(effect(() => void msg.color(isError.get() ? accent(1) : fg(0.7))));
-    return new Box()
-      .attr("data-page", "progress")
+    return new InstallerPage("progress")
       .flexCol()
       .grow()
       .minH(0)
-      .child(headerBand(new Label().size("1.1em").weight(700).bindText(heading), msg))
+      .child(headerBand(new Label().size(18).weight("bold").bindText(heading), msg))
       .child(
         new Box()
           .grow()
@@ -221,7 +214,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       );
   }
 
-  function componentsPage(title: string, text: string, rows: ComponentRow[]): Widget {
+  function componentsPage(title: string, text: string, rows: ComponentRow[]): InstallerPage {
     const list = new Box().flexCol().gap(2).wFull().scrollY().border(fg(0.3)).bg(bgInput()).p(6);
     for (const c of rows) {
       const note =
@@ -239,7 +232,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       // for free is replicated explicitly here since ListRow is a plain div;
       // the checkbox's own click is stopped from also bubbling into the
       // row's onClick (which would otherwise double-toggle it back off).
-      check.on("click", (e) => e.stopPropagation());
+      check.onClick(() => ({ type: "consume" }));
       const row = new ListRow({
         onClick: c.locked ? undefined : () => c.checked.set(!c.checked.get()),
       })
@@ -249,8 +242,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
         .child(new Label().flexNone().color(fg(0.6)).tabularNums().text(note));
       list.child(row);
     }
-    return new Box()
-      .attr("data-page", "components")
+    return new InstallerPage("components")
       .flexCol()
       .grow()
       .minH(0)
@@ -280,13 +272,16 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
   function footerBtn(key: "back" | "next" | "cancel", defLabel: string): Button {
     const cfg = btnCfg(key);
     return (
-      new Button(defLabel)
-        .cls(`setup-${key}`) // inert hook for external wizard drivers
+      new Button()
+        .text(defLabel)
+        .ariaLabel(`Installer ${key}`)
         // Absent AND false both hide (classic setFooter semantics).
         .bindHidden(computed(() => !cfg.get()))
         .bindDisabled(computed(() => (cfg.get() || {}).enabled === false))
         .bindText(computed(() => ((cfg.get() || {}) as FooterBtn).label ?? defLabel))
-        .onClick(() => cx.dispatch(key))
+        .onClick(() => {
+          cx.dispatch(key);
+        })
     );
   }
   const footerBar = new Box()
@@ -304,13 +299,14 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 
   // ── Assembly ──────────────────────────────────────────────────────────
   // pages fills, footer pinned at the bottom (classic .setup column).
-  const root = new Window(cx.chrome).fill().bg(bgWindow());
+  const root = cx.window;
+  root.fill().bg(bgWindow());
   if (!mobile) root.minW(400);
   pages.flexCol().grow().minH(0);
   root.child(pages).child(footerBar);
 
   return {
-    retitle: (t) => cx.chrome.setTitle(t),
+    retitle: (t) => cx.window.title(t),
     showBanner: (role, title, text) => page.set({ kind: "banner", role, title, text }),
     showComponents: (title, text, components) =>
       page.set({
@@ -370,7 +366,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
   };
 }
 
-export function buildInstallerView(chrome: WindowChrome): InstallerView {
-  const { dispose, ...handle } = mountView(chrome, installerView);
+export function buildInstallerView(window: Window): InstallerView {
+  const { dispose, ...handle } = mountView(window, installerView);
   return { ...handle, dispose };
 }

@@ -13,15 +13,13 @@ import type {
   ToyGameHandle,
   ObstacleRect,
 } from "../../lib/toy-shell-types.ts";
-import type { PointerSample } from "../../../sdk/platform/dom.ts";
+import type { PointerSample } from "../../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
-// across the dock/watermark. The windowed host ignores selectors (always
-// returns empty), so this is a no-op in app mode but reasonable as default.
+// across the dock/watermark. The windowed host scopes pointer events to its
+// own surface, so the semantic desktop-chrome flag is false in app mode.
 const INVADERS_OBSTACLES = [".yore-window:not(.minimized)"];
-const POINTER_GUARD =
-  ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
-
 const PIXEL = 4;
 const ALIEN_COUNT = 24;
 const ALIEN_W = 8 * PIXEL;
@@ -328,12 +326,24 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
   }
 
-  function drawSprite(sprite: string[], x: number, y: number, scale: number) {
-    const ctx = host.surface.ctx();
+  function drawSprite(
+    primitives: CanvasPrimitive[],
+    sprite: string[],
+    x: number,
+    y: number,
+    scale: number,
+    fill: ReturnType<typeof rgbColor>,
+  ) {
     for (let row = 0; row < sprite.length; row++) {
       const line = sprite[row];
       for (let col = 0; col < line.length; col++) {
-        if (line[col] === "X") ctx.fillRect(x + col * scale, y + row * scale, scale, scale);
+        if (line[col] === "X")
+          primitives.push({
+            type: "rectangle",
+            origin: [x + col * scale, y + row * scale],
+            size: [scale, scale],
+            fill,
+          });
       }
     }
   }
@@ -341,20 +351,16 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   function render() {
     if (!game) return;
     const g = game;
-    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const playerY = H - PLAYER_BOTTOM - PLAYER_H;
     const dark = host.isDark();
-    const accent = dark ? "rgba(220, 240, 255, 1)" : "rgba(20, 50, 120, 1)";
-    const accentDim = dark ? "rgba(220, 240, 255, 0.55)" : "rgba(20, 50, 120, 0.55)";
-    const panelBg = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
-    const panelBorder = dark ? "rgba(140, 195, 255, 0.6)" : "rgba(40, 70, 140, 0.55)";
-    const text = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
-
-    ctx.clearRect(0, 0, W, H);
-
-    ctx.fillStyle = accent;
+    const accent = dark ? rgbColor(220, 240, 255) : rgbColor(20, 50, 120);
+    const accentDim = dark ? rgbColor(220, 240, 255, 0.55) : rgbColor(20, 50, 120, 0.55);
+    const panelBg = dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9);
+    const panelBorder = dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55);
+    const text = dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9);
+    const primitives: CanvasPrimitive[] = [];
     for (const a of g.aliens) {
       if (!a.alive) continue;
       const sprite =
@@ -365,61 +371,108 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
           : a.frame
             ? SPRITE_ALIEN_B1
             : SPRITE_ALIEN_B0;
-      drawSprite(sprite, a.x, a.y, PIXEL);
+      drawSprite(primitives, sprite, a.x, a.y, PIXEL, accent);
     }
 
     if (g.phase !== "gameover") {
-      drawSprite(SPRITE_SHIP, g.player.x, playerY, PIXEL);
+      drawSprite(primitives, SPRITE_SHIP, g.player.x, playerY, PIXEL, accent);
     }
 
-    for (const b of g.bullets) ctx.fillRect(b.x, b.y, BULLET_W, BULLET_H);
-    for (const b of g.bombs) ctx.fillRect(b.x, b.y, BOMB_W, BOMB_H);
+    for (const b of g.bullets)
+      primitives.push({
+        type: "rectangle",
+        origin: [b.x, b.y],
+        size: [BULLET_W, BULLET_H],
+        fill: accent,
+      });
+    for (const b of g.bombs)
+      primitives.push({
+        type: "rectangle",
+        origin: [b.x, b.y],
+        size: [BOMB_W, BOMB_H],
+        fill: accent,
+      });
 
     const now = performance.now();
     for (const e of g.explosions) {
       const age = now - e.t;
       const k = age / EXPLOSION_LIFE_MS;
       const r = 4 + k * 22;
-      ctx.fillStyle = dark
-        ? `rgba(220, 240, 255, ${0.7 * (1 - k)})`
-        : `rgba(20, 50, 120, ${0.7 * (1 - k)})`;
+      const explosionColor = dark
+        ? rgbColor(220, 240, 255, 0.7 * (1 - k))
+        : rgbColor(20, 50, 120, 0.7 * (1 - k));
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        ctx.fillRect(e.x + Math.cos(a) * r - 1.5, e.y + Math.sin(a) * r - 1.5, 3, 3);
+        primitives.push({
+          type: "rectangle",
+          origin: [e.x + Math.cos(a) * r - 1.5, e.y + Math.sin(a) * r - 1.5],
+          size: [3, 3],
+          fill: explosionColor,
+        });
       }
     }
 
     // Score panel + lives glyphs: wallpaper mode only — windowed mode
     // shows them in yore-statusbar.
     if (!host.isWindowed) {
-      ctx.fillStyle = panelBg;
-      ctx.fillRect(20, 20, 280, 36);
-      ctx.strokeStyle = panelBorder;
-      ctx.strokeRect(20.5, 20.5, 280, 36);
-      ctx.fillStyle = text;
-      ctx.font = '20px "VT323", monospace';
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText("INVADERS · SCORE " + g.score, 32, 38);
-
-      ctx.fillStyle = accentDim;
+      primitives.push({
+        type: "rectangle",
+        origin: [20, 20],
+        size: [280, 36],
+        fill: panelBg,
+        stroke: panelBorder,
+      });
+      primitives.push({
+        type: "text",
+        at: [32, 38],
+        text: "INVADERS · SCORE " + g.score,
+        color: text,
+        size: 20,
+        family: "display",
+        align: "left",
+        baseline: "middle",
+      });
       for (let i = 0; i < g.player.lives; i++) {
-        drawSprite(SPRITE_SHIP, W - 36 - i * 26, 28, 2);
+        drawSprite(primitives, SPRITE_SHIP, W - 36 - i * 26, 28, 2, accentDim);
       }
     }
 
     if (g.phase === "gameover" || g.phase === "won") {
-      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = text;
-      ctx.textAlign = "center";
-      ctx.font = '64px "VT323", monospace';
-      ctx.fillText(g.phase === "won" ? "EARTH SAVED" : "GAME OVER", W / 2, H / 2 - 30);
-      ctx.font = '28px "VT323", monospace';
-      ctx.fillText("Score: " + g.score, W / 2, H / 2 + 16);
-      ctx.font = '20px "VT323", monospace';
-      ctx.fillText("Click to restart  ·  ESC to quit", W / 2, H / 2 + 56);
+      primitives.push({
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 - 30],
+        text: g.phase === "won" ? "EARTH SAVED" : "GAME OVER",
+        color: text,
+        size: 64,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 16],
+        text: "Score: " + g.score,
+        color: text,
+        size: 28,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 56],
+        text: "Click to restart  ·  ESC to quit",
+        color: text,
+        size: 20,
+        family: "display",
+        align: "center",
+      });
     }
+    host.surface.scene(primitives, W, H);
   }
 
   function loop(now: number) {
@@ -443,7 +496,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     // Wallpaper mode: the canvas is pointer-events:none, so pointers land on
     // real desktop chrome — skip those so a click on a window/button doesn't
     // fire the cannon. Windowed mode scopes the stream to the canvas already.
-    if (!host.isWindowed && e.hits(POINTER_GUARD)) return;
+    if (!host.isWindowed && e.overInteractiveChrome) return;
     if (e.button !== 0) return;
     if (game.phase === "play") {
       if (game.bullets.length === 0) {

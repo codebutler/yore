@@ -18,37 +18,33 @@
 // construction, signal wiring, and the render calls that consume store
 // results — see .claude/rules/gui-apps.md "Views are UI-only" (issue #438 W4).
 //
-// The article pane is an HtmlView (in-process nested shadow root) inside an
-// ordinary scrollY() Box, NOT a sandboxed iframe — Help renders trusted
-// in-app content (repo docs + registry-generated pages, no scripts), and the
-// Box scrolling in the app shadow root picks up the OS custom scrollbar for
-// free (issue #510; omnia's reader is the sibling shape). Links come back as
-// values via HtmlView.onLink — no contentDocument wiring.
+// The article pane is a retained HtmlDocument inside an ordinary scrollY()
+// Box, not a browsing context — Help renders trusted in-app content (repo docs
+// + registry-generated pages, no scripts). The renderer owns the nested
+// content boundary and opaque markdown recipe; links return as href values.
 
 import {
-  Window,
   Box,
   Label,
   Icon,
   TabbedPane,
-  HtmlView,
+  HtmlDocument,
   Toolbar,
   NavGroup,
   Tree,
   Span,
   SplitView,
   ListRow,
-  signal,
-  computed,
   bindWidget,
-  accent,
-  fg,
-  bgWindow,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../app-registry.ts";
-import { mdToHtml, MARKDOWN_CSS } from "../../markdown.ts";
+import { mdToHtml } from "../../markdown.ts";
 import { linkifyInlineCode } from "./api-doc.ts";
 import {
   TITLE,
@@ -91,6 +87,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
 
   const tree = new Tree()
     .padY(4)
+    .color(fg(0.9))
     .onSelect((id, kind) => {
       if (kind === "leaf") select(id);
     })
@@ -107,9 +104,9 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   }
 
   // help:// links inside the rendered page route back into the tree; http(s)
-  // links open in the browser. HtmlView.onLink hands back href VALUES (and
-  // always consumes the click — an in-process <a> must never really navigate).
-  const article = new HtmlView().css(MARKDOWN_CSS).onLink((href) => {
+  // links open in the browser. HtmlDocument.onLink hands back href values and
+  // always consumes the click so in-process content never navigates the shell.
+  const article = new HtmlDocument("markdown").onLink((href) => {
     if (href.startsWith("help://")) {
       select(href.slice("help://".length));
     } else if (/^https?:\/\//.test(href)) {
@@ -129,7 +126,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     if (helpHistory.current() !== value) return;
     const html = mdToHtml(linkifyInlineCode(md, helpIndex.linkMap()));
     article.loadHtml(`<div class="md-doc">${html}</div>`);
-    articlePane.resetScroll(0);
+    articlePane.scrollTo(0, 0);
   }
 
   // Reflect the active topic in the tree, the Index list, the window title,
@@ -139,7 +136,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     renderTree();
     currentSig.set(value);
     const label = outline.labelOf.get(value);
-    cx.chrome.setTitle(label && value !== "welcome" ? `Help — ${label}` : TITLE);
+    cx.window.title(label && value !== "welcome" ? `Help — ${label}` : TITLE);
     locatorText.set(breadcrumb(outline.labelOf, outline.parentOf, value));
   }
 
@@ -238,7 +235,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .child(paneTabs)
     // The sidebar (Contents tree / Index list) uses the smaller 10px custom
     // scrollbar; the wider default 16px would crowd the narrow 209px rail.
-    .child(new Box().grow().scrollY().cls("yore-scroll-thin").child(tree).child(indexList));
+    .child(new Box().grow().scrollY().thinScrollbar().child(tree).child(indexList));
 
   // ── Assembly ────────────────────────────────────────────────────────
   const split = new SplitView(leftPane, articlePane, {
@@ -249,7 +246,8 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .grow()
     .minH(0);
 
-  const root = new Window(cx.chrome).fill().minH(0).child(toolbar.flexNone()).child(split);
+  cx.window.fill().minH(0);
+  const root = cx.window.child(toolbar.flexNone()).child(split);
 
   async function navigate(value: string | null): Promise<void> {
     await helpIndex.ensureLoaded();
@@ -262,7 +260,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   return { root, navigate };
 }
 
-export function buildHelpView(chrome: WindowChrome): HelpView {
-  const { navigate, dispose } = mountView(chrome, helpView);
+export function buildHelpView(window: Window): HelpView {
+  const { navigate, dispose } = mountView(window, helpView);
   return { navigate, dispose };
 }

@@ -26,7 +26,7 @@ export function create() {
       minHeight: 260,
       hideOnClose: true, // tray-resident: × hides so reminders keep firing
     },
-    (chrome) => buildTasksView(chrome),
+    (window) => buildTasksView(window),
     {
       async onShow(view) {
         ensureTray({ onClick: () => toggleAppVisibility("tasks") });

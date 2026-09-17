@@ -6,15 +6,21 @@
 // AudioContext/AudioNode itself).
 //
 // #807 DOM-free port: every `AudioContext`/`AudioNode` this file used to hold
-// is gone. `getAudioCtx()`/`audioNow()`/`audioOutputLatencySec()` (the loose
-// sdk/platform/audio.ts seam) supply plain numbers; the live context/destination that
-// must reach the UMD `Soundfont.instrument()` call and the drum synth stay
-// OPAQUE (`unknown`) here — each of those seams takes `unknown` on ITS side
-// and casts once internally, so this file never names an audio type at all.
+// is gone. `getAudioCtx()`/`audioNow()`/`audioOutputLatencySec()` (the
+// sdk/platform/audio.ts seam) supply plain numbers; the live context/destination
+// needed by the UMD `Soundfont.instrument()` call and drum synth remain inside
+// this renderer boundary, so the app module never names a native audio type.
 
-import { loadScript } from "../../audio.ts";
-import { getAudioCtx, audioNow, audioOutputLatencySec } from "../../../sdk/platform/audio.ts";
+import { loadRuntimeBundle } from "../../../sdk/platform/vendors/runtime-bundle.ts";
+import {
+  ensureAudio,
+  getAudioCtx,
+  getMasterGain,
+  audioNow,
+  audioOutputLatencySec,
+} from "../../../sdk/platform/audio.ts";
 import { playDrumHit } from "../../../sdk/platform/drum-synth.ts";
+import type { AmpMidi } from "./backend.ts";
 
 const SOUNDFONT_PLAYER_URL = new URL(
   "../../../vendor/soundfont-player/soundfont-player.js",
@@ -177,13 +183,8 @@ type SoundfontModule = {
 };
 const globalWithSoundfont = globalThis as { Soundfont?: SoundfontModule };
 
-type SfNote = { time: number; duration: number; midi: number; name: string; velocity: number };
-type SfTrack = {
-  notes: SfNote[];
-  channel?: number;
-  instrument: { number: number; percussion?: boolean };
-};
-type SfMidi = { tracks: SfTrack[]; duration?: number };
+type SfTrack = AmpMidi["tracks"][number];
+type SfMidi = AmpMidi;
 // Anything schedulable-then-stoppable: soundfont handles + drum-synth nodes.
 type Stoppable = { stop: (when?: number) => void };
 
@@ -204,9 +205,10 @@ export class SoundfontBackend {
   tickTimerId: number | null = null;
   mutedChannels: Set<number> = new Set();
 
-  async init(_audioCtx: unknown, destination: unknown) {
-    this.destination = destination;
-    await loadScript(SOUNDFONT_PLAYER_URL);
+  async init() {
+    ensureAudio();
+    this.destination = getMasterGain();
+    await loadRuntimeBundle(SOUNDFONT_PLAYER_URL);
   }
 
   _trackInstrumentName(track: SfTrack) {
@@ -245,7 +247,7 @@ export class SoundfontBackend {
     await Promise.all([...names].map((n) => this._loadInstrument(n)));
   }
 
-  isReady(midi: SfMidi | null) {
+  isReady(midi?: SfMidi) {
     if (!midi) return false;
     for (const track of midi.tracks) {
       if (track.notes.length === 0 || track.instrument.percussion) continue;

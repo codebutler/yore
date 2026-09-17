@@ -20,6 +20,8 @@
 //   mountDevice()?         picker-style mount → volume path | null (cancel)
 //   eject(path)            eject if this type owns `path` → boolean
 
+import { canPickHostDirectory } from "../../sdk/platform/files.ts";
+
 // A VFS file record — only the fields the mounters below read (matches
 // js/vfs/iso-mount.ts's MountableEntry, the shape stat()/list() entries
 // carry throughout js/vfs).
@@ -57,7 +59,7 @@ const MOUNTERS: Mounter[] = [
     type: "host",
     argForm: "host",
     summary: "pick a folder on the host computer to mount",
-    available: () => typeof window !== "undefined" && "showDirectoryPicker" in window,
+    available: canPickHostDirectory,
     mountDevice: async () => (await import("./host-mount.ts")).mountHostFolder(),
     eject: async (path: string) => (await import("./host-mount.ts")).ejectHostMount(path),
   },

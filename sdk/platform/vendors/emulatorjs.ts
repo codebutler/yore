@@ -1,9 +1,6 @@
 // sdk/platform/vendors/emulatorjs.ts — EmulatorJS vendor wrapper (#627
-// Phase 3 §5). Moved verbatim (same globals, same load order, same script
-// tag) out of js/apps/retro/player.ts, the script player.html runs inside
-// the Retro app's same-origin iframe — that file is now DOM-free program
-// code like every other ported app file, so the third-party glue lives
-// here instead: EmulatorJS's loader.js ships no types and reads its whole
+// Phase 3 §5). EmulatorJS's renderer-owned player document lives beside this
+// module under vendors/emulatorjs/. Its loader.js ships no types and reads its whole
 // configuration off `window` globals, and it is itself pulled in by a plain
 // `<script>` tag appended at runtime (per CLAUDE.md, vendored JS comes in as
 // a global script, never from a CDN).

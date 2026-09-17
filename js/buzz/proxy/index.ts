@@ -4,19 +4,16 @@
 import type { ProxyConn, ProxyModule } from "../../vnet/proxy/types.ts";
 import { handleIrcConnection } from "./irc/session.ts";
 import { handleOscarConnection } from "./oscar/session.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 export const IRC_PORT = 6667;
 export const OSCAR_PORT = 5190;
 
 function dbg(...args: unknown[]): void {
-  try {
-    if (
-      globalThis.localStorage?.getItem("yore.buzz.ircDebug") === "1" ||
-      globalThis.localStorage?.getItem("yore.buzz.oscarDebug") === "1"
-    ) {
-      console.log("[buzz-proxy]", ...args);
-    }
-  } catch {
-    /* */
+  if (
+    readLocalStorage("yore.buzz.ircDebug") === "1" ||
+    readLocalStorage("yore.buzz.oscarDebug") === "1"
+  ) {
+    console.log("[buzz-proxy]", ...args);
   }
 }
 

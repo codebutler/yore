@@ -30,6 +30,7 @@ import {
 import { isUserReadOnly } from "./user-write-policy.ts";
 import {
   createWriter,
+  liveWriteSize,
   recordParts,
   coalesceBlob,
   storedPartsPayload,
@@ -37,7 +38,14 @@ import {
   type VfsWriter,
 } from "./open-write.ts";
 export type { OpenWriteOpts, VfsWriter } from "./open-write.ts";
-export { recordParts, coalesceBlob, partsByteLength, truncateParts } from "./open-write.ts";
+export {
+  recordParts,
+  coalesceBlob,
+  partsByteLength,
+  truncateParts,
+  liveWriteSize,
+  liveWriteSizes,
+} from "./open-write.ts";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -522,7 +530,12 @@ export async function stat(path: string): Promise<VfsEntry | null> {
   if (backend) {
     const sub = subPathFor(backend, path);
     const rec = await backend.fs.stat(sub);
-    if (rec) return reshape(backend, [rec])[0];
+    if (rec) {
+      const entry = reshape(backend, [rec])[0];
+      const live = liveWriteSize(path);
+      if (live != null && entry.type !== "folder") return { ...entry, size: live };
+      return entry;
+    }
   }
   // An intermediate folder synthesized from mounts beneath it. None of
   // our current mounts have intermediate paths above their root, so this
@@ -1359,5 +1372,5 @@ export const vfs = {
   deleteVersionById,
 };
 
-// Dev convenience: window.vfs in the browser console.
-if (typeof window !== "undefined") setDevHook("vfs", vfs);
+// Dev convenience: vfs in the browser console.
+setDevHook("vfs", vfs);

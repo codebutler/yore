@@ -1,0 +1,74 @@
+[
+  {
+    "content": "Name",
+    "rects": [
+      {
+        "height": 20,
+        "left": 0,
+        "top": 0,
+        "width": 32
+      },
+      {
+        "height": 10,
+        "left": 42,
+        "top": 0,
+        "width": 258
+      }
+    ],
+    "width": 300
+  },
+  {
+    "content": "Name",
+    "rects": [
+      {
+        "height": 20,
+        "left": 0,
+        "top": 0,
+        "width": 32
+      },
+      {
+        "height": 10,
+        "left": 42,
+        "top": 0,
+        "width": 158
+      }
+    ],
+    "width": 200
+  },
+  {
+    "content": "Longer name",
+    "rects": [
+      {
+        "height": 20,
+        "left": 0,
+        "top": 0,
+        "width": 88
+      },
+      {
+        "height": 10,
+        "left": 98,
+        "top": 0,
+        "width": 102
+      }
+    ],
+    "width": 200
+  },
+  {
+    "content": "Longer name",
+    "rects": [
+      {
+        "height": 20,
+        "left": 0,
+        "top": 0,
+        "width": 88
+      },
+      {
+        "height": 10,
+        "left": 98,
+        "top": 0,
+        "width": 0
+      }
+    ],
+    "width": 40
+  }
+]

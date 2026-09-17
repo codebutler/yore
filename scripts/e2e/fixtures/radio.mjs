@@ -1,0 +1,459 @@
+import { radioFixture } from "/sdk/gui/fixtures/radio.ts";
+import { Checkbox } from "/sdk/gui/widgets/checkbox.ts";
+import { Button } from "/sdk/gui/widgets/button.ts";
+import { Column } from "/sdk/gui/widgets/column.ts";
+import { Radio } from "/sdk/gui/widgets/radio.ts";
+import { createSemanticGroupScope } from "/sdk/gui/semantic-group-scope.ts";
+import { DomWidgetRenderer } from "/sdk/platform/renderer/dom-renderer.ts";
+import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
+
+export function mountRadioFixture(multipleChecked = false) {
+  const host = document.createElement("div");
+  host.style.cssText =
+    "position:fixed;left:20px;top:20px;width:80px;height:80px;z-index:2147483647";
+  document.body.append(host);
+  const environment = createDomUiEnvironment(host);
+  const fixture = radioFixture(multipleChecked);
+  const changes = [];
+  let focused = -1;
+  fixture.radios.forEach((radio, index) =>
+    radio.onFocusEvent((event) => {
+      if (event.focused) focused = index;
+      else if (focused === index) focused = -1;
+    }),
+  );
+  fixture.radios.forEach((radio, index) =>
+    radio.onChange((checked) => changes.push({ index, checked })),
+  );
+  environment.mount(fixture.root);
+  return {
+    ...fixture,
+    changes,
+    focus: () => focused,
+    states: () =>
+      fixture.radios.map((radio) => ({
+        checked: radio.isChecked(),
+        semantic: radio.state.semantics.checked,
+      })),
+    dispose() {
+      environment.dispose();
+      host.remove();
+    },
+  };
+}
+
+export function mountNativeCheckOverlapContract() {
+  const host = document.createElement("div");
+  host.style.cssText =
+    "position:fixed;left:700px;top:20px;z-index:2147483647;background:white;padding:8px";
+  host.innerHTML = `<input aria-label="Overlap checkbox" type="checkbox"><input aria-label="Overlap radio A" name="overlap" type="radio" checked><input aria-label="Overlap radio B" name="overlap" type="radio">`;
+  document.body.append(host);
+  const checkbox = host.children[0];
+  const radioA = host.children[1];
+  const radioB = host.children[2];
+  const trace = [];
+  for (const control of [checkbox, radioA, radioB])
+    for (const type of ["pointerdown", "pointerup", "click", "input", "change"])
+      control.addEventListener(type, (event) => {
+        trace.push({
+          control: control.getAttribute("aria-label"),
+          type,
+          trusted: event.isTrusted,
+          checkbox: checkbox.checked,
+          radioA: radioA.checked,
+          radioB: radioB.checked,
+        });
+      });
+  return {
+    reset() {
+      trace.length = 0;
+      checkbox.checked = false;
+      radioA.checked = true;
+      radioB.checked = false;
+    },
+    clickCheckbox: () => checkbox.click(),
+    clickRadioB: () => radioB.click(),
+    read: () => ({
+      checkbox: checkbox.checked,
+      radioA: radioA.checked,
+      radioB: radioB.checked,
+      trace: [...trace],
+    }),
+    dispose: () => host.remove(),
+  };
+}
+
+export function mountDomCheckTransactionFixture() {
+  const host = document.createElement("div");
+  host.style.cssText =
+    "position:fixed;left:700px;top:120px;z-index:2147483647;background:white;padding:8px";
+  document.body.append(host);
+  const environment = createDomUiEnvironment(host);
+  const defaultA = new Radio(true).group("same-name").controlId("default-radio-a");
+  const defaultB = new Radio(true).group("same-name").controlId("default-radio-b");
+  const defaultMountA = environment.mount(new Column().child(defaultA));
+  const defaultMountB = environment.mount(new Column().child(defaultB));
+  const defaultNames = [
+    host.querySelector("#default-radio-a").name,
+    host.querySelector("#default-radio-b").name,
+  ];
+  const defaultStates = [defaultA.isChecked(), defaultB.isChecked()];
+  defaultMountB.dispose();
+  defaultMountA.dispose();
+  const semanticGroupScope = createSemanticGroupScope();
+  const firstRoot = new Column();
+  const secondRoot = new Column();
+  const failureRootA = new Column();
+  const failureRootB = new Column();
+  const first = new Radio(true).group("shared").controlId("transaction-radio-a");
+  const authoredPeer = new Radio().group("shared").controlId("transaction-radio-c");
+  const second = new Radio().group("shared").controlId("transaction-radio-b");
+  const authoredCheckbox = new Checkbox().controlId("transaction-checkbox");
+  const overlapCheckbox = new Checkbox().controlId("migrated-overlap-checkbox");
+  const overlapRadioA = new Radio(true)
+    .group("overlap-shared")
+    .controlId("migrated-overlap-radio-a");
+  const overlapRadioB = new Radio().group("overlap-shared").controlId("migrated-overlap-radio-b");
+  const lifecycleCheckbox = new Checkbox().controlId("lifecycle-checkbox");
+  const incomingFront = new Radio(true).group("shared").controlId("incoming-front-radio");
+  const failureRadioA = new Radio(true).group("failure-shared").controlId("failure-radio-a");
+  const failureRadioB = new Radio().group("failure-shared").controlId("failure-radio-b");
+  const throwingCheckbox = new Checkbox().controlId("throwing-checkbox");
+  firstRoot.children([
+    first,
+    authoredPeer,
+    authoredCheckbox,
+    overlapCheckbox,
+    overlapRadioA,
+    overlapRadioB,
+    lifecycleCheckbox,
+  ]);
+  secondRoot.child(second);
+  failureRootA.children([failureRadioA, throwingCheckbox]);
+  failureRootB.child(failureRadioB);
+  const firstMount = environment.mount(firstRoot, { semanticGroupScope });
+  const secondMount = environment.mount(secondRoot, { semanticGroupScope });
+  const failureMountA = environment.mount(failureRootA, { semanticGroupScope });
+  const failureMountB = environment.mount(failureRootB, { semanticGroupScope });
+  let failureNativeChanges = 0;
+  let throwNextPress = true;
+  let throwingPresses = 0;
+  host.querySelector("#failure-radio-b").addEventListener("change", () => {
+    failureNativeChanges += 1;
+  });
+  throwingCheckbox.onClick(() => {
+    throwingPresses += 1;
+    if (!throwNextPress) return { type: "ignored" };
+    throwNextPress = false;
+    throw new Error("injected check press failure");
+  });
+  const trace = [];
+  let nativeChangeBubbles = 0;
+  let checkboxChangeResponse = "ignored";
+  let mutateLifecycleOnPress = false;
+  let lifecyclePresses = 0;
+  host.addEventListener("change", () => {
+    nativeChangeBubbles += 1;
+  });
+  for (const [name, control] of [
+    ["a", first],
+    ["b", second],
+    ["c", authoredPeer],
+    ["checkbox", authoredCheckbox],
+  ]) {
+    control.onClick(() => {
+      trace.push({ stage: "press", name, checked: control.isChecked() });
+      return { type: "ignored" };
+    });
+    control.onChange((checked) => trace.push({ stage: "change", name, checked }));
+  }
+  overlapCheckbox.onChangeEvent(() => ({ type: checkboxChangeResponse }));
+  lifecycleCheckbox.onClick(() => {
+    lifecyclePresses += 1;
+    if (!mutateLifecycleOnPress) return { type: "ignored" };
+    mutateLifecycleOnPress = false;
+    firstRoot.remove(lifecycleCheckbox);
+    firstRoot.append(lifecycleCheckbox);
+    firstRoot.flush();
+    return { type: "ignored" };
+  });
+  const readNative = (id) => {
+    const control = host.querySelector(`#${id}`);
+    return {
+      checked: control.checked,
+      ariaChecked: control.getAttribute("aria-checked"),
+      name: control.name,
+    };
+  };
+  const read = () => ({
+    semantic: {
+      a: first.isChecked(),
+      b: second.isChecked(),
+      c: authoredPeer.isChecked(),
+      checkbox: authoredCheckbox.isChecked(),
+    },
+    native: {
+      a: readNative("transaction-radio-a"),
+      b: readNative("transaction-radio-b"),
+      c: readNative("transaction-radio-c"),
+      checkbox: readNative("transaction-checkbox"),
+    },
+    trace: [...trace],
+    overlap: {
+      checkbox: overlapCheckbox.isChecked(),
+      radioA: overlapRadioA.isChecked(),
+      radioB: overlapRadioB.isChecked(),
+    },
+    nativeChangeBubbles,
+    lifecycle: { checked: lifecycleCheckbox.isChecked(), presses: lifecyclePresses },
+  });
+  return {
+    read,
+    defaultIsolation: { names: defaultNames, states: defaultStates },
+    clearTrace: () => (trace.length = 0),
+    cancelCheckboxWithAuthoredWrite() {
+      authoredCheckbox.onClick(() => {
+        authoredCheckbox.checked(true);
+        return { type: "prevent-default" };
+      });
+    },
+    cancelRadioWithPeerWrite() {
+      second.onClick(() => {
+        authoredPeer.checked(true);
+        return { type: "prevent-default" };
+      });
+    },
+    activateCheckbox: () => authoredCheckbox.activate(),
+    activateSecond: () => second.activate(),
+    setCheckbox(value) {
+      authoredCheckbox.checked(value).flush();
+    },
+    setCheckboxChangeResponse(value) {
+      checkboxChangeResponse = value;
+      nativeChangeBubbles = 0;
+    },
+    resetOverlap() {
+      overlapCheckbox.checked(false);
+      overlapRadioA.checked(true);
+      overlapRadioB.checked(false).flush();
+    },
+    activateOverlapCheckbox: () => overlapCheckbox.activate(),
+    activateOverlapRadioB: () => overlapRadioB.activate(),
+    mutateLifecycleOnNextPress() {
+      mutateLifecycleOnPress = true;
+    },
+    insertCheckedAtFront() {
+      const incumbent = host.querySelector("#transaction-radio-c");
+      firstRoot.insert(incomingFront, 0);
+      firstRoot.flush();
+      const incoming = host.querySelector("#incoming-front-radio");
+      return {
+        sameIncumbentNode: host.querySelector("#transaction-radio-c") === incumbent,
+        semantic: {
+          incoming: incomingFront.isChecked(),
+          a: first.isChecked(),
+          b: second.isChecked(),
+          c: authoredPeer.isChecked(),
+        },
+        native: {
+          incoming: { checked: incoming.checked, name: incoming.name },
+          a: readNative("transaction-radio-a"),
+          b: readNative("transaction-radio-b"),
+          c: readNative("transaction-radio-c"),
+        },
+      };
+    },
+    emitUnpairedCheckboxChange(value) {
+      const control = host.querySelector("#transaction-checkbox");
+      control.checked = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    failSecondProjectionDuringActivation() {
+      const prototype = DomWidgetRenderer.prototype;
+      const original = prototype.prepareCheckProjection;
+      let preparedCount = 0;
+      let injected = false;
+      prototype.prepareCheckProjection = function (...args) {
+        const prepared = original.apply(this, args);
+        preparedCount += 1;
+        if (preparedCount !== 2) return prepared;
+        return {
+          ...prepared,
+          commit() {
+            injected = true;
+            throw new Error("injected second DOM check projection failure");
+          },
+        };
+      };
+      let error = null;
+      try {
+        failureRadioB.activate();
+      } catch (cause) {
+        error = String(cause?.message ?? cause);
+      } finally {
+        prototype.prepareCheckProjection = original;
+      }
+      return {
+        error,
+        injected,
+        preparedCount,
+        failureState: {
+          semantic: [failureRadioA.isChecked(), failureRadioB.isChecked()],
+          native: [readNative("failure-radio-a"), readNative("failure-radio-b")],
+          nativeChanges: failureNativeChanges,
+        },
+        state: read(),
+      };
+    },
+    throwThenActivateAgain() {
+      throwingCheckbox.activate();
+      const first = {
+        semantic: throwingCheckbox.isChecked(),
+        native: host.querySelector("#throwing-checkbox").checked,
+        presses: throwingPresses,
+      };
+      throwingCheckbox.activate();
+      return {
+        first,
+        second: {
+          semantic: throwingCheckbox.isChecked(),
+          native: host.querySelector("#throwing-checkbox").checked,
+          presses: throwingPresses,
+        },
+      };
+    },
+    failPartialMount() {
+      const before = host.childElementCount;
+      const original = host.append;
+      host.append = function (...nodes) {
+        if (nodes.some((node) => node instanceof HTMLElement && node.tagName !== "STYLE"))
+          throw new Error("injected DOM root append failure");
+        return original.apply(this, nodes);
+      };
+      let error = null;
+      try {
+        environment.mount(new Column().child(new Radio(true).group("shared")), {
+          semanticGroupScope,
+        });
+      } catch (cause) {
+        error = String(cause?.message ?? cause);
+      } finally {
+        host.append = original;
+      }
+      return { before, after: host.childElementCount, error, state: read() };
+    },
+    dispose() {
+      failureMountB.dispose();
+      failureMountA.dispose();
+      secondMount.dispose();
+      firstMount.dispose();
+      environment.dispose();
+      host.remove();
+    },
+  };
+}
+
+export function mountShadowCheckScopeFixture() {
+  const owner = document.createElement("div");
+  owner.style.cssText =
+    "position:fixed;left:520px;top:260px;z-index:2147483647;background:white;padding:8px;display:flex;gap:12px";
+  const hostA = document.createElement("div");
+  const hostB = document.createElement("div");
+  owner.append(hostA, hostB);
+  document.body.append(owner);
+  const shadowA = hostA.attachShadow({ mode: "open" });
+  const shadowB = hostB.attachShadow({ mode: "open" });
+  const environment = createDomUiEnvironment(owner);
+  const semanticGroupScope = createSemanticGroupScope();
+  const radioA = new Radio(true).group("shadow-shared").controlId("shadow-radio-a");
+  const buttonA = new Button("Between A").controlId("shadow-button-a");
+  const buttonB = new Button("Between B").controlId("shadow-button-b");
+  const radioB = new Radio().group("shadow-shared").controlId("shadow-radio-b");
+  const rootA = new Column().children([radioA, buttonA]);
+  const rootB = new Column().children([buttonB, radioB]);
+  const rendererA = new DomWidgetRenderer(shadowA, "direct");
+  const rendererB = new DomWidgetRenderer(shadowB, "direct");
+  const mountA = rootA.mount(rendererA, shadowA, environment, { semanticGroupScope });
+  const mountB = rootB.mount(rendererB, shadowB, environment, { semanticGroupScope });
+  const arrowTrace = [];
+  let preventArrow = false;
+  radioB.onClick(() => {
+    arrowTrace.push({ stage: "press", checked: radioB.isChecked() });
+    if (!preventArrow) return { type: "ignored" };
+    radioA.checked(true);
+    return { type: "prevent-default" };
+  });
+  radioB.onChange((checked) => arrowTrace.push({ stage: "change", checked }));
+  const deepestActiveId = () => {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    return active?.id ?? "";
+  };
+  return {
+    selectB() {
+      radioB.checked(true).flush();
+    },
+    resetArrow(prevent = false) {
+      preventArrow = prevent;
+      arrowTrace.length = 0;
+      radioA.checked(true);
+      radioB.checked(false).flush();
+      radioA.focus();
+    },
+    focusA: () => radioA.focus(),
+    focusButtonA: () => buttonA.focus(),
+    read: () => ({
+      semantic: [radioA.isChecked(), radioB.isChecked()],
+      native: [
+        shadowA.querySelector("#shadow-radio-a").checked,
+        shadowB.querySelector("#shadow-radio-b").checked,
+      ],
+      names: [
+        shadowA.querySelector("#shadow-radio-a").name,
+        shadowB.querySelector("#shadow-radio-b").name,
+      ],
+      rootsDifferent:
+        shadowA.querySelector("#shadow-radio-a").getRootNode() !==
+        shadowB.querySelector("#shadow-radio-b").getRootNode(),
+      active: deepestActiveId(),
+      arrowTrace: [...arrowTrace],
+    }),
+    dispose() {
+      mountB.dispose();
+      mountA.dispose();
+      environment.dispose();
+      owner.remove();
+    },
+  };
+}
+
+export function mountCheckboxFormContract() {
+  const form = document.createElement("form");
+  form.style.cssText =
+    "position:fixed;left:520px;top:420px;z-index:2147483647;background:white;padding:8px";
+  const nativeSubmit = document.createElement("button");
+  nativeSubmit.type = "submit";
+  nativeSubmit.textContent = "Native submit";
+  form.append(nativeSubmit);
+  document.body.append(form);
+  const environment = createDomUiEnvironment(form);
+  const checkbox = new Checkbox("Form checkbox").controlId("form-checkbox");
+  environment.mount(new Column().child(checkbox));
+  let submits = 0;
+  let presses = 0;
+  form.addEventListener("submit", (event) => {
+    submits += 1;
+    event.preventDefault();
+  });
+  checkbox.onClick(() => {
+    presses += 1;
+  });
+  return {
+    focus: () => checkbox.focus(),
+    read: () => ({ checked: checkbox.isChecked(), submits, presses }),
+    dispose() {
+      environment.dispose();
+      form.remove();
+    },
+  };
+}

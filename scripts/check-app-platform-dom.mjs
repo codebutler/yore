@@ -1,0 +1,92 @@
+#!/usr/bin/env bun
+// App semantic-boundary gate for #950.
+//
+// Production app modules must depend on semantic toolkit/window APIs, never
+// on the aggregate platform DOM adapter or native window-policy internals.
+// Tests are excluded because they may exercise those boundaries directly.
+
+import ts from "typescript-api";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
+
+const root = process.cwd();
+const appsDir = resolve(root, "js/apps");
+const forbiddenModules = new Set([
+  resolve(root, "sdk/platform/dom.ts"),
+  resolve(root, "sdk/platform/window.ts"),
+  resolve(root, "js/window-manager/window-el.ts"),
+  resolve(root, "js/window-manager/semantic-window.ts"),
+]);
+const files = [];
+
+function walk(directory) {
+  for (const entry of readdirSync(directory)) {
+    const file = resolve(directory, entry);
+    if (statSync(file).isDirectory()) walk(file);
+    else if (/\.(ts|tsx|js|mjs)$/.test(file) && !/\.test\.[jt]sx?$/.test(file)) files.push(file);
+  }
+}
+walk(appsDir);
+
+const findings = [];
+for (const file of files) {
+  const rel = relative(root, file);
+  const source = ts.createSourceFile(
+    rel,
+    readFileSync(file, "utf8"),
+    ts.ScriptTarget.ES2022,
+    true,
+    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+
+  const check = (node, specifier) => {
+    if (!specifier.startsWith(".")) return;
+    const resolved = resolve(dirname(file), specifier);
+    const target = forbiddenModules.has(resolved)
+      ? resolved
+      : forbiddenModules.has(`${resolved}.ts`)
+        ? `${resolved}.ts`
+        : null;
+    if (!target) return;
+    const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
+    findings.push(
+      `${rel}:${line + 1}:${character + 1}: imports ${specifier} (${relative(root, target)})`,
+    );
+  };
+
+  const visit = (node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      check(node, node.moduleSpecifier.text);
+    }
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length > 0 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      check(node.arguments[0], node.arguments[0].text);
+    }
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      const literal = node.argument.literal;
+      if (ts.isStringLiteral(literal)) check(node, literal.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+}
+
+if (findings.length > 0) {
+  console.error(
+    "✗ app semantic-boundary gate: production js/apps imports a forbidden native window/platform seam:",
+  );
+  for (const finding of findings) console.error(`  ${finding}`);
+  process.exit(1);
+}
+
+console.log(
+  `✓ app semantic-boundary gate: ${files.length} production app files use focused seams.`,
+);

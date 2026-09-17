@@ -21,7 +21,7 @@ export function ensureTray({ onClick }: { onClick?: () => void } = {}): void {
   addTray({
     id: "tasks",
     label: "Tasks",
-    icon: "px-checklist",
+    icon: "px-list-box",
     onClick: onClick || (() => {}),
   });
   refresh();

@@ -112,3 +112,4 @@ scripts/e2e/clipboard-guest/ca-bundle.crt
 # built out of tree — never committed.
 .gecko-tmp/
 scripts/e2e/guest-probe/dist/
+.tmp-bun/

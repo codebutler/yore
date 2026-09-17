@@ -1,22 +1,21 @@
-// Calendar event-editor view — the toolkit chrome for ONE editor window: a
-// scrollable form host (filled by the calendar-editor-window.ts driver — the
-// whole event form is irreducibly-DOM: date/time/checkbox/radio/custom-select/
-// chips widgets the toolkit doesn't model) over an actions row (Delete · Cancel
-// · Save). All collect/save/delete/invite logic lives in index.ts. Zero app CSS.
+// Calendar event-editor view — a scrollable toolkit form over the
+// Delete · Cancel · Save action row.
 
 import {
-  Window,
   Box,
   Button,
   Spacer,
-  accent,
-  fg,
-  danger,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  dangerColor as danger,
+  windowColor as bgWindow,
+  type Window,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface CalendarEditorViewOpts {
+  form: Widget;
   isNew: boolean;
   onSave: () => void;
   onCancel: () => void;
@@ -25,16 +24,15 @@ export interface CalendarEditorViewOpts {
 
 export interface CalendarEditorViewHandle {
   root: Window;
-  /** Hand the scrollable form host to the driver. */
-  withFormHost: (fn: (el: Host) => void) => void;
+  dispose(): void;
   setDeleteEnabled: (on: boolean) => void;
 }
 
-export function buildCalendarEditorView(
-  chrome: WindowChrome,
+function calendarEditorView(
+  window: Window,
   opts: CalendarEditorViewOpts,
-): CalendarEditorViewHandle {
-  const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll();
+): Omit<CalendarEditorViewHandle, "dispose"> {
+  const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll().child(opts.form);
 
   const deleteBtn = new Button("Delete")
     .color(danger())
@@ -51,7 +49,7 @@ export function buildCalendarEditorView(
     .children([deleteBtn, new Spacer(), cancelBtn, saveBtn]);
 
   // Escape closes the editor without saving (matches the classic key handler).
-  chrome.onKey((k) => {
+  window.onKey((k) => {
     if (k.key === "Escape") {
       opts.onCancel();
       return true;
@@ -59,16 +57,18 @@ export function buildCalendarEditorView(
     return false;
   });
 
-  const root = new Window(chrome)
-    .flexCol()
-    .fill()
-    .bg("var(--bg-window)")
-    .color(fg())
-    .children([formHost, actions]);
+  const root = window;
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([formHost, actions]);
 
   return {
     root,
-    withFormHost: (fn) => formHost.hostEl(fn),
     setDeleteEnabled: (on) => void deleteBtn.disabled(!on),
   };
+}
+
+export function buildCalendarEditorView(
+  window: Window,
+  opts: CalendarEditorViewOpts,
+): CalendarEditorViewHandle {
+  return mountView(window, () => calendarEditorView(window, opts));
 }

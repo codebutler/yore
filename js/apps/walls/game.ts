@@ -10,7 +10,8 @@
 // of the yore-window, just balls bouncing in a rectangle.
 
 import type { ToyHost, CreateGameOpts } from "../../lib/toy-shell-types.ts";
-import type { KeySample, PointerSample } from "../../../sdk/platform/dom.ts";
+import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 
 const CELL = 10;
 const BALL_R = 6;
@@ -19,9 +20,6 @@ const WALL_SPEED = 700;
 const TARGET_PCT = 0.75;
 const START_LIVES = 3;
 const LIFE_BONUS_PER_LEVEL = 1;
-const POINTER_GUARD =
-  ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
-
 const CELL_OPEN = 0;
 const CELL_WALL = 2;
 const CELL_CAPTURED = 3;
@@ -413,20 +411,24 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   }
 
   function render() {
-    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
-    const accent = dark ? "rgba(220, 240, 255, 1)" : "rgba(20, 50, 120, 1)";
-    const accentDim = dark ? "rgba(220, 240, 255, 0.55)" : "rgba(20, 50, 120, 0.55)";
-    const capturedFill = dark ? "rgba(140, 195, 255, 0.18)" : "rgba(40, 70, 140, 0.12)";
-    const panelBg = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
-    const panelBorder = dark ? "rgba(140, 195, 255, 0.6)" : "rgba(40, 70, 140, 0.55)";
-    const text = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
+    const accent = dark ? rgbColor(220, 240, 255) : rgbColor(20, 50, 120);
+    const accentDim = dark ? rgbColor(220, 240, 255, 0.55) : rgbColor(20, 50, 120, 0.55);
+    const capturedFill = dark ? rgbColor(140, 195, 255, 0.18) : rgbColor(40, 70, 140, 0.12);
+    const panelBg = dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9);
+    const panelBorder = dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55);
+    const text = dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9);
+    const primitives: CanvasPrimitive[] = [];
 
-    ctx.clearRect(0, 0, W, H);
+    primitives.push({
+      type: "rectangle",
+      origin: [0, 0],
+      size: [W, H],
+      fill: dark ? rgbColor(0, 0, 0, 0) : rgbColor(255, 255, 255, 0),
+    });
 
-    ctx.fillStyle = capturedFill;
     for (let r = 0; r < rows; r++) {
       let runStart = -1;
       for (let c = 0; c < cols; c++) {
@@ -434,14 +436,24 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         const isCap = v === CELL_CAPTURED;
         if (isCap && runStart < 0) runStart = c;
         else if (!isCap && runStart >= 0) {
-          ctx.fillRect(runStart * CELL, r * CELL, (c - runStart) * CELL, CELL);
+          primitives.push({
+            type: "rectangle",
+            origin: [runStart * CELL, r * CELL],
+            size: [(c - runStart) * CELL, CELL],
+            fill: capturedFill,
+          });
           runStart = -1;
         }
       }
-      if (runStart >= 0) ctx.fillRect(runStart * CELL, r * CELL, (cols - runStart) * CELL, CELL);
+      if (runStart >= 0)
+        primitives.push({
+          type: "rectangle",
+          origin: [runStart * CELL, r * CELL],
+          size: [(cols - runStart) * CELL, CELL],
+          fill: capturedFill,
+        });
     }
 
-    ctx.fillStyle = accent;
     for (let r = 0; r < rows; r++) {
       let runStart = -1;
       for (let c = 0; c < cols; c++) {
@@ -449,47 +461,75 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         const isWall = v === CELL_WALL;
         if (isWall && runStart < 0) runStart = c;
         else if (!isWall && runStart >= 0) {
-          ctx.fillRect(runStart * CELL, r * CELL, (c - runStart) * CELL, CELL);
+          primitives.push({
+            type: "rectangle",
+            origin: [runStart * CELL, r * CELL],
+            size: [(c - runStart) * CELL, CELL],
+            fill: accent,
+          });
           runStart = -1;
         }
       }
-      if (runStart >= 0) ctx.fillRect(runStart * CELL, r * CELL, (cols - runStart) * CELL, CELL);
+      if (runStart >= 0)
+        primitives.push({
+          type: "rectangle",
+          origin: [runStart * CELL, r * CELL],
+          size: [(cols - runStart) * CELL, CELL],
+          fill: accent,
+        });
     }
 
     if (game.wall) {
       const wr = wallRect(game.wall);
-      ctx.fillStyle = accentDim;
-      ctx.fillRect(wr.left, wr.top, wr.right - wr.left, wr.bottom - wr.top);
-      ctx.fillStyle = accent;
+      primitives.push({
+        type: "rectangle",
+        origin: [wr.left, wr.top],
+        size: [wr.right - wr.left, wr.bottom - wr.top],
+        fill: accentDim,
+      });
       if (!game.wall.end1Locked) {
-        if (game.wall.dir === "v") ctx.fillRect(wr.left, wr.top, CELL, CELL);
-        else ctx.fillRect(wr.left, wr.top, CELL, CELL);
+        primitives.push({
+          type: "rectangle",
+          origin: [wr.left, wr.top],
+          size: [CELL, CELL],
+          fill: accent,
+        });
       }
       if (!game.wall.end2Locked) {
-        if (game.wall.dir === "v") ctx.fillRect(wr.left, wr.bottom - CELL, CELL, CELL);
-        else ctx.fillRect(wr.right - CELL, wr.top, CELL, CELL);
+        primitives.push({
+          type: "rectangle",
+          origin: [
+            game.wall.dir === "v" ? wr.left : wr.right - CELL,
+            game.wall.dir === "v" ? wr.bottom - CELL : wr.top,
+          ],
+          size: [CELL, CELL],
+          fill: accent,
+        });
       }
     }
 
-    ctx.fillStyle = accent;
     for (const b of game.balls) {
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
-      ctx.fill();
+      primitives.push({ type: "circle", center: [b.x, b.y], radius: BALL_R, fill: accent });
     }
 
     if (game.phase === "play" && !game.wall) {
-      ctx.strokeStyle = accentDim;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
       if (game.direction === "v") {
-        ctx.moveTo(mouseX, mouseY - 14);
-        ctx.lineTo(mouseX, mouseY + 14);
+        primitives.push({
+          type: "line",
+          from: [mouseX, mouseY - 14],
+          to: [mouseX, mouseY + 14],
+          color: accentDim,
+          width: 2,
+        });
       } else {
-        ctx.moveTo(mouseX - 14, mouseY);
-        ctx.lineTo(mouseX + 14, mouseY);
+        primitives.push({
+          type: "line",
+          from: [mouseX - 14, mouseY],
+          to: [mouseX + 14, mouseY],
+          color: accentDim,
+          width: 2,
+        });
       }
-      ctx.stroke();
     }
 
     // HUD panel: wallpaper mode only. Windowed mode uses yore-statusbar
@@ -499,44 +539,95 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
       const pct = Math.floor(game.coverage * 100);
       const dirGlyph = game.direction === "v" ? "↕" : "↔";
       const hudText = `WALLS · LV ${game.level} · ${pct}%/${Math.floor(TARGET_PCT * 100)}% · LIVES ${game.lives} · DIR ${dirGlyph} (space)`;
-      ctx.fillStyle = panelBg;
-      ctx.fillRect(20, 20, 460, 36);
-      ctx.strokeStyle = panelBorder;
-      ctx.strokeRect(20.5, 20.5, 460, 36);
-      ctx.fillStyle = text;
-      ctx.font = '20px "VT323", monospace';
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText(hudText, 32, 38);
+      primitives.push({
+        type: "rectangle",
+        origin: [20, 20],
+        size: [460, 36],
+        fill: panelBg,
+        stroke: panelBorder,
+      });
+      primitives.push({
+        type: "text",
+        at: [32, 38],
+        text: hudText,
+        color: text,
+        size: 20,
+        family: "display",
+        align: "left",
+        baseline: "middle",
+      });
     }
 
     if (game.phase === "gameover") {
-      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = text;
-      ctx.textAlign = "center";
-      ctx.font = '64px "VT323", monospace';
-      ctx.fillText("GAME OVER", W / 2, H / 2 - 30);
-      ctx.font = '28px "VT323", monospace';
-      ctx.fillText("Score: " + game.score, W / 2, H / 2 + 16);
-      ctx.font = '20px "VT323", monospace';
-      ctx.fillText("Click to restart  ·  ESC to quit", W / 2, H / 2 + 56);
+      primitives.push({
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 - 30],
+        text: "GAME OVER",
+        color: text,
+        size: 64,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 16],
+        text: "Score: " + game.score,
+        color: text,
+        size: 28,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 56],
+        text: "Click to restart  ·  ESC to quit",
+        color: text,
+        size: 20,
+        family: "display",
+        align: "center",
+      });
     } else if (game.phase === "levelclear") {
-      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = text;
-      ctx.textAlign = "center";
-      ctx.font = '64px "VT323", monospace';
-      ctx.fillText("LEVEL " + game.level + " CLEARED", W / 2, H / 2 - 30);
-      ctx.font = '28px "VT323", monospace';
-      ctx.fillText(
-        Math.floor(game.coverage * 100) + "% captured  ·  Score " + game.score,
-        W / 2,
-        H / 2 + 16,
-      );
-      ctx.font = '20px "VT323", monospace';
-      ctx.fillText("Click for next level  ·  ESC to quit", W / 2, H / 2 + 56);
+      primitives.push({
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 - 30],
+        text: "LEVEL " + game.level + " CLEARED",
+        color: text,
+        size: 64,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 16],
+        text: Math.floor(game.coverage * 100) + "% captured  ·  Score " + game.score,
+        color: text,
+        size: 28,
+        family: "display",
+        align: "center",
+      });
+      primitives.push({
+        type: "text",
+        at: [W / 2, H / 2 + 56],
+        text: "Click for next level  ·  ESC to quit",
+        color: text,
+        size: 20,
+        family: "display",
+        align: "center",
+      });
     }
+    host.surface.scene(primitives, W, H);
   }
 
   function loop(now: number) {
@@ -578,7 +669,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
       // Wallpaper mode: canvas is pointer-events:none, so pointers land on real
       // desktop chrome — skip those so a window/button click doesn't drop a
       // wall. Windowed mode scopes the stream to the canvas already.
-      if (!host.isWindowed && e.hits(POINTER_GUARD)) return;
+      if (!host.isWindowed && e.overInteractiveChrome) return;
       if (e.button !== 0) return;
       if (game.phase === "play") {
         if (game.wall) return;

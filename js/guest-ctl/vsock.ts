@@ -4,7 +4,7 @@
 // VsockVirtioDevice) is handed in via the `vsock.onReady(device)` boot hook in
 // js/linux/kernel-service.js. Protocol + seams contract: ./protocol.js.
 
-import { CTL_PORT, handleCtlConnection } from "./protocol.ts";
+import { CTL_PORT, handleCtlConnection, type CtlSeams } from "./protocol.ts";
 
 // The per-connection callback surface VsockVirtioDevice yields — structurally
 // the same onData/write/onClose/close shape as protocol.ts's (unexported)
@@ -31,13 +31,13 @@ interface VsockDevice {
  * and bind each guest-initiated connection to the /Ctl protocol. Called from the
  * `vsock.onReady(device)` boot hook. Returns a teardown fn that stops listening.
  * @param {VsockDevice} device
- * @param {import("./protocol.ts").CtlSeams} seams
+ * @param {CtlSeams} seams
  * @param {{ port?: number }} [opts]
  * @returns {() => void}
  */
 export function serveCtlVsock(
   device: VsockDevice,
-  seams: import("./protocol.ts").CtlSeams,
+  seams: CtlSeams,
   opts: { port?: number } = {},
 ): () => void {
   const port = opts.port ?? CTL_PORT;

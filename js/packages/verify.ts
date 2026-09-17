@@ -2,6 +2,8 @@
 // (available in the browser and under bun), so this module imports cleanly
 // headless.
 
+import { canUseBackgroundWorker } from "../../sdk/platform/lifecycle.ts";
+
 /** @param {Uint8Array|ArrayBuffer|Blob} bytes */
 export async function sha256Hex(bytes: Uint8Array | ArrayBuffer | Blob) {
   // A Blob may be multi-GB and can't be turned into one ArrayBuffer (exceeds the
@@ -176,7 +178,7 @@ export async function sha256HexOfBlobOffThread(
 ): Promise<string> {
   // Only reach for a Worker on the browser main thread; bun test and other
   // non-DOM hosts take the synchronous in-module path.
-  if (typeof Worker !== "undefined" && typeof document !== "undefined") {
+  if (canUseBackgroundWorker()) {
     try {
       return await sha256HexInWorker(blob, opts);
     } catch {

@@ -7,18 +7,14 @@
 // the shortcut/virtual-desktop policy — becomes DOM-FREE program code that
 // composes handles.
 //
-// Nothing gates shared `js/` today. `scripts/check-app-nodom.mjs` filters its
-// diagnostics to `^js/apps/`; `scripts/check-appjs-dom.mjs` walks
-// `js/apps/**/*.js`. So "the policy half is DOM-free" would be an unverifiable
+// The app no-DOM gate does not cover shared policy modules. So "the policy
+// half is DOM-free" would be an unverifiable
 // claim on merge day and would rot within weeks — exactly the failure mode
 // #723 documented, where the no-DOM gate passed vacuously for months. This
 // script is the ratchet that stops that.
 //
-// HOW IT GROWS: `POLICY_FILES` is EMPTY on purpose. W1 (the platform handle +
-// geometry) ports no policy file — it changes which module the geometry comes
-// from, not whether the window-manager touches the DOM. Each later wave adds
-// its own files to this list IN THE SAME COMMIT as the port that earns them
-// (final-state rule 3), and the list only ever grows:
+// HOW IT GROWS: Each wave adds its own files to this list IN THE SAME COMMIT
+// as the port that earns them (final-state rule 3), and the list only grows:
 //
 //   W3  js/window-manager/index.ts, js/window-manager/cluster.ts,
 //       js/window-manager/{stacking,dock-layout,snap-geom}.ts
@@ -39,7 +35,7 @@ import { join, relative } from "node:path";
 const ROOT = new URL("..", import.meta.url).pathname;
 
 /** Policy files proven DOM-free. Append as each wave lands; never remove. */
-const POLICY_FILES = [];
+const POLICY_FILES = ["js/virtual-desktops.ts", "js/window-shortcuts.ts", "js/window-actions.ts"];
 
 const DOM_GLOBALS = new Set([
   "document",
@@ -130,5 +126,5 @@ if (findings.length) {
 console.log(
   POLICY_FILES.length
     ? `✓ window-policy-DOM gate: ${POLICY_FILES.length} window-policy file(s) are DOM-free.`
-    : "✓ window-policy-DOM gate: no window-policy file ported yet (W1 ports none — the list grows per wave).",
+    : "✓ window-policy-DOM gate: no window-policy file ported yet (the list grows per wave).",
 );

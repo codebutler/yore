@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // index.ts — Butler's DOM-free orchestrator (toolkit). Owns the app lifecycle
 // (a tray-resident singleton companion window), the persisted-for-context
 // conversation, the LLM turn orchestration (plain streamText + the grammar/
@@ -7,7 +8,7 @@
 // moveTo/gestureAt/stop/animations) — exported from create() so scripting and
 // Butler's own tell_app can drive the character.
 //
-// The toolkit split: view.ts builds the chrome (state label, input, statusbar)
+// The toolkit split: view.ts builds the window (state label, input, statusbar)
 // as widgets; butler-window.ts (the DOM-typed driver) owns the irreducibly
 // imperative half — the robot sprite, the mouth-waveform canvas, and the
 // playback-synced reply reveal; store.ts holds the reactive UI state. agent.js,
@@ -46,38 +47,21 @@ import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
 import { now } from "../../time.ts";
 import { createButlerStore } from "./store.ts";
 import { formatSize } from "./butler-model.ts";
-import { buildButlerView, buildButlerSettingsView } from "./view.ts";
+import { buildButlerView } from "./view.ts";
+import { buildButlerSettingsView } from "./settings-view.ts";
 import { createButlerDriver, type ButlerDriver } from "./butler-window.ts";
 import { presentProactiveTip } from "./proactive-present.ts";
-import type { ButlerViewHandle, ButlerSettingsHandle } from "./view.ts";
+import type { ButlerViewHandle } from "./view.ts";
+import type { ButlerSettingsHandle } from "./settings-view.ts";
 import type { ModelMessage, JSONValue } from "ai";
-
-// index.ts is DOM-free (no-DOM gate, tsconfig.nodom.json's webworker-only
-// lib), so `addEventListener`/`removeEventListener` on globalThis need a
-// structural view instead of the real (dom-lib) Window type — this file only
-// ever listens for "unhandledrejection" (the engine-error race in
-// streamReply below).
-interface UnhandledRejectionTarget {
-  addEventListener?(
-    type: "unhandledrejection",
-    listener: (ev: PromiseRejectionEvent) => void,
-  ): void;
-  removeEventListener?(
-    type: "unhandledrejection",
-    listener: (ev: PromiseRejectionEvent) => void,
-  ): void;
-}
-const g = globalThis as unknown as UnhandledRejectionTarget;
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { onUnhandledRejection } from "../../../sdk/platform/lifecycle.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 const TRAY_ID = "butler";
 
 function proactiveDebug(...args: unknown[]): void {
-  try {
-    const g = globalThis as unknown as { localStorage?: { getItem(k: string): string | null } };
-    if (g.localStorage?.getItem("yore.butler.proactiveDebug") === "1") {
-      console.log("[butler-proactive]", ...args);
-    }
-  } catch {
-    /* ignore */
+  if (readLocalStorage("yore.butler.proactiveDebug") === "1") {
+    console.log("[butler-proactive]", ...args);
   }
 }
 
@@ -88,11 +72,7 @@ export function create() {
   let abort: AbortController | null = null;
   let proactive: ProactiveHandle | null = null;
 
-  // Opaque yore-window handle (see gui-app.ts's mountToolkitWindow) — passed
-  // straight through to showWindowGroup/hideWindowGroup, never touched
-  // directly, so it's genuinely opaque data rather than a DOM type this
-  // DOM-free module can't reference under the no-DOM gate.
-  let settingsWin: unknown = null;
+  let settingsWin: Window | null = null;
   let settingsHandle: ButlerSettingsHandle | null = null;
   let settingsPromise: Promise<void> | null = null;
 
@@ -115,13 +95,13 @@ export function create() {
       minWidth: 360,
       minHeight: 120,
     },
-    (chrome) => {
-      const handle = buildButlerView(chrome, {
+    (window) => {
+      const handle = buildButlerView(window, {
         store,
         onSend: (t) => void onSendClicked(t),
         onEscape: () => onEscClicked(),
-        makeDriver: (charEl, replyEl) => {
-          driver = createButlerDriver(charEl, replyEl, {
+        makeDriver: (charEl, replyEl, driverChrome) => {
+          driver = createButlerDriver(charEl, replyEl, driverChrome, {
             store,
             onSettingsMenu: (x, y) => openSettingsMenu(x, y),
             onCharacterClick: () => onCharacterClick(),
@@ -160,6 +140,7 @@ export function create() {
     proactive = null;
     driver?.teardown();
     h.dispose?.();
+    settingsHandle?.dispose();
     store.dispose();
     tray.remove(TRAY_ID);
     void llm.unload();
@@ -270,7 +251,7 @@ export function create() {
     }
     if (action.kind === "open_network_status") {
       try {
-        // The Status window's chrome lives in network/tray.ts, which holds the
+        // The Status window's window lives in network/tray.ts, which holds the
         // lazy handle to network/status-window.ts. network/index.ts is the
         // fabric only and exposes no window opener.
         const net = await import("../../network/tray.ts");
@@ -320,9 +301,8 @@ export function create() {
       label: "B.U.T.L.E.R.",
       icon: "px-robot",
       onClick: () => toggleAppVisibility("butler"),
-      onContextMenu: (e: { preventDefault(): void; clientX: number; clientY: number }) => {
-        e.preventDefault();
-        openSettingsMenu(e.clientX, e.clientY);
+      onContextMenu: (e) => {
+        openSettingsMenu(e.x, e.y);
       },
     });
   }
@@ -364,36 +344,39 @@ export function create() {
   // ── settings menu ──────────────────────────────────────────────────────
   function openSettingsMenu(x: number, y: number): void {
     const pendingTip = proactive?.pending() ?? null;
-    openMenu({
-      x,
-      y,
-      items: [
-        { label: "Voice", indicator: "check", current: store.voiceOn(), action: toggleVoice },
-        ...(pendingTip
-          ? [
-              { separator: true as const },
-              ...pendingTip.choices.map((c) => ({
-                label: c.label,
-                action: () => void onTipChoice(pendingTip, c.id, false),
-              })),
-              {
-                label: "Don't show this tip again",
-                action: () => {
-                  proactive?.dismissPending(true);
-                  tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
-                  driver?.clearReply();
-                  driver?.setTipExpanded(false);
+    openMenu(
+      {
+        x,
+        y,
+        items: [
+          { label: "Voice", indicator: "check", current: store.voiceOn(), action: toggleVoice },
+          ...(pendingTip
+            ? [
+                { separator: true as const },
+                ...pendingTip.choices.map((c) => ({
+                  label: c.label,
+                  action: () => void onTipChoice(pendingTip, c.id, false),
+                })),
+                {
+                  label: "Don't show this tip again",
+                  action: () => {
+                    proactive?.dismissPending(true);
+                    tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
+                    driver?.clearReply();
+                    driver?.setTipExpanded(false);
+                  },
                 },
-              },
-            ]
-          : []),
-        { separator: true },
-        { label: "Reset", action: resetChat },
-        { label: "Settings…", action: () => void openSettings() },
-        { separator: true },
-        { label: "Quit", action: () => quitApp("butler") },
-      ],
-    });
+              ]
+            : []),
+          { separator: true },
+          { label: "Reset", action: resetChat },
+          { label: "Settings…", action: () => void openSettings() },
+          { separator: true },
+          { label: "Quit", action: () => quitApp("butler") },
+        ],
+      },
+      desktopEnvironment(),
+    );
   }
 
   function toggleVoice(): void {
@@ -456,10 +439,10 @@ export function create() {
           noResize: true,
           width: 320,
           height: 420,
-          onClose: () => hideWindowGroup(settingsWin),
+          onClose: (window) => hideWindowGroup(window),
         },
-        (chrome) =>
-          buildButlerSettingsView(chrome, {
+        (window) =>
+          buildButlerSettingsView(window, {
             modelOptions: modelSelectOptions(),
             engineOptions: engineSelectOptions(),
             proactiveOptions: [
@@ -474,11 +457,14 @@ export function create() {
             onProactive: applyProactive,
             onProactiveVoice: applyProactiveVoice,
             onResetDismissed: resetDismissedTips,
-            onClose: () => hideWindowGroup(settingsWin),
+            onClose: () => {
+              if (settingsWin) hideWindowGroup(settingsWin);
+            },
           }),
       );
       settingsWin = win;
-      settingsHandle = value as ButlerSettingsHandle;
+      if (!value) throw new Error("settings window mounted without its view");
+      settingsHandle = value;
     })();
     return settingsPromise;
   }
@@ -495,7 +481,7 @@ export function create() {
       proactive: readProactiveMode(),
       proactiveVoice: prefs.proactiveVoice !== false,
     });
-    showWindowGroup(settingsWin);
+    if (settingsWin) showWindowGroup(settingsWin);
   }
 
   function applyProactive(mode: ButlerProactiveMode): void {
@@ -656,6 +642,9 @@ export function create() {
     }
     const trimmed = text.trim();
     if (!trimmed || !store.chat) return;
+    // Same-turn as the Enter gesture so the speech graph is running when
+    // the reply is spoken (the poke path already unlocks in onCharacterClick).
+    driver?.unlockVoice();
     store.pushUser(trimmed);
     driver?.clearReply();
     try {
@@ -798,11 +787,13 @@ export function create() {
 
     let acc = "";
     let lastError: unknown = null;
-    let onRejection: ((e: PromiseRejectionEvent) => void) | null = null;
+    let rejectEngine!: (reason?: unknown) => void;
     const engineFailed = new Promise<never>((_, reject) => {
-      onRejection = (ev) => reject(ev.reason ?? new Error("inference engine error"));
-      g.addEventListener?.("unhandledrejection", onRejection);
+      rejectEngine = reject;
     });
+    const stopWatchingRejections = onUnhandledRejection((reason) =>
+      rejectEngine(reason ?? new Error("inference engine error")),
+    );
     try {
       const messagesForModel = store.messagesForModel();
       const systemForModel = buildSystemContent();
@@ -836,7 +827,7 @@ export function create() {
       console.error("[butler] stream failed", e);
       lastError = e;
     } finally {
-      if (onRejection) g.removeEventListener?.("unhandledrejection", onRejection);
+      stopWatchingRejections();
     }
 
     store.setGenerating(false);

@@ -1,26 +1,28 @@
-// Compose-window view — the toolkit chrome for ONE compose window: the To row
+// Compose-window view — the toolkit window for ONE compose window: the To row
 // (a label + a recipient-picker button that opens a context menu), the Subject
 // input, the body textarea, and the actions row (status text + Discard/Send).
 // All send/draft/autosave/recipient logic lives in index.ts (it reads/writes the
 // shared js/mail/ services); this file is UI only. Zero app CSS.
 
 import {
-  Window,
   Box,
   Label,
   Input,
   TextArea,
   Button,
+  GhostButton,
   Spacer,
   Icon,
-  accent,
-  fg,
-  type ClickInfo,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as bgInput,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface ComposeViewOpts {
-  onPickRecipient: (bounds: ClickInfo) => void;
+  onPickRecipient: (bounds: { left: number; bottom: number }) => void;
   onSubjectInput: () => void;
   onBodyInput: () => void;
   onDiscard: () => void;
@@ -38,33 +40,41 @@ export interface ComposeViewHandle {
   /** Disable Send while a send is in flight. */
   setSending(on: boolean): void;
   focusBody(): void;
+  dispose(): void;
 }
 
 function fieldLabel(text: string): Label {
   return new Label().text(text).w(64).size(13).color(fg(0.7));
 }
 
-export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): ComposeViewHandle {
+function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHandle, "dispose"> {
   const toLabel = new Label().text("Select recipient…").grow().ellipsis();
   // The recipient picker: a bordered button that opens a context menu anchored
   // at its own click bounds (no held element).
-  const toButton = new Box()
+  const toButton = new GhostButton()
     .flexRow()
     .gap(6)
     .grow()
     .minW(0)
     .padX(8)
+    .padY(0)
     .h(24)
-    .bg("var(--bg-input)")
+    .bg(bgInput())
     .border(accent(0.4))
+    .textAlign("left")
+    .lineHeight("normal")
+    .letterSpacing(0.03)
+    .color(fg())
     .cursor("pointer")
     .hover((s) => s.bg(accent(0.06)))
+    .ariaLabel("Choose recipient")
     .children([toLabel, new Icon("chevron-down").w(14).h(14).opacity(0.7)])
-    .onClick((e) => opts.onPickRecipient(e));
+    .onClick((event) => opts.onPickRecipient(event.bounds));
 
   const subject = new Input()
     .grow()
     .minW(0)
+    .ariaLabel("Subject")
     .onInput(() => opts.onSubjectInput());
 
   const headers = new Box()
@@ -88,13 +98,14 @@ export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): C
   const body = new TextArea()
     .grow()
     .minH(0)
-    .resizable("none")
+    .resize("none")
     .p(8)
+    .ariaLabel("Message body")
     .onInput(() => opts.onBodyInput());
 
   const status = new Label().text("").grow().ellipsis().size(12).color(fg(0.6));
-  const discardBtn = new Button("Discard").onClick(() => opts.onDiscard());
-  const sendBtn = new Button("Send").onClick(() => opts.onSend());
+  const discardBtn = new Button().text("Discard").onClick(() => opts.onDiscard());
+  const sendBtn = new Button().text("Send").onClick(() => opts.onSend());
   const actions = new Box()
     .flexRow()
     .items("center")
@@ -103,12 +114,8 @@ export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): C
     .borderTop(accent(0.3))
     .children([status, new Spacer(), discardBtn, sendBtn]);
 
-  const root = new Window(chrome)
-    .flexCol()
-    .fill()
-    .bg("var(--bg-window)")
-    .color(fg())
-    .children([headers, body, actions]);
+  const root = window;
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([headers, body, actions]);
 
   return {
     root,
@@ -121,4 +128,8 @@ export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): C
     setSending: (on) => sendBtn.disabled(on),
     focusBody: () => body.focus(),
   };
+}
+
+export function buildComposeView(window: Window, opts: ComposeViewOpts): ComposeViewHandle {
+  return mountView(window, () => composeView(window, opts));
 }

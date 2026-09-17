@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // Weave view (sdk/gui toolkit, DOM-free) — the authoring side of the
 // in-world web. Edits the pages of your one site (/Home/Site, served by
 // net-web) as Markdown, with `<?wren ?>` script blocks supported. Surf is
@@ -9,17 +10,15 @@
 // the host uses, so scripts (e.g. the hit counter) execute as a visitor
 // sees. The editor is the toolkit's `CodeEditor` widget (CodeMirror,
 // lazily mounted); the New Page dialog is `textFieldDialog` (js/dialog.js);
-// the preview iframe's form/link interception is genuine raw-DOM work on a
-// third party's document, so it lives in the focused typed driver
-// `frame-nav.ts` (excluded from the no-DOM gate), driven through
-// ContentFrame's `.hostEl` escape hatch. The pages/preview splitters and the
+// the preview iframe's form/link interception is owned by the retained
+// WebView capability, so this app receives only typed navigation values. The
+// pages/preview splitters and the
 // tree's dnd are the toolkit's SplitView + Tree widgets. The data model
 // (preview-store observer, site seeding, tree walk, publish/mirror,
 // page/folder VFS ops) lives in store.ts — this file is UI only: widget
 // construction and tree/editor/dialog orchestration.
 
 import {
-  Window,
   Box,
   Label,
   Icon,
@@ -27,16 +26,16 @@ import {
   TextArea,
   Select,
   StatusBar,
+  Spacer,
   StatusToggle,
   SplitView,
   Toolbar,
   ToolButton,
   TabbedPane,
-  ContentFrame,
+  WebView,
   Tree,
   Badge,
   Notice,
-  Widget,
   FieldLabel,
   InlineCode,
   Para,
@@ -47,16 +46,14 @@ import {
   Button,
   EmptyState,
   CodeEditor,
-  signal,
-  computed,
-  effect,
   bindWidget,
-  accent,
-  fg,
-  monoFont,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { storage } from "../../app-state.ts";
 import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.ts";
@@ -65,7 +62,6 @@ import { openApp } from "../../app-registry.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
 import { SITE_ROOT } from "../../net-web/config.ts";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.ts";
-import { wireFrame } from "./frame-nav.ts";
 import {
   EventMap,
   ensureSite,
@@ -130,7 +126,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // constructing the EditorView — a premature mount would style the
   // document instead of the widget and render bare) — no local mount timing
   // to hand-roll here anymore. No local CSS for it either: CodeMirror's own
-  // EditorView.theme (`&: { height: "100%" }` in js/code-editor.js) already
+  // EditorView.theme (`&: { height: "100%" }` in the renderer vendor adapter) already
   // sizes .cm-editor to fill it.
   const editor = new CodeEditor()
     .grow()
@@ -154,30 +150,24 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .bindText(computed(() => (errorCount.get() ? String(errorCount.get()) : "")))
     .bindVisible(computed(() => errorCount.get() > 0));
 
-  const previewFrame = new ContentFrame()
+  const previewFrame = new WebView()
     .sandbox("allow-same-origin allow-forms")
-    .attr("aria-label", "Preview")
+    .ariaLabel("Preview")
     .grow()
     .wFull()
     .minH(0)
     .noBorder()
-    .boxBorder()
-    .bg("var(--bg-window)");
-  let frameEl: Host | null = null;
-  previewFrame.hostEl((el) => (frameEl = el));
+    .bg(bgWindow())
+    .onForm((method, fields, action) => routeFormToSimulator(method, { ...fields }, action));
 
-  const devViewBox = () =>
-    new Box().scroll().grow().wFull().minH(0).boxBorder().padY(8).padX(10).size(13);
+  const devViewBox = () => new Box().scroll().grow().wFull().minH(0).padY(8).padX(10).size(13);
 
   // ── Store inspector ─────────────────────────────────────────────────
   // The tinted icon+label action button (Button.icon) — the shared
   // server/weave icon-row recipe (tint face + leading Icon + optional
   // trailing Span), no local flex/gap/icon-child wiring needed.
   const storeBtn = (label: string, icon: string, onClick: () => void) => {
-    const b = new Button()
-      .attr("type", "button")
-      .icon(icon, label || undefined)
-      .onClick(onClick);
+    const b = new Button().icon(icon, label || undefined).onClick(onClick);
     if (!label) b.tooltip("Delete");
     return b;
   };
@@ -287,12 +277,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       schedulePreview();
     });
   const reqField = () =>
-    new Input({ bare: true })
-      .growAuto()
-      .minW(0)
-      .font(monoFont())
-      .size(12)
-      .attr("spellcheck", "false");
+    new Input({ bare: true }).grow().minW(0).codeFont().size(12).spellcheck(false);
   const reqPath = reqField()
     .placeholder("/index.md")
     .onInput(() => schedulePreview());
@@ -300,11 +285,11 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .placeholder("name=World&sort=asc")
     .onInput(() => schedulePreview());
   const reqPost = new TextArea()
-    .resizable("vertical")
-    .growAuto()
+    .resize("vertical")
+    .grow()
     .minW(0)
     .minH(60)
-    .font(monoFont())
+    .codeFont()
     .size(12)
     .spellcheck(false)
     .placeholder("entry=Hello")
@@ -315,7 +300,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       .items(area ? "start" : "center")
       .gap(8)
       .mB(8)
-      .child(new Span().flex("0 0 70px").color(fg(0.7)).text(name))
+      .child(new Span().flexNone().w(70).color(fg(0.7)).text(name))
       .child(control);
   // padX 3→4: the chip() widget default (logged normalization, #420).
   const code = (t: string) => new InlineCode(t).chip();
@@ -361,7 +346,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
                 .text(
                   `${e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace"} error · line ${e.line}\n${e.message}`,
                 );
-        row.font(monoFont()).size(12).lineHeight(1.5).preWrap().wordBreak("break-word");
+        row.codeFont().size(12).lineHeight(1.5).preWrap().wordBreak("break-word");
         box.child(row);
       }
       return box;
@@ -371,10 +356,10 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // One dev view shows, the rest hide (TabbedPane.pane wires the
   // bindVisible). The iframe ("preview") keeps its content across switches;
   // the Store view rebuilds each time it's shown. Bumping storeTick from a
-  // plain "tab-change" listener (not a `devView`-observing effect) matters:
+  // plain onChange callback (not a `devView`-observing effect) matters:
   // firing the bump reactively re-entered Solid's update batch mid-flush
   // (the store tab's rebuild touches other signals) and blew the call stack.
-  // A DOM event handler runs outside that batch, exactly like the classic
+  // The activation callback runs outside that batch, exactly like the classic
   // `showDevView` it replaces.
   const devtabs = new TabbedPane(
     [
@@ -392,14 +377,13 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .pane("store", storePane)
     .pane("request", requestPane)
     .pane("console", consolePane)
-    .on("tab-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+    .onChange((value) => {
       if (value === "store") storeTick.set(storeTick.get() + 1);
     });
 
   const previewPane = new Box()
     .flexCol()
-    .flex("1 1 0")
+    .grow()
     .minW(0)
     .child(devtabs)
     .child(
@@ -461,10 +445,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
   const publishBtn = new ToolButton()
     .tooltip("Publish to the live site")
-    .bindAttr(
-      "disabled",
-      computed(() => (publishingSig.get() ? "" : null)),
-    )
+    .bindDisabled(publishingSig)
     .child(new Icon("upload"))
     .child(new Span().size(12).letterSpacing(0.02).text("Publish"))
     .onClick(() => void publishSite());
@@ -474,7 +455,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .flexNone()
     .child(toolBtn("plus", "New page", () => void newPage(targetDir())))
     .child(toolBtn("folder", "New folder", () => void newFolder(targetDir())))
-    .child(new Span().flex("1 1 auto"))
+    .child(new Spacer())
     .child(publishBtn)
     .child(toolBtn("external-link", "Open in Surf", () => void viewInSurf()));
 
@@ -489,18 +470,19 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     icon: (on) => (on ? "eye" : "eye-off"),
     tipOn: "Hide preview",
     tipOff: "Show preview",
-  }).mL("auto");
+  });
   previewToggle.own(
     effect(() => {
       if (previewingSig.get()) void doPreview();
     }),
   );
   const status = new StatusBar()
-    .cls("yore-selectable")
+    .selectable()
     .tabularNums()
     .flexNone()
     .child(treeToggle)
     .child(new Label().bindText(statusText))
+    .child(new Spacer())
     .child(previewToggle);
 
   // ── Assembly ────────────────────────────────────────────────────────
@@ -522,23 +504,8 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .grow()
     .minH(0)
     .bindShowA(treeShown);
-  const root = new Window(cx.chrome)
-    .fill()
-    .minW(360)
-    .minH(240)
-    .child(toolbar)
-    .child(main)
-    .child(status);
-
-  // Forms inside the preview iframe go nowhere on their own (the srcdoc doc
-  // has no real URL) — intercept and route into the request simulator.
-  if (!frameEl) throw new Error("Weave preview host was not provided");
-  wireFrame(frameEl, {
-    onPost: (fields: Record<string, string>, action: string) =>
-      routeFormToSimulator("POST", fields, action),
-    onGet: (fields: Record<string, string>, action: string) =>
-      routeFormToSimulator("GET", fields, action),
-  });
+  const root = cx.window;
+  root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 
   // previewStore mutations (render.js's overlay writes during a render, the
   // Store tab's edit/delete/clear/reseed) fire here. Coalesce into one
@@ -777,27 +744,35 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     let items;
     if (d.kind === "leaf") {
       items = [
-        { label: "Open in Surf", icon: "px-external-link", action: () => void viewInSurf(d.id) },
-        { label: "Rename", icon: "px-edit", action: () => void renameItem(d.id) },
-        { label: "Duplicate", icon: "px-copy", action: () => void duplicatePage(d.id) },
+        {
+          label: "Open in Surf",
+          iconName: "external-link",
+          action: () => void viewInSurf(d.id),
+        },
+        { label: "Rename", iconName: "edit", action: () => void renameItem(d.id) },
+        { label: "Duplicate", iconName: "copy", action: () => void duplicatePage(d.id) },
         { separator: true },
-        { label: "Delete", icon: "px-trash", action: () => void deleteItem(d.id, false) },
+        {
+          label: "Delete",
+          iconName: "trash",
+          action: () => void deleteItem(d.id, false),
+        },
       ];
     } else if (d.kind === "branch") {
       items = [
-        { label: "New Page", icon: "px-plus", action: () => void newPage(d.id) },
-        { label: "New Folder", icon: "px-folder", action: () => void newFolder(d.id) },
+        { label: "New Page", iconName: "plus", action: () => void newPage(d.id) },
+        { label: "New Folder", iconName: "folder", action: () => void newFolder(d.id) },
         { separator: true },
-        { label: "Rename", icon: "px-edit", action: () => void renameItem(d.id) },
-        { label: "Delete", icon: "px-trash", action: () => void deleteItem(d.id, true) },
+        { label: "Rename", iconName: "edit", action: () => void renameItem(d.id) },
+        { label: "Delete", iconName: "trash", action: () => void deleteItem(d.id, true) },
       ];
     } else {
       items = [
-        { label: "New Page", icon: "px-plus", action: () => void newPage(SITE_ROOT) },
-        { label: "New Folder", icon: "px-folder", action: () => void newFolder(SITE_ROOT) },
+        { label: "New Page", iconName: "plus", action: () => void newPage(SITE_ROOT) },
+        { label: "New Folder", iconName: "folder", action: () => void newFolder(SITE_ROOT) },
       ];
     }
-    openMenu({ x: d.x, y: d.y, items });
+    openMenu({ x: d.x, y: d.y, items }, desktopEnvironment());
   }
 
   function schedulePreview(): void {
@@ -815,7 +790,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     const sim = readSimulator(rel);
     await ensurePreviewStore(previewStore);
     const { html, entries } = await renderPreviewSource(editor.getValue(), sim, previewStore);
-    previewFrame.srcdoc(wrapPageDoc(html, { html: isHtmlPath(currentPath || "") }));
+    previewFrame.document(wrapPageDoc(html, { html: isHtmlPath(currentPath || "") }));
     consoleEntries.set(entries);
   }
 
@@ -893,6 +868,6 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   return { root, onShown, onQuit };
 }
 
-export function buildWeaveView(chrome: WindowChrome): WeaveView & { onQuit(): void } {
-  return mountView(chrome, weaveView);
+export function buildWeaveView(window: Window): WeaveView & { onQuit(): void } {
+  return mountView(window, weaveView);
 }

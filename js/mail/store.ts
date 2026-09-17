@@ -1,4 +1,5 @@
 import { MailEnvelope } from "../apps/mail/mail-model.js";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 import {
   list as vfsList,
   stat as vfsStat,
@@ -164,12 +165,12 @@ export async function seedDefaultsIfNeeded(identity: {
   screenName: string | null;
 }) {
   try {
-    if (localStorage.getItem(SEED_FLAG_KEY)) return;
+    if (readLocalStorage(SEED_FLAG_KEY)) return;
   } catch {
     return;
   }
   try {
-    localStorage.setItem(SEED_FLAG_KEY, String(Date.now()));
+    writeLocalStorage(SEED_FLAG_KEY, String(Date.now()));
   } catch {}
   const envelope: MailEnvelope = {
     msgId: "yore-welcome-" + Date.now(),

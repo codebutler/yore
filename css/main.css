@@ -16,24 +16,23 @@
    the three above, it's NOT installed at the document level: grepping the
    whole tree found no light-DOM (non-shadow) consumer of its
    `yore-table-el`/`yore-table-host` markup, so this `@import` was already dead
-   weight (every renderer — the toolkit's `DataTable` widget and
-   js/folder-view.js's raw `createTableGrid()` — draws into a `mountWindow`
-   shadow root). It's adopted only into app shadow roots, the same as the
+   weight (every renderer uses the toolkit's `DataTable` widget inside a
+   `mountWindow` shadow root). It's adopted only into app shadow roots, the same as the
    embedded window-body sheet next to it in that module. */
 @import "tokens.css";
 @import "cursors.css";
 @import "yore-shareinfo.css";
 /* yore-menu.css used to @import right here. Deleted (menu convergence #420
    PR3): sdk/gui/menu.ts is the only menu engine and self-styles its host via
-   fluent widget calls + its own `rootCss()` micro-sheet (the four ::after
+   fluent widget calls + its own privately adopted micro-sheet (the four ::after
    indicator masks + the safe-zone hover-suppress rule) — nothing in the repo
    still needs a `.yore-context-menu*` CSS RULE. The six guard sites that
    hit-test the bare `.yore-context-menu` CLASS NAME (window-manager's
-   CHROME_GUARD, desktop/context-menu.js, desktop/index.js, drop-targets.js,
-   taskbar/start-menu.js, crosshair/index.js) are unaffected — they match a
+   CHROME_GUARD, desktop/context-menu.ts, desktop/index.ts, drop-targets.ts,
+   taskbar/start-menu.ts, crosshair/index.ts) are unaffected — they match a
    class the engine stamps via `classList` at runtime, independent of whether
-   any stylesheet declares a rule for it. See sdk/gui/surface.ts's
-   "Class-vocabulary contract" section for the full guard list. */
+   any stylesheet declares a rule for it. See sdk/gui/floating-layer.ts for
+   the shared class-vocabulary contract. */
 @import "yore-screensaver.css";
 /* yore-dialog.css used to @import here. Deleted (epic #420 dialogs PR4 — the
    window/document is dialogs-as-widgets PR4): its body-scoped rules
@@ -55,7 +54,7 @@
 /* yore-path-bar.css used to @import here. Shell-migration epic #420,
    picker-family PR-A3: js/path-bar.js now renders itself entirely as
    sdk/gui toolkit widgets (nav-button cluster, crumb frame, edit-toggle,
-   text input) with every visual property a fluent call plus one rootCss
+   text input) with every visual property a fluent call plus one private
    micro-sheet (the crumb scroller's hidden `::-webkit-scrollbar`, the one
    thing inline styles can't express) — adopted per shadow root by the
    widget itself, not document-wide. No light-DOM consumer ever needed this
@@ -76,32 +75,24 @@
    flexes the body box in place of the `:has()` selector (which could never
    reach into a widget in a DIFFERENT shadow root anyway). The one rule that
    genuinely can't move into a widget — the light-DOM `.yore-window` window-
-   frame sizing (600×460, resizable) — survives as yore-file-picker-dialog.css,
-   same posture as yore-run-dialog.css below. */
+   frame sizing (600×460, resizable) — survives as yore-file-picker-dialog.css. */
 @import "yore-file-picker-dialog.css";
-@import "yore-run-dialog.css";
 /* yore-folder-view.css used to @import here. Shell-migration epic #420,
    picker-family PR-A2: its rules moved into js/folder-view.js's
    folderViewSheet() — a lazily-constructed CSSStyleSheet each shadow-DOM
    consumer (filer-window.ts, file-picker.js) adopts into its own
    `styles: [...]` array, same posture as js/icon-tile.js's iconTileSheet().
    No light-DOM consumer ever needed this sheet document-wide. */
-/* yore-taskbar.css + yore-quick-launch.css used to @import here. They now live
-   in sdk/gui/taskbar.ts, adopted into `document.adoptedStyleSheets` at
-   js/taskbar/index.js's initTaskbar() (adoptTaskbarStyles()) — see that
-   file's header for the full relocation rationale (shell-migration epic
-   #420, taskbar phase T2) and the .yore-tooltip split-out to js/tooltip.js.
-   yore-start-menu.css used to @import right after them. It now ALSO lives in
-   sdk/gui/taskbar.ts (adoptStartMenuStyles(), taskbar phase T3), adopted
-   from js/taskbar/start-menu.js's initStartMenu(). Same "adopted sheets
-   sort after every real sheet" caveat as the base.css/icons.css move noted
-   above. */
+/* The retired taskbar, Quick Launch, and Start-menu sheets are not imported
+   here. Their retained Widget trees own component styling through fluent
+   modifiers. sdk/gui/taskbar.ts retains only document/media rules that cannot
+   attach to one Widget; the DOM renderer owns the desktop-wide tooltip floater. */
 /* yore-desktop-icon.css used to @import here. Shell-migration epic #420,
    desktop phase D2: it split in two (zero selector overlap between the
    halves) — the desktop-only chrome (yore-desktop/yore-desktop-icon +
-   .yore-desktop-glyph/.yore-desktop-name) moved to sdk/gui/desktop.ts
+   .yore-desktop-glyph) moved to sdk/gui/desktop.ts
    (adoptDesktopStyles(), called from js/desktop/index.js's initDesktop()),
-   and the shared tile rules (.yore-marquee, .yore-tile-rename) moved to
+   and the shared tile rename rules (.yore-tile-rename) moved to
    js/icon-tile.js (iconTileSheet() / adoptIconTileStyles() — painted by
    the desktop AND Filer's + the file picker's shadow-DOM tile grids, which
    a document-adopted sheet can never reach). Same "adopted sheets sort

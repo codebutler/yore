@@ -126,6 +126,14 @@ export function formatSize(bytes: number): string {
   return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
 }
 
+export function formatDate(ms: number | undefined): string {
+  if (!ms) return "";
+  const date = new Date(ms);
+  if (isNaN(date.getTime())) return "";
+  const part = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())} ${part(date.getHours())}:${part(date.getMinutes())}`;
+}
+
 // Coarse file-type label from the extension, WinZip "Type" column style.
 export function typeLabel(name: string): string {
   const m = /\.([^.]+)$/.exec(name);

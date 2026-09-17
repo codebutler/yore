@@ -10,11 +10,17 @@
 // screen into vm-view's host element, fitting the window to the guest's
 // resolution, and finding the manager window by its `name` attribute all
 // live in screen-host.ts too — also DOM-free now (#627 Phase 3 §3), driven
-// entirely through sdk/platform/dom.ts's opaque-handle helpers. The reactive
-// chrome lives in view.ts/gallery-view.ts/vm-view.ts.
+// entirely through focused platform and semantic-window helpers. The reactive
+// window lives in view.ts/gallery-view.ts/vm-view.ts.
 
-import { toolkitApp, mountToolkitWindow, mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import {
+  toolkitApp,
+  mountToolkitWindow,
+  mountToolkitInstanceWindow,
+  onWindowClose,
+} from "../../gui-app.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { acquireResourceLock, type ResourceLock } from "../../resource-lock.ts";
@@ -66,9 +72,9 @@ import {
 } from "../../vnet/reach-policy.ts";
 import { listProxyDnsZones } from "../../vnet/proxy/index.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
-import { bindPageHide } from "./machines-window.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
 import type { VmHandle } from "./backends/backend-types.ts";
@@ -97,7 +103,7 @@ export function createMachines() {
   const running = new Map<
     string,
     {
-      win: unknown;
+      win: Window;
       handle: () => VmHandle | null;
       powerOff: () => void;
       /** Cross-tab exclusive claim on this VM's disk/snapshot — released on power-off. */
@@ -247,7 +253,7 @@ export function createMachines() {
   // running VM (disk first, then snapshot) before the page dies. Write any
   // cached overlay FIRST so the IDB transaction starts in this turn; the
   // worker round-trip for a fresher pack is best-effort (tab teardown races it).
-  unbindPageHide = bindPageHide(() => {
+  unbindPageHide = onPageHide(() => {
     for (const [id, rec] of running) {
       stopAutosave(id);
       const cached = lastDiskOverlay.get(id);
@@ -455,8 +461,8 @@ export function createMachines() {
         minWidth: 360,
         minHeight: 280,
       },
-      (chrome) =>
-        buildGalleryView(chrome, {
+      (window) =>
+        buildGalleryView(window, {
           entries,
           engineOptions,
           onCancel: () => closeWindow(win),
@@ -464,6 +470,7 @@ export function createMachines() {
           onOk: () => confirm(galleryView?.selected.get()),
         }),
     );
+    if (galleryView) onWindowClose(win, () => galleryView.dispose());
   }
 
   // "Settings" opens a sheet on the manager window (same shape as the New
@@ -535,7 +542,7 @@ export function createMachines() {
     }
 
     settingsOpenFor = id;
-    const { win } = await mountToolkitWindow(
+    const { win, value: settingsView } = await mountToolkitWindow(
       {
         app: "machines",
         title: `${vm.name} — Settings`,
@@ -546,8 +553,8 @@ export function createMachines() {
         minWidth: 320,
         minHeight: 260,
       },
-      (chrome) =>
-        buildSettingsView(chrome, {
+      (window) =>
+        buildSettingsView(window, {
           vmName: vm.name,
           fields,
           initial,
@@ -559,10 +566,10 @@ export function createMachines() {
           onResetDisk: () => void resetDisk(),
         }),
     );
-    // Cover every close path (Escape/× as well as the buttons above).
-    const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-      if (closingWin !== win) return;
-      unsub();
+    // Cover every close path (Escape/× as well as the buttons above) through
+    // the normalized opaque-window identity seam.
+    onWindowClose(win, () => {
+      settingsView?.dispose();
       settingsOpenFor = null;
     });
   }
@@ -615,8 +622,8 @@ export function createMachines() {
             minWidth: 360,
             minHeight: 160,
           },
-          (chrome) =>
-            buildDownloadView(chrome, {
+          (window) =>
+            buildDownloadView(window, {
               imageName: asset.name,
               size: asset.size,
               resumeBytes,
@@ -624,11 +631,11 @@ export function createMachines() {
               onDownload: () => start(),
             }),
         );
-        // Every close path (Cancel button, Escape, ×) lands here: abort the
-        // download and, unless it already completed, report a cancel.
-        const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-          if (closingWin !== win) return;
-          unsub();
+        // Every close path (Cancel button, Escape, ×) lands here through the
+        // normalized opaque-window identity seam: dispose the retained owner,
+        // abort the download, and unless it completed report a cancel.
+        onWindowClose(win, () => {
+          dlView?.dispose();
           ctl.abort();
           done(false);
         });
@@ -676,8 +683,8 @@ export function createMachines() {
         minWidth: 380,
         minHeight: 220,
       },
-      (chrome) =>
-        buildImagesView(chrome, {
+      (window) =>
+        buildImagesView(window, {
           onClose: () => closeWindow(win),
           onRemove: (row) => void remove(row),
         }),
@@ -692,9 +699,8 @@ export function createMachines() {
       await reload();
     }
     void reload();
-    const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-      if (closingWin !== win) return;
-      unsub();
+    onWindowClose(win, () => {
+      imagesView?.dispose();
       imagesOpen = false;
     });
   }
@@ -762,8 +768,8 @@ export function createMachines() {
         minWidth: 360,
         minHeight: 280,
       },
-      (chrome) =>
-        buildVmView(chrome, {
+      (window) =>
+        buildVmView(window, {
           onPause: () => {
             if (!handle) return;
             paused = !paused;
@@ -949,21 +955,24 @@ export function createMachines() {
     // disk/snapshot flush so a waiting tab can't load a pre-flush overlay.
     // Registered before boot() so a failed start still frees the lock when
     // the user dismisses the window (release is idempotent).
-    const unsubLock = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-      if (closingWin !== win) return;
-      unsubLock();
+    onWindowClose(win, () => {
       stopAutosave(id);
       void persistVm(id, handle, {
         mode: "final",
         lock,
         destroy: true,
       }).catch((err) => console.error("[machines] power-off failed", err));
+      const runningVm = running.get(id);
+      if (runningVm?.win !== win) return;
+      running.delete(id);
+      syncNetPoll();
+      refresh();
     });
 
     try {
-      // vmView.screenHost is Widget.hostEl's opaque `Host` — passed straight
-      // through to this DOM boundary (screen-host.ts), same as filer's
-      // pathBarHost/bodyHost.
+      // vmView.screenHost is a retained Box. The backend composes its retained
+      // Canvas or TerminalSurface into it; screen-host.ts only handles the
+      // value-only guest geometry used to fit the window.
       handle = (await bootGuestScreen(
         vmView.screenHost,
         win,
@@ -1023,19 +1032,6 @@ export function createMachines() {
     startDiskAutosave(id, () => handle);
     await markBooted(id, Date.now());
 
-    // Drop from `running` + refresh the manager on close. Disk/snapshot flush
-    // + cross-tab lock release live in `unsubLock` above (registered before
-    // boot so a failed start still cleans up). bus dispatches in subscription
-    // order — lock/flush runs first, then this. Fires on both the × button
-    // and a programmatic closeWindow(win) (Power Off).
-    const unsubRunning = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-      if (closingWin !== win) return;
-      unsubRunning();
-      stopAutosave(id);
-      running.delete(id);
-      syncNetPoll();
-      refresh();
-    });
     refresh();
 
     showWindowGroup(win);
@@ -1070,8 +1066,8 @@ export function createMachines() {
       minWidth: 480,
       minHeight: 300,
     },
-    (chrome) => {
-      view = buildMachinesView(chrome, {
+    (window) => {
+      view = buildMachinesView(window, {
         onNew: () => openGallery(),
         onSettings: () => openSettings(),
         onStart: () => bootVm(view?.selectedId.get() ?? null),
@@ -1087,7 +1083,8 @@ export function createMachines() {
     },
     {
       onShow: () => refresh(),
-      onQuit: () => {
+      onQuit: (quittingView) => {
+        quittingView.dispose();
         // Force-quit / kill path. The registry does NOT await onQuit, so this
         // is best-effort — kick off the same disk→snapshot→destroy chain used
         // by Power Off / pagehide (serialize with any in-flight autosave) and

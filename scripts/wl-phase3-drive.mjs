@@ -92,8 +92,9 @@ const guestOut = await page.evaluate(() => window.__wlOut || "");
 console.log("===== GUEST CONSOLE =====\n" + guestOut + "\n===== END GUEST =====");
 
 await page.evaluate(async () => {
-  const mod = await import("/js/linux/wayland-compositor.ts");
-  window.__comp = await mod.getWaylandCompositor();
+  const mod = await import("/sdk/platform/vendors/wayland/compositor.ts");
+  const host = await import("/js/linux/wayland-window-host.ts");
+  window.__comp = await mod.getWaylandCompositor(host.waylandWindowHost);
 });
 
 // Wait until two linux yore-windows have real (>1px) canvases.
@@ -208,7 +209,7 @@ await page.evaluate(() => {
   const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
   const w = wins[0];
   // The close glyph is light-DOM chrome on the window.
-  const close = w.querySelector("yore-close, .yore-close, [data-action='close']");
+  const close = w.querySelector(".yore-close, .yore-close, [data-action='close']");
   if (close) close.click();
   else {
     // Fallback: drive the action directly.

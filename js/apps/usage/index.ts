@@ -18,7 +18,7 @@ export function create() {
       minWidth: 560,
       minHeight: 340,
     },
-    (chrome) => buildUsageView(chrome),
+    (window) => buildUsageView(window),
     {
       onShow(view) {
         // First open (or reopened with nothing scanned yet) → kick a scan.

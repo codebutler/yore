@@ -44,7 +44,7 @@ await page.addInitScript(() => {
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("yore-taskbar", { timeout: 20000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 
 const panicked = () =>
   page.evaluate(() =>
@@ -80,9 +80,7 @@ await page.evaluate(async () => {
 await new Promise((r) => setTimeout(r, 8000));
 
 const winGone = await page.evaluate(() => !document.querySelector('.yore-window[app="terminal"]'));
-const trayAlive = await page.evaluate(
-  () => !!document.querySelector('yore-tray-icon[data-id="linux"]'),
-);
+const trayAlive = await page.evaluate(() => !!document.querySelector("#yore-tray > #linux"));
 console.log(
   `[close-crash] window gone: ${winGone}, tray alive: ${trayAlive}, disposed errors: ${disposedErrors.length}`,
 );

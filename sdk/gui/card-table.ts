@@ -5,15 +5,19 @@
 // used to do, absorbed here so the card apps (solitaire's four variants,
 // hearts) are DOM-free rule modules over typed value events.
 //
+// CardTable itself is the retained scene. Hearts and Solitaire compose it
+// directly into their retained windows; hit routing, capture, measurement,
+// paint, and motion never leave the closed retained protocol.
+//
 // Contract (epic #627 decision 5 — no DOM event type crosses upward):
 //   - Rules go IN as pure predicates over ids: `canDrag(tap) → CardId[]|null`,
 //     `canDrop(cards, from, to) → boolean`.
 //   - Gestures come OUT as value events: `onMove({cards, from, to})` for a
 //     committed drop, `onTap`/`onDoubleTap` (release-based, solitaire),
-//     `onPress` (pointerdown-based, hearts/pyramid), `onPileTap` (a press on
+//     `onCardPress` (pointerdown-based, hearts/pyramid), `onPileTap` (a press on
 //     an empty pile's frame — stock clicks).
 //   - The widget holds the authoritative pile-contents model; games read it
-//     through `cardsIn`/`topCardOf`/`card`/`snapshot` (snapshot returns the
+//     through `cardsIn`/`topCardOf`/`card`/`pileSnapshot` (the latter returns the
 //     exact `Record<PileId, CardSpec[]>` shape the games have always
 //     persisted) and mutate it through commands (`place`, `moveCards`,
 //     `flip`, `removeCards`, `dealAnimate`, …). On a legal drop the widget
@@ -31,8 +35,8 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
-import { createEl, type El, type PointerSample, type PointerStreamCtl } from "../platform/dom.ts";
-import { prefersReducedMotion, Widget } from "./toolkit.ts";
+import { Box, Icon, accentColor, foregroundColor, rgbColor, transparentColor } from "./toolkit.ts";
+import type { PointerSample } from "./widgets/widget.ts";
 import {
   CARD_H,
   CARD_W,
@@ -68,7 +72,6 @@ export type { PyramidLayout } from "./card-table-geom.ts";
 export const DEAL_STAGGER_MS = 35;
 export const FLIP_MS = 180;
 export const MOVE_MS = 200;
-const MOVE_EASING = "cubic-bezier(0.22, 0.61, 0.36, 1)";
 
 /** Per-card presentation states the games toggle by id. Class names match the
  *  pre-widget sheets: `selected` (pyramid's pending pair), `covered`
@@ -84,7 +87,7 @@ interface TCard {
   suit: Suit;
   rank: number;
   faceUp: boolean;
-  el: El;
+  view: CardView;
   /** Current style position (the FLIP "from" the old code re-read via
    *  `parseFloat(el.style.left)`) — every style write goes through
    *  `setCardPos` so this never drifts. */
@@ -102,118 +105,159 @@ interface TPile {
   fanX: number;
   maxHeight?: number;
   zBase: number;
-  el: El;
+  view: PileView;
   cards: TCard[];
 }
 
 const DRAG_THRESHOLD = 4; // px before we treat a press as a drag
 const DOUBLE_TAP_MS = 280;
+class PileView extends Box {
+  constructor(spec: PileSpec, onDown: (pileId: PileId, sample: PointerSample) => void) {
+    super(spec.type === "trick" || spec.type === "hand" ? "card-pile-clear" : "card-pile");
+    this.absolute()
+      .left(spec.x)
+      .top(spec.y)
+      .w(CARD_W)
+      .h(CARD_H)
+      .touchAction("none")
+      .onPointer((sample) => {
+        if (sample.phase === "down") onDown(spec.id, sample);
+      });
+    if (spec.label || spec.labelIcon) {
+      const label = new Box()
+        .absolute()
+        .top(0)
+        .right(0)
+        .bottom(0)
+        .left(0)
+        .flexRow()
+        .justify("center")
+        .mono()
+        .size(26)
+        .color(foregroundColor(0.35))
+        .noPointer();
+      if (spec.labelIcon) label.child(new Icon(spec.labelIcon.replace(/^px-/, "")));
+      else label.text(spec.label ?? "");
+      this.child(label);
+    }
+  }
+}
 
-// The former solitaire-window/hearts-window board sheets, merged (they were
-// ~verbatim copies) and scoped under the widget class. The hardcoded card-face
-// colors + the @media dark block ship as-is from the classic sheets — card
-// faces are the one deliberate non-token surface (a playing card is white).
-// Hearts' `.hearts-selected` is renamed `.raised`; the status line merges
-// `.hearts-status`/`.pyramid-status` (identical text styling, both bottom-
-// center). The felt background is NOT here — hearts paints it via `.bg()`,
-// solitaire's lives on its Window.
-const CARD_TABLE_CSS = `
-.yore-cardtable .pile {
-  position: absolute;
-  box-sizing: border-box;
-  border: 1px dashed rgb(var(--c-accent) / 0.35);
-  border-radius: 4px;
-  background: rgb(var(--c-accent) / 0.03);
-  touch-action: none;
+class CardView extends Box {
+  private faceChildren: Box[] = [];
+  private states = new Set<CardState>();
+
+  constructor(spec: CardSpec, onDown: (cardId: CardId, sample: PointerSample) => boolean) {
+    super();
+    this.paint({ recipe: "playing-card" })
+      .absolute()
+      .w(CARD_W)
+      .h(CARD_H)
+      .cursor("pointer")
+      .codeFont()
+      .weight(500)
+      .color(isRedSuit(spec.suit) ? rgbColor(184, 32, 42) : rgbColor(13, 15, 26))
+      .shadow(rgbColor(0, 0, 0, 0.18), 0, 1, 2)
+      .motion(["shadow", "transform"], 120)
+      .touchAction("none")
+      .semantics({ role: "gridcell", label: `${rankLabel(spec.rank)}${spec.suit}` })
+      .onPointer((sample) => {
+        if (sample.phase === "down" && onDown(spec.id, sample)) {
+          return { type: "prevent-default" };
+        }
+      });
+    this.renderFace(spec.faceUp, spec.rank, spec.suit);
+  }
+
+  renderFace(faceUp: boolean, rank: number, suit: Suit): void {
+    for (const child of this.faceChildren) child.dispose();
+    this.faceChildren = [];
+    this.bg(faceUp ? rgbColor(253, 253, 251) : transparentColor());
+    if (!faceUp) {
+      this.addFaceChild(new Box("playing-card-back"));
+      return;
+    }
+    const text = `${rankLabel(rank)}\n${suit}`;
+    this.addFaceChild(
+      new Box()
+        .absolute()
+        .top(0)
+        .left(0)
+        .size(11)
+        .lineHeight(1.05)
+        .align("center")
+        .preLine()
+        .weight(700)
+        .padT(2)
+        .padX(3)
+        .text(text),
+    );
+    this.addFaceChild(
+      new Box()
+        .absolute()
+        .top(0)
+        .right(0)
+        .bottom(0)
+        .left(0)
+        .flexRow()
+        .justify("center")
+        .size(28)
+        .noPointer()
+        .text(suit),
+    );
+    this.addFaceChild(
+      new Box()
+        .absolute()
+        .bottom(0)
+        .right(0)
+        .size(11)
+        .lineHeight(1.05)
+        .align("center")
+        .preLine()
+        .weight(700)
+        .padT(2)
+        .padX(3)
+        .rotate(180)
+        .text(text),
+    );
+  }
+
+  setState(state: CardState, on: boolean): void {
+    if (on) this.states.add(state);
+    else this.states.delete(state);
+    const dragging = this.states.has("dragging");
+    const raised = this.states.has("raised");
+    const selected = this.states.has("selected");
+    this.shadow(rgbColor(0, 0, 0, dragging ? 0.35 : 0.18), 0, dragging ? 6 : 1, dragging ? 14 : 2)
+      .cursor(dragging ? "grabbing" : this.states.has("covered") ? "default" : "pointer")
+      .outline(
+        selected || raised ? accentColor(selected ? 1 : 0.9) : transparentColor(),
+        selected || raised ? 2 : 0,
+        selected || raised ? 1 : 0,
+      )
+      .translate(0, raised ? -8 : 0);
+  }
+
+  private addFaceChild(child: Box): void {
+    this.child(child);
+    this.faceChildren.push(child);
+  }
 }
-.yore-cardtable .pile.pile-trick { border: none; background: transparent; }
-.yore-cardtable .pile.pile-hand { border: none; background: transparent; }
-.yore-cardtable .pile-label {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: 'VT323', monospace;
-  font-size: 26px;
-  color: rgb(var(--c-fg) / 0.35);
-  pointer-events: none;
+
+class CardStatus extends Box {
+  constructor() {
+    super();
+    this.paint({ recipe: "card-status" })
+      .absolute()
+      .left(0)
+      .right(0)
+      .bottom(6)
+      .align("center")
+      .size(18)
+      .color(foregroundColor(0.9))
+      .noPointer();
+  }
 }
-.yore-cardtable .card {
-  position: absolute;
-  box-sizing: border-box;
-  border: 1px solid rgb(20 30 60 / 0.55);
-  border-radius: 4px;
-  background: #fdfdfb;
-  cursor: var(--cursor-pointer);
-  font-family: 'Geist Mono', 'VT323', monospace;
-  font-weight: 500;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
-  transition: box-shadow 0.12s ease;
-  touch-action: none;
-}
-.yore-cardtable .card.red    { color: #b8202a; }
-.yore-cardtable .card.black  { color: #0d0f1a; }
-.yore-cardtable .card.dragging { box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); cursor: var(--cursor-grabbing); }
-.yore-cardtable .card.selected { outline: 2px solid rgb(var(--c-accent) / 1); outline-offset: 1px; }
-.yore-cardtable .card.covered { cursor: var(--cursor-default); }
-.yore-cardtable .card.raised {
-  outline: 2px solid rgb(var(--c-accent) / 0.9);
-  outline-offset: 1px;
-  transform: translateY(-8px);
-  transition: transform 0.12s ease;
-}
-@media (prefers-color-scheme: dark) {
-  .yore-cardtable .card { background: #efeee8; border-color: rgb(220 230 245 / 0.4); }
-  .yore-cardtable .card.red { color: #c63a44; }
-  .yore-cardtable .card.black { color: #0d0f1a; }
-}
-.yore-cardtable .card-corner {
-  position: absolute;
-  font-size: 11px;
-  line-height: 1.05;
-  text-align: center;
-  white-space: pre-line;
-  font-weight: 700;
-  padding: 2px 3px 0;
-}
-.yore-cardtable .card-corner.tl { top: 0; left: 0; }
-.yore-cardtable .card-corner.br { bottom: 0; right: 0; transform: rotate(180deg); transform-origin: center; }
-.yore-cardtable .card-pip {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28px;
-  pointer-events: none;
-}
-.yore-cardtable .card.down { background: transparent; }
-.yore-cardtable .card.down .card-back {
-  position: absolute;
-  inset: 2px;
-  background:
-    repeating-linear-gradient(45deg,
-      rgb(var(--c-accent) / 0.55) 0 4px,
-      rgb(var(--c-accent) / 0.85) 4px 8px),
-    repeating-linear-gradient(-45deg,
-      rgb(var(--c-accent) / 0.0) 0 6px,
-      rgb(var(--c-accent) / 0.18) 6px 12px),
-    rgb(var(--c-accent) / 0.6);
-  border-radius: 3px;
-}
-.yore-cardtable-status {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 6px;
-  text-align: center;
-  font-family: 'VT323', monospace;
-  font-size: 18px;
-  color: rgb(var(--c-fg) / 0.9);
-  pointer-events: none;
-}
-`;
 
 type DragState = {
   pointerId: number;
@@ -233,10 +277,10 @@ type TapOnlyState = {
   found: CardTap;
 };
 
-export class CardTable extends Widget {
+export class CardTable extends Box {
   private tPiles = new Map<PileId, TPile>();
   private tCards = new Map<CardId, TCard>();
-  private statusEl: El | null = null;
+  private statusView: CardStatus | null = null;
 
   private canDragFn: ((t: CardTap) => CardId[] | null) | null = null;
   private canDropFn: ((cards: CardId[], from: PileId, to: PileId) => boolean) | null = null;
@@ -251,26 +295,48 @@ export class CardTable extends Widget {
   private tapOnly: TapOnlyState | null = null;
   private lastTapTime = 0;
   private lastTapCardId: CardId | null = null;
+  private animationJobs = new Set<() => void>();
+
+  private reducedMotion(): boolean {
+    return this.environment?.services.preferences.read().reducedMotion ?? true;
+  }
+
+  /** Cancellation settles awaiting animations so disposal cannot strand callers. */
+  private wait(ms: number): Promise<boolean> {
+    const environment = this.environment;
+    if (!environment || this.lifecycle !== "mounted") return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const cancel = environment.services.scheduler.delay(ms, () => {
+        this.animationJobs.delete(stop);
+        resolve(this.environment === environment && this.lifecycle === "mounted");
+      });
+      const stop = () => {
+        cancel();
+        this.animationJobs.delete(stop);
+        resolve(false);
+      };
+      this.animationJobs.add(stop);
+    });
+  }
 
   constructor() {
-    super("div");
-    this.cls("yore-cardtable").rootCss(CARD_TABLE_CSS);
+    super();
+    this.own(() => {
+      for (const stop of this.animationJobs) stop();
+    });
     // The classic `.solitaire-board`/`.hearts-board` box, inline: a fixed-size
     // content-box board (games size it via `.w()/.h()` to their MIN_W/MIN_H)
     // whose 14px padding does NOT offset the absolutely-positioned cards.
-    this.set("position", "relative")
-      .set("box-sizing", "content-box")
-      .set("flex", "0 0 auto")
-      .set("overflow", "hidden")
-      .set("padding", "14px");
-    this.disposers.push(
-      this.node.onPointerStream({
-        onDown: (p, ctl) => this.pointerDown(p, ctl),
-        onMove: (p) => this.pointerMove(p),
-        onUp: (p) => this.pointerUp(p),
-        onCancel: () => this.pointerCancel(),
-      }),
-    );
+    this.paint({ recipe: "card-table-scene" }).relative().flexNone().clip().p(14);
+    this.semantics({ role: "grid", label: "Card table" }).onPointer((sample) => {
+      if (sample.phase === "move") this.pointerMove(sample);
+      else if (sample.phase === "up") this.pointerUp(sample);
+      else if (sample.phase === "cancel") this.pointerCancel();
+    });
+  }
+
+  felt(): this {
+    return this.paint({ recipe: "card-table-felt" });
   }
 
   // ── rules & events (fluent, replaceable per game mount) ──
@@ -305,7 +371,7 @@ export class CardTable extends Widget {
   }
   /** A pointerdown on a card, fired immediately (before any drag/tap
    *  resolution) — hearts and pyramid act on press, not release. */
-  onPress(fn: (t: CardTap) => void): this {
+  onCardPress(fn: (t: CardTap) => void): this {
     this.pressFn = fn;
     return this;
   }
@@ -320,7 +386,7 @@ export class CardTable extends Widget {
    *  sounds, status. Widget children (overlay panels) survive. */
   reset(): void {
     this.clearCards();
-    for (const p of this.tPiles.values()) p.el.remove();
+    for (const p of this.tPiles.values()) p.view.dispose();
     this.tPiles.clear();
     this.canDragFn = null;
     this.canDropFn = null;
@@ -339,31 +405,13 @@ export class CardTable extends Widget {
    *  starts clean) — but never the widget's other children. */
   setPiles(specs: PileSpec[]): void {
     this.clearCards();
-    for (const p of this.tPiles.values()) p.el.remove();
+    for (const p of this.tPiles.values()) p.view.dispose();
     this.tPiles.clear();
     for (const spec of specs) {
-      const el = createEl("div");
-      el.addClass("pile");
-      el.addClass("pile-" + spec.type);
-      el.setData("pileId", spec.id);
-      el.style("left", spec.x + "px");
-      el.style("top", spec.y + "px");
-      el.style("width", CARD_W + "px");
-      el.style("height", CARD_H + "px");
-      if (spec.label || spec.labelIcon) {
-        const lbl = createEl("div");
-        lbl.addClass("pile-label");
-        if (spec.labelIcon) {
-          const ic = createEl("span");
-          ic.addClass("px-icon");
-          ic.addClass(spec.labelIcon);
-          lbl.append(ic);
-        } else if (spec.label) {
-          lbl.text(spec.label);
-        }
-        el.append(lbl);
-      }
-      this.node.append(el);
+      const view = new PileView(spec, (pileId, sample) => {
+        if (sample.button === 0) this.pileTapFn?.(pileId);
+      });
+      this.child(view);
       this.tPiles.set(spec.id, {
         id: spec.id,
         type: spec.type,
@@ -373,7 +421,7 @@ export class CardTable extends Widget {
         fanX: spec.fanX ?? 0,
         maxHeight: spec.maxHeight,
         zBase: spec.zBase ?? 100,
-        el,
+        view,
         cards: [],
       });
     }
@@ -382,7 +430,7 @@ export class CardTable extends Widget {
   /** Remove every card element and empty every pile — piles/handlers stay
    *  (hearts' new hand re-deals into the same table). */
   clearCards(): void {
-    for (const c of this.tCards.values()) c.el.remove();
+    for (const c of this.tCards.values()) c.view.dispose();
     this.tCards.clear();
     for (const p of this.tPiles.values()) p.cards = [];
     this.drag = null;
@@ -404,7 +452,7 @@ export class CardTable extends Widget {
       if (!c) {
         c = this.makeCard(spec);
         this.tCards.set(spec.id, c);
-        this.node.append(c.el);
+        this.child(c.view);
       } else if (c.faceUp !== spec.faceUp) {
         c.faceUp = spec.faceUp;
         this.renderFace(c);
@@ -424,7 +472,6 @@ export class CardTable extends Widget {
     pile.cards = list;
     for (const c of list) {
       c.pileId = pileId;
-      c.el.setData("pile", pileId);
     }
     if (opts.animate) {
       return Promise.all(list.map((_c, i) => this.animateToSlot(pile, i))).then(() => undefined);
@@ -455,7 +502,7 @@ export class CardTable extends Widget {
     return [...this.tCards.keys()];
   }
   /** The exact persisted-savegame shape: every pile's cards as plain specs. */
-  snapshot(): Record<PileId, CardSpec[]> {
+  pileSnapshot(): Record<PileId, CardSpec[]> {
     const snap: Record<PileId, CardSpec[]> = {};
     for (const [pid] of this.tPiles) snap[pid] = this.cardsIn(pid);
     return snap;
@@ -504,24 +551,19 @@ export class CardTable extends Widget {
       c.faceUp = faceUp;
       this.renderFace(c);
     };
-    if (opts.animate === false || prefersReducedMotion()) {
+    if (opts.animate === false || this.reducedMotion()) {
       swap();
       return Promise.resolve();
     }
     const half = FLIP_MS / 2;
-    return c.el
-      .animate([{ transform: "rotateY(0deg)" }, { transform: "rotateY(90deg)" }], {
-        duration: half,
-        easing: "ease-in",
-        fill: "forwards",
-      })
-      .then(() => {
-        swap();
-        return c.el.animate([{ transform: "rotateY(90deg)" }, { transform: "rotateY(0deg)" }], {
-          duration: half,
-          easing: "ease-out",
-        });
-      });
+    return (async () => {
+      c.view.motion(["transform"], half, "ease-in").rotateY(90);
+      if (!(await this.wait(half))) return;
+      if (!this.isLive(c)) return;
+      swap();
+      c.view.motion(["transform"], half, "ease-out").rotateY(0);
+      if (!(await this.wait(half))) return;
+    })();
   }
 
   /** Stagger-animate already-placed cards from `originPile`'s spot to their
@@ -539,10 +581,10 @@ export class CardTable extends Widget {
       const c = this.tCards.get(id);
       if (!c) continue;
       this.setCardPos(c, origin.x, origin.y);
-      c.el.style("z-index", "999");
+      c.view.z(999);
     }
     let canceled = false;
-    const reduce = prefersReducedMotion();
+    const reduce = this.reducedMotion();
     const step = (id: CardId): void => {
       const c = this.tCards.get(id);
       const pile = c?.pileId ? this.tPiles.get(c.pileId) : null;
@@ -555,7 +597,7 @@ export class CardTable extends Widget {
         if (canceled) return;
         step(id);
         if (reduce) continue;
-        await new Promise((r) => setTimeout(r, staggerMs));
+        if (!(await this.wait(staggerMs))) return;
       }
     })();
     return {
@@ -568,7 +610,7 @@ export class CardTable extends Widget {
   /** Toggle a per-card presentation state class. */
   setCardState(cardId: CardId, state: CardState, on: boolean): void {
     const c = this.tCards.get(cardId);
-    if (c) c.el.toggleClass(state, on);
+    c?.view.setState(state, on);
   }
 
   /** Remove cards from the table (spider's completed runs, pyramid's matched
@@ -587,19 +629,11 @@ export class CardTable extends Widget {
         }
       }
       this.tCards.delete(id);
-      if (opts.fade && !prefersReducedMotion()) {
-        const el = c.el;
-        void el
-          .animate(
-            [
-              { transform: "scale(1)", opacity: 1 },
-              { transform: "scale(0.6)", opacity: 0 },
-            ],
-            { duration: 220, easing: "cubic-bezier(0.55, 0, 0.65, 1)", fill: "forwards" },
-          )
-          .then(() => el.remove());
+      if (opts.fade && !this.reducedMotion()) {
+        c.view.motion(["transform", "opacity"], 220, "ease-in").scale(0.6).opacity(0);
+        void this.wait(220).then(() => c.view.dispose());
       } else {
-        c.el.remove();
+        c.view.dispose();
       }
     }
     // A shrunk pile can change its compressed fan (Spider's maxHeight
@@ -611,17 +645,15 @@ export class CardTable extends Widget {
    *  games trigger it explicitly where the classic engine did). */
   shake(cardId: CardId): void {
     const c = this.tCards.get(cardId);
-    if (!c || prefersReducedMotion()) return;
-    void c.el.animate(
-      [
-        { transform: "translateX(0)" },
-        { transform: "translateX(-4px)" },
-        { transform: "translateX(4px)" },
-        { transform: "translateX(-2px)" },
-        { transform: "translateX(0)" },
-      ],
-      { duration: 180, easing: "ease-out" },
-    );
+    if (!c || this.reducedMotion()) return;
+    void (async () => {
+      c.view.motion(["transform"], 45, "ease-out");
+      for (const x of [-4, 4, -2, 0]) {
+        if (!this.isLive(c)) return;
+        c.view.translate(x, 0);
+        if (!(await this.wait(45))) return;
+      }
+    })();
   }
 
   /** The classic Windows-Solitaire winning waterfall: cards launch with random
@@ -629,10 +661,10 @@ export class CardTable extends Widget {
    *  edge, roll offscreen. rAF-driven (per-frame trajectories). */
   winWaterfall(cardIds: CardId[]): Promise<void> {
     const els = cardIds.map((id) => this.tCards.get(id)).filter((c): c is TCard => Boolean(c));
-    if (els.length === 0 || prefersReducedMotion()) return Promise.resolve();
-    const board = this.node.measure();
+    if (els.length === 0 || this.reducedMotion()) return Promise.resolve();
+    const board = this.measure();
     const cards = els.map((c, i) => {
-      const r = c.el.measure();
+      const r = c.view.measure();
       return {
         c,
         x: c.x,
@@ -664,6 +696,10 @@ export class CardTable extends Widget {
         for (let i = 0; i < launched; i++) {
           const f = cards[i];
           if (!f.alive) continue;
+          if (!this.isLive(f.c)) {
+            f.alive = false;
+            continue;
+          }
           f.vy += gravity;
           f.x += f.vx;
           f.y += f.vy;
@@ -677,42 +713,35 @@ export class CardTable extends Widget {
           if (f.x < left || f.x > right) f.alive = false;
           else anyAlive = true;
         }
-        if (anyAlive || nextIdx < cards.length) requestAnimationFrame(tick);
+        if (anyAlive || nextIdx < cards.length)
+          void this.wait(16).then((live) => (live ? tick() : resolve()));
         else resolve();
       };
-      requestAnimationFrame(tick);
+      void this.wait(16).then((live) => (live ? tick() : resolve()));
     });
   }
 
   /** The board's bottom-center status line (pyramid's win/lose text, hearts'
    *  turn prompt). Empty string hides nothing — it's just empty text. */
   setStatus(text: string): void {
-    if (!this.statusEl) {
+    if (!this.statusView) {
       if (!text) return;
-      this.statusEl = createEl("div");
-      this.statusEl.addClass("yore-cardtable-status");
-      this.node.append(this.statusEl);
+      this.statusView = new CardStatus();
+      this.child(this.statusView);
     }
-    this.statusEl.text(text);
+    this.statusView.text(text);
   }
 
   // ── internals ──
 
   private makeCard(spec: CardSpec): TCard {
-    const el = createEl("div");
-    el.addClass("card");
-    el.addClass(isRedSuit(spec.suit) ? "red" : "black");
-    el.setData("id", spec.id);
-    el.setData("suit", spec.suit);
-    el.setData("rank", String(spec.rank));
-    el.style("width", CARD_W + "px");
-    el.style("height", CARD_H + "px");
+    const view = new CardView(spec, (cardId, sample) => this.pointerDown(cardId, sample));
     const c: TCard = {
       id: spec.id,
       suit: spec.suit,
       rank: spec.rank,
       faceUp: spec.faceUp,
-      el,
+      view,
       x: 0,
       y: 0,
       pileId: null,
@@ -722,36 +751,17 @@ export class CardTable extends Widget {
   }
 
   private renderFace(c: TCard): void {
-    c.el.toggleClass("down", !c.faceUp);
-    c.el.clearChildren();
-    if (!c.faceUp) {
-      const back = createEl("div");
-      back.addClass("card-back");
-      c.el.append(back);
-      return;
-    }
-    const label = rankLabel(c.rank);
-    const tl = createEl("div");
-    tl.addClass("card-corner");
-    tl.addClass("tl");
-    tl.text(label + "\n" + c.suit);
-    const pip = createEl("div");
-    pip.addClass("card-pip");
-    pip.text(c.suit);
-    const br = createEl("div");
-    br.addClass("card-corner");
-    br.addClass("br");
-    br.text(label + "\n" + c.suit);
-    c.el.append(tl);
-    c.el.append(pip);
-    c.el.append(br);
+    c.view.renderFace(c.faceUp, c.rank, c.suit);
+  }
+
+  private isLive(c: TCard): boolean {
+    return this.tCards.get(c.id) === c && c.view.lifecycle !== "disposed";
   }
 
   private setCardPos(c: TCard, x: number, y: number): void {
     c.x = x;
     c.y = y;
-    c.el.style("left", x + "px");
-    c.el.style("top", y + "px");
+    c.view.left(x).top(y);
   }
 
   private relayout(pile: TPile): void {
@@ -759,8 +769,7 @@ export class CardTable extends Widget {
       const c = pile.cards[i];
       const { x, y } = pileSlotPos(pile, i);
       this.setCardPos(c, x, y);
-      c.el.style("z-index", String(pile.zBase + i));
-      c.el.setData("pile", pile.id);
+      c.view.z(pile.zBase + i);
     }
   }
 
@@ -770,8 +779,7 @@ export class CardTable extends Widget {
     const c = pile.cards[index];
     if (!c) return Promise.resolve();
     const { x, y } = pileSlotPos(pile, index);
-    c.el.setData("pile", pile.id);
-    c.el.style("z-index", String(pile.zBase + index));
+    c.view.z(pile.zBase + index);
     return this.moveTo(c, x, y, MOVE_MS);
   }
 
@@ -779,14 +787,18 @@ export class CardTable extends Widget {
     const fromX = c.x;
     const fromY = c.y;
     this.setCardPos(c, toX, toY);
-    if (prefersReducedMotion()) return Promise.resolve();
+    if (this.reducedMotion()) return Promise.resolve();
     const dx = fromX - toX;
     const dy = fromY - toY;
     if (dx === 0 && dy === 0) return Promise.resolve();
-    return c.el.animate(
-      [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-      { duration: ms, easing: MOVE_EASING },
-    );
+    return (async () => {
+      c.view.translate(dx, dy);
+      c.view.flush();
+      if (!(await this.wait(0))) return;
+      if (!this.isLive(c)) return;
+      c.view.motion(["transform"], ms, "ease-out").translate(0, 0);
+      await this.wait(ms);
+    })();
   }
 
   // ── the drag/tap gesture (the old dnd.ts, on the platform stream) ──
@@ -801,20 +813,10 @@ export class CardTable extends Widget {
     return { card, pile, idx };
   }
 
-  private pointerDown(p: PointerSample, ctl: PointerStreamCtl): void {
-    if (p.button !== 0) return;
-    const cardEl = this.node.elementUnderPoint(p.clientX, p.clientY, ".card");
-    if (!cardEl) {
-      // Press on an empty pile region (stock click / empty-space click).
-      const pileEl = this.node.elementUnderPoint(p.clientX, p.clientY, ".pile");
-      const pid = pileEl?.getData("pileId");
-      if (pid && this.tPiles.has(pid)) this.pileTapFn?.(pid);
-      return;
-    }
-    const id = cardEl.getData("id");
-    if (!id) return;
+  private pointerDown(id: CardId, p: PointerSample): boolean {
+    if (p.button !== 0) return false;
     const found = this.lookup(id);
-    if (!found) return;
+    if (!found) return false;
     const tap: CardTap = { card: id, pile: found.pile.id, index: found.idx };
     this.pressFn?.(tap);
     const picks = this.canDragFn?.(tap) ?? null;
@@ -823,10 +825,10 @@ export class CardTable extends Widget {
       this.tapOnly = {
         startX: p.clientX,
         startY: p.clientY,
-        startedAt: performance.now(),
+        startedAt: this.requireEnvironment().services.scheduler.now(),
         found: tap,
       };
-      return;
+      return false;
     }
     const cards = picks.map((cid) => this.tCards.get(cid)).filter((c): c is TCard => Boolean(c));
     this.drag = {
@@ -839,8 +841,8 @@ export class CardTable extends Widget {
       from: found.pile,
       found: tap,
     };
-    ctl.capture();
-    p.preventDefault();
+    this.capturePointer(p.pointerId);
+    return true;
   }
 
   private pointerMove(p: PointerSample): void {
@@ -861,8 +863,8 @@ export class CardTable extends Widget {
       d.isDragging = true;
       // Lift cards to a high z-index so they paint over everything.
       for (const c of d.cards) {
-        c.el.addClass("dragging");
-        c.el.style("z-index", "9999");
+        c.view.setState("dragging", true);
+        c.view.z(9999);
       }
     }
     for (let i = 0; i < d.cards.length; i++) {
@@ -876,18 +878,19 @@ export class CardTable extends Widget {
       const t = this.tapOnly;
       this.tapOnly = null;
       const moved = Math.hypot(p.clientX - t.startX, p.clientY - t.startY) > DRAG_THRESHOLD;
-      if (!moved && performance.now() - t.startedAt <= 600) this.handleTap(t.found);
+      if (!moved && this.requireEnvironment().services.scheduler.now() - t.startedAt <= 600)
+        this.handleTap(t.found);
       return;
     }
     const d = this.drag;
     if (!d || p.pointerId !== d.pointerId) return;
     this.drag = null;
-    for (const c of d.cards) c.el.removeClass("dragging");
+    for (const c of d.cards) c.view.setState("dragging", false);
     if (!d.isDragging) {
       this.handleTap(d.found);
       return;
     }
-    const board = this.node.measure();
+    const board = this.measure();
     const target = pickHitPile(this.tPiles.values(), p.clientX - board.left, p.clientY - board.top);
     const ok =
       target &&
@@ -923,14 +926,14 @@ export class CardTable extends Widget {
     this.drag = null;
     for (let i = 0; i < d.cards.length; i++) {
       const c = d.cards[i];
-      c.el.removeClass("dragging");
+      c.view.setState("dragging", false);
       const r = d.startPos[i];
       this.setCardPos(c, r.x, r.y);
     }
   }
 
   private handleTap(found: CardTap): void {
-    const now = performance.now();
+    const now = this.requireEnvironment().services.scheduler.now();
     const isDouble = now - this.lastTapTime < DOUBLE_TAP_MS && this.lastTapCardId === found.card;
     this.lastTapTime = now;
     this.lastTapCardId = found.card;

@@ -8,7 +8,8 @@
 // to the toolkit → name it in gui-apps.md in the SAME change, or this fails.
 // Wired into `bun run typecheck` next to the no-DOM + toolkit-purity gates.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import ts from "typescript-api";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TOOLKIT = join(ROOT, "sdk", "gui", "toolkit.ts");
@@ -23,9 +24,43 @@ const INTERNAL = new Set([
 const toolkit = readFileSync(TOOLKIT, "utf8");
 const rules = readFileSync(RULES, "utf8");
 
-const exported = [...toolkit.matchAll(/export class (\w+) extends \w+/g)]
-  .map((m) => m[1])
-  .filter((name) => !INTERNAL.has(name));
+function parse(path, source = readFileSync(path, "utf8")) {
+  return ts.createSourceFile(path, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
+}
+
+function exportedClassNames(path) {
+  const names = new Set();
+  for (const statement of parse(path).statements) {
+    if (!ts.isClassDeclaration(statement) || !statement.name) continue;
+    if (statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
+      names.add(statement.name.text);
+    }
+  }
+  return names;
+}
+
+const declared = [...exportedClassNames(TOOLKIT)];
+const reexported = [];
+for (const statement of parse(TOOLKIT, toolkit).statements) {
+  if (
+    !ts.isExportDeclaration(statement) ||
+    !statement.moduleSpecifier ||
+    !ts.isStringLiteral(statement.moduleSpecifier) ||
+    !statement.moduleSpecifier.text.startsWith("./widgets/") ||
+    !statement.exportClause ||
+    !ts.isNamedExports(statement.exportClause)
+  ) {
+    continue;
+  }
+  const target = resolve(dirname(TOOLKIT), statement.moduleSpecifier.text);
+  const classes = exportedClassNames(target);
+  for (const element of statement.exportClause.elements) {
+    if (element.isTypeOnly) continue;
+    const localName = element.propertyName?.text ?? element.name.text;
+    if (classes.has(localName)) reexported.push(element.name.text);
+  }
+}
+const exported = [...new Set([...declared, ...reexported])].filter((name) => !INTERNAL.has(name));
 
 // A widget is "documented" if its name appears as a whole word anywhere in
 // the rules file (the Table family is covered by its collective enumeration).

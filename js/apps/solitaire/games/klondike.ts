@@ -110,7 +110,7 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
   // Push the current (pre-move) state to history. Call BEFORE mutating
   // piles so undo can pop back to where we were.
   function pushUndo(): void {
-    ctx.history.commit(table.snapshot());
+    ctx.history.commit(table.pileSnapshot());
   }
 
   function restore(snap: PileSnapshot): void {
@@ -337,7 +337,7 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
     newGame,
     undo,
     serialize(): { piles: PileSnapshot } {
-      return { piles: table.snapshot() };
+      return { piles: table.pileSnapshot() };
     },
     canUndo(): boolean {
       return ctx.history.canUndo();

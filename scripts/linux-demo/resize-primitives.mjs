@@ -1,5 +1,5 @@
 // resize-primitives.mjs — verify the DOM side of guest-initiated (CSD) resize WITHOUT
-// a guest. The pure geometry is bun-tested (js/linux/wl-resize.test.js); this proves
+// a guest. The pure geometry is bun-tested in the Linux resize test against
 // that applying computeResizeGeometry's output to a real .wl-csd yore-window (the exact
 // style writes surfaceResizeRequested's pointermove does) resizes/repositions it as
 // computed — in particular that left/top-edge drags keep the FAR edge anchored.
@@ -33,13 +33,13 @@ await page.addInitScript(() => {
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("yore-taskbar", { timeout: 20000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[resize] desktop up");
 
 const r = await page.evaluate(async () => {
   const { mountWindow } = await import("/js/app-mount.ts");
   const { computeResizeGeometry, RESIZE_RIGHT, RESIZE_BOTTOM, RESIZE_LEFT, RESIZE_TOP } =
-    await import("/js/linux/wl-resize.ts");
+    await import("/sdk/platform/vendors/wayland/resize.ts");
   const win = await mountWindow({
     app: "linux",
     title: "csd-resize",

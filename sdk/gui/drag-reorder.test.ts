@@ -1,5 +1,5 @@
 // Unit coverage for drag-reorder.ts's pure applyReorder helper. The DOM
-// wiring (wireReorderable) is exercised visually via the terminal tab strip;
+// wiring (Widget.reorderable) is exercised visually via the terminal tab strip;
 // this file pins the list-math contract headless.
 
 import { test, expect } from "bun:test";

@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // js/apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
 // The app IS the kernel service: launching it (or first use of the Terminal
@@ -13,6 +14,8 @@
 
 import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../app-registry.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
+import { Icon } from "../../../sdk/gui/toolkit.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import * as tray from "../../taskbar/tray.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openEntry } from "../../file-opener.ts";
@@ -25,7 +28,6 @@ import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";
 import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
 import { confirmDialog } from "../../dialog.ts";
 import { linuxModeLabel, loadLinuxMode, saveLinuxMode, type LinuxMode } from "../../linux/mode.ts";
-import { bindPageHide } from "./linux-window.ts";
 
 const TRAY_ID = "linux";
 
@@ -91,7 +93,7 @@ export function create() {
     onBootProgress,
   });
 
-  let unbindPageHide: (() => void) | null = bindPageHide(() => {
+  let unbindPageHide: (() => void) | null = onPageHide(() => {
     kernel.flushCachedDiskOnPageHide();
   });
 
@@ -237,7 +239,7 @@ export function create() {
     if (!groups.length) return [{ label: "No applications installed", disabled: true }];
     return groups.map((g) => ({
       label: g.category,
-      icon: CATEGORY_ICONS[g.category] || "px-blocks",
+      icon: new Icon((CATEGORY_ICONS[g.category] || "px-blocks").slice(3)),
       items: g.apps.map((a) => ({
         label: a.name,
         action: () => launchGuestApp(a.cmd),
@@ -248,23 +250,26 @@ export function create() {
   /** Tray-icon click handler; also a published intent (scripting/tests can
    *  open the real menu with a synthetic position). Idempotently ensures the
    *  tray icon exists, mirroring a real tray interaction.
-   *  @param {{ clientX: number, clientY: number }} e */
-  function openTrayMenu(e: { clientX: number; clientY: number }) {
+   */
+  function openTrayMenu(e: { x: number; y: number }) {
     ensureTray();
-    openMenu({
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { label: "New Terminal", action: openTerminal },
-        // Lazy submenu — rebuilt from the live /Linux mount on every open.
-        { label: "Applications", icon: "px-linux", items: applicationItems },
-        { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
-        { separator: true },
-        { label: "Roll Back Linux…", action: () => void rollbackLinux() },
-        { label: "Reset Linux…", action: () => void resetLinux() },
-        { label: "Shut Down Linux", action: () => void shutDownLinux() },
-      ],
-    });
+    openMenu(
+      {
+        x: e.x,
+        y: e.y,
+        items: [
+          { label: "New Terminal", action: openTerminal },
+          // Lazy submenu — rebuilt from the live /Linux mount on every open.
+          { label: "Applications", icon: new Icon("linux"), items: applicationItems },
+          { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
+          { separator: true },
+          { label: "Roll Back Linux…", action: () => void rollbackLinux() },
+          { label: "Reset Linux…", action: () => void resetLinux() },
+          { label: "Shut Down Linux", action: () => void shutDownLinux() },
+        ],
+      },
+      desktopEnvironment(),
+    );
   }
 
   async function shutDownLinux() {

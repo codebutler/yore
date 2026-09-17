@@ -29,7 +29,7 @@ export function create() {
       width: 480,
       height: 320,
     },
-    (chrome) => buildInstallerView(chrome),
+    (window) => buildInstallerView(window),
     { onQuit: (view) => view.dispose() },
   );
 

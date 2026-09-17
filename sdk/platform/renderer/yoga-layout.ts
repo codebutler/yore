@@ -1,0 +1,417 @@
+// Private Yoga realization. Public widget state remains vendor-independent.
+import Yoga, {
+  Align,
+  BoxSizing,
+  Direction,
+  Display,
+  Edge,
+  Errata,
+  FlexDirection,
+  GridTrackType,
+  Gutter,
+  Justify,
+  PositionType,
+  Wrap,
+  type Node,
+} from "../../../vendor/yoga/yoga.mjs";
+import type { LayoutState, Length, PaintState, Rect } from "./types.ts";
+
+export interface LayoutMetrics {
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  readonly containingWidth: number;
+  readonly containingHeight: number;
+  readonly fontSize: number;
+  readonly characterWidth: number;
+  readonly safeArea: {
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+    readonly left: number;
+  };
+}
+
+type Dimension = Parameters<Node["setWidth"]>[0];
+type Track = Parameters<Node["setGridTemplateColumns"]>[0][number];
+
+export function resolveLayoutLength(
+  value: Length,
+  metrics: LayoutMetrics,
+  axis: "x" | "y",
+): number {
+  const containing = axis === "x" ? metrics.containingWidth : metrics.containingHeight;
+  switch (value.unit) {
+    case "px":
+      return value.value;
+    case "fill":
+      return containing;
+    case "em":
+      return value.value * metrics.fontSize;
+    case "character":
+      return value.value * metrics.characterWidth;
+    case "percent":
+      return (value.value * containing) / 100;
+    case "viewport-width":
+      return (value.value * metrics.viewportWidth) / 100;
+    case "viewport-height":
+      return (value.value * metrics.viewportHeight) / 100;
+    case "environment": {
+      const side = value.name.replace("safe-area-inset-", "") as keyof LayoutMetrics["safeArea"];
+      return metrics.safeArea[side];
+    }
+    case "calculation": {
+      const left = resolveLayoutLength(value.left, metrics, axis);
+      const right = resolveLayoutLength(value.right, metrics, axis);
+      return value.operator === "add" ? left + right : left - right;
+    }
+    default:
+      throw new Error(`Cannot resolve ${value.unit} to an absolute layout length`);
+  }
+}
+
+function dimension(value: Length | undefined, metrics: LayoutMetrics, axis: "x" | "y"): Dimension {
+  if (!value || value.unit === "none") return undefined;
+  switch (value.unit) {
+    case "auto":
+      return "auto";
+    case "fill":
+      return "stretch";
+    case "content":
+      return "fit-content";
+    case "max-content":
+      return "max-content";
+    case "percent":
+      return `${value.value}%`;
+    default:
+      return resolveLayoutLength(value, metrics, axis);
+  }
+}
+
+function track(value: Length, metrics: LayoutMetrics, axis: "x" | "y"): Track {
+  if (value.unit === "fraction") return { type: GridTrackType.Fr, value: value.value };
+  if (value.unit === "percent") return { type: GridTrackType.Percent, value: value.value };
+  if (value.unit === "fill") return { type: GridTrackType.Percent, value: 100 };
+  if (value.unit === "auto") return { type: GridTrackType.Auto };
+  if (value.unit === "max-content") return { type: GridTrackType.MaxContent };
+  if (value.unit === "calculation") {
+    const linearize = (candidate: Length): { percentage: number; points: number } => {
+      if (candidate.unit === "percent") return { percentage: candidate.value, points: 0 };
+      if (candidate.unit === "fill") return { percentage: 100, points: 0 };
+      if (candidate.unit === "calculation") {
+        const left = linearize(candidate.left);
+        const right = linearize(candidate.right);
+        const sign = candidate.operator === "add" ? 1 : -1;
+        return {
+          percentage: left.percentage + sign * right.percentage,
+          points: left.points + sign * right.points,
+        };
+      }
+      return { percentage: 0, points: resolveLayoutLength(candidate, metrics, axis) };
+    };
+    const resolved = linearize(value);
+    return {
+      type: GridTrackType.Calculated,
+      value: resolved.percentage,
+      pointOffset: resolved.points,
+    };
+  }
+  return { type: GridTrackType.Points, value: resolveLayoutLength(value, metrics, axis) };
+}
+
+const alignment = {
+  start: Align.FlexStart,
+  center: Align.Center,
+  end: Align.FlexEnd,
+  stretch: Align.Stretch,
+  baseline: Align.Baseline,
+};
+const justification = {
+  start: Justify.FlexStart,
+  center: Justify.Center,
+  end: Justify.FlexEnd,
+  between: Justify.SpaceBetween,
+  around: Justify.SpaceAround,
+};
+
+/** One retained layout node; native handles never leave this module. */
+export class YogaLayoutBox {
+  static #liveCount = 0;
+  readonly #config: ReturnType<typeof Yoga.Config.create>;
+  readonly #node: Node;
+  /** Number of native nodes owned by live layout boxes. */
+  static get liveCount(): number {
+    return YogaLayoutBox.#liveCount;
+  }
+  constructor() {
+    this.#config = Yoga.Config.create();
+    try {
+      // Retained geometry is expressed in logical pixels. Raster backends
+      // apply their own target scale after layout.
+      this.#config.setPointScaleFactor(0);
+      this.#config.setErrata(this.#config.getErrata() & ~Errata.FlexFirstPassUsesRunningTotals);
+      this.#node = Yoga.Node.createWithConfig(this.#config);
+    } catch (error) {
+      this.#config.dispose();
+      throw error;
+    }
+    YogaLayoutBox.#liveCount++;
+  }
+  readonly #children: YogaLayoutBox[] = [];
+  #parent: YogaLayoutBox | null = null;
+  #disposed = false;
+  #hasMeasure = false;
+
+  #assertLive(): void {
+    if (this.#disposed) throw new Error("Layout box is disposed");
+  }
+
+  update(layout: LayoutState, paint: PaintState, metrics: LayoutMetrics): void {
+    this.#assertLive();
+    const node = this.#node;
+    if (layout.mode === "stack") throw new Error("Stack layout is not implemented yet");
+    const autoFillWidth = layout.autoFillColumnWidth ?? layout.autoColumnsMin;
+    if (autoFillWidth !== undefined && (!Number.isFinite(autoFillWidth) || autoFillWidth <= 0))
+      throw new Error("Grid auto-fill track width must be finite and greater than zero");
+    const columns = layout.columns ?? 1;
+    if (!Number.isInteger(columns) || columns < 1)
+      throw new Error("Grid columns must be a positive integer");
+    if (
+      layout.columnSpan !== undefined &&
+      (!Number.isInteger(layout.columnSpan) || layout.columnSpan < 1)
+    )
+      throw new Error("Grid span must be a positive integer");
+    node.setDisplay(
+      layout.hidden
+        ? Display.None
+        : layout.mode === "contents"
+          ? Display.Contents
+          : layout.mode === "grid"
+            ? Display.Grid
+            : Display.Flex,
+    );
+    node.setFlexDirection(layout.mode === "row" ? FlexDirection.Row : FlexDirection.Column);
+    node.setBoxSizing(
+      layout.boxSizing === "content-box" ? BoxSizing.ContentBox : BoxSizing.BorderBox,
+    );
+    node.setPositionType(
+      layout.position === "absolute" || layout.position === "fixed"
+        ? PositionType.Absolute
+        : PositionType.Relative,
+    );
+    node.setFlexGrow(layout.grow ?? 0);
+    node.setFlexShrink(layout.shrink ?? 1);
+    node.setFlexBasis(dimension(layout.basis, metrics, "x"));
+    node.setFlexWrap(layout.wrap ? Wrap.Wrap : Wrap.NoWrap);
+    node.setAlignItems(alignment[layout.align ?? "stretch"]);
+    node.setAlignSelf(
+      layout.alignSelf && layout.alignSelf !== "auto" ? alignment[layout.alignSelf] : Align.Auto,
+    );
+    node.setJustifyContent(justification[layout.justify ?? "start"]);
+    node.setAlignContent(
+      layout.contentAlign === "between"
+        ? Align.SpaceBetween
+        : layout.contentAlign === "around"
+          ? Align.SpaceAround
+          : alignment[layout.contentAlign ?? "stretch"],
+    );
+    node.setWidth(dimension(layout.width, metrics, "x"));
+    node.setHeight(dimension(layout.height, metrics, "y"));
+    const limit = (value: Length | undefined, axis: "x" | "y") => {
+      const result = dimension(value, metrics, axis);
+      return result === "auto" ? undefined : result;
+    };
+    node.setMinWidth(limit(layout.minWidth, "x"));
+    node.setMaxWidth(limit(layout.maxWidth, "x"));
+    node.setMinHeight(limit(layout.minHeight, "y"));
+    node.setMaxHeight(limit(layout.maxHeight, "y"));
+    node.setGap(Gutter.Row, layout.rowGap ?? layout.gap ?? 0);
+    node.setGap(
+      Gutter.Column,
+      layout.mode === "grid" &&
+        layout.columnSubgrid === true &&
+        layout.columnGap === undefined &&
+        layout.gap === undefined
+        ? undefined
+        : (layout.columnGap ?? layout.gap ?? 0),
+    );
+    const sides = [
+      ["top", Edge.Top],
+      ["right", Edge.Right],
+      ["bottom", Edge.Bottom],
+      ["left", Edge.Left],
+    ] as const;
+    const padding = {
+      top: layout.paddingTop,
+      right: layout.paddingRight,
+      bottom: layout.paddingBottom,
+      left: layout.paddingLeft,
+    };
+    const borders = {
+      top: paint.borderTop,
+      right: paint.borderRight,
+      bottom: paint.borderBottom,
+      left: paint.borderLeft,
+    };
+    for (const [side, edge] of sides) {
+      node.setPadding(edge, padding[side] ?? layout.padding?.[side] ?? 0);
+      node.setMargin(edge, layout.margin?.[side] ?? 0);
+      node.setBorder(edge, borders[side]?.width ?? paint.border?.width ?? 0);
+      const value = layout[side];
+      node.setPosition(
+        edge,
+        value
+          ? resolveLayoutLength(value, metrics, side === "left" || side === "right" ? "x" : "y")
+          : layout.inset?.[side],
+      );
+    }
+    for (const [value, edge] of [
+      [layout.marginLeft, Edge.Left],
+      [layout.marginRight, Edge.Right],
+    ] as const) {
+      if (value)
+        node.setMargin(
+          edge,
+          value.unit === "auto" ? "auto" : resolveLayoutLength(value, metrics, "x"),
+        );
+    }
+    node.setGridAutoFillColumns(
+      layout.mode === "grid" ? (autoFillWidth ?? null) : null,
+      layout.autoFillColumnWidth === undefined && layout.autoColumnsMin !== undefined,
+    );
+    node.setGridTemplateColumns(
+      layout.mode === "grid"
+        ? (layout.columnTracks?.map((value) => track(value, metrics, "x")) ??
+            Array.from({ length: columns }, () => ({
+              type: GridTrackType.Minmax,
+              min: { type: GridTrackType.Points, value: 0 },
+              max: { type: GridTrackType.Fr, value: 1 },
+            })))
+        : [],
+    );
+    node.setGridTemplateColumnsSubgrid(layout.mode === "grid" && layout.columnSubgrid === true);
+    node.setGridTemplateRows(layout.rowTracks?.map((value) => track(value, metrics, "y")) ?? []);
+    node.setGridAutoRows(
+      layout.autoRowTrack === "min-content"
+        ? [{ type: GridTrackType.MinContent }]
+        : layout.autoRowTrack
+          ? [
+              track(
+                layout.autoRowTrack === "max-content"
+                  ? { unit: "max-content" }
+                  : layout.autoRowTrack,
+                metrics,
+                "y",
+              ),
+            ]
+          : [],
+    );
+    if (layout.columnSpan) node.setGridColumnEndSpan(layout.columnSpan);
+    else node.setGridColumnEndAuto();
+    node.setAspectRatio(layout.aspectRatio);
+  }
+
+  children(children: readonly YogaLayoutBox[]): void {
+    this.#assertLive();
+    if (this.#hasMeasure && children.length)
+      throw new Error("Measured layout leaves cannot have children");
+    if (new Set(children).size !== children.length) throw new Error("Duplicate layout child");
+    for (const child of children) {
+      child.#assertLive();
+      if (child === this) throw new Error("Cyclic layout tree");
+      for (let parent = this.#parent; parent; parent = parent.#parent) {
+        if (parent === child) throw new Error("Cyclic layout tree");
+      }
+    }
+    while (this.#children.length) this.#remove(this.#children[0]);
+    for (const child of children) {
+      if (child.#parent) child.#parent.#remove(child);
+      this.#node.insertChild(child.#node, this.#children.length);
+      this.#children.push(child);
+      child.#parent = this;
+    }
+  }
+
+  #remove(child: YogaLayoutBox): void {
+    this.#node.removeChild(child.#node);
+    this.#children.splice(this.#children.indexOf(child), 1);
+    child.#parent = null;
+  }
+
+  measure(
+    callback:
+      | ((
+          width: number | undefined,
+          height: number | undefined,
+          constraints: { widthExact: boolean; heightExact: boolean },
+        ) => { width: number; height: number })
+      | null,
+  ): void {
+    this.#assertLive();
+    if (callback && this.#children.length)
+      throw new Error("Layout containers cannot have a text measure function");
+    this.#hasMeasure = callback !== null;
+    this.#node.setMeasureFunc(
+      callback
+        ? (width, widthMode, height, heightMode) =>
+            callback(
+              widthMode === Yoga.MEASURE_MODE_UNDEFINED ? undefined : width,
+              heightMode === Yoga.MEASURE_MODE_UNDEFINED ? undefined : height,
+              {
+                widthExact: widthMode === Yoga.MEASURE_MODE_EXACTLY,
+                heightExact: heightMode === Yoga.MEASURE_MODE_EXACTLY,
+              },
+            )
+        : null,
+    );
+  }
+
+  invalidateMeasurement(): void {
+    this.#assertLive();
+    if (!this.#hasMeasure) throw new Error("Only measured leaves can invalidate measurement");
+    this.#node.markDirty();
+  }
+
+  calculate(width?: number, height?: number): void {
+    this.#assertLive();
+    this.#node.calculateLayout(width, height, Direction.LTR);
+  }
+
+  bounds(): Rect {
+    this.#assertLive();
+    const { left, top, width, height } = this.#node.getComputedLayout();
+    return { left, top, width, height, right: left + width, bottom: top + height };
+  }
+
+  contentBounds(): Rect {
+    const rect = this.bounds();
+    const left =
+      rect.left +
+      this.#node.getComputedBorder(Edge.Left) +
+      this.#node.getComputedPadding(Edge.Left);
+    const top =
+      rect.top + this.#node.getComputedBorder(Edge.Top) + this.#node.getComputedPadding(Edge.Top);
+    const right = Math.max(
+      left,
+      rect.right -
+        this.#node.getComputedBorder(Edge.Right) -
+        this.#node.getComputedPadding(Edge.Right),
+    );
+    const bottom = Math.max(
+      top,
+      rect.bottom -
+        this.#node.getComputedBorder(Edge.Bottom) -
+        this.#node.getComputedPadding(Edge.Bottom),
+    );
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    if (this.#parent) this.#parent.#remove(this);
+    while (this.#children.length) this.#children[0].dispose();
+    this.#node.dispose();
+    this.#config.dispose();
+    YogaLayoutBox.#liveCount--;
+    this.#disposed = true;
+  }
+}

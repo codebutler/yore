@@ -189,7 +189,7 @@ if (nav.flag !== "1") throw new Error("gecko flag not on");
 // the Finish button often detaches as the window closes; never fail the run
 // on that race.
 async function clickInstallerNext() {
-  const next = page.locator('.yore-window[app="installer"] .setup-next');
+  const next = page.locator('.yore-window[app="installer"] [aria-label="Installer next"]');
   try {
     if (!(await next.count())) return false;
     const btn = next.first();
@@ -228,7 +228,7 @@ while (Date.now() < deadline) {
   if (title === "Done" || title === "Surf") {
     const vis = await page.evaluate(() => {
       const win = document.querySelector('.yore-window[app="surf"]');
-      const root = win?.querySelector("yore-body")?.shadowRoot;
+      const root = win?.querySelector(".yore-window-body")?.shadowRoot;
       const canvas = root?.querySelector("canvas");
       return canvas ? getComputedStyle(canvas).visibility : "missing";
     });
@@ -256,7 +256,7 @@ if (!ok) {
   // Fallback: canvas visible + no Error overlay.
   const state = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
-    const body = win?.querySelector("yore-body");
+    const body = win?.querySelector(".yore-window-body");
     const root = body?.shadowRoot;
     const canvas = root?.querySelector("canvas");
     const overlay = root?.querySelector("div");
@@ -301,7 +301,7 @@ if (!/Gecko Yore Probe/i.test(yoreTitle)) {
   // Fallback: Necko loaded the split-key HTTP origin + canvas visible.
   const state = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
-    const root = win?.querySelector("yore-body")?.shadowRoot;
+    const root = win?.querySelector(".yore-window-body")?.shadowRoot;
     const canvas = root?.querySelector("canvas");
     return {
       title: win?.querySelector(".yore-title-label")?.textContent?.trim(),

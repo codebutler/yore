@@ -26,10 +26,8 @@
 // at once, and no emscripten-slot is needed.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. Same canvas/pointer-lock/keyboard shape as v86.ts —
-// see that file's header for the rationale (plain `createBlitCanvas()`, not
-// `sdk/platform/canvas.ts`'s `CanvasEl`; `sdk/platform/pointer-lock.ts`;
-// `onGlobalKeys`).
+// tsconfig.nodom.json. Same retained Canvas blit/pointer-lock/keyboard shape
+// as v86.ts; native realization stays renderer-private.
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
@@ -39,23 +37,20 @@ import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { Host } from "../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
-import { createBlitCanvas } from "../../../../sdk/platform/engine-host.ts";
-import { pointerLock } from "../../../../sdk/platform/pointer-lock.ts";
 import {
   onGlobalKeys,
-  onGlobalPointerStream,
-  type Dispose,
   type KeySample,
   type PointerSample,
-  type WheelSample,
-} from "../../../../sdk/platform/dom.ts";
+} from "../../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../../sdk/platform/lifecycle.ts";
 import { readSystemClipboard, writeSystemClipboardRaw } from "../../../clipboard.ts";
 import type {
   Backend,
@@ -65,6 +60,7 @@ import type {
   SettingsField,
   VmHandle,
 } from "./backend-types.ts";
+import type { CanvasPixels } from "../../../../sdk/platform/renderer/canvas-values-contract.ts";
 
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
@@ -192,7 +188,7 @@ type WorkerToHost =
       total?: number;
       fileName?: string;
     }
-  | { type: "frame"; bitmap: ImageBitmap; resized?: boolean }
+  | { type: "frame"; width: number; height: number; pixels: Uint8ClampedArray; resized?: boolean }
   | SaveResult
   | SaveDiskResult
   | MediaResult
@@ -242,7 +238,7 @@ export const qemuBackend: Backend = {
       },
     ];
   },
-  async boot(container: Host, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Box, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as QemuConfig;
 
     // Everything the guest needs is vendored (all three arches under
@@ -253,15 +249,12 @@ export const qemuBackend: Backend = {
       files[name] = vendorUrl(name);
     }
 
-    const cv = createBlitCanvas();
+    const cv = new Canvas();
     let curW = 720;
     let curH = 400;
-    cv.setSize(curW, curH);
-    cv.el.attr("tabindex", "0");
-    const canvas = cv.el;
-    const screen = mountGuestScreen(container, canvas);
-    const blit = cv.ctx();
-    const pl = pointerLock(canvas);
+    cv.setBacking(curW, curH).tabIndex(0);
+    const screen = mountGuestScreen(container, cv, { width: curW, height: curH });
+    const blit = cv.blitTarget();
 
     const worker = new Worker(new URL("./qemu-worker.ts", import.meta.url), {
       type: "module",
@@ -377,14 +370,18 @@ export const qemuBackend: Backend = {
           else onProgress({ loaded: m.loaded || 0, total: m.total, fileName: m.fileName });
           break;
         case "frame": {
-          const bmp = m.bitmap;
-          if (m.resized && (curW !== bmp.width || curH !== bmp.height)) {
-            curW = bmp.width;
-            curH = bmp.height;
-            cv.setSize(curW, curH);
+          const pixels: CanvasPixels = {
+            width: m.width,
+            height: m.height,
+            data: m.pixels,
+          };
+          if (m.resized && (curW !== pixels.width || curH !== pixels.height)) {
+            curW = pixels.width;
+            curH = pixels.height;
+            cv.setBacking(curW, curH);
+            screen.setSize(curW, curH);
           }
-          blit.drawImageBitmap(bmp, 0, 0);
-          bmp.close();
+          blit.blitPixels(pixels, 0, 0);
           break;
         }
         case "save-result": {
@@ -631,14 +628,14 @@ export const qemuBackend: Backend = {
     // Keyboard is QKeyCode names in both modes; capture is plain focus in
     // absolute mode, focus-or-pointer-lock in relative mode.
     const absPointer = !!config.absPointer;
-    if (absPointer) canvas.style("cursor", "none");
+    if (absPointer) cv.cursor("none");
     let focused = false;
     let buttonMask = 0;
     const heldKeys = new Set<string>();
 
-    // Pointer-lock state (relative mode) — sdk/platform/pointer-lock.ts reads
-    // the lock off the canvas's own shadow root; see v86.ts's identical note.
-    const isLocked = () => pl.locked();
+    // Pointer-lock state (relative mode) is reported by the renderer-owned
+    // Canvas capability; see v86.ts's identical path.
+    const isLocked = () => cv.isPointerLocked();
 
     // Mouse-pipeline debug (CLAUDE.md's instrumentation rule): flip
     // localStorage["yore.machines.mouseDebug"]="1" and every capture decision
@@ -684,7 +681,7 @@ export const qemuBackend: Backend = {
     // whatever scaled/letterboxed size it's shown at, so this stays correct
     // across window resize).
     const sendAbs = (p: PointerSample) => {
-      const rect = canvas.measure();
+      const rect = cv.measure();
       if (rect.width <= 0 || rect.height <= 0) return;
       const clamp = (v: number) => Math.max(0, Math.min(0x7fff, Math.round(v * 0x7fff)));
       worker.postMessage({
@@ -707,7 +704,7 @@ export const qemuBackend: Backend = {
       worker.postMessage({ type: "mouse-delta", dx: p.movementX, dy: p.movementY });
     };
     const onDown = (p: PointerSample) => {
-      canvas.focus();
+      cv.focus();
       // This click is a user gesture — a good moment to pull the browser
       // clipboard into the guest so an in-guest paste sees the latest text.
       syncClipboardToGuest();
@@ -715,7 +712,7 @@ export const qemuBackend: Backend = {
         sendAbs(p); // land the button at the current position
       } else if (!isLocked()) {
         dbg("mousedown → requestPointerLock");
-        pl.request();
+        cv.requestPointerLock();
         return; // first click just captures; no button event yet
       }
       if (p.button < 3) buttonMask |= 1 << p.button;
@@ -727,10 +724,9 @@ export const qemuBackend: Backend = {
       if (p.button < 3) buttonMask &= ~(1 << p.button);
       worker.postMessage({ type: "mouse-button", mask: buttonMask });
     };
-    const onWheel = (w: WheelSample) => {
+    const onWheel = (dy: number) => {
       if (absPointer ? !focused : !isLocked()) return;
-      w.preventDefault();
-      worker.postMessage({ type: "mouse-wheel", delta: w.dy < 0 ? 1 : -1 });
+      worker.postMessage({ type: "mouse-wheel", delta: dy < 0 ? 1 : -1 });
     };
     const onFocus = () => {
       focused = true;
@@ -745,17 +741,24 @@ export const qemuBackend: Backend = {
       if (!locked) releaseHeldKeys();
     };
 
-    const disposers: Dispose[] = [
-      canvas.onPointerStream({ onMove, onDown, onContextMenu: (p) => p.preventDefault() }),
-      onGlobalPointerStream({ onUp }),
-      canvas.onWheel(onWheel),
-      canvas.on("focus", onFocus),
-      canvas.on("blur", onBlur),
-      onGlobalKeys(onKeySample),
-    ];
-    if (!absPointer) disposers.push(pl.onChange(onPointerLockChange));
+    cv.onPointerStream({
+      capture: true,
+      onMove,
+      onDown,
+      onUp,
+      onContextMenu: (pointer) => pointer.preventDefault(),
+    })
+      .onWheel((wheel) => {
+        if (absPointer ? !focused : !isLocked()) return;
+        onWheel(wheel.deltaY);
+        return { type: "prevent-default" };
+      })
+      .onFocusChange((next) => (next ? onFocus() : onBlur()));
+    if (!absPointer) cv.onPointerLockChange(onPointerLockChange);
+    const disposers: Dispose[] = [onGlobalKeys(onKeySample)];
 
     return {
+      display: screen,
       // The boot medium's indicator (floppy/cdrom/hdd), the auxiliary tools
       // optical drive when the profile carries it (only when the boot medium
       // isn't itself a CD — else one cdrom glyph already stands for it), plus
@@ -865,7 +868,7 @@ export const qemuBackend: Backend = {
         netPort?.detach();
         if (!absPointer) {
           try {
-            if (isLocked()) pl.exit();
+            if (isLocked()) cv.exitPointerLock();
           } catch {
             /* ignore */
           }
@@ -884,7 +887,7 @@ export const qemuBackend: Backend = {
         });
         // Terminating this worker also kills QEMU's nested pthread workers.
         worker.terminate();
-        screen.remove();
+        screen.dispose();
       },
     };
   },

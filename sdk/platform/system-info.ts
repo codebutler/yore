@@ -27,6 +27,12 @@ interface NetworkAwareNavigator {
   connection?: ConnectionInfo;
 }
 
+interface ClientHintNavigator {
+  userAgentData?: { mobile?: boolean };
+  userAgent: string;
+  maxTouchPoints?: number;
+}
+
 export function heapStats(): { used: number; total: number; limit: number } | null {
   const m = (performance as Performance & { memory?: PerformanceMemory }).memory;
   if (m && m.totalJSHeapSize) {
@@ -85,4 +91,14 @@ export function onNetworkChange(fn: () => void): () => void {
     window.removeEventListener("offline", handleOffline);
     conn.removeEventListener?.("change", handleChange);
   };
+}
+
+/** Whether the browser identifies itself as a mobile device, including
+ * iPadOS devices that report a desktop Mac user agent. */
+export function isMobileUserAgent(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const browser = navigator as unknown as ClientHintNavigator;
+  if (browser.userAgentData?.mobile) return true;
+  if (/iPhone|iPad|iPod|Android/i.test(browser.userAgent || "")) return true;
+  return /Macintosh/.test(browser.userAgent || "") && (browser.maxTouchPoints ?? 0) > 1;
 }

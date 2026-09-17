@@ -27,7 +27,7 @@ import { getIdentity } from "../../net-fs/identity.ts";
 import { SITE_ROOT, PUBLIC_ROOT } from "../../net-web/config.ts";
 import { renderPage } from "../../net-web/render.ts";
 import { kvSnapshot } from "../../net-web/storage.ts";
-import type { TreeNode } from "../../../sdk/gui/toolkit.ts";
+import { type TreeNode } from "../../../sdk/gui/toolkit.ts";
 
 export function starterIndex(hostname: string): string {
   return `# Welcome to ${hostname}

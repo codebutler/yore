@@ -3,6 +3,8 @@
 // one record: t, side, op(args) = result <dt>. Dump with yoreBwStrace.dump().
 // DOM-free leaf; bun-tested.
 
+import { readLocalStorage } from "../../../../../sdk/platform/storage.ts";
+
 export type StraceSide = "main" | "worker" | "wine";
 
 export interface StraceRec {
@@ -44,13 +46,7 @@ function formatRec(r: StraceRec, dMs?: number): string {
 }
 
 function consoleMirror(): boolean {
-  try {
-    const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } })
-      .localStorage;
-    return ls?.getItem("yore.wine.strace") === "1";
-  } catch {
-    return false;
-  }
+  return readLocalStorage("yore.wine.strace") === "1";
 }
 
 export function createBwStrace(): BwStrace {

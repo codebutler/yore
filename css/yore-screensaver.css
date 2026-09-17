@@ -25,5 +25,13 @@ body.saver-active #grid {
   z-index: calc(var(--z-saver) + 1);
 }
 
+/* Hosted desktop: #grid lives inside #yore-screen. Lifting the child only
+   restacks inside the host, so the sibling backdrop covered every saver.
+   Lift the host (inline z-index:0 needs !important) and omit windows from
+   the host composite in setScreenHostSaverMode / paintScreenHost. */
+html[data-html-canvas-hosts] body.saver-active #yore-screen.yore-screen-host {
+  z-index: calc(var(--z-saver) + 1) !important;
+}
+
 /* Saver-config window controls. Uses theme tokens so the window reads
    correctly in both light and dark modes. */

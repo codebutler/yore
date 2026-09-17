@@ -1,38 +1,49 @@
 // retro-window.ts — the driver for Retro (the multi-system console emulator).
 // The toolkit view (view.ts) builds the menubar (File / Emulation / Help) +
-// statusbar chrome and hands this file the empty stage host via `.hostEl()`;
-// this file owns the launch view and the per-game EmulatorJS iframe (loaded
-// fresh per ROM — EmulatorJS can't hot-swap) driven entirely over
-// postMessage.
+// statusbar chrome and hands this file the retained stage Box; this file owns
+// the launch view and a fresh WebView per ROM (EmulatorJS can't
+// hot-swap), driven entirely through WebView's same-origin message channel.
 //
 // DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
-// tsconfig.nodom.json. It builds its own stage/launch markup with
-// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — mounting the
-// built stage into the opaque `.hostEl()` handout goes through `Host.mount`).
-// The iframe itself —
-// element creation, mount/removal, and the postMessage handshake's origin +
-// source-window verification — is owned by `sdk/platform/iframe-host.ts`'s
-// `PlayerFrameHost`, the new "ContentFrame/iframe" platform capability this
-// file and flash-window.ts are the first consumers of (design docs live in
-// that module's header + the epic's capability-hosts spec §5). player.ts (the
-// GUEST half, running inside the iframe as its own compilation root) is a
-// separate DOM-typed driver in its own right — registered independently in
-// tsconfig.drivers.json — but now shares its postMessage/remote-fetch-guard
-// plumbing with the same platform module.
+// tsconfig.nodom.json. Its stage, launch view, and frame are direct retained
+// Widget composition. The renderer privately owns iframe creation/removal and
+// verifies both origin and source window before delivering a message value to
+// WebView. The guest document and EmulatorJS glue live under
+// sdk/platform/vendors, wholly below the application boundary.
 
 import { alertDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
-import { createEl, type Host } from "../../../sdk/platform/dom.ts";
-import { createPlayerFrameHost, type FramePost } from "../../../sdk/platform/iframe-host.ts";
+import {
+  Box,
+  WebView,
+  Icon,
+  Span,
+  hexColor as hex,
+  rgbColor as rgb,
+  type Window,
+} from "../../../sdk/gui/toolkit.ts";
+import type { WebViewMessage } from "../../../sdk/platform/renderer/types.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
 interface SystemDef {
   label: string;
   core: string;
   exts: string[];
+}
+
+function isMessageRecord(
+  value: WebViewMessage,
+): value is { readonly [key: string]: WebViewMessage } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof ArrayBuffer)
+  );
 }
 
 // The sdk/gui/menu.ts `MenuItem` shape this driver produces, restated
@@ -43,23 +54,16 @@ export interface RetroMenuItem {
   action?: () => void;
   separator?: boolean;
   disabled?: boolean;
-  indicator?: string;
+  indicator?: "check" | "radio";
   current?: boolean;
 }
 
 const RECENT_KEY = "yore.retro.recent";
 const MAX_RECENT = 8;
 
-// No-DOM app code (tsconfig.nodom.json's webworker lib has no `localStorage`),
-// so the global is read through a minimal structural cast — same pattern as
-// executor/wine/terminal's stores — rather than `any`.
-const g = globalThis as {
-  localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
-};
-
 function loadRecents(): string[] {
   try {
-    const v = JSON.parse(g.localStorage?.getItem(RECENT_KEY) || "[]");
+    const v = JSON.parse(readLocalStorage(RECENT_KEY) || "[]");
     return Array.isArray(v) ? v.filter((p: unknown) => typeof p === "string") : [];
   } catch {
     return [];
@@ -67,63 +71,8 @@ function loadRecents(): string[] {
 }
 
 function saveRecents(paths: string[]): void {
-  try {
-    g.localStorage?.setItem(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
-  } catch {
-    // Quota / private mode — recents are a nicety, not state.
-  }
+  writeLocalStorage(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
 }
-
-// The classic style.css stage/launch/frame rules, verbatim (bare selectors — the
-// shadow root is the scope). The stage host itself is styled by the view; these
-// cover the launch view + the per-game iframe.
-const STAGE_CSS = `
-.retro-frame {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  display: block;
-}
-.retro-launch {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: #9a9a9a;
-  user-select: none;
-}
-.retro-launch[hidden] { display: none; }
-.retro-launch-glyph {
-  width: 48px;
-  height: 48px;
-  background-color: #555;
-}
-.retro-launch-title {
-  font-size: 20px;
-  color: #c8c8c8;
-}
-.retro-launch-hint {
-  font-size: 15px;
-}
-.retro-launch-systems {
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 14px;
-  text-align: center;
-}
-.retro-launch-systems li {
-  margin: 2px 0;
-}
-.retro-launch-systems .retro-sys-exts {
-  color: #6e6e6e;
-}
-`;
 
 interface Game {
   name: string;
@@ -146,50 +95,70 @@ export interface RetroDriver {
   teardown(): void;
 }
 
-export function createRetroDriver(host: Host, sink: RetroSink): RetroDriver {
-  // This driver never unwraps the opaque `.hostEl()` handout itself — it
-  // builds its own stage subtree with createEl/El and hands the finished
-  // tree to `Host.mount` (same posture as doom-window.ts).
-  const stage = createEl("div");
-  stage.style("position", "relative");
-  stage.style("width", "100%");
-  stage.style("height", "100%");
-  stage.adoptWhenRooted(STAGE_CSS);
+export function createRetroDriver(
+  container: Box,
+  parentWindow: Window,
+  sink: RetroSink,
+): RetroDriver {
+  const stage = new Box().relative().fill();
 
   // Build the launch view (no cartridge) inside the stage.
-  const launch = createEl("div");
-  launch.addClass("retro-launch");
-  const glyph = createEl("span");
-  glyph.addClass("px-icon");
-  glyph.addClass("px-gamepad");
-  glyph.addClass("retro-launch-glyph");
-  const title = createEl("div");
-  title.addClass("retro-launch-title");
-  title.text("No cartridge loaded");
-  const hint = createEl("div");
-  hint.addClass("retro-launch-hint");
-  hint.text("File > Open ROM… to start a game");
-  const list = createEl("ul");
-  list.addClass("retro-launch-systems");
+  const launch = new Box()
+    .absolute()
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(6)
+    .color(hex("#9a9a9a"))
+    .noSelect();
+  const list = new Box().m(0).mT(14).p(0).size(14).align("center");
   for (const sys of Object.values(SYSTEMS) as SystemDef[]) {
-    const li = createEl("li");
-    li.text(`${sys.label} `);
-    const exts = createEl("span");
-    exts.addClass("retro-sys-exts");
-    exts.text(sys.exts.map((e: string) => "." + e).join(" "));
-    li.append(exts);
-    list.append(li);
+    list.child(
+      new Box()
+        .marginY(2)
+        .children([
+          new Span(`${sys.label} `),
+          new Span(sys.exts.map((e: string) => "." + e).join(" ")).color(hex("#6e6e6e")),
+        ]),
+    );
   }
-  launch.append(glyph);
-  launch.append(title);
-  launch.append(hint);
-  launch.append(list);
-  stage.append(launch);
-  host.mount(stage);
+  launch.children([
+    new Icon("gamepad")
+      .w(48)
+      .h(48)
+      .bg(rgb(85, 85, 85)),
+    new Span("No cartridge loaded").size(20).color(hex("#c8c8c8")),
+    new Span("File > Open ROM… to start a game").size(15),
+    list,
+  ]);
+  stage.child(launch);
+  container.child(stage);
 
-  const frames = createPlayerFrameHost(stage, "retro-frame");
-  let framePost: FramePost | null = null;
+  let frame: WebView | null = null;
   let game: Game | null = null;
+
+  function clearFrame(): void {
+    if (!frame) return;
+    stage.remove(frame);
+    frame.dispose();
+    frame = null;
+  }
+
+  function bootFrame(src: string, onMessage: (message: WebViewMessage) => void): WebView {
+    clearFrame();
+    const next = new WebView()
+      .absolute()
+      .inset(0)
+      .fill()
+      .noBorder()
+      .display("block")
+      .onMessage(onMessage)
+      .source(src);
+    frame = next;
+    stage.child(next);
+    return next;
+  }
 
   function refreshStatus(): void {
     if (!game) {
@@ -205,8 +174,8 @@ export function createRetroDriver(host: Host, sink: RetroSink): RetroDriver {
     }
   }
 
-  function post(msg: unknown): void {
-    framePost?.post(msg);
+  function post(msg: WebViewMessage): void {
+    frame?.postMessage(msg);
   }
 
   function rememberRecent(path: string): void {
@@ -245,23 +214,24 @@ export function createRetroDriver(host: Host, sink: RetroSink): RetroDriver {
     }
 
     // Fresh iframe per load — EmulatorJS can't reload a game in place.
-    launch.attr("hidden", "");
+    launch.display("none");
 
     game = { name, system, started: false, paused: false, muted: false };
     refreshStatus();
     if (entry.path) rememberRecent(entry.path);
 
-    // The handshake (player-ready → load → game-started) is scoped per boot
-    // by the frame host itself: a stale callback from a replaced iframe can
-    // never fire again (see PlayerFrameHost.boot's doc comment).
+    // The handshake (player-ready → load → game-started) is scoped to this
+    // retained frame. Replacing it disposes both its event route and renderer
+    // attachment, so a stale document cannot deliver to the new game.
     const thisGame = game;
-    framePost = frames.boot("js/apps/retro/player.html", (data) => {
-      const msg = data as { type?: string } | null;
-      if (msg?.type === "player-ready") {
-        framePost?.post({ cmd: "load", core: thisGame.system, name: thisGame.name, rom: buf }, [
-          buf,
-        ]);
-      } else if (msg?.type === "game-started") {
+    const thisFrame = bootFrame("sdk/platform/vendors/emulatorjs/player.html", (data) => {
+      if (!isMessageRecord(data)) return;
+      if (data.type === "player-ready") {
+        thisFrame.postMessage(
+          { cmd: "load", core: thisGame.system, name: thisGame.name, rom: buf },
+          [buf],
+        );
+      } else if (data.type === "game-started") {
         thisGame.started = true;
         refreshStatus();
       }
@@ -274,7 +244,7 @@ export function createRetroDriver(host: Host, sink: RetroSink): RetroDriver {
       mode: "file",
       startPath: "/Home",
       okLabel: "Open",
-      parent: stage.closestWindow(),
+      parent: parentWindow,
     });
     if (!path) return;
     const entry = await stat(path);
@@ -386,8 +356,7 @@ export function createRetroDriver(host: Host, sink: RetroSink): RetroDriver {
     emulationMenuItems,
     helpMenuItems,
     teardown(): void {
-      frames.teardown();
-      framePost = null;
+      clearFrame();
       game = null;
     },
   };

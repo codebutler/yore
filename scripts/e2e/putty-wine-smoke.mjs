@@ -53,7 +53,7 @@ const dismissTips = async () => {
       const app = w.getAttribute("app") || "";
       const label = w.querySelector(".yore-title-label")?.textContent || "";
       if (app === "stickies" || /tip of the day/i.test(label)) {
-        w.querySelector("yore-close, .yore-close")?.click();
+        w.querySelector(".yore-close, .yore-close")?.click();
         for (const b of w.querySelectorAll("button")) {
           if (/close/i.test(b.textContent || "")) b.click();
         }

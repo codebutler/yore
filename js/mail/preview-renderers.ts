@@ -7,12 +7,12 @@
 // Mail's app module, and so registrations survive close-and-reopen cycles.
 //
 // A renderer receives the raw envelope (its exact shape depends on the
-// registered `kind` — Calendar's invite envelope, for instance) and the DOM
-// node to render into. Both are opaque here: this registry is DOM-free and
-// envelope-shape-agnostic by design, so each side narrows with a cast at its
-// own boundary (Mail's mail-window.ts casts the host to HTMLElement;
-// Calendar's invite-card.ts casts the envelope to its own EnvelopeSlice).
-export type PreviewRenderer = (envelope: unknown, host: unknown) => void;
+// registered `kind` — Calendar's invite envelope, for instance) and returns
+// one retained widget subtree. The registry stays envelope-shape-agnostic;
+// each renderer narrows the envelope at its own boundary.
+import type { Widget } from "../../sdk/gui/toolkit.ts";
+
+export type PreviewRenderer = (envelope: unknown) => Widget;
 
 const previewRenderers = new Map<string, PreviewRenderer>();
 

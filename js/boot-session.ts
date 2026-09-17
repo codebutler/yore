@@ -3,7 +3,7 @@
 // The curtain covers (and disables) the desktop until the user proceeds.
 //
 // The login + warning panels are mountWindow MODAL windows (hosted in the
-// toolkit modal host — js/window-manager/dialog-host.js's `hostModal`, a
+// toolkit modal host — the platform renderer's `hostModal`, a
 // plain fixed-position div reimplementing backdrop/focus-trap/Esc; there is
 // no native <dialog> anywhere in the codebase — epic #420 dialogs PR2)
 // rendered on top of the opaque curtain — so boot/login uses the same modal
@@ -18,19 +18,30 @@ import { isMobile } from "./mobile.ts";
 import { loadOrCreate, setScreenName, current } from "./identity.ts";
 import { pushHandler } from "./keyboard.ts";
 
-// js/keyboard.ts's pushHandler handler type is mid-conversion (a call-site
-// union) — retype to the real contract: (e) => true consumes the key.
-const pushKeyHandler = pushHandler as unknown as (
-  name: string,
-  handler: (e: { key: string }) => boolean,
-) => () => void;
 import { autogenScreenName } from "./screen-names.ts";
 import { mountWindow } from "./app-mount.ts";
-import { importCss } from "./css-import.ts";
 import { loginChime, logoutChime } from "./system-sounds.ts";
 import { confirmDialog } from "./dialog.ts";
 import { lockScreen } from "./screensaver-orchestrator.ts";
-import { tooltip } from "./tooltip.ts";
+import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
+import type { WindowHandle } from "../sdk/platform/window.ts";
+import {
+  dismissBootCurtain,
+  mountBootCurtain as mountBootCurtainSurface,
+  mountEnteringBootCurtain,
+  type BootCurtain,
+} from "../sdk/platform/renderer/boot-curtain.ts";
+import {
+  readLocalStorage,
+  readSessionStorage,
+  removeSessionStorage,
+  resetBrowserStorage,
+  writeLocalStorage,
+  writeSessionStorage,
+} from "../sdk/platform/storage.ts";
+import { reloadPage } from "../sdk/platform/lifecycle.ts";
+import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
 // widgets (see loadToolkit() below) — every visual property is a fluent
@@ -38,20 +49,12 @@ import { tooltip } from "./tooltip.ts";
 // `.yore-dialog-body`/`.yore-dialog-buttons`/`.yore-dialog-btn` rules to render
 // correctly (same discipline as js/dialog.js's PR1 conversion). The curtain
 // itself stays light-DOM, styled globally by boot-session.css; the login
-// panel's own decorative bits (banner, field row, shuffle button) that
-// aren't covered by a toolkit widget default are composed inline below —
-// boot-session.css keeps only the curtain + a couple of decorative color
-// rules the toolkit has no fluent method for (gradients).
-const bootSheets = [importCss(import.meta.url, "../css/boot-session.css")];
+// panel's own decorative bits are composed inline below. boot-session.css
+// now styles only the light-DOM curtain.
 
-// boot-session.js sits in main.js's static boot graph (main.js imports it
-// directly, well before the service worker claims the page), so a static
-// top-level `sdk/gui/toolkit.ts` import would break the very first,
-// pre-service-worker page load (raw .ts can't be parsed yet — see CLAUDE.md's
-// TypeScript section). Every panel here mounts only after `runBootSession()`
-// is called from main.js post-swControlled, so a memoized dynamic import is
-// safe — identical dodge to js/dialog.js's `loadToolkit()`.
-type Toolkit = typeof import("../sdk/gui/toolkit.ts");
+// Panels share one memoized toolkit import, resolved when the boot session is
+// actually rendered.
+type Toolkit = typeof ToolkitModule;
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
@@ -64,63 +67,43 @@ const MOBILE_WARN_KEY = "yore.boot.mobileWarningDismissed";
 // pristine, nothing-running login screen rather than a soft re-auth overlay.
 const LOGGED_OUT_KEY = "yore.session.loggedOut";
 
-let bootCurtain: HTMLDivElement | null = null;
+let bootCurtain: BootCurtain | null = null;
 
 function isLoggedOut() {
-  try {
-    return sessionStorage.getItem(LOGGED_OUT_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return readSessionStorage(LOGGED_OUT_KEY) === "1";
 }
 
 function clearLoggedOut() {
-  try {
-    sessionStorage.removeItem(LOGGED_OUT_KEY);
-  } catch {}
+  removeSessionStorage(LOGGED_OUT_KEY);
 }
 
 // Synchronously mount the opaque boot curtain. Called at the very top of
 // the bootstrap so the desktop builds behind it with no flash.
 export function mountBootCurtain() {
-  bootCurtain = document.createElement("div");
-  bootCurtain.className = "boot-curtain visible";
-  document.body.appendChild(bootCurtain);
+  bootCurtain = mountBootCurtainSurface();
   return bootCurtain;
 }
 
-function removeCurtain(c: HTMLDivElement) {
-  c.classList.add("closing");
-  setTimeout(() => c.remove(), 220);
-}
-
 function makeCurtain() {
-  const c = document.createElement("div");
-  c.className = "boot-curtain fade-in";
-  document.body.appendChild(c);
-  requestAnimationFrame(() => {
-    c.classList.remove("fade-in");
-    c.classList.add("visible");
-  });
-  return c;
+  return mountEnteringBootCurtain();
 }
 
 // Mount a boot panel as a modal window (shared chrome + native-dialog backdrop)
-// on top of the opaque curtain. `bodyEl` + `btns` are the raw elements of the
-// built widget tree (`.el` off a Box); the returned window's teardown is on
-// win._modalTeardown. Dismiss hooks (Esc/backdrop/×) route to onDismiss unless
+// on top of the opaque curtain. `body` + `buttons` are mounted Widgets; the
+// returned window's teardown is on
+// the handle's modal policy state. Dismiss hooks (Esc/backdrop/×) route to onDismiss unless
 // null (a required panel can't be dismissed except by its own action). noClose
 // hides the titlebar × button.
 function mountPanel({
   title,
-  bodyEl,
-  btns,
+  body,
+  buttons,
   noClose = false,
   onDismiss = null,
 }: {
   title: string;
-  bodyEl: HTMLElement;
-  btns: HTMLElement;
+  body: WidgetNode;
+  buttons: WidgetNode;
   noClose?: boolean;
   onDismiss?: (() => unknown) | null;
 }) {
@@ -135,20 +118,11 @@ function mountPanel({
     noTaskButton: true,
     noActivate: true,
     noClose,
-    // This body is built entirely from sdk/gui toolkit widgets (Button etc.),
-    // so it needs the SAME base-sheet layering a toolkit window gets from
-    // js/gui-app.ts's toolkitApp — without it, base-sheet.js's plain
-    // (unlayered) `button`/`button:hover`/`button:active` rules always
-    // outrank a toolkit widget's compiled pseudo-state class (issue #107;
-    // see js/dialog.js's identical `layeredBase: true` comment for the full
-    // rationale — this module predates the toolkit window lifecycle too and
-    // mounts directly via mountWindow, so opting in here is the same fix).
-    layeredBase: true,
-    styles: bootSheets,
-    body: [bodyEl, btns],
+    // The DOM renderer supplies the universal layered base for this toolkit body.
+    body: [body, buttons],
   }).then((win) => {
-    /** @type {any} */ (win)._onDialogDismiss = onDismiss || (() => {});
-    /** @type {any} */ (win)._closeAction = onDismiss || (() => {});
+    win.setDialogDismissAction(onDismiss || (() => {}));
+    win.setCloseAction(onDismiss || (() => {}));
     return win;
   });
 }
@@ -176,7 +150,7 @@ function dialogButtonsBox(Box: Toolkit["Box"]) {
 export function showLogin({
   required = true,
   curtain = null,
-}: { required?: boolean; curtain?: HTMLDivElement | null } = {}) {
+}: { required?: boolean; curtain?: BootCurtain | null } = {}) {
   const ownCurtain = !curtain;
   const c = curtain || makeCurtain();
   // Log Off path: play the logoff chime the moment we put the curtain up,
@@ -185,13 +159,23 @@ export function showLogin({
   if (ownCurtain) logoutChime();
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, FieldLabel, Input, Button, Icon, signal } = tk;
+      const {
+        Box,
+        Label,
+        Input,
+        Button,
+        Icon,
+        accentColor: accent,
+        rgbColor: rgb,
+        transparentColor: transparent,
+        px,
+      } = tk;
 
       // Win2000 logon proportions: edge-to-edge branded banner, then a padded
       // form with the label sitting LEFT of the field (not stacked above it).
       // Body padding is zero so the banner bleeds to the window chrome; the
       // form / button row re-introduce their own insets below.
-      const bodyBox = dialogBodyBox(Box).cls("boot-login").minW(420).padX(0).padT(0).padB(0);
+      const bodyBox = dialogBodyBox(Box).minW(420).padX(0).padT(0).padB(0);
 
       // Shared horizontal inset for the form + button row, so the OK button
       // can sit under the username field (label width + gap, then the field).
@@ -199,53 +183,57 @@ export function showLogin({
       const LABEL_W = 96;
       const FIELD_GAP = 8;
 
-      // Branded banner — accent gradient strip with the computer glyph +
-      // wordmark + tagline. .boot-login-banner's gradient stays in
-      // boot-session.css (no fluent gradient helper on the toolkit).
+      // Branded banner — accent gradient strip with the computer glyph,
+      // wordmark, and tagline.
       const logo = new Icon("computer")
-        .cls("boot-login-logo")
-        .attr("aria-hidden", "true")
+        .ariaHidden()
         .w(48)
         .h(48)
         .flexNone()
-        .color("#fff");
+        .color(rgb(255, 255, 255));
       const brandName = new Box().size(22).lineHeight(1.15).weight(700).text("YoreOS");
       const brandSub = new Box().size(13).mT(2).opacity(0.85).text("Built on Web Technology");
       const brand = new Box()
-        .color("#fff")
-        .bindStyle("text-shadow", signal("1px 1px 0 rgb(0 0 0 / 0.35)"))
+        .color(rgb(255, 255, 255))
+        .textShadow(rgb(0, 0, 0, 0.35), 1, 1)
         .child(brandName)
         .child(brandSub);
-      const banner = new Box()
-        .cls("boot-login-banner")
+      const bannerContent = new Box()
+        .relative()
+        .z(1)
         .flexRow()
         .items("center")
         .gap(14)
-        .padX(16)
-        .padY(14)
-        .border("rgb(var(--c-accent) / 0.45)")
         .child(logo)
         .child(brand);
+      const bannerTexture = new Box()
+        .absolute()
+        .inset()
+        .noPointer()
+        .repeatingLinearGradient(0, [
+          { color: transparent(), position: px(0) },
+          { color: transparent(), position: px(1) },
+          { color: rgb(255, 255, 255, 0.04), position: px(1) },
+          { color: rgb(255, 255, 255, 0.04), position: px(2) },
+        ]);
+      const banner = new Box()
+        .relative()
+        .linearGradient(135, [
+          { color: accent(0.85), position: 0 },
+          { color: accent(0.35), position: 100 },
+        ])
+        .flexRow()
+        .items("center")
+        .padX(16)
+        .padY(14)
+        .border(accent(0.45))
+        .children([bannerTexture, bannerContent]);
       bodyBox.child(banner);
 
-      const fieldId = "boot-login-name-" + Math.random().toString(36).slice(2, 8);
       // Win2000 puts "User name:" to the LEFT of the field on one row.
-      const label = new FieldLabel("User name:")
-        .attr("for", fieldId)
-        .size(16)
-        .flexNone()
-        .whiteSpace("nowrap")
-        .w(LABEL_W);
-      // Bare Input + the `yore-input-flat` face (js/dialog.js's promptDialog
-      // uses the identical recipe): the base sheet's `input[type="text"]`
-      // rule wins over `.yore-input-flat`'s own resting declarations (lower
-      // specificity — "port what painted", not "fix"), so only the hover/
-      // focus refinements actually paint.
-      const input = new Input({ bare: true })
-        .cls("yore-input-flat")
-        .attr("id", fieldId)
-        .grow()
-        .minW(0);
+      const label = new Label().text("User name:").size(16).flexNone().nowrap().w(LABEL_W);
+      // The same flat-until-focused input recipe used by prompt dialogs.
+      const input = new Input({ bare: true }).flat().ariaLabel("User name").grow().minW(0);
       // Pre-populate: an existing screen name (a re-login after Log Off) is
       // kept; first-run boot seeds a random one. Either way the field is
       // non-empty (so Log On is enabled) and selected, so the user can accept
@@ -256,9 +244,8 @@ export function showLogin({
       // the user can shop for one by clicking instead of typing.
       const shuffle = new Button()
         .dialog()
-        .cls("boot-shuffle")
-        .attr("type", "button")
-        .attr("aria-label", "Random name")
+        .type("button")
+        .ariaLabel("Random name")
         .minW(0)
         .padX(9)
         .size(18)
@@ -267,7 +254,7 @@ export function showLogin({
         .items("center")
         .justify("center")
         .child(new Icon("shuffle-hn"));
-      tooltip(shuffle.el, "Random name");
+      shuffle.tooltip("Random name");
 
       const fieldRow = new Box()
         .flexRow()
@@ -307,11 +294,7 @@ export function showLogin({
 
       let off: (() => void) | null = null;
       let finished = false;
-      let win: { _modalTeardown?: () => void } | null = null;
-      const disposeContent = () => {
-        bodyBox.dispose();
-        btnsBox.dispose();
-      };
+      let win: WindowHandle | null = null;
       const finish = async (commit: boolean) => {
         if (finished) return;
         let name = "";
@@ -325,9 +308,8 @@ export function showLogin({
           loginChime(); // fire-and-forget; plays as the panel closes / curtain lifts
         }
         if (off) off();
-        disposeContent();
-        win?._modalTeardown?.(); // close the login modal
-        if (ownCurtain) removeCurtain(c); // Log Off: lift its own curtain
+        win?.takeModalTeardown()?.(); // close the login modal
+        if (ownCurtain) dismissBootCurtain(c); // Log Off: lift its own curtain
         // boot: leave the curtain for runBootSession to lift
         resolve();
       };
@@ -344,15 +326,15 @@ export function showLogin({
       // can cancel via Esc / backdrop / titlebar ×.
       mountPanel({
         title: "Log On to Yore",
-        bodyEl: bodyBox.el,
-        btns: btnsBox.el,
+        body: bodyBox,
+        buttons: btnsBox,
         noClose: required,
         onDismiss: required ? null : () => finish(false),
       }).then((w) => {
         win = w;
-        off = pushKeyHandler("boot-login", (e: { key: string }) => {
+        off = pushHandler("boot-login", (e) => {
           if (e.key === "Enter") {
-            if (!(logOn.el as HTMLButtonElement).disabled) finish(true);
+            if (!logOn.isDisabled()) finish(true);
             return true;
           }
           if (e.key === "Escape" && !required) {
@@ -361,7 +343,7 @@ export function showLogin({
           }
           return false;
         });
-        requestAnimationFrame(() => {
+        scheduleFrame(() => {
           input.selectAll();
         });
       });
@@ -373,32 +355,8 @@ export function showLogin({
 // localStorage / sessionStorage) and reload to a pristine first-run boot.
 // This drops the identity, every app's stored data, prefs, recents — the lot.
 async function factoryReset() {
-  try {
-    if (typeof indexedDB.databases === "function") {
-      const dbs = await indexedDB.databases();
-      await Promise.all(
-        dbs.map((d) => {
-          const name = d.name;
-          return (
-            name &&
-            new Promise<void>((res) => {
-              const r = indexedDB.deleteDatabase(name);
-              r.onsuccess = r.onerror = r.onblocked = () => res();
-            })
-          );
-        }),
-      );
-    }
-  } catch (e) {
-    console.error("factoryReset: IndexedDB wipe failed", e);
-  }
-  try {
-    localStorage.clear();
-  } catch {}
-  try {
-    sessionStorage.clear();
-  } catch {}
-  location.reload();
+  await resetBrowserStorage();
+  reloadPage();
 }
 
 // "Log Off pc" dialog — the Win2000-style shut-down panel. A dropdown of
@@ -437,7 +395,7 @@ export function showLogOffDialog() {
 
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, Para, Select, Button, fg, signal } = tk;
+      const { Box, Para, Select, Button, foregroundColor: fg, em } = tk;
 
       const bodyBox = dialogBodyBox(Box);
 
@@ -446,14 +404,13 @@ export function showLogOffDialog() {
       const select = new Select(
         Object.entries(ACTIONS).map(([value, a]) => ({ value, label: a.label })),
       )
-        .cls("boot-logoff-select")
-        .w("100%")
+        .wFull()
         .boxBorder()
         .mB(10);
       select.value("logoff");
       bodyBox.child(select);
 
-      const desc = new Para().m(0).bindStyle("min-height", signal("2.4em")).size(15).color(fg(0.7));
+      const desc = new Para().m(0).minH(em(2.4)).size(15).color(fg(0.7));
       bodyBox.child(desc);
 
       const syncDesc = () => {
@@ -469,13 +426,11 @@ export function showLogOffDialog() {
 
       let off: (() => void) | null = null;
       let finished = false;
-      let win: { _modalTeardown?: () => void } | null = null;
+      let win: WindowHandle | null = null;
       const close = () => {
         if (off) off();
-        bodyBox.dispose();
-        btnsBox.dispose();
-        win?._modalTeardown?.();
-        removeCurtain(c);
+        win?.takeModalTeardown()?.();
+        dismissBootCurtain(c);
       };
       const finish = async (commit: boolean) => {
         if (finished) return;
@@ -492,12 +447,12 @@ export function showLogOffDialog() {
 
       mountPanel({
         title: "Log Off Yore",
-        bodyEl: bodyBox.el,
-        btns: btnsBox.el,
+        body: bodyBox,
+        buttons: btnsBox,
         onDismiss: () => finish(false),
       }).then((w) => {
         win = w;
-        off = pushKeyHandler("boot-logoff", (e: { key: string }) => {
+        off = pushHandler("boot-logoff", (e) => {
           if (e.key === "Enter") {
             finish(true);
             return true;
@@ -508,18 +463,14 @@ export function showLogOffDialog() {
           }
           return false;
         });
-        requestAnimationFrame(() => ok.el.focus());
+        scheduleFrame(() => ok.focus());
       });
     });
   });
 }
 
 function mobileWarningDismissed() {
-  try {
-    return localStorage.getItem(MOBILE_WARN_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return readLocalStorage(MOBILE_WARN_KEY) === "1";
 }
 
 // Retro "your display may be too small" notice. Single OK button plus an
@@ -542,7 +493,7 @@ function showMobileWarning() {
       );
 
       // Reproduces `.boot-checkbox` exactly (flex row, 6px gap, 16px text).
-      const cb = new Checkbox("Don't show this again").cls("boot-checkbox").size(16);
+      const cb = new Checkbox("Don't show this again").size(16);
       bodyBox.child(cb);
 
       const btnsBox = dialogButtonsBox(Box);
@@ -551,38 +502,34 @@ function showMobileWarning() {
 
       let off: (() => void) | null = null;
       let finished = false;
-      let win: { _modalTeardown?: () => void } | null = null;
+      let win: WindowHandle | null = null;
       const finish = () => {
         if (finished) return;
         finished = true;
         if (cb.isChecked()) {
-          try {
-            localStorage.setItem(MOBILE_WARN_KEY, "1");
-          } catch {}
+          writeLocalStorage(MOBILE_WARN_KEY, "1");
         }
         if (off) off();
-        bodyBox.dispose();
-        btnsBox.dispose();
-        win?._modalTeardown?.();
+        win?.takeModalTeardown()?.();
         resolve();
       };
       ok.onClick(finish);
 
       mountPanel({
         title: "Display Notice",
-        bodyEl: bodyBox.el,
-        btns: btnsBox.el,
+        body: bodyBox,
+        buttons: btnsBox,
         onDismiss: finish,
       }).then((w) => {
         win = w;
-        off = pushKeyHandler("boot-mobile-warning", (e: { key: string }) => {
+        off = pushHandler("boot-mobile-warning", (e) => {
           if (e.key === "Enter" || e.key === "Escape") {
             finish();
             return true;
           }
           return false;
         });
-        requestAnimationFrame(() => ok.el.focus());
+        scheduleFrame(() => ok.focus());
       });
     });
   });
@@ -631,7 +578,7 @@ export async function runBootSession() {
 // main.js after the system is brought up post-login.
 export function revealDesktop() {
   if (bootCurtain) {
-    removeCurtain(bootCurtain);
+    dismissBootCurtain(bootCurtain);
     bootCurtain = null;
   }
 }
@@ -649,9 +596,7 @@ export function revealDesktop() {
 // The curtain + delay lets onQuit's async flushes (and the chime) run a beat
 // before the reload cuts them.
 async function logOff() {
-  try {
-    sessionStorage.setItem(LOGGED_OUT_KEY, "1");
-  } catch {}
+  writeSessionStorage(LOGGED_OUT_KEY, "1");
   makeCurtain();
   logoutChime();
   try {
@@ -666,5 +611,5 @@ async function logOff() {
   } catch (e) {
     console.error("logOff: quit-all failed", e);
   }
-  setTimeout(() => location.reload(), 450);
+  setTimeout(reloadPage, 450);
 }

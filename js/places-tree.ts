@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./ui-environment.ts";
 // Shared "Locations" tree store — the places sidebar model used by BOTH
 // Filer (js/apps/filer/) and the open/save file picker (js/file-picker →
 // its toolkit port). Folders only, lazily loaded on expand; emitted as plain
@@ -26,6 +27,7 @@ import {
 import type { VfsEntry } from "./vfs/entries.ts";
 import { glyphForEntry } from "./icon-glyph.ts";
 import { supportsHostMounts, mountHostFolder, isHostMount } from "./vfs/host-mount.ts";
+import { Icon } from "../sdk/gui/toolkit.ts";
 
 export interface TreeNodeData {
   id: string;
@@ -311,20 +313,23 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
   ): Promise<void> {
     if (id === HOST_SLOT_ID) {
       const { openMenu } = await import("../sdk/gui/menu.ts");
-      openMenu({
-        x,
-        y,
-        items: [
-          {
-            label: "Connect Host Folder…",
-            icon: HOST_ICON,
-            action: async () => {
-              const p = await activate(id);
-              if (p) onOpen(p);
+      openMenu(
+        {
+          x,
+          y,
+          items: [
+            {
+              label: "Connect Host Folder…",
+              icon: new Icon(HOST_ICON.slice(3)),
+              action: async () => {
+                const p = await activate(id);
+                if (p) onOpen(p);
+              },
             },
-          },
-        ],
-      });
+          ],
+        },
+        desktopEnvironment(),
+      );
       return;
     }
     let entry: unknown = null;
@@ -335,7 +340,9 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
     }
     if (!entry) return;
     const { openIconMenu } = await import("./icon-menu.ts");
-    await openIconMenu(x, y, entry, { onOpen: () => onOpen((entry as { path: string }).path) });
+    if (typeof entry !== "object" || entry === null) return;
+    const value = entry as { id: string; type: string; path: string };
+    await openIconMenu(x, y, value, { onOpen: () => onOpen(value.path) });
   }
 
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;

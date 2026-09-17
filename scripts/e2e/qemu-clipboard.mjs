@@ -70,8 +70,9 @@ await page.evaluate(async () => {
   // The guest doesn't run qemu-ga; don't let the host wait on it.
   c.guestAgent = false;
 
-  const container = document.createElement("div");
-  container.style.cssText = "position:fixed;left:0;top:0;width:720px;height:480px;z-index:99999;";
+  const { Box } = await import("/sdk/gui/toolkit.ts");
+  const containerWidget = new Box().fixed().left(0).top(0).w(720).h(480).z(99999);
+  const container = containerWidget.__deprecated_el;
   document.body.appendChild(container);
 
   // Capture every guest→browser clipboard delivery.
@@ -86,13 +87,8 @@ await page.evaluate(async () => {
     },
   });
 
-  // `boot()` takes a `Host` handle, not a raw element (#627 Cut 1) — this
-  // script stands in for the toolkit, which is the legitimate minter, so it
-  // mints one the same way `Widget.hostEl()` does. Passing the bare div used
-  // to work only because the old seam took `unknown` and wrapped anything.
-  const { wrapEl, asHost } = await import("/sdk/platform/dom.ts");
-  window.__handle = await qemuBackend.boot(asHost(wrapEl(container)), profile, null, () => {});
-  window.__container = container;
+  window.__handle = await qemuBackend.boot(containerWidget, profile, null, () => {});
+  window.__containerWidget = containerWidget;
   window.__canvas = container.querySelector("canvas");
 });
 
@@ -138,7 +134,7 @@ await page.evaluate(async () => {
   try {
     await window.__handle?.destroy();
   } catch {}
-  window.__container?.remove();
+  window.__containerWidget?.dispose();
 });
 await browser.close();
 console.log("E2E PASS");

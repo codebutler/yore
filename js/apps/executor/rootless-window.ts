@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../ui-environment.ts";
 // rootless-window.ts — the Yore-side compositor for Executor's rootless
 // (frameless) window mode. The engine's `yorebridge` patch (see
 // vendor/executor SOURCE.md) gives every Mac window a PRIVATE 32bpp
@@ -10,7 +11,7 @@
 // coordinates (#content is inset:0), so a Mac window at (gx,gy) IS the
 // Yore window at left:gx top:gy.
 //
-// Mount vs blit (#734): toolkit setup creates the canvas before winEl is
+// Mount vs blit (#734): toolkit setup creates the canvas before the semantic window is
 // assigned. Dirty must not be acked until the host window is shown, and a
 // new mount flushes immediately — draw-once modals (SFGetFile/SFPutFile)
 // publish one dirty then idle in ModalDialog, so a missed first frame stays
@@ -18,9 +19,9 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Everything element/canvas-DOM lives behind
-// `sdk/platform/dom.ts` (`El`, `Host`, typed events, `onWindowResize`,
-// `mountToDocumentBody`) and `sdk/platform/canvas.ts` (`CanvasEl`,
-// `createCanvas`, `dataUrlFromImageData`) — this file never names a DOM type
+// `sdk/platform/input.ts` (typed events), `sdk/platform/display.ts`, and the GUI
+// `Canvas` Widget; cursor encoding remains in `dataUrlFromPixels`. This
+// file never names a DOM type
 // or touches `.raw`.
 
 import { mountToolkitWindow } from "../../gui-app.ts";
@@ -28,16 +29,17 @@ import { closeWindow, showWindowGroup } from "../../window-actions.ts";
 import { activeWindowGroup, workingArea } from "../../window-manager/index.ts";
 import { toMacKeyCode } from "../../wasm-worker/keymap.ts";
 import { buildExecutorView } from "./view.ts";
-import {
-  createEl,
-  mountToDocumentBody,
-  onWindowResize,
-  type El,
-  type PointerSample,
-  type Dispose,
-} from "../../../sdk/platform/dom.ts";
-import { windowHandle } from "../../../sdk/platform/window.ts";
-import { createCanvas, dataUrlFromImageData, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import { onWindowResize } from "../../../sdk/platform/display.ts";
+import type { PointerSample } from "../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
+import { dataUrlFromPixels } from "../../../sdk/platform/canvas.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { Canvas, Surface, type Window } from "../../../sdk/gui/toolkit.ts";
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+
+function makeCanvasPixels(width: number, height: number): CanvasPixels {
+  return { width, height, data: new Uint8ClampedArray(width * height * 4) };
+}
 
 // ── wasm ABI (byte-for-byte sync with vendor/executor yorebridge.cpp) ──────
 
@@ -117,12 +119,9 @@ interface RootlessModule {
 // NOTE: view.gx/gy/w/h are the STRUCT (buffer) rect — frame + content.
 interface GuestView {
   hwnd: number;
-  /** Opaque window handle (mountToolkitWindow's `win`) — passed straight
-   *  through to closeWindow/showWindowGroup, never touched directly. */
-  win: unknown;
-  winEl: El | null;
-  canvas: CanvasEl | null;
-  image: ImageData | null;
+  window: Window | null;
+  canvas: Canvas | null;
+  image: CanvasPixels | null;
   w: number;
   h: number;
   gx: number;
@@ -145,6 +144,13 @@ interface GuestView {
   shell: boolean;
 }
 
+interface InputView {
+  hwnd: number;
+  canvas: Canvas;
+  gx: number;
+  gy: number;
+}
+
 export interface RootlessCompositor {
   start(): void;
   dispose(): void;
@@ -164,14 +170,14 @@ export interface CompositorOpts {
 }
 
 // Convert guest 32bpp pixels ([X,R,G,B] big-endian XRGB bytes) from a wasm
-// buffer region into an RGBA ImageData region (same-size rect).
+// buffer region into an RGBA CanvasPixels region (same-size rect).
 function convertRect(
   B: Uint8Array,
   buf: number,
   rowBytes: number,
   srcX: number,
   srcY: number,
-  image: ImageData,
+  image: CanvasPixels,
   dstX: number,
   dstY: number,
   w: number,
@@ -201,7 +207,7 @@ function convertRect1bit(
   rowBytes: number,
   srcX: number,
   srcY: number,
-  image: ImageData,
+  image: CanvasPixels,
   dstX: number,
   dstY: number,
   w: number,
@@ -233,7 +239,7 @@ function convertScreenRect(
   bpp: number,
   srcX: number,
   srcY: number,
-  image: ImageData,
+  image: CanvasPixels,
   dstX: number,
   dstY: number,
   w: number,
@@ -268,11 +274,18 @@ export function createRootlessCompositor(
   const views = new Map<number, GuestView>();
   let raf = 0;
   let disposed = false;
-  let cursorCss = "var(--cursor-default)";
+  type GuestCursor =
+    | { readonly type: "named"; readonly value: "default" | "none" }
+    | {
+        readonly type: "image";
+        readonly image: string;
+        readonly hotspot: readonly [number, number];
+      };
+  let guestCursor: GuestCursor = { type: "named", value: "default" };
   let lastCursorSeq = 0;
   let lastFrontHwnd = 0;
   // After an async mount, SFGetFile/SFPutFile (and other draw-once modals)
-  // may paint their first updateEvt AFTER winEl is shown. Idle/headless rAF
+  // may paint their first updateEvt AFTER the semantic window is shown. Idle/headless rAF
   // can starve that follow-up blit (#734) — pulse briefly so pending dirty
   // is consumed without waiting on the next user gesture.
   let mountCatchupUntil = 0;
@@ -295,12 +308,7 @@ export function createRootlessCompositor(
   // launched)" from "compositor isn't mirroring a window the guest did open".
   const rootlessDebug = (() => {
     try {
-      // localStorage via a structural cast — the no-DOM gate's webworker
-      // lib has no localStorage on globalThis, same posture as settings.ts.
-      type MaybeStorage = { localStorage?: { getItem(k: string): string | null } };
-      return (
-        (globalThis as MaybeStorage).localStorage?.getItem("yore.executor.rootlessDebug") === "1"
-      );
+      return readLocalStorage("yore.executor.rootlessDebug") === "1";
     } catch {
       return false;
     }
@@ -332,8 +340,9 @@ export function createRootlessCompositor(
 
   // ── per-window input wiring: canvas-local → guest-global coords ───────
 
-  function wireInput(view: GuestView): () => void {
-    const cv = view.canvas!.el;
+  function wireInput(view: InputView): () => void {
+    const cv = view.canvas;
+    let active = true;
     const toGuest = (p: PointerSample) => {
       const rect = cv.measure();
       return {
@@ -341,20 +350,30 @@ export function createRootlessCompositor(
         y: Math.round(view.gy + (p.clientY - rect.top)),
       };
     };
-    // Hover moves (only while NOT dragging — the drag gesture below covers
-    // move while the button is held, even off-canvas, via pointer capture)
-    // + contextmenu suppression share one stream registration on the canvas.
+    // Hover and the primary-button drag share one retained pointer stream.
+    // Capture starts only for a primary press, preserving the legacy drag's
+    // off-canvas move/release behavior without exposing the native canvas.
     let dragging = false;
-    const disposeHover = cv.onPointerStream({
+    const endDrag = (p: PointerSample) => {
+      if (!active || !dragging) return;
+      dragging = false;
+      const { x, y } = toGuest(p);
+      pushInput(IN_UP, x, y, 0);
+    };
+    cv.onPointerStream({
       onMove: (p) => {
-        if (dragging) return;
+        if (!active) return;
         const { x, y } = toGuest(p);
+        if (dragging) {
+          pushInput(IN_MOVE, x, y, 0);
+          return;
+        }
         pushInput(IN_MOVE, x, y, 0);
       },
-      onContextMenu: (p) => p.preventDefault(),
-    });
-    const disposeDrag = cv.onDrag({
-      onStart(p) {
+      onDown(p, ctl) {
+        if (!active || p.button !== 0 || dragging) return;
+        p.preventDefault();
+        ctl.capture();
         cv.focus();
         // Host activation → guest activation: raise this window in the
         // guest BEFORE the click is processed, so FindWindow hit-tests
@@ -368,29 +387,21 @@ export function createRootlessCompositor(
         pushInput(IN_DOWN, x, y, 0);
         dragging = true;
       },
-      onMove(p) {
-        const { x, y } = toGuest(p);
-        pushInput(IN_MOVE, x, y, 0);
-      },
-      onEnd(p) {
-        dragging = false;
-        const { x, y } = toGuest(p);
-        pushInput(IN_UP, x, y, 0);
-      },
-    });
-    const disposeKeys = cv.onKeys((k) => {
+      onUp: endDrag,
+      onCancel: endDrag,
+      onContextMenu: (p) => p.preventDefault(),
+    }).onKeyEvent((k) => {
+      if (!active) return;
       const mac = toMacKeyCode(k.code);
       if (mac == null) return;
       // Leave browser-critical chords alone (reload, devtools, paste into
       // other apps is not a thing here — the Mac has focus).
-      if (k.meta && (k.code === "KeyR" || k.code === "KeyW")) return;
-      k.consume();
+      if (k.modifiers.meta && (k.code === "KeyR" || k.code === "KeyW")) return;
       pushInput(k.kind === "down" ? IN_KEYDOWN : IN_KEYUP, 0, 0, mac);
+      return { type: "consume" };
     });
     return () => {
-      disposeHover();
-      disposeDrag();
-      disposeKeys();
+      active = false;
     };
   }
 
@@ -399,8 +410,7 @@ export function createRootlessCompositor(
   function mountView(hwnd: number, title: string, w: number, h: number, shell: boolean): GuestView {
     const view: GuestView = {
       hwnd,
-      win: null,
-      winEl: null,
+      window: null,
       canvas: null,
       image: null,
       w,
@@ -438,31 +448,26 @@ export function createRootlessCompositor(
         // strip — keep it off the taskbar. (It's still a group member.)
         ...(shell ? { noTaskButton: true, noMinimize: true } : null),
       },
-      (chrome) => {
-        view.setTitle = (t) => chrome.setTitle(t);
-        const frame = buildExecutorView(chrome);
-        frame.withHost((el) => {
-          // Clip the buffer to the visible desktop (below the menubar /
-          // on-screen); the canvas may be larger and offset negatively.
-          el.style("overflow", "hidden");
-          const canvas = el.canvas();
+      (window) => {
+        view.window = window;
+        view.setTitle = (t) => window.title(t);
+        const frame = buildExecutorView(window);
+        {
+          frame.host.clip();
+          const canvas = new Canvas();
+          frame.host.child(canvas);
           canvas.setBacking(w, h);
           // data-no-drag: the guest's own titlebar handles dragging (same
           // seam as the Wayland compositor's CSD clients / Wine native).
-          canvas.el.setData("noDrag", "");
+          canvas.noDrag();
           // tabindex=0: a bare <canvas> is not focusable, so without this
           // `cv.focus()` in wireInput's drag-start is a no-op and the
           // canvas-scoped keydown/keyup listeners never fire (dead keyboard).
-          canvas.el.attr("tabindex", "0");
-          canvas.style("position", "absolute");
-          canvas.style("left", "0");
-          canvas.style("top", "0");
-          canvas.style("display", "block");
-          canvas.style("outline", "none");
-          canvas.style("cursor", cursorCss);
+          canvas.tabIndex(0).absolute().left(0).top(0).noOutline();
+          applyGuestCursor(canvas);
           view.canvas = canvas;
-          view.image = new ImageData(w, h);
-        });
+          view.image = makeCanvasPixels(w, h);
+        }
         return frame;
       },
     ).then(({ win }) => {
@@ -470,21 +475,17 @@ export function createRootlessCompositor(
         closeWindow(win);
         return;
       }
-      view.win = win;
-      const winEl = windowHandle(win).node();
-      view.winEl = winEl;
       // Strip Yore's frame (background/border/shadow): Platinum IS the frame.
-      winEl.addClass("wl-csd");
+      view.window?.appearance({ clientDecorated: true, independentStack: true, detached: true });
       // Click-to-raise among sibling Mac windows (WM group stacking otherwise
       // freezes z by shadow/position — Amp wants that; Mac windows don't).
-      winEl.attr("independent-stack", "");
       // Opt out of Amp-style cluster docking. We share `group` so N Mac
       // windows fold into ONE taskbar button (menubar strip = group-lead),
       // but showWindowGroup → reflowCluster → ensureDefaultDocks would
       // otherwise bottom-chain them under the strip (desk at y=mbarH,
       // untitled below the desk — identity-mapped guest coords lost).
-      winEl.setData("detached", "1");
-      view.unwire = wireInput(view);
+      if (!view.canvas) return;
+      view.unwire = wireInput({ hwnd: view.hwnd, canvas: view.canvas, gx: view.gx, gy: view.gy });
       // Show FIRST, then fit: windows mount minimized (display:none), and
       // measuring a hidden window reads 0 — the fit would silently skip
       // and the body inset would clip the canvas at the right/bottom.
@@ -495,11 +496,11 @@ export function createRootlessCompositor(
       fitView(view);
       // Mount order is not guest z-order: a later showWindowGroup(desk) can
       // bury the frontmost untitled. Force the tick loop to re-raise whoever
-      // the guest currently has frontmost once this winEl exists.
+      // the guest currently has frontmost once the semantic window exists.
       lastFrontHwnd = 0;
       // First frame must not wait on the next rAF: Standard File dialogs
       // (SFGetFile/SFPutFile) draw once then idle in ModalDialog — if the
-      // initial dirty was deferred while winEl was null, an idle-throttled
+      // initial dirty was deferred while the semantic window was absent, an idle-throttled
       // rAF may never pick it up (#734). Flush now + catch up briefly.
       flushBlit(view);
       armMountCatchup();
@@ -544,42 +545,28 @@ export function createRootlessCompositor(
   // shrink after async mount (Flynn's Connect dialog goes 1100→343) used to
   // leave a full-desktop-wide black host behind the canvas.
   function fitView(view: GuestView): void {
-    const winEl = view.winEl;
+    const window = view.window;
     const canvas = view.canvas;
-    if (!winEl || !canvas) return;
+    if (!window || !canvas) return;
     const vis = visibleHostSize(view);
     view.cropLeft = Math.max(0, vis.x - view.gx);
     view.cropTop = Math.max(0, vis.y - view.gy);
-    canvas.style("width", view.w + "px");
-    canvas.style("height", view.h + "px");
-    canvas.style("left", -view.cropLeft + "px");
-    canvas.style("top", -view.cropTop + "px");
-    const host = canvas.el.parent();
-    host?.style("overflow", "hidden");
-    let dw = 0;
-    let dh = 0;
-    if (host && winEl.offsetWidth() > 0) {
-      dw = Math.max(0, winEl.offsetWidth() - host.clientWidth());
-      dh = Math.max(0, winEl.offsetHeight() - host.clientHeight());
-    }
-    winEl.style("width", vis.w + dw + "px");
-    winEl.style("height", vis.h + dh + "px");
+    canvas.w(view.w).h(view.h).left(-view.cropLeft).top(-view.cropTop);
+    window.setBodySize(vis.w, vis.h);
   }
 
   function positionView(view: GuestView): void {
-    const winEl = view.winEl;
-    if (!winEl) return;
+    const window = view.window;
+    if (!window) return;
     // Identity map clipped to the desktop below the menubar: guest global
     // == Yore desktop, CSD frame IS the struct rect — but rows under the
     // Platinum bar (or off the top of the Mac screen) stay hidden.
     const vis = visibleHostSize(view);
     view.cropLeft = Math.max(0, vis.x - view.gx);
     view.cropTop = Math.max(0, vis.y - view.gy);
-    winEl.style("left", vis.x + "px");
-    winEl.style("top", vis.y + "px");
+    window.setGeometry({ left: vis.x, top: vis.y });
     if (view.canvas) {
-      view.canvas.style("left", -view.cropLeft + "px");
-      view.canvas.style("top", -view.cropTop + "px");
+      view.canvas.left(-view.cropLeft).top(-view.cropTop);
     }
   }
 
@@ -587,7 +574,7 @@ export function createRootlessCompositor(
     view.dead = true;
     view.unwire?.();
     view.unwire = null;
-    if (view.win) closeWindow(view.win);
+    if (view.window) closeWindow(view.window);
     views.delete(view.hwnd);
   }
 
@@ -607,10 +594,10 @@ export function createRootlessCompositor(
     const dirtySeq = Atomics.load(U, slotW + S_DIRTYSEQ);
     if (dirtySeq === view.lastDirtySeq) return;
     // Defer until the host window is mounted+shown. Canvas is created in the
-    // toolkit setup callback (before winEl), and acking dirty into a still-
+    // toolkit setup callback (before the semantic window), and acking dirty into a still-
     // minimized host races showWindowGroup — under idle rAF throttling there
     // may be no later tick to retry, so draw-once modals stay blank (#734).
-    if (!view.winEl || !view.canvas || !view.image) return;
+    if (!view.window || !view.canvas || !view.image) return;
     const B = u8();
     const buf = U[slotW + S_BUF];
     const rowBytes = U[slotW + S_ROWBYTES];
@@ -624,7 +611,7 @@ export function createRootlessCompositor(
     db = Math.max(dt, Math.min(db, view.h));
     if (dr > dl && db > dt) {
       convertRect(B, buf, rowBytes, dl, dt, view.image, dl, dt, dr - dl, db - dt);
-      view.canvas.ctx().putImageData(view.image, 0, 0, dl, dt, dr - dl, db - dt);
+      view.canvas.blitPixels(view.image, 0, 0, [dl, dt, dr - dl, db - dt]);
     }
     view.lastDirtySeq = dirtySeq;
     Atomics.store(U, slotW + S_DIRTYACK, dirtySeq);
@@ -632,7 +619,7 @@ export function createRootlessCompositor(
 
   /** Force a blit of whatever dirty seq the guest currently has published. */
   function flushBlit(view: GuestView): void {
-    if (view.dead || !view.winEl || !view.canvas) return;
+    if (view.dead || !view.window || !view.canvas) return;
     view.lastDirtySeq = 0;
     const slotW = slotWordFor(view.hwnd);
     if (slotW < 0) return;
@@ -647,7 +634,7 @@ export function createRootlessCompositor(
       if (disposed) return;
       const U = u32();
       for (const view of views.values()) {
-        if (view.dead || !view.winEl || !view.canvas) continue;
+        if (view.dead || !view.window || !view.canvas) continue;
         const slotW = slotWordFor(view.hwnd);
         if (slotW < 0) continue;
         if (Atomics.load(U, slotW + S_DIRTYSEQ) !== view.lastDirtySeq) {
@@ -667,10 +654,9 @@ export function createRootlessCompositor(
   // ── the Platinum menu bar strip (top of the Yore desktop, on focus) ──────
 
   let strip: {
-    win: unknown;
-    winEl: El | null;
-    canvas: CanvasEl | null;
-    image: ImageData | null;
+    window: Window | null;
+    canvas: Canvas | null;
+    image: CanvasPixels | null;
     unwire: (() => void) | null;
     w: number;
     h: number;
@@ -679,10 +665,9 @@ export function createRootlessCompositor(
 
   function mountStrip(w: number, h: number): void {
     const st = {
-      win: null as unknown,
-      winEl: null as El | null,
-      canvas: null as CanvasEl | null,
-      image: null as ImageData | null,
+      window: null as Window | null,
+      canvas: null as Canvas | null,
+      image: null as CanvasPixels | null,
       unwire: null as (() => void) | null,
       w,
       h,
@@ -709,23 +694,20 @@ export function createRootlessCompositor(
         minimized: true,
         noTitlebar: true,
       },
-      (chrome) => {
-        const frame = buildExecutorView(chrome);
-        frame.withHost((el) => {
-          const canvas = el.canvas();
+      (window) => {
+        st.window = window;
+        const frame = buildExecutorView(window);
+        {
+          const canvas = new Canvas();
+          frame.host.child(canvas);
           canvas.setBacking(w, h);
-          canvas.el.setData("noDrag", "");
+          canvas.noDrag();
           // tabindex=0 — see the content-window mount above; the strip canvas
           // goes through the same wireInput()/cv.focus()/cv.onKeys() path.
-          canvas.el.attr("tabindex", "0");
-          canvas.style("position", "absolute");
-          canvas.style("left", "0");
-          canvas.style("top", "0");
-          canvas.style("display", "block");
-          canvas.style("outline", "none");
+          canvas.tabIndex(0).absolute().left(0).top(0).noOutline();
           st.canvas = canvas;
-          st.image = new ImageData(w, h);
-        });
+          st.image = makeCanvasPixels(w, h);
+        }
         return frame;
       },
     ).then(({ win }) => {
@@ -733,35 +715,26 @@ export function createRootlessCompositor(
         closeWindow(win);
         return;
       }
-      st.win = win;
-      const winEl = windowHandle(win).node();
-      st.winEl = winEl;
-      winEl.addClass("wl-csd");
+      st.window?.appearance({ clientDecorated: true, independentStack: true });
       // Same click-to-raise policy as content windows (see mountView).
-      winEl.attr("independent-stack", "");
       // The app's taskbar glyph (read by the taskbar's glyphForWindow): a real
       // extracted Mac icon rides `data-icon-img` (raster), a px-* class rides
       // the `icon` attribute.
-      if (appIcon.startsWith("data:")) winEl.setData("iconImg", appIcon);
-      else winEl.attr("icon", appIcon);
-      winEl.style("left", "0px");
-      winEl.style("top", "0px");
+      st.window?.appearance(
+        appIcon.startsWith("data:") ? { iconImage: appIcon } : { icon: appIcon },
+      );
+      st.window?.setGeometry({ left: 0, top: 0 });
       if (st.canvas) {
         // Same click-to-raise/keyboard wiring as a content window, over a
         // hand-shaped GuestView carrying only what wireInput reads.
-        st.unwire = wireInput({ hwnd: 0, canvas: st.canvas, gx: 0, gy: 0 } as unknown as GuestView);
+        st.unwire = wireInput({ hwnd: 0, canvas: st.canvas, gx: 0, gy: 0 });
       }
       // Show FIRST (mounted minimized → unmeasurable), then size the frame
       // so any body chrome inset lands on the frame, not clipped canvas.
       showWindowGroup(win);
       if (st.canvas) {
-        st.canvas.style("width", w + "px");
-        st.canvas.style("height", h + "px");
-        const host = st.canvas.el.parent();
-        const dw = host ? winEl.offsetWidth() - host.clientWidth() : 0;
-        const dh = host ? winEl.offsetHeight() - host.clientHeight() : 0;
-        winEl.style("width", w + Math.max(0, dw) + "px");
-        winEl.style("height", h + Math.max(0, dh) + "px");
+        st.canvas.w(w).h(h);
+        st.window?.setBodySize(w, h);
       }
     });
   }
@@ -770,7 +743,7 @@ export function createRootlessCompositor(
     if (!strip) return;
     strip.dead = true;
     strip.unwire?.();
-    if (strip.win) closeWindow(strip.win);
+    if (strip.window) closeWindow(strip.window);
     strip = null;
   }
 
@@ -782,7 +755,7 @@ export function createRootlessCompositor(
     if (!buf || !rowBytes) return;
     const bpp = U[tableW + H_BPP] | 0;
     convertScreenRect(u8(), buf, rowBytes, bpp, 0, 0, strip.image, 0, 0, strip.w, strip.h);
-    strip.canvas.ctx().putImageData(strip.image, 0, 0);
+    strip.canvas.blitPixels(strip.image, 0, 0);
   }
 
   // Focus gating (the Classic behavior): THIS instance's Platinum bar is
@@ -823,45 +796,42 @@ export function createRootlessCompositor(
   // ── the dropdown-menu overlay (full-desktop, while a menu is down) ─────
 
   let overlay: {
-    el: El;
-    detach: Dispose;
-    canvases: { canvas: CanvasEl; l: number; t: number; w: number; h: number }[];
-    unwire: () => void;
+    host: Surface;
+    canvases: { canvas: Canvas; l: number; t: number; w: number; h: number }[];
   } | null = null;
 
   function ensureOverlay(): void {
     if (overlay) return;
-    const el = createEl("div");
     // Above every Yore window (the documented full-desktop overlay band) and
     // capturing ALL pointer input while a menu is tracked — MenuSelect owns
     // the mouse, exactly like the real Mac.
-    el.style("position", "fixed");
-    el.style("inset", "0");
-    el.style("z-index", "10000");
-    el.style("cursor", "var(--cursor-default)");
+    const host = new Surface({ shadow: false })
+      .controlId("executor-menu-overlay")
+      .fixed()
+      .inset(0)
+      .z(10000)
+      .cursor("default");
     const fwd = (type: number) => (p: PointerSample) => {
       p.preventDefault();
       pushInput(type, Math.round(p.clientX), Math.round(p.clientY), 0);
     };
-    const disposeStream = el.onPointerStream({
+    host.onPointerStream({
       onDown: fwd(IN_DOWN),
       onMove: fwd(IN_MOVE),
       onUp: fwd(IN_UP),
       onContextMenu: (p) => p.preventDefault(),
     });
-    const detach = mountToDocumentBody(el);
+    applyGuestCursor(host);
+    host.open(desktopEnvironment());
     overlay = {
-      el,
-      detach,
+      host,
       canvases: [],
-      unwire: disposeStream,
     };
   }
 
   function dropOverlay(): void {
     if (!overlay) return;
-    overlay.unwire();
-    overlay.detach();
+    overlay.host.close();
     overlay = null;
   }
 
@@ -891,34 +861,37 @@ export function createRootlessCompositor(
       if (w <= 0 || h <= 0) continue;
       let c = overlay.canvases[i];
       if (!c || c.l !== l || c.t !== t || c.w !== w || c.h !== h) {
-        if (c) c.canvas.el.remove();
-        const canvas = createCanvas();
+        if (c) c.canvas.dispose();
+        const canvas = new Canvas();
         canvas.setBacking(w, h);
-        canvas.style("position", "absolute");
-        canvas.style("left", l + "px");
-        canvas.style("top", t + "px");
-        canvas.style("width", w + "px");
-        canvas.style("height", h + "px");
-        overlay.el.append(canvas.el);
+        canvas.absolute().left(l).top(t).w(w).h(h);
+        overlay.host.child(canvas);
         c = { canvas, l, t, w, h };
         overlay.canvases[i] = c;
       }
-      const img = new ImageData(c.w, c.h);
+      const img = makeCanvasPixels(c.w, c.h);
       convertScreenRect(B, buf, rowBytes, bpp, c.l, c.t, img, 0, 0, c.w, c.h);
-      c.canvas.ctx().putImageData(img, 0, 0);
+      c.canvas.blitPixels(img, 0, 0);
     }
     while (overlay.canvases.length > menuCount) {
-      overlay.canvases.pop()?.canvas.el.remove();
+      overlay.canvases.pop()?.canvas.dispose();
     }
   }
 
   // ── cursor bridge: classic 16×16 cursor → CSS cursor on our surfaces ──
 
-  function applyCursor(css: string): void {
-    cursorCss = css;
-    for (const v of views.values()) v.canvas?.style("cursor", css);
-    strip?.canvas?.style("cursor", css);
-    if (overlay) overlay.el.style("cursor", css);
+  function applyGuestCursor(widget: Surface | Canvas): void {
+    if (guestCursor.type === "named") widget.cursor(guestCursor.value);
+    else widget.cursorImage(guestCursor.image, guestCursor.hotspot, "default");
+  }
+
+  function applyCursor(next: GuestCursor): void {
+    guestCursor = next;
+    for (const v of views.values()) {
+      if (v.canvas) applyGuestCursor(v.canvas);
+    }
+    if (strip?.canvas) applyGuestCursor(strip.canvas);
+    if (overlay?.host) applyGuestCursor(overlay.host);
   }
 
   function syncCursor(): void {
@@ -927,10 +900,10 @@ export function createRootlessCompositor(
     if (seq === lastCursorSeq) return;
     lastCursorSeq = seq;
     if (!U[tableW + C_VISIBLE]) {
-      applyCursor("none");
+      applyCursor({ type: "named", value: "none" });
       return;
     }
-    const img = new ImageData(16, 16);
+    const img = makeCanvasPixels(16, 16);
     for (let i = 0; i < 256; i++) {
       const v = U[tableW + C_PIXELS + i];
       img.data[i * 4] = (v >>> 16) & 255;
@@ -940,7 +913,7 @@ export function createRootlessCompositor(
     }
     const hx = U[tableW + C_HOTX] | 0;
     const hy = U[tableW + C_HOTY] | 0;
-    applyCursor(`url(${dataUrlFromImageData(img)}) ${hx} ${hy}, default`);
+    applyCursor({ type: "image", image: dataUrlFromPixels(img), hotspot: [hx, hy] });
   }
 
   // ── desktop-resize → guest screen follows (debounced) ─────────────────
@@ -991,7 +964,7 @@ export function createRootlessCompositor(
     // Menu bar strip + dropdown overlay (the Classic-style global bar).
     const mbarH = U[tableW + H_MBAR] | 0;
     const screenW = U[tableW + H_SCREENW] | 0;
-    if (strip && strip.winEl && screenW > 0 && strip.w !== screenW) {
+    if (strip && strip.window && screenW > 0 && strip.w !== screenW) {
       dropStrip(); // guest screen resized — remount at the new width
     }
     if (!strip && mbarH > 0 && screenW > 0) mountStrip(screenW, mbarH);
@@ -1007,11 +980,11 @@ export function createRootlessCompositor(
     // again. Menus-open counts as focused (chromeShown already includes
     // that); without this, Mac windows stay hilited after the host leaves.
     syncHostFocus(chromeShown);
-    if (strip?.winEl) {
+    if (strip?.window) {
       // visibility, not display: the window's flex layout (display:flex,
-      // set by showWindowGroup) must survive the toggle or yore-body
+      // set by showWindowGroup) must survive the toggle or the window body
       // collapses to 0 height and the canvas becomes unhittable.
-      strip.winEl.style("visibility", chromeShown ? "" : "hidden");
+      strip.window.setVisibility(chromeShown);
       if (chromeShown) blitStrip();
     }
 
@@ -1045,13 +1018,13 @@ export function createRootlessCompositor(
         view.gy = gy;
         view.lastTitleSeq = U[slotW + S_TITLESEQ];
         views.set(hwnd, view);
-        continue; // still mounting; blit after winEl + flushBlit
+        continue; // still mounting; blit after semantic window + flushBlit
       }
-      if (!view.canvas || !view.winEl) {
+      if (!view.canvas || !view.window) {
         // Keep guest geometry fresh while async mount runs so .then's
         // positionView/fitView see the post-wCalcRgns struct rect (not the
         // content-only rect from WindowCreated). Do not blit/ack yet —
-        // canvas can exist before winEl (toolkit setup vs .then).
+        // canvas can exist before the semantic window (toolkit setup vs .then).
         view.gx = gx;
         view.gy = gy;
         view.w = w;
@@ -1060,8 +1033,8 @@ export function createRootlessCompositor(
       }
 
       // Shell strip: same focus gate as the menubar (see chromeShown).
-      if (view.shell && view.winEl) {
-        view.winEl.style("visibility", chromeShown ? "" : "hidden");
+      if (view.shell && view.window) {
+        view.window.setVisibility(chromeShown);
         if (!chromeShown) continue; // skip blits while hidden
       }
 
@@ -1070,12 +1043,11 @@ export function createRootlessCompositor(
         view.w = w;
         view.h = h;
         view.canvas.setBacking(w, h);
-        view.canvas.style("width", w + "px");
-        view.canvas.style("height", h + "px");
-        view.image = new ImageData(w, h);
+        view.canvas.w(w).h(h);
+        view.image = makeCanvasPixels(w, h);
         view.lastDirtySeq = 0; // force full reblit
         fitView(view);
-      } else if (view.winEl) {
+      } else if (view.window) {
         // Self-heal: async mount's first fitView can race a later guest
         // shrink, or run while offsetWidth is still 0 and skip — leave the
         // frame at the stale mount size. Also re-assert position: cluster
@@ -1083,11 +1055,12 @@ export function createRootlessCompositor(
         // these windows data-detached. Compare left/top exactly; size allows
         // a few px of chrome inset from fitView's dw/dh.
         const vis = visibleHostSize(view);
-        const sw = parseFloat(view.winEl.readStyle("width")) || 0;
-        const sh = parseFloat(view.winEl.readStyle("height")) || 0;
+        const frame = view.window.rect();
+        const sw = frame.width;
+        const sh = frame.height;
         if (
-          view.winEl.readStyle("left") !== vis.x + "px" ||
-          view.winEl.readStyle("top") !== vis.y + "px" ||
+          Math.abs(frame.left - vis.x) > 0.5 ||
+          Math.abs(frame.top - vis.y) > 0.5 ||
           Math.abs(sw - vis.w) > 4 ||
           Math.abs(sh - vis.h) > 4
         ) {
@@ -1111,7 +1084,7 @@ export function createRootlessCompositor(
         );
         const t = decodeTitle(titleBytes) || "Mac";
         view.setTitle(t);
-        view.winEl?.attr("label", t);
+        view.window?.title(t);
       }
 
       blit(view, slotW);
@@ -1132,8 +1105,8 @@ export function createRootlessCompositor(
       // was invisible — nothing could overlap the band). Mirroring that as
       // a Yore raise trampled unrelated Yore apps and stole focus, so system
       // chrome never rides the raise mirror.
-      if (fv?.win && !fv.shell) {
-        showWindowGroup(fv.win);
+      if (fv?.window && !fv.shell) {
+        showWindowGroup(fv.window);
       }
     }
 
@@ -1155,13 +1128,13 @@ export function createRootlessCompositor(
       // Raise the group-lead strip → shows the menubar and (via the group)
       // the app's frontmost content window. Before the strip mounts, fall
       // back to any content window so an early raise still surfaces something.
-      if (strip?.win) {
-        showWindowGroup(strip.win);
+      if (strip?.window) {
+        showWindowGroup(strip.window);
         return;
       }
       for (const v of views.values()) {
-        if (v.win) {
-          showWindowGroup(v.win);
+        if (v.window) {
+          showWindowGroup(v.window);
           return;
         }
       }

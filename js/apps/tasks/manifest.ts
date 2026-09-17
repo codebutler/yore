@@ -2,7 +2,7 @@ export const manifest = {
   label: "Tasks",
   kind: "app",
   category: "personal",
-  icon: "px-checklist",
+  icon: "px-list-box",
   description: "To-do list with due dates and reminders.",
   keywords: ["todo", "to-do", "tasks", "reminders", "checklist", "list", "chores", "errands"],
   help: "js/apps/tasks/help.md",

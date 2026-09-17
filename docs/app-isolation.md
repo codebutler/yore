@@ -202,18 +202,18 @@ Static enforcement that an app is DOM-free (and therefore sandbox-ready):
   `Element`, `HTMLElement`, `CSSStyleSheet`, `KeyboardEvent`, … becomes a hard
   compile error.
 
-Verified: under no-dom, `calc.ts` + `scripting.ts` have **zero** DOM errors of
+Verified: under no-dom, `view.ts`/`engine.ts` + `scripting.ts` have **zero** DOM errors of
 their own — every error is in the toolkit/`gui-app` they transitively import.
 So the no-dom gate passes the moment an app depends only on a **DOM-free
 capability interface** instead of the DOM-building toolkit directly. That's the
 same boundary sandboxing draws at runtime — the tsconfig is its compile-time
 proof. We flip an app to the no-dom config as we migrate it.
 
-Implication for the toolkit: the app-facing seam (`WindowChrome`, the widget
-API) must be expressed in DOM-free types. Today `WindowChrome.root: HTMLElement`
-leaks the DOM across the boundary; under sandboxing that becomes an **opaque
-handle** (the original `Host` handle idea), and the DOM-building Window/Label/…
-run host-side.
+The app-facing seam (`WindowChrome` in `sdk/gui/window-chrome.ts`, plus the
+widget API) is expressed in DOM-free types. `WindowChrome.root` is opaque, and
+widget trees cross through the typed `mountWidget` operation; native mount
+ownership remains in the host renderer. The DOM-building compatibility toolkit
+still consumes the opaque root internally while that implementation is retired.
 
 ---
 
@@ -318,5 +318,5 @@ Incremental, app-by-app, desktop stays working throughout.
 - Zod arg-schema validation in the dispatcher + the calc pilot (§4).
 - `scripting:` manifest field + lazy handler module (`docs/cross-app-scripting.md`
   §7).
-- The DOM-free calc app (`calc.ts`/`scripting.ts` pass a no-dom check today).
+- The DOM-free calc app (`view.ts`/`engine.ts`/`scripting.ts` pass a no-dom check today).
 - One strict root `tsconfig.json` for all `.ts` (the split in §5 forks from it).

@@ -7,12 +7,11 @@
 // glowing dots. A conic-gradient wake trails the current ray for the
 // "scope" feel.
 //
-// DOM-free: ctx passed as unknown, cast to OffscreenCanvasRenderingContext2D
-// (webworker-lib type legal under no-DOM gate).
-
-import { registerLayer } from "../../canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
 import { pushHandler } from "../../keyboard.ts";
 import { getObstacleRects } from "../../desktop-obstacles.ts";
+import { rgbColor } from "../../../sdk/gui/toolkit.ts";
+import type { CanvasConicGradientValue } from "../../../sdk/gui/toolkit.ts";
 
 const SWEEP_PERIOD_S = 4; // seconds per full rotation
 const WAKE_ARC_RAD = Math.PI / 3; // 60° of glowing wake behind the ray
@@ -65,23 +64,10 @@ function raycastRect(
   return tNear > 0 ? tNear : tFar; // tNear if outside the rect, tFar if inside
 }
 
-function rgba(c: number[], a: number) {
-  return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-}
-
 interface Blip {
   x: number;
   y: number;
   time: number;
-}
-
-interface LayerFrame {
-  ctx: unknown;
-  theme: { crosshair: number[] };
-  dt: number;
-  W: number;
-  H: number;
-  CELL: number;
 }
 
 export function create() {
@@ -130,9 +116,7 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx: ctxUntyped, theme, dt: rawDt, W, H, CELL }: LayerFrame) {
-    // Cast ctx to webworker-lib type (legal under no-DOM gate)
-    const ctx = ctxUntyped as OffscreenCanvasRenderingContext2D;
+  function draw({ add, theme, dt: rawDt, W, H, CELL }: GridDrawState) {
     const dt = paused ? 0 : rawDt;
     const now = performance.now();
     const cx = W / 2;
@@ -162,38 +146,56 @@ export function create() {
       blips.push({ x: cx + dirX * hitT, y: cy + dirY * hitT, time: now });
     }
 
-    // Conic-gradient wake behind the ray. Modern browsers; fall back to
-    // skipping the wake on older ones (the sweep line + blips still read
-    // as a radar).
-    if (typeof ctx.createConicGradient === "function") {
-      const wakeFraction = WAKE_ARC_RAD / (2 * Math.PI);
-      const grad = ctx.createConicGradient(angle - WAKE_ARC_RAD, cx, cy);
-      grad.addColorStop(0, rgba(theme.crosshair, 0));
-      grad.addColorStop(wakeFraction, rgba(theme.crosshair, WAKE_ALPHA));
-      grad.addColorStop(Math.min(1, wakeFraction + 0.001), rgba(theme.crosshair, 0));
-      grad.addColorStop(1, rgba(theme.crosshair, 0));
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, range, 0, 2 * Math.PI);
-      ctx.fill();
-    }
+    const wakeFraction = WAKE_ARC_RAD / (2 * Math.PI);
+    const grad: CanvasConicGradientValue = {
+      type: "conic-gradient",
+      angle: angle - WAKE_ARC_RAD,
+      center: [cx, cy],
+      stops: [
+        {
+          offset: 0,
+          color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0),
+        },
+        {
+          offset: wakeFraction,
+          color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], WAKE_ALPHA),
+        },
+        {
+          offset: Math.min(1, wakeFraction + 0.001),
+          color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0),
+        },
+        {
+          offset: 1,
+          color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0),
+        },
+      ],
+    };
+    add({ type: "circle", center: [cx, cy], radius: range, fill: grad });
 
     // The sweep line itself, clipped to the first window hit.
-    ctx.strokeStyle = rgba(theme.crosshair, SWEEP_ALPHA);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + dirX * nearestT, cy + dirY * nearestT);
-    ctx.stroke();
+    add({
+      type: "line",
+      from: [cx, cy],
+      to: [cx + dirX * nearestT, cy + dirY * nearestT],
+      color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], SWEEP_ALPHA),
+      width: 1,
+    });
 
     // Radar center marker (+).
-    ctx.strokeStyle = rgba(theme.crosshair, 0.7);
-    ctx.beginPath();
-    ctx.moveTo(cx - CENTER_MARK_PX, cy);
-    ctx.lineTo(cx + CENTER_MARK_PX, cy);
-    ctx.moveTo(cx, cy - CENTER_MARK_PX);
-    ctx.lineTo(cx, cy + CENTER_MARK_PX);
-    ctx.stroke();
+    add(
+      {
+        type: "line",
+        from: [cx - CENTER_MARK_PX, cy],
+        to: [cx + CENTER_MARK_PX, cy],
+        color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0.7),
+      },
+      {
+        type: "line",
+        from: [cx, cy - CENTER_MARK_PX],
+        to: [cx, cy + CENTER_MARK_PX],
+        color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0.7),
+      },
+    );
 
     // Blips, snapped to grid and faded by age. Multi-frame accumulation
     // along the same edge traces the visible silhouette of each window.
@@ -205,10 +207,14 @@ export function create() {
         continue;
       }
       const a = (1 - age / BLIP_LIFE_MS) * BLIP_ALPHA;
-      ctx.fillStyle = rgba(theme.crosshair, a);
       const col = Math.floor(b.x / CELL);
       const row = Math.floor(b.y / CELL);
-      ctx.fillRect(col * CELL + 1, row * CELL + 1, CELL - 2, CELL - 2);
+      add({
+        type: "rectangle",
+        origin: [col * CELL + 1, row * CELL + 1],
+        size: [CELL - 2, CELL - 2],
+        fill: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], a),
+      });
     }
   }
 

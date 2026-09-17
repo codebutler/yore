@@ -4,8 +4,9 @@
 // the checkboxes stay disabled with a short explanation. Snap-to-grid
 // and accent are always available.
 
+import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Checkbox,
@@ -13,23 +14,35 @@ import {
   Legend,
   FormRow,
   GhostButton,
-  signal,
-  computed,
-  fg,
-  type Signal,
-  type WindowChrome,
+  Select,
+  foregroundColor as fg,
+  rgbColor as rgb,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { hostsEnabled } from "../../html-canvas.ts";
-import { fxEnabled, setFxEnabled, type FxName } from "../../window-effects/prefs.ts";
+import { hostsEnabled } from "../../../sdk/platform/compositor.ts";
+import {
+  closeEffect,
+  fxEnabled,
+  setCloseEffect,
+  setFxEnabled,
+  type CloseEffect,
+  type FxName,
+} from "../../window-effects/prefs.ts";
 import { snapEnabled, setSnapEnabled } from "../../window-snap-prefs.ts";
 import { ACCENT_SWATCHES, accentId, setAccent, type AccentId } from "../../accent-prefs.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "wobbly", label: "Wobbly windows" },
-  { id: "burn", label: "Burn on close" },
   { id: "genie", label: "Genie minimize" },
-  { id: "cube", label: "Desktop cube" },
+];
+
+// One choice, not a toggle: burn and dust are alternative looks for the
+// same moment, so they share a dropdown; "Fade" is the plain close.
+const CLOSE_OPTIONS: ReadonlyArray<{ value: CloseEffect; label: string }> = [
+  { value: "fade", label: "Fade" },
+  { value: "burn", label: "Burn" },
+  { value: "dust", label: "Dust" },
 ];
 
 export interface DisplayView {
@@ -44,11 +57,12 @@ function accentPicker(current: Signal<AccentId>): Box {
     .gap(4)
     .padT(4)
     .padB(2)
-    .attr("role", "radiogroup")
-    .attr("aria-label", "Accent color");
+    .radioGroup()
+    .ariaLabel("Accent color");
 
   for (const opt of ACCENT_SWATCHES) {
     const on = computed(() => current.get() === opt.id);
+    const swatchColor = rgb(...opt.rgb);
     // Outer GhostButton is the hit target + selected color ring (padding
     // around the fill). Inner Box is the color circle; selected paints a
     // thin white inset via border — StyleRefinement has no box-shadow.
@@ -61,24 +75,15 @@ function accentPicker(current: Signal<AccentId>): Box {
       .flexRow()
       .items("center")
       .justify("center")
-      .boxBorder()
-      .noBorder()
-      .rounded("50%")
-      .bg("transparent")
+      .rounded(999)
+      .bg(transparent())
       .cursor("pointer")
       .tooltip(opt.label)
-      .attr("aria-label", opt.label)
-      .attr("role", "radio")
-      .bindAttr(
-        "aria-checked",
-        computed(() => (on.get() ? "true" : "false")),
-      )
-      .hover((b) => b.bg("transparent"))
-      .active((b) => b.bg("transparent"))
-      .focusStyle((b) => b.outline(`2px solid ${opt.swatch}`).outlineOffset(1), {
-        visible: true,
-      })
-      .selected(on, (s) => s.bg(opt.swatch))
+      .ariaLabel(opt.label)
+      .radioControl()
+      .bindCheckedState(on)
+      .focusStyle((style) => style.outline(swatchColor, 2, 1))
+      .selected(on, (style) => style.bg(swatchColor))
       .onClick(() => {
         setAccent(opt.id);
         current.set(opt.id);
@@ -88,11 +93,10 @@ function accentPicker(current: Signal<AccentId>): Box {
           .w(22)
           .h(22)
           .flexNone()
-          .rounded("50%")
-          .bg(opt.swatch)
-          .boxBorder()
-          .border("transparent")
-          .selected(on, (s) => s.border("#fff")),
+          .rounded(999)
+          .bg(swatchColor)
+          .border(transparent())
+          .selected(on, (style) => style.border(rgb(255, 255, 255))),
       );
 
     row.child(
@@ -109,8 +113,8 @@ function accentPicker(current: Signal<AccentId>): Box {
             .size(11)
             .h(14)
             .lineHeight(1.2)
-            .align("center")
-            .whiteSpace("nowrap")
+            .textAlign("center")
+            .nowrap()
             .opacity(0.65)
             .bindText(computed(() => (on.get() ? opt.label : ""))),
         ),
@@ -125,11 +129,13 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   // console or another tab — refresh() re-reads them.
   const canFx = hostsEnabled();
   const fx = signal(FX_ROWS.map((r) => fxEnabled(r.id)));
+  const close = signal<string>(closeEffect());
   const snap = signal(snapEnabled());
   const accent = signal(accentId());
 
   function refresh(): void {
     fx.set(FX_ROWS.map((r) => fxEnabled(r.id)));
+    close.set(closeEffect());
     snap.set(snapEnabled());
     accent.set(accentId());
   }
@@ -156,6 +162,21 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         fx.set(next);
       }),
   );
+
+  const closeSelect = new Select(CLOSE_OPTIONS)
+    .w(150)
+    .disabled(!canFx)
+    .bindValue(close)
+    .onChange((raw) => {
+      const style = CLOSE_OPTIONS.find((o) => o.value === raw)?.value ?? "fade";
+      setCloseEffect(style);
+      close.set(style);
+    });
+  const closeRow = new FormRow("On close", closeSelect, {
+    labelWidth: "auto",
+    gap: 10,
+    labelAlign: "left",
+  });
 
   const theme = new Fieldset()
     .border(fg(0.35))
@@ -189,7 +210,8 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .gap(8)
     .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text("Window effects"))
     .children(canFx ? [] : [unsupportedNote])
-    .children(fxBoxes);
+    .children(fxBoxes)
+    .child(closeRow);
 
   const snapBox = new Checkbox("Snap windows to grid").bindChecked(snap).onChange((on) => {
     setSnapEnabled(on);
@@ -214,7 +236,8 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .text("Align window edges to the desktop’s 10px cell grid while dragging and resizing."),
     );
 
-  const root = new Window(cx.chrome)
+  const root = cx.window;
+  root
     .title("Appearance")
     .gap(12)
     .padY(12)
@@ -230,7 +253,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   return { root, refresh };
 }
 
-export function buildDisplayView(chrome: WindowChrome): DisplayView {
-  const { refresh, dispose } = mountView(chrome, (cx) => displayView(cx));
+export function buildDisplayView(window: Window): DisplayView {
+  const { refresh, dispose } = mountView(window, (cx) => displayView(cx));
   return { refresh, dispose };
 }

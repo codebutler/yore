@@ -1,169 +1,231 @@
-// Mount the bottom taskbar. Stamps the structural children inside
-// <yore-taskbar>, registers a bottom strut so the WM keeps windows out of
-// the taskbar's pixels, and wires up the start-button click, task
-// buttons, tray flush, and clock tick.
+import { desktopEnvironment } from "../ui-environment.ts";
+// Body-owned taskbar composition. Each feature module returns its retained
+// Widget root; this entry point owns their order, docking geometry, and
+// lifecycle without exposing or rediscovering native elements.
 
 import { isMobile } from "../mobile.ts";
-import { initEdge, getEdge, applyEdge, edgeForPoint } from "./edge.ts";
-import { flushPending as flushTray } from "./tray.ts";
-import { initClock } from "./clock.ts";
-import { initVolume } from "./volume.ts";
-import { initTaskButtons } from "./task-buttons.ts";
-import { initStartMenu } from "./start-menu.ts";
-import { initShowDesktop } from "./show-desktop.ts";
+import { createDesktopBuzz } from "../virtual-desktops.ts";
+import {
+  Box,
+  Icon,
+  Surface,
+  Widget,
+  accentColor,
+  computed,
+  effect,
+  foregroundColor,
+  percent,
+  px,
+  transparentColor,
+  windowColor,
+} from "../../sdk/gui/toolkit.ts";
+import { applyEdge, edgeForPoint, getEdge, initEdge, isVertical, taskbarEdge } from "./edge.ts";
+import { createClock } from "./clock.ts";
 import { initTaskbarContextMenu } from "./context-menu.ts";
-import { initQuickLaunch } from "./quick-launch.ts";
-import { createStartButton, createTray, createClock, createShowDesktop } from "./elements.ts";
+import { createQuickLaunch } from "./quick-launch.ts";
+import { createShowDesktop } from "./show-desktop.ts";
+import {
+  closeStartMenu,
+  initStartMenu,
+  positionQuickLaunchRoot,
+  startMenuOpen,
+  toggleStartMenu,
+} from "./start-menu.ts";
+import { createTaskButtons } from "./task-buttons.ts";
+import { createTray, flushPending as flushTray } from "./tray.ts";
+import { initVolume } from "./volume.ts";
+import { installDomStyles } from "../../sdk/platform/renderer/dom-styles.ts";
+import { hostsEnabled, setHostedTaskbarDock } from "../../sdk/platform/compositor.ts";
 
-export function initTaskbar() {
-  // Dynamically imported (never a static top-level import of this .js file)
-  // because sdk/gui/taskbar.ts is a `.ts` module: a static top-level import
-  // would pull it into this module's eagerly-loaded graph — js/taskbar/
-  // index.js is statically imported at the very top of main.js, BEFORE the
-  // service worker is guaranteed to control the page (see main.js's
-  // `swControlled` comment; js/app-mount.js's doMountWindow has the identical
-  // dodge for sdk/gui/window-surface.ts). A dynamic import here only
-  // resolves once initTaskbar() actually RUNS — main.js calls it from
-  // startSession(), which is gated on `await swControlled` — so it's still
-  // effectively "as early as possible": the very first statement of the
-  // very first function that builds the bar's children, well before any
-  // other taskbar/quick-launch DOM exists to flash unstyled.
-  import("../../sdk/gui/taskbar.ts").then(({ adoptTaskbarStyles }) => adoptTaskbarStyles());
+installDomStyles();
 
-  const bar = document.querySelector<HTMLElement>("yore-taskbar");
-  if (!bar) return;
+export function initTaskbar(): Widget {
+  const mobile = isMobile();
+  const vertical = computed(() => !mobile && isVertical(taskbarEdge.get()));
+  const atTop = computed(() => mobile || taskbarEdge.get() === "top");
+  const atBottom = computed(() => !mobile && taskbarEdge.get() === "bottom");
+  const atLeft = computed(() => !mobile && taskbarEdge.get() === "left");
+  const atRight = computed(() => !mobile && taskbarEdge.get() === "right");
 
-  // Stamp child layout. Manual rather than a template so the slots stay
-  // in a known order and CSS can target by tag selectors.
-  while (bar.firstChild) bar.removeChild(bar.firstChild);
-  const start = createStartButton();
-  // Quick Launch strip — Win98-style pinned-app launchers between the
-  // start button and the task buttons. quick-launch.js owns the icons.
-  const quickLaunch = document.createElement("div");
-  quickLaunch.className = "yore-quick-launch";
-  const tasks = document.createElement("div");
-  tasks.className = "yore-tasks";
-  const tray = createTray();
-  // Mobile-only chevron: hides the tray strip behind a button that
-  // pops the icons out under the bar. Always present in the DOM so we
-  // don't have to fork the bar's layout — CSS flips visibility based on
-  // html.mobile.
-  const trayToggle = document.createElement("div");
-  trayToggle.className = "yore-tray-toggle";
-  trayToggle.setAttribute("role", "button");
-  trayToggle.setAttribute("aria-label", "System tray");
-  const clock = createClock();
-  // Virtual-desktop buzz — its own group between the clock and Show Desktop,
-  // with a divider on each side. virtual-desktops.js fills + wires it.
-  const buzz = document.createElement("div");
-  buzz.className = "yore-desktop-buzz";
-  const showDesktop = createShowDesktop();
-  bar.appendChild(start);
-  bar.appendChild(quickLaunch);
-  bar.appendChild(tasks);
-  bar.appendChild(trayToggle);
-  bar.appendChild(tray);
-  bar.appendChild(clock);
-  bar.appendChild(buzz);
-  bar.appendChild(showDesktop);
-
-  // Tray-toggle behavior: open/close the tray popover on mobile only.
-  // Click anywhere else closes it. Popover is anchored under the chevron
-  // (we compute the right offset live since clock/showDesktop widths
-  // depend on locale + content).
-  let trayOpenHandler: ((ev: PointerEvent) => void) | null = null;
-  trayToggle.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const open = tray.classList.toggle("mobile-open");
-    trayToggle.classList.toggle("open", open);
-    if (open) {
-      // Anchor the popover's right edge to the chevron's right edge so
-      // it drops straight under the button. Use bar-relative coords —
-      // yore-taskbar is the positioning ancestor (position: fixed).
-      const barRect = bar.getBoundingClientRect();
-      const chevRect = trayToggle.getBoundingClientRect();
-      tray.style.right = barRect.right - chevRect.right + "px";
-      tray.style.left = "auto";
-      const openHandler = (ev: PointerEvent) => {
-        const target = ev.target as Node | null;
-        if (tray.contains(target) || trayToggle.contains(target)) return;
-        tray.classList.remove("mobile-open");
-        trayToggle.classList.remove("open");
-        document.removeEventListener("pointerdown", openHandler, true);
-        trayOpenHandler = null;
-      };
-      trayOpenHandler = openHandler;
-      setTimeout(() => document.addEventListener("pointerdown", openHandler, true), 0);
-    } else if (trayOpenHandler) {
-      document.removeEventListener("pointerdown", trayOpenHandler, true);
-      trayOpenHandler = null;
-    }
-  });
-
-  // Dock the bar (restores the saved edge) and reserve its strut with the
-  // WM. Mobile is pinned to the top edge (Windows CE layout); desktop can
-  // drag it to any side — see initTaskbarDrag below.
-  initEdge(bar);
-  if (!isMobile()) initTaskbarDrag(bar);
-
-  // Start button click — wired in step 8 (start menu). For now dispatch
-  // a placeholder event so the click is visible during development.
-  start.addEventListener("click", () => {
-    document.dispatchEvent(new CustomEvent("yore-start:toggle"));
-  });
-
-  initTaskButtons();
-  initQuickLaunch();
-  initClock();
-  initVolume();
-  initStartMenu();
-  initShowDesktop();
-  initTaskbarContextMenu();
-  flushTray();
-}
-
-// XP-style drag-to-dock: grab an empty part of the bar and drag toward a
-// screen edge to re-dock there. The bar follows the cursor's nearest edge
-// live; the final edge is persisted on release. A small movement threshold
-// keeps an ordinary click on empty bar space from triggering a re-dock.
-function initTaskbarDrag(bar: HTMLElement) {
-  bar.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    if (!(e.target instanceof Element)) return;
-    const t = e.target;
-    // Only start from empty bar space — never from an interactive child.
-    if (
-      t.closest(
-        "yore-start-button, yore-task-button, yore-tray-icon, yore-tray, yore-show-desktop, yore-clock, .yore-tray-toggle, yore-quick-launch-icon, .yore-desktop-buzz",
-      )
-    ) {
-      return;
-    }
-    const startX = e.clientX;
-    const startY = e.clientY;
-    let dragging = false;
-    bar.setPointerCapture(e.pointerId);
-
-    const onMove = (ev: PointerEvent) => {
-      if (!dragging) {
-        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 12) return;
-        dragging = true;
-        document.body.classList.add("yore-taskbar-dragging");
+  const root = new Surface({ shadow: false }).controlId("yore-taskbar");
+  // Hosted: fill the compositor's taskbar canvas (that canvas is placed
+  // on the desktop face). Unhosted: fixed to the viewport as before.
+  if (hostsEnabled()) root.absolute();
+  else root.fixed();
+  root
+    .z(1000)
+    .flexRow()
+    .items("stretch")
+    .boxBorder()
+    .bg(windowColor())
+    .repeatingLinearGradient(0, [
+      { color: transparentColor(), position: px(0) },
+      { color: transparentColor(), position: px(1) },
+      { color: accentColor(0.05), position: px(1) },
+      { color: accentColor(0.05), position: px(2) },
+    ])
+    .mono()
+    .letterSpacing(0.05)
+    .color(foregroundColor(0.85))
+    .size(mobile ? 18 : 15);
+  if (mobile) root.padTSafeArea();
+  root.own(
+    effect(() => {
+      const upright = vertical.get();
+      const hosted = hostsEnabled();
+      if (hosted) {
+        const thickness = mobile ? 40 : upright ? 132 : 28;
+        setHostedTaskbarDock(mobile ? "top" : taskbarEdge.get(), thickness);
       }
-      const edge = edgeForPoint(ev.clientX, ev.clientY);
-      if (edge !== getEdge()) applyEdge(edge, { persist: false });
-    };
-    const onUp = () => {
-      bar.removeEventListener("pointermove", onMove);
-      bar.removeEventListener("pointerup", onUp);
-      bar.removeEventListener("pointercancel", onUp);
-      if (dragging) {
-        document.body.classList.remove("yore-taskbar-dragging");
+      root
+        .layout({
+          position: hosted ? "absolute" : "fixed",
+          mode: upright ? "column" : "row",
+          top: hosted || atTop.get() || upright ? px(0) : undefined,
+          right: hosted ? px(0) : atRight.get() ? px(0) : upright ? undefined : px(0),
+          bottom: hosted || atBottom.get() || upright ? px(0) : undefined,
+          left: hosted ? px(0) : atLeft.get() ? px(0) : upright ? undefined : px(0),
+        })
+        .w(hosted ? percent(100) : upright ? 132 : percent(100))
+        .h(
+          hosted
+            ? percent(100)
+            : mobile
+              ? "calc(40px + env(safe-area-inset-top))"
+              : upright
+                ? percent(100)
+                : 28,
+        )
+        .borderTop(
+          atBottom.get() ? accentColor(0.55) : foregroundColor(0.85),
+          atBottom.get() ? 1 : 0,
+        )
+        .borderBottom(atTop.get() ? accentColor(0.55) : foregroundColor(0.85), atTop.get() ? 1 : 0)
+        .borderLeft(
+          atRight.get() ? accentColor(0.55) : foregroundColor(0.85),
+          atRight.get() ? 1 : 0,
+        )
+        .borderRight(
+          atLeft.get() ? accentColor(0.55) : foregroundColor(0.85),
+          atLeft.get() ? 1 : 0,
+        );
+    }),
+  );
+
+  const start = new Box("taskbar-start")
+    .controlId("yore-start-button")
+    .inlineFlex()
+    .flexNone()
+    .items("center")
+    .justify("center")
+    .color(foregroundColor(0.85))
+    .cursor("pointer")
+    .noDrag()
+    .ariaLabel("Start menu")
+    .tooltip("Start menu")
+    .pressed(startMenuOpen, () => {})
+    .child(new Icon("command").w(mobile ? 22 : 16).h(mobile ? 22 : 16))
+    .onClick(() => void toggleStartMenu());
+  start.own(
+    effect(() => {
+      const upright = vertical.get();
+      start
+        .layout({
+          padding: {
+            top: upright ? 8 : 0,
+            right: upright ? 0 : mobile ? 14 : 28,
+            bottom: upright ? 8 : 0,
+            left: upright ? 0 : mobile ? 14 : 28,
+          },
+        })
+        .borderRight(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+        .borderBottom(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
+    }),
+  );
+
+  const quickLaunch = createQuickLaunch(closeStartMenu);
+  quickLaunch.own(positionQuickLaunchRoot(quickLaunch));
+  const tasks = createTaskButtons();
+  const tray = createTray();
+  const clock = createClock().controlId("yore-clock");
+  clock.own(
+    effect(() => {
+      const upright = vertical.get();
+      if (mobile || upright) clock.flexCol();
+      else clock.flexRow();
+      clock
+        .items(mobile ? "end" : "center")
+        .justify(mobile ? "center" : "start")
+        .gap(mobile || upright ? 0 : 8)
+        .padY(upright ? 4 : 0)
+        .padX(upright ? 0 : mobile ? 12 : 10)
+        .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+        .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
+    }),
+  );
+  const buzz = createDesktopBuzz().controlId("yore-desktop-buzz");
+  if (mobile) buzz.hidden();
+  else buzz.inlineFlex();
+  buzz.own(
+    effect(() => {
+      const upright = vertical.get();
+      buzz
+        .padY(upright ? 9 : 0)
+        .padX(upright ? 0 : 9)
+        .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+        .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
+    }),
+  );
+  const showDesktop = createShowDesktop().controlId("yore-show-desktop");
+  if (mobile) showDesktop.hidden();
+  else showDesktop.inlineFlex();
+  showDesktop.own(
+    effect(() => {
+      const upright = vertical.get();
+      showDesktop
+        .padY(upright ? 8 : 0)
+        .padX(upright ? 0 : 8)
+        .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+        .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
+    }),
+  );
+
+  root.children([
+    start,
+    quickLaunch,
+    tasks,
+    tray.noDrag(),
+    clock.noDrag(),
+    buzz.noDrag(),
+    showDesktop.noDrag(),
+  ]);
+  root.open(desktopEnvironment());
+  root.own(initStartMenu(start));
+  root.own(initEdge(root));
+  initTaskbarContextMenu(root);
+  root.own(initVolume());
+  flushTray();
+
+  if (!mobile) {
+    let dragging = false;
+    root.onDrag((event) => {
+      if (event.phase === "start") return;
+      if (event.phase === "move") {
+        if (!dragging && Math.hypot(event.deltaX, event.deltaY) < 12) return;
+        dragging = true;
+        root.cursor("grabbing");
+        const edge = edgeForPoint(event.clientX, event.clientY);
+        if (edge !== getEdge()) applyEdge(edge, { persist: false });
+        return;
+      }
+      root.paint({ cursor: undefined });
+      if (event.phase === "end" || event.phase === "cancel") {
+        if (!dragging) return;
+        dragging = false;
         applyEdge(getEdge(), { persist: true });
       }
-    };
-    bar.addEventListener("pointermove", onMove);
-    bar.addEventListener("pointerup", onUp);
-    bar.addEventListener("pointercancel", onUp);
-  });
+    });
+  }
+
+  return root;
 }

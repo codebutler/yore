@@ -29,6 +29,7 @@
 // is in install.js's ensurePackage().
 
 import { CancelError, downloadStream } from "./install.ts";
+import type { PackageEntry } from "./registry.ts";
 
 /**
  * @typedef {{ key: string, url: string, scope: string, bytes: number, sha256: string }} FileSpec
@@ -155,13 +156,13 @@ async function allKeysPresent(manifest: FilesManifest, store: FileStore) {
  * stat/pkgVersion check. `missing` = never installed (or keys partially
  * gone), `current` = everything present at the registry version, `stale`
  * = a receipt from an older version.
- * @param {import('./registry.ts').PackageEntry} entry
+ * @param {PackageEntry} entry
  * @param {FilesManifest} manifest
  * @param {FileStore} store
  * @returns {Promise<{ state: 'missing'|'current'|'stale', receipt: { version: number|string }|null }>}
  */
 export async function filesStatus(
-  entry: import("./registry.ts").PackageEntry,
+  entry: PackageEntry,
   manifest: FilesManifest,
   store: FileStore,
 ): Promise<{
@@ -184,13 +185,13 @@ export async function filesStatus(
 // an interrupted install); on an update every file is re-fetched, since
 // an upstream republish changes bytes under the SAME runtime keys.
 /**
- * @param {import('./registry.ts').PackageEntry} entry
+ * @param {PackageEntry} entry
  * @param {FilesManifest} manifest
  * @param {FilesInstallDeps} deps
  * @param {boolean} isUpdate
  */
 async function runInstallFiles(
-  entry: import("./registry.ts").PackageEntry,
+  entry: PackageEntry,
   manifest: FilesManifest,
   deps: FilesInstallDeps,
   isUpdate: boolean,
@@ -238,12 +239,12 @@ async function runInstallFiles(
  * Install (or silently adopt) one files package, driving the full
  * Welcome → progress → Finish wizard when a download is needed. The
  * files-kind analogue of install.js's installCore.
- * @param {import('./registry.ts').PackageEntry} entry
+ * @param {PackageEntry} entry
  * @param {FilesManifest} manifest
  * @param {FilesInstallDeps} deps
  */
 export async function installFilesCore(
-  entry: import("./registry.ts").PackageEntry,
+  entry: PackageEntry,
   manifest: FilesManifest,
   deps: FilesInstallDeps,
 ) {
@@ -262,15 +263,11 @@ export async function installFilesCore(
 /**
  * Uninstall: drop every manifest key + the receipt. The files-kind
  * analogue of eject + trash for an iso package.
- * @param {import('./registry.ts').PackageEntry} entry
+ * @param {PackageEntry} entry
  * @param {FilesManifest} manifest
  * @param {FileStore} store
  */
-export async function removeFiles(
-  entry: import("./registry.ts").PackageEntry,
-  manifest: FilesManifest,
-  store: FileStore,
-) {
+export async function removeFiles(entry: PackageEntry, manifest: FilesManifest, store: FileStore) {
   for (const f of manifest.files) {
     await store.delete(f.scope, f.key);
   }

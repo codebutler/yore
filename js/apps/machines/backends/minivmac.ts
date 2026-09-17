@@ -10,12 +10,11 @@
 // the next power-off migrates bytes into disks/hda and clears the snapshot.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. The canvas is a PLAIN `El` (never
-// `sdk/platform/canvas.ts`'s `CanvasEl`/`transferControlToOffscreen`) — the
-// engine host (js/wasm-worker/worker-host.ts) calls `getContext("2d")` on it
-// itself, which throws on a transferred-offscreen canvas.
+// tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
+// engine host paints through the temporary native boundary below.
 
-import { createEl, type Host } from "../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";
@@ -56,14 +55,12 @@ export const minivmacBackend: Backend = {
   catalog(): Profile[] {
     return MINIVMAC_PROFILES;
   },
-  async boot(container: Host, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Box, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
-      const cv = createEl("canvas");
-      cv.attr("width", "512");
-      cv.attr("height", "342"); // native Mac Plus resolution
-      const screen = mountGuestScreen(container, cv);
+      const cv = new Canvas().backing(512, 342);
+      const screen = mountGuestScreen(container, cv, { width: 512, height: 342 });
 
       const config = profile.config as unknown as MinivmacConfig;
       const romBytes = await bytesOf(config.rom);
@@ -88,6 +85,7 @@ export const minivmacBackend: Backend = {
       });
 
       return {
+        display: screen,
         // Classic Macs have a single hard disk; no optical drive or NIC here.
         devices: [{ kind: "hdd", id: "root" }],
         onActivity: (cb) => activity.onActivity(cb),
@@ -113,7 +111,7 @@ export const minivmacBackend: Backend = {
         },
         async destroy() {
           engine.destroy();
-          screen.remove();
+          screen.dispose();
           releaseSlot("minivmac");
         },
       };

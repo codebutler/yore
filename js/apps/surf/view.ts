@@ -15,10 +15,8 @@
 // network (live). Authoring lives in a separate editor app — Surf is the
 // read side. Multi-instance: every launch is a fresh window with its own
 // history + sidebar (index.ts). The iframe's src/srcdoc/sandbox juggling is
-// the toolkit's ContentFrame widget (below, SRCDOC_SANDBOX/ASSET_SANDBOX);
-// its genuine DOM-owning link/form interception is wired off ContentFrame's
-// `.hostEl()` escape hatch into the tiny typed driver iframe-driver.ts (the
-// third-party contentDocument access a DOM-free view can't do itself). The
+// the retained WebView widget (below, SRCDOC_SANDBOX/ASSET_SANDBOX); its
+// renderer-private capability owns third-party link/form interception. The
 // sidebar selection and the live-subscription cleanup are plain toolkit/
 // reactive seams (a Signal + onCleanup) — no DOM needed for either. The data
 // model (URL helpers, history stack, VFS/net-web page loading) lives in
@@ -26,7 +24,6 @@
 // results to show* render calls, and iframe/urlbar/title writes.
 
 import {
-  Window,
   Box,
   Label,
   Input,
@@ -36,8 +33,8 @@ import {
   Toolbar,
   ToolButton,
   NavGroup,
-  ContentFrame,
   WebView,
+  EngineSurface,
   Span,
   Form,
   Sidebar,
@@ -45,21 +42,21 @@ import {
   EmptyState,
   type SidebarGroup,
   type SidebarItemSpec,
-  signal,
-  computed,
-  effect,
   bindWidget,
-  accent,
-  fg,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  percent,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+import { createGeckoController } from "../../gecko/controller.ts";
 import { isMobile } from "../../mobile.ts";
 import { storage } from "../../app-state.ts";
 import { escapeHtml, wrapPageDoc } from "../../markdown.ts";
 import { getServers, onServersChanged, onReady } from "../../net-web/index.ts";
 import { networkState } from "../../network/index.ts";
-import { createGeckoEngine } from "../../gecko/index.ts";
 import type { ReverseUrl } from "../../gecko/url.ts";
 import type { LocationChangeKind } from "../../gecko/poller.ts";
 import {
@@ -85,7 +82,6 @@ import {
   type ServerInfo,
   type NetError,
 } from "./store.ts";
-import { wireFrameNav, setFrameDisplay } from "./iframe-driver.ts";
 
 // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
 // can't run JS yet we can still read its DOM to intercept in-page link
@@ -149,27 +145,22 @@ function surfView(
   const servers = (): ServerInfo[] => getServers() as ServerInfo[];
 
   // ── URL bar ─────────────────────────────────────────────────────────
-  // Bare Input + the base sheet's .yore-input-flat face — exactly the classic
-  // control. The classic sheet ALSO declared Geist Mono 13px on .browser-url,
-  // but that rule was dead (base.css `input[type="text"]`, 0-1-1, beats the
-  // class) — the input really painted the base 14px VT323 face, so the port
-  // adds only the flex sizing.
+  // Shared flat-until-focused URL input.
   const urlInput = new Input({ bare: true })
-    .cls("yore-input-flat")
     .grow()
-    .attr("spellcheck", "false")
-    .attr("autocomplete", "off")
+    .spellcheck(false)
+    .autocomplete("off")
     .placeholder("Enter a server name or yore:// address");
 
   function paintUrlBar(): void {
     if (!editing) urlInput.value(displayUrl(history.current()));
   }
-  urlInput.on("focus", () => {
+  urlInput.onFocus(() => {
     editing = true;
     urlInput.value(history.current()?.url || "");
     urlInput.selectAll();
   });
-  urlInput.on("blur", () => {
+  urlInput.onBlur(() => {
     editing = false;
     paintUrlBar();
   });
@@ -179,7 +170,7 @@ function surfView(
   }
 
   function setLabel(label: string | null): void {
-    cx.chrome.setTitle(label || "Surf");
+    cx.window.title(label || "Surf");
   }
 
   function updateNavButtons(): void {
@@ -187,21 +178,21 @@ function surfView(
     canForward.set(history.canForward());
   }
 
-  // Surface mode: chrome/status pages stay on the iframe; content can swap
+  // Surface mode: window/status pages stay on the iframe; content can swap
   // to the Gecko WebView when yore.surf.gecko is on (#875).
   const useEngine = signal(false);
 
   function setSrc(url: string): void {
     useEngine.set(false);
-    frame.sandbox(ASSET_SANDBOX).src(url);
+    frame.sandbox(ASSET_SANDBOX).source(url);
   }
   function setSrcdoc(html: string): void {
     useEngine.set(false);
-    frame.sandbox(SRCDOC_SANDBOX).srcdoc(html);
+    frame.sandbox(SRCDOC_SANDBOX).document(html);
   }
 
   // Render a page body into the frame. `isHtml` pages (.html) skip the
-  // Markdown pass — the body is already HTML; the chrome wrapper still applies.
+  // Markdown pass — the body is already HTML; the window wrapper still applies.
   function renderMarkdown(text: string, isHtml = false): void {
     setSrcdoc(wrapPageDoc(text, { html: isHtml }));
   }
@@ -262,17 +253,16 @@ function surfView(
     // display:none, EnsureBrowser latches a tiny viewport (e.g. 589×295) and
     // the page background never fills the content area.
     engineView.unpark();
-    if (frameHost) setFrameDisplay(frameHost, "none");
+    frame.hidden();
     setLoading(true);
     try {
       // Two rAFs: let flex/absolute layout assign the real content-box size
       // before Gecko reads canvas.clientWidth/Height at boot.
       await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-      await engineView.load({ url, pubkey: pubkey ?? null });
+      engineView.load({ url, pubkey: pubkey ?? null });
     } catch {
       // engineView reports status/overlay; keep the surface visible
     }
-    setLoading(false);
     pendingLoad = false;
   }
 
@@ -281,10 +271,10 @@ function surfView(
   function makeItem(value: string, label: string): SidebarItemSpec {
     return {
       id: value,
-      label: new Span(label).ellipsis().maxW("100%"),
+      label: new Span(label).ellipsis().maxW(percent(100)),
       // Server rows stack name-over-host (classic flex-direction override on
       // the light-DOM host element).
-      style: (w) => void w.flexCol().items("start").gap(0),
+      configure: (w) => void w.flexCol().items("start").gap(0),
     };
   }
 
@@ -323,7 +313,7 @@ function surfView(
       onChange: (value) => void navigate("yore://" + value + "/"),
     })
       .wFull()
-      .h("100%");
+      .h(percent(100));
   });
   // The bindWidget wrapper is the flex item the splitter resizes (classic:
   // flex 0 0 168px on the rail itself). yore-sidebar fills it.
@@ -590,35 +580,31 @@ function surfView(
 
   // ── Frame ───────────────────────────────────────────────────────────
 
-  const frame = new ContentFrame()
-    .attr("referrerpolicy", "no-referrer")
+  const frame = new WebView()
+    .referrerPolicy("no-referrer")
     .sandbox(ASSET_SANDBOX)
     .absolute()
     .inset(0)
     .fill()
     .noBorder()
-    .bg("var(--bg-window)");
+    .bg(bgWindow());
   // Route in-page navigation through Surf: links go through the navigator,
   // POST forms POST to the same peer, GET forms reload with a query string.
   // onLinkClick/submitPost are function declarations (hoisted), so this can
   // wire before their definitions below.
-  let frameHost: unknown = null;
-  frame.hostEl((el) => {
-    frameHost = el;
-    wireFrameNav(el, {
-      onLink: onLinkClick,
-      onPost: (fields: Record<string, string>) => void submitPost(fields),
-      onGet: (fields: Record<string, string>) => {
-        const current = history.current();
-        if (!current || !current.url) return;
-        const href = buildGetFormUrl(current.url, fields);
-        if (href) void navigate(href);
-      },
-    });
+  frame.onLink(onLinkClick).onForm((method, fields) => {
+    if (method === "POST") {
+      void submitPost({ ...fields });
+      return;
+    }
+    const current = history.current();
+    if (!current || !current.url) return;
+    const href = buildGetFormUrl(current.url, { ...fields });
+    if (href) void navigate(href);
   });
 
   // Clear the loading indicator when the iframe's new srcdoc has been parsed.
-  frame.on("load", () => {
+  frame.onLoad(() => {
     setLoading(false);
     if (pendingLoad) pendingLoad = false;
   });
@@ -626,12 +612,13 @@ function surfView(
   // Gecko engine surface (#875). Injected factory keeps sdk/ free of js/ imports.
   // Absolute-fill pageSurface (same as the iframe) so the canvas isn't sized
   // to an intrinsic stub height. Starts parked; loadInEngine unparks.
-  const engineView = new WebView(createGeckoEngine)
+  const engineView = new EngineSurface("gecko", { gecko: createGeckoController(cx.window) })
     .absolute()
     .inset(0)
     .onStatus((msg) => {
       // Boot/load chatter in the titlebar; "Done" leaves the label to onTitle
       // (document title) or the hostname from history — don't stick on Loading.
+      if (msg === "Done" || msg.startsWith("Error:")) setLoading(false);
       if (msg && msg !== "Done") setLabel(msg);
       else if (msg === "Done") {
         const cur = history.current();
@@ -639,20 +626,19 @@ function surfView(
       }
     })
     .onLocation((info, kind) => {
-      recordEngineLocation(info as ReverseUrl, kind as LocationChangeKind);
+      recordEngineLocation(info, kind);
     })
     .onTitle((title) => {
       if (title) setLabel(title);
     })
     .onNewWindow((url) => hooks.openWindow?.(url))
-    .sheetParent(cx.chrome.host)
     .park();
 
   const pageSurface = new Box().grow().minH(0).minW(0).relative().child(frame).child(engineView);
   pageSurface.own(
     effect(() => {
       const eng = useEngine.get();
-      if (frameHost) setFrameDisplay(frameHost, eng ? "none" : "");
+      frame.hidden(eng);
       if (eng) engineView.unpark();
       else engineView.park();
     }),
@@ -714,19 +700,15 @@ function surfView(
     back: { tooltip: "Back", enabled: canBack, onClick: () => void goBack() },
     forward: { tooltip: "Forward", enabled: canForward, onClick: () => void goForward() },
   });
-  const reloadBtn = navBtn("reload", "Reload")
-    .attr("act", "reload")
-    .onClick(() => {
-      if (useEngine.get() && isGeckoEnabled()) {
-        void engineView.reload();
-        return;
-      }
-      const current = history.current();
-      if (current) void load(current.url);
-    });
-  const goBtn = navBtn("enter-key", "Go")
-    .attr("act", "go")
-    .onClick(() => submit());
+  const reloadBtn = navBtn("reload", "Reload").onClick(() => {
+    if (useEngine.get() && isGeckoEnabled()) {
+      void engineView.reload();
+      return;
+    }
+    const current = history.current();
+    if (current) void load(current.url);
+  });
+  const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
   const urlForm = new Form()
     .grow()
@@ -734,10 +716,7 @@ function surfView(
     .items("stretch")
     .m(0)
     .child(urlInput)
-    .on("submit", (e) => {
-      e.preventDefault();
-      submit();
-    });
+    .onSubmit(() => submit());
 
   const throbber = new Throbber("globe")
     .flexNone()
@@ -775,7 +754,7 @@ function surfView(
     }),
   );
   const status = new StatusBar()
-    .cls("yore-selectable")
+    .selectable()
     .tabularNums()
     .flexNone()
     .child(toggleBtn)
@@ -791,7 +770,8 @@ function surfView(
     .minH(0)
     .bindShowA(sidebarShown);
 
-  const root = new Window(cx.chrome).fill().minW(320).minH(220).child(content).child(status);
+  const root = cx.window;
+  root.fill().minW(320).minH(220).child(content).child(status);
 
   // Live sidebar/server updates + connectivity retries. Surf is multi-instance
   // (each window has its own subscriptions), so cleanup rides the view's own
@@ -831,13 +811,13 @@ function surfView(
       return current ? load(current.url) : Promise.resolve();
     },
     currentUrl: () => history.current()?.url || null,
-    raise: () => cx.chrome.activate(),
+    raise: () => cx.window.activate(),
   };
 }
 
 export function buildSurfView(
-  chrome: WindowChrome,
+  window: Window,
   hooks: { openWindow?: (url: string) => void } = {},
 ): SurfView {
-  return mountView(chrome, (cx) => surfView(cx, hooks));
+  return mountView(window, (cx) => surfView(cx, hooks));
 }

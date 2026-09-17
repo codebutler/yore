@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Tray icon while any sync share is configured. Click → status window.
 
 import {
@@ -44,17 +45,21 @@ function apply() {
         void openSyncStatus();
       },
       onContextMenu: (e) => {
-        e.preventDefault();
-        openContextMenu(e.clientX, e.clientY, [
-          { label: "Open Sync Status", action: () => void openSyncStatus() },
-          {
-            label: "Sync Settings…",
-            action: async () => {
-              const { openApp } = await import("../app-registry.ts");
-              await openApp("settings-sync");
+        openContextMenu(
+          e.x,
+          e.y,
+          [
+            { label: "Open Sync Status", action: () => void openSyncStatus() },
+            {
+              label: "Sync Settings…",
+              action: async () => {
+                const { openApp } = await import("../app-registry.ts");
+                await openApp("settings-sync");
+              },
             },
-          },
-        ]);
+          ],
+          desktopEnvironment(),
+        );
       },
     });
   } else {

@@ -15,7 +15,7 @@ export function create() {
       noMaximize: true,
       noResize: true,
     },
-    (chrome) => buildSyncView(chrome, { requestHide: () => app.hide() }),
+    (window) => buildSyncView(window, { requestHide: () => app.hide() }),
     {
       onShow: async (view) => {
         await view.refresh();

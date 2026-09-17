@@ -1,26 +1,28 @@
-// DOOM body view — the toolkit chrome for the emulator window. There is no
+// DOOM body view — the toolkit window for the emulator window. There is no
 // toolbar or statusbar: the whole window is the SDL <canvas> stage, and the
 // mode picker (Single Player / Multi Player / Host / Join / match list) overlays
 // the canvas as a placeholder until the engine boots, then hides. So the view
-// builds only a Window + one `.hostEl()` host Box (the black stage), handed to
-// doom-window.ts (the DOM driver), which builds the canvas + the picker overlay
-// and drives the netplay state machine + boot. Same `.hostEl()` seam as Cam /
-// ClassiCube / DOSBox.
+// builds only a retained Window + stage Box, handed to doom-window.ts, which
+// composes the picker and retained EngineSurface.
 
-import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import { Box, hexColor as hex, type Window } from "../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface DoomView {
   root: Window;
-  /** Hand the stage host element to the DOM driver (doom-window.ts). */
-  withHost(fn: (el: Host) => void): void;
+  stage: Box;
 }
 
-export function buildDoomView(chrome: WindowChrome): DoomView {
-  const host = new Box().grow().minW(0).minH(0).relative().clip().bg("#000");
-  const root = new Window(chrome).fill().bg("#000").child(host);
+function doomView(cx: ViewCx): DoomView {
+  const stage = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#000"));
+  const root = cx.window;
+  root.fill().bg(hex("#000")).child(stage);
   return {
     root,
-    withHost: (fn) => host.hostEl(fn),
+    stage,
   };
+}
+
+export function buildDoomView(window: Window): DoomView {
+  return mountView(window, doomView);
 }

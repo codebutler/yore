@@ -14,13 +14,14 @@ export function create() {
       minimized: true,
       noMinimize: true,
       noMaximize: true,
+      noResize: true,
       utility: true,
       width: 240,
       height: 420,
       minWidth: 240,
       minHeight: 340,
     },
-    (chrome) => buildClockView(chrome),
+    (window) => buildClockView(window),
     {
       // Every show resets the calendar to the current month (classic show()).
       onShow: (view) => view.resync(),

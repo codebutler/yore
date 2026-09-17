@@ -21,6 +21,7 @@
 // per spawn), torn down with the worker.
 
 import { NET_ERR, POLL_READABLE, POLL_CLOSED, type NetHandlers } from "./futex.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 
 /** One live upstream connection, as the bridge drives it. `onData`/`onClose`
  *  are assigned by the bridge; the backend calls them. Structurally identical
@@ -199,18 +200,14 @@ export function createNetBridge(backend: NetBackend): NetBridge {
       const bytes = drain(s, maxlen);
       // Opt-in: localStorage["yore.netBridge.recvDebug"]="1" — proves what
       // MacTCP/Flynn actually pulled from the fd (vs what telnetd wrote).
-      try {
-        if (globalThis.localStorage?.getItem("yore.netBridge.recvDebug") === "1") {
-          const head = Array.from(bytes.subarray(0, 24))
-            .map((b) => b.toString(16).padStart(2, "0"))
-            .join(" ");
-          const text = new TextDecoder().decode(bytes).replace(/[^\x20-\x7e\r\n]/g, ".");
-          console.log(
-            `[net-bridge] recv fd=${fd} n=${bytes.length} head=${head} text=${JSON.stringify(text)}`,
-          );
-        }
-      } catch {
-        /* */
+      if (readLocalStorage("yore.netBridge.recvDebug") === "1") {
+        const head = Array.from(bytes.subarray(0, 24))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join(" ");
+        const text = new TextDecoder().decode(bytes).replace(/[^\x20-\x7e\r\n]/g, ".");
+        console.log(
+          `[net-bridge] recv fd=${fd} n=${bytes.length} head=${head} text=${JSON.stringify(text)}`,
+        );
       }
       return { bytes, status: bytes.length };
     },

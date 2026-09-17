@@ -25,6 +25,7 @@ import { SITE_ROOT } from "./net-web/config.ts";
 import { APPS } from "./app-registry.ts";
 import { ensurePublicIndex } from "./net-web/ensure-public.ts";
 import { formerAppPathRewrites } from "./vfs/entries.ts";
+import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned) — this drives a full wipe-and-reseed of
@@ -172,7 +173,7 @@ async function wipeFolder(folder: string) {
 }
 
 async function seedDesktop() {
-  const stored = parseInt(localStorage.getItem(DESKTOP_SEED_VERSION_KEY) || "0", 10);
+  const stored = parseInt(readLocalStorage(DESKTOP_SEED_VERSION_KEY) || "0", 10);
   // Version match → user owns the desktop, even if they've emptied it.
   // Re-seeding when the desktop is empty would resurrect icons the
   // user deliberately moved to the trash.
@@ -188,14 +189,14 @@ async function seedDesktop() {
     }
   }
   try {
-    localStorage.setItem(DESKTOP_SEED_VERSION_KEY, String(DESKTOP_SEED_VERSION));
+    writeLocalStorage(DESKTOP_SEED_VERSION_KEY, String(DESKTOP_SEED_VERSION));
   } catch {
     /* private mode — re-seed harmlessly each load */
   }
 }
 
 async function seedQuickLaunch() {
-  const stored = parseInt(localStorage.getItem(QUICKLAUNCH_SEED_VERSION_KEY) || "0", 10);
+  const stored = parseInt(readLocalStorage(QUICKLAUNCH_SEED_VERSION_KEY) || "0", 10);
   if (stored === QUICKLAUNCH_SEED_VERSION) return;
   await wipeFolder("/Home/Library/Launcher");
   for (const p of QUICKLAUNCH_PINS) {
@@ -205,14 +206,14 @@ async function seedQuickLaunch() {
     });
   }
   try {
-    localStorage.setItem(QUICKLAUNCH_SEED_VERSION_KEY, String(QUICKLAUNCH_SEED_VERSION));
+    writeLocalStorage(QUICKLAUNCH_SEED_VERSION_KEY, String(QUICKLAUNCH_SEED_VERSION));
   } catch {
     /* private mode */
   }
 }
 
 async function seedStartup() {
-  const stored = parseInt(localStorage.getItem(STARTUP_SEED_VERSION_KEY) || "0", 10);
+  const stored = parseInt(readLocalStorage(STARTUP_SEED_VERSION_KEY) || "0", 10);
   if (stored === STARTUP_SEED_VERSION) return;
   await wipeFolder("/Home/Library/Startup");
   for (const item of STARTUP_ITEMS) {
@@ -220,7 +221,7 @@ async function seedStartup() {
     await write(path, { type: "shortcut", target: item.target, icon: item.icon });
   }
   try {
-    localStorage.setItem(STARTUP_SEED_VERSION_KEY, String(STARTUP_SEED_VERSION));
+    writeLocalStorage(STARTUP_SEED_VERSION_KEY, String(STARTUP_SEED_VERSION));
   } catch {
     /* private mode */
   }
@@ -233,7 +234,7 @@ async function seedStartup() {
 // hard-deleted via the × button, so the seed survives until the user
 // either types into it or clicks ×.
 async function seedStickies() {
-  const stored = parseInt(localStorage.getItem(STICKIES_SEED_VERSION_KEY) || "0", 10);
+  const stored = parseInt(readLocalStorage(STICKIES_SEED_VERSION_KEY) || "0", 10);
   if (stored === STICKIES_SEED_VERSION) return;
   try {
     // /Home/Library/Stickies is app-owned, so VFS init() doesn't create
@@ -259,7 +260,7 @@ make yourself at home.
     return;
   }
   try {
-    localStorage.setItem(STICKIES_SEED_VERSION_KEY, String(STICKIES_SEED_VERSION));
+    writeLocalStorage(STICKIES_SEED_VERSION_KEY, String(STICKIES_SEED_VERSION));
   } catch {
     /* private mode */
   }
@@ -283,7 +284,7 @@ const LEGACY_BUILTIN_POS_IDS: Record<string, string[]> = {
 function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
   let all: Record<string, { x?: number; y?: number }>;
   try {
-    all = JSON.parse(localStorage.getItem(LEGACY_BUILTIN_POS_KEY) || "{}") || {};
+    all = JSON.parse(readLocalStorage(LEGACY_BUILTIN_POS_KEY) || "{}") || {};
   } catch {
     return null;
   }
@@ -310,7 +311,7 @@ function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
 // the alias we're creating — "only if no position already saved" holds
 // for free, since we only ever get here when the alias didn't exist yet.
 async function backfillDesktopAliases() {
-  const stored = parseInt(localStorage.getItem(DESKTOP_ALIASES_BACKFILL_KEY) || "0", 10);
+  const stored = parseInt(readLocalStorage(DESKTOP_ALIASES_BACKFILL_KEY) || "0", 10);
   if (stored >= DESKTOP_ALIASES_BACKFILL_VERSION) return;
   for (const item of DESKTOP_ITEMS) {
     if (!DESKTOP_ALIASES_BACKFILL_NAMES.includes(item.name)) continue;
@@ -326,7 +327,7 @@ async function backfillDesktopAliases() {
     }
   }
   try {
-    localStorage.setItem(DESKTOP_ALIASES_BACKFILL_KEY, String(DESKTOP_ALIASES_BACKFILL_VERSION));
+    writeLocalStorage(DESKTOP_ALIASES_BACKFILL_KEY, String(DESKTOP_ALIASES_BACKFILL_VERSION));
   } catch {
     /* private mode */
   }
@@ -372,7 +373,7 @@ async function reconcileDesktop() {
 // later renames their host the file keeps the original hostname (it's
 // a snapshot, not a live identity card).
 async function seedShared() {
-  const stored = parseInt(localStorage.getItem(SHARED_SEED_VERSION_KEY) || "0", 10);
+  const stored = parseInt(readLocalStorage(SHARED_SEED_VERSION_KEY) || "0", 10);
   if (stored === SHARED_SEED_VERSION) return;
   let identity;
   try {
@@ -424,7 +425,7 @@ under \`/Neighbors/<your hostname>/Shared\`.
     return;
   }
   try {
-    localStorage.setItem(SHARED_SEED_VERSION_KEY, String(SHARED_SEED_VERSION));
+    writeLocalStorage(SHARED_SEED_VERSION_KEY, String(SHARED_SEED_VERSION));
   } catch {
     /* private mode */
   }
@@ -435,7 +436,7 @@ under \`/Neighbors/<your hostname>/Shared\`.
 // counter as a `<?wren ?>` block so server-side scripting + the Store sandbox
 // work out of the box. One fixed site per machine — no name, no config.
 async function seedSite() {
-  const stored = parseInt(localStorage.getItem(SITE_SEED_VERSION_KEY) || "0", 10);
+  const stored = parseInt(readLocalStorage(SITE_SEED_VERSION_KEY) || "0", 10);
   // Returning boots: Site already exists — heal Public so older profiles that
   // only ever got /Home/Site still have a deployable docroot.
   if (stored === SITE_SEED_VERSION) {
@@ -526,7 +527,7 @@ web server.*
     console.warn("[system-defaults] public seed failed:", err);
   }
   try {
-    localStorage.setItem(SITE_SEED_VERSION_KEY, String(SITE_SEED_VERSION));
+    writeLocalStorage(SITE_SEED_VERSION_KEY, String(SITE_SEED_VERSION));
   } catch {
     /* private mode */
   }
@@ -553,7 +554,7 @@ async function seedFromManifest({
   // rows come straight from res.json().
   makeRecord(row: unknown): { path: string; record: Record<string, unknown> };
 }) {
-  const stored = parseInt(localStorage.getItem(versionKey) || "0", 10);
+  const stored = parseInt(readLocalStorage(versionKey) || "0", 10);
   if (stored === version) return;
   let manifest;
   try {
@@ -575,7 +576,7 @@ async function seedFromManifest({
     }
   }
   try {
-    localStorage.setItem(versionKey, String(version));
+    writeLocalStorage(versionKey, String(version));
   } catch {
     /* private mode */
   }
@@ -732,7 +733,7 @@ async function* walkHome() {
 //         /Home/Library/Doc → /Home/Library/Page
 //         /Home/Documents/Doc → /Home/Documents/Page
 async function migrateTypes() {
-  const stored = parseInt(localStorage.getItem(TYPE_MIGRATION_VERSION_KEY) || "0", 10);
+  const stored = parseInt(readLocalStorage(TYPE_MIGRATION_VERSION_KEY) || "0", 10);
   if (stored >= TYPE_MIGRATION_VERSION) return;
   try {
     for await (const e of walkHome()) {
@@ -784,7 +785,7 @@ async function migrateTypes() {
     }
   }
   try {
-    localStorage.setItem(TYPE_MIGRATION_VERSION_KEY, String(TYPE_MIGRATION_VERSION));
+    writeLocalStorage(TYPE_MIGRATION_VERSION_KEY, String(TYPE_MIGRATION_VERSION));
   } catch {
     /* private mode */
   }
@@ -823,7 +824,7 @@ async function migrateRenamedAppAliases() {
     .sort()
     .join("|");
   try {
-    if (localStorage.getItem(APP_LABEL_ALIAS_MIGRATION_KEY) === fingerprint) return;
+    if (readLocalStorage(APP_LABEL_ALIAS_MIGRATION_KEY) === fingerprint) return;
   } catch {
     /* private mode — still try the walk */
   }
@@ -855,7 +856,7 @@ async function migrateRenamedAppAliases() {
     }
   }
   try {
-    localStorage.setItem(APP_LABEL_ALIAS_MIGRATION_KEY, fingerprint);
+    writeLocalStorage(APP_LABEL_ALIAS_MIGRATION_KEY, fingerprint);
   } catch {
     /* private mode */
   }

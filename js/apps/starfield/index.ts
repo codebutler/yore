@@ -5,10 +5,8 @@
 // grid so the rendering reads as the same pixel-art idiom as the rest of
 // the desktop.
 //
-// DOM-free: ctx passed as unknown, cast to OffscreenCanvasRenderingContext2D
-// (webworker-lib type legal under no-DOM gate).
-
-import { registerLayer } from "../../canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
+import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 
 const STAR_COUNT = 220;
 const SPEED = 0.45; // depth units / sec (smaller = slower warp)
@@ -20,14 +18,6 @@ interface Star {
   // Per-star random speed so different stars sweep out separate
   // trajectories instead of all sharing a single radius.
   speed: number;
-}
-
-interface DrawArgs {
-  ctx: unknown;
-  dt: number;
-  W: number;
-  H: number;
-  CELL: number;
 }
 
 function spawnStar(initial = false): Star {
@@ -66,15 +56,11 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx: ctxUntyped, dt, W, H, CELL }: DrawArgs) {
+  function draw({ add, dt, W, H, CELL }: GridDrawState) {
     if (!stars) return;
-    // Cast ctx to webworker-lib type (legal under no-DOM gate)
-    const ctx = ctxUntyped as OffscreenCanvasRenderingContext2D;
     const cx = W / 2;
     const cy = H / 2;
     const maxR = Math.hypot(W, H) / 2;
-
-    ctx.fillStyle = `rgb(${COLOR[0]},${COLOR[1]},${COLOR[2]})`;
 
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
@@ -99,10 +85,13 @@ export function create() {
       const sx = Math.round(x / CELL) * CELL;
       const sy = Math.round(y / CELL) * CELL;
       const alpha = 0.4 + (1 - s.depth) * 0.6;
-      ctx.globalAlpha = alpha;
-      ctx.fillRect(sx, sy, size, size);
+      add({
+        type: "rectangle",
+        origin: [sx, sy],
+        size: [size, size],
+        fill: rgbColor(COLOR[0], COLOR[1], COLOR[2], alpha),
+      });
     }
-    ctx.globalAlpha = 1;
   }
 
   return { start, stop, isActive };

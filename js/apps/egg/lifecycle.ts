@@ -7,6 +7,9 @@
 // to be safe to call from here.
 
 import { newEggState, type EggState } from "./state.ts";
+import type { PetRecord } from "./graveyard.ts";
+import type * as GraveyardModule from "./graveyard.ts";
+import type * as SoundsModule from "./sounds.ts";
 
 // The lifecycle layer stamps a few extra timestamp fields onto the state
 // object (tombstone timing, per-stage entry times) that aren't part of the
@@ -44,8 +47,8 @@ const FATAL_SICK_MS = 2 * 60 * 60 * 1000;
 // can kill the pet outside of senior stage.
 const NEGLECT_DEATH_MISTAKES = 8;
 
-let graveyardMod: Promise<typeof import("./graveyard.ts")> | null = null;
-let soundsMod: Promise<typeof import("./sounds.ts")> | null = null;
+let graveyardMod: Promise<typeof GraveyardModule> | null = null;
+let soundsMod: Promise<typeof SoundsModule> | null = null;
 
 function lazyGraveyard() {
   if (!graveyardMod) graveyardMod = import("./graveyard.ts");
@@ -72,7 +75,7 @@ export function advanceLifecycle(state: LifecycleState, now: number): LifecycleS
         m.pushPet({
           bornAt,
           diedAt: deathAt,
-          stage: deathStage as import("./graveyard.ts").PetRecord["stage"],
+          stage: deathStage as PetRecord["stage"],
           species,
           cause,
         }),

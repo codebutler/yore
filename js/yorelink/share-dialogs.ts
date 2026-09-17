@@ -17,13 +17,21 @@
 // button and Escape hide it — same as toggling the chip — so it can be
 // reopened from the statusbar; only the session ending tears it down.
 
-import { mountWindow } from "../app-mount.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.ts";
-import { on as busOn } from "../bus.ts";
+import { destroyWindowGroup, showWindowGroup, hideWindowGroup } from "../window-actions.ts";
+import { mountToolkitWindow, onAppWindowClose } from "../gui-app.ts";
 import { copyText } from "../clipboard.ts";
-import { importCss } from "../css-import.ts";
-// Adopted into the dialog's shadow root (it's an isolated yore-window now).
-const styleSheet = importCss(import.meta.url, "../../css/yore-shareinfo.css");
+import {
+  Box,
+  Button,
+  Label,
+  Span,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
+  inputColor as input,
+  warningColor as warning,
+  type Window,
+} from "../../sdk/gui/toolkit.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
 // (js/yorelink/y-session.ts's `participants()`).
@@ -34,12 +42,8 @@ interface Participant {
 }
 
 /**
- * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: unknown, onStop?: () => void }} opts
+ * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: Window, onStop?: () => void }} opts
  */
-interface ShareInfoWin {
-  setKeyHandler?: (fn: (e: { key: string }) => boolean) => void;
-  remove: () => void;
-}
 
 export function makeShareInfo({
   app,
@@ -51,15 +55,14 @@ export function makeShareInfo({
   app: string;
   role: "host" | "peer";
   link: string;
-  // Opaque document-window handle (a `yore-window`/toolkit window instance
-  // from the calling app) — only ever reference-compared against the value
-  // TOPIC_BEFORE_CLOSE fires with, never called upon here.
-  parentWin?: unknown;
+  // Semantic document-window identity from the calling app. The shared
+  // lifecycle helper translates the app's close event to this identity.
+  parentWin?: Window;
   onStop?: () => void;
 }) {
-  let win: ShareInfoWin | null = null;
-  let listEl: HTMLElement | null = null;
-  let headingEl: HTMLElement | null = null;
+  let win: Window | null = null;
+  let listEl: Box | null = null;
+  let headingEl: Box | null = null;
   let shown = false;
   let opening = false;
   let participants: Participant[] = [];
@@ -76,90 +79,108 @@ export function makeShareInfo({
     else if (state === "connecting") text = "Connecting to the host…";
     else if (state === "disconnected") text = "Disconnected — the host left.";
     else text = hostName ? `Hosted by ${hostName} ✓` : "Connected.";
-    headingEl.textContent = text;
-    headingEl.dataset.state = role === "host" ? "hosting" : state;
+    const heading = new Label().text(text).size(13).lineHeight(1.3);
+    if (role !== "host" && state === "connecting") {
+      heading.color(fg(0.5)).italic();
+    } else if (role !== "host" && state === "disconnected") {
+      heading.color(warning());
+    } else {
+      heading.color(fg(0.7));
+    }
+    headingEl.clearChildren().child(heading);
   }
 
   function renderList() {
     if (!listEl) return;
-    const badge = (text: string) => {
-      const b = document.createElement("span");
-      b.className = "yore-shareinfo-badge";
-      b.textContent = text;
-      return b;
-    };
-    const frag = document.createDocumentFragment();
-    for (const p of participants) {
-      const li = document.createElement("li");
-      li.className = "yore-shareinfo-person";
-      const name = document.createElement("span");
-      name.className = "yore-shareinfo-name";
-      name.textContent = p.name;
-      li.appendChild(name);
-      if (p.role === "host") li.appendChild(badge("host"));
-      if (p.isSelf) li.appendChild(badge("you"));
-      frag.appendChild(li);
-    }
-    listEl.replaceChildren(frag);
+    const badge = (text: string) =>
+      new Span(text).flexNone().size(11).color(accent()).border(accent(0.5)).padX(4);
+    listEl.replaceChildren(
+      participants.map((p) => {
+        const row = new Box()
+          .flexRow()
+          .gap(6)
+          .padY(2)
+          .padX(4)
+          .child(new Span(p.name).growAuto().nowrap().ellipsis());
+        if (p.role === "host") row.child(badge("host"));
+        if (p.isSelf) row.child(badge("you"));
+        return row;
+      }),
+    );
   }
 
   async function mount() {
-    const root = document.createElement("div");
-    root.className = "yore-shareinfo";
-
-    headingEl = document.createElement("div");
-    headingEl.className = "yore-shareinfo-heading";
-
-    listEl = document.createElement("ul");
-    listEl.className = "yore-shareinfo-list";
-
-    const actions = document.createElement("div");
-    actions.className = "yore-shareinfo-actions";
-    const copyBtn = document.createElement("button");
-    copyBtn.textContent = "Copy link";
-    const stopBtn = document.createElement("button");
-    stopBtn.className = "yore-shareinfo-stop";
-    stopBtn.textContent = role === "host" ? "Stop collab" : "Leave";
-    actions.append(copyBtn, stopBtn);
-
-    root.append(headingEl, listEl, actions);
+    headingEl = new Box();
+    listEl = new Box().m(0).p(4).growAuto().scrollY().border(fg(0.3)).bg(input());
+    const copyBtn = new Button("Copy link")
+      .size(13)
+      .minW(0)
+      .padY(2)
+      .padX(12)
+      .bg(bgButton())
+      .border(fg(0.3))
+      .color(fg(0.9))
+      .hover((button) => button.bg(accent(0.1)));
+    const stopBtn = new Button(role === "host" ? "Stop collab" : "Leave")
+      .size(13)
+      .minW(0)
+      .padY(2)
+      .padX(12)
+      .bg(bgButton())
+      .border(fg(0.3))
+      .color(fg(0.9))
+      .hover((button) => button.bg(accent(0.1)));
+    const actions = new Box().flexRow().justify("between").gap(8).children([copyBtn, stopBtn]);
+    const root = new Box()
+      .flexCol()
+      .gap(8)
+      .padY(10)
+      .padX(12)
+      .h("100%")
+      .boxBorder()
+      .children([headingEl, listEl, actions]);
     renderHeading();
     renderList();
 
-    win = await mountWindow({
-      app,
-      title: "YoreLink",
-      utility: true,
-      noMinimize: true,
-      noMaximize: true,
-      noResize: true,
-      noTaskButton: true,
-      isolated: true,
-      styles: [styleSheet],
-      width: 260,
-      height: 260,
-      body: root,
-      // The × hides (like toggling the chip), it doesn't end the session —
-      // reopen from the statusbar. Real teardown happens in close().
-      onClose: () => hide(),
-    });
+    const mounted = await mountToolkitWindow(
+      {
+        app,
+        title: "YoreLink",
+        utility: true,
+        noMinimize: true,
+        noMaximize: true,
+        noResize: true,
+        noTaskButton: true,
+        isolated: true,
+        width: 260,
+        height: 260,
+        // The × hides (like toggling the chip), it doesn't end the session —
+        // reopen from the statusbar. Real teardown happens in close().
+        onClose: () => hide(),
+      },
+      (dialog) => {
+        dialog.child(root);
+        return null;
+      },
+    );
+    win = mounted.win;
     shown = true;
     // Parent/child: the dialog dies with its document window.
     if (parentWin)
-      parentUnsub = busOn(TOPIC_BEFORE_CLOSE, (w: unknown) => {
+      parentUnsub = onAppWindowClose(app, (w) => {
         if (w === parentWin) destroy();
       });
     let copiedTimer: number | null = null;
-    copyBtn.addEventListener("click", () => {
+    copyBtn.onClick(() => {
       copyText(link);
-      copyBtn.textContent = "Copied!";
+      copyBtn.text("Copied!");
       if (copiedTimer) clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => {
-        copyBtn.textContent = "Copy link";
+        copyBtn.text("Copy link");
         copiedTimer = null;
       }, 1200);
     });
-    stopBtn.addEventListener("click", () => {
+    stopBtn.onClick(() => {
       hide();
       try {
         onStop?.();
@@ -167,7 +188,7 @@ export function makeShareInfo({
         console.error("[share-info] onStop threw:", e);
       }
     });
-    win?.setKeyHandler?.((e: { key: string }) => {
+    win?.onKey((e) => {
       if (e.key === "Escape") {
         hide();
         return true;
@@ -215,7 +236,7 @@ export function makeShareInfo({
     shown = false;
     if (w) {
       try {
-        w.remove();
+        destroyWindowGroup(w);
       } catch {}
     }
   }

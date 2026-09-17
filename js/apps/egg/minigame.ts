@@ -9,6 +9,7 @@
 
 import { mutate, getState, EggState } from "./state.ts";
 import { spriteFor } from "./sprites.ts";
+import type * as SoundsModule from "./sounds.ts";
 
 const ROUNDS = 5;
 const WIN_THRESHOLD = 3;
@@ -35,7 +36,7 @@ const game: {
   endAt: 0, // timestamp when 'result' flips back to idle
 };
 
-let soundsMod: Promise<typeof import("./sounds.ts")> | null = null;
+let soundsMod: Promise<typeof SoundsModule> | null = null;
 function lazySounds() {
   if (!soundsMod) soundsMod = import("./sounds.ts");
   return soundsMod;

@@ -8,23 +8,19 @@
 //
 // Body is built from sdk/gui toolkit widgets (shell-migration epic #420,
 // picker-family PR-A5) — css/yore-properties.css is retired; every rule that
-// survives lives as a fluent style call below. This module sits in
-// desktop/index.js's static boot graph (desktop → icon-menu.js →
-// properties-window.js, all pre-swControlled), so — exactly like
-// js/dialog.js — the toolkit is pulled in with a memoized DYNAMIC import
-// rather than a static top-level one; a static `sdk/gui/toolkit.ts` import
-// here would break the very first, pre-service-worker page load.
+// survives lives as a fluent style call below. The toolkit is memoized and
+// loaded only when a Properties window is opened.
 
 import { mountWindow } from "./app-mount.ts";
+import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
 import { closeWindow } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
-import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
-import type { WindowEl } from "./window-manager/window-el.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
+import type { WindowHandle } from "../sdk/platform/window.ts";
 
-// mountWindow stamps $root/setTitle expandos on the window element; type
-// them locally (WindowEl doesn't declare them).
-type PropsWin = WindowEl & { $root: ShadowRoot; setTitle: (t: string) => void };
+// mountWindow stamps setTitle on the renderer-owned frame; type it locally.
+type PropsWin = WindowHandle;
 
 // The slice of a VFS entry this window reads (structural — callers pass
 // desktop/Filer entries of varying shapes).
@@ -52,7 +48,8 @@ type BuildEntry = PropsEntry & {
   [key: string]: unknown;
 };
 
-type Toolkit = typeof import("../sdk/gui/toolkit.ts");
+type Toolkit = typeof ToolkitModule;
+type PropsBody = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
@@ -144,42 +141,71 @@ function formatValue(v: unknown) {
 }
 
 // Appends one label/value pair as two grid items (`list` is a
-// `gridCols("max-content 1fr")` Box — no row wrapper needed since the grid
+// `gridTracks([maxContentLength(), fr(1)])` Box — no row wrapper needed since the grid
 // itself places children two-per-row in document order, the toolkit
 // equivalent of the classic `.yore-props-row { display: contents }`).
 function addRow(tk: Toolkit, list: InstanceType<Toolkit["Box"]>, label: string, value: string) {
-  list.child(new tk.Label().align("right").color(tk.fg(0.55)).text(label));
-  list.child(new tk.Label().wordBreak("break-all").color(tk.fg(0.9)).text(value));
+  list.child(new tk.Label().align("right").color(tk.foregroundColor(0.55)).text(label));
+  list.child(new tk.Label().wordBreak("break-all").color(tk.foregroundColor(0.9)).text(value));
 }
 
 function sectionHeading(tk: Toolkit, text: string) {
   // Reproduces the classic `.yore-props-section`: 12px dim uppercase caption
   // with a top hairline + 4px top padding (SectionHeader's own default is a
   // 0.06em tracking + no border — override to the classic 0.05em + top rule).
-  return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.accent(0.2));
+  return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.accentColor(0.2));
 }
 
-async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => void } = {}) {
+async function buildBody(
+  entry: BuildEntry,
+  { onRestore }: { onRestore?: () => void } = {},
+  existing?: PropsBody,
+) {
   const tk = await loadToolkit();
-  const { Box, Label, Button } = tk;
+  const { Box, Label, Button, Glyph } = tk;
 
-  const root = new Box().flexCol().gap(12).p(12).boxBorder().w("100%").h("100%").scrollY();
+  // Resolve async metadata before touching a mounted body, so a repaint keeps
+  // showing the previous complete view until its replacement is ready.
+  let detSection = null;
+  if (entry.type === "file") {
+    try {
+      const { detectEntry } = await import("./type-detect.ts");
+      detSection = (await detectEntry(entry))?.section || null;
+    } catch {
+      detSection = null;
+    }
+  }
 
-  const head = new Box().flexRow().items("center").gap(10).padB(8).borderBottom(tk.accent(0.35));
-  const glyphEl = createGlyph(glyphForEntry(entry), {
+  const root =
+    existing ?? new Box().flexCol().gap(12).p(12).boxBorder().w("100%").h("100%").scrollY();
+  if (existing) root.clearChildren();
+
+  const head = new Box()
+    .flexRow()
+    .items("center")
+    .gap(10)
+    .padB(8)
+    .borderBottom(tk.accentColor(0.35));
+  const glyph = new Glyph(glyphForEntry(entry), {
+    box: 28,
+    icon: 24,
+    overlay: 12,
+    overlayOffset: -2,
+    badge: 9,
+    accent: 0.85,
     isAlias: entry.type === "alias" || entry.type === "shortcut",
     isShared: entry.type === "folder" && isSharedPath(entry.path as string),
   });
-  head.adoptEl(glyphEl);
   // A plain file upgrades to its plugin/libmagic-detected icon; an alias
   // chases its target so an alias to a classic-Mac app / Windows executable
   // shows the target's real extracted icon (keeping the alias badge).
-  upgradeGlyphWhenDetected(glyphEl, entry);
+  upgradeGlyphSpecWhenDetected(entry, (spec) => glyph.spec(spec));
+  head.child(glyph);
   head.child(
     new Label()
       .size(16)
       .weight(500)
-      .color(tk.fg(1))
+      .color(tk.foregroundColor(1))
       .wordBreak("break-word")
       .text(entry.label || entry.name || ""),
   );
@@ -187,7 +213,7 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
 
   const inTrash = isInTrash(entry.path as string);
 
-  const list = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
+  const list = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
   if (inTrash && entry.originalPath) {
     addRow(tk, list, "Original Path", entry.originalPath);
   } else {
@@ -212,19 +238,10 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
   // `covers` lists record keys the section already presents, so the
   // auto-Metadata block below doesn't duplicate them. Cached per record,
   // so the await is cheap on repaint.
-  let detSection = null;
-  if (entry.type === "file") {
-    try {
-      const { detectEntry } = await import("./type-detect.ts");
-      detSection = (await detectEntry(entry))?.section || null;
-    } catch {
-      detSection = null;
-    }
-  }
   const covered = new Set(detSection?.covers || []);
   if (detSection && Object.keys(detSection.fields || {}).length) {
     root.child(sectionHeading(tk, detSection.title || "Details"));
-    const sect = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
+    const sect = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
     for (const [label, value] of Object.entries(detSection.fields)) {
       addRow(tk, sect, label, value);
     }
@@ -246,7 +263,7 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
   }
   if (metaEntries.length) {
     root.child(sectionHeading(tk, "Metadata"));
-    const meta = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
+    const meta = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
     for (const [label, value] of metaEntries) addRow(tk, meta, label, value);
     root.child(meta);
   }
@@ -264,30 +281,24 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
         .lineHeight("normal")
         .padX(10)
         .padY(4)
-        .bg(tk.accent(0.08))
-        .border(tk.accent(0.35))
-        .hover((s) => s.bg(tk.accent(0.18)))
+        .bg(tk.accentColor(0.08))
+        .border(tk.accentColor(0.35))
+        .hover((s) => s.bg(tk.accentColor(0.18)))
         .onClick(() => onRestore?.()),
     );
     root.child(actions);
   }
 
-  return root.el;
+  return root;
 }
 
-function repaint(win: PropsWin, entry: PropsEntry, opts: { onRestore?: () => void }) {
-  const root = win.$root;
-  if (!root) return;
-  buildBody(entry, opts).then((el) => {
-    // A followById fire that lands after the window closed (or after a
-    // newer repaint already ran) must not resurrect stale content — $root
-    // stays live for the window's whole lifetime, so re-check it's still
-    // the same one we started with isn't needed: repaint always rebuilds
-    // from the CURRENT entry, so a late-arriving repaint is simply a
-    // superseded-but-still-correct render.
-    while (root.firstChild) root.removeChild(root.firstChild);
-    root.appendChild(el);
-  });
+function repaint(
+  win: PropsWin,
+  body: PropsBody,
+  entry: PropsEntry,
+  opts: { onRestore?: () => void },
+) {
+  void buildBody(entry, opts, body);
   win.setTitle((entry.label || entry.name || "Info").toUpperCase());
 }
 
@@ -311,6 +322,7 @@ async function resolveSize(entry: PropsEntry) {
 
 export async function showProperties(entry: PropsEntry) {
   let currentEntry = entry;
+  let bodyWidget: PropsBody | null = null;
   const onRestore = async () => {
     try {
       await restoreFromTrash(currentEntry.path as string);
@@ -318,7 +330,7 @@ export async function showProperties(entry: PropsEntry) {
       console.error("[properties] restore failed:", err);
     }
   };
-  const win = (await mountWindow({
+  const win = await mountWindow({
     app: "properties",
     title: "Info",
     // Utility window: no minimize, no maximize, no task button (it
@@ -332,17 +344,20 @@ export async function showProperties(entry: PropsEntry) {
     minHeight: 240,
     width: 360,
     height: 360,
-    // This body is built entirely from sdk/gui toolkit widgets (Button's
-    // hover/press wash), so it needs the layered base sheet the same way
-    // js/dialog.js's toolkit-widget dialogs do — see that module's
-    // `layeredBase` comment for the full rationale.
-    layeredBase: true,
-    body: () => buildBody(currentEntry, { onRestore }),
-  })) as PropsWin;
+    // The DOM renderer supplies the universal layered base for this toolkit body.
+    body: async () => {
+      bodyWidget = await buildBody(currentEntry, { onRestore });
+      return bodyWidget;
+    },
+  });
+
+  // mountWindow awaits the body builder before returning.
+  if (!bodyWidget) return;
+  const mountedBody = bodyWidget;
 
   // Resolve the byte size for entries that don't carry it cheaply (static
   // file:-backed bundles), then repaint the now-known Size row.
-  if (await resolveSize(currentEntry)) repaint(win, currentEntry, { onRestore });
+  if (await resolveSize(currentEntry)) repaint(win, mountedBody, currentEntry, { onRestore });
 
   // Listing-mount entries (synthesized 'listing:' ids) don't change
   // underneath us — no need to subscribe.
@@ -355,18 +370,12 @@ export async function showProperties(entry: PropsEntry) {
       if (!fresh) return;
       const next = fresh as PropsEntry;
       currentEntry = next;
-      repaint(win, next, { onRestore });
-      if (await resolveSize(next)) repaint(win, next, { onRestore });
+      repaint(win, mountedBody, next, { onRestore });
+      if (await resolveSize(next)) repaint(win, mountedBody, next, { onRestore });
     },
     onGone: () => closeWindow(win),
   });
 
-  // Drop the subscription when the window leaves the DOM.
-  const obs = new MutationObserver(() => {
-    if (!document.body.contains(win)) {
-      unfollow();
-      obs.disconnect();
-    }
-  });
-  obs.observe(document.body, { childList: true, subtree: true });
+  // Drop the subscription when the window leaves the desktop.
+  win.onDisconnect(unfollow);
 }

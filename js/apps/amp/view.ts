@@ -1,31 +1,29 @@
-// view.ts — Amp's toolkit chrome. Four window bodies:
+// view.ts — Amp's toolkit window. Four window bodies:
 //   • Controls (lead): the Winamp-style display grid (time readout + now-playing
-//     marquee host + volume/panel-toggle row), the seek-bar host, and the
+//     marquee + volume/panel-toggle row), the seek bar, and the
 //     transport row (prev/play/pause/stop/next/eject + shuffle/repeat/cat).
-//   • Viz / Playlist / Sequencer: each is a single `.hostEl()` box handed to the
-//     DOM driver (amp-window.ts), which owns the canvas / list / two-pane DOM.
+//   • Viz / Playlist: retained Widget surfaces owned by the driver.
+//   • Sequencer: direct Box/Canvas widget composition from sequencer.ts.
 // Zero app body CSS: fluent widget styles + token colors; the driver adopts the
-// surface + keyframe sheets. Play/pause visibility, toggle-active state, and the
+// cluster-window sheet. Play/pause visibility, toggle-active state, and the
 // time/state readout are all driven by store signals — no imperative UI poking.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { computed } from "../../../sdk/gui/reactive.ts";
 import {
-  Window,
   Box,
   Label,
   Icon,
   ToolButton,
   Slider,
   Spacer,
-  accent,
-  fg,
-  type Widget,
-  type WindowChrome,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface ControlsCallbacks {
   onPlay: () => void;
@@ -50,17 +48,11 @@ export interface ControlsOpts {
 }
 
 export interface ViewHandle {
-  root: Widget;
+  root: Window;
 }
 
-// Active-state attribute for yore-tool-button (the adopted toolbar face paints the
-// wash from [data-active="true"]).
-function activeAttr(on: ReadSignal<boolean>): ReadSignal<string | null> {
-  return computed(() => (on.get() ? "true" : null));
-}
-
-export function buildControlsView(chrome: WindowChrome, opts: ControlsOpts): ViewHandle {
-  return mountView(chrome, (cx) => controlsView(cx, opts));
+export function buildControlsView(window: Window, opts: ControlsOpts): ViewHandle {
+  return mountView(window, (cx) => controlsView(cx, opts));
 }
 
 function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
@@ -69,7 +61,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // ── display grid ──────────────────────────────────────────────────────────
   const timeCur = new Label()
     .bindText(store.timeCur)
-    .font('"Bitcount Single Ink", "VT323", monospace')
+    .displayFont()
     .size(20)
     .lineHeight(1)
     .letterSpacing(0.04)
@@ -78,7 +70,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .tooltip("Toggle remaining / elapsed")
     .onClick(() => cb.onToggleTime());
 
-  const stateIcon = (state: string, name: string): Widget =>
+  const stateIcon = (state: string, name: string) =>
     new Icon(name)
       .w(12)
       .h(12)
@@ -92,7 +84,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(stateIcon("stopped", "stop"));
   const timeTot = new Label()
     .bindText(store.timeTot)
-    .font('"VT323", monospace')
+    .mono()
     .size(12)
     .color(fg(0.55))
     .letterSpacing(0.05);
@@ -110,7 +102,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(timeCur)
     .child(metaRow);
 
-  // Now-playing marquee — irreducibly imperative; the driver fills this host.
+  // Now-playing marquee — the driver fills this retained widget.
   const nowPlayingHost = new Box().grow().minW(0);
   const trackBox = new Box()
     .flexRow()
@@ -123,7 +115,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bg(accent(0.06))
     .child(nowPlayingHost);
 
-  const muteIcon = (name: string, muted: boolean): Widget =>
+  const muteIcon = (name: string, muted: boolean) =>
     new Icon(name)
       .w(12)
       .h(12)
@@ -132,11 +124,11 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
   // window's fixed width and clips the SQ button.
   const miniBtn = (b: ToolButton): ToolButton =>
-    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).bg("var(--bg-window)");
+    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).bg(bgWindow());
 
   const muteBtn = miniBtn(new ToolButton())
     .tooltip("Mute")
-    .bindAttr("data-active", activeAttr(store.muted))
+    .bindActive(store.muted)
     .child(muteIcon("volume", false))
     .child(muteIcon("volume-x", true))
     .onClick(() => cb.onToggleMute());
@@ -147,24 +139,17 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindValue(computed(() => Math.round(store.volume.get() * 100)))
     .onInput((v) => cb.onVolume(v / 100));
 
-  const panelToggle = (id: PanelId, label: string, tip: string): Widget =>
+  const panelToggle = (id: PanelId, label: string, tip: string) =>
     miniBtn(new ToolButton(label))
       .tooltip(tip)
       // classic .yore-mini-btn--toggle: dim when the panel is closed
-      .bindStyle(
-        "opacity",
-        computed(() => (store.panelOpen[id].get() ? "1" : "0.55")),
-      )
-      .bindAttr("data-active", activeAttr(store.panelOpen[id]))
+      .bindOpacity(computed(() => (store.panelOpen[id].get() ? 1 : 0.55)))
+      .bindActive(store.panelOpen[id])
       .onClick(() => cb.onTogglePanel(id));
 
-  const volRow = new Box()
-    .flexRow()
-    .items("center")
-    .gap(4)
-    .minW(0)
-    .child(muteBtn)
-    .child(volSlider)
+  const volRow = new Box().flexRow().items("center").gap(4).minW(0).child(muteBtn);
+  volRow.child(volSlider);
+  volRow
     .child(new Spacer())
     .child(panelToggle("viz", "VZ", "Toggle Visualizer"))
     .child(panelToggle("playlist", "PL", "Toggle Playlist"))
@@ -201,11 +186,8 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const shuffleBtn = new ToolButton()
     .child(new Icon("shuffle"))
     .minW(32)
-    .bindAttr("data-active", activeAttr(store.shuffle))
-    .bindAttr(
-      "title",
-      computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")),
-    )
+    .bindActive(store.shuffle)
+    .bindTooltip(computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")))
     .onClick(() => cb.onToggleShuffle());
 
   const repeatOne = new Label()
@@ -217,22 +199,16 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(new Icon("repeat"))
     .minW(32)
     .child(repeatOne)
-    .bindAttr("data-active", activeAttr(computed(() => store.repeatMode.get() !== "off")))
-    .bindAttr(
-      "title",
-      computed(() => "Repeat: " + store.repeatMode.get()),
-    )
+    .bindActive(computed(() => store.repeatMode.get() !== "off"))
+    .bindTooltip(computed(() => "Repeat: " + store.repeatMode.get()))
     .onClick(() => cb.onCycleRepeat());
 
   const catBtn = new ToolButton()
     .child(new Icon("cat-pixel"))
     .minW(32)
     .tooltip("Cat Mode")
-    .bindAttr("data-active", activeAttr(store.isCatMode))
-    .bindAttr(
-      "disabled",
-      computed(() => (store.audioMode.get() ? "" : null)),
-    )
+    .bindActive(store.isCatMode)
+    .bindDisabled(store.audioMode)
     .onClick(() => cb.onToggleCat());
 
   const transport = new Box()
@@ -251,41 +227,48 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(repeatBtn)
     .child(catBtn);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window;
+  root
     .flexCol()
     .boxBorder()
     .fill()
     .gap(4)
     .padX(6)
     .padY(6)
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .child(displayGrid)
     .child(seekHost)
     .child(transport);
 
-  // Hand the imperative hosts to the driver (runs synchronously in this owner).
-  nowPlayingHost.hostEl((el) => driver.attachNowPlaying(el));
-  seekHost.hostEl((el) => driver.attachSeek(el));
+  driver.attachNowPlaying(nowPlayingHost);
+  driver.attachSeek(seekHost);
 
   return { root };
 }
 
 // ── single-host companion windows ────────────────────────────────────────────
-function hostWindow(chrome: WindowChrome, attach: (el: Host) => void): ViewHandle {
-  return mountView(chrome, (cx) => {
+function hostWindow(window: Window, attach: (host: Box) => void): ViewHandle {
+  return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);
-    host.hostEl(attach);
+    const root = cx.window;
+    root.flexCol().fill().bg(bgWindow()).child(host);
+    attach(host);
     return { root };
   });
 }
 
-export function buildVizView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (el) => driver.attachViz(el));
+export function buildVizView(window: Window, driver: AmpDriver): ViewHandle {
+  return hostWindow(window, (host) => driver.attachViz(host));
 }
-export function buildPlaylistView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (el) => driver.attachPlaylist(el));
+export function buildPlaylistView(window: Window, driver: AmpDriver): ViewHandle {
+  return hostWindow(window, (host) => driver.attachPlaylist(host));
 }
-export function buildSequencerView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (el) => driver.attachSequencer(el));
+export function buildSequencerView(window: Window, driver: AmpDriver): ViewHandle {
+  return mountView(window, (cx) => {
+    const host = new Box().grow().fill().minW(0).minH(0).relative();
+    const root = cx.window;
+    root.flexCol().fill().bg(bgWindow()).child(host);
+    driver.attachSequencer(host);
+    return { root };
+  });
 }

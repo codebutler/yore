@@ -8,19 +8,15 @@ import {
   StatusBar,
   EmptyState,
   DataTable,
-  StatTile,
   TabbedPane,
   ListDetail,
-  signal,
-  computed,
   bindWidget,
   each,
-  accent,
-  fg,
-  type ReadSignal,
-  type Signal,
-  type Widget,
+  accentColor as accent,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
+import { StatTile } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import {
   peerStatsProp,
   getConnections,
@@ -32,23 +28,15 @@ import { on } from "../../bus.ts";
 import {
   formatBytes,
   formatAgo,
-  formatTs,
   formatPayload,
-  shortPeer,
   netEventMatchesFilter,
   netBreakdownRows,
   type NetLogEvent,
   type NetBreakdownRow,
 } from "./store.ts";
-import {
-  monSelectableRow,
-  monToolbar,
-  monToggleIconBtn,
-  monIconBtn,
-  monFilterInput,
-  detailPanel,
-} from "./chrome.ts";
+import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
 import { networkStatus, onNetworkChange } from "./sys-driver.ts";
+import { buildNetworkLogList } from "./network-log-view.ts";
 
 const NET_LOG_CAP = 500;
 
@@ -146,22 +134,22 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
       ["RX bytes", formatBytes(s.rxBytes)],
     ];
   });
-  const summary = each(
+  const summaryTiles = each(
     summaryCells,
     ([label, value]) => new StatTile(label, value),
-    new Box().gridCols("repeat(auto-fit, minmax(120px, 1fr))").gap(6),
+    new Box().gridAutoColumns(120).gap(6),
   );
+  const summary = new Box();
+  summary.child(summaryTiles);
 
   // .mon-net-conns — one bordered panel; cards divided by dotted rules.
   const connList = each(
     connections,
     (c) => connCard(c, now),
     new Box().flexCol().border(accent(0.3)).bg(accent(0.02)),
-  ).child(
-    new EmptyState()
-      .osStyle()
-      .text("No rooms joined.")
-      .bindVisible(computed(() => connections.get().length === 0)),
+  );
+  connList.child(
+    new EmptyState("No rooms joined.").bindVisible(computed(() => connections.get().length === 0)),
   );
 
   const breakdownRows = computed(() => netBreakdownRows(log.get()));
@@ -235,7 +223,7 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
       new Label()
         .size(12)
         .color(fg(0.6))
-        .whiteSpace("nowrap")
+        .nowrap()
         .bindText(
           computed(
             () =>
@@ -250,7 +238,7 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
     for (const p of c.peers) {
       peerList.child(
         new Label()
-          .cls("yore-selectable")
+          .selectable()
           .size(12)
           .padY(1)
           .padX(6)
@@ -297,20 +285,7 @@ function buildMessagesSub(
 
   // .mon-net-log — a shared-track grid; rows are subgrid slices so the
   // auto-sized action/who columns align across the whole log.
-  const list = each(
-    visible,
-    (evt) => buildNetLogRow(evt, selectedId),
-    new Box()
-      .gridCols("64px 16px auto auto 64px 1fr")
-      .gridAutoRows("min-content")
-      .alignContent("start")
-      .columnGap(6)
-      .scroll()
-      .size(13)
-      .lineHeight(1.3)
-      .minH(0)
-      .cls("yore-selectable"),
-  );
+  const list = buildNetworkLogList(visible, selectedId);
 
   const detail = detailPanel(
     computed(() => {
@@ -340,46 +315,4 @@ function buildMessagesSub(
     .minH(0);
 
   return new Box().flexCol().grow().minH(0).child(toolbar).child(split);
-}
-
-// .mon-net-row — subgrid row spanning all six tracks.
-function buildNetLogRow(evt: NetLogEvent, selectedId: Signal<number | null>): Widget {
-  const who =
-    evt.direction === "tx"
-      ? evt.target
-        ? "to " + shortPeer(evt.target)
-        : "(broadcast)"
-      : "from " + shortPeer(evt.peerId);
-  return monSelectableRow(
-    computed(() => evt.id != null && selectedId.get() === evt.id),
-    () => {
-      if (evt.id != null) selectedId.set(evt.id);
-    },
-  )
-    .gridCols("subgrid")
-    .colSpan(6)
-    .padY(2)
-    .items("baseline")
-    .whiteSpace("nowrap")
-    .child(new Label().color(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
-    .child(
-      new Label()
-        .align("center")
-        .weight(600)
-        .color(evt.direction === "tx" ? accent(0.95) : fg(0.6))
-        .text(evt.direction === "tx" ? "→" : "←"),
-    )
-    .child(new Label().color(fg(0.95)).weight(600).text(evt.action))
-    .child(new Label().color(fg(0.7)).size(12).text(who))
-    .child(
-      new Label().color(fg(0.55)).tabularNums().align("right").size(12).text(formatBytes(evt.size)),
-    )
-    .child(
-      new Label()
-        .color(fg(0.55))
-        .size(12)
-        .clip()
-        .ellipsis()
-        .text(evt.roomId || ""),
-    );
 }

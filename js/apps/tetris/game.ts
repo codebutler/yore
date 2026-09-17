@@ -3,12 +3,13 @@
 // scoring (40/100/300/1200 per 1/2/3/4 lines, × level).
 //
 // Host wiring is the windowed-host flavour only — no wallpaper twin.
-// All input scoped via the yore-window's setKeyHandler so unfocused
+// All input scoped via the yore-window's onKey so unfocused
 // windows don't steal the keys.
 
 import * as music from "./audio.ts";
 import type { ToyHost, CreateGameOpts } from "../../lib/toy-shell-types.ts";
-import type { KeySample } from "../../../sdk/platform/dom.ts";
+import type { KeySample } from "../../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 
 const COLS = 10;
 const ROWS = 20;
@@ -516,50 +517,76 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   }
 
   function drawBlock(
-    ctx: OffscreenCanvasRenderingContext2D,
+    primitives: CanvasPrimitive[],
     color: string,
     px: number,
     py: number,
     size: number,
     alpha = 1,
   ) {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    ctx.fillRect(px, py, size, size);
+    const n = Number.parseInt(color.slice(1), 16);
+    const fill = rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, alpha);
+    primitives.push({ type: "rectangle", origin: [px, py], size: [size, size], fill });
     // Inset highlight + shadow for a chunky 3d feel.
-    ctx.fillStyle = "rgba(255,255,255,0.28)";
-    ctx.fillRect(px, py, size, Math.max(1, size * 0.18));
-    ctx.fillRect(px, py, Math.max(1, size * 0.18), size);
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.fillRect(px, py + size - Math.max(1, size * 0.18), size, Math.max(1, size * 0.18));
-    ctx.fillRect(px + size - Math.max(1, size * 0.18), py, Math.max(1, size * 0.18), size);
-    ctx.globalAlpha = 1;
+    primitives.push({
+      type: "rectangle",
+      origin: [px, py],
+      size: [size, Math.max(1, size * 0.18)],
+      fill: rgbColor(255, 255, 255, 0.28 * alpha),
+    });
+    primitives.push({
+      type: "rectangle",
+      origin: [px, py],
+      size: [Math.max(1, size * 0.18), size],
+      fill: rgbColor(255, 255, 255, 0.28 * alpha),
+    });
+    primitives.push({
+      type: "rectangle",
+      origin: [px, py + size - Math.max(1, size * 0.18)],
+      size: [size, Math.max(1, size * 0.18)],
+      fill: rgbColor(0, 0, 0, 0.28 * alpha),
+    });
+    primitives.push({
+      type: "rectangle",
+      origin: [px + size - Math.max(1, size * 0.18), py],
+      size: [Math.max(1, size * 0.18), size],
+      fill: rgbColor(0, 0, 0, 0.28 * alpha),
+    });
   }
 
   function drawGhostBlock(
-    ctx: OffscreenCanvasRenderingContext2D,
+    primitives: CanvasPrimitive[],
     color: string,
     px: number,
     py: number,
     size: number,
   ) {
-    ctx.globalAlpha = 0.22;
-    ctx.fillStyle = color;
-    ctx.fillRect(px, py, size, size);
-    ctx.globalAlpha = 0.9;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(px + 1, py + 1, size - 2, size - 2);
-    ctx.globalAlpha = 1;
+    const n = Number.parseInt(color.slice(1), 16);
+    const fill = rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, 0.22);
+    const stroke = rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, 0.9);
+    primitives.push({ type: "rectangle", origin: [px, py], size: [size, size], fill });
+    primitives.push({
+      type: "path",
+      commands: [
+        { type: "move", to: [px + 1, py + 1] },
+        { type: "line", to: [px + size - 1, py + 1] },
+        { type: "line", to: [px + size - 1, py + size - 1] },
+        { type: "line", to: [px + 1, py + size - 1] },
+        { type: "close" },
+      ],
+      stroke,
+      strokeWidth: 1.5,
+    });
   }
 
   function drawPiecePreview(
-    ctx: OffscreenCanvasRenderingContext2D,
+    primitives: CanvasPrimitive[],
     name: PieceName,
     originX: number,
     originY: number,
     boxW: number,
     boxH: number,
+    alpha = 1,
   ) {
     // Compute the piece's tight bounding box from rotation 0 so we can
     // center it in the preview box regardless of which rotation table
@@ -582,57 +609,66 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
     const py = originY + (boxH - h * cell) / 2 - minY * cell;
     const color = PIECES[name].color;
     for (const [cx, cy] of cells) {
-      drawBlock(ctx, color, px + cx * cell, py + cy * cell, cell);
+      drawBlock(primitives, color, px + cx * cell, py + cy * cell, cell, alpha);
     }
   }
 
   function render() {
-    const ctx = host.surface.ctx();
     const { W, H, scale, offX, offY } = layout();
     // Palette mirrors tokens.css (--c-fg / --c-accent / --bg-window) so
     // Tetris reads as part of the same theme as the rest of the desktop.
     const dark = host.isDark();
-    const bg = dark ? "#0b1220" : "#f2f6fa";
-    const wellBg = dark ? "#020617" : "#e1e8f1";
-    const grid = dark ? "rgba(148,163,184,0.10)" : "rgba(40,60,120,0.10)";
-    const text = dark ? "#e2e8f0" : "#1e3a5f";
-    const muted = dark ? "rgba(226,232,240,0.65)" : "rgba(40,60,120,0.55)";
-    const panelBg = dark ? "rgba(15,23,42,0.85)" : "rgba(255,255,255,0.85)";
-    const panelBorder = dark ? "rgba(148,163,184,0.35)" : "rgba(40,60,120,0.30)";
+    const color = (value: string, opacity = 1) => {
+      const n = Number.parseInt(value.slice(1), 16);
+      return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, opacity);
+    };
+    const primitives: CanvasPrimitive[] = [
+      {
+        type: "rectangle",
+        origin: [0, 0],
+        size: [W, H],
+        fill: color(dark ? "#0b1220" : "#f2f6fa"),
+      },
+      {
+        type: "rectangle",
+        origin: [offX, offY],
+        size: [PLAYFIELD_W * scale, PLAYFIELD_H * scale],
+        fill: color(dark ? "#020617" : "#e1e8f1"),
+      },
+    ];
 
-    // Window background (letterbox area).
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.save();
-    ctx.translate(offX, offY);
-    ctx.scale(scale, scale);
-
-    // Playfield well.
-    ctx.fillStyle = wellBg;
-    ctx.fillRect(0, 0, PLAYFIELD_W, PLAYFIELD_H);
-
-    // Grid lines.
-    ctx.strokeStyle = grid;
-    ctx.lineWidth = 1 / scale;
+    const gridColor = color(dark ? "#94a3b8" : "#283c78", 0.1);
     for (let x = 1; x < COLS; x++) {
-      ctx.beginPath();
-      ctx.moveTo(x * CELL, 0);
-      ctx.lineTo(x * CELL, PLAYFIELD_H);
-      ctx.stroke();
+      primitives.push({
+        type: "line",
+        from: [offX + x * CELL * scale, offY],
+        to: [offX + x * CELL * scale, offY + PLAYFIELD_H * scale],
+        color: gridColor,
+        width: 1,
+      });
     }
     for (let y = 1; y < ROWS; y++) {
-      ctx.beginPath();
-      ctx.moveTo(0, y * CELL);
-      ctx.lineTo(PLAYFIELD_W, y * CELL);
-      ctx.stroke();
+      primitives.push({
+        type: "line",
+        from: [offX, offY + y * CELL * scale],
+        to: [offX + PLAYFIELD_W * scale, offY + y * CELL * scale],
+        color: gridColor,
+        width: 1,
+      });
     }
 
     // Locked blocks.
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const id = board[y * COLS + x];
-        if (id) drawBlock(ctx, COLORS_BY_ID[id], x * CELL, y * CELL, CELL);
+        if (id)
+          drawBlock(
+            primitives,
+            COLORS_BY_ID[id],
+            offX + x * CELL * scale,
+            offY + y * CELL * scale,
+            CELL * scale,
+          );
       }
     }
 
@@ -644,19 +680,37 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
       for (const [cx, cy] of cells) {
         const bx = current.x + cx;
         const by = gy + cy;
-        if (by >= 0) drawGhostBlock(ctx, color, bx * CELL, by * CELL, CELL);
+        if (by >= 0)
+          drawGhostBlock(
+            primitives,
+            color,
+            offX + bx * CELL * scale,
+            offY + by * CELL * scale,
+            CELL * scale,
+          );
       }
       for (const [cx, cy] of cells) {
         const bx = current.x + cx;
         const by = current.y + cy;
-        if (by >= 0) drawBlock(ctx, color, bx * CELL, by * CELL, CELL);
+        if (by >= 0)
+          drawBlock(
+            primitives,
+            color,
+            offX + bx * CELL * scale,
+            offY + by * CELL * scale,
+            CELL * scale,
+          );
       }
     }
 
-    // Well border.
-    ctx.strokeStyle = panelBorder;
-    ctx.lineWidth = 1.5 / scale;
-    ctx.strokeRect(0, 0, PLAYFIELD_W, PLAYFIELD_H);
+    primitives.push({
+      type: "rectangle",
+      origin: [offX - 0.75, offY - 0.75],
+      size: [PLAYFIELD_W * scale, PLAYFIELD_H * scale],
+      fill: color(dark ? "#020617" : "#e1e8f1", 0),
+      stroke: color(dark ? "#94a3b8" : "#283c78", 0.35),
+      strokeWidth: 1.5,
+    });
 
     // ── Side panel ──
     const panelX = PLAYFIELD_W + PANEL_GAP;
@@ -664,31 +718,57 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
     const labelGap = 18;
 
     function drawPanelSection(yTop: number, label: string, drawInside: (innerY: number) => void) {
-      ctx.fillStyle = panelBg;
-      ctx.fillRect(panelX, yTop, PANEL_W, previewBoxH + labelGap);
-      ctx.strokeStyle = panelBorder;
-      ctx.lineWidth = 1 / scale;
-      ctx.strokeRect(panelX + 0.5, yTop + 0.5, PANEL_W - 1, previewBoxH + labelGap - 1);
-      ctx.fillStyle = muted;
-      ctx.font = `12px "VT323", monospace`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText(label, panelX + 8, yTop + 4);
+      primitives.push({
+        type: "rectangle",
+        origin: [offX + panelX * scale, offY + yTop * scale],
+        size: [PANEL_W * scale, (previewBoxH + labelGap) * scale],
+        fill: color(dark ? "#0f172a" : "#ffffff", 0.85),
+      });
+      primitives.push({
+        type: "rectangle",
+        origin: [offX + panelX * scale + (scale - 1) / 2, offY + yTop * scale + (scale - 1) / 2],
+        size: [(PANEL_W - 1) * scale, (previewBoxH + labelGap - 1) * scale],
+        fill: color(dark ? "#0f172a" : "#ffffff", 0),
+        stroke: color(dark ? "#94a3b8" : "#283c78", 0.35),
+      });
+      primitives.push({
+        type: "text",
+        at: [offX + (panelX + 8) * scale, offY + (yTop + 4) * scale],
+        text: label,
+        color: color(dark ? "#e2e8f0" : "#1e3a5f", 0.65),
+        size: 12 * scale,
+        family: "display",
+        baseline: "top",
+      });
       drawInside(yTop + labelGap);
     }
 
     drawPanelSection(0, "NEXT", (innerY: number) => {
       ensureQueue();
       const nextName = queue[0];
-      if (nextName) drawPiecePreview(ctx, nextName, panelX, innerY, PANEL_W, previewBoxH);
+      if (nextName)
+        drawPiecePreview(
+          primitives,
+          nextName,
+          offX + panelX * scale,
+          offY + innerY * scale,
+          PANEL_W * scale,
+          previewBoxH * scale,
+        );
     });
 
     drawPanelSection(previewBoxH + labelGap + 8, "HOLD", (innerY: number) => {
       if (hold) {
         const a = holdLocked ? 0.4 : 1;
-        ctx.globalAlpha = a;
-        drawPiecePreview(ctx, hold, panelX, innerY, PANEL_W, previewBoxH);
-        ctx.globalAlpha = 1;
+        drawPiecePreview(
+          primitives,
+          hold,
+          offX + panelX * scale,
+          offY + innerY * scale,
+          PANEL_W * scale,
+          previewBoxH * scale,
+          a,
+        );
       }
     });
 
@@ -696,31 +776,71 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
     // They now ride in the surrounding yore-statusbar so the side panel
     // only carries piece previews — which are play-area data, not chrome.
 
-    ctx.restore();
-
-    // Overlays (in screen-space so text stays crisp). Scrim flips with
-    // mode so the text underneath stays readable.
     if (phase === "paused" || phase === "gameover") {
-      ctx.fillStyle = dark ? "rgba(2,6,23,0.65)" : "rgba(255,255,255,0.7)";
-      ctx.fillRect(offX, offY, PLAYFIELD_W * scale, PLAYFIELD_H * scale);
-      ctx.fillStyle = text;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = `${Math.round(40 * scale)}px "VT323", monospace`;
       const cx = offX + (PLAYFIELD_W * scale) / 2;
       const cy = offY + (PLAYFIELD_H * scale) / 2;
+      const text = color(dark ? "#e2e8f0" : "#1e3a5f");
+      primitives.push({
+        type: "rectangle",
+        origin: [offX, offY],
+        size: [PLAYFIELD_W * scale, PLAYFIELD_H * scale],
+        fill: color(dark ? "#020617" : "#ffffff", 0.65),
+      });
       if (phase === "paused") {
-        ctx.fillText("PAUSED", cx, cy - 10 * scale);
-        ctx.font = `${Math.round(16 * scale)}px "VT323", monospace`;
-        ctx.fillText("Press P to resume", cx, cy + 18 * scale);
+        primitives.push({
+          type: "text",
+          at: [cx, cy - 10 * scale],
+          text: "PAUSED",
+          color: text,
+          size: 40 * scale,
+          family: "display",
+          align: "center",
+          baseline: "middle",
+        });
+        primitives.push({
+          type: "text",
+          at: [cx, cy + 18 * scale],
+          text: "Press P to resume",
+          color: text,
+          size: 16 * scale,
+          family: "display",
+          align: "center",
+          baseline: "middle",
+        });
       } else {
-        ctx.fillText("GAME OVER", cx, cy - 14 * scale);
-        ctx.font = `${Math.round(18 * scale)}px "VT323", monospace`;
-        ctx.fillText("Score: " + score, cx, cy + 14 * scale);
-        ctx.font = `${Math.round(14 * scale)}px "VT323", monospace`;
-        ctx.fillText("Press R to restart", cx, cy + 38 * scale);
+        primitives.push({
+          type: "text",
+          at: [cx, cy - 14 * scale],
+          text: "GAME OVER",
+          color: text,
+          size: 40 * scale,
+          family: "display",
+          align: "center",
+          baseline: "middle",
+        });
+        primitives.push({
+          type: "text",
+          at: [cx, cy + 14 * scale],
+          text: "Score: " + score,
+          color: text,
+          size: 18 * scale,
+          family: "display",
+          align: "center",
+          baseline: "middle",
+        });
+        primitives.push({
+          type: "text",
+          at: [cx, cy + 38 * scale],
+          text: "Press R to restart",
+          color: text,
+          size: 14 * scale,
+          family: "display",
+          align: "center",
+          baseline: "middle",
+        });
       }
     }
+    host.surface.scene(primitives, W, H);
   }
 
   // ── Input ────────────────────────────────────────────────────────────

@@ -28,8 +28,9 @@
 // dispose()) gets a declared, DOM-name-free structural type instead —
 // mirrors groove/drums.ts's DrumDest pattern.
 
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
-import { FluidSynthBackend } from "../../midi-fluidsynth.ts";
+import { resumeAudio } from "../../../sdk/platform/audio.ts";
+import { FluidSynthBackend } from "../../../sdk/platform/vendors/fluid-synth.ts";
+import { soundFontUrl } from "../../audio.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
 
 // Document-relative (no leading slash) so it resolves under a subpath host,
@@ -40,37 +41,21 @@ const MIDI_URL = "music/tetris-theme-a.mid";
 // js/midi-fluidsynth.ts's loadMidi) this module touches.
 type MidiData = { duration: number; durationTicks?: number };
 
-/** The slice of GainNode this module holds onto across calls (`dest`). */
-interface TetrisGain {
-  gain: { value: number };
-  connect(dest: unknown): unknown;
-  disconnect(): void;
-}
-
 let backend: FluidSynthBackend | null = null;
 let midi: MidiData | null = null;
 let skipToSec = 0;
-let dest: TetrisGain | null = null;
 let wantPlaying = false;
 let muted = false;
 let loop: ReturnType<typeof startPlaybackLoop> | null = null;
 let initPromise: Promise<void> | null = null;
 
 async function doInit() {
-  ensureAudio();
-  const ctx = getAudioCtx()!;
-  // Don't await ctx.resume() here — autoplay policy may reject it before
-  // the user gesture. start() resumes the context once the user toggles
-  // music on; init can complete its async work without sound output.
-  const gain = ctx.createGain();
-  dest = gain;
-  gain.gain.value = muted ? 0 : 1;
-  gain.connect(getMasterGain()!);
-  const fsBackend = new FluidSynthBackend();
+  const fsBackend = new FluidSynthBackend(soundFontUrl());
+  fsBackend.setOutputVolume(muted ? 0 : 1);
   backend = fsBackend;
   // Run backend.init() and the MIDI fetch in parallel — neither depends
   // on the other until loadMidi.
-  const [, loaded] = await Promise.all([fsBackend.init(ctx, gain), loadMidiFile(MIDI_URL)]);
+  const [, loaded] = await Promise.all([fsBackend.init(), loadMidiFile(MIDI_URL)]);
   const loadedMidi: MidiData = loaded.midi;
   midi = loadedMidi;
   const buffer: ArrayBuffer = loaded.buffer;
@@ -85,14 +70,6 @@ export function preload() {
     initPromise = null;
     backend?.dispose?.();
     backend = null;
-    if (dest) {
-      try {
-        dest.disconnect();
-      } catch {
-        /* ignore */
-      }
-      dest = null;
-    }
     throw e;
   });
   return initPromise;
@@ -130,13 +107,10 @@ export async function start() {
     return;
   }
   if (!wantPlaying) return; // cancelled while loading
-  const ctx = getAudioCtx()!;
-  if (ctx.state === "suspended") {
-    try {
-      await ctx.resume();
-    } catch {
-      /* ignore */
-    }
+  try {
+    await resumeAudio();
+  } catch {
+    // Autoplay policy may defer audio until a later gesture.
   }
   if (muted) return;
   if (!backend) return;
@@ -165,9 +139,8 @@ export function stop() {
 
 export function setMuted(m: boolean) {
   muted = !!m;
-  if (!dest) return;
-  dest.gain.value = muted ? 0 : 1;
   if (!backend) return;
+  backend.setOutputVolume(muted ? 0 : 1);
   if (muted) {
     try {
       backend.pause();
@@ -211,14 +184,6 @@ export function dispose() {
       /* ignore */
     }
     backend = null;
-  }
-  if (dest) {
-    try {
-      dest.disconnect();
-    } catch {
-      /* ignore */
-    }
-    dest = null;
   }
   midi = null;
   skipToSec = 0;

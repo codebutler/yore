@@ -1,23 +1,36 @@
-// Task buttons. One button per "open" yore-window — specifically: any
-// registered window that is either solo (no group) or is its group's
-// lead. Subscribes to TOPIC_WINDOWS_CHANGED and re-renders the strip
-// on any add/remove/visibility/activation change.
-//
-// Click behavior (Windows convention):
-//   visible + active  → minimize
-//   visible + !active → bring to front (activate)
-//   minimized         → restore (and activate)
-//
-// Minimize / restore go through window.minimizeWindow + dock.restoreWindow
-// today (those still belong to dock.js until step 7 swaps them out for
-// the WM lifecycle ops and the FLIP morph targets these buttons).
+import { desktopEnvironment } from "../ui-environment.ts";
+// Task buttons. The taskbar owns a retained toolkit tree; the window manager
+// remains the source of truth for which windows exist and what they do.
 
-import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
+import {
+  Button,
+  Glyph,
+  Icon,
+  Span,
+  Box,
+  computed,
+  effect,
+  accentColor,
+  foregroundColor as fg,
+  percent,
+  px,
+  prefersReducedMotion,
+  Surface,
+  transparentColor,
+  windowColor,
+  each,
+  bindWidget,
+  Box as IconStroke,
+  signal,
+} from "../../sdk/gui/toolkit.ts";
+import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../bus.ts";
+import { listSemanticWindows, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
+import { isDesktopSwitching } from "../virtual-desktops.ts";
 import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.ts";
-
 import { APPS, appPath } from "../app-registry.ts";
-import { glyphForApp, paintGlyph } from "../icon-glyph.ts";
+import { glyphForApp, glyphFromName } from "../icon-glyph.ts";
+import type { GlyphSpec } from "../icon-glyph.ts";
 import { isMobile } from "../mobile.ts";
 import {
   isPinned as isQlPinned,
@@ -25,260 +38,78 @@ import {
   unpinFromQuickLaunch,
   findPinByTarget,
 } from "./quick-launch.ts";
-import { hostsEnabled as canPreview } from "../html-canvas.ts";
 import { attachPreview } from "./task-preview.ts";
-import { isOnCurrentWorkspace } from "../virtual-desktops.ts";
-import { wireDragReorder as installDragReorder } from "./drag-reorder.ts";
-import { isWindowEl, type WindowEl } from "../window-manager/window-el.ts";
-import { createTaskButton } from "./elements.ts";
-import type { TaskButtonEl } from "./elements.ts";
+import { previewCaptureEnabled as canPreview } from "../window-manager/window-preview.ts";
+import { isVertical, taskbarEdge } from "./edge.ts";
+import { taskButtonControlId, taskButtonIdentity } from "./window-identity.ts";
+import { toggleShowDesktop } from "./show-desktop.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
+import { onWindowResize } from "../../sdk/platform/display.ts";
+import { scheduleFrame, type Dispose } from "../../sdk/platform/scheduling.ts";
 
-// A task button element, with the leave-animation guard expando.
-type TaskBtnEl = TaskButtonEl & { _leaving?: boolean };
+type TaskModel = {
+  readonly identity: string;
+  readonly win: Window;
+  readonly title: Signal<string>;
+  readonly glyph: Signal<GlyphSpec | null>;
+  readonly pressed: Signal<boolean>;
+  readonly minimized: Signal<boolean>;
+  readonly attention: Signal<boolean>;
+  readonly presence: Signal<boolean>;
+  readonly expanded: Signal<boolean>;
+  wanted: boolean;
+  leaving: boolean;
+  leaveTimer: ReturnType<typeof setTimeout> | null;
+  enterFrame: Dispose | null;
+  button: Box | null;
+};
 
-// Structural view over the app registry for string indexing (APPS is a huge
-// literal union — same pattern as glyphForApp in js/icon-glyph.ts).
 const appsById = APPS as Record<string, { label?: string; icon?: string } | undefined>;
+class SwitcherSurface extends Surface {
+  constructor() {
+    super({ shadow: false });
+    this.fixed().z(1000);
+  }
+}
+function isLead(win: Window) {
+  const state = win.frameState();
+  if (!win.showsInTaskbar()) {
+    if (!isMobile()) return false;
+    if (state.minimized) return false;
+  }
+  if (state.closed || !win.isOnCurrentWorkspace()) return false;
+  const group = win.group();
+  return !group || win.isGroupLead();
+}
 
-// Dynamic import: this module is statically imported by main.js (via
-// js/taskbar/index.js — part of the pre-swControlled boot graph), so a
-// static import of the .ts engine would break the first uncontrolled page
-// load — see main.js's `swControlled` comment.
+function titleFor(win: Window) {
+  return win.taskLabel() || win.label() || win.name() || "Window";
+}
+
+function glyphForWindow(win: Window): GlyphSpec | null {
+  const iconImg = win.iconImage();
+  if (iconImg) return { avatarImg: iconImg };
+  const icon = win.icon();
+  return (icon && glyphFromName(icon)) || glyphForApp(win.app() ?? "");
+}
+
 function openContextMenu(
   x: number,
   y: number,
   items: { label?: string; action?: () => unknown; disabled?: boolean; separator?: boolean }[],
 ) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
 }
 
-let stripEl: Element | null = null;
-
-// User-defined order of task buttons by target id. Drag-reorder updates
-// this; rebuild() sorts the live wins by it. In-memory only — task
-// buttons disappear with their windows, so there's no point persisting.
-const userOrder: string[] = [];
-const REORDER_MIME = "application/x-yore-task-reorder";
-
-function isLead(win: WindowEl) {
-  // Tray-only windows (e.g. Egg) opt out of task buttons on desktop —
-  // they minimize/restore to/from their tray icon instead. On mobile the
-  // switcher is the only path to bring a hidden window back, so include
-  // them anyway so utility dialogs and tray-backed apps stay reachable —
-  // but only while they're actually visible. Once a utility minimizes
-  // itself (e.g. Network's dial-up auto-hides after Connected), it's not
-  // something the user is meant to dig back up from the switcher.
-  if (win.hasAttribute("no-task-button")) {
-    if (!isMobile()) return false;
-    if (win.classList.contains("minimized")) return false;
-  }
-  // Closed windows lose their task button entirely (re-launch via
-  // Start / desktop creates a fresh button).
-  if (win.dataset.closed) return false;
-  // Windows living on another virtual desktop don't show in this desktop's
-  // taskbar.
-  if (!isOnCurrentWorkspace(win)) return false;
-  const group = win.getAttribute("group");
-  return !group || win.hasAttribute("group-lead");
-}
-
-function titleFor(win: WindowEl) {
-  // `task-label` overrides just the taskbar button (and mobile switcher),
-  // leaving the titlebar text alone. Amp uses this to show the playing
-  // track in the taskbar while the titlebar stays "Amp".
-  return (
-    win.getAttribute("task-label") ||
-    win.getAttribute("label") ||
-    win.getAttribute("name") ||
-    "Window"
-  );
-}
-
-// Glyph for a task button. Precedence:
-//   1. `data-icon-img` — raster URL for a per-window full-color glyph
-//      (Buzz sets it to the buddy's identicon SVG data URI so each
-//      IM window's task button carries the buddy's avatar).
-//   2. `icon` attribute — px-* class override (Filer uses this when
-//      navigating between root/folders; apps with shifting identity
-//      over their lifetime use the same hook).
-//   3. App-registry launcher glyph for the owning app id.
-function glyphForWindow(win: WindowEl) {
-  if (win.dataset.iconImg) return { avatarImg: win.dataset.iconImg };
-  return win.getAttribute("icon") || glyphForApp(win.getAttribute("app") ?? "");
-}
-
-function targetIdFor(win: WindowEl) {
-  // Stable, opaque id for the FLIP morph to point at later. Freshly
-  // minted UUID stashed on the element on first call; opaque on
-  // purpose — never derived from title / app id / any user-visible
-  // string, since multi-instance apps share titles and a collision
-  // would mean two windows share a single taskbar button.
-  let id = win.dataset.taskId;
-  if (!id) {
-    id = crypto.randomUUID();
-    win.dataset.taskId = id;
-  }
-  return id;
-}
-
-function rebuild() {
-  if (!stripEl) return;
-  const strip = stripEl;
-  if (isMobile()) return rebuildMobile();
-  const rawWins = (listWindows() as WindowEl[]).filter(isLead);
-  // Compute target ids up front. targetIdFor stashes a generated id on
-  // the element, so subsequent calls are idempotent.
-  const byId = new Map<string, WindowEl>();
-  for (const win of rawWins) byId.set(targetIdFor(win), win);
-  syncUserOrder(byId);
-  // Drive iteration by userOrder so user-dragged order wins. New windows
-  // were appended to userOrder by syncUserOrder, so they land at the end.
-  const wins = userOrder.map((id) => byId.get(id)).filter((w): w is WindowEl => Boolean(w));
-  const have = new Map<string | undefined, TaskBtnEl>();
-  for (const btn of strip.querySelectorAll<TaskBtnEl>("yore-task-button")) {
-    have.set(btn.dataset.target, btn);
-  }
-  const want = new Set<string>();
-  for (const win of wins) want.add(targetIdFor(win));
-  // Flag departures *before* the placement walk so the cursor below
-  // recognizes them as fixed slots — otherwise survivors get inserted
-  // before the soon-to-leave button and snap past it when its
-  // `.leaving` class finally lands.
-  for (const [id, btn] of have) {
-    if ((id !== undefined && want.has(id)) || btn._leaving) continue;
-    btn._leaving = true;
-    btn.classList.add("leaving");
-    setTimeout(() => btn.remove(), 200);
-  }
-  // Cursor walks the strip so we can place each live button in the right
-  // spot without disturbing buttons that are currently animating out —
-  // those keep their slot so the leave animation reads as collapsing the
-  // gap, not as the survivors jumping past them.
-  let cursor: (ChildNode & { _leaving?: boolean }) | null = strip.firstChild;
-  for (const win of wins) {
-    while (cursor && cursor._leaving) cursor = cursor.nextSibling;
-    const id = targetIdFor(win);
-    const label = titleFor(win);
-    let btn = have.get(id);
-    if (!btn) {
-      const fresh: TaskBtnEl = createTaskButton();
-      btn = fresh;
-      btn.dataset.target = id;
-      btn.setAttribute("label", label);
-      // createTaskButton() no longer stamps its label from the `label`
-      // attribute at connect time (there's no connectedCallback anymore) —
-      // set the text explicitly via the same expando setLabel() every
-      // update uses.
-      btn.setLabel(label);
-      // Rich hover preview replaces the text tooltip when html-in-canvas is
-      // available; otherwise fall back to the plain data-tooltip.
-      if (!canPreview()) btn.setAttribute("data-tooltip", label);
-      // Enter animation: starts at zero width, transitions to natural
-      // width on the next frame. CSS owns the actual transition.
-      btn.classList.add("entering");
-      strip.insertBefore(btn, cursor);
-      btn.setIcon(glyphForWindow(win));
-      requestAnimationFrame(() => fresh.classList.remove("entering"));
-      btn.addEventListener("click", () => clickButton(win));
-      btn.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openButtonContextMenu(e.clientX, e.clientY, win);
-      });
-      wireDragReorder(btn);
-      attachPreview(btn, () => win);
-    } else {
-      btn.setLabel?.(label);
-      if (!canPreview()) btn.setAttribute("data-tooltip", label);
-      btn.setIcon?.(glyphForWindow(win));
-      if (cursor !== btn) strip.insertBefore(btn, cursor);
-    }
-    cursor = btn.nextSibling;
-    // State classes mirror window state so CSS can style:
-    //   .pressed   → window is visible+active
-    //   .min       → window is minimized
-    //   .attention → window has requested attention (pulse animation)
-    const minimized = win.classList.contains("minimized");
-    const active = win.classList.contains("active");
-    btn.classList.toggle("pressed", !minimized && active);
-    btn.classList.toggle("min", minimized);
-    btn.classList.toggle("attention", win.hasAttribute("attention"));
-  }
-}
-
-// Reconcile userOrder with the live set of lead windows: drop ids whose
-// windows have closed, append ids for newly opened windows in their
-// natural insertion order.
-function syncUserOrder(byId: Map<string, WindowEl>) {
-  for (let i = userOrder.length - 1; i >= 0; i--) {
-    if (!byId.has(userOrder[i])) userOrder.splice(i, 1);
-  }
-  for (const id of byId.keys()) {
-    if (!userOrder.includes(id)) userOrder.push(id);
-  }
-}
-
-// HTML5 drag-to-reorder via the shared taskbar helper (js/taskbar/
-// drag-reorder.js) — same vertical drop-indicator + half-of-target
-// after-semantics used by the Quick Launch strip.
-function wireDragReorder(btn: HTMLElement) {
-  installDragReorder(btn, {
-    strip: () => stripEl,
-    mime: REORDER_MIME,
-    itemSelector: "yore-task-button",
-    getId: (el) => el.dataset.target ?? "",
-    onReorder: reorderTask,
-  });
-}
-
-function reorderTask(srcId: string, targetId: string, after: boolean) {
-  const srcIdx = userOrder.indexOf(srcId);
-  if (srcIdx < 0) return;
-  userOrder.splice(srcIdx, 1);
-  let targetIdx = userOrder.indexOf(targetId);
-  if (targetIdx < 0) {
-    // Target vanished between dragstart and drop — restore source and bail.
-    userOrder.splice(srcIdx, 0, srcId);
-    return;
-  }
-  if (after) targetIdx += 1;
-  userOrder.splice(targetIdx, 0, srcId);
-  rebuild();
-}
-
-function clickButton(win: WindowEl) {
-  const minimized = win.classList.contains("minimized");
-  const active = win.classList.contains("active");
-  if (minimized) {
-    restoreWindow(win);
-  } else if (active) {
-    minimizeWindow(win);
-  } else {
-    bringToFront(win);
-  }
-}
-
-// Right-click on a task button — Restore / Minimize / Maximize / Pin /
-// Close. Items disabled when the matching titlebar button is opted out
-// or the action would be a no-op (e.g. Restore on an already-active,
-// non-minimized, non-maximized window). Built as data and handed to the
-// shared openContextMenu helper, which owns animation, keyboard nav,
-// click-outside, and viewport clamping.
-async function openButtonContextMenu(x: number, y: number, win: WindowEl) {
-  const minimized = win.classList.contains("minimized");
-  const maximized = win.classList.contains("maximized");
-  const active = win.classList.contains("active");
-  const canMin = !win.hasAttribute("no-minimize");
-  const canMax = !win.hasAttribute("no-maximize");
-  const canClose = !win.hasAttribute("no-close");
-
-  // Pin/Unpin row — only when the window's owning app has a canonical
-  // .app path under /Apps (shell apps like PC and visual kinds skip).
-  const appId = win.getAttribute("app");
+async function openButtonContextMenu(x: number, y: number, model: TaskModel) {
+  const win = model.win;
+  const state = win.frameState();
+  const minimized = state.minimized;
+  const maximized = state.maximized ?? false;
+  const active = state.active;
+  const appId = win.app();
   const pinTarget = appId ? appPath(appId) : null;
   const pinned = pinTarget ? await isQlPinned(pinTarget) : false;
-
-  /** @type {Array<{ label?: string, action?: () => unknown, disabled?: boolean, separator?: boolean }>} */
   const items: Array<{
     label?: string;
     action?: () => unknown;
@@ -287,21 +118,18 @@ async function openButtonContextMenu(x: number, y: number, win: WindowEl) {
   }> = [
     {
       label: "Restore",
-      action: () => {
-        if (minimized) restoreWindow(win);
-        else bringToFront(win);
-      },
+      action: () => (minimized ? restoreWindow(win) : win.activate()),
       disabled: active && !minimized && !maximized,
     },
     {
       label: "Minimize",
       action: () => minimizeWindow(win),
-      disabled: !canMin || minimized,
+      disabled: !win.canMinimize() ? true : minimized,
     },
     {
       label: maximized ? "Unmaximize" : "Maximize",
       action: () => toggleMaximize(win),
-      disabled: !canMax,
+      disabled: !win.canMaximize(),
     },
   ];
   if (pinTarget) {
@@ -317,232 +145,567 @@ async function openButtonContextMenu(x: number, y: number, win: WindowEl) {
           pinToQuickLaunch({
             name: entry?.label || appId,
             target: pinTarget,
-            icon: entry?.icon || null,
+            icon: entry?.icon ? glyphFromName(entry.icon) : null,
           });
         }
       },
     });
   }
   items.push({ separator: true });
-  items.push({ label: "Close", action: () => closeWindow(win), disabled: !canClose });
-
+  items.push({
+    label: "Close",
+    action: () => closeWindow(win),
+    disabled: !win.canClose(),
+  });
   openContextMenu(x, y, items);
 }
 
-// ── Mobile switcher ──────────────────────────────────────────────────
-//
-// On mobile the per-window task buttons collapse into one "switcher"
-// button reflecting the active window. Tapping it drops a drawer down
-// from the bar that lists every open lead window with a tap-to-activate
-// row + per-row close. There's no per-window-button enter/leave
-// animation here — the drawer rebuilds wholesale on every change.
+function clickButton(model: TaskModel) {
+  const state = model.win.frameState();
+  if (state.minimized) restoreWindow(model.win);
+  else if (state.active) minimizeWindow(model.win);
+  else model.win.activate();
+}
 
-let switcherBtn: TaskButtonEl | null = null;
-let drawerEl: HTMLDivElement | null = null;
-let drawerOpen = false;
-let drawerOutsideHandler: ((e: PointerEvent) => void) | null = null;
+function collapseDrawerRow(row: Box, onCollapsed: () => void): void {
+  row
+    .motion(["opacity", "height", "minHeight", "padding", "borderBottom"], 180)
+    .opacity(0)
+    .h(0)
+    .minH(0)
+    .padT(0)
+    .padB(0)
+    .borderBottom(accentColor(0.2), 0);
+  if (prefersReducedMotion(desktopEnvironment())) onCollapsed();
+  else setTimeout(onCollapsed, 180);
+}
 
-function activeWindow(wins: WindowEl[]) {
-  // Only return a window that's actually onscreen — when everything is
-  // minimized (e.g. just after Show Desktop), the switcher should fall to
-  // its empty state and hide, not paint the last visible window's label.
+function updateModel(model: TaskModel) {
+  model.title.set(titleFor(model.win));
+  model.glyph.set(glyphForWindow(model.win));
+  const state = model.win.frameState();
+  model.pressed.set(state.active && !state.minimized);
+  model.minimized.set(state.minimized);
+  model.attention.set(model.win.attention());
+}
+
+function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box {
+  const title = new Span().bindText(model.title).ellipsis().grow().minW(0).uppercase();
+  const glyph = new Glyph(model.glyph.get(), {
+    box: 14,
+    icon: 14,
+    overlay: 8,
+    overlayOffset: -2,
+    badge: 5,
+    accent: 1,
+  }).color(accentColor(0.95));
+  glyph.own(
+    effect(() => {
+      glyph.spec(model.glyph.get());
+    }),
+  );
+  const button = new Box()
+    .relative()
+    .flexRow()
+    .items("center")
+    .gap(6)
+    .padY(2)
+    .minW(0)
+    .wFull()
+    .hFull()
+    .border(accentColor(0.35))
+    .bg(transparentColor())
+    .repeatingLinearGradient(0, [
+      { color: transparentColor(), position: px(0) },
+      { color: transparentColor(), position: px(1) },
+      { color: accentColor(0.04), position: px(1) },
+      { color: accentColor(0.04), position: px(2) },
+    ])
+    .overflow("hidden")
+    .bindBackgroundPulse(model.attention, accentColor(0.1), accentColor(0.4), 1400)
+    .bindOpacity(computed(() => (model.minimized.get() ? 0.7 : 1)))
+    .cursor("pointer")
+    .ariaLabel(model.title.get())
+    .when(!canPreview(), (button) => button.bindTooltip(model.title))
+    .controlId(taskButtonControlId(model.win))
+    .reorderItem(model.identity)
+    .pressed(model.pressed, (s) => s.bg(accentColor(0.18)))
+    .hover((s) => s.bg(accentColor(0.08)))
+    .active((s) => s.bg(accentColor(0.18)))
+    .child(glyph)
+    .child(title)
+    .motion(["opacity", "border", "background"], 140, "ease-out");
+  button.own(
+    effect(() => {
+      const vertical = isVertical(taskbarEdge.get());
+      const narrow = narrowViewport.get();
+      button
+        .minH(vertical ? 24 : 0)
+        .padX(narrow && !vertical ? 4 : 8)
+        .border(
+          model.attention.get()
+            ? accentColor(0.85)
+            : model.pressed.get()
+              ? accentColor(0.6)
+              : accentColor(0.35),
+        );
+    }),
+  );
+  button.onClick(() => clickButton(model));
+  button.onRightClick((e) => {
+    void openButtonContextMenu(e.x, e.y, model);
+  });
+  button.own(effect(() => button.ariaLabel(model.title.get())));
+  if (canPreview()) attachPreview(button, () => model.win);
+  const slot = new Box().overflow("hidden").child(button);
+  // Workspace switches remount these slots under the cube overlay. Motion
+  // here would capture a collapsed bar and then grow it after the spin.
+  const snap = isDesktopSwitching() || model.expanded.get();
+  if (!snap) slot.motion(["maxWidth", "opacity"], 180, "ease-out");
+  slot.own(
+    effect(() => {
+      const vertical = isVertical(taskbarEdge.get());
+      const expanded = model.expanded.get();
+      slot
+        .minW(expanded && narrowViewport.get() && !vertical ? 50 : 0)
+        .flex(vertical ? "0 0 auto" : "1 1 0")
+        .maxW(expanded ? (vertical ? "none" : narrowViewport.get() ? 100 : 160) : 0)
+        .opacity(expanded ? 1 : 0);
+    }),
+  );
+  if (snap) {
+    model.expanded.set(true);
+  } else {
+    model.enterFrame = scheduleFrame(() => {
+      model.enterFrame = null;
+      if (model.wanted) model.expanded.set(true);
+    });
+  }
+  slot.own(() => {
+    model.enterFrame?.();
+    if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
+    model.enterFrame = null;
+    model.leaveTimer = null;
+  });
+  return slot;
+}
+
+function activeWindow(wins: Window[]) {
   return (
-    wins.find((w) => w.classList.contains("active") && !w.classList.contains("minimized")) ||
-    wins.find((w) => !w.classList.contains("minimized")) ||
+    wins.find((w) => {
+      const state = w.frameState();
+      return state.active && !state.minimized;
+    }) ||
+    wins.find((w) => !w.frameState().minimized) ||
     null
   );
 }
 
-// Track which window the inline X currently targets so its click handler
-// closes that specific lead even after a presence change.
-let switcherActiveWin: WindowEl | null = null;
-
-function rebuildMobile() {
-  const wins = (listWindows() as WindowEl[]).filter(isLead);
-  ensureSwitcherButton();
-  paintSwitcher(activeWindow(wins), wins.length);
-  if (drawerOpen) renderDrawerRows(wins);
-}
-
-function ensureSwitcherButton() {
-  if (switcherBtn && switcherBtn.isConnected) return;
-  if (!stripEl) return;
-  stripEl.replaceChildren();
-  switcherBtn = createTaskButton();
-  switcherBtn.classList.add("switcher");
-  switcherBtn.addEventListener("click", toggleDrawer);
-  stripEl.appendChild(switcherBtn);
-  // Inline close-X for the currently-shown lead window. Sits at the
-  // trailing edge of the switcher tab; tap closes that window without
-  // opening the drawer. Hidden via CSS when the switcher is .empty.
-  const close = document.createElement("button");
-  close.className = "yore-switcher-close";
-  close.type = "button";
-  close.setAttribute("aria-label", "Close window");
-  close.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (switcherActiveWin) closeWindow(switcherActiveWin);
+export function createTaskButtons(): Box {
+  const narrowViewport = signal(viewport().width <= 640);
+  const root = new Box()
+    .controlId("yore-tasks")
+    .flexRow()
+    .items("stretch")
+    .minW(0)
+    .growAuto()
+    .gap(2)
+    .p(2)
+    .overflow("hidden");
+  root.own(effect(() => root.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })));
+  const taskModels = new Map<string, TaskModel>();
+  const order = signal<string[]>([]);
+  const version = signal(0);
+  const mobile = isMobile();
+  const mobileState = signal(mobile);
+  const drawerOpen = signal(false);
+  const orderedModels = computed(() => {
+    version.get();
+    const live = [...taskModels.values()].filter((model) => model.presence.get());
+    const byId = new Map(live.map((model) => [model.identity, model]));
+    return order
+      .get()
+      .map((id) => byId.get(id))
+      .filter((model): model is TaskModel => !!model);
   });
-  switcherBtn.appendChild(close);
-}
+  const taskItems = computed(() => (mobile ? [] : orderedModels.get()));
+  const taskStrip = bindWidget(() => {
+    const edge = taskbarEdge.get();
+    const strip = new Box()
+      .flexRow()
+      .items("stretch")
+      .gap(2)
+      .minW(0)
+      .grow()
+      .bindVisible(computed(() => !mobileState.get()))
+      .reorderable({
+        axis: isVertical(edge) ? "y" : "x",
+        mime: "application/x-yore-task-reorder",
+        onReorder: (src, target, after) => {
+          const ids = order.get().slice();
+          const from = ids.indexOf(src);
+          if (from < 0) return;
+          const [item] = ids.splice(from, 1);
+          const at = ids.indexOf(target);
+          if (at < 0) return;
+          ids.splice(at + (after ? 1 : 0), 0, item);
+          order.set(ids);
+        },
+      });
+    strip.own(
+      effect(() => strip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
+    );
+    each(
+      taskItems,
+      (model) => {
+        const button = makeTaskButton(model, narrowViewport);
+        model.button = button;
+        return button;
+      },
+      strip,
+    );
+    return strip;
+  })
+    .flexRow()
+    .items("stretch")
+    .minW(0)
+    .grow()
+    .bindVisible(computed(() => !mobileState.get()));
+  taskStrip.own(
+    effect(() => taskStrip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
+  );
+  root.child(taskStrip);
+  const switcherLabel = signal("—");
+  const switcherGlyph = signal<GlyphSpec | null>(null);
+  const switcherHasAnyWindow = signal(false);
+  const switcherHasWindow = signal(false);
+  const switcherCloseLabel = signal("Close window");
+  let switcherActiveModel: TaskModel | null = null;
+  const switcher = new Box()
+    .controlId("yore-task-switcher")
+    .flexRow()
+    .items("center")
+    .gap(6)
+    .minW(0)
+    .growAuto()
+    .h("100%")
+    .padL(12)
+    .cursor("pointer")
+    .selected(drawerOpen, (s) => s.bg(accentColor(0.18)))
+    .bindVisible(computed(() => mobileState.get() && switcherHasAnyWindow.get()));
+  switcher.own(effect(() => switcher.semantics({ pressed: drawerOpen.get() })));
+  const switcherIcon = new Glyph(switcherGlyph.get(), {
+    box: 14,
+    icon: 14,
+    overlay: 8,
+    overlayOffset: -2,
+    badge: 5,
+    accent: 1,
+  })
+    .mR(6)
+    .inheritForeground()
+    .bindVisible(switcherHasWindow);
+  switcherIcon.own(effect(() => switcherIcon.spec(switcherGlyph.get())));
+  const switcherClose = new Button()
+    .type("button")
+    .relative()
+    .flexNone()
+    .minW(0)
+    .minH(0)
+    .p(0)
+    .w(32)
+    .h(32)
+    .inlineFlex()
+    .items("center")
+    .justify("center")
+    .color(fg(0.85))
+    .noDrag()
+    .ariaLabel("Close window")
+    .bindVisible(switcherHasWindow)
+    .children([
+      new IconStroke()
+        .absolute()
+        .top("50%")
+        .left("50%")
+        .w(12)
+        .h(1.5)
+        .bg(fg(0.85))
+        .translate(percent(-50), percent(-50))
+        .rotate(45),
+      new IconStroke()
+        .absolute()
+        .top("50%")
+        .left("50%")
+        .w(12)
+        .h(1.5)
+        .bg(fg(0.85))
+        .translate(percent(-50), percent(-50))
+        .rotate(-45),
+    ])
+    .onClick((event) => {
+      event.consume();
+      if (switcherActiveModel) closeWindow(switcherActiveModel.win);
+    });
+  switcherClose.own(effect(() => switcherClose.ariaLabel(switcherCloseLabel.get())));
+  const switcherTitle = new Span()
+    .growAuto()
+    .uppercase()
+    .bindText(switcherLabel)
+    .ellipsis()
+    .bindForeground(computed(() => (switcherHasWindow.get() ? fg(0.85) : fg(0.6))));
+  switcher.child(switcherIcon).child(switcherTitle).child(switcherClose);
+  root.child(switcher);
 
-function paintSwitcher(win: WindowEl | null, totalWins: number) {
-  if (!switcherBtn) return;
-  switcherActiveWin = win || null;
-  switcherBtn.classList.remove("empty", "all-min");
-  if (win) {
-    switcherBtn.setLabel?.(titleFor(win));
-    switcherBtn.setIcon?.(glyphForWindow(win));
-  } else if (totalWins > 0) {
-    // Windows are open but all minimized (typical after Show Desktop) —
-    // keep the switcher live so the user can pop the drawer and restore,
-    // but drop to a generic label so we don't lie about which window is
-    // active. Count surfaces how much state is hiding under the tap.
-    switcherBtn.setLabel?.(totalWins === 1 ? "1 window" : totalWins + " windows");
-    switcherBtn.setIcon?.(null);
-    switcherBtn.classList.add("all-min");
-  } else {
-    switcherBtn.setLabel?.("—");
-    switcherBtn.setIcon?.(null);
-    switcherBtn.classList.add("empty");
-  }
-  switcherBtn.classList.toggle("pressed", drawerOpen);
-}
-
-function toggleDrawer() {
-  if (drawerOpen) closeDrawer();
-  else openDrawer();
-}
-
-function openDrawer() {
-  if (drawerOpen) return;
-  if (!drawerEl) {
-    drawerEl = document.createElement("div");
-    drawerEl.className = "yore-switcher-drawer";
-    document.querySelector("yore-taskbar")?.appendChild(drawerEl);
-  }
-  drawerOpen = true;
-  renderDrawerRows((listWindows() as WindowEl[]).filter(isLead));
-  drawerEl.classList.add("open");
-  switcherBtn?.classList.add("pressed");
-  // Close on any outside tap. Capture phase so listeners inside the
-  // drawer can stopPropagation if they need to.
-  const outsideHandler = (e: PointerEvent) => {
-    const target = e.target as Node | null;
-    if (drawerEl?.contains(target)) return;
-    if (switcherBtn?.contains(target)) return;
-    closeDrawer();
+  let drawer: { surface: SwitcherSurface; items: Signal<TaskModel[]> } | null = null;
+  const closeDrawer = () => {
+    if (!drawerOpen.get()) return;
+    drawerOpen.set(false);
+    const current = drawer;
+    drawer = null;
+    if (current)
+      void current.surface
+        .exit({ opacity: 0, translateY: -4 }, 140)
+        .then(() => current.surface.dispose());
   };
-  drawerOutsideHandler = outsideHandler;
-  setTimeout(() => document.addEventListener("pointerdown", outsideHandler, true), 0);
-}
-
-function closeDrawer() {
-  if (!drawerOpen) return;
-  drawerOpen = false;
-  drawerEl?.classList.remove("open");
-  switcherBtn?.classList.remove("pressed");
-  if (drawerOutsideHandler) {
-    document.removeEventListener("pointerdown", drawerOutsideHandler, true);
-    drawerOutsideHandler = null;
-  }
-}
-
-function renderDrawerRows(wins: WindowEl[]) {
-  if (!drawerEl) return;
-  // Closing the last window from inside the drawer should dismiss the
-  // popup rather than leaving an "empty" panel hanging open.
-  if (!wins.length && drawerOpen) {
-    closeDrawer();
-    return;
-  }
-  drawerEl.replaceChildren();
-  // "Show desktop" action row — taskbar's button is hidden on mobile, so
-  // we surface its toggle here. Routes through the real yore-show-desktop
-  // element's click handler to reuse the snapshot/restore logic instead
-  // of duplicating it.
-  if (wins.length) {
-    const sd = document.createElement("div");
-    sd.className = "yore-switcher-row yore-switcher-row-action";
-    const sdGlyph = document.createElement("span");
-    sdGlyph.className = "yore-switcher-glyph px-icon px-grid-2x2";
-    const sdLabel = document.createElement("span");
-    sdLabel.className = "yore-switcher-label";
-    sdLabel.textContent = "Show desktop";
-    sd.appendChild(sdGlyph);
-    sd.appendChild(sdLabel);
-    sd.addEventListener("click", () => {
-      document.querySelector<HTMLElement>("yore-show-desktop")?.click();
+  const renderDrawer = (wins: Window[]) => {
+    if (!drawer) return;
+    if (!wins.length && drawerOpen.get()) {
       closeDrawer();
-    });
-    drawerEl.appendChild(sd);
-  }
-  if (!wins.length) {
-    const empty = document.createElement("div");
-    empty.className = "yore-switcher-empty";
-    empty.textContent = "No open windows";
-    drawerEl.appendChild(empty);
-    return;
-  }
-  for (const win of wins) {
-    const row = document.createElement("div");
-    row.className = "yore-switcher-row";
-    const minimized = win.classList.contains("minimized");
-    if (win.classList.contains("active") && !minimized) row.classList.add("active");
-    if (minimized) row.classList.add("min");
-    const glyph = document.createElement("span");
-    glyph.className = "yore-switcher-glyph";
-    paintGlyph(glyph, glyphForWindow(win));
-    const label = document.createElement("span");
-    label.className = "yore-switcher-label";
-    label.textContent = titleFor(win);
-    const close = document.createElement("button");
-    close.className = "yore-switcher-close";
-    close.type = "button";
-    close.setAttribute("aria-label", "Close " + titleFor(win));
-    close.addEventListener("click", (e) => {
-      e.stopPropagation();
-      // Fade + collapse the row before closing the underlying window so
-      // the drawer doesn't snap. The next TOPIC_WINDOWS_CHANGED rebuild
-      // refreshes the drawer with the row already gone.
-      row.classList.add("leaving");
-      setTimeout(() => closeWindow(win), 180);
-    });
-    row.addEventListener("click", () => {
-      if (win.classList.contains("minimized")) restoreWindow(win);
-      else bringToFront(win);
-      closeDrawer();
-    });
-    row.appendChild(glyph);
-    row.appendChild(label);
-    row.appendChild(close);
-    drawerEl.appendChild(row);
-  }
-}
+      return;
+    }
+    const models = wins
+      .map((win) => taskModels.get(taskButtonIdentity(win)))
+      .filter((model): model is TaskModel => !!model);
+    drawer.items.set(models);
+  };
+  const openDrawer = () => {
+    if (drawerOpen.get()) return closeDrawer();
+    const surface = new SwitcherSurface()
+      .controlId("yore-switcher-drawer")
+      .top("calc(40px + env(safe-area-inset-top))")
+      .left(0)
+      .right(0)
+      .bottom(0)
+      .maxH("none");
+    const content = new Box()
+      .flexCol()
+      .h("100%")
+      .bg(windowColor())
+      .borderBottom(accentColor(0.55))
+      .repeatingLinearGradient(0, [
+        { color: transparentColor(), position: px(0) },
+        { color: transparentColor(), position: px(1) },
+        { color: accentColor(0.05), position: px(1) },
+        { color: accentColor(0.05), position: px(2) },
+      ])
+      .scrollY();
+    const items = signal<TaskModel[]>(
+      listSemanticWindows()
+        .filter(isLead)
+        .map((win) => taskModels.get(taskButtonIdentity(win)))
+        .filter((model): model is TaskModel => !!model),
+    );
+    const showDesktop = new Box()
+      .flexRow()
+      .items("center")
+      .gap(8)
+      .minH(56)
+      .padX(18)
+      .size(16)
+      .borderBottom(accentColor(0.2))
+      .cursor("pointer")
+      .hover((s) => s.bg(accentColor(0.12)))
+      .child(new Icon("grid-2x2").w(18).h(18).flexNone())
+      .child(new Span("Show desktop"))
+      .onClick(() => {
+        toggleShowDesktop();
+        closeDrawer();
+      });
+    const rows = each(
+      items,
+      (model) => {
+        const win = model.win;
+        const row = new Box()
+          .flexRow()
+          .items("center")
+          .gap(8)
+          .minH(56)
+          .padX(18)
+          .size(16)
+          .borderBottom(accentColor(0.2))
+          .overflow("hidden")
+          .cursor("pointer")
+          .selected(model.pressed, (s) => s.bg(accentColor(0.12)))
+          .active((s) => s.bg(accentColor(0.18)))
+          .onClick(() => {
+            if (win.frameState().minimized) restoreWindow(win);
+            else win.activate();
+            closeDrawer();
+          });
+        const icon = new Glyph(model.glyph.get(), {
+          box: 18,
+          icon: 16,
+          overlay: 9,
+          overlayOffset: -3,
+          badge: 6,
+          accent: 1,
+        })
+          .color(accentColor(0.95))
+          .bindOpacity(computed(() => (model.minimized.get() ? 0.55 : 1)));
+        icon.own(effect(() => icon.spec(model.glyph.get())));
+        const label = new Span()
+          .bindText(model.title)
+          .ellipsis()
+          .grow()
+          .bindOpacity(computed(() => (model.minimized.get() ? 0.55 : 1)));
+        const close = new Button()
+          .type("button")
+          .flexNone()
+          .minW(0)
+          .p(0)
+          .w(36)
+          .h(36)
+          .inlineFlex()
+          .items("center")
+          .justify("center")
+          .noDrag()
+          .ariaLabel(`Close ${model.title.get()}`)
+          .child(new Icon("close").w(14).h(14))
+          .onClick((event) => {
+            event.consume();
+            collapseDrawerRow(row, () => closeWindow(win));
+          });
+        close.own(effect(() => close.ariaLabel(`Close ${model.title.get()}`)));
+        return row.children([icon, label, close]);
+      },
+      new Box().flexCol(),
+    );
+    content.children([showDesktop, rows]);
+    surface.child(content);
+    surface
+      .onOutsidePress((event) => {
+        if (event.targetWidgets.includes(switcher.id)) return;
+        closeDrawer();
+      })
+      .open(desktopEnvironment());
+    drawer = { surface, items };
+    drawerOpen.set(true);
+    surface.enter({ opacity: 0, translateY: -4 }, 140);
+  };
+  switcher.onClick(() => openDrawer());
 
-export function initTaskButtons() {
-  stripEl = document.querySelector(".yore-tasks");
-  if (!stripEl) return;
-  busOn(TOPIC_WINDOWS_CHANGED, rebuild);
-  // Live attribute changes (Filer setting `label` / `icon` per folder,
-  // Notes retitling on rename, etc.) don't go through TOPIC_WINDOWS_CHANGED,
-  // so observe label/icon attribute mutations across the tree and
-  // resync the strip when they fire on any window element (`<yore-window>` or
-  // a WindowSurface's `.yore-window` div — isWindowEl is tag-agnostic since
-  // Phase 3b/3c).
-  const obs = new MutationObserver((records) => {
-    for (const r of records) {
-      const t = r.target;
-      if (isWindowEl(t)) {
-        rebuild();
-        return;
+  const reconcile = () => {
+    const wins = listSemanticWindows().filter(isLead);
+    const live = new Set<string>();
+    for (const win of wins) {
+      const identity = taskButtonIdentity(win);
+      live.add(identity);
+      let model = taskModels.get(identity);
+      if (!model) {
+        const snap = isDesktopSwitching();
+        model = {
+          identity,
+          win,
+          title: signal(titleFor(win)),
+          glyph: signal(glyphForWindow(win)),
+          pressed: signal(false),
+          minimized: signal(false),
+          attention: signal(false),
+          presence: signal(true),
+          expanded: signal(snap),
+          wanted: true,
+          leaving: false,
+          leaveTimer: null,
+          enterFrame: null,
+          button: null,
+        };
+        taskModels.set(identity, model);
+        version.set(version.get() + 1);
+      } else {
+        model.wanted = true;
+        if (model.leaving) {
+          model.leaving = false;
+          if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
+          model.leaveTimer = null;
+          model.expanded.set(true);
+        }
+        model.presence.set(true);
+        if (isDesktopSwitching()) model.expanded.set(true);
+      }
+      updateModel(model);
+    }
+    for (const [identity, model] of taskModels) {
+      if (live.has(identity)) continue;
+      model.wanted = false;
+      // Off-desktop windows still exist — snap them off the bar so a cube
+      // face isn't captured with the previous desktop's departing button.
+      // Keep the model (expanded) so coming back is instant, not a 180ms
+      // enter that would mismatch the landed face.
+      // Closed windows keep the 180ms leave animation.
+      if (!model.win.frameState().closed) {
+        if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
+        model.leaveTimer = null;
+        model.leaving = false;
+        model.enterFrame?.();
+        model.enterFrame = null;
+        model.expanded.set(true);
+        model.presence.set(false);
+        version.set(version.get() + 1);
+        continue;
+      }
+      if (model.leaving) continue;
+      model.leaving = true;
+      if (model.button && model.presence.get()) {
+        model.expanded.set(false);
+        if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
+        model.leaveTimer = setTimeout(() => {
+          model.leaveTimer = null;
+          if (model.wanted) return;
+          model.leaving = false;
+          model.presence.set(false);
+          taskModels.delete(identity);
+          version.set(version.get() + 1);
+        }, 180);
+      } else {
+        if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
+        model.leaveTimer = null;
+        model.presence.set(false);
+        taskModels.delete(identity);
+        version.set(version.get() + 1);
       }
     }
-  });
-  obs.observe(document.body, {
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["label", "task-label", "icon", "data-icon-img", "attention"],
-  });
-  rebuild();
+    const ids = wins.map(taskButtonIdentity);
+    const next = order.get().filter((id) => {
+      const model = taskModels.get(id);
+      return !!model && model.presence.get();
+    });
+    for (const id of ids) if (!next.includes(id)) next.push(id);
+    order.set(next);
+    if (mobile) {
+      const switcherActiveWin = activeWindow(wins);
+      switcherActiveModel = switcherActiveWin
+        ? (taskModels.get(taskButtonIdentity(switcherActiveWin)) ?? null)
+        : null;
+      switcherHasAnyWindow.set(wins.length > 0);
+      switcherHasWindow.set(switcherActiveWin !== null);
+      switcherCloseLabel.set(
+        switcherActiveWin ? `Close ${titleFor(switcherActiveWin)}` : "Close window",
+      );
+      switcherLabel.set(
+        switcherActiveWin
+          ? titleFor(switcherActiveWin)
+          : wins.length
+            ? `${wins.length} windows`
+            : "—",
+      );
+      switcherGlyph.set(switcherActiveWin ? glyphForWindow(switcherActiveWin) : null);
+      if (drawerOpen.get()) renderDrawer(wins);
+    }
+  };
+
+  root.own(busOn(TOPIC_WINDOWS_CHANGED, reconcile));
+  root.own(onWindowResize(() => narrowViewport.set(viewport().width <= 640)));
+  root.own(() => closeDrawer());
+  reconcile();
+  return root;
 }

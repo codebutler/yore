@@ -30,15 +30,8 @@
 //   `FLAG_STORAGE` (or a typed field like `snapRegion`) is a finding.
 //
 // ── What did NOT move (honest scope, #874 W1) ────────────────────────────────
-// `js/window-manager/window-el.ts` is UNTOUCHED. The design doc has W1 absorb
-// it too, but it has 20+ importers across the tree (every taskbar/desktop/
-// scripting/game file that runs `document.querySelectorAll(WINDOW_SEL)` or asks
-// "is this window minimized"), and the epic forbids a compatibility re-export —
-// so absorbing it means either a shim or dragging 20 unrelated files into this
-// wave. Neither is acceptable, so its selector, its `closestWindow`/`isWindowEl`
-// predicates, and its `WindowEl` expando interface all stay where they are.
-// Those predicates become `handle.flag(...)` reads in the wave that carries
-// their callers (W3/W5), and the expandos become handle-keyed WeakMaps in W6.
+// The former selector/element helper module is retired. Callers that need
+// state use `flag(...)`; native lookup is confined to this platform boundary.
 //
 // ── The hosted-frame indirection (why geometry is not just `el.style`) ───────
 // When permanent html-in-canvas hosts are active, each window lives inside a
@@ -57,18 +50,15 @@
 // a seam. (W2 landed `onGeomSettled`'s listener registry + `emitGeomSettled`,
 // `onDisconnect`, and `desktopRoot()` — the frame inversion consumes all
 // three. The gesture/INTENT value events live on the frame widget itself,
-// `sdk/gui/window-surface.ts`, where the policy binders subscribe at mount.)
+// the semantic Window widget, where policy binders subscribe at mount.)
 
-import { El, pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
+import { pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
 
-/** The class a mounted window's frame element carries (a `WindowSurface`'s
- *  `.yore-window` div — the `<yore-window>` custom element is retired).
+/** The class carried by a renderer-owned application-window frame (the
+ *  `<yore-window>` custom element is retired).
  *  Deliberately private: the tree-wide `document.querySelectorAll(WINDOW_SEL)`
- *  callers still import the selector from `js/window-manager/window-el.ts`,
- *  because turning those queries into registry reads is W3's job and moving
- *  the constant alone would only relocate them. `sdk/platform/dom.ts` and
- *  `sdk/platform/engine-host.ts` keep their own private copies of the literal
- *  for the same reason they always have (no `js/` import from platform). */
+ *  native renderer owns the corresponding class and selector. Other platform
+ *  adapters keep private copies where they must inspect the native tree. */
 const WINDOW_CLASS = "yore-window";
 
 /** Class on the `<canvas>` that hosts a window when html-in-canvas hosting is
@@ -97,18 +87,6 @@ export type FrameGeom = {
   zIndex?: string | number | null;
 };
 
-/** The authored frame as raw CSS strings — what the frame box's inline style
- *  literally holds. The maximize/snap path stashes one of these and writes it
- *  back verbatim, so an empty string ("never authored") must survive the
- *  round-trip; `frame()` (numbers) would collapse that to 0. */
-export interface FrameSnapshot {
-  left: string;
-  top: string;
-  width: string;
-  height: string;
-  zIndex: string;
-}
-
 /** The complete enumerated state a window frame can be in. This is the typed
  *  replacement for the class/dataset soup — every entry maps to exactly one
  *  legacy marker in `FLAG_STORAGE` below, and that table is the audit: a class
@@ -122,22 +100,8 @@ export interface WindowFlags {
   maximized: boolean;
   /** Snapped/tiled to a screen region (see `snapRegion`). */
   snapped: boolean;
-  /**
-   * Window-shaded — rolled up to its titlebar (`WindowSurface.toggleCollapse`).
-   *
-   * The saved pre-collapse height that expanding restores (`WindowSurface`'s
-   * `data-collapsed-from-height`) deliberately gets NO typed field here, unlike
-   * `snapRegion`. It is not a state the window is IN; it is the value needed to
-   * LEAVE one — the exact role `_preMaxRect` plays for maximize/snap, which is
-   * likewise absent from this enumeration (it is a `WindowEl` expando, and the
-   * expandos become handle-keyed WeakMaps in W6 — see the module header). The
-   * region, by contrast, earns a field because two OTHER modules read it
-   * (`js/window-actions.ts`'s same-region toggle, the window-manager's re-tile);
-   * the collapse height has exactly one reader — the frame's own
-   * `toggleCollapse`, which writes and consumes it within one animation. Giving
-   * it a platform accessor with no caller would be guessing at a shape W5/W6
-   * will settle when it unifies this with `_preMaxRect`'s restore bookkeeping.
-   */
+  /** Window-shaded — rolled up to its titlebar. Restore geometry is private
+   *  renderer/policy state rather than a flag exposed to programs. */
   collapsed: boolean;
   /** Faded in and painting — the `.fade-in.visible` pair; a window without it
    *  rests at `opacity: 0`. */
@@ -158,6 +122,12 @@ export interface WindowFlags {
   /** Parked on a non-current virtual desktop. */
   offDesktop: boolean;
 }
+
+/** Native-only transitional/mechanical markers. Accepted semantic frame state
+ * is written through Window.applyFrameState and projected by the renderer. */
+export type WindowDeferredFlagPatch = Partial<
+  Pick<WindowFlags, "snapped" | "animating" | "userClosed" | "dirty" | "detached">
+>;
 
 type FlagStorage =
   | { kind: "class"; key: string }
@@ -217,12 +187,19 @@ function setProp(el: HTMLElement, prop: string, v: string | number | null | unde
 }
 
 function syncHostBacking(host: HTMLCanvasElement) {
-  // DPR-sized, matching js/html-canvas.ts's syncBackingStore + drawChild's
+  // DPR-sized, matching compositor.ts's syncBackingStore + drawChild's
   // device coordinates. Those three have to agree: a CSS-sized backing store
   // here renders the window at half size on a Retina display.
+  //
+  // Use the USED box, not style.width/height. Collapse writes the titlebar
+  // height onto style immediately and interpolates only the computed value
+  // — sizing the backing store from style snapped the bitmap to a shade
+  // on the first frame (expand still "worked" because the host jumped to
+  // full size and the body grew inside it).
   const dpr = window.devicePixelRatio || 1;
-  const cssW = parseFloat(host.style.width) || host.getBoundingClientRect().width || 1;
-  const cssH = parseFloat(host.style.height) || host.getBoundingClientRect().height || 1;
+  const box = host.getBoundingClientRect();
+  const cssW = box.width > 0 ? box.width : parseFloat(host.style.width) || 1;
+  const cssH = box.height > 0 ? box.height : parseFloat(host.style.height) || 1;
   const w = Math.max(1, Math.ceil(cssW * dpr));
   const h = Math.max(1, Math.ceil(cssH * dpr));
   if (host.width !== w) host.width = w;
@@ -251,11 +228,57 @@ export interface TitleEditOpts {
   onCancel(): void;
 }
 
+export interface WindowTitleRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface WindowKeySample {
+  key: string;
+  ctrl: boolean;
+  meta: boolean;
+  alt: boolean;
+  shift: boolean;
+  inText: boolean;
+  inLocalControl?: boolean;
+  preventDefault(): void;
+}
+
 /** The intern cache: one handle per window element for the element's lifetime
  *  (WeakMap — entries are collectable once the element is unreachable). Both
  *  entry points (`windowHandle()` and `WindowHandle._mint`) consult and
  *  populate THIS map, so duplicate minting is impossible by construction. */
 const handles = new WeakMap<object, WindowHandle>();
+
+type WindowCloseAction = (window?: WindowHandle) => void;
+type Teardown = () => void | Promise<void>;
+
+interface WindowPolicyState {
+  closeAction: WindowCloseAction | null;
+  dialogDismiss: (() => void) | null;
+  modalTeardown: Teardown | undefined;
+  sheetTeardown: Teardown | undefined;
+  geomKey: string | undefined;
+}
+
+const policyStates = new WeakMap<WindowHandle, WindowPolicyState>();
+
+function policyState(handle: WindowHandle): WindowPolicyState {
+  let state = policyStates.get(handle);
+  if (!state) {
+    state = {
+      closeAction: null,
+      dialogDismiss: null,
+      modalTeardown: undefined,
+      sheetTeardown: undefined,
+      geomKey: undefined,
+    };
+    policyStates.set(handle, state);
+  }
+  return state;
+}
 
 /**
  * One mounted desktop window, as everything above `sdk/platform/` sees it.
@@ -268,6 +291,13 @@ export class WindowHandle {
   /** @internal — construct via `windowHandle()`, never directly: a second
    *  handle for the same window would break every identity-keyed collection. */
   private constructor(private readonly win: HTMLElement) {}
+
+  /** @internal — native realization hook for renderer capabilities. Programs
+   * never receive this element; platform adapters use the interned handle to
+   * keep native ownership below the semantic window boundary. */
+  _platformElement(): HTMLElement {
+    return this.win;
+  }
 
   /** @internal — the interning factory's construction point. Interns HERE
    *  (an @internal marker can't restrict a public static during the staged
@@ -282,25 +312,6 @@ export class WindowHandle {
       handles.set(win, h);
     }
     return h;
-  }
-
-  // ── node access (the platform boundary) ─────────────────────────────────
-  /** This window's frame element as a platform node handle. For code being
-   *  ported OFF raw elements that still needs the full `El` surface (butler's
-   *  window glide reads `measure()`/`style()`); the not-yet-ported dom-typed
-   *  callers in `js/` reach the element through `El`'s documented transitional
-   *  `.raw`, so this module never grows a second escape hatch of its own. */
-  node(): El {
-    return new El(this.win);
-  }
-
-  /** The element that owns this window's desktop frame geometry — the host
-   *  `<canvas>` when html-in-canvas hosting is on, otherwise the window itself.
-   *  Above platform, prefer the geometry methods; this exists for the DOM-side
-   *  animation code (the sheet slide's transition + rAF bookkeeping) that W4/W6
-   *  port. */
-  frameNode(): El {
-    return new El(this.frameEl());
   }
 
   private frameEl(): HTMLElement {
@@ -320,6 +331,10 @@ export class WindowHandle {
    *  as `name` because HTML's `title` would render a native tooltip). */
   name(): string {
     return this.win.getAttribute("name") ?? "";
+  }
+  /** The user-facing titlebar label override, falling back to the window name. */
+  label(): string {
+    return this.win.getAttribute("label") ?? this.name();
   }
   /** The owning app id (`app="calc"`). */
   app(): string | null {
@@ -350,8 +365,8 @@ export class WindowHandle {
   /** Set the flags named in `patch`; untouched flags keep their value. Writes
    *  the exact legacy marker (`"1"` for a `data-*`, `""` for a bare attribute)
    *  so CSS and the un-ported readers see no difference. */
-  setFlags(patch: Partial<WindowFlags>): void {
-    for (const k of FLAG_KEYS) {
+  setFlags(patch: WindowDeferredFlagPatch): void {
+    for (const k of Object.keys(patch) as Array<keyof WindowDeferredFlagPatch>) {
       const v = patch[k];
       if (v === undefined) continue;
       const spec = FLAG_STORAGE[k];
@@ -381,31 +396,35 @@ export class WindowHandle {
     else this.win.dataset.snapRegion = region;
   }
 
+  /** The virtual desktop assigned to this frame, or undefined until the
+   *  workspace policy first stamps it. Workspace identity is a semantic
+   *  window value; the renderer keeps its legacy data marker private. */
+  workspace(): number | undefined {
+    const value = this.win.dataset.workspace;
+    if (value == null) return undefined;
+    const parsed = Number.parseInt(value, 10);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
+  /** Assign this frame to a virtual desktop. */
+  setWorkspace(index: number | undefined): void {
+    if (index == null) delete this.win.dataset.workspace;
+    else this.win.dataset.workspace = String(index);
+  }
+
   // ── geometry ────────────────────────────────────────────────────────────
   /** The authored frame in CSS px, falling back to the frame's layout box for
    *  a dimension that was never authored. The layout coordinates every drag,
    *  clamp, cascade, and dock computation works in. */
   frame(): FrameRect {
-    const f = this.frameStyle();
     const box = this.frameEl();
+    const style = box.style;
     const r = box.getBoundingClientRect();
     return {
-      left: parseFloat(f.left) || 0,
-      top: parseFloat(f.top) || 0,
-      width: parseFloat(f.width) || r.width || 0,
-      height: parseFloat(f.height) || r.height || 0,
-    };
-  }
-
-  /** The authored frame as raw CSS strings — see `FrameSnapshot`. */
-  frameStyle(): FrameSnapshot {
-    const box = this.frameEl();
-    return {
-      left: box.style.left,
-      top: box.style.top,
-      width: box.style.width,
-      height: box.style.height,
-      zIndex: box.style.zIndex,
+      left: parseFloat(style.left) || 0,
+      top: parseFloat(style.top) || 0,
+      width: parseFloat(style.width) || r.width || 0,
+      height: parseFloat(style.height) || r.height || 0,
     };
   }
 
@@ -452,7 +471,7 @@ export class WindowHandle {
    *
    * The authored sizes ARE the screen sizes: the DPR lives in the host's
    * backing store and in drawChild's draw coordinates, never in the hit-test
-   * matrix (js/html-canvas.ts). This used to multiply by devicePixelRatio to
+   * matrix (compositor.ts). This used to multiply by devicePixelRatio to
    * cancel a DPR scale that shouldn't have been there — which is also why every
    * window painted 2× on a Retina display.
    */
@@ -506,17 +525,68 @@ export class WindowHandle {
     }
   }
 
-  // ── chrome / per-window presentation ────────────────────────────────────
-  /** The structural frame skin (`skin="paper"` — Stickies' note look), or null
-   *  for the standard frame. */
-  skin(): string | null {
-    return this.win.getAttribute("skin");
-  }
-  setSkin(skin: string | null): void {
-    if (skin == null) this.win.removeAttribute("skin");
-    else this.win.setAttribute("skin", skin);
+  /** Apply a renderer-owned transition to the outer frame box. */
+  private applyTransition(value: string): void {
+    this.frameEl().style.transition = value;
   }
 
+  /** Apply a transient compositor transform to the outer frame box. */
+  private applyTransform(value: string, origin = "center"): void {
+    const frame = this.frameEl();
+    frame.style.transformOrigin = origin;
+    frame.style.transform = value;
+  }
+
+  /** Force layout of the outer frame before a transition write. */
+  private forceFrameLayout(): void {
+    void this.frameEl().offsetHeight;
+  }
+
+  /** Clear a transient frame transform and its origin. */
+  private clearTransform(): void {
+    const frame = this.frameEl();
+    frame.style.transform = "";
+    frame.style.transformOrigin = "";
+  }
+
+  /** Run the renderer-owned affine window animation used by taskbar morphs. */
+  runFrameAnimation(spec: {
+    readonly target: FrameRect;
+    readonly direction: "minimize" | "restore";
+    readonly durationMs: number;
+  }): Promise<void> {
+    const from = this.screenRect();
+    const dx = spec.target.left + spec.target.width / 2 - (from.left + from.width / 2);
+    const dy = spec.target.top + spec.target.height / 2 - (from.top + from.height / 2);
+    const sx = from.width ? spec.target.width / from.width : 0.1;
+    const sy = from.height ? spec.target.height / from.height : 0.1;
+    const transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+    if (spec.direction === "minimize") {
+      this.applyTransition(`transform ${spec.durationMs}ms ease`);
+      this.forceFrameLayout();
+      this.applyTransform(transform);
+    } else {
+      this.applyTransition("none");
+      this.applyTransform(transform);
+      this.forceFrameLayout();
+      this.applyTransition(`transform ${spec.durationMs}ms ease`);
+      this.applyTransform("");
+    }
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        this.clearTransform();
+        this.applyTransition("");
+        resolve();
+      }, spec.durationMs);
+    });
+  }
+
+  /** Set the outer frame height used by desktop maximize/snap policy. */
+  applyHeight(height: number): void {
+    this.setFrame({ height });
+  }
+
+  // ── chrome / per-window presentation ────────────────────────────────────
   /** The window's color id (`data-color`) — the skin's palette selector, read
    *  back by the app that owns the window and by its context menu. */
   colorId(): string | undefined {
@@ -532,14 +602,64 @@ export class WindowHandle {
   pinned(): boolean {
     return this.win.hasAttribute("sticky");
   }
-  setPinned(on: boolean): void {
-    if (on) {
-      this.win.setAttribute("sticky", "");
-      this.win.setAttribute("no-task-button", "");
-    } else {
-      this.win.removeAttribute("sticky");
-      this.win.removeAttribute("no-task-button");
-    }
+  /** Raised in the dedicated always-on-top z band. */
+  alwaysOnTop(): boolean {
+    return this.win.hasAttribute("always-on-top");
+  }
+  /** Group members may opt into independent click-to-raise ordering. */
+  independentStack(): boolean {
+    return this.win.hasAttribute("independent-stack");
+  }
+  /** Whether policy may maximize or snap this frame. */
+  canMaximize(): boolean {
+    return !this.win.hasAttribute("no-maximize");
+  }
+  /** Whether this frame participates in activation/focus policy. */
+  canActivate(): boolean {
+    return !this.win.hasAttribute("no-activate");
+  }
+  /** True for the root window in a docked multi-window group. */
+  clusterLead(): boolean {
+    return this.win.hasAttribute("group-lead");
+  }
+
+  /** Update the persisted dock relationship for this cluster member. */
+  setDock(targetName: string, side: string, align?: string): void {
+    this.win.dataset.dockTo = targetName;
+    this.win.dataset.dockSide = side;
+    if (align) this.win.dataset.dockAlign = align;
+  }
+
+  /** Cluster topology values kept behind the opaque frame capability. */
+  dockTarget(): string | null {
+    return this.win.dataset.dockTo ?? null;
+  }
+  dockSide(): string | null {
+    return this.win.dataset.dockSide ?? null;
+  }
+  dockAlign(): string {
+    return this.win.dataset.dockAlign ?? "start";
+  }
+  dockFitHeight(): boolean {
+    return this.win.hasAttribute("dock-fit-height");
+  }
+  dockFitWidth(): boolean {
+    return this.win.getAttribute("dock-fit-width") !== "false";
+  }
+  setEdgeCovered(covered: boolean): void {
+    if (covered) this.win.dataset.edgeCovered = "1";
+    else delete this.win.dataset.edgeCovered;
+  }
+
+  /** Paint the transient frame state used while cluster members are carried. */
+  setDragVisual(phase: "dragging" | "settling"): void {
+    this.win.style.transition = phase === "dragging" ? "none" : "";
+    this.win.classList.toggle("dragging", phase === "dragging");
+    this.win.classList.toggle("settling", phase === "settling");
+  }
+
+  clearSettlingVisual(): void {
+    this.win.classList.remove("settling");
   }
 
   /** Set a CSS custom property on the frame. Custom properties inherit through
@@ -549,13 +669,232 @@ export class WindowHandle {
     this.win.style.setProperty(name, value);
   }
 
+  /** Set the semantic title through the frame owner's installed title hook. */
+  setTitle(title: string): void {
+    (this.win as HTMLElement & { setTitle?: (value: string) => void }).setTitle?.(title);
+  }
+
+  /** Toggle the guest-client decoration mode used by Wayland surfaces. */
+  setClientDecorated(on: boolean): void {
+    this.win.classList.toggle("wl-csd", on);
+    this.win.toggleAttribute("no-titlebar", on);
+    this.win.toggleAttribute("no-resize", on);
+  }
+
+  /** Control overflow on the implementation-owned body host. */
+  setBodyOverflow(value: string): void {
+    const body = this.win.querySelector<HTMLElement>(".yore-window-body");
+    if (body) body.style.overflow = value;
+  }
+
+  /** Activate/raise through the frame owner's installed policy hook. */
+  activate(): void {
+    (this.win as HTMLElement & { activate?: () => void }).activate?.();
+  }
+
+  /** Remove this frame immediately after its owning policy has completed teardown. */
+  destroy(): void {
+    this.win.remove();
+  }
+
+  /** Transform-free layout size for placement policy. */
+  offsetSize(): { width: number; height: number } {
+    const frame = this.frameEl();
+    return { width: frame.offsetWidth, height: frame.offsetHeight };
+  }
+
+  observeSize(fn: (width: number, height: number) => void): Dispose {
+    const frame = this.frameEl();
+    const observer = new ResizeObserver(() => {
+      const { offsetWidth: width, offsetHeight: height } = frame;
+      fn(width, height);
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }
+
+  setIcon(icon: string | null): void {
+    if (icon == null) this.win.removeAttribute("icon");
+    else this.win.setAttribute("icon", icon);
+  }
+
+  /** Override the taskbar button caption (`task-label`). Null restores the
+   *  titlebar label. The taskbar watches this attribute live. */
+  setTaskLabel(label: string | null): void {
+    if (label == null) this.win.removeAttribute("task-label");
+    else this.win.setAttribute("task-label", label);
+  }
+
+  setIconImage(imageUrl: string | null | undefined): void {
+    if (imageUrl) this.win.dataset.iconImg = imageUrl;
+    else delete this.win.dataset.iconImg;
+  }
+
+  setCloseAction(action: WindowCloseAction | null): void {
+    policyState(this).closeAction = action;
+  }
+
+  closeAction(): WindowCloseAction | null {
+    return policyState(this).closeAction;
+  }
+
+  setDialogDismissAction(action: (() => void) | null): void {
+    policyState(this).dialogDismiss = action;
+  }
+
+  dialogDismiss(): void {
+    policyState(this).dialogDismiss?.();
+  }
+
+  setModalTeardown(teardown: Teardown | undefined): void {
+    policyState(this).modalTeardown = teardown;
+  }
+
+  restoreModalTeardown(teardown: Teardown): boolean {
+    const state = policyState(this);
+    if (state.modalTeardown !== undefined) return false;
+    state.modalTeardown = teardown;
+    return true;
+  }
+
+  takeModalTeardown(): Teardown | undefined {
+    const state = policyState(this);
+    const teardown = state.modalTeardown;
+    state.modalTeardown = undefined;
+    return teardown;
+  }
+
+  setSheetTeardown(teardown: Teardown | undefined): void {
+    policyState(this).sheetTeardown = teardown;
+  }
+
+  restoreSheetTeardown(teardown: Teardown): boolean {
+    const state = policyState(this);
+    if (state.sheetTeardown !== undefined) return false;
+    state.sheetTeardown = teardown;
+    return true;
+  }
+
+  takeSheetTeardown(): Teardown | undefined {
+    const state = policyState(this);
+    const teardown = state.sheetTeardown;
+    state.sheetTeardown = undefined;
+    return teardown;
+  }
+
+  setStatusOpen(open: boolean): void {
+    this.win.toggleAttribute("data-status-open", open);
+  }
+
+  instanceKey(): string | undefined {
+    return this.win.dataset.instanceKey;
+  }
+
+  minId(): string | null {
+    return this.win.dataset.minId ?? null;
+  }
+
+  /** Let renderer-owned visibility transitions restart after a state write. */
+  settleVisibility(): void {
+    void this.win.offsetWidth;
+  }
+
+  setGeomKey(key: string | null): void {
+    policyState(this).geomKey = key == null ? undefined : key;
+  }
+
+  geomKey(): string | undefined {
+    return policyState(this).geomKey;
+  }
+
+  onFlagsChange(fn: () => void): Dispose {
+    const observer = new MutationObserver(fn);
+    observer.observe(this.win, { attributes: true, attributeFilter: ["class", "data-closed"] });
+    return () => observer.disconnect();
+  }
+
   /** In-place editing of the titlebar label — see `TitleEditOpts`. The
    *  frame (`sdk/gui/window-surface.ts`, which owns the label DOM) registers
    *  the implementation at construction; the handle is the program-facing
    *  contract. A window with no titlebar label returns a no-op Dispose.
    *  W6 converts `installDocumentRename` onto this. */
   beginTitleEdit(opts: TitleEditOpts): Dispose {
-    return this.titleEditProvider ? this.titleEditProvider(opts) : () => {};
+    if (this.titleEditProvider) return this.titleEditProvider(opts);
+    const label = this.win.querySelector<HTMLElement>(
+      ".yore-titlebar > .yore-title > .yore-title-label",
+    );
+    if (!label) return () => {};
+    const prior = label.textContent ?? "";
+    let done = false;
+    label.textContent = opts.initial;
+    label.setAttribute("contenteditable", "plaintext-only");
+    const selection = document.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    label.focus();
+    const finish = (commit: boolean) => {
+      if (done) return;
+      done = true;
+      label.removeAttribute("contenteditable");
+      const value = label.textContent?.trim() ?? "";
+      label.textContent = commit ? value : prior;
+      label.removeEventListener("keydown", onKey);
+      label.removeEventListener("blur", onBlur);
+      if (commit) opts.onCommit(value);
+      else opts.onCancel();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        finish(true);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        finish(false);
+      }
+    };
+    const onBlur = () => finish((label.textContent ?? "").trim() !== opts.initial);
+    label.addEventListener("keydown", onKey);
+    label.addEventListener("blur", onBlur);
+    return () => finish(false);
+  }
+
+  /** Read the title region's viewport rectangle as values. */
+  titleRect(): WindowTitleRect | null {
+    const title = this.win.querySelector<HTMLElement>(".yore-titlebar > .yore-title");
+    if (!title) return null;
+    const rect = title.getBoundingClientRect();
+    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  }
+
+  /** Observe title clicks without handing a native event to policy code. */
+  onTitleClick(fn: (clickCount: number) => void): Dispose {
+    const title = this.win.querySelector<HTMLElement>(".yore-titlebar > .yore-title");
+    if (!title) return () => {};
+    const listener = (event: MouseEvent) => {
+      event.stopPropagation();
+      if (this.win.querySelector(".yore-title-label[contenteditable]")) return;
+      fn(event.detail);
+    };
+    title.addEventListener("click", listener);
+    return () => title.removeEventListener("click", listener);
+  }
+
+  /** Observe title double-clicks without exposing the title-label element. */
+  onTitleDoubleClick(fn: () => void): Dispose {
+    const label = this.win.querySelector<HTMLElement>(
+      ".yore-titlebar > .yore-title > .yore-title-label",
+    );
+    if (!label) return () => {};
+    const listener = (event: MouseEvent) => {
+      event.stopPropagation();
+      event.preventDefault();
+      if (label.isContentEditable) return;
+      fn();
+    };
+    label.addEventListener("dblclick", listener);
+    return () => label.removeEventListener("dblclick", listener);
   }
   private titleEditProvider: ((opts: TitleEditOpts) => Dispose) | null = null;
   /** @internal — the frame registers its label-edit implementation here. */
@@ -601,7 +940,7 @@ export class WindowHandle {
   /** Fires ONCE when the window leaves the document for good. Backed by one
    *  shared platform observer (see `sweepDisconnected`), with the same
    *  deferred `isConnected` recheck the retired frame-side watcher had, so a
-   *  permanent wrap into a nested `yore-win-host` canvas (html-canvas's
+   *  permanent wrap into a nested `yore-win-host` canvas (compositor's
    *  `wrapWindow` — the element never leaves the document) can't false-fire.
    *  The window-manager's registry uses this to unregister on removal. */
   onDisconnect(fn: () => void): Dispose {
@@ -636,7 +975,13 @@ export class WindowHandle {
   /** Right-click anywhere inside the window, as a `PointerSample` (never a raw
    *  MouseEvent) — the caller decides whether to `preventDefault()`. */
   onContextMenu(fn: (p: PointerSample) => void): Dispose {
-    return this.node().on("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)));
+    return (() => {
+      const controller = new AbortController();
+      this.win.addEventListener("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)), {
+        signal: controller.signal,
+      });
+      return () => controller.abort();
+    })();
   }
 }
 
@@ -692,7 +1037,7 @@ export function desktopRoot(): HTMLElement {
  *   otherwise, and minted a SECOND handle whose "element" was a `WindowHandle`
  *   — nothing failed at that point; it exploded the first time some method
  *   touched `classList`/`dataset`. `windowAt()` below has always opened with
- *   this guard, and the two have to agree on the same input. `El.closestWindow()`
+ *   this guard, and the two have to agree on the same input. `elementWindow()`
  *   returning a handle (#874 W1) made the slip easy to write.
  * * a non-object argument throws here, naming this function, instead of
  *   surfacing as a `WeakMap` "Invalid value used as weak map key" TypeError
@@ -711,8 +1056,8 @@ export function windowHandle(win: unknown): WindowHandle {
 /**
  * The handle for `v` when `v` IS a window frame (or already a handle) — null
  * for anything else, including a descendant of a window. The handle-aware
- * replacement for `isWindowEl`-style guards on a value that may now arrive as
- * either (a `parent` option, after `El.closestWindow()` started returning
+ * replacement for element-style guards on a value that may now arrive as
+ * either (a `parent` option, after `elementWindow()` started returning
  * handles).
  */
 export function windowAt(v: unknown): WindowHandle | null {

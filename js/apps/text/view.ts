@@ -2,7 +2,7 @@
 // read-only / session banner, the CodeMirror editor split against a live
 // markdown/html preview, and the yore-statusbar (line/col + word/char counts, a
 // preview-toggle eye, and the collab share-status chip). Everything ELSE about
-// a Text window (file load/save, document-window chrome, collab session, peer
+// a Text window (file load/save, document-window window, collab session, peer
 // windows, followById) is lifecycle driven by index.ts over this file's small
 // imperative handle. Pure filename→kind / counting logic lives in text-model.ts.
 //
@@ -10,24 +10,25 @@
 // inline style; colors come from the token helpers so dark mode flips for free.
 
 import {
-  Window,
   Box,
   Label,
   GhostButton,
-  Glyph,
+  Icon,
   StatusBar,
   Spacer,
   SplitView,
   CodeEditor,
-  ContentFrame,
+  WebView,
   ShareStatus,
-  signal,
-  computed,
-  fg,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  type CodeEditorLanguage,
   type CodeEditorSelection,
   type ShareStatusInfo,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import {
   SPLIT_KEY,
   SPLIT_MIN,
@@ -41,7 +42,7 @@ import {
 
 export interface TextViewOpts {
   initialDoc: string;
-  language: string | null;
+  language: CodeEditorLanguage;
   readOnly: boolean;
   onChange: (value: string) => void;
   onUserEdit: () => void;
@@ -73,7 +74,7 @@ export interface TextViewHandle {
   dispose(): void;
 }
 
-export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextViewHandle {
+function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dispose"> {
   const bannerText = signal<string | null>(null);
   const previewVisible = signal(false);
   const previewToggleVisible = signal(false);
@@ -101,12 +102,7 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
 
   // Sandboxed preview: the empty sandbox neutralizes an .html file's <script>
   // so it can't run against the app; srcdoc is driven by setPreviewHtml.
-  const previewFrame = new ContentFrame()
-    .sandbox("")
-    .grow()
-    .minW(0)
-    .h("100%")
-    .bg("var(--bg-window)");
+  const previewFrame = new WebView().sandbox("").grow().minW(0).bg(bgWindow());
 
   const split = new SplitView(editor, previewFrame, {
     mode: "ratio",
@@ -126,18 +122,12 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
   const sep = () => new Label().text("·").color(fg(0.45)).padX(2);
 
   const previewToggle = new GhostButton()
-    .child(new Glyph("px-eye"))
+    .child(new Icon("eye").w(14).h(14))
     .tooltip("Hide preview")
     .onClick(() => opts.onPreviewToggle())
     .bindHidden(computed(() => !previewToggleVisible.get()))
-    .bindAttr(
-      "aria-pressed",
-      computed(() => (previewToggleActive.get() ? "true" : "false")),
-    )
-    .bindStyle(
-      "opacity",
-      computed(() => (previewToggleActive.get() ? "1" : "0.5")),
-    );
+    .bindPressed(previewToggleActive)
+    .bindOpacity(computed(() => (previewToggleActive.get() ? 1 : 0.5)));
 
   const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
 
@@ -152,14 +142,8 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
     .child(previewToggle)
     .child(shareStatus);
 
-  const root = new Window(chrome)
-    .flexCol()
-    .boxBorder()
-    .fill()
-    .bg("var(--bg-window)")
-    .child(banner)
-    .child(split)
-    .child(statusbar);
+  window.flexCol().fill().bg(bgWindow());
+  const root = window.child(banner).child(split).child(statusbar);
 
   return {
     root,
@@ -170,7 +154,7 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
       chars.text(charsLabel(c));
     },
     setPreviewHtml: (html) => {
-      previewFrame.srcdoc(html);
+      previewFrame.document(html);
     },
     setPreviewVisible: (v) => previewVisible.set(v),
     setPreviewToggleVisible: (v) => previewToggleVisible.set(v),
@@ -181,6 +165,9 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
     setBanner: (text) => bannerText.set(text),
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
-    dispose: () => root.dispose(),
   };
+}
+
+export function buildTextView(window: Window, opts: TextViewOpts): TextViewHandle {
+  return mountView(window, (cx) => textView(cx.window, opts));
 }

@@ -1,117 +1,70 @@
-// Invaders windowed entry. No walls; bullets and bombs travel freely
-// between the player and the alien fleet.
-//
-// DOM-free (#627 Phase 3 §2): checked with the no-DOM lib by
-// tsconfig.nodom.json. Not a toolkit app — it drives yore-window/toy-shell
-// directly, same shape as the other toy games (see js/lib/toy-shell-types.ts
-// for the shared host contract). Every window handle this file touches is
-// opaque (`unknown`) — it never unwraps one itself.
+// Invaders windowed entry. The game is composed from the shared toolkit
+// shell and hosted by the semantic application Window.
 
-import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import { isWindowMinimized } from "../../window-manager/window-el.ts";
+import { toolkitApp } from "../../gui-app.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
-import { importCss } from "../../css-import.ts";
+import { Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
-import { createEl, type El } from "../../../sdk/platform/dom.ts";
-
-// The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
-// that buildToyShell adopts into `document` doesn't reach the shadow root.
-// Adopt the same sheet into the root via the `styles` manifest field —
-// importCss is per-URL cached, so this shares the one sheet, no duplication.
-const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
 
 const TITLE = "Invaders";
 const APP_ID = "invaders-app";
 
+interface InvadersWindow {
+  host: ToyHost;
+  game: ToyGameHandle | null;
+  score: Span;
+  lives: Span;
+}
+
 export function create() {
-  let win: unknown = null;
-  let host: ToyHost | null = null;
-  let game: ToyGameHandle | null = null;
-  let scoreEl: El | null = null;
-  let livesEl: El | null = null;
-  let mountPromise: Promise<void> | null = null;
+  let app: ReturnType<typeof toolkitApp<InvadersWindow>>;
 
-  function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID);
-    return !!w && !isWindowMinimized(w);
-  }
-
-  async function show(): Promise<void> {
-    await ensureMounted();
-    showWindowGroup(win);
-    if (!game && host) {
-      game = createGame(host, { onState: applyState });
-      host.requestQuit = () => hide();
-    }
-  }
-
-  function hide(): void {
-    if (win) hideWindowGroup(win);
-  }
-
-  function onQuit(): void {
-    if (game) {
-      game.destroy();
-      game = null;
-    }
-    if (host) {
-      host.teardown();
-      host = null;
-    }
-    win = null;
-    scoreEl = null;
-    livesEl = null;
-    mountPromise = null;
-  }
-
-  function applyState(state: ToyGameState): void {
-    if (scoreEl) scoreEl.text("SCORE " + state.score);
-    if (livesEl) livesEl.text("LIVES " + state.lives);
-  }
-
-  function ensureMounted(): Promise<void> {
-    if (!mountPromise) mountPromise = buildWindow();
-    return mountPromise;
-  }
-
-  async function buildWindow(): Promise<void> {
-    const { wrapper, toolbar, area, statusbar } = buildToyShell();
-
-    const restartBtn = createEl("button");
-    restartBtn.addClass("yore-toolbar-btn");
-    restartBtn.text("New Game");
-    toolbar.append(restartBtn);
-
-    scoreEl = createEl("span");
-    scoreEl.text("SCORE 0");
-    livesEl = createEl("span");
-    livesEl.text("LIVES 3");
-    const spacer = createEl("span");
-    spacer.addClass("spacer");
-    statusbar.append(scoreEl);
-    statusbar.append(spacer);
-    statusbar.append(livesEl);
-
-    win = await mountWindow({
+  app = toolkitApp(
+    {
       app: APP_ID,
       title: TITLE,
       singleton: true,
       minimized: true,
-      isolated: true,
-      styles: [shellSheet],
       minWidth: 360,
       minHeight: 360,
       width: 640,
       height: 480,
-      body: wrapper,
-    });
+    },
+    (window: Window): InvadersWindow => {
+      const { wrapper, toolbar, area, statusbar } = buildToyShell();
+      const value = {} as InvadersWindow;
 
-    restartBtn.on("click", () => game?.restart());
+      const restart = new ToolButton("New Game").onClick(() => value.game?.restart());
+      toolbar.child(restart);
 
-    host = makeWindowedHost({ area, win, pointerEvents: "auto" });
-  }
-
-  return { show, hide, isVisible, onQuit };
+      value.score = new Span("SCORE 0");
+      value.lives = new Span("LIVES 3");
+      statusbar.child(value.score).child(new Spacer()).child(value.lives);
+      window.child(wrapper);
+      value.host = makeWindowedHost({ area, win: window, pointerEvents: "auto" });
+      value.game = null;
+      return value;
+    },
+    {
+      onShow(value) {
+        if (!value.game) {
+          value.game = createGame(value.host, {
+            onState(state: ToyGameState) {
+              value.score.text("SCORE " + state.score);
+              value.lives.text("LIVES " + state.lives);
+            },
+          });
+        }
+        value.host.requestQuit = () => app.hide();
+      },
+      onQuit(value) {
+        value.game?.destroy();
+        value.game = null;
+        value.host.teardown();
+      },
+    },
+  );
+  return app;
 }

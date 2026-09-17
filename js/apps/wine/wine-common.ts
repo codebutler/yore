@@ -6,10 +6,11 @@
 
 import type { GuestFs } from "./mirror.ts";
 import type { WineDecorations } from "./settings.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 // ── Shared driver surface (formerly in wine-window.ts) ──────────────────────
 // The runner's public types, kept DOM-free so both the worker driver
-// (wine-worker-shell.ts, dom-registered) and the app lifecycle (index.ts,
+// (wine-worker-shell.ts, platform-capability-backed) and the app lifecycle (index.ts,
 // no-DOM) can import them.
 
 export interface WineBootInput {
@@ -53,7 +54,7 @@ export interface WineCallbacks {
   onFailed?: (message: string) => void;
   setTitle: (title: string) => void;
   /** The primary yore-window element (set by index.ts right after mount). */
-  getPrimaryWin: () => unknown;
+  getPrimaryWin: () => Window | null;
 }
 
 /** Sanitize a launch key into an ASCII token safe for the window `group`

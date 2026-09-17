@@ -4,90 +4,40 @@
 import { registerService, type TcpConn } from "../vnet/services.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "./config.ts";
+import {
+  loadSshServer,
+  type SshServerEngine,
+  type SshServerSession,
+} from "../../sdk/platform/vendors/ssh.ts";
+import {
+  readLocalStorage,
+  removeLocalStorage,
+  writeLocalStorage,
+} from "../../sdk/platform/storage.ts";
 
 export const SSH_PORT = 22;
 const HOST_KEY_LS = "yore.shellServer.sshHostKeyPem";
 const PASSWORD_LS = "yore.shellServer.sshPassword"; // empty = NoClientAuth
 
 let handle: { port: number; unregister: () => void } | null = null;
-let enginePromise: Promise<SshEngine> | null = null;
 
-interface SshEngine {
-  serve(opts: Record<string, unknown>): Promise<unknown>;
-  generateHostKey(): { pem?: string; error?: string };
-}
-
-interface GoWasm {
-  importObject: WebAssembly.Imports;
-  run(instance: WebAssembly.Instance): void;
-}
-
-declare global {
-  // eslint-disable-next-line no-var
-  var __cbSshServer: SshEngine | undefined;
-  // eslint-disable-next-line no-var
-  var Go: (new () => GoWasm) | undefined;
-}
-
-async function loadEngine(): Promise<SshEngine> {
-  if (globalThis.__cbSshServer) return globalThis.__cbSshServer;
-  if (enginePromise) return enginePromise;
-  enginePromise = (async () => {
-    const execUrl = new URL("../../vendor/ssh-server/wasm_exec.js", import.meta.url);
-    const wasmUrl = new URL("../../vendor/ssh-server/ssh-server.wasm", import.meta.url);
-    await new Promise<void>((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = String(execUrl);
-      s.onload = () => resolve();
-      s.onerror = () => reject(new Error("ssh: failed to load wasm_exec.js"));
-      document.head.appendChild(s);
-    });
-    if (!globalThis.Go) throw new Error("ssh: Go runtime missing");
-    const go = new globalThis.Go();
-    const result = await WebAssembly.instantiateStreaming(fetch(String(wasmUrl)), go.importObject);
-    go.run(result.instance);
-    for (let i = 0; i < 50 && !globalThis.__cbSshServer; i++) {
-      await new Promise((r) => setTimeout(r, 10));
-    }
-    if (!globalThis.__cbSshServer) throw new Error("ssh: engine did not export __cbSshServer");
-    return globalThis.__cbSshServer;
-  })();
-  return enginePromise;
-}
-
-function getHostKeyPem(engine: SshEngine): string {
-  try {
-    const existing = localStorage.getItem(HOST_KEY_LS);
-    if (existing && existing.includes("PRIVATE KEY")) return existing;
-  } catch {
-    /* */
-  }
+function getHostKeyPem(engine: SshServerEngine): string {
+  const existing = readLocalStorage(HOST_KEY_LS);
+  if (existing?.includes("PRIVATE KEY")) return existing;
   const gen = engine.generateHostKey();
   if (gen.error || !gen.pem) throw new Error(gen.error || "ssh: host key gen failed");
-  try {
-    localStorage.setItem(HOST_KEY_LS, gen.pem);
-  } catch {
-    /* */
-  }
+  writeLocalStorage(HOST_KEY_LS, gen.pem);
   return gen.pem;
 }
 
 function getPassword(): string {
-  try {
-    return localStorage.getItem(PASSWORD_LS) || "";
-  } catch {
-    return "";
-  }
+  return readLocalStorage(PASSWORD_LS) || "";
 }
 
 /** Optional password for SSH auth. Empty = NoClientAuth (LAN-trust). */
 export function setSshPassword(password: string) {
-  try {
-    if (password) localStorage.setItem(PASSWORD_LS, password);
-    else localStorage.removeItem(PASSWORD_LS);
-  } catch {
-    /* */
-  }
+  if (password) writeLocalStorage(PASSWORD_LS, password);
+  else removeLocalStorage(PASSWORD_LS);
 }
 
 export function startSshTcp(opts: { port?: number } = {}): void {
@@ -138,7 +88,7 @@ export function isSshListening(): boolean {
 }
 
 async function handleSshConn(conn: TcpConn): Promise<void> {
-  const engine = await loadEngine();
+  const engine = await loadSshServer();
   const hostKeyPem = getHostKeyPem(engine);
   const password = getPassword();
   const writer = conn.writable.getWriter();
@@ -195,14 +145,7 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
       writer.close().catch(() => {});
       reader.cancel().catch(() => {});
     },
-    onShell: (session: {
-      cols: number;
-      rows: number;
-      write: (u8: Uint8Array) => void;
-      onData: (cb: (u8: Uint8Array) => void) => void;
-      onResize: (cb: (cols: number, rows: number) => void) => void;
-      close: () => void;
-    }) => {
+    onShell: (session: SshServerSession) => {
       const shellSurface = {
         onData(cb: (b: Uint8Array) => void) {
           session.onData(cb);

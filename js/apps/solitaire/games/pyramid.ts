@@ -394,7 +394,7 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
   }
 
   table
-    .onPress((t) => {
+    .onCardPress((t) => {
       if (t.pile === "stock") {
         onStockClick();
         return;

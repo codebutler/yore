@@ -1,117 +1,188 @@
+import { desktopEnvironment } from "../ui-environment.ts";
 // Taskbar hover previews — a live thumbnail of the window above its task
-// button, the way Windows 7+ does it. Built on permanent html-canvas hosts:
-// we copy the warm window-host bitmap and downscale it into the popover.
-// Minimized hosts keep their last painted frame (display:none) — copy
-// without requestPaint so we don't blank them. No-op when hosts are off.
+// button. The button and popover are toolkit widgets; only window capture
+// crosses the system's semantic window-preview capability.
 
-import { hostsEnabled, captureWindow } from "../html-canvas.ts";
+import {
+  Canvas,
+  Span,
+  Surface,
+  foregroundColor,
+  rgbColor,
+  windowColor,
+} from "../../sdk/gui/toolkit.ts";
+import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
+import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
+import { taskbarEdge } from "./edge.ts";
+import {
+  captureWindowPreview,
+  previewCaptureEnabled,
+  type WindowPreviewCapture,
+} from "../window-manager/window-preview.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
 const MAX_H = 160;
 
-let popover: HTMLDivElement | null = null;
-let titleEl: HTMLDivElement | null = null;
-let thumbEl: HTMLCanvasElement | null = null;
-let hideTimer: ReturnType<typeof setTimeout> | undefined;
+type PreviewAnchor = Pick<Widget, "rect" | "onHoverChange" | "onClick" | "own">;
 
-function ensurePopover() {
-  if (popover) return;
-  popover = document.createElement("div");
-  popover.className = "yore-task-preview";
-  popover.setAttribute("aria-hidden", "true");
-  titleEl = document.createElement("div");
-  titleEl.className = "yore-task-preview-title";
-  thumbEl = document.createElement("canvas");
-  thumbEl.className = "yore-task-preview-thumb";
-  popover.append(titleEl, thumbEl);
-  document.body.appendChild(popover);
+class PreviewSurface extends Surface {
+  constructor() {
+    super({ shadow: false });
+    this.fixed().z(1000);
+  }
 }
 
-function place(btn: Element) {
-  if (!popover) return;
-  const r = btn.getBoundingClientRect();
-  const pr = popover.getBoundingClientRect();
-  let left = r.left + r.width / 2 - pr.width / 2;
-  left = Math.max(6, Math.min(left, window.innerWidth - pr.width - 6));
-  // Anchor above the button (taskbar sits at the bottom).
-  const top = r.top - pr.height - 8;
-  popover.style.left = `${Math.round(left)}px`;
-  popover.style.top = `${Math.round(top)}px`;
-}
-
-// Draw the captured window canvas into the thumbnail, fit within MAX bounds.
-function paintThumb(cap: { canvas: HTMLCanvasElement; rect: { width: number; height: number } }) {
-  if (!thumbEl) return;
-  const sw = cap.canvas.width;
-  const sh = cap.canvas.height;
+function paintThumb(thumbnail: Canvas, cap: WindowPreviewCapture): void {
+  const sw = cap.image.width;
+  const sh = cap.image.height;
   const cssW = cap.rect.width;
   const cssH = cap.rect.height;
   const scale = Math.min(MAX_W / cssW, MAX_H / cssH, 1);
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = cap.dpr || 1;
   const tw = Math.round(cssW * scale);
   const th = Math.round(cssH * scale);
-  thumbEl.width = Math.round(tw * dpr);
-  thumbEl.height = Math.round(th * dpr);
-  thumbEl.style.width = `${tw}px`;
-  thumbEl.style.height = `${th}px`;
-  const ctx = thumbEl.getContext("2d");
-  if (!ctx) return;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(cap.canvas, 0, 0, sw, sh, 0, 0, thumbEl.width, thumbEl.height);
+  const bitmapW = Math.round(tw * dpr);
+  const bitmapH = Math.round(th * dpr);
+  thumbnail.setBacking(bitmapW, bitmapH).w(tw).h(th);
+  thumbnail.scene([
+    {
+      type: "image",
+      image: cap.image,
+      source: [0, 0, sw, sh],
+      origin: [0, 0],
+      size: [bitmapW, bitmapH],
+      pixelated: false,
+    },
+  ]);
 }
 
-function hide() {
-  if (!popover) return;
-  popover.classList.remove("visible");
-  popover.setAttribute("aria-hidden", "true");
+function place(popover: PreviewSurface, btn: PreviewAnchor) {
+  const r = btn.rect();
+  const bounds = popover.rect();
+  let left: number;
+  let top: number;
+  switch (taskbarEdge.get()) {
+    case "top":
+      left = r.left + r.width / 2 - bounds.width / 2;
+      top = r.bottom + 8;
+      break;
+    case "left":
+      left = r.right + 8;
+      top = r.top + r.height / 2 - bounds.height / 2;
+      break;
+    case "right":
+      left = r.left - bounds.width - 8;
+      top = r.top + r.height / 2 - bounds.height / 2;
+      break;
+    case "bottom":
+    default:
+      left = r.left + r.width / 2 - bounds.width / 2;
+      top = r.top - bounds.height - 8;
+      break;
+  }
+  const vp = viewport();
+  left = Math.max(6, Math.min(left, vp.width - bounds.width - 6));
+  top = Math.max(6, Math.min(top, vp.height - bounds.height - 6));
+  popover.left(Math.round(left)).top(Math.round(top));
 }
 
-// Public: attach hover-preview behavior to a task button. `getWindow` returns
-// the live yore-window the button represents (resolved lazily so it tracks
-// re-renders). Returns nothing; listeners live for the button's lifetime.
-export function attachPreview(btn: HTMLElement, getWindow: () => HTMLElement | null) {
-  if (!hostsEnabled()) return;
+export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null): void {
+  if (!previewCaptureEnabled()) return;
+
+  let popover: PreviewSurface | null = null;
+  let title: Span | null = null;
+  let thumbnail: Canvas | null = null;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let token = 0;
 
   const cancel = () => {
-    clearTimeout(showTimer);
+    if (showTimer !== undefined) clearTimeout(showTimer);
     showTimer = undefined;
   };
 
-  btn.addEventListener("mouseenter", () => {
-    clearTimeout(hideTimer);
-    cancel();
-    showTimer = setTimeout(async () => {
-      const win = getWindow();
-      if (!win || !win.isConnected) return;
-      const myToken = ++token;
-      // Minimized hosts are display:none but still hold the last frame.
-      const minimized = win.classList.contains("minimized");
-      const cap = await captureWindow(win, { fresh: !minimized });
-      if (!cap || myToken !== token) return;
-      ensurePopover();
-      if (!popover || !titleEl) return;
-      titleEl.textContent = btn.getAttribute("label") || win.getAttribute("name") || "Window";
-      paintThumb(cap);
-      // Suppress the text tooltip while the rich preview is up.
-      popover.classList.add("visible");
-      popover.setAttribute("aria-hidden", "false");
-      // Measure after content set, then position.
-      requestAnimationFrame(() => place(btn));
-    }, HOVER_DELAY);
-  });
+  const hide = () => {
+    if (!popover) return;
+    popover.opacity(0).translate(0, 4).ariaHidden();
+  };
+
+  const ensurePopover = () => {
+    if (popover) return;
+    const titleWidget = new Span()
+      .size(13)
+      .lineHeight(1.1)
+      .color(foregroundColor(0.85))
+      .maxW(MAX_W)
+      .clip()
+      .ellipsis();
+    title = titleWidget;
+    thumbnail = new Canvas().border(foregroundColor(0.15)).bg(windowColor());
+    popover = new PreviewSurface()
+      .flexCol()
+      .gap(6)
+      .p(8)
+      .bg(windowColor())
+      .border(foregroundColor(0.25))
+      .shadow(rgbColor(0, 0, 0, 0.28), 0, 6, 22)
+      .noPointer()
+      .opacity(0)
+      .translate(0, 4)
+      .motion(["opacity", "transform"], 120)
+      .ariaHidden()
+      .children([titleWidget, thumbnail])
+      .open(desktopEnvironment());
+  };
 
   const leave = () => {
     cancel();
-    token++; // invalidate any in-flight capture
-    hideTimer = setTimeout(hide, 80);
+    token++;
+    if (hideTimer !== undefined) clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      hideTimer = undefined;
+      hide();
+    }, 80);
   };
-  btn.addEventListener("mouseleave", leave);
-  btn.addEventListener("click", () => {
+
+  btn.onHoverChange((hovered) => {
+    if (!hovered) {
+      leave();
+      return;
+    }
+    if (hideTimer !== undefined) clearTimeout(hideTimer);
+    hideTimer = undefined;
+    cancel();
+    showTimer = setTimeout(async () => {
+      showTimer = undefined;
+      const win = getWindow();
+      if (!win || win.lifecycle !== "mounted") return;
+      const myToken = ++token;
+      const minimized = win.frameState().minimized;
+      const cap = await captureWindowPreview(win, !minimized);
+      if (!cap || myToken !== token) return;
+      ensurePopover();
+      if (!popover || !title || !thumbnail) return;
+      title.text(win.taskLabel() || win.label() || win.name() || "Window");
+      paintThumb(thumbnail, cap);
+      popover.opacity(1).translate(0, 0).ariaHidden(false);
+      scheduleFrame(() => {
+        if (popover) place(popover, btn);
+      });
+    }, HOVER_DELAY);
+  });
+
+  btn.onClick(() => {
     cancel();
     token++;
     hide();
+  });
+
+  btn.own(() => {
+    cancel();
+    if (hideTimer !== undefined) clearTimeout(hideTimer);
+    token++;
+    popover?.dispose();
+    popover = null;
   });
 }

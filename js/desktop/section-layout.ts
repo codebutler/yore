@@ -24,7 +24,7 @@
 export const MARGIN = 40; // gap from the working-area top/right edges
 export const COL_W = 96; // horizontal pitch between columns
 export const ROW_H = 80; // vertical pitch between icons in a column
-export const ICON_W = 88; // icon box width  (matches sdk/gui/desktop.ts's DESKTOP_CSS)
+export const ICON_W = 88; // icon box width (matches shell-styles.ts's DESKTOP_CSS)
 export const ICON_H = 80; // icon box height (approx; used for clamping)
 
 // Top-offset where the trash band begins: one cell above the bottom
@@ -81,6 +81,16 @@ export function cellKey(pos: { x: number; y: number }) {
 }
 export function cellPosition(col: number, row: number) {
   return { x: MARGIN + col * COL_W, y: MARGIN + row * ROW_H };
+}
+
+// Snap a free / dragged point onto the icon cell grid (96×80, origin at
+// MARGIN). Drag used to snap to 40px — finer than a cell — so the drop
+// preview box and the icon would disagree, and two 40px-apart icons
+// could claim the same cellOf() and bounce on rerender.
+export function snapToCell(pos: { x: number; y: number }, area: { width: number; height: number }) {
+  const clamped = clampToMain(pos, area);
+  const { col, row } = cellOf(clamped);
+  return clampToMain(cellPosition(col, row), area);
 }
 
 // Next free cell, scanning column-major within the main section and

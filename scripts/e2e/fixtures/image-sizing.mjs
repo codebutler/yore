@@ -1,0 +1,35 @@
+import { imageSizingCases } from "/sdk/gui/fixtures/image-sizing.ts";
+import { Column } from "/sdk/gui/widgets/column.ts";
+import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
+
+export async function runImageSizingContract() {
+  const source = document.createElement("canvas");
+  source.width = 4;
+  source.height = 2;
+  source.getContext("2d").fillRect(0, 0, 4, 2);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const environment = createDomUiEnvironment(host);
+  try {
+    const cases = imageSizingCases(source.toDataURL());
+    const ready = cases.map(
+      ({ image }) =>
+        new Promise((resolve, reject) => {
+          image.onLoad(resolve);
+          image.onError(() => reject(new Error("Fixture image failed to load")));
+        }),
+    );
+    for (const { image } of cases)
+      environment.mount(new Column().w(8).h(8).items("start").child(image));
+    await Promise.all(ready);
+    return cases.map(({ name, image, width, height }) => {
+      const actual = image.rect();
+      if (actual.width !== width || actual.height !== height)
+        throw new Error(`${name}: ${actual.width}x${actual.height}, expected ${width}x${height}`);
+      return { name, width: actual.width, height: actual.height };
+    });
+  } finally {
+    environment.dispose();
+    host.remove();
+  }
+}

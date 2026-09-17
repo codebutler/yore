@@ -9,6 +9,7 @@ import { registerService, setServiceHandler, connSurface, type TcpConn } from ".
 import { acceptConnection } from "./sessions.ts";
 import { TELNET_PORT, wrapTelnetSurface } from "./telnet.ts";
 import { getServingEnabledSync } from "./config.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 
 let handle: { port: number; unregister: () => void } | null = null;
 /** True while startTelnetTcp has the live accept handler installed. */
@@ -33,13 +34,8 @@ function onTelnetConnection(conn: TcpConn): void {
   const port = TELNET_PORT;
   // Trace accepts when net/shell debug is on — stacked :23 listeners show up
   // as two accepts for one Flynn ActiveOpen (got=18 = two IAC greetings).
-  try {
-    if (globalThis.localStorage?.getItem("yore.shellServer.acceptDebug") === "1") {
-      console.log("[shell-server] telnet accept", port);
-    }
-  } catch {
-    /* */
-  }
+  if (readLocalStorage("yore.shellServer.acceptDebug") === "1")
+    console.log("[shell-server] telnet accept", port);
   acceptConnection({
     surface,
     transport: "telnet",

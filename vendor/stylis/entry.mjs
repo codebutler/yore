@@ -1,4 +1,4 @@
-// Re-export surface for sdk/gui/style-rule.ts — the toolkit's CSS emitter.
+// Re-export surface for sdk/platform/renderer/style-rule.ts.
 // Only the core pipeline is used: compile a raw CSS source string (with
 // literal `&` nesting) into an AST, run it through the prefixer + stringify
 // middleware, and serialize back to flat CSS text. No stylis plugins beyond

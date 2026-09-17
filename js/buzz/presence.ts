@@ -11,6 +11,7 @@ import { log, dbg, warn, shortPub } from "./debug.ts";
 import { doorOpen, doorSlam } from "./sounds.ts";
 import { activityProp } from "../activity.ts";
 import { emit as busEmit } from "../bus.ts";
+import { onUserActivity } from "../../sdk/platform/input.ts";
 
 export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
 /** Fired when a Trystero lobby peer's data channel opens — payload `{ peerId }`. */
@@ -84,6 +85,7 @@ let pendingRebroadcast: ReturnType<typeof setTimeout>[] | null = null;
 const IDLE_MS = 5 * 60_000;
 let lastActivityTs = Date.now();
 let idleTimer: ReturnType<typeof setInterval> | null = null;
+let stopUserActivity: (() => void) | null = null;
 
 function notify(): void {
   busEmit(TOPIC_PRESENCE_CHANGED);
@@ -433,12 +435,7 @@ export function start(room: LobbyRoom): void {
     },
   );
 
-  try {
-    document.addEventListener("mousemove", noteActivity, { passive: true });
-    document.addEventListener("keydown", noteActivity, { passive: true });
-  } catch {
-    // Headless / non-DOM hosts (bun tests) — activity tracking is optional.
-  }
+  stopUserActivity = onUserActivity(noteActivity);
 }
 
 export function stop(): void {
@@ -463,12 +460,8 @@ export function stop(): void {
   // Door-sound state — reset so the next sign-on session starts fresh.
   suppressDoorUntil = 0;
   lastDoorTs = 0;
-  try {
-    document.removeEventListener("mousemove", noteActivity);
-    document.removeEventListener("keydown", noteActivity);
-  } catch {
-    // non-DOM
-  }
+  stopUserActivity?.();
+  stopUserActivity = null;
   roster.clear();
   pubkeyIndex.clear();
   myStatus = "available";

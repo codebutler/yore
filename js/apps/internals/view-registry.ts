@@ -15,8 +15,10 @@ import {
   computed,
   effect,
   bindWidget,
-  accent,
-  fg,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
+  autoLength,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
@@ -71,7 +73,7 @@ export function buildRegistryTab(): Box {
 
   // .mon-reg-count
   const countLabel = new Label()
-    .mL("auto")
+    .mL(autoLength())
     .size(12)
     .opacity(0.6)
     .padR(4)
@@ -84,18 +86,7 @@ export function buildRegistryTab(): Box {
   const delDisabled = computed(() => selection.get()?.kind !== "leaf");
   const delBtn = monBtn("Delete")
     .bindDisabled(delDisabled)
-    .bindStyle(
-      "opacity",
-      computed(() => (delDisabled.get() ? "0.4" : "1")),
-    )
-    .bindStyle(
-      "background",
-      computed(() => (delDisabled.get() ? "var(--bg-button)" : accent(0.08))),
-    )
-    .bindStyle(
-      "cursor",
-      computed(() => (delDisabled.get() ? "var(--cursor-not-allowed)" : "var(--cursor-pointer)")),
-    )
+    .bindBackground(computed(() => (delDisabled.get() ? bgButton() : accent(0.08))))
     .onClick(() => void onDelete());
   const toolbar = monToolbar()
     .child(monBtn("New Key").onClick(() => void onNewKey()))
@@ -130,9 +121,9 @@ export function buildRegistryTab(): Box {
 
   const root = new Box().flexCol().fill().minH(0).child(toolbar).child(panes);
 
-  function renderDetail(): Widget {
+  function renderDetail() {
     const sel = selection.get();
-    if (!sel) return new EmptyState().osStyle().text("Select a key to view its value.");
+    if (!sel) return new EmptyState("Select a key to view its value.");
     if (sel.kind === "branch") return renderBranchDetail(sel.path);
     return renderLeafDetail(sel.key);
   }
@@ -208,7 +199,11 @@ export function buildRegistryTab(): Box {
         .spellcheck(false);
       queueMicrotask(() => void ta.focus());
       const actions = new Box()
-        .cls("yore-actions")
+        .flexRow()
+        .items("center")
+        .justify("end")
+        .gap(6)
+        .flexNone()
         .child(
           monBtn("Save").onClick(async () => {
             try {
@@ -235,15 +230,21 @@ export function buildRegistryTab(): Box {
         .border(accent(0.25))
         .bg(accent(0.03))
         .scroll()
-        .whiteSpace("pre")
+        .pre()
         .grow()
         .minH(60)
         .color(fg(0.9))
-        .cls("yore-selectable")
+        .selectable()
         .text(registryValuePreview(raw)),
     );
     wrap.child(
-      new Box().cls("yore-actions").child(monBtn("Edit").onClick(() => editing.set(true))),
+      new Box()
+        .flexRow()
+        .items("center")
+        .justify("end")
+        .gap(6)
+        .flexNone()
+        .child(monBtn("Edit").onClick(() => editing.set(true))),
     );
     return wrap;
   }

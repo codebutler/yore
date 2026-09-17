@@ -6,7 +6,16 @@
 // Scope: 90 days forward from focus, then stop. Keeps the widget tree size
 // bounded.
 
-import { Box, accent, fg, type Widget } from "../../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  accentColor as accent,
+  foregroundColor as fg,
+  hexColor as hex,
+  fr,
+  px,
+  autoLength,
+  type Widget,
+} from "../../../../sdk/gui/toolkit.ts";
 import { startOfDay, addDays, sameDay, formatDateLong, formatTimeRange } from "../util/date.ts";
 import { categoryColor } from "../categories.ts";
 import { expandEvents } from "../recurrence.ts";
@@ -68,7 +77,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
 
 function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   const color = categoryColor(ev.category ?? "other");
-  const swatch = new Box().w(8).h(8).rounded(2).flexNone().bg(color);
+  const swatch = new Box().w(8).h(8).rounded(2).flexNone().bg(hex(color));
   const timeCell = new Box()
     .color(fg(0.75))
     .size(12)
@@ -84,7 +93,7 @@ function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     );
   }
   return new Box()
-    .gridCols("10px 110px 1fr auto")
+    .gridTracks([px(10), px(110), fr(1), autoLength()])
     .items("center")
     .gap(6)
     .padX(4)

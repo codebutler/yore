@@ -9,13 +9,20 @@
 // the SVGs come from; it just reads manifest.json.
 
 import { customDialog } from "./dialog.ts";
-import { importCss } from "./css-import.ts";
-
-const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then(
-  (sheet: CSSStyleSheet) => {
-    document.adoptedStyleSheets.push(sheet);
-  },
-);
+import {
+  Box,
+  Button,
+  FieldLabel,
+  Grid,
+  Image,
+  Input,
+  Label,
+  accentColor as accent,
+  inputColor as bgInput,
+  foregroundColor as fg,
+  viewportWidth,
+} from "../sdk/gui/toolkit.ts";
+import { computed, signal } from "../sdk/gui/reactive.ts";
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
 // the app is served under a subpath, not just at the origin root.
@@ -75,7 +82,6 @@ function matches(item: ClipartItem, q: string) {
 
 // Resolves to { dataUrl, title, id } on insert, or null on cancel.
 export async function openClipartPicker() {
-  await stylesPromise;
   let manifest: ClipartManifest;
   try {
     manifest = await loadManifest();
@@ -84,85 +90,108 @@ export async function openClipartPicker() {
     return null;
   }
 
-  const wrap = document.createElement("div");
-  wrap.className = "cp-picker";
+  const label = new FieldLabel("Search")
+    .codeFont()
+    .size(12)
+    .uppercase()
+    .letterSpacing(0.04)
+    .color(fg(0.6));
+  const input = new Input()
+    .type("search")
+    .placeholder("cat, heart, gear…")
+    .flexNone()
+    .h(28)
+    .padY(6)
+    .padX(8)
+    .size(14)
+    .border(accent(0.35))
+    .bg(bgInput())
+    .color(fg());
+  const grid = new Grid(6)
+    .gap(4)
+    .bg(accent(0.15))
+    .border(accent(0.4))
+    .p(4)
+    .scrollY()
+    .minH(80)
+    .maxH(360);
+  const empty = new Label()
+    .text("No matches.")
+    .codeFont()
+    .size(12)
+    .color(fg(0.6))
+    .align("center")
+    .p(12)
+    .hidden(true);
+  const wrap = new Box()
+    .flexCol()
+    .gap(8)
+    .w(viewportWidth(92))
+    .maxW(528)
+    .boxBorder()
+    .children([label, input, grid, empty]);
 
-  const label = document.createElement("label");
-  label.className = "cp-label";
-  label.textContent = "Search";
-  wrap.appendChild(label);
-
-  const input = document.createElement("input");
-  input.className = "cp-search";
-  input.type = "search";
-  input.placeholder = "cat, heart, gear…";
-  wrap.appendChild(input);
-
-  const grid = document.createElement("div");
-  grid.className = "cp-grid";
-  wrap.appendChild(grid);
-
-  const empty = document.createElement("div");
-  empty.className = "cp-empty";
-  empty.textContent = "No matches.";
-  empty.hidden = true;
-  wrap.appendChild(empty);
-
-  let selectedId: string | null = null;
+  const selectedId = signal<string | null>(null);
+  let acceptDialog = () => {};
+  const visibleTileIds = new Set<string>();
 
   function buildTile(item: { id: string; title: string; file: string }) {
-    const tile = document.createElement("button");
-    tile.type = "button";
-    tile.className = "cp-tile";
-    tile.dataset.id = item.id;
-    tile.title = item.title;
-    const img = document.createElement("img");
-    img.src = BUNDLE_BASE + item.file;
-    img.alt = item.title;
-    img.draggable = false;
-    tile.appendChild(img);
-    tile.addEventListener("click", () => selectTile(item.id));
-    tile.addEventListener("dblclick", () => {
-      selectTile(item.id);
-      (
-        document.querySelector(".yore-dialog .yore-dialog-btn.primary") as HTMLElement | null
-      )?.click();
-    });
+    const img = new Image(BUNDLE_BASE + item.file, item.title)
+      .fill()
+      .fit("contain")
+      .noPointer()
+      .noDrag();
+    const tile = new Button()
+      .minW(0)
+      .aspectRatio(1)
+      .p(4)
+      .bg(bgInput())
+      .border(accent(0.35))
+      .flexRow()
+      .justify("center")
+      .clip()
+      .tooltip(item.title)
+      .child(img)
+      .hover((button) => button.bg(accent(0.08)).border(accent(0.6)))
+      .selected(
+        computed(() => selectedId.get() === item.id),
+        (button) => button.bg(accent(0.18)).border(accent()),
+      )
+      .onClick(() => selectTile(item.id))
+      .onDoubleClick(() => {
+        selectTile(item.id);
+        acceptDialog();
+      });
+    visibleTileIds.add(item.id);
     return tile;
   }
 
   function selectTile(id: string) {
-    selectedId = id;
-    for (const el of grid.querySelectorAll(".cp-tile")) {
-      const t = el as HTMLElement;
-      t.dataset.active = String(t.dataset.id === id);
+    selectedId.set(id);
+  }
+
+  function refresh(q: string) {
+    const visible = manifest.items.filter((item) => matches(item, q));
+    visibleTileIds.clear();
+    for (const child of grid.childNodes.slice()) child.dispose();
+    grid.replaceChildren(visible.map(buildTile));
+    empty.hidden(visible.length > 0);
+    const selected = selectedId.get();
+    if (selected && !visibleTileIds.has(selected)) {
+      selectedId.set(null);
     }
   }
 
-  function refresh() {
-    const q = input.value;
-    while (grid.firstChild) grid.removeChild(grid.firstChild);
-    let n = 0;
-    for (const item of manifest.items) {
-      if (!matches(item, q)) continue;
-      grid.appendChild(buildTile(item));
-      n++;
-    }
-    empty.hidden = n > 0;
-    if (selectedId && !grid.querySelector(`.cp-tile[data-id="${CSS.escape(selectedId)}"]`)) {
-      selectedId = null;
-    } else if (selectedId) {
-      selectTile(selectedId);
-    }
-  }
+  input.onInput(refresh);
+  refresh(input.getValue());
 
-  input.addEventListener("input", refresh);
-  refresh();
+  const dialog = customDialog({ title: "Insert Clipart", body: wrap });
+  acceptDialog = dialog.primary.accept;
+  const ok = await dialog;
+  const selected = selectedId.get();
+  if (!ok || !selected) return null;
 
-  const ok = await customDialog({ title: "Insert Clipart", body: wrap });
-  if (!ok || !selectedId) return null;
-
-  const item = manifest.items.find((i) => i.id === selectedId);
+  const item = manifest.items.find((i) => i.id === selected);
   if (!item) return null;
   try {
     const dataUrl = await svgToDataUrl(item.file);

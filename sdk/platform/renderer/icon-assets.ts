@@ -135,6 +135,7 @@ export const ICON_ASSETS = {
   sticker: "img/icons/pixelarticons/sticker.svg",
   media: "img/icons/hackernoon/purcats/media.svg",
   calculator: "img/icons/pixelarticons/calculator.svg",
+  tea: "img/icons/pixelarticons/tea.svg",
   image: "img/icons/pixelarticons/image.svg",
   images: "img/icons/pixelarticons/images.svg",
   camera: "img/icons/pixelarticons/camera.svg",

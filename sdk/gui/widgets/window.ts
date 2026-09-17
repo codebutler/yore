@@ -179,6 +179,11 @@ export class Window extends WindowBody {
     return !this.#frameOptions.noClose;
   }
 
+  /** Mounted with the shared document-window chrome (a file-backed editor). */
+  isDocument(): boolean {
+    return this.#frameOptions.document === true;
+  }
+
   canMinimize(): boolean {
     return !this.#frameOptions.noMinimize;
   }

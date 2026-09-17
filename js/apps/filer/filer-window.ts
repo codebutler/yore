@@ -153,7 +153,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
           // Normal nodes resolve to themselves; the Host slot runs the folder
           // picker and resolves to the new mount path.
           const dest = await tree.activate(id);
-          if (dest) nav.navigate(dest);
+          if (dest && live()) nav.navigate(dest);
         },
         onTreeToggle: (p: string, expand: boolean) => tree.toggle(p, expand),
         onTreeContext: (id: string, x: number, y: number) =>
@@ -206,7 +206,14 @@ export async function openFiler(path = "/"): Promise<unknown> {
     return p ? lastEntries.find((e) => e.path === p) : undefined;
   }
 
+  // refresh() is async and reachable from the VFS subscription, tree clicks
+  // and navigation — any of which can resolve after the window was closed
+  // or killed. Every widget touch past an await checks this first; a
+  // disposed widget throws ("widget N is disposed") otherwise.
+  const live = () => handle.win.lifecycle === "mounted";
+
   async function refresh(path: string, id?: string): Promise<void> {
+    if (!live()) return;
     path = normalizePath(path);
     const v = view!;
     const filer = state!;
@@ -258,8 +265,10 @@ export async function openFiler(path = "/"): Promise<unknown> {
     v.root.title(pathLabel(path));
     v.findScopeText.set("in " + pathLabel(path));
     const winIcon = path === "/" ? "px-computer" : (await glyphForPath(path)) || "px-folder";
+    if (!live()) return;
     win!.setIcon(typeof winIcon === "string" ? winIcon : "px-folder");
     await tree.setCurrentPath(path);
+    if (!live()) return;
     refreshTree();
   }
 
@@ -399,6 +408,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
   async function recoverFromGone(): Promise<void> {
     const filer = state!;
     const { path: p, history: keep } = await recoverPath(filer.currentPath ?? "", nav.historyIds());
+    if (!live()) return;
     nav.replaceHistory(keep.length ? keep : [filer.currentId!]);
     nav.navigate(p, { replace: true });
   }
@@ -406,6 +416,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
   // Broad VFS subscription for child updates inside the visible folder —
   // move events on the current folder itself are handled by followById.
   const unsub = vfsSubscribe("/", async (evt: { path?: string; kind?: string; id?: string }) => {
+    if (!live()) return;
     const filer = state!;
     const current = filer.currentPath;
     if (!current || !evt.path) return;

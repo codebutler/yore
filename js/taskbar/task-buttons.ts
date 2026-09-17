@@ -641,8 +641,11 @@ export function createTaskButtons(): Box {
       // face isn't captured with the previous desktop's departing button.
       // Keep the model (expanded) so coming back is instant, not a 180ms
       // enter that would mismatch the landed face.
-      // Closed windows keep the 180ms leave animation.
-      if (!model.win.frameState().closed) {
+      // Closed windows keep the 180ms leave animation. A window that was
+      // removed outright (killApp, the dev-loop relaunch) is already
+      // unmounted and cannot report state — it is as gone as closed.
+      const gone = model.win.lifecycle !== "mounted";
+      if (!gone && !model.win.frameState().closed) {
         if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
         model.leaveTimer = null;
         model.leaving = false;

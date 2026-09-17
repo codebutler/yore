@@ -153,6 +153,63 @@ could repeat across two saves in one tick, so it is monotonic now. Each fix
 was checked in the browser: two saves 300 ms apart both landed, and an edit to
 `mines/app.ts` rebuilt `mines-app` in place.
 
+## The follow-ups, and a bug that was never HMR's
+
+After the merge the four remaining gaps got their own pass. Tray-resident
+apps now rebuild in place — with a safety net: if the rebuilt instance does
+not put its tray icon back, the registry relaunches instead. Tasks turned out
+to be a wrapper (`{ ...app, add, complete, pending }`), so "is this the exact
+toolkitApp object" became "are its lifecycle methods still the toolkitApp
+ones" — adding scripting verbs is fine, overriding `onQuit` is not. Document
+windows rebuild through the new module's own `openFile`: release the window
+(run its close hook without closing, dispose the generation, clear the app's
+per-window records, mark it), quit the old module, and let the new module's
+mount hit the instanceKey cache and build into the marked frame. An edit typed
+half a second before the save was flushed by the close hook and read back by
+the new view.
+
+The ten "widget is not mounted" errors on the relaunch path were never about
+HMR. A window removed through its handle left the window manager's registry
+only when a DOM `MutationObserver` fired, a microtask later, while its
+semantic `Window` was already unmounted; the taskbar's reconcile then read
+frame state from a window it had just watched disappear. Removal now retires
+the registration synchronously, the window list skips unmounted windows, and
+the taskbar treats an unmounted window as closed. Filer's async `refresh()`
+got the same treatment for its own race: it checks the window is still
+mounted after every await.
+
+A second review pass found two more places where "wired once per window"
+meant "wired to the first module forever". The document chrome — titlebar
+menu, close policy, rename — is installed at the first mount with that
+module's config, and the config's `open`, exporter, and extra menu items
+close over the module instance: Text keys its per-window records with a
+module-level key, so the old config's exporter would have looked up the
+rebuilt window under the wrong key and exported an empty string. The
+installed callbacks now read the config through a per-frame map that the
+rebuild repoints. Same shape for a tray app's × button: `mountWindow`
+captures its close handler once, so the new module's `onHide` never ran. And
+since an editor's `openFile` is fire-and-forget, the registry now waits for
+the frame to report its rebuild before logging the swap.
+
+Bugbot then caught the one I had verified wrong. The release step ran the
+window's `onWindowClose` hook, and every editor registers its close-time
+teardown — flush the debounced save, unfollow the inode, stop the share —
+through `onAppWindowClose` instead, a bus subscription filtered by app. The
+"unsaved edit preserved" check had passed because the 400 ms debounce fired
+first. Release now emits the same before-close signal `closeWindow` does,
+without closing the frame, so both paths run. The same review pointed out
+that an editor's `show()` raises and restores its window, so a minimized
+document popped back and focus moved; the registry now puts both back after
+the rebuild settles. The first attempt did that in the wrong order — the
+minimize's completion check saw the activation change move the frame state
+underneath it and abandoned itself — which is the kind of thing only the
+browser tells you. The next round tightened both: the editors' `openFile`
+now returns the promise from `show()`, so the registry waits for the whole
+re-open rather than just the frame's rebuild, and the previously active
+document is re-activated even when it was one of the rebuilt set. Scribe,
+which mounts document windows through the ad-hoc seam, is excluded and
+takes the reload.
+
 ## Main was broken when I got here
 
 Running the gates surfaced that `main` itself didn't typecheck: the #972 merge

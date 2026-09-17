@@ -438,8 +438,11 @@ export function create() {
     return liveSlides().some(isWinVisible);
   }
 
-  function openFile(entry: { path?: string } | null | undefined): void {
-    if (entry?.path) show(entry.path);
+  // Returns show()'s promise so the dev loop's hot rebuild (app-registry's
+  // replaceAppModuleForDevelopment) can wait for the window to be fully
+  // re-opened — file read, editor filled, records wired — before it acts.
+  function openFile(entry: { path?: string } | null | undefined): Promise<void> {
+    return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
   function onQuit(): void {

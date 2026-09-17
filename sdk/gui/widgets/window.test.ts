@@ -4,6 +4,7 @@ import type {
   WindowFrameOptions,
   WindowFramePaperAppearance,
 } from "../../platform/renderer/types.ts";
+import { recordingEnvironment } from "../test-environment.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { windowFrameNode } from "../internal/window-frame/frame-node.ts";
 import { effect } from "../reactive.ts";
@@ -390,6 +391,17 @@ test("a visibility observer can remount the same Window without a stale lifecycl
   expect(root.frameState().visible).toBe(false);
   stop();
   replacement?.dispose();
+});
+
+test("hosted leftover Window.frame throws is disposed while activate no-ops", () => {
+  const { environment } = recordingEnvironment();
+  const root = new Window({ frame: { name: "leftover" } });
+  const mounted = environment.mount(root);
+  mounted.dispose();
+  expect(() => root.frame()).toThrow("is disposed");
+  expect(() => root.rect()).toThrow("is disposed");
+  expect(() => root.activate()).not.toThrow();
+  environment.dispose();
 });
 
 test("permanent disposal publishes visible false after coherent teardown", async () => {

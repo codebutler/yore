@@ -1,0 +1,23 @@
+blog/2026-09-17-the-window-that-repainted-itself.md
+  s_a62e6c71d77d7d::t_f8ef3ffd46d223 171-195
+sdk/platform/compositor.test.ts
+  s_a62e6c71d77d7d::t_abc4c1912e9ed6 20-37
+sdk/platform/compositor.ts
+  s_a62e6c71d77d7d::t_0d7bb834106eec 432-437,443-449,451-452,454
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "71375d6a078d258500c1d316ebbfbfcdc059491d",
+  "prompts": {},
+  "sessions": {
+    "s_a62e6c71d77d7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "266e1f25-8b0e-472b-bbdd-e58917761048",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

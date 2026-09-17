@@ -1,5 +1,7 @@
-// Development-only Vite HMR bridge. vite.config.ts injects a self-accepting
-// boundary into each top-level app index; production never imports this file.
+// Development-only Vite HMR bridge. js/dev-hmr-client.ts re-imports an app's
+// index.ts under a fresh entry URL after the Vite plugin revisions the edited
+// module (and its app-local importers) and lands the module here; production
+// never imports this file.
 
 import { replaceAppModuleForDevelopment, type AppModule } from "./app-registry.ts";
 import { reloadPage } from "../sdk/platform/lifecycle.ts";

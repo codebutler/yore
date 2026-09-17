@@ -4,17 +4,20 @@
 import { reloadPage } from "../sdk/platform/lifecycle.ts";
 
 interface HotContext {
-  on(event: "yore:app-update", callback: (data: { id: string; revision: number }) => void): void;
+  on(
+    event: "yore:app-update",
+    callback: (data: { id: string; entry: string; revision: number }) => void,
+  ): void;
 }
 
 const hot = (import.meta as ImportMeta & { hot?: HotContext }).hot;
 
-hot?.on("yore:app-update", ({ id, revision }) => {
+hot?.on("yore:app-update", ({ id, entry, revision }) => {
   // Run after Vite finishes the watcher turn that emitted the event. The
   // unique entry URL builds a fresh app-local graph; vite.config keeps shared
   // shell/toolkit imports stable and revisions only modules under this app.
   setTimeout(() => {
-    const entryUrl = `/js/apps/${encodeURIComponent(id)}/index.ts?yore-hmr-entry=${revision}`;
+    const entryUrl = `${entry}?yore-hmr-entry=${revision}`;
     void Promise.all([import(/* @vite-ignore */ entryUrl), import("./dev-hmr.ts")])
       .then(([nextModule, { hotReplaceApp }]) => hotReplaceApp(id, nextModule))
       .catch((error) => {

@@ -2212,3 +2212,83 @@ describe("widget kernel", () => {
     mounted.dispose();
   });
 });
+
+describe("content generations", () => {
+  test("disposing a generation restores state, children, handlers, and cleanups", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column").layout({ mode: "column" });
+    root.mount(renderer, "desktop");
+    const baseline = root.snapshot();
+
+    const cleanups: string[] = [];
+    const dispose = root.beginContentGeneration();
+    const child = new WidgetNode("box");
+    root.append(child).layout({ mode: "row" }).paint({ opacity: 0.5 });
+    root.own(() => cleanups.push("first"));
+    root.own(() => cleanups.push("second"));
+    const presses: number[] = [];
+    root.onInputEvent((event) => {
+      presses.push(event.value.length);
+      return { type: "consume" };
+    });
+    expect(root.state.interactions.input).toBe(true);
+
+    dispose();
+
+    expect(root.snapshot()).toEqual(baseline);
+    expect(root.lifecycle).toBe("mounted");
+    expect(child.lifecycle).toBe("disposed");
+    expect(cleanups).toEqual(["second", "first"]);
+    expect(renderer.emit({ type: "input", id: root.id, value: "x" })).toEqual({ type: "ignored" });
+    expect(presses).toEqual([]);
+
+    // A second generation on the same widget starts from the same baseline.
+    root.beginContentGeneration();
+    root.append(new WidgetNode("box"));
+    expect(root.snapshot().children).toHaveLength(1);
+  });
+
+  test("nested generations retire inner marks in either order", () => {
+    const root = new WidgetNode("column");
+    root.mount(new RecordingRenderer(), "desktop");
+    const baseline = root.snapshot();
+
+    const outer = root.beginContentGeneration();
+    const a = new WidgetNode("box");
+    root.append(a).layout({ mode: "row" });
+    const inner = root.beginContentGeneration();
+    const afterA = root.snapshot();
+    const b = new WidgetNode("box");
+    root.append(b).paint({ opacity: 0.25 });
+
+    inner();
+    expect(b.lifecycle).toBe("disposed");
+    expect(a.lifecycle).toBe("mounted");
+    expect(root.snapshot()).toEqual(afterA);
+
+    outer();
+    expect(a.lifecycle).toBe("disposed");
+    expect(root.snapshot()).toEqual(baseline);
+
+    // Outer first: the inner mark is retired and its dispose is a no-op.
+    const outer2 = root.beginContentGeneration();
+    root.append(new WidgetNode("box"));
+    const inner2 = root.beginContentGeneration();
+    const c = new WidgetNode("box");
+    root.append(c).paint({ opacity: 0.75 });
+    outer2();
+    expect(root.snapshot()).toEqual(baseline);
+    root.paint({ opacity: 0.1 });
+    inner2();
+    expect(root.state.paint.opacity).toBe(0.1);
+    expect(c.lifecycle).toBe("disposed");
+  });
+
+  test("a generation dispose after the widget is disposed is a no-op", () => {
+    const root = new WidgetNode("column");
+    const dispose = root.beginContentGeneration();
+    root.append(new WidgetNode("box"));
+    root.dispose();
+    expect(() => dispose()).not.toThrow();
+  });
+});

@@ -1,0 +1,38 @@
+js/taskbar/window-identity.test.ts
+  s_bd2d891002ea14::t_aa7d3fe46b1356 2
+sdk/platform/renderer/icon-vectors.ts
+  s_bd2d891002ea14::t_95cb93b09b6edc 3178-3185
+  s_bd2d891002ea14::t_7f9646d6b198d3 3169-3177
+js/apps/internals/network-log-view.test.ts
+  s_bd2d891002ea14::t_aa7d3fe46b1356 2
+js/canvas-grid.ts
+  s_bd2d891002ea14::t_b30d8d95b9c0dd 22,43,50
+sdk/platform/preferences.ts
+  s_bd2d891002ea14::t_b30d8d95b9c0dd 45-57
+js/linux/kernel-service.ts
+  s_bd2d891002ea14::t_b30d8d95b9c0dd 34,61
+js/apps/calc/skia-renderer.test.ts
+  s_bd2d891002ea14::t_aa7d3fe46b1356 6
+js/window-manager/deferred-window-reveals.test.ts
+  s_bd2d891002ea14::t_aa7d3fe46b1356 4
+sdk/gui/toolkit.ts
+  s_bd2d891002ea14::t_aa7d3fe46b1356 135
+sdk/gui/widgets/canvas.test.ts
+  s_bd2d891002ea14::t_942583042e7802 118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ad8582c2d6bdf4d661ce8f762e201126803ffa6c",
+  "prompts": {},
+  "sessions": {
+    "s_bd2d891002ea14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4280581f-667b-4109-a571-57031eb999f7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

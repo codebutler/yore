@@ -1,0 +1,19 @@
+scripts/e2e/cut1-driver-smoke.mjs
+  s_a62e6c71d77d7d::t_4c1de555b66466 136-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1a952b26b28d52ee53b5212934bcd5f51de7ca21",
+  "prompts": {},
+  "sessions": {
+    "s_a62e6c71d77d7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "266e1f25-8b0e-472b-bbdd-e58917761048",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

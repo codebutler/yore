@@ -159,7 +159,10 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
   for (const view of [prefs, away, getinfo, invite, join]) {
     view.dispose();
     view.dispose();
-    expect(view.root.lifecycle).toBe("disposed");
+    // A view is one content generation of its window: dispose empties the window
+    // and leaves the frame mounted for the next generation (see mountView).
+    expect(view.root.lifecycle).toBe("mounted");
+    expect(view.root.childNodes).toHaveLength(0);
   }
-  expect(renderers.map((renderer) => renderer.unmounts.length)).toEqual([1, 1, 1, 1, 1]);
+  expect(renderers.map((renderer) => renderer.unmounts.length)).toEqual([0, 0, 0, 0, 0]);
 });

@@ -160,10 +160,21 @@ must fire the new module's `onClose`, not the old one's.
   the first mount for the life of a singleton window; `toolkitApp` routes it
   through a per-window hide hook, so the rebuilt module's `onHide` runs
   (verified with Egg's `stopRender`).
-- **The document rebuild is awaited.** An editor's `openFile` is
-  fire-and-forget; `instanceWindowRebuilt(window)` resolves when the new
-  module's mount has rebuilt the released frame, and the registry waits for
-  it (bounded at 5 s with a log line) before reporting the swap.
+- **Release runs the real close-time teardown.** The editors register
+  flush / unfollow / share-stop through `onAppWindowClose`, a
+  `TOPIC_BEFORE_CLOSE` subscription — not the per-window `onWindowClose`
+  hook the first cut ran. `releaseInstanceWindowForDevelopment` now emits
+  `TOPIC_BEFORE_CLOSE` for the frame (without closing it), which reaches
+  both, so an in-debounce edit is flushed and `followById` is unsubscribed
+  before the generation is disposed.
+- **The document rebuild is awaited, and restores what the user had.** An
+  editor's `openFile` is fire-and-forget; `instanceWindowRebuilt(window)`
+  resolves when the new module's mount has rebuilt the released frame. The
+  registry waits for it (5 s), then re-activates the window that was active
+  before the edit and re-minimizes any document that was minimized (the
+  editors' `show()` raises and restores). An `openFile` that throws or never
+  rebuilds the frame returns `false`, and the dev loop reloads the page —
+  the released frame has no in-page recovery.
 - **Teardown ordering, checked.** `WindowHandle.remove` now runs the
   disconnect sweep synchronously, which moves the frame's `mounted.dispose()`
   and the window manager's unregister inside `sweepRecord`. Measured in the

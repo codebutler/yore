@@ -9,7 +9,7 @@
 import { mountWindow, type WindowManifest } from "./app-mount.ts";
 import type { DocumentCfg } from "./document-window.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.ts";
-import { on as busOn } from "./bus.ts";
+import { on as busOn, emit as busEmit } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
@@ -336,12 +336,12 @@ export async function mountToolkitInstanceWindow<T>(
  * limitation moot for document windows: the document path IS the argument.
  */
 export function releaseInstanceWindowForDevelopment(appWindow: Window): void {
-  const closeHook = closeWired.get(appWindow);
-  if (closeHook) {
-    closeWired.delete(appWindow);
-    closeHook.off();
-    closeHook.fn(appWindow);
-  }
+  // Run the window's close-time teardown exactly as closeWindow would, without
+  // closing the frame: the editors register flush / unfollow / share-stop
+  // through onAppWindowClose (a TOPIC_BEFORE_CLOSE subscription filtered by
+  // app), and onWindowClose's per-window hook rides the same signal.
+  const handle = semanticWindowHandle(appWindow);
+  if (handle) busEmit(TOPIC_BEFORE_CLOSE, handle);
   instanceGenerations.get(appWindow)?.();
   instanceGenerations.delete(appWindow);
   instanceValues.delete(appWindow);

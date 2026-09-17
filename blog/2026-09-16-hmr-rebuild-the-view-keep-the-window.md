@@ -189,9 +189,21 @@ installed callbacks now read the config through a per-frame map that the
 rebuild repoints. Same shape for a tray app's × button: `mountWindow`
 captures its close handler once, so the new module's `onHide` never ran. And
 since an editor's `openFile` is fire-and-forget, the registry now waits for
-the frame to report its rebuild before logging the swap. Each was checked
-the same way as before: a marker in the view, "New" from the rebuilt
-window's menu, Egg's close button, two saves a third of a second apart.
+the frame to report its rebuild before logging the swap.
+
+Bugbot then caught the one I had verified wrong. The release step ran the
+window's `onWindowClose` hook, and every editor registers its close-time
+teardown — flush the debounced save, unfollow the inode, stop the share —
+through `onAppWindowClose` instead, a bus subscription filtered by app. The
+"unsaved edit preserved" check had passed because the 400 ms debounce fired
+first. Release now emits the same before-close signal `closeWindow` does,
+without closing the frame, so both paths run. The same review pointed out
+that an editor's `show()` raises and restores its window, so a minimized
+document popped back and focus moved; the registry now puts both back after
+the rebuild settles. The first attempt did that in the wrong order — the
+minimize's completion check saw the activation change move the frame state
+underneath it and abandoned itself — which is the kind of thing only the
+browser tells you.
 
 ## Main was broken when I got here
 

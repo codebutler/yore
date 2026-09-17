@@ -512,7 +512,11 @@ const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 import { emit as busEmit, on as busOn } from "./bus.ts";
 import { WindowHandle } from "../sdk/platform/window.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import { frameStateFor, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
+import {
+  frameStateFor,
+  semanticWindowForHandle,
+  semanticWindowHandle,
+} from "./window-manager/semantic-window.ts";
 import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 
 import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./window-actions.ts";
@@ -955,7 +959,7 @@ function developmentSeamOf(instance: AppInstance): AppInstance["development"] | 
 // perform a full reload instead of silently reopening the wrong document or
 // losing windows.
 // How long the document rebuild path waits for the new module's mount before
-// reporting the swap anyway (see above).
+// giving up on the in-place rebuild (see below).
 const REBUILD_SETTLE_MS = 5000;
 
 export async function replaceAppModuleForDevelopment(id: string, nextModule: AppModule) {
@@ -982,13 +986,16 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     if (!windows.every((win) => win.isDocument())) return false;
     const { currentPath } = await import("./document-window.ts");
     const { stat } = await import("./vfs/index.ts");
-    const targets: Array<{ win: Window; entry: unknown }> = [];
+    const { activeWindow } = await import("./window-manager/index.ts");
+    const { minimizeWindow, showWindowGroup } = await import("./window-actions.ts");
+    const targets: Array<{ win: Window; entry: unknown; minimized: boolean }> = [];
     for (const win of windows) {
       const path = await currentPath(win);
       const entry = path ? await stat(path).catch(() => null) : null;
       if (!entry) return false;
-      targets.push({ win, entry });
+      targets.push({ win, entry, minimized: win.frameState().minimized });
     }
+    const activeBefore = activeWindow();
     const next: AppInstance = nextModule.create();
     if (typeof next.openFile !== "function") return false;
     const { releaseInstanceWindowForDevelopment, instanceWindowRebuilt } =
@@ -1001,20 +1008,48 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     }
     rec.module = nextModule;
     rec.instance = next;
-    for (const { entry } of targets) await next.openFile(entry);
+    // The released frames are empty until the new module's mount rebuilds
+    // them, so an openFile that throws or never reaches the mount has no
+    // in-page recovery: report failure and let the dev loop reload the page.
+    for (const { entry } of targets) {
+      try {
+        await next.openFile(entry);
+      } catch (e) {
+        console.error(`[hmr] ${id}: openFile threw during hot rebuild:`, e);
+        return false;
+      }
+    }
     // openFile is fire-and-forget in the editors; wait for each frame's
     // rebuild so the swap is reported (and a following save is applied) only
-    // once the new view is in place. A module whose openFile never reaches
-    // the mount would leave the frame empty — bounded so that shows up as a
-    // log line, not a hung dev loop.
+    // once the new view is in place.
     const timeout = new Promise<"timeout">((resolve) =>
       setTimeout(() => resolve("timeout"), REBUILD_SETTLE_MS),
     );
     for (const { win } of targets) {
       const outcome = await Promise.race([instanceWindowRebuilt(win), timeout]);
       if (outcome === "timeout") {
-        console.warn(`[hmr] ${id}: window was not rebuilt within ${REBUILD_SETTLE_MS}ms`);
+        console.error(`[hmr] ${id}: window was not rebuilt within ${REBUILD_SETTLE_MS}ms`);
+        return false;
       }
+    }
+    // The editors' show() raises and restores each window. Put back what the
+    // user had: the window that was active before the edit is active after
+    // it, and a minimized document stays minimized. Each step waits out the
+    // previous animation — the window actions refuse to act on an animating
+    // frame, and a minimize whose frame state moves underneath it (the
+    // activation change) abandons itself.
+    const restoreMinimized = targets.filter((t) => t.minimized);
+    const targetHandles = targets.map((t) => semanticWindowHandle(t.win));
+    const restoreActive =
+      activeBefore && !targetHandles.includes(activeBefore) ? activeBefore : null;
+    const settle = () => new Promise<void>((resolve) => setTimeout(resolve, SHOW_HIDE_MS + 20));
+    if (restoreActive) {
+      await settle();
+      showWindowGroup(restoreActive);
+    }
+    if (restoreMinimized.length > 0) {
+      await settle();
+      for (const t of restoreMinimized) minimizeWindow(t.win);
     }
     notifyProcessesChanged();
     return true;

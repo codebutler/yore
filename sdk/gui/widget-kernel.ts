@@ -1293,10 +1293,17 @@ export class WidgetNode {
   }
 
   protected invokeRenderer(command: RenderCommand): RenderResult {
+    // Void / `this`-returning leftovers (WebView.postMessage, title-label
+    // edits, …) no-op. Typed readers must use `invokeRendererResult`.
+    if (!live(this)) return { type: "none" };
+    if (!this._root) throw new Error("widget is not mounted");
+    return this._root.command(command);
+  }
+
+  protected invokeRendererResult(command: RenderCommand): RenderResult {
     // Typed leftover readers (RichTextEditor#result, CodeEditor#result, …)
-    // unwrap a matching result kind. Returning `{ type: "none" }` here would
-    // just throw a second, worse error at those sites. Structural leftovers
-    // already no-op via `live()`; leftover typed commands keep failing loud.
+    // unwrap a matching result kind. Keep failing loud with `is disposed`
+    // instead of a second unwrap error.
     assertAlive(this);
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.command(command);

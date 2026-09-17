@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -378,7 +380,7 @@ test("determinate progress lays out flat and chunky bars and repaints values", a
       );
     let empty: number[];
     try {
-      await Bun.write("/private/tmp/yore-progress-skia.png", image.encodeToBytes()!);
+      await Bun.write(join(tmpdir(), "yore-progress-skia.png"), image.encodeToBytes()!);
       empty = sample(image, 5, 3);
       expect(sample(image, 5, 17)).not.toEqual(empty);
       expect(sample(image, 100, 17)).toEqual(empty);

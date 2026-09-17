@@ -1,0 +1,25 @@
+sdk/gui/widgets/window.ts
+  s_be9c75076942e4::t_c59cf389ac57cb 471-474
+sdk/gui/widget-kernel.ts
+  s_be9c75076942e4::t_ffcbeed91ebfdb 258-278
+  s_be9c75076942e4::t_5d73414a616b55 1449
+sdk/gui/widgets/window.test.ts
+  s_be9c75076942e4::t_5f2186a300b92f 408
+  s_be9c75076942e4::t_51ca5a4ccbec4c 404-407
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b8d6c15a834135e55c780cc24086f9db1c5ad325",
+  "prompts": {},
+  "sessions": {
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

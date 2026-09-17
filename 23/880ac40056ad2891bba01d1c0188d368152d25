@@ -1,0 +1,27 @@
+blog/2026-09-16-hmr-rebuild-the-view-keep-the-window.md
+  s_bd2d891002ea14::t_5d09ce2bd6f92a 181-195
+js/document-window.ts
+  s_bd2d891002ea14::t_d4b1eadfbb05d6 300-308,312-341,343-344,348,354
+js/gui-app.ts
+  s_bd2d891002ea14::t_d4b1eadfbb05d6 117,123-131,179,212-214,245-249,311-319,350-360
+js/app-registry.ts
+  s_bd2d891002ea14::t_d4b1eadfbb05d6 957-960,994-995,1005-1018
+docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md
+  s_bd2d891002ea14::t_5d09ce2bd6f92a 151-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "23880ac40056ad2891bba01d1c0188d368152d25",
+  "prompts": {},
+  "sessions": {
+    "s_bd2d891002ea14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4280581f-667b-4109-a571-57031eb999f7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

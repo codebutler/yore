@@ -911,6 +911,13 @@ export class WindowHandle {
   /** Detach the window from the DOM. */
   remove(): void {
     this.win.remove();
+    // Removal through the handle is the one path that can retire the window
+    // synchronously. The shared MutationObserver would otherwise report the
+    // disconnect a microtask later, and until then the window manager still
+    // lists a window whose semantic Window is already unmounted — any
+    // windows-changed handler reading its frame state in between threw
+    // "widget is not mounted" (seen on every HMR quit + relaunch).
+    this._sweepDisconnect();
   }
 
   // ── events ──────────────────────────────────────────────────────────────

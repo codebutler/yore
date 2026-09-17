@@ -122,7 +122,34 @@ must fire the new module's `onClose`, not the old one's.
   modules): today's teardown/remount, now capturing each window's frame rect
   before teardown and restoring it after `show()`.
 
-### 2.5 Deferred
+### 2.5 Follow-up work (landed after the first PR)
+
+- **Tray-resident apps** take the hot path. The old `hooks.onQuit` usually
+  removes the tray icon and the new `hooks.onShow` re-adds it (Tasks, Wire,
+  Egg, Butler all `ensureTray` on show); if the rebuilt instance did *not*
+  restore it, the registry logs and falls through to the relaunch, which
+  rebuilds the icon. Instances that only add scripting verbs to the toolkitApp
+  object (`{ ...app, add, complete }`) still qualify; only overridden
+  lifecycle methods (`show`/`hide`/`isVisible`/`onQuit`/`start`/`stop`)
+  disqualify.
+- **Document instance windows** (`instanceKey` + `document:`): the file's
+  inode is the instanceKey, so the argument that opened the window is
+  recoverable. `releaseInstanceWindowForDevelopment` runs the window's close
+  hook (the app's per-window teardown: flush, unfollow, stop share) without
+  closing the frame, disposes the content generation, clears the app's
+  per-window records, and marks the window; the registry quits the old
+  module and calls the new module's `openFile(entry)` per window, whose
+  mount hits the instanceKey cache and rebuilds into the marked frame. Other
+  instanceKey windows (folders, notes, IM peers) have no generic open verb
+  and still full-reload.
+- **Fallback page errors**: a handle-removed window now leaves the window
+  manager synchronously (`WindowHandle.remove` runs the disconnect sweep),
+  `listSemanticWindows` skips unmounted windows, and the taskbar treats an
+  unmounted window as closed instead of reading its frame state.
+- **Filer**: its async `refresh()` (VFS subscription, tree clicks,
+  navigation) checks the window is still mounted after every await.
+
+### 2.6 Deferred
 
 Per-view signal handoff (`hot.data`-style). View signals reset on rebuild;
 only module/store state survives.

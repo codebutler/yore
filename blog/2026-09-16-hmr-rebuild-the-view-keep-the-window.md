@@ -153,6 +153,31 @@ could repeat across two saves in one tick, so it is monotonic now. Each fix
 was checked in the browser: two saves 300 ms apart both landed, and an edit to
 `mines/app.ts` rebuilt `mines-app` in place.
 
+## The follow-ups, and a bug that was never HMR's
+
+After the merge the four remaining gaps got their own pass. Tray-resident
+apps now rebuild in place — with a safety net: if the rebuilt instance does
+not put its tray icon back, the registry relaunches instead. Tasks turned out
+to be a wrapper (`{ ...app, add, complete, pending }`), so "is this the exact
+toolkitApp object" became "are its lifecycle methods still the toolkitApp
+ones" — adding scripting verbs is fine, overriding `onQuit` is not. Document
+windows rebuild through the new module's own `openFile`: release the window
+(run its close hook without closing, dispose the generation, clear the app's
+per-window records, mark it), quit the old module, and let the new module's
+mount hit the instanceKey cache and build into the marked frame. An edit typed
+half a second before the save was flushed by the close hook and read back by
+the new view.
+
+The ten "widget is not mounted" errors on the relaunch path were never about
+HMR. A window removed through its handle left the window manager's registry
+only when a DOM `MutationObserver` fired, a microtask later, while its
+semantic `Window` was already unmounted; the taskbar's reconcile then read
+frame state from a window it had just watched disappear. Removal now retires
+the registration synchronously, the window list skips unmounted windows, and
+the taskbar treats an unmounted window as closed. Filer's async `refresh()`
+got the same treatment for its own race: it checks the window is still
+mounted after every await.
+
 ## Main was broken when I got here
 
 Running the gates surfaced that `main` itself didn't typecheck: the #972 merge

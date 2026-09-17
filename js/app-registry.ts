@@ -927,6 +927,22 @@ export function killApp(id: string) {
 // its normal create() factory so all retained widgets, signals, listeners, and
 // process resources cross the same teardown boundary as a real app restart.
 //
+// The toolkitApp seam is usable only when the instance's LIFECYCLE is still
+// the toolkitApp object's own. `{ ...app, add, complete }` (Tasks — scripting
+// verbs added) qualifies; `{ ...app, onQuit() { engine.teardown(); … } }` or
+// a wrapped show() that claims an emulator slot (DOOM, DOSBox, TIC-80,
+// ClassiCube) does not — that wrapper lifecycle is invisible to the seam, so
+// such an instance takes the full quit + relaunch.
+const LIFECYCLE_METHODS = ["show", "hide", "isVisible", "onQuit", "start", "stop"] as const;
+function developmentSeamOf(instance: AppInstance): AppInstance["development"] | undefined {
+  const seam = instance.development;
+  if (!seam) return undefined;
+  const base = seam.instance as AppInstance;
+  if (base === instance) return seam;
+  for (const method of LIFECYCLE_METHODS) if (instance[method] !== base[method]) return undefined;
+  return seam;
+}
+
 // Two paths. HOT: when the running instance and the new module's instance
 // both publish the toolkitApp `development` seam and the old one built every
 // live window, each window's content is released and rebuilt in place — the
@@ -948,31 +964,67 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
   if (typeof nextModule.create !== "function") return false;
 
   const windows = appWindows(id);
+  const previous = rec.instance;
+
+  // Document instance windows (Text, Page, Sheet, Brush — anything mounted
+  // with `instanceKey` + `document:`): the window's instanceKey is the file's
+  // inode, so the argument that opened it is recoverable. Release each
+  // window's content and per-window records, quit the old module, and
+  // re-open every file through the NEW module's openFile — its mount hits
+  // the instanceKey cache and rebuilds into the same frame (js/gui-app.ts
+  // releaseInstanceWindowForDevelopment). Any other instance-keyed window
+  // (folders, notes, IM peers) has no generic open verb: full reload.
+  if (windows.length > 0 && windows.every((win) => win.instanceKey() != null)) {
+    if (!windows.every((win) => win.isDocument())) return false;
+    const { currentPath } = await import("./document-window.ts");
+    const { stat } = await import("./vfs/index.ts");
+    const targets: Array<{ win: Window; entry: unknown }> = [];
+    for (const win of windows) {
+      const path = await currentPath(win);
+      const entry = path ? await stat(path).catch(() => null) : null;
+      if (!entry) return false;
+      targets.push({ win, entry });
+    }
+    const next: AppInstance = nextModule.create();
+    if (typeof next.openFile !== "function") return false;
+    const { releaseInstanceWindowForDevelopment } = await import("./gui-app.ts");
+    for (const { win } of targets) releaseInstanceWindowForDevelopment(win);
+    try {
+      previous.onQuit?.();
+    } catch (e) {
+      console.error("[registry] onQuit threw during hot rebuild:", id, e);
+    }
+    rec.module = nextModule;
+    rec.instance = next;
+    for (const { entry } of targets) await next.openFile(entry);
+    notifyProcessesChanged();
+    return true;
+  }
+
   if (windows.length > 1 || windows.some((win) => win.instanceKey() != null)) return false;
 
-  // The seam belongs to the exact object toolkitApp returned. A wrapper
-  // (`{ ...app, onQuit() { engine.teardown(); app.onQuit(); } }`, or a
-  // show() that claims an emulator slot) carries lifecycle the seam cannot
-  // see, so a wrapped instance takes the full quit + relaunch below.
-  const previous = rec.instance;
-  const previousSeam =
-    previous.development?.instance === previous ? previous.development : undefined;
+  const previousSeam = developmentSeamOf(previous);
   let probed: AppInstance | null = null;
-  if (
-    previousSeam &&
-    windows.length === 1 &&
-    rec.tray.size === 0 &&
-    previousSeam.owns(windows[0])
-  ) {
+  if (previousSeam && windows.length === 1 && previousSeam.owns(windows[0])) {
     probed = nextModule.create();
-    const nextSeam = probed.development?.instance === probed ? probed.development : undefined;
+    const nextSeam = developmentSeamOf(probed);
     if (nextSeam) {
+      // Tray-resident apps: the old hooks.onQuit usually removes the tray
+      // icon and the new hooks.onShow puts it back (Tasks, Wire, Egg,
+      // Butler all `ensureTray` on show). If the rebuilt instance did NOT
+      // restore it, the icon would be gone until the next launch — so fall
+      // through to the full relaunch below, which rebuilds it.
+      const trayBefore = rec.tray.size;
       previousSeam.release(windows[0]);
       rec.module = nextModule;
       rec.instance = probed;
       await nextSeam.adopt(windows[0]);
-      notifyProcessesChanged();
-      return true;
+      if (rec.tray.size >= trayBefore) {
+        notifyProcessesChanged();
+        return true;
+      }
+      console.info(`[hmr] ${id}: tray icon not restored by the rebuilt instance; relaunching`);
+      probed = null; // already running; teardownApp below quits it properly
     }
   }
 

@@ -1,0 +1,19 @@
+sdk/gui/widget-kernel.test.ts
+  s_be9c75076942e4::t_69a0c7217035ed 1207,1211-1213,1228,1232,1234-1235,1239,1243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "52816fdf470367ca0f521748ef6be0956ac5f7b0",
+  "prompts": {},
+  "sessions": {
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

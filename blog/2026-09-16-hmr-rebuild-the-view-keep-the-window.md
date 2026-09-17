@@ -178,6 +178,21 @@ the taskbar treats an unmounted window as closed. Filer's async `refresh()`
 got the same treatment for its own race: it checks the window is still
 mounted after every await.
 
+A second review pass found two more places where "wired once per window"
+meant "wired to the first module forever". The document chrome — titlebar
+menu, close policy, rename — is installed at the first mount with that
+module's config, and the config's `open`, exporter, and extra menu items
+close over the module instance: Text keys its per-window records with a
+module-level key, so the old config's exporter would have looked up the
+rebuilt window under the wrong key and exported an empty string. The
+installed callbacks now read the config through a per-frame map that the
+rebuild repoints. Same shape for a tray app's × button: `mountWindow`
+captures its close handler once, so the new module's `onHide` never ran. And
+since an editor's `openFile` is fire-and-forget, the registry now waits for
+the frame to report its rebuild before logging the swap. Each was checked
+the same way as before: a marker in the view, "New" from the rebuilt
+window's menu, Egg's close button, two saves a third of a second apart.
+
 ## Main was broken when I got here
 
 Running the gates surfaced that `main` itself didn't typecheck: the #972 merge

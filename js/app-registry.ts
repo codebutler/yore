@@ -954,6 +954,10 @@ function developmentSeamOf(instance: AppInstance): AppInstance["development"] | 
 // arguments that opened each window. Returning false asks the dev client to
 // perform a full reload instead of silently reopening the wrong document or
 // losing windows.
+// How long the document rebuild path waits for the new module's mount before
+// reporting the swap anyway (see above).
+const REBUILD_SETTLE_MS = 5000;
+
 export async function replaceAppModuleForDevelopment(id: string, nextModule: AppModule) {
   const entry = APPS[id];
   if (!entry) return false;
@@ -987,7 +991,8 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     }
     const next: AppInstance = nextModule.create();
     if (typeof next.openFile !== "function") return false;
-    const { releaseInstanceWindowForDevelopment } = await import("./gui-app.ts");
+    const { releaseInstanceWindowForDevelopment, instanceWindowRebuilt } =
+      await import("./gui-app.ts");
     for (const { win } of targets) releaseInstanceWindowForDevelopment(win);
     try {
       previous.onQuit?.();
@@ -997,6 +1002,20 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     rec.module = nextModule;
     rec.instance = next;
     for (const { entry } of targets) await next.openFile(entry);
+    // openFile is fire-and-forget in the editors; wait for each frame's
+    // rebuild so the swap is reported (and a following save is applied) only
+    // once the new view is in place. A module whose openFile never reaches
+    // the mount would leave the frame empty — bounded so that shows up as a
+    // log line, not a hung dev loop.
+    const timeout = new Promise<"timeout">((resolve) =>
+      setTimeout(() => resolve("timeout"), REBUILD_SETTLE_MS),
+    );
+    for (const { win } of targets) {
+      const outcome = await Promise.race([instanceWindowRebuilt(win), timeout]);
+      if (outcome === "timeout") {
+        console.warn(`[hmr] ${id}: window was not rebuilt within ${REBUILD_SETTLE_MS}ms`);
+      }
+    }
     notifyProcessesChanged();
     return true;
   }

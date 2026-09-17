@@ -114,12 +114,21 @@ export function toolkitApp<T>(
       if (current !== undefined) hooks.onClose?.(current);
     });
     if (hooks.onClose) onWindowClose(appWindow, () => windowCloseHooks.get(appWindow)?.());
+    if (opts.hideOnClose) windowHideHooks.set(appWindow, hide);
   }
 
   async function show() {
     const nativeWindow = await mountWindow({
       ...opts,
-      onClose: opts.hideOnClose ? hide : undefined,
+      // mountWindow's onClose is captured at the first mount for the life of a
+      // singleton window, so a tray app's × routes through the per-window map
+      // (like the close hook) and reaches the hot-rebuilt module's `hide`.
+      onClose: opts.hideOnClose
+        ? (closing: CbWindow) => {
+            const appWindow = semanticWindowForHandle(closing);
+            (appWindow && windowHideHooks.get(appWindow))?.();
+          }
+        : undefined,
       setup(_win: CbWindow, appWindow: Window) {
         adopt(appWindow);
       },
@@ -167,6 +176,7 @@ export function toolkitApp<T>(
       if (value !== undefined) hooks.onQuit?.(value);
       instances.delete(appWindow);
       windowCloseHooks.delete(appWindow);
+      windowHideHooks.delete(appWindow);
       generations.get(appWindow)?.();
       generations.delete(appWindow);
     },
@@ -199,6 +209,9 @@ export interface ToolkitAppDevelopment {
 // a hot-rebuilt window's once-per-window close subscription (onWindowClose)
 // can find the hook the CURRENT module installed.
 const windowCloseHooks = new WeakMap<Window, () => void>();
+// Same shape for a tray-resident app's × (`hideOnClose`): mountWindow captures
+// its onClose once, so the current module's `hide` is looked up per window.
+const windowHideHooks = new WeakMap<Window, () => void>();
 
 // ── Instance-keyed multi-window bridge (Stickies' shape) ──
 //
@@ -229,6 +242,11 @@ const instanceGenerations = new WeakMap<Window, Dispose>();
 // Windows the dev-loop hot rebuild has released: the next mount cache hit for
 // them re-runs `build` into the same frame instead of replaying the old value.
 const rebuildPending = new WeakSet<Window>();
+// Resolves once the pending rebuild above has run, so the registry can report
+// the swap only after the new view is actually in the frame (an app's
+// `openFile` is fire-and-forget; two rapid saves must not race the second
+// rebuild against the first's mount).
+const rebuildSettled = new WeakMap<Window, { promise: Promise<void>; resolve: () => void }>();
 
 export interface ToolkitInstanceWindowOpts {
   app: string;
@@ -290,6 +308,15 @@ export async function mountToolkitInstanceWindow<T>(
     rebuildPending.delete(appWindow);
     instanceGenerations.set(appWindow, appWindow.beginContentGeneration());
     instanceValues.set(appWindow, build(appWindow));
+    // The document chrome (titlebar menu, close policy, rename) was installed
+    // by the FIRST mount with the old module's cfg; point it at the new one.
+    if (opts.document) {
+      const { installDocumentWindow } = await import("./document-window.ts");
+      installDocumentWindow(win, opts.document);
+    }
+    const settled = rebuildSettled.get(appWindow);
+    rebuildSettled.delete(appWindow);
+    settled?.resolve();
   }
   return {
     win: appWindow,
@@ -320,6 +347,17 @@ export function releaseInstanceWindowForDevelopment(appWindow: Window): void {
   instanceValues.delete(appWindow);
   clearWindowInstances(appWindow);
   rebuildPending.add(appWindow);
+  let resolve = () => {};
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  rebuildSettled.set(appWindow, { promise, resolve });
+}
+
+/** Resolves when a window released by `releaseInstanceWindowForDevelopment`
+ *  has been rebuilt by the new module's mount (immediately if none is pending). */
+export function instanceWindowRebuilt(appWindow: Window): Promise<void> {
+  return rebuildSettled.get(appWindow)?.promise ?? Promise.resolve();
 }
 
 // A filtered, fire-once, idempotent wrapper over TOPIC_BEFORE_CLOSE. Apps with

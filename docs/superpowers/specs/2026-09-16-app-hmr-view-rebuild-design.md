@@ -148,6 +148,27 @@ must fire the new module's `onClose`, not the old one's.
   unmounted window as closed instead of reading its frame state.
 - **Filer**: its async `refresh()` (VFS subscription, tree clicks,
   navigation) checks the window is still mounted after every await.
+- **Document chrome follows the module.** `installDocumentWindow` runs once
+  per frame, at the first mount, with that module's `DocumentCfg` — whose
+  `open`, exporter, and `extraMenuItems` close over the module instance
+  (Text's per-module window-instance key, its share/speak state). The
+  installed callbacks now read the cfg through a per-frame map, and the
+  instance-window rebuild re-installs with the new module's cfg, so the
+  titlebar menu of a rebuilt window runs new code (verified: "New" from the
+  menu opened a window built by the new module).
+- **Tray-app × follows the module.** `mountWindow`'s `onClose` is captured at
+  the first mount for the life of a singleton window; `toolkitApp` routes it
+  through a per-window hide hook, so the rebuilt module's `onHide` runs
+  (verified with Egg's `stopRender`).
+- **The document rebuild is awaited.** An editor's `openFile` is
+  fire-and-forget; `instanceWindowRebuilt(window)` resolves when the new
+  module's mount has rebuilt the released frame, and the registry waits for
+  it (bounded at 5 s with a log line) before reporting the swap.
+- **Teardown ordering, checked.** `WindowHandle.remove` now runs the
+  disconnect sweep synchronously, which moves the frame's `mounted.dispose()`
+  and the window manager's unregister inside `sweepRecord`. Measured in the
+  browser: `killApp` and `quitApp` on a tray app (Tasks) and a document app
+  (Text) each fire `onQuit` exactly once with zero page errors.
 
 ### 2.6 Deferred
 

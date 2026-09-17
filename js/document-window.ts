@@ -297,22 +297,61 @@ export async function openDocumentMenu(
 
 /** Install the complete document-window behavior from the semantic frame
  * handle. Native title-label mechanics remain private to this DOM owner. */
+// The DocumentCfg in force for each installed document window. The chrome
+// installs once per frame, but the dev loop's hot rebuild swaps the app
+// module — and its cfg: `open`, the exporter, and `extraMenuItems` close over
+// the NEW module's instance state (Text's per-module window-instance key, its
+// share/speak closures). Every installed callback therefore reads the current
+// cfg through this map, and a second `installDocumentWindow` for the same
+// frame only replaces the entry.
+const documentCfgs = new WeakMap<WindowHandle, DocumentCfg>();
+
 export function installDocumentWindow(handle: WindowHandle, documentCfg: DocumentCfg): void {
   const win = semanticWindowForHandle(handle);
   if (!win) throw new Error("document window is not mounted");
+  if (documentCfgs.has(handle)) {
+    documentCfgs.set(handle, documentCfg);
+    return;
+  }
+  documentCfgs.set(handle, documentCfg);
+  const current = () => documentCfgs.get(handle) ?? documentCfg;
+  const live: DocumentCfg = {
+    get type() {
+      return current().type;
+    },
+    get appLabel() {
+      return current().appLabel;
+    },
+    get fileIcon() {
+      return current().fileIcon;
+    },
+    get folderIcon() {
+      return current().folderIcon;
+    },
+    get draftBody() {
+      return current().draftBody;
+    },
+    open: (path) => current().open(path),
+    get exporter() {
+      return current().exporter;
+    },
+    get extraMenuItems() {
+      return current().extraMenuItems;
+    },
+  };
   let menuRequest = 0;
-  installDocumentClose(handle, documentCfg);
-  installDocumentRename(handle, documentCfg, () => {
+  installDocumentClose(handle, live);
+  installDocumentRename(handle, live, () => {
     menuRequest++;
     closeAllMenus(desktopEnvironment());
   });
-  installDocumentDirtyTracking(win, documentCfg);
+  installDocumentDirtyTracking(win, live);
   handle.onTitleClick((clickCount) => {
     if (clickCount > 1) return;
     const title = handle.titleRect();
     if (!title) return;
     const request = ++menuRequest;
-    void openDocumentMenu(win, documentCfg, title, () => request === menuRequest);
+    void openDocumentMenu(win, live, title, () => request === menuRequest);
   });
 }
 

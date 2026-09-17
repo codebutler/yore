@@ -99,7 +99,9 @@ test("tearing down a host drops it from the transition paint pump", async () => 
   const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
   const tearDown = source.slice(source.indexOf("function tearDownHost"));
   expect(tearDown.indexOf("_transitioningFrames.delete(host)")).toBeGreaterThan(-1);
-  expect(tearDown.indexOf("_transitioningFrames.delete(host)")).toBeLessThan(tearDown.indexOf("host.remove()"));
+  expect(tearDown.indexOf("_transitioningFrames.delete(host)")).toBeLessThan(
+    tearDown.indexOf("host.remove()"),
+  );
   const pump = source.slice(source.indexOf("function pumpTransitionPaints"));
   expect(source).toContain("function pruneTransitioningFrames");
   expect(source).toContain("if (!el.isConnected) _transitioningFrames.delete(el)");

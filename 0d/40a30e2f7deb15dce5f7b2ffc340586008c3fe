@@ -1,0 +1,19 @@
+js/dialog.ts
+  s_a62e6c71d77d7d::t_da68e676dd3c39 175,301-305,307-310
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0d40a30e2f7deb15dce5f7b2ffc340586008c3fe",
+  "prompts": {},
+  "sessions": {
+    "s_a62e6c71d77d7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "266e1f25-8b0e-472b-bbdd-e58917761048",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

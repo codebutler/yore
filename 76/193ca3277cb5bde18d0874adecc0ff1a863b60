@@ -1,0 +1,19 @@
+blog/2026-09-17-the-utah-teapot-in-a-worker.md
+  s_bd2d891002ea14::t_66ab7aadaedc0d 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "76193ca3277cb5bde18d0874adecc0ff1a863b60",
+  "prompts": {},
+  "sessions": {
+    "s_bd2d891002ea14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4280581f-667b-4109-a571-57031eb999f7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
+import { REORDER_ARM_HOLD_MS } from "./widget.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -95,17 +96,22 @@ test("reorder items switch to grabbing once the pointer starts dragging", () => 
   expect(first.state.paint.opacity).toBeUndefined();
 });
 
-test("reorder items switch to grabbing after a click-and-hold", async () => {
-  const { renderer, first } = mountStrip();
-  renderer.emit(drag(first.id, "start", { x: 10, y: 10 }));
-  expect(first.state.paint.cursor).toBe("pointer");
+test("reorder items switch to grabbing after a click-and-hold", () => {
+  jest.useFakeTimers();
+  try {
+    const { renderer, first } = mountStrip();
+    renderer.emit(drag(first.id, "start", { x: 10, y: 10 }));
+    expect(first.state.paint.cursor).toBe("pointer");
 
-  await new Promise((resolve) => setTimeout(resolve, 280));
-  expect(first.state.paint.cursor).toBe("grabbing");
-  expect(first.state.paint.opacity).toBe(0.4);
+    jest.advanceTimersByTime(REORDER_ARM_HOLD_MS);
+    expect(first.state.paint.cursor).toBe("grabbing");
+    expect(first.state.paint.opacity).toBe(0.4);
 
-  expect(renderer.emit(drag(first.id, "end", { x: 10, y: 10 }))).toEqual({
-    type: "prevent-default",
-  });
-  expect(first.state.paint.cursor).toBe("pointer");
+    expect(renderer.emit(drag(first.id, "end", { x: 10, y: 10 }))).toEqual({
+      type: "prevent-default",
+    });
+    expect(first.state.paint.cursor).toBe("pointer");
+  } finally {
+    jest.useRealTimers();
+  }
 });

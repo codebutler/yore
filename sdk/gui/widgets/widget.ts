@@ -110,7 +110,7 @@ interface ReorderActive {
 const REORDER_ARM_DISTANCE = 4;
 /** Hold without movement also arms drag, so click-and-hold can start a
  *  reorder before the pointer leaves the icon. */
-const REORDER_ARM_HOLD_MS = 250;
+export const REORDER_ARM_HOLD_MS = 250;
 
 export const insets = (top: number, right = top, bottom = top, left = right) => ({
   top,

@@ -1147,7 +1147,12 @@ export class DomWindowFrameAttachment {
         detail,
       };
       title.dispatchEvent(new MouseEvent("click", init));
-      if (detail > 1) title.dispatchEvent(new MouseEvent("dblclick", init));
+      if (detail > 1) {
+        const label = this.titleLabel?.isConnected
+          ? this.titleLabel
+          : title.querySelector<HTMLElement>(".yore-title-label");
+        (label ?? title).dispatchEvent(new MouseEvent("dblclick", init));
+      }
     } else {
       this.lastTitleClick = null;
     }

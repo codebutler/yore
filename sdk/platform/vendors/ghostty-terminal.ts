@@ -481,12 +481,12 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     reportMouse("down", e, e.button);
   };
   const onMouseMove = (e: MouseEvent) => {
-    if (term.isDraggingScrollbar) {
-      term.processScrollbarDrag(e);
-      return;
-    }
+    if (term.isDraggingScrollbar) return;
     const mode = mouseTrackingMode((m: number) => term.getMode(m));
     if (mode === 1003 || (mode === 1002 && dragging)) reportMouse("move", e, heldButton);
+  };
+  const onDocumentMouseMove = (e: MouseEvent) => {
+    if (term.isDraggingScrollbar) term.processScrollbarDrag(e);
   };
   const onMouseUp = (e: MouseEvent) => {
     if (term.isDraggingScrollbar) {
@@ -550,6 +550,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       if (term.renderer) installScrollbarFlush(term.renderer);
       el.addEventListener("mousedown", onMouseDown, true);
       el.addEventListener("mousemove", onMouseMove, true);
+      document.addEventListener("mousemove", onDocumentMouseMove, true);
       document.addEventListener("mouseup", onMouseUp, true);
       el.addEventListener("focus", onFocus, true);
       el.addEventListener("blur", onBlur, true);
@@ -613,6 +614,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     },
     dispose: () => {
       offTheme();
+      document.removeEventListener("mousemove", onDocumentMouseMove, true);
       document.removeEventListener("mouseup", onMouseUp, true);
       // Detach host listeners too: closing the window removes it from the
       // DOM AFTER the app disposes us, which fires a blur on the focused

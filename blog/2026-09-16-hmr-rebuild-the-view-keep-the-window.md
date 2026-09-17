@@ -203,7 +203,12 @@ document popped back and focus moved; the registry now puts both back after
 the rebuild settles. The first attempt did that in the wrong order — the
 minimize's completion check saw the activation change move the frame state
 underneath it and abandoned itself — which is the kind of thing only the
-browser tells you.
+browser tells you. The next round tightened both: the editors' `openFile`
+now returns the promise from `show()`, so the registry waits for the whole
+re-open rather than just the frame's rebuild, and the previously active
+document is re-activated even when it was one of the rebuilt set. Scribe,
+which mounts document windows through the ad-hoc seam, is excluded and
+takes the reload.
 
 ## Main was broken when I got here
 

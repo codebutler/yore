@@ -354,6 +354,13 @@ export function releaseInstanceWindowForDevelopment(appWindow: Window): void {
   rebuildSettled.set(appWindow, { promise, resolve });
 }
 
+/** Whether `mountToolkitInstanceWindow` built this window (and so can rebuild
+ *  it in place). Scribe mounts `instanceKey` + `document` windows through the
+ *  ad-hoc seam instead, which keeps no per-window build to replay. */
+export function isInstanceWindow(appWindow: Window): boolean {
+  return instanceValues.has(appWindow);
+}
+
 /** Resolves when a window released by `releaseInstanceWindowForDevelopment`
  *  has been rebuilt by the new module's mount (immediately if none is pending). */
 export function instanceWindowRebuilt(appWindow: Window): Promise<void> {

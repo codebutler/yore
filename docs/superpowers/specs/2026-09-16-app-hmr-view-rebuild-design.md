@@ -167,14 +167,21 @@ must fire the new module's `onClose`, not the old one's.
   `TOPIC_BEFORE_CLOSE` for the frame (without closing it), which reaches
   both, so an in-debounce edit is flushed and `followById` is unsubscribed
   before the generation is disposed.
-- **The document rebuild is awaited, and restores what the user had.** An
-  editor's `openFile` is fire-and-forget; `instanceWindowRebuilt(window)`
-  resolves when the new module's mount has rebuilt the released frame. The
-  registry waits for it (5 s), then re-activates the window that was active
-  before the edit and re-minimizes any document that was minimized (the
-  editors' `show()` raises and restores). An `openFile` that throws or never
-  rebuilds the frame returns `false`, and the dev loop reloads the page —
-  the released frame has no in-page recovery.
+- **The document rebuild is awaited, and restores what the user had.** The
+  six editors' `openFile` now return `show()`'s promise, so the registry
+  waits for the whole re-open — mount, file read, editor fill, per-window
+  wiring — before it acts; `instanceWindowRebuilt(window)` (the frame's own
+  rebuild signal, 5 s bound) backstops an `openFile` that resolves without
+  reaching the mount. It then re-activates the window that was active before
+  the edit (with several documents open, the last `openFile` would otherwise
+  win) and re-minimizes any document that was minimized, activation first —
+  a minimize whose frame state moves underneath it abandons itself. An
+  `openFile` that throws or never rebuilds the frame returns `false`, and
+  the dev loop reloads the page — the released frame has no in-page recovery.
+- **Only `mountToolkitInstanceWindow` windows qualify.** Scribe mounts
+  `instanceKey` + `document` windows through the ad-hoc `mountToolkitWindow`
+  seam, which keeps no per-window build to replay; `isInstanceWindow` gates
+  the path, and Scribe takes the full reload.
 - **Teardown ordering, checked.** `WindowHandle.remove` now runs the
   disconnect sweep synchronously, which moves the frame's `mounted.dispose()`
   and the window manager's unregister inside `sweepRecord`. Measured in the

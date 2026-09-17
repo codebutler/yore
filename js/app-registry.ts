@@ -512,11 +512,7 @@ const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 import { emit as busEmit, on as busOn } from "./bus.ts";
 import { WindowHandle } from "../sdk/platform/window.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import {
-  frameStateFor,
-  semanticWindowForHandle,
-  semanticWindowHandle,
-} from "./window-manager/semantic-window.ts";
+import { frameStateFor, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 
 import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./window-actions.ts";
@@ -984,6 +980,8 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
   // (folders, notes, IM peers) has no generic open verb: full reload.
   if (windows.length > 0 && windows.every((win) => win.instanceKey() != null)) {
     if (!windows.every((win) => win.isDocument())) return false;
+    const { isInstanceWindow } = await import("./gui-app.ts");
+    if (!windows.every(isInstanceWindow)) return false;
     const { currentPath } = await import("./document-window.ts");
     const { stat } = await import("./vfs/index.ts");
     const { activeWindow } = await import("./window-manager/index.ts");
@@ -1011,6 +1009,8 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     // The released frames are empty until the new module's mount rebuilds
     // them, so an openFile that throws or never reaches the mount has no
     // in-page recovery: report failure and let the dev loop reload the page.
+    // The editors return show()'s promise, so this also waits for the file
+    // read, the editor fill, and the per-window wiring that follow the mount.
     for (const { entry } of targets) {
       try {
         await next.openFile(entry);
@@ -1019,9 +1019,8 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
         return false;
       }
     }
-    // openFile is fire-and-forget in the editors; wait for each frame's
-    // rebuild so the swap is reported (and a following save is applied) only
-    // once the new view is in place.
+    // Backstop for an openFile that resolves without reaching the mount: the
+    // frame's own rebuild signal.
     const timeout = new Promise<"timeout">((resolve) =>
       setTimeout(() => resolve("timeout"), REBUILD_SETTLE_MS),
     );
@@ -1034,14 +1033,13 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     }
     // The editors' show() raises and restores each window. Put back what the
     // user had: the window that was active before the edit is active after
-    // it, and a minimized document stays minimized. Each step waits out the
+    // it (with several documents open, the last openFile would otherwise
+    // win), and a minimized document stays minimized. Each step waits out the
     // previous animation — the window actions refuse to act on an animating
     // frame, and a minimize whose frame state moves underneath it (the
     // activation change) abandons itself.
     const restoreMinimized = targets.filter((t) => t.minimized);
-    const targetHandles = targets.map((t) => semanticWindowHandle(t.win));
-    const restoreActive =
-      activeBefore && !targetHandles.includes(activeBefore) ? activeBefore : null;
+    const restoreActive = activeBefore?.isConnected() ? activeBefore : null;
     const settle = () => new Promise<void>((resolve) => setTimeout(resolve, SHOW_HIDE_MS + 20));
     if (restoreActive) {
       await settle();

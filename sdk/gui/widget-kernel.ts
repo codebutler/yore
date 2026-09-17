@@ -151,6 +151,28 @@ function widgetId(): WidgetId {
   return nextWidgetId++ as WidgetId;
 }
 
+const STATE_AREAS = [
+  "layout",
+  "paint",
+  "content",
+  "control",
+  "semantics",
+  "interactions",
+] as const satisfies readonly PatchArea[];
+
+/** One `beginContentGeneration()` mark on a widget; see that method. */
+interface ContentGeneration {
+  active: boolean;
+  readonly children: ReadonlySet<WidgetNode>;
+  readonly cleanups: number;
+  readonly handlers: ReadonlyMap<WidgetEvent["type"], { capture: number; bubble: number }>;
+  readonly state: RenderSnapshot["state"];
+  readonly fileDragSource: FileDragSource | null;
+  readonly fileDropTarget: FileDropTarget | null;
+  /** Subclass state captured by `_contentGenerationMark()` at the mark. */
+  readonly extra: unknown;
+}
+
 function emptyState(): WidgetState {
   return {
     layout: {},
@@ -366,6 +388,7 @@ export class WidgetNode {
   _lifecycle: WidgetLifecycle = "detached";
   _attachmentGeneration = 0;
   #cleanups: Dispose[] = [];
+  #generations: ContentGeneration[] = [];
   #mountedActions: Array<() => void> = [];
   #cancelMountedActions: Dispose | null = null;
   #fileDragSource: FileDragSource | null = null;
@@ -1147,6 +1170,87 @@ export class WidgetNode {
     return this;
   }
 
+  /**
+   * Mark this widget's own content — its six state areas, its children, its
+   * event handlers, and its `own()` cleanups — so everything added afterwards
+   * can be discarded as one unit while the widget itself stays mounted.
+   *
+   * Disposing the returned handle disposes every child appended since the
+   * mark, runs the cleanups registered since the mark (newest first), drops
+   * the handlers registered since the mark, and patches the state areas back
+   * to the mark (removed keys clear in the renderer). Generations nest:
+   * disposing an outer one retires any inner one begun after it, and a
+   * retired handle is a no-op. A disposed widget retires them all.
+   *
+   * Subscriptions a caller took elsewhere (frame events, timers, stores) are
+   * not tracked — register them through `own()` so the generation frees them.
+   */
+  beginContentGeneration(): Dispose {
+    assertAlive(this);
+    const handlers = new Map<WidgetEvent["type"], { capture: number; bubble: number }>();
+    for (const [type, lists] of this.#handlers)
+      handlers.set(type, { capture: lists.capture.length, bubble: lists.bubble.length });
+    const generation: ContentGeneration = {
+      active: true,
+      children: new Set(this.childNodes),
+      cleanups: this.#cleanups.length,
+      handlers,
+      state: this.snapshot().state,
+      fileDragSource: this.#fileDragSource,
+      fileDropTarget: this.#fileDropTarget,
+      extra: this._contentGenerationMark(),
+    };
+    this.#generations.push(generation);
+    return () => this.#disposeContentGeneration(generation);
+  }
+
+  #disposeContentGeneration(generation: ContentGeneration): void {
+    if (!generation.active) return;
+    const index = this.#generations.indexOf(generation);
+    for (const retired of this.#generations.splice(index)) retired.active = false;
+    if (this.lifecycle === "disposed") return;
+
+    for (const child of this.childNodes.slice())
+      if (!generation.children.has(child)) child.dispose();
+    for (const cleanup of this.#cleanups.splice(generation.cleanups).reverse()) cleanup();
+    for (const [type, lists] of this.#handlers) {
+      const mark = generation.handlers.get(type);
+      if (!mark) {
+        this.#handlers.delete(type);
+        continue;
+      }
+      lists.capture.length = mark.capture;
+      lists.bubble.length = mark.bubble;
+    }
+    if (this.#fileDragSource !== generation.fileDragSource)
+      this.fileDragSource(generation.fileDragSource);
+    if (this.#fileDropTarget !== generation.fileDropTarget)
+      this.fileDropTarget(generation.fileDropTarget);
+    for (const area of STATE_AREAS) {
+      const target = generation.state[area] as Record<string, unknown>;
+      const current = this.state[area] as Record<string, unknown>;
+      const changes: Record<string, unknown> = {};
+      for (const key of Object.keys(current)) if (!(key in target)) changes[key] = undefined;
+      for (const [key, value] of Object.entries(target))
+        if (current[key] !== value) changes[key] = value;
+      if (Object.keys(changes).length)
+        this.#update(area, changes as Partial<WidgetState[typeof area]>);
+    }
+    this._contentGenerationDisposed(generation.extra);
+  }
+
+  /** @internal Capture subclass state the kernel does not track, at the mark;
+   * handed back to `_contentGenerationDisposed` when that generation ends. */
+  _contentGenerationMark(): unknown {
+    return undefined;
+  }
+
+  /** @internal Runs once per effective generation dispose (never for a retired
+   * mark), after this widget's own content is back at the mark. Subclasses
+   * restore state the kernel does not track — a window puts back the key
+   * handler that was installed at the mark. */
+  _contentGenerationDisposed(_mark: unknown): void {}
+
   flush(): void {
     this._root?.flush();
   }
@@ -1386,6 +1490,7 @@ export class WidgetNode {
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
     this.#handlers.clear();
+    for (const retired of this.#generations.splice(0)) retired.active = false;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this._lifecycle = "disposed";
     this._publishLifecycle();

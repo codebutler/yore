@@ -241,6 +241,9 @@ function dprNow() {
   return window.devicePixelRatio || 1;
 }
 
+/** `DOMMatrix.toString()` / CSSOM serialization of the identity transform. */
+const IDENTITY_TRANSFORM = "matrix(1, 0, 0, 1, 0, 0)";
+
 /**
  * Draw a child at a CSS-pixel offset within its host canvas.
  *
@@ -265,8 +268,18 @@ function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
   // next rasterize. Nested canvas hosts keep pixels on the backing store —
   // clearing their transform drops the cached paint record and the parent
   // composites wallpaper in their place.
-  if (el instanceof HTMLElement && !(el instanceof HTMLCanvasElement) && el.style.transform)
-    el.style.transform = "none";
+  //
+  // Every style write below is compare-before-write. A window child sits at
+  // (0,0) in its host, so its matrix is always the identity: toggling it
+  // none → identity on every paint queued a `style` mutation, the host's
+  // visibility observer (bindWindowGeometry) answered with requestPaint,
+  // and every hosted window plus the screen repainted every frame forever
+  // (measured: 126 host paints in 126 frames with one idle Filer window).
+  if (el instanceof HTMLElement && !(el instanceof HTMLCanvasElement)) {
+    const current = el.style.transform;
+    if (current && current !== "none" && current !== IDENTITY_TRANSFORM)
+      el.style.transform = "none";
+  }
   const t = ctx.drawElementImage(el, x * dpr, y * dpr);
   // Nested layoutsubtree canvases keep their picture on the 2D backing
   // store. drawElementImage still supplies the hit-test matrix, but in
@@ -282,8 +295,9 @@ function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
     // center and desyncs hit-testing / getBoundingClientRect from the
     // painted pixels — visible as a jump when genie/morph overlays hand
     // off to the live host.
-    el.style.transformOrigin = "0 0";
-    el.style.transform = t.toString();
+    if (el.style.transformOrigin !== "0px 0px") el.style.transformOrigin = "0 0";
+    const next = t.toString();
+    if (el.style.transform !== next) el.style.transform = next;
   }
 }
 
@@ -415,20 +429,29 @@ function eachDescendantCanvas(root: ParentNode, visit: (canvas: HTMLCanvasElemen
 function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HTMLElement) {
   const dpr = dprNow();
   const origin = host.getBoundingClientRect();
+  // Two passes: punch out EVERY canvas box first, then blit every bitmap in
+  // DOM (paint) order. Clearing and drawing per canvas wiped any canvas a
+  // later one overlaps — Brush stacks a transparent preview canvas on the
+  // exact box of its white paper, so the paper composited as a hole showing
+  // whatever window sat behind it.
+  const blits: { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number }[] = [];
   eachDescendantCanvas(root, (canvas) => {
     if (!canvas.width || !canvas.height) return;
     const box = canvas.getBoundingClientRect();
     const x = (box.left - origin.left) * dpr;
     const y = (box.top - origin.top) * dpr;
-    const width = box.width * dpr;
-    const height = box.height * dpr;
-    if (width < 1 || height < 1) return;
-    ctx.save();
-    ctx.clearRect(x, y, width, height);
-    ctx.imageSmoothingEnabled = canvas.style.imageRendering !== "pixelated";
-    ctx.drawImage(canvas, x, y, width, height);
-    ctx.restore();
+    const w = box.width * dpr;
+    const h = box.height * dpr;
+    if (w < 1 || h < 1) return;
+    blits.push({ canvas, x, y, w, h });
   });
+  for (const b of blits) ctx.clearRect(b.x, b.y, b.w, b.h);
+  for (const b of blits) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = b.canvas.style.imageRendering !== "pixelated";
+    ctx.drawImage(b.canvas, b.x, b.y, b.w, b.h);
+    ctx.restore();
+  }
 }
 
 /**

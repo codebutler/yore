@@ -42,5 +42,8 @@ test("Hearts chrome composes CardTable and reactive overlays in one retained tre
   view.hideMatchOver();
   expect(matchOverlay?.state.layout.hidden).toBe(true);
   view.dispose();
-  expect(view.root.lifecycle).toBe("disposed");
+  // A view is one content generation of its window: dispose empties the window
+  // and leaves the frame mounted for the next generation (see mountView).
+  expect(view.root.lifecycle).toBe("mounted");
+  expect(view.root.childNodes).toHaveLength(0);
 });

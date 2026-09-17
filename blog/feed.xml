@@ -5,7 +5,59 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-15T13:45:00Z</updated>
+  <updated>2026-09-17T03:40:37Z</updated>
+  <entry>
+    <title>The window that repainted itself</title>
+    <id>2026-09-17-the-window-that-repainted-itself</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-17-the-window-that-repainted-itself.md"/>
+    <published>2026-09-17T03:40:37Z</published>
+    <updated>2026-09-17T03:40:37Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="html-in-canvas"/>
+    <category term="compositor"/>
+    <category term="performance"/>
+    <category term="dialogs"/>
+    <category term="file-picker"/>
+    <category term="chromium"/>
+    <category term="debugging"/>
+    <summary>A report of the whole desktop flickering while the Browse sheet was resized turned into two measured defects on the html-in-canvas desktop: every hosted window had been repainting itself sixty times a second since July, and the file picker&#39;s CSS resize handle grew the window without growing the canvas it is painted through. Neither is the flicker itself, which never reproduced headless or headed. Both are on the path, and both are gone.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/978" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_266e1f25-8b0e-472b-bbdd-e58917761048" title="Session"/>
+    <content type="text/markdown" src="2026-09-17-the-window-that-repainted-itself.md"/>
+  </entry>
+  <entry>
+    <title>The Utah teapot, in a worker</title>
+    <id>2026-09-17-the-utah-teapot-in-a-worker</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-17-the-utah-teapot-in-a-worker.md"/>
+    <published>2026-09-17T03:28:02Z</published>
+    <updated>2026-09-17T03:28:02Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="apps"/>
+    <category term="webgl"/>
+    <category term="workers"/>
+    <category term="geometry"/>
+    <category term="testing"/>
+    <category term="agent-browser"/>
+    <summary>Adding the standard OpenGL demo object to Yore meant typing 302 control points from memory and proving them right with one bounding-box test — which first caught a wrong assumption of mine, not a typo. Then a dev server that boots exactly once per origin ate the afternoon.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/976" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_6f42919a-7071-46a2-865b-dd9802f41d3d" title="Session"/>
+    <content type="text/markdown" src="2026-09-17-the-utah-teapot-in-a-worker.md"/>
+  </entry>
+  <entry>
+    <title>HMR that keeps the window: rebuild the view, not the app</title>
+    <id>2026-09-16-hmr-rebuild-the-view-keep-the-window</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-16-hmr-rebuild-the-view-keep-the-window.md"/>
+    <published>2026-09-17T03:40:00Z</published>
+    <updated>2026-09-17T03:40:00Z</updated>
+    <category term="dev-loop"/>
+    <category term="vite"/>
+    <category term="hmr"/>
+    <category term="toolkit"/>
+    <category term="sdk-gui"/>
+    <summary>Editing an app file in the Vite dev loop used to quit and relaunch the app — window jumps, stores reload, state gone. Now the window&#39;s content is rebuilt in place. Getting there meant adding a &quot;content generation&quot; seam to the widget kernel, and then discovering the hard way why the original transport had bypassed Vite&#39;s module graph on purpose.</summary>
+    <link rel="related" href="https://claude.ai/code/session_4280581f-667b-4109-a571-57031eb999f7" title="Session"/>
+    <content type="text/markdown" src="2026-09-16-hmr-rebuild-the-view-keep-the-window.md"/>
+  </entry>
   <entry>
     <title>The window is the body</title>
     <id>2026-09-15-the-window-is-the-body</id>

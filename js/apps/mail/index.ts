@@ -12,7 +12,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../address-book.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
+import { showWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { toggleAppVisibility, loadAppModule } from "../../app-registry.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import {
@@ -586,8 +586,11 @@ export function create() {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (entry.win) hideWindowGroup(entry.win);
+    // The compose view is done for good (sent / discarded): dispose its
+    // content and remove the ad-hoc window itself — a view's dispose only
+    // clears content, it does not close the frame (sdk/gui/view.ts).
     entry.cview.dispose();
+    if (entry.win) destroyWindowGroup(entry.win);
     composeWindows.delete(entry.sessionId);
   }
 

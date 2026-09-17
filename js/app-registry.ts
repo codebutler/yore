@@ -137,6 +137,15 @@ export interface AppInstance {
   openFile?(entry: unknown): unknown;
   openUrl?(url: string | URL, params?: unknown): unknown;
   onQuit?(): void;
+  // Dev-loop hot rebuild seam (js/gui-app.ts toolkitApp): lets
+  // replaceAppModuleForDevelopment rebuild a window's content in place instead
+  // of quitting and relaunching the app. Absent on every other instance shape.
+  development?: {
+    readonly instance: object;
+    owns(win: Window): boolean;
+    release(win: Window): void;
+    adopt(win: Window): Promise<void>;
+  };
   // Published cross-app intent methods — the launch-handoff seam (CLAUDE.md
   // "Launching/handing off to another app"): a target app exposes a named
   // method that another app reaches via `loadAppModule("<id>")`, never an
@@ -314,6 +323,7 @@ import {
 } from "./apps/walls/manifest.ts";
 import { appManifest as tetrisAppManifest } from "./apps/tetris/manifest.ts";
 import { appManifest as asteroidsAppManifest } from "./apps/asteroids/manifest.ts";
+import { manifest as teapotManifest } from "./apps/teapot/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
 import { manifest as matrixManifest } from "./apps/matrix/manifest.ts";
@@ -406,6 +416,7 @@ export const APPS: Record<string, AppManifest> = {
   "walls-app": wallsAppManifest,
   "tetris-app": tetrisAppManifest,
   "asteroids-app": asteroidsAppManifest,
+  teapot: teapotManifest,
 
   pinball: pinballManifest,
   glider: gliderManifest,
@@ -916,10 +927,17 @@ export function killApp(id: string) {
 // its normal create() factory so all retained widgets, signals, listeners, and
 // process resources cross the same teardown boundary as a real app restart.
 //
-// Multi-window/document instances cannot yet be replayed because the registry
-// does not retain the arguments that opened each window. Returning false asks
-// the dev client to perform a full reload instead of silently reopening the
-// wrong document or losing windows.
+// Two paths. HOT: when the running instance and the new module's instance
+// both publish the toolkitApp `development` seam and the old one built every
+// live window, each window's content is released and rebuilt in place — the
+// frame keeps its geometry/stacking, and the record (with every store timer,
+// frame, or teardown registered against it) is left alone, since the modules
+// that registered them keep their identity across the update. FALLBACK:
+// quit + relaunch, restoring each window's frame rect. Multi-window/document
+// instances cannot yet be replayed because the registry does not retain the
+// arguments that opened each window. Returning false asks the dev client to
+// perform a full reload instead of silently reopening the wrong document or
+// losing windows.
 export async function replaceAppModuleForDevelopment(id: string, nextModule: AppModule) {
   const entry = APPS[id];
   if (!entry) return false;
@@ -927,17 +945,39 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
 
   const rec = processes.get(id);
   if (!rec?.instance) return true;
+  if (typeof nextModule.create !== "function") return false;
 
   const windows = appWindows(id);
+  if (windows.length > 1 || windows.some((win) => win.instanceKey() != null)) return false;
+
+  // The seam belongs to the exact object toolkitApp returned. A wrapper
+  // (`{ ...app, onQuit() { engine.teardown(); app.onQuit(); } }`, or a
+  // show() that claims an emulator slot) carries lifecycle the seam cannot
+  // see, so a wrapped instance takes the full quit + relaunch below.
+  const previous = rec.instance;
+  const previousSeam =
+    previous.development?.instance === previous ? previous.development : undefined;
+  let probed: AppInstance | null = null;
   if (
-    typeof nextModule.create !== "function" ||
-    windows.length > 1 ||
-    windows.some((win) => win.instanceKey() != null)
+    previousSeam &&
+    windows.length === 1 &&
+    rec.tray.size === 0 &&
+    previousSeam.owns(windows[0])
   ) {
-    return false;
+    probed = nextModule.create();
+    const nextSeam = probed.development?.instance === probed ? probed.development : undefined;
+    if (nextSeam) {
+      previousSeam.release(windows[0]);
+      rec.module = nextModule;
+      rec.instance = probed;
+      await nextSeam.adopt(windows[0]);
+      notifyProcessesChanged();
+      return true;
+    }
   }
 
   const wasVisible = windows.some((win) => !win.frameState().minimized);
+  const frameRect = windows[0]?.frame() ?? null;
   const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
   const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());
 
@@ -952,12 +992,18 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
 
   const nextRecord = ensureRecord(id);
   nextRecord.module = nextModule;
+  // A probe above already ran the factory once; reuse that instance rather
+  // than paying create-time work (listeners, closure state) a second time.
+  if (probed) nextRecord.instance = probed;
   const nextInstance = await loadApp(id);
 
   if (wasVisualActive) {
     await nextInstance.start?.();
   } else if (entry.kind === "app" && hadAppFootprint) {
     await nextInstance.show?.();
+    // The relaunched window would otherwise land on the next cascade slot.
+    const reopened = appWindows(id);
+    if (frameRect && reopened.length === 1) reopened[0].setGeometry(frameRect);
     if (!wasVisible) nextInstance.hide?.();
   }
   return true;

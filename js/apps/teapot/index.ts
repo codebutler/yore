@@ -34,10 +34,17 @@ export function create() {
       minHeight: 160,
     },
     (window) => {
-      const view: TeapotViewHandle = buildTeapotView(window, {
+      // `let` + null guard: the renderer can emit the first resize sample
+      // synchronously while the view is still being built, before this binding
+      // is assigned. Dropping that sample is harmless — onShow posts the initial
+      // size with the init message anyway.
+      let view: TeapotViewHandle | null = null;
+      view = buildTeapotView(window, {
         onOrbit: (dx, dy) => post({ type: "orbit", dx, dy }),
-        onResize: (width, height) =>
-          post({ type: "resize", width, height, dpr: view.canvas.dpr() }),
+        onResize: (width, height) => {
+          if (!view) return;
+          post({ type: "resize", width, height, dpr: view.canvas.dpr() });
+        },
       });
       return { view };
     },

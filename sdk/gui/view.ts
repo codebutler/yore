@@ -177,6 +177,13 @@ export function mountView<H extends { root: ViewRoot }>(
         fn(event, cx),
   };
 
+  // The view is one content generation of the window: `dispose` discards the
+  // widgets, bindings, and key handler this setup produced while the window
+  // itself — frame, geometry, visibility — stays mounted. Production callers
+  // dispose from onQuit/onClose, where the registry removes the window anyway;
+  // the dev-loop hot rebuild (js/gui-app.ts) builds the next view into the
+  // same live window.
+  const disposeGeneration = window.beginContentGeneration();
   let handle!: H;
   let disposeOwner!: Dispose;
   ownerRoot((d) => {
@@ -185,6 +192,7 @@ export function mountView<H extends { root: ViewRoot }>(
   });
   if (handle.root !== window) {
     disposeOwner();
+    disposeGeneration();
     throw new Error("a mounted view must return its owning Window root");
   }
   handle.root.own(disposeOwner);
@@ -192,7 +200,7 @@ export function mountView<H extends { root: ViewRoot }>(
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    handle.root.dispose();
+    disposeGeneration();
   };
   return { ...handle, dispose };
 }

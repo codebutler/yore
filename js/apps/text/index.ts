@@ -20,7 +20,7 @@ import {
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
+import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import {
@@ -671,12 +671,13 @@ export function create() {
         } catch {
           /* ignore */
         }
+        // The transient peer window has no file behind it: once the session
+        // stops, remove the frame too (a view's dispose only clears content).
         try {
-          entry.win.setVisibility(false);
+          destroyWindowGroup(entry.win);
         } catch {
           /* ignore */
         }
-        hideWindowGroup(entry.win);
       },
     });
   }

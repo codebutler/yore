@@ -1,0 +1,88 @@
+// Teapot — the Utah teapot, the standard OpenGL demo object, spinning on a
+// lit turntable. Drag to orbit. Rendering runs in a module worker on the
+// transferred canvas (teapot-worker.ts); this file only owns the worker's
+// lifecycle: spawn + transfer on first show, pause on hide, terminate on quit.
+
+import { toolkitApp } from "../../gui-app.ts";
+import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { buildTeapotView, type TeapotViewHandle } from "./view.ts";
+
+const WORKER_URL = new URL("./teapot-worker.ts", import.meta.url);
+
+interface TeapotInstance {
+  view: TeapotViewHandle;
+}
+
+export function create() {
+  // Held in the create() closure so onQuit can reach it even after the registry
+  // has dropped the singleton window from appWindows() (the tuxracer pattern).
+  let worker: Worker | null = null;
+
+  function post(message: object): void {
+    worker?.postMessage(message);
+  }
+
+  const app = toolkitApp<TeapotInstance>(
+    {
+      app: "teapot",
+      title: "Teapot",
+      singleton: true,
+      minimized: true,
+      width: 480,
+      height: 400,
+      minWidth: 200,
+      minHeight: 160,
+    },
+    (window) => {
+      // `let` + null guard: the renderer can emit the first resize sample
+      // synchronously while the view is still being built, before this binding
+      // is assigned. Dropping that sample is harmless — onShow posts the initial
+      // size with the init message anyway.
+      let view: TeapotViewHandle | null = null;
+      view = buildTeapotView(window, {
+        onOrbit: (dx, dy) => post({ type: "orbit", dx, dy }),
+        onResize: (width, height) => {
+          if (!view) return;
+          post({ type: "resize", width, height, dpr: view.canvas.dpr() });
+        },
+      });
+      return { view };
+    },
+    {
+      onShow(inst) {
+        if (worker) {
+          post({ type: "run", running: true });
+          return;
+        }
+        const box = inst.view.canvas.clientBox();
+        const width = Math.max(1, box.width);
+        const height = Math.max(1, box.height);
+        const transfer = inst.view.canvas.transferToWorker(
+          Math.round(width * box.dpr),
+          Math.round(height * box.dpr),
+        );
+        worker = new Worker(WORKER_URL, { type: "module" });
+        worker.onmessage = (ev: MessageEvent<{ type: "error"; message: string }>) => {
+          if (ev.data?.type === "error") inst.view.setError(ev.data.message);
+        };
+        worker.onerror = (ev) => {
+          console.warn("[teapot] worker error:", ev.message);
+          inst.view.setError("The teapot renderer crashed.");
+        };
+        postCanvasToWorker(worker, transfer, { type: "init", width, height, dpr: box.dpr });
+      },
+      onHide() {
+        post({ type: "run", running: false });
+      },
+    },
+  );
+
+  return {
+    ...app,
+    onQuit(): void {
+      worker?.terminate();
+      worker = null;
+      app.onQuit();
+    },
+  };
+}

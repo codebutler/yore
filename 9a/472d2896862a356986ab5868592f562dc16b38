@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-progress.test.ts
+  s_16923b861f06f6::t_a86d5013c2c57e 2-3,383
+sdk/platform/renderer/skia-slider.test.ts
+  s_16923b861f06f6::t_74cb3571db1b46 2-3,1221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9a472d2896862a356986ab5868592f562dc16b38",
+  "prompts": {},
+  "sessions": {
+    "s_16923b861f06f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97fdd95f-26fc-4afc-bcae-8fc029894749",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

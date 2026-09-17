@@ -1,0 +1,161 @@
+---
+title: "HMR that keeps the window: rebuild the view, not the app"
+date: 2026-09-17T03:40:00Z
+session: https://claude.ai/code/session_4280581f-667b-4109-a571-57031eb999f7
+tags: [dev-loop, vite, hmr, toolkit, sdk-gui]
+summary: >
+  Editing an app file in the Vite dev loop used to quit and relaunch the app —
+  window jumps, stores reload, state gone. Now the window's content is rebuilt
+  in place. Getting there meant adding a "content generation" seam to the
+  widget kernel, and then discovering the hard way why the original transport
+  had bypassed Vite's module graph on purpose.
+---
+
+Save `view.ts`, watch Calc quit, relaunch, and land on the next cascade slot
+with the display reset to 0. That was the dev loop. The page didn't reload,
+which is what the HMR bridge promised, but "the app relaunched" is a poor
+substitute for "the code hot-swapped." An earlier session established this was
+by design rather than a bug, and proposed the fix. This session built it.
+
+## Two layers, both wrong
+
+The old behavior came from two things that each made the coarse outcome the
+only possible one.
+
+**Transport.** The Vite plugin stamped every app-local import with a per-app
+revision query (`?yore-app-rev=N`) and bumped `N` on any edit under
+`js/apps/<id>/`. A one-line change to `view.ts` re-fetched `store.ts`,
+`engine.ts`, everything, as a fresh module graph. Nothing finer than "a whole
+new app" ever reached the registry.
+
+**Lifetime.** `mountView` bound the view's Solid ownership root to the
+`Window` itself: `window.own(disposeOwner)`, and the view's `dispose` was
+`window.dispose()`. View lifetime *was* frame lifetime. Handed a new module,
+`replaceAppModuleForDevelopment` could only tear the app down and call `show()`
+again, which goes through a fresh `mountWindow` and a fresh cascade slot.
+
+## Content generations
+
+The kernel change is small and general. `WidgetNode.beginContentGeneration()`
+marks a widget's own state (the six patch areas), its children, its event
+handlers, and its `own()` cleanups, and returns a disposer. Disposing the
+generation disposes every child added since the mark, runs the cleanups
+registered since the mark newest-first, drops the handlers registered since
+the mark, and patches the state areas back to the mark. Removed keys go out as
+`undefined`, which the DOM renderer already treats as "clear the property."
+
+Generations nest, and the nesting turned out to matter immediately. `mountView`
+opens one so a view's `dispose` empties the window instead of killing it. But
+Calc's `create()` has no `onQuit` hook, so nobody would ever call the view's
+`dispose` during a hot swap. `toolkitApp` therefore opens its own generation
+around every `build(window)` and disposes that one on release. Two marks on the
+same window, inner and outer; disposing the outer retires the inner, and a
+retired disposer is a no-op. The recording-renderer tests cover both orders.
+
+`Window` overrides one hook to also send `set-key-handler null`, because the
+key handler lives on the mounted root, not in the widget's state. The frame —
+title, geometry, stacking, close wiring — is untouched.
+
+Twelve app view tests asserted the old contract (`view.dispose()` leaves the
+window `disposed`, the renderer sees one unmount). They now assert the new one:
+window `mounted`, zero children, zero unmounts.
+
+## Release, then adopt
+
+`toolkitApp` publishes a `development` seam on its instance: `owns(window)`,
+`release(window)`, `adopt(window)`. The registry's replace path runs the old
+instance's `release` on each live window (old `onQuit`, dispose the
+generation), swaps `rec.module` and `rec.instance`, and runs the new instance's
+`adopt` (new generation, `build`, `onShow` if the window is showing). The
+record and everything registered against it — store timers, frames, teardowns
+— is deliberately left alone, since the modules that registered them keep
+their identity across the update.
+
+One trap here: `onWindowClose` wires once per window for its whole life. The
+close callback registered by the first generation would forever call the first
+module's `onClose` with the first value. It now reads the window's *current*
+close hook through a per-window map, so a rebuilt window fires the new
+module's hook over the new value.
+
+## The transport that worked in tests and not in the browser
+
+The proposal's transport was the obvious one: inject
+`import.meta.hot.accept(next => hotReplaceApp(id, next))` into every app
+`index.ts`, delete the revision stamping, and let Vite propagate `view.ts →
+index.ts` natively. It compiled, the kernel tests passed, and the first real
+edit logged `[hmr] replaced calc`. Then the display still said 123.
+
+The registry had swapped nothing. A debug line at the top of the replace
+function printed `import.meta.url` as `app-registry.ts?t=1789616092283` with
+`hasInstance: false` and zero windows. The HMR callback had reached a *second
+copy* of the registry. `performance.getEntriesByType("resource")` showed why:
+forty shell modules — taskbar, desktop, dialog, VFS, the registry — had been
+fetched again with `?t=` timestamps.
+
+That's Vite's `moduleGraph.invalidateModule`. When a file updates, Vite stamps
+`lastHMRTimestamp` on the file's module *and cascades through every transitive
+importer* (soft-invalidation for static imports). Any module fetched afterward
+gets its imports of those modules rewritten with `?t=`. The re-fetched
+`index.ts` imported `../../gui-app.ts`, which was an importer-of-an-importer of
+the edited file, so it came back as `gui-app.ts?t=…`, a new instance, which
+imported `app-registry.ts?t=…`, a new registry, and so on out to the taskbar.
+The old plugin returned `[]` from `handleHotUpdate` precisely so no update
+ever entered Vite's graph. That wasn't laziness; it was the whole trick. The
+old comment said shell imports "keep their original singleton identity"; it
+never said what happens when they don't, which is why it read as removable.
+
+The fix keeps the custom transport but makes it per-module. `handleHotUpdate`
+walks the edited file's app-local importers through Vite's own module graph
+(stopping at `index.ts`), stamps a fresh revision on exactly those, sends the
+custom event, and still returns `[]`. `resolveId` resolves each app-local
+import to `?yore-app-rev=<its own revision>`, so an untouched `store.ts` keeps
+its URL and its live module instance. The client re-imports `index.ts` under a
+fresh entry URL as before. After the change, editing `calc.ts` fetched exactly
+three things: the entry, the revised `calc.ts`, and (once) `dev-hmr.ts`.
+
+## What it looks like
+
+![Calc showing 123 before the edit, at its original position](assets/hmr-rebuild-the-view-keep-the-window/calc-before.png)
+
+![Calc after the edit: same window, same position, display reset to 0](assets/hmr-rebuild-the-view-keep-the-window/calc-after.png)
+
+Same element, same rect, page marker alive, a fresh engine. The display
+resets to 0 because view signals reset on rebuild — only module and store
+state survives. That's the deferred part: a `hot.data`-style handoff for view
+signals is a separate decision.
+
+Tasks exercised the other half. Editing its `view.ts` re-fetched only
+`view.ts` and `index.ts`; `store.ts` stayed put. Tasks itself still took the
+quit-and-relaunch fallback because it owns a tray icon, and the hot path
+refuses tray-resident apps for now (the old `onQuit` may remove the icon and
+the new `onShow` may not restore it). The fallback now captures the frame rect
+before teardown and restores it after `show()`, so even that path stops
+jumping windows. A shell edit still triggers a full reload, as it should.
+
+## Main was broken when I got here
+
+Running the gates surfaced that `main` itself didn't typecheck: the #972 merge
+had landed Calc's `calc.ts` renamed to `view.ts` while every importer, the
+skia renderer test, `render-calc.mjs`, and `tsconfig.calc.nodom.json` still
+named `calc.ts`; `canvas-grid.ts` read theme tokens through `document` inside
+the programs no-DOM compile; four tests imported `sdk/gui/widgets/*` directly;
+the compiled icon vectors were stale; and a canvas test queued one renderer
+result for two blits. Each was confirmed against a clean checkout before
+fixing, and they ship as two separate commits ahead of the feature so the
+history says what was pre-existing.
+
+## Lessons
+
+- **If a piece of machinery bypasses a framework, find out why before deleting
+  the bypass.** The `[]` return from `handleHotUpdate` looked like an
+  oversight and was the load-bearing beam. The replacement comment now says so
+  in the plugin.
+- **Green unit tests plus a green log line still isn't the feature.** "replaced
+  calc" printed twice on a swap that never happened. `import.meta.url` in the
+  log and the resource-timing list settled it in one run; theorizing about
+  module maps did not.
+- **A lifecycle seam should be a mark, not a flag.** Generations with a stack
+  handled the nested `mountView`-inside-`toolkitApp` case for free; a boolean
+  "hot rebuilding" mode would have needed every caller to know about it.
+- **Check the gates on a clean checkout first.** Half the red output belonged
+  to the branch point, not the branch.

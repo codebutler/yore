@@ -137,6 +137,14 @@ export interface AppInstance {
   openFile?(entry: unknown): unknown;
   openUrl?(url: string | URL, params?: unknown): unknown;
   onQuit?(): void;
+  // Dev-loop hot rebuild seam (js/gui-app.ts toolkitApp): lets
+  // replaceAppModuleForDevelopment rebuild a window's content in place instead
+  // of quitting and relaunching the app. Absent on every other instance shape.
+  development?: {
+    owns(win: Window): boolean;
+    release(win: Window): void;
+    adopt(win: Window): Promise<void>;
+  };
   // Published cross-app intent methods — the launch-handoff seam (CLAUDE.md
   // "Launching/handing off to another app"): a target app exposes a named
   // method that another app reaches via `loadAppModule("<id>")`, never an
@@ -918,10 +926,17 @@ export function killApp(id: string) {
 // its normal create() factory so all retained widgets, signals, listeners, and
 // process resources cross the same teardown boundary as a real app restart.
 //
-// Multi-window/document instances cannot yet be replayed because the registry
-// does not retain the arguments that opened each window. Returning false asks
-// the dev client to perform a full reload instead of silently reopening the
-// wrong document or losing windows.
+// Two paths. HOT: when the running instance and the new module's instance
+// both publish the toolkitApp `development` seam and the old one built every
+// live window, each window's content is released and rebuilt in place — the
+// frame keeps its geometry/stacking, and the record (with every store timer,
+// frame, or teardown registered against it) is left alone, since the modules
+// that registered them keep their identity across the update. FALLBACK:
+// quit + relaunch, restoring each window's frame rect. Multi-window/document
+// instances cannot yet be replayed because the registry does not retain the
+// arguments that opened each window. Returning false asks the dev client to
+// perform a full reload instead of silently reopening the wrong document or
+// losing windows.
 export async function replaceAppModuleForDevelopment(id: string, nextModule: AppModule) {
   const entry = APPS[id];
   if (!entry) return false;
@@ -929,17 +944,31 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
 
   const rec = processes.get(id);
   if (!rec?.instance) return true;
+  if (typeof nextModule.create !== "function") return false;
 
   const windows = appWindows(id);
+  const previous = rec.instance;
   if (
-    typeof nextModule.create !== "function" ||
-    windows.length > 1 ||
-    windows.some((win) => win.instanceKey() != null)
+    previous.development &&
+    windows.length > 0 &&
+    rec.tray.size === 0 &&
+    windows.every((win) => previous.development?.owns(win))
   ) {
-    return false;
+    const next: AppInstance = nextModule.create();
+    if (next.development) {
+      for (const win of windows) previous.development.release(win);
+      rec.module = nextModule;
+      rec.instance = next;
+      for (const win of windows) await next.development.adopt(win);
+      notifyProcessesChanged();
+      return true;
+    }
   }
 
+  if (windows.length > 1 || windows.some((win) => win.instanceKey() != null)) return false;
+
   const wasVisible = windows.some((win) => !win.frameState().minimized);
+  const frameRect = windows[0]?.frame() ?? null;
   const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
   const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());
 
@@ -960,6 +989,9 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     await nextInstance.start?.();
   } else if (entry.kind === "app" && hadAppFootprint) {
     await nextInstance.show?.();
+    // The relaunched window would otherwise land on the next cascade slot.
+    const reopened = appWindows(id);
+    if (frameRect && reopened.length === 1) reopened[0].setGeometry(frameRect);
     if (!wasVisible) nextInstance.hide?.();
   }
   return true;

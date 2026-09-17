@@ -684,3 +684,61 @@ test("selected Window shortcut routing follows accepted root availability", () =
   expect(shortcuts).toBe(3);
   mounted.dispose();
 });
+
+test("Window content generation rebuilds content and clears the key handler without touching the frame", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame });
+  root.mount(renderer, "desktop");
+  root.selectInputLead(true);
+  root.reveal(false);
+  const baseline = root.snapshot();
+  const key = () =>
+    renderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "7",
+      code: "Digit7",
+      keyCode: 55,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+
+  const dispose = root.beginContentGeneration();
+  const body = new Box().child(new Button("OK"));
+  root
+    .flexCol()
+    .child(body)
+    .onKey(() => true);
+  root.title("Notes — edited");
+  expect(key().handled).toBe(true);
+
+  dispose();
+
+  expect(body.lifecycle).toBe("disposed");
+  expect(root.lifecycle).toBe("mounted");
+  expect(root.snapshot()).toEqual(baseline);
+  expect(key().handled).toBe(false);
+  // The frame keeps everything the generation did to it (the title).
+  expect(renderer.commands).toContainEqual({
+    type: "window-frame",
+    id: root.frameId(),
+    command: { type: "set-title", title: "Notes — edited" },
+  });
+  expect(root.frameState().closed).toBe(false);
+
+  // A second generation renders the same tree as the first.
+  root.beginContentGeneration();
+  root
+    .flexCol()
+    .child(new Box().child(new Button("OK")))
+    .onKey(() => true);
+  expect(root.snapshot().children.map((c) => c.kind)).toEqual(["box"]);
+  expect(key().handled).toBe(true);
+});

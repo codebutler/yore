@@ -13,6 +13,7 @@ import { on as busOn } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
+import type { Dispose } from "../sdk/gui/widget-kernel.ts";
 import { windowAt, windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 import { semanticWindowHandle, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 import { browserPersistentValueStore } from "../sdk/platform/renderer/browser-persistent-storage.ts";
@@ -93,17 +94,33 @@ export function toolkitApp<T>(
   build: (appWindow: Window) => T,
   hooks: ToolkitAppHooks<T> = {},
 ) {
-  // Keyed by the yore-window element; weak so a closed window's value is GC'd.
+  // Keyed by the semantic window; weak so a closed window's value is GC'd.
   const instances = new WeakMap<Window, T>();
+  // Each build runs inside one content generation of its window, so the
+  // dev-loop hot rebuild can discard this build's widgets/bindings and build
+  // the next module's view into the same live window (see `development`).
+  const generations = new WeakMap<Window, Dispose>();
+
+  function adopt(appWindow: Window) {
+    generations.set(appWindow, appWindow.beginContentGeneration());
+    const value = build(appWindow);
+    instances.set(appWindow, value);
+    // onWindowClose wires once per window for its whole life, so the callback
+    // reads the window's CURRENT close hook: after a hot rebuild that is the
+    // new module's hooks.onClose over the new value, not this closure's.
+    windowCloseHooks.set(appWindow, () => {
+      const current = instances.get(appWindow);
+      if (current !== undefined) hooks.onClose?.(current);
+    });
+    if (hooks.onClose) onWindowClose(appWindow, () => windowCloseHooks.get(appWindow)?.());
+  }
 
   async function show() {
     const nativeWindow = await mountWindow({
       ...opts,
       onClose: opts.hideOnClose ? hide : undefined,
       setup(_win: CbWindow, appWindow: Window) {
-        const value = build(appWindow);
-        instances.set(appWindow, value);
-        if (hooks.onClose) onWindowClose(appWindow, () => hooks.onClose?.(value));
+        adopt(appWindow);
       },
     });
     const win = semanticWindowForHandle(nativeWindow);
@@ -134,8 +151,41 @@ export function toolkitApp<T>(
       if (value !== undefined) hooks.onQuit(value);
     }
   }
-  return { show, hide, isVisible, active, onQuit };
+  // Dev-loop hot rebuild seam, consumed only by app-registry's
+  // replaceAppModuleForDevelopment: the OLD instance releases each live
+  // window (its onQuit + the content generation), the NEW instance adopts it
+  // (fresh build into the same frame, then onShow if it is showing). The
+  // registry record — and every store/timer registered against it — stays.
+  const development: ToolkitAppDevelopment = {
+    owns: (appWindow) => instances.has(appWindow),
+    release(appWindow) {
+      const value = instances.get(appWindow);
+      if (value !== undefined) hooks.onQuit?.(value);
+      instances.delete(appWindow);
+      windowCloseHooks.delete(appWindow);
+      generations.get(appWindow)?.();
+      generations.delete(appWindow);
+    },
+    async adopt(appWindow) {
+      adopt(appWindow);
+      const value = instances.get(appWindow);
+      if (value !== undefined && !appWindow.frameState().minimized) await hooks.onShow?.(value);
+    },
+  };
+  return { show, hide, isVisible, active, onQuit, development };
 }
+
+/** The per-window rebuild contract toolkitApp publishes for the dev loop. */
+export interface ToolkitAppDevelopment {
+  owns(appWindow: Window): boolean;
+  release(appWindow: Window): void;
+  adopt(appWindow: Window): Promise<void>;
+}
+
+// The close hook currently in force for a toolkitApp window. Module-level so
+// a hot-rebuilt window's once-per-window close subscription (onWindowClose)
+// can find the hook the CURRENT module installed.
+const windowCloseHooks = new WeakMap<Window, () => void>();
 
 // ── Instance-keyed multi-window bridge (Stickies' shape) ──
 //

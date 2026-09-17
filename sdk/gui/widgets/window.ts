@@ -222,6 +222,14 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** A content generation on a window also drops the window key handler when
+   * it is disposed. The frame — title, geometry, stacking, visibility, close
+   * wiring — is untouched, so a new generation can be built into the same
+   * live window (the dev-loop hot rebuild in js/gui-app.ts). */
+  override _contentGenerationDisposed(): void {
+    this.onKey(null);
+  }
+
   /** Host window/group policy selects which semantic root receives shortcuts. */
   selectInputLead(selected: boolean): this {
     this.#frame.setInputRouteLead(selected);

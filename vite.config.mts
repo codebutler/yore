@@ -3,7 +3,23 @@ import path from "node:path";
 import { defineConfig, type HmrContext, type Plugin } from "vite";
 
 const root = import.meta.dirname;
-const appRevisions = new Map<string, number>();
+// Per-module revision of every app-local module (absolute file path → stamp).
+// Bumped for the edited file and its app-local importers only, so an edit to
+// view.ts re-evaluates view.ts + index.ts while store.ts keeps its URL — and
+// therefore its module identity and state. See handleHotUpdate.
+const moduleRevisions = new Map<string, number>();
+
+/** `js/apps/<id>` root + id when `file` lives under an app, else null. */
+function appOf(file: string): { id: string; appRoot: string; isIndex: boolean } | null {
+  const relative = path.relative(root, file).split(path.sep).join("/");
+  const match = relative.match(/^js\/apps\/([^/]+)\/(.+)$/);
+  if (!match) return null;
+  return {
+    id: match[1],
+    appRoot: path.join(root, "js", "apps", match[1]),
+    isIndex: match[2] === "index.ts",
+  };
+}
 const rawRuntimeAssets = new Map([
   ["/movies/starwars", { file: "movies/starwars", type: "text/plain; charset=utf-8" }],
   [
@@ -65,36 +81,57 @@ function yoreHmr(): Plugin {
       return cleaned === code ? undefined : { code: cleaned, map: null };
     },
 
+    // Why not Vite's own HMR graph: a real Vite update stamps `?t=` onto EVERY
+    // transitive importer of the edited file (moduleGraph.invalidateModule
+    // cascades through importers), so the re-fetched app index would import
+    // `gui-app.ts?t=…` → `app-registry.ts?t=…` and the whole shell would load
+    // a second time beside the live one — a second registry, a second
+    // taskbar. So updates never enter Vite's graph (handleHotUpdate returns
+    // []); app-local imports carry their own revision query instead.
     resolveId(source, importer) {
       if (!importer || !source.startsWith(".")) return;
       const cleanImporter = importer.split("?", 1)[0];
-      const match = cleanImporter.match(/[/\\]js[/\\]apps[/\\]([^/\\]+)[/\\]/);
-      if (!match) return;
+      const app = appOf(cleanImporter);
+      if (!app) return;
 
-      const appRoot = path.join(root, "js", "apps", match[1]);
       const cleanSource = source.split("?", 1)[0];
       const resolved = path.resolve(path.dirname(cleanImporter), cleanSource);
-      if (resolved !== appRoot && !resolved.startsWith(appRoot + path.sep)) return;
-      if (resolved === path.join(appRoot, "index.ts")) return;
+      if (resolved !== app.appRoot && !resolved.startsWith(app.appRoot + path.sep)) return;
+      if (resolved === path.join(app.appRoot, "index.ts")) return;
 
-      // Every app-local module in one generation shares a revision query.
-      // Updating a leaf therefore creates a fresh app graph while imports of
-      // shared shell/toolkit modules keep their original singleton identity.
-      const revision = appRevisions.get(match[1]) ?? 0;
+      // Only the modules an edit reached carry a fresh stamp; the rest keep
+      // their existing URL and stay the same live module instance.
+      const revision = moduleRevisions.get(resolved) ?? 0;
       return `${resolved}?yore-app-rev=${revision}`;
     },
 
     handleHotUpdate(ctx: HmrContext) {
-      const relative = path.relative(root, ctx.file).split(path.sep).join("/");
-      const appSource = relative.match(/^js\/apps\/([^/]+)\/.+\.(?:js|ts|tsx)$/);
-      const isAppSource = appSource && !/\/manifest\.(?:js|ts)$/.test(relative);
-      if (isAppSource) {
+      const app = appOf(ctx.file);
+      const isAppSource =
+        app && /\.(?:js|ts|tsx)$/.test(ctx.file) && !/[/\\]manifest\.(?:js|ts)$/.test(ctx.file);
+      if (app && isAppSource) {
+        // The edited file plus every app-local module that (transitively)
+        // imports it, stopping at index.ts — the entry the client re-imports.
         const revision = Date.now();
-        appRevisions.set(appSource[1], revision);
+        const seen = new Set<string>();
+        const visit = (file: string) => {
+          if (seen.has(file)) return;
+          seen.add(file);
+          if (file === path.join(app.appRoot, "index.ts")) return;
+          moduleRevisions.set(file, revision);
+          for (const mod of ctx.server.moduleGraph.getModulesByFile(file) ?? []) {
+            for (const importer of mod.importers) {
+              const importerFile = importer.file;
+              if (importerFile && importerFile.startsWith(app.appRoot + path.sep))
+                visit(importerFile);
+            }
+          }
+        };
+        visit(ctx.file);
         ctx.server.ws.send({
           type: "custom",
           event: "yore:app-update",
-          data: { id: appSource[1], revision },
+          data: { id: app.id, revision },
         });
         return [];
       }

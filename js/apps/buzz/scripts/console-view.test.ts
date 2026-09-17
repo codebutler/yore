@@ -42,6 +42,9 @@ test("Buzz Console retains backlog lines, status, scrolling, clearing, and dispo
   expect(log?.childNodes).toHaveLength(0);
   view.dispose();
   view.dispose();
-  expect(view.root.lifecycle).toBe("disposed");
-  expect(renderer.unmounts).toHaveLength(1);
+  // A view is one content generation of its window: dispose empties the window
+  // and leaves the frame mounted for the next generation (see mountView).
+  expect(view.root.lifecycle).toBe("mounted");
+  expect(view.root.childNodes).toHaveLength(0);
+  expect(renderer.unmounts).toHaveLength(0);
 });

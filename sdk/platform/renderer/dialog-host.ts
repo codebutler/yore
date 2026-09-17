@@ -346,6 +346,21 @@ export function attachSheet(
   };
 
   let raf = 0;
+  // Last glue geometry actually written. `setFrame` requests a host paint
+  // unconditionally, so writing the same numbers every animation frame kept
+  // the sheet host and the screen composite repainting for as long as the
+  // sheet was open (measured on its own, with the drawChild loop already
+  // fixed: 124 sheet-host paints in 124 idle frames). Only write when the
+  // parent moved, the sheet resized, or the z-order changed.
+  let applied: {
+    left: number;
+    top: number;
+    zIndex: number;
+    parentLeft: number;
+    parentTop: number;
+    parentWidth: number;
+    parentHeight: number;
+  } | null = null;
   const pin = () => {
     if (!frame.isConnected() || !parent.isConnected()) {
       raf = 0;
@@ -358,12 +373,32 @@ export function attachSheet(
     const left = Math.round(p.left + p.width / 2 - s.width / 2);
     const top = Math.round(p.top + titleHeight);
     const zIndex = options.parentZIndex();
-    frame.setFrame({ left, top, zIndex });
-    dim.style.left = `${p.left}px`;
-    dim.style.top = `${p.top + titleHeight}px`;
-    dim.style.width = `${p.width}px`;
-    dim.style.height = `${Math.max(0, p.height - titleHeight)}px`;
-    dim.style.zIndex = String(zIndex);
+    const changed =
+      !applied ||
+      applied.left !== left ||
+      applied.top !== top ||
+      applied.zIndex !== zIndex ||
+      applied.parentLeft !== p.left ||
+      applied.parentTop !== p.top ||
+      applied.parentWidth !== p.width ||
+      applied.parentHeight !== p.height;
+    if (changed) {
+      frame.setFrame({ left, top, zIndex });
+      dim.style.left = `${p.left}px`;
+      dim.style.top = `${p.top + titleHeight}px`;
+      dim.style.width = `${p.width}px`;
+      dim.style.height = `${Math.max(0, p.height - titleHeight)}px`;
+      dim.style.zIndex = String(zIndex);
+      applied = {
+        left,
+        top,
+        zIndex,
+        parentLeft: p.left,
+        parentTop: p.top,
+        parentWidth: p.width,
+        parentHeight: p.height,
+      };
+    }
     if (frame.isConnected() && parent.isConnected()) raf = requestAnimationFrame(pin);
     else raf = 0;
   };

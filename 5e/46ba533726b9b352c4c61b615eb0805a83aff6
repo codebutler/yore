@@ -1,0 +1,33 @@
+sdk/platform/renderer/dialog-host.ts
+  s_a62e6c71d77d7d::t_949941d0ff70bb 349-362,375-400
+js/file-picker.ts
+  s_a62e6c71d77d7d::t_95b4bfe79db6ce 450-452
+js/dialog.ts
+  s_a62e6c71d77d7d::t_bf7320cbf5dff0 24-26
+  s_a62e6c71d77d7d::t_7a26a9c7505a32 421,433-434,447
+  s_a62e6c71d77d7d::t_f40dee98ea173a 110,124
+  s_a62e6c71d77d7d::t_dc8f2ae9a92001 282-289
+sdk/platform/compositor.ts
+  s_a62e6c71d77d7d::t_e74cebe7812f8e 298-300
+  s_a62e6c71d77d7d::t_eb2733de39b22d 244-246
+  s_a62e6c71d77d7d::t_a8cb550368e524 271-282
+css/yore-file-picker-dialog.css
+  s_a62e6c71d77d7d::t_597825335ebaee 47-48
+  s_a62e6c71d77d7d::t_44c74c61ba6f1e 13-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5e46ba533726b9b352c4c61b615eb0805a83aff6",
+  "prompts": {},
+  "sessions": {
+    "s_a62e6c71d77d7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "266e1f25-8b0e-472b-bbdd-e58917761048",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

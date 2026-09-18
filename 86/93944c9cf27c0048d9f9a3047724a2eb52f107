@@ -1,0 +1,22 @@
+sdk/platform/renderer/dom-renderer.ts
+  s_4fa947602e0b72::t_d96859bc74139b 4067-4071,4276-4279
+  s_4fa947602e0b72::t_572ed753a9f113 4072-4081
+js/taskbar/start-menu.ts
+  s_4fa947602e0b72::t_d96859bc74139b 672,675
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8693944c9cf27c0048d9f9a3047724a2eb52f107",
+  "prompts": {},
+  "sessions": {
+    "s_4fa947602e0b72": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d37a4a11-be58-4e9e-92cd-015b4fb2f601",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

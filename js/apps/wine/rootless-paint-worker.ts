@@ -80,7 +80,10 @@ function ensureOpaque(ctx: OffscreenCanvasRenderingContext2D, w: number, h: numb
   ctx.fillRect(0, 0, w, h);
 }
 
-function resizeView(view: PaintView, w: number, h: number): void {
+/** `uploadFollows`: a flush is about to draw into the new size. Committing
+ *  the resized copy of the OLD pixels first would flash them on a growing
+ *  window, so that commit is left to the flush's own upload. */
+function resizeView(view: PaintView, w: number, h: number, uploadFollows = false): void {
   if (w <= 0 || h <= 0) return;
   if (view.lastW === w && view.lastH === h) return;
   const old = view.image;
@@ -111,7 +114,7 @@ function resizeView(view: PaintView, w: number, h: number): void {
   view.image = next;
   if (skipUpload) return;
   ctx.putImageData(next, 0, 0);
-  committed(view);
+  if (!uploadFollows) committed(view);
 }
 
 function scheduleUpload(view: PaintView): void {
@@ -144,7 +147,7 @@ function onFlush(
   if (w <= 0 || h <= 0) return;
   const needW = Math.max(view.lastW, x + w);
   const needH = Math.max(view.lastH, y + h);
-  if (needW !== view.lastW || needH !== view.lastH) resizeView(view, needW, needH);
+  if (needW !== view.lastW || needH !== view.lastH) resizeView(view, needW, needH, true);
 
   x = Math.max(0, Math.min(x, view.lastW));
   y = Math.max(0, Math.min(y, view.lastH));

@@ -159,6 +159,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
   // another. Queueing makes the second operation AWAIT the first instead of
   // racing it, which is also what keeps the host/canvas teardown below out of
   // reach of a boot that still owns that canvas.
+  let bootGeneration = 0;
   let lifecycle: Promise<unknown> = Promise.resolve();
   function serialize<T>(op: () => Promise<T>): Promise<T> {
     const next = lifecycle.then(op);
@@ -194,6 +195,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     // Hold the slot only while an engine is actually running; release it on any
     // bail-out. A live engine is released later by onQuit → teardown.
     let running = false;
+    const generation = bootGeneration;
     try {
       const live = getInstance();
       if (live) {
@@ -210,7 +212,9 @@ export function createTic80Driver(host: Box): Tic80Driver {
       // TIC-80's first config write under it has a parent). The guest reads
       // both live via the VFSFS mount — no seed-into-FS step.
       await ensureTicDir();
+      if (generation !== bootGeneration) return false;
       await ensureVfsDir(LIBRARY_DIR).catch(() => {});
+      if (generation !== bootGeneration) return false;
 
       try {
         // A fresh retained Canvas per boot: the previous one's rendering
@@ -233,6 +237,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
         engineCanvas = canvas;
         stage.child(canvas);
         fitBox();
+        if (generation !== bootGeneration) return false;
 
         await bootEngine({ host: canvas });
         canvas.opacity(1);
@@ -319,6 +324,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     teardown: () => {
       // Cancel immediately. serialize() would wait for bootInner's
       // `await bootEngine()`, which is exactly the kill-during-ready race.
+      bootGeneration++;
       shutdownEngine();
       return serialize(async () => {
         teardownInner();

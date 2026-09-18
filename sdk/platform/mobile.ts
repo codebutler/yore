@@ -21,6 +21,13 @@ export function isPhoneClass(coarsePointer: boolean, screenShortEdge: number): b
  *  Distinct from mobile mode, which is the phone LAYOUT. */
 export function coarsePointer(): boolean {
   if (typeof window === "undefined") return false;
+  // any-pointer, not pointer: an iPad with a trackpad attached reports a FINE
+  // primary pointer while the screen still takes fingers.
+  return primaryCoarsePointer() || (window.matchMedia?.("(any-pointer: coarse)").matches ?? false);
+}
+
+/** The PRIMARY pointer is a finger — what decides the phone layout. */
+function primaryCoarsePointer(): boolean {
   return window.matchMedia?.("(pointer: coarse)").matches ?? false;
 }
 
@@ -35,7 +42,7 @@ function detectMobileMode(): boolean {
     // Storage may be unavailable; pointer capability remains authoritative.
   }
   return isPhoneClass(
-    coarsePointer(),
+    primaryCoarsePointer(),
     Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0),
   );
 }

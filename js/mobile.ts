@@ -7,8 +7,9 @@
 //   1. ?mobile=1 query param (manual override, e.g. for testing on a
 //      desktop browser without touch emulation).
 //   2. localStorage.mobileMode === '1' (sticky toggle for the same).
-//   3. (pointer: coarse) — touch devices. Viewport width is intentionally
-//      not consulted: a narrow desktop window is still a desktop.
+//   3. (pointer: coarse) on a phone-sized SCREEN. Tablets (iPad) are touch
+//      but keep the desktop shell. Viewport width is intentionally not
+//      consulted: a narrow desktop window is still a desktop.
 
 import { initializeMobileShell } from "../sdk/platform/mobile.ts";
 

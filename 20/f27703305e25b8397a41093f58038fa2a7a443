@@ -1,0 +1,57 @@
+js/apps/tic80/tic80-window.ts
+  s_443d8677d8d3d1::t_a162882526cf21 243
+  s_443d8677d8d3d1::t_e7a2eff3f53649 31
+js/apps/dosbox/dosbox-window.ts
+  s_443d8677d8d3d1::t_70cd73a287394a 33
+  s_443d8677d8d3d1::t_7f488ae6f186e6 109-111
+  s_443d8677d8d3d1::t_002aececf5a9cf 145
+js/apps/scummvm/engine.ts
+  s_443d8677d8d3d1::t_61eab927caa933 100
+  s_443d8677d8d3d1::t_87e5b44af58d4a 133
+  s_443d8677d8d3d1::t_43b4e4fbe5eca6 47
+  s_443d8677d8d3d1::t_ea2c0b3a2e1810 152,155,158-165
+  s_443d8677d8d3d1::t_4887ce4e62cfc3 303-304,320-323
+  s_443d8677d8d3d1::t_d72399d73f64ef 335,339
+  s_443d8677d8d3d1::t_1dae2ff1007cff 124
+blog/2026-09-18-the-pageerror-that-belonged-to-filer.md
+  s_443d8677d8d3d1::t_faf87f28315429 1-107
+js/engine-boot-gate.test.ts
+  s_443d8677d8d3d1::t_a6d0c85e0a52cb 1-64
+js/engine-boot-gate.ts
+  s_443d8677d8d3d1::t_507db27ce9585d 1-65
+  s_443d8677d8d3d1::t_981c0b0e4d8cab 66-69
+js/apps/dosbox/engine.ts
+  s_443d8677d8d3d1::t_3e9b5a6f05fcd1 93
+  s_443d8677d8d3d1::t_cc34f3a40cb2fd 155-162
+  s_443d8677d8d3d1::t_44df6c34f1a515 33
+  s_443d8677d8d3d1::t_06d55890b6472d 288-289,298-301
+  s_443d8677d8d3d1::t_b5db164e47c3cf 61
+  s_443d8677d8d3d1::t_a2e2ef90fa0622 86
+  s_443d8677d8d3d1::t_3ef1c5280d946e 324
+js/apps/tic80/engine.ts
+  s_443d8677d8d3d1::t_c6392de64b3b9f 47
+  s_443d8677d8d3d1::t_e5f6cc8556401d 69
+  s_443d8677d8d3d1::t_4137735518297a 85
+  s_443d8677d8d3d1::t_9b35f388267e17 291
+  s_443d8677d8d3d1::t_75b08314f567d6 113,117,120-127
+  s_443d8677d8d3d1::t_e83ad056f5101b 262-263,277-280
+js/apps/scummvm/scummvm-window.ts
+  s_443d8677d8d3d1::t_aca2f0cbe115f1 21
+  s_443d8677d8d3d1::t_b966debb91d4d7 233-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "20f27703305e25b8397a41093f58038fa2a7a443",
+  "prompts": {},
+  "sessions": {
+    "s_443d8677d8d3d1": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "911db293-72da-4a9d-8066-fc154f9c4e2b",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

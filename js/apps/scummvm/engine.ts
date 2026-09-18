@@ -193,6 +193,9 @@ export async function bootEngine({
         case "ready":
           bootResolve();
           break;
+        case "frame":
+          host.workerFrameCommitted();
+          break;
         case "audio":
           if (m.sampleRate != null && m.channels) pcm.play(m.sampleRate, m.channels);
           break;
@@ -226,6 +229,7 @@ export async function bootEngine({
       games: GAMES.map((g) => ({ id: g.id, files: g.files })),
       dataFiles: DATA_FILES,
       defaultIni: defaultIni(),
+      displayPaced: transfer.displayPaced,
     });
 
     // ── input forwarding: typed samples here → injected into SDL in the worker ──

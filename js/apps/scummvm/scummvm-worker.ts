@@ -25,6 +25,7 @@ import type {
 //   →  { type:"flush" }   request an IDBFS save sync (acked with "flushed")
 //   →  { type:"quit" }    final flush + acks "quit-done"
 //   ←  { type:"ready" | "log" | "err" | "audio" | "title" | "flushed" | "quit-done" }
+//   ←  { type:"frame" }   the engine drew this turn (only when boot.displayPaced)
 
 // This worker intentionally remains classic: the vendored ScummVM glue is a
 // classic script and the platform host must use importScripts() to install it.
@@ -47,6 +48,9 @@ interface BootMessage {
   readonly dataFiles: readonly string[];
   readonly sab: SharedArrayBuffer;
   readonly defaultIni?: string;
+  /** A compositing renderer shows the canvas, so every drawn frame must be
+   *  committed to it (`CanvasWorkerTransfer.displayPaced`). */
+  readonly displayPaced?: boolean;
 }
 interface InputMessage extends ScummInput {
   readonly type: "input";
@@ -97,7 +101,13 @@ async function boot(msg: BootMessage): Promise<void> {
     import(new URL("../../sync-fs/emscripten-vfs-fs.ts", here).href),
   ]);
   const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
-  const offscreen = host.canvas(msg.canvas);
+  // ScummVM is push-driven: it draws when the guest flushes and takes no frame
+  // callbacks, so it only commits. Measured without this under the
+  // html-in-canvas compositor: 13 frames drawn as the cursor moved, 0 shown.
+  const offscreen = host.canvas(
+    msg.canvas,
+    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+  );
 
   // Fetch bundled game + /data support bytes up front so preRun writes them
   // synchronously into MEMFS.

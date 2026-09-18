@@ -768,3 +768,28 @@ test("Window content generation rebuilds content and clears the key handler with
   inner();
   expect(key().handled).toBe(true);
 });
+
+test("suspended follows minimize, another desktop, and hide — nobody can see the window", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "suspended" } });
+  const mounted = root.mount(renderer, "desktop");
+  root.reveal(false);
+  const values: boolean[] = [];
+  const stop = effect(() => values.push(root.suspended.get()));
+  expect(values.at(-1)).toBe(false);
+
+  root.applyFrameState({ minimized: true });
+  expect(values.at(-1)).toBe(true);
+  root.applyFrameState({ minimized: false });
+  expect(values.at(-1)).toBe(false);
+
+  root.applyFrameState({ offDesktop: true });
+  expect(values.at(-1)).toBe(true);
+  root.applyFrameState({ offDesktop: false });
+  expect(values.at(-1)).toBe(false);
+
+  root.applyFrameState({ closed: true, visible: false });
+  expect(values.at(-1)).toBe(true);
+  stop();
+  mounted.dispose();
+});

@@ -51,6 +51,7 @@ export class DomCanvasSurface {
   readonly #resolveWindow: (frameId: number) => HTMLElement | null;
   #frameCallbackRaf = 0;
   #lastFrameDue = 0;
+  #trailingResampleRaf = 0;
   /** A commit arrived while nobody was showing this surface. The callback is
    *  withheld — so the worker draws nothing — and delivered when the window
    *  is presented again (restore, or a live preview opening). */
@@ -147,6 +148,8 @@ export class DomCanvasSurface {
   dispose(): void {
     if (this.#frameCallbackRaf) cancelAnimationFrame(this.#frameCallbackRaf);
     this.#frameCallbackRaf = 0;
+    if (this.#trailingResampleRaf) cancelAnimationFrame(this.#trailingResampleRaf);
+    this.#trailingResampleRaf = 0;
     this.#element.removeEventListener(HOST_PRESENTED_EVENT, this.#onPresented);
     this.#stopMirror?.();
     this.#stopMirror = null;
@@ -209,6 +212,14 @@ export class DomCanvasSurface {
         // second, main-thread-driven draw loop beside the worker's own.
         if (!this.#workerOwned || !hostsEnabled()) return { type: "none" };
         invalidateHostedDescendant(this.#element);
+        // Sample once more a frame later. The commit message can beat the
+        // frame itself to the main thread; a continuous renderer hides that,
+        // but a push-driven engine's LAST frame (the cursor's final position)
+        // would stay one frame stale forever.
+        this.#trailingResampleRaf ||= requestAnimationFrame(() => {
+          this.#trailingResampleRaf = 0;
+          invalidateHostedDescendant(this.#element);
+        });
         // The frame callback follows presentation, Wayland-style: a surface
         // nobody shows (minimized, no live preview) hears nothing, so its
         // worker parks instead of drawing frames that are never seen.

@@ -326,7 +326,11 @@ export function createWineWorkerDriver(
   function transferCanvas(view: ShellView, canvas: Canvas): void {
     const transfer = canvas.transferToWorker(view.lastW, view.lastH);
     if (!worker) throw new Error("Wine worker is not running");
-    postCanvasToWorker(worker, transfer, { type: "canvas", hwnd: view.hwnd });
+    postCanvasToWorker(worker, transfer, {
+      type: "canvas",
+      hwnd: view.hwnd,
+      displayPaced: transfer.displayPaced,
+    });
   }
 
   // Click-to-raise among sibling Wine windows (WM group stacking otherwise
@@ -1023,6 +1027,9 @@ export function createWineWorkerDriver(
         views.set(m.to, v);
         break;
       }
+      case "view-frame":
+        views.get(m.hwnd)?.canvas?.workerFrameCommitted();
+        break;
       case "view-minimize":
         onViewMinimize(m.hwnd);
         break;

@@ -114,7 +114,10 @@ export class DomCanvasSurface {
         // The worker's draws never touch the main thread, so under permanent
         // hosts nothing else asks the window host to resample this canvas
         // (measured on Teapot: 60 frames/s drawn, 0.2 frames/s shown).
-        if (!this.#workerOwned) return { type: "none" };
+        // Without hosts the browser presents the worker's frames itself and
+        // the surface is not display-paced: a stray commit must not start a
+        // second, main-thread-driven draw loop beside the worker's own.
+        if (!this.#workerOwned || !hostsEnabled()) return { type: "none" };
         invalidateHostedDescendant(this.#element);
         // The frame callback. One per display frame however many commits
         // landed in it, and none while the page produces no frames.

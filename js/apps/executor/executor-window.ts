@@ -133,7 +133,8 @@ interface TextMsg {
   text: string;
 }
 interface PlainMsg {
-  type: "exit" | "quit-done";
+  /** `frame`: the framed engine drew this turn (the surface commit). */
+  type: "exit" | "quit-done" | "frame";
 }
 type WorkerMsg = RingsMsg | ReadyMsg | SabMsg | AudioMsg | TextMsg | PlainMsg;
 
@@ -599,6 +600,9 @@ export function createExecutorDriver(
             startMacTcpServicer(m.sab, m.tcpRing);
             w.postMessage({ type: "servicers-ready" });
             break;
+          case "frame":
+            canvasEl?.workerFrameCommitted();
+            break;
           case "ready":
             if (rootless) {
               sabModule = makeSabModule(m.sab, m.table, m.inputRing);
@@ -650,6 +654,7 @@ export function createExecutorDriver(
       if (canvasEl) {
         canvasTransfer = canvasEl.transferToWorker(SCREEN_W, SCREEN_H);
       }
+      if (canvasTransfer) bootMsg.displayPaced = canvasTransfer.displayPaced;
       if (canvasTransfer) postCanvasToWorker(w, canvasTransfer, bootMsg);
       else w.postMessage(bootMsg);
 

@@ -5,6 +5,8 @@
 /* eslint-disable */
 // @ts-nocheck — this is the native compatibility adapter for vendored SDL1.
 
+import { watchCanvasCommits } from "../worker-canvas-commits.ts";
+
 const noop = () => {};
 
 function styleStub() {
@@ -223,7 +225,9 @@ export type DosboxLoader = (
 ) => DosboxCommandInterface;
 
 export interface DosboxWorkerHost {
-  canvas(value: DosboxCanvasTransfer): DosboxCanvasCapability;
+  /** `onCommit` fires once per turn in which the engine drew — the surface
+   *  commit a display-paced host needs (the engine cannot be asked to post it). */
+  canvas(value: DosboxCanvasTransfer, onCommit?: () => void): DosboxCanvasCapability;
   loadDos(base: string): DosboxLoader;
   dispatchInput(data: { readonly ev: "mouse" | "key"; readonly kind: string }): void;
 }
@@ -308,8 +312,9 @@ export function installDosboxWorkerHost(): DosboxWorkerHost {
   };
 
   return {
-    canvas(value) {
+    canvas(value, onCommit) {
       const surface = stubCanvas(value);
+      if (onCommit) watchCanvasCommits(surface, onCommit);
       surfaces.add(surface);
       return surface;
     },

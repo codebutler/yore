@@ -32,6 +32,9 @@ interface BootMessage {
   readonly canvas: Tic80CanvasTransfer;
   readonly base: string;
   readonly sab: SharedArrayBuffer;
+  /** A compositing renderer shows the canvas, so drawn frames must be
+   *  committed to it (`CanvasWorkerTransfer.displayPaced`). */
+  readonly displayPaced?: boolean;
 }
 
 type InputMessage = Tic80Input & { readonly type: "input" };
@@ -89,7 +92,13 @@ async function boot(msg: BootMessage): Promise<void> {
     import(new URL("../../sync-fs/emscripten-vfs-fs.ts", here).href),
   ]);
   const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
-  const canvas = host.canvas(msg.canvas);
+  // Push-driven: the console draws on its own loop and takes no frame
+  // callbacks, so it only commits. Measured without this under the
+  // html-in-canvas compositor: 13 frames drawn, 1 shown.
+  const canvas = host.canvas(
+    msg.canvas,
+    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+  );
   const config: Tic80ModuleConfig = {
     canvas,
     arguments: [],

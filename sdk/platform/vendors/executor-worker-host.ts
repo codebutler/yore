@@ -7,6 +7,8 @@
 // @ts-nocheck — the vendored Emscripten runtime asks for browser globals in a
 // Worker. Keep this implementation isolated here, below the app boundary.
 
+import { watchCanvasCommits } from "../worker-canvas-commits.ts";
+
 const noop = () => {};
 
 function styleStub() {
@@ -192,7 +194,12 @@ export interface ExecutorCanvasCapability {
 }
 
 export interface ExecutorWorkerHost {
-  canvas(value: ExecutorCanvasTransfer | null | undefined): ExecutorCanvasCapability;
+  /** `onCommit` fires once per turn in which the engine drew — the surface
+   *  commit a display-paced host needs (the engine cannot be asked to post it). */
+  canvas(
+    value: ExecutorCanvasTransfer | null | undefined,
+    onCommit?: () => void,
+  ): ExecutorCanvasCapability;
   dispatchInput(data: { readonly ev: "mouse" | "key"; readonly kind: string }): void;
   stopAudio(): void;
 }
@@ -250,8 +257,9 @@ export function installExecutorWorkerHost(): ExecutorWorkerHost {
   }
 
   return {
-    canvas(value) {
+    canvas(value, onCommit) {
       const surface = wrapCanvas(value || new OffscreenCanvas(640, 480));
+      if (value && onCommit) watchCanvasCommits(surface, onCommit);
       surfaces.set(surface, surface);
       return surface;
     },

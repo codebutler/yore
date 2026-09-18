@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-17T03:40:37Z</updated>
+  <updated>2026-09-18T13:12:48Z</updated>
+  <entry>
+    <title>The teapot that drew sixty frames and showed none</title>
+    <id>2026-09-18-the-teapot-that-drew-sixty-and-showed-none</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-18-the-teapot-that-drew-sixty-and-showed-none.md"/>
+    <published>2026-09-18T13:12:48Z</published>
+    <updated>2026-09-18T13:12:48Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="html-in-canvas"/>
+    <category term="compositor"/>
+    <category term="workers"/>
+    <category term="webgl"/>
+    <category term="wayland"/>
+    <category term="performance"/>
+    <category term="debugging"/>
+    <summary>The new Utah teapot demo was reported as very slow. It was rendering at a perfect 60 frames a second in its worker; the html-in-canvas compositor was showing one frame every five seconds because nothing told it a worker had drawn. The fix borrowed two ideas from Wayland: surface commits and frame callbacks.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/987" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_b2dcb55e-80e8-442e-bab7-c23338c28247" title="Session"/>
+    <content type="text/markdown" src="2026-09-18-the-teapot-that-drew-sixty-and-showed-none.md"/>
+  </entry>
   <entry>
     <title>The window that repainted itself</title>
     <id>2026-09-17-the-window-that-repainted-itself</id>

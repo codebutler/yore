@@ -41,7 +41,7 @@ import {
 import { attachPreview } from "./task-preview.ts";
 import { previewCaptureEnabled as canPreview } from "../window-manager/window-preview.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
-import { taskButtonControlId, taskButtonIdentity } from "./window-identity.ts";
+import { isTaskbarLead, taskButtonControlId, taskButtonIdentity } from "./window-identity.ts";
 import { toggleShowDesktop } from "./show-desktop.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
@@ -71,17 +71,6 @@ class SwitcherSurface extends Surface {
     this.fixed().z(1000);
   }
 }
-function isLead(win: Window) {
-  const state = win.frameState();
-  if (!win.showsInTaskbar()) {
-    if (!isMobile()) return false;
-    if (state.minimized) return false;
-  }
-  if (state.closed || !win.isOnCurrentWorkspace()) return false;
-  const group = win.group();
-  return !group || win.isGroupLead();
-}
-
 function titleFor(win: Window) {
   return win.taskLabel() || win.label() || win.name() || "Window";
 }
@@ -501,7 +490,7 @@ export function createTaskButtons(): Box {
       .scrollY();
     const items = signal<TaskModel[]>(
       listSemanticWindows()
-        .filter(isLead)
+        .filter(isTaskbarLead)
         .map((win) => taskModels.get(taskButtonIdentity(win)))
         .filter((model): model is TaskModel => !!model),
     );
@@ -595,7 +584,7 @@ export function createTaskButtons(): Box {
   switcher.onClick(() => openDrawer());
 
   const reconcile = () => {
-    const wins = listSemanticWindows().filter(isLead);
+    const wins = listSemanticWindows().filter(isTaskbarLead);
     const live = new Set<string>();
     for (const win of wins) {
       const identity = taskButtonIdentity(win);

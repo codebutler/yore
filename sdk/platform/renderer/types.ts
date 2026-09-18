@@ -741,6 +741,16 @@ export type CanvasSurfaceAction =
     }
   | { readonly type: "worker-frame-committed" }
   | {
+      /** Show a live, scaled picture of another window (a taskbar preview).
+       *  `frameId` is `Window.frameId()`. The renderer keeps that window's
+       *  picture live while mirrored, even if it is minimized. */
+      readonly type: "mirror-window";
+      readonly frameId: WidgetId;
+      readonly maxWidth: number;
+      readonly maxHeight: number;
+    }
+  | { readonly type: "stop-mirror" }
+  | {
       readonly type: "blit-image";
       readonly image: CanvasImage;
       readonly x: number;
@@ -1597,6 +1607,8 @@ export type RenderResult =
   | { readonly type: "terminal-viewport"; readonly viewport: TerminalViewport }
   | { readonly type: "canvas-client-box"; readonly box: CanvasClientBox }
   | { readonly type: "canvas-text-width"; readonly width: number }
+  /** CSS size a window mirror took; 0×0 when the window cannot be mirrored. */
+  | { readonly type: "canvas-mirror"; readonly width: number; readonly height: number }
   | {
       readonly type: "canvas-transfer";
       readonly transfer: CanvasWorkerTransfer;

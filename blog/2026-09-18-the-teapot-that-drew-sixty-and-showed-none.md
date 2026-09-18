@@ -108,6 +108,61 @@ when a compositing renderer shows the canvas. Paced, the worker commits and
 waits for callbacks. Unpaced, it keeps its own loop and posts nothing. The
 Wayland analogy only holds where the host really is the compositor.
 
+## The minimized window that would not rest
+
+A question after the first PR exposed a cost it had added. A minimized teapot
+kept drawing, and each commit now woke the compositor: 60 full-desktop
+composites a second for a window nobody could see. The titlebar minimize goes
+through the window manager and never reaches the app's hide hook, so nothing
+paused the worker.
+
+Wayland's answer is not a pause message. The compositor simply stops sending
+frame callbacks to a surface it is not showing, and a client that draws only
+when called back goes quiet by itself. That needed one question answered in
+one place: is anyone showing this window? The compositor now has a single
+predicate for it. A host is *presented* when the desktop draws it or a live
+consumer holds it. Host paints, damage routing and frame callbacks all follow
+that predicate. A commit that arrives while nobody is looking leaves the
+callback owed, and it is delivered on the hidden-to-presented edge, so a
+restored teapot resumes with no app code.
+
+The first draft of this design claimed that only worker canvases could stay
+live while minimized, because painting a hidden host blanks it. That was
+wrong, and review pushed back on it. Every window is already rendered through
+html-in-canvas, so there was no reason the DOM should be out of reach. The
+blocker was our own choice to set
+`display: none` on a minimized host. A window host is a child of the screen
+canvas; the browser never paints it directly, so "not on screen" and "not laid
+out" are separate things. An experiment settled it in one run: a minimized
+window put back into layout rasterized fully, its host's `paint` event fired
+by itself on DOM damage, and the worker canvas kept delivering frames.
+
+So the taskbar preview became the first live consumer. The thumbnail is a
+`Canvas` that mirrors a window by frame identity. While it is open, the
+minimized window is laid out but left out of the desktop composite, inert and
+unhittable, and the thumbnail copies the host bitmap each time that host
+paints. The old preview encoded a PNG through `toDataURL` per capture, which
+could never run per frame.
+
+![A live taskbar preview of the minimized Teapot window, still spinning in its thumbnail](./assets/the-teapot-that-drew-sixty-and-showed-none/minimized-live-preview.png)
+
+One more surprise came out of the measurement. During a preview the desktop
+still received 60 `paint` events a second, because a laid-out child canvas
+damages its parent. The event names the changed children in
+`changedElements`, which is per-element damage for free. The screen host now
+skips a composite when nobody asked for one and every changed child is an
+off-desktop host.
+
+| Minimized Teapot | Frame callbacks/s | Host paints/s | Desktop composites/s |
+|---|---|---|---|
+| After the first PR | 60 | 60 | 60 |
+| Idle, now | 0 | 0 | 0 |
+| Previewed, now | 60 | 60 | 0 |
+
+A minimized clock previews at about one thumbnail update a second, which is
+its real rate of change. The preview of an ordinary visible window is
+byte-identical to the one on `main`.
+
 ## A mistake worth admitting
 
 Midway through, one run reported 39 frames a second for the whole page and
@@ -130,13 +185,16 @@ numbers above come from the readback-free script.
 - **Measure before optimizing, including the optimization you just proposed.**
   Damage tracking died to a 0.8 ms number. Frame pacing was born from a 43.
 - **Check what the instrument costs.** A readback per frame is a workload.
+- **Distrust your own "can't".** The claim that minimized DOM could not be
+  live survived until one fifteen-line experiment. Run the experiment before
+  defending the limit.
 
 Two composited runs out of roughly fifteen showed the page's own frame clock
 dropping to one frame a second, the signature of browser background
 throttling. One happened before the pacing change and three fresh reruns were
-clean, so it is recorded here as unexplained, not fixed. Minimize and
-occlusion do not yet stop the callbacks; only hiding the window and an idle
-page do.
+clean, so it is recorded here as unexplained, not fixed. Occlusion by another
+window does not yet stop the callbacks, and with the compositor off a
+minimized teapot still draws on its own clock, as it always did.
 
 All numbers are from headless Chromium on an Apple M1 Pro through ANGLE Metal
 at device scale factor 2. Wine's rootless surfaces and ScummVM use the same

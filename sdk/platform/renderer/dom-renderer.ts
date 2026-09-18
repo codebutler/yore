@@ -4064,6 +4064,21 @@ function installEventRouting(
 ): void {
   const previousDisposers = tree.routingDisposers;
   tree.routingDisposers = disposers;
+  // The pointer that made the press a click follows from. `click` is a plain
+  // MouseEvent on engines that haven't adopted the PointerEvent click (older
+  // WebKit — i.e. iPads), and it carries no pointerType there; reporting
+  // "mouse" for a finger made touch-only affordances unreachable.
+  let lastPressPointerType: "mouse" | "touch" | "pen" | "unknown" = "mouse";
+  // Capture phase: a widget that stops the press must not leave this stale.
+  listen(
+    tree,
+    root,
+    "pointerdown",
+    (nativeEvent) => {
+      lastPressPointerType = pointerType((nativeEvent as PointerEvent).pointerType);
+    },
+    true,
+  );
   listen(tree, root, "click", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
     const retainedPath = retainedEventPath(tree, event);
@@ -4258,7 +4273,10 @@ function installEventRouting(
         pointerType:
           typeof PointerEvent !== "undefined" && event instanceof PointerEvent
             ? pointerType(event.pointerType)
-            : "mouse",
+            : // detail 0 = keyboard/programmatic activation, no pointer involved.
+              event.detail === 0
+              ? "mouse"
+              : lastPressPointerType,
         bounds: rect(target.element),
         modifiers: modifiers(event),
       }),

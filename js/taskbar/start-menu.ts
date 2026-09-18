@@ -669,10 +669,10 @@ function buildRow(
   });
   row.onClick((event) => {
     event.consume();
-    // A finger can't hover a folder open, so a TAP drills in — on the phone
+    // A finger (or Pencil) can't hover a folder open, so a TAP drills in — on the phone
     // menu and on a tablet's desktop menu alike. Keyed on this event's pointer,
     // not the device: a mouse click on a touch laptop still activates.
-    if (folder && (isMobile() || event.pointerType === "touch"))
+    if (folder && (isMobile() || event.pointerType === "touch" || event.pointerType === "pen"))
       void showSubmenu(row, item, ownerDepth, event);
     else if (item.activate) {
       closeMenus();

@@ -1,0 +1,39 @@
+js/apps/dosbox/engine.ts
+  s_443d8677d8d3d1::t_90250ed6b77bc9 157-164
+  s_443d8677d8d3d1::t_c86d348f0df0a4 312-314
+js/engine-boot-gate.ts
+  s_443d8677d8d3d1::t_74a19f3544d039 43,46-48
+js/engine-boot-gate.test.ts
+  s_443d8677d8d3d1::t_a9f223529cc80d 31-43
+js/apps/scummvm/engine.ts
+  s_443d8677d8d3d1::t_303dc527fd500c 340
+  s_443d8677d8d3d1::t_1be4d70a684100 139
+  s_443d8677d8d3d1::t_9562fb5dd4f350 161-173
+  s_443d8677d8d3d1::t_d615a899300bfb 232
+js/apps/tic80/tic80-window.ts
+  s_443d8677d8d3d1::t_7440bea4fb22c0 319-323,325-326
+js/apps/scummvm/scummvm-window.ts
+  s_443d8677d8d3d1::t_1030d943aa9a8b 179,192
+  s_443d8677d8d3d1::t_6fbaa11f51cf84 253-254
+  s_443d8677d8d3d1::t_3cc5b1e27c7afb 153
+  s_443d8677d8d3d1::t_892822006a7eb9 221,224
+js/apps/tic80/engine.ts
+  s_443d8677d8d3d1::t_bfc43f126ca7c7 122-134
+  s_443d8677d8d3d1::t_468c9bc4e2ecce 296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3dda6ab96b38683c27addc0068e79a256173b512",
+  "prompts": {},
+  "sessions": {
+    "s_443d8677d8d3d1": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "911db293-72da-4a9d-8066-fc154f9c4e2b",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

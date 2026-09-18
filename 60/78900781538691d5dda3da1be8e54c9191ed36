@@ -1,0 +1,21 @@
+js/apps/scummvm/scummvm-window.ts
+  s_443d8677d8d3d1::t_0b4efd5b333adc 22
+  s_443d8677d8d3d1::t_9a1b800e5375fa 254-262
+  s_443d8677d8d3d1::t_782df96c586b9d 224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6078900781538691d5dda3da1be8e54c9191ed36",
+  "prompts": {},
+  "sessions": {
+    "s_443d8677d8d3d1": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "911db293-72da-4a9d-8066-fc154f9c4e2b",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

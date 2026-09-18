@@ -133,7 +133,8 @@ interface TextMsg {
   text: string;
 }
 interface PlainMsg {
-  type: "exit" | "quit-done";
+  /** `frame`: the framed engine drew this turn (the surface commit). */
+  type: "exit" | "quit-done" | "frame";
 }
 type WorkerMsg = RingsMsg | ReadyMsg | SabMsg | AudioMsg | TextMsg | PlainMsg;
 
@@ -578,7 +579,12 @@ export function createExecutorDriver(
       // first syscall, no handshake needed for the FS.
       const vfsSab = startMacServicer(vfsMod);
 
-      const w = new Worker(new URL("./executor-worker.ts", import.meta.url));
+      // A MODULE worker: executor-worker.ts has a runtime import and loads the
+      // engine with import() (vendor/executor/executor.mjs), never
+      // importScripts(). Spawned classic, as it was from #971 until now, the
+      // browser refuses to parse it ("Cannot use import statement outside a
+      // module") and the engine never starts.
+      const w = new Worker(new URL("./executor-worker.ts", import.meta.url), { type: "module" });
       worker = w;
 
       let bootResolve!: () => void;
@@ -598,6 +604,9 @@ export function createExecutorDriver(
             // was created before the worker spawned), then release main().
             startMacTcpServicer(m.sab, m.tcpRing);
             w.postMessage({ type: "servicers-ready" });
+            break;
+          case "frame":
+            canvasEl?.workerFrameCommitted();
             break;
           case "ready":
             if (rootless) {
@@ -650,6 +659,7 @@ export function createExecutorDriver(
       if (canvasEl) {
         canvasTransfer = canvasEl.transferToWorker(SCREEN_W, SCREEN_H);
       }
+      if (canvasTransfer) bootMsg.displayPaced = canvasTransfer.displayPaced;
       if (canvasTransfer) postCanvasToWorker(w, canvasTransfer, bootMsg);
       else w.postMessage(bootMsg);
 

@@ -7,6 +7,8 @@
 /* eslint-disable */
 // @ts-nocheck — native compatibility adapter for the vendored BoxedWine build.
 
+import { watchCanvasCommits } from "../worker-canvas-commits.ts";
+
 const noop = () => {};
 
 function eventSurface(extra) {
@@ -305,7 +307,9 @@ export interface BoxedWineBootOptions {
 }
 
 export interface BoxedWineWorkerHost {
-  canvas(value: BoxedWineCanvasTransfer): BoxedWineCanvasCapability;
+  /** `onCommit` fires once per turn in which the framed guest drew — the
+   *  surface commit a display-paced host needs. */
+  canvas(value: BoxedWineCanvasTransfer, onCommit?: () => void): BoxedWineCanvasCapability;
   installBoot(options: BoxedWineBootOptions): void;
   module(): BoxedWineModule;
   heap(): Uint8Array | null;
@@ -417,9 +421,10 @@ export function installBoxedWineWorkerHost(): BoxedWineWorkerHost {
   });
 
   return {
-    canvas(value) {
+    canvas(value, onCommit) {
       if (!value) throw new Error("boot: missing OffscreenCanvas");
       liveCanvas = wrapCanvas(value, "canvas");
+      if (onCommit) watchCanvasCommits(liveCanvas, onCommit);
       elements.canvas = liveCanvas;
       return liveCanvas;
     },

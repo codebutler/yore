@@ -79,7 +79,7 @@ presented again, so restore needs no app code. Do not add a pause-on-minimize
 to an app; the missing callback already is the pause.
 
 Not presented also covers a window on another virtual desktop and one that is
-**occluded**: completely behind a single window the compositor can prove
+**occluded**: completely behind windows the compositor can prove
 opaque. Opacity is derived and conservative (`hostOpaque` in
 `sdk/platform/compositor.ts`; geometry in `renderer/occlusion.ts`): full
 composite alpha, an opaque solid background, square corners, and no descendant
@@ -101,8 +101,13 @@ when the work is merely queued (BoxedWine's `rootless-paint-worker.ts`). A
 vendored engine that owns its context cannot be asked to, so
 `watchCanvasCommits` (`sdk/platform/worker-canvas-commits.ts`) wraps the
 context's pixel-producing calls and reports one commit per turn (ScummVM, the
-Wine Assembly shell). Both were measured stale under the compositor before
-this: ScummVM 13 frames drawn and 0 shown, Wine Notepad 26 drawn and 1 shown.
+Wine Assembly shell, TIC-80, DOSBox, framed Executor). Measured stale under the
+compositor before this: ScummVM 13 frames drawn and 0 shown, Wine Notepad 26
+and 1, TIC-80 13 and 1. An engine that redraws every frame regardless of
+change (ScummVM, TIC-80) commits 60 times a second; telling a redraw from a
+change needs a per-frame pixel readback that costs more than it saves, so that
+is left alone on purpose. **A new worker-canvas engine is stale under the
+compositor until it commits — measure drawn versus shown before shipping it.**
 Gate the reporting on `transfer.displayPaced` so nothing is posted when the
 browser presents the canvas itself.
 

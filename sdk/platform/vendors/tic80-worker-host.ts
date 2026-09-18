@@ -8,6 +8,8 @@
 /* eslint-disable */
 // @ts-nocheck — native compatibility adapter for the vendored TIC-80 build.
 
+import { watchCanvasCommits } from "../worker-canvas-commits.ts";
+
 const noop = () => {};
 const AUDIO_SAMPLE_RATE = 44100;
 let audioDriver = null;
@@ -182,7 +184,9 @@ export interface Tic80FileSystem {
 }
 
 export interface Tic80WorkerHost {
-  canvas(value: Tic80CanvasTransfer): Tic80CanvasCapability;
+  /** `onCommit` fires once per turn in which the engine drew — the surface
+   *  commit a display-paced host needs (the engine cannot be asked to post it). */
+  canvas(value: Tic80CanvasTransfer, onCommit?: () => void): Tic80CanvasCapability;
   loadModule(base: string, config: Tic80ModuleConfig): void;
   mountLiveFileSystem(factory: (fileSystem: Tic80FileSystem) => Tic80MountDriver): void;
   dispatchInput(data: Tic80Input): void;
@@ -248,8 +252,9 @@ export function installTic80WorkerHost(): Tic80WorkerHost {
   };
 
   return {
-    canvas(value) {
+    canvas(value, onCommit) {
       surface = value;
+      if (onCommit) watchCanvasCommits(surface, onCommit);
       surface.id = "canvas";
       if (!surface.style) surface.style = {};
       surface.getBoundingClientRect = () => ({

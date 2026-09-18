@@ -66,6 +66,9 @@ interface BootMessage {
   readonly base: string;
   readonly sab?: SharedArrayBuffer;
   readonly mount?: boolean;
+  /** A compositing renderer shows the canvas, so drawn frames must be
+   *  committed to it (`CanvasWorkerTransfer.displayPaced`). */
+  readonly displayPaced?: boolean;
   readonly program?:
     | { readonly bytes: Uint8Array<ArrayBuffer>; readonly name: string; readonly run?: string }
     | { readonly zipBytes: Uint8Array<ArrayBuffer> };
@@ -84,7 +87,11 @@ async function boot(msg: BootMessage): Promise<void> {
   const host = await hostReady;
   const { base, sab, mount } = msg;
   const program = msg.program;
-  const offscreen = host.canvas(msg.canvas);
+  // Push-driven, like every emulator here: commit only, no frame callbacks.
+  const offscreen = host.canvas(
+    msg.canvas,
+    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+  );
 
   // Live VFSFS client over the shared SAB (classic worker → dynamic import).
   const here = self.location.href;

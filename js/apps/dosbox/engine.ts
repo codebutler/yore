@@ -182,6 +182,9 @@ export async function bootEngine({
         case "ready":
           bootResolve();
           break;
+        case "frame":
+          host.workerFrameCommitted();
+          break;
         case "audio":
           if (m.sampleRate != null && m.channels) playPCM(m.sampleRate, m.channels);
           break;
@@ -205,7 +208,11 @@ export async function bootEngine({
     };
     worker.onerror = (ev: ErrorEvent) => console.warn("[dosbox worker]", ev.message);
 
-    const bootMsg: Record<string, unknown> = { type: "boot", base: BASE };
+    const bootMsg: Record<string, unknown> = {
+      type: "boot",
+      base: BASE,
+      displayPaced: transfer.displayPaced,
+    };
     if (persistent) bootMsg.sab = sab; // SHARED (not transferred)
     if (persistent) bootMsg.mount = true;
     if (program && "zipBytes" in program) bootMsg.program = { zipBytes: program.zipBytes };

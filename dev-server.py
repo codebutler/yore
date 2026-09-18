@@ -62,9 +62,20 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class BurstTolerantServer(ThreadingHTTPServer):
+    # socketserver's default listen backlog is 5. This server speaks HTTP/1.0
+    # (one TCP connection per request) and a cold boot asks for ~450 modules
+    # at once, so a fresh page load overflowed the backlog and the kernel
+    # dropped connections at random. The browser caches a failed module fetch
+    # for the life of the document, so ONE drop anywhere in the graph killed
+    # the whole boot ("Failed to fetch dynamically imported module …/main.ts")
+    # on roughly a third of fresh loads, with a different module each time.
+    request_queue_size = 1024
+
+
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
-    with ThreadingHTTPServer(('127.0.0.1', port), NoCacheHandler) as httpd:
+    with BurstTolerantServer(('127.0.0.1', port), NoCacheHandler) as httpd:
         print(f'serving on http://127.0.0.1:{port} (no-cache)')
         try:
             httpd.serve_forever()

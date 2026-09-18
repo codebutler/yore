@@ -86,7 +86,12 @@ async function seedAppearancePacks(FS, systemFolder) {
 
 async function boot(msg) {
   scrapText = msg.scrapText || "";
-  const canvas = executorHost.canvas(msg.canvas);
+  // Framed mode draws into the transferred canvas on the engine's own loop:
+  // commit only, no frame callbacks. (Rootless mode blits on the main thread.)
+  const canvas = executorHost.canvas(
+    msg.canvas,
+    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+  );
 
   // The sync-VFS substrate (Strategy A, docs/vfs-sync-api-plan.md): /mac and
   // /ext are REAL emscripten filesystems (VFSFS mounts) whose node_ops call a

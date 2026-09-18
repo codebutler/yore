@@ -207,6 +207,8 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
           engineCanvas.dispose();
         }
         const canvas = new Canvas()
+          // The engine framebuffer has no alpha (measured: min alpha 255).
+          .opaque()
           .fill()
           .display("block")
           .tabIndex(-1)

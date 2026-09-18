@@ -212,6 +212,38 @@ inference with one confirming run, not an A/B: the script without readbacks,
 counting only paint events, held 60 on the same desktop. The busy-desktop
 numbers above come from the readback-free script.
 
+## The engines that were stale all along
+
+The first PR guessed that ScummVM and Wine had the same defect, and said so as
+an inference. Measuring it was harder than expected, because neither local
+server could run them: their classic workers fail under the Vite dev server,
+and the production-shaped server did not boot in this checkout. The deployed
+site could. Production already carried the compositor changes, and a local
+browser can turn the flag on for any URL.
+
+| Under the compositor | Frames drawn | Frames shown |
+|---|---|---|
+| ScummVM launcher, cursor moving | 13 | 0 |
+| Wine Notepad, typing ten characters | 26 | 1 |
+
+Both were frozen pictures that only moved when something else repainted the
+window. Neither engine can take a frame callback. An emulator draws when its
+guest flushes, so these commit and nothing more. BoxedWine's paint worker is
+ours, and now acknowledges each upload after `putImageData`. ScummVM and the
+Wine Assembly shell draw through a context the engine obtained itself, so a
+small watcher wraps that context's pixel-producing calls and reports one
+commit when the turn ends. A commit also resamples once more a frame later:
+the message can beat the frame to the main thread, and for an engine that
+then goes quiet, the cursor's final position would stay one frame stale
+forever.
+
+The last gap was the opposite configuration. With the compositor off a worker
+keeps its own clock, and counting its animation frames directly showed a
+minimized teapot still drawing 60 a second. Missing callbacks cannot pause a
+worker that never asks for them, so `Window` grew a `suspended` signal, the
+toolkit's version of the state Wayland added for exactly this. Minimized went
+from 60 draws a second to 0, and back to 60 on restore.
+
 ## Lessons
 
 - **When the app's own work is trivially cheap, measure the path to the

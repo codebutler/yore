@@ -1,0 +1,24 @@
+js/apps/wine/engines/boxed/boxed-worker.ts
+  s_1986287605283a::t_f53139c0b4ebdf 1-6,19-30,400,402-412
+  s_1986287605283a::t_d92dd0f95cb92d 460
+js/classic-workers.test.ts
+  s_1986287605283a::t_d92dd0f95cb92d 1-55
+js/apps/executor/executor-window.ts
+  s_1986287605283a::t_928ddad23618cf 582-587
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b081737c384a46d30fb3d519c4afefd6c11da52e",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

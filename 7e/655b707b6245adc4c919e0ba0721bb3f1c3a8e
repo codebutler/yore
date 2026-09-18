@@ -1,0 +1,30 @@
+sdk/platform/renderer/canvas-surface.ts
+  s_1986287605283a::t_1667fda7bb5e4c 11,36-39,52,91,93-105,213-214
+sdk/platform/compositor.test.ts
+  s_1986287605283a::t_f24ef1e36952d0 178,181,197
+sdk/platform/compositor.ts
+  s_1986287605283a::t_0f567b0dd0c45b 27,101-107,269,272-275,277-282,284-286,289-292,310-312,490,555-558,564-638,680-681,1161,1208,1211,1825-1828,1832
+  s_1986287605283a::t_1667fda7bb5e4c 471-473
+sdk/platform/renderer/occlusion.test.ts
+  s_1986287605283a::t_11f236e88b112b 1-56
+sdk/platform/renderer/occlusion.ts
+  s_1986287605283a::t_b636ae18a64602 1-49
+sdk/platform/renderer/window-frame-renderer.ts
+  s_1986287605283a::t_8b1189e4ad96a7 147-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7e655b707b6245adc4c919e0ba0721bb3f1c3a8e",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

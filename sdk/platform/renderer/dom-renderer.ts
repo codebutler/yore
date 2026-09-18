@@ -1194,18 +1194,32 @@ function rgbColor(value: RgbColor): string {
   return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
 }
 
+/** A color the 2D canvas API can parse — never a `var(...)` expression.
+ *
+ * Theme tokens are read off the canvas's computed style. A canvas that is
+ * detached or sits in a `display: none` subtree computes EMPTY custom
+ * properties, and under permanent hosts such a canvas can still get a `paint`
+ * (a window closing, a minimized window). The old fallback returned the raw
+ * `rgb(var(--c-accent) / 0.1)`: `fillStyle` ignores an unparseable string, but
+ * `CanvasGradient.addColorStop` THROWS on one, which blue-screened the desktop
+ * (seen closing Chopper, whose scene uses accent gradients). Fall back to the
+ * document root's tokens, and to transparent rather than to a string the
+ * canvas cannot parse. */
 function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
   if ("rgb" in value) return rgbColor(value);
   const styles = getComputedStyle(element);
+  const token = (name: string): string =>
+    styles.getPropertyValue(name).trim() ||
+    getComputedStyle(element.ownerDocument.documentElement).getPropertyValue(name).trim();
   if ("opacity" in value) {
     const name =
       value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
-    const channels = styles.getPropertyValue(`--c-${name}`).trim();
-    return channels ? `rgb(${channels} / ${value.opacity})` : color(value);
+    const channels = token(`--c-${name}`);
+    return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
   }
   if ("token" in value) {
-    if (value.token === "inherit") return styles.color;
-    return styles.getPropertyValue(`--bg-${value.token}`).trim() || color(value);
+    if (value.token === "inherit") return styles.color || "transparent";
+    return token(`--bg-${value.token}`) || "transparent";
   }
   const probe = element.ownerDocument.createElement("span");
   probe.style.color = color(value);

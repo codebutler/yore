@@ -1,0 +1,65 @@
+sdk/platform/renderer/canvas-surface.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 183-186,203
+  s_1986287605283a::t_dee815d3dbc800 45,47,63,67,128-129,191
+  s_1986287605283a::t_d6df7ec0f3b2e7 178
+  s_1986287605283a::t_64f152dd867b14 187-190
+sdk/gui/widgets/canvas.test.ts
+  s_1986287605283a::t_23fc3d015c802e 243-246,253-267
+  s_1986287605283a::t_d60a80accaeb18 268-281
+  s_1986287605283a::t_d6df7ec0f3b2e7 247-252
+js/apps/teapot/index.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 66-70
+  s_1986287605283a::t_f0ae3ddd7f988d 44
+  s_1986287605283a::t_d6df7ec0f3b2e7 76-82
+js/apps/teapot/teapot-worker.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 11,54,265
+  s_1986287605283a::t_f0ae3ddd7f988d 10,12,46-49,294-295
+  s_1986287605283a::t_494925abe72ac3 296
+  s_1986287605283a::t_d6df7ec0f3b2e7 6,13-18,29,149-150,219,222,237-242,244,266-267,288-291
+sdk/gui/widgets/canvas.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 133-143
+  s_1986287605283a::t_dee815d3dbc800 317-324
+  s_1986287605283a::t_b740352ca722c6 314-316
+sdk/platform/renderer/types.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 742
+  s_1986287605283a::t_dee815d3dbc800 1938-1940
+  s_1986287605283a::t_df26417868baab 1380
+  s_1986287605283a::t_9888da3a53602c 1934
+  s_1986287605283a::t_bc13145392b50e 1935-1937
+sdk/platform/renderer/dom-renderer.ts
+  s_1986287605283a::t_dee815d3dbc800 3317-3323,3325,5903
+js/apps/teapot/view.ts
+  s_1986287605283a::t_f0ae3ddd7f988d 15,50-51
+  s_1986287605283a::t_b5a10bf47d75a1 13-14
+sdk/gui/widget-kernel.ts
+  s_1986287605283a::t_dee815d3dbc800 398,870-874
+  s_1986287605283a::t_22418c5576e89d 875-876
+.claude/rules/workers.md
+  s_1986287605283a::t_0e3ec0b5921e3c 50-65,73-77
+  s_1986287605283a::t_602e81ea93f2c3 78
+  s_1986287605283a::t_a3cb89ad1cd38a 66-72
+blog/2026-09-18-the-teapot-that-drew-sixty-and-showed-none.md
+  s_1986287605283a::t_08b6b7065afc03 1-5,7-55,57-90,93-98,111-115,120-133,141-144
+  s_1986287605283a::t_b6f896e6cb5af4 56,91-92,99-110,116-119,134-140
+  s_1986287605283a::t_49c34dafc25ef8 6
+sdk/platform/renderer/canvas-values-contract.ts
+  s_1986287605283a::t_d6df7ec0f3b2e7 23-28
+sdk/platform/canvas.ts
+  s_1986287605283a::t_d6df7ec0f3b2e7 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8bb01337329cac25c952d4fcb1d914d440b5777a",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

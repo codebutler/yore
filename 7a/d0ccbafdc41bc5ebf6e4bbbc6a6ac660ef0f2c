@@ -1,0 +1,20 @@
+sdk/platform/compositor.ts
+  s_1986287605283a::t_305b20dfd3dd8c 471-476,579-580,583-587
+  s_1986287605283a::t_f7d130978e5909 581-582
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7ad0ccbafdc41bc5ebf6e4bbbc6a6ac660ef0f2c",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

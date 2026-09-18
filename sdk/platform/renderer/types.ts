@@ -739,6 +739,7 @@ export type CanvasSurfaceAction =
       readonly width: number;
       readonly height: number;
     }
+  | { readonly type: "worker-frame-committed" }
   | {
       readonly type: "blit-image";
       readonly image: CanvasImage;

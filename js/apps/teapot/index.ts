@@ -62,8 +62,11 @@ export function create() {
           Math.round(height * box.dpr),
         );
         worker = new Worker(WORKER_URL, { type: "module" });
-        worker.onmessage = (ev: MessageEvent<{ type: "error"; message: string }>) => {
-          if (ev.data?.type === "error") inst.view.setError(ev.data.message);
+        worker.onmessage = (
+          ev: MessageEvent<{ type: "error"; message: string } | { type: "frame" }>,
+        ) => {
+          if (ev.data?.type === "frame") inst.view.canvas.workerFrameCommitted();
+          else if (ev.data?.type === "error") inst.view.setError(ev.data.message);
         };
         worker.onerror = (ev) => {
           console.warn("[teapot] worker error:", ev.message);

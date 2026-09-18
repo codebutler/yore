@@ -129,6 +129,17 @@ export class Canvas extends Widget {
     return result.transfer;
   }
 
+  /** The worker that owns this surface finished drawing a frame. A worker's
+   *  draws are invisible to the main thread, so this is the surface's commit:
+   *  the one signal that lets a compositing renderer resample the picture. No
+   *  polling stands in for it — a worker that draws nothing costs nothing.
+   *  A late report from a worker outliving its unmounted canvas is dropped. */
+  workerFrameCommitted(): void {
+    if (this.#mode !== "worker") throw new Error("Canvas: not a worker surface");
+    if (this.lifecycle !== "mounted") return;
+    this.#expectNone(this.#write({ type: "worker-frame-committed" }));
+  }
+
   blitTarget(): CanvasBlitTarget {
     if (this.#mode !== "unset" && this.#mode !== "blit") {
       throw new Error("Canvas: rendering control was already claimed");

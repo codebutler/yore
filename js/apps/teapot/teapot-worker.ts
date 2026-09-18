@@ -7,6 +7,7 @@
 //   →  { type: "resize", width, height, dpr }          CSS box changed
 //   →  { type: "orbit", dx, dy }                        drag delta in CSS px
 //   →  { type: "run", running }                         pause/resume the loop
+//   ←  { type: "frame" }                                a frame was drawn (commit)
 //   ←  { type: "error", message }                       WebGL unavailable
 
 import { buildTeapot } from "./teapot-geometry.ts";
@@ -38,7 +39,7 @@ type InMessage = InitMessage | ResizeMessage | OrbitMessage | RunMessage;
 // tsc types `self` as Window in this unit — narrow to the worker surface used.
 const scope = self as unknown as {
   onmessage: ((ev: MessageEvent<InMessage>) => void) | null;
-  postMessage(message: { type: "error"; message: string }): void;
+  postMessage(message: { type: "error"; message: string } | { type: "frame" }): void;
 };
 
 const VERTEX_SHADER = `
@@ -246,6 +247,8 @@ function frame(now: number): void {
   gl.uniformMatrix4fv(renderer.uModelView, false, modelView);
   gl.uniformMatrix3fv(renderer.uNormalMatrix, false, normalMatrix(modelView));
   gl.drawElements(gl.TRIANGLES, renderer.indexCount, gl.UNSIGNED_SHORT, 0);
+  // Commit: the main thread cannot see a worker's draws, so say one happened.
+  scope.postMessage({ type: "frame" });
   schedule();
 }
 

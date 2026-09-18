@@ -103,6 +103,12 @@ export class DomCanvasSurface {
         registerCanvasWorkerTransfer(transfer, canvas);
         return { type: "canvas-transfer", transfer };
       }
+      case "worker-frame-committed":
+        // The worker's draws never touch the main thread, so under permanent
+        // hosts nothing else asks the window host to resample this canvas
+        // (measured on Teapot: 60 frames/s drawn, 0.2 frames/s shown).
+        if (this.#workerOwned) invalidateHostedDescendant(this.#element);
+        return { type: "none" };
       case "blit-image":
         this.#ensureNativeContext().drawImage(materializeImage(action.image), action.x, action.y);
         invalidateHostedDescendant(this.#element);

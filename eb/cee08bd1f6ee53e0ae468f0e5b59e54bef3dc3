@@ -1,0 +1,23 @@
+js/apps/teapot/view.ts
+  s_1986287605283a::t_b5a10bf47d75a1 13-14
+sdk/gui/widgets/canvas.ts
+  s_1986287605283a::t_b740352ca722c6 286-288
+sdk/platform/renderer/types.ts
+  s_1986287605283a::t_bc13145392b50e 1923-1925
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ebcee08bd1f6ee53e0ae468f0e5b59e54bef3dc3",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

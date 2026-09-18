@@ -1,0 +1,27 @@
+js/apps/stickies/pin-policy.ts
+  s_9f39051dd9d7bc::t_67647ed2f2f43a 12-18
+js/apps/stickies/index.ts
+  s_9f39051dd9d7bc::t_4fac29b0efbc80 5
+  s_9f39051dd9d7bc::t_6dd88e040a0e96 425
+js/apps/stickies/stickies-window.ts
+  s_9f39051dd9d7bc::t_b08a5d33398411 134
+  s_9f39051dd9d7bc::t_1955990de71286 27
+js/apps/stickies/pin-policy.test.ts
+  s_9f39051dd9d7bc::t_1d68ea21aeaa47 5,12,20,25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cac7338d624ddd97537b0dbe2c35221a96832e6f",
+  "prompts": {},
+  "sessions": {
+    "s_9f39051dd9d7bc": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "ea941c9a-beb1-4422-9a56-dacf3da53faf",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -70,6 +70,14 @@ presents the worker's frames itself: the worker keeps its own
 thread — which is the reason the work is in a worker at all. Forward
 `transfer.displayPaced` to the worker in its init message.
 
+Callbacks follow **presentation**. A window is presented when the desktop
+draws it or a live consumer shows it (a taskbar preview, via
+`Canvas.mirrorWindow(win.frameId())`). A minimized window nobody previews gets
+no callback, so its worker parks: zero draws, zero host paints, zero desktop
+composites. The withheld callback is owed and delivered when the window is
+presented again, so restore needs no app code. Do not add a pause-on-minimize
+to an app; the missing callback already is the pause.
+
 Never fix a stale worker canvas with a compositor-side pump — that is the
 idle every-frame repaint loop PR #978 removed. `js/apps/teapot/` is the
 reference. Wine's rootless surfaces and ScummVM still use the transfer path

@@ -119,6 +119,19 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     });
     token.abort = () => {
       readyReject(new BootCancelledError("tic80"));
+      for (const fn of cleanups) {
+        try {
+          fn();
+        } catch {
+          /* ignore */
+        }
+      }
+      cleanups.length = 0;
+      try {
+        pcm.close();
+      } catch {
+        /* ignore */
+      }
       try {
         worker.terminate();
       } catch {
@@ -280,7 +293,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     });
     return inst;
   })().catch((err: unknown) => {
-    bootPromise = null;
+    if (bootGate.isCurrent(token)) bootPromise = null;
     throw err;
   });
 

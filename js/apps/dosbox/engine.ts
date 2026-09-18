@@ -154,6 +154,14 @@ export async function bootEngine({
     });
     token.abort = () => {
       bootReject(new BootCancelledError("dosbox"));
+      for (const fn of cleanups) {
+        try {
+          fn();
+        } catch {
+          /* ignore */
+        }
+      }
+      cleanups.length = 0;
       try {
         worker.terminate();
       } catch {
@@ -301,7 +309,9 @@ export async function bootEngine({
     });
     return instance;
   })().catch((err: unknown) => {
-    bootPromise = null; // allow retry after a failed boot
+    // Only clear our own slot. A reboot can store a new promise before
+    // this rejection microtask runs; wiping it would start a third boot.
+    if (bootGate.isCurrent(token)) bootPromise = null;
     throw err;
   });
 

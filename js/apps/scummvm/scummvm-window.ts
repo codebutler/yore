@@ -150,6 +150,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
   }
 
   let bootStarted = false;
+  let bootGeneration = 0;
 
   // Returns true once an engine is running (freshly booted or already up),
   // false if boot bailed — the caller uses this to keep or release the slot.
@@ -175,6 +176,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     }
 
     bootStarted = true;
+    const generation = bootGeneration;
     // Hold the slot only while an engine is actually running; release it on any
     // bail-out. A live engine is released later by onQuit → shutdownEngine.
     let running = false;
@@ -187,6 +189,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
       } catch {
         probe = null;
       }
+      if (generation !== bootGeneration) return false;
       if (!probe?.ok) {
         setMode("empty");
         bootStarted = false;
@@ -215,8 +218,10 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
           .onRightClick(() => {});
         engineCanvas = canvas;
         stage.child(canvas);
+        if (generation !== bootGeneration) return false;
 
         const engine = await import("./engine.ts");
+        if (generation !== bootGeneration) return false;
         await engine.bootEngine({
           host: canvas,
           onTitle: (title) => window.title(title),
@@ -245,11 +250,12 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
   }
 
   function teardown(): void {
+    bootGeneration++;
+    bootStarted = false;
     // shutdownEngine releases the emulator slot internally (see engine.ts).
     import("./engine.ts")
       .then((engine) => engine.shutdownEngine())
       .catch((e: unknown) => console.warn("[scummvm] quit teardown failed:", e));
-    bootStarted = false;
   }
 
   return { boot, teardown };

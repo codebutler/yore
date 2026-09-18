@@ -136,6 +136,7 @@ export async function bootEngine({
     // fresh retained Canvas for every boot/retry.
     const transfer = host.transferToWorker(640, 480);
     const worker = new Worker(WORKER_URL);
+    const cleanups: Dispose[] = [];
 
     // ── VFS servicer: the worker's /vfs VFSFS client blocks on Atomics.wait
     //    over this SAB; we service each request against the async VFS
@@ -157,6 +158,19 @@ export async function bootEngine({
     });
     token.abort = () => {
       bootReject(new BootCancelledError("scummvm"));
+      for (const fn of cleanups) {
+        try {
+          fn();
+        } catch {
+          /* ignore */
+        }
+      }
+      cleanups.length = 0;
+      try {
+        pcm.close();
+      } catch {
+        /* ignore */
+      }
       try {
         worker.terminate();
       } catch {
@@ -215,8 +229,7 @@ export async function bootEngine({
     });
 
     // ── input forwarding: typed samples here → injected into SDL in the worker ──
-    const cleanups: Dispose[] = [];
-    // Evict the servicer's read-cache when /Home/Games changes under us (a game
+    // Evict the servicer's read-cache when /Home/Games changes under us (a game)
     // added/removed in Filer while playing), so the guest never reads stale data.
     cleanups.push(
       vfs.subscribe(USER_GAMES_DIR, (e) => {
@@ -324,7 +337,7 @@ export async function bootEngine({
 
     return handle;
   })().catch((err: unknown) => {
-    bootPromise = null;
+    if (bootGate.isCurrent(token)) bootPromise = null;
     throw err;
   });
 

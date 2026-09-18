@@ -28,6 +28,19 @@ describe("createBootGate", () => {
     expect(() => gate.cancel()).not.toThrow();
   });
 
+  test("begin() aborts a leftover previous attempt", () => {
+    const gate = createBootGate("dosbox");
+    const first = gate.begin();
+    const calls: string[] = [];
+    first.abort = () => calls.push("abort");
+
+    const second = gate.begin();
+
+    expect(calls).toEqual(["abort"]);
+    expect(gate.isCurrent(first)).toBe(false);
+    expect(gate.isCurrent(second)).toBe(true);
+  });
+
   test("a later begin() does not revive a cancelled attempt", () => {
     const gate = createBootGate("tic80");
     const first = gate.begin();

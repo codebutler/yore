@@ -40,8 +40,12 @@ export function createBootGate(engine: string): BootGate {
 
   return {
     begin(): BootAttempt {
+      const prev = attempt;
       current += 1;
       attempt = { id: current, engine, abort: null };
+      // A failed boot can clear `bootPromise` without shutdown. Starting
+      // again must abort the leftover worker / subscriptions, not orphan them.
+      prev?.abort?.();
       return attempt;
     },
 

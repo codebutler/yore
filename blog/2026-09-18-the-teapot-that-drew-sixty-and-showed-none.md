@@ -265,10 +265,9 @@ dropping to one frame a second, the signature of browser background
 throttling. One happened before the pacing change and three fresh reruns were
 clean, so it is recorded here as unexplained, not fixed. A canvas-bodied
 window occludes only if its canvas promises opaque pixels with
-`Canvas.opaque()`; the teapot does, since its GL context has no alpha. With the compositor off, a minimized teapot still draws on
-its own clock, as it always did.
+`Canvas.opaque()`; the teapot does, since its GL context has no alpha.
 
 All numbers are from headless Chromium on an Apple M1 Pro through ANGLE Metal
-at device scale factor 2. Wine's rootless surfaces and ScummVM use the same
-transfer path with no commit; that they are stale under the compositor is
-inferred from the code and has not been measured.
+at device scale factor 2, except the ScummVM and Wine measurements, which ran
+against the deployed site. BoxedWine's rootless path is wired on the same
+mechanism and has not been measured.

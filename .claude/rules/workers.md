@@ -79,7 +79,7 @@ presented again, so restore needs no app code. Do not add a pause-on-minimize
 to an app; the missing callback already is the pause.
 
 Not presented also covers a window on another virtual desktop and one that is
-**occluded**: completely behind a single window the compositor can prove
+**occluded**: completely behind windows the compositor can prove
 opaque. Opacity is derived and conservative (`hostOpaque` in
 `sdk/platform/compositor.ts`; geometry in `renderer/occlusion.ts`): full
 composite alpha, an opaque solid background, square corners, and no descendant

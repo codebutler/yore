@@ -98,7 +98,7 @@ type HostCanvas = HTMLCanvasElement & {
   _cbPainted?: Set<() => void>;
   /** Bounded retries for a paint attempted before the first paint record. */
   _cbPaintRetry?: number;
-  /** Completely hidden behind one opaque window (see `updateOcclusion`). */
+  /** Completely hidden behind opaque windows (see `updateOcclusion`). */
   _cbOccluded?: boolean;
   /** Cached `hostOpaque` answer; dropped whenever the window repaints or its
    *  classes change, since either can add a hole or translucency. */

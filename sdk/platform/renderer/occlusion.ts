@@ -9,10 +9,12 @@
 // nothing". Here the declaration is one boolean for the whole frame rect, so a
 // window with any doubt about it reports `opaque: false`.
 //
-// Deliberately conservative in a second way: a window is occluded only when ONE
-// opaque window above contains it entirely. Several partial covers are never
-// unioned. Both choices fail toward "still presented", which costs frames and
-// never shows a stale window.
+// Covers are unioned: what is left of a window after subtracting every opaque
+// rect above it is its visible region, and an empty remainder is occlusion.
+// Exact rectangle subtraction, so a one-pixel gap between two covers keeps the
+// window presented. The remainder is capped (see MAX_FRAGMENTS); past the cap
+// the answer is "still presented". Every doubt fails that way, which costs
+// frames and never shows a stale window.
 
 export interface OcclusionRect {
   readonly left: number;
@@ -27,23 +29,41 @@ export interface OcclusionEntry {
   readonly opaque: boolean;
 }
 
-function contains(outer: OcclusionRect, inner: OcclusionRect): boolean {
-  return (
-    outer.left <= inner.left &&
-    outer.top <= inner.top &&
-    outer.left + outer.width >= inner.left + inner.width &&
-    outer.top + outer.height >= inner.top + inner.height
-  );
+/** A window whose visible remainder shatters past this is called visible. */
+const MAX_FRAGMENTS = 64;
+
+/** `rect` minus `cover`, as up to four non-overlapping rects. */
+function subtract(rect: OcclusionRect, cover: OcclusionRect): OcclusionRect[] {
+  const left = Math.max(rect.left, cover.left);
+  const top = Math.max(rect.top, cover.top);
+  const right = Math.min(rect.left + rect.width, cover.left + cover.width);
+  const bottom = Math.min(rect.top + rect.height, cover.top + cover.height);
+  if (left >= right || top >= bottom) return [rect]; // no overlap
+  const out: OcclusionRect[] = [];
+  const rectRight = rect.left + rect.width;
+  const rectBottom = rect.top + rect.height;
+  if (top > rect.top)
+    out.push({ left: rect.left, top: rect.top, width: rect.width, height: top - rect.top });
+  if (bottom < rectBottom)
+    out.push({ left: rect.left, top: bottom, width: rect.width, height: rectBottom - bottom });
+  if (left > rect.left)
+    out.push({ left: rect.left, top, width: left - rect.left, height: bottom - top });
+  if (right < rectRight)
+    out.push({ left: right, top, width: rectRight - right, height: bottom - top });
+  return out;
 }
 
 /** For a back-to-front stack, whether each entry is completely hidden. */
 export function occludedFlags(entries: readonly OcclusionEntry[]): boolean[] {
   return entries.map((entry, index) => {
     if (!(entry.rect.width > 0) || !(entry.rect.height > 0)) return false;
-    for (let above = index + 1; above < entries.length; above++) {
+    let visible: OcclusionRect[] = [entry.rect];
+    for (let above = index + 1; above < entries.length && visible.length > 0; above++) {
       const cover = entries[above];
-      if (cover?.opaque && contains(cover.rect, entry.rect)) return true;
+      if (!cover?.opaque) continue;
+      visible = visible.flatMap((part) => subtract(part, cover.rect));
+      if (visible.length > MAX_FRAGMENTS) return false;
     }
-    return false;
+    return visible.length === 0;
   });
 }

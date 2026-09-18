@@ -210,6 +210,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function makeCanvas(view: HostView): Canvas {
     const canvas = new Canvas()
+      // Opaque by construction: the paint worker creates the context with
+      // alpha: false and pre-fills it (rootless-paint-worker.ts).
+      .opaque()
       .backing(view.lastW, view.lastH)
       .display("block")
       .absolute()

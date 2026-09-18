@@ -1,0 +1,21 @@
+js/apps/scummvm/scummvm-window.ts
+  s_c574153597b3a9::t_62ce36b4488a43 255-256,259-260
+js/apps/tic80/tic80-window.ts
+  s_c574153597b3a9::t_750f8c74639822 337-339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ea9f2fac5e6f9ce697f27844234f1af37cd05949",
+  "prompts": {},
+  "sessions": {
+    "s_c574153597b3a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d898ec74-be85-4f81-8248-c1d68992a7a3",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

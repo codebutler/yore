@@ -302,3 +302,12 @@ test("Canvas mirrors another window by frame identity and releases it", () => {
   expect(canvas.mirrorWindow(7 as never, 240, 160)).toBeNull();
   canvas.dispose();
 });
+
+test("Canvas declares itself opaque as retained surface state", () => {
+  const canvas = new Canvas();
+  expect(canvas.state.content.canvasSurface?.opaque ?? false).toBe(false);
+  canvas.opaque();
+  expect(canvas.state.content.canvasSurface).toMatchObject({ opaque: true });
+  canvas.opaque(false);
+  expect(canvas.state.content.canvasSurface).toMatchObject({ opaque: false });
+});

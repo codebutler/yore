@@ -7,8 +7,9 @@ import { registerCanvasWorkerTransfer } from "../canvas.ts";
 import {
   HOST_PRESENTED_EVENT,
   hostsEnabled,
+  setCanvasDeclaredOpaque,
   invalidateHostedDescendant,
-  isHostedDescendantPresented,
+  hostedDescendantPresentation,
   onWindowHostPainted,
   retainWindowLive,
   windowHostBitmap,
@@ -33,6 +34,10 @@ function resolveCanvasColor(element: HTMLCanvasElement, value: ThemeColor): stri
   return styles.getPropertyValue(`--bg-${value.token}`).trim() || "transparent";
 }
 
+/** Minimum spacing of frame callbacks for a surface only a thumbnail shows:
+ *  just under two 60 Hz frames, so it lands on every other one (~30/s). */
+const LIVE_ONLY_FRAME_MS = 30;
+
 export class DomCanvasSurface {
   readonly #element: HTMLCanvasElement;
   #offscreen: OffscreenCanvas | null = null;
@@ -45,6 +50,7 @@ export class DomCanvasSurface {
   readonly #workerFrameDue: () => void;
   readonly #resolveWindow: (frameId: number) => HTMLElement | null;
   #frameCallbackRaf = 0;
+  #lastFrameDue = 0;
   /** A commit arrived while nobody was showing this surface. The callback is
    *  withheld — so the worker draws nothing — and delivered when the window
    *  is presented again (restore, or a live preview opening). */
@@ -73,6 +79,7 @@ export class DomCanvasSurface {
   }
 
   update(state: CanvasSurfaceState): void {
+    setCanvasDeclaredOpaque(this.#element, state.opaque === true);
     this.#element.style.display = "block";
     this.#element.style.imageRendering = state.pixelated ? "pixelated" : "auto";
     this.#syncRefocus(state.refocusWithinWindow === true);
@@ -83,8 +90,21 @@ export class DomCanvasSurface {
   /** One per display frame however many commits landed in it, and none while
    *  the page produces no frames. */
   #scheduleFrameCallback(): void {
-    this.#frameCallbackRaf ||= requestAnimationFrame(() => {
+    this.#frameCallbackRaf ||= requestAnimationFrame((now) => {
       this.#frameCallbackRaf = 0;
+      // The compositor picks the rate, as a Wayland compositor does. A surface
+      // shown only in a taskbar thumbnail (a couple of hundred pixels wide)
+      // gets every other display frame; the desktop gets them all.
+      const kind = hostedDescendantPresentation(this.#element);
+      if (kind === "none") {
+        this.#frameOwed = true;
+        return;
+      }
+      if (kind === "live" && now - this.#lastFrameDue < LIVE_ONLY_FRAME_MS) {
+        this.#scheduleFrameCallback();
+        return;
+      }
+      this.#lastFrameDue = now;
       this.#workerFrameDue();
     });
   }
@@ -192,8 +212,8 @@ export class DomCanvasSurface {
         // The frame callback follows presentation, Wayland-style: a surface
         // nobody shows (minimized, no live preview) hears nothing, so its
         // worker parks instead of drawing frames that are never seen.
-        if (isHostedDescendantPresented(this.#element)) this.#scheduleFrameCallback();
-        else this.#frameOwed = true;
+        if (hostedDescendantPresentation(this.#element) === "none") this.#frameOwed = true;
+        else this.#scheduleFrameCallback();
         return { type: "none" };
       case "mirror-window":
         return this.#mirrorWindow(action.frameId, action.maxWidth, action.maxHeight);

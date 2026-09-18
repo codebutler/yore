@@ -49,6 +49,7 @@ export class Canvas extends Widget {
   #fixed = false;
   #pixelated = false;
   #refocusWithinWindow = false;
+  #opaque = false;
   #resolution: "fixed" | "device" = "fixed";
   #primitives: readonly CanvasPrimitive[] = [];
   #mode: CanvasMode = "unset";
@@ -97,6 +98,16 @@ export class Canvas extends Widget {
     this.#resolution = value;
     if (this.#mode === "scene") this.#commitScene();
     return this;
+  }
+
+  /** Promise that every pixel this canvas presents is fully opaque — a WebGL
+   *  context created with `alpha: false`, an emulator framebuffer. By default a
+   *  canvas is assumed to have transparent pixels, so a window containing one
+   *  never counts as covering the windows behind it. Only declare what is
+   *  true: a false claim freezes windows that are still visible. */
+  opaque(value = true): this {
+    this.#opaque = value;
+    return this.#commitSurface();
   }
 
   keepFocused(value = true): this {
@@ -383,6 +394,7 @@ export class Canvas extends Widget {
       fixed: this.#fixed,
       pixelated: this.#pixelated,
       refocusWithinWindow: this.#refocusWithinWindow,
+      opaque: this.#opaque,
     };
     return this.content({ canvasSurface: surface });
   }

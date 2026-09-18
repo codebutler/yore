@@ -266,7 +266,7 @@ test("Canvas reports a worker-drawn frame as a commit the renderer can resample"
   canvas.dispose();
 });
 
-test("Canvas hands the worker one frame callback per presented commit", () => {
+test("Canvas forwards each renderer frame callback to onWorkerFrameDue", () => {
   const renderer = new RecordingRenderer();
   const canvas = new Canvas();
   let due = 0;

@@ -395,6 +395,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "flash-status") return "flashStatus";
   if (type === "flash-state") return "flashState";
   if (type === "canvas-pointer-lock") return "canvasPointerLock";
+  if (type === "canvas-worker-frame") return "canvasWorkerFrame";
   return type;
 }
 
@@ -864,6 +865,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-state", handler, phase);
+  }
+
+  onCanvasWorkerFrameEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "canvas-worker-frame" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("canvas-worker-frame", handler, phase);
   }
 
   onCanvasPointerLockEvent(

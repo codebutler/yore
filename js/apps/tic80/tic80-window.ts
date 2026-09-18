@@ -28,6 +28,7 @@ import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { Box, Canvas, Icon, Span, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
+import { isBootCancelled } from "../../engine-boot-gate.ts";
 
 // The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
 // config is diverted to (must exist before boot so config writes have a parent).
@@ -158,6 +159,8 @@ export function createTic80Driver(host: Box): Tic80Driver {
   // another. Queueing makes the second operation AWAIT the first instead of
   // racing it, which is also what keeps the host/canvas teardown below out of
   // reach of a boot that still owns that canvas.
+  let bootGeneration = 0;
+  let closed = false;
   let lifecycle: Promise<unknown> = Promise.resolve();
   function serialize<T>(op: () => Promise<T>): Promise<T> {
     const next = lifecycle.then(op);
@@ -175,6 +178,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
   // uses this to keep or release the emulator slot. Owns that slot: only one
   // SDL/emscripten engine (DOOM/ScummVM/TIC-80) can run at a time.
   async function bootInner(): Promise<boolean> {
+    if (closed) return false;
     let acquired = false;
     try {
       acquireSlot("tic80", "TIC-80");
@@ -193,6 +197,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     // Hold the slot only while an engine is actually running; release it on any
     // bail-out. A live engine is released later by onQuit → teardown.
     let running = false;
+    const generation = bootGeneration;
     try {
       const live = getInstance();
       if (live) {
@@ -209,7 +214,9 @@ export function createTic80Driver(host: Box): Tic80Driver {
       // TIC-80's first config write under it has a parent). The guest reads
       // both live via the VFSFS mount — no seed-into-FS step.
       await ensureTicDir();
+      if (closed || generation !== bootGeneration) return false;
       await ensureVfsDir(LIBRARY_DIR).catch(() => {});
+      if (closed || generation !== bootGeneration) return false;
 
       try {
         // A fresh retained Canvas per boot: the previous one's rendering
@@ -232,6 +239,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
         engineCanvas = canvas;
         stage.child(canvas);
         fitBox();
+        if (closed || generation !== bootGeneration) return false;
 
         await bootEngine({ host: canvas });
         canvas.opacity(1);
@@ -239,6 +247,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
         running = true;
         return true;
       } catch (err) {
+        if (isBootCancelled(err)) return false;
         console.warn("[tic80] boot failed:", err);
         idleOverlay.display("none");
         errorOverlay.display("flex");
@@ -249,7 +258,9 @@ export function createTic80Driver(host: Box): Tic80Driver {
         return false;
       }
     } finally {
-      if (acquired && !running) releaseSlot("tic80");
+      // Quit already released the slot in teardown. A stale finally must
+      // not clear a claim a later launch of the same id just re-acquired.
+      if (acquired && !running && !closed) releaseSlot("tic80");
     }
   }
 
@@ -259,7 +270,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
   // swallow the keystrokes (same reboot semantics as DOSBox's openFile).
   async function openFile(entryVal: unknown): Promise<void> {
     const entry = entryVal as { path?: string; origName?: string; name?: string } | null;
-    if (!entry?.path) return;
+    if (!entry?.path || closed) return;
     const name = ticName(entry.origName || entry.name || "cart.tic");
     let bytes: Uint8Array;
     try {
@@ -274,7 +285,9 @@ export function createTic80Driver(host: Box): Tic80Driver {
     // queued in between (the launch that showed this window is normally already
     // ahead of us in the queue — we run after it has fully settled, so the
     // reboot really does replace it with a fresh host + fresh canvas).
+    if (closed) return;
     const booted = await serialize(async () => {
+      if (closed) return false;
       if (getInstance()) teardownInner();
       // Write the cart into the carts folder — it's the live guest FS, so the
       // console sees it immediately (no bridge, no seed).
@@ -287,14 +300,16 @@ export function createTic80Driver(host: Box): Tic80Driver {
       }).catch((e) => console.warn("[tic80] cart write failed:", e));
       return bootInner();
     });
-    if (!booted) return;
+    if (!booted || closed) return;
     const inst = getInstance();
     if (!inst) return;
 
     // Wait for the interactive console prompt (keystrokes typed during the boot
     // animation fall into the void), then load + run.
     await inst.consoleReady;
+    if (closed || getInstance() !== inst) return;
     await new Promise((r) => setTimeout(r, 400));
+    if (closed || getInstance() !== inst) return;
     typeCommand("load " + name + "\nrun\n");
   }
 
@@ -314,10 +329,17 @@ export function createTic80Driver(host: Box): Tic80Driver {
     // flight; the `*Inner` bodies are the unqueued ones the queue composes.
     boot: () => serialize(bootInner),
     openFile,
-    teardown: () =>
-      serialize(async () => {
-        teardownInner();
-      }),
+    async teardown() {
+      // Cancel immediately. serialize() would wait for bootInner's
+      // `await bootEngine()`, which is exactly the kill-during-ready race.
+      closed = true;
+      bootGeneration++;
+      shutdownEngine();
+      releaseSlot("tic80");
+      // Do not enqueue teardownInner() — that is a second module-global
+      // shutdownEngine() after the current bootInner finishes, and it would
+      // kill a newer TIC-80 driver that acquired the slot in the meantime.
+    },
   };
 }
 

@@ -163,6 +163,45 @@ A minimized clock previews at about one thumbnail update a second, which is
 its real rate of change. The preview of an ordinary visible window is
 byte-identical to the one on `main`.
 
+## Occlusion, and the pixels you cannot trust
+
+The last gap was a teapot spinning behind a maximized window. The obvious
+test, a rectangle inside a rectangle above it, is wrong here. The brief for the
+work named the trap up front: a window on top can have transparent pixels.
+
+A probe of eleven real windows said how often. Every inactive window
+composites at 0.92 and bakes that alpha into its bitmap, so none of them hides
+anything. Terminal, Brush and Clock had holes of 10 to 100 percent where their
+canvases sit, because the compositor punches each canvas box out and blits the
+canvas with its own alpha. An active Filer measured alpha 255 on every pixel.
+
+Wayland meets the same problem with `wl_surface.set_opaque_region`. The
+compositor never inspects pixels. A surface occludes only where it is declared
+opaque, and the default is that it occludes nothing. Here the declaration can
+be derived: full composite alpha, an opaque solid background, square corners,
+no mask or clip, and no descendant canvas at all. A window is occluded only
+when one such window contains it entirely. Partial covers are never unioned.
+Both rules fail toward "still presented", which wastes frames and never shows
+a stale window.
+
+| Teapot behind | Frame callbacks/s | Host paints/s | Desktop composites/s |
+|---|---|---|---|
+| Active maximized Filer | 0 | 0 | 0 |
+| The same Filer, inactive | 60 | 60 | 60 |
+| Active Filer covering it partly | 60 | 60 | 60 |
+| Active maximized Terminal, which has a canvas | 60 | 60 | 60 |
+
+Occlusion is recomputed inside the desktop composite, because every change
+that can cover or uncover a window already causes one. A signature of each
+drawn window's geometry, alpha and paint generation skips the work when
+nothing moved. On the uncovered edge the host is asked to repaint, since it
+skipped its paints while hidden: a covered clock painted zero times in four
+seconds and three times within 600 ms of being uncovered.
+
+Two smaller items closed with it. A window on another virtual desktop parks
+and resumes on switch. A surface shown only in a thumbnail now gets a frame
+callback on every other display frame, measured at exactly 30 a second.
+
 ## A mistake worth admitting
 
 Midway through, one run reported 39 frames a second for the whole page and
@@ -192,9 +231,10 @@ numbers above come from the readback-free script.
 Two composited runs out of roughly fifteen showed the page's own frame clock
 dropping to one frame a second, the signature of browser background
 throttling. One happened before the pacing change and three fresh reruns were
-clean, so it is recorded here as unexplained, not fixed. Occlusion by another
-window does not yet stop the callbacks, and with the compositor off a
-minimized teapot still draws on its own clock, as it always did.
+clean, so it is recorded here as unexplained, not fixed. A canvas-bodied
+window never counts as an occluder, because nothing yet lets a canvas declare
+itself opaque. With the compositor off, a minimized teapot still draws on
+its own clock, as it always did.
 
 All numbers are from headless Chromium on an Apple M1 Pro through ANGLE Metal
 at device scale factor 2. Wine's rootless surfaces and ScummVM use the same

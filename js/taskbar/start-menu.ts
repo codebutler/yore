@@ -181,6 +181,9 @@ let openToken = 0;
 // Bumped per showSubmenu call: the newest request wins, so two in-flight
 // opens (a touch tap fires hover AND click) can't both mount a surface.
 let submenuRequest = 0;
+// Depth the in-flight showSubmenu will mount at (-1 = none pending), so
+// closing that depth also cancels an open that hasn't mounted yet.
+let pendingSubmenuDepth = -1;
 const submenuStack: Array<{
   surface: StartMenuSurface;
   depth: number;
@@ -394,6 +397,10 @@ async function buildItems(
 }
 
 function removeSubmenusFromDepth(depth: number) {
+  if (pendingSubmenuDepth >= depth) {
+    ++submenuRequest;
+    pendingSubmenuDepth = -1;
+  }
   while (submenuStack.length > depth) {
     const entry = submenuStack.pop();
     if (!entry) break;
@@ -468,8 +475,11 @@ async function showSubmenu(
   cursor?: { x: number; y: number },
 ) {
   const token = openToken;
-  const request = ++submenuRequest;
+  // Remove first: it cancels whatever was pending at this depth, then this
+  // call becomes the pending one.
   removeSubmenusFromDepth(depth);
+  const request = ++submenuRequest;
+  pendingSubmenuDepth = depth;
   const items = spec.submenuPath
     ? await buildItems(spec.submenuPath, { openOnClick: spec.openOnClick })
     : spec.submenuItems
@@ -603,6 +613,7 @@ async function showSubmenu(
     surface.dispose();
     return;
   }
+  pendingSubmenuDepth = -1;
   const off = wireStartMenuKeyboard(rowList, () => removeSubmenusFromDepth(depth), {
     onLeft: () => removeSubmenusFromDepth(depth),
   });

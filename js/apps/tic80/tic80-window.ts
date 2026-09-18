@@ -334,9 +334,9 @@ export function createTic80Driver(host: Box): Tic80Driver {
       bootGeneration++;
       shutdownEngine();
       releaseSlot("tic80");
-      return serialize(async () => {
-        teardownInner();
-      });
+      // Do not enqueue teardownInner() — that is a second module-global
+      // shutdownEngine() after the current bootInner finishes, and it would
+      // kill a newer TIC-80 driver that acquired the slot in the meantime.
     },
   };
 }

@@ -252,11 +252,12 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
   function teardown(): void {
     bootGeneration++;
     bootStarted = false;
-    // shutdownEngine releases the emulator slot internally (see engine.ts).
+    // Cancel first, then free the slot. Releasing before shutdown lets
+    // DOOM/TIC-80 acquire while this worker is still live.
     import("./engine.ts")
       .then((engine) => engine.shutdownEngine())
-      .catch((e: unknown) => console.warn("[scummvm] quit teardown failed:", e));
-    releaseSlot("scummvm");
+      .catch((e: unknown) => console.warn("[scummvm] quit teardown failed:", e))
+      .finally(() => releaseSlot("scummvm"));
   }
 
   return { boot, teardown };

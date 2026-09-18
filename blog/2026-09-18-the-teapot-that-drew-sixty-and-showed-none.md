@@ -180,9 +180,9 @@ compositor never inspects pixels. A surface occludes only where it is declared
 opaque, and the default is that it occludes nothing. Here the declaration can
 be derived: full composite alpha, an opaque solid background, square corners,
 no mask or clip, and no descendant canvas at all. A window is occluded only
-when one such window contains it entirely. Partial covers are never unioned.
-Both rules fail toward "still presented", which wastes frames and never shows
-a stale window.
+when nothing of it is left after subtracting every such window above it.
+Every doubt fails toward "still presented", which wastes frames and never
+shows a stale window.
 
 | Teapot behind | Frame callbacks/s | Host paints/s | Desktop composites/s |
 |---|---|---|---|
@@ -243,6 +243,45 @@ minimized teapot still drawing 60 a second. Missing callbacks cannot pause a
 worker that never asks for them, so `Window` grew a `suspended` signal, the
 toolkit's version of the state Wayland added for exactly this. Minimized went
 from 60 draws a second to 0, and back to 60 on restore.
+
+## Sweeping everything else
+
+Two stale engines found by inference suggested there were more, so every app
+with a canvas got the same drawn-versus-shown measurement under the
+compositor. Main-thread WebGL and 2D apps were fine: the browser notices those
+writes. TIC-80 was not. It drew 13 frames and showed 1, exactly like ScummVM,
+and it shares ScummVM's worker-adapter shape along with DOSBox and framed
+Executor. All of them now commit through the same watcher. TIC-80 went to 13
+drawn and 13 shown. DOSBox measured 49 and 44 with 47 host paints, so it
+commits on real damage. Executor opens a launcher with no canvas and stayed
+unmeasured.
+
+The sweep also blue-screened production once. A canvas scene resolves theme
+colors off the canvas's computed style, and a detached canvas computes empty
+tokens. The fallback handed the canvas API the raw string
+`rgb(var(--c-accent) / 0.1)`. `fillStyle` ignores a string it cannot parse.
+`CanvasGradient.addColorStop` throws on one. It never reproduced on demand,
+but the defect does not need a reproduction to be wrong: a color bound for a
+canvas must never be a `var()` expression. It now falls back to the document
+root's tokens, then to transparent.
+
+Measuring engines locally had been impossible, because the production-shaped
+dev server failed to boot. That turned out to be unrelated to any of this.
+Python's socket server listens with a backlog of 5, the server speaks HTTP/1.0,
+and a cold boot asks for about 450 modules at once. The kernel dropped
+connections at random, and the browser caches a failed module fetch for the
+life of the document, so one drop anywhere failed the whole boot with an error
+naming `main.ts`. The failing module was different every time, which was the
+clue. Three of five fresh loads failed before, none of eight after.
+
+Two things were deliberately left alone. ScummVM and TIC-80 redraw every frame
+whether or not anything changed, so they commit 60 times a second while
+visible. Telling a real change from a redraw needs a pixel readback per frame,
+which costs more than the roughly one millisecond of compositing it would
+save. And the one-frame-a-second stall is still unexplained, so it got an
+instrument instead of a theory: a flag-gated recorder that logs every frame
+gap with the longest overlapping main-thread task. A busy thread shows a long
+task the size of the gap. A throttled page shows a gap and no task at all.
 
 ## Lessons
 

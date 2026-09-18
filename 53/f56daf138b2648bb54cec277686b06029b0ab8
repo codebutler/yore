@@ -1,0 +1,21 @@
+js/apps/dosbox/dosbox-window.ts
+  s_b5fb66a5b00134::t_bc9f4e6d558cbe 100,109,111,137,160,162,188,200
+js/apps/tic80/tic80-window.ts
+  s_b5fb66a5b00134::t_967ef8aca4ba86 163,200,217,219,242,271,286,288,331
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "53f56daf138b2648bb54cec277686b06029b0ab8",
+  "prompts": {},
+  "sessions": {
+    "s_b5fb66a5b00134": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "57abea45-d6b0-4d7d-8b17-ab090b4040ae",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

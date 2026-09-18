@@ -1,10 +1,9 @@
-import {
-  installBoxedWineWorkerHost,
-  type BoxedWineBootOptions,
-  type BoxedWineCanvasTransfer,
-  type BoxedWineInput,
-  type BoxedWineModule,
-  type BoxedWineWorkerHost,
+import type {
+  BoxedWineBootOptions,
+  BoxedWineCanvasTransfer,
+  BoxedWineInput,
+  BoxedWineModule,
+  BoxedWineWorkerHost,
 } from "../../../../../sdk/platform/vendors/boxedwine-worker-host.ts";
 
 // boxed-worker.ts — runs vendored BoxedWine (vendor/boxedwine/) OFF the main
@@ -17,12 +16,26 @@ import {
 //   → { type:"quit" }
 //   ← { type:"status"|"ready"|"log"|"fatal"|"exited"|"go"|"heartbeat" }
 
-const host: BoxedWineWorkerHost = installBoxedWineWorkerHost();
+// This worker is CLASSIC: it importScripts() the vendored BoxedWine glue, which
+// a module worker cannot do. A classic worker cannot contain a runtime `import`
+// declaration either ("Cannot use import statement outside a module" — every
+// BoxedWine launch blue-screened on that from #971 until this), so the ESM
+// platform adapter is loaded dynamically, the way scummvm-worker.ts does it.
+// Only `import type` may appear above: the transpiler erases it.
+let host!: BoxedWineWorkerHost;
+const hostReady: Promise<void> = import(
+  new URL("../../../../../sdk/platform/vendors/boxedwine-worker-host.ts", self.location.href).href
+).then(({ installBoxedWineWorkerHost }) => {
+  host = installBoxedWineWorkerHost();
+});
 declare function importScripts(...urls: string[]): void;
 
 interface BootMessage {
   readonly type: "boot";
   readonly canvas: BoxedWineCanvasTransfer;
+  /** A compositing renderer shows the framed canvas, so drawn frames must be
+   *  committed to it (`CanvasWorkerTransfer.displayPaced`). */
+  readonly displayPaced?: boolean;
   readonly vendorBase: string;
   readonly rootZip?: string;
   readonly rootZipBytes?: Uint8Array;
@@ -68,7 +81,13 @@ interface BoxedWineJitBatching {
 }
 
 async function boot(msg: BootMessage): Promise<void> {
-  const canvas = host.canvas(msg.canvas);
+  // Framed guests (SDL display) draw into this canvas on the emulator's own
+  // loop: commit only. Rootless guests never paint it — their pixels go through
+  // /dev/yorewm to the rootless paint worker, which commits by itself.
+  const canvas = host.canvas(
+    msg.canvas,
+    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+  );
 
   // Don't reveal the host window until the guest SDL surface / first yorewm
   // write. Never kill the launch on a blind timer — keep strace heartbeats
@@ -387,8 +406,19 @@ async function boot(msg: BootMessage): Promise<void> {
   startLaunchTick();
 }
 
+// Messages wait for the adapter, in order: `boot` arrives before it has loaded.
 self.onmessage = (event: MessageEvent<WorkerMessage>): void => {
-  const message = event.data;
+  void hostReady.then(
+    () => handleMessage(event.data),
+    (error) =>
+      self.postMessage({
+        type: "fatal",
+        message: "BoxedWine worker host failed to load: " + String(error?.message ?? error),
+      }),
+  );
+};
+
+function handleMessage(message: WorkerMessage): void {
   if (message.type === "boot") {
     void boot(message).catch((error) => {
       self.postMessage({
@@ -436,4 +466,4 @@ self.onmessage = (event: MessageEvent<WorkerMessage>): void => {
     self.postMessage({ type: "exited", code: 0 });
     self.close();
   }
-};
+}

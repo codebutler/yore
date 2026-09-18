@@ -23,6 +23,7 @@ measure, stop and measure it.
 | JS self-profiler | same | Was the thread in OUR JavaScript, or in native code with no JS on the stack? |
 | Guest pump probe | `scripts/e2e/guest-probe/wineprobe.c` | Is the guest app's message pump hung? (Windows' own "Not Responding" test) |
 | Scenario driver | `scripts/e2e/wine-freeze-probe.mjs` | Drives the app through the REAL input path and reports per-step |
+| Frame-clock watch | `sdk/platform/frame-clock-debug.ts` | Did the PAGE's animation-frame clock stall, and was our main thread busy during it? (`localStorage["yore.canvas.clockDebug"]="1"` → `yoreFrameClock.dump()`) |
 
 Turn it on in a real session — this is the whole point of it being shipped, not
 harness-only:
@@ -67,6 +68,16 @@ during a speed investigation; use `yoreBwStrace` instead. Opt in with
 `localStorage["yore.wine.wineDebug"]="+yore,+loaddll,+tid"`. There is **no**
 fatal “no display after Ns” kill — the trace keeps a `wait(first_yorewm)`
 heartbeat until yorewm speaks or you close the window.
+
+**Frame-clock watch (any app, hosts on or off):** everything paced by
+`requestAnimationFrame` — display-paced worker surfaces included — slows down
+together when the page's frame clock stalls. About one headless session in
+fifteen showed the whole page at one frame a second with
+`visibilityState === "visible"`; it never reproduced on demand. Each recorded
+stall carries the longest overlapping main-thread task: `longestTask ≈ gap`
+means OUR code blocked the thread; `longestTask = 0` means the browser
+throttled the page with nothing running. Do not diagnose a "slow app" before
+ruling the second one out.
 
 ## Why launch takes minutes (not “mIRC is slow”)
 

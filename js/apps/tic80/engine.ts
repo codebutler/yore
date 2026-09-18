@@ -172,6 +172,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
         case "ready":
           readyResolve();
           break;
+        case "frame":
+          host.workerFrameCommitted();
+          break;
         case "console-ready":
           consoleReadyResolve();
           break;
@@ -189,7 +192,12 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     worker.onerror = (e: ErrorEvent) => console.warn("[tic80 worker]", e.message);
 
     // The SAB is SHARED (not transferred); the OffscreenCanvas is transferred.
-    postCanvasToWorker(worker, transfer, { type: "boot", base: BASE, sab });
+    postCanvasToWorker(worker, transfer, {
+      type: "boot",
+      base: BASE,
+      sab,
+      displayPaced: transfer.displayPaced,
+    });
 
     // ── input forwarding: platform samples here → injected into SDL in the worker ──
     const buttons = [false, false, false]; // left, middle, right

@@ -25,6 +25,7 @@ import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./renderer/window-effects-contract.ts";
 import { stackingOrder } from "./renderer/stacking-order.ts";
 import { occludedFlags, type OcclusionEntry } from "./renderer/occlusion.ts";
+import { installFrameClockDebug } from "./frame-clock-debug.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
 /** On a window kept in layout for a live consumer while off the desktop. The
@@ -98,7 +99,7 @@ type HostCanvas = HTMLCanvasElement & {
   _cbPainted?: Set<() => void>;
   /** Bounded retries for a paint attempted before the first paint record. */
   _cbPaintRetry?: number;
-  /** Completely hidden behind one opaque window (see `updateOcclusion`). */
+  /** Completely hidden behind opaque windows (see `updateOcclusion`). */
   _cbOccluded?: boolean;
   /** Cached `hostOpaque` answer; dropped whenever the window repaints or its
    *  classes change, since either can add a hole or translucency. */
@@ -1536,6 +1537,7 @@ function pinDesktopLayers(host: HostCanvas) {
  * so layer styles exist for pinDesktopLayers().
  */
 export function installDesktopHost(): HostCanvas | null {
+  installFrameClockDebug(); // flag-gated; with or without hosts
   if (!hostsEnabled()) return null;
   if (_screenHost?.isConnected) return _screenHost;
 

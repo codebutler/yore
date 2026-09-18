@@ -122,6 +122,8 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
 
     try {
       const canvas = new Canvas()
+        // The DOS framebuffer has no alpha (measured: min alpha 255).
+        .opaque()
         .fill()
         .display("block")
         .tabIndex(-1)

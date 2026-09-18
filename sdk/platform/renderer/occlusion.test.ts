@@ -38,13 +38,56 @@ test("partial cover is not occlusion, even by one pixel", () => {
   ]);
 });
 
-test("two partial covers are not unioned: the answer fails toward presented", () => {
+test("opaque windows that jointly cover a window occlude it", () => {
   const flags = occludedFlags([
     entry(0, 0, 200, 100, true),
     entry(0, 0, 100, 100, true),
     entry(100, 0, 100, 100, true),
   ]);
-  expect(flags[0]).toBe(false);
+  expect(flags).toEqual([true, false, false]);
+});
+
+test("a joint cover with a gap, or with one translucent part, is not occlusion", () => {
+  // One pixel column left uncovered between the two covers.
+  expect(
+    occludedFlags([
+      entry(0, 0, 200, 100, true),
+      entry(0, 0, 100, 100, true),
+      entry(101, 0, 99, 100, true),
+    ])[0],
+  ).toBe(false);
+  // Geometrically complete, but one part has transparency.
+  expect(
+    occludedFlags([
+      entry(0, 0, 200, 100, true),
+      entry(0, 0, 100, 100, true),
+      entry(100, 0, 100, 100, false),
+    ])[0],
+  ).toBe(false);
+});
+
+test("overlapping covers and a cover in the middle leave the right remainder", () => {
+  // A centered cover leaves a ring; four edge covers finish it.
+  expect(
+    occludedFlags([
+      entry(0, 0, 300, 300, true),
+      entry(100, 100, 100, 100, true),
+      entry(0, 0, 300, 100, true),
+      entry(0, 200, 300, 100, true),
+      entry(0, 100, 100, 100, true),
+      entry(200, 100, 100, 100, true),
+    ])[0],
+  ).toBe(true);
+  // Remove one edge cover and a strip stays visible.
+  expect(
+    occludedFlags([
+      entry(0, 0, 300, 300, true),
+      entry(100, 100, 100, 100, true),
+      entry(0, 0, 300, 100, true),
+      entry(0, 200, 300, 100, true),
+      entry(0, 100, 100, 100, true),
+    ])[0],
+  ).toBe(false);
 });
 
 test("empty and degenerate rects are never occluded", () => {

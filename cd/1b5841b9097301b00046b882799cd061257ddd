@@ -1,0 +1,30 @@
+js/apps/scummvm/scummvm-worker.ts
+  s_1986287605283a::t_44fc8f69f2eac6 28,51-53,104-110
+sdk/platform/renderer/canvas-surface.ts
+  s_1986287605283a::t_44fc8f69f2eac6 48,131-132,195-202
+sdk/platform/vendors/scummvm-worker-host.ts
+  s_1986287605283a::t_44fc8f69f2eac6 8-9,235-237,291,293
+sdk/platform/worker-canvas-commits.ts
+  s_1986287605283a::t_172cb78d93b9d5 1-79
+js/apps/scummvm/engine.ts
+  s_1986287605283a::t_44fc8f69f2eac6 168-170,204
+sdk/platform/worker-canvas-commits.test.ts
+  s_1986287605283a::t_668cbb516422fd 1-12,17-66
+  s_1986287605283a::t_172cb78d93b9d5 13-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cd1b5841b9097301b00046b882799cd061257ddd",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

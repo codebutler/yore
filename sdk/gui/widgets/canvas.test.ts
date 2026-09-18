@@ -240,3 +240,42 @@ test("Canvas retains engine focus policy without exposing its native element", (
     },
   });
 });
+
+test("Canvas reports a worker-drawn frame as a commit the renderer can resample", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  const transfer = {
+    type: "canvas-worker-transfer" as const,
+    width: 64,
+    height: 48,
+    displayPaced: true,
+  };
+  renderer.commandResults.push({ type: "canvas-transfer", transfer }, { type: "none" });
+  canvas.mount(renderer, "worker-canvas");
+
+  // Only a worker surface has frames the main thread cannot see.
+  expect(() => canvas.workerFrameCommitted()).toThrow();
+
+  canvas.transferToWorker(64, 48);
+  canvas.workerFrameCommitted();
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "canvas-surface",
+    id: canvas.id,
+    action: { type: "worker-frame-committed" },
+  });
+  canvas.dispose();
+});
+
+test("Canvas hands the worker one frame callback per presented commit", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  let due = 0;
+  canvas.onWorkerFrameDue(() => due++);
+  canvas.mount(renderer, "worker-frame-callback");
+
+  renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
+  renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
+
+  expect(due).toBe(2);
+  canvas.dispose();
+});

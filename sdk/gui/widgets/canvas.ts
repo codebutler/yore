@@ -129,6 +129,17 @@ export class Canvas extends Widget {
     return result.transfer;
   }
 
+  /** The worker that owns this surface finished drawing a frame. A worker's
+   *  draws are invisible to the main thread, so this is the surface's commit:
+   *  the one signal that lets a compositing renderer resample the picture. No
+   *  polling stands in for it — a worker that draws nothing costs nothing.
+   *  A late report from a worker outliving its unmounted canvas is dropped. */
+  workerFrameCommitted(): void {
+    if (this.#mode !== "worker") throw new Error("Canvas: not a worker surface");
+    if (this.lifecycle !== "mounted") return;
+    this.#expectNone(this.#write({ type: "worker-frame-committed" }));
+  }
+
   blitTarget(): CanvasBlitTarget {
     if (this.#mode !== "unset" && this.#mode !== "blit") {
       throw new Error("Canvas: rendering control was already claimed");
@@ -270,6 +281,17 @@ export class Canvas extends Widget {
 
   isPointerLocked(): boolean {
     return this.#pointerLocked;
+  }
+
+  /** The frame callback for a worker surface: fires once, at the start of
+   *  the display frame that follows a `workerFrameCommitted()`. It is a pacing
+   *  signal, not confirmation that the commit reached the screen. Forward it to the worker as its
+   *  cue to draw the next frame, so the display paces the worker. A worker on
+   *  its own clock commits twice in some display frames and not at all in
+   *  others (measured on a busy desktop: 60 commits/s, 43 shown). No callback
+   *  arrives while the page is not producing frames, so drawing stops too. */
+  onWorkerFrameDue(handler: () => void): this {
+    return this.onCanvasWorkerFrameEvent(() => handler());
   }
 
   onPointerLockChange(handler: (locked: boolean) => void): this {

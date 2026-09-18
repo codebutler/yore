@@ -10,6 +10,9 @@ export interface TeapotViewOpts {
   onOrbit: (dx: number, dy: number) => void;
   /** The canvas's CSS box changed. */
   onResize: (width: number, height: number) => void;
+  /** Frame callback: the next display frame is starting, so draw the next one.
+   *  A pacing signal, not proof the previous frame reached the screen. */
+  onFrameDue: () => void;
 }
 
 export interface TeapotViewHandle {
@@ -44,7 +47,8 @@ function teapotView(cx: ViewCx, opts: TeapotViewOpts): TeapotViewHandle {
         dragging = false;
       },
     })
-    .onResize(({ width, height }) => opts.onResize(width, height));
+    .onResize(({ width, height }) => opts.onResize(width, height))
+    .onWorkerFrameDue(opts.onFrameDue);
 
   const error = new EmptyState().hidden();
   const root = cx.window;

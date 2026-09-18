@@ -3,6 +3,7 @@
 // lifecycle (spawn, transfer, resize, teardown) lives in index.ts.
 
 import { Canvas, EmptyState, windowColor, type Window } from "../../../sdk/gui/toolkit.ts";
+import { effect } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface TeapotViewOpts {
@@ -18,6 +19,8 @@ export interface TeapotViewOpts {
 export interface TeapotViewHandle {
   root: Window;
   canvas: Canvas;
+  /** Run `fn` with whether anyone can see the window, now and on each change. */
+  onSuspendedChange: (fn: (suspended: boolean) => void) => void;
   /** Show (or clear, with null) the "no WebGL" placeholder over the canvas. */
   setError: (message: string | null) => void;
 }
@@ -59,6 +62,9 @@ function teapotView(cx: ViewCx, opts: TeapotViewOpts): TeapotViewHandle {
   return {
     root,
     canvas,
+    onSuspendedChange: (fn) => {
+      root.own(effect(() => fn(root.suspended.get())));
+    },
     setError: (message) => {
       if (message === null) {
         error.hidden();

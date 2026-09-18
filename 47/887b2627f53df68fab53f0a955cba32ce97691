@@ -1,0 +1,23 @@
+js/taskbar/start-menu.ts
+  s_4fa947602e0b72::t_8403fe265cdbef 652-656
+sdk/platform/mobile.ts
+  s_4fa947602e0b72::t_8ca3baeb16f1c5 45
+  s_4fa947602e0b72::t_8403fe265cdbef 24-25,27-30
+  s_4fa947602e0b72::t_edbf748f2efc15 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "47887b2627f53df68fab53f0a955cba32ce97691",
+  "prompts": {},
+  "sessions": {
+    "s_4fa947602e0b72": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d37a4a11-be58-4e9e-92cd-015b4fb2f601",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

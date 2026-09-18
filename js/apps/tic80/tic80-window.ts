@@ -160,6 +160,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
   // racing it, which is also what keeps the host/canvas teardown below out of
   // reach of a boot that still owns that canvas.
   let bootGeneration = 0;
+  let closed = false;
   let lifecycle: Promise<unknown> = Promise.resolve();
   function serialize<T>(op: () => Promise<T>): Promise<T> {
     const next = lifecycle.then(op);
@@ -196,6 +197,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     // bail-out. A live engine is released later by onQuit → teardown.
     let running = false;
     const generation = bootGeneration;
+    if (closed) return false;
     try {
       const live = getInstance();
       if (live) {
@@ -212,9 +214,9 @@ export function createTic80Driver(host: Box): Tic80Driver {
       // TIC-80's first config write under it has a parent). The guest reads
       // both live via the VFSFS mount — no seed-into-FS step.
       await ensureTicDir();
-      if (generation !== bootGeneration) return false;
+      if (closed || generation !== bootGeneration) return false;
       await ensureVfsDir(LIBRARY_DIR).catch(() => {});
-      if (generation !== bootGeneration) return false;
+      if (closed || generation !== bootGeneration) return false;
 
       try {
         // A fresh retained Canvas per boot: the previous one's rendering
@@ -237,7 +239,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
         engineCanvas = canvas;
         stage.child(canvas);
         fitBox();
-        if (generation !== bootGeneration) return false;
+        if (closed || generation !== bootGeneration) return false;
 
         await bootEngine({ host: canvas });
         canvas.opacity(1);
@@ -266,7 +268,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
   // swallow the keystrokes (same reboot semantics as DOSBox's openFile).
   async function openFile(entryVal: unknown): Promise<void> {
     const entry = entryVal as { path?: string; origName?: string; name?: string } | null;
-    if (!entry?.path) return;
+    if (!entry?.path || closed) return;
     const name = ticName(entry.origName || entry.name || "cart.tic");
     let bytes: Uint8Array;
     try {
@@ -281,7 +283,9 @@ export function createTic80Driver(host: Box): Tic80Driver {
     // queued in between (the launch that showed this window is normally already
     // ahead of us in the queue — we run after it has fully settled, so the
     // reboot really does replace it with a fresh host + fresh canvas).
+    if (closed) return;
     const booted = await serialize(async () => {
+      if (closed) return false;
       if (getInstance()) teardownInner();
       // Write the cart into the carts folder — it's the live guest FS, so the
       // console sees it immediately (no bridge, no seed).
@@ -324,6 +328,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     teardown: () => {
       // Cancel immediately. serialize() would wait for bootInner's
       // `await bootEngine()`, which is exactly the kill-during-ready race.
+      closed = true;
       bootGeneration++;
       shutdownEngine();
       return serialize(async () => {

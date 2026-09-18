@@ -97,6 +97,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
   // (re)boot, since DOSBox's wasm can't be re-instantiated in place and a
   // transferred canvas can't be transferred a second time.
   let engineCanvas: Canvas | null = null;
+  let closed = false;
 
   // (Re)boot the emulator in the window. With no `program`, C:\ is the live
   // VFS-backed persistent drive; with one, a transient in-memory C: holds just
@@ -105,7 +106,9 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
     program = null,
     label,
   }: { program?: BootProgram | null; label?: string } = {}): Promise<void> {
+    if (closed) return;
     const engine = await import("./engine.ts");
+    if (closed) return;
     // Always cancel — getInstance() is null while boot is still in
     // `await ready`, and a reboot must not inherit that in-flight worker.
     engine.shutdownEngine();
@@ -131,6 +134,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
         .onRightClick(() => {});
       engineCanvas = canvas;
       stage.child(canvas);
+      if (closed) return;
 
       await engine.bootEngine({
         host: canvas,
@@ -153,7 +157,9 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
   }
 
   async function showDefault(): Promise<void> {
+    if (closed) return;
     const { getInstance } = await import("./engine.ts");
+    if (closed) return;
     const inst = getInstance();
     if (inst) {
       // Already running — just focus the canvas (don't disturb the session).
@@ -179,6 +185,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
     }
 
     const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (closed) return;
     if (ext === ".zip") {
       await bootInto({ program: { zipBytes: bytes }, label: display });
       return;
@@ -190,6 +197,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
   }
 
   async function teardown(): Promise<void> {
+    closed = true;
     const engine = await import("./engine.ts").catch(() => null);
     try {
       engine?.shutdownEngine();

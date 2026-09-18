@@ -2,7 +2,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // Stickies — desktop-layer floating sticky notes, each a yore-window with
 // `sticky` + `noTaskButton` so a pinned note sits in the band between the
 // wallpaper and normal windows. Those two flags stay paired on pin/unpin
-// (`stickyPinFlags`) so an unpinned note gets a real taskbar / switcher
+// (`applyStickyPin`) so an unpinned note gets a real taskbar / switcher
 // button. Multi-window instanceKey app: one VFS record per note under
 // /Home/Library/Stickies/, one yore-window per record.
 //
@@ -422,7 +422,7 @@ export function create() {
         label: pathLabel(entryStat.path!),
         paper: true,
         sticky: pinned,
-        noTaskButton: pinned, // keep paired with sticky; applyPinned uses stickyPinFlags
+        noTaskButton: pinned, // keep paired with sticky; applyPinned uses applyStickyPin
         noMaximize: true,
         noMinimize: true,
         minimized: true,

@@ -9,3 +9,10 @@ export function stickyPinFlags(pinned: boolean): {
 } {
   return { pinned, taskButtonHidden: pinned };
 }
+
+export function applyStickyPin(
+  win: { applyFrameState(patch: { pinned: boolean; taskButtonHidden: boolean }): unknown },
+  pinned: boolean,
+): void {
+  win.applyFrameState(stickyPinFlags(pinned));
+}

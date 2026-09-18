@@ -28,6 +28,7 @@ import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { Box, Canvas, Icon, Span, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
+import { isBootCancelled } from "../../engine-boot-gate.ts";
 
 // The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
 // config is diverted to (must exist before boot so config writes have a parent).
@@ -239,6 +240,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
         running = true;
         return true;
       } catch (err) {
+        if (isBootCancelled(err)) return false;
         console.warn("[tic80] boot failed:", err);
         idleOverlay.display("none");
         errorOverlay.display("flex");

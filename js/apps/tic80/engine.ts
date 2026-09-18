@@ -44,6 +44,7 @@ import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { BootCancelledError, createBootGate, type BootAttempt } from "../../engine-boot-gate.ts";
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../../", import.meta.url).href;
@@ -65,6 +66,7 @@ export interface EngineInstance {
 
 let instance: EngineInstance | null = null;
 let bootPromise: Promise<EngineInstance> | null = null;
+const bootGate = createBootGate("tic80");
 
 export function getInstance(): EngineInstance | null {
   return instance;
@@ -80,6 +82,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
   if (instance) return instance;
   if (bootPromise) return bootPromise;
 
+  const token: BootAttempt = bootGate.begin();
   bootPromise = (async () => {
     // The canvas surface is handed off whole: TIC-80 renders into the
     // transferred OffscreenCanvas inside the worker, so this thread needs the
@@ -107,11 +110,21 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
 
     // ── boot / console handshakes ────────────────────────────────────────────
     let readyResolve!: () => void;
+    let readyReject!: (e: Error) => void;
     let consoleReadyResolve!: () => void;
     const ready = new Promise<void>((res, rej) => {
       readyResolve = res;
+      readyReject = rej;
       setTimeout(() => rej(new Error("tic80: worker never became ready")), 60_000);
     });
+    token.abort = () => {
+      readyReject(new BootCancelledError("tic80"));
+      try {
+        worker.terminate();
+      } catch {
+        /* ignore */
+      }
+    };
     const consoleReady = new Promise<void>((r) => {
       consoleReadyResolve = r;
     });
@@ -246,6 +259,8 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     });
 
     await ready;
+    bootGate.throwIfCancelled(token);
+    token.abort = null;
 
     const inst: EngineInstance = {
       host,
@@ -259,7 +274,10 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // Focus the canvas so keyboard routes here; the refocus guard is
     // driver-lifetime (tic80-window.ts installs it the moment the canvas
     // exists, so it covers a failed boot too).
-    queueMicrotask(() => host.focus());
+    queueMicrotask(() => {
+      if (!bootGate.isCurrent(token)) return;
+      host.focus();
+    });
     return inst;
   })().catch((err: unknown) => {
     bootPromise = null;
@@ -270,6 +288,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
 }
 
 export function shutdownEngine(): void {
+  bootGate.cancel();
   const inst = instance;
   instance = null;
   bootPromise = null;

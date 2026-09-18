@@ -18,6 +18,7 @@
 
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
+import { isBootCancelled } from "../../engine-boot-gate.ts";
 import {
   Box,
   Canvas,
@@ -229,6 +230,10 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         running = true;
         return true;
       } catch (e) {
+        if (isBootCancelled(e)) {
+          bootStarted = false;
+          return false;
+        }
         console.warn("[scummvm] boot failed:", e);
         setMode("error");
         bootStarted = false;

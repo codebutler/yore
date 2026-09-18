@@ -30,6 +30,7 @@ import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { BootCancelledError, createBootGate, type BootAttempt } from "../../engine-boot-gate.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -57,6 +58,7 @@ export interface EngineInstance {
 
 let instance: EngineInstance | null = null; // resolved after bootEngine()
 let bootPromise: Promise<EngineInstance> | null = null; // in-flight boot, dedup'd
+const bootGate = createBootGate("dosbox");
 
 export function getInstance(): EngineInstance | null {
   return instance;
@@ -81,12 +83,14 @@ export async function bootEngine({
   if (bootPromise) return bootPromise;
   const persistent = !program;
 
+  const token: BootAttempt = bootGate.begin();
   bootPromise = (async () => {
     if (persistent) {
       await ensureVfsDir(DOS_DIR).catch((e: unknown) =>
         console.warn("[dosbox] /Home/Library/DOS ensure failed:", e),
       );
     }
+    bootGate.throwIfCancelled(token);
 
     // Canvas: hand the whole surface off to the worker. DOSBox's SDL1
     // backend renders directly into the transferred OffscreenCanvas — this
@@ -148,6 +152,14 @@ export async function bootEngine({
       bootReject = rej;
       setTimeout(() => rej(new Error("dosbox: worker never became ready")), 60_000);
     });
+    token.abort = () => {
+      bootReject(new BootCancelledError("dosbox"));
+      try {
+        worker.terminate();
+      } catch {
+        /* ignore */
+      }
+    };
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data as {
         type: string;
@@ -273,6 +285,8 @@ export async function bootEngine({
     });
 
     await ready;
+    bootGate.throwIfCancelled(token);
+    token.abort = null;
 
     instance = {
       host,
@@ -281,7 +295,10 @@ export async function bootEngine({
       _cleanups: cleanups,
     };
 
-    queueMicrotask(() => host.focus());
+    queueMicrotask(() => {
+      if (!bootGate.isCurrent(token)) return;
+      host.focus();
+    });
     return instance;
   })().catch((err: unknown) => {
     bootPromise = null; // allow retry after a failed boot
@@ -304,6 +321,7 @@ export function rescanDrive(): void {
 // Tear the emulator down so a later bootEngine() starts fresh: run cleanups
 // (input listeners + servicer unsubscribe), ask the guest to exit, terminate.
 export function shutdownEngine(): void {
+  bootGate.cancel();
   const inst = instance;
   instance = null;
   bootPromise = null;

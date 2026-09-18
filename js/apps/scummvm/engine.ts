@@ -44,6 +44,7 @@ import { createPcmStream } from "../../../sdk/platform/audio.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { BootCancelledError, createBootGate, type BootAttempt } from "../../engine-boot-gate.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -96,6 +97,7 @@ interface EngineHandle {
 
 let engineHandle: EngineHandle | null = null; // resolved after bootEngine()
 let bootPromise: Promise<EngineHandle> | null = null; // in-flight boot, dedup'd across callers
+const bootGate = createBootGate("scummvm");
 
 export function getEngine(): EngineHandle | null {
   return engineHandle;
@@ -119,6 +121,7 @@ export async function bootEngine({
   if (engineHandle) return engineHandle;
   if (bootPromise) return bootPromise;
 
+  const token: BootAttempt = bootGate.begin();
   bootPromise = (async () => {
     onProgress?.({ label: "Loading ScummVM…", received: 0, total: 1 });
 
@@ -127,6 +130,7 @@ export async function bootEngine({
     await ensureVfsDir(USER_GAMES_DIR).catch((e: unknown) =>
       console.warn("[scummvm] /Home/Games ensure failed:", e),
     );
+    bootGate.throwIfCancelled(token);
 
     // The canvas can only ever be transferred once. The window driver builds a
     // fresh retained Canvas for every boot/retry.
@@ -145,10 +149,20 @@ export async function bootEngine({
 
     // ── boot handshake ───────────────────────────────────────────────────────
     let bootResolve!: () => void;
+    let bootReject!: (e: Error) => void;
     const ready = new Promise<void>((res, rej) => {
       bootResolve = res;
+      bootReject = rej;
       setTimeout(() => rej(new Error("scummvm: worker never became ready")), 60_000);
     });
+    token.abort = () => {
+      bootReject(new BootCancelledError("scummvm"));
+      try {
+        worker.terminate();
+      } catch {
+        /* ignore */
+      }
+    };
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data as {
         type: string;
@@ -286,6 +300,8 @@ export async function bootEngine({
     });
 
     await ready;
+    bootGate.throwIfCancelled(token);
+    token.abort = null;
     onProgress?.({ label: "Ready", received: 1, total: 1 });
 
     const handle: EngineHandle = {
@@ -301,7 +317,10 @@ export async function bootEngine({
 
     // Focus the canvas so keyboard routes here. The renderer-owned
     // keepFocused policy handles subsequent window-chrome activity.
-    queueMicrotask(() => host.focus());
+    queueMicrotask(() => {
+      if (!bootGate.isCurrent(token)) return;
+      host.focus();
+    });
 
     return handle;
   })().catch((err: unknown) => {
@@ -313,10 +332,11 @@ export async function bootEngine({
 }
 
 export async function shutdownEngine(): Promise<void> {
-  if (!engineHandle) return;
+  bootGate.cancel();
   const h = engineHandle;
   engineHandle = null;
   bootPromise = null;
+  if (!h) return;
 
   for (const fn of h.cleanups) {
     try {

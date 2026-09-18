@@ -30,6 +30,7 @@ import {
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
+import { isBootCancelled } from "../../engine-boot-gate.ts";
 
 export interface DosboxDriver {
   /** Start-menu launch / re-show: boot (or focus) the persistent C: drive. */
@@ -105,9 +106,9 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
     label,
   }: { program?: BootProgram | null; label?: string } = {}): Promise<void> {
     const engine = await import("./engine.ts");
-    if (engine.getInstance()) {
-      engine.shutdownEngine();
-    }
+    // Always cancel — getInstance() is null while boot is still in
+    // `await ready`, and a reboot must not inherit that in-flight worker.
+    engine.shutdownEngine();
     if (engineCanvas) {
       stage.remove(engineCanvas);
       engineCanvas.dispose();
@@ -141,6 +142,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
       window.title(label ? "DOSBox — " + label : "DOSBox");
       canvas.focus();
     } catch (err) {
+      if (isBootCancelled(err)) return;
       console.warn("[dosbox] boot failed:", err);
       idleOverlay.display("none");
       errorOverlay.display("flex");

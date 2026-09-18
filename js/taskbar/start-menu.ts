@@ -178,6 +178,9 @@ let main: StartMenuSurface | null = null;
 let mainKbOff: Dispose | null = null;
 let outsideOff: Dispose | null = null;
 let openToken = 0;
+// Bumped per showSubmenu call: the newest request wins, so two in-flight
+// opens (a touch tap fires hover AND click) can't both mount a surface.
+let submenuRequest = 0;
 const submenuStack: Array<{
   surface: StartMenuSurface;
   depth: number;
@@ -465,13 +468,19 @@ async function showSubmenu(
   cursor?: { x: number; y: number },
 ) {
   const token = openToken;
+  const request = ++submenuRequest;
   removeSubmenusFromDepth(depth);
   const items = spec.submenuPath
     ? await buildItems(spec.submenuPath, { openOnClick: spec.openOnClick })
     : spec.submenuItems
       ? await spec.submenuItems()
       : [];
-  if (token !== openToken || main?.lifecycle !== "mounted" || parent.lifecycle !== "mounted")
+  if (
+    token !== openToken ||
+    request !== submenuRequest ||
+    main?.lifecycle !== "mounted" ||
+    parent.lifecycle !== "mounted"
+  )
     return;
   const mobile = isMobile();
   const narrow = !mobile && mediaConditionMatches("(max-width: 640px)");
@@ -590,7 +599,7 @@ async function showSubmenu(
       onActive: () => {},
     });
   }
-  if (token !== openToken || main?.lifecycle !== "mounted") {
+  if (token !== openToken || request !== submenuRequest || main?.lifecycle !== "mounted") {
     surface.dispose();
     return;
   }

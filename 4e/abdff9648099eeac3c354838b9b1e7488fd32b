@@ -1,0 +1,26 @@
+js/main.ts
+  s_4fa947602e0b72::t_d64091a06078e0 10
+js/mobile.ts
+  s_4fa947602e0b72::t_39eb283d0db10d 10-12
+sdk/platform/mobile.test.ts
+  s_4fa947602e0b72::t_39eb283d0db10d 1-19
+sdk/platform/mobile.ts
+  s_4fa947602e0b72::t_39eb283d0db10d 5-23,59-63
+  s_4fa947602e0b72::t_d64091a06078e0 34-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4eabdff9648099eeac3c354838b9b1e7488fd32b",
+  "prompts": {},
+  "sessions": {
+    "s_4fa947602e0b72": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d37a4a11-be58-4e9e-92cd-015b4fb2f601",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

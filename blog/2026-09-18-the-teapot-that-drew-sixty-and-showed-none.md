@@ -274,6 +274,20 @@ life of the document, so one drop anywhere failed the whole boot with an error
 naming `main.ts`. The failing module was different every time, which was the
 clue. Three of five fresh loads failed before, none of eight after.
 
+With engines finally running locally, the last unmeasured path came due:
+BoxedWine. It blue-screened before drawing a pixel. Its worker is a classic
+worker, because it must `importScripts` the vendored glue, and since a
+refactor two weeks earlier it had carried a runtime `import`. The browser
+refuses to parse that. Executor's worker had the same defect. Both engines had
+been dead on production since that refactor, and nothing noticed: the type
+checker accepts the file, and the test runner never loads it as a classic
+script. BoxedWine now loads its adapter dynamically and queues messages until
+it is ready. Executor loads its engine with `import()` and simply became a
+module worker. A test now scans every classic worker for runtime imports, and
+it found the Executor case the moment it was written. With both fixed,
+BoxedWine's Notepad took "hello boxed" at 27 frames drawn and 27 shown, and
+Executor put up a real Mac dialog.
+
 Two things were deliberately left alone. ScummVM and TIC-80 redraw every frame
 whether or not anything changed, so they commit 60 times a second while
 visible. Telling a real change from a redraw needs a pixel readback per frame,
@@ -295,6 +309,9 @@ task the size of the gap. A throttled page shows a gap and no task at all.
 - **Measure before optimizing, including the optimization you just proposed.**
   Damage tracking died to a 0.8 ms number. Frame pacing was born from a 43.
 - **Check what the instrument costs.** A readback per frame is a workload.
+- **Measure the neighbors.** Two engines were dead and four were frozen, and
+  the only reason any of it surfaced is that one fix was followed by measuring
+  everything shaped like it.
 - **Distrust your own "can't".** The claim that minimized DOM could not be
   live survived until one fifteen-line experiment. Run the experiment before
   defending the limit.
@@ -308,5 +325,4 @@ window occludes only if its canvas promises opaque pixels with
 
 All numbers are from headless Chromium on an Apple M1 Pro through ANGLE Metal
 at device scale factor 2, except the ScummVM and Wine measurements, which ran
-against the deployed site. BoxedWine's rootless path is wired on the same
-mechanism and has not been measured.
+against the deployed site.

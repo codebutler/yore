@@ -1,0 +1,19 @@
+js/apps/wine/rootless-paint-worker.ts
+  s_1986287605283a::t_4d23af303237a1 83-86,117,150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "20f29165b6058bf2662e74a49f88306b76c481de",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

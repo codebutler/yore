@@ -18,6 +18,8 @@
 
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
+import { isBootCancelled } from "../../engine-boot-gate.ts";
+import { bootEngine, shutdownEngine } from "./engine.ts";
 import {
   Box,
   Canvas,
@@ -149,6 +151,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
   }
 
   let bootStarted = false;
+  let bootGeneration = 0;
 
   // Returns true once an engine is running (freshly booted or already up),
   // false if boot bailed — the caller uses this to keep or release the slot.
@@ -174,6 +177,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     }
 
     bootStarted = true;
+    const generation = bootGeneration;
     // Hold the slot only while an engine is actually running; release it on any
     // bail-out. A live engine is released later by onQuit → shutdownEngine.
     let running = false;
@@ -186,6 +190,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
       } catch {
         probe = null;
       }
+      if (generation !== bootGeneration) return false;
       if (!probe?.ok) {
         setMode("empty");
         bootStarted = false;
@@ -214,9 +219,9 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
           .onRightClick(() => {});
         engineCanvas = canvas;
         stage.child(canvas);
+        if (generation !== bootGeneration) return false;
 
-        const engine = await import("./engine.ts");
-        await engine.bootEngine({
+        await bootEngine({
           host: canvas,
           onTitle: (title) => window.title(title),
           onProgress: ({ label: text, received, total }) => {
@@ -229,22 +234,32 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         running = true;
         return true;
       } catch (e) {
+        if (isBootCancelled(e)) {
+          bootStarted = false;
+          return false;
+        }
         console.warn("[scummvm] boot failed:", e);
         setMode("error");
         bootStarted = false;
         return false;
       }
     } finally {
-      if (acquired && !running) releaseSlot("scummvm");
+      if (acquired && !running && generation === bootGeneration) releaseSlot("scummvm");
     }
   }
 
   function teardown(): void {
-    // shutdownEngine releases the emulator slot internally (see engine.ts).
-    import("./engine.ts")
-      .then((engine) => engine.shutdownEngine())
-      .catch((e: unknown) => console.warn("[scummvm] quit teardown failed:", e));
+    bootGeneration++;
     bootStarted = false;
+    // Cancel and free immediately. A deferred import().finally(release)
+    // can run after a replacement ScummVM re-acquires the same slot id
+    // and would drop that new claim (same race TIC-80 already closed).
+    try {
+      void shutdownEngine();
+    } catch (e) {
+      console.warn("[scummvm] quit teardown failed:", e);
+    }
+    releaseSlot("scummvm");
   }
 
   return { boot, teardown };

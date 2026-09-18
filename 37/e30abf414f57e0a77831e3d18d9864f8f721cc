@@ -1,0 +1,21 @@
+sdk/platform/worker-canvas-commits.test.ts
+  s_1986287605283a::t_65ad5067beba69 53-68
+sdk/platform/worker-canvas-commits.ts
+  s_1986287605283a::t_8866edd064c7ee 33-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "37e30abf414f57e0a77831e3d18d9864f8f721cc",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -26,6 +26,9 @@ import type { WindowEffectsCompositor } from "./renderer/window-effects-contract
 import { stackingOrder } from "./renderer/stacking-order.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
+/** On a window kept in layout for a live consumer while off the desktop. The
+ *  frame sheet (window-frame-renderer.ts) lets it outrank `display: none`. */
+export const HOST_LIVE_CLASS = "yore-host-live";
 const TASKBAR_HOST_CLASS = "yore-taskbar-host";
 
 let animationDurationProvider = (baseMs: number) => baseMs;
@@ -82,6 +85,18 @@ type HostCanvas = HTMLCanvasElement & {
   _cbAlphaAt?: number;
   _cbAlphaTarget?: number;
   _cbGeomUnbind?: () => void;
+  /**
+   * Consumers showing this window somewhere other than the desktop — a taskbar
+   * preview. While any exist a minimized window stays laid out and paintable
+   * (it is still omitted from the screen composite), so its picture is live.
+   */
+  _cbLive?: number;
+  /** Last `hostPresented` answer, to notice the hidden → presented edge. */
+  _cbPresented?: boolean;
+  /** Called after every successful host paint (live mirrors copy from it). */
+  _cbPainted?: Set<() => void>;
+  /** Bounded retries for a paint attempted before the first paint record. */
+  _cbPaintRetry?: number;
   onpaint: ((ev?: Event) => void) | null;
   requestPaint?: () => void;
 };
@@ -209,12 +224,8 @@ export function windowHostOf(win: HTMLElement | null | undefined): HostCanvas | 
   return null;
 }
 
-/** Ask the nearest window host (and the desktop) to resample after a
- * descendant canvas bitmap changed. `drawElementImage` does not notice 2d
- * canvas writes or OffscreenCanvas blits on its own, so Disk Usage's
- * sunburst stayed blank under permanent hosts. */
-export function invalidateHostedDescendant(node: EventTarget | null): void {
-  if (!hostsEnabled() || !node || !(node instanceof Node)) return;
+/** The window host a node lives in, crossing shadow roots. */
+function hostOfDescendant(node: Node): HostCanvas | null {
   let current: Node | null = node;
   while (current) {
     const win =
@@ -224,15 +235,109 @@ export function invalidateHostedDescendant(node: EventTarget | null): void {
           : current.closest(".yore-window")
         : null;
     const host = windowHostOf(win instanceof HTMLElement ? win : null);
-    if (host) {
-      requestHostPaint(host);
-      if (_screenHost && _screenHost !== host) requestHostPaint(_screenHost);
-      return;
-    }
+    if (host) return host;
     current =
       current.parentNode instanceof ShadowRoot ? current.parentNode.host : current.parentNode;
   }
-  if (_screenHost) requestHostPaint(_screenHost);
+  return null;
+}
+
+/** The window is part of the desktop picture (not minimized / other desktop). */
+function hostOnDesktop(host: HostCanvas): boolean {
+  const win = host._cbHostChild;
+  if (!win || win.hidden) return false;
+  return !win.classList.contains("minimized") && !win.classList.contains("yore-ws-hidden");
+}
+
+/**
+ * Somebody is showing this window's picture: the desktop, or a live consumer
+ * (`retainWindowLive`). This is the compositor's one answer to "is it worth
+ * painting", and what frame callbacks for worker surfaces follow — the
+ * Wayland rule that a surface nobody shows hears nothing and so draws nothing.
+ */
+function hostPresented(host: HostCanvas): boolean {
+  const win = host._cbHostChild;
+  if (!win || win.hidden) return false;
+  return (host._cbLive ?? 0) > 0 || hostOnDesktop(host);
+}
+
+/** Dispatched on every descendant canvas when its window becomes presented
+ *  again, so a worker surface owed a frame callback can be woken. */
+export const HOST_PRESENTED_EVENT = "yore-host-presented";
+
+/** Whether the window around `node` is presented. True when not hosted: the
+ *  browser presents un-hosted content itself. */
+export function isHostedDescendantPresented(node: EventTarget | null): boolean {
+  if (!hostsEnabled() || !node || !(node instanceof Node)) return true;
+  const host = hostOfDescendant(node);
+  return host ? hostPresented(host) : true;
+}
+
+/** Ask the nearest window host (and the desktop) to resample after a
+ * descendant canvas bitmap changed. `drawElementImage` does not notice 2d
+ * canvas writes or OffscreenCanvas blits on its own, so Disk Usage's
+ * sunburst stayed blank under permanent hosts.
+ *
+ * Damage goes only to whoever shows the window: a minimized window repaints
+ * its host for a live consumer and never the desktop, which does not draw it
+ * (measured before this rule: a minimized Teapot forced 60 full-desktop
+ * composites a second). */
+export function invalidateHostedDescendant(node: EventTarget | null): void {
+  if (!hostsEnabled() || !node || !(node instanceof Node)) return;
+  const host = hostOfDescendant(node);
+  if (!host) {
+    if (_screenHost) requestHostPaint(_screenHost);
+    return;
+  }
+  if (hostPresented(host)) requestHostPaint(host);
+  if (hostOnDesktop(host) && _screenHost && _screenHost !== host) requestHostPaint(_screenHost);
+}
+
+/**
+ * Keep a window's picture live for a consumer other than the desktop (a
+ * taskbar preview). A minimized window returns to layout — still omitted from
+ * the screen composite, inert, and not hit-testable — and repaints on its own
+ * damage. Returns the release; at zero consumers it drops out of layout again,
+ * so an idle minimized window costs nothing.
+ */
+export function retainWindowLive(win: HTMLElement): () => void {
+  const host = windowHostOf(win);
+  if (!host) return () => {};
+  host._cbLive = (host._cbLive ?? 0) + 1;
+  syncWindowHostVisibility(host);
+  // Asynchronous on purpose: a window that just re-entered layout has no
+  // paint record until the next rendering update, so a synchronous paint
+  // throws "No cached paint record for element".
+  requestHostPaint(host);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    host._cbLive = Math.max(0, (host._cbLive ?? 1) - 1);
+    if (host.isConnected) syncWindowHostVisibility(host);
+  };
+}
+
+/** A window's size in CSS pixels, valid while it is out of layout too. */
+export function windowHostSize(win: HTMLElement): { width: number; height: number } | null {
+  const host = windowHostOf(win);
+  if (!host) return null;
+  const rect = hostLayoutRect(host);
+  return { width: rect.width, height: rect.height };
+}
+
+/** The window host's current bitmap, for a renderer-owned live mirror. */
+export function windowHostBitmap(win: HTMLElement): HTMLCanvasElement | null {
+  const host = windowHostOf(win);
+  return host && host.width > 0 && host.height > 0 ? host : null;
+}
+
+/** Run `fn` after each successful paint of this window's host. */
+export function onWindowHostPainted(win: HTMLElement, fn: () => void): () => void {
+  const host = windowHostOf(win);
+  if (!host) return () => {};
+  (host._cbPainted ??= new Set()).add(fn);
+  return () => host._cbPainted?.delete(fn);
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -316,7 +421,34 @@ function syncBackingStore(canvas: HTMLCanvasElement, cssW: number, cssH: number)
 }
 
 function requestHostPaint(canvas: HostCanvas) {
+  if (canvas === _screenHost) _screenPaintRequested = true;
   canvas.requestPaint?.();
+}
+
+/** Someone asked for a desktop composite since the last one ran. */
+let _screenPaintRequested = false;
+
+/**
+ * The browser also fires the screen's `paint` whenever a child canvas
+ * changes, and names the children in `changedElements`. A window kept live
+ * for a taskbar preview is a laid-out child that the composite does not draw,
+ * so its every repaint would otherwise recomposite the whole desktop for
+ * nothing (measured: 60 full composites a second while previewing a minimized
+ * Teapot). Skip exactly that case: nobody asked, and every changed child is
+ * an off-desktop window host.
+ */
+function screenPaintIsOffDesktopOnly(ev: Event | undefined): boolean {
+  if (_screenPaintRequested) return false;
+  const changed = (ev as (Event & { changedElements?: Iterable<Element> }) | undefined)
+    ?.changedElements;
+  if (!changed) return false;
+  let any = false;
+  for (const el of changed) {
+    any = true;
+    if (!(el instanceof HTMLCanvasElement) || !el.classList.contains(WIN_HOST_CLASS)) return false;
+    if (hostOnDesktop(el as HostCanvas)) return false;
+  }
+  return any;
 }
 
 /**
@@ -332,6 +464,11 @@ function syncWindowHostVisibility(host: HostCanvas) {
   const win = host._cbHostChild;
   if (!win) return;
   const minimized = win.classList.contains("minimized");
+  // A live consumer keeps an off-desktop window laid out. The class must land
+  // before the computed `display` read below: it outranks the `display: none`
+  // of `.minimized` / `.yore-ws-hidden` (window-frame-renderer.ts).
+  const live = (host._cbLive ?? 0) > 0 && !win.hidden && !hostOnDesktop(host);
+  win.classList.toggle(HOST_LIVE_CLASS, live);
   const cs = getComputedStyle(win);
   dbg2(
     "syncVisibility",
@@ -343,10 +480,22 @@ function syncWindowHostVisibility(host: HostCanvas) {
       skip: !!host._cbSkipPaint,
     }),
   );
+  if (live) {
+    // In layout so it can rasterize, but not on the desktop: the screen
+    // composite skips it by window class, and nothing can hit it.
+    host.style.display = "block";
+    host.style.visibility = "";
+    host.style.pointerEvents = "none";
+    void host.offsetWidth;
+    void win.offsetWidth;
+    notePresented(host);
+    return;
+  }
   if (minimized || cs.display === "none" || win.hidden) {
     host.style.display = "none";
     host.style.visibility = "";
     host.style.pointerEvents = "none";
+    notePresented(host);
     return;
   }
   if (host._cbSkipPaint) {
@@ -364,6 +513,18 @@ function syncWindowHostVisibility(host: HostCanvas) {
   // until this observer runs, and screenRect() is 0×0 without the reflow.
   void host.offsetWidth;
   void host._cbHostChild?.offsetWidth;
+  notePresented(host);
+}
+
+/** Wake descendant canvases on the hidden → presented edge. */
+function notePresented(host: HostCanvas) {
+  const presented = hostPresented(host);
+  const was = host._cbPresented === true;
+  host._cbPresented = presented;
+  if (!presented || was || !host._cbHostChild) return;
+  eachDescendantCanvas(host._cbHostChild, (canvas) =>
+    canvas.dispatchEvent(new Event(HOST_PRESENTED_EVENT)),
+  );
 }
 
 function eachWindowHost(fn: (host: HostCanvas) => void) {
@@ -394,14 +555,7 @@ function paintWindowHost(host: HostCanvas) {
   if (host._cbFreezeBitmap) return;
   if (host.style.display === "none") return;
   if (host.style.visibility === "hidden" && win.style.visibility !== "visible") return;
-  if (
-    win.style.visibility === "hidden" ||
-    win.classList.contains("minimized") ||
-    win.classList.contains("yore-ws-hidden") ||
-    win.hidden
-  ) {
-    return;
-  }
+  if (win.style.visibility === "hidden" || !hostPresented(host)) return;
   const ctx = host.getContext("2d") as DrawElementCtx | null;
   if (!ctx) return;
   // Identity context — any scaling lives in drawChild's coordinates.
@@ -413,8 +567,19 @@ function paintWindowHost(host: HostCanvas) {
     // drop shadows (and any other buffer-alpha chrome) become a solid
     // blob. Punch the CSS box out and blit the live bitmap with alpha.
     paintDescendantCanvases(ctx, host, win);
+    host._cbPaintRetry = 0;
+    if (host._cbPainted) for (const fn of host._cbPainted) fn();
   } catch (err) {
-    console.warn("[compositor] window host paint failed:", (err as Error).message);
+    const message = (err as Error).message;
+    // A window that re-entered layout this frame has no paint record yet.
+    // Ask again after the next rendering update; bounded so a window that
+    // never paints cannot spin.
+    if (/no cached paint record/i.test(message) && (host._cbPaintRetry ?? 0) < 3) {
+      host._cbPaintRetry = (host._cbPaintRetry ?? 0) + 1;
+      requestAnimationFrame(() => requestHostPaint(host));
+      return;
+    }
+    console.warn("[compositor] window host paint failed:", message);
   }
 }
 
@@ -1252,7 +1417,11 @@ export function installDesktopHost(): HostCanvas | null {
   syncSize();
   window.addEventListener("resize", syncSize);
 
-  host.onpaint = () => paintScreenHost(host);
+  host.onpaint = (ev) => {
+    if (screenPaintIsOffDesktopOnly(ev)) return;
+    _screenPaintRequested = false;
+    paintScreenHost(host);
+  };
   watchContextLoss(host);
   _screenHost = host;
 

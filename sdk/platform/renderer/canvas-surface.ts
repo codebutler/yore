@@ -4,7 +4,16 @@
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult, ThemeColor } from "./types.ts";
 import type { CanvasImage } from "./canvas-values-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
-import { hostsEnabled, invalidateHostedDescendant } from "../compositor.ts";
+import {
+  HOST_PRESENTED_EVENT,
+  hostsEnabled,
+  invalidateHostedDescendant,
+  isHostedDescendantPresented,
+  onWindowHostPainted,
+  retainWindowLive,
+  windowHostBitmap,
+  windowHostSize,
+} from "../compositor.ts";
 import { drawableFrameSource } from "../camera-frame.ts";
 import { floodFill, pickColor, stampLine, strokeEllipse, strokeRect } from "./pixel-editor.ts";
 
@@ -34,16 +43,30 @@ export class DomCanvasSurface {
   #nativeContext: CanvasRenderingContext2D | null = null;
   readonly #pointerLockChange: () => void;
   readonly #workerFrameDue: () => void;
+  readonly #resolveWindow: (frameId: number) => HTMLElement | null;
   #frameCallbackRaf = 0;
+  /** A commit arrived while nobody was showing this surface. The callback is
+   *  withheld — so the worker draws nothing — and delivered when the window
+   *  is presented again (restore, or a live preview opening). */
+  #frameOwed = false;
+  readonly #onPresented = () => {
+    if (!this.#frameOwed) return;
+    this.#frameOwed = false;
+    this.#scheduleFrameCallback();
+  };
+  #stopMirror: (() => void) | null = null;
 
   constructor(
     element: HTMLCanvasElement,
     state: CanvasSurfaceState,
     onPointerLockChange: (locked: boolean) => void = () => {},
     onWorkerFrameDue: () => void = () => {},
+    resolveWindow: (frameId: number) => HTMLElement | null = () => null,
   ) {
     this.#element = element;
     this.#workerFrameDue = onWorkerFrameDue;
+    this.#resolveWindow = resolveWindow;
+    element.addEventListener(HOST_PRESENTED_EVENT, this.#onPresented);
     this.#pointerLockChange = () => onPointerLockChange(this.#isPointerLocked());
     document.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
@@ -57,9 +80,56 @@ export class DomCanvasSurface {
     this.#setBacking(state.width, state.height);
   }
 
+  /** One per display frame however many commits landed in it, and none while
+   *  the page produces no frames. */
+  #scheduleFrameCallback(): void {
+    this.#frameCallbackRaf ||= requestAnimationFrame(() => {
+      this.#frameCallbackRaf = 0;
+      this.#workerFrameDue();
+    });
+  }
+
+  /** Copy another window's host bitmap, scaled, every time that host paints.
+   *  Damage-driven: a still window costs one copy, a ticking clock a few a
+   *  second. No snapshot encode — the old one-shot preview went through
+   *  `toDataURL`, which cannot run per frame. */
+  #mirrorWindow(frameId: number, maxWidth: number, maxHeight: number): RenderResult {
+    this.#stopMirror?.();
+    this.#stopMirror = null;
+    const none = { type: "canvas-mirror", width: 0, height: 0 } as const;
+    const win = this.#resolveWindow(frameId);
+    const size = win && windowHostSize(win);
+    if (!win || !size || !(size.width > 0) || !(size.height > 0)) return none;
+    const scale = Math.min(maxWidth / size.width, maxHeight / size.height, 1);
+    const width = Math.max(1, Math.round(size.width * scale));
+    const height = Math.max(1, Math.round(size.height * scale));
+    const dpr = window.devicePixelRatio || 1;
+    this.#setBacking(Math.round(width * dpr), Math.round(height * dpr));
+    const context = this.#ensureNativeContext();
+    const draw = () => {
+      const bitmap = windowHostBitmap(win);
+      if (!bitmap) return;
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.clearRect(0, 0, this.#element.width, this.#element.height);
+      context.drawImage(bitmap, 0, 0, this.#element.width, this.#element.height);
+    };
+    draw(); // the warm bitmap: a minimized window shows its last picture at once
+    const unsubscribe = onWindowHostPainted(win, draw);
+    const release = retainWindowLive(win);
+    this.#stopMirror = () => {
+      unsubscribe();
+      release();
+    };
+    return { type: "canvas-mirror", width, height };
+  }
+
   dispose(): void {
     if (this.#frameCallbackRaf) cancelAnimationFrame(this.#frameCallbackRaf);
     this.#frameCallbackRaf = 0;
+    this.#element.removeEventListener(HOST_PRESENTED_EVENT, this.#onPresented);
+    this.#stopMirror?.();
+    this.#stopMirror = null;
     this.#refocusEnabled = false;
     this.#refocusDispose?.();
     this.#refocusDispose = null;
@@ -119,12 +189,17 @@ export class DomCanvasSurface {
         // second, main-thread-driven draw loop beside the worker's own.
         if (!this.#workerOwned || !hostsEnabled()) return { type: "none" };
         invalidateHostedDescendant(this.#element);
-        // The frame callback. One per display frame however many commits
-        // landed in it, and none while the page produces no frames.
-        this.#frameCallbackRaf ||= requestAnimationFrame(() => {
-          this.#frameCallbackRaf = 0;
-          this.#workerFrameDue();
-        });
+        // The frame callback follows presentation, Wayland-style: a surface
+        // nobody shows (minimized, no live preview) hears nothing, so its
+        // worker parks instead of drawing frames that are never seen.
+        if (isHostedDescendantPresented(this.#element)) this.#scheduleFrameCallback();
+        else this.#frameOwed = true;
+        return { type: "none" };
+      case "mirror-window":
+        return this.#mirrorWindow(action.frameId, action.maxWidth, action.maxHeight);
+      case "stop-mirror":
+        this.#stopMirror?.();
+        this.#stopMirror = null;
         return { type: "none" };
       case "blit-image":
         this.#ensureNativeContext().drawImage(materializeImage(action.image), action.x, action.y);

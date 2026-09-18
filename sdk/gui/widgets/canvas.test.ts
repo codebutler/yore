@@ -279,3 +279,26 @@ test("Canvas hands the worker one frame callback per presented commit", () => {
   expect(due).toBe(2);
   canvas.dispose();
 });
+
+test("Canvas mirrors another window by frame identity and releases it", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  renderer.commandResults.push(
+    { type: "canvas-mirror", width: 240, height: 120 },
+    { type: "none" },
+    { type: "canvas-mirror", width: 0, height: 0 },
+  );
+  canvas.mount(renderer, "window-mirror");
+
+  expect(canvas.mirrorWindow(7 as never, 240, 160)).toEqual({ width: 240, height: 120 });
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "canvas-surface",
+    id: canvas.id,
+    action: { type: "mirror-window", frameId: 7, maxWidth: 240, maxHeight: 160 },
+  });
+  canvas.stopMirror();
+  expect(renderer.commands.at(-1)).toMatchObject({ action: { type: "stop-mirror" } });
+  // A window the renderer cannot mirror (hosts off, gone) reports null.
+  expect(canvas.mirrorWindow(7 as never, 240, 160)).toBeNull();
+  canvas.dispose();
+});

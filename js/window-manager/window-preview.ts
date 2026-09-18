@@ -1,18 +1,4 @@
-// Semantic preview API; bitmap capture is renderer-owned.
-import type { Window } from "../../sdk/gui/toolkit.ts";
-import { semanticWindowHandle } from "./semantic-window.ts";
-import {
-  captureWindowPreview as capture,
-  previewCaptureEnabled,
-  type WindowPreviewCapture,
-} from "../../sdk/platform/renderer/window-preview.ts";
-
-export type { WindowPreviewCapture } from "../../sdk/platform/renderer/window-preview.ts";
-export { previewCaptureEnabled };
-export function captureWindowPreview(
-  win: Window,
-  fresh = true,
-): Promise<WindowPreviewCapture | null> {
-  const frame = semanticWindowHandle(win);
-  return frame ? capture(frame, fresh) : Promise.resolve(null);
-}
+// Semantic preview API. The live thumbnail itself is a toolkit `Canvas`
+// mirroring a window by frame identity (`Canvas.mirrorWindow`); this module
+// only answers whether the renderer can show previews at all.
+export { previewCaptureEnabled } from "../../sdk/platform/renderer/window-preview.ts";

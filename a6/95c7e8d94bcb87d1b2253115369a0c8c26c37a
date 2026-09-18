@@ -1,0 +1,25 @@
+sdk/platform/compositor.ts
+  s_1986287605283a::t_2dc9ed8488f623 28,1540
+sdk/platform/frame-clock-debug.ts
+  s_1986287605283a::t_2dc9ed8488f623 1-22,25-28,32-48,58-59,70-79,81-84,86,88-89,99-108
+  s_1986287605283a::t_9d238d9e31368f 23-24,29-31,60,69,80,85,90-98
+  s_1986287605283a::t_0ddfe96de03118 49-57,61-68,87
+.claude/rules/freeze-diagnosis.md
+  s_1986287605283a::t_c49ba4d0ef72fc 26,72-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a695c7e8d94bcb87d1b2253115369a0c8c26c37a",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

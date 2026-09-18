@@ -672,9 +672,11 @@ function buildRow(
     // A finger (or Pencil) can't hover a folder open, so a TAP drills in — on the phone
     // menu and on a tablet's desktop menu alike. Keyed on this event's pointer,
     // not the device: a mouse click on a touch laptop still activates.
-    if (folder && (isMobile() || event.pointerType === "touch" || event.pointerType === "pen"))
-      void showSubmenu(row, item, ownerDepth, event);
-    else if (item.activate) {
+    if (folder && (isMobile() || event.pointerType === "touch" || event.pointerType === "pen")) {
+      // Already open for this row (a hover-capable Pencil, or the hover half
+      // of this same tap) — leave it rather than tearing it down to remount.
+      if (submenuStack[ownerDepth]?.row !== row) void showSubmenu(row, item, ownerDepth, event);
+    } else if (item.activate) {
       closeMenus();
       item.activate();
     } else if (folder) void showSubmenu(row, item, ownerDepth, event);

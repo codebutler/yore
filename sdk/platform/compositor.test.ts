@@ -17,8 +17,24 @@ test("window host paint reblits descendant canvases so buffer alpha is kept", as
   expect(source).toContain("paintDescendantCanvases");
   expect(source).toContain("eachDescendantCanvas");
   expect(source).toContain("child.shadowRoot");
-  expect(source).toContain("ctx.clearRect(x, y, width, height)");
-  expect(source).toContain("ctx.drawImage(canvas, x, y, width, height)");
+  expect(source).toContain("ctx.clearRect(b.x, b.y, b.w, b.h)");
+  expect(source).toContain("ctx.drawImage(b.canvas, b.x, b.y, b.w, b.h)");
+});
+
+test("stacked descendant canvases are all punched out before any is blitted", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const body = source.slice(
+    source.indexOf("function paintDescendantCanvases("),
+    source.indexOf("* How opaque this window WANTS to be"),
+  );
+  // A per-canvas clear+draw wipes any earlier canvas a later one overlaps
+  // (Brush's transparent preview sits on the exact box of its white paper).
+  // The clear loop must finish before the first drawImage.
+  const clearAt = body.indexOf("ctx.clearRect(");
+  const drawAt = body.indexOf("ctx.drawImage(");
+  expect(clearAt).toBeGreaterThan(-1);
+  expect(drawAt).toBeGreaterThan(clearAt);
+  expect(body.slice(drawAt)).not.toContain("ctx.clearRect(");
 });
 
 test("hosted descendant invalidation is inert without the canvas extension", () => {
@@ -95,6 +111,22 @@ test("inactive window live alpha uses filter opacity because CSS opacity freezes
   );
 });
 
+test("tearing down a host drops it from the transition paint pump", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const tearDown = source.slice(source.indexOf("function tearDownHost"));
+  expect(tearDown.indexOf("_transitioningFrames.delete(host)")).toBeGreaterThan(-1);
+  expect(tearDown.indexOf("_transitioningFrames.delete(host)")).toBeLessThan(
+    tearDown.indexOf("host.remove()"),
+  );
+  const pump = source.slice(source.indexOf("function pumpTransitionPaints"));
+  expect(source).toContain("function pruneTransitioningFrames");
+  expect(source).toContain("if (!el.isConnected) _transitioningFrames.delete(el)");
+  expect(pump.indexOf("pruneTransitioningFrames()")).toBeGreaterThan(-1);
+  expect(pump.indexOf("pruneTransitioningFrames()")).toBeLessThan(
+    pump.indexOf("_transitioningFrames.size === 0"),
+  );
+});
+
 test("frame transitions pump height as well as left/top so collapse paints", async () => {
   const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
   expect(source).toContain("function isFrameBoxTransition");
@@ -123,4 +155,21 @@ test("desktop-host capture flushes window visibility before copying a cube face"
   expect(source).toContain("ctx.drawImage(el, x * dpr, y * dpr)");
   expect(source).not.toContain("stampTaskbar");
   expect(source).not.toContain("pinTaskbar");
+});
+
+test("drawChild never rewrites an unchanged hit-test transform (no paint→mutation→paint loop)", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const body = source.slice(
+    source.indexOf("function drawChild("),
+    source.indexOf("function syncBackingStore("),
+  );
+  // Every inline-style write is compare-before-write: a hosted window's
+  // matrix is always the identity, and an unconditional none → identity
+  // toggle per paint fed the window's style MutationObserver, which asked
+  // for another paint — every hosted window repainted every frame forever.
+  expect(body).toContain("current !== IDENTITY_TRANSFORM");
+  expect(body).toContain('if (el.style.transformOrigin !== "0px 0px")');
+  expect(body).toContain("if (el.style.transform !== next) el.style.transform = next;");
+  expect(body).not.toContain("el.style.transform = t.toString();");
+  expect(source).toContain('const IDENTITY_TRANSFORM = "matrix(1, 0, 0, 1, 0, 0)";');
 });

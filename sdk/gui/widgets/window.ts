@@ -179,6 +179,11 @@ export class Window extends WindowBody {
     return !this.#frameOptions.noClose;
   }
 
+  /** Mounted with the shared document-window chrome (a file-backed editor). */
+  isDocument(): boolean {
+    return this.#frameOptions.document === true;
+  }
+
   canMinimize(): boolean {
     return !this.#frameOptions.noMinimize;
   }
@@ -217,9 +222,27 @@ export class Window extends WindowBody {
 
   #identityGroup: string | null = null;
 
+  #keyHandler: WindowFrameKeyHandler | null = null;
+
   onKey(handler: WindowFrameKeyHandler | null): this {
+    this.#keyHandler = handler;
     this.#command({ type: "set-key-handler", handler });
     return this;
+  }
+
+  /** A content generation on a window also covers the window key handler:
+   * disposing it puts back whichever handler was installed at the mark (none
+   * for the outermost generation, an enclosing view's handler for a nested
+   * one). The frame — title, geometry, stacking, visibility, close wiring — is
+   * untouched, so a new generation can be built into the same live window
+   * (the dev-loop hot rebuild in js/gui-app.ts). */
+  override _contentGenerationMark(): unknown {
+    return this.#keyHandler;
+  }
+
+  override _contentGenerationDisposed(mark: unknown): void {
+    const handler = mark as WindowFrameKeyHandler | null;
+    if (handler !== this.#keyHandler) this.onKey(handler);
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
@@ -450,6 +473,10 @@ export class Window extends WindowBody {
   }
 
   toggleCollapse(): this {
+    if (this.lifecycle === "disposed") {
+      this.applyFrameState({ collapsed: false });
+      return this;
+    }
     this.applyFrameState({ collapsed: !this.frameState().collapsed });
     return this;
   }

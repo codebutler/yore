@@ -44,6 +44,12 @@ export function setWindowInstance<T extends object>(
   values.set(key as unknown as WindowInstanceKey<object>, value);
 }
 
+/** Drop every app record on a window — the dev-loop hot rebuild does this so
+ *  the new module's "first mount only" initialisation runs again. */
+export function clearWindowInstances(handle: WindowHandle | Window): void {
+  instances.delete(nativeWindowHandle(handle));
+}
+
 export function deleteWindowInstance<T extends object>(
   handle: WindowHandle | Window,
   key: WindowInstanceKey<T>,

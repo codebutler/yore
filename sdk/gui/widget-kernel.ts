@@ -151,6 +151,28 @@ function widgetId(): WidgetId {
   return nextWidgetId++ as WidgetId;
 }
 
+const STATE_AREAS = [
+  "layout",
+  "paint",
+  "content",
+  "control",
+  "semantics",
+  "interactions",
+] as const satisfies readonly PatchArea[];
+
+/** One `beginContentGeneration()` mark on a widget; see that method. */
+interface ContentGeneration {
+  active: boolean;
+  readonly children: ReadonlySet<WidgetNode>;
+  readonly cleanups: number;
+  readonly handlers: ReadonlyMap<WidgetEvent["type"], { capture: number; bubble: number }>;
+  readonly state: RenderSnapshot["state"];
+  readonly fileDragSource: FileDragSource | null;
+  readonly fileDropTarget: FileDropTarget | null;
+  /** Subclass state captured by `_contentGenerationMark()` at the mark. */
+  readonly extra: unknown;
+}
+
 function emptyState(): WidgetState {
   return {
     layout: {},
@@ -165,14 +187,17 @@ function emptyState(): WidgetState {
 function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   node._root = root;
   node._detachedRoot = null;
-  if (root?.environment) node._hosted = true;
+  // Recompute only while attached. Clearing the root on dispose must keep
+  // `_hosted` so leftover work after disconnect can no-op; a later headless
+  // remount sets it false again.
+  if (root) node._hosted = !!root.environment;
   for (const child of node.childNodes) setRoot(child, root);
 }
 
 function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   node._root = null;
   node._detachedRoot = root;
-  if (root?.environment) node._hosted = true;
+  if (root) node._hosted = !!root.environment;
   for (const child of node.childNodes) setDetachedRoot(child, root);
 }
 
@@ -219,6 +244,36 @@ function bumpAttachmentGeneration(node: WidgetNode): void {
 
 function assertAlive(node: WidgetNode): void {
   if (node.lifecycle === "disposed") throw new Error(`widget ${node.id} is disposed`);
+}
+
+/** Headless dispose still throws. A hosted tree torn down on disconnect
+ *  returns false so leftover reactive work can no-op instead of becoming a
+ *  pageerror on whatever window opens next. */
+function live(node: WidgetNode): boolean {
+  if (node.lifecycle !== "disposed") return true;
+  if (node._hosted) return false;
+  throw new Error(`widget ${node.id} is disposed`);
+}
+
+const leftoverWindowState: Readonly<WindowFrameProjectionState> = Object.freeze({
+  visible: false,
+  minimized: false,
+  active: false,
+  closed: false,
+  collapsed: false,
+  maximized: false,
+  attention: false,
+  offDesktop: false,
+  taskButtonHidden: false,
+  pinned: false,
+});
+
+function leftoverWindowStateTransition(): MountedWindowStateTransition {
+  return {
+    state: leftoverWindowState,
+    revision: 0,
+    current: () => false,
+  };
 }
 
 function merge<T extends object>(target: T, changes: Partial<T>): void {
@@ -354,6 +409,7 @@ export class WidgetNode {
   _lifecycle: WidgetLifecycle = "detached";
   _attachmentGeneration = 0;
   #cleanups: Dispose[] = [];
+  #generations: ContentGeneration[] = [];
   #mountedActions: Array<() => void> = [];
   #cancelMountedActions: Dispose | null = null;
   #fileDragSource: FileDragSource | null = null;
@@ -1007,7 +1063,7 @@ export class WidgetNode {
   }
 
   fileDragSource(source: FileDragSource | null): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     this.#fileDragSource = source;
     this.#fileDragExport = null;
     this.#fileDragPrepared = false;
@@ -1017,7 +1073,7 @@ export class WidgetNode {
   }
 
   fileDropTarget(target: FileDropTarget | null): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     this.#fileDropTarget = target;
     return this.interactions({ fileDropTarget: target ? true : undefined });
   }
@@ -1035,8 +1091,7 @@ export class WidgetNode {
   }
 
   insert(child: WidgetNode, index: number): this {
-    assertAlive(this);
-    assertAlive(child);
+    if (!live(this) || !live(child)) return this;
     if (child === this || child.contains(this)) throw new Error("widget cycle");
 
     const oldParent = child.parent;
@@ -1049,8 +1104,7 @@ export class WidgetNode {
       // Button/check input still retires, and attachment generation invalidates
       // this delivery.
       oldRoot?.cancelInput(child, { preserveLegacyFocus: oldRoot === newRoot });
-      assertAlive(this);
-      assertAlive(child);
+      if (!live(this) || !live(child)) return this;
       if (child === this || child.contains(this)) throw new Error("widget cycle");
       if (
         child.parent !== oldParent ||
@@ -1091,7 +1145,7 @@ export class WidgetNode {
   }
 
   replaceChildren(children: readonly WidgetNode[]): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     const keep = new Set(children);
     if (keep.size !== children.length) throw new Error("duplicate widget child");
     for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
@@ -1100,7 +1154,7 @@ export class WidgetNode {
   }
 
   remove(child: WidgetNode): boolean {
-    assertAlive(this);
+    if (!live(this)) return false;
     const index = this.childNodes.indexOf(child);
     if (index < 0) return false;
     (this._root ?? this._detachedRoot)?.cancelInput(child);
@@ -1119,7 +1173,7 @@ export class WidgetNode {
   }
 
   clearChildren(): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     for (const child of this.childNodes.slice()) if (child.parent === this) this.remove(child);
     return this;
   }
@@ -1132,10 +1186,91 @@ export class WidgetNode {
   }
 
   own(dispose: Dispose): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     this.#cleanups.push(dispose);
     return this;
   }
+
+  /**
+   * Mark this widget's own content — its six state areas, its children, its
+   * event handlers, and its `own()` cleanups — so everything added afterwards
+   * can be discarded as one unit while the widget itself stays mounted.
+   *
+   * Disposing the returned handle disposes every child appended since the
+   * mark, runs the cleanups registered since the mark (newest first), drops
+   * the handlers registered since the mark, and patches the state areas back
+   * to the mark (removed keys clear in the renderer). Generations nest:
+   * disposing an outer one retires any inner one begun after it, and a
+   * retired handle is a no-op. A disposed widget retires them all.
+   *
+   * Subscriptions a caller took elsewhere (frame events, timers, stores) are
+   * not tracked — register them through `own()` so the generation frees them.
+   */
+  beginContentGeneration(): Dispose {
+    assertAlive(this);
+    const handlers = new Map<WidgetEvent["type"], { capture: number; bubble: number }>();
+    for (const [type, lists] of this.#handlers)
+      handlers.set(type, { capture: lists.capture.length, bubble: lists.bubble.length });
+    const generation: ContentGeneration = {
+      active: true,
+      children: new Set(this.childNodes),
+      cleanups: this.#cleanups.length,
+      handlers,
+      state: this.snapshot().state,
+      fileDragSource: this.#fileDragSource,
+      fileDropTarget: this.#fileDropTarget,
+      extra: this._contentGenerationMark(),
+    };
+    this.#generations.push(generation);
+    return () => this.#disposeContentGeneration(generation);
+  }
+
+  #disposeContentGeneration(generation: ContentGeneration): void {
+    if (!generation.active) return;
+    const index = this.#generations.indexOf(generation);
+    for (const retired of this.#generations.splice(index)) retired.active = false;
+    if (this.lifecycle === "disposed") return;
+
+    for (const child of this.childNodes.slice())
+      if (!generation.children.has(child)) child.dispose();
+    for (const cleanup of this.#cleanups.splice(generation.cleanups).reverse()) cleanup();
+    for (const [type, lists] of this.#handlers) {
+      const mark = generation.handlers.get(type);
+      if (!mark) {
+        this.#handlers.delete(type);
+        continue;
+      }
+      lists.capture.length = mark.capture;
+      lists.bubble.length = mark.bubble;
+    }
+    if (this.#fileDragSource !== generation.fileDragSource)
+      this.fileDragSource(generation.fileDragSource);
+    if (this.#fileDropTarget !== generation.fileDropTarget)
+      this.fileDropTarget(generation.fileDropTarget);
+    for (const area of STATE_AREAS) {
+      const target = generation.state[area] as Record<string, unknown>;
+      const current = this.state[area] as Record<string, unknown>;
+      const changes: Record<string, unknown> = {};
+      for (const key of Object.keys(current)) if (!(key in target)) changes[key] = undefined;
+      for (const [key, value] of Object.entries(target))
+        if (current[key] !== value) changes[key] = value;
+      if (Object.keys(changes).length)
+        this.#update(area, changes as Partial<WidgetState[typeof area]>);
+    }
+    this._contentGenerationDisposed(generation.extra);
+  }
+
+  /** @internal Capture subclass state the kernel does not track, at the mark;
+   * handed back to `_contentGenerationDisposed` when that generation ends. */
+  _contentGenerationMark(): unknown {
+    return undefined;
+  }
+
+  /** @internal Runs once per effective generation dispose (never for a retired
+   * mark), after this widget's own content is back at the mark. Subclasses
+   * restore state the kernel does not track — a window puts back the key
+   * handler that was installed at the mark. */
+  _contentGenerationDisposed(_mark: unknown): void {}
 
   flush(): void {
     this._root?.flush();
@@ -1152,7 +1287,7 @@ export class WidgetNode {
   /** Run once after attachment, with commands flushing the realized renderer tree.
    * Detached widgets retain pending actions without polling a host clock. */
   protected afterMount(action: () => void): void {
-    assertAlive(this);
+    if (!live(this)) return;
     this.#mountedActions.push(action);
     this._scheduleMountedActions();
   }
@@ -1183,34 +1318,34 @@ export class WidgetNode {
   }
 
   whenReady(): Promise<void> {
-    assertAlive(this);
+    if (!live(this)) return Promise.resolve();
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.whenReady(this.id);
   }
 
   focus(preventScroll = false): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "focus", id: this.id, preventScroll });
     return this;
   }
 
   blur(): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "blur", id: this.id });
     return this;
   }
 
   activate(): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "activate", id: this.id });
     return this;
   }
 
   measure(): Rect {
-    assertAlive(this);
+    if (!live(this)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
     if (!this._root) throw new Error("widget is not mounted");
     const result = this._root.command({ type: "measure", id: this.id });
     if (result.type !== "rect") throw new Error("renderer returned no measurement");
@@ -1218,7 +1353,7 @@ export class WidgetNode {
   }
 
   measureLayout(): Rect {
-    assertAlive(this);
+    if (!live(this)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
     if (!this._root) throw new Error("widget is not mounted");
     const result = this._root.command({ type: "measure-layout", id: this.id });
     if (result.type !== "rect") throw new Error("renderer returned no layout measurement");
@@ -1226,28 +1361,28 @@ export class WidgetNode {
   }
 
   scrollIntoView(block: "nearest" | "start" | "center" | "end" = "nearest"): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "scroll-into-view", id: this.id, block });
     return this;
   }
 
   scrollTo(left: number, top: number): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "scroll-to", id: this.id, left, top });
     return this;
   }
 
   scrollToEnd(): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "scroll-to-end", id: this.id });
     return this;
   }
 
   textSelection(): TextSelection | null {
-    assertAlive(this);
+    if (!live(this)) return null;
     if (!this._root) throw new Error("widget is not mounted");
     const result = this._root.command({ type: "read-text-selection", id: this.id });
     if (result.type !== "text-selection") throw new Error("renderer returned no text selection");
@@ -1255,34 +1390,45 @@ export class WidgetNode {
   }
 
   setTextSelection(selection: TextSelection): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "set-text-selection", id: this.id, selection });
     return this;
   }
 
   capturePointer(pointerId: number): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "capture-pointer", id: this.id, pointerId });
     return this;
   }
 
   releasePointer(pointerId: number): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "release-pointer", id: this.id, pointerId });
     return this;
   }
 
   writeClipboard(text: string): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "write-clipboard", id: this.id, text });
     return this;
   }
 
   protected invokeRenderer(command: RenderCommand): RenderResult {
+    // Void / `this`-returning leftovers (WebView.postMessage, title-label
+    // edits, …) no-op. Typed readers must use `invokeRendererResult`.
+    if (!live(this)) return { type: "none" };
+    if (!this._root) throw new Error("widget is not mounted");
+    return this._root.command(command);
+  }
+
+  protected invokeRendererResult(command: RenderCommand): RenderResult {
+    // Typed leftover readers (RichTextEditor#result, CodeEditor#result, …)
+    // unwrap a matching result kind. Keep failing loud with `is disposed`
+    // instead of a second unwrap error.
     assertAlive(this);
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.command(command);
@@ -1300,6 +1446,7 @@ export class WidgetNode {
     onAccepted?: () => void,
     onCommitted?: (transition: MountedWindowStateTransition) => void,
   ): MountedWindowStateTransition {
+    if (!live(this)) return leftoverWindowStateTransition();
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.reviseWindowFrameState(this.id, patch, onAccepted, onCommitted);
   }
@@ -1365,6 +1512,7 @@ export class WidgetNode {
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
     this.#handlers.clear();
+    for (const retired of this.#generations.splice(0)) retired.active = false;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this._lifecycle = "disposed";
     this._publishLifecycle();
@@ -1393,7 +1541,7 @@ export class WidgetNode {
     handler: WidgetEventHandler<E>,
     phase: WidgetEventPhase,
   ): this {
-    assertAlive(this);
+    if (!live(this)) return this;
     let handlers = this.#handlers.get(type);
     if (!handlers) {
       handlers = { capture: [], bubble: [] };

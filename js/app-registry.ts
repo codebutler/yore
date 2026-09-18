@@ -137,6 +137,15 @@ export interface AppInstance {
   openFile?(entry: unknown): unknown;
   openUrl?(url: string | URL, params?: unknown): unknown;
   onQuit?(): void;
+  // Dev-loop hot rebuild seam (js/gui-app.ts toolkitApp): lets
+  // replaceAppModuleForDevelopment rebuild a window's content in place instead
+  // of quitting and relaunching the app. Absent on every other instance shape.
+  development?: {
+    readonly instance: object;
+    owns(win: Window): boolean;
+    release(win: Window): void;
+    adopt(win: Window): Promise<void>;
+  };
   // Published cross-app intent methods — the launch-handoff seam (CLAUDE.md
   // "Launching/handing off to another app"): a target app exposes a named
   // method that another app reaches via `loadAppModule("<id>")`, never an
@@ -314,6 +323,7 @@ import {
 } from "./apps/walls/manifest.ts";
 import { appManifest as tetrisAppManifest } from "./apps/tetris/manifest.ts";
 import { appManifest as asteroidsAppManifest } from "./apps/asteroids/manifest.ts";
+import { manifest as teapotManifest } from "./apps/teapot/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
 import { manifest as matrixManifest } from "./apps/matrix/manifest.ts";
@@ -406,6 +416,7 @@ export const APPS: Record<string, AppManifest> = {
   "walls-app": wallsAppManifest,
   "tetris-app": tetrisAppManifest,
   "asteroids-app": asteroidsAppManifest,
+  teapot: teapotManifest,
 
   pinball: pinballManifest,
   glider: gliderManifest,
@@ -916,10 +927,37 @@ export function killApp(id: string) {
 // its normal create() factory so all retained widgets, signals, listeners, and
 // process resources cross the same teardown boundary as a real app restart.
 //
-// Multi-window/document instances cannot yet be replayed because the registry
-// does not retain the arguments that opened each window. Returning false asks
-// the dev client to perform a full reload instead of silently reopening the
-// wrong document or losing windows.
+// The toolkitApp seam is usable only when the instance's LIFECYCLE is still
+// the toolkitApp object's own. `{ ...app, add, complete }` (Tasks — scripting
+// verbs added) qualifies; `{ ...app, onQuit() { engine.teardown(); … } }` or
+// a wrapped show() that claims an emulator slot (DOOM, DOSBox, TIC-80,
+// ClassiCube) does not — that wrapper lifecycle is invisible to the seam, so
+// such an instance takes the full quit + relaunch.
+const LIFECYCLE_METHODS = ["show", "hide", "isVisible", "onQuit", "start", "stop"] as const;
+function developmentSeamOf(instance: AppInstance): AppInstance["development"] | undefined {
+  const seam = instance.development;
+  if (!seam) return undefined;
+  const base = seam.instance as AppInstance;
+  if (base === instance) return seam;
+  for (const method of LIFECYCLE_METHODS) if (instance[method] !== base[method]) return undefined;
+  return seam;
+}
+
+// Two paths. HOT: when the running instance and the new module's instance
+// both publish the toolkitApp `development` seam and the old one built every
+// live window, each window's content is released and rebuilt in place — the
+// frame keeps its geometry/stacking, and the record (with every store timer,
+// frame, or teardown registered against it) is left alone, since the modules
+// that registered them keep their identity across the update. FALLBACK:
+// quit + relaunch, restoring each window's frame rect. Multi-window/document
+// instances cannot yet be replayed because the registry does not retain the
+// arguments that opened each window. Returning false asks the dev client to
+// perform a full reload instead of silently reopening the wrong document or
+// losing windows.
+// How long the document rebuild path waits for the new module's mount before
+// giving up on the in-place rebuild (see below).
+const REBUILD_SETTLE_MS = 5000;
+
 export async function replaceAppModuleForDevelopment(id: string, nextModule: AppModule) {
   const entry = APPS[id];
   if (!entry) return false;
@@ -927,17 +965,123 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
 
   const rec = processes.get(id);
   if (!rec?.instance) return true;
+  if (typeof nextModule.create !== "function") return false;
 
   const windows = appWindows(id);
-  if (
-    typeof nextModule.create !== "function" ||
-    windows.length > 1 ||
-    windows.some((win) => win.instanceKey() != null)
-  ) {
-    return false;
+  const previous = rec.instance;
+
+  // Document instance windows (Text, Page, Sheet, Brush — anything mounted
+  // with `instanceKey` + `document:`): the window's instanceKey is the file's
+  // inode, so the argument that opened it is recoverable. Release each
+  // window's content and per-window records, quit the old module, and
+  // re-open every file through the NEW module's openFile — its mount hits
+  // the instanceKey cache and rebuilds into the same frame (js/gui-app.ts
+  // releaseInstanceWindowForDevelopment). Any other instance-keyed window
+  // (folders, notes, IM peers) has no generic open verb: full reload.
+  if (windows.length > 0 && windows.every((win) => win.instanceKey() != null)) {
+    if (!windows.every((win) => win.isDocument())) return false;
+    const { isInstanceWindow } = await import("./gui-app.ts");
+    if (!windows.every(isInstanceWindow)) return false;
+    const { currentPath } = await import("./document-window.ts");
+    const { stat } = await import("./vfs/index.ts");
+    const { activeWindow } = await import("./window-manager/index.ts");
+    const { minimizeWindow, showWindowGroup } = await import("./window-actions.ts");
+    const targets: Array<{ win: Window; entry: unknown; minimized: boolean }> = [];
+    for (const win of windows) {
+      const path = await currentPath(win);
+      const entry = path ? await stat(path).catch(() => null) : null;
+      if (!entry) return false;
+      targets.push({ win, entry, minimized: win.frameState().minimized });
+    }
+    const activeBefore = activeWindow();
+    const next: AppInstance = nextModule.create();
+    if (typeof next.openFile !== "function") return false;
+    const { releaseInstanceWindowForDevelopment, instanceWindowRebuilt } =
+      await import("./gui-app.ts");
+    for (const { win } of targets) releaseInstanceWindowForDevelopment(win);
+    try {
+      previous.onQuit?.();
+    } catch (e) {
+      console.error("[registry] onQuit threw during hot rebuild:", id, e);
+    }
+    rec.module = nextModule;
+    rec.instance = next;
+    // The released frames are empty until the new module's mount rebuilds
+    // them, so an openFile that throws or never reaches the mount has no
+    // in-page recovery: report failure and let the dev loop reload the page.
+    // The editors return show()'s promise, so this also waits for the file
+    // read, the editor fill, and the per-window wiring that follow the mount.
+    for (const { entry } of targets) {
+      try {
+        await next.openFile(entry);
+      } catch (e) {
+        console.error(`[hmr] ${id}: openFile threw during hot rebuild:`, e);
+        return false;
+      }
+    }
+    // Backstop for an openFile that resolves without reaching the mount: the
+    // frame's own rebuild signal.
+    const timeout = new Promise<"timeout">((resolve) =>
+      setTimeout(() => resolve("timeout"), REBUILD_SETTLE_MS),
+    );
+    for (const { win } of targets) {
+      const outcome = await Promise.race([instanceWindowRebuilt(win), timeout]);
+      if (outcome === "timeout") {
+        console.error(`[hmr] ${id}: window was not rebuilt within ${REBUILD_SETTLE_MS}ms`);
+        return false;
+      }
+    }
+    // The editors' show() raises and restores each window. Put back what the
+    // user had: the window that was active before the edit is active after
+    // it (with several documents open, the last openFile would otherwise
+    // win), and a minimized document stays minimized. Each step waits out the
+    // previous animation — the window actions refuse to act on an animating
+    // frame, and a minimize whose frame state moves underneath it (the
+    // activation change) abandons itself.
+    const restoreMinimized = targets.filter((t) => t.minimized);
+    const restoreActive = activeBefore?.isConnected() ? activeBefore : null;
+    const settle = () => new Promise<void>((resolve) => setTimeout(resolve, SHOW_HIDE_MS + 20));
+    if (restoreActive) {
+      await settle();
+      showWindowGroup(restoreActive);
+    }
+    if (restoreMinimized.length > 0) {
+      await settle();
+      for (const t of restoreMinimized) minimizeWindow(t.win);
+    }
+    notifyProcessesChanged();
+    return true;
+  }
+
+  if (windows.length > 1 || windows.some((win) => win.instanceKey() != null)) return false;
+
+  const previousSeam = developmentSeamOf(previous);
+  let probed: AppInstance | null = null;
+  if (previousSeam && windows.length === 1 && previousSeam.owns(windows[0])) {
+    probed = nextModule.create();
+    const nextSeam = developmentSeamOf(probed);
+    if (nextSeam) {
+      // Tray-resident apps: the old hooks.onQuit usually removes the tray
+      // icon and the new hooks.onShow puts it back (Tasks, Wire, Egg,
+      // Butler all `ensureTray` on show). If the rebuilt instance did NOT
+      // restore it, the icon would be gone until the next launch — so fall
+      // through to the full relaunch below, which rebuilds it.
+      const trayBefore = rec.tray.size;
+      previousSeam.release(windows[0]);
+      rec.module = nextModule;
+      rec.instance = probed;
+      await nextSeam.adopt(windows[0]);
+      if (rec.tray.size >= trayBefore) {
+        notifyProcessesChanged();
+        return true;
+      }
+      console.info(`[hmr] ${id}: tray icon not restored by the rebuilt instance; relaunching`);
+      probed = null; // already running; teardownApp below quits it properly
+    }
   }
 
   const wasVisible = windows.some((win) => !win.frameState().minimized);
+  const frameRect = windows[0]?.frame() ?? null;
   const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
   const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());
 
@@ -952,12 +1096,18 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
 
   const nextRecord = ensureRecord(id);
   nextRecord.module = nextModule;
+  // A probe above already ran the factory once; reuse that instance rather
+  // than paying create-time work (listeners, closure state) a second time.
+  if (probed) nextRecord.instance = probed;
   const nextInstance = await loadApp(id);
 
   if (wasVisualActive) {
     await nextInstance.start?.();
   } else if (entry.kind === "app" && hadAppFootprint) {
     await nextInstance.show?.();
+    // The relaunched window would otherwise land on the next cascade slot.
+    const reopened = appWindows(id);
+    if (frameRect && reopened.length === 1) reopened[0].setGeometry(frameRect);
     if (!wasVisible) nextInstance.hide?.();
   }
   return true;

@@ -189,9 +189,12 @@ export function listWindowHandles(): WindowHandle[] {
   return [...windows];
 }
 export function listSemanticWindows(): Window[] {
+  // A window removed from the DOM by something other than its handle leaves
+  // the registry only once the disconnect observer runs; skip it until then,
+  // since its semantic Window is already unmounted and cannot answer.
   return listWindowHandles()
     .map(semanticWindowForHandle)
-    .filter((v): v is Window => v !== null);
+    .filter((v): v is Window => v !== null && v.lifecycle === "mounted");
 }
 
 let activeStack: WindowHandle[] = [];

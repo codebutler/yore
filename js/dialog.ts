@@ -21,6 +21,21 @@ import { frameStateFor, semanticWindowHandle } from "./window-manager/semantic-w
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 
+/**
+ * A user-resizable dialog: the frame's resize grip, opening at `width` ×
+ * `height` and floored at the min sizes. The initial size is REQUIRED — a
+ * resizable window that mounts with no width/height gets mountWindow's
+ * 600×420 fallback stamped inline a microtask later, which would override
+ * whatever the dialog's CSS asked for (shrink-to-fit only skips that
+ * fallback for `noResize` windows).
+ */
+export type DialogResize = {
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+};
+
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a fixed-position toolkit div by the platform renderer),
 // a parented one is `sheet: parentWin`. The frame/chrome comes from the
@@ -104,6 +119,7 @@ function openDialog({
   windowClass,
   growBody = false,
   primaryEnabled = true,
+  resize = null,
 }: {
   title?: string;
   message?: string;
@@ -117,6 +133,7 @@ function openDialog({
   windowClass?: string;
   growBody?: boolean;
   primaryEnabled?: boolean;
+  resize?: DialogResize | null;
 }) {
   // The primary-button control handle (Risk #1 fix, shell-migration epic
   // #420 picker-family PR-A4): a caller that needs to enable/disable the OK
@@ -155,6 +172,7 @@ function openDialog({
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;
+    const resizable = mobile ? null : resize;
     if (parentWin && !parentWin.isConnected()) {
       parentWin = null;
     }
@@ -274,7 +292,24 @@ function openDialog({
         classNames: windowClass ? `yore-dialog ${windowClass}` : "yore-dialog",
         noMinimize: true,
         noMaximize: true,
-        noResize: true,
+        // Dialogs are fixed-size unless the caller opts into the frame's own
+        // resize grip (the file picker). Never CSS `resize: both`: under
+        // html-in-canvas hosts the browser's native resizer grows the window
+        // ELEMENT but not its host canvas, so the window is clipped at its
+        // original size — the grip goes through setFrame and keeps both in
+        // step, and it is the OS chrome rather than browser-native chrome.
+        // Mobile dialogs are full-screen (html.mobile .yore-dialog), so a
+        // grip is meaningless there and an inline width/height would beat
+        // that rule's `width: auto` — leave the size to the mobile layout.
+        noResize: !resizable,
+        ...(resizable
+          ? {
+              width: resizable.width,
+              height: resizable.height,
+              minWidth: resizable.minWidth,
+              minHeight: resizable.minHeight,
+            }
+          : {}),
         noTaskButton: true,
         noActivate: true,
         // The DOM renderer supplies the universal layered base for this toolkit body.
@@ -406,6 +441,7 @@ export function customDialog({
   windowClass,
   growBody,
   primaryEnabled,
+  resize,
 }: {
   title?: string;
   body?: WidgetNode;
@@ -417,6 +453,8 @@ export function customDialog({
   windowClass?: string;
   growBody?: boolean;
   primaryEnabled?: boolean;
+  /** Opt into the frame's resize grip with these px floors (default: fixed size). */
+  resize?: DialogResize | null;
 } = {}) {
   return openDialog({
     title,
@@ -429,6 +467,7 @@ export function customDialog({
     windowClass,
     growBody,
     primaryEnabled,
+    resize,
     mode: "custom",
   });
 }

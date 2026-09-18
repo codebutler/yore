@@ -29,7 +29,7 @@ export class RichTextEditor extends Widget {
   }
 
   #result(action: RichTextAction): RichTextResult {
-    const response = this.invokeRenderer({ type: "rich-text", id: this.id, action });
+    const response = this.invokeRendererResult({ type: "rich-text", id: this.id, action });
     if (response.type !== "rich-text") throw new Error("renderer returned no rich-text result");
     return response.result;
   }

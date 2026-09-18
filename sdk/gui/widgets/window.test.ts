@@ -4,6 +4,7 @@ import type {
   WindowFrameOptions,
   WindowFramePaperAppearance,
 } from "../../platform/renderer/types.ts";
+import { recordingEnvironment } from "../test-environment.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { windowFrameNode } from "../internal/window-frame/frame-node.ts";
 import { effect } from "../reactive.ts";
@@ -392,6 +393,22 @@ test("a visibility observer can remount the same Window without a stale lifecycl
   replacement?.dispose();
 });
 
+test("hosted leftover Window.frame throws is disposed while activate no-ops", () => {
+  const { environment } = recordingEnvironment();
+  const root = new Window({ frame: { name: "leftover" } });
+  const mounted = environment.mount(root);
+  mounted.dispose();
+  expect(() => root.frame()).toThrow("is disposed");
+  expect(() => root.rect()).toThrow("is disposed");
+  expect(() => root.activate()).not.toThrow();
+  expect(() => root.setVisibility(false)).not.toThrow();
+  expect(() => root.setActive(false)).not.toThrow();
+  expect(() => root.setPinned(true)).not.toThrow();
+  expect(() => root.reveal(false)).not.toThrow();
+  expect(() => root.toggleCollapse()).not.toThrow();
+  environment.dispose();
+});
+
 test("permanent disposal publishes visible false after coherent teardown", async () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "dispose-visible" } });
@@ -683,4 +700,71 @@ test("selected Window shortcut routing follows accepted root availability", () =
   expect(key().handled).toBe(true);
   expect(shortcuts).toBe(3);
   mounted.dispose();
+});
+
+test("Window content generation rebuilds content and clears the key handler without touching the frame", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame });
+  root.mount(renderer, "desktop");
+  root.selectInputLead(true);
+  root.reveal(false);
+  const baseline = root.snapshot();
+  const key = () =>
+    renderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "7",
+      code: "Digit7",
+      keyCode: 55,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+
+  const dispose = root.beginContentGeneration();
+  const body = new Box().child(new Button("OK"));
+  root
+    .flexCol()
+    .child(body)
+    .onKey(() => true);
+  root.title("Notes — edited");
+  expect(key().handled).toBe(true);
+
+  dispose();
+
+  expect(body.lifecycle).toBe("disposed");
+  expect(root.lifecycle).toBe("mounted");
+  expect(root.snapshot()).toEqual(baseline);
+  expect(key().handled).toBe(false);
+  // The frame keeps everything the generation did to it (the title).
+  expect(renderer.commands).toContainEqual({
+    type: "window-frame",
+    id: root.frameId(),
+    command: { type: "set-title", title: "Notes — edited" },
+  });
+  expect(root.frameState().closed).toBe(false);
+
+  // A second generation renders the same tree as the first.
+  root.beginContentGeneration();
+  root
+    .flexCol()
+    .child(new Box().child(new Button("OK")))
+    .onKey(() => true);
+  expect(root.snapshot().children.map((c) => c.kind)).toEqual(["box"]);
+  expect(key().handled).toBe(true);
+
+  // A nested generation puts back the ENCLOSING generation's key handler,
+  // not null: the outer view's shortcuts keep working after an inner
+  // generation (a mountView inside toolkitApp's own generation) is disposed.
+  const inner = root.beginContentGeneration();
+  root.onKey(() => false);
+  expect(key().handled).toBe(false);
+  inner();
+  expect(key().handled).toBe(true);
 });

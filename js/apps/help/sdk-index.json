@@ -1066,7 +1066,7 @@
           "path": "js/taskbar/window-identity.ts",
           "title": "window-identity",
           "blurb": "",
-          "exports": ["taskButtonIdentity", "taskButtonControlId"]
+          "exports": ["taskButtonIdentity", "isTaskbarLead", "taskButtonControlId"]
         }
       ]
     },

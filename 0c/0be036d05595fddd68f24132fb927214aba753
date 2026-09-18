@@ -1,0 +1,20 @@
+.claude/rules/workers.md
+  s_1986287605283a::t_0e3ec0b5921e3c 50-70
+  s_1986287605283a::t_602e81ea93f2c3 71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0c0be036d05595fddd68f24132fb927214aba753",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

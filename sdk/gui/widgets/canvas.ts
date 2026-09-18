@@ -17,6 +17,7 @@ import type {
   CanvasPixelEditor,
 } from "../../platform/renderer/canvas-values-contract.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
+import type { WidgetId } from "../widget-kernel.ts";
 import { Widget } from "./widget.ts";
 
 export interface CanvasSize {
@@ -40,7 +41,7 @@ export interface CanvasBlitTarget {
   blitImage(image: CanvasImage, x: number, y: number): void;
 }
 
-type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "worker";
+type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "worker" | "mirror";
 
 export class Canvas extends Widget {
   #width = 300;
@@ -281,6 +282,33 @@ export class Canvas extends Widget {
 
   isPointerLocked(): boolean {
     return this.#pointerLocked;
+  }
+
+  /** Show a live, scaled picture of another window — a taskbar preview. Pass
+   *  `window.frameId()`. The renderer keeps that window's picture live while
+   *  it is mirrored, minimized or not, and repaints this canvas only when the
+   *  window's picture changes. Returns the CSS size the picture took (already
+   *  applied), or null when the window cannot be mirrored. */
+  mirrorWindow(
+    frameId: WidgetId,
+    maxWidth: number,
+    maxHeight: number,
+  ): { width: number; height: number } | null {
+    if (this.#mode !== "unset" && this.#mode !== "mirror") {
+      throw new Error("Canvas: rendering control was already claimed");
+    }
+    const result = this.#write({ type: "mirror-window", frameId, maxWidth, maxHeight });
+    if (result.type !== "canvas-mirror") throw new Error("renderer returned no canvas mirror");
+    this.#mode = "mirror";
+    if (!(result.width > 0) || !(result.height > 0)) return null;
+    this.w(result.width).h(result.height);
+    return { width: result.width, height: result.height };
+  }
+
+  /** Release the mirrored window. A minimized one drops out of layout again. */
+  stopMirror(): void {
+    if (this.#mode !== "mirror" || this.lifecycle !== "mounted") return;
+    this.#expectNone(this.#write({ type: "stop-mirror" }));
   }
 
   /** The frame callback for a worker surface: fires once, at the start of

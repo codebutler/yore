@@ -3321,6 +3321,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         tree.events({ type: "canvas-pointer-lock", id: attachment.id, locked });
       },
       () => tree.events({ type: "canvas-worker-frame", id: attachment.id }),
+      (frameId) => applicationWindowElement(frameId as WidgetId),
     );
     attachment.canvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
@@ -5900,6 +5901,7 @@ export class DomWidgetRenderer
               locked,
             }),
           () => tree.events({ type: "canvas-worker-frame", id: current.id }),
+          (frameId) => applicationWindowElement(frameId as WidgetId),
         );
         return current.canvasSurface.command(command.action);
       }

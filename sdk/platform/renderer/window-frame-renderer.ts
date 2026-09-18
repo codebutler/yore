@@ -142,6 +142,13 @@ export const WINDOW_FRAME_CSS = `
    * plain rule worked; here the override is mandatory. */
   display: none !important;
 }
+/* A live consumer (a taskbar preview) is showing this off-desktop window: the
+ * compositor keeps it laid out so it can rasterize. It stays out of the screen
+ * composite, inert, and unhittable. Outranks .minimized and .yore-ws-hidden. */
+.yore-window.minimized.yore-host-live,
+.yore-window.yore-ws-hidden.yore-host-live {
+  display: flex !important;
+}
 .yore-window.settling {
   transition:
     transform 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),

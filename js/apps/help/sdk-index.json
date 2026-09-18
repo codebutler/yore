@@ -1232,8 +1232,8 @@
         {
           "path": "js/window-manager/window-preview.ts",
           "title": "window-preview",
-          "blurb": "Semantic preview API; bitmap capture is renderer-owned.",
-          "exports": ["captureWindowPreview"]
+          "blurb": "Semantic preview API.",
+          "exports": []
         },
         {
           "path": "js/window-manager/window-state.ts",

@@ -468,9 +468,10 @@ function screenPaintIsOffDesktopOnly(ev: Event | undefined): boolean {
   for (const el of changed) {
     any = true;
     if (!(el instanceof HTMLCanvasElement) || !el.classList.contains(WIN_HOST_CLASS)) return false;
-    // Off the desktop, or on it but completely hidden: either way the
-    // composite would come out pixel-identical.
-    if (hostSeenOnDesktop(el as HostCanvas)) return false;
+    // Off-desktop only. An OCCLUDED host must still composite: occlusion is
+    // re-evaluated inside the composite, so skipping it when a hidden window
+    // moves out from under its cover would leave it parked forever.
+    if (hostOnDesktop(el as HostCanvas)) return false;
   }
   return any;
 }
@@ -510,7 +511,7 @@ function syncWindowHostVisibility(host: HostCanvas) {
       skip: !!host._cbSkipPaint,
     }),
   );
-  if (live) {
+  if (live && cs.display !== "none") {
     // In layout so it can rasterize, but not on the desktop: the screen
     // composite skips it by window class, and nothing can hit it.
     host.style.display = "block";
@@ -569,7 +570,8 @@ function notePresented(host: HostCanvas) {
  * its bitmap; Terminal, Brush and Clock have holes where their canvases sit,
  * because `paintDescendantCanvases` punches each canvas box out and blits it
  * with its own alpha. So: full composite alpha, an opaque solid background,
- * square corners, no filter/mask/clip, and no descendant canvas at all.
+ * square corners, no filter beyond `opacity(1)`, no mask/clip/transform, and no
+ * descendant canvas at all.
  */
 function hostOpaque(host: HostCanvas, alpha: number): boolean {
   if (alpha !== 1) return false;
@@ -581,7 +583,12 @@ function hostOpaque(host: HostCanvas, alpha: number): boolean {
     const color = cs.backgroundColor;
     const solid = color.startsWith("rgb(") || /^rgba\([^)]*,\s*1\)$/.test(color);
     const square = cs.borderRadius.split(" ").every((r) => parseFloat(r) === 0);
+    // Hosted windows carry `filter: opacity(var(--yore-win-alpha))`; only the
+    // settled `opacity(1)` is harmless. Blur, drop-shadow or a partial opacity
+    // all change coverage.
+    const unfiltered = !cs.filter || cs.filter === "none" || cs.filter === "opacity(1)";
     const plain =
+      unfiltered &&
       (cs.maskImage === "none" || !cs.maskImage) &&
       (cs.clipPath === "none" || !cs.clipPath) &&
       (cs.transform === "none" || cs.transform === IDENTITY_TRANSFORM);
@@ -1825,11 +1832,18 @@ export async function captureElement(el: HTMLElement, opts: CaptureOpts = {}) {
     // A window nobody can see (occluded) skips its paints; an effect that
     // captures it — Show Desktop's genie — still wants current pixels, so the
     // capture is a consumer for its one frame.
-    const release = hostPresented(host) ? null : retainWindowLive(el);
+    // Only an occluded window: one on another desktop or minimized has no
+    // layout to paint, and painting it would reset the bitmap being copied.
+    const release = !hostPresented(host) && hostOnDesktop(host) ? retainWindowLive(el) : null;
     requestHostPaint(host);
     // One frame so onpaint can land if a resize just happened.
     await nextFrame();
-    release?.();
+    if (release) {
+      // `paint` runs AFTER animation-frame callbacks, so the hold must outlive
+      // this frame's callbacks or the paint it asked for still sees nobody.
+      await nextFrame();
+      release();
+    }
   }
   const snap = copyCanvas(host);
   return snap.width ? snap : null;

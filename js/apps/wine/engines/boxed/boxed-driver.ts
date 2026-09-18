@@ -737,6 +737,10 @@ export function createBoxedWineDriver(
         if (!(raw instanceof ArrayBuffer)) return;
         const decoded = decodeYoreMessage(new Uint8Array(raw));
         if (decoded) onGuestWmMaybeCoalesce(decoded);
+      } else if (msg.type === "frame") {
+        // Only a canvas really transferred from the widget is a worker surface;
+        // the detached-canvas debug mode has nothing on screen to commit.
+        if (canvasTransfer.displayPaced) canvas.workerFrameCommitted();
       } else if (msg.type === "heartbeat") {
         lastHeartbeat = Date.now();
       } else if (msg.type === "fatal") {
@@ -851,6 +855,7 @@ export function createBoxedWineDriver(
       canvasTransfer,
       {
         type: "boot",
+        displayPaced: canvasTransfer.displayPaced,
         vendorBase: VENDOR,
         rootZip,
         rootZipBytes,

@@ -33,6 +33,9 @@ declare function importScripts(...urls: string[]): void;
 interface BootMessage {
   readonly type: "boot";
   readonly canvas: BoxedWineCanvasTransfer;
+  /** A compositing renderer shows the framed canvas, so drawn frames must be
+   *  committed to it (`CanvasWorkerTransfer.displayPaced`). */
+  readonly displayPaced?: boolean;
   readonly vendorBase: string;
   readonly rootZip?: string;
   readonly rootZipBytes?: Uint8Array;
@@ -78,7 +81,13 @@ interface BoxedWineJitBatching {
 }
 
 async function boot(msg: BootMessage): Promise<void> {
-  const canvas = host.canvas(msg.canvas);
+  // Framed guests (SDL display) draw into this canvas on the emulator's own
+  // loop: commit only. Rootless guests never paint it — their pixels go through
+  // /dev/yorewm to the rootless paint worker, which commits by itself.
+  const canvas = host.canvas(
+    msg.canvas,
+    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+  );
 
   // Don't reveal the host window until the guest SDL surface / first yorewm
   // write. Never kill the launch on a blind timer — keep strace heartbeats

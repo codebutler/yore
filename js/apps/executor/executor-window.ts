@@ -579,7 +579,12 @@ export function createExecutorDriver(
       // first syscall, no handshake needed for the FS.
       const vfsSab = startMacServicer(vfsMod);
 
-      const w = new Worker(new URL("./executor-worker.ts", import.meta.url));
+      // A MODULE worker: executor-worker.ts has a runtime import and loads the
+      // engine with import() (vendor/executor/executor.mjs), never
+      // importScripts(). Spawned classic, as it was from #971 until now, the
+      // browser refuses to parse it ("Cannot use import statement outside a
+      // module") and the engine never starts.
+      const w = new Worker(new URL("./executor-worker.ts", import.meta.url), { type: "module" });
       worker = w;
 
       let bootResolve!: () => void;

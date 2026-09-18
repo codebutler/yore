@@ -1,10 +1,9 @@
-import {
-  installBoxedWineWorkerHost,
-  type BoxedWineBootOptions,
-  type BoxedWineCanvasTransfer,
-  type BoxedWineInput,
-  type BoxedWineModule,
-  type BoxedWineWorkerHost,
+import type {
+  BoxedWineBootOptions,
+  BoxedWineCanvasTransfer,
+  BoxedWineInput,
+  BoxedWineModule,
+  BoxedWineWorkerHost,
 } from "../../../../../sdk/platform/vendors/boxedwine-worker-host.ts";
 
 // boxed-worker.ts — runs vendored BoxedWine (vendor/boxedwine/) OFF the main
@@ -17,7 +16,18 @@ import {
 //   → { type:"quit" }
 //   ← { type:"status"|"ready"|"log"|"fatal"|"exited"|"go"|"heartbeat" }
 
-const host: BoxedWineWorkerHost = installBoxedWineWorkerHost();
+// This worker is CLASSIC: it importScripts() the vendored BoxedWine glue, which
+// a module worker cannot do. A classic worker cannot contain a runtime `import`
+// declaration either ("Cannot use import statement outside a module" — every
+// BoxedWine launch blue-screened on that from #971 until this), so the ESM
+// platform adapter is loaded dynamically, the way scummvm-worker.ts does it.
+// Only `import type` may appear above: the transpiler erases it.
+let host!: BoxedWineWorkerHost;
+const hostReady: Promise<void> = import(
+  new URL("../../../../../sdk/platform/vendors/boxedwine-worker-host.ts", self.location.href).href
+).then(({ installBoxedWineWorkerHost }) => {
+  host = installBoxedWineWorkerHost();
+});
 declare function importScripts(...urls: string[]): void;
 
 interface BootMessage {
@@ -387,8 +397,19 @@ async function boot(msg: BootMessage): Promise<void> {
   startLaunchTick();
 }
 
+// Messages wait for the adapter, in order: `boot` arrives before it has loaded.
 self.onmessage = (event: MessageEvent<WorkerMessage>): void => {
-  const message = event.data;
+  void hostReady.then(
+    () => handleMessage(event.data),
+    (error) =>
+      self.postMessage({
+        type: "fatal",
+        message: "BoxedWine worker host failed to load: " + String(error?.message ?? error),
+      }),
+  );
+};
+
+function handleMessage(message: WorkerMessage): void {
   if (message.type === "boot") {
     void boot(message).catch((error) => {
       self.postMessage({
@@ -436,4 +457,4 @@ self.onmessage = (event: MessageEvent<WorkerMessage>): void => {
     self.postMessage({ type: "exited", code: 0 });
     self.close();
   }
-};
+}

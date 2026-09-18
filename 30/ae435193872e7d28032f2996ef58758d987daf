@@ -1,0 +1,34 @@
+js/apps/teapot/view.ts
+  s_1986287605283a::t_0d2077319da155 32-33
+sdk/gui/widgets/canvas.test.ts
+  s_1986287605283a::t_0d2077319da155 305-313
+sdk/platform/compositor.ts
+  s_1986287605283a::t_0d2077319da155 595-603,609-619
+  s_1986287605283a::t_55cd551cfee720 620-621
+sdk/platform/renderer/types.ts
+  s_1986287605283a::t_0d2077319da155 714-718
+sdk/platform/renderer/canvas-surface.ts
+  s_1986287605283a::t_0d2077319da155 10,82
+sdk/gui/widgets/canvas.ts
+  s_1986287605283a::t_0d2077319da155 52,103-112,397
+.claude/rules/workers.md
+  s_1986287605283a::t_dadb31a0d9038d 87-89
+blog/2026-09-18-the-teapot-that-drew-sixty-and-showed-none.md
+  s_1986287605283a::t_760a27270fbff7 235-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "30ae435193872e7d28032f2996ef58758d987daf",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

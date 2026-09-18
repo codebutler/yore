@@ -327,7 +327,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     // flight; the `*Inner` bodies are the unqueued ones the queue composes.
     boot: () => serialize(bootInner),
     openFile,
-    teardown: () => {
+    async teardown() {
       // Cancel immediately. serialize() would wait for bootInner's
       // `await bootEngine()`, which is exactly the kill-during-ready race.
       closed = true;

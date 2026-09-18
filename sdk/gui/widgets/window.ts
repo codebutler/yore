@@ -65,6 +65,14 @@ export interface DeferredWindowReveal {
 export class Window extends WindowBody {
   readonly #frame: WindowFrameNode;
   readonly visible: ReadSignal<boolean>;
+  /**
+   * Nobody can see this window: minimized, on another virtual desktop, hidden,
+   * or not mounted. The toolkit's version of xdg-toplevel's `suspended` state.
+   * It is for work the DISPLAY does not already pace — a simulation tick, a
+   * poll, a self-paced render worker. A display-paced worker surface needs
+   * nothing here: its frame callbacks simply stop (`Canvas.onWorkerFrameDue`).
+   */
+  readonly suspended: ReadSignal<boolean>;
   readonly #policy: WindowFramePolicyController;
   #name: string;
   #label: string;
@@ -97,6 +105,12 @@ export class Window extends WindowBody {
     this.visible = computed(() => {
       this.#frameStateTick.get();
       return this.lifecycle === "mounted" ? this.frameState().visible : false;
+    });
+    this.suspended = computed(() => {
+      this.#frameStateTick.get();
+      if (this.lifecycle !== "mounted") return true;
+      const state = this.frameState();
+      return !state.visible || state.closed || state.minimized || state.offDesktop;
     });
     this.#policy = new WindowFramePolicyController({
       command: (command) => this.#frame.sendCommand(command),

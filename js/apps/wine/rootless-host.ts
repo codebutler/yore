@@ -171,7 +171,13 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   const pending = new Map<number, Extract<DecodedYoreMessage, { type: "CREATE" }>>();
   let primaryAssigned = false;
   let disposed = false;
-  const paint = createRootlessPaintClient();
+  // A rootless guest is push-driven: the paint worker reports each upload and
+  // that is the surface commit. Same seam as the Assembly shell, where the
+  // missing commit was measured (26 frames drawn, 1 shown); this BoxedWine
+  // path boots too slowly to have been measured the same way.
+  const paint = createRootlessPaintClient((hwnd) => {
+    views.get(hwnd)?.canvas?.workerFrameCommitted();
+  });
   paint.setSkipUpload(skipBlitUpload());
 
   function sendInput(partial: {

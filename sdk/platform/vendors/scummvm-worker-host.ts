@@ -5,6 +5,8 @@
 /* eslint-disable */
 // @ts-nocheck — native compatibility adapter for the vendored SDL build.
 
+import { watchCanvasCommits } from "../worker-canvas-commits.ts";
+
 const noop = () => {};
 const AUDIO_SAMPLE_RATE = 44100;
 let audioDriver = null;
@@ -230,7 +232,9 @@ export interface ScummInput {
   readonly deltaY?: number;
 }
 export interface ScummWorkerHost {
-  canvas(value: ScummCanvasTransfer): ScummCanvasCapability;
+  /** `onCommit` fires once per turn in which the engine drew — the surface
+   *  commit a display-paced host needs (the engine cannot be asked to post it). */
+  canvas(value: ScummCanvasTransfer, onCommit?: () => void): ScummCanvasCapability;
   loadModule(base: string): ScummModuleFactory;
   dispatchInput(data: ScummInput): void;
   stopAudio(): void;
@@ -284,8 +288,9 @@ export function installScummWorkerHost(): ScummWorkerHost {
     });
   });
   return {
-    canvas(value) {
+    canvas(value, onCommit) {
       surface = stubCanvas(value);
+      if (onCommit) watchCanvasCommits(surface, onCommit);
       return surface;
     },
     loadModule(base) {

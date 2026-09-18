@@ -92,9 +92,22 @@ every other display frame.
 
 Never fix a stale worker canvas with a compositor-side pump — that is the
 idle every-frame repaint loop PR #978 removed. `js/apps/teapot/` is the
-reference. Wine's rootless surfaces and ScummVM still use the transfer path
-with no commit. That they are stale under hosts is inferred from the code, not
-measured — measure before and after when porting them.
+reference.
+
+**Push-driven engines commit only.** An emulator or guest draws when its guest
+flushes and cannot be paced, so it sends commits and ignores frame callbacks.
+Our own worker posts an explicit message AFTER the pixels are uploaded, never
+when the work is merely queued (BoxedWine's `rootless-paint-worker.ts`). A
+vendored engine that owns its context cannot be asked to, so
+`watchCanvasCommits` (`sdk/platform/worker-canvas-commits.ts`) wraps the
+context's pixel-producing calls and reports one commit per turn (ScummVM, the
+Wine Assembly shell). Both were measured stale under the compositor before
+this: ScummVM 13 frames drawn and 0 shown, Wine Notepad 26 drawn and 1 shown.
+Gate the reporting on `transfer.displayPaced` so nothing is posted when the
+browser presents the canvas itself.
+
+A self-paced worker (compositor off) is not paused by missing callbacks. Pause
+it from `Window.suspended`, the toolkit's version of xdg-toplevel `suspended`.
 
 ## When main-thread is acceptable
 

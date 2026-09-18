@@ -80,6 +80,13 @@ export function create() {
           dpr: box.dpr,
           displayPaced: transfer.displayPaced,
         });
+        // A display-paced pot needs no pause: frame callbacks stop when nobody
+        // shows it, and must keep coming for a live taskbar preview. A
+        // self-paced pot (no compositor) owns its clock, and the titlebar
+        // minimize never reaches onHide — measured: 60 draws/s while minimized.
+        if (!transfer.displayPaced) {
+          inst.view.onSuspendedChange((suspended) => post({ type: "run", running: !suspended }));
+        }
       },
       onHide() {
         post({ type: "run", running: false });

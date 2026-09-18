@@ -311,7 +311,12 @@ export async function bootEngine({
   })().catch((err: unknown) => {
     // Only clear our own slot. A reboot can store a new promise before
     // this rejection microtask runs; wiping it would start a third boot.
-    if (bootGate.isCurrent(token)) bootPromise = null;
+    // A timeout / worker error still has abort set — cancel so the leftover
+    // worker is torn down before the window releases the emulator slot.
+    if (bootGate.isCurrent(token)) {
+      bootGate.cancel();
+      bootPromise = null;
+    }
     throw err;
   });
 

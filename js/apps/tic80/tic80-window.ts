@@ -300,14 +300,16 @@ export function createTic80Driver(host: Box): Tic80Driver {
       }).catch((e) => console.warn("[tic80] cart write failed:", e));
       return bootInner();
     });
-    if (!booted) return;
+    if (!booted || closed) return;
     const inst = getInstance();
     if (!inst) return;
 
     // Wait for the interactive console prompt (keystrokes typed during the boot
     // animation fall into the void), then load + run.
     await inst.consoleReady;
+    if (closed || getInstance() !== inst) return;
     await new Promise((r) => setTimeout(r, 400));
+    if (closed || getInstance() !== inst) return;
     typeCommand("load " + name + "\nrun\n");
   }
 

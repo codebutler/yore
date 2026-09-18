@@ -337,7 +337,12 @@ export async function bootEngine({
 
     return handle;
   })().catch((err: unknown) => {
-    if (bootGate.isCurrent(token)) bootPromise = null;
+    // Timeout / worker error still has abort set — cancel so leftover
+    // worker/PCM/VFS die before the window releases the emulator slot.
+    if (bootGate.isCurrent(token)) {
+      bootGate.cancel();
+      bootPromise = null;
+    }
     throw err;
   });
 

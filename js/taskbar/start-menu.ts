@@ -178,6 +178,12 @@ let main: StartMenuSurface | null = null;
 let mainKbOff: Dispose | null = null;
 let outsideOff: Dispose | null = null;
 let openToken = 0;
+// Bumped per showSubmenu call: the newest request wins, so two in-flight
+// opens (a touch tap fires hover AND click) can't both mount a surface.
+let submenuRequest = 0;
+// Depth the in-flight showSubmenu will mount at (-1 = none pending), so
+// closing that depth also cancels an open that hasn't mounted yet.
+let pendingSubmenuDepth = -1;
 const submenuStack: Array<{
   surface: StartMenuSurface;
   depth: number;
@@ -391,6 +397,10 @@ async function buildItems(
 }
 
 function removeSubmenusFromDepth(depth: number) {
+  if (pendingSubmenuDepth >= depth) {
+    ++submenuRequest;
+    pendingSubmenuDepth = -1;
+  }
   while (submenuStack.length > depth) {
     const entry = submenuStack.pop();
     if (!entry) break;
@@ -465,13 +475,22 @@ async function showSubmenu(
   cursor?: { x: number; y: number },
 ) {
   const token = openToken;
+  // Remove first: it cancels whatever was pending at this depth, then this
+  // call becomes the pending one.
   removeSubmenusFromDepth(depth);
+  const request = ++submenuRequest;
+  pendingSubmenuDepth = depth;
   const items = spec.submenuPath
     ? await buildItems(spec.submenuPath, { openOnClick: spec.openOnClick })
     : spec.submenuItems
       ? await spec.submenuItems()
       : [];
-  if (token !== openToken || main?.lifecycle !== "mounted" || parent.lifecycle !== "mounted")
+  if (
+    token !== openToken ||
+    request !== submenuRequest ||
+    main?.lifecycle !== "mounted" ||
+    parent.lifecycle !== "mounted"
+  )
     return;
   const mobile = isMobile();
   const narrow = !mobile && mediaConditionMatches("(max-width: 640px)");
@@ -590,10 +609,11 @@ async function showSubmenu(
       onActive: () => {},
     });
   }
-  if (token !== openToken || main?.lifecycle !== "mounted") {
+  if (token !== openToken || request !== submenuRequest || main?.lifecycle !== "mounted") {
     surface.dispose();
     return;
   }
+  pendingSubmenuDepth = -1;
   const off = wireStartMenuKeyboard(rowList, () => removeSubmenusFromDepth(depth), {
     onLeft: () => removeSubmenusFromDepth(depth),
   });
@@ -649,8 +669,14 @@ function buildRow(
   });
   row.onClick((event) => {
     event.consume();
-    if (folder && isMobile()) void showSubmenu(row, item, ownerDepth, event);
-    else if (item.activate) {
+    // A finger (or Pencil) can't hover a folder open, so a TAP drills in — on the phone
+    // menu and on a tablet's desktop menu alike. Keyed on this event's pointer,
+    // not the device: a mouse click on a touch laptop still activates.
+    if (folder && (isMobile() || event.pointerType === "touch" || event.pointerType === "pen")) {
+      // Already open for this row (a hover-capable Pencil, or the hover half
+      // of this same tap) — leave it rather than tearing it down to remount.
+      if (submenuStack[ownerDepth]?.row !== row) void showSubmenu(row, item, ownerDepth, event);
+    } else if (item.activate) {
       closeMenus();
       item.activate();
     } else if (folder) void showSubmenu(row, item, ownerDepth, event);

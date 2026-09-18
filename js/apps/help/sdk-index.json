@@ -306,6 +306,12 @@
           "exports": []
         },
         {
+          "path": "js/engine-boot-gate.ts",
+          "title": "engine-boot-gate",
+          "blurb": "In-flight boot token for off-thread emulator hosts (DOSBox / ScummVM / TIC-80).",
+          "exports": ["BootCancelledError", "createBootGate", "isBootCancelled"]
+        },
+        {
           "path": "js/errors.ts",
           "title": "errors",
           "blurb": "An application error carrying a stable machine-readable code.",
@@ -531,7 +537,7 @@
           "path": "js/mobile.ts",
           "title": "mobile",
           "blurb": "Mobile gate.",
-          "exports": ["isMobile"]
+          "exports": ["isMobile", "isTouch"]
         },
         {
           "path": "js/ninep-tcp.ts",

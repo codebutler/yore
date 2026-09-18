@@ -531,7 +531,7 @@
           "path": "js/mobile.ts",
           "title": "mobile",
           "blurb": "Mobile gate.",
-          "exports": ["isMobile"]
+          "exports": ["isMobile", "isTouch"]
         },
         {
           "path": "js/ninep-tcp.ts",

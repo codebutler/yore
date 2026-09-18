@@ -1,0 +1,26 @@
+js/main.ts
+  s_4fa947602e0b72::t_a1d9f9fb7f3c2d 11
+js/mobile.ts
+  s_4fa947602e0b72::t_a1d9f9fb7f3c2d 14,21-26
+  s_4fa947602e0b72::t_4d8ccf8c94f47c 27
+sdk/platform/mobile.ts
+  s_4fa947602e0b72::t_a1d9f9fb7f3c2d 20-23
+js/long-press.ts
+  s_4fa947602e0b72::t_a1d9f9fb7f3c2d 8-9,11,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e6ae45b4e89923a1e2b514a318165a972cbe746d",
+  "prompts": {},
+  "sessions": {
+    "s_4fa947602e0b72": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d37a4a11-be58-4e9e-92cd-015b4fb2f601",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

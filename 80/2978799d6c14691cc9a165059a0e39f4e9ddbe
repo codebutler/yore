@@ -1,0 +1,22 @@
+js/apps/tic80/tic80-window.ts
+  s_443d8677d8d3d1::t_207c6d76ddd2f9 198,215,217
+  s_443d8677d8d3d1::t_574fe53eef4ff2 162
+  s_443d8677d8d3d1::t_0a7014baddf393 240
+  s_443d8677d8d3d1::t_74df12aa6805f0 327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "802978799d6c14691cc9a165059a0e39f4e9ddbe",
+  "prompts": {},
+  "sessions": {
+    "s_443d8677d8d3d1": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "911db293-72da-4a9d-8066-fc154f9c4e2b",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

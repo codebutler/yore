@@ -6,6 +6,8 @@ import { postCanvasToWorker, type CanvasWorkerTarget } from "../../../sdk/platfo
 import type { CanvasWorkerTransfer } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 
 export interface RootlessPaintClient {
+  /** `canvas.displayPaced` travels with the adopt, so the worker reports
+   *  uploads only when a compositing renderer needs them. */
   adopt(hwnd: number, canvas: CanvasWorkerTransfer, w: number, h: number): void;
   /** `pixels` is copied+transferred — safe to pass a view into a reused scratch. */
   flush(
@@ -23,7 +25,10 @@ export interface RootlessPaintClient {
   setSkipUpload(enabled: boolean): void;
 }
 
-export function createRootlessPaintClient(): RootlessPaintClient {
+/** `onPainted(hwnd)`: the worker uploaded new pixels for that window. */
+export function createRootlessPaintClient(
+  onPainted: (hwnd: number) => void = () => {},
+): RootlessPaintClient {
   let worker: Worker | null = null;
 
   function getWorker(): Worker {
@@ -31,6 +36,9 @@ export function createRootlessPaintClient(): RootlessPaintClient {
       worker = new Worker(new URL("./rootless-paint-worker.ts", import.meta.url), {
         type: "module",
       });
+      worker.onmessage = (ev: MessageEvent<{ type: "painted"; hwnd: number }>) => {
+        if (ev.data?.type === "painted") onPainted(ev.data.hwnd);
+      };
       worker.onerror = (e) => {
         console.error("[bw-paint] worker error", e.message);
         worker?.terminate();
@@ -42,7 +50,13 @@ export function createRootlessPaintClient(): RootlessPaintClient {
 
   return {
     adopt(hwnd, canvas, w, h) {
-      postCanvasToWorker(getWorker() as CanvasWorkerTarget, canvas, { type: "adopt", hwnd, w, h });
+      postCanvasToWorker(getWorker() as CanvasWorkerTarget, canvas, {
+        type: "adopt",
+        hwnd,
+        w,
+        h,
+        displayPaced: canvas.displayPaced,
+      });
     },
     flush(hwnd, x, y, w, h, pitch, pixels) {
       // Own copy: wm-servicer reuses one scratch across rounds; queued flushes

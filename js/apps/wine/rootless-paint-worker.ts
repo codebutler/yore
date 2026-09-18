@@ -9,10 +9,16 @@
 //
 // Protocol (postMessage from rootless-paint.ts):
 //   adopt / flush / resize / drop / dispose / setSkipUpload
+// Reply:
+//   { type: "painted", hwnd }   pixels were uploaded to a canvas adopted with
+//   `displayPaced` — the surface commit a compositing renderer needs. Posted
+//   AFTER putImageData, never when the flush is merely queued: committing at
+//   post time would have the host resample a frame that is not drawn yet.
 
 import { blitBgraToRgba } from "./yorewm-blit.ts";
 
 interface PaintView {
+  hwnd: number;
   canvas: OffscreenCanvas;
   ctx: OffscreenCanvasRenderingContext2D;
   image: ImageData;
@@ -20,10 +26,19 @@ interface PaintView {
   lastH: number;
   dirty: { x0: number; y0: number; x1: number; y1: number } | null;
   blitScheduled: boolean;
+  /** Report uploads back (see "painted" above). */
+  displayPaced: boolean;
 }
 
 type InMsg =
-  | { type: "adopt"; hwnd: number; canvas: OffscreenCanvas; w: number; h: number }
+  | {
+      type: "adopt";
+      hwnd: number;
+      canvas: OffscreenCanvas;
+      w: number;
+      h: number;
+      displayPaced?: boolean;
+    }
   | {
       type: "flush";
       hwnd: number;
@@ -45,7 +60,12 @@ let skipUpload = false;
 // tsc types `self` as Window in this unit — narrow to the worker surface we use.
 const scope = self as unknown as {
   onmessage: ((ev: MessageEvent<InMsg>) => void) | null;
+  postMessage(message: { type: "painted"; hwnd: number }): void;
 };
+
+function committed(view: PaintView): void {
+  if (view.displayPaced) scope.postMessage({ type: "painted", hwnd: view.hwnd });
+}
 
 function seedImage(w: number, h: number): ImageData {
   // Construct — never getImageData. Same #859 mechanism-1 rule as the old
@@ -89,7 +109,9 @@ function resizeView(view: PaintView, w: number, h: number): void {
     }
   }
   view.image = next;
-  if (!skipUpload) ctx.putImageData(next, 0, 0);
+  if (skipUpload) return;
+  ctx.putImageData(next, 0, 0);
+  committed(view);
 }
 
 function scheduleUpload(view: PaintView): void {
@@ -101,6 +123,7 @@ function scheduleUpload(view: PaintView): void {
     view.dirty = null;
     if (!r || skipUpload) return;
     view.ctx.putImageData(view.image, 0, 0, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    committed(view);
   }, 16);
 }
 
@@ -168,6 +191,8 @@ scope.onmessage = (ev: MessageEvent<InMsg>) => {
       }
       ensureOpaque(ctx, width, height);
       views.set(hwnd, {
+        hwnd,
+        displayPaced: msg.displayPaced === true,
         canvas,
         ctx,
         image: seedImage(width, height),

@@ -115,6 +115,9 @@ export interface CanvasMessage {
   type: "canvas";
   hwnd: number;
   canvas: OffscreenCanvas;
+  /** A compositing renderer shows this canvas, so every frame drawn to it must
+   *  be committed back as `view-frame` (`CanvasWorkerTransfer.displayPaced`). */
+  displayPaced?: boolean;
 }
 
 export type InputKind = "down" | "up" | "move" | "wheel" | "keydown" | "keyup" | "keypress";
@@ -336,6 +339,14 @@ export interface ViewRebindMessage {
   to: number;
 }
 
+/** The worker drew into a view's canvas this turn — the surface commit a
+ *  compositing renderer needs to resample the window. Sent only for canvases
+ *  attached with `displayPaced`. */
+export interface ViewFrameMessage {
+  type: "view-frame";
+  hwnd: number;
+}
+
 /** The guest minimized its window (WM_SYSCOMMAND / SC_MINIMIZE) — minimize the
  *  Yore window to the taskbar instead of destroying/freezing it. The view stays
  *  alive; a taskbar restore round-trips back as restore-request. */
@@ -476,6 +487,7 @@ export type WorkerToMain =
   | ViewRebindMessage
   | ViewMinimizeMessage
   | ViewRestoreMessage
+  | ViewFrameMessage
   | CursorMessage
   | DropdownMessage
   | GoMessage

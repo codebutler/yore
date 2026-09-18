@@ -45,6 +45,7 @@ import {
 } from "../wine-common.ts";
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
 import { SyncVfsClient } from "../../../kernel/wasi/futex.ts";
+import { watchCanvasCommits } from "../../../../sdk/platform/worker-canvas-commits.ts";
 import {
   SyncSockClient,
   FIONBIO,
@@ -1378,6 +1379,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     const view = views.get(msg.hwnd);
     if (!view) return; // guest window died while the canvas was in flight
     view.canvas = msg.canvas;
+    // The guest is push-driven: compose() draws whenever Win32 repaints. Under
+    // a compositing renderer nothing else reports those frames (measured on
+    // Notepad: 26 frames drawn while typing, 1 shown). `view.hwnd` is read at
+    // post time because a primary view can be rebound to another hwnd.
+    if (msg.displayPaced) {
+      watchCanvasCommits(msg.canvas, () => post({ type: "view-frame", hwnd: view.hwnd }));
+    }
     view.ctx = msg.canvas.getContext("2d");
     if (view.ctx) view.ctx.imageSmoothingEnabled = false;
     // Guest GDI often paints into `_backCanvas` during CreateWindow / WinHelp

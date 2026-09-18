@@ -175,10 +175,10 @@ test("drawChild never rewrites an unchanged hit-test transform (no paint→mutat
 });
 
 test("presentation is inert without hosts: unhosted content is always presented", async () => {
-  const { isHostedDescendantPresented, retainWindowLive, onWindowHostPainted } =
+  const { hostedDescendantPresentation, retainWindowLive, onWindowHostPainted } =
     await import("./compositor.ts");
   // The browser presents un-hosted content itself, so nothing is ever parked.
-  expect(isHostedDescendantPresented(null)).toBe(true);
+  expect(hostedDescendantPresentation(null)).toBe("desktop");
   // An unwrapped window has no host to retain; the release is a safe no-op.
   const unhosted = { parentElement: null } as unknown as HTMLElement;
   expect(() => retainWindowLive(unhosted)()).not.toThrow();
@@ -194,7 +194,7 @@ test("damage and frame callbacks follow presentation, not window classes", async
   );
   // A minimized window never damages the desktop it is not drawn on.
   const invalidate = source.slice(source.indexOf("export function invalidateHostedDescendant("));
-  expect(invalidate.slice(0, 600)).toContain("hostOnDesktop(host) && _screenHost");
+  expect(invalidate.slice(0, 700)).toContain("hostSeenOnDesktop(host) && _screenHost");
   // A live off-desktop host must not recomposite the desktop via changedElements.
   expect(source).toContain("screenPaintIsOffDesktopOnly(ev)");
 });

@@ -24,6 +24,7 @@ import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
 import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./renderer/window-effects-contract.ts";
 import { stackingOrder } from "./renderer/stacking-order.ts";
+import { occludedFlags, type OcclusionEntry } from "./renderer/occlusion.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
 /** On a window kept in layout for a live consumer while off the desktop. The
@@ -97,6 +98,13 @@ type HostCanvas = HTMLCanvasElement & {
   _cbPainted?: Set<() => void>;
   /** Bounded retries for a paint attempted before the first paint record. */
   _cbPaintRetry?: number;
+  /** Completely hidden behind one opaque window (see `updateOcclusion`). */
+  _cbOccluded?: boolean;
+  /** Cached `hostOpaque` answer; dropped whenever the window repaints or its
+   *  classes change, since either can add a hole or translucency. */
+  _cbOpaque?: boolean;
+  /** Bumped on every host paint — part of the occlusion signature. */
+  _cbPaintGen?: number;
   onpaint: ((ev?: Event) => void) | null;
   requestPaint?: () => void;
 };
@@ -258,20 +266,29 @@ function hostOnDesktop(host: HostCanvas): boolean {
 function hostPresented(host: HostCanvas): boolean {
   const win = host._cbHostChild;
   if (!win || win.hidden) return false;
-  return (host._cbLive ?? 0) > 0 || hostOnDesktop(host);
+  return (host._cbLive ?? 0) > 0 || hostSeenOnDesktop(host);
+}
+
+/** On the desktop AND not completely hidden behind an opaque window. */
+function hostSeenOnDesktop(host: HostCanvas): boolean {
+  return hostOnDesktop(host) && host._cbOccluded !== true;
+}
+
+/** How a window is being shown: on the desktop, only to a live consumer (a
+ *  taskbar preview), or to nobody. */
+export type HostPresentation = "desktop" | "live" | "none";
+
+export function hostedDescendantPresentation(node: EventTarget | null): HostPresentation {
+  if (!hostsEnabled() || !node || !(node instanceof Node)) return "desktop";
+  const host = hostOfDescendant(node);
+  if (!host) return "desktop";
+  if (hostSeenOnDesktop(host) && !host._cbHostChild?.hidden) return "desktop";
+  return hostPresented(host) ? "live" : "none";
 }
 
 /** Dispatched on every descendant canvas when its window becomes presented
  *  again, so a worker surface owed a frame callback can be woken. */
 export const HOST_PRESENTED_EVENT = "yore-host-presented";
-
-/** Whether the window around `node` is presented. True when not hosted: the
- *  browser presents un-hosted content itself. */
-export function isHostedDescendantPresented(node: EventTarget | null): boolean {
-  if (!hostsEnabled() || !node || !(node instanceof Node)) return true;
-  const host = hostOfDescendant(node);
-  return host ? hostPresented(host) : true;
-}
 
 /** Ask the nearest window host (and the desktop) to resample after a
  * descendant canvas bitmap changed. `drawElementImage` does not notice 2d
@@ -290,7 +307,9 @@ export function invalidateHostedDescendant(node: EventTarget | null): void {
     return;
   }
   if (hostPresented(host)) requestHostPaint(host);
-  if (hostOnDesktop(host) && _screenHost && _screenHost !== host) requestHostPaint(_screenHost);
+  if (hostSeenOnDesktop(host) && _screenHost && _screenHost !== host) {
+    requestHostPaint(_screenHost);
+  }
 }
 
 /**
@@ -449,7 +468,9 @@ function screenPaintIsOffDesktopOnly(ev: Event | undefined): boolean {
   for (const el of changed) {
     any = true;
     if (!(el instanceof HTMLCanvasElement) || !el.classList.contains(WIN_HOST_CLASS)) return false;
-    if (hostOnDesktop(el as HostCanvas)) return false;
+    // Off the desktop, or on it but completely hidden: either way the
+    // composite would come out pixel-identical.
+    if (hostSeenOnDesktop(el as HostCanvas)) return false;
   }
   return any;
 }
@@ -466,6 +487,7 @@ function screenPaintIsOffDesktopOnly(ev: Event | undefined): boolean {
 function syncWindowHostVisibility(host: HostCanvas) {
   const win = host._cbHostChild;
   if (!win) return;
+  host._cbOpaque = undefined;
   const minimized = win.classList.contains("minimized");
   // A live consumer keeps an off-desktop window laid out. The class must land
   // before the computed `display` read below: it outranks the `display: none`
@@ -530,9 +552,88 @@ function notePresented(host: HostCanvas) {
   const was = host._cbPresented === true;
   host._cbPresented = presented;
   if (!presented || was || !host._cbHostChild) return;
+  // While nobody was looking the host skipped its paints, so its bitmap may be
+  // stale — a still window would otherwise show old content until its next
+  // own damage.
+  requestHostPaint(host);
   eachDescendantCanvas(host._cbHostChild, (canvas) =>
     canvas.dispatchEvent(new Event(HOST_PRESENTED_EVENT)),
   );
+}
+
+/**
+ * Every pixel of the window's frame rect is drawn fully opaque. Derived, never
+ * measured (no pixel readback at runtime), and conservative — measured on real
+ * windows before writing this: an active Filer/Calc/Text bitmap is alpha 255
+ * throughout; every INACTIVE window composites at 0.92 and bakes alpha into
+ * its bitmap; Terminal, Brush and Clock have holes where their canvases sit,
+ * because `paintDescendantCanvases` punches each canvas box out and blits it
+ * with its own alpha. So: full composite alpha, an opaque solid background,
+ * square corners, no filter/mask/clip, and no descendant canvas at all.
+ */
+function hostOpaque(host: HostCanvas, alpha: number): boolean {
+  if (alpha !== 1) return false;
+  if (host._cbOpaque !== undefined) return host._cbOpaque;
+  const win = host._cbHostChild;
+  let opaque = false;
+  if (win) {
+    const cs = getComputedStyle(win);
+    const color = cs.backgroundColor;
+    const solid = color.startsWith("rgb(") || /^rgba\([^)]*,\s*1\)$/.test(color);
+    const square = cs.borderRadius.split(" ").every((r) => parseFloat(r) === 0);
+    const plain =
+      (cs.maskImage === "none" || !cs.maskImage) &&
+      (cs.clipPath === "none" || !cs.clipPath) &&
+      (cs.transform === "none" || cs.transform === IDENTITY_TRANSFORM);
+    let canvases = 0;
+    if (solid && square && plain) eachDescendantCanvas(win, () => canvases++);
+    opaque = solid && square && plain && canvases === 0;
+  }
+  host._cbOpaque = opaque;
+  return opaque;
+}
+
+let _occlusionSignature = "";
+
+/**
+ * Decide which drawn windows nobody can see, from what the composite just
+ * drew. Runs inside the screen composite because every change that can cover
+ * or uncover a window already causes one: a drag, a raise, a focus change (and
+ * the fade it starts), minimize, close. Skipped when nothing in the signature
+ * moved, so a Teapot committing 60 times a second pays for string building only.
+ */
+function updateOcclusion(drawn: readonly { host: HostCanvas; alpha: number }[]) {
+  const rects = drawn.map(({ host }) => hostLayoutRect(host));
+  const signature = drawn
+    .map(({ host, alpha }, i) => {
+      const r = rects[i];
+      return `${host.style.zIndex}:${r?.left},${r?.top},${r?.width},${r?.height}:${alpha}:${host._cbPaintGen ?? 0}`;
+    })
+    .join("|");
+  if (signature === _occlusionSignature) return;
+  _occlusionSignature = signature;
+  const entries: OcclusionEntry[] = drawn.map(({ host, alpha }, i) => ({
+    rect: rects[i] ?? { left: 0, top: 0, width: 0, height: 0 },
+    opaque: hostOpaque(host, alpha),
+  }));
+  const flags = occludedFlags(entries);
+  const seen = new Set<HostCanvas>();
+  drawn.forEach(({ host }, i) => {
+    seen.add(host);
+    setOccluded(host, flags[i] === true);
+  });
+  // A window the composite did not draw (mid-effect, fading out) is never
+  // called occluded: fail toward presented.
+  eachWindowHost((host) => {
+    if (!seen.has(host)) setOccluded(host, false);
+  });
+}
+
+function setOccluded(host: HostCanvas, occluded: boolean) {
+  if ((host._cbOccluded === true) === occluded) return;
+  host._cbOccluded = occluded;
+  dbg("occluded", winId(host._cbHostChild), occluded);
+  notePresented(host);
 }
 
 function eachWindowHost(fn: (host: HostCanvas) => void) {
@@ -576,6 +677,8 @@ function paintWindowHost(host: HostCanvas) {
     // blob. Punch the CSS box out and blit the live bitmap with alpha.
     paintDescendantCanvases(ctx, host, win);
     host._cbPaintRetry = 0;
+    host._cbOpaque = undefined;
+    host._cbPaintGen = (host._cbPaintGen ?? 0) + 1;
     if (host._cbPainted) for (const fn of host._cbPainted) fn();
   } catch (err) {
     const message = (err as Error).message;
@@ -1055,6 +1158,7 @@ function paintScreenHost(host: HostCanvas) {
     );
     const now = performance.now();
     let fading = false;
+    const drawn: { host: HostCanvas; alpha: number }[] = [];
     for (const child of stacked) {
       if (child.style.display === "none") continue;
       // Saver art paints on #grid inside this host. A body-level backdrop
@@ -1101,8 +1205,10 @@ function paintScreenHost(host: HostCanvas) {
       if (winChild) paintWindowShadow(ctx, winChild, child, x, y);
       drawChild(ctx, child, x, y);
       ctx.globalAlpha = 1;
+      if (winChild) drawn.push({ host: child as HostCanvas, alpha });
     }
     paintTaskbarIntoScreen(ctx);
+    updateOcclusion(drawn);
     // Keep the composite coming while any window is mid-fade, instead of
     // relying on something else (the animated wallpaper grid) to invalidate
     // this canvas every frame.
@@ -1716,9 +1822,14 @@ export async function captureElement(el: HTMLElement, opts: CaptureOpts = {}) {
   if (!host) return null;
 
   if (opts.fresh !== false) {
+    // A window nobody can see (occluded) skips its paints; an effect that
+    // captures it — Show Desktop's genie — still wants current pixels, so the
+    // capture is a consumer for its one frame.
+    const release = hostPresented(host) ? null : retainWindowLive(el);
     requestHostPaint(host);
     // One frame so onpaint can land if a resize just happened.
     await nextFrame();
+    release?.();
   }
   const snap = copyCanvas(host);
   return snap.width ? snap : null;

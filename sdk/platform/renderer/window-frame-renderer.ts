@@ -144,9 +144,9 @@ export const WINDOW_FRAME_CSS = `
 }
 /* A live consumer (a taskbar preview) is showing this off-desktop window: the
  * compositor keeps it laid out so it can rasterize. It stays out of the screen
- * composite, inert, and unhittable. Outranks .minimized and .yore-ws-hidden. */
-.yore-window.minimized.yore-host-live,
-.yore-window.yore-ws-hidden.yore-host-live {
+ * composite, inert, and unhittable. Minimized only: a window on another virtual
+ * desktop has no taskbar button, so nothing can preview it. */
+.yore-window.minimized.yore-host-live {
   display: flex !important;
 }
 .yore-window.settling {

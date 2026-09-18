@@ -3314,9 +3314,15 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {
     const state = snapshot.state.content.canvasSurface;
     if (!state) throw new Error("retained canvas requires initial surface state");
-    const surface = new DomCanvasSurface(attachment.element, state, (locked) => {
-      tree.events({ type: "canvas-pointer-lock", id: attachment.id, locked });
-    });
+    const surface = new DomCanvasSurface(
+      attachment.element,
+      state,
+      (locked) => {
+        tree.events({ type: "canvas-pointer-lock", id: attachment.id, locked });
+      },
+      () => tree.events({ type: "canvas-worker-frame", id: attachment.id }),
+      (frameId) => applicationWindowElement(frameId as WidgetId),
+    );
     attachment.canvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
@@ -5912,6 +5918,8 @@ export class DomWidgetRenderer
               id: current.id,
               locked,
             }),
+          () => tree.events({ type: "canvas-worker-frame", id: current.id }),
+          (frameId) => applicationWindowElement(frameId as WidgetId),
         );
         return current.canvasSurface.command(command.action);
       }

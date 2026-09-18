@@ -240,3 +240,65 @@ test("Canvas retains engine focus policy without exposing its native element", (
     },
   });
 });
+
+test("Canvas reports a worker-drawn frame as a commit the renderer can resample", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  const transfer = {
+    type: "canvas-worker-transfer" as const,
+    width: 64,
+    height: 48,
+    displayPaced: true,
+  };
+  renderer.commandResults.push({ type: "canvas-transfer", transfer }, { type: "none" });
+  canvas.mount(renderer, "worker-canvas");
+
+  // Only a worker surface has frames the main thread cannot see.
+  expect(() => canvas.workerFrameCommitted()).toThrow();
+
+  canvas.transferToWorker(64, 48);
+  canvas.workerFrameCommitted();
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "canvas-surface",
+    id: canvas.id,
+    action: { type: "worker-frame-committed" },
+  });
+  canvas.dispose();
+});
+
+test("Canvas forwards each renderer frame callback to onWorkerFrameDue", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  let due = 0;
+  canvas.onWorkerFrameDue(() => due++);
+  canvas.mount(renderer, "worker-frame-callback");
+
+  renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
+  renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
+
+  expect(due).toBe(2);
+  canvas.dispose();
+});
+
+test("Canvas mirrors another window by frame identity and releases it", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  renderer.commandResults.push(
+    { type: "canvas-mirror", width: 240, height: 120 },
+    { type: "none" },
+    { type: "canvas-mirror", width: 0, height: 0 },
+  );
+  canvas.mount(renderer, "window-mirror");
+
+  expect(canvas.mirrorWindow(7 as never, 240, 160)).toEqual({ width: 240, height: 120 });
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "canvas-surface",
+    id: canvas.id,
+    action: { type: "mirror-window", frameId: 7, maxWidth: 240, maxHeight: 160 },
+  });
+  canvas.stopMirror();
+  expect(renderer.commands.at(-1)).toMatchObject({ action: { type: "stop-mirror" } });
+  // A window the renderer cannot mirror (hosts off, gone) reports null.
+  expect(canvas.mirrorWindow(7 as never, 240, 160)).toBeNull();
+  canvas.dispose();
+});

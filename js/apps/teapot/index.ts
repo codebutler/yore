@@ -41,6 +41,7 @@ export function create() {
       let view: TeapotViewHandle | null = null;
       view = buildTeapotView(window, {
         onOrbit: (dx, dy) => post({ type: "orbit", dx, dy }),
+        onFrameDue: () => post({ type: "frame-due" }),
         onResize: (width, height) => {
           if (!view) return;
           post({ type: "resize", width, height, dpr: view.canvas.dpr() });
@@ -62,14 +63,23 @@ export function create() {
           Math.round(height * box.dpr),
         );
         worker = new Worker(WORKER_URL, { type: "module" });
-        worker.onmessage = (ev: MessageEvent<{ type: "error"; message: string }>) => {
-          if (ev.data?.type === "error") inst.view.setError(ev.data.message);
+        worker.onmessage = (
+          ev: MessageEvent<{ type: "error"; message: string } | { type: "frame" }>,
+        ) => {
+          if (ev.data?.type === "frame") inst.view.canvas.workerFrameCommitted();
+          else if (ev.data?.type === "error") inst.view.setError(ev.data.message);
         };
         worker.onerror = (ev) => {
           console.warn("[teapot] worker error:", ev.message);
           inst.view.setError("The teapot renderer crashed.");
         };
-        postCanvasToWorker(worker, transfer, { type: "init", width, height, dpr: box.dpr });
+        postCanvasToWorker(worker, transfer, {
+          type: "init",
+          width,
+          height,
+          dpr: box.dpr,
+          displayPaced: transfer.displayPaced,
+        });
       },
       onHide() {
         post({ type: "run", running: false });

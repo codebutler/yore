@@ -47,6 +47,43 @@ owns the heavy state:
 - `js/apps/wine/rootless-paint-worker.ts` — BoxedWine rootless guest surfaces
   (`transferControlToOffscreen` + BGRA→RGBA + `putImageData`; #859).
 
+## A worker that draws into a canvas must COMMIT, and be paced by the display
+
+A worker's draws into a transferred canvas are invisible to the main thread.
+Under the html-in-canvas compositor nothing resamples the window host unless
+it is told, so an uncommitted worker canvas shows stale pixels (measured on
+Teapot: 60 frames/s drawn, 0.2 shown). The `Canvas` widget carries the
+Wayland-shaped pair:
+
+- `canvas.workerFrameCommitted()` — the commit. The worker posts a message
+  after each draw; the app forwards it. The renderer invalidates the host.
+- `canvas.onWorkerFrameDue(fn)` — the frame callback. Fires once per display
+  frame that follows a commit; forward it to the worker as its cue to draw.
+  The worker runs NO `requestAnimationFrame` of its own: a worker on its own
+  clock commits twice in some display frames and never in others (13-window
+  desktop: 60 commits/s, 43 shown; with callbacks 60/60).
+
+Both apply only when the transfer token says `displayPaced: true` (a
+compositing renderer shows the surface). When it is `false` the browser
+presents the worker's frames itself: the worker keeps its own
+`requestAnimationFrame`, posts no commits, and stays immune to a stalled main
+thread — which is the reason the work is in a worker at all. Forward
+`transfer.displayPaced` to the worker in its init message.
+
+Callbacks follow **presentation**. A window is presented when the desktop
+draws it or a live consumer shows it (a taskbar preview, via
+`Canvas.mirrorWindow(win.frameId())`). A minimized window nobody previews gets
+no callback, so its worker parks: zero draws, zero host paints, zero desktop
+composites. The withheld callback is owed and delivered when the window is
+presented again, so restore needs no app code. Do not add a pause-on-minimize
+to an app; the missing callback already is the pause.
+
+Never fix a stale worker canvas with a compositor-side pump — that is the
+idle every-frame repaint loop PR #978 removed. `js/apps/teapot/` is the
+reference. Wine's rootless surfaces and ScummVM still use the transfer path
+with no commit. That they are stale under hosts is inferred from the code, not
+measured — measure before and after when porting them.
+
 ## When main-thread is acceptable
 
 - One-off work under ~50ms (hashing a small string, parsing a small JSON).

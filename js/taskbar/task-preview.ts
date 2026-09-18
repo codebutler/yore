@@ -1,7 +1,10 @@
 import { desktopEnvironment } from "../ui-environment.ts";
-// Taskbar hover previews — a live thumbnail of the window above its task
-// button. The button and popover are toolkit widgets; only window capture
-// crosses the system's semantic window-preview capability.
+// Taskbar hover previews — a LIVE thumbnail of the window above its task
+// button. The thumbnail is a Canvas mirroring the window by frame identity:
+// the renderer keeps that window's picture live while the popover is open —
+// a minimized window included — and repaints the thumbnail only when the
+// window's picture changes. Releasing the mirror on hide is what lets a
+// minimized window go fully idle again.
 
 import {
   Canvas,
@@ -15,11 +18,7 @@ import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { taskbarEdge } from "./edge.ts";
-import {
-  captureWindowPreview,
-  previewCaptureEnabled,
-  type WindowPreviewCapture,
-} from "../window-manager/window-preview.ts";
+import { previewCaptureEnabled } from "../window-manager/window-preview.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
@@ -32,30 +31,6 @@ class PreviewSurface extends Surface {
     super({ shadow: false });
     this.fixed().z(1000);
   }
-}
-
-function paintThumb(thumbnail: Canvas, cap: WindowPreviewCapture): void {
-  const sw = cap.image.width;
-  const sh = cap.image.height;
-  const cssW = cap.rect.width;
-  const cssH = cap.rect.height;
-  const scale = Math.min(MAX_W / cssW, MAX_H / cssH, 1);
-  const dpr = cap.dpr || 1;
-  const tw = Math.round(cssW * scale);
-  const th = Math.round(cssH * scale);
-  const bitmapW = Math.round(tw * dpr);
-  const bitmapH = Math.round(th * dpr);
-  thumbnail.setBacking(bitmapW, bitmapH).w(tw).h(th);
-  thumbnail.scene([
-    {
-      type: "image",
-      image: cap.image,
-      source: [0, 0, sw, sh],
-      origin: [0, 0],
-      size: [bitmapW, bitmapH],
-      pixelated: false,
-    },
-  ]);
 }
 
 function place(popover: PreviewSurface, btn: PreviewAnchor) {
@@ -96,7 +71,6 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
   let thumbnail: Canvas | null = null;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
-  let token = 0;
 
   const cancel = () => {
     if (showTimer !== undefined) clearTimeout(showTimer);
@@ -104,6 +78,8 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
   };
 
   const hide = () => {
+    // Release first: the mirror is what keeps a minimized window laid out.
+    thumbnail?.stopMirror();
     if (!popover) return;
     popover.opacity(0).translate(0, 4).ariaHidden();
   };
@@ -137,7 +113,6 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
 
   const leave = () => {
     cancel();
-    token++;
     if (hideTimer !== undefined) clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
       hideTimer = undefined;
@@ -153,18 +128,14 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     if (hideTimer !== undefined) clearTimeout(hideTimer);
     hideTimer = undefined;
     cancel();
-    showTimer = setTimeout(async () => {
+    showTimer = setTimeout(() => {
       showTimer = undefined;
       const win = getWindow();
       if (!win || win.lifecycle !== "mounted") return;
-      const myToken = ++token;
-      const minimized = win.frameState().minimized;
-      const cap = await captureWindowPreview(win, !minimized);
-      if (!cap || myToken !== token) return;
       ensurePopover();
       if (!popover || !title || !thumbnail) return;
+      if (!thumbnail.mirrorWindow(win.frameId(), MAX_W, MAX_H)) return;
       title.text(win.taskLabel() || win.label() || win.name() || "Window");
-      paintThumb(thumbnail, cap);
       popover.opacity(1).translate(0, 0).ariaHidden(false);
       scheduleFrame(() => {
         if (popover) place(popover, btn);
@@ -174,14 +145,15 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
 
   btn.onClick(() => {
     cancel();
-    token++;
     hide();
   });
 
   btn.own(() => {
     cancel();
     if (hideTimer !== undefined) clearTimeout(hideTimer);
-    token++;
+    // Explicit, though disposing the thumbnail would release it too: a held
+    // mirror keeps a minimized window laid out and drawing.
+    thumbnail?.stopMirror();
     popover?.dispose();
     popover = null;
   });

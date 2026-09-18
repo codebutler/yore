@@ -17,6 +17,7 @@ import type {
   CanvasPixelEditor,
 } from "../../platform/renderer/canvas-values-contract.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
+import type { WidgetId } from "../widget-kernel.ts";
 import { Widget } from "./widget.ts";
 
 export interface CanvasSize {
@@ -40,7 +41,7 @@ export interface CanvasBlitTarget {
   blitImage(image: CanvasImage, x: number, y: number): void;
 }
 
-type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "worker";
+type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "worker" | "mirror";
 
 export class Canvas extends Widget {
   #width = 300;
@@ -127,6 +128,17 @@ export class Canvas extends Widget {
     this.#width = width;
     this.#height = height;
     return result.transfer;
+  }
+
+  /** The worker that owns this surface finished drawing a frame. A worker's
+   *  draws are invisible to the main thread, so this is the surface's commit:
+   *  the one signal that lets a compositing renderer resample the picture. No
+   *  polling stands in for it — a worker that draws nothing costs nothing.
+   *  A late report from a worker outliving its unmounted canvas is dropped. */
+  workerFrameCommitted(): void {
+    if (this.#mode !== "worker") throw new Error("Canvas: not a worker surface");
+    if (this.lifecycle !== "mounted") return;
+    this.#expectNone(this.#write({ type: "worker-frame-committed" }));
   }
 
   blitTarget(): CanvasBlitTarget {
@@ -270,6 +282,44 @@ export class Canvas extends Widget {
 
   isPointerLocked(): boolean {
     return this.#pointerLocked;
+  }
+
+  /** Show a live, scaled picture of another window — a taskbar preview. Pass
+   *  `window.frameId()`. The renderer keeps that window's picture live while
+   *  it is mirrored, minimized or not, and repaints this canvas only when the
+   *  window's picture changes. Returns the CSS size the picture took (already
+   *  applied), or null when the window cannot be mirrored. */
+  mirrorWindow(
+    frameId: WidgetId,
+    maxWidth: number,
+    maxHeight: number,
+  ): { width: number; height: number } | null {
+    if (this.#mode !== "unset" && this.#mode !== "mirror") {
+      throw new Error("Canvas: rendering control was already claimed");
+    }
+    const result = this.#write({ type: "mirror-window", frameId, maxWidth, maxHeight });
+    if (result.type !== "canvas-mirror") throw new Error("renderer returned no canvas mirror");
+    this.#mode = "mirror";
+    if (!(result.width > 0) || !(result.height > 0)) return null;
+    this.w(result.width).h(result.height);
+    return { width: result.width, height: result.height };
+  }
+
+  /** Release the mirrored window. A minimized one drops out of layout again. */
+  stopMirror(): void {
+    if (this.#mode !== "mirror" || this.lifecycle !== "mounted") return;
+    this.#expectNone(this.#write({ type: "stop-mirror" }));
+  }
+
+  /** The frame callback for a worker surface: fires once, at the start of
+   *  the display frame that follows a `workerFrameCommitted()`. It is a pacing
+   *  signal, not confirmation that the commit reached the screen. Forward it to the worker as its
+   *  cue to draw the next frame, so the display paces the worker. A worker on
+   *  its own clock commits twice in some display frames and not at all in
+   *  others (measured on a busy desktop: 60 commits/s, 43 shown). No callback
+   *  arrives while the page is not producing frames, so drawing stops too. */
+  onWorkerFrameDue(handler: () => void): this {
+    return this.onCanvasWorkerFrameEvent(() => handler());
   }
 
   onPointerLockChange(handler: (locked: boolean) => void): this {

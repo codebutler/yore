@@ -739,6 +739,17 @@ export type CanvasSurfaceAction =
       readonly width: number;
       readonly height: number;
     }
+  | { readonly type: "worker-frame-committed" }
+  | {
+      /** Show a live, scaled picture of another window (a taskbar preview).
+       *  `frameId` is `Window.frameId()`. The renderer keeps that window's
+       *  picture live while mirrored, even if it is minimized. */
+      readonly type: "mirror-window";
+      readonly frameId: WidgetId;
+      readonly maxWidth: number;
+      readonly maxHeight: number;
+    }
+  | { readonly type: "stop-mirror" }
   | {
       readonly type: "blit-image";
       readonly image: CanvasImage;
@@ -1366,6 +1377,7 @@ export interface InteractionState {
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
   readonly canvasPointerLock?: boolean;
+  readonly canvasWorkerFrame?: boolean;
   readonly sheetSelectionChange?: boolean;
   readonly sheetCellCommit?: boolean;
   readonly sheetResize?: boolean;
@@ -1595,6 +1607,8 @@ export type RenderResult =
   | { readonly type: "terminal-viewport"; readonly viewport: TerminalViewport }
   | { readonly type: "canvas-client-box"; readonly box: CanvasClientBox }
   | { readonly type: "canvas-text-width"; readonly width: number }
+  /** CSS size a window mirror took; 0×0 when the window cannot be mirrored. */
+  | { readonly type: "canvas-mirror"; readonly width: number; readonly height: number }
   | {
       readonly type: "canvas-transfer";
       readonly transfer: CanvasWorkerTransfer;
@@ -1916,6 +1930,13 @@ export type WidgetEvent =
       readonly type: "canvas-pointer-lock";
       readonly id: WidgetId;
       readonly locked: boolean;
+    }
+  | {
+      /** The frame callback for a worker-owned canvas: sent at the start of
+       *  the display frame after a commit, as the cue to draw the next one.
+       *  It paces the worker; it does not confirm the commit was presented. */
+      readonly type: "canvas-worker-frame";
+      readonly id: WidgetId;
     }
   | {
       readonly type: "sheet-selection-change";

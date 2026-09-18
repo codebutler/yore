@@ -1,0 +1,19 @@
+js/taskbar/start-menu.ts
+  s_4fa947602e0b72::t_82bcd03e8e4c2f 181-183,471,478-483,602
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "679d5d2501a9225d2b896acad48d89bf5d4dd892",
+  "prompts": {},
+  "sessions": {
+    "s_4fa947602e0b72": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d37a4a11-be58-4e9e-92cd-015b4fb2f601",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

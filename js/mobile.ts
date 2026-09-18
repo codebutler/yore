@@ -11,10 +11,17 @@
 //      but keep the desktop shell. Viewport width is intentionally not
 //      consulted: a narrow desktop window is still a desktop.
 
-import { initializeMobileShell } from "../sdk/platform/mobile.ts";
+import { coarsePointer, initializeMobileShell } from "../sdk/platform/mobile.ts";
 
 const mobile = initializeMobileShell();
 
 export function isMobile() {
   return mobile;
+}
+
+/** Touch input capability — true on phones AND tablets. Gate finger-input
+ *  affordances (long-press context menus) on this, never on isMobile(),
+ *  which is the phone LAYOUT and is off on an iPad. */
+export function isTouch() {
+  return mobile || coarsePointer();
 }

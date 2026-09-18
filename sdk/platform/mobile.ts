@@ -17,7 +17,10 @@ export function isPhoneClass(coarsePointer: boolean, screenShortEdge: number): b
   return screenShortEdge <= PHONE_MAX_SHORT_EDGE;
 }
 
-function coarsePointer(): boolean {
+/** Touch CAPABILITY (finger input, no right-click) — phones AND tablets.
+ *  Distinct from mobile mode, which is the phone LAYOUT. */
+export function coarsePointer(): boolean {
+  if (typeof window === "undefined") return false;
   return window.matchMedia?.("(pointer: coarse)").matches ?? false;
 }
 

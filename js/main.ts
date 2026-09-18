@@ -8,7 +8,7 @@
 import "./bsod.ts";
 
 // Mobile gate. Sets html.mobile (touch + phone-sized screen) on import — must
-// run before any consumer reads the class. long-press.js is gated by it.
+// run before any consumer reads the class. long-press.ts is gated by its isTouch().
 import "./mobile.ts";
 import "./long-press.ts";
 

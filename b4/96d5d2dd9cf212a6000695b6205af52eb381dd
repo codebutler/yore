@@ -1,0 +1,38 @@
+js/taskbar/task-buttons.ts
+  s_9f39051dd9d7bc::t_2447ad6bb89772 493
+  s_9f39051dd9d7bc::t_74fee69ba98eb9 587
+  s_9f39051dd9d7bc::t_af679789c66c8e 44
+js/apps/wine/rootless-host.ts
+  s_9f39051dd9d7bc::t_17a5e0ce82d5d3 480
+js/taskbar/window-identity.test.ts
+  s_9f39051dd9d7bc::t_0502e6e340e836 4,13,20,25-27,33,37-39,44-46,49,51-53,55-56,58
+  s_9f39051dd9d7bc::t_2ae15093c8252a 3,14-19,21-24,28-32,34-36,40-43,50,54,57
+  s_9f39051dd9d7bc::t_ef3da7f6e20fbc 47-48
+js/taskbar/window-identity.ts
+  s_9f39051dd9d7bc::t_d005cde16c0ffb 8-20
+  s_4fa947602e0b72::t_15909a8626392b 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b496d5d2dd9cf212a6000695b6205af52eb381dd",
+  "prompts": {},
+  "sessions": {
+    "s_4fa947602e0b72": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d37a4a11-be58-4e9e-92cd-015b4fb2f601",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_9f39051dd9d7bc": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "ea941c9a-beb1-4422-9a56-dacf3da53faf",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4,7 +4,7 @@
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult, ThemeColor } from "./types.ts";
 import type { CanvasImage } from "./canvas-values-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
-import { invalidateHostedDescendant } from "../compositor.ts";
+import { hostsEnabled, invalidateHostedDescendant } from "../compositor.ts";
 import { drawableFrameSource } from "../camera-frame.ts";
 import { floodFill, pickColor, stampLine, strokeEllipse, strokeRect } from "./pixel-editor.ts";
 
@@ -105,6 +105,7 @@ export class DomCanvasSurface {
           type: "canvas-worker-transfer" as const,
           width: canvas.width,
           height: canvas.height,
+          displayPaced: hostsEnabled(),
         };
         registerCanvasWorkerTransfer(transfer, canvas);
         return { type: "canvas-transfer", transfer };

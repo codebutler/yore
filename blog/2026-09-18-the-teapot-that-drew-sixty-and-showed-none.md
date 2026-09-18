@@ -52,7 +52,7 @@ repaint itself was cheap and the missing piece was purely the signal.
 
 The obvious patch is a pump: repaint any window that contains a worker canvas,
 every frame. That is polling, and it is precisely the idle every-frame repaint
-loop PR #978 had removed two days earlier.
+loop PR #978 had removed the day before.
 
 The better model came from stepping outside the repo and asking how a Wayland
 session handles the same problem. A Wayland client draws into a buffer and
@@ -87,22 +87,35 @@ coalesce into one paint, and others received none. Seventeen wasted draws a
 second, and visible judder.
 
 That is the other half of Wayland. `Canvas.onWorkerFrameDue()` now fires once
-per display frame following a commit, and the teapot worker has no
-`requestAnimationFrame` at all. It draws when called back.
+per display frame following a commit, and a display-paced teapot worker runs
+no `requestAnimationFrame` of its own. It draws when called back.
 
 | 13-window desktop | Commits/s | Shown/s |
 |---|---|---|
 | Worker on its own clock | 60 | 43 |
 | Display-paced by frame callbacks | 60 | 60 |
 
+## The regression that review caught
+
+The first version made every teapot frame round-trip through the main thread,
+always. With the compositor off that was a step backwards. There the browser
+presents a worker's frames itself, and the worker's own clock keeps the pot
+spinning through a main-thread stall, which is the entire reason the rendering
+lives in a worker. A pre-ship review pass flagged it. The renderer now states
+who paces the surface: the transfer token carries `displayPaced`, true only
+when a compositing renderer shows the canvas. Paced, the worker commits and
+waits for callbacks. Unpaced, it keeps its own loop and posts nothing. The
+Wayland analogy only holds where the host really is the compositor.
+
 ## A mistake worth admitting
 
 Midway through, one run reported 39 frames a second for the whole page and
 nearly sent the work toward GPU contention. The cause was the instrument. The
 pixel-hash script forces a GPU readback of a Retina-sized host canvas every
-frame, and on a busy desktop that readback was the load. The run without
-readbacks, counting only paint events, held 60. The numbers above for the busy
-desktop come from the readback-free script.
+frame, and on a busy desktop that readback is the likeliest load. That is an
+inference with one confirming run, not an A/B: the script without readbacks,
+counting only paint events, held 60 on the same desktop. The busy-desktop
+numbers above come from the readback-free script.
 
 ## Lessons
 
@@ -116,6 +129,13 @@ desktop come from the readback-free script.
 - **Measure before optimizing, including the optimization you just proposed.**
   Damage tracking died to a 0.8 ms number. Frame pacing was born from a 43.
 - **Check what the instrument costs.** A readback per frame is a workload.
+
+Two composited runs out of roughly fifteen showed the page's own frame clock
+dropping to one frame a second, the signature of browser background
+throttling. One happened before the pacing change and three fresh reruns were
+clean, so it is recorded here as unexplained, not fixed. Minimize and
+occlusion do not yet stop the callbacks; only hiding the window and an idle
+page do.
 
 All numbers are from headless Chromium on an Apple M1 Pro through ANGLE Metal
 at device scale factor 2. Wine's rootless surfaces and ScummVM use the same

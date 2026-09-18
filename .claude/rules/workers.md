@@ -63,6 +63,13 @@ Wayland-shaped pair:
   clock commits twice in some display frames and never in others (13-window
   desktop: 60 commits/s, 43 shown; with callbacks 60/60).
 
+Both apply only when the transfer token says `displayPaced: true` (a
+compositing renderer shows the surface). When it is `false` the browser
+presents the worker's frames itself: the worker keeps its own
+`requestAnimationFrame`, posts no commits, and stays immune to a stalled main
+thread — which is the reason the work is in a worker at all. Forward
+`transfer.displayPaced` to the worker in its init message.
+
 Never fix a stale worker canvas with a compositor-side pump — that is the
 idle every-frame repaint loop PR #978 removed. `js/apps/teapot/` is the
 reference. Wine's rootless surfaces and ScummVM still use the transfer path

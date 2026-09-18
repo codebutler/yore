@@ -244,7 +244,12 @@ test("Canvas retains engine focus policy without exposing its native element", (
 test("Canvas reports a worker-drawn frame as a commit the renderer can resample", () => {
   const renderer = new RecordingRenderer();
   const canvas = new Canvas();
-  const transfer = { type: "canvas-worker-transfer" as const, width: 64, height: 48 };
+  const transfer = {
+    type: "canvas-worker-transfer" as const,
+    width: 64,
+    height: 48,
+    displayPaced: true,
+  };
   renderer.commandResults.push({ type: "canvas-transfer", transfer }, { type: "none" });
   canvas.mount(renderer, "worker-canvas");
 

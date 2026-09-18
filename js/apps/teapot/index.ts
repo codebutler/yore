@@ -73,7 +73,13 @@ export function create() {
           console.warn("[teapot] worker error:", ev.message);
           inst.view.setError("The teapot renderer crashed.");
         };
-        postCanvasToWorker(worker, transfer, { type: "init", width, height, dpr: box.dpr });
+        postCanvasToWorker(worker, transfer, {
+          type: "init",
+          width,
+          height,
+          dpr: box.dpr,
+          displayPaced: transfer.displayPaced,
+        });
       },
       onHide() {
         post({ type: "run", running: false });

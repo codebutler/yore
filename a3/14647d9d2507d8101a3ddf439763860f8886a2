@@ -1,0 +1,26 @@
+sdk/gui/widgets/window.test.ts
+  s_1986287605283a::t_a9f3288c5f78ec 771-795
+js/apps/teapot/view.ts
+  s_1986287605283a::t_06883b3e37bb62 6,22-23,63-65
+sdk/gui/widgets/window.ts
+  s_1986287605283a::t_06883b3e37bb62 68-75,109-113
+  s_1986287605283a::t_f98d5d3e7c424a 114
+js/apps/teapot/index.ts
+  s_1986287605283a::t_9452e06b470374 83-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a314647d9d2507d8101a3ddf439763860f8886a2",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+sdk/platform/renderer/canvas-surface.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 106-111
+sdk/gui/widgets/canvas.test.ts
+  s_1986287605283a::t_23fc3d015c802e 243-262
+js/apps/teapot/index.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 65-69
+js/apps/teapot/teapot-worker.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 10,42,250-251
+sdk/gui/widgets/canvas.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 132-142
+sdk/platform/renderer/types.ts
+  s_1986287605283a::t_7c0a5bdcc87d85 742
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "33c7a481004d7d27b8b177a1e35c2cd2e45da762",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

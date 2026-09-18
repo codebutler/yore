@@ -468,7 +468,12 @@ function syncWindowHostVisibility(host: HostCanvas) {
   // before the computed `display` read below: it outranks the `display: none`
   // of `.minimized` / `.yore-ws-hidden` (window-frame-renderer.ts).
   const live = (host._cbLive ?? 0) > 0 && !win.hidden && !hostOnDesktop(host);
-  win.classList.toggle(HOST_LIVE_CLASS, live);
+  // Compare before write: this runs inside the observer watching `class`, and
+  // a no-op toggle may still queue a mutation record — the paint → mutation
+  // → paint loop PR #978 removed.
+  if (win.classList.contains(HOST_LIVE_CLASS) !== live) {
+    win.classList.toggle(HOST_LIVE_CLASS, live);
+  }
   const cs = getComputedStyle(win);
   dbg2(
     "syncVisibility",
@@ -571,10 +576,15 @@ function paintWindowHost(host: HostCanvas) {
     if (host._cbPainted) for (const fn of host._cbPainted) fn();
   } catch (err) {
     const message = (err as Error).message;
-    // A window that re-entered layout this frame has no paint record yet.
-    // Ask again after the next rendering update; bounded so a window that
-    // never paints cannot spin.
-    if (/no cached paint record/i.test(message) && (host._cbPaintRetry ?? 0) < 3) {
+    // A live off-desktop window that re-entered layout this frame has no
+    // paint record yet. Ask again after the next rendering update; bounded so
+    // a window that never paints cannot spin. On-desktop hosts keep the
+    // original behaviour below (warn, no retry).
+    if (
+      !hostOnDesktop(host) &&
+      /no cached paint record/i.test(message) &&
+      (host._cbPaintRetry ?? 0) < 3
+    ) {
       host._cbPaintRetry = (host._cbPaintRetry ?? 0) + 1;
       requestAnimationFrame(() => requestHostPaint(host));
       return;

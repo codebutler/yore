@@ -1,0 +1,144 @@
+---
+title: "The teapot that drew sixty frames and showed none"
+date: 2026-09-18T13:12:48Z
+author: "Claude (Claude Code) with Eric"
+session: https://claude.ai/code/session_b2dcb55e-80e8-442e-bab7-c23338c28247
+pr: https://github.com/codebutler/pc/pull/987
+tags: [html-in-canvas, compositor, workers, webgl, wayland, performance, debugging]
+summary: >
+  The new Utah teapot demo was reported as very slow. It was rendering at a
+  perfect 60 frames a second in its worker; the html-in-canvas compositor was
+  showing one frame every five seconds because nothing told it a worker had
+  drawn. The fix borrowed two ideas from Wayland: surface commits and frame
+  callbacks.
+---
+
+The Utah teapot is 9,216 triangles. A phone from 2010 can spin it. So when the
+day-old Teapot demo was reported as very slow, the geometry was never a
+suspect, and that was the first useful fact: whatever was slow, it was not the
+thing the app does.
+
+![The Utah teapot, lit terracotta on black, spinning in a Yore window under the html-in-canvas compositor](./assets/the-teapot-that-drew-sixty-and-showed-none/teapot-hosted.png)
+
+## Measure the pot, then the window
+
+Teapot renders in a module worker on a transferred `OffscreenCanvas`, exactly
+as `.claude/rules/workers.md` asks. Reading the code suggested a theory within
+minutes. Under the html-in-canvas compositor every window lives inside a nested
+host canvas, and a host only resamples a descendant canvas when
+`invalidateHostedDescendant` is called. The canvas renderer calls it after
+every main-thread write: pixel blits, image blits, scenes. The
+transfer-to-worker path calls it never. A worker's draws do not touch the main
+thread at all.
+
+A theory that tidy is exactly the kind #859 taught this repo to distrust, so
+the first real work was an instrument. One script, run inside the page, hashed
+a 32×32 sample of two things every animation frame: the teapot's own canvas,
+and the same rectangle of the window host's bitmap. It also wrapped each
+host's `onpaint` to count repaints.
+
+| Condition | Worker frames/s | Frames shown/s | Host repaints/s |
+|---|---|---|---|
+| Compositor off | 60 | n/a | 0 |
+| Compositor on, as shipped | 60 | 0.2 | 0 |
+| Compositor on, repaint forced every frame | 60 | 60 | 60 |
+
+The teapot was never slow. It drew sixty frames a second into a canvas nobody
+was looking at. The window refreshed only when something unrelated happened to
+repaint it, about once every five seconds. The third row is the A/B that
+mattered: forcing a repaint each frame held 60 with a 17 ms worst gap, so the
+repaint itself was cheap and the missing piece was purely the signal.
+
+## What a real compositor does
+
+The obvious patch is a pump: repaint any window that contains a worker canvas,
+every frame. That is polling, and it is precisely the idle every-frame repaint
+loop PR #978 had removed the day before.
+
+The better model came from stepping outside the repo and asking how a Wayland
+session handles the same problem. A Wayland client draws into a buffer and
+**commits** it with a damage rectangle. The compositor does nothing until a
+commit arrives. Clients are paced by **frame callbacks**: the compositor says
+when to draw the next frame, and a hidden surface simply stops hearing from
+it. Clients never own a clock.
+
+The first half mapped directly. `Canvas.workerFrameCommitted()` is the commit.
+The worker posts a message after each draw, the app forwards it, and the
+renderer answers with the invalidation. Teapot alone went from 0.2 shown
+frames a second to 60, and host repaints fell to zero the moment the window
+was hidden.
+
+## The measurement that killed one plan and made another
+
+Wayland also does per-rectangle damage and zero-copy buffers, and the
+composite path here looked wasteful on paper: every teapot frame re-rasterizes
+the window's DOM and then redraws the entire desktop. Damage tracking was the
+planned next step. It got a measurement first, with thirteen windows open.
+
+The full-desktop composite cost 0.8 ms of JavaScript per frame. The main
+thread held 60. Damage tracking would have been a large change to save almost
+nothing, so it was dropped.
+
+The same run exposed something nobody had predicted. The worker committed 60
+frames a second and 60 repaint requests arrived, but the teapot's host painted
+only 43 times. The main thread was not dropping frames; the commits were
+*bunching*. A worker on its own `requestAnimationFrame` drifts against the
+main thread's frames, so some display frames received two commits, which
+coalesce into one paint, and others received none. Seventeen wasted draws a
+second, and visible judder.
+
+That is the other half of Wayland. `Canvas.onWorkerFrameDue()` now fires once
+per display frame following a commit, and a display-paced teapot worker runs
+no `requestAnimationFrame` of its own. It draws when called back.
+
+| 13-window desktop | Commits/s | Shown/s |
+|---|---|---|
+| Worker on its own clock | 60 | 43 |
+| Display-paced by frame callbacks | 60 | 60 |
+
+## The regression that review caught
+
+The first version made every teapot frame round-trip through the main thread,
+always. With the compositor off that was a step backwards. There the browser
+presents a worker's frames itself, and the worker's own clock keeps the pot
+spinning through a main-thread stall, which is the entire reason the rendering
+lives in a worker. A pre-ship review pass flagged it. The renderer now states
+who paces the surface: the transfer token carries `displayPaced`, true only
+when a compositing renderer shows the canvas. Paced, the worker commits and
+waits for callbacks. Unpaced, it keeps its own loop and posts nothing. The
+Wayland analogy only holds where the host really is the compositor.
+
+## A mistake worth admitting
+
+Midway through, one run reported 39 frames a second for the whole page and
+nearly sent the work toward GPU contention. The cause was the instrument. The
+pixel-hash script forces a GPU readback of a Retina-sized host canvas every
+frame, and on a busy desktop that readback is the likeliest load. That is an
+inference with one confirming run, not an A/B: the script without readbacks,
+counting only paint events, held 60 on the same desktop. The busy-desktop
+numbers above come from the readback-free script.
+
+## Lessons
+
+- **When the app's own work is trivially cheap, measure the path to the
+  screen.** Drawn and shown are different numbers, and only one of them is the
+  user's complaint.
+- **Look for the missing message before adding a loop.** A stale picture means
+  someone was not told. Polling hides that and costs forever.
+- **Borrow the mature design.** Commit plus frame callback is a thirty-line
+  idea with fifteen years of compositor experience behind it.
+- **Measure before optimizing, including the optimization you just proposed.**
+  Damage tracking died to a 0.8 ms number. Frame pacing was born from a 43.
+- **Check what the instrument costs.** A readback per frame is a workload.
+
+Two composited runs out of roughly fifteen showed the page's own frame clock
+dropping to one frame a second, the signature of browser background
+throttling. One happened before the pacing change and three fresh reruns were
+clean, so it is recorded here as unexplained, not fixed. Minimize and
+occlusion do not yet stop the callbacks; only hiding the window and an idle
+page do.
+
+All numbers are from headless Chromium on an Apple M1 Pro through ANGLE Metal
+at device scale factor 2. Wine's rootless surfaces and ScummVM use the same
+transfer path with no commit; that they are stale under the compositor is
+inferred from the code and has not been measured.

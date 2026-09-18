@@ -34,6 +34,7 @@ export function createWorkerCanvas(width: number, height: number): CanvasWorkerT
     type: "canvas-worker-transfer" as const,
     width: canvas.width,
     height: canvas.height,
+    displayPaced: false, // detached: never shown by a compositing renderer
   };
   registerCanvasWorkerTransfer(transfer, canvas);
   return transfer;

@@ -3,10 +3,19 @@
 // main thread never touches GL (.claude/rules/workers.md).
 //
 // Protocol (postMessage):
-//   →  { type: "init", canvas, width, height, dpr }   start rendering
+//   →  { type: "init", canvas, width, height, dpr, displayPaced }   start rendering
 //   →  { type: "resize", width, height, dpr }          CSS box changed
 //   →  { type: "orbit", dx, dy }                        drag delta in CSS px
 //   →  { type: "run", running }                         pause/resume the loop
+//   →  { type: "frame-due" }                            frame callback: draw the next one
+//   ←  { type: "frame" }                                a frame was drawn (commit)
+//
+// When the surface is display-paced (a compositing renderer shows it), the
+// display runs the loop, Wayland-style: every drawn frame is committed with a
+// "frame" message and the next is drawn only on "frame-due". A worker on its
+// own clock commits twice in some display frames and never in others.
+// Otherwise the browser presents the frames itself, and the worker keeps its
+// own requestAnimationFrame so a stalled main thread cannot stop the pot.
 //   ←  { type: "error", message }                       WebGL unavailable
 
 import { buildTeapot } from "./teapot-geometry.ts";
@@ -17,6 +26,7 @@ interface InitMessage {
   readonly width: number;
   readonly height: number;
   readonly dpr: number;
+  readonly displayPaced: boolean;
 }
 interface ResizeMessage {
   readonly type: "resize";
@@ -33,12 +43,15 @@ interface RunMessage {
   readonly type: "run";
   readonly running: boolean;
 }
-type InMessage = InitMessage | ResizeMessage | OrbitMessage | RunMessage;
+interface FrameDueMessage {
+  readonly type: "frame-due";
+}
+type InMessage = InitMessage | ResizeMessage | OrbitMessage | RunMessage | FrameDueMessage;
 
 // tsc types `self` as Window in this unit — narrow to the worker surface used.
 const scope = self as unknown as {
   onmessage: ((ev: MessageEvent<InMessage>) => void) | null;
-  postMessage(message: { type: "error"; message: string }): void;
+  postMessage(message: { type: "error"; message: string } | { type: "frame" }): void;
 };
 
 const VERTEX_SHADER = `
@@ -133,6 +146,7 @@ interface Renderer {
 
 let renderer: Renderer | null = null;
 let running = true;
+let displayPaced = false;
 let rafId = 0;
 let spin = 0; // turntable angle, radians, advances every frame
 let yaw = 0; // user drag offset around the vertical axis
@@ -202,9 +216,10 @@ function init(msg: InitMessage): void {
     uProjection: uniform("uProjection"),
     uNormalMatrix: uniform("uNormalMatrix"),
   };
+  displayPaced = msg.displayPaced;
   resize(msg);
   lastFrame = performance.now();
-  schedule();
+  frame(lastFrame); // display-paced: the first commit starts the callback chain
 }
 
 function resize(msg: { width: number; height: number; dpr: number }): void {
@@ -219,8 +234,9 @@ function resize(msg: { width: number; height: number; dpr: number }): void {
   if (!running) frame(performance.now());
 }
 
+/** Self-paced only: a display-paced pot waits for its frame callback. */
 function schedule(): void {
-  if (rafId || !running || !renderer) return;
+  if (displayPaced || rafId || !running || !renderer) return;
   rafId = requestAnimationFrame(frame);
 }
 
@@ -246,6 +262,8 @@ function frame(now: number): void {
   gl.uniformMatrix4fv(renderer.uModelView, false, modelView);
   gl.uniformMatrix3fv(renderer.uNormalMatrix, false, normalMatrix(modelView));
   gl.drawElements(gl.TRIANGLES, renderer.indexCount, gl.UNSIGNED_SHORT, 0);
+  // Commit: the main thread cannot see a worker's draws, so say one happened.
+  if (displayPaced) scope.postMessage({ type: "frame" });
   schedule();
 }
 
@@ -267,11 +285,14 @@ scope.onmessage = (ev) => {
       running = msg.running;
       if (running) {
         lastFrame = performance.now();
-        schedule();
+        if (!rafId) frame(lastFrame); // restarts the callback chain or the loop
       } else if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
+      break;
+    case "frame-due":
+      if (running) frame(performance.now());
       break;
   }
 };

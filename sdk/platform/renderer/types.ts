@@ -739,6 +739,7 @@ export type CanvasSurfaceAction =
       readonly width: number;
       readonly height: number;
     }
+  | { readonly type: "worker-frame-committed" }
   | {
       readonly type: "blit-image";
       readonly image: CanvasImage;
@@ -1366,6 +1367,7 @@ export interface InteractionState {
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
   readonly canvasPointerLock?: boolean;
+  readonly canvasWorkerFrame?: boolean;
   readonly sheetSelectionChange?: boolean;
   readonly sheetCellCommit?: boolean;
   readonly sheetResize?: boolean;
@@ -1916,6 +1918,13 @@ export type WidgetEvent =
       readonly type: "canvas-pointer-lock";
       readonly id: WidgetId;
       readonly locked: boolean;
+    }
+  | {
+      /** The frame callback for a worker-owned canvas: sent at the start of
+       *  the display frame after a commit, as the cue to draw the next one.
+       *  It paces the worker; it does not confirm the commit was presented. */
+      readonly type: "canvas-worker-frame";
+      readonly id: WidgetId;
     }
   | {
       readonly type: "sheet-selection-change";

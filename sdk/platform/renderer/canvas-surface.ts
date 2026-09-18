@@ -4,7 +4,7 @@
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult, ThemeColor } from "./types.ts";
 import type { CanvasImage } from "./canvas-values-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
-import { invalidateHostedDescendant } from "../compositor.ts";
+import { hostsEnabled, invalidateHostedDescendant } from "../compositor.ts";
 import { drawableFrameSource } from "../camera-frame.ts";
 import { floodFill, pickColor, stampLine, strokeEllipse, strokeRect } from "./pixel-editor.ts";
 
@@ -33,13 +33,17 @@ export class DomCanvasSurface {
   #refocusEnabled = false;
   #nativeContext: CanvasRenderingContext2D | null = null;
   readonly #pointerLockChange: () => void;
+  readonly #workerFrameDue: () => void;
+  #frameCallbackRaf = 0;
 
   constructor(
     element: HTMLCanvasElement,
     state: CanvasSurfaceState,
     onPointerLockChange: (locked: boolean) => void = () => {},
+    onWorkerFrameDue: () => void = () => {},
   ) {
     this.#element = element;
+    this.#workerFrameDue = onWorkerFrameDue;
     this.#pointerLockChange = () => onPointerLockChange(this.#isPointerLocked());
     document.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
@@ -54,6 +58,8 @@ export class DomCanvasSurface {
   }
 
   dispose(): void {
+    if (this.#frameCallbackRaf) cancelAnimationFrame(this.#frameCallbackRaf);
+    this.#frameCallbackRaf = 0;
     this.#refocusEnabled = false;
     this.#refocusDispose?.();
     this.#refocusDispose = null;
@@ -99,10 +105,27 @@ export class DomCanvasSurface {
           type: "canvas-worker-transfer" as const,
           width: canvas.width,
           height: canvas.height,
+          displayPaced: hostsEnabled(),
         };
         registerCanvasWorkerTransfer(transfer, canvas);
         return { type: "canvas-transfer", transfer };
       }
+      case "worker-frame-committed":
+        // The worker's draws never touch the main thread, so under permanent
+        // hosts nothing else asks the window host to resample this canvas
+        // (measured on Teapot: 60 frames/s drawn, 0.2 frames/s shown).
+        // Without hosts the browser presents the worker's frames itself and
+        // the surface is not display-paced: a stray commit must not start a
+        // second, main-thread-driven draw loop beside the worker's own.
+        if (!this.#workerOwned || !hostsEnabled()) return { type: "none" };
+        invalidateHostedDescendant(this.#element);
+        // The frame callback. One per display frame however many commits
+        // landed in it, and none while the page produces no frames.
+        this.#frameCallbackRaf ||= requestAnimationFrame(() => {
+          this.#frameCallbackRaf = 0;
+          this.#workerFrameDue();
+        });
+        return { type: "none" };
       case "blit-image":
         this.#ensureNativeContext().drawImage(materializeImage(action.image), action.x, action.y);
         invalidateHostedDescendant(this.#element);

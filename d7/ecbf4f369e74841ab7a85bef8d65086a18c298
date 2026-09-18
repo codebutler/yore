@@ -1,0 +1,41 @@
+blog/2026-09-18-the-teapot-that-drew-sixty-and-showed-none.md
+  s_1986287605283a::t_ccf8043b5fd0a6 268,271-273
+sdk/platform/worker-canvas-commits.test.ts
+  s_1986287605283a::t_65ad5067beba69 53-68
+sdk/platform/worker-canvas-commits.ts
+  s_1986287605283a::t_8866edd064c7ee 33-36
+sdk/platform/vendors/dosbox-worker-host.ts
+  s_1986287605283a::t_539c0f1e0c0ac1 8-9,228-230,315,317
+js/apps/executor/executor-window.ts
+  s_1986287605283a::t_539c0f1e0c0ac1 136-137,603-605,657
+js/apps/tic80/engine.ts
+  s_1986287605283a::t_539c0f1e0c0ac1 175-177,195-200
+js/apps/tic80/tic80-worker.ts
+  s_1986287605283a::t_539c0f1e0c0ac1 35-37,95-101
+js/apps/dosbox/engine.ts
+  s_1986287605283a::t_539c0f1e0c0ac1 185-187,211-215
+js/apps/dosbox/dosbox-worker.ts
+  s_1986287605283a::t_539c0f1e0c0ac1 69-71,90-94
+sdk/platform/vendors/tic80-worker-host.ts
+  s_1986287605283a::t_539c0f1e0c0ac1 11-12,187-189,255,257
+sdk/platform/vendors/executor-worker-host.ts
+  s_1986287605283a::t_539c0f1e0c0ac1 10-11,197-202,260,262
+js/apps/executor/executor-worker.ts
+  s_1986287605283a::t_539c0f1e0c0ac1 89-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d7ecbf4f369e74841ab7a85bef8d65086a18c298",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

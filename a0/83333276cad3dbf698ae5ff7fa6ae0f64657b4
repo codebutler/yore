@@ -1,0 +1,21 @@
+js/apps/dosbox/dosbox-window.ts
+  s_1986287605283a::t_ea500d9c097bee 125-126
+js/apps/scummvm/scummvm-window.ts
+  s_1986287605283a::t_6d599a39d922d3 210-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a083333276cad3dbf698ae5ff7fa6ae0f64657b4",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

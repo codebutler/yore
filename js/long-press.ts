@@ -5,9 +5,10 @@
 // + coordinates. Existing contextmenu listeners (desktop, taskbar, icon
 // tiles, file grids) fire from the synthetic event with no changes.
 //
-// Self-installs only when isMobile(). On desktop the import is a no-op.
+// Self-installs only when isTouch() (phones and tablets). On desktop the
+// import is a no-op.
 
-import { isMobile } from "./mobile.ts";
+import { isTouch } from "./mobile.ts";
 import { installLongPressContextMenu } from "../sdk/platform/input.ts";
 
-if (isMobile()) installLongPressContextMenu();
+if (isTouch()) installLongPressContextMenu();

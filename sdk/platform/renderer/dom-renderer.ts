@@ -4070,6 +4070,26 @@ function installEventRouting(
 ): void {
   const previousDisposers = tree.routingDisposers;
   tree.routingDisposers = disposers;
+  // The pointer that made the press a click follows from. `click` is a plain
+  // MouseEvent on engines that haven't adopted the PointerEvent click (older
+  // WebKit — i.e. iPads), and it carries no pointerType there; reporting
+  // "mouse" for a finger made touch-only affordances unreachable.
+  let lastPressPointerType: "mouse" | "touch" | "pen" | "unknown" = "mouse";
+  // Capture phase: a widget that stops the event must not leave this stale.
+  // Recorded at the RELEASE too — a click follows its own pointerup, so a
+  // second pointer going down mid-press (finger + trackpad) can't mislabel it.
+  const recordPress: EventListener = (nativeEvent) => {
+    lastPressPointerType = pointerType((nativeEvent as PointerEvent).pointerType);
+  };
+  listen(tree, root, "pointerdown", recordPress, true);
+  listen(tree, root, "pointerup", recordPress, true);
+  const clickPointerType = (event: MouseEvent): "mouse" | "touch" | "pen" | "unknown" =>
+    typeof PointerEvent !== "undefined" && event instanceof PointerEvent
+      ? pointerType(event.pointerType)
+      : // detail 0 = keyboard/programmatic activation, no pointer involved.
+        event.detail === 0
+        ? "mouse"
+        : lastPressPointerType;
   listen(tree, root, "click", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
     const retainedPath = retainedEventPath(tree, event);
@@ -4178,7 +4198,7 @@ function installEventRouting(
           clientX: event.clientX,
           clientY: event.clientY,
           clickCount: event.detail,
-          pointerType: "mouse",
+          pointerType: clickPointerType(event),
           bounds: rect(target.element),
           modifiers: modifiers(event),
         },
@@ -4239,7 +4259,7 @@ function installEventRouting(
           clientX: event.clientX,
           clientY: event.clientY,
           clickCount: event.detail,
-          pointerType: "mouse",
+          pointerType: clickPointerType(event),
           bounds: rect(target.element),
           modifiers: modifiers(event),
         },
@@ -4261,10 +4281,7 @@ function installEventRouting(
         clientX: event.clientX,
         clientY: event.clientY,
         clickCount: event.detail,
-        pointerType:
-          typeof PointerEvent !== "undefined" && event instanceof PointerEvent
-            ? pointerType(event.pointerType)
-            : "mouse",
+        pointerType: clickPointerType(event),
         bounds: rect(target.element),
         modifiers: modifiers(event),
       }),

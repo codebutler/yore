@@ -7,13 +7,21 @@
 //   1. ?mobile=1 query param (manual override, e.g. for testing on a
 //      desktop browser without touch emulation).
 //   2. localStorage.mobileMode === '1' (sticky toggle for the same).
-//   3. (pointer: coarse) — touch devices. Viewport width is intentionally
-//      not consulted: a narrow desktop window is still a desktop.
+//   3. (pointer: coarse) on a phone-sized SCREEN. Tablets (iPad) are touch
+//      but keep the desktop shell. Viewport width is intentionally not
+//      consulted: a narrow desktop window is still a desktop.
 
-import { initializeMobileShell } from "../sdk/platform/mobile.ts";
+import { coarsePointer, initializeMobileShell } from "../sdk/platform/mobile.ts";
 
 const mobile = initializeMobileShell();
 
 export function isMobile() {
   return mobile;
+}
+
+/** Touch input capability — true on phones AND tablets. Gate finger-input
+ *  affordances (long-press context menus) on this, never on isMobile(),
+ *  which is the phone LAYOUT and is off on an iPad. */
+export function isTouch() {
+  return mobile || coarsePointer();
 }

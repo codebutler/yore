@@ -50,6 +50,22 @@ test("WebGL draws and clears count; state calls do not", () => {
   expect(commits).toBe(1);
 });
 
+test("WebGL 2 clearBuffer calls write pixels too", () => {
+  const { canvas } = fakeCanvas(["clearBufferfv", "clearBufferfi", "drawBuffers"]);
+  const turns = manualScheduler();
+  let commits = 0;
+  watchCanvasCommits(canvas, () => commits++, turns.schedule);
+  const gl = canvas.getContext("webgl2");
+  gl.drawBuffers?.(); // selects targets, draws nothing
+  turns.flush();
+  expect(commits).toBe(0);
+  gl.clearBufferfv?.();
+  turns.flush();
+  gl.clearBufferfi?.();
+  turns.flush();
+  expect(commits).toBe(2);
+});
+
 test("a missing context and a repeated getContext are both safe", () => {
   const turns = manualScheduler();
   let commits = 0;

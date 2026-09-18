@@ -29,8 +29,11 @@ const DRAW_CALLS = [
   "drawArraysInstanced",
   "drawElementsInstanced",
   "drawRangeElements",
-  "drawBuffers",
   "blitFramebuffer",
+  "clearBufferfv",
+  "clearBufferiv",
+  "clearBufferuiv",
+  "clearBufferfi",
 ] as const;
 
 type ContextLike = Record<string, unknown>;

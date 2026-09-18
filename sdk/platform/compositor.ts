@@ -305,10 +305,13 @@ export function retainWindowLive(win: HTMLElement): () => void {
   if (!host) return () => {};
   host._cbLive = (host._cbLive ?? 0) + 1;
   syncWindowHostVisibility(host);
-  // Asynchronous on purpose: a window that just re-entered layout has no
-  // paint record until the next rendering update, so a synchronous paint
-  // throws "No cached paint record for element".
-  requestHostPaint(host);
+  // One frame later on purpose: a window that just re-entered layout has no
+  // paint record until a rendering update has run. Painting sooner throws
+  // "No cached paint record" AFTER the host was reset, wiping the warm bitmap
+  // a preview shows first. paintWindowHost's bounded retry is only a backstop.
+  requestAnimationFrame(() => {
+    if ((host._cbLive ?? 0) > 0 && host.isConnected) requestHostPaint(host);
+  });
   let released = false;
   return () => {
     if (released) return;

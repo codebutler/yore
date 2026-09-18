@@ -151,6 +151,9 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
   btn.own(() => {
     cancel();
     if (hideTimer !== undefined) clearTimeout(hideTimer);
+    // Explicit, though disposing the thumbnail would release it too: a held
+    // mirror keeps a minimized window laid out and drawing.
+    thumbnail?.stopMirror();
     popover?.dispose();
     popover = null;
   });

@@ -1,0 +1,23 @@
+js/apps/scummvm/scummvm-window.ts
+  s_443d8677d8d3d1::t_bed98f1059d44a 248,259
+js/apps/tic80/tic80-window.ts
+  s_443d8677d8d3d1::t_62b8459515e844 336
+  s_443d8677d8d3d1::t_03aa9b02ff2d7b 261-263
+  s_443d8677d8d3d1::t_cd864eedb482bc 181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8959f949336bcdcb5d67d25e1f38a50674c4391b",
+  "prompts": {},
+  "sessions": {
+    "s_443d8677d8d3d1": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "911db293-72da-4a9d-8066-fc154f9c4e2b",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

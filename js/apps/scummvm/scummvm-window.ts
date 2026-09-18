@@ -19,6 +19,7 @@
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { isBootCancelled } from "../../engine-boot-gate.ts";
+import { bootEngine, shutdownEngine } from "./engine.ts";
 import {
   Box,
   Canvas,
@@ -220,9 +221,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         stage.child(canvas);
         if (generation !== bootGeneration) return false;
 
-        const engine = await import("./engine.ts");
-        if (generation !== bootGeneration) return false;
-        await engine.bootEngine({
+        await bootEngine({
           host: canvas,
           onTitle: (title) => window.title(title),
           onProgress: ({ label: text, received, total }) => {
@@ -252,12 +251,15 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
   function teardown(): void {
     bootGeneration++;
     bootStarted = false;
-    // Cancel first, then free the slot. Releasing before shutdown lets
-    // DOOM/TIC-80 acquire while this worker is still live.
-    import("./engine.ts")
-      .then((engine) => engine.shutdownEngine())
-      .catch((e: unknown) => console.warn("[scummvm] quit teardown failed:", e))
-      .finally(() => releaseSlot("scummvm"));
+    // Cancel and free immediately. A deferred import().finally(release)
+    // can run after a replacement ScummVM re-acquires the same slot id
+    // and would drop that new claim (same race TIC-80 already closed).
+    try {
+      void shutdownEngine();
+    } catch (e) {
+      console.warn("[scummvm] quit teardown failed:", e);
+    }
+    releaseSlot("scummvm");
   }
 
   return { boot, teardown };

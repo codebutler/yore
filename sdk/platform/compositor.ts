@@ -25,6 +25,7 @@ import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./renderer/window-effects-contract.ts";
 import { stackingOrder } from "./renderer/stacking-order.ts";
 import { occludedFlags, type OcclusionEntry } from "./renderer/occlusion.ts";
+import { installFrameClockDebug } from "./frame-clock-debug.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
 /** On a window kept in layout for a live consumer while off the desktop. The
@@ -1536,6 +1537,7 @@ function pinDesktopLayers(host: HostCanvas) {
  * so layer styles exist for pinDesktopLayers().
  */
 export function installDesktopHost(): HostCanvas | null {
+  installFrameClockDebug(); // flag-gated; with or without hosts
   if (!hostsEnabled()) return null;
   if (_screenHost?.isConnected) return _screenHost;
 

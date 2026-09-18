@@ -1,0 +1,31 @@
+js/apps/wine/wine-worker-shell.ts
+  s_1986287605283a::t_82e3d2fc8cbfa9 329-333,1030-1032
+js/apps/wine/worker/guest-main.ts
+  s_1986287605283a::t_82e3d2fc8cbfa9 48,1382-1388
+js/apps/wine/rootless-host.ts
+  s_1986287605283a::t_e0d59141cb146d 174-180
+js/apps/wine/rootless-paint.ts
+  s_1986287605283a::t_e0d59141cb146d 9-10,28-31,39-41,53-59
+js/apps/wine/worker/protocol.ts
+  s_1986287605283a::t_82e3d2fc8cbfa9 118-120,342-349,490
+js/apps/wine/rootless-paint-worker.ts
+  s_1986287605283a::t_e0d59141cb146d 21,66-67,112-114,126,194-195
+  s_1986287605283a::t_a2cfcbc542b5ab 12-16,29-30,34-41,63,68
+  s_1986287605283a::t_013ee4e946d412 69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4cf44471b08ef1066af6120ffe39428528cde02c",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

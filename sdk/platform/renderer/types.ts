@@ -1367,6 +1367,7 @@ export interface InteractionState {
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
   readonly canvasPointerLock?: boolean;
+  readonly canvasWorkerFrame?: boolean;
   readonly sheetSelectionChange?: boolean;
   readonly sheetCellCommit?: boolean;
   readonly sheetResize?: boolean;
@@ -1917,6 +1918,12 @@ export type WidgetEvent =
       readonly type: "canvas-pointer-lock";
       readonly id: WidgetId;
       readonly locked: boolean;
+    }
+  | {
+      /** The frame callback for a worker-owned canvas: its last commit has had
+       *  a display frame, so now is the time to draw the next one. */
+      readonly type: "canvas-worker-frame";
+      readonly id: WidgetId;
     }
   | {
       readonly type: "sheet-selection-change";

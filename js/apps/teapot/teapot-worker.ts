@@ -7,7 +7,13 @@
 //   →  { type: "resize", width, height, dpr }          CSS box changed
 //   →  { type: "orbit", dx, dy }                        drag delta in CSS px
 //   →  { type: "run", running }                         pause/resume the loop
+//   →  { type: "frame-due" }                            frame callback: draw the next one
 //   ←  { type: "frame" }                                a frame was drawn (commit)
+//
+// The display paces the loop, Wayland-style: every drawn frame is committed
+// with a "frame" message, and the next one is drawn only when the host answers
+// "frame-due". There is no requestAnimationFrame here — a worker on its own
+// clock commits twice in some display frames and never in others.
 //   ←  { type: "error", message }                       WebGL unavailable
 
 import { buildTeapot } from "./teapot-geometry.ts";
@@ -34,7 +40,10 @@ interface RunMessage {
   readonly type: "run";
   readonly running: boolean;
 }
-type InMessage = InitMessage | ResizeMessage | OrbitMessage | RunMessage;
+interface FrameDueMessage {
+  readonly type: "frame-due";
+}
+type InMessage = InitMessage | ResizeMessage | OrbitMessage | RunMessage | FrameDueMessage;
 
 // tsc types `self` as Window in this unit — narrow to the worker surface used.
 const scope = self as unknown as {
@@ -134,7 +143,6 @@ interface Renderer {
 
 let renderer: Renderer | null = null;
 let running = true;
-let rafId = 0;
 let spin = 0; // turntable angle, radians, advances every frame
 let yaw = 0; // user drag offset around the vertical axis
 let pitch = 0.35; // user tilt, radians (positive = looking down at the lid)
@@ -205,7 +213,7 @@ function init(msg: InitMessage): void {
   };
   resize(msg);
   lastFrame = performance.now();
-  schedule();
+  frame(lastFrame); // the first commit starts the callback chain
 }
 
 function resize(msg: { width: number; height: number; dpr: number }): void {
@@ -220,13 +228,7 @@ function resize(msg: { width: number; height: number; dpr: number }): void {
   if (!running) frame(performance.now());
 }
 
-function schedule(): void {
-  if (rafId || !running || !renderer) return;
-  rafId = requestAnimationFrame(frame);
-}
-
 function frame(now: number): void {
-  rafId = 0;
   if (!renderer) return;
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
@@ -249,7 +251,6 @@ function frame(now: number): void {
   gl.drawElements(gl.TRIANGLES, renderer.indexCount, gl.UNSIGNED_SHORT, 0);
   // Commit: the main thread cannot see a worker's draws, so say one happened.
   scope.postMessage({ type: "frame" });
-  schedule();
 }
 
 scope.onmessage = (ev) => {
@@ -270,11 +271,11 @@ scope.onmessage = (ev) => {
       running = msg.running;
       if (running) {
         lastFrame = performance.now();
-        schedule();
-      } else if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
+        frame(lastFrame); // restart the chain; a paused pot answers no callbacks
       }
+      break;
+    case "frame-due":
+      if (running) frame(performance.now());
       break;
   }
 };

@@ -283,6 +283,16 @@ export class Canvas extends Widget {
     return this.#pointerLocked;
   }
 
+  /** The frame callback for a worker surface: fires once per display frame
+   *  that follows a `workerFrameCommitted()`. Forward it to the worker as its
+   *  cue to draw the next frame, so the display paces the worker. A worker on
+   *  its own clock commits twice in some display frames and not at all in
+   *  others (measured on a busy desktop: 60 commits/s, 43 shown). No callback
+   *  arrives while the page is not producing frames, so drawing stops too. */
+  onWorkerFrameDue(handler: () => void): this {
+    return this.onCanvasWorkerFrameEvent(() => handler());
+  }
+
   onPointerLockChange(handler: (locked: boolean) => void): this {
     return this.onCanvasPointerLockEvent((event) => handler(event.locked));
   }

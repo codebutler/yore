@@ -33,13 +33,17 @@ export class DomCanvasSurface {
   #refocusEnabled = false;
   #nativeContext: CanvasRenderingContext2D | null = null;
   readonly #pointerLockChange: () => void;
+  readonly #workerFrameDue: () => void;
+  #frameCallbackRaf = 0;
 
   constructor(
     element: HTMLCanvasElement,
     state: CanvasSurfaceState,
     onPointerLockChange: (locked: boolean) => void = () => {},
+    onWorkerFrameDue: () => void = () => {},
   ) {
     this.#element = element;
+    this.#workerFrameDue = onWorkerFrameDue;
     this.#pointerLockChange = () => onPointerLockChange(this.#isPointerLocked());
     document.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
@@ -54,6 +58,8 @@ export class DomCanvasSurface {
   }
 
   dispose(): void {
+    if (this.#frameCallbackRaf) cancelAnimationFrame(this.#frameCallbackRaf);
+    this.#frameCallbackRaf = 0;
     this.#refocusEnabled = false;
     this.#refocusDispose?.();
     this.#refocusDispose = null;
@@ -107,7 +113,14 @@ export class DomCanvasSurface {
         // The worker's draws never touch the main thread, so under permanent
         // hosts nothing else asks the window host to resample this canvas
         // (measured on Teapot: 60 frames/s drawn, 0.2 frames/s shown).
-        if (this.#workerOwned) invalidateHostedDescendant(this.#element);
+        if (!this.#workerOwned) return { type: "none" };
+        invalidateHostedDescendant(this.#element);
+        // The frame callback. One per display frame however many commits
+        // landed in it, and none while the page produces no frames.
+        this.#frameCallbackRaf ||= requestAnimationFrame(() => {
+          this.#frameCallbackRaf = 0;
+          this.#workerFrameDue();
+        });
         return { type: "none" };
       case "blit-image":
         this.#ensureNativeContext().drawImage(materializeImage(action.image), action.x, action.y);

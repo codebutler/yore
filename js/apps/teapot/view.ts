@@ -10,6 +10,8 @@ export interface TeapotViewOpts {
   onOrbit: (dx: number, dy: number) => void;
   /** The canvas's CSS box changed. */
   onResize: (width: number, height: number) => void;
+  /** The last committed frame has been displayed; time to draw the next. */
+  onFrameDue: () => void;
 }
 
 export interface TeapotViewHandle {
@@ -44,7 +46,8 @@ function teapotView(cx: ViewCx, opts: TeapotViewOpts): TeapotViewHandle {
         dragging = false;
       },
     })
-    .onResize(({ width, height }) => opts.onResize(width, height));
+    .onResize(({ width, height }) => opts.onResize(width, height))
+    .onWorkerFrameDue(opts.onFrameDue);
 
   const error = new EmptyState().hidden();
   const root = cx.window;

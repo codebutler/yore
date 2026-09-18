@@ -41,6 +41,7 @@ export function create() {
       let view: TeapotViewHandle | null = null;
       view = buildTeapotView(window, {
         onOrbit: (dx, dy) => post({ type: "orbit", dx, dy }),
+        onFrameDue: () => post({ type: "frame-due" }),
         onResize: (width, height) => {
           if (!view) return;
           post({ type: "resize", width, height, dpr: view.canvas.dpr() });

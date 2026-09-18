@@ -1920,8 +1920,9 @@ export type WidgetEvent =
       readonly locked: boolean;
     }
   | {
-      /** The frame callback for a worker-owned canvas: its last commit has had
-       *  a display frame, so now is the time to draw the next one. */
+      /** The frame callback for a worker-owned canvas: sent at the start of
+       *  the display frame after a commit, as the cue to draw the next one.
+       *  It paces the worker; it does not confirm the commit was presented. */
       readonly type: "canvas-worker-frame";
       readonly id: WidgetId;
     }

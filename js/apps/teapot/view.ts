@@ -10,7 +10,8 @@ export interface TeapotViewOpts {
   onOrbit: (dx: number, dy: number) => void;
   /** The canvas's CSS box changed. */
   onResize: (width: number, height: number) => void;
-  /** The last committed frame has been displayed; time to draw the next. */
+  /** Frame callback: the next display frame is starting, so draw the next one.
+   *  A pacing signal, not proof the previous frame reached the screen. */
   onFrameDue: () => void;
 }
 

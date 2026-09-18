@@ -283,8 +283,9 @@ export class Canvas extends Widget {
     return this.#pointerLocked;
   }
 
-  /** The frame callback for a worker surface: fires once per display frame
-   *  that follows a `workerFrameCommitted()`. Forward it to the worker as its
+  /** The frame callback for a worker surface: fires once, at the start of
+   *  the display frame that follows a `workerFrameCommitted()`. It is a pacing
+   *  signal, not confirmation that the commit reached the screen. Forward it to the worker as its
    *  cue to draw the next frame, so the display paces the worker. A worker on
    *  its own clock commits twice in some display frames and not at all in
    *  others (measured on a busy desktop: 60 commits/s, 43 shown). No callback

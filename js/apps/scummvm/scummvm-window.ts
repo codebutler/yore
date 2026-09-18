@@ -245,7 +245,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         return false;
       }
     } finally {
-      if (acquired && !running) releaseSlot("scummvm");
+      if (acquired && !running && generation === bootGeneration) releaseSlot("scummvm");
     }
   }
 
@@ -256,6 +256,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     import("./engine.ts")
       .then((engine) => engine.shutdownEngine())
       .catch((e: unknown) => console.warn("[scummvm] quit teardown failed:", e));
+    releaseSlot("scummvm");
   }
 
   return { boot, teardown };

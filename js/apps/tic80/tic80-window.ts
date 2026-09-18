@@ -178,6 +178,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
   // uses this to keep or release the emulator slot. Owns that slot: only one
   // SDL/emscripten engine (DOOM/ScummVM/TIC-80) can run at a time.
   async function bootInner(): Promise<boolean> {
+    if (closed) return false;
     let acquired = false;
     try {
       acquireSlot("tic80", "TIC-80");
@@ -197,7 +198,6 @@ export function createTic80Driver(host: Box): Tic80Driver {
     // bail-out. A live engine is released later by onQuit → teardown.
     let running = false;
     const generation = bootGeneration;
-    if (closed) return false;
     try {
       const live = getInstance();
       if (live) {
@@ -258,7 +258,9 @@ export function createTic80Driver(host: Box): Tic80Driver {
         return false;
       }
     } finally {
-      if (acquired && !running) releaseSlot("tic80");
+      // Quit already released the slot in teardown. A stale finally must
+      // not clear a claim a later launch of the same id just re-acquired.
+      if (acquired && !running && !closed) releaseSlot("tic80");
     }
   }
 
@@ -331,6 +333,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
       closed = true;
       bootGeneration++;
       shutdownEngine();
+      releaseSlot("tic80");
       return serialize(async () => {
         teardownInner();
       });

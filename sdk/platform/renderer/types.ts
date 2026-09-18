@@ -711,6 +711,11 @@ export interface CanvasSurfaceState {
    *  chrome receives pointer or focus activity. Realization stays private to
    *  the renderer; applications only declare the input policy. */
   readonly refocusWithinWindow?: boolean;
+  /** Every pixel this canvas presents is fully opaque (a WebGL context made
+   *  with `alpha: false`, an engine framebuffer). A PROMISE, not a request: a
+   *  compositing renderer uses it to let the window hide the ones behind it,
+   *  so a false claim leaves those windows frozen while still visible. */
+  readonly opaque?: boolean;
 }
 
 export interface CanvasClientBox {

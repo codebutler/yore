@@ -7,6 +7,7 @@ import { registerCanvasWorkerTransfer } from "../canvas.ts";
 import {
   HOST_PRESENTED_EVENT,
   hostsEnabled,
+  setCanvasDeclaredOpaque,
   invalidateHostedDescendant,
   hostedDescendantPresentation,
   onWindowHostPainted,
@@ -78,6 +79,7 @@ export class DomCanvasSurface {
   }
 
   update(state: CanvasSurfaceState): void {
+    setCanvasDeclaredOpaque(this.#element, state.opaque === true);
     this.#element.style.display = "block";
     this.#element.style.imageRendering = state.pixelated ? "pixelated" : "auto";
     this.#syncRefocus(state.refocusWithinWindow === true);

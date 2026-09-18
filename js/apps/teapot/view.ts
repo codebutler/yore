@@ -29,6 +29,8 @@ function teapotView(cx: ViewCx, opts: TeapotViewOpts): TeapotViewHandle {
     .display("block")
     .tabIndex(-1)
     .noOutline()
+    // The worker's GL context is created with alpha: false.
+    .opaque()
     .cursor("grab")
     .onPointerStream({
       capture: true,

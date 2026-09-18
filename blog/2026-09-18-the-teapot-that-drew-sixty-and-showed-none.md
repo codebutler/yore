@@ -232,8 +232,8 @@ Two composited runs out of roughly fifteen showed the page's own frame clock
 dropping to one frame a second, the signature of browser background
 throttling. One happened before the pacing change and three fresh reruns were
 clean, so it is recorded here as unexplained, not fixed. A canvas-bodied
-window never counts as an occluder, because nothing yet lets a canvas declare
-itself opaque. With the compositor off, a minimized teapot still draws on
+window occludes only if its canvas promises opaque pixels with
+`Canvas.opaque()`; the teapot does, since its GL context has no alpha. With the compositor off, a minimized teapot still draws on
 its own clock, as it always did.
 
 All numbers are from headless Chromium on an Apple M1 Pro through ANGLE Metal

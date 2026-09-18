@@ -592,12 +592,31 @@ function hostOpaque(host: HostCanvas, alpha: number): boolean {
       (cs.maskImage === "none" || !cs.maskImage) &&
       (cs.clipPath === "none" || !cs.clipPath) &&
       (cs.transform === "none" || cs.transform === IDENTITY_TRANSFORM);
-    let canvases = 0;
-    if (solid && square && plain) eachDescendantCanvas(win, () => canvases++);
-    opaque = solid && square && plain && canvases === 0;
+    // A canvas box is punched out of the window and blitted with the canvas's
+    // own alpha, so each one is a hole unless it has promised to be opaque.
+    let holes = 0;
+    if (solid && square && plain) {
+      eachDescendantCanvas(win, (canvas) => {
+        if (!_declaredOpaque.has(canvas)) holes++;
+      });
+    }
+    opaque = solid && square && plain && holes === 0;
   }
   host._cbOpaque = opaque;
   return opaque;
+}
+
+/** Canvases whose owner promised fully opaque pixels (`Canvas.opaque()`). */
+const _declaredOpaque = new WeakSet<HTMLCanvasElement>();
+
+export function setCanvasDeclaredOpaque(canvas: HTMLCanvasElement, opaque: boolean): void {
+  if (_declaredOpaque.has(canvas) === opaque) return;
+  if (opaque) _declaredOpaque.add(canvas);
+  else _declaredOpaque.delete(canvas);
+  const host = hostOfDescendant(canvas);
+  if (host) host._cbOpaque = undefined;
+  _occlusionSignature = "";
+  if (_screenHost) requestHostPaint(_screenHost);
 }
 
 let _occlusionSignature = "";

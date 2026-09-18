@@ -84,7 +84,9 @@ opaque. Opacity is derived and conservative (`hostOpaque` in
 `sdk/platform/compositor.ts`; geometry in `renderer/occlusion.ts`): full
 composite alpha, an opaque solid background, square corners, and no descendant
 canvas, because every canvas box is punched out and blitted with its own
-alpha. Inactive windows composite at 0.92, so in practice only the active
+alpha. A canvas that truly presents only opaque pixels (a WebGL context made
+with `alpha: false`, an emulator framebuffer) says so with `Canvas.opaque()`.
+It is a promise: a false claim freezes windows that are still visible. Inactive windows composite at 0.92, so in practice only the active
 window occludes. A surface shown only in a taskbar thumbnail gets callbacks on
 every other display frame.
 

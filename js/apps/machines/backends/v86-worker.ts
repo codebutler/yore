@@ -1,13 +1,12 @@
-import {
-  installV86WorkerHost,
-  type V86BusValue,
-  type V86CanvasCapability,
-  type V86ConfigRecord,
-  type V86DiskState,
-  type V86Emulator,
-  type V86EmulatorConfig,
-  type V86Frame,
-  type V86WorkerHost,
+import type {
+  V86BusValue,
+  V86CanvasCapability,
+  V86ConfigRecord,
+  V86DiskState,
+  V86Emulator,
+  V86EmulatorConfig,
+  V86Frame,
+  V86WorkerHost,
 } from "../../../../sdk/platform/vendors/v86-worker-host.ts";
 
 // v86-worker.js — runs the whole V86 (x86) emulator OFF the main thread.
@@ -31,7 +30,20 @@ import {
 // and container. Passing `use_graphical_text:true` makes VGA text mode render
 // onto that surface (mode 2, font-blitted) instead of a text-only path.
 
-const v86Host: V86WorkerHost = installV86WorkerHost();
+// Only `import type` may appear above. A classic worker cannot contain a
+// runtime `import` declaration ("Cannot use import statement outside a module"
+// — every v86 VM start blue-screened on that from #971 until this), and this
+// one is also a BLOB worker, so a relative specifier could not resolve even in
+// a module. The page sends the adapter's absolute URL in `init` and it is
+// loaded dynamically before any message is handled.
+let v86Host!: V86WorkerHost;
+let hostReady: Promise<void> | null = null;
+function loadHost(hostUrl: string): Promise<void> {
+  hostReady ??= import(hostUrl).then(({ installV86WorkerHost }) => {
+    v86Host = installV86WorkerHost();
+  });
+  return hostReady;
+}
 
 interface V86ProfileConfig extends V86ConfigRecord {
   readonly net_device_type?: string;
@@ -42,6 +54,8 @@ interface V86ProfileConfig extends V86ConfigRecord {
 }
 interface InitMessage {
   readonly type: "init";
+  /** Absolute URL of sdk/platform/vendors/v86-worker-host.ts (see `loadHost`). */
+  readonly hostUrl: string;
   readonly libv86Url: string;
   readonly wasmPath: string;
   readonly biosUrl: string;
@@ -236,8 +250,27 @@ function enqueueMediaOp(m: InsertCdMessage | EjectCdMessage): void {
   mediaQueue = run.catch(() => undefined);
 }
 
-self.onmessage = async (e: MessageEvent<WorkerMessage>): Promise<void> => {
+// No message is handled before the adapter has loaded. `init` is first and
+// carries its URL; everything after it waits on the same promise, and `.then`
+// callbacks run in registration order, so message order is preserved. Handlers
+// still run concurrently afterwards, exactly as before — a long await in one
+// (a state save) must not hold up input.
+self.onmessage = (e: MessageEvent<WorkerMessage>): void => {
   const m = e.data;
+  const ready = m.type === "init" ? loadHost(m.hostUrl) : (hostReady ?? Promise.resolve());
+  void ready.then(
+    () => {
+      if (v86Host) void handleMessage(m);
+    },
+    (error) =>
+      self.postMessage({
+        type: "error",
+        message: "v86 worker host failed to load: " + String(error?.message ?? error),
+      }),
+  );
+};
+
+async function handleMessage(m: WorkerMessage): Promise<void> {
   switch (m.type) {
     case "init": {
       try {
@@ -659,4 +692,4 @@ self.onmessage = async (e: MessageEvent<WorkerMessage>): Promise<void> => {
       self.postMessage({ type: "destroyed" });
       break;
   }
-};
+}

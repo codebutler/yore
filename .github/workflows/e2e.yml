@@ -308,10 +308,23 @@ jobs:
       # ride the cached Buildroot 6.8 image (its kernel has CONFIG_VIRTIO_VSOCKETS).
       - name: Build i686 guest clients (pcctl + vmmouse-enable)
         run: |
-          sudo apt-get update && sudo apt-get install -y gcc-multilib
+          # The guest is i686 whatever the runner is. `gcc-multilib` (-m32) only
+          # exists on x86 hosts; the runners are ARM64 now, where apt reports
+          # "Package 'gcc-multilib' has no installation candidate" and this job
+          # failed before running a single scenario. Ubuntu ships an i686 cross
+          # toolchain for non-x86 hosts (verified on arm64 noble: both clients
+          # build as static 32-bit Intel 80386 ELF).
+          sudo apt-get update
+          if [ "$(uname -m)" = "x86_64" ]; then
+            sudo apt-get install -y gcc-multilib
+            CC32="gcc -m32"
+          else
+            sudo apt-get install -y gcc-i686-linux-gnu libc6-dev-i386-cross
+            CC32="i686-linux-gnu-gcc"
+          fi
           mkdir -p scripts/e2e/.cache
-          gcc -m32 -static -Os -o scripts/e2e/.cache/pcctl vendor/qemu/guest/pcctl.c
-          gcc -m32 -static -Os -o scripts/e2e/.cache/vmmouse-enable scripts/e2e/vmmouse-enable.c
+          $CC32 -static -Os -o scripts/e2e/.cache/pcctl vendor/qemu/guest/pcctl.c
+          $CC32 -static -Os -o scripts/e2e/.cache/vmmouse-enable scripts/e2e/vmmouse-enable.c
       - name: Start dev server
         run: |
           python3 dev-server.py 8931 &

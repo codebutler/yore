@@ -26,7 +26,7 @@ await page.evaluate(async () => {
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
-await page.locator('.yore-window[app="atlas"] .atlas-canvas').waitFor({ state: "visible" });
+await page.locator('.yore-window[app="atlas"] canvas').waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
 // Pre-install the CT 1992 sample as the atlas-1992 edition so the menu's
@@ -85,7 +85,7 @@ await page.evaluate(async (base) => {
 // 1. Open the edition menu and screenshot it (body-mounted .yore-context-menu).
 // Atlas is a toolkit app now: the menu hangs off the "Map layers" ToolButton
 // (the px-database icon), and the status message is a Span in the yore-statusbar.
-await win.locator(".yore-toolbar-btn:has(.px-database)").click();
+await win.locator("button:has(.px-database)").click();
 await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${OUT}/atlas-editions-menu.png` });

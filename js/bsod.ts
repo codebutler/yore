@@ -92,12 +92,19 @@ function showBlueScreen({
 onBrowserFault((fault) => {
   if (!fault.error && fault.message.includes("ResizeObserver loop")) return;
   try {
-    showBlueScreen(
-      format(
-        fault.error ?? new Error(fault.message || "Script error"),
-        fileLine(fault.filename, fault.line, fault.column),
-      ),
-    );
+    const source = fileLine(fault.filename, fault.line, fault.column);
+    if (fault.error) {
+      showBlueScreen(format(fault.error, source));
+    } else {
+      // No Error object crossed over (a worker fault, a cross-origin script):
+      // a stack synthesized here would only point at this handler.
+      showBlueScreen({
+        name: "Error",
+        message: fault.message || "Script error",
+        stack: "",
+        source,
+      });
+    }
   } catch {
     // Never let the screen-of-death itself trigger another fault.
   }

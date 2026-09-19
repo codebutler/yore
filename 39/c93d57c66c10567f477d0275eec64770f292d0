@@ -1,0 +1,23 @@
+scripts/e2e/lib/quiet-desktop.mjs
+  s_1986287605283a::t_7b48dfc42c08ef 33-64
+scripts/e2e/qemu-vnet.mjs
+  s_1986287605283a::t_9a0a9c2aca4960 250-251,253-261,268-271,286
+scripts/e2e/v86-mouse-abs.mjs
+  s_1986287605283a::t_9a0a9c2aca4960 232-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "39c93d57c66c10567f477d0275eec64770f292d0",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

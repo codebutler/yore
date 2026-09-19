@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-labelledby="title desc">
+  <title id="title">Sheet parent slide: open ease-out versus close ease-in</title>
+  <desc id="desc">Exact cubic curves. Open uses ease-out. The old close reused ease-out and lurched home. The new close uses ease-in, the time-reverse of open.</desc>
+  <rect width="640" height="360" fill="#0b1220"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#9fb3c8">
+    <text x="24" y="28">how far the parent has moved (1 = out of the way)</text>
+    <text x="560" y="348">time</text>
+  </g>
+  <g stroke="#243044" stroke-width="1" fill="none">
+    <line x1="56" y1="48" x2="56" y2="300"/>
+    <line x1="56" y1="300" x2="600" y2="300"/>
+    <line x1="56" y1="174" x2="600" y2="174" stroke-dasharray="3 5"/>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#6d8299">
+    <text x="40" y="52" text-anchor="end">1</text>
+    <text x="40" y="178" text-anchor="end">.5</text>
+    <text x="40" y="304" text-anchor="end">0</text>
+    <text x="56" y="318">0</text>
+    <text x="328" y="318" text-anchor="middle">.5</text>
+    <text x="600" y="318" text-anchor="end">1</text>
+  </g>
+  <polyline fill="none" stroke="#7dd3fc" stroke-width="2.5" points="56.0,300.0 69.6,281.6 83.2,264.1 96.8,247.4 110.4,231.7 124.0,216.8 137.6,202.8 151.2,189.5 164.8,177.0 178.4,165.3 192.0,154.3 205.6,144.0 219.2,134.4 232.8,125.5 246.4,117.2 260.0,109.5 273.6,102.4 287.2,95.9 300.8,89.9 314.4,84.5 328.0,79.5 341.6,75.0 355.2,71.0 368.8,67.3 382.4,64.1 396.0,61.3 409.6,58.8 423.2,56.7 436.8,54.8 450.4,53.2 464.0,51.9 477.6,50.9 491.2,50.0 504.8,49.4 518.4,48.9 532.0,48.5 545.6,48.3 559.2,48.1 572.8,48.0 586.4,48.0 600.0,48.0"/>
+  <polyline fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="6 4" points="56.0,48.0 69.6,66.4 83.2,83.9 96.8,100.6 110.4,116.3 124.0,131.2 137.6,145.2 151.2,158.5 164.8,171.0 178.4,182.7 192.0,193.7 205.6,204.0 219.2,213.6 232.8,222.5 246.4,230.8 260.0,238.5 273.6,245.6 287.2,252.1 300.8,258.1 314.4,263.5 328.0,268.5 341.6,273.0 355.2,277.0 368.8,280.7 382.4,283.9 396.0,286.7 409.6,289.2 423.2,291.3 436.8,293.2 450.4,294.8 464.0,296.1 477.6,297.1 491.2,298.0 504.8,298.6 518.4,299.1 532.0,299.5 545.6,299.7 559.2,299.9 572.8,300.0 586.4,300.0 600.0,300.0"/>
+  <polyline fill="none" stroke="#86efac" stroke-width="2.5" points="56.0,48.0 69.6,48.0 83.2,48.0 96.8,48.1 110.4,48.3 124.0,48.5 137.6,48.9 151.2,49.4 164.8,50.0 178.4,50.9 192.0,51.9 205.6,53.2 219.2,54.8 232.8,56.7 246.4,58.8 260.0,61.3 273.6,64.1 287.2,67.3 300.8,71.0 314.4,75.0 328.0,79.5 341.6,84.5 355.2,89.9 368.8,95.9 382.4,102.4 396.0,109.5 409.6,117.2 423.2,125.5 436.8,134.4 450.4,144.0 464.0,154.3 477.6,165.3 491.2,177.0 504.8,189.5 518.4,202.8 532.0,216.8 545.6,231.7 559.2,247.4 572.8,264.1 586.4,281.6 600.0,300.0"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+    <rect x="360" y="60" width="14" height="3" fill="#7dd3fc"/>
+    <text x="380" y="64" fill="#7dd3fc">open (ease-out)</text>
+    <rect x="360" y="80" width="14" height="3" fill="#f87171"/>
+    <text x="380" y="84" fill="#f87171">old close (ease-out again)</text>
+    <rect x="360" y="100" width="14" height="3" fill="#86efac"/>
+    <text x="380" y="104" fill="#86efac">new close (ease-in)</text>
+  </g>
+</svg>

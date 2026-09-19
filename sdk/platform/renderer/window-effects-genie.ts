@@ -149,6 +149,12 @@ interface RunGenieOpts {
   neck?: string;
   onPrimed?: () => void;
   /**
+   * Called every drawn frame with linear progress `raw`∈[0,1], *before*
+   * live rects are read. A concurrent slide (sheet parent) must move here
+   * so the mesh and the parent share one clock and land on the same frame.
+   */
+  onFrame?: (raw: number) => void;
+  /**
    * Pin endpoints before the final overlay redraw (e.g. sheet land). Runs
    * before `onFinish`; the mesh is then redrawn at progress=1 so the overlay
    * matches post-pin geometry.
@@ -289,6 +295,11 @@ export async function runGenie(
   // endpoint can track a moving element.
   const topLead = opts.neck === "top";
   function drawAt(raw: number) {
+    try {
+      opts.onFrame?.(raw);
+    } catch {
+      /* caller handles */
+    }
     const p = direction === "restore" ? 1 - raw : raw;
     const wr = winRectFn ? winRectFn() : winRectValue;
     const tr = tgtFn ? tgtFn() : staticTarget;
@@ -308,8 +319,9 @@ export async function runGenie(
   // can override (e.g. to match a concurrent slide) via opts.duration.
   //
   // Stamp `start` BEFORE onPrimed so a concurrent slide kicked from onPrimed
-  // (sheet open) shares this clock — starting the slide first and the genie
-  // clock after left the slide one tick ahead and caused an end handoff snap.
+  // can share this clock. Prefer `onFrame(raw)` for anything that must land
+  // on the same frame as the mesh (sheet parent slide): two rAF loops with
+  // two performance.now() starts always drift, even when the stamp is first.
   const duration =
     opts.duration ?? windowEffectsCompositor.animationDuration(BASE_DURATION) ?? BASE_DURATION;
   const start = performance.now();

@@ -247,18 +247,28 @@ console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 const CLIP_TOKEN = `clip-${Math.random().toString(36).slice(2, 8)}`;
 const clipOwns = await page.evaluate(async (token) => {
   const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
-  const { Box } = await import("/sdk/gui/toolkit.ts");
+  const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
+  const { desktopEnvironment } = await import("/js/ui-environment.ts");
   const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
-  const containerWidget = new Box().fixed().left(0).top(0).w(720).h(400);
-  const container = containerWidget.__deprecated_el;
-  document.body.appendChild(container);
+  // Mount through the toolkit: widgets no longer hand out their element
+  // (`__deprecated_el` is gone), so a body-level Surface hosts the container.
+  const containerWidget = new Box().w(720).h(400);
+  const stage = new Surface({ shadow: false })
+    .fixed()
+    .left(0)
+    .top(0)
+    .children([containerWidget])
+    .open(desktopEnvironment());
   // Deterministic clipboard source (headless readText would otherwise reject).
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: { readText: async () => token, writeText: async () => {} },
   });
   const handle = await qemuBackend.boot(containerWidget, profile, null, () => {});
-  const canvas = container.querySelector("canvas");
+  const canvas = [...document.querySelectorAll("body > * canvas")].find(
+    (c) => !c.closest(".yore-window") && c.width === 720,
+  );
+  if (!canvas) throw new Error("qemu boot mounted no canvas");
   canvas.focus();
   // Retry: re-click (each is a fresh clipboard pull) and re-probe until the
   // hub reflects ownership — the display-refresh drain can lag a slow boot.
@@ -273,7 +283,7 @@ const clipOwns = await page.evaluate(async (token) => {
     owns = await handle.clipboardOwnsProbe();
   }
   await handle.destroy();
-  containerWidget.dispose();
+  stage.dispose();
   return owns;
 }, CLIP_TOKEN);
 if (!clipOwns) fail("clipboard browser→hub did not take ownership of the qemu clipboard peer");

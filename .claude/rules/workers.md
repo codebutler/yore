@@ -36,6 +36,26 @@ owns the heavy state:
 - checkJs: type the worker's global as
   `const scope = /** @type {any} */ (self);` (tsc types `self` as `Window`).
 
+## A CLASSIC worker may not contain a runtime `import`
+
+A worker spawned without `{ type: "module" }` is parsed as a classic script,
+and the browser rejects a runtime `import … from` in one: "Cannot use import
+statement outside a module". `tsc` accepts the file and `bun test` never loads
+it as a classic script, so nothing but the browser notices. #971 introduced
+exactly this in three engines at once — BoxedWine, Executor and Machines' v86
+— and all three were dead on production for two weeks.
+
+- `import type` is fine: the transpiler erases it.
+- A worker that must stay classic (it `importScripts()` a vendored glue) loads
+  its ESM platform adapter with a dynamic `import(new URL(…, self.location.href))`
+  and holds messages until it resolves (`scummvm-worker.ts`, `boxed-worker.ts`).
+- A BLOB worker has no usable base URL, so even that fails: the page must pass
+  the adapter's ABSOLUTE URL in the first message (`v86-worker.ts`).
+- If the engine loads with `import()` and never `importScripts()`, just spawn a
+  module worker (`executor-window.ts`).
+- `js/classic-workers.test.ts` scans every classic worker source, including
+  ones passed by constant and ones re-spawned from a Blob. Keep it green.
+
 ## Existing off-thread homes (reuse, don't reinvent)
 
 - `js/tts/voices/macintalk-worker.js` — wasm speech synthesis.

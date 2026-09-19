@@ -11,7 +11,7 @@ summary: >
   showing one frame every five seconds because nothing told it a worker had
   drawn. The fix borrowed surface commits, frame callbacks and opaque regions
   from Wayland, and measuring everything shaped like the teapot found three
-  frozen engines, two dead ones, and two CI jobs nobody had seen fail.
+  frozen engines, three dead ones, and two CI jobs nobody had seen fail.
 ---
 
 The Utah teapot is 9,216 triangles. A phone from 2010 can spin it. So when the
@@ -301,6 +301,20 @@ cross toolchain builds both clients as static 32-bit binaries. A job gated on a
 rarely-touched path can rot for weeks, and the first person to touch the path
 inherits the repair.
 
+Getting that job past its build step exposed what it had been hiding. Seven
+of its eleven scenarios timed out, on a clean `main` and on the commit from
+before this whole session. Machines' x86 emulator was the third engine killed
+by the same refactor, with a twist: its worker is re-spawned from a Blob, so
+the new gate test could not see it, and a Blob has no base URL, so the adapter
+could not be loaded relatively even dynamically. The page now hands the worker
+an absolute URL, and the gate learned about indirect and Blob workers; it
+fails on the old file and passes on the new one. The scripts had rotted too.
+They reached into windows through a `$root` property the refactor removed, so
+the shared e2e helper now provides a test-only accessor, and two scripts
+stopped poking at removed widget internals. Four of eleven scenarios passed
+before. All eleven pass now, including a real Linux guest driving the desktop
+over a virtual socket.
+
 The same pass exercised the paths that had been wired on faith. Executor in
 framed mode drew 15 frames while its Mac menus opened and showed 15. BoxedWine's
 framed canvas turned out to be unreachable: the only filesystem that ships is
@@ -330,7 +344,7 @@ numbers above come from the readback-free script.
 - **Measure before optimizing, including the optimization you just proposed.**
   Damage tracking died to a 0.8 ms number. Frame pacing was born from a 43.
 - **Check what the instrument costs.** A readback per frame is a workload.
-- **Measure the neighbors.** Two engines were dead and three were frozen, and
+- **Measure the neighbors.** Three engines were dead and three were frozen, and
   the only reason any of it surfaced is that one fix was followed by measuring
   everything shaped like it.
 - **Distrust your own "can't".** The claim that minimized DOM could not be

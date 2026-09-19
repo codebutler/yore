@@ -69,6 +69,19 @@ measured close tops now match `t³` within a frame (0.25 → 0.015 vs 0.016,
 0.50 → 0.132 vs 0.125, 0.75 → 0.425 vs 0.422). The genie overlay ran on
 both sides; the mesh was never the liar.
 
+That got the *shape* right. They still didn't *land* together. The genie
+stamps `start = performance.now()`, draws frame 0, then `onPrimed` kicked
+a second rAF loop whose own `performance.now()` was already late. Two
+clocks, two last frames — the mesh could sit finished while the parent
+crept the last few pixels, or the other way around. A comment in
+`runGenie` claimed stamping the genie clock first made them share a
+clock. It didn't; it just picked who was ahead.
+
+The parent now moves inside `onFrame(raw)`, before the mesh re-reads its
+live glue rects. Same `raw`, same frame, and `onBeforeFinish` pins the
+exact end rect so the last overlay matches the live window. The
+independent `slideFrame` loop is only for the no-genie fallback.
+
 ## What I almost blamed
 
 The first close samples in a session without `CanvasDrawElement` finished in
@@ -91,3 +104,6 @@ window was already at 57. Query the host every frame.
   fades would have been a longer night.
 - **The fallback path deserves the same ease.** If hosts are off, close is
   still a slide home. It should still be the reverse of open.
+- **Two rAF loops with two `performance.now()` starts do not share a
+  clock.** Stamp-first is a comment, not a lock. Drive the follower from
+  the leader's `raw`.

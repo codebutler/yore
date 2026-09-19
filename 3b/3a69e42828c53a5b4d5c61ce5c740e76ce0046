@@ -1,0 +1,98 @@
+js/ash/sh-session.ts
+  s_590426b1711f9e::t_49854aa1a95161 147
+  s_590426b1711f9e::t_fa2a217ce66452 19
+  s_590426b1711f9e::t_65cdf1e02fb529 199
+  s_590426b1711f9e::t_5e29e0ba62b111 208
+js/shell/index.ts
+  s_590426b1711f9e::t_4d31bf3040529c 34
+js/kernel/wasi/vim-wasi.test.ts
+  s_590426b1711f9e::t_d193d029edac84 88
+  s_590426b1711f9e::t_aa8a9f3f6855c7 1-34,36-87,89-101
+  s_590426b1711f9e::t_81ad9163866688 35
+js/apps/terminal/session.ts
+  s_590426b1711f9e::t_f0b75b48da75ce 14
+  s_590426b1711f9e::t_650e7fb20d7242 43,45-46
+  s_590426b1711f9e::t_a0f4ebe45e8ec6 28-31
+js/kernel/wasi/host.ts
+  s_590426b1711f9e::t_4d34da1ce741f7 59-101
+  s_590426b1711f9e::t_3c04c5d3618c27 209
+  s_590426b1711f9e::t_ea144d4ae7a97c 292
+docs/terminal.md
+  s_590426b1711f9e::t_b9d4a0bda08706 2322-2326
+  s_590426b1711f9e::t_f0169741f9283e 1812
+  s_590426b1711f9e::t_60498f7a0658cb 1821-1823,1827-1829,1833
+  s_590426b1711f9e::t_d427326cc874ae 292
+  s_590426b1711f9e::t_a2b0099b2a4209 2317-2321,2331-2332
+  s_590426b1711f9e::t_cfa68ccdfb914b 2327-2330
+blog/2026-09-19-real-vim-in-the-yore-shell.md
+  s_590426b1711f9e::t_46e95cd2d36d72 1-118
+js/kernel/wasi/coreutils.ts
+  s_590426b1711f9e::t_803309df26ae09 266
+  s_590426b1711f9e::t_91821264f7f729 309
+  s_590426b1711f9e::t_0d0b43b2675acd 5-14
+  s_590426b1711f9e::t_2e8435c81e6a17 315-323
+  s_590426b1711f9e::t_6cbed85c76a835 114-119
+  s_590426b1711f9e::t_ed864932e78459 150-154
+  s_590426b1711f9e::t_3e0c431fa91408 34-35
+  s_590426b1711f9e::t_e944f211c6d469 145-149,155
+vendor/vim/LICENSE
+  s_590426b1711f9e::t_1c3494ce11a0ff 1-78
+vendor/vim/applets.json
+  s_590426b1711f9e::t_69617e0c484960 1
+vendor/vim/wasi-compat/include/pwd.h
+  s_56f8ccc711977f::t_b78f6854869df3 1-14
+vendor/vim/wasi-compat/include/sgtty.h
+  s_7fc1dbbb6b97fa::t_d1a26c101b493e 1-6
+vendor/vim/wasi-compat/include/sys/ioctl.h
+  s_7fc1dbbb6b97fa::t_280ea1c91a799f 1-5
+vendor/vim/wasi-compat/include/sys/resource.h
+  s_590426b1711f9e::t_18720588d265ba 1-16
+vendor/vim/wasi-compat/include/sys/wait.h
+  s_7fc1dbbb6b97fa::t_c1c03444c292c0 1-14
+vendor/vim/wasi-compat/include/termios.h
+  s_56f8ccc711977f::t_297c422c9204d5 1-91
+vendor/vim/wasi-compat/wasi_extra.h
+  s_590426b1711f9e::t_67697a06698b33 1-63
+vendor/vim/SOURCE.md
+  s_590426b1711f9e::t_c1b457b4d885b9 1-71
+vendor/vim/build.sh
+  s_590426b1711f9e::t_98d012cf08282d 1-154
+vendor/vim/wasi-compat/include/grp.h
+  s_590426b1711f9e::t_a2c72e68d085cf 1-9
+vendor/vim/wasi-compat/termstub.c
+  s_590426b1711f9e::t_7f3929e998a0ec 1-71
+vendor/vim/wasi-compat/wasi_vim_stubs.c
+  s_590426b1711f9e::t_4515f1cf37761f 1-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3b3a69e42828c53a5b4d5c61ce5c740e76ce0046",
+  "prompts": {},
+  "sessions": {
+    "s_56f8ccc711977f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "2e2db260-ac08-41c5-899e-e202f38050ff",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_590426b1711f9e": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "fee04117-1100-48a9-b4e1-8dc6a7258e97",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7fc1dbbb6b97fa": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "adb0e499-4db3-49e0-89b8-691b4414d259",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

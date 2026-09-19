@@ -97,15 +97,29 @@ export function onBrowserFault(fn: (fault: BrowserFault) => void): Dispose {
   return () => window.removeEventListener("error", handler);
 }
 
+/**
+ * Normalize a rejection reason to an Error. A reason that is itself an error
+ * event (a worker fault forwarded as a rejection) would otherwise stringify to
+ * "[object ErrorEvent]"; report its message and location instead.
+ */
+export function errorFromRejection(reason: unknown): Error {
+  if (reason instanceof Error) return reason;
+  if (isFaultEventLike(reason)) {
+    const fault = faultFromEvent(reason);
+    if (fault.error) return fault.error;
+    const at = fault.filename ? ` (${fault.filename}:${fault.line}:${fault.column})` : "";
+    const error = new Error(`${fault.message || "Worker error"}${at}`);
+    error.stack = "";
+    return error;
+  }
+  return new Error(String(reason ?? "Unhandled rejection"));
+}
+
 /** Observe unhandled promise failures normalized to Error. */
 export function onUnhandledError(fn: (error: Error) => void): Dispose {
   if (typeof window === "undefined") return () => {};
   const handler = (event: PromiseRejectionEvent): void => {
-    const error =
-      event.reason instanceof Error
-        ? event.reason
-        : new Error(String(event.reason ?? "Unhandled rejection"));
-    fn(error);
+    fn(errorFromRejection(event.reason));
   };
   window.addEventListener("unhandledrejection", handler);
   return () => window.removeEventListener("unhandledrejection", handler);

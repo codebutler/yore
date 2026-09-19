@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { faultFromEvent } from "./lifecycle.ts";
+import { errorFromRejection, faultFromEvent } from "./lifecycle.ts";
 
 describe("faultFromEvent", () => {
   test("passes an ordinary fault through", () => {
@@ -47,5 +47,28 @@ describe("faultFromEvent", () => {
       colno: 0,
     });
     expect(fault.error).toBe(error);
+  });
+});
+
+describe("errorFromRejection", () => {
+  test("passes an Error through", () => {
+    const error = new Error("boom");
+    expect(errorFromRejection(error)).toBe(error);
+  });
+
+  test("reports an error-event reason by message and location", () => {
+    const error = errorFromRejection({
+      error: null,
+      message: "Uncaught RuntimeError: unreachable",
+      filename: "w.js",
+      lineno: 9,
+      colno: 2,
+    });
+    expect(error.message).toBe("Uncaught RuntimeError: unreachable (w.js:9:2)");
+  });
+
+  test("stringifies anything else", () => {
+    expect(errorFromRejection("nope").message).toBe("nope");
+    expect(errorFromRejection(undefined).message).toBe("Unhandled rejection");
   });
 });

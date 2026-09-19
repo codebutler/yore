@@ -1,0 +1,19 @@
+blog/2026-09-19-the-paper-that-painted-the-palette.md
+  s_7fc1dbbb6b97fa::t_a70d21d10398c8 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "68daab21f66e7f32bff035c9c7ae432963e4c79c",
+  "prompts": {},
+  "sessions": {
+    "s_7fc1dbbb6b97fa": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "adb0e499-4db3-49e0-89b8-691b4414d259",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

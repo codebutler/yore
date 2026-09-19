@@ -1,0 +1,28 @@
+sdk/platform/compositor.ts
+  s_7fc1dbbb6b97fa::t_06a07b8f799c30 32
+  s_7fc1dbbb6b97fa::t_77304e558166f2 760-771
+sdk/platform/compositor.test.ts
+  s_7fc1dbbb6b97fa::t_07a30fcb05cdc4 22
+sdk/platform/hosted-canvas-clip.ts
+  s_7fc1dbbb6b97fa::t_e2b64479464b89 26-52
+sdk/platform/hosted-canvas-clip.test.ts
+  s_7fc1dbbb6b97fa::t_a7bf7da310943c 2-6
+  s_7fc1dbbb6b97fa::t_8f3ca3b8ee111c 8-37
+  s_7fc1dbbb6b97fa::t_15ad473bcae296 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0281d6489cb232ddd9327ddede14769003e7e8e2",
+  "prompts": {},
+  "sessions": {
+    "s_7fc1dbbb6b97fa": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "adb0e499-4db3-49e0-89b8-691b4414d259",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

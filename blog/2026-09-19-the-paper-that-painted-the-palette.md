@@ -79,3 +79,14 @@ clip the punch.
 And do not special-case Brush. The paper is just the first descendant
 canvas that was bigger than its scrollport. Terminal, Clock, Teapot, every
 engine framebuffer goes through the same loop.
+
+## The icons were in a box that was not a flex
+
+While the window was open, the tool wells showed the same class of
+"looks centered, isn't": each 32×32 button wrapped a 1em `.px-icon` in a
+22×22 `Span` that never centered its child, so the glyph sat high and left
+inside a well that *was* centered. Drop the span, size the `Icon` to 22×22,
+and the button's own `items/justify center` does the job. Eight tools
+measure `dx: 0, dy: 0` against their wells.
+
+![Brush tool wells with the eight glyphs centered in their 32×32 buttons](./assets/brush-paper-that-painted-the-palette/toolbox.png)

@@ -30,4 +30,36 @@ export async function suppressBootWindows(page, apps = BOOT_WINDOW_APPS) {
     setInterval(sweep, 250);
     addEventListener("DOMContentLoaded", sweep);
   }, apps);
+  await installWindowRootShim(page);
+}
+
+/**
+ * Test-only `win.$root`: the app's content shadow root.
+ *
+ * Windows used to carry a `$root` expando and dozens of e2e scripts read it
+ * (`win.$root.querySelector("canvas")`). The semantic-renderer migration (#971)
+ * removed every raw window expando, and with it the scripts' only way in —
+ * `win.querySelector` cannot pierce the shadow. The Machines suite had not run
+ * since (its build step died first), so nothing noticed.
+ *
+ * This restores the accessor for scripts only, from the DOM as it is: the
+ * first open shadow root under the window. Product code is untouched and
+ * still must not grow a `$root`.
+ */
+export async function installWindowRootShim(page) {
+  await page.addInitScript(() => {
+    if (Object.getOwnPropertyDescriptor(HTMLElement.prototype, "$root")) return;
+    Object.defineProperty(HTMLElement.prototype, "$root", {
+      configurable: true,
+      get() {
+        const queue = [...this.children];
+        while (queue.length) {
+          const el = queue.shift();
+          if (el.shadowRoot) return el.shadowRoot;
+          queue.push(...el.children);
+        }
+        return null;
+      },
+    });
+  });
 }

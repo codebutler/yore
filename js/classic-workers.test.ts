@@ -9,9 +9,47 @@ import { Glob } from "bun";
 import { dirname, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
-const SPAWN =
-  /new Worker\(\s*new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)\s*(,\s*\{[^}]*\})?\s*\)/g;
-const URL_CONST = /const (\w+) = new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g;
+/** `new URL("./x-worker.ts", import.meta.url)` — a worker source by name. */
+const WORKER_URL = /new URL\(\s*["']([^"']*worker[^"']*\.tsx?)["']\s*,\s*import\.meta\.url\s*\)/g;
+
+/** The argument text of every `new Worker(...)` call, parens balanced. */
+function workerCalls(source: string): string[] {
+  const calls: string[] = [];
+  let from = 0;
+  for (;;) {
+    const at = source.indexOf("new Worker(", from);
+    if (at < 0) return calls;
+    let depth = 0;
+    let end = at + "new Worker".length;
+    for (; end < source.length; end++) {
+      if (source[end] === "(") depth++;
+      else if (source[end] === ")" && --depth === 0) break;
+    }
+    calls.push(source.slice(at, end + 1));
+    from = end;
+  }
+}
+
+/**
+ * Worker sources a file spawns CLASSIC. A source named inside a
+ * `{ type: "module" }` call is a module worker. Any other worker source in a
+ * file that also makes a classic `new Worker(...)` call is treated as classic —
+ * that covers the indirect shapes: a `const URL = new URL(...)` passed by name,
+ * and a source that is fetched and re-spawned from a Blob (Machines' v86
+ * worker, which the first version of this test could not see).
+ */
+function classicWorkerSources(source: string): string[] {
+  const calls = workerCalls(source);
+  const isModule = (call: string) => /type:\s*["']module["']/.test(call);
+  if (!calls.some((call) => !isModule(call))) return [];
+  const moduleText = calls.filter(isModule).join("\n");
+  const targets = new Set<string>();
+  for (const match of source.matchAll(WORKER_URL)) {
+    const target = match[1] ?? "";
+    if (!moduleText.includes(target)) targets.add(target);
+  }
+  return [...targets];
+}
 
 /** Runtime import/export-from declarations at the start of a line. */
 function runtimeImports(source: string): string[] {
@@ -32,15 +70,7 @@ test("no classic worker contains a runtime import declaration", async () => {
       if (file.endsWith(".test.ts")) continue;
       const path = resolve(ROOT, dir, file);
       const source = await Bun.file(path).text();
-      const targets: string[] = [];
-      for (const match of source.matchAll(SPAWN)) {
-        if (!/type:\s*["']module["']/.test(match[2] ?? "")) targets.push(match[1] ?? "");
-      }
-      // `const WORKER_URL = new URL("./x.ts", import.meta.url)` … `new Worker(WORKER_URL)`
-      for (const match of source.matchAll(URL_CONST)) {
-        const classic = new RegExp(`new Worker\\(\\s*${match[1]}\\s*\\)`).test(source);
-        if (classic) targets.push(match[2] ?? "");
-      }
+      const targets = classicWorkerSources(source);
       for (const target of targets) {
         const workerPath = resolve(dirname(path), target);
         if (!(await Bun.file(workerPath).exists())) continue;

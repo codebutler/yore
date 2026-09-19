@@ -1,0 +1,21 @@
+blog/2026-09-18-the-teapot-that-drew-sixty-and-showed-none.md
+  s_1986287605283a::t_e2d663c0adc77c 14,304-317,347
+.claude/rules/workers.md
+  s_1986287605283a::t_e2d663c0adc77c 39-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "09f59740d938b0b2aea9838fa9d2f15ec7de245f",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

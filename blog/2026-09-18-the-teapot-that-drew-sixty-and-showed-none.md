@@ -4,13 +4,14 @@ date: 2026-09-18T13:12:48Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_b2dcb55e-80e8-442e-bab7-c23338c28247
 pr: https://github.com/codebutler/pc/pull/987
-tags: [html-in-canvas, compositor, workers, webgl, wayland, performance, debugging]
+tags: [html-in-canvas, compositor, workers, webgl, wayland, emulators, e2e, performance, debugging]
 summary: >
   The new Utah teapot demo was reported as very slow. It was rendering at a
   perfect 60 frames a second in its worker; the html-in-canvas compositor was
   showing one frame every five seconds because nothing told it a worker had
-  drawn. The fix borrowed two ideas from Wayland: surface commits and frame
-  callbacks.
+  drawn. The fix borrowed surface commits, frame callbacks and opaque regions
+  from Wayland, and measuring everything shaped like the teapot found three
+  frozen engines, two dead ones, and two CI jobs nobody had seen fail.
 ---
 
 The Utah teapot is 9,216 triangles. A phone from 2010 can spin it. So when the
@@ -202,16 +203,6 @@ Two smaller items closed with it. A window on another virtual desktop parks
 and resumes on switch. A surface shown only in a thumbnail now gets a frame
 callback on every other display frame, measured at exactly 30 a second.
 
-## A mistake worth admitting
-
-Midway through, one run reported 39 frames a second for the whole page and
-nearly sent the work toward GPU contention. The cause was the instrument. The
-pixel-hash script forces a GPU readback of a Retina-sized host canvas every
-frame, and on a busy desktop that readback is the likeliest load. That is an
-inference with one confirming run, not an A/B: the script without readbacks,
-counting only paint events, held 60 on the same desktop. The busy-desktop
-numbers above come from the readback-free script.
-
 ## The engines that were stale all along
 
 The first PR guessed that ScummVM and Wine had the same defect, and said so as
@@ -297,6 +288,36 @@ instrument instead of a theory: a flag-gated recorder that logs every frame
 gap with the longest overlapping main-thread task. A busy thread shows a long
 task the size of the gap. A throttled page shows a gap and no task at all.
 
+## The jobs nobody was running
+
+The last PR failed two end-to-end jobs, and neither failure was its own. They
+ran only because it touched `dev-server.py`, which sits in the shared path
+filter, and both failed identically on a clean `main`. The Atlas job waited on
+a CSS class that vanished when Atlas became a toolkit app. The guest-services
+job installed `gcc-multilib` to build 32-bit guest clients, and the runners had
+since become ARM64, where that package does not exist. An ARM64 container
+reproduced the `apt` failure exactly and proved the replacement: Ubuntu's i686
+cross toolchain builds both clients as static 32-bit binaries. A job gated on a
+rarely-touched path can rot for weeks, and the first person to touch the path
+inherits the repair.
+
+The same pass exercised the paths that had been wired on faith. Executor in
+framed mode drew 15 frames while its Mac menus opened and showed 15. BoxedWine's
+framed canvas turned out to be unreachable: the only filesystem that ships is
+Wine 11, whose display driver is always rootless, so that path is wired and
+cannot be run.
+
+## A mistake worth admitting
+
+Midway through, one run reported 39 frames a second for the whole page and
+nearly sent the work toward GPU contention. The cause was the instrument. The
+pixel-hash script forces a GPU readback of a Retina-sized host canvas every
+frame, and on a busy desktop that readback is the likeliest load. That is an
+inference with one confirming run, not an A/B: the script without readbacks,
+counting only paint events, held 60 on the same desktop. The busy-desktop
+numbers above come from the readback-free script.
+
+
 ## Lessons
 
 - **When the app's own work is trivially cheap, measure the path to the
@@ -309,7 +330,7 @@ task the size of the gap. A throttled page shows a gap and no task at all.
 - **Measure before optimizing, including the optimization you just proposed.**
   Damage tracking died to a 0.8 ms number. Frame pacing was born from a 43.
 - **Check what the instrument costs.** A readback per frame is a workload.
-- **Measure the neighbors.** Two engines were dead and four were frozen, and
+- **Measure the neighbors.** Two engines were dead and three were frozen, and
   the only reason any of it surfaced is that one fix was followed by measuring
   everything shaped like it.
 - **Distrust your own "can't".** The claim that minimized DOM could not be

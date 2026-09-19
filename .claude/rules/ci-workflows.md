@@ -182,6 +182,16 @@ builds it from source instead (`git clone felt/tippecanoe && make && make instal
 deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewhere
 (`gdal-bin`, `xorriso`, `unzip`) are fine on jammy.
 
+**The e2e runners are ARM64** (`runs-on: [self-hosted, linux, ARM64, lima]`), so
+an x86-only package fails at `apt-get` before any scenario runs. `gcc-multilib`
+(`gcc -m32`) has no arm64 candidate; building the i686 guest clients there
+needs the cross toolchain: `gcc-i686-linux-gnu libc6-dev-i386-cross`, invoked as
+`i686-linux-gnu-gcc`. `e2e.yml` picks by `uname -m`. Test an ARM step before
+pushing with `docker run --platform linux/arm64 ubuntu:24.04` — that reproduces
+the runner's apt view exactly. A job that only runs when a shared path changes
+(`dev-server.py`, `package.json`) can stay broken on `main` for weeks unseen,
+which is how this one did.
+
 **When you add a new workflow or a new `run: node …` / `bunx wrangler …` step,
 add the `setup-node@v4` pin and update this audit list.**
 

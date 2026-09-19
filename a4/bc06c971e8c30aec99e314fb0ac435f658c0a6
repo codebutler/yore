@@ -1,0 +1,22 @@
+blog/assets/sheet-slide-reverse/easing.svg
+  s_56f8ccc711977f::t_4ee6c15cb4648a 1-2,4-18,20-21,25,27,29,31-33
+  s_56f8ccc711977f::t_2fb5865997c852 3,19,22-24,26,28,30
+blog/2026-09-19-sheet-slide-was-not-a-reverse.md
+  s_56f8ccc711977f::t_2a4d721f5c9bcf 1-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a4bc06c971e8c30aec99e314fb0ac435f658c0a6",
+  "prompts": {},
+  "sessions": {
+    "s_56f8ccc711977f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "2e2db260-ac08-41c5-899e-e202f38050ff",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

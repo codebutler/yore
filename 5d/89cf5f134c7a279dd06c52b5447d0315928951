@@ -1,0 +1,24 @@
+js/apps/machines/backends/v86-worker.ts
+  s_1986287605283a::t_e021d40775b61f 1-9,33-46,57-58,258,271-273,695
+  s_1986287605283a::t_40fe0cf0bf1227 253-257,260-270
+js/classic-workers.test.ts
+  s_1986287605283a::t_cbbf5185203ea9 12-52,73
+js/apps/machines/backends/v86.ts
+  s_1986287605283a::t_e021d40775b61f 129-134,519
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5d89cf5f134c7a279dd06c52b5447d0315928951",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

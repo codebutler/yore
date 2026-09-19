@@ -229,7 +229,11 @@ for (let attempt = 0; attempt < 3 && !(cursorNone && /MOUSEABS \d/.test(clip)); 
     const dx = (step % 2 === 0 ? 1 : -1) * 6;
     await page.mouse.move(c.cx + dx, c.cy + dx, { steps: 2 });
     if (!cursorNone)
-      cursorNone = await page.evaluate(() => window.__vmCanvas.style.cursor === "none");
+      cursorNone = await page.evaluate(
+        // Computed, not inline: the toolkit applies cursors through its own
+        // style pipeline, so `style.cursor` is empty even when the cursor is hidden.
+        () => getComputedStyle(window.__vmCanvas).cursor === "none",
+      );
     step++;
     await page.waitForTimeout(250);
   }

@@ -19,6 +19,7 @@ test("window host paint reblits descendant canvases so buffer alpha is kept", as
   expect(source).toContain("child.shadowRoot");
   expect(source).toContain("canvasOverflowClip");
   expect(source).toContain("clipHostedCanvasBlit");
+  expect(source).toContain("overflowClientBlitRect");
   expect(source).toContain("ctx.clearRect(b.dx, b.dy, b.dw, b.dh)");
   expect(source).toContain(
     "ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh)",

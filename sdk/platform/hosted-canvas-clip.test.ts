@@ -1,5 +1,40 @@
 import { expect, test } from "bun:test";
-import { clipHostedCanvasBlit, intersectBlitRect } from "./hosted-canvas-clip.ts";
+import {
+  clipHostedCanvasBlit,
+  intersectBlitRect,
+  overflowClientBlitRect,
+} from "./hosted-canvas-clip.ts";
+
+test("overflowClientBlitRect is identity when the border box matches offset size", () => {
+  expect(
+    overflowClientBlitRect({ x: 10, y: 20, w: 200, h: 100 }, 200, 100, 1, 1, 183, 83, true, true),
+  ).toEqual({ x: 11, y: 21, w: 183, h: 83 });
+});
+
+test("overflowClientBlitRect scales local client metrics onto a transformed border box", () => {
+  // scale(2): 200×100 local offset becomes a 400×200 viewport box.
+  expect(
+    overflowClientBlitRect({ x: 10, y: 20, w: 400, h: 200 }, 200, 100, 1, 1, 183, 83, true, true),
+  ).toEqual({ x: 12, y: 22, w: 366, h: 166 });
+});
+
+test("overflowClientBlitRect leaves an unclipped axis unconstrained", () => {
+  const clip = overflowClientBlitRect(
+    { x: 0, y: 0, w: 200, h: 100 },
+    200,
+    100,
+    1,
+    1,
+    183,
+    83,
+    true,
+    false,
+  );
+  expect(clip?.x).toBe(1);
+  expect(clip?.w).toBe(183);
+  expect(clip?.y).toBe(-1e6);
+  expect(clip?.h).toBe(100 + 2e6);
+});
 
 test("intersectBlitRect returns the overlapping box", () => {
   expect(intersectBlitRect({ x: 0, y: 0, w: 480, h: 320 }, { x: 0, y: 0, w: 300, h: 200 })).toEqual(

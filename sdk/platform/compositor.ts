@@ -29,6 +29,7 @@ import { installFrameClockDebug } from "./frame-clock-debug.ts";
 import {
   clipHostedCanvasBlit,
   intersectBlitRect,
+  overflowClientBlitRect,
   type BlitRect,
   type CanvasBlit,
 } from "./hosted-canvas-clip.ts";
@@ -756,14 +757,18 @@ function overflowClientRect(el: Element): BlitRect | null {
   const clipY = cs.overflowY !== "visible";
   if (!clipX && !clipY) return null;
   const box = el.getBoundingClientRect();
-  const left = box.left + (Number.parseFloat(cs.borderLeftWidth) || 0);
-  const top = box.top + (Number.parseFloat(cs.borderTopWidth) || 0);
-  return {
-    x: clipX ? left : box.left - 1e6,
-    y: clipY ? top : box.top - 1e6,
-    w: clipX ? el.clientWidth : box.width + 2e6,
-    h: clipY ? el.clientHeight : box.height + 2e6,
-  };
+  const host = el as HTMLElement;
+  return overflowClientBlitRect(
+    { x: box.left, y: box.top, w: box.width, h: box.height },
+    host.offsetWidth,
+    host.offsetHeight,
+    Number.parseFloat(cs.borderLeftWidth) || 0,
+    Number.parseFloat(cs.borderTopWidth) || 0,
+    el.clientWidth,
+    el.clientHeight,
+    clipX,
+    clipY,
+  );
 }
 
 function canvasOverflowClip(canvas: HTMLCanvasElement, root: HTMLElement): BlitRect | null {

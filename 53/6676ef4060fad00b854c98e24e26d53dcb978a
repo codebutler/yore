@@ -1,0 +1,21 @@
+.github/workflows/e2e.yml
+  s_1986287605283a::t_b8b6bf3fb1e93d 311-324,326-327
+.claude/rules/ci-workflows.md
+  s_1986287605283a::t_fcb4472e2ea9b4 185-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "536676ef4060fad00b854c98e24e26d53dcb978a",
+  "prompts": {},
+  "sessions": {
+    "s_1986287605283a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2dcb55e-80e8-442e-bab7-c23338c28247",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

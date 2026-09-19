@@ -106,7 +106,22 @@ function cancelSheetSlide(frame: WindowHandle): void {
   sheetSlideTokens.delete(frame);
 }
 
-function slideFrame(frame: WindowHandle, left: number, top: number, duration: number): void {
+/** Open: get out of the way fast, then settle. Close must use the time-reverse
+ *  (`easeInCubic`) or the parent lurches home while the sheet is still large. */
+function easeOutCubic(t: number): number {
+  return 1 - (1 - t) ** 3;
+}
+function easeInCubic(t: number): number {
+  return t * t * t;
+}
+
+function slideFrame(
+  frame: WindowHandle,
+  left: number,
+  top: number,
+  duration: number,
+  ease: (t: number) => number = easeOutCubic,
+): void {
   const from = frame.liveFrame();
   const started = performance.now();
   const token = {};
@@ -114,7 +129,7 @@ function slideFrame(frame: WindowHandle, left: number, top: number, duration: nu
   const step = (now: number) => {
     if (sheetSlideTokens.get(frame) !== token) return;
     const t = Math.min(1, (now - started) / Math.max(1, duration));
-    const eased = 1 - Math.pow(1 - t, 3);
+    const eased = ease(t);
     frame.setFrame({
       left: from.left + (left - from.left) * eased,
       top: from.top + (top - from.top) * eased,
@@ -584,16 +599,16 @@ export function attachSheet(
         rect: liveCloseRect,
         duration: closeDuration,
         neck: "top",
-        onPrimed: () => slideFrame(parent, original.left, original.top, closeDuration),
+        onPrimed: () => slideFrame(parent, original.left, original.top, closeDuration, easeInCubic),
       }).catch(() => false);
       if (!warped) {
-        slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS);
+        slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS, easeInCubic);
         await new Promise<void>((resolve) => setTimeout(resolve, SHEET_SLIDE_MS));
       }
     } else {
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
-      slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS);
+      slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS, easeInCubic);
       nativeFrame.style.opacity = "0";
       await new Promise<void>((resolve) => setTimeout(resolve, SHEET_SLIDE_MS));
     }

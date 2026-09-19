@@ -34,7 +34,7 @@ await page.evaluate(async () => {
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
-const canvas = page.locator('.yore-window[app="atlas"] .atlas-canvas');
+const canvas = page.locator('.yore-window[app="atlas"] canvas');
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(1200);
 await win.screenshot({ path: `${OUT}/atlas-base.png` });
@@ -69,6 +69,10 @@ const installed = await page.evaluate(async (base) => {
     }
   };
   const ui = {
+    // The wizard always shows Choose Components now, even for one disc.
+    async chooseComponents(o) {
+      return o.components.map((c) => c.pkgId);
+    },
     begin: () => ({ signal: new AbortController().signal }),
     progress() {},
     async fail() {
@@ -91,13 +95,10 @@ const installed = await page.evaluate(async (base) => {
 //    toolbar button opens the edition shelf (body-mounted .yore-context-menu);
 //    selecting an edition mounts the installed disc and reloads the dataset
 //    (js/apps/atlas/index.js selectEdition → "<label> loaded.").
-await win.locator(".atlas-detail").click();
+await win.locator("button:has(.px-database)").click();
 await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.locator(".yore-context-menu").getByText("Detailed — Natural Earth").click();
-await page
-  .locator('.yore-window[app="atlas"] .atlas-msg')
-  .filter({ hasText: "Detailed loaded" })
-  .waitFor({ timeout: 20000 });
+await win.getByText("Detailed loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>
   import("/js/apps/atlas/data-source.ts").then((m) => m.editionInstalled("atlas-data")),

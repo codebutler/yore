@@ -34,7 +34,7 @@ await page.evaluate(async () => {
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
-const canvas = page.locator('.yore-window[app="atlas"] .atlas-canvas');
+const canvas = page.locator('.yore-window[app="atlas"] canvas');
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
@@ -66,6 +66,10 @@ const info = await page.evaluate(
       }
     };
     const ui = {
+      // The wizard always shows Choose Components now, even for one disc.
+      async chooseComponents(o) {
+        return o.components.map((c) => c.pkgId);
+      },
       begin: () => ({ signal: new AbortController().signal }),
       progress() {},
       async fail() {
@@ -91,13 +95,11 @@ const info = await page.evaluate(
 );
 
 // Pick the edition from the toolbar menu — selectEdition emits "<label> loaded.".
-await win.locator(".atlas-detail").click();
+await win.locator("button:has(.px-database)").click();
 await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.locator(".yore-context-menu").getByText(LABEL).click();
-await page
-  .locator('.yore-window[app="atlas"] .atlas-msg')
-  .filter({ hasText: `${LABEL} loaded` })
-  .waitFor({ timeout: 20000 });
+// The status message is a plain toolkit Span now; match its text in the window.
+await win.getByText(`${LABEL} loaded`).waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);
 await win.screenshot({ path: OUT });
 console.log("mounted:", info.mp, "| out:", OUT, "| errors:", errors.length, errors.slice(0, 2));

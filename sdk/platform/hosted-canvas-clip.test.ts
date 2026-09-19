@@ -1,0 +1,136 @@
+import { expect, test } from "bun:test";
+import { clipHostedCanvasBlit, intersectBlitRect } from "./hosted-canvas-clip.ts";
+
+test("intersectBlitRect returns the overlapping box", () => {
+  expect(intersectBlitRect({ x: 0, y: 0, w: 480, h: 320 }, { x: 0, y: 0, w: 300, h: 200 })).toEqual(
+    {
+      x: 0,
+      y: 0,
+      w: 300,
+      h: 200,
+    },
+  );
+  expect(
+    intersectBlitRect({ x: 100, y: 50, w: 480, h: 320 }, { x: 80, y: 40, w: 200, h: 100 }),
+  ).toEqual({
+    x: 100,
+    y: 50,
+    w: 180,
+    h: 90,
+  });
+});
+
+test("intersectBlitRect is null when the boxes miss", () => {
+  expect(intersectBlitRect({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 0, w: 10, h: 10 })).toBeNull();
+  expect(intersectBlitRect({ x: 0, y: 0, w: 10, h: 10 }, { x: 0, y: 10, w: 10, h: 10 })).toBeNull();
+});
+
+test("clipHostedCanvasBlit keeps a fully visible 1:1 canvas", () => {
+  expect(clipHostedCanvasBlit({ x: 10, y: 20, w: 480, h: 320 }, [], 480, 320)).toEqual({
+    sx: 0,
+    sy: 0,
+    sw: 480,
+    sh: 320,
+    dx: 10,
+    dy: 20,
+    dw: 480,
+    dh: 320,
+  });
+});
+
+test("clipHostedCanvasBlit maps a scrollport clip back onto the backing store", () => {
+  // 480×320 paper sitting at (100, 50); overflow client is 300×200 at the
+  // same origin — the visible top-left of the paper.
+  expect(
+    clipHostedCanvasBlit(
+      { x: 100, y: 50, w: 480, h: 320 },
+      [{ x: 100, y: 50, w: 300, h: 200 }],
+      480,
+      320,
+    ),
+  ).toEqual({
+    sx: 0,
+    sy: 0,
+    sw: 300,
+    sh: 200,
+    dx: 100,
+    dy: 50,
+    dw: 300,
+    dh: 200,
+  });
+});
+
+test("clipHostedCanvasBlit maps a scrolled dest onto the matching source pixels", () => {
+  // Paper scrolled up 150 CSS px (dest top is above the clip).
+  expect(
+    clipHostedCanvasBlit(
+      { x: 100, y: -100, w: 480, h: 320 },
+      [{ x: 100, y: 50, w: 300, h: 200 }],
+      480,
+      320,
+    ),
+  ).toEqual({
+    sx: 0,
+    sy: 150,
+    sw: 300,
+    sh: 170,
+    dx: 100,
+    dy: 50,
+    dw: 300,
+    dh: 170,
+  });
+});
+
+test("clipHostedCanvasBlit scales source when dest is a retina box", () => {
+  // CSS 480×320 at dpr 2 → dest 960×640, backing still 480×320.
+  expect(
+    clipHostedCanvasBlit(
+      { x: 0, y: 0, w: 960, h: 640 },
+      [{ x: 0, y: 0, w: 600, h: 400 }],
+      480,
+      320,
+    ),
+  ).toEqual({
+    sx: 0,
+    sy: 0,
+    sw: 300,
+    sh: 200,
+    dx: 0,
+    dy: 0,
+    dw: 600,
+    dh: 400,
+  });
+});
+
+test("clipHostedCanvasBlit intersects every clip including the host bounds", () => {
+  const blit = clipHostedCanvasBlit(
+    { x: -20, y: 10, w: 480, h: 320 },
+    [
+      { x: 0, y: 0, w: 200, h: 180 },
+      { x: 0, y: 0, w: 400, h: 300 },
+    ],
+    480,
+    320,
+  );
+  expect(blit).toEqual({
+    sx: 20,
+    sy: 0,
+    sw: 200,
+    sh: 170,
+    dx: 0,
+    dy: 10,
+    dw: 200,
+    dh: 170,
+  });
+});
+
+test("clipHostedCanvasBlit is null when clips miss the dest", () => {
+  expect(
+    clipHostedCanvasBlit(
+      { x: 0, y: 0, w: 100, h: 100 },
+      [{ x: 200, y: 0, w: 50, h: 50 }],
+      100,
+      100,
+    ),
+  ).toBeNull();
+});

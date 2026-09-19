@@ -143,6 +143,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   const canvasHost = new Box()
     .grow()
     .minW(0)
+    .minH(0)
     .relative()
     .scroll()
     .borderTop(accent(0.55))
@@ -207,7 +208,13 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     .minH(36)
     .children([currentSwatch, palette]);
 
-  const rightCol = new Box().flexCol().grow().minW(0).gap(6).children([canvasHost, paletteBand]);
+  const rightCol = new Box()
+    .flexCol()
+    .grow()
+    .minW(0)
+    .minH(0)
+    .gap(6)
+    .children([canvasHost, paletteBand]);
 
   const workspace = new Box()
     .flexRow()

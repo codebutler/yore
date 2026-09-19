@@ -1,0 +1,20 @@
+blog/2026-09-19-sheet-slide-was-not-a-reverse.md
+  s_56f8ccc711977f::t_983e97326942c9 72-84
+  s_56f8ccc711977f::t_3639dc92fb7002 107-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d07f2dfe5d0a54f7cbe24832a4fba9bd4db0ed43",
+  "prompts": {},
+  "sessions": {
+    "s_56f8ccc711977f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "2e2db260-ac08-41c5-899e-e202f38050ff",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

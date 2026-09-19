@@ -38,7 +38,7 @@
     <category term="e2e"/>
     <category term="performance"/>
     <category term="debugging"/>
-    <summary>The new Utah teapot demo was reported as very slow. It was rendering at a perfect 60 frames a second in its worker; the html-in-canvas compositor was showing one frame every five seconds because nothing told it a worker had drawn. The fix borrowed surface commits, frame callbacks and opaque regions from Wayland, and measuring everything shaped like the teapot found three frozen engines, two dead ones, and two CI jobs nobody had seen fail.</summary>
+    <summary>The new Utah teapot demo was reported as very slow. It was rendering at a perfect 60 frames a second in its worker; the html-in-canvas compositor was showing one frame every five seconds because nothing told it a worker had drawn. The fix borrowed surface commits, frame callbacks and opaque regions from Wayland, and measuring everything shaped like the teapot found three frozen engines, three dead ones, and two CI jobs nobody had seen fail.</summary>
     <link rel="related" href="https://github.com/codebutler/pc/pull/987" title="Pull request"/>
     <link rel="related" href="https://claude.ai/code/session_b2dcb55e-80e8-442e-bab7-c23338c28247" title="Session"/>
     <content type="text/markdown" src="2026-09-18-the-teapot-that-drew-sixty-and-showed-none.md"/>

@@ -1,0 +1,19 @@
+blog/2026-09-19-real-vim-in-the-yore-shell.md
+  s_590426b1711f9e::t_b69c304cf5f0c1 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fa9cb76193293feb5fc259afca744bb1a801b895",
+  "prompts": {},
+  "sessions": {
+    "s_590426b1711f9e": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "fee04117-1100-48a9-b4e1-8dc6a7258e97",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

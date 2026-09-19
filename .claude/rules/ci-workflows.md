@@ -182,13 +182,21 @@ builds it from source instead (`git clone felt/tippecanoe && make && make instal
 deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewhere
 (`gdal-bin`, `xorriso`, `unzip`) are fine on jammy.
 
-**The e2e runners are ARM64** (`runs-on: [self-hosted, linux, ARM64, lima]`), so
+**The e2e runners are ARM64 Ubuntu 24.04 (noble)** — `runs-on: [self-hosted,
+linux, ARM64, lima]`, and the job log's apt sources read `ports.ubuntu.com …
+noble`. That is NOT the jammy image described above for the Namespace profiles;
+read the apt lines in a job's own log before assuming a release. So
 an x86-only package fails at `apt-get` before any scenario runs. `gcc-multilib`
 (`gcc -m32`) has no arm64 candidate; building the i686 guest clients there
 needs the cross toolchain: `gcc-i686-linux-gnu libc6-dev-i386-cross`, invoked as
 `i686-linux-gnu-gcc`. `e2e.yml` picks by `uname -m`. Test an ARM step before
-pushing with `docker run --platform linux/arm64 ubuntu:24.04` — that reproduces
-the runner's apt view exactly. A job that only runs when a shared path changes
+pushing with `docker run --platform linux/arm64 ubuntu:24.04` (match the release
+the job log shows) — that reproduces the runner's apt view.
+
+`e2e.yml` runs on `pull_request_target`, so a PR executes the BASE branch's
+workflow file with the PR head's scripts. A fix to a script is tested by the
+PR; a fix to `e2e.yml` itself is NOT exercised until it merges — watch the
+push-to-`main` run afterwards. A job that only runs when a shared path changes
 (`dev-server.py`, `package.json`) can stay broken on `main` for weeks unseen,
 which is how this one did.
 

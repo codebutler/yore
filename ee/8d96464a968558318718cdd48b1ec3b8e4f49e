@@ -1,0 +1,23 @@
+sdk/platform/renderer/dialog-host.test.ts
+  s_56f8ccc711977f::t_ace651a0b571de 19-22,24-25
+  s_56f8ccc711977f::t_14add6b2f1862e 15-18,23,26-33
+sdk/platform/renderer/dialog-host.ts
+  s_56f8ccc711977f::t_8ccdde2072d945 109-124,132
+  s_56f8ccc711977f::t_f1b994e0415453 602,605,611
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ee8d96464a968558318718cdd48b1ec3b8e4f49e",
+  "prompts": {},
+  "sessions": {
+    "s_56f8ccc711977f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "2e2db260-ac08-41c5-899e-e202f38050ff",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

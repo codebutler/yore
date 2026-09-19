@@ -12,6 +12,26 @@ test("sheet open holds composite alpha at 0 until the genie overlay is primed", 
   expect(primed).not.toContain("setWindowHostAlpha(nativeFrame, 1)");
 });
 
+test("sheet genie drives the parent slide on the mesh clock", async () => {
+  const source = await Bun.file(new URL("./dialog-host.ts", import.meta.url)).text();
+  const appear = source.slice(
+    source.indexOf("const appear ="),
+    source.indexOf("const performDismiss"),
+  );
+  const dismiss = source.slice(source.indexOf("const performDismiss"));
+  expect(appear).toContain("onFrame:");
+  expect(appear).toContain("easeOutCubic(raw)");
+  expect(appear).toContain("onBeforeFinish");
+  expect(appear).toContain("genieOwnsSlide = true");
+  expect(dismiss).toContain("onFrame:");
+  expect(dismiss).toContain("easeInCubic(raw)");
+  expect(dismiss).toContain("onBeforeFinish");
+  const primed = appear.slice(appear.indexOf("onPrimed"), appear.indexOf("onFrame"));
+  expect(primed).not.toContain("slideFrame");
+  const dismissPrimed = dismiss.slice(dismiss.indexOf("onPrimed"), dismiss.indexOf("onFrame"));
+  expect(dismissPrimed).not.toContain("slideFrame");
+});
+
 test("sheet parent close slide is the time-reverse of the open ease", async () => {
   const source = await Bun.file(new URL("./dialog-host.ts", import.meta.url)).text();
   expect(source).toContain("function easeOutCubic");

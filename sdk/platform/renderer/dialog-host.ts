@@ -129,11 +129,7 @@ function slideFrame(
   const step = (now: number) => {
     if (sheetSlideTokens.get(frame) !== token) return;
     const t = Math.min(1, (now - started) / Math.max(1, duration));
-    const eased = ease(t);
-    frame.setFrame({
-      left: from.left + (left - from.left) * eased,
-      top: from.top + (top - from.top) * eased,
-    });
+    applySlideFrame(frame, from, left, top, ease(t));
     if (t < 1) requestAnimationFrame(step);
     else {
       frame.setFrame({ left, top });
@@ -141,6 +137,19 @@ function slideFrame(
     }
   };
   step(started);
+}
+
+function applySlideFrame(
+  frame: WindowHandle,
+  from: { left: number; top: number },
+  left: number,
+  top: number,
+  eased: number,
+): void {
+  frame.setFrame({
+    left: from.left + (left - from.left) * eased,
+    top: from.top + (top - from.top) * eased,
+  });
 }
 
 let dialogHostStyleSheet: CSSStyleSheet | null = null;
@@ -333,6 +342,7 @@ export function attachSheet(
     : SHEET_SLIDE_MS;
   let pendingParentTarget: { left: number; top: number } | null = null;
   let parentSlideStarted = !genieAtAttach;
+  let genieOwnsSlide = false;
   const startParentSlide = () => {
     if (parentSlideStarted) return;
     parentSlideStarted = true;
@@ -355,7 +365,7 @@ export function attachSheet(
     const layout = sheetLayout(original, sheetRect, areaProvider(), titlebarHeight(parent));
     if (layout.parentLeft !== original.left || layout.parentTop !== original.top) {
       pendingParentTarget = { left: layout.parentLeft, top: layout.parentTop };
-      if (parentSlideStarted)
+      if (parentSlideStarted && !genieOwnsSlide)
         slideFrame(parent, layout.parentLeft, layout.parentTop, slideDuration);
     }
   };
@@ -534,7 +544,18 @@ export function attachSheet(
         duration,
         neck: "top",
         onPrimed: () => {
-          startParentSlide();
+          parentSlideStarted = true;
+          genieOwnsSlide = true;
+          cancelSheetSlide(parent);
+        },
+        onFrame: (raw) => {
+          const target = pendingParentTarget;
+          if (!target) return;
+          applySlideFrame(parent, original, target.left, target.top, easeOutCubic(raw));
+        },
+        onBeforeFinish: () => {
+          const target = pendingParentTarget;
+          if (target) parent.setFrame({ left: target.left, top: target.top });
         },
         onFinish: () => {
           if (identitiesCurrent()) {
@@ -544,7 +565,9 @@ export function attachSheet(
         },
       }).catch(() => false);
       sheetDbg("appear genie", { warped });
+      genieOwnsSlide = false;
       if (!warped) {
+        parentSlideStarted = false;
         startParentSlide();
         restoreNativePresentation();
       }
@@ -594,13 +617,24 @@ export function attachSheet(
       setWindowHostSkipped(nativeFrame, true);
       const closeDuration = windowEffectsCompositor.animationDuration(GENIE_MS);
       const liveCloseRect = () => glueRects(capturedRect).sheet;
+      const parked = parent.liveFrame();
       const warped = await runGenie(nativeFrame, neckRect, "minimize", {
         snapshot,
         rect: liveCloseRect,
         duration: closeDuration,
         neck: "top",
-        onPrimed: () => slideFrame(parent, original.left, original.top, closeDuration, easeInCubic),
+        onPrimed: () => {
+          genieOwnsSlide = true;
+          cancelSheetSlide(parent);
+        },
+        onFrame: (raw) => {
+          applySlideFrame(parent, parked, original.left, original.top, easeInCubic(raw));
+        },
+        onBeforeFinish: () => {
+          parent.setFrame({ left: original.left, top: original.top });
+        },
       }).catch(() => false);
+      genieOwnsSlide = false;
       if (!warped) {
         slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS, easeInCubic);
         await new Promise<void>((resolve) => setTimeout(resolve, SHEET_SLIDE_MS));

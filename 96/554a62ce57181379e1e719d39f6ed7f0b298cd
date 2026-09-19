@@ -1,0 +1,23 @@
+sdk/platform/lifecycle.test.ts
+  s_d1f46a5987c6c0::t_4af94ce2e289c9 1-51
+js/bsod.ts
+  s_d1f46a5987c6c0::t_0101861cdc01b6 95-107
+sdk/platform/lifecycle.ts
+  s_d1f46a5987c6c0::t_0811c6d887de53 46-72,78-88,90-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "96554a62ce57181379e1e719d39f6ed7f0b298cd",
+  "prompts": {},
+  "sessions": {
+    "s_d1f46a5987c6c0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fa5b6008-a880-4c8e-ba29-f6285dd57088",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

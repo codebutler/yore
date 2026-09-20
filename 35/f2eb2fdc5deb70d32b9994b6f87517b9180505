@@ -1,0 +1,72 @@
+sdk/platform/compositor.test.ts
+  s_be9c75076942e4::t_07826da3c7c410 121-124,128-136
+  s_be9c75076942e4::t_e0391996ffa5c9 125-127
+sdk/platform/compositor.ts
+  s_be9c75076942e4::t_98efaa031e54ea 958-963,966
+  s_be9c75076942e4::t_eb1a4e2dc2b47c 1551
+sdk/gui/widget-kernel.ts
+  s_be9c75076942e4::t_74ffc0e06c7369 1552
+  s_a62e6c71d77d7d::t_763a63407d9b9b 1298
+  s_be9c75076942e4::t_6f89b0f63024db 1074
+  s_be9c75076942e4::t_583034e8c97206 1372,1379,1386
+  s_be9c75076942e4::t_2fa0ab998e7816 1084
+  s_be9c75076942e4::t_e91889cff00f8e 1401,1408,1415,1422
+  s_be9c75076942e4::t_3f2d4f44474eba 1184
+  s_be9c75076942e4::t_b8b34f9ca9e3bc 1197
+  s_be9c75076942e4::t_99ba0fd6d0bb3e 249-257
+  s_be9c75076942e4::t_7466c3ce06844a 1165
+  s_be9c75076942e4::t_3eff137df3c338 1115
+  s_be9c75076942e4::t_4d762aa4bdf0c6 1335,1342,1349
+  s_be9c75076942e4::t_b6f779452aa31b 1156
+  s_be9c75076942e4::t_fc9c7227ed376a 1102
+  s_be9c75076942e4::t_5f0c540ed06d76 1329,1356,1364,1393,1431
+  s_be9c75076942e4::t_5d58cc4c11a22a 1437,1440
+  s_be9c75076942e4::t_b0437b8cc574e7 190-193,200
+  s_be9c75076942e4::t_d4eb0ba7d97e2c 1429-1436,1438-1439
+sdk/gui/widget-kernel.test.ts
+  s_be9c75076942e4::t_2137d0abd8b682 1206,1208-1210,1214-1227,1244-1245
+  s_be9c75076942e4::t_71003db8e4c3e7 1231,1233,1236-1238,1240-1242,1244-1245
+  s_be9c75076942e4::t_69a0c7217035ed 1207,1211-1213,1228,1232,1234-1235,1239,1243
+.github/workflows/e2e.yml
+  s_be9c75076942e4::t_c7ad63084809ae 98
+sdk/gui/widgets/code-editor.ts
+  s_be9c75076942e4::t_1282925ba55e65 37
+sdk/gui/widgets/rich-text-editor.ts
+  s_be9c75076942e4::t_31ef20a85e2bb1 32
+sdk/gui/widgets/web-view.test.ts
+  s_be9c75076942e4::t_e1c2a42b07eaf3 72-81
+  s_be9c75076942e4::t_5c741baadea648 2
+sdk/gui/widgets/camera-source.ts
+  s_be9c75076942e4::t_b8c66762027e97 72
+sdk/gui/widgets/slide.ts
+  s_be9c75076942e4::t_9aba5577832798 129
+sdk/gui/internal/window-frame/frame-node.ts
+  s_be9c75076942e4::t_0c6eb72d57be0b 54-57
+sdk/gui/widgets/window.test.ts
+  s_be9c75076942e4::t_724c637834477b 396-403,409-411
+  s_be9c75076942e4::t_46c22f0bc32a63 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "35f2eb2fdc5deb70d32b9994b6f87517b9180505",
+  "prompts": {},
+  "sessions": {
+    "s_a62e6c71d77d7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "266e1f25-8b0e-472b-bbdd-e58917761048",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_be9c75076942e4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0ebb50e-901c-4faf-9cea-67765a3a8c4e",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

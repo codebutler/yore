@@ -31,7 +31,7 @@ const enc = new TextEncoder();
 // and hands them the LIVE window size via ctx.winsize (ioctl TIOCGWINSZ, #119)
 // instead of the COLUMNS/LINES env. Mirrors the ash backend's FULLSCREEN set in
 // sh-session.js.
-const FULLSCREEN = new Set(["vi"]);
+const FULLSCREEN = new Set(["vi", "vim"]);
 
 /** Adapt a VFS to exec's hook (read whole-file / write+truncate / append /
  * list). The terminal app passes the real js/vfs; tests pass a MemVfs adapter. */

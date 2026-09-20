@@ -3,6 +3,9 @@ export const manifest = {
   // Renamed from Weave: old `/Apps/Studio/Weave.app` aliases + Quick Launch pins
   // keep resolving. See `formerLabels` on AppManifest + `appEntries()`.
   formerLabels: ["Weave"],
+  // Every app id implicitly claims a scheme, so the rename moved `weave:` to
+  // `spin:`. Keep the old one opening the app.
+  schemes: ["weave"],
   kind: "app",
   category: "studio",
   icon: "px-spin-web", // corner spider web — you Spin the web, others Surf it (px-globe)

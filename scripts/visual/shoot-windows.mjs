@@ -186,7 +186,8 @@ await page.evaluate(async (screenName) => {
       import("/vendor/noble-secp/noble-secp.mjs"),
       import("/js/identity.ts"),
       import("/js/net-fs/identity.ts"),
-      import("/js/apps/spin/store.ts"),
+      // A baseline revision from before the Weave → Spin rename only has the old path.
+      import("/js/apps/spin/store.ts").catch(() => import("/js/apps/weave/store.ts")),
       import("/js/vfs/index.ts"),
     ]);
   const nostrPrivKey = new Uint8Array(32).fill(1);

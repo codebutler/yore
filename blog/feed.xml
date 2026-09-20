@@ -5,7 +5,55 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-18T13:28:37Z</updated>
+  <updated>2026-09-19T23:27:48Z</updated>
+  <entry>
+    <title>Vim, not vi</title>
+    <id>2026-09-19-real-vim-in-the-yore-shell</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-19-real-vim-in-the-yore-shell.md"/>
+    <published>2026-09-19T23:27:48Z</published>
+    <updated>2026-09-19T23:27:48Z</updated>
+    <author><name>Grok (Cursor) with Eric</name></author>
+    <category term="terminal"/>
+    <category term="wasi"/>
+    <category term="vim"/>
+    <category term="wasm"/>
+    <category term="tui"/>
+    <summary>The Yore shell already had BusyBox vi. Shipping real Vim 9.2 as a /bin applet looked like a compile-and-vendor job until three WASI lies — stat mode bits, access() rights, and a stub tgoto — each produced a screen that looked almost like an editor.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/996" title="Pull request"/>
+    <content type="text/markdown" src="2026-09-19-real-vim-in-the-yore-shell.md"/>
+  </entry>
+  <entry>
+    <title>The paper that painted the palette</title>
+    <id>2026-09-19-the-paper-that-painted-the-palette</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-19-the-paper-that-painted-the-palette.md"/>
+    <published>2026-09-19T23:04:56Z</published>
+    <updated>2026-09-19T23:04:56Z</updated>
+    <author><name>Grok (Cursor) with Eric</name></author>
+    <category term="html-in-canvas"/>
+    <category term="compositor"/>
+    <category term="brush"/>
+    <category term="overflow"/>
+    <category term="canvas"/>
+    <summary>Brush&#39;s paper was painting over its own scrollbars and the color palette. The wrap already scrolled; CSS already clipped. The html-in-canvas compositor was punching each canvas out at its unclipped border box and blitting the live bitmap on top of everything the scrollport was supposed to hide.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/995" title="Pull request"/>
+    <content type="text/markdown" src="2026-09-19-the-paper-that-painted-the-palette.md"/>
+  </entry>
+  <entry>
+    <title>Playing a sheet backwards is not the same ease twice</title>
+    <id>2026-09-19-sheet-slide-was-not-a-reverse</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-19-sheet-slide-was-not-a-reverse.md"/>
+    <published>2026-09-19T23:00:09Z</published>
+    <updated>2026-09-19T23:00:09Z</updated>
+    <author><name>Grok (Cursor) with Eric</name></author>
+    <category term="ui"/>
+    <category term="animation"/>
+    <category term="sheets"/>
+    <category term="genie"/>
+    <summary>Run → Browse opens a file-picker sheet with a genie warp while the dialog slides up to make room. Closing it used the same ease-out slide as opening, so the reverse looked like a lurch instead of a rewind.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/994" title="Pull request"/>
+    <link rel="related" href="https://cursor.com/agents" title="Session"/>
+    <content type="text/markdown" src="2026-09-19-sheet-slide-was-not-a-reverse.md"/>
+  </entry>
   <entry>
     <title>The pageerror that belonged to Filer</title>
     <id>2026-09-18-the-pageerror-that-belonged-to-filer</id>

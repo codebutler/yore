@@ -1297,6 +1297,8 @@ export interface SemanticsState {
     | "treeitem";
   readonly label?: string;
   readonly description?: string;
+  /** Exclude the whole subtree from focus, hit testing and accessibility. */
+  readonly inert?: boolean;
   readonly focusable?: boolean;
   readonly tabIndex?: number;
   readonly orientation?: "horizontal" | "vertical";

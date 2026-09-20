@@ -1,0 +1,44 @@
+scripts/renderer/native-desktop-inventory-core.mjs
+  s_8b3de3bc9292e2::t_bfa35b3b7774f0 9-16,18-21,698,818-824
+  s_8b3de3bc9292e2::t_9367342106bbf2 269-279
+  s_8b3de3bc9292e2::t_86855c18c0dd4b 6-7,107-108,626-631,635,749,800-801,825-828
+  s_8b3de3bc9292e2::t_6980ca3804abf9 17
+scripts/renderer/check-native-desktop-inventory.mjs
+  s_8b3de3bc9292e2::t_82933628a8d96a 33-35
+js/app-catalog.ts
+  s_8b3de3bc9292e2::t_baa8d0e6ec263b 236,345
+  s_8b3de3bc9292e2::t_e8e5fcea785985 124
+  s_8b3de3bc9292e2::t_322bfc8872f50e 1-123,125-235,237-344
+js/app-registry-types.ts
+  s_8b3de3bc9292e2::t_3cab423c9b1c75 1-79
+js/app-registry.ts
+  s_8b3de3bc9292e2::t_671d5ee1007249 1-2,5-12
+  s_8b3de3bc9292e2::t_baa8d0e6ec263b 3,13-16
+  s_8b3de3bc9292e2::t_ec0844eebbde3d 4
+scripts/renderer/native-desktop-inventory.test.ts
+  s_8b3de3bc9292e2::t_a1102bbdf53cf5 7,138-140,147-148,154
+  s_8b3de3bc9292e2::t_107eda19028205 8,20
+  s_8b3de3bc9292e2::t_bfa35b3b7774f0 9,141-143,146,149,153
+  s_8b3de3bc9292e2::t_41657c0cee7666 14,144-145,150,152,155
+  s_8b3de3bc9292e2::t_884835e418c8a7 151,156-157
+js/app-catalog.test.ts
+  s_8b3de3bc9292e2::t_69fdd573006791 90,92,97,99-128
+  s_8b3de3bc9292e2::t_107eda19028205 1-17,23-89,91,93-96,98,129
+  s_8b3de3bc9292e2::t_a1102bbdf53cf5 18-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "36763f28d1b487ea6ebc1b5d2970e6444341005f",
+  "prompts": {},
+  "sessions": {
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

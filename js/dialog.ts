@@ -17,7 +17,11 @@ import { pushHandler } from "./keyboard.ts";
 import type { KeySample } from "../sdk/platform/input.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import { frameStateFor, semanticWindowHandle } from "./window-manager/semantic-window.ts";
+import {
+  frameStateFor,
+  nativeWindowHandle,
+  semanticWindowHandle,
+} from "./window-manager/semantic-window.ts";
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 
@@ -93,6 +97,24 @@ function focusFirstDialogField(semanticBody: WidgetNode | null): boolean {
   return false;
 }
 
+/**
+ * What a dialog may be parented to. Programs pass the semantic `Window` they
+ * own; system policy modules (document-window, window-actions) hold the
+ * renderer-side `WindowHandle` for the same window and may pass that instead.
+ * `null`/omitted means a centered screen modal.
+ */
+export type DialogParent = Window | WindowHandle | null;
+
+// Both spellings resolve to the frame handle the sheet mechanism attaches to;
+// an unmounted window resolves to null, which degrades to a screen modal.
+function resolveParentHandle(parent: Window | WindowHandle): WindowHandle | null {
+  try {
+    return nativeWindowHandle(parent);
+  } catch {
+    return null;
+  }
+}
+
 // Concurrency: one full-screen modal at a time (this slot); one sheet per
 // parent window. Keep the slot keyed by the semantic handle so dialogs do not
 // stamp renderer-private state onto a native frame.
@@ -128,7 +150,7 @@ function openDialog({
   cancelLabel?: string;
   extraButtons?: { label: string; value: unknown }[];
   mode?: string;
-  parent?: Window | null;
+  parent?: DialogParent;
   cancel?: boolean;
   windowClass?: string;
   growBody?: boolean;
@@ -168,7 +190,7 @@ function openDialog({
     // be active makes the dialog look like it belongs to an unrelated window.
     // Programs pass a semantic Window; only this internal host integration
     // resolves its renderer-owned frame for the existing sheet mechanism.
-    let parentWin = parent ? semanticWindowHandle(parent) : null;
+    let parentWin = parent ? resolveParentHandle(parent) : null;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;
@@ -448,7 +470,7 @@ export function customDialog({
   okLabel?: string;
   cancelLabel?: string;
   extraButtons?: { label: string; value: unknown }[];
-  parent?: Window | null;
+  parent?: DialogParent;
   cancel?: boolean;
   windowClass?: string;
   growBody?: boolean;
@@ -642,7 +664,7 @@ export async function promptDialog(
     okLabel?: string;
     cancelLabel?: string;
     trim?: boolean;
-    parent?: Window | null;
+    parent?: DialogParent;
   } = {},
 ): Promise<string | null> {
   const { Box, Label, Input } = await loadToolkit();
@@ -687,7 +709,7 @@ export async function promptDate(
     defaultValue?: string;
     okLabel?: string;
     cancelLabel?: string;
-    parent?: Window | null;
+    parent?: DialogParent;
   } = {},
 ): Promise<string | null> {
   const { Box, Input, fg, accent } = await loadToolkit();
@@ -739,7 +761,7 @@ export async function textFieldDialog(
     okLabel?: string;
     cancelLabel?: string;
     trim?: boolean;
-    parent?: Window | null;
+    parent?: DialogParent;
     extraField?: {
       label: string;
       defaultValue?: string;
@@ -817,7 +839,7 @@ export interface WindowDialogs {
   ): ReturnType<typeof textFieldDialog>;
 }
 
-export function dialogsFor(parent: Window | null): WindowDialogs {
+export function dialogsFor(parent: DialogParent): WindowDialogs {
   return {
     alert: (message, opts = {}) => alertDialog(message, { ...opts, parent }),
     confirm: (message, opts = {}) => confirmDialog(message, { ...opts, parent }),

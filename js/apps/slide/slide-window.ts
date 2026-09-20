@@ -331,7 +331,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function insertClipart(): void {
     if (entry.playState) return;
     setTool("pointer");
-    void openClipartPicker().then(async (result) => {
+    void openClipartPicker(entry.win).then(async (result) => {
       if (!result || !entry.stack) return;
       const stack = entry.stack;
       const size = await imageDimensions(result.dataUrl);

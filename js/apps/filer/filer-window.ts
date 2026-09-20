@@ -242,6 +242,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     const findEntries = findOpen ? lastFindResults || [] : null;
     folderView = createFolderView({
       path,
+      parent: win,
       viewMode: v.viewMode.get(),
       multi: true,
       selection: selectedPaths,

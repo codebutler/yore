@@ -1,0 +1,19 @@
+blog/2026-09-19-the-wren-vm-was-already-testable.md
+  s_b54367d54eaf4a::t_9d705b235a70c9 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a0b14cec9858f7c867ea2b7dc2e9551d15e04810",
+  "prompts": {},
+  "sessions": {
+    "s_b54367d54eaf4a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19063a79-6d03-4f44-8cd1-a0bdd14bac97",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

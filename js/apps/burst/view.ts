@@ -44,12 +44,13 @@ const TOOLS = [
 ];
 
 // Today's arrangement: a 200px rail right of the canvas, Properties over
-// Layers. The weights reproduce the classic content-sized Properties band at
-// the default window height.
+// Layers. Properties used to be content-sized; a dock slot cannot be, so the
+// 1:2 weights put the Layers band where it sat (y=171 of 514) for an empty
+// selection at the default window size. The boundary is now a divider.
 const BURST_DEFAULT_LAYOUT = dockLayout(
   dockSplit(
     "x",
-    [dockCenter(), dockSplit("y", [dockTabs(["props"]), dockTabs(["layers"])], [1, 1])],
+    [dockCenter(), dockSplit("y", [dockTabs(["props"]), dockTabs(["layers"])], [1, 2])],
     [1, 200],
   ),
 );

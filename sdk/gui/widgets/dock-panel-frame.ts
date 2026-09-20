@@ -79,7 +79,9 @@ export class DockPanelFrame extends Box {
         this.#onClose?.(this.#active.get());
         return { type: "consume" };
       });
-    this.#trailing = new Box().inlineFlex().items("center").gap(1).flexNone().noDrag();
+    // The 20px tools sit inside the band's padding rather than growing it, so
+    // a band with tools is the same height as one without.
+    this.#trailing = new Box().inlineFlex().items("center").gap(1).flexNone().marginY(-3).noDrag();
 
     this.#header = this.#fromTab ? this.#buildStrip() : this.#buildBand(items[0]!);
     this.body = new Box().relative().grow().minW(0).minH(0);

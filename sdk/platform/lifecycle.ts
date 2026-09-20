@@ -112,7 +112,10 @@ export function errorFromRejection(reason: unknown): Error {
   if (reason instanceof Error) return reason;
   if (isFaultEventLike(reason)) {
     const fault = faultFromEvent(reason);
-    const at = fault.filename ? ` (${fault.filename}:${fault.line}:${fault.column})` : "";
+    const where = fault.filename ? `${fault.filename}:${fault.line}:${fault.column}` : "";
+    const via = fault.rethrownAt ? `rethrown at ${fault.rethrownAt}` : "";
+    const detail = [where, via].filter(Boolean).join("; ");
+    const at = detail ? ` (${detail})` : "";
     const error = new Error(`${fault.error?.message || fault.message}${at}`);
     error.name = fault.error?.name ?? error.name;
     error.stack = fault.error?.stack ?? "";

@@ -101,6 +101,17 @@ describe("errorFromRejection", () => {
     expect(error.stack).toBe(inner.stack);
   });
 
+  test("keeps the rethrow site of a nested event", () => {
+    const error = errorFromRejection({
+      error: { error: null, message: "inner", filename: "w.js", lineno: 9, colno: 2 },
+      message: "Uncaught [object ErrorEvent]",
+      filename: "blob:abc",
+      lineno: 6751,
+      colno: 7,
+    });
+    expect(error.message).toBe("inner (w.js:9:2; rethrown at blob:abc:6751:7)");
+  });
+
   test("stringifies anything else", () => {
     expect(errorFromRejection("nope").message).toBe("nope");
     expect(errorFromRejection(undefined).message).toBe("Unhandled rejection");

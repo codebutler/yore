@@ -1,0 +1,66 @@
+docs/renderer-recovery-status.md
+  s_339a566130bf23::t_28fd4c323fb36d 3-8
+docs/renderer-step5-remaining-audit.md
+  s_339a566130bf23::t_28fd4c323fb36d 3-8
+docs/run-dialog-special-cases-audit.md
+  s_339a566130bf23::t_ca93b7faa1ef8b 3-9
+docs/native-desktop-completion-plan.md
+  s_4ec2b61f0aedd5::t_d419d24ca49519 911-1111
+  s_4ec2b61f0aedd5::t_5ab333970ea3c9 3-8
+  s_4ec2b61f0aedd5::t_107cd12113cb1c 16-18,44-54,73-77,108-110
+  s_4ec2b61f0aedd5::t_b7249cb44d457d 291-299,322-328,505-508,761-766
+  s_4ec2b61f0aedd5::t_b2349476e43206 1-2,9-15,19-43,55-72,78-107,111-186
+  s_4ec2b61f0aedd5::t_6e022729b969da 773-910
+  s_4ec2b61f0aedd5::t_c40c7eb346eeac 187-290,300-321,329-504,509-518
+  s_4ec2b61f0aedd5::t_3a44ff582db17c 519-760,767-772
+docs/renderer-correction-plan.md
+  s_339a566130bf23::t_28fd4c323fb36d 3-8
+docs/renderer-reorientation-20260919.md
+  s_339a566130bf23::t_1d786ef7023d10 40-42,268-279
+  s_4ec2b61f0aedd5::t_9ba6f9814adb96 9-24,33
+  s_339a566130bf23::t_511057b6f63312 69-71,88,103-105,111-112,128-130,134-136,149-151,216-237
+  s_339a566130bf23::t_28fd4c323fb36d 1-8,34-39,43-68,72-87,89-102,106-110,113-127,131-133,137-148,152-215,238-267,280-332,345-351
+  s_4ec2b61f0aedd5::t_5ab333970ea3c9 25-27
+  s_4ec2b61f0aedd5::t_2437f6c01e3800 28-32
+  s_339a566130bf23::t_1817c2c6b843c2 333-344
+docs/renderer-capability-matrix.md
+  s_8b3de3bc9292e2::t_63ff92f5e25f2b 32,35-38,42-45,52,61-62,92,98-105,142
+  s_8b3de3bc9292e2::t_b1ab804d797d5c 60
+  s_8b3de3bc9292e2::t_0c43aa4e0e2b63 10
+  s_8b3de3bc9292e2::t_671142ab7040da 97,395-410,431-432
+  s_8b3de3bc9292e2::t_bb9078f080e1e3 213-217,303,310-311,316-321
+  s_8b3de3bc9292e2::t_2aeaa8af2a6b34 1-9,11-31,33-34,39-41,46-51,53-59,63-91,93-96,106-141,143-212,218-302,304-309,312-315,322-363,365-367,369-371,375,384-394,411-430,433-444
+  s_8b3de3bc9292e2::t_f7efa3726c833e 364,368,372-374,376-383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "34ccacbf605e2e4b11b8b98dc68067fe091abe0f",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+sdk/gui/widgets/split-view.ts
+  s_07f8fdea65fd74::t_2f5d061df95783 3,9,11,29-30,41,59-71,138-142,149-153,184,194-195,201-202,207,209
+sdk/gui/widgets/split-view.test.ts
+  s_07f8fdea65fd74::t_b75da093e9cec6 1-166
+sdk/gui/split-divider.ts
+  s_07f8fdea65fd74::t_7e01492de85013 1-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a47ed110fb8a01a6593cd28d7d07bd20fd172dd5",
+  "prompts": {},
+  "sessions": {
+    "s_07f8fdea65fd74": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bf951cb-4603-4320-9d0c-1e32c5ece9d9",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

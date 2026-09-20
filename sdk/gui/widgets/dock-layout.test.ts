@@ -335,7 +335,9 @@ test("a panel registered after the layout was saved lands where the default has 
   const values = store();
   values.set(
     "yore-dock.t.old",
-    JSON.stringify(dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props", "gone"])], [1, 260]))),
+    JSON.stringify(
+      dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props", "gone"])], [1, 260])),
+    ),
   );
   const { dock } = fixture({ persistKey: "t.old" });
   expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });

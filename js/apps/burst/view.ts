@@ -1,6 +1,7 @@
-// Burst body view — the toolkit tree for one Burst window. The left toolbox,
-// vector canvas, Properties/Layers rail, symbol-edit banner, and status bar
-// are ordinary widgets composed fluently in a resizable SplitView. The canvas
+// Burst body view — the toolkit tree for one Burst window. Properties and
+// Layers are DockLayout panels the user can re-dock, tab, close and reopen
+// (View, in the document menu); the 76px tool strip is fixed chrome beside the
+// canvas inside the dock's center, not a panel. The canvas
 // accepts closed SVG scene values and emits semantic interaction samples; its
 // native SVG and text editor stay private to the renderer.
 
@@ -9,7 +10,11 @@ import {
   Button,
   Box,
   IconButton,
-  SplitView,
+  DockLayout,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
   StatusBar,
   ShareStatus,
   VectorCanvas,
@@ -38,6 +43,17 @@ const TOOLS = [
   { id: "slice", glyph: "scissors", label: "Slice (web export region)" },
 ];
 
+// Today's arrangement: a 200px rail right of the canvas, Properties over
+// Layers. The weights reproduce the classic content-sized Properties band at
+// the default window height.
+const BURST_DEFAULT_LAYOUT = dockLayout(
+  dockSplit(
+    "x",
+    [dockCenter(), dockSplit("y", [dockTabs(["props"]), dockTabs(["layers"])], [1, 1])],
+    [1, 200],
+  ),
+);
+
 export interface BurstViewOpts {
   onToolPick: (tool: string) => void;
   onSnapToggle: () => void;
@@ -49,7 +65,11 @@ export interface BurstViewOpts {
 export interface BurstViewHandle {
   root: Window;
   canvas: VectorCanvas;
-  railHost: Box;
+  dock: DockLayout;
+  /** Filled by the driver once the panels exist (it is built after the view). */
+  propsHost: Box;
+  layersHost: Box;
+  layerToolsHost: Box;
   setActiveTool(tool: string): void;
   setSnap(on: boolean): void;
   setStatus(text: string): void;
@@ -130,24 +150,37 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     )
     .bindVisible(computed(() => Boolean(editName.get())));
 
-  // ── Canvas stage (pane A) + rail (pane B) ─────────────────────────────────
+  // ── Center (tool strip + canvas) and the dockable panels ────────────────
   const canvas = new VectorCanvas();
-  const railHost = new Box().minH(0);
-  const split = new SplitView(canvas, railHost, {
-    fixedPane: "b",
-    defaultPx: 200,
-    min: 150,
-    max: 420,
-    persistKey: "burst.rail",
-  })
+  const host = () => new Box().flexCol().items("stretch").grow().minH(0);
+  const propsHost = host();
+  const layersHost = host();
+  const layerToolsHost = new Box().inlineFlex();
+
+  // flexRow() sets align-items:center — force stretch so the toolbox and the
+  // canvas fill the full center height.
+  const workArea = new Box()
+    .flexRow()
+    .items("stretch")
+    .grow()
+    .minW(0)
+    .minH(0)
+    .child(toolbox)
+    .child(canvas.grow().minW(0).minH(0));
+
+  const dock = new DockLayout({ persistKey: "burst.dock", defaultLayout: BURST_DEFAULT_LAYOUT })
+    .panel({ id: "props", title: "Properties", minWidth: 150, content: () => propsHost })
+    .panel({
+      id: "layers",
+      title: "Layers",
+      minWidth: 150,
+      content: () => layersHost,
+      headerTools: () => [layerToolsHost],
+    })
+    .center(workArea)
     .grow()
     .minW(0)
     .minH(0);
-
-  // flexRow() sets align-items:center — force stretch so the toolbox + the
-  // SplitView (and thus the scrollable rail) fill the full body height instead
-  // of collapsing to content height and centering (which clips the rail).
-  const workspace = new Box().flexRow().items("stretch").grow().minH(0).child(toolbox).child(split);
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const status = new Label().bindText(statusText);
@@ -157,11 +190,14 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   statusbar.child(shareStatus);
 
   const root = window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).children([banner, workspace, statusbar]);
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([banner, dock, statusbar]);
   return {
     root,
     canvas,
-    railHost,
+    dock,
+    propsHost,
+    layersHost,
+    layerToolsHost,
     setActiveTool: (tool) => activeTool.set(tool),
     setSnap: (on) => snap.set(on),
     setStatus: (text) => statusText.set(text),

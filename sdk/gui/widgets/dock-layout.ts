@@ -169,7 +169,9 @@ export class DockLayout extends Box {
     this.#loaded = options.persistKey
       ? parse(readPersistentValue(`yore-dock.${options.persistKey}`), options.defaultLayout)
       : options.defaultLayout;
-    this.#own = signal(this.#loaded);
+    // Nothing is registered yet, so nothing renders yet: each `.panel()` call
+    // re-derives the arrangement from the persisted blob.
+    this.#own = signal(reconcile(this.#loaded, [], options.defaultLayout));
 
     this.relative().flexCol().items("stretch").minW(0).minH(0);
     this.#shellHost = new Box().flexCol().items("stretch").grow().minW(0).minH(0);

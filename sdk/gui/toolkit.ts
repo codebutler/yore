@@ -165,6 +165,20 @@ export { IconButton } from "./widgets/icon-button.ts";
 export { StatusBar } from "./widgets/status-bar.ts";
 export { ListRow } from "./widgets/list-row.ts";
 export { SplitView, type SplitViewOptions, type SplitViewOpts } from "./widgets/split-view.ts";
+export { DockLayout, type DockLayoutOptions, type DockPanelSpec } from "./widgets/dock-layout.ts";
+export {
+  DockPanelFrame,
+  type DockPanelFrameItem,
+  type DockPanelGrip,
+} from "./widgets/dock-panel-frame.ts";
+export {
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  type DockLayoutValue,
+  type DockTree,
+} from "./dock-layout-model.ts";
 export { VirtualList, type VirtualListOptions } from "./widgets/virtual-list.ts";
 export {
   HtmlView,

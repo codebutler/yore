@@ -1,13 +1,11 @@
 // Burst — right-rail panels: Properties (fill / stroke / live effects /
 // styles of the current selection) and Layers (a per-layer stack of objects).
-// DOM-free toolkit widgets (shell-migration epic #420, issue #554 PR-B1) —
-// `createPanelsView(cb)` returns a widget tree (`root`) plus two imperative
+// DOM-free toolkit widgets: `createPanelsView(cb)` returns the two panel
+// bodies (`props`, `layers`) and the Layers header tools, plus two imperative
 // setters (`renderProps`/`renderLayers`) that push a fresh snapshot into a
-// signal; `bindWidget` rebuilds the affected sub-tree, mirroring the classic
-// file's full-teardown-per-render behavior (`propsEl.replaceChildren()`) but
-// through the toolkit's reactive primitive instead of raw DOM churn. The
-// driver (`burst-window.ts`, DOM-typed) owns exactly one thing here: mounting
-// `root.el` into its `.hostEl()` rail host — it never reaches inside.
+// signal; `bindWidget` rebuilds the affected sub-tree. The view docks the
+// bodies as DockLayout panels — the titled header band is the toolkit's
+// `DockPanelFrame`, not something this file draws.
 //
 // `cb` drives undo/save through:
 //   cb.beginEdit() — snapshot for undo at the START of a drag gesture
@@ -105,7 +103,12 @@ export interface BurstPanelsCallbacks {
 }
 
 export interface BurstPanelsHandle {
-  root: Widget;
+  /** The Properties panel body. */
+  props: Widget;
+  /** The Layers panel body. */
+  layers: Widget;
+  /** New/Delete layer — the Layers panel's header tools. */
+  layerTools: Widget;
   renderProps(objs: BurstObj[], doc: BurstDoc): void;
   renderLayers(doc: BurstDoc, selectedId: BurstId | null, activeLayerId: BurstId | null): void;
 }
@@ -165,25 +168,6 @@ function sectionTitle(text: string): Box {
     .uppercase()
     .opacity(0.6)
     .child(new SectionHeader(text).letterSpacing(0.04));
-}
-
-/** The Properties/Layers band header (`.burst-section-head`). */
-function sectionHead(text: string, opts: { sticky?: boolean; trailing?: Widget } = {}): Box {
-  const head = new Box()
-    .flexRow()
-    .items("center")
-    .justify("between")
-    .padX(8)
-    .padY(4)
-    .size(13)
-    .uppercase()
-    .letterSpacing(0.05)
-    .opacity(0.7)
-    .bg(fg(0.05))
-    .child(new Span(text));
-  if (opts.trailing) head.child(opts.trailing);
-  if (opts.sticky) head.sticky(0).z(1);
-  return head;
 }
 
 /** A live-preview color swatch input (`.burst-prop-color`): `input` fires
@@ -945,33 +929,13 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
     .child(iconButton("plus", "New layer", () => cb.addLayer()))
     .child(iconButton("trash", "Delete layer", () => cb.deleteLayer()));
 
-  const propsSection = new Box()
-    .flexCol()
-    .flex("0 1 auto")
-    .maxH("60%")
-    .scrollY()
-    .borderBottom(fg(0.15))
-    .child(sectionHead("Properties", { sticky: true }))
-    .child(propsBody);
-
-  const layersSection = new Box()
-    .flexCol()
-    .flex("1 1 auto")
-    .scrollY()
-    .borderBottom(fg(0.15))
-    .child(sectionHead("Layers", { trailing: layerTools }))
-    .child(layersBody);
-
-  const root = new Box()
-    .flexCol()
-    .minH(0)
-    .h("100%")
-    .bg(bgButton())
-    .child(propsSection)
-    .child(layersSection);
+  const props = new Box().flexCol().grow().minH(0).scrollY().bg(bgButton()).child(propsBody);
+  const layers = new Box().flexCol().grow().minH(0).scrollY().bg(bgButton()).child(layersBody);
 
   return {
-    root,
+    props,
+    layers,
+    layerTools,
     renderProps(objs, doc) {
       propsState.set({ objs, doc });
     },

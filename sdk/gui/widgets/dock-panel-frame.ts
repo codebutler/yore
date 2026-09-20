@@ -6,7 +6,7 @@ import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { IconButton } from "./icon-button.ts";
 import { Span } from "./span.ts";
-import { type PointerSample, type Widget, foregroundColor } from "./widget.ts";
+import { type PointerSample, type Widget, buttonColor, foregroundColor } from "./widget.ts";
 
 export interface DockPanelFrameItem {
   readonly id: string;
@@ -64,7 +64,7 @@ export class DockPanelFrame extends Box {
     this.#items = items;
     this.#active = signal(items.some((item) => item.id === active) ? active : items[0]!.id);
     this.#fromTab = items.length > 1;
-    this.flexCol().items("stretch").grow().minW(0).minH(0);
+    this.flexCol().items("stretch").grow().minW(0).minH(0).bg(buttonColor());
 
     this.#close = new IconButton("close", "Close panel")
       .w(20)
@@ -211,14 +211,7 @@ export class DockPanelFrame extends Box {
       .flexNone()
       .bg(foregroundColor(0.05))
       .child(tabs)
-      .child(
-        new Box()
-          .inlineFlex()
-          .items("center")
-          .flexNone()
-          .padX(4)
-          .child(this.#trailing),
-      );
+      .child(new Box().inlineFlex().items("center").flexNone().padX(4).child(this.#trailing));
   }
 
   #pick(panel: string): void {

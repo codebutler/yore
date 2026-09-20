@@ -8,6 +8,8 @@ export interface BrowserFault {
   readonly filename: string;
   readonly line: number;
   readonly column: number;
+  /** Where a worker fault was rethrown on this thread (`file:line:col`), else "". */
+  readonly rethrownAt: string;
 }
 
 /** Whether the current browser page is hidden from the user. */
@@ -55,7 +57,12 @@ export interface FaultEventLike {
 function isFaultEventLike(value: unknown): value is FaultEventLike {
   if (typeof value !== "object" || value === null || value instanceof Error) return false;
   const v = value as Record<string, unknown>;
-  return typeof v.message === "string" && typeof v.filename === "string" && "lineno" in v;
+  return (
+    typeof v.message === "string" &&
+    typeof v.filename === "string" &&
+    typeof v.lineno === "number" &&
+    typeof v.colno === "number"
+  );
 }
 
 /**
@@ -63,7 +70,7 @@ function isFaultEventLike(value: unknown): value is FaultEventLike {
  * event is unwrapped: emscripten's pthread glue rethrows a dead worker's
  * ErrorEvent (`worker.onerror = (e) => { throw e }`), which otherwise reports
  * as "Uncaught [object ErrorEvent]" at the rethrow site and hides the worker's
- * real message and location. The rethrow site is kept in the message.
+ * real message and location. The rethrow site is kept in `rethrownAt`.
  */
 export function faultFromEvent(event: FaultEventLike): BrowserFault {
   let inner = event;
@@ -75,17 +82,16 @@ export function faultFromEvent(event: FaultEventLike): BrowserFault {
       filename: event.filename,
       line: event.lineno,
       column: event.colno,
+      rethrownAt: "",
     };
   }
-  const at = event.filename
-    ? ` (rethrown at ${event.filename}:${event.lineno}:${event.colno})`
-    : "";
   return {
     error: inner.error instanceof Error ? inner.error : null,
-    message: `Worker error: ${inner.message || "unknown"}${at}`,
+    message: inner.message || "Worker error",
     filename: inner.filename,
     line: inner.lineno,
     column: inner.colno,
+    rethrownAt: event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : "",
   };
 }
 
@@ -106,10 +112,10 @@ export function errorFromRejection(reason: unknown): Error {
   if (reason instanceof Error) return reason;
   if (isFaultEventLike(reason)) {
     const fault = faultFromEvent(reason);
-    if (fault.error) return fault.error;
     const at = fault.filename ? ` (${fault.filename}:${fault.line}:${fault.column})` : "";
-    const error = new Error(`${fault.message || "Worker error"}${at}`);
-    error.stack = "";
+    const error = new Error(`${fault.error?.message || fault.message}${at}`);
+    error.name = fault.error?.name ?? error.name;
+    error.stack = fault.error?.stack ?? "";
     return error;
   }
   return new Error(String(reason ?? "Unhandled rejection"));

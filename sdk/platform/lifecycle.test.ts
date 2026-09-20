@@ -12,7 +12,14 @@ describe("faultFromEvent", () => {
         lineno: 3,
         colno: 4,
       }),
-    ).toEqual({ error, message: "Uncaught Error: boom", filename: "a.js", line: 3, column: 4 });
+    ).toEqual({
+      error,
+      message: "Uncaught Error: boom",
+      filename: "a.js",
+      line: 3,
+      column: 4,
+      rethrownAt: "",
+    });
   });
 
   test("unwraps a rethrown worker error event", () => {
@@ -33,7 +40,7 @@ describe("faultFromEvent", () => {
     expect(fault.filename).toBe("https://x/engine.js");
     expect(fault.line).toBe(12);
     expect(fault.message).toContain("memory access out of bounds");
-    expect(fault.message).toContain("blob:abc:6751:7");
+    expect(fault.rethrownAt).toBe("blob:abc:6751:7");
     expect(fault.error).toBeNull();
   });
 
@@ -47,6 +54,19 @@ describe("faultFromEvent", () => {
       colno: 0,
     });
     expect(fault.error).toBe(error);
+    expect(fault.filename).toBe("w.js");
+  });
+
+  test("ignores a look-alike without numeric positions", () => {
+    const fault = faultFromEvent({
+      error: { message: "x", filename: "y", lineno: "3" },
+      message: "outer",
+      filename: "o.js",
+      lineno: 1,
+      colno: 2,
+    });
+    expect(fault.message).toBe("outer");
+    expect(fault.rethrownAt).toBe("");
   });
 });
 
@@ -65,6 +85,20 @@ describe("errorFromRejection", () => {
       colno: 2,
     });
     expect(error.message).toBe("Uncaught RuntimeError: unreachable (w.js:9:2)");
+  });
+
+  test("keeps an inner Error stack while adding the location", () => {
+    const inner = new TypeError("bad");
+    const error = errorFromRejection({
+      error: inner,
+      message: "Uncaught TypeError: bad",
+      filename: "w.js",
+      lineno: 9,
+      colno: 2,
+    });
+    expect(error.message).toBe("bad (w.js:9:2)");
+    expect(error.name).toBe("TypeError");
+    expect(error.stack).toBe(inner.stack);
   });
 
   test("stringifies anything else", () => {

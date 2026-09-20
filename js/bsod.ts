@@ -92,7 +92,8 @@ function showBlueScreen({
 onBrowserFault((fault) => {
   if (!fault.error && fault.message.includes("ResizeObserver loop")) return;
   try {
-    const source = fileLine(fault.filename, fault.line, fault.column);
+    const at = fileLine(fault.filename, fault.line, fault.column);
+    const source = fault.rethrownAt ? `${at} (worker; rethrown at ${fault.rethrownAt})` : at;
     if (fault.error) {
       showBlueScreen(format(fault.error, source));
     } else {

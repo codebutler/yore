@@ -30,7 +30,7 @@
 
 import { APPS, openApp, loadAppModule } from "./app-registry.ts";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
-import { alertDialog } from "./dialog.ts";
+import { dialogsFor, type DialogParent } from "./dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./vfs/iso-mount.ts";
 import { openExternal } from "../sdk/platform/external-navigation.ts";
@@ -186,17 +186,22 @@ function entryName(entry: OpenableEntry) {
   return String(entry?.label || entry?.name || entry?.path || "this file");
 }
 
-// Screen modal: an open-file intent arrives from the desktop, a URL or a
-// droplet as often as from a Filer window, so no window owns this failure.
-function showOpenError(message: string, entry: OpenableEntry) {
+// Sheets onto the window the open was requested from when there is one (a Filer
+// folder); an intent from the desktop, a URL or a droplet has no owning window
+// and degrades to a centered screen modal.
+function showOpenError(message: string, entry: OpenableEntry, parent: DialogParent = null) {
   console.warn("[file-opener]", message, entry);
-  alertDialog(message, { title: "Can’t open" });
+  dialogsFor(parent).alert(message, { title: "Can’t open" });
 }
 
-async function openViaApp(appId: string, entry: OpenableEntry) {
+async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogParent = null) {
   const app = APPS[appId];
   if (!app) {
-    showOpenError(`Can’t open “${entryName(entry)}” — the “${appId}” app isn’t installed.`, entry);
+    showOpenError(
+      `Can’t open “${entryName(entry)}” — the “${appId}” app isn’t installed.`,
+      entry,
+      parent,
+    );
     return;
   }
   const mod = await loadAppModule(appId);
@@ -204,13 +209,20 @@ async function openViaApp(appId: string, entry: OpenableEntry) {
     showOpenError(
       `Can’t open “${entryName(entry)}” — “${app.label || appId}” doesn’t know how to open files.`,
       entry,
+      parent,
     );
     return;
   }
   return mod.openFile(entry);
 }
 
-export async function openEntry(entry: OpenableEntry | null | undefined): Promise<unknown> {
+/** `parent` is the window the open was requested from (a Filer folder), so any
+ *  chooser or failure it raises is a sheet on that window. Desktop icons, URL
+ *  dispatch and droplets pass nothing and keep centered screen modals. */
+export async function openEntry(
+  entry: OpenableEntry | null | undefined,
+  parent: DialogParent = null,
+): Promise<unknown> {
   if (!entry) return;
 
   // 1. Aliases: resolve once and re-dispatch.
@@ -219,7 +231,7 @@ export async function openEntry(entry: OpenableEntry | null | undefined): Promis
     if (!resolved) {
       throw new BrokenAliasError(entry);
     }
-    return openEntry(resolved);
+    return openEntry(resolved, parent);
   }
 
   // 2-4. App-like entries — launch semantics, not file-open.
@@ -257,7 +269,7 @@ export async function openEntry(entry: OpenableEntry | null | undefined): Promis
       return;
     }
     const resolved = await vfsStat(entry.target);
-    if (resolved) return openEntry(resolved);
+    if (resolved) return openEntry(resolved, parent);
     return;
   }
 
@@ -281,11 +293,11 @@ export async function openEntry(entry: OpenableEntry | null | undefined): Promis
       if (det?.openWith && APPS[det.openWith]) fileApp = det.openWith;
       else if (det?.mime) fileApp = appForMime(det.mime);
     }
-    if (fileApp) return openViaApp(fileApp, entry);
+    if (fileApp) return openViaApp(fileApp, entry, parent);
 
     // Nothing handles it — let the user choose (or save to disk).
     const { openWithDialog } = await import("./open-with-dialog.ts");
-    return openWithDialog(entry);
+    return openWithDialog(entry, parent);
   }
 
   // 7-8. Creator first, then type-based lookup.
@@ -294,10 +306,11 @@ export async function openEntry(entry: OpenableEntry | null | undefined): Promis
     showOpenError(
       `Can’t open “${entryName(entry)}” — no app handles files of type “${entry.type}”.`,
       entry,
+      parent,
     );
     return;
   }
-  return openViaApp(appId, entry);
+  return openViaApp(appId, entry, parent);
 }
 
 // Open `entry` with a specific app — the "Open With ▸" seam. Bypasses

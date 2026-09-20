@@ -44,7 +44,7 @@ interface ServerRow {
  * Ask the user which computer to open a shell on. Resolves to a 64-hex
  * system pubkey, or null if they cancelled / picked nothing.
  */
-export async function pickRemoteServer(parent: Window | null): Promise<string | null> {
+export async function pickRemoteServer(parent: Window | null = null): Promise<string | null> {
   const servers = signal<ServerRow[]>([]);
   const clicked = signal<string | null>(null);
   const typed = signal<string>("");

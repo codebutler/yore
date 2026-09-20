@@ -524,6 +524,7 @@ export function createFolderView(opts: {
           {
             onOpen: (value) => onOpen(value as FolderEntry),
             onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
+            parent: opts.parent ?? null,
           },
         );
       })

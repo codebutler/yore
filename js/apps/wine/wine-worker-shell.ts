@@ -897,11 +897,12 @@ export function createWineWorkerDriver(
   function onUnimplemented(api: string): void {
     if (failed) return;
     failed = true;
-    // Sheets onto the guest window when one has shown; falls back to a screen
-    // modal when the guest died before painting.
-    void dialogsFor(cb.getPrimaryWin()).alert(unimplementedApiMessage(exeName, api), {
-      title: "Wine",
-    });
+    // Screen modal, NOT a sheet on the guest window: this message arrives just
+    // BEFORE the trap that kills the guest, and a sheet is dismissed when its
+    // parent window goes away — the `failed` guard then suppresses the
+    // follow-on exit alert, so the only notice naming the missing API would
+    // vanish before it could be read.
+    void alertDialog(unimplementedApiMessage(exeName, api), { title: "Wine" });
   }
 
   // ── Audio bridge (worker proxy ops → the real shared AudioContext) ───────

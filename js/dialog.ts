@@ -822,8 +822,14 @@ export async function textFieldDialog(
 // threading its window in — `dialogsFor(win)` where `win` is the semantic
 // Window the operation belongs to — rather than reaching for a global.
 export interface WindowDialogs {
-  alert(message: string, opts?: MessageDialogOptions): ReturnType<typeof alertDialog>;
-  confirm(message: string, opts?: MessageDialogOptions): ReturnType<typeof confirmDialog>;
+  alert(
+    message: string,
+    opts?: Omit<MessageDialogOptions, "parent">,
+  ): ReturnType<typeof alertDialog>;
+  confirm(
+    message: string,
+    opts?: Omit<MessageDialogOptions, "parent">,
+  ): ReturnType<typeof confirmDialog>;
   prompt(
     message: string,
     opts?: Omit<Parameters<typeof promptDialog>[1], "parent">,

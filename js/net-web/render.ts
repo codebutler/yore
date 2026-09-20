@@ -18,7 +18,7 @@
 //                                arbitrary file)
 //   • print output             — System.print / System.write (becomes the page)
 //   • debug log                 — Console.log("…"), a side channel that does
-//                                NOT touch the page (Weave shows it; a
+//                                NOT touch the page (Spin shows it; a
 //                                served page logs to the host console)
 // The Slide app's side-effecting host methods (openUrl / openFile / answer /
 // wait / goTo / beep) aren't bound here at all — net-web only registers the
@@ -100,8 +100,8 @@ class Console {
 `;
 
 // Request/render context a page script sees. Shared by host.ts (serving
-// peers — path/query/method/post only) and Weave's preview render (adds
-// preview/storeOverlay/onError/onLog — see js/apps/weave/store.ts).
+// peers — path/query/method/post only) and Spin's preview render (adds
+// preview/storeOverlay/onError/onLog — see js/apps/spin/store.ts).
 export interface RenderCtx {
   path?: string;
   query?: Record<string, string>;
@@ -125,18 +125,18 @@ let renderTail = Promise.resolve();
 // VM load) when there are no script blocks — static pages pay nothing.
 // ctx: { path, query, method, post, preview, storeOverlay, onError, onLog }.
 //   preview: true       — scripts run, but Store.set writes are NOT flushed to
-//                         the real IDB (so Weave's live pane doesn't tick the
+//                         the real IDB (so Spin's live pane doesn't tick the
 //                         hit counter on every keystroke). If a storeOverlay
 //                         Map is also supplied, writes accumulate there
 //                         instead, so a previewed POST appears on the next
 //                         render.
 //   storeOverlay: Map?  — when supplied, reads come FROM this map (not the
-//                         real IDB), and preview writes go INTO it. Weave uses
+//                         real IDB), and preview writes go INTO it. Spin uses
 //                         this to back a "Preview store" sandbox that the
 //                         page round-trips against without touching the live
 //                         data. Omit to read/write the real IDB.
 // `onError({ type, line, message })` is called per script error (line mapped
-// to the page); `onLog(message)` per Console.log(…) — Weave's console uses
+// to the page); `onLog(message)` per Console.log(…) — Spin's console uses
 // both. Without them, errors/logs fall back to the browser console.
 export function renderPage(body: string, ctx: RenderCtx = {}): Promise<string> {
   if (!hasScript(body)) return Promise.resolve(body);
@@ -151,7 +151,7 @@ export function renderPage(body: string, ctx: RenderCtx = {}): Promise<string> {
 }
 
 async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
-  // Reads: from the supplied overlay if any (Weave's "Preview store"), else
+  // Reads: from the supplied overlay if any (Spin's "Preview store"), else
   // straight from the real IDB. Writes are routed below.
   const store = ctx.storeOverlay
     ? Object.fromEntries(ctx.storeOverlay)
@@ -196,7 +196,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
     },
     methods: {
       // Console.log(x) — a debug channel separate from System.write (which
-      // builds the page). Surfaced in Weave's console; on a served page it
+      // builds the page). Surfaced in Spin's console; on a served page it
       // just goes to the host's browser console.
       log: (msg) => {
         if (ctx.onLog) ctx.onLog(msg);
@@ -206,7 +206,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
     onError: (type, mod, line, message) => {
       console.warn("[net-web/wren]", (mod || "main") + ":" + line, message);
       // Map the block-local line back to the page line for the caller (e.g.
-      // Weave's error console). Prelude errors (base 0) report as-is.
+      // Spin's error console). Prelude errors (base 0) report as-is.
       if (ctx.onError) {
         const pageLine = base > 0 && line > 0 ? base + (line - 1) : line;
         ctx.onError({ type, line: pageLine, message });
@@ -249,7 +249,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   // Persist writes. Three cases (the in-VM Store.set already updated the
   // rendered output above, so this only decides where the value is *kept*):
   //   preview + overlay → into the overlay map (visible to the next render)
-  //   preview, no overlay → discarded (Weave's old sandboxed behavior)
+  //   preview, no overlay → discarded (Spin's old sandboxed behavior)
   //   non-preview → flush to the real IDB
   for (const [k, raw] of writes) {
     const n = Number(raw);

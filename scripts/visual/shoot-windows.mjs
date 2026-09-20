@@ -177,16 +177,17 @@ await ready();
 
 // Give both revisions the same persisted machine identity. A fresh browser
 // context otherwise mints a new keypair + hostname on every run, which makes
-// Mail addresses, YoreNet fields, Weave copy, and the Start-menu side label
+// Mail addresses, YoreNet fields, Spin copy, and the Start-menu side label
 // light up in the diff even when their UI is pixel-identical.
 await page.evaluate(async (screenName) => {
-  const [{ setIdentity }, { schnorr }, { bytesToHex }, netIdentity, weaveStore, vfs] =
+  const [{ setIdentity }, { schnorr }, { bytesToHex }, netIdentity, spinStore, vfs] =
     await Promise.all([
       import("/js/identity-storage.ts"),
       import("/vendor/noble-secp/noble-secp.mjs"),
       import("/js/identity.ts"),
       import("/js/net-fs/identity.ts"),
-      import("/js/apps/weave/store.ts"),
+      // A baseline revision from before the Weave → Spin rename only has the old path.
+      import("/js/apps/spin/store.ts").catch(() => import("/js/apps/weave/store.ts")),
       import("/js/vfs/index.ts"),
     ]);
   const nostrPrivKey = new Uint8Array(32).fill(1);
@@ -205,12 +206,12 @@ await page.evaluate(async (screenName) => {
   });
   await netIdentity.getIdentity();
   await netIdentity.setHostname("SCREENSHOT-PC");
-  await weaveStore.ensureSite();
+  await spinStore.ensureSite();
   await vfs.write("/Home/Site/index.md", {
     type: "webpage",
     icon: "px-file-text",
     title: "Home",
-    body: weaveStore.starterIndex("SCREENSHOT-PC"),
+    body: spinStore.starterIndex("SCREENSHOT-PC"),
   });
 }, SCREEN_NAME);
 await page.reload({ waitUntil: "domcontentloaded" });

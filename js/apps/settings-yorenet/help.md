@@ -42,7 +42,7 @@ shared folders and you won't see yourself under Neighbors either.
 
 ## Web Site
 
-Turn Serving on to publish this computer's site — authored in Weave under
+Turn Serving on to publish this computer's site — authored in Spin under
 `/Home/Site` and published to `/Home/Library/Web/Public` — so peers can
 browse it in Surf at `yore://<your pubkey>/`. While off, visitors see a real
 "not sharing" error.
@@ -70,7 +70,7 @@ separate from your authored content.
 ### Files
 
 A read-only view of the files currently being served from
-`/Home/Library/Web/Public`. To change them, publish from Weave.
+`/Home/Library/Web/Public`. To change them, publish from Spin.
 
 ### Request Log
 

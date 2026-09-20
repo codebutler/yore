@@ -1,5 +1,5 @@
 import { desktopEnvironment } from "../../ui-environment.ts";
-// Weave view (sdk/gui toolkit, DOM-free) — the authoring side of the
+// Spin view (sdk/gui toolkit, DOM-free) — the authoring side of the
 // in-world web. Edits the pages of your one site (/Home/Site, served by
 // net-web) as Markdown, with `<?wren ?>` script blocks supported. Surf is
 // the read side; this is the write side.
@@ -87,14 +87,14 @@ import {
 } from "./store.ts";
 
 const PREVIEW_DEBOUNCE_MS = 250;
-const TREE_SHOWN_KEY = "yore.weave.treeShown";
+const TREE_SHOWN_KEY = "yore.spin.treeShown";
 
-export interface WeaveView {
+export interface SpinView {
   onShown(): Promise<void>;
   dispose(): void;
 }
 
-function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(): void } {
+function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(): void } {
   let pages: PageRef[] = [];
   let currentPath: string | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -164,7 +164,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // ── Store inspector ─────────────────────────────────────────────────
   // The tinted icon+label action button (Button.icon) — the shared
-  // server/weave icon-row recipe (tint face + leading Icon + optional
+  // server/spin icon-row recipe (tint face + leading Icon + optional
   // trailing Span), no local flex/gap/icon-child wiring needed.
   const storeBtn = (label: string, icon: string, onClick: () => void) => {
     const b = new Button().icon(icon, label || undefined).onClick(onClick);
@@ -488,7 +488,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // ── Assembly ────────────────────────────────────────────────────────
   const edit = new SplitView(areaWrap, previewPane, {
     mode: "ratio",
-    persistKey: "yore.weave.previewSplit",
+    persistKey: "yore.spin.previewSplit",
     min: 0.2,
     max: 0.8,
   })
@@ -497,7 +497,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .bindShowB(previewingSig);
 
   const main = new SplitView(tree, edit, {
-    persistKey: "weave.tree.w",
+    persistKey: "spin.tree.w",
     min: 120,
     max: 360,
   })
@@ -820,7 +820,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       if (r.removed) parts.push(`${r.removed} removed`);
       markStatus(parts.length ? `Published — ${parts.join(", ")}` : "Published");
     } catch (e) {
-      console.warn("[weave] publish failed:", e);
+      console.warn("[spin] publish failed:", e);
       markStatus("Publish failed");
     } finally {
       publishing = false;
@@ -868,6 +868,6 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   return { root, onShown, onQuit };
 }
 
-export function buildWeaveView(window: Window): WeaveView & { onQuit(): void } {
-  return mountView(window, weaveView);
+export function buildSpinView(window: Window): SpinView & { onQuit(): void } {
+  return mountView(window, spinView);
 }

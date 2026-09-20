@@ -15,10 +15,10 @@ import { property as busProperty } from "../bus.ts";
 import { getIdentity } from "../net-fs/identity.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
-// Authoring source — what Weave reads + writes. The user's working copy.
+// Authoring source — what Spin reads + writes. The user's working copy.
 export const SITE_ROOT = "/Home/Site";
 
-// Deployed copy — what net-web actually serves to peers. Weave's Publish
+// Deployed copy — what net-web actually serves to peers. Spin's Publish
 // action mirrors SITE_ROOT → PUBLIC_ROOT (full sync: any file in Public not
 // in Site is removed). Both dirs are seeded at site-creation time with the
 // same starter index.md, so "never published" doesn't need a special case —

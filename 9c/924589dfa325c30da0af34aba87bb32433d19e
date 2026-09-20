@@ -1,0 +1,33 @@
+sdk/gui/toolkit.ts
+  s_07f8fdea65fd74::t_a85eacc1fb7553 168-181
+sdk/gui/widgets/dock-panel-frame.ts
+  s_07f8fdea65fd74::t_a85eacc1fb7553 9,67,214
+sdk/gui/widgets/dock-layout.ts
+  s_07f8fdea65fd74::t_9f45b84ef72894 172-174
+js/apps/burst/index.ts
+  s_07f8fdea65fd74::t_a85eacc1fb7553 116-124,149-150
+js/apps/burst/burst-window.ts
+  s_07f8fdea65fd74::t_a85eacc1fb7553 180,184-186
+js/apps/burst/panels.ts
+  s_07f8fdea65fd74::t_a85eacc1fb7553 3-4,6-8,106-111,932-933,936-938
+sdk/gui/widgets/dock-layout.test.ts
+  s_07f8fdea65fd74::t_a85eacc1fb7553 338-340
+js/apps/burst/view.ts
+  s_07f8fdea65fd74::t_a85eacc1fb7553 1-4,13-17,46-56,68-72,153,155-164,167-169,171-183,193,197-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9c924589dfa325c30da0af34aba87bb32433d19e",
+  "prompts": {},
+  "sessions": {
+    "s_07f8fdea65fd74": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bf951cb-4603-4320-9d0c-1e32c5ece9d9",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

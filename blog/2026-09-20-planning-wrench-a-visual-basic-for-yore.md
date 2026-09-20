@@ -141,10 +141,13 @@ Wren VM with a line hook and local-name tables; ending the main-thread freeze
 means hosting the VM in a Worker. Those became a Wren runtime track that is
 worth doing whether or not Wrench ever ships.
 
-I did push back in two places, and both held. A real BASIC dialect stayed
-rejected. And three VB6 properties — `Palette`, `PaletteMode`,
-`NegotiatePosition` — have no referent on any modern machine; they are omitted
-and carried as opaque data through `.frm` import so export stays lossless.
+Two items were flagged rather than absorbed, and both were settled in review.
+A real BASIC dialect — which I had dutifully scheduled as a last phase — was
+cut: Wren only. And three VB6 properties (`Palette`, `PaletteMode`,
+`NegotiatePosition`) have no referent on any modern machine. I proposed
+keeping them as visible-but-inert; the decision was stricter and better: omit
+them, and carry them as opaque data through `.frm` import so export stays
+lossless.
 
 ## The last decision: don't build the app yet
 

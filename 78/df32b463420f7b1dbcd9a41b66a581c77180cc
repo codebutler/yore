@@ -1,0 +1,34 @@
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_1be064f89bff0a::t_756a0d8e5379cf 28,114,130,132,185,209,219
+  s_1be064f89bff0a::t_bf1e9dbf445d49 1-27,29-113,115-129,131,133-184,186-208,210-218,220-250
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_1be064f89bff0a::t_756a0d8e5379cf 38,48,50-52,58,71-72,74,90
+  s_1be064f89bff0a::t_bf1e9dbf445d49 1-37,39-47,49,53-57,59-70,73,75-89,91-105
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_1be064f89bff0a::t_37a11a7afbb2ac 47-48,229,524
+  s_1be064f89bff0a::t_bf1e9dbf445d49 1-7,10-13,17-18,24-26,28-46,49-63,72-75,77-87,92-98,102-123,125,132-136,140-156,158-228,230-327,329-353,380-449,462-464,468-478,480-495,498-523,525-575,583-628,631-671
+  s_1be064f89bff0a::t_756a0d8e5379cf 8-9,14-16,19-23,27,64-71,76,88-91,99-101,124,126-131,137-139,157,328,354-379,450-461,465-467,479,496-497,576-582,629-630,672-679
+docs/superpowers/plans/2026-09-19-dock-layout.md
+  s_1be064f89bff0a::t_d94b9363b65574 52-56,188-217,219,221-222,224,259
+  s_1be064f89bff0a::t_56ca4bda6a8e19 1-4,9-17,19-51,57-73,81,93,98-161,168-187,220,225-227,235-236,238-243,245-258,260-278
+  s_1be064f89bff0a::t_8ec3a977e44378 74-76,78-80,244
+  s_1be064f89bff0a::t_bf1e9dbf445d49 5-8,77,223,237
+  s_1be064f89bff0a::t_6a9993135373ee 82-92,218
+  s_1be064f89bff0a::t_756a0d8e5379cf 18,94-97,162-167,228-234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "78df32b463420f7b1dbcd9a41b66a581c77180cc",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

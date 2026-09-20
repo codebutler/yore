@@ -43,6 +43,10 @@ import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-cont
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
 import type { WebViewMessage } from "./web-view-contract.ts";
+import {
+  RENDERER_SNAPSHOT_ADMISSION,
+  type RendererSnapshotAdmission,
+} from "./renderer-admission.ts";
 import type {
   TerminalKey,
   TerminalMark,
@@ -2255,6 +2259,8 @@ export interface WidgetRenderer<TTarget, TTree>
     SliderRendererContract<TTree>,
     WindowFrameRendererContract<TTree> {
   readonly inputConfig: RendererInputConfig;
+  /** @internal Pure preflight before initial ownership or subtree insertion effects. */
+  [RENDERER_SNAPSHOT_ADMISSION]?(request: RendererSnapshotAdmission<TTarget, TTree>): void;
   mount(
     root: RenderSnapshot,
     target: TTarget,

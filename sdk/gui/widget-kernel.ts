@@ -7,6 +7,7 @@
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract.ts";
+import { RENDERER_SNAPSHOT_ADMISSION } from "../platform/renderer/renderer-admission.ts";
 import type {
   PreparedWindowFrameProjection,
   WindowFrameKeyHandler,
@@ -1105,6 +1106,8 @@ export class WidgetNode {
     const oldParent = child.parent;
     const oldRoot = child._root ?? child._detachedRoot;
     const newRoot = this._root;
+    const destinationAttachmentGeneration = this._attachmentGeneration;
+    newRoot?.admitSubtrees([child]);
     if (oldParent && oldParent !== this) {
       const oldAttachmentGeneration = child._attachmentGeneration;
       // Temporary migration boundary: legacy native controls preserve focus and
@@ -1115,11 +1118,16 @@ export class WidgetNode {
       if (!live(this) || !live(child)) return this;
       if (child === this || child.contains(this)) throw new Error("widget cycle");
       if (
+        this._root !== newRoot ||
+        this._attachmentGeneration !== destinationAttachmentGeneration ||
         child.parent !== oldParent ||
         (child._root ?? child._detachedRoot) !== oldRoot ||
         child._attachmentGeneration !== oldAttachmentGeneration
       )
         return this;
+      // Focus-loss callbacks may preserve this attachment while changing its
+      // descendants. Re-admit the current subtree without undoing callback intent.
+      newRoot?.admitSubtrees([child]);
     }
     if (oldParent) {
       const oldIndex = oldParent.childNodes.indexOf(child);
@@ -1156,6 +1164,14 @@ export class WidgetNode {
     if (!live(this)) return this;
     const keep = new Set(children);
     if (keep.size !== children.length) throw new Error("duplicate widget child");
+    if (this._root?.hasSnapshotAdmission()) {
+      for (const child of children) {
+        if (!live(child)) return this;
+        if (child === this || child.contains(this)) throw new Error("widget cycle");
+      }
+      // Reject the complete proposed list before removing any accepted child.
+      this._root.admitSubtrees(children);
+    }
     for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
     children.forEach((child, index) => this.insert(child, index));
     return this;
@@ -1490,9 +1506,11 @@ export class WidgetNode {
     if (environment?.disposed) throw new Error("UI environment is disposed");
     if (this.parent) throw new Error("only an unparented widget can be mounted as a root");
     if (this._root) throw new Error("widget is already attached to a renderer");
+    const snapshot = this.snapshot();
+    renderer[RENDERER_SNAPSHOT_ADMISSION]?.({ type: "initial-snapshot", target, root: snapshot });
     const detachedRoot = this._detachedRoot;
     const root = new MountedRoot(renderer, target, this, environment, options);
-    root.start();
+    root.start(snapshot);
     if (detachedRoot) detachedRoot.queue({ type: "release", id: this.id, preserve: true });
     setRoot(this, root as MountedRoot<unknown, unknown>);
     try {
@@ -1729,7 +1747,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   readonly semanticGroupScope: SemanticGroupScope;
 
-  start(): void {
+  start(snapshot: RenderSnapshot): void {
     if (this.#started) return;
     this.#checkController.assertMountAdmission();
     const inputConfig = this.renderer.inputConfig;
@@ -1867,7 +1885,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       beginSliderOperation: () => this.#sliderInput.begin(),
       slider: (input) => this.#receiveSlider(input),
     };
-    this.#tree = this.renderer.mount(this.node.snapshot(), this.target, eventSink, inputs);
+    this.#tree = this.renderer.mount(snapshot, this.target, eventSink, inputs);
     this.#started = true;
     if (inputConfig?.keyboardDelivery === "direct") {
       if (this.options.semanticGroupScope) this.#inputScope?.selectLeadIfNone(this);
@@ -1880,6 +1898,21 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.#hasChecks = this.#checkValues().length > 0;
     this.#syncSliders();
     this.#admitWindowFrameState();
+  }
+
+  admitSubtrees(nodes: readonly WidgetNode[]): void {
+    const admit = this.renderer[RENDERER_SNAPSHOT_ADMISSION];
+    if (!admit) return;
+    admit.call(this.renderer, {
+      type: "inserted-subtrees",
+      target: this.target,
+      tree: this.#tree,
+      subtrees: nodes.map((node) => node.snapshot()),
+    });
+  }
+
+  hasSnapshotAdmission(): boolean {
+    return this.renderer[RENDERER_SNAPSHOT_ADMISSION] !== undefined;
   }
 
   #admitWindowFrameState(): void {

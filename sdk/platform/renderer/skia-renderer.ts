@@ -27,6 +27,11 @@ import type {
   WidgetRenderer,
   WidgetState,
 } from "./types.ts";
+import {
+  RENDERER_SNAPSHOT_ADMISSION,
+  type RendererSnapshotAdmission,
+} from "./renderer-admission.ts";
+import { requireSkiaSnapshots } from "./skia-capability-admission.ts";
 import type {
   CheckProjectionValue,
   CheckRendererContract,
@@ -737,6 +742,13 @@ export class SkiaWidgetRenderer
   };
   readonly #trees = new Map<WidgetId, SkiaTree>();
 
+  [RENDERER_SNAPSHOT_ADMISSION](request: RendererSnapshotAdmission<SkiaTarget, SkiaTree>): void {
+    requireSkiaSnapshots(
+      request.type === "initial-snapshot" ? [request.root] : request.subtrees,
+      request.type === "initial-snapshot" ? "initial-snapshot" : "inserted-subtree",
+    );
+  }
+
   tree(id: WidgetId): SkiaTree {
     const tree = this.#trees.get(id);
     if (!tree) throw new Error(`No Skia tree mounted for ${id}`);
@@ -748,6 +760,7 @@ export class SkiaWidgetRenderer
     events: WidgetEventSink,
     inputs: WidgetHostInputSink,
   ): SkiaTree {
+    requireSkiaSnapshots([root], "initial-snapshot");
     if (!Number.isFinite(target.scale) || target.scale <= 0)
       throw new Error("Surface scale must be positive");
     if (target.left !== undefined && !Number.isFinite(target.left))
@@ -773,6 +786,8 @@ export class SkiaWidgetRenderer
 
   apply(tree: SkiaTree, patches: readonly RenderPatch[]): void {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
+    const inserted = patches.flatMap((patch) => (patch.type === "children" ? patch.children : []));
+    requireSkiaSnapshots(inserted, "inserted-subtree");
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")
         return { ...patch, children: patch.children.map(copyWindowFramePaperSnapshot) };
@@ -814,7 +829,6 @@ export class SkiaWidgetRenderer
           throw new Error("Skia window paper appearance is supported only on the tree root");
       }
     }
-    const inserted = patches.flatMap((patch) => (patch.type === "children" ? patch.children : []));
     for (const snapshot of inserted) validateWindowFrameSnapshotGeometry(snapshot);
     const insertedStart = admitProgress(tree.target, inserted);
     const insertedReducedMotion =

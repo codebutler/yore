@@ -46,6 +46,7 @@ import {
   pathLabel,
   buildCompletionScope,
   wrenErrorsToDiagnostics,
+  createWrenErrorPrinter,
   type AppsRegistry,
   type WrenErrorRecord,
 } from "./store.ts";
@@ -87,6 +88,9 @@ interface ScribeEntry {
   // blame a runtime error on the user's frame rather than the stdlib's.
   libraryClasses: ReadonlySet<string>;
   diagnosed: boolean;
+  // Holds a location-less runtime-error message until a stack frame gives it
+  // a line — see createWrenErrorPrinter.
+  errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
 }
 
 const scribeWindowInstanceKey = createWindowInstanceKey<ScribeEntry>("scribe");
@@ -244,6 +248,7 @@ export function create() {
       runErrors: null,
       libraryClasses: new Set<string>(),
       diagnosed: false,
+      errorPrinter: createWrenErrorPrinter(),
     };
     entry = created;
     setWindowInstance(mountedWin, scribeWindowInstanceKey, created);
@@ -288,6 +293,11 @@ export function create() {
   /** Drop the gutter marks as soon as the user changes the source they were
    *  computed from. Cheap enough to call on every keystroke — it no-ops once
    *  there is nothing marked. */
+  /** Release a runtime error whose stack never arrived. */
+  function flushErrorPrinter(entry: ScribeEntry): void {
+    for (const text of entry.errorPrinter.flush()) entry.view.appendOutput(text, "err");
+  }
+
   function clearDiagnostics(entry: ScribeEntry): void {
     if (!entry.diagnosed) return;
     entry.diagnosed = false;
@@ -362,7 +372,11 @@ export function create() {
         if (trimmed) entry.view.appendOutput(trimmed, "out");
       },
       onError: (type: number, module: string, line: number, message: string) => {
-        entry.view.appendOutput(`${module || "main"}:${line}: ${message}`, "err");
+        // A runtime error's own record has no location (module "", line -1);
+        // the printer holds it until the first stack frame supplies one.
+        for (const text of entry.errorPrinter.push({ type, module, line, message })) {
+          entry.view.appendOutput(text, "err");
+        }
         // Only an editor Run has a buffer open — see ScribeEntry.runErrors.
         entry.runErrors?.push({ type, module, line, message });
       },
@@ -392,6 +406,7 @@ export function create() {
       entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
       entry.view.setVmStatus("VM error", "error");
     } finally {
+      flushErrorPrinter(entry);
       entry.runErrors = null;
       entry.vmBusy = false;
       const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
@@ -456,6 +471,7 @@ export function create() {
       entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
       entry.view.setVmStatus("VM error", "error");
     } finally {
+      flushErrorPrinter(entry);
       entry.vmBusy = false;
     }
   }

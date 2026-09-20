@@ -475,3 +475,49 @@ export function wrenErrorsToDiagnostics(
   }
   return out;
 }
+
+/**
+ * Format Wren's error records for the REPL transcript, streaming.
+ *
+ * A runtime error's record carries no location at all (module "", line -1) —
+ * the line lives on the stack frames that follow it. Printing each record as
+ * it arrives therefore labelled every runtime error `main:-1:`, so the
+ * message is held back until the first frame supplies its line. Compile
+ * errors and the frames themselves print straight through.
+ *
+ * Returns a push/flush pair rather than a whole-list function so the caller
+ * can keep interleaving these with the script's own `System.print` output.
+ * `flush()` releases a runtime error that never got a frame.
+ */
+export function createWrenErrorPrinter(): {
+  push(record: WrenErrorRecord): string[];
+  flush(): string[];
+} {
+  let pending: string | null = null;
+  const at = (line: number, message: string) => `main:${line}: ${message}`;
+  return {
+    push(record: WrenErrorRecord): string[] {
+      if (record.type === WREN_ERROR_RUNTIME) {
+        const out = pending ? [pending] : [];
+        pending = record.message;
+        return out;
+      }
+      if (record.type === WREN_ERROR_STACK_TRACE) {
+        const frame = at(record.line, record.message);
+        if (pending === null) return [frame];
+        const out = [at(record.line, pending), frame];
+        pending = null;
+        return out;
+      }
+      const out = pending ? [pending] : [];
+      pending = null;
+      return [...out, at(record.line, record.message)];
+    },
+    flush(): string[] {
+      if (pending === null) return [];
+      const out = [pending];
+      pending = null;
+      return out;
+    },
+  };
+}

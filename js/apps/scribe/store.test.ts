@@ -10,6 +10,7 @@ import {
   buildCompletionScope,
   parseWrenSymbols,
   wrenErrorsToDiagnostics,
+  createWrenErrorPrinter,
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
   WREN_ERROR_STACK_TRACE,
@@ -340,5 +341,57 @@ describe("wrenErrorsToDiagnostics", () => {
       { line: 1, message: "a", severity: "error" },
       { line: 9, message: "b", severity: "error" },
     ]);
+  });
+});
+
+describe("createWrenErrorPrinter", () => {
+  test("labels a runtime error with the line from its first frame", () => {
+    const p = createWrenErrorPrinter();
+    expect(
+      p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "Null has no 'x'." }),
+    ).toEqual([]);
+    expect(
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 5, message: "(script)" }),
+    ).toEqual(["main:5: Null has no 'x'.", "main:5: (script)"]);
+    expect(p.flush()).toEqual([]);
+  });
+
+  test("passes compile errors straight through", () => {
+    const p = createWrenErrorPrinter();
+    expect(
+      p.push({ type: WREN_ERROR_COMPILE, module: "main", line: 2, message: "Error at ')'." }),
+    ).toEqual(["main:2: Error at ')'."]);
+  });
+
+  test("still prints a runtime error that never gets a stack", () => {
+    const p = createWrenErrorPrinter();
+    expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" })).toEqual([]);
+    expect(p.flush()).toEqual(["boom"]);
+    expect(p.flush()).toEqual([]);
+  });
+
+  test("releases a held message when a second error arrives first", () => {
+    const p = createWrenErrorPrinter();
+    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "first" });
+    expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "second" })).toEqual([
+      "first",
+    ]);
+    expect(p.flush()).toEqual(["second"]);
+  });
+
+  test("prints every frame of a deep stack under the message", () => {
+    const p = createWrenErrorPrinter();
+    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG" });
+    expect(
+      p.push({
+        type: WREN_ERROR_STACK_TRACE,
+        module: "main",
+        line: 41,
+        message: "App.invoke_(_,_)",
+      }),
+    ).toEqual(["main:41: BAD_ARG", "main:41: App.invoke_(_,_)"]);
+    expect(
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" }),
+    ).toEqual(["main:3: (script)"]);
   });
 });

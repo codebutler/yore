@@ -1,0 +1,19 @@
+scripts/migrate-toolkit-class-imports.test.js
+  s_59bd941ca01621::t_debaa6b6058985 724-726,731
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5dce7343b231bdb18702968c24afd53845822624",
+  "prompts": {},
+  "sessions": {
+    "s_59bd941ca01621": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcfb-a7a5-7a11-9b3f-fe5d16d8e129",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

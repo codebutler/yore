@@ -3,8 +3,22 @@ import { createHash } from "node:crypto";
 import { extname, posix } from "node:path";
 
 export const BASELINE = "6fe6311af71d3d4efd64d452409b8ba7cf7c9bf2";
-export const REGISTRY_PATH = "js/app-registry.ts";
+export const REGISTRY_PATH = "js/app-catalog.ts";
+export const FROZEN_REGISTRY_PATH = "js/app-registry.ts";
 export const EXPECTED_STATIC_APPS = 92;
+export const REVIEWED_REGISTRY_RELOCATIONS = Object.freeze([
+  Object.freeze({
+    from: {
+      path: FROZEN_REGISTRY_PATH,
+      sha256: "920dbc7a0821c0f001ee6b17077b0f30d13a1780d5b50e61529106f9a56fd5b9",
+    },
+    to: {
+      path: REGISTRY_PATH,
+      sha256: "bf7c1278fbe8e3721529f9be71eb219888fb0d4ed9558532e0cf5f9e07d521cc",
+    },
+    review: "A1 pure static catalog extraction",
+  }),
+]);
 
 const MANIFEST_FIELDS = [
   "opens",
@@ -90,7 +104,8 @@ const ASSET_EXTENSIONS = new Set([
   ".zip",
 ]);
 const GRAPH_BOUNDARIES = new Map([
-  [REGISTRY_PATH, "runtime-selected application catalog"],
+  [FROZEN_REGISTRY_PATH, "runtime-selected application catalog"],
+  [REGISTRY_PATH, "pure static application catalog"],
   ["js/gui-app.ts", "shared application mount/composition root"],
   ["sdk/gui/toolkit.ts", "toolkit export barrel"],
 ]);
@@ -251,7 +266,17 @@ export function parseRegistry(text, path = REGISTRY_PATH) {
         evidence: location(source, statement, path),
       });
   }
-  const initializer = exportedInitializer(source, "APPS");
+  let initializer = exportedInitializer(source, "APPS");
+  if (
+    initializer &&
+    ts.isCallExpression(initializer) &&
+    ts.isPropertyAccessExpression(initializer.expression) &&
+    ts.isIdentifier(initializer.expression.expression) &&
+    initializer.expression.expression.text === "Object" &&
+    initializer.expression.name.text === "freeze" &&
+    initializer.arguments.length === 1
+  )
+    initializer = initializer.arguments[0];
   if (!initializer || !ts.isObjectLiteralExpression(initializer))
     throw new Error(`${path}: exported APPS object was not found`);
   const apps = [];
@@ -598,12 +623,16 @@ function implicitSchemes(id, declared) {
 }
 
 export function buildInventory({ read, paths, sourceRevision = BASELINE }) {
-  const registryText = read(REGISTRY_PATH);
-  const registry = parseRegistry(registryText);
+  // The frozen commit predates the pure-catalog extraction. Selecting by the
+  // tracked graph keeps the baseline artifact reproducible while current scans
+  // read the actual catalog rather than the runtime registry re-export.
+  const registryPath = paths.has(REGISTRY_PATH) ? REGISTRY_PATH : FROZEN_REGISTRY_PATH;
+  const registryText = read(registryPath);
+  const registry = parseRegistry(registryText, registryPath);
   const apps = [];
   const allEvidence = new Map();
   for (const app of registry.apps) {
-    const manifestPath = resolveTrackedPath(REGISTRY_PATH, app.specifier, paths);
+    const manifestPath = resolveTrackedPath(registryPath, app.specifier, paths);
     if (!manifestPath) throw new Error(`${app.id}: manifest ${app.specifier} is not tracked`);
     const manifest = parseManifest(read(manifestPath), manifestPath, app.imported, paths);
     const graph = manifest.entry
@@ -666,7 +695,7 @@ export function buildInventory({ read, paths, sourceRevision = BASELINE }) {
     status: "partial-m0-evidence",
     baseline: {
       commit: sourceRevision,
-      registry: { path: REGISTRY_PATH, sha256: registry.hash },
+      registry: { path: registryPath, sha256: registry.hash },
     },
     generated: {
       command: "/opt/homebrew/bin/bun scripts/renderer/check-native-desktop-inventory.mjs --write",
@@ -717,7 +746,7 @@ export function buildInventory({ read, paths, sourceRevision = BASELINE }) {
       sources: [
         { path: "js/scripting/droplet-manifest.ts", status: "source-reviewed" },
         { path: "js/scripting/droplets.ts", status: "source-reviewed" },
-        { path: REGISTRY_PATH, status: "source-reviewed" },
+        { path: registryPath, status: "source-reviewed" },
       ],
       owner: "native-runtime:dynamic-apps",
       review: "needs-runtime-registration-persistence-teardown-tests",
@@ -768,6 +797,8 @@ export function compareFrozenInventory(frozen, current) {
     if (app.kind !== found.kind)
       errors.push(`${app.id}: kind drifted (${app.kind} -> ${found.kind})`);
     if (app.manifest.path !== found.manifest.path) errors.push(`${app.id}: manifest path drifted`);
+    if ((app.manifest.exportName ?? "manifest") !== (found.manifest.exportName ?? "manifest"))
+      errors.push(`${app.id}: manifest export drifted`);
     if (app.manifest.sha256 !== found.manifest.sha256)
       errors.push(`${app.id}: manifest changed from frozen baseline`);
     if (!found.entries.app) errors.push(`${app.id}: app entry is unresolved`);
@@ -784,7 +815,17 @@ export function compareFrozenInventory(frozen, current) {
         `${app.id}: type-only edge count drifted (${app.graph.typeOnlyEdges} -> ${found.graph.typeOnlyEdges}); this is non-runtime evidence but still requires review`,
       );
   }
-  if (frozen.baseline?.registry?.sha256 !== current.baseline.registry.sha256)
+  const reviewedCatalogRelocation = REVIEWED_REGISTRY_RELOCATIONS.some(
+    ({ from, to }) =>
+      frozen.baseline?.registry?.path === from.path &&
+      frozen.baseline?.registry?.sha256 === from.sha256 &&
+      current.baseline?.registry?.path === to.path &&
+      current.baseline?.registry?.sha256 === to.sha256,
+  );
+  if (
+    frozen.baseline?.registry?.sha256 !== current.baseline.registry.sha256 &&
+    !reviewedCatalogRelocation
+  )
     errors.push("app registry changed from frozen baseline");
   return [...new Set(errors)];
 }

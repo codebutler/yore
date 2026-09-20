@@ -30,7 +30,9 @@ function git(args, options = {}) {
 }
 
 function trackedPaths(revision = null) {
-  const output = revision ? git(["ls-tree", "-r", "--name-only", revision]) : git(["ls-files"]);
+  const output = revision
+    ? git(["ls-tree", "-r", "--name-only", revision])
+    : git(["ls-files", "--cached", "--others", "--exclude-standard"]);
   return new Set(String(output).trim().split("\n").filter(Boolean));
 }
 

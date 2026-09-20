@@ -4,16 +4,20 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import {
   EXPECTED_STATIC_APPS,
+  FROZEN_REGISTRY_PATH,
+  REGISTRY_PATH,
+  REVIEWED_REGISTRY_RELOCATIONS,
   compareFrozenInventory,
   parseManifest,
   parseRegistry,
   scanAppGraph,
+  sha256,
 } from "./native-desktop-inventory-core.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 test("the AST roster discovery and generated artifact cover exactly the frozen 92 IDs", () => {
-  const registry = parseRegistry(readFileSync(`${root}/js/app-registry.ts`, "utf8"));
+  const registry = parseRegistry(readFileSync(`${root}/${REGISTRY_PATH}`, "utf8"), REGISTRY_PATH);
   const artifact = JSON.parse(readFileSync(`${root}/docs/native-desktop-inventory.json`, "utf8"));
   expect(registry.apps).toHaveLength(EXPECTED_STATIC_APPS);
   expect(artifact.apps).toHaveLength(EXPECTED_STATIC_APPS);
@@ -128,6 +132,26 @@ test("frozen comparison fails missing entries, changed manifests, and new worker
   pathChanged.evidence[0].at = "js/apps/moved/evidence.ts:1:1";
   expect(compareFrozenInventory(frozen, pathChanged).join("\n")).toContain(
     "unreviewed dependency evidence drift",
+  );
+});
+
+test("only the reviewed legacy-registry to pure-catalog relocation bypasses source hash drift", () => {
+  const frozen = JSON.parse(readFileSync(`${root}/docs/native-desktop-inventory.json`, "utf8"));
+  const relocated = structuredClone(frozen);
+  const review = REVIEWED_REGISTRY_RELOCATIONS[0];
+  expect(review.from.path).toBe(FROZEN_REGISTRY_PATH);
+  expect(review.to.path).toBe(REGISTRY_PATH);
+  const catalogSource = readFileSync(`${root}/${REGISTRY_PATH}`, "utf8");
+  expect(sha256(catalogSource)).toBe(review.to.sha256);
+  relocated.baseline.registry = structuredClone(review.to);
+  expect(compareFrozenInventory(frozen, relocated)).toEqual([]);
+
+  const changedAfterRelocation = structuredClone(relocated);
+  changedAfterRelocation.baseline.registry.sha256 = sha256(
+    `${catalogSource}\n// unreviewed drift\n`,
+  );
+  expect(compareFrozenInventory(frozen, changedAfterRelocation).join("\n")).toContain(
+    "app registry changed from frozen baseline",
   );
 });
 

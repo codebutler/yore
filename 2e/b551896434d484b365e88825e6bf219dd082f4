@@ -1,0 +1,36 @@
+js/apps/terminal/remote-picker.ts
+  s_05e56627220643::t_843635a09ac161 47
+js/apps/wine/wine-worker-shell.ts
+  s_05e56627220643::t_843635a09ac161 900-905
+js/places-tree.ts
+  s_05e56627220643::t_b73949f6f37179 115-119,355
+  s_05e56627220643::t_dfc08cf9324ef8 31,113-114,120,353-354,356
+js/folder-view.ts
+  s_05e56627220643::t_843635a09ac161 527
+js/file-opener.ts
+  s_05e56627220643::t_9385eea1598845 197,212,296
+  s_05e56627220643::t_cde5cd6f22e271 200-204,309
+  s_05e56627220643::t_7724ca23e4664d 33,189-192,194,219-225,234,272,300
+  s_05e56627220643::t_1e028f887bad2c 313
+js/dialog.ts
+  s_05e56627220643::t_843635a09ac161 825-832
+js/apps/filer/filer-window.ts
+  s_05e56627220643::t_dfc08cf9324ef8 104
+  s_05e56627220643::t_c6854d2e11417d 197-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2eb551896434d484b365e88825e6bf219dd082f4",
+  "prompts": {},
+  "sessions": {
+    "s_05e56627220643": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

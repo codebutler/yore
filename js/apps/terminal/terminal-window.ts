@@ -9,6 +9,7 @@ import { beep } from "../../audio.ts";
 import {
   Box,
   Button,
+  DocumentTabs,
   Label,
   TerminalSurface,
   accentColor,
@@ -22,7 +23,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
-import { providerById, type RendererKind } from "./terminal-model.ts";
+import { providerById, rendererLabel, tabGlyph, type RendererKind } from "./terminal-model.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
 const enc = new TextEncoder();
@@ -113,12 +114,17 @@ interface TabHeavy {
 }
 
 export function createTerminalDriver(
-  host: Box,
+  tabs: DocumentTabs<TerminalTab>,
   store: TerminalStore,
   callbacks: TerminalDriverCallbacks,
 ): TerminalDriver {
   const heavy = new Map<string, TabHeavy>();
   let disposed = false;
+
+  // The tab well hosts each pane: it parents the screen the first time its tab
+  // is activated, hides it while another tab is active (the shell keeps
+  // running), and disposes it when the id leaves the store's list.
+  tabs.pane((tab) => heavy.get(tab.id)?.screen ?? new Box().absolute().inset(0));
 
   function killHeavy(rec: TabHeavy): void {
     if (rec.closed) return;
@@ -127,14 +133,16 @@ export function createTerminalDriver(
     rec.screen.dispose();
   }
 
+  // Setting the active id shows that tab's pane (the well's binding runs
+  // synchronously), so the fit/focus below measures a visible terminal.
   function activate(id: string): void {
     const rec = heavy.get(id);
     if (!rec) return;
     store.activeId.set(id);
-    for (const [tabId, tab] of heavy) tab.screen.display(tabId === id ? "block" : "none");
     rec.terminal.fit();
     rec.terminal.focusTerminal();
   }
+  tabs.onActivate(activate);
 
   function focusActive(): void {
     const id = store.activeId.get();
@@ -151,7 +159,6 @@ export function createTerminalDriver(
   function removeTab(rec: TabHeavy, closeWindow: () => void): void {
     const index = store.ids().indexOf(rec.id);
     const wasActive = store.activeId.get() === rec.id;
-    if (rec.screen.parent === host) host.remove(rec.screen);
     heavy.delete(rec.id);
     store.removeTab(rec.id);
     if (store.count() === 0) {
@@ -179,6 +186,9 @@ export function createTerminalDriver(
     const rec = heavy.get(id);
     const tab = store.getTab(id);
     if (!rec || !tab) return null;
+    // Take the pane out of the well ALIVE — the tab is moving to another
+    // window, not closing, so it must not be disposed with the id.
+    tabs.releaseContent(id);
     removeTab(rec, () => queueMicrotask(() => callbacks.onEmpty()));
     return { tab, heavy: rec };
   }
@@ -193,7 +203,6 @@ export function createTerminalDriver(
       killHeavy(detached.heavy);
       return;
     }
-    host.child(detached.heavy.screen);
     heavy.set(detached.tab.id, detached.heavy);
     bindOwner(detached.heavy);
     if (store.tabs.get().some((tab) => tab.n === detached.tab.n)) {
@@ -385,7 +394,15 @@ export function createTerminalDriver(
       .child(terminal)
       .child(gutter)
       .child(error);
-    const tab: TerminalTab = { id, n, shell, rendererKind, title: signal(String(n)) };
+    const tab: TerminalTab = {
+      id,
+      n,
+      shell,
+      rendererKind,
+      title: signal(String(n)),
+      icon: tabGlyph(shell),
+      tooltip: `${providerById(shell)?.label ?? shell} · ${rendererLabel(rendererKind)}`,
+    };
     const rec: TabHeavy = {
       id,
       terminal,
@@ -430,7 +447,6 @@ export function createTerminalDriver(
 
     heavy.set(id, rec);
     store.addTab(tab);
-    host.child(screen);
     activate(id);
   }
 
@@ -441,10 +457,10 @@ export function createTerminalDriver(
     heavy.clear();
   }
 
-  host.onPointerPress(() => {
+  tabs.onPointerPress(() => {
     if (!disposed) focusActive();
   });
-  host.onResize(() => {
+  tabs.onResize(() => {
     if (disposed) return;
     const id = store.activeId.get();
     if (id) heavy.get(id)?.terminal.fit();

@@ -7,7 +7,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // new-tab / defaults menus, the multi-tab close prompt, per-window teardown
 // (SIGHUP the shells + dispose renderers on close), and the published
 // openWith() intent the Linux app calls. All the DOM/renderer/session work is
-// in the typed driver (terminal-window.ts) behind the view's panes host; the
+// in the typed driver (terminal-window.ts) behind the view's tab well; the
 // reactive tab metadata is in store.ts; the window widgets are in view.ts.
 
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
@@ -125,13 +125,12 @@ export function create() {
       (window) => {
         store = createTerminalStore(`w${++windowSeq}`);
         const view = buildTerminalView(window, store, {
-          onActivate: (id) => driver.activate(id),
           onCloseTab: (id) => driver.closeTab(id),
           onAdoptTab: (srcId, targetId, after) => adoptTab(driver, srcId, targetId, after),
           onNewTab: openNewTabMenu,
           onNewTabDefaults: openDefaultsMenu,
         });
-        driver = createTerminalDriver(view.panesHost, store, { onEmpty: () => closeWindow(win) });
+        driver = createTerminalDriver(view.tabs, store, { onEmpty: () => closeWindow(win) });
         return { driver, store };
       },
     );

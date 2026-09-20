@@ -13,7 +13,6 @@ import {
   Box,
   Label,
   Icon,
-  Span,
   StatusBar,
   Spacer,
   ShareStatus,
@@ -80,6 +79,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
         new Box()
           .w(32)
           .h(32)
+          .boxBorder()
           .flexRow()
           .items("center")
           .justify("center")
@@ -89,12 +89,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
           .color(fg(0.85))
           .cursor("pointer")
           .tooltip(t.label)
-          .child(
-            new Span()
-              .w(22)
-              .h(22)
-              .child(new Icon(t.glyph.replace(/^px-/, ""))),
-          )
+          .child(new Icon(t.glyph.replace(/^px-/, "")).w(22).h(22).flexNone())
           .hover((s) => s.bg(accent(0.1)))
           .selected(
             computed(() => activeTool.get() === t.id),
@@ -143,6 +138,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   const canvasHost = new Box()
     .grow()
     .minW(0)
+    .minH(0)
     .relative()
     .scroll()
     .borderTop(accent(0.55))
@@ -207,7 +203,13 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     .minH(36)
     .children([currentSwatch, palette]);
 
-  const rightCol = new Box().flexCol().grow().minW(0).gap(6).children([canvasHost, paletteBand]);
+  const rightCol = new Box()
+    .flexCol()
+    .grow()
+    .minW(0)
+    .minH(0)
+    .gap(6)
+    .children([canvasHost, paletteBand]);
 
   const workspace = new Box()
     .flexRow()

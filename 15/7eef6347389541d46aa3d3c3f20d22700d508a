@@ -1,0 +1,84 @@
+js/apps/spin/view.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 1-873
+js/net-web/host.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 11
+.claude/rules/icons.md
+  s_2ca7ae566f77e5::t_0c0d669caf7169 21,25
+scripts/e2e/cut1-driver-smoke.mjs
+  s_2ca7ae566f77e5::t_c93b971411c139 127
+sdk/platform/renderer/icon-vectors.ts
+  s_2ca7ae566f77e5::t_c59ee60fed11eb 5847-5850,5852-5863
+  s_2ca7ae566f77e5::t_f7debbe8e47e93 5851
+js/wren/stdlib/host.wren
+  s_2ca7ae566f77e5::t_c93b971411c139 5
+.claude/rules/gui-apps.md
+  s_2ca7ae566f77e5::t_c93b971411c139 111,179,192,235,239,372
+js/apps/settings-yorenet/help.md
+  s_2ca7ae566f77e5::t_c93b971411c139 45,73
+js/net-web/storage.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 73
+js/net-web/ensure-public.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 3,5,38,52
+sdk/platform/renderer/icon-assets.ts
+  s_2ca7ae566f77e5::t_5e75837afa6223 225
+scripts/visual/shoot-windows.mjs
+  s_2ca7ae566f77e5::t_c93b971411c139 180,183,189,208,213
+js/net-web/ensure-public.test.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 3
+js/apps/spin/manifest.ts
+  s_2ca7ae566f77e5::t_5e75837afa6223 5,19
+  s_2ca7ae566f77e5::t_c93b971411c139 1-4,6-18,20-22
+js/apps/spin/index.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 1-23
+img/icons/yore/spin-web.svg
+  s_2ca7ae566f77e5::t_f7debbe8e47e93 2
+  s_2ca7ae566f77e5::t_42654fd34e3cd2 1,3
+js/dialog.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 720
+js/apps/text/text-model.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 51
+js/wren/index.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 137
+js/net-web/config.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 18,21
+js/net-web/render.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 21,103-104,128,134,139,154,199,209,252
+img/icons/manifest.json
+  s_2ca7ae566f77e5::t_c59ee60fed11eb 2001
+js/apps/scribe/view.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 248
+js/apps/tips/tips.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 29
+sdk/platform/code-editor-vendor.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 1
+sdk/platform/web-view-navigation.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 2
+js/apps/spin/help.md
+  s_2ca7ae566f77e5::t_c93b971411c139 1-28
+js/wren/stdlib.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 3
+js/apps/spin/store.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 1-566
+js/markdown.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 31
+js/app-registry.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 233,345
+js/apps/settings-yorenet/server-view.ts
+  s_2ca7ae566f77e5::t_c93b971411c139 412,530
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "157eef6347389541d46aa3d3c3f20d22700d508a",
+  "prompts": {},
+  "sessions": {
+    "s_2ca7ae566f77e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71ba9134-d621-4b5b-95b1-ab7edb64d155",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

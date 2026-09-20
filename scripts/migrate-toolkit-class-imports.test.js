@@ -721,11 +721,14 @@ describe("migrate-toolkit-class-imports", () => {
     expect(results.get(resolve("consumer.mjs")).text).toContain("const { WidgetNode }");
   });
 
+  // This builds a TypeScript program for the whole repository (including
+  // vendors). The unchanged W0 sources took 27.6s on a busy development host;
+  // keep a full-project budget separate from the small fixtures below.
   test("is idempotent against an already-migrated tracked project", () => {
     const results = migrateKernelTerminologySources();
     const changes = [...results.values()].flatMap((result) => result.changes);
     expect(changes).toHaveLength(0);
-  }, 15_000);
+  }, 60_000);
 
   test("rejects unresolved shapes and collisions", () => {
     expect(() =>

@@ -19,7 +19,7 @@ import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { setDocumentContext } from "../../awareness-state.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.ts";
-import { customDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { notify } from "../../notify.ts";
 import {
   Box,
@@ -256,7 +256,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     // that a DOM-free program cannot do and should not want to. `customDialog`
     // exposes `.primary.accept()` on the promise it returns for precisely this.
     let removeRequested = false;
-    const pending = customDialog({ title: anchor ? "Edit Link" : "Insert Link", body: wrap });
+    const pending = dialogsFor(entry.win).custom({ title: anchor ? "Edit Link" : "Insert Link", body: wrap });
     if (anchor) {
       wrap.child(
         new Button()

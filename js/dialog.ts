@@ -779,3 +779,51 @@ export async function textFieldDialog(
   const value = opts.trim === false ? input.getValue() : input.getValue().trim();
   return { value, extra: select ? select.getValue() : undefined };
 }
+
+// dialogsFor — window-bound dialog helpers. Every dialog a window raises about
+// its OWN content should be a SHEET attached to that window (dimmed parent
+// body, follows its geometry) rather than a centered screen modal that blocks
+// the whole desktop for a question only one window is asking. `openDialog`
+// already supports that — it just needs `parent` — but writing `parent:
+// cx.window` at every call site is the per-app version of a cross-cutting
+// behavior: the next `confirmDialog(...)` someone writes silently defaults
+// back to a screen modal. Binding the parent ONCE per view makes the correct
+// thing the shortest thing:
+//
+//   const dlg = dialogsFor(cx.window);
+//   if (await dlg.confirm(`Move "${name}" to the Trash?`)) …
+//   const next = await dlg.prompt("New name", { defaultValue: name });
+//
+// This is NOT the "attach to whatever window is focused" fallback `openDialog`
+// deliberately refuses — the parent is named explicitly by the view that owns
+// it. A caller that genuinely wants a screen modal (a question with no owning
+// window, or one arriving unbidden from the network while its window may be
+// minimized) keeps calling the bare `alertDialog`/`confirmDialog`/… exports.
+//
+// Non-view code (a store, a driver, a service) gets the same helpers by
+// threading its window in — `dialogsFor(win)` where `win` is the semantic
+// Window the operation belongs to — rather than reaching for a global.
+export interface WindowDialogs {
+  alert(message: string, opts?: MessageDialogOptions): ReturnType<typeof alertDialog>;
+  confirm(message: string, opts?: MessageDialogOptions): ReturnType<typeof confirmDialog>;
+  prompt(
+    message: string,
+    opts?: Omit<Parameters<typeof promptDialog>[1], "parent">,
+  ): Promise<string | null>;
+  date(opts?: Omit<Parameters<typeof promptDate>[0], "parent">): Promise<string | null>;
+  custom(opts: Omit<Parameters<typeof customDialog>[0], "parent">): ReturnType<typeof customDialog>;
+  textField(
+    opts?: Omit<Parameters<typeof textFieldDialog>[0], "parent">,
+  ): ReturnType<typeof textFieldDialog>;
+}
+
+export function dialogsFor(parent: Window | null): WindowDialogs {
+  return {
+    alert: (message, opts = {}) => alertDialog(message, { ...opts, parent }),
+    confirm: (message, opts = {}) => confirmDialog(message, { ...opts, parent }),
+    prompt: (message, opts = {}) => promptDialog(message, { ...opts, parent }),
+    date: (opts = {}) => promptDate({ ...opts, parent }),
+    custom: (opts) => customDialog({ ...opts, parent }),
+    textField: (opts = {}) => textFieldDialog({ ...opts, parent }),
+  };
+}

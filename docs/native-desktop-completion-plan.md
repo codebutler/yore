@@ -8,6 +8,9 @@ First target: macOS, one native AppKit surface, Bun runtime
 
 Objective: **Complete the entire plan and open a PR.**
 
+Accepted checkpoints and remaining verification limits are tracked in
+[implementation evidence](./native-desktop-progress.md).
+
 ## Authority, scope, and completion rule
 
 This document defines “the entire plan” for the active objective. Completion

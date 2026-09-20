@@ -11,6 +11,7 @@ import {
   loadBusybox,
   loadFile,
   loadCurl,
+  loadVim,
   loadCaBundle,
   makeWorkerBinRunner,
 } from "../../kernel/wasi/coreutils.ts";
@@ -24,10 +25,10 @@ import { desktop } from "../../ash/desktop.ts";
 import { createVfsAdapter } from "../../ash/vfs-adapter.ts";
 
 // The shared kernel runs ONE wasiRunner over the desktop VFS, backed by the
-// vendored wasm packages (coreutils for ls/cat/…, busybox for grep/sed/awk,
-// and file/libmagic for `file`); install it once (each package's module
-// compile + applet list are cached by its loader). Returns the union of applet
-// names for the shell.
+// vendored wasm packages (coreutils for ls/cat/…, busybox for grep/sed/awk/vi,
+// file/libmagic for `file`, curl, and Vim 9.2 for `vim`); install it once
+// (each package's module compile + applet list are cached by its loader).
+// Returns the union of applet names for the shell.
 let installed: Promise<string[]> | null = null;
 async function ensureBins(
   kernel: ReturnType<typeof getKernel>,
@@ -39,9 +40,10 @@ async function ensureBins(
       loadBusybox(),
       loadFile(),
       loadCurl(),
+      loadVim(),
       loadCaBundle(),
-    ]).then(([coreutils, busybox, file, curl, caBundle]) => {
-      const packages = [coreutils, busybox, file, curl];
+    ]).then(([coreutils, busybox, file, curl, vim, caBundle]) => {
+      const packages = [coreutils, busybox, file, curl, vim];
       // makeWorkerBinRunner's ctx type (WasiCtx) is narrower than the
       // kernel's generic `(ctx: object) => Promise<number>` wasiRunner
       // signature — the kernel deliberately has no dependency on wasi-

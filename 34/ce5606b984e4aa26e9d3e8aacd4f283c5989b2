@@ -1,0 +1,22 @@
+js/apps/spin/manifest.ts
+  s_2ca7ae566f77e5::t_23c1cca0b065a1 3-5
+blog/2026-09-19-weave-becomes-spin.md
+  s_2ca7ae566f77e5::t_23c1cca0b065a1 6,28,31-35,74
+  s_2ca7ae566f77e5::t_32b874c1255593 75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "34ce5606b984e4aa26e9d3e8aacd4f283c5989b2",
+  "prompts": {},
+  "sessions": {
+    "s_2ca7ae566f77e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71ba9134-d621-4b5b-95b1-ab7edb64d155",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

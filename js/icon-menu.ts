@@ -228,7 +228,7 @@ export async function openIconMenu(
         items: candidates.map((c) => ({
           label: c.isDefault ? `${c.label} (default)` : c.label,
           icon: c.icon ? new Icon(c.icon.slice(3)) : undefined,
-          action: () => openEntryWith(c.id, entry),
+          action: () => openEntryWith(c.id, entry, parent),
         })),
       }
     : null;

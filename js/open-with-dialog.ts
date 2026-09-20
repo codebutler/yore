@@ -141,8 +141,8 @@ export async function openWithDialog(
     okLabel: "Open",
     extraButtons: [{ label: "Save to Disk", value: "__save" }],
     windowClass: "yore-open-with",
-    // customDialog defaults to a centered modal — correct here: this is a
-    // system "which app?" prompt, not a sheet about the active window.
+    // Sheets onto the folder window the file was opened from; a desktop or URL
+    // open passes no parent and this stays a centered screen modal.
   });
   acceptDialog = dialog.primary.accept;
   const result = await dialog;
@@ -150,6 +150,6 @@ export async function openWithDialog(
   if (result === "__save") return saveToDisk(withPath);
   const selected = selectedId.get();
   if (result === true && selected) {
-    await openEntryWith(selected, entry);
+    await openEntryWith(selected, entry, parent);
   }
 }

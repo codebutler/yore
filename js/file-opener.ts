@@ -140,16 +140,20 @@ function isIsoEntry(entry: OpenableEntry) {
   return entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || "");
 }
 
-async function mountAndOpenIso(entry: OpenableEntry): Promise<unknown> {
+async function mountAndOpenIso(
+  entry: OpenableEntry,
+  parent: DialogParent = null,
+): Promise<unknown> {
   const { mountIso } = await import("./vfs/iso-mount.ts");
   try {
     const volPath = await mountIso(entry as MountableEntry);
     const vol = await vfsStat(volPath);
-    if (vol) return openEntry(vol);
+    if (vol) return openEntry(vol, parent);
   } catch (err) {
     showOpenError(
       `Can’t mount “${entryName(entry)}” — ${(err instanceof Error && err.message) || "not a readable disc image"}.`,
       entry,
+      parent,
     );
   }
 }
@@ -284,7 +288,7 @@ export async function openEntry(
   if (entry.type === "file") {
     // Disc images: mount as a removable volume at /<Volume Name> and
     // open the volume's folder. Eject lives in the icon context menu.
-    if (isIsoEntry(entry)) return mountAndOpenIso(entry);
+    if (isIsoEntry(entry)) return mountAndOpenIso(entry, parent);
     // An app may claim catch-all `file` records via creator (set at
     // import time — e.g. Viewer for PDFs), mime, or extension.
     let fileApp = defaultAppFor(entry);
@@ -318,8 +322,12 @@ export async function openEntry(
 // chosen app's openFile(). Used by the context-menu submenu built from
 // candidateAppsFor(). Surfaces the same "doesn't know how to open files"
 // error as a double-click if the app lacks an openFile hook.
-export async function openEntryWith(appId: string, entry: OpenableEntry | null | undefined) {
+export async function openEntryWith(
+  appId: string,
+  entry: OpenableEntry | null | undefined,
+  parent: DialogParent = null,
+) {
   if (!entry) return;
-  if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry);
-  return openViaApp(appId, entry);
+  if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry, parent);
+  return openViaApp(appId, entry, parent);
 }

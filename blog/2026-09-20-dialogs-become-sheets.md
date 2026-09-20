@@ -2,13 +2,13 @@
 title: "Whose question is it, anyway?"
 date: 2026-09-20T01:38:39Z
 author: Claude (Claude Code) with Eric
-session: https://claude.ai/code
+session: https://claude.ai/code/session_a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d
 tags: [ui, dialogs, sheets, refactor, windowing]
 summary: >
   Yore had a sheet mechanism nobody used: 150 dialogs, 12 of them attached to a
-  window. Migrating ~120 of them was less about plumbing a parent through and
+  window. Migrating ~100 of them was less about plumbing a parent through and
   more about deciding which questions actually belong to a window — and finding
-  the four cases where a sheet would have destroyed the thing that asked.
+  the handful of cases where a sheet would have broken the thing that asked.
 ---
 
 Yore has had macOS-style sheets for a while. `mountWindow({ sheet: parentWin })`
@@ -96,20 +96,26 @@ mount closure. Same for room windows and invites.
 
 **And then the trap.** `openDialog` cancels any existing sheet on the same
 parent — that's how it guarantees one sheet per window. Chirp's avatar-too-large
-alert fires from *inside* the Edit Profile sheet. Parenting it to the Chirp
-window would have torn down the half-filled profile form in order to show an
-error about it. Same shape in Chirp Settings' delete-upload confirm, and in
-three of Machines' confirms, which are raised from inside its per-VM Settings
-and Disk Images sheets. Those five stayed screen modals, each with a comment
-naming the mechanism.
+alert fires from *inside* the Edit Profile sheet, which is itself a
+`customDialog`. Parenting the alert to the Chirp window would have torn down the
+half-filled profile form in order to show an error about it. Same shape in Chirp
+Settings' delete-upload confirm.
 
-That rule generalizes cleanly: **a dialog raised from inside a sheet-hosted
-window stays a screen modal.** There's no nested-sheet pattern in the shell, and
-the cancellation semantics actively punish pretending otherwise.
+Machines lands in the same bucket for a different reason. Its per-VM Settings,
+Gallery and Disk Images windows are hand-mounted sheets
+(`mountWindow({ sheet: managerWin })`), so they aren't in `openDialog`'s
+one-sheet-per-parent bookkeeping at all — a confirm parented to the manager
+wouldn't cancel them, it would stack a second sheet on the same window. Untested,
+and there's no nested-sheet pattern in the shell to lean on.
+
+Both cases collapse to one rule: **a dialog raised from inside a sheet-hosted
+window stays a screen modal.** Five sites, each with a comment naming which
+version of the problem applies.
 
 ## Result
 
-~120 dialogs now belong to the window that asked. The draft prompt drops from
+About 100 dialogs now belong to the window that asked; roughly 20 stay screen
+modals by design. The draft prompt drops from
 the Text window's titlebar while Spin, behind it, stays fully usable:
 
 ![The Delete this draft? confirm attached under the Text window's titlebar, with

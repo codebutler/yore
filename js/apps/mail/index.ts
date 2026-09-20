@@ -446,7 +446,9 @@ export function create() {
   }
 
   async function promptForPubkey(entry: ComposeEntry): Promise<void> {
-    const res = await pubkeyDialog(mailWin);
+    // Sheets onto the COMPOSE window this recipient is being added to — the
+    // mailbox window is `hideOnClose` and may not even be showing.
+    const res = await pubkeyDialog(entry.win);
     if (!res) return;
     const hex = res.hex;
     if (!isMailPubkey(hex)) {

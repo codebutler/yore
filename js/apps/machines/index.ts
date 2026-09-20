@@ -518,8 +518,10 @@ export function createMachines() {
       const hwChanged = JSON.stringify(overrides ?? {}) !== JSON.stringify(vm.overrides ?? {});
       if (hwChanged && (await loadSnapshot(vmId))) {
         // Screen modal on purpose: this is raised from inside the per-VM
-        // Settings SHEET, and a sheet on the same parent (the manager window)
-        // would cancel that settings window out from under the question.
+        // Settings window, which is itself hand-mounted as a sheet on the
+        // manager (`mountWindow({ sheet: managerWin })`). Parenting here would
+        // stack a second sheet on that same manager window — untested, and the
+        // shell has no nested-sheet pattern.
         const ok = await confirmDialog(
           "Changing hardware settings discards this machine's saved state (the hard disk is kept). Continue?",
         );

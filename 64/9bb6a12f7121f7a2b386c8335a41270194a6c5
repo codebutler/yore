@@ -1,0 +1,24 @@
+sdk/platform/lifecycle.ts
+  s_d1f46a5987c6c0::t_b2f9429650467f 11-12,60-65,73,85,90,94,116-118
+sdk/platform/lifecycle.test.ts
+  s_d1f46a5987c6c0::t_b2f9429650467f 15-22,43,57-69,90-102
+  s_d1f46a5987c6c0::t_fb3ae87ebfe0b7 103
+js/bsod.ts
+  s_d1f46a5987c6c0::t_b2f9429650467f 95-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "649bb6a12f7121f7a2b386c8335a41270194a6c5",
+  "prompts": {},
+  "sessions": {
+    "s_d1f46a5987c6c0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fa5b6008-a880-4c8e-ba29-f6285dd57088",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -316,7 +316,7 @@ new PropertyGrid()
 ├──────────┬──────────────────────────────────────┬───────────────────────┤
 │ Toolbox  │ [Form1 [Design]] [Form1 [Code]]      │ Object Select         │
 │ (ListRow │ Design tab: DesignSurface in scrollY │ PropertyGrid          │
-│  + Icon) │ Code tab: [Object ▾][Event ▾] editor │                       │
+│  + Icon) │ Code tab: [Object ▾][Proc ▾] editor  │                       │
 │          ├──────────────────────────────────────┤                       │
 │          │ Output (System.print / errors)       │                       │
 ├──────────┴──────────────────────────────────────┴───────────────────────┤
@@ -335,7 +335,7 @@ new PropertyGrid()
   layout via `bindLayout`.
 - Toolbox: pointer + one `ListRow` per registry entry. Click arms the create
   tool (sticky with a double-click, VB-style); `Escape` returns to pointer.
-- Code pane header: **Object** and **Event** `Select`s — the signature VB
+- Code tab header: **Object** and **Procedure** `Select`s — the signature VB
   affordance. Choosing a pair jumps to the handler or inserts its stub.
 - Double-click a control (or the form) in the designer → switch to Code at the
   default event's handler.
@@ -380,37 +380,34 @@ impossible, and solved a fragility that a real tokenizer solves better.
 
 ## Editor
 
-Today's `CodeEditor` gives Wren highlighting (`.language("wren")`, a stream
-parser in `sdk/platform/code-editor-vendor.ts`), bracket matching, undo/redo,
-and selection events. The vendored bundle (`vendor/codemirror/build.json`) has
-no autocomplete, lint, close-brackets, or search package.
+The `CodeEditor` capabilities are shared infrastructure, landed on Scribe
+before Wrench exists (roadmap Track I):
 
-- **F4 — highlighting only.** No toolkit work.
-- **F5 — IntelliSense-style completion.** Re-vendor CodeMirror with
-  `@codemirror/autocomplete` (via `vendor/codemirror/build.json` + `build.sh`;
-  never hand-edit the bundle). Add a closed-value setter:
+- **I1a — done ([PR #1001](https://github.com/codebutler/pc/pull/1001)).**
+  CodeMirror re-vendored with `@codemirror/search`, `/autocomplete`, `/lint`.
+  Every `CodeEditor` gets bracket auto-close and a find/replace panel in OS
+  chrome (`mod+f`; `.openSearch()`/`.findNext()`/`.findPrevious()` for menus).
+  Line numbers are opt-in: `.lineNumbers()`.
+- **I1b — completion + diagnostics**, closed-value setters:
 
   ```ts
   interface CompletionMember { name: string; kind: "property" | "method" | "event"; detail?: string }
   interface CompletionSymbol { name: string; kind: "object" | "class" | "function"; detail?: string;
                                members: CompletionMember[] }
   codeEditor.completions({ symbols: CompletionSymbol[] })
+  codeEditor.diagnostics([{ line, message, severity }])   // 1-based lines; renderer converts + clamps
   ```
 
   The renderer completes `symbols` on a bare word and `members` after
   `<Name>.`. Data, not a callback: the public signature stays DOM-free and no
-  Wren parsing moves into the renderer. Wrench builds the scope in `store.ts`
-  from the control registry's `PropSpec[]` + methods (one source for
-  PropertyGrid, prelude, and completion), plus `Me`, the Wren stdlib classes,
-  and `MsgBox`/`InputBox`. **Second consumer in the same PR:** Scribe feeds its
-  Dictionary tree through the same setter.
-- **F5 — diagnostics.** `codeEditor.diagnostics([{ line, message, severity }])`
-  renders gutter marks + underlines; Wrench sets them from Run's per-procedure
-  compile/runtime errors and clears them on edit of that procedure.
-- **F5 — close-brackets + find**, enabled for every `CodeEditor` in the same
-  re-vendor.
-- **Not planned:** lint-as-you-type (Wren has no compile-only entry point;
-  compiling means interpreting), signature help, local-variable completion.
+  Wren parsing moves into the renderer.
+- **I2 — compile-without-run syntax check** (spike).
+- **Wrench's part (F4/F5):** build the completion scope in `store.ts` from the
+  control registry's `PropSpec[]` + methods (one source for PropertyGrid,
+  prelude, and completion) plus `Me`, the Wren stdlib classes, and
+  `MsgBox`/`InputBox`; set diagnostics from Run's compile/runtime errors;
+  procedure separators via a `CodeEditor.separators(lines)` setter; bookmarks.
+- Still deferred: signature help, local-variable completion.
 
 ## Runtime
 
@@ -538,14 +535,15 @@ form specs; multi-select editing; name validation; model-level undo/redo;
 design + run build, prop specs. Copy/cut/paste/duplicate, z-order, keyboard
 nudge, align/size/distribute toolbar, right-click menu (`openContextMenu`).
 
-**F4 — Code + Run.** Code pane with Object/Event selectors, `code-model`,
-double-click-to-handler; `prelude` + `runtime` + `run-view`; Run/Stop; Output
-pane; `form.Load`/`form.Unload`; per-procedure error mapping. First step: the Wren
-scoping check from Locked decisions. *Ships: the Outcome above.*
+**F4 — Code + Run.** Code tab with Object/Procedure dropdowns, Full Module
+(default) and Procedure views, Add Procedure; `code-model` (outline tokenizer);
+double-click-to-handler; `prelude` + `runtime` + `run-view`; Run/End/Restart;
+design-time lockout; Output pane; `Form_Load`/`Form_Unload`; runtime error
+dialog (End / Continue / Show Code). *Ships: the Outcome above.*
 
-**F5 — Object model depth + editor.** Completion, diagnostics, close-brackets,
-find, Insert File (§ Editor; CodeMirror re-vendor, Scribe adopts completion);
-syntax-check spike; Timer, CommonDialog; key/mouse/focus events; `default`/
+**F5 — Object model depth + editor.** Wrench's completion scope and
+diagnostics wiring (the `CodeEditor` capabilities themselves land in roadmap
+I1a/I1b on Scribe; the syntax check in I2), bookmarks, Insert File; Timer, CommonDialog; key/mouse/focus events; `default`/
 `cancel` buttons, `&` access keys; list methods, `setFocus`, `move`, `zOrder`;
 tab-order overlay; `MsgBox` with buttons/icons/results, `InputBox`, `App`,
 `Screen`, `Vb`/`Key` constants; **Immediate window** (print sink + REPL into

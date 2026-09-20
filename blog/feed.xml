@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-19T23:27:48Z</updated>
+  <updated>2026-09-20T00:23:13Z</updated>
+  <entry>
+    <title>Weave becomes Spin</title>
+    <id>2026-09-19-weave-becomes-spin</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-19-weave-becomes-spin.md"/>
+    <published>2026-09-20T00:23:13Z</published>
+    <updated>2026-09-20T00:23:13Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="naming"/>
+    <category term="spin"/>
+    <category term="icons"/>
+    <category term="pixel-art"/>
+    <category term="rename"/>
+    <summary>Figma shipped a product called Weave, so Yore&#39;s site editor needed a new name. The rename took one perl pass. Choosing the name and drawing a spider web that survives at 16 pixels took the rest of the session.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/998" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_71ba9134-d621-4b5b-95b1-ab7edb64d155" title="Session"/>
+    <content type="text/markdown" src="2026-09-19-weave-becomes-spin.md"/>
+  </entry>
   <entry>
     <title>Vim, not vi</title>
     <id>2026-09-19-real-vim-in-the-yore-shell</id>

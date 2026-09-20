@@ -1,0 +1,71 @@
+js/apps/calendar/index.ts
+  s_05e56627220643::t_0804b392d45295 11,248,253
+  s_05e56627220643::t_d9131038dd5900 244-245
+js/apps/mail/index.ts
+  s_05e56627220643::t_b150ceada07580 107,258,449
+  s_05e56627220643::t_1ebd1be25aa5cd 77-79
+js/apps/terminal/index.ts
+  s_05e56627220643::t_79b0b35dea15e9 16,149
+js/apps/atlas/map-canvas.ts
+  s_05e56627220643::t_b150ceada07580 19
+  s_05e56627220643::t_d653c748e1a89a 18,157-159,663
+js/apps/flash/index.ts
+  s_05e56627220643::t_d653c748e1a89a 28
+js/apps/mail/mail-window.ts
+  s_05e56627220643::t_d653c748e1a89a 7
+  s_05e56627220643::t_b150ceada07580 8,51-55,83,97-101,112
+js/apps/chirp/view.ts
+  s_05e56627220643::t_f9b296e4baa08f 43,168-170,458,543,549,704,943,1142,1285,1297
+js/apps/retro/retro-window.ts
+  s_05e56627220643::t_d653c748e1a89a 14,103-105,199,212,266,341
+js/apps/settings-yorenet/server-view.ts
+  s_05e56627220643::t_3f139d5549ee71 42,118-119,350,390
+js/apps/stickies/index.ts
+  s_05e56627220643::t_79b0b35dea15e9 40,317-318,504
+js/apps/settings-sync/view.ts
+  s_05e56627220643::t_3f139d5549ee71 19,52-53,81
+js/apps/beacon/view.ts
+  s_05e56627220643::t_9cc4ecf5b8eec9 94,142-144,282,284,292,428,441,447,460,462,542
+js/dialog.ts
+  s_05e56627220643::t_b161163b39ec65 782-829
+js/apps/buzz/index.ts
+  s_05e56627220643::t_08750234fa2171 22,304,321,351-354,358,365,369,372,382-386,388,413,430,433-434,453,479-481,489,496,501
+js/apps/internals/view-registry.ts
+  s_05e56627220643::t_0d5969abc33d00 23
+  s_05e56627220643::t_7de37236eeffb7 25,38-42,217,258,265,271,284,293
+js/apps/weave/view.ts
+  s_05e56627220643::t_f9b296e4baa08f 59,98-99,206,243,608,644,665,675,699,731
+js/apps/flash/flash-window.ts
+  s_05e56627220643::t_b150ceada07580 6
+  s_05e56627220643::t_d653c748e1a89a 5,59-66,83,93,123,161
+js/apps/settings-packages/view.ts
+  s_05e56627220643::t_3f139d5549ee71 36,58-59,93
+js/apps/viewer/render-engine.ts
+  s_05e56627220643::t_3f139d5549ee71 22,116-117,214,238
+js/apps/wire/view.ts
+  s_05e56627220643::t_3f139d5549ee71 36,74-75,514,517,535
+js/apps/internals/view.ts
+  s_05e56627220643::t_7de37236eeffb7 47,58,71
+js/apps/atlas/view.ts
+  s_05e56627220643::t_d653c748e1a89a 55
+js/apps/page/driver.ts
+  s_05e56627220643::t_d653c748e1a89a 22,259
+js/apps/buzz/chat-room-view.ts
+  s_05e56627220643::t_4992578c2ad9a0 28,64-65,400,404
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0c76a20d04a2df1df0496b4e37d6b85b2e4ba883",
+  "prompts": {},
+  "sessions": {
+    "s_05e56627220643": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

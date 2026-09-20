@@ -105,12 +105,15 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       line: -1,
       message: "[error object]",
     });
-    expect(errs[errs.length - 1]).toEqual({
-      type: 2,
-      module: "main",
-      line: 1,
-      message: "(script)",
-    });
+    // Preserve W0's stdlib source offsets as well as the user source line.
+    expect(errs.slice(1)).toEqual([
+      { type: 2, module: "main", line: 470, message: "raise()" },
+      { type: 2, module: "main", line: 481, message: "argumentError(_)" },
+      { type: 2, module: "main", line: 506, message: "type(_,_,_)" },
+      { type: 2, module: "main", line: 485, message: "num(_,_)" },
+      { type: 2, module: "main", line: 655, message: "sleep(_)" },
+      { type: 2, module: "main", line: 1, message: "(script)" },
+    ]);
     vm.dispose();
   });
 

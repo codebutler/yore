@@ -1,0 +1,34 @@
+sdk/platform/font-assets.ts
+  s_8b3de3bc9292e2::t_7ff06d857093be 31-44
+scripts/render-calc.mjs
+  s_8b3de3bc9292e2::t_bb9078f080e1e3 140
+  s_8b3de3bc9292e2::t_7ff06d857093be 5
+  s_8b3de3bc9292e2::t_0fe3fddfea6b64 128
+sdk/platform/font-assets.test.ts
+  s_8b3de3bc9292e2::t_7ff06d857093be 4,42-55
+  s_0f3379feaf000a::t_f1674237a1f395 56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9f3805bcc70fd1fdb45419236040c39b9940a213",
+  "prompts": {},
+  "sessions": {
+    "s_0f3379feaf000a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-661b-7720-a8af-a4ca4bcc941a",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

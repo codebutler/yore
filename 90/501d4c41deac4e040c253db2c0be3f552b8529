@@ -1,0 +1,19 @@
+scripts/bench-wren.mjs
+  s_59bd941ca01621::t_989184429b6053 56-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "90501d4c41deac4e040c253db2c0be3f552b8529",
+  "prompts": {},
+  "sessions": {
+    "s_59bd941ca01621": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcfb-a7a5-7a11-9b3f-fe5d16d8e129",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+sdk/platform/hosted-canvas-clip.ts
+  s_7fc1dbbb6b97fa::t_a49c1578f45a9b 28,30-32,37-38,48-49
+sdk/platform/compositor.test.ts
+  s_7fc1dbbb6b97fa::t_166dc96a5a65f7 23-24
+sdk/platform/compositor.ts
+  s_7fc1dbbb6b97fa::t_4751fe5432c274 752-754
+  s_7fc1dbbb6b97fa::t_c5a55556fb815d 766-767
+sdk/platform/hosted-canvas-clip.test.ts
+  s_7fc1dbbb6b97fa::t_9b45b6207b297b 21-28
+blog/2026-09-19-the-paper-that-painted-the-palette.md
+  s_7fc1dbbb6b97fa::t_905ccd67c22b76 56-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "552f97182f3a19ef55a893bd269a7740827c2319",
+  "prompts": {},
+  "sessions": {
+    "s_7fc1dbbb6b97fa": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "adb0e499-4db3-49e0-89b8-691b4414d259",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

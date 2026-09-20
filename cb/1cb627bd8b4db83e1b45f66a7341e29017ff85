@@ -1,0 +1,21 @@
+docs/native-desktop-progress.md
+  s_339a566130bf23::t_41b719675e4dd5 1-78
+docs/native-desktop-completion-plan.md
+  s_339a566130bf23::t_41b719675e4dd5 11-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cb1cb627bd8b4db83e1b45f66a7341e29017ff85",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

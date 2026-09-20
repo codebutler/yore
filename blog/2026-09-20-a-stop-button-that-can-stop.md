@@ -3,6 +3,7 @@ title: "A Stop button that can stop"
 date: 2026-09-20T04:24:00Z
 author: "Codex with Eric"
 session: codex://thread/01a0bcfb-a7a5-7a11-9b3f-fe5d16d8e129
+pr: https://github.com/codebutler/pc/pull/1005
 tags: [wrench, wren, workers, wasm, scribe]
 summary: >
   Scribe's Wren VM moves into a worker, making infinite loops killable and

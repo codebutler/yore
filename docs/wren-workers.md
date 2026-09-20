@@ -118,6 +118,11 @@ regressions cover ordering, host rejection/recovery, same-VM queuing,
 cross-VM isolation, detached binary results, safe slice handling, active and
 queued disposal, infinite loops, worker death, and fresh creation afterward.
 `js/classic-workers.test.ts` checks the worker declarations as part of the gate.
+All four local gates passed: lint, formatting, typechecking, and 3,519 tests
+with zero failures (55 focused Wren/stdlib/worker/scanner tests). The unrelated
+whole-project migration integration test needed a 60-second budget: W0 source
+overrides took 27.56 seconds and W1 took 27.68 seconds, both with zero changes.
+Its assertions are unchanged.
 
 Browser checks use agent-browser and the production-shaped Python server:
 normal output, editor/REPL shared state, loop/drag/Stop/restart, and two Scribe

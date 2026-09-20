@@ -1,6 +1,6 @@
-# Weave
+# Spin
 
-The authoring side of the in-world web. Weave edits the pages of your own
+The authoring side of the in-world web. Spin edits the pages of your own
 site, which other people can read in Surf.
 
 ## Using it

@@ -1,5 +1,5 @@
 // Renderer-private form-submit + link-click interception for a page-rendering iframe. Both
-// consumers — Surf (serving live peers) and Weave's preview pane (running the
+// consumers — Surf (serving live peers) and Spin's preview pane (running the
 // renderer locally against the editor buffer) — host their rendered page in
 // an iframe sandboxed `allow-same-origin allow-forms` (no scripts), and need
 // to intercept its <a> clicks and <form> submits to route through their own

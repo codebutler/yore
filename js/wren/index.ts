@@ -134,7 +134,7 @@ async function interpret(Module: WrenModule, id: number, source: string) {
  * Runtime, VFS, Dialog, Clipboard, Time. Caller's `methods` are merged
  * over `stdlibMethods()` so a caller can override a stdlib host method
  * by registering the same name. Default off — existing callers that
- * register only raw Host.call methods (slide/buzz/surf/weave) are
+ * register only raw Host.call methods (slide/buzz/surf/spin) are
  * unaffected and don't pay the stdlib parse cost.
  *
  * interpret resolves to the Wren result (0 ok / 1 compile / 2 runtime).

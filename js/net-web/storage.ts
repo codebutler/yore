@@ -70,7 +70,7 @@ export async function kvSet(key: string, value: unknown) {
   return r;
 }
 
-// Used by Weave's Store inspector (a dev tool) to delete a single key or
+// Used by Spin's Store inspector (a dev tool) to delete a single key or
 // wipe the whole store — e.g. reset the hit counter or clear the guestbook.
 export async function kvDelete(key: string) {
   const k = String(key);

@@ -230,7 +230,7 @@ export interface AppManifest {
 import type { FileActionSpec } from "./file-handlers.ts";
 import type { ProxyManifest } from "./vnet/proxy/types.ts";
 import { manifest as surfManifest } from "./apps/surf/manifest.ts";
-import { manifest as weaveManifest } from "./apps/weave/manifest.ts";
+import { manifest as spinManifest } from "./apps/spin/manifest.ts";
 import { manifest as buzzManifest } from "./apps/buzz/manifest.ts";
 import { manifest as butlerManifest } from "./apps/butler/manifest.ts";
 import { manifest as wireManifest } from "./apps/wire/manifest.ts";
@@ -342,7 +342,7 @@ import { manifest as flyingToastersManifest } from "./apps/flying-toasters/manif
 
 export const APPS: Record<string, AppManifest> = {
   surf: surfManifest,
-  weave: weaveManifest,
+  spin: spinManifest,
   buzz: buzzManifest,
   butler: butlerManifest,
   wire: wireManifest,

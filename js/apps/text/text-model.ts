@@ -48,7 +48,7 @@ export function languageForPath(path: string | null | undefined): CodeEditorLang
 // Render the editor's text into the sandboxed preview iframe's srcdoc. Both
 // kinds go through the shared page chrome (wrapMarkdownHtml) — markdown is
 // converted first; HTML is embedded as-is. Wrapping the HTML too (rather than
-// the old verbatim srcdoc) matches Surf/Weave's `.html` handling and, more to
+// the old verbatim srcdoc) matches Surf/Spin's `.html` handling and, more to
 // the point, gives the preview our custom scrollbar + tokens/fonts instead of
 // the native browser bar.
 export function previewHtml(kind: PreviewKind, text: string): string {

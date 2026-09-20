@@ -1,0 +1,24 @@
+sdk/gui/dock-layout-model.test.ts
+  s_07f8fdea65fd74::t_be508406ec5681 1-68,74-94,98-172,178-250,252-256,258-326,334-517,527-536,539-554,561-593
+  s_07f8fdea65fd74::t_b111285664e9c5 69-73,95-97,173-177,327-333,518-526,537-538,555-560
+  s_07f8fdea65fd74::t_0113427d532564 251,257
+sdk/gui/dock-layout-model.ts
+  s_07f8fdea65fd74::t_b111285664e9c5 753-756
+  s_07f8fdea65fd74::t_b582508e6f3daa 1-752,757-840
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "26d787b56ae0e424ff451ff1eb13012888ead86a",
+  "prompts": {},
+  "sessions": {
+    "s_07f8fdea65fd74": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bf951cb-4603-4320-9d0c-1e32c5ece9d9",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+blog/2026-09-19-weave-becomes-spin.md
+  s_2ca7ae566f77e5::t_3203411fd00bb1 1-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0b4894f27e325e5981655a8e3840bcfb6e7ca3f9",
+  "prompts": {},
+  "sessions": {
+    "s_2ca7ae566f77e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71ba9134-d621-4b5b-95b1-ab7edb64d155",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -289,6 +289,7 @@ vendor/wasi/            decoupled @bjorn3/browser_wasi_shim (Phase 1)
 vendor/coreutils/       uutils wasm32-wasi multicall binary (Phase 1)
 vendor/busybox/         busybox.wasm (grep/sed/awk/vi) + sh.wasm (ash) (Phase 3)
 vendor/file/            file/libmagic wasm32-wasi + embedded magic db (§23.9)
+vendor/vim/             Vim 9.2 TUI wasm32-wasi (`vim`, not BusyBox `vi`) (§23.5)
 ```
 
 `js/tty/`, `js/kernel/`, `js/shell/` are **service dirs** (like `js/network/`,
@@ -1808,6 +1809,7 @@ The work spans these PRs off `main`:
 | M10 | **ash is the DEFAULT shell** — JS-shell readline fronts ash; §10.0 reversed (§23.7) | ✅ shipped |
 | M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl + busybox `telnet` shipped; `ssh` is a Go client (`vendor/ssh-client/`); `ping` is a JS command (vnet ICMP + YoreNet echo, §23.10); `ifconfig` is a JS command (read-only interface report, §23.10); busybox `wget`/`nslookup` still open |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `yore.poll_stdin` (#112); resize-mid-edit reflows live via `yore.get_winsize` + NUL wake-up (#119) |
+| `add-vim-yore-shell` | real Vim 9.2 TUI (`vendor/vim/vim.wasm`) on the same ABI; BusyBox `vi` stays `vi` (§23.5) | ✅ `vim` applet; `VIMINIT` clears WASI `'readonly'`; no `:!` / `$VIMRUNTIME` yet |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
 
@@ -1816,18 +1818,19 @@ The work spans these PRs off `main`:
 list of **packages**, each `{ argv0, module, applets, multicall }` with its own
 `applets.json` `/bin` list:
 
-- `loadCoreutils()` / `loadBusybox()` / `loadFile()` /
-  `loadPackage(name, wasmURL, appletsURL, multicall=true)` compile-and-cache
-  each module once.
+- `loadCoreutils()` / `loadBusybox()` / `loadFile()` / `loadCurl()` /
+  `loadVim()` / `loadPackage(name, wasmURL, appletsURL, multicall=true)`
+  compile-and-cache each module once.
 - `makeWorkerBinRunner({ packages, asyncVfs })` resolves an applet name across
   every package's `/bin` list and runs it in the §15 worker+SAB host. For a
   **multicall** package it rewrites `argv` to `[argv0, applet, …]` for that
-  package's dispatch; for a **non-multicall** package (`file` — argv0 *is* the
-  program) it passes `ctx.argv` through unchanged (`packageArgv()`).
+  package's dispatch; for a **non-multicall** package (`file` / `curl` / `vim`
+  — argv0 *is* the program) it passes `ctx.argv` through unchanged
+  (`packageArgv()`).
 
 This is the seam that makes "add another wasm toolbox" cheap; it's shared by the
 JS-shell backend (`js/apps/terminal/session.js`) **and** the ash backend
-(`sh-session.js`) — both load `[coreutils, busybox, file]`.
+(`sh-session.js`) — both load `[coreutils, busybox, file, curl, vim]`.
 
 ### 23.1 `grep`/`sed`/`awk` via BusyBox wasm — #94
 
@@ -2310,6 +2313,22 @@ binaries, incl. the `vi` poll shim) and `vendor/coreutils/SOURCE.md` (uutils); t
 milestone working notes are `docs/terminal-sh-m2-plan.md`,
 `terminal-sh-m2b-plan.md`, `terminal-sh-finish-plan.md`, and
 `terminal-vi-plan.md`.
+
+**Real Vim 9.2** (`vendor/vim/vim.wasm`, ~3.2 MB) is a second `/bin` applet on
+the same TUI ABI — not a replacement for BusyBox `vi`. `vi` stays the BusyBox
+applet; `vim` is Vim 9.2 `--with-features=normal` (`+eval`, `+syntax`,
+`+vim9script`, `++builtin_terms`; `-channel`, `-terminal`). Same
+`yore.poll_stdin` / `yore.get_winsize` imports, same `FULLSCREEN = {vi, vim}`
+raw-mode + alt-screen path in both shells. Builtin xterm termcap is
+interpolated by the guest `tgoto` (a stub that returns the `%i%d;%dH`
+format unchanged paints those letters on the screen). Honest gaps: no
+`:!` / jobs (fork/exec/system return `ENOSYS`), and no `$VIMRUNTIME` so
+`:syntax` / `:help` / colorschemes do nothing until a runtime is mounted. WASI filestat has no
+write bit, so `--wrap=stat` ORs 0222 onto `st_mode` and the host
+directory preopens advertise inheriting `FD_WRITE` so `access(W_OK)`
+succeeds. The runner still injects `VIMINIT` (`noswapfile` only).
+Headless coverage is `js/kernel/wasi/vim-wasi.test.ts`. Full provenance:
+`vendor/vim/SOURCE.md`.
 
 ### 23.6 Desktop reach for ash — the host-command registry (#106 item 5)
 

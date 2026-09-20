@@ -489,8 +489,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     fillSelect.onChange(syncFill);
     syncFill();
 
-    if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" })))
-      return;
+    if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" }))) return;
     object.shape = typeSelect.getValue();
     object.stroke = strokeColor.getValue();
     object.strokeWidth = Number(strokeWidth.getValue()) || 1;

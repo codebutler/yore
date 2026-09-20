@@ -256,7 +256,10 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     // that a DOM-free program cannot do and should not want to. `customDialog`
     // exposes `.primary.accept()` on the promise it returns for precisely this.
     let removeRequested = false;
-    const pending = dialogsFor(entry.win).custom({ title: anchor ? "Edit Link" : "Insert Link", body: wrap });
+    const pending = dialogsFor(entry.win).custom({
+      title: anchor ? "Edit Link" : "Insert Link",
+      body: wrap,
+    });
     if (anchor) {
       wrap.child(
         new Button()

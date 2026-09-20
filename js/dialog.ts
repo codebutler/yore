@@ -17,11 +17,7 @@ import { pushHandler } from "./keyboard.ts";
 import type { KeySample } from "../sdk/platform/input.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import {
-  frameStateFor,
-  nativeWindowHandle,
-  semanticWindowHandle,
-} from "./window-manager/semantic-window.ts";
+import { frameStateFor, nativeWindowHandle } from "./window-manager/semantic-window.ts";
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 

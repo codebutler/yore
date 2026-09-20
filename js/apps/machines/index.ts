@@ -22,7 +22,7 @@ import {
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
-import { alertDialog, confirmDialog, dialogsFor } from "../../dialog.ts";
+import { confirmDialog, dialogsFor } from "../../dialog.ts";
 import { acquireResourceLock, type ResourceLock } from "../../resource-lock.ts";
 import {
   listVms,

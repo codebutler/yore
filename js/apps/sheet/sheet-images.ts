@@ -199,10 +199,7 @@ export async function insertFancyText(
   parent: DialogParent = null,
 ): Promise<PersistedSheetImage | null> {
   const module = await ensureFancyText();
-  const result = await module.openFancyTextPicker(
-    { initialText: "", initialStyle: null },
-    parent,
-  );
+  const result = await module.openFancyTextPicker({ initialText: "", initialStyle: null }, parent);
   return result ? createFancyTextRecord(active(), asFancyTextValue(result)) : null;
 }
 

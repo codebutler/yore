@@ -441,7 +441,11 @@ export function create() {
     view.setStatus(wineEngineStatus(engine));
   }
 
-  async function runDemo(view: DemosViewHandle, demo: WineDemo, from: Window | null): Promise<void> {
+  async function runDemo(
+    view: DemosViewHandle,
+    demo: WineDemo,
+    from: Window | null,
+  ): Promise<void> {
     if (busy) return;
     busy = true;
     try {

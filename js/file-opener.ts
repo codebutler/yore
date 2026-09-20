@@ -186,6 +186,8 @@ function entryName(entry: OpenableEntry) {
   return String(entry?.label || entry?.name || entry?.path || "this file");
 }
 
+// Screen modal: an open-file intent arrives from the desktop, a URL or a
+// droplet as often as from a Filer window, so no window owns this failure.
 function showOpenError(message: string, entry: OpenableEntry) {
   console.warn("[file-opener]", message, entry);
   alertDialog(message, { title: "Can’t open" });

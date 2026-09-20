@@ -404,16 +404,14 @@ function saveStyleFromSelection(entry: BurstEntry): void {
   // The style-name prompt is about the drawing in THIS window — a sheet.
   dialogsFor(entry.win)
     .prompt("Style name:", { title: "Save Style", defaultValue: obj.styleRef || "" })
-    .then(
-    (name: string | null) => {
+    .then((name: string | null) => {
       if (!name) return;
       entry.history?.record();
       addStyle(entry.doc, styleFromObject(name, obj));
       obj.styleRef = name;
       renderAll(entry);
       scheduleSave(entry);
-    },
-  );
+    });
 }
 
 async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> {

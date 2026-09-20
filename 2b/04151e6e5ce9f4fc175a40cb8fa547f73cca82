@@ -1,0 +1,35 @@
+js/apps/terminal/remote-picker.ts
+  s_05e56627220643::t_d203862d966fb1 20
+  s_05e56627220643::t_f78c857ba93d9a 19,47,146-147
+js/apps/archiver/extract.ts
+  s_05e56627220643::t_0b4e7590e54bfb 232,289
+  s_05e56627220643::t_c926a2cd817729 22-23,108-111,116,123-130,132,142,149-153,158,196-197,199,202,212,224,235,239,254,307
+js/apps/wine/index.ts
+  s_05e56627220643::t_5a51e68f473ae6 24,206-208,355-356,404,415,444,489,496-501,530-532
+js/apps/wine/engines/boxed/boxed-driver.ts
+  s_05e56627220643::t_5f3b93e8991b21 754-756
+js/apps/wine/wine-worker-shell.ts
+  s_05e56627220643::t_00be486153e0e6 46,811-813,884-885,900-904
+js/apps/archiver/store.ts
+  s_05e56627220643::t_0b4e7590e54bfb 21-22,157-161,307,318,335,338,394,407,428,430
+js/apps/archiver/index.ts
+  s_05e56627220643::t_0b4e7590e54bfb 48
+js/apps/terminal/index.ts
+  s_05e56627220643::t_f78c857ba93d9a 72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2b04151e6e5ce9f4fc175a40cb8fa547f73cca82",
+  "prompts": {},
+  "sessions": {
+    "s_05e56627220643": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

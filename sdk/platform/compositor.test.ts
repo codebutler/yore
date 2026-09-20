@@ -17,8 +17,15 @@ test("window host paint reblits descendant canvases so buffer alpha is kept", as
   expect(source).toContain("paintDescendantCanvases");
   expect(source).toContain("eachDescendantCanvas");
   expect(source).toContain("child.shadowRoot");
-  expect(source).toContain("ctx.clearRect(b.x, b.y, b.w, b.h)");
-  expect(source).toContain("ctx.drawImage(b.canvas, b.x, b.y, b.w, b.h)");
+  expect(source).toContain("canvasOverflowClip");
+  expect(source).toContain("clipHostedCanvasBlit");
+  expect(source).toContain("overflowClientBlitRect");
+  expect(source).toContain("host.clientLeft");
+  expect(source).toContain("host.clientTop");
+  expect(source).toContain("ctx.clearRect(b.dx, b.dy, b.dw, b.dh)");
+  expect(source).toContain(
+    "ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh)",
+  );
 });
 
 test("stacked descendant canvases are all punched out before any is blitted", async () => {

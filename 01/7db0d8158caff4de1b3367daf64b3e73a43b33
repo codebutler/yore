@@ -1,0 +1,26 @@
+js/open-with-dialog.ts
+  s_05e56627220643::t_9744a19fc669c6 144-145,153
+js/file-opener.ts
+  s_05e56627220643::t_9744a19fc669c6 143-146,151,156,291,325-329,331-332
+js/window-actions.ts
+  s_05e56627220643::t_8a6c0726770a7c 163
+  s_05e56627220643::t_ec45381be6a6e0 156-162,164-166,171
+js/icon-menu.ts
+  s_05e56627220643::t_9744a19fc669c6 231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "017db0d8158caff4de1b3367daf64b3e73a43b33",
+  "prompts": {},
+  "sessions": {
+    "s_05e56627220643": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

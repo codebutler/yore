@@ -22,6 +22,15 @@ import {
   rectangularSelection,
   crosshairCursor,
   highlightActiveLine,
+  lineNumbers,
+  highlightActiveLineGutter,
+  search,
+  searchKeymap,
+  openSearchPanel,
+  findNext,
+  findPrevious,
+  closeBrackets,
+  closeBracketsKeymap,
   history,
   historyKeymap,
   defaultKeymap,
@@ -178,6 +187,66 @@ const baseTheme = EditorView.theme({
     background: "rgb(var(--c-accent) / 0.25)",
   },
   ".cm-activeLine": { background: "rgb(var(--c-fg) / 0.04)" },
+  // Line-number gutter (opt-in via CodeEditor.lineNumbers()).
+  ".cm-gutters": {
+    background: "transparent",
+    color: "rgb(var(--c-fg) / 0.4)",
+    border: "none",
+    borderRight: "1px solid rgb(var(--c-fg) / 0.12)",
+  },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px 0 10px", minWidth: "28px" },
+  ".cm-activeLineGutter": {
+    background: "rgb(var(--c-fg) / 0.04)",
+    color: "rgb(var(--c-fg) / 0.75)",
+  },
+  // Find/replace panel: CodeMirror's own DOM, which the toolkit doesn't own —
+  // dress it in the OS chrome (inputs/buttons inherit base.css's faces).
+  ".cm-panels": {
+    background: "var(--bg-window)",
+    color: "rgb(var(--c-fg))",
+    fontFamily: "'VT323', monospace",
+    fontSize: "14px",
+  },
+  ".cm-panels.cm-panels-top": { borderBottom: "1px solid rgb(var(--c-accent) / 0.3)" },
+  ".cm-panel.cm-search": { padding: "6px 28px 6px 8px" },
+  ".cm-panel.cm-search label": { fontSize: "inherit", cursor: "var(--cursor-pointer)" },
+  ".cm-panel.cm-search [name=close]": {
+    color: "rgb(var(--c-fg) / 0.6)",
+    cursor: "var(--cursor-pointer)",
+    fontSize: "18px",
+  },
+  // CodeMirror gives its panel controls their own light faces (.cm-textfield is
+  // white, .cm-button a grey gradient) that out-specify the adopted base
+  // sheet, so mirror the OS input/button faces here.
+  ".cm-textfield": {
+    fontFamily: "'VT323', monospace",
+    fontSize: "14px",
+    letterSpacing: "0.03em",
+    color: "rgb(var(--c-fg) / 0.9)",
+    background: "var(--bg-input)",
+    border: "1px solid rgb(var(--c-accent) / 0.4)",
+    borderRadius: "0",
+    padding: "4px 6px",
+  },
+  ".cm-button": {
+    fontFamily: "'VT323', monospace",
+    fontSize: "14px",
+    letterSpacing: "0.05em",
+    lineHeight: "18px",
+    color: "rgb(var(--c-fg) / 0.9)",
+    background: "var(--bg-button)",
+    backgroundImage: "none",
+    border: "1px solid rgb(var(--c-accent) / 0.4)",
+    borderRadius: "0",
+    padding: "3px 12px",
+    cursor: "var(--cursor-pointer)",
+    textTransform: "none",
+  },
+  ".cm-button:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+  ".cm-button:active": { background: "rgb(var(--c-accent) / 0.18)", backgroundImage: "none" },
+  ".cm-searchMatch": { background: "rgb(var(--c-warn) / 0.3)" },
+  ".cm-searchMatch.cm-searchMatch-selected": { background: "rgb(var(--c-accent) / 0.45)" },
+  ".cm-selectionMatch": { background: "rgb(var(--c-accent) / 0.15)" },
 });
 
 // Standalone Wren highlighting — the same StreamLanguage tokenizer used by
@@ -226,6 +295,7 @@ export function createCodeEditor({
   onSelectionChange,
   onFocus,
   readOnly = false,
+  lineNumbers: showLineNumbers = false,
   extensions = [],
 }: {
   parent: HTMLElement;
@@ -236,11 +306,14 @@ export function createCodeEditor({
   onSelectionChange?: () => void;
   onFocus?: () => void;
   readOnly?: boolean;
+  lineNumbers?: boolean;
   extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
   const roCompartment = new Compartment();
   const collabCompartment = new Compartment();
+  const gutterCompartment = new Compartment();
+  const gutter = (on: boolean) => (on ? [lineNumbers(), highlightActiveLineGutter()] : []);
   // setValue marks the transaction so loading a file doesn't look like typing.
   let suppress = false;
 
@@ -257,9 +330,18 @@ export function createCodeEditor({
         crosshairCursor(),
         highlightActiveLine(),
         bracketMatching(),
+        closeBrackets(),
         indentOnInput(),
+        search({ top: true }),
+        gutterCompartment.of(gutter(showLineNumbers)),
         EditorView.lineWrapping,
-        keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+        keymap.of([
+          ...closeBracketsKeymap,
+          ...defaultKeymap,
+          ...searchKeymap,
+          ...historyKeymap,
+          indentWithTab,
+        ]),
         syntaxHighlighting(highlightStyle),
         baseTheme,
         langCompartment.of(LANGS[language as LangKey] || []),
@@ -298,6 +380,11 @@ export function createCodeEditor({
     focus: () => view.focus(),
     setReadOnly: (ro: boolean) =>
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
+    setLineNumbers: (on: boolean) =>
+      view.dispatch({ effects: gutterCompartment.reconfigure(gutter(on)) }),
+    openSearch: () => openSearchPanel(view),
+    findNext: () => findNext(view),
+    findPrevious: () => findPrevious(view),
     setLanguage: (lang: string | null) =>
       view.dispatch({ effects: langCompartment.reconfigure(LANGS[lang as LangKey] || []) }),
     // The platform collaboration registry builds this opaque extension array

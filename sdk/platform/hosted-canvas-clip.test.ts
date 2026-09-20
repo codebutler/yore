@@ -18,6 +18,14 @@ test("overflowClientBlitRect scales local client metrics onto a transformed bord
   ).toEqual({ x: 12, y: 22, w: 366, h: 166 });
 });
 
+test("overflowClientBlitRect insets from clientLeft so a left scrollbar stays outside the clip", () => {
+  // RTL classic scrollbar: clientLeft is borderLeft + scrollbar (16), not
+  // borderLeft (1). clientWidth already excludes that gutter.
+  expect(
+    overflowClientBlitRect({ x: 10, y: 20, w: 200, h: 100 }, 200, 100, 16, 1, 168, 83, true, true),
+  ).toEqual({ x: 26, y: 21, w: 168, h: 83 });
+});
+
 test("overflowClientBlitRect leaves an unclipped axis unconstrained", () => {
   const clip = overflowClientBlitRect(
     { x: 0, y: 0, w: 200, h: 100 },

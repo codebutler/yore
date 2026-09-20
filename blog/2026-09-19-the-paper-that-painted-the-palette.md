@@ -53,8 +53,9 @@ The two-pass punch-then-blit is still required. Brush stacks a transparent
 preview canvas on the exact box of the white paper; a per-canvas
 clear-and-draw wiped the paper and left a hole onto whatever window sat
 behind. The missing piece was a clip: intersect each dest with every
-overflow ancestor's *client* box (`clientWidth` / `clientHeight`, so classic
-scrollbars stay out of the punch), then with the host, and map that visible
+overflow ancestor's *client* box (`clientWidth` / `clientHeight` and
+`clientLeft` / `clientTop`, so classic scrollbars — including an RTL bar on
+the left — stay out of the punch), then with the host, and map that visible
 dest back onto the canvas backing store.
 
 ```ts

@@ -25,15 +25,17 @@ export interface CanvasBlit {
 
 /** Map an overflow ancestor's untransformed client box onto its
  *  transformed viewport border box. `getBoundingClientRect` is already in
- *  viewport space; `clientWidth` / border widths are local CSS px — a scale
+ *  viewport space; `clientWidth` / `clientLeft` are local CSS px — a scale
  *  (or non-uniform stretch) on the ancestor would otherwise shrink the clip
- *  and miss the paper. Rotation is approximated by the border-box AABB. */
+ *  and miss the paper. Pass `clientLeft`/`clientTop` (not border widths):
+ *  they include a classic scrollbar when it sits on the left (RTL).
+ *  Rotation is approximated by the border-box AABB. */
 export function overflowClientBlitRect(
   borderBox: BlitRect,
   offsetW: number,
   offsetH: number,
-  borderLeft: number,
-  borderTop: number,
+  clientLeft: number,
+  clientTop: number,
   clientW: number,
   clientH: number,
   clipX: boolean,
@@ -43,8 +45,8 @@ export function overflowClientBlitRect(
   const scaleX = offsetW > 0 ? borderBox.w / offsetW : 1;
   const scaleY = offsetH > 0 ? borderBox.h / offsetH : 1;
   return {
-    x: clipX ? borderBox.x + borderLeft * scaleX : borderBox.x - 1e6,
-    y: clipY ? borderBox.y + borderTop * scaleY : borderBox.y - 1e6,
+    x: clipX ? borderBox.x + clientLeft * scaleX : borderBox.x - 1e6,
+    y: clipY ? borderBox.y + clientTop * scaleY : borderBox.y - 1e6,
     w: clipX ? clientW * scaleX : borderBox.w + 2e6,
     h: clipY ? clientH * scaleY : borderBox.h + 2e6,
   };

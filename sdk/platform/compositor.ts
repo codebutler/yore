@@ -749,8 +749,9 @@ function parentOrHost(el: Element, stop: Element): Element | null {
 }
 
 /** Viewport CSS box of an overflow clip: the padding edge minus classic
- *  scrollbars (`clientWidth`/`clientHeight`). `overflow: visible` is a no-op;
- *  axes clip independently so a single-axis scrollport still constrains. */
+ *  scrollbars (`clientLeft`/`clientTop` + `clientWidth`/`clientHeight`, so a
+ *  left-side RTL scrollbar is outside the punch). `overflow: visible` is a
+ *  no-op; axes clip independently so a single-axis scrollport still constrains. */
 function overflowClientRect(el: Element): BlitRect | null {
   const cs = getComputedStyle(el);
   const clipX = cs.overflowX !== "visible";
@@ -762,8 +763,8 @@ function overflowClientRect(el: Element): BlitRect | null {
     { x: box.left, y: box.top, w: box.width, h: box.height },
     host.offsetWidth,
     host.offsetHeight,
-    Number.parseFloat(cs.borderLeftWidth) || 0,
-    Number.parseFloat(cs.borderTopWidth) || 0,
+    host.clientLeft,
+    host.clientTop,
     el.clientWidth,
     el.clientHeight,
     clipX,

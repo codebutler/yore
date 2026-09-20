@@ -65,6 +65,7 @@ interface ScribeEntry {
   creator: string | null;
   vm: WrenVM | null;
   vmBusy: boolean;
+  vmEpoch: number;
   replBuffer: string;
   replCounter: number;
   history: History;
@@ -147,12 +148,7 @@ export function create() {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
       }
-      try {
-        entry.vm?.dispose();
-      } catch {
-        /* already gone */
-      }
-      entry.vm = null;
+      releaseVM(entry);
       entry.view.destroyEditor();
     });
   }
@@ -192,6 +188,7 @@ export function create() {
       (window) =>
         buildScribeView(window, {
           onRun: () => entry && runEditor(entry),
+          onStop: () => entry && stopVM(entry),
           onResetVm: () => entry && resetVM(entry),
           onClearOutput: () => entry?.view.clearOutput(),
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
@@ -215,6 +212,7 @@ export function create() {
       creator: (entryStat.creator as string | undefined) || null,
       vm: null,
       vmBusy: false,
+      vmEpoch: 0,
       replBuffer: "",
       replCounter: 0,
       history: createHistory(),
@@ -300,58 +298,85 @@ export function create() {
     );
   }
 
-  async function ensureVM(entry: ScribeEntry): Promise<WrenVM> {
+  async function ensureVM(entry: ScribeEntry, epoch: number): Promise<WrenVM> {
     if (entry.vm) return entry.vm;
     entry.view.setVmStatus("VM starting…", "running");
-    entry.vm = await createVM({
+    const vm = await createVM({
+      thread: "worker",
       stdlib: true,
       write: (s: string) => {
+        if (entry.vmEpoch !== epoch) return;
         const trimmed = s.replace(/\n$/, "");
         if (trimmed) entry.view.appendOutput(trimmed, "out");
       },
       onError: (_type: number, module: string, line: number, message: string) => {
+        if (entry.vmEpoch !== epoch) return;
         entry.view.appendOutput(`${module || "main"}:${line}: ${message}`, "err");
       },
     });
-    entry.view.setVmStatus("VM ready", null);
-    return entry.vm;
+    // Stop/close can happen during async startup. Dispose that late result
+    // and never let it run source or replace a newer VM.
+    if (entry.vmEpoch !== epoch) {
+      vm.dispose();
+      throw new Error("wren: VM disposed");
+    }
+    entry.vm = vm;
+    entry.view.setVmStatus("Running…", "running");
+    return vm;
   }
 
   async function runEditor(entry: ScribeEntry): Promise<void> {
     if (entry.vmBusy) return;
     const source = entry.view.getEditorValue();
     if (!source.trim()) return;
+    const epoch = entry.vmEpoch;
     entry.vmBusy = true;
+    entry.view.setBusy(true);
     entry.view.setVmStatus("Running…", "running");
     try {
-      const vm = await ensureVM(entry);
+      const vm = await ensureVM(entry, epoch);
       entry.view.appendOutput("// Run", "info");
       const result = await vm.interpret(source);
+      if (entry.vmEpoch !== epoch) return;
       entry.view.setVmStatus(
         result === 0 ? "VM ready" : "Run finished with errors",
         result === 0 ? null : "error",
       );
     } catch (e) {
+      if (entry.vmEpoch !== epoch) return;
+      entry.vm?.dispose();
+      entry.vm = null;
       entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
       entry.view.setVmStatus("VM error", "error");
     } finally {
-      entry.vmBusy = false;
+      if (entry.vmEpoch === epoch) {
+        entry.vmBusy = false;
+        entry.view.setBusy(false);
+      }
     }
+  }
+
+  function releaseVM(entry: ScribeEntry): void {
+    entry.vmEpoch++;
+    entry.vm?.dispose();
+    entry.vm = null;
+    entry.vmBusy = false;
+    entry.replBuffer = "";
+    entry.replCounter = 0;
+    entry.view.setBusy(false);
+    entry.view.setPromptCont(false);
+  }
+
+  function stopVM(entry: ScribeEntry): void {
+    if (!entry.vmBusy) return;
+    releaseVM(entry);
+    entry.view.appendOutput("// Stopped; VM reset", "info");
+    entry.view.setVmStatus("VM stopped", null);
   }
 
   async function resetVM(entry: ScribeEntry): Promise<void> {
     if (entry.vmBusy) return;
-    if (entry.vm) {
-      try {
-        entry.vm.dispose();
-      } catch {
-        /* already gone */
-      }
-      entry.vm = null;
-    }
-    entry.replBuffer = "";
-    entry.replCounter = 0;
-    entry.view.setPromptCont(false);
+    releaseVM(entry);
     entry.view.appendOutput("// VM reset", "info");
     entry.view.setVmStatus("VM idle", null);
   }
@@ -379,21 +404,30 @@ export function create() {
     entry.replBuffer = "";
     entry.view.setPromptCont(false);
 
+    const epoch = entry.vmEpoch;
     entry.vmBusy = true;
+    entry.view.setBusy(true);
     entry.view.setVmStatus("Running…", "running");
     try {
-      const vm = await ensureVM(entry);
+      const vm = await ensureVM(entry, epoch);
       const toRun = buildInterpretSource(source, entry.replCounter++);
       const result = await vm.interpret(toRun);
+      if (entry.vmEpoch !== epoch) return;
       entry.view.setVmStatus(
         result === 0 ? "VM ready" : "Last statement failed",
         result === 0 ? null : "error",
       );
     } catch (e) {
+      if (entry.vmEpoch !== epoch) return;
+      entry.vm?.dispose();
+      entry.vm = null;
       entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
       entry.view.setVmStatus("VM error", "error");
     } finally {
-      entry.vmBusy = false;
+      if (entry.vmEpoch === epoch) {
+        entry.vmBusy = false;
+        entry.view.setBusy(false);
+      }
     }
   }
 

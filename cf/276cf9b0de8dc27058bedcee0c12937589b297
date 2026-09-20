@@ -1,0 +1,20 @@
+blog/2026-09-20-planning-wrench-a-visual-basic-for-yore.md
+  s_1be064f89bff0a::t_e7599d0d94e039 1-174
+  s_1be064f89bff0a::t_54cad375098c5e 175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cf276cf9b0de8dc27058bedcee0c12937589b297",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

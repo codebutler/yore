@@ -1,0 +1,54 @@
+js/window-actions.ts
+  s_05e56627220643::t_457bff12e9e393 157-158,160
+js/open-with-dialog.ts
+  s_05e56627220643::t_479a90c687d688 10,74-79,138
+js/fancytext.ts
+  s_05e56627220643::t_479a90c687d688 4,88
+  s_05e56627220643::t_9a53abc10e2ae4 26-31
+js/apps/sheet/sheet-images.ts
+  s_05e56627220643::t_fab9d296b62e12 189,192,199,202-205
+  s_05e56627220643::t_5d027ad7f9f7d4 236,240-246,258,262
+  s_05e56627220643::t_e9395c97913264 10,43-49
+js/doc-export.ts
+  s_05e56627220643::t_28fe3967507ffd 25,102-104,130,146,155
+js/icon-menu.ts
+  s_05e56627220643::t_a1bc8b224f58ec 19,174,178-180,317,336
+js/apps/slide/slide-window.ts
+  s_05e56627220643::t_243f7db617aeac 334
+js/clipart.ts
+  s_05e56627220643::t_479a90c687d688 11,84-87,191
+js/apps/page/driver.ts
+  s_05e56627220643::t_243f7db617aeac 200,216
+  s_05e56627220643::t_fab9d296b62e12 416-422
+js/apps/filer/filer-window.ts
+  s_05e56627220643::t_6f97f890c9762e 245
+js/apps/sheet/sheet-window.ts
+  s_05e56627220643::t_fab9d296b62e12 501-502
+  s_05e56627220643::t_5d027ad7f9f7d4 305
+js/version-history.ts
+  s_05e56627220643::t_479a90c687d688 24,141-147,247
+js/document-window.ts
+  s_05e56627220643::t_57cf4873634d68 50,409-410,413,418,563-564
+js/folder-view.ts
+  s_05e56627220643::t_a1bc8b224f58ec 130-133,300
+  s_05e56627220643::t_6f97f890c9762e 34
+js/dialog.ts
+  s_05e56627220643::t_ae36569cdc2360 764
+  s_05e56627220643::t_6293d6a1715854 20-24,100-117,153,193,473,667,712,842
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f0c0ac0d2f88fd6c377a8d52725ab54ac76dc981",
+  "prompts": {},
+  "sessions": {
+    "s_05e56627220643": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

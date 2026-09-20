@@ -1,0 +1,19 @@
+blog/2026-09-20-dialogs-become-sheets.md
+  s_05e56627220643::t_8fd5587a3c32a1 1-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a7234fd3fce3d22c4a05b01f2071603e2afb378a",
+  "prompts": {},
+  "sessions": {
+    "s_05e56627220643": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+js/file-opener.ts
+  s_05e56627220643::t_8af1e272536123 189-190
+js/scripting/permissions.ts
+  s_05e56627220643::t_fbcd21b2989b66 131-132
+js/dialog.ts
+  s_05e56627220643::t_1697884db219ba 20
+js/apps/wine/index.ts
+  s_05e56627220643::t_1697884db219ba 444-448
+js/apps/slide/slide-window.ts
+  s_05e56627220643::t_1697884db219ba 492
+js/apps/page/driver.ts
+  s_05e56627220643::t_1697884db219ba 259-262
+js/boot-session.ts
+  s_05e56627220643::t_e806666fb074f0 382
+  s_05e56627220643::t_1697884db219ba 383-384
+js/wren/stdlib.ts
+  s_05e56627220643::t_fbcd21b2989b66 294-296
+js/url-schemes.ts
+  s_05e56627220643::t_9543bf00e695de 118-119
+js/vnet/wan/consent.ts
+  s_05e56627220643::t_fbcd21b2989b66 78-79
+js/apps/flash/index.ts
+  s_05e56627220643::t_1697884db219ba 28-32
+js/desktop/index.ts
+  s_05e56627220643::t_4545d179460268 279
+js/shell-server/p2p-host.ts
+  s_05e56627220643::t_fbcd21b2989b66 50-52
+js/apps/machines/index.ts
+  s_05e56627220643::t_fbcd21b2989b66 25
+js/apps/sheet/sheet-images.ts
+  s_05e56627220643::t_1697884db219ba 202
+js/apps/burst/burst-window.ts
+  s_05e56627220643::t_1697884db219ba 407,414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a5b222871256dc726c4f02d5c6d6dfb6d0193a8f",
+  "prompts": {},
+  "sessions": {
+    "s_05e56627220643": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

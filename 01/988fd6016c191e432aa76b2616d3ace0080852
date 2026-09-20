@@ -1,0 +1,21 @@
+docs/superpowers/plans/2026-09-19-dock-layout.md
+  s_1be064f89bff0a::t_cd9ed5991e3a8d 33,35
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_1be064f89bff0a::t_be1a46911c014b 33-34,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "01988fd6016c191e432aa76b2616d3ace0080852",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

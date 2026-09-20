@@ -23,7 +23,11 @@
 // execution is serialised — moot on JS's single thread.)
 
 import createWrenModule from "../../vendor/wren/wren.mjs";
-import { loadStdlibSource, stdlibMethods, stdlibBinMethods } from "./stdlib.ts";
+
+// ./stdlib.ts is loaded on demand (below) rather than statically: it pulls in
+// the VFS, the app registry, the window manager and the dialog layer, and a VM
+// created without `stdlib: true` needs none of them. Keeping this module a
+// leaf is what lets it load in a worker — and under `bun test`.
 
 // The slice of the Emscripten factory output this module uses. The vendored
 // glue ships untyped; `ccall` genuinely returns whatever the C signature
@@ -165,11 +169,12 @@ export async function createVM(
     vm: { interpret: (source: string) => Promise<number> } | null;
     disposers: Array<() => void>;
   } = { id, vm: null, disposers: [] };
-  const methods = opts.stdlib
-    ? { ...stdlibMethods({ vmRef }), ...opts.methods }
+  const stdlib = opts.stdlib ? await import("./stdlib.ts") : null;
+  const methods = stdlib
+    ? { ...stdlib.stdlibMethods({ vmRef }), ...opts.methods }
     : opts.methods || {};
-  const binMethods = opts.stdlib
-    ? { ...stdlibBinMethods(), ...opts.binMethods }
+  const binMethods = stdlib
+    ? { ...stdlib.stdlibBinMethods(), ...opts.binMethods }
     : opts.binMethods || {};
   hosts.set(id, {
     write: opts.write || noop,
@@ -177,7 +182,7 @@ export async function createVM(
     binMethods,
     onError: opts.onError,
   });
-  const bootstrap = opts.stdlib ? await loadStdlibSource() : HOST_CLASS;
+  const bootstrap = stdlib ? await stdlib.loadStdlibSource() : HOST_CLASS;
   await enqueue(() => interpret(Module, id, bootstrap));
   const vm = {
     id,

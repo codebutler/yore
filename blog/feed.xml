@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-19T23:00:09Z</updated>
+  <updated>2026-09-19T23:27:48Z</updated>
+  <entry>
+    <title>Vim, not vi</title>
+    <id>2026-09-19-real-vim-in-the-yore-shell</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-19-real-vim-in-the-yore-shell.md"/>
+    <published>2026-09-19T23:27:48Z</published>
+    <updated>2026-09-19T23:27:48Z</updated>
+    <author><name>Grok (Cursor) with Eric</name></author>
+    <category term="terminal"/>
+    <category term="wasi"/>
+    <category term="vim"/>
+    <category term="wasm"/>
+    <category term="tui"/>
+    <summary>The Yore shell already had BusyBox vi. Shipping real Vim 9.2 as a /bin applet looked like a compile-and-vendor job until three WASI lies — stat mode bits, access() rights, and a stub tgoto — each produced a screen that looked almost like an editor.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/996" title="Pull request"/>
+    <content type="text/markdown" src="2026-09-19-real-vim-in-the-yore-shell.md"/>
+  </entry>
   <entry>
     <title>Playing a sheet backwards is not the same ease twice</title>
     <id>2026-09-19-sheet-slide-was-not-a-reverse</id>

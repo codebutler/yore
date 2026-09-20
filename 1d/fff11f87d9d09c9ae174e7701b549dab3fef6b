@@ -1,0 +1,76 @@
+scripts/native/lifecycle-worker.mjs
+  s_4ec2b61f0aedd5::t_703b3b802859c6 1-13
+sdk/platform/native/macos-host/addon.mm
+  s_4ec2b61f0aedd5::t_6072179220085c 104,113,183,212,647-650,673-676,678,682-685,688,755-756
+  s_4ec2b61f0aedd5::t_0b71388a0e09e7 87-88,415,417,838-841,1036-1037
+  s_4ec2b61f0aedd5::t_afedb4f718aa62 27,122,135-142,190,661-663,702-703,710,716-717,723,758-759,796,1223-1224,1371,1378
+  s_4ec2b61f0aedd5::t_6a4c618e9f3dff 7-9,23,93-94,98-100,103,105,107,109-112,114-117,123,273,277-279
+  s_4ec2b61f0aedd5::t_91072f05fd0514 983-998,1043,1045-1048,1050-1051,1212
+  s_4ec2b61f0aedd5::t_c788157c386585 1218-1222,1225-1226,1236-1237,1240,1253-1267,1364-1370,1372,1375-1377,1379,1382,1389-1406
+  s_4ec2b61f0aedd5::t_8017f11c5f89d4 1171-1211,1283-1284,1353-1354
+  s_4ec2b61f0aedd5::t_c661edb454217b 20,118-121,133-134,143-180,184-189,191-211,213-228
+  s_4ec2b61f0aedd5::t_c2df48daf3868c 1001-1034,1038-1042,1044,1049
+  s_4ec2b61f0aedd5::t_b8bba6541b4f30 89,457-460,842
+  s_4ec2b61f0aedd5::t_2c66023ca0facd 24,68,95-97,101-102,106,108,124,127-132,229
+  s_4ec2b61f0aedd5::t_49b672cb614952 181-182,753-754
+  s_4ec2b61f0aedd5::t_b367a4102d3421 289-356
+  s_4ec2b61f0aedd5::t_c895793bb49022 86,413-414,416,418-419,843-846,982,999-1000,1035,1349-1350
+  s_4ec2b61f0aedd5::t_11e22a1d523409 640-641,646,651-660,664-672,677,679-681,686-687,689-701,704-709,711-715,718-722,724-726,728-752,757,760-795,797-799,802,804-809,1052,1213
+  s_4ec2b61f0aedd5::t_941da725b0655a 230
+  s_4ec2b61f0aedd5::t_d72b87933079d9 1053
+  s_4ec2b61f0aedd5::t_a1542a6efcf124 1214
+scripts/native/package-native-probe-app.mjs
+  s_4ec2b61f0aedd5::t_d87ab24f5709d0 1-3,16-19,21-29,39-42,68-69,76,78-79,83,85-86,97-108,153-188,190-196,198-200,202-206,208-214
+  s_4ec2b61f0aedd5::t_62a5b2b859a0bd 30-34
+  s_4ec2b61f0aedd5::t_3f5f5ece1635ee 46,48-56
+  s_4ec2b61f0aedd5::t_85e31c8c6cdf40 109-152,189,197,201,207
+  s_4ec2b61f0aedd5::t_4b3fda19f4696f 75
+  s_4ec2b61f0aedd5::t_482f930bc5399a 4-15,20,35-38,43-45,47,57-67,70-74,77,80-82,84,87-96
+scripts/native/probe-host-lifecycle.mjs
+  s_4ec2b61f0aedd5::t_703b3b802859c6 1-62,68-95
+  s_8b3de3bc9292e2::t_b432e7e1506eac 63-67
+scripts/native/probe-appkit-tracking.mjs
+  s_4ec2b61f0aedd5::t_f1af677978338d 1-62,65-124,129-146,150-157,159,164-173
+  s_4ec2b61f0aedd5::t_7f3eef024f7f41 63-64
+  s_8b3de3bc9292e2::t_54d52a5bfa73f8 158
+  s_4ec2b61f0aedd5::t_0b71388a0e09e7 125-128,147-149,160-163
+scripts/native/bundle-probe-runner.mjs
+  s_4ec2b61f0aedd5::t_85e31c8c6cdf40 36
+  s_4ec2b61f0aedd5::t_d87ab24f5709d0 1-35,37-52
+scripts/native/lifecycle-child.mjs
+  s_4ec2b61f0aedd5::t_703b3b802859c6 1-22,35-42,45,47-52,54-64,71-100,106-118
+  s_4ec2b61f0aedd5::t_49b672cb614952 46
+  s_4ec2b61f0aedd5::t_8015125c231a54 23-34,43-44,53,65-70,101-105
+sdk/platform/native/macos-host/README.md
+  s_4ec2b61f0aedd5::t_926ffc7abd871e 20-22,25-30,61-62,94-95
+  s_4ec2b61f0aedd5::t_26c27aa5eecfb0 23-24,83-84,90
+  s_4ec2b61f0aedd5::t_9c4835d7530ae1 13-18
+  s_4ec2b61f0aedd5::t_f330d8edee368c 5-11,19,31,53-60,66-68,74-82,89,102-104,107,109-111
+  s_4ec2b61f0aedd5::t_62a5b2b859a0bd 63-65,85-88,91-93
+  s_4ec2b61f0aedd5::t_5f84ad580562c2 12
+  s_4ec2b61f0aedd5::t_cdee1715a82800 96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1dfff11f87d9d09c9ae174e7701b549dab3fef6b",
+  "prompts": {},
+  "sessions": {
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,56 @@
+package.json
+  s_1be064f89bff0a::t_f1b9eec2729cea 25,30-31
+sdk/platform/code-editor.ts
+  s_1be064f89bff0a::t_3f1e0c6f8c196c 90-98
+  s_1be064f89bff0a::t_3cac10cac1a6e7 61,173
+.claude/rules/gui-apps.md
+  s_1be064f89bff0a::t_2ccdaeac64b9b4 304-307
+js/apps/scribe/view.ts
+  s_1be064f89bff0a::t_3f1e0c6f8c196c 218
+js/apps/text/view.test.ts
+  s_1be064f89bff0a::t_b33442286fd426 54
+sdk/platform/renderer/code-editor-contract.ts
+  s_1be064f89bff0a::t_3cac10cac1a6e7 19-21,41-44
+sdk/gui/widgets/code-editor.test.ts
+  s_1be064f89bff0a::t_48fdef474d32e6 60-81
+sdk/platform/code-editor-vendor.ts
+  s_1be064f89bff0a::t_308ee086abdfdd 218-246
+  s_1be064f89bff0a::t_3f1e0c6f8c196c 25-33,190-197,202-217,247-249,298,309,315-316,333,335-336,338-344,383-387
+  s_1be064f89bff0a::t_c18915c18f0105 198-201
+sdk/gui/widgets/code-editor.ts
+  s_1be064f89bff0a::t_3f1e0c6f8c196c 65,112-125
+  s_1be064f89bff0a::t_3cac10cac1a6e7 19,63-64
+  s_1be064f89bff0a::t_a89feeb270505c 66
+bun.lock
+  s_1be064f89bff0a::t_eb323e026cfda2 10,15-16,71-72
+vendor/codemirror/LICENSE
+  s_1be064f89bff0a::t_eba401d6c6535b 91-171
+vendor/codemirror/SOURCE.md
+  s_1be064f89bff0a::t_eb2a52732cd281 1,3,13-15
+vendor/codemirror/build.json
+  s_1be064f89bff0a::t_241ee6bcf0fdbf 7-9,48-62
+vendor/codemirror/codemirror.d.mts
+  s_1be064f89bff0a::t_1cb415964c9e75 19-20,49-62
+vendor/codemirror/codemirror.mjs
+  s_1be064f89bff0a::t_09709109018e12 2,5,7-8,11,13-14,17-18,30-31
+vendor/codemirror/entry.mjs
+  s_1be064f89bff0a::t_dd7e2e4a020347 34-35,67-80
+vendor/package.json
+  s_1be064f89bff0a::t_4d92d0caa3da2e 9,14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3bf95e8fe902f575d7c4dedcbb0ab1edd23c9c24",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

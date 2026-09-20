@@ -53,4 +53,9 @@ export async function benchmarkWren() {
   return results;
 }
 
-if (import.meta.main) console.log(JSON.stringify(await benchmarkWren(), null, 2));
+if (import.meta.main) {
+  console.log(JSON.stringify(await benchmarkWren(), null, 2));
+  // The optional stdlib imports long-lived desktop services. The standalone
+  // CLI has finished its work; those service timers must not keep it alive.
+  process.exit(0);
+}

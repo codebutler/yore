@@ -1,8 +1,8 @@
 // ensure-public.ts — make sure net-web has something to serve.
 //
-// /Home/Site is the authoring tree (Weave); /Home/Library/Web/Public is what
+// /Home/Site is the authoring tree (Spin); /Home/Library/Web/Public is what
 // host.ts actually serves. system-defaults seeds Site at first boot, but Public
-// was only filled when Weave opened (ensureSite) or the user hit Publish — so a
+// was only filled when Spin opened (ensureSite) or the user hit Publish — so a
 // fresh profile with Serving on returned ENOENT for every GET /.
 //
 // Idempotent: never overwrites an existing Public index. Prefer copying Site's
@@ -35,7 +35,7 @@ function fallbackBody(hostname: string): string {
 
 You've reached my little corner of the in-world web. Thanks for surfing by!
 
-Edit this page in **Weave**, then **Publish** so peers see your changes.
+Edit this page in **Spin**, then **Publish** so peers see your changes.
 `;
 }
 
@@ -49,7 +49,7 @@ export async function publicHasIndex(vfs?: PublicVfs): Promise<boolean> {
 }
 
 // mkdir is not recursive — Public is /Home/Library/Web/Public, and only
-// /Home/Library is seeded by VFS init. Weave's ensureSite used a local mkdirp;
+// /Home/Library is seeded by VFS init. Spin's ensureSite used a local mkdirp;
 // without the same here, write() fails and Serving stays ENOENT until Publish.
 // Skip `/Home` itself — it's the userFS mount root (icon comes from mount
 // xattrs). mkdir("/Home", { icon }) used to backfill via write("/") and mint

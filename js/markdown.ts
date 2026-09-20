@@ -28,7 +28,7 @@ export function mdToHtml(md: string) {
 // The markdown content stylesheet, rooted on a `.md-doc` container class so
 // ONE copy of the rules styles both render targets: the sandboxed-iframe
 // document (`wrapMarkdownHtml` puts the class on <body> — Text preview, Surf,
-// Weave, Beacon, which render user/remote content) and an in-process WebView's
+// Spin, Beacon, which render user/remote content) and an in-process WebView's
 // nested shadow root (a wrapper <div class="md-doc"> carries it — Help, which
 // renders trusted in-app content; issue #510). The element rules stay bare:
 // both targets are their own selector scope (a document / a shadow root), so

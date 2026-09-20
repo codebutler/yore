@@ -717,7 +717,7 @@ export async function promptDate(
 
 // textFieldDialog — like promptDialog, but for the richer text-input shapes
 // promptDialog can't cover: a labeled primary text field PLUS one optional
-// secondary field (the toolkit's `Select`). Weave's "New Page" title+format
+// secondary field (the toolkit's `Select`). Spin's "New Page" title+format
 // dialog hand-rolls near-identical markup today. Resolves `{ value, extra }`
 // on OK (`extra` is the secondary field's value, or undefined when
 // `extraField` wasn't passed) or `null` on Cancel/Escape/backdrop — same

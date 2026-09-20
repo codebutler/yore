@@ -1,0 +1,21 @@
+scripts/visual/shoot-windows.mjs
+  s_2ca7ae566f77e5::t_95b8cf64f42564 189-190
+js/apps/spin/manifest.ts
+  s_2ca7ae566f77e5::t_95b8cf64f42564 6-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5de009824398150b654cb61635fc52d49ec096e2",
+  "prompts": {},
+  "sessions": {
+    "s_2ca7ae566f77e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71ba9134-d621-4b5b-95b1-ab7edb64d155",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

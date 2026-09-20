@@ -168,6 +168,10 @@ export type {
 export type {
   CodeEditorAction,
   CodeEditorCollaborationId,
+  CodeEditorCompletionMember,
+  CodeEditorCompletionScope,
+  CodeEditorCompletionSymbol,
+  CodeEditorDiagnostic,
   CodeEditorLanguage,
   CodeEditorResult,
   CodeEditorSelection,

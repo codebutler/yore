@@ -5,6 +5,12 @@
 // DOM-free window seams — this module is the part that's cheap to unit-test.
 
 import { listDictionaries, verbSnippet, eventSnippet } from "../../scripting/dictionary.ts";
+import type {
+  CodeEditorCompletionMember,
+  CodeEditorCompletionScope,
+  CodeEditorCompletionSymbol,
+  CodeEditorDiagnostic,
+} from "../../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.85;
@@ -204,4 +210,268 @@ export function buildDictionaryGroups(apps: AppsRegistry): DictGroup[] {
  *  already sorts). */
 export function buildDictionaryTree(apps: AppsRegistry): DictGroup[] {
   return [standardSuiteGroup(), ...buildDictionaryGroups(apps)];
+}
+
+// ── Completion scope (roadmap I1b) ───────────────────────────────────────
+// The editor's completion vocabulary is plain data (see
+// sdk/platform/renderer/code-editor-contract.ts) built from the two places
+// that already describe Scribe's world: the app registry's scripting
+// dictionary, and the Wren stdlib's own source. Nothing is hand-maintained,
+// so a new stdlib method or a new app verb shows up without touching this
+// file.
+
+/** Reserved names a completion list should never offer: private helpers
+ *  (Wren convention: a trailing underscore) and the stdlib's internal
+ *  dispatch plumbing. */
+function isPrivateWrenName(name: string): boolean {
+  return name.endsWith("_") || name.startsWith("__");
+}
+
+const WREN_STATEMENT_KEYWORDS = new Set([
+  "if",
+  "else",
+  "for",
+  "while",
+  "return",
+  "break",
+  "continue",
+  "import",
+  "var",
+  "class",
+  "is",
+  "in",
+]);
+
+/** Strip comments and string bodies so a brace/keyword scan can't be fooled
+ *  by punctuation inside a literal (`"}"`, `// class Foo {`). String
+ *  contents become empty, which also removes `%(…)` interpolation. */
+function stripWrenLiterals(source: string): string {
+  let out = "";
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === "/" && source[i + 1] === "/") {
+      while (i < source.length && source[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    if (ch === '"') {
+      out += '""';
+      i++;
+      while (i < source.length && source[i] !== '"') {
+        if (source[i] === "\\") i++;
+        i++;
+      }
+      i++;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+interface ParsedMember {
+  readonly name: string;
+  readonly kind: "property" | "method";
+  readonly isStatic: boolean;
+  readonly detail: string;
+}
+
+/** Match one class-body member declaration. Wren spells a getter as
+ *  `name { … }`, a method as `name(a, b) { … }`, a setter as `name=(v) { … }`,
+ *  and a foreign method with no body at all. */
+function parseWrenMember(line: string): ParsedMember | null {
+  const m = /^(foreign\s+)?(static\s+)?([A-Za-z_]\w*)\s*(\(([^)]*)\))?\s*(\{|$)/.exec(line.trim());
+  if (!m) return null;
+  const name = m[3]!;
+  if (WREN_STATEMENT_KEYWORDS.has(name) || name === "construct") return null;
+  const args = m[5];
+  const isStatic = Boolean(m[2]);
+  // A getter has no argument list; a method does (possibly empty).
+  if (args === undefined) {
+    if (m[6] !== "{") return null; // a bare identifier statement, not a getter
+    return { name, kind: "property", isStatic, detail: name };
+  }
+  const prefix = isStatic ? "static " : "";
+  return { name, kind: "method", isStatic, detail: `${prefix}${name}(${args})` };
+}
+
+/**
+ * Derive completion symbols from Wren source — used on the concatenated
+ * stdlib (`loadStdlibSource()`), which also carries the synthesized per-app
+ * classes. A class that declares any static members offers only those (you
+ * type `App.launch`, never `App.someInstanceGetter`); a purely instance class
+ * offers its getters and methods.
+ */
+export function parseWrenSymbols(source: string): CodeEditorCompletionSymbol[] {
+  const clean = stripWrenLiterals(source);
+  const symbols: CodeEditorCompletionSymbol[] = [];
+  let current: { name: string; members: ParsedMember[] } | null = null;
+  let depth = 0;
+
+  for (const raw of clean.split("\n")) {
+    const line = raw.trim();
+    const depthBefore = depth;
+    for (const ch of raw) {
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+    }
+    if (depthBefore === 0) {
+      const cls = /^class\s+([A-Za-z_]\w*)/.exec(line);
+      if (cls) {
+        current = { name: cls[1]!, members: [] };
+        symbols.push({ name: current.name, kind: "class", members: [] });
+        continue;
+      }
+      if (current && depth === 0) current = null;
+    }
+    if (!current || depthBefore !== 1) continue;
+    const member = parseWrenMember(line);
+    if (member && !isPrivateWrenName(member.name)) current.members.push(member);
+    if (depth === 0) {
+      finishSymbol(symbols, current);
+      current = null;
+    }
+  }
+  if (current) finishSymbol(symbols, current);
+  return symbols.filter((s) => !isPrivateWrenName(s.name));
+}
+
+function finishSymbol(
+  symbols: CodeEditorCompletionSymbol[],
+  parsed: { name: string; members: ParsedMember[] },
+): void {
+  const statics = parsed.members.filter((m) => m.isStatic);
+  const chosen = statics.length > 0 ? statics : parsed.members;
+  const seen = new Set<string>();
+  const members: CodeEditorCompletionMember[] = [];
+  for (const m of chosen) {
+    if (seen.has(m.name)) continue; // Wren overloads by arity; one row is enough
+    seen.add(m.name);
+    members.push({ name: m.name, kind: m.kind, detail: m.detail });
+  }
+  const index = symbols.findIndex((s) => s.name === parsed.name);
+  if (index >= 0) symbols[index] = { ...symbols[index]!, members };
+}
+
+/** Completion symbols for the scriptable apps, from the same dictionary the
+ *  Dictionary panel renders — so a verb's description doubles as its
+ *  completion detail. */
+export function buildAppSymbols(apps: AppsRegistry): CodeEditorCompletionSymbol[] {
+  const dictionaries = listDictionaries(apps) as DictionaryEntry[];
+  return dictionaries.map((app): CodeEditorCompletionSymbol => {
+    const members: CodeEditorCompletionMember[] = [];
+    for (const [verb, decl] of Object.entries(app.verbs)) {
+      members.push({
+        name: verb,
+        kind: "method",
+        detail: decl.description || renderVerbSignature(app.className, verb, decl),
+      });
+    }
+    return {
+      name: app.className,
+      kind: "class",
+      detail: app.label,
+      members,
+    };
+  });
+}
+
+/**
+ * The editor's whole completion vocabulary: the Wren stdlib's classes parsed
+ * from their own source, with the registry dictionary's richer app entries
+ * (real descriptions, declared verbs) taking precedence over the synthesized
+ * app classes the same source carries.
+ *
+ * Deliberately NOT included: Wren's own core (`System`, `Fiber`, `List`, …),
+ * which has no machine-readable source here, and local variables.
+ */
+export function buildCompletionScope(
+  apps: AppsRegistry,
+  stdlibSource: string,
+): CodeEditorCompletionScope {
+  const fromApps = buildAppSymbols(apps);
+  const appNames = new Set(fromApps.map((s) => s.name));
+  const fromStdlib = parseWrenSymbols(stdlibSource).filter((s) => !appNames.has(s.name));
+  const symbols = [...fromStdlib, ...fromApps].sort((a, b) => a.name.localeCompare(b.name));
+  return { symbols };
+}
+
+// ── Run errors → editor diagnostics (roadmap I1b) ────────────────────────
+// Wren reports through the embedder's errorFn, which js/wren/index.ts
+// surfaces verbatim as (type, module, line, message) — there is no text to
+// re-parse. The three WrenErrorType values are:
+//
+//   0 COMPILE      module + line + message, one record per error
+//   1 RUNTIME      module "" and line -1: the message, with no location yet
+//   2 STACK_TRACE  module + line + the FRAME's function name as `message`,
+//                  innermost first, following the runtime record
+//
+// So a compile error maps straight across, while a runtime error has to
+// borrow its line from the stack. Every interpret — stdlib bootstrap, the
+// REPL, and the editor — compiles into the module "main", so the innermost
+// frame of `App.launch(42)` is stdlib code with a stdlib line number: the
+// frame has to be attributed to the user's own source, not to whichever
+// library raised.
+
+export const WREN_ERROR_COMPILE = 0;
+export const WREN_ERROR_RUNTIME = 1;
+export const WREN_ERROR_STACK_TRACE = 2;
+
+/** One record exactly as `createVM({ onError })` delivers it. */
+export interface WrenErrorRecord {
+  readonly type: number;
+  readonly module: string;
+  readonly line: number;
+  readonly message: string;
+}
+
+/** A stack frame belongs to the user's source unless its function name is
+ *  qualified by a class the completion scope knows about — those are the
+ *  stdlib and synthesized app classes, i.e. library code. Wren names a
+ *  top-level frame `(script)`, which is always the user's. */
+function isUserFrame(frameName: string, libraryClasses: ReadonlySet<string>): boolean {
+  const dot = frameName.indexOf(".");
+  if (dot <= 0) return true;
+  return !libraryClasses.has(frameName.slice(0, dot));
+}
+
+/**
+ * Map one Run's error records onto editor diagnostics.
+ *
+ * `libraryClasses` names the classes whose frames are library code (pass the
+ * completion scope's symbol names). A runtime error is attributed to the
+ * innermost frame that ISN'T library code, falling back to the outermost
+ * frame — never to line 1, which a location-less record would otherwise be
+ * clamped to.
+ */
+export function wrenErrorsToDiagnostics(
+  records: readonly WrenErrorRecord[],
+  libraryClasses: ReadonlySet<string> = new Set(),
+): CodeEditorDiagnostic[] {
+  const out: CodeEditorDiagnostic[] = [];
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i]!;
+    if (rec.type === WREN_ERROR_COMPILE) {
+      if (rec.line > 0) out.push({ line: rec.line, message: rec.message, severity: "error" });
+      continue;
+    }
+    if (rec.type !== WREN_ERROR_RUNTIME) continue;
+
+    const frames: WrenErrorRecord[] = [];
+    for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
+      frames.push(records[j]!);
+    }
+    const blamed =
+      frames.find((f) => f.line > 0 && isUserFrame(f.message, libraryClasses)) ??
+      frames.filter((f) => f.line > 0).at(-1);
+    if (blamed) out.push({ line: blamed.line, message: rec.message, severity: "error" });
+  }
+  return out;
 }

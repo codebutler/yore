@@ -304,7 +304,17 @@ unwound into stores — the audit that closed it is the reference for what
   lazy-loaded; bracket auto-close and an in-editor find/replace panel — `mod+f`,
   or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
   for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
-  because prose editors read better without one), `Button.icon(name,label?)` (tinted icon+label action);
+  because prose editors read better without one.
+  `.completions({ symbols })` and `.diagnostics([{ line, message, severity }])`
+  are closed-VALUE setters, not callbacks: the app hands over a
+  `CodeEditorCompletionScope` (bare words complete from `symbols`, `<Name>.`
+  from that symbol's `members`) and a list of 1-BASED-line markers, and the
+  renderer does the converting, clamping and drawing — no app parsing runs
+  inside it. An empty diagnostics list clears the marks AND removes the lint
+  gutter, so an editor that never diagnoses stays pixel-identical. Scribe is
+  the reference consumer: its scope comes from the scripting Dictionary plus
+  the Wren stdlib's own parsed source, and Run's errors become gutter marks
+  that clear on the next edit), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**

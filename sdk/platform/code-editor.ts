@@ -59,6 +59,16 @@ export class CodeEditorSurface {
     if (state.language !== previous.language) handle.setLanguage(state.language);
     if (state.readOnly !== previous.readOnly) handle.setReadOnly(state.readOnly);
     if (state.lineNumbers !== previous.lineNumbers) handle.setLineNumbers(state.lineNumbers);
+    if (state.completions !== previous.completions) handle.setCompletions(state.completions);
+    // Scribe clears diagnostics on every user edit, so the common transition is
+    // empty → empty: skip it rather than dispatch a no-op lint transaction per
+    // keystroke.
+    if (
+      state.diagnostics !== previous.diagnostics &&
+      (state.diagnostics.length > 0 || previous.diagnostics.length > 0)
+    ) {
+      handle.setDiagnostics(state.diagnostics);
+    }
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
         state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
@@ -171,6 +181,8 @@ export class CodeEditorSurface {
         language: state.language,
         readOnly: state.readOnly,
         lineNumbers: state.lineNumbers,
+        completions: state.completions,
+        diagnostics: state.diagnostics,
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);

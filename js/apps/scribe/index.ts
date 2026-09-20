@@ -37,10 +37,18 @@ import {
   type DocWin,
 } from "../../document-window.ts";
 import { createVM } from "../../wren/index.ts";
+import { loadStdlibSource } from "../../wren/stdlib.ts";
+import { APPS } from "../../app-registry.ts";
 import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
-import { pathLabel } from "./store.ts";
+import {
+  pathLabel,
+  buildCompletionScope,
+  wrenErrorsToDiagnostics,
+  type AppsRegistry,
+  type WrenErrorRecord,
+} from "./store.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
@@ -71,6 +79,14 @@ interface ScribeEntry {
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   ready: Promise<void> | null;
+  // Non-null only while an editor Run is in flight: the VM's single onError
+  // callback also fires for REPL submits and for async Bus handlers, and
+  // neither of those has a line in the editor's document to point at.
+  runErrors: WrenErrorRecord[] | null;
+  // Class names the completion scope knows, i.e. library code — used to
+  // blame a runtime error on the user's frame rather than the stdlib's.
+  libraryClasses: ReadonlySet<string>;
+  diagnosed: boolean;
 }
 
 const scribeWindowInstanceKey = createWindowInstanceKey<ScribeEntry>("scribe");
@@ -198,7 +214,11 @@ export function create() {
           onHistoryUp: () => entry?.history.prev() ?? null,
           onHistoryDown: () => entry?.history.next() ?? null,
           onEditorChange: () => entry && scheduleSave(entry),
-          onEditorUserEdit: () => entry && markDocumentEdited(entry.win),
+          onEditorUserEdit: () => {
+            if (!entry) return;
+            markDocumentEdited(entry.win);
+            clearDiagnostics(entry);
+          },
         }),
     );
     // `mountToolkitWindow` only calls `build()` (above) on a fresh mount —
@@ -221,6 +241,9 @@ export function create() {
       saveTimer: null,
       unfollow: null,
       ready: null,
+      runErrors: null,
+      libraryClasses: new Set<string>(),
+      diagnosed: false,
     };
     entry = created;
     setWindowInstance(mountedWin, scribeWindowInstanceKey, created);
@@ -246,10 +269,39 @@ export function create() {
     if (entry?.path) void show(entry.path);
   }
 
+  // The completion vocabulary is the same for every window, and building it
+  // means fetching the stdlib sources once — so it's a module-level promise,
+  // not per-entry work.
+  let completionScopePromise: Promise<ReturnType<typeof buildCompletionScope>> | null = null;
+  function loadCompletionScope(): Promise<ReturnType<typeof buildCompletionScope>> {
+    return (completionScopePromise ||= loadStdlibSource()
+      .then((source) => buildCompletionScope(APPS as AppsRegistry, source))
+      .catch((e: unknown) => {
+        // Completion is a convenience; a failed stdlib fetch must not stop
+        // the editor from opening. Retry on the next window.
+        console.error("[scribe] completion scope unavailable:", e);
+        completionScopePromise = null;
+        return { symbols: [] };
+      }));
+  }
+
+  /** Drop the gutter marks as soon as the user changes the source they were
+   *  computed from. Cheap enough to call on every keystroke — it no-ops once
+   *  there is nothing marked. */
+  function clearDiagnostics(entry: ScribeEntry): void {
+    if (!entry.diagnosed) return;
+    entry.diagnosed = false;
+    entry.view.setDiagnostics([]);
+  }
+
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
+    void loadCompletionScope().then((scope) => {
+      entry.libraryClasses = new Set(scope.symbols.map((s) => s.name));
+      entry.view.setCompletions(scope);
+    });
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {
@@ -309,8 +361,10 @@ export function create() {
         const trimmed = s.replace(/\n$/, "");
         if (trimmed) entry.view.appendOutput(trimmed, "out");
       },
-      onError: (_type: number, module: string, line: number, message: string) => {
+      onError: (type: number, module: string, line: number, message: string) => {
         entry.view.appendOutput(`${module || "main"}:${line}: ${message}`, "err");
+        // Only an editor Run has a buffer open — see ScribeEntry.runErrors.
+        entry.runErrors?.push({ type, module, line, message });
       },
     });
     entry.view.setVmStatus("VM ready", null);
@@ -323,6 +377,9 @@ export function create() {
     if (!source.trim()) return;
     entry.vmBusy = true;
     entry.view.setVmStatus("Running…", "running");
+    clearDiagnostics(entry);
+    const errors: WrenErrorRecord[] = [];
+    entry.runErrors = errors;
     try {
       const vm = await ensureVM(entry);
       entry.view.appendOutput("// Run", "info");
@@ -335,7 +392,13 @@ export function create() {
       entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
       entry.view.setVmStatus("VM error", "error");
     } finally {
+      entry.runErrors = null;
       entry.vmBusy = false;
+      const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
+      if (diagnostics.length > 0) {
+        entry.diagnosed = true;
+        entry.view.setDiagnostics(diagnostics);
+      }
     }
   }
 

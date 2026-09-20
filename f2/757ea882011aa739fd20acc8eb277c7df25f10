@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_1be064f89bff0a::t_0c54c1292723df 319,338,383-384,386-391,398,403-410,538-542,544-546
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f2757ea882011aa739fd20acc8eb277c7df25f10",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

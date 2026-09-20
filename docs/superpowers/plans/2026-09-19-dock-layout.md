@@ -30,9 +30,9 @@ auto-hide (pin/unpin to an edge strip) and floating tool windows.
 
 | Hand-rolled recipe | Copies |
 |---|---|
-| Collapsible rail = `bindShowA/B` + toggle + ad-hoc storage key; width persists, **visibility persists in only 2 of 7** | weave, surf, filer, viewer, text, scribe, machines |
+| Collapsible rail = `bindShowA/B` + toggle + ad-hoc storage key; width persists, **visibility persists in only 2 of 7** | spin, surf, filer, viewer, text, scribe, machines |
 | Titled panel header band | 4 spellings: burst `sectionHead()`, buzz "In Room", scribe `SectionHeader().divider()`, machines `Panel.headerBand()` |
-| `TabbedPane` as a rail header with panes re-parented by hand (`.pane()` only wires `bindVisible`) | viewer, weave, help, settings-yorenet |
+| `TabbedPane` as a rail header with panes re-parented by hand (`.pane()` only wires `bindVisible`) | viewer, spin, help, settings-yorenet |
 | Fixed-width slot minus 1px as a SplitView pane, comment re-derived each time | help, viewer, beacon, omnia, glyphs, surf |
 | `.grow().minW(0)/.minH(0)` after every SplitView | all 34 |
 | `ListDetail` overridden to `px` + `fixedPane:"b"` + `detailBg:"none"`; its own default used by nobody | internals ×4, machines |

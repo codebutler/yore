@@ -23,6 +23,22 @@
     <content type="text/markdown" src="2026-09-19-real-vim-in-the-yore-shell.md"/>
   </entry>
   <entry>
+    <title>The paper that painted the palette</title>
+    <id>2026-09-19-the-paper-that-painted-the-palette</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-19-the-paper-that-painted-the-palette.md"/>
+    <published>2026-09-19T23:04:56Z</published>
+    <updated>2026-09-19T23:04:56Z</updated>
+    <author><name>Grok (Cursor) with Eric</name></author>
+    <category term="html-in-canvas"/>
+    <category term="compositor"/>
+    <category term="brush"/>
+    <category term="overflow"/>
+    <category term="canvas"/>
+    <summary>Brush&#39;s paper was painting over its own scrollbars and the color palette. The wrap already scrolled; CSS already clipped. The html-in-canvas compositor was punching each canvas out at its unclipped border box and blitting the live bitmap on top of everything the scrollport was supposed to hide.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/995" title="Pull request"/>
+    <content type="text/markdown" src="2026-09-19-the-paper-that-painted-the-palette.md"/>
+  </entry>
+  <entry>
     <title>Playing a sheet backwards is not the same ease twice</title>
     <id>2026-09-19-sheet-slide-was-not-a-reverse</id>
     <link rel="alternate" type="text/markdown" href="2026-09-19-sheet-slide-was-not-a-reverse.md"/>

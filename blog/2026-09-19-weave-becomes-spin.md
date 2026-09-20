@@ -3,6 +3,7 @@ title: "Weave becomes Spin"
 date: 2026-09-20T00:23:13Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_71ba9134-d621-4b5b-95b1-ab7edb64d155
+pr: https://github.com/codebutler/pc/pull/998
 tags: [naming, spin, icons, pixel-art, rename]
 summary: >
   Figma shipped a product called Weave, so Yore's site editor needed a new name.
@@ -24,7 +25,13 @@ blog posts. The parts that carried weight were few:
 - the app id in `js/app-registry.ts`, which also claims the `weave:` URL scheme
 - three localStorage keys for pane layout
 - one line in an e2e app list
+- desktop shortcuts and Quick Launch pins, which point at `/Apps/Studio/Weave.app`
 - a legacy screenshot script that imports the app's store module
+
+The shortcuts were nearly missed. A late review pass asked whether anything
+stores the app by name, and aliases do: their target is a path built from the
+label. The registry already had a `formerLabels` field from an earlier rename
+(Display → Appearance), so one manifest line keeps old shortcuts resolving.
 
 User data was safe. The authoring tree is `/Home/Site` and the published copy
 is `/Home/Library/Web/Public`, and neither path contains the app's name. That
@@ -63,6 +70,8 @@ category (a kitchen appliance) is harmless. A small product in the same
 category (an AI site builder nobody has heard of) is not.
 
 ## Drawing a spider web at 16 pixels
+
+![The Studio submenu before and after: Weave with a pencil icon, Spin with a corner web](./assets/weave-becomes-spin/studio-before-after.png)
 
 The launcher icon had been `px-edit`, a generic pencil. With a name like Spin,
 circular arrows were the obvious choice and also the wrong one. `loader` and

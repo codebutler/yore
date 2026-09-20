@@ -184,12 +184,12 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     const b = await createTestVM();
 
     const runA = a.interpret('System.print("a1")\nHost.call("slow", "")\nSystem.print("a2")\n');
-    const runB = b.interpret('System.print("b1")\nSystem.print("b2")\n');
+    // Start B only after A is definitely parked, not merely scheduled.
     await entered.promise;
+    const runB = b.interpret('System.print("b1")\nSystem.print("b2")\n');
     if (thread === "worker") expect(await runB).toBe(0);
     else await tick();
-    // B's interpret is queued behind A's parked fiber — ASYNCIFY keeps one
-    // suspended stack per module instance, so `tail` runs them one at a time.
+    // Main VMs share a module and its suspended stack. Worker VMs do not.
     expect(a.output()).toBe("a1\n");
     expect(b.output()).toBe(thread === "main" ? "" : "b1\nb2\n");
 

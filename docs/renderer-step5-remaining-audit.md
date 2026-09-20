@@ -1,5 +1,11 @@
 # Renderer Step 5 remaining audit
 
+> **Superseded for current planning (2026-09-19).** This remains a historical
+> evidence inventory. Later integrations closed or changed some listed gaps,
+> including the empty explicit-grid defect. Use the
+> [2026-09-19 renderer reorientation](renderer-reorientation-20260919.md) before
+> selecting new work.
+
 Updated 2026-09-08 from the current preserved worktree. This is the durable
 remainder inventory for Step 5 after the Window state implementation. It does
 not change the approved scope in

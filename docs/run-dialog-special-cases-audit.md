@@ -1,5 +1,12 @@
 # Run and dialog special-case audit
 
+> **Superseded for current planning (2026-09-19).** This dated audit preserves
+> the evidence that led to later fixes, but item 3's pending sheet assessment was
+> completed by #994. Use the
+> [2026-09-19 renderer reorientation](renderer-reorientation-20260919.md) for the
+> current Run/sheet status. Run-specific presentation selectors still exist and
+> require fresh evidence before removal.
+
 Read-only audit performed 2026-09-13 across `js/run-dialog.ts`, `js/dialog.ts`,
 `js/app-mount.ts`, `js/window-actions.ts`, and the dialog/window-effect renderer
 hosts. The groups below distinguish confirmed active bypasses from latent failure

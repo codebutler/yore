@@ -56,6 +56,49 @@ const FT_DIR = () => wasi.FILETYPE_DIRECTORY;
 const FT_REG = () => wasi.FILETYPE_REGULAR_FILE;
 const ftOf = (type: string) => (type === "dir" ? FT_DIR() : FT_REG());
 
+/** Standard preview1 preopen rights. wasi-libc `access()` checks
+ * `fs_rights_inheriting` on the *directory* fd for R_OK/W_OK (FD_READ /
+ * FD_WRITE / FD_READDIR). A zero mask makes every path look unreadable
+ * and unwritable — Vim then opens every buffer `'readonly'`. */
+const FILE_RIGHTS =
+  BigInt(wasi.RIGHTS_FD_DATASYNC) |
+  BigInt(wasi.RIGHTS_FD_READ) |
+  BigInt(wasi.RIGHTS_FD_SEEK) |
+  BigInt(wasi.RIGHTS_FD_FDSTAT_SET_FLAGS) |
+  BigInt(wasi.RIGHTS_FD_SYNC) |
+  BigInt(wasi.RIGHTS_FD_TELL) |
+  BigInt(wasi.RIGHTS_FD_WRITE) |
+  BigInt(wasi.RIGHTS_FD_ADVISE) |
+  BigInt(wasi.RIGHTS_FD_ALLOCATE) |
+  BigInt(wasi.RIGHTS_FD_FILESTAT_GET) |
+  BigInt(wasi.RIGHTS_FD_FILESTAT_SET_SIZE) |
+  BigInt(wasi.RIGHTS_FD_FILESTAT_SET_TIMES) |
+  BigInt(wasi.RIGHTS_POLL_FD_READWRITE);
+const DIR_RIGHTS =
+  FILE_RIGHTS |
+  BigInt(wasi.RIGHTS_PATH_CREATE_DIRECTORY) |
+  BigInt(wasi.RIGHTS_PATH_CREATE_FILE) |
+  BigInt(wasi.RIGHTS_PATH_LINK_SOURCE) |
+  BigInt(wasi.RIGHTS_PATH_LINK_TARGET) |
+  BigInt(wasi.RIGHTS_PATH_OPEN) |
+  BigInt(wasi.RIGHTS_FD_READDIR) |
+  BigInt(wasi.RIGHTS_PATH_READLINK) |
+  BigInt(wasi.RIGHTS_PATH_RENAME_SOURCE) |
+  BigInt(wasi.RIGHTS_PATH_RENAME_TARGET) |
+  BigInt(wasi.RIGHTS_PATH_FILESTAT_GET) |
+  BigInt(wasi.RIGHTS_PATH_FILESTAT_SET_SIZE) |
+  BigInt(wasi.RIGHTS_PATH_FILESTAT_SET_TIMES) |
+  BigInt(wasi.RIGHTS_PATH_SYMLINK) |
+  BigInt(wasi.RIGHTS_PATH_REMOVE_DIRECTORY) |
+  BigInt(wasi.RIGHTS_PATH_UNLINK_FILE);
+
+function fdstat(filetype: number, rights: bigint) {
+  const f = new wasi.Fdstat(filetype, 0);
+  f.fs_rights_base = rights;
+  f.fs_rights_inherited = rights;
+  return f;
+}
+
 // ── fds ──────────────────────────────────────────────────────────────────
 
 /** stdin fed from a fixed byte buffer (the process's stdin drained up-front;
@@ -163,7 +206,7 @@ class SyncVfsFile extends Fd {
     return BigInt(this.vfs.stat(this.path)?.size ?? 0);
   }
   override fd_fdstat_get() {
-    return { ret: 0, fdstat: new wasi.Fdstat(FT_REG(), 0) };
+    return { ret: 0, fdstat: fdstat(FT_REG(), FILE_RIGHTS) };
   }
   override fd_filestat_get() {
     return { ret: 0, filestat: new wasi.Filestat(inoFor(this.path), FT_REG(), this._size()) };
@@ -246,7 +289,7 @@ class SyncVfsDir extends Fd {
     this.prestatName = prestatName;
   }
   override fd_fdstat_get() {
-    return { ret: 0, fdstat: new wasi.Fdstat(FT_DIR(), 0) };
+    return { ret: 0, fdstat: fdstat(FT_DIR(), DIR_RIGHTS) };
   }
   override fd_filestat_get() {
     return { ret: 0, filestat: new wasi.Filestat(inoFor(this.path), FT_DIR(), 0n) };

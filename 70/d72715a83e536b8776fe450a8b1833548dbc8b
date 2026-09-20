@@ -1,0 +1,21 @@
+blog/2026-09-20-a-stop-button-that-can-stop.md
+  s_64856b0f15fffe::t_1b849978325b61 6
+docs/wren-workers.md
+  s_64856b0f15fffe::t_6d1723037d0f06 121-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "70d72715a83e536b8776fe450a8b1833548dbc8b",
+  "prompts": {},
+  "sessions": {
+    "s_64856b0f15fffe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcfc-bbfd-74a3-ab74-03ca825c63eb",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

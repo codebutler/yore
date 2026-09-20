@@ -34,6 +34,7 @@
 // BusDispatch_, FolderAction, FolderActionHandle_) are reserved in any
 // script that opts in.
 
+import { hostSource } from "./host-source.ts";
 import { stat, readBlob, write, list, mkdir, moveToTrash } from "../vfs/index.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../dialog.ts";
 import * as registry from "../app-registry.ts";
@@ -51,7 +52,6 @@ import { createScriptPermissionGate } from "../scripting/permissions.ts";
 import { readClipboardText, writeClipboardText } from "../../sdk/platform/clipboard.ts";
 
 const STDLIB_FILES = [
-  "host.wren",
   "json.wren",
   "ensure.wren",
   "runtime.wren",
@@ -163,7 +163,7 @@ export async function loadStdlibSource() {
   // `verbs:` block. Boot-time collision detection lives inside
   // synthesizeAppClasses (loud failure beats silent stomp, decision §16.4).
   parts.push(synthesizeAppClasses(registry.APPS));
-  cachedSource = parts.join("\n");
+  cachedSource = hostSource(true) + "\n" + parts.join("\n");
   return cachedSource;
 }
 

@@ -69,7 +69,7 @@ export function create() {
                   // Always a chooser — never dial a discovered peer implicitly.
                   void (async () => {
                     const { pickRemoteServer } = await import("./remote-picker.ts");
-                    const peer = await pickRemoteServer();
+                    const peer = await pickRemoteServer(win);
                     if (peer) await driver.newTab({ shell: "remote", peer });
                   })();
                   return;

@@ -43,7 +43,7 @@ import {
   showWindowGroup,
 } from "../../window-actions.ts";
 import { activeWindowGroup, bringToFront, workingArea } from "../../window-manager/index.ts";
-import { alertDialog, confirmDialog } from "../../dialog.ts";
+import { alertDialog, dialogsFor } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { createWineAudioBridge } from "../../../sdk/platform/audio-bridge.ts";
 import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
@@ -808,7 +808,9 @@ export function createWineWorkerDriver(
     watchdogPrompting = true;
     disarmWatchdog();
     try {
-      const end = await confirmDialog(
+      // "Not Responding" is a question about ONE guest window, so it sheets
+      // onto that window rather than blocking the whole desktop.
+      const end = await dialogsFor(cb.getPrimaryWin()).confirm(
         `${exeName} is not responding. End the program? Unsaved work will be lost.`,
         { title: "Wine", okLabel: "End Program", cancelLabel: "Wait" },
       );
@@ -879,6 +881,8 @@ export function createWineWorkerDriver(
   function failWithoutWindow(reason: string): void {
     if (failed) return;
     failed = true;
+    // The guest window is detached on the line above, so there is nothing left
+    // to sheet onto — this one stays a centered screen modal.
     const w = cb.getPrimaryWin();
     if (w) w.detach();
     void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
@@ -893,7 +897,11 @@ export function createWineWorkerDriver(
   function onUnimplemented(api: string): void {
     if (failed) return;
     failed = true;
-    void alertDialog(unimplementedApiMessage(exeName, api), { title: "Wine" });
+    // Sheets onto the guest window when one has shown; falls back to a screen
+    // modal when the guest died before painting.
+    void dialogsFor(cb.getPrimaryWin()).alert(unimplementedApiMessage(exeName, api), {
+      title: "Wine",
+    });
   }
 
   // ── Audio bridge (worker proxy ops → the real shared AudioContext) ───────

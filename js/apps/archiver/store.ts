@@ -18,7 +18,8 @@ import {
   uniqueName,
 } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
-import { alertDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { openArchive } from "./engine.ts";
 import {
   childrenOf,
@@ -153,7 +154,11 @@ export interface ArchiverStore {
   setOnTitle(fn: (name: string) => void): void;
 }
 
-export function createArchiverStore(): ArchiverStore {
+// `win` is the Archiver window this store drives: its "can't read / can't
+// open" alerts and the encrypted-archive password prompt are about the archive
+// THIS window has open, so they show as sheets on it.
+export function createArchiverStore(win: Window | null): ArchiverStore {
+  const dlg = dialogsFor(win);
   let handle: ArchiveHandle | null = null;
   let entries: ArchiveEntry[] = [];
 
@@ -299,7 +304,7 @@ export function createArchiverStore(): ArchiverStore {
   async function loadArchive(path: string): Promise<void> {
     const entry = await vfsStat(path).catch(() => null);
     if (!entry) {
-      await alertDialog(`Can't find "${path}".`, { title: "Archiver" });
+      await dlg.alert(`Can't find "${path}".`, { title: "Archiver" });
       return;
     }
     const name = entry.name || "archive";
@@ -310,7 +315,7 @@ export function createArchiverStore(): ArchiverStore {
     try {
       blob = await readBlob(path);
     } catch (err) {
-      await alertDialog(`Can't read "${name}" — ${(err as Error)?.message || "read failed"}.`, {
+      await dlg.alert(`Can't read "${name}" — ${(err as Error)?.message || "read failed"}.`, {
         title: "Archiver",
       });
       transientStatus.set(null);
@@ -327,10 +332,10 @@ export function createArchiverStore(): ArchiverStore {
     archiveOpen.set(false);
     try {
       handle = (await openArchive(blob)) as unknown as ArchiveHandle;
-      entries = await listWithPassword(handle);
+      entries = await listWithPassword(handle, win);
     } catch (err) {
       console.warn("[archiver] open failed", err);
-      await alertDialog(`Can't open "${name}" — it may be corrupt or an unsupported format.`, {
+      await dlg.alert(`Can't open "${name}" — it may be corrupt or an unsupported format.`, {
         title: "Archiver",
       });
       transientStatus.set(null);
@@ -386,7 +391,7 @@ export function createArchiverStore(): ArchiverStore {
     try {
       await mkdir(root);
     } catch (err) {
-      await alertDialog(
+      await dlg.alert(
         `Can't create "${folderName}" — ${(err as Error)?.message || "write failed"}.`,
         {
           title: "Archiver",
@@ -399,7 +404,7 @@ export function createArchiverStore(): ArchiverStore {
     let failed = 0;
     for (const e of toExtract) {
       try {
-        const file = await unlockedExtract(handle, e);
+        const file = await unlockedExtract(handle, e, win);
         const dirAbs = await ensureDirChain(root, segs(e.dir));
         const record = await buildExtractRecord(handle, e, file);
         await vfsWrite(joinPath(dirAbs, e.name), record);
@@ -420,9 +425,9 @@ export function createArchiverStore(): ArchiverStore {
     transientStatus.set(`Reading ${entry.name}…`);
     let file: File;
     try {
-      file = await unlockedExtract(handle, entry);
+      file = await unlockedExtract(handle, entry, win);
     } catch (err) {
-      await alertDialog(
+      await dlg.alert(
         `Can't read "${entry.name}" — ${(err as Error)?.message || "extract failed"}.`,
         {
           title: "Archiver",

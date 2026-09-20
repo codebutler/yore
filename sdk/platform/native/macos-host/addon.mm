@@ -4,6 +4,9 @@
 
 #include <node_api.h>
 
+#include <fcntl.h>
+#include <unistd.h>
+
 #include <atomic>
 #include <cmath>
 #include <chrono>
@@ -14,10 +17,14 @@
 #include <deque>
 #include <limits>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 constexpr size_t kMaximumDiscreteEvents = 256;
+constexpr size_t kMaximumLifecycleEvents = 256;
 constexpr NSUInteger kMaximumAppKitEventsPerPoll = 64;
 constexpr double kMaximumPumpMilliseconds = 2.0;
 
@@ -58,6 +65,7 @@ std::atomic<uint64_t> nextDisplayToken{1};
 
 @class NativePixelView;
 @class NativeWindowDelegate;
+struct EnvLifecycleState;
 
 struct HostState {
   __strong NSWindow *window = nil;
@@ -75,10 +83,150 @@ struct HostState {
   bool focused = false;
   std::deque<DiscreteValue> discrete;
   bool inputLossPending = false;
+  bool syntheticWindowDragPending = false;
+  bool syntheticPerformWindowDragCallEntered = false;
+  bool syntheticPerformWindowDragCallExited = false;
+  uint64_t windowResizeCount = 0;
   uint64_t droppedDiscrete = 0;
   uint64_t presentedFrames = 0;
   uint64_t callbacksAfterStop = 0;
+  bool jsFinalized = false;
+  bool cleanupHookVisited = false;
+  bool explicitDisposeRecorded = false;
+  uint64_t lifecycleId = 0;
+  EnvLifecycleState *owner = nullptr;
+  __strong NSAccessibilityElement *accessibilityProbe = nil;
 };
+
+struct EnvLifecycleState {
+  std::atomic<uint64_t> references{1};
+  std::mutex mutex;
+  std::mutex evidenceMutex;
+  std::unordered_set<HostState *> hosts;
+  std::vector<std::string> ordering;
+  std::string shutdownEvidencePath;
+  uint64_t nextHostId = 1;
+  uint64_t created = 0;
+  uint64_t explicitDisposals = 0;
+  uint64_t finalizedOnMain = 0;
+  uint64_t finalizedOffMain = 0;
+  uint64_t finalizerCallbacksCompleted = 0;
+  uint64_t drainedFinalizers = 0;
+  uint64_t cleanupHookCalls = 0;
+  uint64_t cleanupHookHosts = 0;
+  uint64_t cleanupHookDisposals = 0;
+  uint64_t cleanupHookFinalizedDeletes = 0;
+  uint64_t finalizersAfterCleanup = 0;
+  uint64_t evidenceWrites = 0;
+  uint64_t evidenceWriteFailures = 0;
+  uint64_t lifecycleEventsDiscarded = 0;
+  bool cleanupHookMainThread = false;
+  bool cleanupHookRan = false;
+};
+
+void RetainEnv(EnvLifecycleState *state) {
+  state->references.fetch_add(1, std::memory_order_relaxed);
+}
+
+void ReleaseEnv(EnvLifecycleState *state) {
+  if (state->references.fetch_sub(1, std::memory_order_acq_rel) == 1) delete state;
+}
+
+void RecordLifecycleLocked(EnvLifecycleState *state, std::string event) {
+  if (state->ordering.size() == kMaximumLifecycleEvents) {
+    state->ordering.erase(state->ordering.begin());
+    state->lifecycleEventsDiscarded++;
+  }
+  state->ordering.push_back(std::move(event));
+}
+
+std::string JsonEscape(const std::string &value) {
+  std::string result;
+  result.reserve(value.size() + 8);
+  for (unsigned char character : value) {
+    switch (character) {
+      case '"':
+        result += "\\\"";
+        break;
+      case '\\':
+        result += "\\\\";
+        break;
+      case '\n':
+        result += "\\n";
+        break;
+      case '\r':
+        result += "\\r";
+        break;
+      case '\t':
+        result += "\\t";
+        break;
+      default:
+        if (character >= 0x20) result += static_cast<char>(character);
+    }
+  }
+  return result;
+}
+
+std::string LifecycleEvidenceLocked(EnvLifecycleState *state) {
+  std::ostringstream json;
+  json << "{\n  \"schema\": 1,\n"
+       << "  \"cleanupHookRan\": " << (state->cleanupHookRan ? "true" : "false") << ",\n"
+       << "  \"cleanupHookMainThread\": "
+       << (state->cleanupHookMainThread ? "true" : "false") << ",\n"
+       << "  \"activeHostRecords\": " << state->hosts.size() << ",\n"
+       << "  \"created\": " << state->created << ",\n"
+       << "  \"explicitDisposals\": " << state->explicitDisposals << ",\n"
+       << "  \"finalizedOnMain\": " << state->finalizedOnMain << ",\n"
+       << "  \"finalizedOffMain\": " << state->finalizedOffMain << ",\n"
+       << "  \"finalizerCallbacksPublished\": "
+       << (state->finalizedOnMain + state->finalizedOffMain) << ",\n"
+       << "  \"finalizerCallbacksCompleted\": " << state->finalizerCallbacksCompleted << ",\n"
+       << "  \"drainedFinalizers\": " << state->drainedFinalizers << ",\n"
+       << "  \"cleanupHookCalls\": " << state->cleanupHookCalls << ",\n"
+       << "  \"cleanupHookHosts\": " << state->cleanupHookHosts << ",\n"
+       << "  \"cleanupHookDisposals\": " << state->cleanupHookDisposals << ",\n"
+       << "  \"cleanupHookFinalizedDeletes\": " << state->cleanupHookFinalizedDeletes << ",\n"
+       << "  \"finalizersAfterCleanup\": " << state->finalizersAfterCleanup << ",\n"
+       << "  \"lifecycleEventsDiscarded\": " << state->lifecycleEventsDiscarded << ",\n"
+       << "  \"ordering\": [";
+  for (size_t index = 0; index < state->ordering.size(); index++) {
+    if (index) json << ",";
+    json << "\n    \"" << JsonEscape(state->ordering[index]) << "\"";
+  }
+  if (!state->ordering.empty()) json << "\n  ";
+  json << "]\n}\n";
+  return json.str();
+}
+
+bool WriteAll(int descriptor, const std::string &contents) {
+  size_t offset = 0;
+  while (offset < contents.size()) {
+    ssize_t written = write(descriptor, contents.data() + offset, contents.size() - offset);
+    if (written <= 0) return false;
+    offset += static_cast<size_t>(written);
+  }
+  return fsync(descriptor) == 0;
+}
+
+void WriteLifecycleEvidence(EnvLifecycleState *state) {
+  std::lock_guard<std::mutex> evidenceLock(state->evidenceMutex);
+  std::string path;
+  std::string contents;
+  {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    path = state->shutdownEvidencePath;
+    if (path.empty()) return;
+    contents = LifecycleEvidenceLocked(state);
+  }
+  int descriptor = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  bool success = descriptor >= 0 && WriteAll(descriptor, contents);
+  if (descriptor >= 0) close(descriptor);
+  std::lock_guard<std::mutex> lock(state->mutex);
+  if (success)
+    state->evidenceWrites++;
+  else
+    state->evidenceWriteFailures++;
+}
 
 void QueueViewport(HostState *state) {
   if (state && !state->disposed) state->viewportPending = true;
@@ -122,10 +270,13 @@ void QueueKey(HostState *state, KeyValue value) {
   state->discrete.push_back(std::move(event));
 }
 
-@interface NativePixelView : NSView
+@interface NativePixelView : NSView <NSTextInputClient>
 @property(nonatomic, assign) HostState *hostState;
 @property(nonatomic, assign) CGImageRef presentedImage;
 @property(nonatomic, strong) NSTrackingArea *hostTrackingArea;
+@property(nonatomic, strong) NSMutableAttributedString *probeText;
+@property(nonatomic, assign) NSRange probeSelectedRange;
+@property(nonatomic, assign) NSRange probeMarkedRange;
 - (void)replacePresentedImage:(CGImageRef)image;
 - (PointerValue)pointerValue:(NSEvent *)event phase:(const char *)phase;
 @end
@@ -134,6 +285,74 @@ void QueueKey(HostState *state, KeyValue value) {
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
+
+- (NSMutableAttributedString *)mutableProbeText {
+  if (!self.probeText) self.probeText = [[NSMutableAttributedString alloc] initWithString:@""];
+  return self.probeText;
+}
+
+- (NSAttributedString *)attributedProbeValue:(id)value {
+  if ([value isKindOfClass:[NSAttributedString class]]) return value;
+  NSString *string = [value isKindOfClass:[NSString class]] ? value : [value description];
+  return [[NSAttributedString alloc] initWithString:string ?: @""];
+}
+
+- (NSRange)boundedReplacementRange:(NSRange)proposed {
+  NSUInteger length = self.mutableProbeText.length;
+  NSRange candidate = proposed.location == NSNotFound ? self.probeSelectedRange : proposed;
+  if (candidate.location == NSNotFound || candidate.location > length) return NSMakeRange(length, 0);
+  if (candidate.length > length - candidate.location)
+    candidate.length = length - candidate.location;
+  return candidate;
+}
+
+- (void)insertText:(id)value replacementRange:(NSRange)replacementRange {
+  NSAttributedString *text = [self attributedProbeValue:value];
+  NSRange range = [self boundedReplacementRange:replacementRange];
+  [self.mutableProbeText replaceCharactersInRange:range withAttributedString:text];
+  self.probeSelectedRange = NSMakeRange(range.location + text.length, 0);
+  self.probeMarkedRange = NSMakeRange(NSNotFound, 0);
+}
+
+- (void)setMarkedText:(id)value
+        selectedRange:(NSRange)selectedRange
+      replacementRange:(NSRange)replacementRange {
+  NSAttributedString *text = [self attributedProbeValue:value];
+  NSRange range = [self boundedReplacementRange:replacementRange];
+  [self.mutableProbeText replaceCharactersInRange:range withAttributedString:text];
+  self.probeMarkedRange = NSMakeRange(range.location, text.length);
+  NSUInteger selectedLocation = std::min(selectedRange.location, text.length);
+  NSUInteger selectedLength = std::min(selectedRange.length, text.length - selectedLocation);
+  self.probeSelectedRange =
+      NSMakeRange(range.location + selectedLocation, selectedLength);
+}
+
+- (void)unmarkText { self.probeMarkedRange = NSMakeRange(NSNotFound, 0); }
+- (NSRange)selectedRange { return self.probeSelectedRange; }
+- (NSRange)markedRange { return self.probeMarkedRange; }
+- (BOOL)hasMarkedText { return self.probeMarkedRange.location != NSNotFound; }
+
+- (NSAttributedString *)attributedSubstringForProposedRange:(NSRange)range
+                                                actualRange:(NSRangePointer)actualRange {
+  NSUInteger length = self.mutableProbeText.length;
+  if (range.location == NSNotFound || range.location > length) return nil;
+  NSRange bounded = NSMakeRange(range.location, std::min(range.length, length - range.location));
+  if (actualRange) *actualRange = bounded;
+  return [self.mutableProbeText attributedSubstringFromRange:bounded];
+}
+
+- (NSArray<NSAttributedStringKey> *)validAttributesForMarkedText { return @[]; }
+
+- (NSRect)firstRectForCharacterRange:(NSRange)range actualRange:(NSRangePointer)actualRange {
+  if (actualRange) *actualRange = NSMakeRange(self.probeSelectedRange.location, 0);
+  NSRect caret = NSMakeRect(0, 0, 1, std::max<CGFloat>(1, NSHeight(self.bounds)));
+  NSRect windowRect = [self convertRect:caret toView:nil];
+  return self.window ? [self.window convertRectToScreen:windowRect] : NSZeroRect;
+}
+
+- (NSUInteger)characterIndexForPoint:(NSPoint)point {
+  return self.probeSelectedRange.location == NSNotFound ? 0 : self.probeSelectedRange.location;
+}
 
 - (void)dealloc {
   if (_presentedImage) CGImageRelease(_presentedImage);
@@ -191,6 +410,13 @@ void QueueKey(HostState *state, KeyValue value) {
 - (void)otherMouseDragged:(NSEvent *)event { [self mouseMoved:event]; }
 - (void)mouseDown:(NSEvent *)event {
   [self.window makeFirstResponder:self];
+  if (self.hostState && self.hostState->syntheticWindowDragPending) {
+    self.hostState->syntheticWindowDragPending = false;
+    self.hostState->syntheticPerformWindowDragCallEntered = true;
+    [self.window performWindowDragWithEvent:event];
+    self.hostState->syntheticPerformWindowDragCallExited = true;
+    return;
+  }
   QueuePointer(self.hostState, [self pointerValue:event phase:"down"]);
 }
 - (void)rightMouseDown:(NSEvent *)event { [self mouseDown:event]; }
@@ -228,7 +454,10 @@ void QueueKey(HostState *state, KeyValue value) {
 @end
 
 @implementation NativeWindowDelegate
-- (void)windowDidResize:(NSNotification *)notification { QueueViewport(self.hostState); }
+- (void)windowDidResize:(NSNotification *)notification {
+  if (self.hostState) self.hostState->windowResizeCount++;
+  QueueViewport(self.hostState);
+}
 - (void)windowDidChangeBackingProperties:(NSNotification *)notification {
   QueueViewport(self.hostState);
 }
@@ -408,24 +637,176 @@ void DisposeState(HostState *state) {
   state->focusPending = false;
   state->closeRequested = false;
   state->closedPending = false;
+  state->syntheticWindowDragPending = false;
+  state->accessibilityProbe = nil;
 }
 
 void FinalizeHost(napi_env env, void *data, void *hint) {
   auto *state = static_cast<HostState *>(data);
-  if (state->disposed) {
+  EnvLifecycleState *owner = state->owner;
+  // Publishing jsFinalized permits a concurrent main-thread drain to delete the
+  // HostState and release its owner reference. This temporary reference keeps
+  // the per-environment registry alive until the callback itself is finished.
+  RetainEnv(owner);
+  bool mainThread = [NSThread isMainThread];
+  bool deleteNow = false;
+  {
+    std::lock_guard<std::mutex> lock(owner->mutex);
+    state->jsFinalized = true;
+    if (mainThread)
+      owner->finalizedOnMain++;
+    else
+      owner->finalizedOffMain++;
+    if (owner->cleanupHookRan) owner->finalizersAfterCleanup++;
+    RecordLifecycleLocked(
+        owner, std::string(mainThread ? "finalizer-main:" : "finalizer-off-main:") +
+                   std::to_string(state->lifecycleId));
+    if (mainThread || state->disposed) {
+      owner->hosts.erase(state);
+      deleteNow = true;
+    }
+  }
+  if (!deleteNow) {
+    // The per-environment registry retains the record until a main-thread drain
+    // or environment cleanup hook can retire AppKit resources. No dispatch to a
+    // potentially blocked/shutting-down main queue is required.
+    {
+      std::lock_guard<std::mutex> lock(owner->mutex);
+      owner->finalizerCallbacksCompleted++;
+    }
+    WriteLifecycleEvidence(owner);
+    ReleaseEnv(owner);
+    return;
+  }
+  if (!state->disposed) DisposeState(state);
+  {
+    std::lock_guard<std::mutex> lock(owner->mutex);
+    owner->finalizerCallbacksCompleted++;
+  }
+  WriteLifecycleEvidence(owner);
+  delete state;
+  ReleaseEnv(owner);
+  ReleaseEnv(owner);
+}
+
+void EnvironmentCleanup(void *data) {
+  auto *owner = static_cast<EnvLifecycleState *>(data);
+  bool mainThread = [NSThread isMainThread];
+  std::vector<HostState *> finalized;
+  {
+    std::lock_guard<std::mutex> lock(owner->mutex);
+    owner->cleanupHookCalls++;
+    owner->cleanupHookRan = true;
+    owner->cleanupHookMainThread = mainThread;
+    owner->cleanupHookHosts += owner->hosts.size();
+    RecordLifecycleLocked(owner,
+                          mainThread ? "cleanup-start-main" : "cleanup-start-off-main");
+    for (auto iterator = owner->hosts.begin(); iterator != owner->hosts.end();) {
+      HostState *state = *iterator;
+      state->cleanupHookVisited = true;
+      if (mainThread && !state->disposed) {
+        DisposeState(state);
+        owner->cleanupHookDisposals++;
+        RecordLifecycleLocked(owner, "cleanup-dispose:" + std::to_string(state->lifecycleId));
+      }
+      if (mainThread && state->jsFinalized) {
+        finalized.push_back(state);
+        iterator = owner->hosts.erase(iterator);
+        owner->cleanupHookFinalizedDeletes++;
+        RecordLifecycleLocked(owner,
+                              "cleanup-delete-finalized:" +
+                                  std::to_string(state->lifecycleId));
+      } else {
+        ++iterator;
+      }
+    }
+    RecordLifecycleLocked(owner, mainThread ? "cleanup-end-main" : "cleanup-end-off-main");
+  }
+  WriteLifecycleEvidence(owner);
+  for (HostState *state : finalized) {
     delete state;
-  } else if ([NSThread isMainThread]) {
+    ReleaseEnv(owner);
+  }
+  ReleaseEnv(owner);
+}
+
+EnvLifecycleState *CallbackLifecycle(napi_env env, napi_callback_info info) {
+  void *data = nullptr;
+  if (!Check(env, napi_get_cb_info(env, info, nullptr, nullptr, nullptr, &data),
+             "Could not read native lifecycle call"))
+    return nullptr;
+  return static_cast<EnvLifecycleState *>(data);
+}
+
+napi_value LifecycleDiagnostics(napi_env env, napi_callback_info info) {
+  EnvLifecycleState *owner = CallbackLifecycle(env, info);
+  if (!owner) return nullptr;
+  napi_value result;
+  if (!Check(env, napi_create_object(env, &result), "Could not allocate lifecycle diagnostics"))
+    return nullptr;
+  std::lock_guard<std::mutex> lock(owner->mutex);
+  SetNumber(env, result, "activeHostRecords", static_cast<double>(owner->hosts.size()));
+  SetNumber(env, result, "created", static_cast<double>(owner->created));
+  SetNumber(env, result, "explicitDisposals", static_cast<double>(owner->explicitDisposals));
+  SetNumber(env, result, "finalizedOnMain", static_cast<double>(owner->finalizedOnMain));
+  SetNumber(env, result, "finalizedOffMain", static_cast<double>(owner->finalizedOffMain));
+  SetNumber(env, result, "finalizerCallbacksPublished",
+            static_cast<double>(owner->finalizedOnMain + owner->finalizedOffMain));
+  SetNumber(env, result, "finalizerCallbacksCompleted",
+            static_cast<double>(owner->finalizerCallbacksCompleted));
+  SetNumber(env, result, "drainedFinalizers", static_cast<double>(owner->drainedFinalizers));
+  SetNumber(env, result, "lifecycleEventsDiscarded",
+            static_cast<double>(owner->lifecycleEventsDiscarded));
+  SetNumber(env, result, "cleanupHookCalls", static_cast<double>(owner->cleanupHookCalls));
+  SetBool(env, result, "cleanupHookRan", owner->cleanupHookRan);
+  napi_value ordering;
+  if (!Check(env, napi_create_array_with_length(env, owner->ordering.size(), &ordering),
+             "Could not allocate lifecycle ordering"))
+    return nullptr;
+  for (uint32_t index = 0; index < owner->ordering.size(); index++) {
+    napi_value value;
+    if (!Check(env,
+               napi_create_string_utf8(env, owner->ordering[index].c_str(), NAPI_AUTO_LENGTH, &value),
+               "Could not allocate lifecycle ordering value") ||
+        !Check(env, napi_set_element(env, ordering, index, value),
+               "Could not store lifecycle ordering value"))
+      return nullptr;
+  }
+  if (!Check(env, napi_set_named_property(env, result, "ordering", ordering),
+             "Could not store lifecycle ordering"))
+    return nullptr;
+  return result;
+}
+
+napi_value DrainFinalizedHosts(napi_env env, napi_callback_info info) {
+  EnvLifecycleState *owner = CallbackLifecycle(env, info);
+  if (!owner || !OnMainThread(env)) return nullptr;
+  std::vector<HostState *> finalized;
+  {
+    std::lock_guard<std::mutex> lock(owner->mutex);
+    for (auto iterator = owner->hosts.begin(); iterator != owner->hosts.end();) {
+      HostState *state = *iterator;
+      if (!state->jsFinalized) {
+        ++iterator;
+        continue;
+      }
+      finalized.push_back(state);
+      iterator = owner->hosts.erase(iterator);
+      owner->drainedFinalizers++;
+      RecordLifecycleLocked(owner, "drain-finalized:" + std::to_string(state->lifecycleId));
+    }
+  }
+  for (HostState *state : finalized) {
     DisposeState(state);
     delete state;
-  } else {
-    // Never block a GC/finalizer thread on the main queue: the main thread may
-    // itself be waiting for GC or runtime shutdown. Ownership moves into this
-    // block. Explicit dispose remains the required, synchronously verified path.
-    dispatch_async(dispatch_get_main_queue(), ^{
-      DisposeState(state);
-      delete state;
-    });
+    ReleaseEnv(owner);
   }
+  WriteLifecycleEvidence(owner);
+  napi_value result;
+  if (!Check(env, napi_create_uint32(env, static_cast<uint32_t>(finalized.size()), &result),
+             "Could not allocate finalized-host count"))
+    return nullptr;
+  return result;
 }
 
 void PumpAppKit() {
@@ -454,6 +835,15 @@ napi_value Status(napi_env env, napi_callback_info info) {
   SetNumber(env, result, "droppedDiscreteEvents", static_cast<double>(state->droppedDiscrete));
   SetNumber(env, result, "displayCallbacksAfterStop",
             static_cast<double>(state->callbacksAfterStop));
+  SetBool(env, result, "syntheticPerformWindowDragCallEntered",
+          state->syntheticPerformWindowDragCallEntered);
+  SetBool(env, result, "syntheticPerformWindowDragCallExited",
+          state->syntheticPerformWindowDragCallExited);
+  SetNumber(env, result, "windowResizeCount", static_cast<double>(state->windowResizeCount));
+  if (!state->disposed && state->window) {
+    SetNumber(env, result, "windowX", state->window.frame.origin.x);
+    SetNumber(env, result, "windowY", state->window.frame.origin.y);
+  }
   return result;
 }
 
@@ -589,6 +979,78 @@ napi_value AcceptClose(napi_env env, napi_callback_info info) {
   return Undefined(env);
 }
 
+napi_value ArmSyntheticWindowDragTracking(napi_env env, napi_callback_info info) {
+  napi_value argv[1];
+  size_t argc = 0;
+  HostState *state = Unwrap(env, info, nullptr, &argc, argv, 1);
+  if (!state || !OnMainThread(env)) return nullptr;
+  if (state->disposed || !state->window) {
+    Throw(env, "ERR_NATIVE_HOST_DISPOSED", "Cannot probe tracking on a disposed native host");
+    return nullptr;
+  }
+  double holdMilliseconds = 350;
+  if (argc == 1 &&
+      (napi_get_value_double(env, argv[0], &holdMilliseconds) != napi_ok ||
+       !std::isfinite(holdMilliseconds) || holdMilliseconds < 50 ||
+       holdMilliseconds > 2000)) {
+    Throw(env, "ERR_NATIVE_HOST_ARGUMENT", "Tracking hold must be in [50, 2000] milliseconds");
+    return nullptr;
+  }
+  NSPoint viewPoint = NSMakePoint(NSMidX(state->view.bounds), NSMidY(state->view.bounds));
+  NSPoint windowPoint = [state->view convertPoint:viewPoint toView:nil];
+  NSPoint endPoint = NSMakePoint(windowPoint.x + 48, windowPoint.y + 36);
+  NSInteger windowNumber = state->window.windowNumber;
+  NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+  NSEvent *down = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown
+                                     location:windowPoint
+                                modifierFlags:0
+                                    timestamp:now
+                                 windowNumber:windowNumber
+                                      context:nil
+                                  eventNumber:1
+                                   clickCount:1
+                                     pressure:1.0];
+  NSEvent *drag = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged
+                                     location:endPoint
+                                modifierFlags:0
+                                    timestamp:now + holdMilliseconds / 1000.0
+                                 windowNumber:windowNumber
+                                      context:nil
+                                  eventNumber:2
+                                   clickCount:1
+                                     pressure:1.0];
+  NSEvent *up = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp
+                                   location:endPoint
+                              modifierFlags:0
+                                  timestamp:now + holdMilliseconds / 1000.0
+                               windowNumber:windowNumber
+                                    context:nil
+                                eventNumber:3
+                                 clickCount:1
+                                   pressure:0.0];
+  if (!down || !drag || !up) {
+    Throw(env, "ERR_NATIVE_HOST_ALLOCATION", "Could not allocate internal tracking events");
+    return nullptr;
+  }
+  state->syntheticWindowDragPending = true;
+  state->syntheticPerformWindowDragCallEntered = false;
+  state->syntheticPerformWindowDragCallExited = false;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                               static_cast<int64_t>(holdMilliseconds * NSEC_PER_MSEC)),
+                 dispatch_get_main_queue(), ^{
+    [NSApp postEvent:drag atStart:NO];
+    [NSApp postEvent:up atStart:NO];
+  });
+  [NSApp postEvent:down atStart:NO];
+  napi_value result;
+  if (!Check(env, napi_create_object(env, &result), "Could not allocate tracking probe result"))
+    return nullptr;
+  SetString(env, result, "classification", "native-synthetic");
+  SetString(env, result, "injection", "NSEvent/NSApp-postEvent");
+  SetNumber(env, result, "holdMilliseconds", holdMilliseconds);
+  return result;
+}
+
 void ReleaseProviderBytes(void *info, const void *data, size_t size) {
   std::free(const_cast<void *>(data));
 }
@@ -706,9 +1168,62 @@ napi_value CaptureViewPng(napi_env env, napi_callback_info info) {
   return result;
 }
 
+napi_value ProbeNativeCapabilities(napi_env env, napi_callback_info info) {
+  HostState *state = Unwrap(env, info);
+  if (!state || !OnMainThread(env)) return nullptr;
+  if (state->disposed || !state->view || !state->window) {
+    Throw(env, "ERR_NATIVE_HOST_DISPOSED", "Cannot probe a disposed native host view");
+    return nullptr;
+  }
+  [state->view setAccessibilityElement:YES];
+  [state->view setAccessibilityRole:NSAccessibilityGroupRole];
+  [state->view setAccessibilityLabel:@"Yore native retained UI probe"];
+  if (!state->accessibilityProbe) {
+    state->accessibilityProbe = [NSAccessibilityElement
+        accessibilityElementWithRole:NSAccessibilityButtonRole
+                                 frame:NSMakeRect(8, 8, 120, 28)
+                                 label:@"Yore probe control"
+                                parent:state->view];
+    state->accessibilityProbe.accessibilityFrameInParentSpace = NSMakeRect(8, 8, 120, 28);
+  }
+  [state->view setAccessibilityChildren:@[ state->accessibilityProbe ]];
+  BOOL responderAccepted = [state->window makeFirstResponder:state->view];
+  NSArray *publishedChildren =
+      NSAccessibilityUnignoredChildren(state->view.accessibilityChildren ?: @[]);
+  BOOL childPublished = [publishedChildren containsObject:state->accessibilityProbe];
+  BOOL parentPublished = state->accessibilityProbe.accessibilityParent == state->view;
+  napi_value result;
+  if (!Check(env, napi_create_object(env, &result), "Could not allocate native capability result"))
+    return nullptr;
+  SetBool(env, result, "firstResponderAccepted", responderAccepted);
+  SetBool(env, result, "isFirstResponder", state->window.firstResponder == state->view);
+  SetBool(env, result, "textInputClientConformance",
+          [state->view conformsToProtocol:@protocol(NSTextInputClient)]);
+  SetBool(env, result, "textInputContextAvailable", state->view.inputContext != nil);
+  SetBool(env, result, "accessibilityViewElement", state->view.isAccessibilityElement);
+  SetBool(env, result, "accessibilityChildPublished", childPublished);
+  SetBool(env, result, "accessibilityParentPublished", parentPublished);
+  SetNumber(env, result, "accessibilityChildCount", publishedChildren.count);
+  SetString(env, result, "accessibilityChildRole",
+            state->accessibilityProbe.accessibilityRole.UTF8String ?: "");
+  SetString(env, result, "accessibilityChildLabel",
+            state->accessibilityProbe.accessibilityLabel.UTF8String ?: "");
+  SetString(env, result, "classification", "native-structural-probe");
+  return result;
+}
+
 napi_value Dispose(napi_env env, napi_callback_info info) {
   HostState *state = Unwrap(env, info);
   if (!state || !OnMainThread(env)) return nullptr;
+  if (!state->explicitDisposeRecorded) {
+    std::lock_guard<std::mutex> lock(state->owner->mutex);
+    if (!state->explicitDisposeRecorded) {
+      state->explicitDisposeRecorded = true;
+      state->owner->explicitDisposals++;
+      RecordLifecycleLocked(state->owner,
+                            "explicit-dispose:" + std::to_string(state->lifecycleId));
+    }
+  }
   DisposeState(state);
   return Undefined(env);
 }
@@ -718,9 +1233,11 @@ napi_value CreateWindow(napi_env env, napi_callback_info info) {
   napi_value argv[1];
   size_t argc = 1;
   napi_value receiver;
-  if (!Check(env, napi_get_cb_info(env, info, &argc, argv, &receiver, nullptr),
+  void *callbackData = nullptr;
+  if (!Check(env, napi_get_cb_info(env, info, &argc, argv, &receiver, &callbackData),
              "Could not read native window options"))
     return nullptr;
+  auto *owner = static_cast<EnvLifecycleState *>(callbackData);
   napi_value options = argc ? argv[0] : receiver;
   if (argc && GetBoolOption(env, options, "simulateCreateFailure", false)) {
     Throw(env, "ERR_NATIVE_HOST_CREATE_INJECTED", "Injected native window creation failure");
@@ -732,6 +1249,21 @@ napi_value CreateWindow(napi_env env, napi_callback_info info) {
       width > 8192 || height > 8192) {
     Throw(env, "ERR_NATIVE_HOST_ARGUMENT", "Window dimensions must be finite values in [64, 8192]");
     return nullptr;
+  }
+  std::string evidencePath = argc ? GetStringOption(env, options, "shutdownEvidencePath", "") : "";
+  if (!evidencePath.empty()) {
+    if (evidencePath.rfind("/private/tmp/", 0) != 0 || evidencePath.size() > 1024) {
+      Throw(env, "ERR_NATIVE_HOST_ARGUMENT",
+            "shutdownEvidencePath must be an absolute path beneath /private/tmp");
+      return nullptr;
+    }
+    std::lock_guard<std::mutex> lock(owner->mutex);
+    if (!owner->shutdownEvidencePath.empty() && owner->shutdownEvidencePath != evidencePath) {
+      Throw(env, "ERR_NATIVE_HOST_ARGUMENT",
+            "A native environment may write only one shutdown evidence path");
+      return nullptr;
+    }
+    owner->shutdownEvidencePath = evidencePath;
   }
   auto *state = new HostState();
   state->display = new DisplayLinkContext();
@@ -748,6 +1280,8 @@ napi_value CreateWindow(napi_env env, napi_callback_info info) {
                                                    defer:NO];
     state->window.releasedWhenClosed = NO;
     state->view = [[NativePixelView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+    state->view.probeSelectedRange = NSMakeRange(0, 0);
+    state->view.probeMarkedRange = NSMakeRange(NSNotFound, 0);
     state->delegate = [[NativeWindowDelegate alloc] init];
     state->view.hostState = state;
     state->delegate.hostState = state;
@@ -812,8 +1346,12 @@ napi_value CreateWindow(napi_env env, napi_callback_info info) {
       {"resize", nullptr, Resize, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"requestClose", nullptr, RequestClose, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"acceptClose", nullptr, AcceptClose, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"armSyntheticWindowDragTracking", nullptr, ArmSyntheticWindowDragTracking, nullptr, nullptr,
+       nullptr, napi_default, nullptr},
       {"presentBgra", nullptr, PresentBgra, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"captureViewPng", nullptr, CaptureViewPng, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"probeNativeCapabilities", nullptr, ProbeNativeCapabilities, nullptr, nullptr, nullptr,
+       napi_default, nullptr},
       {"dispose", nullptr, Dispose, nullptr, nullptr, nullptr, napi_default, nullptr},
   };
   if (!Check(env,
@@ -823,18 +1361,48 @@ napi_value CreateWindow(napi_env env, napi_callback_info info) {
     delete state;
     return nullptr;
   }
+  state->owner = owner;
+  RetainEnv(owner);
+  {
+    std::lock_guard<std::mutex> lock(owner->mutex);
+    state->lifecycleId = owner->nextHostId++;
+    owner->hosts.insert(state);
+    owner->created++;
+    RecordLifecycleLocked(owner, "create:" + std::to_string(state->lifecycleId));
+  }
   if (!Check(env, napi_wrap(env, object, state, FinalizeHost, nullptr, nullptr),
              "Could not attach native host state")) {
+    {
+      std::lock_guard<std::mutex> lock(owner->mutex);
+      owner->hosts.erase(state);
+      RecordLifecycleLocked(owner, "wrap-failed:" + std::to_string(state->lifecycleId));
+    }
     DisposeState(state);
     delete state;
+    ReleaseEnv(owner);
     return nullptr;
   }
   return object;
 }
 
 NAPI_MODULE_INIT() {
-  napi_property_descriptor descriptor = {"createWindow", nullptr, CreateWindow, nullptr, nullptr,
-                                         nullptr, napi_default, nullptr};
-  napi_define_properties(env, exports, 1, &descriptor);
+  auto *lifecycle = new EnvLifecycleState();
+  if (napi_add_env_cleanup_hook(env, EnvironmentCleanup, lifecycle) != napi_ok) {
+    delete lifecycle;
+    Throw(env, "ERR_NATIVE_HOST_NAPI", "Could not register native environment cleanup hook");
+    return nullptr;
+  }
+  napi_property_descriptor descriptors[] = {
+      {"createWindow", nullptr, CreateWindow, nullptr, nullptr, nullptr, napi_default, lifecycle},
+      {"lifecycleDiagnostics", nullptr, LifecycleDiagnostics, nullptr, nullptr, nullptr,
+       napi_default, lifecycle},
+      {"drainFinalizedHosts", nullptr, DrainFinalizedHosts, nullptr, nullptr, nullptr, napi_default,
+       lifecycle},
+  };
+  if (napi_define_properties(env, exports, sizeof(descriptors) / sizeof(descriptors[0]),
+                             descriptors) != napi_ok) {
+    Throw(env, "ERR_NATIVE_HOST_NAPI", "Could not define native host module operations");
+    return nullptr;
+  }
   return exports;
 }

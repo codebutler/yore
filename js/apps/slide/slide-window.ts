@@ -25,7 +25,7 @@ import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { openClipartPicker } from "../../clipart.ts";
-import { confirmDialog, customDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { executeLink } from "./link.ts";
 import {
   addBackgroundAfter,
@@ -169,6 +169,9 @@ function recordBody(stack: SlideStack) {
 }
 
 export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
+  // Card delete / shape / button editors are all about the deck in THIS
+  // window, so they open as sheets on it.
+  const dlg = dialogsFor(entry.win);
   let tool = "pointer";
   let paintTool = "pencil";
   let paintColor = "#000000";
@@ -421,7 +424,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function deleteCard(): void {
     if (!entry.stack) return;
     if (entry.stack.cards.length <= 1) return;
-    void confirmDialog(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
+    void dlg.confirm(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
       if (!ok) return;
       modelDeleteCard(entry.stack!, entry.stack!.current);
       gotoCard(entry.stack!.current);
@@ -486,7 +489,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     fillSelect.onChange(syncFill);
     syncFill();
 
-    if (!(await customDialog({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" })))
+    if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" })))
       return;
     object.shape = typeSelect.getValue();
     object.stroke = strokeColor.getValue();
@@ -616,7 +619,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     linkSelect.onChange(syncRows);
     syncRows();
 
-    const dialog = customDialog({
+    const dialog = dlg.custom({
       title: "Button",
       body,
       okLabel: "OK",

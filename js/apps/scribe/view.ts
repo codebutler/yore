@@ -245,7 +245,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
 
   // CodeMirror's own baseTheme already sizes `.cm-editor` to fill its host
   // (checked against the classic before reaching for a toolkit-internal CSS escape
-  // hatch — see `.claude/rules/gui-apps.md`'s note on weave's dead copy of
+  // hatch — see `.claude/rules/gui-apps.md`'s note on spin's dead copy of
   // the same rule); the CodeEditor widget's flex/min-height above is enough,
   // no extra wrapper needed.
   const editorPane = new Box().flexCol().grow().minH(60).clip().child(editor);

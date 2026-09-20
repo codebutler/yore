@@ -26,6 +26,6 @@ export const TIPS = [
   "Every file keeps its own version history automatically — right-click any document to travel back to an earlier draft.",
   "Double-click an .iso to mount it like a real CD, then visit Add/Remove Programs to install extra software on demand.",
   "Omnia is an offline time capsule: the complete 1911 Encyclopædia Britannica and Webster's 1913 dictionary, no connection needed.",
-  "Build a site in Weave and actually host it from this computer — Settings → YoreNet → Web Site even shows its live request log and storage.",
+  "Build a site in Spin and actually host it from this computer — Settings → YoreNet → Web Site even shows its live request log and storage.",
   "Drop an alias into Library › Startup and it opens automatically every time you log on — exactly how this very window greeted you.",
 ];

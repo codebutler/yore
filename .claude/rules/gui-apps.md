@@ -108,7 +108,7 @@ exists belongs in `store.ts` (per-app state + operations, headless-importable
 per the bun-test rule) or a shared `js/` service: history stacks, URL
 normalization, VFS walks, publish/mirror logic, corpus lookups, persistence.
 The store exposes plain functions/signals; the view consumes them. (Issue
-#438 drove this rule in: weave's mirrorTree, omnia's history, surf's URL
+#438 drove this rule in: spin's mirrorTree, omnia's history, surf's URL
 parsing, and the settings panels' save/uninstall orchestration were all
 unwound into stores — the audit that closed it is the reference for what
 "model code" means here.)
@@ -176,7 +176,7 @@ unwound into stores — the audit that closed it is the reference for what
   side) — NEVER a fixed-width `Box` + a show/hide toggle, and never a hand-rolled
   `.cls("…-split")`. Eric's standing rule: "apps with a sidebar like Help should
   have resizable panes." The Wave-A batch (help/glyphs/server/omnia/beacon/surf/
-  weave/scribe) and filer hold this; viewer/machines/internals regressed to
+  spin/scribe) and filer hold this; viewer/machines/internals regressed to
   fixed panels and had to be redone. A collapsible rail pairs `SplitView` with
   `bindShowA`/`bindShowB` (it hides the pane AND the divider); persist the width
   with `persistKey`.
@@ -189,7 +189,7 @@ unwound into stores — the audit that closed it is the reference for what
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`
-  to wire that pane's `bindVisible` to the strip's signal; weave's devtabs
+  to wire that pane's `bindVisible` to the strip's signal; spin's devtabs
   and help's Contents/Index are the reference uses — these are FIXED option
   strips, not document/session tabs), `Widget.reorderable` / `.reorderItem`
   / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
@@ -232,11 +232,11 @@ unwound into stores — the audit that closed it is the reference for what
   and whose buttons emit A/B/C domain actions),
   `AssistantCharacter` (renderer-owned assistant sprite, gestures, sleep state,
   and speaking waveform), `Badge`
-  (a small rounded count/status pill — weave's console-error tally and
+  (a small rounded count/status pill — spin's console-error tally and
   beacon's sidebar unread pill share the shape, not the colors: only
   rounded/padX/padY/size/bg/color defaults are baked in, everything else is
   a per-caller override), `Notice` (an inline bordered-left, tinted info/
-  error banner — server's KV/files/log panel banners and weave's preview-
+  error banner — server's KV/files/log panel banners and spin's preview-
   store hint + console error rows; the tone→color mapping is baked in,
   padding/size/line-height stay overrides), `FormRow` (a fixed-width right-
   aligned label + one-or-more control widgets in a flex row — settings-
@@ -369,7 +369,7 @@ unwound into stores — the audit that closed it is the reference for what
   own injected DOM the toolkit doesn't own (e.g. CodeMirror's `.cm-editor`)
   — and even then, check first whether the third party already sizes itself
   (CodeMirror's own `EditorView.theme` baseTheme already sets `.cm-editor {
-  height: 100% }`, so weave's local copy of that rule was dead weight, not a
+  height: 100% }`, so spin's local copy of that rule was dead weight, not a
   necessary escape hatch) before reaching for a rule of your own.
 - Colors come from the token helpers (`accent(a)`, `fg(a)`, `warn(a)`,
   `bgWindow()` …) — never hex; dark mode flips through the tokens.

@@ -222,6 +222,7 @@ export const ICON_ASSETS = {
   cpu: "img/icons/pixelarticons/cpu.svg",
   save: "img/icons/pixelarticons/save.svg",
   dosbox: "img/icons/yore/dosbox.svg",
+  "spin-web": "img/icons/yore/spin-web.svg",
   classicube: "img/icons/yore/classicube.svg",
   wine: "img/icons/yore/wine.svg",
   linux: "img/icons/yore/linux.svg",

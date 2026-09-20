@@ -1,11 +1,11 @@
 export const manifest = {
-  label: "Weave",
+  label: "Spin",
   kind: "app",
   category: "studio",
-  icon: "px-edit", // launcher glyph (Surf is px-globe; keep distinct)
+  icon: "px-spin-web", // corner spider web — you Spin the web, others Surf it (px-globe)
   fileIcon: "px-file-text",
   description: "Build your web site.",
-  help: "js/apps/weave/help.md",
+  help: "js/apps/spin/help.md",
   keywords: [
     "web",
     "site",
@@ -16,6 +16,7 @@ export const manifest = {
     "publish",
     "compose",
     "author",
+    "weave", // former name — keep Start-menu search finding it
   ],
   module: () => import("./index.ts"),
 };

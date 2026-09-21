@@ -1,0 +1,19 @@
+sdk/gui/widgets/design-surface.test.ts
+  s_572c77b020cbe7::t_ba381a5c7fd2f1 218-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2c8637116da7c28344a879124832a966471321fe",
+  "prompts": {},
+  "sessions": {
+    "s_572c77b020cbe7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c185-6393-7920-996f-73b79859578d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

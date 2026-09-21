@@ -96,6 +96,7 @@ import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/
 import { createPdfPageHost } from "../vendors/pdfjs.ts";
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
+import { tabDbg } from "../tab-routing-debug.ts";
 import { installDomStyles } from "./dom-styles.ts";
 import { layeredBaseSheets } from "./app-styles.ts";
 import { shouldRouteAtRoot } from "./event-routing.ts";
@@ -4567,6 +4568,16 @@ function installEventRouting(
     (nativeEvent: Event): void => {
       const event = nativeEvent as KeyboardEvent;
       const target = eventAttachment(tree, event);
+      if (event.key === "Tab" || event.key === "Escape")
+        tabDbg("dom", {
+          phase: kind,
+          key: event.key,
+          shift: event.shiftKey,
+          attachment: target?.id ?? null,
+          attachmentKind: target?.kind ?? null,
+          defaultPrevented: event.defaultPrevented,
+          delivery: tree.keyboardDelivery,
+        });
       if (!target) return;
       if (tree.keyboardDelivery === "direct") {
         const result = tree.inputs.key({

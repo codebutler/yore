@@ -1718,6 +1718,202 @@ describe("widget kernel", () => {
     mounted.dispose();
   });
 
+  // A control may declare `tabKey: "input"` — it consumes an unmodified Tab
+  // as editing input (indent / accept a completion) — and shared focus policy
+  // then does not execute traversal while it holds focus. Escape-then-Tab is
+  // the escape route that keeps focus from being trapped.
+  const tabKeyFixture = () => {
+    const renderer = new RecordingRenderer();
+    const editor = new WidgetNode("code-editor").control({ tabKey: "input" });
+    const first = new WidgetNode("button");
+    const last = new WidgetNode("button");
+    const root = new WidgetNode("column").append(editor).append(first).append(last);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const press = (key: string, options: { shift?: boolean; ctrl?: boolean } = {}) =>
+      renderer.mounts[0].inputs.key({
+        kind: "down",
+        key,
+        code: key === "Tab" ? "Tab" : key,
+        keyCode: key === "Tab" ? 9 : 0,
+        location: 0,
+        repeat: false,
+        shift: options.shift ?? false,
+        alt: false,
+        ctrl: options.ctrl ?? false,
+        meta: false,
+        inText: true,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    renderer.mounts[0].inputs.observeFocus({ id: editor.id, focused: true });
+    return { renderer, editor, first, last, mounted, press };
+  };
+
+  test("a control declaring tabKey input keeps shared Tab traversal from running", () => {
+    const { renderer, mounted, press } = tabKeyFixture();
+    const before = renderer.commands.length;
+    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab", { shift: true })).toMatchObject({ handled: false, nativeDefault: "allow" });
+    // No focus command was issued: the key belongs to the control's own executor.
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("Escape then Tab is the escape route out of a tabKey input control", () => {
+    const { renderer, first, mounted, press } = tabKeyFixture();
+    press("Escape");
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: first.id });
+    mounted.dispose();
+  });
+
+  test("the escape route is spent by one Tab and is not disarmed by a modifier", () => {
+    const { renderer, first, mounted, press } = tabKeyFixture();
+    press("Escape");
+    // Shift's own keydown must stay transparent or a Shift+Tab escape could
+    // never be typed.
+    press("Shift");
+    expect(press("Tab", { shift: true })).toMatchObject({ nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus" });
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: false });
+    const spent = renderer.commands.length;
+    // Focus never actually left, so the control still owns the key — and the
+    // window closed with the Tab that used it.
+    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(renderer.commands.slice(spent).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("an ordinary keypress closes the escape window", () => {
+    const { renderer, mounted, press } = tabKeyFixture();
+    press("Escape");
+    press("a");
+    const before = renderer.commands.length;
+    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("a press closes the escape window even without a focus change", () => {
+    const { renderer, editor, mounted, press } = tabKeyFixture();
+    press("Escape");
+    renderer.mounts[0].events({
+      type: "pointer",
+      id: editor.id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 0,
+      clientY: 0,
+      movementX: 0,
+      movementY: 0,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, right: 1, bottom: 1, width: 1, height: 1 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    const before = renderer.commands.length;
+    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("a Tab chord always traverses, even out of a tabKey input control", () => {
+    const { renderer, first, mounted, press } = tabKeyFixture();
+    expect(press("Tab", { ctrl: true })).toMatchObject({ nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: first.id });
+    mounted.dispose();
+  });
+
+  test("controls that do not declare tabKey input traverse as before", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new WidgetNode("code-editor");
+    const first = new WidgetNode("button");
+    const last = new WidgetNode("button");
+    const root = new WidgetNode("column").append(editor).append(first).append(last);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: true });
+    const result = renderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "Tab",
+      code: "Tab",
+      keyCode: 9,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(result).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: last.id });
+    mounted.dispose();
+  });
+
+  test("a tabKey input control does not widen its root's traversal ring", () => {
+    // Modal containment: each mounted root traverses only its own stops, and
+    // declaring tabKey input on one control must not change that.
+    const rendererA = new RecordingRenderer();
+    const rendererB = new RecordingRenderer();
+    const outside = new WidgetNode("button");
+    const rootA = new WidgetNode("column").append(outside);
+    const editor = new WidgetNode("code-editor").control({ tabKey: "input" });
+    const insideFirst = new WidgetNode("button");
+    const insideLast = new WidgetNode("button");
+    const rootB = new WidgetNode("column").append(editor).append(insideFirst).append(insideLast);
+    const mountA = rootA.mount(rendererA, "desktop");
+    const mountB = rootB.mount(rendererB, "modal");
+    mountB.selectInputLead(true);
+    rendererB.mounts[0].inputs.observeFocus({ id: editor.id, focused: true });
+    const tab = () =>
+      rendererB.mounts[0].inputs.key({
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        keyCode: 9,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: true,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    rendererB.mounts[0].inputs.key({
+      kind: "down",
+      key: "Escape",
+      code: "Escape",
+      keyCode: 27,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    tab();
+    expect(rendererB.commands.at(-1)).toMatchObject({ type: "focus", id: insideFirst.id });
+    expect(rendererA.commands.filter((c) => c.type === "focus")).toEqual([]);
+    mountB.dispose();
+    mountA.dispose();
+  });
+
   test("shared-scope Tab order is stable across roots and one radio representative", () => {
     const scope = createSemanticGroupScope();
     const buttonA = new WidgetNode("button");

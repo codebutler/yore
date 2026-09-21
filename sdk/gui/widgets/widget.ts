@@ -353,6 +353,22 @@ export class Widget extends WidgetNode {
     return this.semantics({ capturesInput: value });
   }
 
+  /** Declare who executes an unmodified Tab / Shift+Tab press while this
+   *  control holds focus.
+   *
+   *  `"traverse"` (the default) is the classic form-control behaviour: shared
+   *  focus policy moves focus to the next tab stop. `"input"` says the control
+   *  consumes Tab as text input — it indents, dedents, or accepts a completion
+   *  — so shared policy does not traverse while it is focused, and the
+   *  control's own executor is the only one that acts on the key.
+   *
+   *  Focus is still never trapped: pressing Escape and then Tab traverses out
+   *  of an `"input"` control, and a chord (Ctrl/Alt/Meta + Tab) always
+   *  traverses. */
+  tabKey(mode: "traverse" | "input"): this {
+    return this.control({ tabKey: mode });
+  }
+
   bindTooltip(value: ReadSignal<string>): this {
     return this.own(effect(() => this.tooltip(value.get())));
   }

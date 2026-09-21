@@ -1267,6 +1267,23 @@ export interface ControlState {
   readonly max?: number;
   readonly step?: number;
   readonly progress?: number | null;
+  /** Who executes a plain Tab / Shift+Tab press while this control holds
+   *  focus.
+   *
+   *  "traverse" (the default) — shared focus policy moves focus to the next
+   *  tab stop, the classic form-control behaviour.
+   *
+   *  "input" — the control consumes Tab as INPUT: a text-editing surface that
+   *  indents, dedents, or accepts a completion with it. Shared focus policy
+   *  then does not execute traversal for an unmodified Tab, so the control's
+   *  own executor is the only one that acts on the key. Escape-then-Tab is
+   *  the guaranteed keyboard escape route back to traversal, so focus is
+   *  never trapped. A chord (Ctrl/Alt/Meta + Tab) always traverses.
+   *
+   *  This is a declared property of the control, never a guess about what
+   *  kind of widget it is: the kernel reads the declaration and knows nothing
+   *  about editors. */
+  readonly tabKey?: "traverse" | "input";
 }
 
 export interface SemanticsState {

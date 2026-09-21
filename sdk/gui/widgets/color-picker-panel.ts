@@ -453,7 +453,9 @@ export class ColorPickerPanel extends Box {
     button.own(
       effect(() => {
         const focused = this.#focused.get() === index;
-        button.border(focused ? accentColor(0.95) : foregroundColor(0.25), focused ? 2 : 1);
+        // A firm resting border, not a hint: the theme row holds several dark
+        // tokens that would otherwise dissolve into the panel in dark mode.
+        button.border(focused ? accentColor(0.95) : foregroundColor(0.45), focused ? 2 : 1);
         check.hidden(this.#current.get() !== entry.value);
       }),
     );

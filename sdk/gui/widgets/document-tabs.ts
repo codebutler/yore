@@ -369,7 +369,8 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
 
   #dropStaleContent(tabs: readonly T[]): void {
     const live = new Set(tabs.map((tab) => tab.id));
-    for (const [id, widget] of [...this.#contents]) {
+    // Snapshot first: disposing a pane can re-enter and touch #contents.
+    for (const [id, widget] of Array.from(this.#contents)) {
       if (live.has(id)) continue;
       this.#contents.delete(id);
       if (widget.lifecycle !== "disposed") widget.dispose();

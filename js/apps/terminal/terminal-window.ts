@@ -24,9 +24,19 @@ import {
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
 import { providerById, rendererLabel, tabGlyph, type RendererKind } from "./terminal-model.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
 const enc = new TextEncoder();
+
+// Refit tracing, off unless asked for: localStorage["yore.terminal.fitDebug"]="1".
+// A pane is fitted from three places (activation, the well's resize, the pane's
+// own box settling), and "my terminal came back the wrong size" is only
+// diagnosable if which of them ran — and whether it threw — is observable.
+const fitDebug = readLocalStorage("yore.terminal.fitDebug") === "1";
+function fitDbg(...parts: unknown[]): void {
+  if (fitDebug) console.log("[terminal-fit]", ...parts);
+}
 
 interface ShellSession {
   kill(): void;
@@ -417,6 +427,35 @@ export function createTerminalDriver(
     };
     bindOwner(rec);
 
+    // A pane's own box settling is the only honest cue that a fit will measure
+    // something real. `activate()` fits synchronously, which is right for a
+    // pane that is already laid out but a tick too early for one that was just
+    // (re)parented — the cross-window adopt path, where the pane moves into
+    // another window's well and would otherwise keep the 1-cell backing store
+    // it measured while detached.
+    //
+    // The guards are rec-owned on purpose. An adopted pane outlives the driver
+    // that built it, so a `disposed` check here would silently kill the refit
+    // of a tab whose origin window closed behind it; `bindOwner` re-points
+    // `isActive` at whichever driver owns the tab now.
+    screen.onResize((size) => {
+      if (rec.closed || !rec.isActive()) return;
+      // A pane in flight between windows reports a 0-size resize on its way
+      // out, and its renderer attachment is gone until it lands again.
+      if (!size.width || !size.height || screen.lifecycle !== "mounted") {
+        fitDbg("skip", rec.id, `${size.width}x${size.height}`, screen.lifecycle);
+        return;
+      }
+      try {
+        const fitted = rec.terminal.fit();
+        fitDbg("fit", rec.id, `${size.width}x${size.height}`, `${fitted.cols}x${fitted.rows}`);
+      } catch (error) {
+        // Mid-move: the pane sits between renderer attachments. The resize that
+        // follows its landing is the one that fits it.
+        fitDbg("threw", rec.id, (error as { message?: unknown } | null)?.message ?? error);
+      }
+    });
+
     terminal
       .onData((bytes) => rec.session?.write(bytes))
       .onTitle((title) => tab.title.set(title.trim() || String(tab.n)))
@@ -460,11 +499,11 @@ export function createTerminalDriver(
   tabs.onPointerPress(() => {
     if (!disposed) focusActive();
   });
-  tabs.onResize(() => {
-    if (disposed) return;
-    const id = store.activeId.get();
-    if (id) heavy.get(id)?.terminal.fit();
-  });
+  // No well-level resize->fit here on purpose. Every pane refits from its OWN
+  // box settling (see the `screen.onResize` above), which fires for the same
+  // window resizes, measures the box the terminal actually fills, and — unlike
+  // a fit driven off the well — can tell a pane that is merely between renderer
+  // attachments from one that is ready to be measured.
 
   return {
     newTab,

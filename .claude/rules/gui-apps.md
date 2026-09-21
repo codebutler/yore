@@ -149,6 +149,9 @@ unwound into stores — the audit that closed it is the reference for what
   gesture proposals. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
   its first content capabilities, behind Slide's `yore.slide.designSurface` flag.
+  `SlideObjectView.bindEditing(signal)` edits a text object in place while it
+  is the `interact` item (the artboard un-clips; the item's own presses never
+  dismiss); the result arrives as an `onTextEdit` value.
 
 - **A Window IS its content root — style it in one chain.** `cx.window` is an
   ordinary widget for composition: `window.flexCol().fill().bg(windowColor())

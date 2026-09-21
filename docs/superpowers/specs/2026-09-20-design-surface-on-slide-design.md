@@ -512,3 +512,31 @@ adding a second hit-test policy or a layer concept to the widget contract.
    from S1 by design: S1's inactive card paint canvas swallows every click
    there, so S1 cannot click-select background objects at all.
    Accepted as an intended fix; S4 lists it under known differences.
+
+## S3b decisions
+
+1. **Editing is state, not a command pair.** §2.2 sketched
+   `view.beginTextEdit()` / `endTextEdit()`. `SlideObjectView` instead takes
+   `editing(on)` / `bindEditing(signal)`: the app derives it from the tool
+   (`interact` on that item), so there is no held widget reference and no
+   second source of truth. Leaving `editing` commits and reports through
+   `onTextEdit`, exactly as blur does.
+2. **Format bar (§2.2 item 4).** The artboard does not clip while `interact`
+   is active. Verified against S1 with a text object at x=590, y=0: same bar
+   position, unclipped. The bar keeps its above/below flip.
+3. **A press in the designated item's subtree never dismisses**, even outside
+   the item's rectangle (the format bar). The wrapper marks its own press
+   before the artboard sees it.
+4. **Keyboard.** Delete/Backspace, undo/redo and arrows arrive through
+   `Window.onKey` as value commands from a pure mapper. Arrows follow the
+   geometry leaf's `nudge`: one grid step, Shift resizes from the south-east
+   corner, Ctrl forces one pixel. S1 has no arrow nudge; this is new, and S4
+   lists it. Delete removes every selected object.
+5. **Real double-click.** S1 never receives `dblclick` (pointer-down
+   re-render). The flagged path does; S4 lists it as an intended fix.
+6. **Shared fix.** `SlideTextEditor`'s format buttons read
+   `window.getSelection()`, which inside a shadow root is retargeted and
+   collapsed, so the commands did nothing after a mouse selection - on S1 too.
+   They now read the shadow root's selection.
+No public `DesignSurface` contract changed. `toolkit.ts` additionally exports
+the geometry leaf's `nudge` as `nudgeDesignItems`.

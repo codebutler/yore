@@ -25,6 +25,12 @@ export class IconButton extends GhostButton {
     if (label !== undefined) this.tooltip(label).ariaLabel(label);
   }
 
+  /** Swap the glyph — a toggle whose face shows its state. */
+  iconName(name: string): this {
+    this.#iconWidget.name(name);
+    return this;
+  }
+
   iconSize(px: number): this {
     this.#iconWidget.w(px).h(px);
     return this;

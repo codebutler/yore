@@ -1,0 +1,19 @@
+js/scripting/droplets.ts
+  s_5d3c704a853c26::t_14c0d82419c3db 41,43,93-97,101-122,139,142,146,160,162,177,192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6f7607a1077c227b8449f4860d70c7649b786a11",
+  "prompts": {},
+  "sessions": {
+    "s_5d3c704a853c26": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c192-d85b-7291-9b90-eaca47c6eea2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

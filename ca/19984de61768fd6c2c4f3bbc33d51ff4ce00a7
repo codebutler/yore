@@ -1,0 +1,34 @@
+blog/2026-09-20-a-console-that-keeps-your-place.md
+  s_5d3c704a853c26::t_16faaeee34b308 1-38,41-85
+  s_5d3c704a853c26::t_4bc72d06961895 39-40
+blog/assets/console-keeps-your-place/ownership.svg
+  s_5d3c704a853c26::t_16faaeee34b308 1-26
+sdk/gui/widgets/console.test.ts
+  s_5b94b69ae8560d::t_ee25a69d617329 239-255
+sdk/gui/widgets/console.ts
+  s_5b94b69ae8560d::t_f6c2554a75eb46 1,45,74-77,142,154-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ca19984de61768fd6c2c4f3bbc33d51ff4ce00a7",
+  "prompts": {},
+  "sessions": {
+    "s_5b94b69ae8560d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c1a5-8eb8-77d0-a454-e43682bdd30b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5d3c704a853c26": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c192-d85b-7291-9b90-eaca47c6eea2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

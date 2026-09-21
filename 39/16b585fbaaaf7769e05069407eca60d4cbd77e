@@ -1,0 +1,56 @@
+sdk/gui/widgets/virtual-list.ts
+  s_5d3c704a853c26::t_96ccf83b220a39 11-12,38-65,73,91-93,97-100,104-108,111,122-123,129-134,140,142-146,173-174,176,180,183-191,198
+  s_5d3c704a853c26::t_e962bba8828e67 21,147-149
+  s_5d3c704a853c26::t_c523b6d34200ac 83,88,181-182
+  s_5d3c704a853c26::t_aef81de78a59f1 34,89-90
+  s_5d3c704a853c26::t_f2b972379bd4f6 35-36,175
+sdk/gui/widgets/console.ts
+  s_5d3c704a853c26::t_3def5a02fc89a4 2-26,28-37,39-44,46-48,50-73,78-134,136-141,143-145,148-153,182-228,230,232-237,239-241,244-250,256,259,263,273-276,278-300,302-304,306-309,311-313,315-331,338-340
+  s_5d3c704a853c26::t_2611b7973af0ee 38,49,146-147,229,272,277,301,314
+  s_5d3c704a853c26::t_e962bba8828e67 27
+  s_5d3c704a853c26::t_119f0485a4473b 231,251,255,265,269
+  s_5d3c704a853c26::t_c523b6d34200ac 253-254,264
+  s_5d3c704a853c26::t_c877e91ccba805 266-268
+  s_5d3c704a853c26::t_7a1f5be36a8cac 135,238,242-243,252,257-258,260-262,270-271,305,310,332-337
+sdk/gui/widgets/console.test.ts
+  s_5d3c704a853c26::t_5bcd547b03dedd 184,186-201,204
+  s_5d3c704a853c26::t_11448b6031eae5 1-3,5-118,120-123,125-142,144-155,157,162-167,169-181,183,185,205-206,223,230,235
+  s_5d3c704a853c26::t_cb59af623e83eb 207-220,237-238
+  s_5d3c704a853c26::t_e962bba8828e67 4,158-161,182
+  s_5d3c704a853c26::t_c877e91ccba805 124
+  s_5d3c704a853c26::t_5c084bbb441e9e 119,143,156,168,202-203,221-222,224-229,231-234,236
+sdk/gui/widgets/virtual-list.test.ts
+  s_5d3c704a853c26::t_5bcd547b03dedd 1-31
+sdk/gui/toolkit.ts
+  s_5d3c704a853c26::t_3def5a02fc89a4 18-22,24
+  s_5d3c704a853c26::t_d42750c7800aad 23
+.claude/rules/gui-apps.md
+  s_5d3c704a853c26::t_c8717cb143068b 230-233
+js/apps/scribe/store.ts
+  s_5d3c704a853c26::t_2611b7973af0ee 5-6,208-211,213-344,346-347
+  s_5d3c704a853c26::t_e004502cb5e4c6 4,212
+  s_5d3c704a853c26::t_172219bf690f10 345
+js/apps/scribe/view.ts
+  s_5d3c704a853c26::t_2611b7973af0ee 16-17,34,225,228,296-298,303-304,307,310
+  s_5d3c704a853c26::t_cb59af623e83eb 3-4
+js/apps/scribe/index.ts
+  s_5d3c704a853c26::t_2611b7973af0ee 49-52,67
+js/wren/repl.test.ts
+  s_5d3c704a853c26::t_01ebcfa28ba129 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3916b585fbaaaf7769e05069407eca60d4cbd77e",
+  "prompts": {},
+  "sessions": {
+    "s_5d3c704a853c26": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c192-d85b-7291-9b90-eaca47c6eea2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

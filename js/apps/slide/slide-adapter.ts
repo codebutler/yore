@@ -323,8 +323,13 @@ export function createSlideItemsOf(): (
   };
 }
 
+/**
+ * The composed DesignSurface author view is the default (S4). The original
+ * author path stays reachable with `localStorage["yore.slide.designSurface"]="0"`
+ * until S5 deletes it.
+ */
 export function slideDesignSurfaceEnabled(value: string | null): boolean {
-  return value === "1";
+  return value !== "0";
 }
 
 /** The author view's keyboard commands, as values the driver can apply. */

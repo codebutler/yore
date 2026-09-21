@@ -143,8 +143,12 @@ pointer; locked items still occlude; only non-selectable items fall through
 
 ## Re-verification after the kernel fix
 
-Flag OFF vs S1: author, selected, paint (real stroke) and Play screenshots are
-byte-identical (`cmp`), PNGs read. Flag ON: move (+50,+50), south-east resize
+Flag OFF vs S1, final tree, matched 1280x900 viewports: author, selected, paint
+(real stroke), Play, text-edit and Present screenshots are all byte-identical
+(`cmp`), PNGs read. Text-edit is entered with a dispatched `dblclick` on both
+revisions: on S1 a REAL double-click (CDP `clickCount: 2`) never opens the
+editor or the shape dialog, because the pointer-down rerender replaces the
+node before Chromium delivers `dblclick` (the bug noted in PR #1012). Flag ON: move (+50,+50), south-east resize
 (+30,+30), marquee (two hits), background-layer select and move, pencil
 strokes on both layers landing on the correct canvas (pixel counts), and a
 real drag of the paint-size Slider (1 -> 9) all pass with zero page errors.

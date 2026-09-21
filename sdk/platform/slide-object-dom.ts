@@ -23,6 +23,27 @@ ${scope}.slide-obj-shape > svg { display: block; width: 100%; height: 100%; over
 `;
 }
 
+/**
+ * In-place text-edit chrome for standalone `SlideObjectView` content. The
+ * original author surface carries the same rules in its card sheet; S5
+ * deletes that copy.
+ */
+export function slideTextEditCss(): string {
+  return `
+.slide-text-format {
+  position: absolute; display: none; z-index: 20; gap: 2px; padding: 2px;
+  background: var(--bg-window); border: 1px solid rgb(var(--c-fg) / 0.4);
+  border-radius: 4px; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+}
+.slide-text-format button {
+  width: 26px; height: 22px; display: flex; align-items: center; justify-content: center; padding: 0;
+}
+.slide-obj-text[contenteditable="true"] {
+  background: var(--bg-input); box-shadow: 0 0 0 1px rgb(var(--c-accent)); outline: none;
+}
+`;
+}
+
 export function objectElement(
   object: SlideObject,
   layer: SlideLayer,
@@ -109,6 +130,10 @@ export class SlideTextEditor {
   readonly #formatBar: HTMLDivElement;
   readonly #layer: () => SlideLayer;
   readonly #onTextEdit: ((edit: SlideTextEdit) => void) | undefined;
+  readonly #place: (object: Extract<SlideObject, { kind: "text" }>) => {
+    left: number;
+    top: number;
+  };
   #editing: EditingText | null = null;
   #savedRange: Range | null = null;
 
@@ -116,10 +141,24 @@ export class SlideTextEditor {
     formatBar: HTMLDivElement,
     layer: () => SlideLayer,
     onTextEdit?: (edit: SlideTextEdit) => void,
+    // Card coordinates by default; standalone content places the bar relative
+    // to its own box while keeping the same above/below flip.
+    place: (object: Extract<SlideObject, { kind: "text" }>) => { left: number; top: number } = (
+      object,
+    ) => ({
+      left: object.x,
+      top: object.y >= 28 ? object.y - 28 : object.y + object.height + 4,
+    }),
   ) {
     this.#formatBar = formatBar;
     this.#layer = layer;
     this.#onTextEdit = onTextEdit;
+    this.#place = place;
+  }
+
+  /** End the edit now and report it, exactly as a blur would. */
+  commit(): void {
+    this.#editing?.finish();
   }
 
   get active(): boolean {
@@ -166,13 +205,26 @@ export class SlideTextEditor {
       glyph.className = "px-icon " + icon;
       result.append(glyph);
       result.addEventListener("mousedown", (event) => {
+        // preventDefault keeps focus and the selection in the text. The text
+        // lives in a shadow root, where window.getSelection() is retargeted to
+        // the host and collapsed: saving and restoring THAT range destroyed the
+        // real selection, so the commands silently did nothing. Read the
+        // shadow root's own selection, and restore only after a real focus loss.
         event.preventDefault();
-        const selection = window.getSelection();
-        if (selection?.rangeCount) this.#savedRange = selection.getRangeAt(0).cloneRange();
-        this.#editing?.element.focus();
-        if (this.#savedRange) {
-          selection?.removeAllRanges();
-          selection?.addRange(this.#savedRange);
+        const element = this.#editing?.element;
+        if (!element) return;
+        const root = element.getRootNode() as
+          | Document
+          | (ShadowRoot & { getSelection?(): Selection | null });
+        const selection = (root.getSelection ? root.getSelection() : null) ?? window.getSelection();
+        if (selection?.rangeCount && element.contains(selection.anchorNode))
+          this.#savedRange = selection.getRangeAt(0).cloneRange();
+        if ((root as DocumentOrShadowRoot).activeElement !== element) {
+          element.focus();
+          if (this.#savedRange) {
+            selection?.removeAllRanges();
+            selection?.addRange(this.#savedRange);
+          }
         }
         document.execCommand(command);
       });
@@ -183,9 +235,9 @@ export class SlideTextEditor {
       button("italic", "px-italics-solid", "Italic"),
       button("underline", "px-underline-solid", "Underline"),
     );
-    this.#formatBar.style.left = object.x + "px";
-    this.#formatBar.style.top =
-      (object.y >= 28 ? object.y - 28 : object.y + object.height + 4) + "px";
+    const { left, top } = this.#place(object);
+    this.#formatBar.style.left = left + "px";
+    this.#formatBar.style.top = top + "px";
     this.#formatBar.style.display = "flex";
   }
 }

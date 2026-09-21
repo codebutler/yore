@@ -161,6 +161,8 @@ export type SlideHistoryAction = { readonly type: "undo" } | { readonly type: "r
 export interface SlideObjectViewState {
   readonly object: SlideObject;
   readonly mode: SlideMode;
+  /** Text objects only: in-place editing is active. Leaving it commits. */
+  readonly editing?: boolean;
 }
 
 /** One canvas, with no knowledge of the document's layers or selection. */

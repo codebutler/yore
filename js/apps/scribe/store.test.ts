@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   wrenErrorsToDiagnostics,
+  createScribeDiagnostics,
   createWrenErrorPrinter,
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
@@ -158,5 +159,117 @@ describe("createWrenErrorPrinter", () => {
     expect(
       p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" }),
     ).toEqual(["main:3: (script)"]);
+  });
+});
+
+describe("compile / run diagnostic ownership", () => {
+  const marked = [{ line: 2, message: "syntax", severity: "error" as const }];
+  const runtime = [{ line: 3, message: "runtime", severity: "error" as const }];
+  function setup() {
+    const jobs: {
+      source: string;
+      resolve(value: typeof marked): void;
+      reject(error: Error): void;
+    }[] = [];
+    let latest: readonly { line: number; message: string; severity: string }[] = [];
+    let cancels = 0;
+    let disposed = false;
+    const failures: unknown[] = [];
+    const model = createScribeDiagnostics({
+      delay: 1,
+      checker: {
+        checkWren: (source) =>
+          new Promise((resolve, reject) => jobs.push({ source, resolve, reject })),
+        cancel: () => {
+          cancels++;
+        },
+        dispose: () => {
+          disposed = true;
+        },
+      },
+      publish: (list) => {
+        latest = list;
+      },
+      onFailure: (error) => failures.push(error),
+    });
+    return {
+      model,
+      jobs,
+      failures,
+      latest: () => latest,
+      cancels: () => cancels,
+      disposed: () => disposed,
+    };
+  }
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  test("debounces, clears on edit, and latest wins out of order", async () => {
+    const s = setup();
+    s.model.edit("first");
+    s.model.edit("second");
+    await pause();
+    expect(s.jobs.map((j) => j.source)).toEqual(["second"]);
+    s.model.edit("third");
+    await pause();
+    s.jobs[1]!.resolve(marked);
+    await Promise.resolve();
+    expect(s.latest()).toEqual(marked);
+    s.jobs[0]!.resolve([]);
+    await Promise.resolve();
+    expect(s.latest()).toEqual(marked);
+    expect(s.cancels()).toBe(1);
+    s.model.edit("fixed");
+    expect(s.latest()).toEqual([]);
+    await pause();
+    s.jobs[2]!.resolve([]);
+    await Promise.resolve();
+    expect(s.latest()).toEqual([]);
+    s.model.dispose();
+  });
+  test("Run cancels the debounce and stale check cannot erase runtime marks", async () => {
+    const s = setup();
+    s.model.edit("old");
+    await pause();
+    s.model.edit("new");
+    const token = s.model.beginRun();
+    s.model.finishRun(token, runtime);
+    s.jobs[0]!.resolve([]);
+    await pause();
+    expect(s.jobs).toHaveLength(1);
+    expect(s.latest()).toEqual(runtime);
+    s.model.dispose();
+  });
+  test("a late Run cannot overwrite diagnostics for a newer edit", async () => {
+    const s = setup();
+    const token = s.model.beginRun();
+    s.model.edit("new");
+    await pause();
+    s.jobs[0]!.resolve(marked);
+    await Promise.resolve();
+    s.model.finishRun(token, runtime);
+    expect(s.latest()).toEqual(marked);
+    const newerRun = s.model.beginRun();
+    expect(s.latest()).toEqual([]);
+    s.model.finishRun(newerRun, []);
+    expect(s.latest()).toEqual([]);
+    s.model.dispose();
+  });
+  test("failed or disposed checks cannot publish a clean result", async () => {
+    const s = setup();
+    s.model.edit("broken worker");
+    await pause();
+    s.jobs[0]!.reject(new Error("failed"));
+    await Promise.resolve();
+    expect(s.failures).toHaveLength(1);
+    s.model.edit("pending");
+    await pause();
+    s.model.dispose();
+    s.jobs[1]!.resolve(marked);
+    await Promise.resolve();
+    expect(s.latest()).toEqual([]);
+    expect(s.disposed()).toBe(true);
+    s.model.edit("after close");
+    await pause();
+    expect(s.jobs).toHaveLength(2);
   });
 });

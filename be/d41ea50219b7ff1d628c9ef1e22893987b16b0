@@ -1,0 +1,19 @@
+docs/superpowers/verification/2026-09-20-design-surface-s3a.md
+  s_184eb520f2df8f::t_e704cfb7e71a11 146-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "bed41ea50219b7ff1d628c9ef1e22893987b16b0",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

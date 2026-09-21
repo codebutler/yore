@@ -38,18 +38,9 @@ import {
   loadAppModule,
   getProc,
 } from "../app-registry.ts";
-import { mountWindow, type WindowManifest } from "../app-mount.ts";
-import type { WindowHandle } from "../../sdk/platform/window.ts";
-import { frameStateFor } from "../window-manager/semantic-window.ts";
+import { mountToolkitWindow } from "../gui-app.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
-import {
-  Box,
-  Label,
-  StatusBar,
-  accentColor as accent,
-  foregroundColor as fg,
-  inputColor as input,
-} from "../../sdk/gui/toolkit.ts";
+import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../../sdk/gui/toolkit.ts";
 import { createVM } from "../wren/index.ts";
 import {
   DROPLETS_DIR,
@@ -99,48 +90,36 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     } | null = null;
     let runPromise: Promise<number> | null = null;
     let handlers: ReturnType<typeof detectHandlers> | null = null;
-    let conWin: WindowHandle | null = null;
-    let conOut: Box | null = null;
+    let conWin: Window | null = null;
+    let conOut: Console | null = null;
 
-    function append(text: string, kind: string) {
-      if (!conOut) return;
-      const line = new Label().text(text);
-      if (kind === "err") line.color(accent());
-      else if (kind === "info") line.color(fg(0.55)).italic();
-      else line.color(fg(0.9));
-      conOut.child(line).scrollToEnd();
+    function append(text: string, kind: ConsoleEntryKind) {
+      conOut?.appendEntries({ text, kind });
     }
 
     async function ensureConsole() {
-      conOut = new Box()
-        .grow()
-        .minH(0)
-        .scrollY()
-        .padY(6)
-        .padX(8)
-        .bg(input())
-        .size(15)
-        .lineHeight(1.3)
-        .preWrap()
-        .wordBreak("break-word");
-      const body = new Box()
-        .flexCol()
-        .h("100%")
-        .minH(0)
-        .children([conOut, new StatusBar().text("Closing this console quits the droplet.")]);
-      conWin = await mountWindow({
-        app: id,
-        singleton: true,
-        title: id,
-        label: stem,
-        width: 480,
-        height: 300,
-        minimized: true,
-        isolated: true,
-        body,
-        // `isolated` predates the always-on shadow isolation and is still
-        // passed by a dozen callers; WindowManifest doesn't declare it (yet).
-      } as WindowManifest);
+      if (!conWin) {
+        const mounted = await mountToolkitWindow(
+          {
+            app: id,
+            singleton: true,
+            title: id,
+            label: stem,
+            width: 480,
+            height: 300,
+            minimized: true,
+          },
+          (consoleWindow) => {
+            conOut = new Console({ prompt: false, appearance: "transcript" });
+            consoleWindow
+              .flexCol()
+              .h("100%")
+              .minH(0)
+              .children([conOut, new StatusBar().text("Closing this console quits the droplet.")]);
+          },
+        );
+        conWin = mounted.win;
+      }
       showWindowGroup(conWin);
     }
 
@@ -157,14 +136,14 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
           stdlib: true,
           write: (s: string) => {
             const trimmed = s.replace(/\n$/, "");
-            if (trimmed) append(trimmed, "out");
+            if (trimmed) append(trimmed, "stdout");
           },
           onError: (_type: number, module: string, line: number, message: string) => {
-            append(`${module || "main"}:${line}: ${message}`, "err");
+            append(`${module || "main"}:${line}: ${message}`, "error");
           },
         });
         const result = await vm.interpret(source);
-        if (result !== 0) append("// script failed to load", "err");
+        if (result !== 0) append("// script failed to load", "error");
         if (result === 0 && handlers.onIdle) {
           proc.setInterval(() => {
             vm?.interpret("Main.onIdle()");
@@ -178,9 +157,9 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       if (!vm) return;
       try {
         const result = await vm.interpret(call);
-        if (result !== 0) append(`// ${call} failed`, "err");
+        if (result !== 0) append(`// ${call} failed`, "error");
       } catch (e) {
-        append(`// ${call} threw: ${(e as { message?: unknown } | null)?.message || e}`, "err");
+        append(`// ${call} threw: ${(e as { message?: unknown } | null)?.message || e}`, "error");
       }
     }
 
@@ -195,12 +174,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     }
 
     function isVisible() {
-      return !!(
-        conWin &&
-        conWin.isConnected() &&
-        !frameStateFor(conWin).closed &&
-        !frameStateFor(conWin).minimized
-      );
+      return !!(conWin && !conWin.frameState().closed && !conWin.frameState().minimized);
     }
 
     // Files routed here by the file-opener (creator = droplet id) and
@@ -215,7 +189,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       if (handlers?.onOpen) {
         await dispatch(`Main.onOpen(${JSON.stringify(entry.path)})`);
       } else {
-        append(`// no onOpen(path) handler — ignored ${entry.path}`, "err");
+        append(`// no onOpen(path) handler — ignored ${entry.path}`, "error");
       }
     }
 

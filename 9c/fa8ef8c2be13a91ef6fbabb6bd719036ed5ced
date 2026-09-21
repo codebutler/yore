@@ -1,0 +1,22 @@
+blog/assets/the-error-that-keeps-wren-from-running/check.svg
+  s_ff3849df62acd3::t_e6ab98d52d4893 1-19
+blog/2026-09-20-the-error-that-keeps-wren-from-running.md
+  s_ff3849df62acd3::t_f06a4af84216f7 1-115,118-142
+  s_ff3849df62acd3::t_e6ab98d52d4893 116-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9cfa8ef8c2be13a91ef6fbabb6bd719036ed5ced",
+  "prompts": {},
+  "sessions": {
+    "s_ff3849df62acd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c186-2f55-7fa2-9a0a-95734f28a3d0",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

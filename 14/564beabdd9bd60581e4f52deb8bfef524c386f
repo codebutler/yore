@@ -1,0 +1,21 @@
+blog/2026-09-20-a-console-that-keeps-your-place.md
+  s_5d3c704a853c26::t_16faaeee34b308 1-83
+blog/assets/console-keeps-your-place/ownership.svg
+  s_5d3c704a853c26::t_16faaeee34b308 1-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "14564beabdd9bd60581e4f52deb8bfef524c386f",
+  "prompts": {},
+  "sessions": {
+    "s_5d3c704a853c26": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c192-d85b-7291-9b90-eaca47c6eea2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

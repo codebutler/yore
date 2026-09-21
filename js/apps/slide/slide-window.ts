@@ -14,6 +14,7 @@ import {
   TextArea,
   effect,
   type DesignChange,
+  nudgeDesignItems,
 } from "../../../sdk/gui/toolkit.ts";
 import type {
   SlideObject,
@@ -41,7 +42,7 @@ import {
   serializeStack,
   TRANSITIONS,
 } from "./model.ts";
-import { createSlideItemsOf, mapSlideDocument } from "./slide-adapter.ts";
+import { createSlideItemsOf, mapSlideDocument, slideAuthorKeyCommand } from "./slide-adapter.ts";
 import type { SlideBackground, SlideCard, SlideLink, SlideObj, SlideStack } from "./slide-types.ts";
 import { SAVE_DEBOUNCE_MS, stripSlideNav, truncate, UNDO_MAX } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
@@ -178,6 +179,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   let paintColor = "#000000";
   let paintSize = 1;
   let selectedId: string | null = null;
+  // Flagged author view only: the text object being edited in place.
+  let editingId: string | null = null;
   let playScripts: { dispose(): void; run(source: string): unknown } | null = null;
   let playScriptsPromise: Promise<{ dispose(): void; run(source: string): unknown }> | null = null;
   let presentationScripts: { dispose(): void; run(source: string): unknown } | null = null;
@@ -225,14 +228,16 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         items,
         layer,
         tool:
-          tool === "paint"
-            ? {
-                kind: "interact",
-                id: items.find((item) => item.kind === "paint" && item.layer === layer)!.id,
-              }
-            : tool === "pointer"
-              ? { kind: "pointer" }
-              : { kind: "create", token: tool },
+          editingId && tool === "pointer" && items.some((item) => item.id === editingId)
+            ? { kind: "interact", id: editingId }
+            : tool === "paint"
+              ? {
+                  kind: "interact",
+                  id: items.find((item) => item.kind === "paint" && item.layer === layer)!.id,
+                }
+              : tool === "pointer"
+                ? { kind: "pointer" }
+                : { kind: "create", token: tool },
         paintTool: paintTool as
           | "pencil"
           | "brush"
@@ -290,6 +295,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const stack = entry.stack;
     if (!stack) return;
     stack.current = Math.max(0, Math.min(Math.floor(index), stack.cards.length - 1));
+    editingId = null;
     selectedId = null;
     author?.selection.set([]);
     sync();
@@ -299,6 +305,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function setTool(next: string): void {
     if (!["pointer", "text", "button", "image", "shape", "paint"].includes(next)) return;
     tool = next;
+    editingId = null;
     if (next !== "pointer") {
       selectedId = null;
       author?.selection.set([]);
@@ -349,6 +356,75 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       const object = objectOf(entry, id, layer);
       if (object?.kind === "shape") void editShape(id, layer);
       else if (object?.kind === "button") void editButton(id, layer);
+      else if (object?.kind === "text" && tool === "pointer") {
+        editingId = id;
+        sync();
+      }
+    });
+    // A press on the artboard outside the edited object ends the edit; the
+    // content commits when `editing` leaves it, and reports through onTextEdit.
+    author.surface.onDismiss(() => {
+      if (!editingId) return;
+      editingId = null;
+      sync();
+    });
+    author.onTextEdit((layer, edit) => {
+      if (editingId === edit.id) editingId = null;
+      const object = objectOf(entry, edit.id, layer);
+      if (!object || object.kind !== "text") {
+        sync();
+        return;
+      }
+      applyRuns(object, { ...edit, layer });
+      changed();
+    });
+    entry.view.root.onKey((event) => {
+      if (!entry.stack || entry.playState || presentationActive || editingId) return;
+      const command = slideAuthorKeyCommand(event);
+      if (!command) return;
+      if (command.type === "undo" || command.type === "redo") {
+        const done = command.type === "undo" ? entry.history?.undo() : entry.history?.redo();
+        if (!done) return;
+        event.preventDefault();
+        return true;
+      }
+      const layer = entry.editLayer === "bg" ? "background" : "card";
+      const selected = new Set(author.selection.get());
+      const target = layerOf(entry, layer);
+      const objects = target.objects.filter((object) => selected.has(object.id));
+      if (!objects.length) return;
+      event.preventDefault();
+      if (command.type === "delete") {
+        target.objects = target.objects.filter((object) => !selected.has(object.id));
+        selectedId = null;
+        author.selection.set([]);
+      } else {
+        const moved = nudgeDesignItems(
+          objects.map((object) => ({
+            id: object.id,
+            x: object.x,
+            y: object.y,
+            width: object.w,
+            height: object.h,
+          })),
+          command.dx,
+          command.dy,
+          {
+            snap: 1,
+            min: 10,
+            bounds: { x: 0, y: 0, width: entry.stack.width, height: entry.stack.height },
+            ctrl: command.fine,
+            shift: command.resize,
+          },
+        );
+        for (const rect of moved) {
+          const object = objects.find((candidate) => candidate.id === rect.id);
+          if (object)
+            Object.assign(object, { x: rect.x, y: rect.y, w: rect.width, h: rect.height });
+        }
+      }
+      changed();
+      return true;
     });
     author.onPaintChange((layer, paint) => {
       layerOf(entry, layer).paint = paint;
@@ -525,6 +601,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function toggleLayer(): void {
     if (entry.playState) return;
     entry.editLayer = entry.editLayer === "bg" ? "card" : "bg";
+    editingId = null;
     selectedId = null;
     author?.selection.set([]);
     sync();

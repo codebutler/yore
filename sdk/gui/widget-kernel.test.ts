@@ -1980,6 +1980,59 @@ describe("widget kernel", () => {
     environment.dispose();
   });
 
+  // A capability widget whose focusable native peer is private to the
+  // renderer (a code editor's content element) declares itself a focus stop
+  // in shared policy; the renderer does not report it as a legacy stop.
+  const focusStopFixture = () => {
+    const renderer = new RecordingRenderer();
+    const before = new WidgetNode("button");
+    const editor = new WidgetNode("code-editor").control({ focusStop: true, tabKey: "input" });
+    const after = new WidgetNode("button");
+    const root = new WidgetNode("column").append(before).append(editor).append(after);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const press = (key: string, shift = false) =>
+      renderer.mounts[0].inputs.key({ ...physicalKey(key), shift, inText: key !== "Tab" });
+    return { renderer, before, editor, after, mounted, press };
+  };
+
+  test("a declared focus stop is reached by Tab and Shift+Tab in document order", () => {
+    const { renderer, before, editor, after, mounted, press } = focusStopFixture();
+    expect(renderer.legacyTabStops()).not.toContain(editor.id);
+    renderer.mounts[0].inputs.observeFocus({ id: before.id, focused: true });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: editor.id });
+    renderer.mounts[0].inputs.observeFocus({ id: after.id, focused: true });
+    press("Tab", true);
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: editor.id });
+    mounted.dispose();
+  });
+
+  test("a focus observation on a declared stop moves logical focus there", () => {
+    // Clicking into the editor is observed, not requested: the next
+    // Escape-then-Tab must leave from the editor to its neighbour.
+    const { renderer, editor, after, mounted, press } = focusStopFixture();
+    renderer.mounts[0].inputs.observeFocus({ id: editor.id, focused: true });
+    press("Escape");
+    press("Tab");
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: after.id });
+    mounted.dispose();
+  });
+
+  test("an undeclared capability widget is not a traversal stop", () => {
+    const renderer = new RecordingRenderer();
+    const before = new WidgetNode("button");
+    const surface = new WidgetNode("code-editor");
+    const after = new WidgetNode("button");
+    const root = new WidgetNode("column").append(before).append(surface).append(after);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    renderer.mounts[0].inputs.observeFocus({ id: before.id, focused: true });
+    renderer.mounts[0].inputs.key(physicalKey("Tab"));
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: after.id });
+    mounted.dispose();
+  });
+
   test("shared-scope Tab order is stable across roots and one radio representative", () => {
     const scope = createSemanticGroupScope();
     const buttonA = new WidgetNode("button");

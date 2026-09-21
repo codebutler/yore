@@ -369,6 +369,15 @@ export class Widget extends WidgetNode {
     return this.control({ tabKey: mode });
   }
 
+  /** Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in
+   *  document order like any form control. For capability widgets (code and
+   *  rich-text editors, terminals) whose focusable native peer lives inside
+   *  the renderer — the renderer forwards the focus there and reports it back,
+   *  so the widget, not its internals, is the stop. */
+  focusStop(): this {
+    return this.control({ focusStop: true });
+  }
+
   bindTooltip(value: ReadSignal<string>): this {
     return this.own(effect(() => this.tooltip(value.get())));
   }

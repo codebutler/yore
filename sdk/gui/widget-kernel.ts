@@ -2153,6 +2153,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
               node.kind === "checkbox" ||
               node.kind === "radio" ||
               node.kind === "slider" ||
+              node.state.control.focusStop === true ||
               legacy.has(node.id))
           )
             candidates.push({

@@ -377,6 +377,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "slide-image-request") return "slideImageRequest";
   if (type === "slide-object-edit-request") return "slideObjectEditRequest";
   if (type === "slide-text-edit") return "slideTextEdit";
+  if (type === "slide-paint-layer-change") return "slidePaintLayerChange";
   if (type === "slide-paint-change") return "slidePaintChange";
   if (type === "slide-history") return "slideHistory";
   if (type === "slide-play-link") return "slidePlayLink";
@@ -1012,6 +1013,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-text-edit", handler, phase);
+  }
+
+  onSlidePaintLayerChangeEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-paint-layer-change" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("slide-paint-layer-change", handler, phase);
   }
 
   onSlidePaintChangeEvent(

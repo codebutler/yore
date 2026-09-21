@@ -330,8 +330,21 @@ export class DockLayout extends Box {
     this.#rendered = value;
     const previous = this.#shells;
     const next = new Map<DockTree, Shell>();
-    const root = this.#build(value.root, previous, next, new Set());
-    if (root.widget.parent !== this.#shellHost) this.#shellHost.child(root.widget);
+    // Two phases, because the DOM renderer can only move an element with its
+    // state intact (scroll offset, focus, a canvas) when BOTH ends are already
+    // in the document. Phase 1 builds the new shell empty and attaches it;
+    // after a flush it is live, and phase 2 moves the retained widgets in.
+    const moves: (() => void)[] = [];
+    const fresh = new Set<Shell>();
+    const root = this.#build(value.root, previous, next, new Set(), moves, fresh);
+    if (root.widget.parent !== this.#shellHost) {
+      if (fresh.has(root)) this.#shellHost.child(root.widget);
+      else moves.push(() => this.#shellHost.child(root.widget));
+    }
+    if (moves.length) {
+      this.flush();
+      for (const move of moves) move();
+    }
 
     // A closed panel's content is parked (hidden, alive) before the frame
     // that held it is disposed.
@@ -358,6 +371,8 @@ export class DockLayout extends Box {
     previous: Map<DockTree, Shell>,
     next: Map<DockTree, Shell>,
     claimed: Set<Shell>,
+    moves: (() => void)[],
+    fresh: Set<Shell>,
   ): Shell {
     const cached = previous.get(node);
     if (cached && !claimed.has(cached)) {
@@ -379,9 +394,16 @@ export class DockLayout extends Box {
         shell = candidate;
         break;
       }
-      shell ??= { kind: "tabs", node, widget: this.#buildFrame(node) };
+      if (!shell) {
+        const frame = this.#buildFrame(node);
+        shell = { kind: "tabs", node, widget: frame };
+        fresh.add(shell);
+        moves.push(() => this.#syncPanes(frame, node.panels));
+      }
     } else {
-      const children = node.children.map((child) => this.#build(child, previous, next, claimed));
+      const children = node.children.map((child) =>
+        this.#build(child, previous, next, claimed, moves, fresh),
+      );
       for (const candidate of previous.values()) {
         if (candidate.kind !== "split" || claimed.has(candidate)) continue;
         if (candidate.node.axis !== node.axis || candidate.slots.length !== children.length)
@@ -393,7 +415,10 @@ export class DockLayout extends Box {
         shell = candidate;
         break;
       }
-      shell ??= this.#buildSplit(node, children);
+      if (!shell) {
+        shell = this.#buildSplit(node, children, moves, fresh);
+        fresh.add(shell);
+      }
     }
     claimed.add(shell);
     next.set(node, shell);
@@ -451,11 +476,7 @@ export class DockLayout extends Box {
         if (path) this.#apply((value) => reorderTab(value, path, panel, index));
       })
       .onGrip((sample) => this.#onGrip(sample));
-    for (const id of node.panels) {
-      const entry = this.#panels.get(id);
-      if (entry?.built) frame.body.child(entry.host);
-    }
-    this.#syncPanes(frame, node.panels);
+    // The panels' content is adopted in the render's second phase.
     return frame;
   }
 
@@ -473,7 +494,12 @@ export class DockLayout extends Box {
     }
   }
 
-  #buildSplit(node: DockSplit, children: readonly Shell[]): SplitShell {
+  #buildSplit(
+    node: DockSplit,
+    children: readonly Shell[],
+    moves: (() => void)[],
+    fresh: Set<Shell>,
+  ): SplitShell {
     const widget = new Box().grow().minW(0).minH(0);
     if (node.axis === "x") widget.flexRow().items("stretch");
     else widget.flexCol().items("stretch");
@@ -487,7 +513,11 @@ export class DockLayout extends Box {
     };
     const parts: Widget[] = [];
     children.forEach((child, index) => {
-      const slot = new Box().flexCol().items("stretch").minW(0).minH(0).child(child.widget);
+      const slot = new Box().flexCol().items("stretch").minW(0).minH(0);
+      // A shell built this render has no state to lose; a retained one moves
+      // only once its slot is live.
+      if (fresh.has(child)) slot.child(child.widget);
+      else moves.push(() => slot.child(child.widget));
       shell.slots.push(slot);
       if (index > 0) {
         const divider = this.#buildDivider(shell, index - 1);

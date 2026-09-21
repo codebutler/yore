@@ -48,6 +48,8 @@ export class DockPanelFrame extends Box {
   readonly #active: Signal<string>;
   readonly #header: Box;
   readonly #trailing: Box;
+  readonly #tools: Box;
+  readonly #toolRow: Box | null;
   readonly #close: IconButton;
   readonly #gripIds = new Map<WidgetId, string>();
   readonly #fromTab: boolean;
@@ -83,9 +85,27 @@ export class DockPanelFrame extends Box {
     // a band with tools is the same height as one without.
     this.#trailing = new Box().inlineFlex().items("center").gap(1).flexNone().marginY(-3).noDrag();
 
+    this.#tools = new Box().inlineFlex().items("center").gap(1).flexNone().noDrag();
+    // A band has room for its tools; a tab strip in a narrow rail does not, so
+    // there the active panel's tools get their own slim row under the tabs.
+    this.#toolRow = this.#fromTab
+      ? new Box()
+          .flexRow()
+          .justify("end")
+          .flexNone()
+          .padX(4)
+          .padY(1)
+          .bg(foregroundColor(0.03))
+          .child(this.#tools)
+      : null;
+    if (!this.#toolRow) this.#trailing.child(this.#tools);
+    this.#trailing.child(this.#close);
+
     this.#header = this.#fromTab ? this.#buildStrip() : this.#buildBand(items[0]!);
     this.body = new Box().relative().grow().minW(0).minH(0);
-    this.children([this.#header, this.body]);
+    this.children(
+      this.#toolRow ? [this.#header, this.#toolRow, this.body] : [this.#header, this.body],
+    );
     this.#syncTrailing();
     this.own(() => this.#close.dispose());
   }
@@ -133,7 +153,7 @@ export class DockPanelFrame extends Box {
   releaseTools(): void {
     for (const item of this.#items) {
       for (const tool of item.tools ?? [])
-        if (tool.parent === this.#trailing) this.#trailing.remove(tool);
+        if (tool.parent === this.#tools) this.#tools.remove(tool);
     }
   }
 
@@ -260,15 +280,13 @@ export class DockPanelFrame extends Box {
   #syncTrailing(): void {
     const active = this.#items.find((item) => item.id === this.#active.get()) ?? this.#items[0]!;
     const wanted = [...(active.tools ?? [])];
-    for (const child of this.#trailing.childNodes.slice()) {
-      if (child !== this.#close && !wanted.includes(child as Widget)) this.#trailing.remove(child);
+    for (const child of this.#tools.childNodes.slice()) {
+      if (!wanted.includes(child as Widget)) this.#tools.remove(child);
     }
     wanted.forEach((tool, index) => {
-      if (tool.parent !== this.#trailing || this.#trailing.childNodes[index] !== tool)
-        this.#trailing.insert(tool, index);
+      if (this.#tools.childNodes[index] !== tool) this.#tools.insert(tool, index);
     });
-    if (active.closable === false) {
-      if (this.#close.parent === this.#trailing) this.#trailing.remove(this.#close);
-    } else this.#trailing.insert(this.#close, wanted.length);
+    this.#toolRow?.hidden(!wanted.length);
+    this.#close.hidden(active.closable === false);
   }
 }

@@ -1,0 +1,21 @@
+blog/2026-09-21-a-double-click-that-never-arrived.md
+  s_184eb520f2df8f::t_4ed808cb3bbb0a 88
+docs/superpowers/verification/2026-09-21-design-surface-s3b.md
+  s_184eb520f2df8f::t_5d8733460d7133 94-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3ae8c1c0499c7083331e5e0bc502dcb36b30d680",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -150,13 +150,11 @@ function buildEventsSub(
   );
 
   const split = new ListDetail(list, detail, {
-    mode: "px",
     fixedPane: "b",
     min: 220,
     max: 320,
     defaultPx: 320,
     persistKey: "internals.bus.events.split",
-    detailBg: "none",
   });
 
   // .mon-events-sub
@@ -223,13 +221,11 @@ function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
   );
 
   const split = new ListDetail(list, detail, {
-    mode: "px",
     fixedPane: "b",
     min: 220,
     max: 320,
     defaultPx: 320,
     persistKey: "internals.bus.properties.split",
-    detailBg: "none",
   });
 
   // .mon-props-sub

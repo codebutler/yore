@@ -303,13 +303,11 @@ function buildMessagesSub(
   // `defaultPx: 320` reproduces the classic `.yore-detail-split` grid's
   // resolved `minmax(220px, 320px)` column on a fresh/unpersisted profile.
   const split = new ListDetail(list, detail, {
-    mode: "px",
     fixedPane: "b",
     min: 220,
     max: 320,
     defaultPx: 320,
     persistKey: "internals.network.messages.split",
-    detailBg: "none",
   });
 
   return new Box().flexCol().grow().minH(0).child(toolbar).child(split);

@@ -1,4 +1,4 @@
-import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
+import { semanticWindowHandle } from "./window-manager/semantic-window.ts";
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
 // autocomplete uses the toolkit's retained typeahead-listbox primitive —
@@ -14,7 +14,7 @@ import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { ListboxHandle } from "../sdk/gui/toolkit.ts";
+import type { ListboxHandle, Window } from "../sdk/gui/toolkit.ts";
 import type { GlyphIcon, GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { mountWindow } from "./app-mount.ts";
@@ -23,7 +23,6 @@ import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import { openEntry } from "./file-opener.ts";
 import { glyphForEntry, glyphFromName } from "./icon-glyph.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
 import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
 import { viewport } from "../sdk/platform/viewport.ts";
 
@@ -89,7 +88,7 @@ function loadPopupEngine() {
 // buildSuggestionRow below — not CSS either.)
 // The mounted Run window — a .yore-window div plus the window-manager's
 // expando methods this module touches.
-type RunWin = WindowHandle;
+type RunWin = Window;
 
 let activeWin: RunWin | null = null;
 let activeListbox: ListboxHandle<Suggestion> | null = null; // once open
@@ -319,7 +318,7 @@ export async function openRunDialog(initialValue = "") {
       title: "Browse",
       mode: "any",
       startPath: "/Home",
-      parent: semanticWindowForHandle(owner),
+      parent: owner,
     });
     // The picker can outlive the Run instance that opened it. A late result
     // must not write to or focus a disposed input, or mutate a newly opened
@@ -419,7 +418,7 @@ export async function openRunDialog(initialValue = "") {
           },
           canDismissOutside: ({ x, y }) => {
             if (hasOpenModalLayer()) return false;
-            const rect = activeWin?.screenRect();
+            const rect = activeWin?.rect();
             return (
               !rect ||
               x < rect.left ||
@@ -522,8 +521,8 @@ export async function openRunDialog(initialValue = "") {
   // hosts, left/top live on the host — styling the semantic window is a no-op
   // (and mountWindow may already have cascaded a top-left seed).
   {
-    const { windowHandle } = await import("../sdk/platform/window.ts");
-    const frame = windowHandle(win);
+    const frame = semanticWindowHandle(win);
+    if (!frame) throw new Error("Run window has no native host peer");
     const h = frame.offsetSize().height || 121;
     frame.setFrame({
       left: 16,

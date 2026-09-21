@@ -7,7 +7,11 @@ import {
   unmaximizeWindow,
 } from "../window-actions.ts";
 import { workingArea } from "../window-manager/index.ts";
-import { applyFrameStateFor, frameStateFor } from "../window-manager/semantic-window.ts";
+import {
+  applyFrameStateFor,
+  frameStateFor,
+  semanticWindowHandle,
+} from "../window-manager/semantic-window.ts";
 import { getResizingWindow } from "../state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
@@ -93,12 +97,16 @@ export const waylandWindowHost: WaylandWindowHost = {
       noResize: options.clientDecorated,
       noTaskButton: options.hideFromTaskbar,
       body: canvas,
-      setup(win) {
+      setup(appWindow) {
+        const win = semanticWindowHandle(appWindow);
+        if (!win) throw new Error("Wayland window has no native host peer");
         win.setClientDecorated(options.clientDecorated);
         mounted = { window: win, surface };
       },
     });
-    return mounted ?? { window: mountedWindow, surface };
+    const nativeWindow = semanticWindowHandle(mountedWindow);
+    if (!nativeWindow) throw new Error("Wayland window has no native host peer");
+    return mounted ?? { window: nativeWindow, surface };
   },
   maximize: maximizeWindow,
   unmaximize: unmaximizeWindow,

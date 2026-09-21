@@ -39,8 +39,7 @@ import {
   getProc,
 } from "../app-registry.ts";
 import { mountWindow, type WindowManifest } from "../app-mount.ts";
-import type { WindowHandle } from "../../sdk/platform/window.ts";
-import { frameStateFor } from "../window-manager/semantic-window.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import {
   Box,
@@ -99,7 +98,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     } | null = null;
     let runPromise: Promise<number> | null = null;
     let handlers: ReturnType<typeof detectHandlers> | null = null;
-    let conWin: WindowHandle | null = null;
+    let conWin: Window | null = null;
     let conOut: Box | null = null;
 
     function append(text: string, kind: string) {
@@ -197,9 +196,9 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     function isVisible() {
       return !!(
         conWin &&
-        conWin.isConnected() &&
-        !frameStateFor(conWin).closed &&
-        !frameStateFor(conWin).minimized
+        conWin.lifecycle === "mounted" &&
+        !conWin.frameState().closed &&
+        !conWin.frameState().minimized
       );
     }
 

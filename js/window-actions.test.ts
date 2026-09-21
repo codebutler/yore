@@ -9,8 +9,13 @@ import {
   showSingleWindow,
   TOPIC_WINDOW_CLOSED,
 } from "./window-actions.ts";
-import { frameStateFor, registerSemanticWindow } from "./window-manager/semantic-window.ts";
+import {
+  frameStateFor,
+  registerSemanticWindow,
+  semanticWindowForHandle,
+} from "./window-manager/semantic-window.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
+import type { WindowClosedSettlement } from "./window-close-events.ts";
 
 function fakeDirtyWindow() {
   const attributes = new Map<string, string>([
@@ -143,8 +148,10 @@ test("showSingleWindow does not reopen a window closed by its phase-one observer
 test("a reopened window suppresses the old hide completion while a current hide completes", async () => {
   const current = semanticFrame(windowHandle(fakeDirtyWindow()));
   const reopened = semanticFrame(windowHandle(fakeDirtyWindow()));
-  const closed: unknown[] = [];
-  const stop = on(TOPIC_WINDOW_CLOSED, (frame) => closed.push(frame));
+  const closed: WindowClosedSettlement[] = [];
+  const stop = on<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, (settlement) =>
+    closed.push(settlement),
+  );
   try {
     hideWindowGroup(current, { skipDirtyCheck: true });
     hideWindowGroup(reopened, { skipDirtyCheck: true });
@@ -156,7 +163,7 @@ test("a reopened window suppresses the old hide completion while a current hide 
       minimized: false,
       visible: true,
     });
-    expect(closed).toEqual([current]);
+    expect(closed).toEqual([{ window: semanticWindowForHandle(current), disposition: "retained" }]);
   } finally {
     stop();
   }
@@ -171,8 +178,10 @@ test("a hide completion preserves a replacement timer installed by its observer"
       hideWindowGroup(frame, { skipDirtyCheck: true });
     }
   });
-  const closed: unknown[] = [];
-  const stop = on(TOPIC_WINDOW_CLOSED, (closedFrame) => closed.push(closedFrame));
+  const closed: WindowClosedSettlement[] = [];
+  const stop = on<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, (settlement) =>
+    closed.push(settlement),
+  );
   try {
     hideWindowGroup(frame, { skipDirtyCheck: true });
     await new Promise((resolve) => setTimeout(resolve, 525));
@@ -193,8 +202,11 @@ test("a hide completion preserves a replacement timer installed by its observer"
 test("destroy removes and notifies only a wholly current group operation", async () => {
   const current = semanticFrame(windowHandle(fakeDirtyWindow()));
   const reopened = semanticFrame(windowHandle(fakeDirtyWindow()));
-  const closed: unknown[] = [];
-  const stop = on(TOPIC_WINDOW_CLOSED, (frame) => closed.push(frame));
+  const currentWindow = semanticWindowForHandle(current);
+  const closed: WindowClosedSettlement[] = [];
+  const stop = on<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, (settlement) =>
+    closed.push(settlement),
+  );
   try {
     destroyWindowGroup(current);
     destroyWindowGroup(reopened);
@@ -202,7 +214,7 @@ test("destroy removes and notifies only a wholly current group operation", async
     await new Promise((resolve) => setTimeout(resolve, 550));
     expect(current.isConnected()).toBe(false);
     expect(reopened.isConnected()).toBe(true);
-    expect(closed).toEqual([current]);
+    expect(closed).toEqual([{ window: currentWindow, disposition: "detached" }]);
   } finally {
     stop();
   }

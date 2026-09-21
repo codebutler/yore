@@ -34,6 +34,7 @@ import type {
 } from "../sdk/platform/renderer/window-effects.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
+import { TOPIC_WINDOW_CLOSED, type WindowClosedSettlement } from "./window-close-events.ts";
 
 const FADE_MS = 150;
 export const SHOW_HIDE_MS = 500;
@@ -42,7 +43,7 @@ export const SHOW_HIDE_MS = 500;
 const CLOSE_MS = 250;
 export const TOPIC_BEFORE_MINIMIZE = "yore.window.before-minimize";
 export const TOPIC_BEFORE_CLOSE = "yore.window.before-close";
-export const TOPIC_WINDOW_CLOSED = "yore.window.closed";
+export { TOPIC_WINDOW_CLOSED } from "./window-close-events.ts";
 
 type WindowIdentity = WindowHandle | Window;
 
@@ -166,6 +167,7 @@ export function hideWindowGroup(
   opts: { skipDirtyCheck?: boolean } = {},
 ): void {
   const win = native(value);
+  const semanticWindow = requiredSemanticWindow(win);
   if (win.flag("animating")) return;
   if (!opts.skipDirtyCheck && clusterHasDirty(win)) {
     void confirmDiscardChanges(win).then((ok) => {
@@ -200,7 +202,7 @@ export function hideWindowGroup(
     ) {
       focusPrevious();
       if (members.every((member) => completed.get(member)?.current() === true))
-        notifyWindowClosed(win);
+        notifyWindowClosed(semanticWindow, "retained");
     }
   }, SHOW_HIDE_MS);
 }
@@ -210,6 +212,9 @@ export function destroyWindowGroup(
   opts: { origin?: WindowEffectRect | null } = {},
 ): void {
   const win = native(value);
+  // Capture semantic identity before native removal synchronously runs every
+  // disconnect disposer and may retire the private handle mapping.
+  const semanticWindow = requiredSemanticWindow(win);
   if (win.flag("animating")) return;
   win.takeModalTeardown()?.();
   win.takeSheetTeardown()?.();
@@ -245,14 +250,20 @@ export function destroyWindowGroup(
       removed++;
     }
     if (complete && removed === members.length) {
-      notifyWindowClosed(win);
+      notifyWindowClosed(semanticWindow, "detached");
       focusPrevious();
     }
   }, CLOSE_MS);
 }
 
-function notifyWindowClosed(win: WindowHandle): void {
-  busEmit(TOPIC_WINDOW_CLOSED, win);
+function notifyWindowClosed(
+  semanticWindow: Window,
+  disposition: WindowClosedSettlement["disposition"],
+): void {
+  busEmit(TOPIC_WINDOW_CLOSED, {
+    window: semanticWindow,
+    disposition,
+  } satisfies WindowClosedSettlement);
 }
 
 /**
@@ -273,7 +284,7 @@ export function closeWindow(
     else if (subordinate) hideSingleWindow(win);
     else destroyWindowGroup(win, { origin: opts.origin });
   };
-  const prompt = getWindowClosePrompt(win);
+  const prompt = getWindowClosePrompt(requiredSemanticWindow(win));
   if (prompt) return prompt().then((ok) => (ok ? (finish(), true) : false));
   if (clusterHasDirty(win)) {
     return confirmDiscardChanges(win).then((ok) => (ok ? (finish(), true) : false));

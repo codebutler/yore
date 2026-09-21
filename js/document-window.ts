@@ -44,7 +44,7 @@ import {
   restoreVersionById,
 } from "./vfs/index.ts";
 import { closeAllMenus, openMenu, type MenuItem } from "../sdk/gui/menu.ts";
-import { windowHandle, type WindowHandle, type WindowTitleRect } from "../sdk/platform/window.ts";
+import type { WindowHandle, WindowTitleRect } from "../sdk/platform/window.ts";
 import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
 import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 import { confirmDialog, promptDialog, alertDialog } from "./dialog.ts";
@@ -340,7 +340,7 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
     },
   };
   let menuRequest = 0;
-  installDocumentClose(handle, live);
+  installDocumentClose(handle, win, live);
   installDocumentRename(handle, live, () => {
     menuRequest++;
     closeAllMenus(desktopEnvironment());
@@ -476,8 +476,7 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
     // s is never null here (the duplicate was just written); the assertion
     // keeps the pre-conversion throw-into-catch behavior for the impossible case.
     const newWin = getInstanceWindow(appId, s!.id);
-    const semantic = newWin ? semanticWindowForHandle(windowHandle(newWin)) : null;
-    if (semantic) markDocumentEdited(semantic);
+    if (newWin) markDocumentEdited(newWin);
   } catch (e) {
     console.warn("[document] mark duplicate edited failed:", e);
   }
@@ -551,7 +550,11 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
 // file and proceeds with the normal hide. For windows whose document has
 // been Moved out of the drafts folder, both hooks are no-ops so the
 // default close behavior applies.
-export function installDocumentClose(win: WindowHandle, documentCfg: DocumentCfg) {
+export function installDocumentClose(
+  handle: WindowHandle,
+  win: SemanticWindow,
+  documentCfg: DocumentCfg,
+) {
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(win);
     if (!isDraftPath(documentCfg, path)) return true;
@@ -565,7 +568,7 @@ export function installDocumentClose(win: WindowHandle, documentCfg: DocumentCfg
     });
     return !!ok;
   });
-  win.setCloseAction(async () => {
+  handle.setCloseAction(async () => {
     const path = await currentPath(win);
     if (isDraftPath(documentCfg, path)) {
       try {

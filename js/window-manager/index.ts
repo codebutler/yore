@@ -27,6 +27,7 @@ import {
 } from "../../sdk/platform/renderer/window-effects.ts";
 import { fxEnabled } from "../window-effects/prefs.ts";
 import { clearWindowPolicyState } from "./window-policy-state.ts";
+import { TOPIC_WINDOW_CLOSED, type WindowClosedSettlement } from "../window-close-events.ts";
 
 export const TOPIC_WINDOWS_CHANGED = "yore.windows.changed";
 export const TOPIC_WINDOW_OPENED = "yore.window.opened";
@@ -182,7 +183,8 @@ export function unregisterWindow(frame: WindowHandle): void {
   flagDisposers.get(frame)?.();
   flagDisposers.delete(frame);
   windowOwners.delete(frame);
-  clearWindowPolicyState(frame);
+  const semanticWindow = semanticWindowForHandle(frame);
+  if (semanticWindow) clearWindowPolicyState(semanticWindow);
   emitChange();
 }
 export function listWindowHandles(): WindowHandle[] {
@@ -545,9 +547,25 @@ export function init(): void {
 }
 
 registerWindowFrameDetachBridge((frame) => {
+  // The renderer invokes this bridge immediately BEFORE native removal. Capture
+  // semantic identity now, but publish settlement from the handle's real
+  // disconnect boundary. app-mount's earlier disconnect owner disposes the
+  // MountedWidgetTree first, so subscribers observe a completed lifetime and
+  // never need a post-disposal handle lookup.
+  const appWindow = semanticWindowForHandle(frame);
+  if (appWindow) {
+    let stop = () => {};
+    stop = frame.onDisconnect(() => {
+      stop();
+      busEmit(TOPIC_WINDOW_CLOSED, {
+        window: appWindow,
+        disposition: "detached",
+      } satisfies WindowClosedSettlement);
+    });
+  }
+  // Registry and activation bookkeeping remain pre-removal mechanics.
   removeFromActiveStack(frame);
   unregisterWindow(frame);
-  busEmit("yore.window.closed", frame);
 });
 registerWindowFrameOwnerBridge((frame, owner) => {
   if (owner === null || owner === frame) {

@@ -1,12 +1,7 @@
-// Per-window document policy state. These values belong to the application
-// policy layer, not to the renderer-owned window element, so key them by the
-// opaque WindowHandle and keep the DOM shape free of app expandos.
+// Per-window document policy state. These values belong to the semantic
+// application identity, not to a renderer-owned peer.
 
-import type { WindowHandle } from "../../sdk/platform/window.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { nativeWindowHandle } from "./semantic-window.ts";
-
-type WindowIdentity = WindowHandle | Window;
 
 export interface WindowHistory {
   canUndo: () => boolean;
@@ -31,10 +26,10 @@ interface WindowPolicyState {
   applyDocumentDirty: (() => Promise<void>) | null;
 }
 
-const policyByWindow = new WeakMap<WindowHandle, WindowPolicyState>();
+const policyByWindow = new WeakMap<Window, WindowPolicyState>();
 
-function stateFor(handle: WindowHandle): WindowPolicyState {
-  let state = policyByWindow.get(handle);
+function stateFor(appWindow: Window): WindowPolicyState {
+  let state = policyByWindow.get(appWindow);
   if (!state) {
     state = {
       history: null,
@@ -43,57 +38,54 @@ function stateFor(handle: WindowHandle): WindowPolicyState {
       documentEdited: false,
       applyDocumentDirty: null,
     };
-    policyByWindow.set(handle, state);
+    policyByWindow.set(appWindow, state);
   }
   return state;
 }
 
-export function setWindowHistory(handle: WindowIdentity, history: WindowHistory | null): void {
-  stateFor(nativeWindowHandle(handle)).history = history;
+export function setWindowHistory(appWindow: Window, history: WindowHistory | null): void {
+  stateFor(appWindow).history = history;
 }
 
-export function getWindowHistory(handle: WindowIdentity): WindowHistory | null {
-  return policyByWindow.get(nativeWindowHandle(handle))?.history ?? null;
+export function getWindowHistory(appWindow: Window): WindowHistory | null {
+  return policyByWindow.get(appWindow)?.history ?? null;
 }
 
-export function setWindowRevert(handle: WindowIdentity, revert: WindowRevert | null): void {
-  stateFor(nativeWindowHandle(handle)).revert = revert;
+export function setWindowRevert(appWindow: Window, revert: WindowRevert | null): void {
+  stateFor(appWindow).revert = revert;
 }
 
-export function getWindowRevert(handle: WindowIdentity): WindowRevert | null {
-  return policyByWindow.get(nativeWindowHandle(handle))?.revert ?? null;
+export function getWindowRevert(appWindow: Window): WindowRevert | null {
+  return policyByWindow.get(appWindow)?.revert ?? null;
 }
 
-export function setWindowClosePrompt(
-  handle: WindowIdentity,
-  prompt: WindowClosePrompt | null,
-): void {
-  stateFor(nativeWindowHandle(handle)).closePrompt = prompt;
+export function setWindowClosePrompt(appWindow: Window, prompt: WindowClosePrompt | null): void {
+  stateFor(appWindow).closePrompt = prompt;
 }
 
-export function getWindowClosePrompt(handle: WindowIdentity): WindowClosePrompt | null {
-  return policyByWindow.get(nativeWindowHandle(handle))?.closePrompt ?? null;
+export function getWindowClosePrompt(appWindow: Window): WindowClosePrompt | null {
+  return policyByWindow.get(appWindow)?.closePrompt ?? null;
 }
 
-export function isWindowDocumentEdited(handle: WindowIdentity): boolean {
-  return policyByWindow.get(nativeWindowHandle(handle))?.documentEdited ?? false;
+export function isWindowDocumentEdited(appWindow: Window): boolean {
+  return policyByWindow.get(appWindow)?.documentEdited ?? false;
 }
 
-export function setWindowDocumentEdited(handle: WindowIdentity, edited: boolean): void {
-  stateFor(nativeWindowHandle(handle)).documentEdited = edited;
+export function setWindowDocumentEdited(appWindow: Window, edited: boolean): void {
+  stateFor(appWindow).documentEdited = edited;
 }
 
 export function setWindowDocumentDirtyApplier(
-  handle: WindowIdentity,
+  appWindow: Window,
   apply: (() => Promise<void>) | null,
 ): void {
-  stateFor(nativeWindowHandle(handle)).applyDocumentDirty = apply;
+  stateFor(appWindow).applyDocumentDirty = apply;
 }
 
-export function applyWindowDocumentDirty(handle: WindowIdentity): Promise<void> | null {
-  return policyByWindow.get(nativeWindowHandle(handle))?.applyDocumentDirty?.() ?? null;
+export function applyWindowDocumentDirty(appWindow: Window): Promise<void> | null {
+  return policyByWindow.get(appWindow)?.applyDocumentDirty?.() ?? null;
 }
 
-export function clearWindowPolicyState(handle: WindowHandle): void {
-  policyByWindow.delete(handle);
+export function clearWindowPolicyState(appWindow: Window): void {
+  policyByWindow.delete(appWindow);
 }

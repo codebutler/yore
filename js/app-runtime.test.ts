@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import type { Window } from "../sdk/gui/toolkit.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
+import { Window } from "../sdk/gui/toolkit.ts";
+import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import {
   AppRuntimeDisposedError,
   AppRuntimeStaleOperationError,
@@ -11,6 +11,7 @@ import {
   type AppRuntimeOptions,
 } from "./app-runtime.ts";
 import type { AppInstance, AppManifest, AppModule } from "./app-registry-types.ts";
+import type { WindowClosedSettlement } from "./window-close-events.ts";
 
 type Timer = ReturnType<typeof setTimeout>;
 
@@ -89,12 +90,12 @@ function harness(
   options: {
     scheduler?: ManualScheduler;
     development?: AppRuntimeDevelopmentHost | (() => Promise<AppRuntimeDevelopmentHost>);
-    semanticWindow?: (handle: WindowHandle) => Window | null;
     processChanged?: () => void;
+    close?: (window: Window) => Promise<boolean>;
   } = {},
 ) {
   const scheduler = options.scheduler ?? new ManualScheduler();
-  const closed = new Set<(window: WindowHandle) => void>();
+  const closed = new Set<(settlement: WindowClosedSettlement) => void>();
   let processNotifications = 0;
   let serviceNotifications = 0;
   const development = options.development ?? emptyDevelopmentHost();
@@ -116,17 +117,15 @@ function harness(
     scheduling: scheduler.scheduling,
     windows: {
       showHideMilliseconds: 500,
-      frameState: () => ({ closed: false }),
-      semanticWindow: options.semanticWindow ?? (() => null),
-      close: async () => true,
+      close: options.close ?? (async () => true),
     },
     loadDevelopmentHost: typeof development === "function" ? development : async () => development,
   });
   return {
     runtime,
     scheduler,
-    emitClosed(window: WindowHandle) {
-      for (const callback of closed) callback(window);
+    emitClosed(window: Window, disposition: WindowClosedSettlement["disposition"] = "detached") {
+      for (const callback of closed) callback({ window, disposition });
     },
     listenerCount: () => closed.size,
     processNotifications: () => processNotifications,
@@ -418,29 +417,164 @@ describe("launch transactions", () => {
     expect(quits).toEqual([1, 2]);
   });
 
-  test("an old close-event task cannot sweep a replacement record", async () => {
+  test("a detached close callback may replace its record before the old task settles", async () => {
     const scheduler = new ManualScheduler();
     let generation = 0;
-    const owned = harness(
+    let owned!: ReturnType<typeof harness>;
+    let replaceOnNotification = false;
+    let replacement!: Promise<AppInstance>;
+    owned = harness(
       {
         probe: manifest(async () => ({
           create: () => ({ generation: ++generation }) as AppInstance,
         })),
       },
-      { scheduler },
+      {
+        scheduler,
+        processChanged: () => {
+          if (!replaceOnNotification) return;
+          replaceOnNotification = false;
+          owned.runtime.killApp("probe");
+          replacement = owned.runtime.loadAppModule("probe");
+        },
+      },
     );
     await owned.runtime.loadAppModule("probe");
-    const closedHandle = {
-      app: () => "probe",
-      isConnected: () => false,
-    } as unknown as WindowHandle;
-    owned.runtime.registerWindow("probe", closedHandle);
-    owned.emitClosed(closedHandle);
-    owned.runtime.killApp("probe");
-    const replacement = await owned.runtime.loadAppModule("probe");
+    const { semantic, environment } = windowFixture("probe", false);
+    owned.runtime.registerWindow("probe", semantic);
+    replaceOnNotification = true;
+    owned.emitClosed(semantic);
+    const next = await replacement;
     scheduler.advance(0);
-    expect(await owned.runtime.loadAppModule("probe")).toBe(replacement);
+    expect(await owned.runtime.loadAppModule("probe")).toBe(next);
     expect(generation).toBe(2);
+    await owned.runtime.dispose();
+    environment.dispose();
+  });
+
+  test("a retained close keeps a tray-owned window available for the same-instance re-show", async () => {
+    const scheduler = new ManualScheduler();
+    const fixture = windowFixture("probe", false);
+    let shows = 0;
+    const instance: AppInstance = {
+      show: () => {
+        shows++;
+        fixture.semantic.applyFrameState({ closed: false, minimized: false, visible: true });
+      },
+    };
+    const owned = harness(
+      { probe: manifest(async () => ({ create: () => instance })) },
+      { scheduler },
+    );
+    const trayToken = {};
+    await owned.runtime.loadAppModule("probe");
+    owned.runtime.registerWindow("probe", fixture.semantic);
+    owned.runtime.registerTrayIcon("probe", trayToken);
+    fixture.semantic.applyFrameState({ closed: true, minimized: true, visible: false });
+
+    owned.emitClosed(fixture.semantic, "retained");
+    scheduler.advance(0);
+
+    expect(fixture.semantic.lifecycle).toBe("mounted");
+    expect(owned.runtime.appWindows("probe")).toEqual([]);
+    expect(await owned.runtime.loadAppModule("probe")).toBe(instance);
+
+    await owned.runtime.openApp("probe");
+    expect(shows).toBe(1);
+    expect(owned.runtime.appWindows("probe")).toEqual([fixture.semantic]);
+    expect(fixture.semantic.lifecycle).toBe("mounted");
+
+    await owned.runtime.dispose();
+    fixture.environment.dispose();
+  });
+
+  test("same-id runtimes ignore stale and foreign retained or detached settlements", async () => {
+    let generation = 0;
+    const quits: number[] = [];
+    const catalog = {
+      probe: manifest(async () => ({
+        create: () => {
+          const current = ++generation;
+          return { generation: current, onQuit: () => quits.push(current) } as AppInstance;
+        },
+      })),
+    };
+    const a = harness(catalog);
+    const b = harness(catalog);
+    const oldA = windowFixture("probe", false);
+    const windowB = windowFixture("probe", false);
+    const firstA = await a.runtime.loadAppModule("probe");
+    const instanceB = await b.runtime.loadAppModule("probe");
+    a.runtime.registerWindow("probe", oldA.semantic);
+    b.runtime.registerWindow("probe", windowB.semantic);
+
+    a.runtime.killApp("probe");
+    expect(oldA.semantic.lifecycle).toBe("disposed");
+    const replacementA = await a.runtime.loadAppModule("probe");
+
+    // The old window settles while the replacement exists but has not yet
+    // registered its first window. It must not notify or discard by app id.
+    const notificationsBeforeStale = a.processNotifications();
+    a.emitClosed(oldA.semantic, "detached");
+    a.scheduler.advance(0);
+
+    expect(replacementA).not.toBe(firstA);
+    expect(await a.runtime.loadAppModule("probe")).toBe(replacementA);
+    expect(a.processNotifications()).toBe(notificationsBeforeStale);
+    expect(quits).toEqual([1]);
+
+    const windowA = windowFixture("probe", false);
+    a.runtime.registerWindow("probe", windowA.semantic);
+    expect(a.runtime.appWindows("probe")).toEqual([windowA.semantic]);
+
+    // A shared close source may deliver another runtime's same-id Window.
+    // Both settlement kinds are exact-identity no-ops for the foreign owner.
+    const notificationsBeforeForeign = b.processNotifications();
+    b.emitClosed(windowA.semantic, "retained");
+    b.emitClosed(windowA.semantic, "detached");
+    b.scheduler.advance(0);
+
+    expect(b.processNotifications()).toBe(notificationsBeforeForeign);
+    expect(await b.runtime.loadAppModule("probe")).toBe(instanceB);
+    expect(b.runtime.appWindows("probe")).toEqual([windowB.semantic]);
+    expect(windowB.semantic.lifecycle).toBe("mounted");
+    expect(quits).toEqual([1]);
+
+    await a.runtime.dispose();
+    await b.runtime.dispose();
+    oldA.environment.dispose();
+    windowA.environment.dispose();
+    windowB.environment.dispose();
+  });
+
+  test("forceful sweep disposes real recording mounts and continues after a throwing window", async () => {
+    const owned = harness({
+      probe: manifest(async () => ({ create: () => ({}) })),
+    });
+    const first = windowFixture("probe", false);
+    const second = windowFixture("probe", false);
+    const firstDispose = first.semantic.dispose.bind(first.semantic);
+    first.semantic.dispose = () => {
+      throw new Error("detach failed");
+    };
+    owned.runtime.registerWindow("probe", first.semantic);
+    owned.runtime.registerWindow("probe", second.semantic);
+
+    owned.runtime.killApp("probe");
+
+    expect(first.semantic.lifecycle).toBe("mounted");
+    expect(second.semantic.lifecycle).toBe("disposed");
+    expect(second.environment.mountedRoots).toBe(0);
+    expect(second.renderer.unmounts).toHaveLength(1);
+    expect(
+      second.renderer.commands.some(
+        (command) => command.type === "window-frame" && command.command.type === "detach",
+      ),
+    ).toBe(false);
+    first.semantic.dispose = firstDispose;
+    first.semantic.dispose();
+    first.environment.dispose();
+    second.environment.dispose();
     await owned.runtime.dispose();
   });
 
@@ -488,30 +622,17 @@ describe("launch transactions", () => {
   });
 });
 
-function windowFixtures(id: string, document: boolean) {
-  let connected = true;
-  const semantic = {
-    instanceKey: () => (document ? "doc-1" : null),
-    isDocument: () => document,
-    frameState: () => ({ minimized: false }),
-    frame: () => ({ left: 1, top: 2, width: 300, height: 200 }),
-    setGeometry: () => {},
-  } as unknown as Window;
-  const handle = {
-    app: () => id,
-    group: () => null,
-    clusterLead: () => true,
-    isConnected: () => connected,
-    remove: () => {
-      connected = false;
-    },
-  } as unknown as WindowHandle;
-  return { semantic, handle };
+function windowFixture(id: string, document: boolean) {
+  const { environment, renderer } = recordingEnvironment();
+  const semantic = new Window({ frame: { name: id, document } });
+  environment.mount(semantic);
+  semantic.configure({ app: id, instanceKey: document ? "doc-1" : null });
+  return { semantic, environment, renderer };
 }
 
 describe("development replacement ownership", () => {
   test("single-window release disposal cleans the probed instance exactly once", async () => {
-    const { semantic, handle } = windowFixtures("probe", false);
+    const { semantic, environment } = windowFixture("probe", false);
     let runtime!: AppRuntime;
     let nextQuits = 0;
     const previous: AppInstance = {};
@@ -523,12 +644,9 @@ describe("development replacement ownership", () => {
       },
       adopt: async () => {},
     };
-    ({ runtime } = harness(
-      { probe: manifest(async () => ({ create: () => previous })) },
-      { semanticWindow: () => semantic },
-    ));
+    ({ runtime } = harness({ probe: manifest(async () => ({ create: () => previous })) }));
     await runtime.loadAppModule("probe");
-    runtime.registerWindow("probe", handle);
+    runtime.registerWindow("probe", semantic);
     const next: AppInstance = { onQuit: () => nextQuits++ };
     next.development = {
       instance: next,
@@ -543,10 +661,11 @@ describe("development replacement ownership", () => {
       await runtime.dispose();
     });
     expect(nextQuits).toBe(1);
+    environment.dispose();
   });
 
   test("document release disposal cleans the newly created instance exactly once", async () => {
-    const { semantic, handle } = windowFixtures("probe", true);
+    const { semantic, environment } = windowFixture("probe", true);
     let runtime!: AppRuntime;
     let nextQuits = 0;
     const development: AppRuntimeDevelopmentHost = {
@@ -560,10 +679,10 @@ describe("development replacement ownership", () => {
     };
     ({ runtime } = harness(
       { probe: manifest(async () => ({ create: () => ({}) })) },
-      { development, semanticWindow: () => semantic },
+      { development },
     ));
     await runtime.loadAppModule("probe");
-    runtime.registerWindow("probe", handle);
+    runtime.registerWindow("probe", semantic);
     await captureUnhandled(async () => {
       await expect(
         runtime.replaceAppModuleForDevelopment("probe", {
@@ -573,17 +692,18 @@ describe("development replacement ownership", () => {
       await runtime.dispose();
     });
     expect(nextQuits).toBe(1);
+    environment.dispose();
   });
 
   test("dispose cancels development-host loading without awaiting the external promise", async () => {
-    const { semantic, handle } = windowFixtures("probe", true);
+    const { semantic, environment } = windowFixture("probe", true);
     const development = deferred<AppRuntimeDevelopmentHost>();
     const { runtime } = harness(
       { probe: manifest(async () => ({ create: () => ({}) })) },
-      { development: () => development.promise, semanticWindow: () => semantic },
+      { development: () => development.promise },
     );
     await runtime.loadAppModule("probe");
-    runtime.registerWindow("probe", handle);
+    runtime.registerWindow("probe", semantic);
     await captureUnhandled(async () => {
       const replacing = runtime.replaceAppModuleForDevelopment("probe", {
         create: () => ({ onQuit: () => {} }),
@@ -592,5 +712,6 @@ describe("development replacement ownership", () => {
       await expect(replacing).rejects.toBeInstanceOf(AppRuntimeDisposedError);
       development.reject(new Error("late development host failure"));
     });
+    environment.dispose();
   });
 });

@@ -14,7 +14,7 @@ import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
-import { windowAt, windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
+import { windowAt, windowHandle } from "../sdk/platform/window.ts";
 import { semanticWindowHandle, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 import { clearWindowInstances } from "./window-manager/window-instance.ts";
 import { browserPersistentValueStore } from "../sdk/platform/renderer/browser-persistent-storage.ts";
@@ -26,8 +26,6 @@ import { setPersistentValueStore } from "../sdk/platform/renderer/persistent-sto
 // <yore-table> is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
 // elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
 // construct them directly (Phase 2b) — so this bridge imports none of them.
-
-type CbWindow = WindowHandle;
 
 setPersistentValueStore(browserPersistentValueStore());
 
@@ -118,23 +116,16 @@ export function toolkitApp<T>(
   }
 
   async function show() {
-    const nativeWindow = await mountWindow({
+    const win = await mountWindow({
       ...opts,
       // mountWindow's onClose is captured at the first mount for the life of a
       // singleton window, so a tray app's × routes through the per-window map
       // (like the close hook) and reaches the hot-rebuilt module's `hide`.
-      onClose: opts.hideOnClose
-        ? (closing: CbWindow) => {
-            const appWindow = semanticWindowForHandle(closing);
-            (appWindow && windowHideHooks.get(appWindow))?.();
-          }
-        : undefined,
-      setup(_win: CbWindow, appWindow: Window) {
+      onClose: opts.hideOnClose ? (closing) => windowHideHooks.get(closing)?.() : undefined,
+      setup(appWindow) {
         adopt(appWindow);
       },
     });
-    const win = semanticWindowForHandle(nativeWindow);
-    if (!win) throw new Error("mounted toolkit window has no semantic identity");
     showWindowGroup(win);
     const value = instances.get(win);
     if (value !== undefined) await hooks.onShow?.(value);
@@ -288,20 +279,13 @@ export async function mountToolkitInstanceWindow<T>(
 ): Promise<{ win: Window; value: T }> {
   const manifest: WindowManifest = {
     ...opts,
-    onClose: opts.onClose
-      ? (nativeWindow) => {
-          const appWindow = semanticWindowForHandle(nativeWindow);
-          if (appWindow) return opts.onClose?.(appWindow);
-        }
-      : undefined,
-    setup(_win: CbWindow, appWindow: Window) {
+    onClose: opts.onClose,
+    setup(appWindow) {
       instanceGenerations.set(appWindow, appWindow.beginContentGeneration());
       instanceValues.set(appWindow, build(appWindow));
     },
   };
-  const win = await mountWindow(manifest);
-  const appWindow = semanticWindowForHandle(win);
-  if (!appWindow) throw new Error("mounted toolkit window has no semantic identity");
+  const appWindow = await mountWindow(manifest);
   if (rebuildPending.has(appWindow)) {
     // A cache hit on a window the dev loop released: build the NEW module's
     // view into the same frame (the old generation was disposed on release).
@@ -312,7 +296,9 @@ export async function mountToolkitInstanceWindow<T>(
     // by the FIRST mount with the old module's cfg; point it at the new one.
     if (opts.document) {
       const { installDocumentWindow } = await import("./document-window.ts");
-      installDocumentWindow(win, opts.document);
+      const nativeWindow = semanticWindowHandle(appWindow);
+      if (!nativeWindow) throw new Error("mounted toolkit window has no native host peer");
+      installDocumentWindow(nativeWindow, opts.document);
     }
     const settled = rebuildSettled.get(appWindow);
     rebuildSettled.delete(appWindow);
@@ -476,18 +462,11 @@ export async function mountToolkitWindow<T>(
   let value: T | undefined;
   const windowManifest: WindowManifest = {
     ...manifest,
-    onClose: manifest.onClose
-      ? (nativeWindow) => {
-          const appWindow = semanticWindowForHandle(nativeWindow);
-          if (appWindow) return manifest.onClose?.(appWindow);
-        }
-      : undefined,
-    setup(_nativeWindow: CbWindow, appWindow: Window) {
+    onClose: manifest.onClose,
+    setup(appWindow) {
       value = build(appWindow);
     },
   };
-  const win = await mountWindow(windowManifest);
-  const appWindow = semanticWindowForHandle(win);
-  if (!appWindow) throw new Error("mounted toolkit window has no semantic identity");
+  const appWindow = await mountWindow(windowManifest);
   return { win: appWindow, value };
 }

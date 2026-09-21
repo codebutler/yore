@@ -16,6 +16,7 @@
 import { on as busOn, emit as busEmit } from "../bus.ts";
 import { subscribe as vfsSubscribe } from "../vfs/index.ts";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../window-actions.ts";
+import type { WindowClosedSettlement } from "../window-close-events.ts";
 import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.ts";
 import { listOwnedTopics } from "./dictionary.ts";
 import { windowAt } from "../../sdk/platform/window.ts";
@@ -112,8 +113,13 @@ export function installScriptingBridges() {
 
   // window.* — wrap the existing cb.window.* topics with sanitized snapshots
   unsubs.push(
-    busOn(TOPIC_WINDOW_CLOSED, (winEl: unknown) => {
-      busEmit("window.closed", snapshotWindow(winEl));
+    busOn<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, (settlement) => {
+      const appWindow = settlement.window;
+      busEmit("window.closed", {
+        app: appWindow.app() || null,
+        label: appWindow.label() || null,
+        group: appWindow.group() || null,
+      });
     }),
   );
   unsubs.push(

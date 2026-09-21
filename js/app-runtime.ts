@@ -1,13 +1,13 @@
 import type { Window } from "../sdk/gui/toolkit.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
 import type { AppInstance, AppManifest, AppModule, CreatableFile } from "./app-registry-types.ts";
+import type { WindowClosedSettlement } from "./window-close-events.ts";
 
 type RuntimeTimer = ReturnType<typeof setTimeout>;
 
 export interface AppRuntimeEvents {
   processesChanged(): void;
   servicesChanged(): void;
-  onWindowClosed(handler: (frame: WindowHandle) => void): () => void;
+  onWindowClosed(handler: (settlement: WindowClosedSettlement) => void): () => void;
 }
 
 export interface AppRuntimeScheduling {
@@ -20,18 +20,16 @@ export interface AppRuntimeScheduling {
 
 export interface TransitionalWindowPolicy {
   readonly showHideMilliseconds: number;
-  frameState(handle: WindowHandle): { readonly closed: boolean };
-  semanticWindow(handle: WindowHandle): Window | null;
-  close(handle: WindowHandle): Promise<boolean>;
+  close(appWindow: Window): Promise<boolean>;
 }
 
 export interface AppRuntimeDevelopmentHost {
   isInstanceWindow(appWindow: Window): boolean;
   currentPath(appWindow: Window): Promise<string | null> | string | null;
   stat(path: string): Promise<unknown>;
-  activeWindow(): WindowHandle | null;
+  activeWindow(): Window | null;
   minimizeWindow(appWindow: Window): void;
-  showWindowGroup(appWindow: Window | WindowHandle): void;
+  showWindowGroup(appWindow: Window): void;
   releaseInstanceWindow(appWindow: Window): void;
   instanceWindowRebuilt(appWindow: Window): Promise<unknown>;
 }
@@ -196,7 +194,7 @@ export function createAppRuntime({
     module: AppModule | null;
     instance: AppInstance | null;
     instanceOwner: RuntimeOperation | null;
-    windows: Set<WindowHandle>;
+    windows: Set<Window>;
     // Tray registrations are value identities owned by the tray widget layer;
     // keeping DOM elements here would couple process lifetime to one renderer.
     tray: Map<object, (() => void) | null>;
@@ -225,12 +223,11 @@ export function createAppRuntime({
       this.tearingDown = false;
     }
     hasLiveWindow() {
-      // A window is "live" if it's both still mounted in the DOM and not
-      // marked closed. Apps that w.remove() directly (without calling
-      // unregisterWindow) leave detached refs in the Set; isConnected
-      // catches those instead of trusting them as alive.
+      // Runtime ownership follows the semantic mounted lifetime. The browser
+      // mount boundary disposes that lifetime on native disconnect; no native
+      // connectivity query crosses into this runtime.
       for (const w of this.windows) {
-        if (w.isConnected() && !windowPolicy.frameState(w).closed) return true;
+        if (w.lifecycle === "mounted" && !w.isClosed()) return true;
       }
       return false;
     }
@@ -369,25 +366,25 @@ export function createAppRuntime({
 
   // Registry-internal hooks for window + tray auto-registration. Imported
   // by app-mount.js and taskbar/tray.js, not by app code.
-  function registerWindow(id: string, win: WindowHandle) {
+  function registerWindow(id: string, win: Window) {
     if (!id || !win) return;
     ensureRecord(id).windows.add(win);
     notifyProcessesChanged();
   }
-  function unregisterWindow(id: string, win: WindowHandle) {
+  function unregisterWindow(id: string, win: Window) {
     const rec = processes.get(id);
     if (!rec) return;
     rec.windows.delete(win);
     notifyProcessesChanged();
   }
 
-  /** Native frame roster reserved for registry/window-manager policy. */
-  function systemWindowHandles(id: string): WindowHandle[] {
+  /** Mounted semantic window roster reserved for registry policy. */
+  function systemWindows(id: string): Window[] {
     const rec = processes.get(id);
     if (!rec) return [];
-    const out: WindowHandle[] = [];
-    for (const handle of rec.windows) {
-      if (handle.isConnected() && !windowPolicy.frameState(handle).closed) out.push(handle);
+    const out: Window[] = [];
+    for (const appWindow of rec.windows) {
+      if (appWindow.lifecycle === "mounted" && !appWindow.isClosed()) out.push(appWindow);
     }
     return out;
   }
@@ -399,12 +396,7 @@ export function createAppRuntime({
   // for the focus-existing-or-mount-new pattern when they choose not to
   // rely on the cache.
   function appWindows(id: string): Window[] {
-    const out: Window[] = [];
-    for (const handle of systemWindowHandles(id)) {
-      const semanticWindow = windowPolicy.semanticWindow(handle);
-      if (semanticWindow) out.push(semanticWindow);
-    }
-    return out;
+    return systemWindows(id);
   }
   /** True when the app has at least one open (connected, not closed) window
    *  that isn't minimized. */
@@ -594,7 +586,7 @@ export function createAppRuntime({
       rec._quitting = true;
       const revision = ++rec.operationRevision;
       // Lead/ungrouped windows only — closeWindow handles cluster members.
-      const leads = systemWindowHandles(id).filter((w) => !w.group() || w.clusterLead());
+      const leads = systemWindows(id).filter((w) => !w.group() || w.isGroupLead());
       for (const w of leads) {
         let closed = false;
         try {
@@ -662,7 +654,10 @@ export function createAppRuntime({
     rec.teardowns.clear();
     for (const win of owned.windows) {
       try {
-        win.remove();
+        // dispose() owns the complete semantic mount. Window.detach() is only
+        // a renderer command and Recording intentionally records it without
+        // retiring the MountedWidgetTree.
+        win.dispose();
       } catch {}
     }
     for (const onOwnerTeardown of owned.tray) {
@@ -884,7 +879,7 @@ export function createAppRuntime({
         // frame, and a minimize whose frame state moves underneath it (the
         // activation change) abandons itself.
         const restoreMinimized = targets.filter((t) => t.minimized);
-        const restoreActive = activeBefore?.isConnected() ? activeBefore : null;
+        const restoreActive = activeBefore?.lifecycle === "mounted" ? activeBefore : null;
         const settle = () => delayOperation(windowPolicy.showHideMilliseconds + 20);
         if (restoreActive) {
           await settle();
@@ -1011,12 +1006,17 @@ export function createAppRuntime({
   // cycles. Hidden windows (minimize, or a tray app's onClose) stay
   // connected and remain registered for re-show. Defer maybeQuit one tick so
   // every cluster member is settled before it re-checks.
-  const unsubscribeWindowClosed = events.onWindowClosed((win) => {
-    const id = win.app();
+  const unsubscribeWindowClosed = events.onWindowClosed((settlement) => {
+    const appWindow = settlement.window;
+    const id = appWindow.app();
     if (!id) return;
     const rec = processes.get(id);
-    if (!win.isConnected()) unregisterWindow(id, win);
-    if (!rec) return;
+    // A close source can be shared by multiple runtimes, and a delayed
+    // settlement can outlive the process generation that owned its window.
+    // Admit only the exact semantic Window owned by the current record before
+    // unregistering, notifying subscribers, or scheduling maybe-quit work.
+    if (!rec?.windows.has(appWindow)) return;
+    if (settlement.disposition === "detached") unregisterWindow(id, appWindow);
     scheduleOperation(() => {
       if (processes.get(id) === rec && !rec.keepsRunning()) discardRecord(id, rec);
     }, 0);
@@ -1036,9 +1036,8 @@ export function createAppRuntime({
         icon: entry?.icon || null,
         kind: entry?.kind || "app",
         isVisual: VISUAL_KINDS.has(entry?.kind ?? ""),
-        windowCount: [...rec.windows].filter(
-          (w) => w.isConnected() && !windowPolicy.frameState(w).closed,
-        ).length,
+        windowCount: [...rec.windows].filter((w) => w.lifecycle === "mounted" && !w.isClosed())
+          .length,
         hasTray: rec.tray.size > 0,
       });
     }

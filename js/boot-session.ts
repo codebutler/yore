@@ -24,8 +24,9 @@ import { loginChime, logoutChime } from "./system-sounds.ts";
 import { confirmDialog } from "./dialog.ts";
 import { lockScreen } from "./screensaver-orchestrator.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
+import { semanticWindowHandle } from "./window-manager/semantic-window.ts";
 import {
   dismissBootCurtain,
   mountBootCurtain as mountBootCurtainSurface,
@@ -121,8 +122,10 @@ function mountPanel({
     // The DOM renderer supplies the universal layered base for this toolkit body.
     body: [body, buttons],
   }).then((win) => {
-    win.setDialogDismissAction(onDismiss || (() => {}));
-    win.setCloseAction(onDismiss || (() => {}));
+    const frame = semanticWindowHandle(win);
+    if (!frame) throw new Error("boot panel has no native host peer");
+    frame.setDialogDismissAction(onDismiss || (() => {}));
+    frame.setCloseAction(onDismiss || (() => {}));
     return win;
   });
 }
@@ -294,7 +297,7 @@ export function showLogin({
 
       let off: (() => void) | null = null;
       let finished = false;
-      let win: WindowHandle | null = null;
+      let win: Window | null = null;
       const finish = async (commit: boolean) => {
         if (finished) return;
         let name = "";
@@ -308,7 +311,7 @@ export function showLogin({
           loginChime(); // fire-and-forget; plays as the panel closes / curtain lifts
         }
         if (off) off();
-        win?.takeModalTeardown()?.(); // close the login modal
+        if (win) semanticWindowHandle(win)?.takeModalTeardown()?.(); // close the login modal
         if (ownCurtain) dismissBootCurtain(c); // Log Off: lift its own curtain
         // boot: leave the curtain for runBootSession to lift
         resolve();
@@ -426,10 +429,10 @@ export function showLogOffDialog() {
 
       let off: (() => void) | null = null;
       let finished = false;
-      let win: WindowHandle | null = null;
+      let win: Window | null = null;
       const close = () => {
         if (off) off();
-        win?.takeModalTeardown()?.();
+        if (win) semanticWindowHandle(win)?.takeModalTeardown()?.();
         dismissBootCurtain(c);
       };
       const finish = async (commit: boolean) => {
@@ -502,7 +505,7 @@ function showMobileWarning() {
 
       let off: (() => void) | null = null;
       let finished = false;
-      let win: WindowHandle | null = null;
+      let win: Window | null = null;
       const finish = () => {
         if (finished) return;
         finished = true;
@@ -510,7 +513,7 @@ function showMobileWarning() {
           writeLocalStorage(MOBILE_WARN_KEY, "1");
         }
         if (off) off();
-        win?.takeModalTeardown()?.();
+        if (win) semanticWindowHandle(win)?.takeModalTeardown()?.();
         resolve();
       };
       ok.onClick(finish);

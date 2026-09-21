@@ -214,7 +214,7 @@ import { desktopEnvironment } from "./ui-environment.ts";
 //                   setup on subsequent shows — re-mounts (after a
 //                   maybeQuit sweep) re-run setup on the fresh window.
 //
-// Returns the mounted semantic WindowHandle. Native frame/body realization stays
+// Returns the mounted semantic Window. Native frame/body realization stays
 // inside the platform renderer boundary.
 
 import { CELL } from "./state.ts";
@@ -227,7 +227,7 @@ import { hostsEnabled, wrapWindow } from "../sdk/platform/compositor.ts";
 import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import type { DocumentCfg } from "./document-window.ts";
-import { desktopRoot, type WindowHandle } from "../sdk/platform/window.ts";
+import { desktopRoot } from "../sdk/platform/window.ts";
 
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
@@ -237,6 +237,7 @@ import {
   frameStateFor,
   registerSemanticWindow,
   semanticWindowForHandle,
+  semanticWindowHandle,
 } from "./window-manager/semantic-window.ts";
 import { drainPendingWindowReveals } from "./window-manager/deferred-window-reveals.ts";
 
@@ -284,7 +285,7 @@ export interface WindowManifest {
   sticky?: boolean;
   alwaysOnTop?: boolean;
   modal?: boolean;
-  sheet?: WindowHandle | SemanticWindow | null;
+  sheet?: SemanticWindow | null;
   classNames?: string;
   trayId?: string;
   aspectBody?: string;
@@ -307,7 +308,7 @@ export interface WindowManifest {
   dockAlign?: "start" | "center" | "end";
   dockFitHeight?: boolean | string;
   dockFitWidth?: boolean;
-  onClose?: (win: WindowHandle) => void | Promise<void>;
+  onClose?: (win: SemanticWindow) => void | Promise<void>;
   /** Legacy no-op — shadow isolation is mandatory now, but callers still
    *  pass the flag. Accepted so those manifests keep type-checking. */
   isolated?: boolean;
@@ -318,7 +319,7 @@ export interface WindowManifest {
   body?: BodyNode | Promise<BodyNode> | (() => BodyNode | Promise<BodyNode>);
   /** Post-mount semantic setup. Native frame and ShadowRoot ownership stay
    *  inside the renderer; callers receive only typed window capabilities. */
-  setup?: (win: WindowHandle, appWindow: SemanticWindow) => unknown;
+  setup?: (appWindow: SemanticWindow) => unknown;
 }
 
 // Cascade tracker for lazy-mounted windows. Each new window without an
@@ -352,17 +353,24 @@ function cascadePosition() {
 }
 
 // Window cache, keyed by `${app}:${instanceKey}` or just `${app}` for
-// singletons. Holds either the live yore-window or a pending mount
+// singletons. Holds either the live semantic Window or a pending mount
 // Promise (so two concurrent mountWindow calls for the same key share
-// one mount). Stale entries (yore-window removed from the DOM by
-// maybeQuit's sweep) are detected via isConnected and rebuilt on
-// the next call.
-type CacheEntry = WindowHandle | Promise<WindowHandle>;
+// one mount). A disposed semantic lifetime is stale. Until B2/C makes host
+// health mount-owned, the browser adapter also rejects a disconnected private
+// peer synchronously so an external DOM removal cannot win the observer race.
+type CacheEntry = SemanticWindow | Promise<SemanticWindow>;
 const cachedWindows = new Map<string, CacheEntry>();
 
 // A cache entry is either the live window or the still-pending mount.
-function isPending(entry: CacheEntry): entry is Promise<WindowHandle> {
+function isPending(entry: CacheEntry): entry is Promise<SemanticWindow> {
   return typeof (entry as { then?: unknown }).then === "function";
+}
+
+// The semantic lifecycle is authoritative for ownership. The private DOM
+// peer check closes the narrow MutationObserver gap after an external host
+// removal but before frame.onDisconnect has disposed the semantic mount.
+function isCachedWindowMounted(win: SemanticWindow): boolean {
+  return win.lifecycle === "mounted" && semanticWindowHandle(win)?.isConnected() === true;
 }
 
 function cacheKey(manifest: WindowManifest) {
@@ -381,23 +389,23 @@ function persistKey(manifest: WindowManifest) {
   return cacheKey(manifest);
 }
 
-// Look up a previously-mounted yore-window by app id and (optional)
+// Look up a previously-mounted semantic Window by app id and (optional)
 // instanceKey, without mounting. Returns null when no entry exists,
-// the mount is still pending, or the window has been removed from the
-// DOM. Use this when you need to check for an existing instance
+// the mount is still pending, the semantic lifetime is disposed, or its
+// temporary browser peer has disconnected. Use this when you need to check for an existing instance
 // (e.g. focus-vs-reopen flows) without triggering a fresh mount.
 export function getInstanceWindow(
   appId: string,
   instanceKey?: string | number | null,
-): WindowHandle | null {
+): SemanticWindow | null {
   const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
   const entry = cachedWindows.get(key);
   if (!entry || isPending(entry)) return null;
-  return entry.isConnected() ? entry : null;
+  return isCachedWindowMounted(entry) ? entry : null;
 }
 
 // Back-compat alias for surf — same as getInstanceWindow without a key.
-export function getSingletonWindow(appId: string): WindowHandle | null {
+export function getSingletonWindow(appId: string): SemanticWindow | null {
   return getInstanceWindow(appId);
 }
 
@@ -412,7 +420,7 @@ export function clearInstanceCache(appId: string, instanceKey?: string | number 
   cachedWindows.delete(key);
 }
 
-// All live yore-windows for an app, across every instanceKey. Skips
+// All live semantic Windows for an app, across every instanceKey. Skips
 // pending mounts and detached entries. Used by apps that need to walk
 // every open instance (e.g. flushing all paint canvases on pagehide).
 export function getAllInstanceWindows(appId: string): SemanticWindow[] {
@@ -421,10 +429,7 @@ export function getAllInstanceWindows(appId: string): SemanticWindow[] {
   for (const [key, entry] of cachedWindows) {
     if (key !== appId && !key.startsWith(prefix)) continue;
     if (!entry || isPending(entry)) continue;
-    if (entry.isConnected()) {
-      const appWindow = semanticWindowForHandle(entry);
-      if (appWindow) out.push(appWindow);
-    }
+    if (isCachedWindowMounted(entry)) out.push(entry);
   }
   return out;
 }
@@ -440,7 +445,7 @@ export async function mountWindow(manifest: WindowManifest) {
     const cached = cachedWindows.get(key);
     if (cached) {
       const resolved = await cached;
-      if (resolved && resolved.isConnected()) return resolved;
+      if (resolved && isCachedWindowMounted(resolved)) return resolved;
       cachedWindows.delete(key);
     }
     const promise = doMountWindow(manifest);
@@ -550,9 +555,7 @@ async function doMountWindow(manifest: WindowManifest) {
     userClosed: manifest.userClosed,
   });
   if (manifest.onClose) {
-    frame.setCloseAction((win) => {
-      if (win) manifest.onClose?.(win);
-    });
+    frame.setCloseAction(() => manifest.onClose?.(appWindow));
   }
   // Initial dimensions, applied as inline style (the one authoritative
   // sizing path — the frame itself has no width/height fallback). Manifest
@@ -710,13 +713,9 @@ async function doMountWindow(manifest: WindowManifest) {
     // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
     // the modal path so the dialog helper handles both uniformly.
     if (manifest.sheet) {
-      const parent =
-        manifest.sheet instanceof windowModule.Window
-          ? rendererModule.applicationWindowHandle(manifest.sheet.id)
-          : manifest.sheet;
+      const parent = rendererModule.applicationWindowHandle(manifest.sheet.frameId());
       if (!parent) throw new Error("sheet parent Window is not mounted");
-      const semanticParent = semanticWindowForHandle(parent);
-      if (!semanticParent) throw new Error("sheet parent has no semantic Window");
+      const semanticParent = manifest.sheet;
       const sheetAttachment = attachSheet(frame, parent, {
         onDismiss: () => frame.dialogDismiss(),
         parentZIndex: () => semanticParent.authoredGeometry().zIndex ?? 0,
@@ -795,7 +794,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // registerTrayIcon (trayOwnerFor returns null for non-APPS).
   // Registering them anyway makes maybeQuit see an "alive=false"
   // record on first hide and yank the window mid-fade.
-  if (manifest.app && APPS[manifest.app]) registerWindow(manifest.app, frame);
+  if (manifest.app && APPS[manifest.app]) registerWindow(manifest.app, appWindow);
 
   // Persist user-applied geometry. Drag/resize end announces a settle
   // through the platform handle (`onGeomSettled` — the former
@@ -895,9 +894,9 @@ async function doMountWindow(manifest: WindowManifest) {
     maximizeWindow(frame);
   }
   if (typeof manifest.setup === "function") {
-    await manifest.setup(frame, appWindow);
+    await manifest.setup(appWindow);
   }
-  return frame;
+  return appWindow;
 }
 
 // Set (or clear) a custom raster icon for a window. Used by apps whose
@@ -908,7 +907,7 @@ async function doMountWindow(manifest: WindowManifest) {
 // Task-buttons (and any future window-list renderer) read this via a
 // MutationObserver on the `data-icon-img` attribute, so the taskbar
 // refreshes on every change. Pass null/undefined to clear.
-export function setWindowIcon(win: WindowHandle | null | undefined, imageUrl?: string | null) {
+export function setWindowIcon(win: SemanticWindow | null | undefined, imageUrl?: string | null) {
   if (!win) return;
   win.setIconImage(imageUrl);
 }

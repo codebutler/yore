@@ -3,12 +3,12 @@
 // creates the browser generation's one runtime and binds the historical named
 // exports to it while callers migrate to an explicit composition root.
 import { scheduleFrame } from "../sdk/platform/scheduling.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
 import { APPS as STATIC_APPS } from "./app-catalog.ts";
 import { createAppRuntime } from "./app-runtime.ts";
 import { emit as busEmit, on as busOn } from "./bus.ts";
 import { closeWindow, SHOW_HIDE_MS, TOPIC_WINDOW_CLOSED } from "./window-actions.ts";
-import { frameStateFor, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
+import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
+import type { WindowClosedSettlement } from "./window-close-events.ts";
 
 export type {
   AppCreateSpec,
@@ -26,7 +26,7 @@ const legacyRuntime = createAppRuntime({
   events: {
     processesChanged: () => busEmit(TOPIC_PROCESSES_CHANGED),
     servicesChanged: () => busEmit(TOPIC_SERVICES_CHANGED),
-    onWindowClosed: (handler) => busOn<WindowHandle>(TOPIC_WINDOW_CLOSED, handler),
+    onWindowClosed: (handler) => busOn<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, handler),
   },
   scheduling: {
     setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),
@@ -37,8 +37,6 @@ const legacyRuntime = createAppRuntime({
   },
   windows: {
     showHideMilliseconds: SHOW_HIDE_MS,
-    frameState: frameStateFor,
-    semanticWindow: semanticWindowForHandle,
     close: closeWindow,
   },
   // Kept lazy because gui-app.ts imports this compatibility module. Loading
@@ -56,7 +54,10 @@ const legacyRuntime = createAppRuntime({
       isInstanceWindow: guiApp.isInstanceWindow,
       currentPath: documentWindow.currentPath,
       stat: vfs.stat,
-      activeWindow: windowManager.activeWindow,
+      activeWindow: () => {
+        const handle = windowManager.activeWindow();
+        return handle ? semanticWindowForHandle(handle) : null;
+      },
       minimizeWindow: windowActions.minimizeWindow,
       showWindowGroup: windowActions.showWindowGroup,
       releaseInstanceWindow: guiApp.releaseInstanceWindowForDevelopment,

@@ -15,7 +15,6 @@
 
 import { pushHandler } from "./keyboard.ts";
 import type { KeySample } from "../sdk/platform/input.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
 import { frameStateFor, semanticWindowHandle } from "./window-manager/semantic-window.ts";
 import { isMobile } from "./mobile.ts";
@@ -97,7 +96,7 @@ function focusFirstDialogField(semanticBody: WidgetNode | null): boolean {
 // parent window. Keep the slot keyed by the semantic handle so dialogs do not
 // stamp renderer-private state onto a native frame.
 let screenDialog: { reject: () => void } | null = null;
-const sheetDialogs = new WeakMap<WindowHandle, { reject: () => void }>();
+const sheetDialogs = new WeakMap<Window, { reject: () => void }>();
 
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
@@ -168,13 +167,18 @@ function openDialog({
     // be active makes the dialog look like it belongs to an unrelated window.
     // Programs pass a semantic Window; only this internal host integration
     // resolves its renderer-owned frame for the existing sheet mechanism.
-    let parentWin = parent ? semanticWindowHandle(parent) : null;
+    let parentWin = parent ?? null;
+    let parentFrame = parentWin ? semanticWindowHandle(parentWin) : null;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
-    if (mobile) parentWin = null;
-    const resizable = mobile ? null : resize;
-    if (parentWin && !parentWin.isConnected()) {
+    if (mobile) {
       parentWin = null;
+      parentFrame = null;
+    }
+    const resizable = mobile ? null : resize;
+    if (parentWin && !parentFrame?.isConnected()) {
+      parentWin = null;
+      parentFrame = null;
     }
     // Concurrency: replace any existing dialog on the same target.
     if (parentWin) {
@@ -188,7 +192,7 @@ function openDialog({
     // The semantic Window owns and disposes the mounted widget tree.
     let settled = false;
     let offKeys: (() => void) | null = null;
-    let win: WindowHandle | null = null;
+    let win: Window | null = null;
     const slot = { reject: () => resolveWith(cancelValue) };
     function resolveWith(value: unknown) {
       if (settled) return;
@@ -199,8 +203,9 @@ function openDialog({
       } else if (screenDialog === slot) screenDialog = null;
       // The sheet/modal teardown owns the window widget tree. It must run
       // before resolution so a sheet's genie animation can capture live content.
-      const sheetTd = win?.takeSheetTeardown();
-      const modalTd = win?.takeModalTeardown();
+      const frame = win ? semanticWindowHandle(win) : null;
+      const sheetTd = frame?.takeSheetTeardown();
+      const modalTd = frame?.takeModalTeardown();
       const finish = () => resolve(value);
       try {
         const tdResult = sheetTd?.() ?? modalTd?.();
@@ -327,15 +332,18 @@ function openDialog({
         if (settled) {
           // Open was cancelled before mount finished — tear down chrome, then
           // drop widgets (same dispose-after-teardown order as resolveWith).
-          const sheetTd = win.takeSheetTeardown();
-          const modalTd = win.takeModalTeardown();
+          const frame = semanticWindowHandle(win);
+          const sheetTd = frame?.takeSheetTeardown();
+          const modalTd = frame?.takeModalTeardown();
           void Promise.resolve(sheetTd?.() ?? modalTd?.());
           return;
         }
         // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
-        win.setDialogDismissAction(() => resolveWith(cancelValue));
+        const frame = semanticWindowHandle(win);
+        if (!frame) throw new Error("dialog has no native host peer");
+        frame.setDialogDismissAction(() => resolveWith(cancelValue));
         // Titlebar × → closeWindow → this action.
-        win.setCloseAction(() => resolveWith(cancelValue));
+        frame.setCloseAction(() => resolveWith(cancelValue));
         // Enter accepts; Escape cancels. A sheet only responds while its parent
         // is the active window (so a background sheet doesn't eat the keystroke)
         // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
@@ -343,7 +351,7 @@ function openDialog({
         // sheet must consume Esc here, or it would fall through to the parent's
         // own Escape handler and close the parent out from under the sheet.
         offKeys = pushHandler("yore-dialog", (e: KeySample) => {
-          if (parentWin && !frameStateFor(parentWin).active && parentWin.canActivate())
+          if (parentFrame && !frameStateFor(parentFrame).active && parentFrame.canActivate())
             return false;
           if (e.key === "Escape") {
             resolveWith(cancelValue);
@@ -516,7 +524,7 @@ export function progressDialog({
   close: () => void;
 } {
   let settled = false;
-  let win: WindowHandle | null = null;
+  let win: Window | null = null;
   let labelRef: { text: (s: string) => void } | null = null;
   let barRef: { value: (v: number | null) => unknown } | null = null;
   // Buffer a setProgress() call that lands before the async mount resolves,
@@ -525,7 +533,7 @@ export function progressDialog({
   // Captured from the dynamic window-actions import (static import would cycle:
   // window-actions.js imports confirmDialog from here). destroyWindowGroup
   // removes the floating window WITHOUT re-entering its close-action policy.
-  let destroyFn: ((w: WindowHandle) => void) | null = null;
+  let destroyFn: ((w: Window) => void) | null = null;
 
   function teardown() {
     if (settled) return;
@@ -596,7 +604,9 @@ export function progressDialog({
         // closeWindow recursion). No global Esc handler: this
         // is a non-modal floating window, so it must not swallow Escape from
         // the rest of the (still-usable) desktop — Cancel / × are the outs.
-        win.setCloseAction(() => doCancel());
+        const frame = semanticWindowHandle(win);
+        if (!frame) throw new Error("progress dialog has no native host peer");
+        frame.setCloseAction(() => doCancel());
       });
     },
   );

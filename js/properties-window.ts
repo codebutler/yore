@@ -17,10 +17,10 @@ import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
 import { closeWindow } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
 
 // mountWindow stamps setTitle on the renderer-owned frame; type it locally.
-type PropsWin = WindowHandle;
+type PropsWin = Window;
 
 // The slice of a VFS entry this window reads (structural — callers pass
 // desktop/Filer entries of varying shapes).
@@ -299,7 +299,7 @@ function repaint(
   opts: { onRestore?: () => void },
 ) {
   void buildBody(entry, opts, body);
-  win.setTitle((entry.label || entry.name || "Info").toUpperCase());
+  win.title((entry.label || entry.name || "Info").toUpperCase());
 }
 
 // Read the entry's bytes to learn its size when no cheap field carries it.
@@ -377,5 +377,5 @@ export async function showProperties(entry: PropsEntry) {
   });
 
   // Drop the subscription when the window leaves the desktop.
-  win.onDisconnect(unfollow);
+  win.own(unfollow);
 }

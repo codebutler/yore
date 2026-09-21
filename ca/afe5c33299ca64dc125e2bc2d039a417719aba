@@ -1,0 +1,94 @@
+js/linux/wayland-window-host.ts
+  s_8b3de3bc9292e2::t_760f1239eda74d 10-14,100-102,107-109
+js/app-registry.ts
+  s_8b3de3bc9292e2::t_beb7f08b8ab6e6 10-11,29,57-60
+js/app-mount.ts
+  s_8b3de3bc9292e2::t_25f255f2c01780 217
+  s_8b3de3bc9292e2::t_5979cd70b1f6f6 797
+  s_8b3de3bc9292e2::t_5962d0165b7c5b 356,358-360,392,423
+  s_8b3de3bc9292e2::t_b0ec7571f11f3e 230
+  s_8b3de3bc9292e2::t_b02411d3d0c502 394-395
+  s_8b3de3bc9292e2::t_cb781bcb56fe1b 240,288,311,322,361,365,369-375,400,404,408,432,448,558,716,718,897,899,910
+js/window-manager/index.ts
+  s_8b3de3bc9292e2::t_ef3abc4aa5b90c 30
+  s_8b3de3bc9292e2::t_080c19063a9d7b 186-187
+  s_8b3de3bc9292e2::t_cc6b797654f350 550-554,556-566
+  s_8b3de3bc9292e2::t_7da9195d975a9a 555
+js/scripting/droplets.ts
+  s_8b3de3bc9292e2::t_767ea62084f78b 42,101,199-201
+js/window-manager/window-policy-state.test.ts
+  s_8b3de3bc9292e2::t_cf742da1571ae6 2,18-19,29-31,33-35,39-40,46-50,52-56,60,63-64,68-69,71-72
+js/scripting/system-events.ts
+  s_8b3de3bc9292e2::t_beb7f08b8ab6e6 19,118,122
+  s_8b3de3bc9292e2::t_e273bd422eaf00 116-117
+  s_8b3de3bc9292e2::t_833b3ed8bf4c42 119-121
+js/run-dialog.ts
+  s_8b3de3bc9292e2::t_d702914d2cabfa 1,17,91,321,421,524-525
+js/window-close-events.ts
+  s_8b3de3bc9292e2::t_beb7f08b8ab6e6 1-10
+js/window-manager/window-policy-state.ts
+  s_8b3de3bc9292e2::t_40c8c0a4a9c6c6 31-32,41,46-47,50-51,54-55,58-59,63,66-67,70-71,74-75,79,82,85-86,89-90
+  s_8b3de3bc9292e2::t_080c19063a9d7b 1-2,29
+  s_8b3de3bc9292e2::t_ef3abc4aa5b90c 62
+js/network/status-window.ts
+  s_8b3de3bc9292e2::t_035fecc6592327 17,284-286,330
+js/scripting/system-events.test.ts
+  s_8b3de3bc9292e2::t_4f03438005fce0 1-3,5-14,16-17,21-26,28
+  s_8b3de3bc9292e2::t_ef9153939d3bdf 4,15,18-20,27
+  s_8b3de3bc9292e2::t_ad81abf40e4393 29-46
+js/properties-window.ts
+  s_8b3de3bc9292e2::t_79a3e71fbb22ed 20,23,302,380
+js/app-runtime.ts
+  s_8b3de3bc9292e2::t_ef3abc4aa5b90c 1039-1040
+  s_8b3de3bc9292e2::t_79e98a9168674f 23,386-387,1009-1011,1019
+  s_8b3de3bc9292e2::t_cfee214280a2dc 1014-1018
+  s_8b3de3bc9292e2::t_beb7f08b8ab6e6 3,10,30,32,197,226-228,230,369,374,381-382,385,399,589,657-660,882
+js/window-manager/window-instance.ts
+  s_8b3de3bc9292e2::t_ef3abc4aa5b90c 25-27
+  s_8b3de3bc9292e2::t_080c19063a9d7b 1-3,15
+  s_8b3de3bc9292e2::t_0d227e08a60343 22,31,35,38,45-46,50,53,56
+js/dialog.ts
+  s_8b3de3bc9292e2::t_268cc2e1e93f1d 99,170-171,174-177,179,181,195,206-208,335-337,342-344,346,354,527,536,607-609
+js/window-actions.ts
+  s_8b3de3bc9292e2::t_beb7f08b8ab6e6 46,170,205,215-217,253
+  s_8b3de3bc9292e2::t_ef3abc4aa5b90c 37
+  s_8b3de3bc9292e2::t_828232a628e541 259-266
+  s_8b3de3bc9292e2::t_3a679a3ea19e6e 287
+js/app-runtime.test.ts
+  s_8b3de3bc9292e2::t_7c48df5a6f4ae7 455-490,492,494-495,500-514,518-522,528,538-540,542-549
+  s_8b3de3bc9292e2::t_7c747fc50ebf83 569-573
+  s_8b3de3bc9292e2::t_710be225da0711 491,493,496-499,515-517,523-527,529-537,541
+  s_8b3de3bc9292e2::t_6eed553667c5ba 3-4,14,94,98,120,127-128,420,423-426,432-440,443-447,449,452-454,550-568,574-578,625-630,635,647,649,664,668,682,685,695,699,703,706,715
+js/window-manager/window-instance.test.ts
+  s_8b3de3bc9292e2::t_cf742da1571ae6 2,11-13,17,19-20,22-23,27,33-34,36-40
+js/boot-session.ts
+  s_8b3de3bc9292e2::t_4a9a1942875f4c 300,432,508,516
+  s_8b3de3bc9292e2::t_4b262e1cf22fd1 27,29,125-128
+  s_8b3de3bc9292e2::t_e0d3333c8d3342 314,435
+js/window-actions.test.ts
+  s_8b3de3bc9292e2::t_e638690950b855 12-16,18,151-154,181-184,205-209,217
+  s_8b3de3bc9292e2::t_ef3abc4aa5b90c 166
+js/gui-app.ts
+  s_8b3de3bc9292e2::t_4aadead69be58d 17,119,125,282-283,288,299-301,465-466,470
+  s_8b3de3bc9292e2::t_ef3abc4aa5b90c 124
+js/document-window.ts
+  s_8b3de3bc9292e2::t_3a679a3ea19e6e 553-557,571
+  s_8b3de3bc9292e2::t_2ef754f494ef17 47,479
+  s_8b3de3bc9292e2::t_cc24539d560c10 343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "caafe5c33299ca64dc125e2bc2d039a417719aba",
+  "prompts": {},
+  "sessions": {
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

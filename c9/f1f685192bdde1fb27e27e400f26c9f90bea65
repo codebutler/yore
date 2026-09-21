@@ -1,0 +1,26 @@
+js/apps/scribe/store.test.ts
+  s_ff3849df62acd3::t_ad57132bb40b6c 6,164-274
+  s_ff3849df62acd3::t_1fb8178f27e499 275
+js/apps/scribe/store.ts
+  s_ff3849df62acd3::t_a95a1bdfc58900 140-205
+js/apps/scribe/index.ts
+  s_ff3849df62acd3::t_a95a1bdfc58900 39,50,91,177,222-226,255-259,394,413
+js/apps/scribe/help.md
+  s_ff3849df62acd3::t_a1609d03fd06f0 8-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c9f1f685192bdde1fb27e27e400f26c9f90bea65",
+  "prompts": {},
+  "sessions": {
+    "s_ff3849df62acd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c186-2f55-7fa2-9a0a-95734f28a3d0",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

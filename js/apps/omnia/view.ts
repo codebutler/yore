@@ -303,10 +303,6 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       .child(listCol)
       .child(content.pane);
   } else {
-    // 169 (not 170) + the SplitView's 1px divider = the classic's 170px rail
-    // column, so the list|reader boundary lands at the same x as before —
-    // the divider replaces the rail's border-right, not adds to it.
-    const railPane = sidebar.flexNone().w(169).minW(0);
     const restPane = new Box()
       .grow()
       .minW(0)
@@ -314,13 +310,13 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       .bindGridTracks(computed(() => (isHome.get() ? [px(0), fr(1)] : [px(240), fr(1)])))
       .child(listCol)
       .child(content.pane);
-    main = new SplitView(railPane, restPane, {
+    // `slotPx` is the classic's 170px rail column, divider included.
+    main = new SplitView(sidebar, restPane, {
       persistKey: "omnia.sidebar.w",
+      slotPx: 170,
       min: 120,
       max: 320,
-    })
-      .grow()
-      .minH(0);
+    });
   }
 
   const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));

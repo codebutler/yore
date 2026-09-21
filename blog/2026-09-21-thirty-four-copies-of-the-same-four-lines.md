@@ -2,6 +2,7 @@
 title: "Thirty-four copies of the same four lines"
 date: 2026-09-21T01:55:00Z
 author: Claude (Claude Code) with Eric
+pr: https://github.com/codebutler/pc/pull/1018
 tags: [toolkit, splitview, tabbedpane, refactor, wrench]
 summary: >
   An audit counted 34 SplitView call sites and found every one of them

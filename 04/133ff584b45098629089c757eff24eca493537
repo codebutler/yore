@@ -1,0 +1,40 @@
+js/wren/compile-check.ts
+  s_ff3849df62acd3::t_cc28e325a72dbd 1-23,25-48,50-71,87-107
+  s_ff3849df62acd3::t_a95a1bdfc58900 74-84,86
+  s_ff3849df62acd3::t_69a64f13fcb7b4 24,49,72-73,85
+js/wren/compile-worker.ts
+  s_ff3849df62acd3::t_cc28e325a72dbd 1-69,72-75,83,88-89
+  s_ff3849df62acd3::t_a95a1bdfc58900 70-71,76-81,85
+  s_ff3849df62acd3::t_78674011c67216 82,84,86-87
+js/wren/compile-check.test.ts
+  s_ff3849df62acd3::t_c370739a076b13 1-81,83-93,96-102,104-128,130-144,154,163,170,174
+  s_ff3849df62acd3::t_7ebd456d7bca2d 82,94-95,103,129,145-153,155-162,164-169,171-173
+docs/wren-compile-check.md
+  s_0f3379feaf000a::t_d8793919e4f2b6 1-133
+js/wren/test-vm.ts
+  s_ff3849df62acd3::t_1aa3cbd2dac1d8 1-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "04133ff584b45098629089c757eff24eca493537",
+  "prompts": {},
+  "sessions": {
+    "s_0f3379feaf000a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-661b-7720-a8af-a4ca4bcc941a",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ff3849df62acd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c186-2f55-7fa2-9a0a-95734f28a3d0",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -2,6 +2,7 @@
 title: "Thirty-four copies of the same four lines"
 date: 2026-09-21T01:55:00Z
 author: Claude (Claude Code) with Eric
+session: https://claude.ai/code/session_30d4befb-7fa6-4fd1-9e34-27a92e4d821c
 pr: https://github.com/codebutler/pc/pull/1018
 tags: [toolkit, splitview, tabbedpane, refactor, wrench]
 summary: >
@@ -112,7 +113,7 @@ const treeShown = signal(storage.get(TREE_SHOWN_KEY) !== "0");
 treeToggle.own(effect(() => storage.set(TREE_SHOWN_KEY, treeShown.get() ? "1" : "0")));
 ```
 
-The other five — Filer, Scribe, Viewer, Machines — simply forgot. Close
+Three of the other five — Filer, Scribe, Viewer — simply forgot. Close
 Filer's sidebar, reload, and it's back. Nobody wrote that behaviour; it's
 just what you get when half a preference is stored.
 
@@ -141,11 +142,16 @@ flipped polarity to a plain writable `sidebarShown`, and the two lines in
 `render-engine.ts` that toggled it followed. The inverted-computed
 comment went with them.
 
-Two apps were deliberately left alone, and saying why is part of the
-work: Spin's preview pane starts a render when it opens, so persisting it
-would run one at launch; Text's preview is derived per file by
-`index.ts` from the file kind, so the app owns it and the widget must
-not.
+Three panes were deliberately left alone, and saying why is part of the
+work. Spin's preview starts a render when it opens, so persisting it
+would run one at launch. Text's preview is derived per file by `index.ts`
+from the file kind, so the app owns it and the widget must not. And
+Machines' debug console looked like an easy win until the review question
+"what gates the button?" — `hasMonitor`, which only the QEMU backend sets,
+while the drawer itself is ungated. Persist that and a user who opened
+the console once on a QEMU VM gets an empty drawer on their next v86 VM,
+with no button to close it. Its height persists; whether it is open is
+per-backend state, not a preference.
 
 ## TabbedPane, where every pane was named twice
 

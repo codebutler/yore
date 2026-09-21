@@ -1,0 +1,25 @@
+sdk/gui/widgets/color-picker-panel.ts
+  s_74b7c8f92554a8::t_0efc483e552f5b 449-451
+sdk/gui/widgets/color-picker.ts
+  s_74b7c8f92554a8::t_3a4de44e63c399 138
+sdk/gui/widgets/color-picker.test.ts
+  s_74b7c8f92554a8::t_152cd280798afd 178-214
+sdk/gui/widgets/popover.ts
+  s_74b7c8f92554a8::t_3a4de44e63c399 11,20-26,49-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c6b678674a4f03784742223c9a975e9eb42047ff",
+  "prompts": {},
+  "sessions": {
+    "s_74b7c8f92554a8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "617b3195-3876-48cc-8086-68ec3b6ae6e6",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

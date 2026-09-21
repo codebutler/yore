@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>drawElementImage: where a descendant canvas bitmap lands</title>
+<!-- Standalone: no Yore imports. Open with --enable-features=CanvasDrawElement;
+     for HiDPI use a real --force-device-scale-factor=2, not emulation.
+     Each row nests one canvas (CSS box 200x120 at 40,20) in a host, draws the
+     host with drawElementImage, and reports the bounding box of the drawn
+     bitmap in CSS px. A correct raster reads "40,20 200x120" for every row.
+     Measured on Chrome 153 (2026-09-20): the bitmap is drawn at one bitmap
+     pixel per DEVICE pixel (never fitted to the CSS box), from the origin of
+     the canvas's enclosing paint layer (not its own box, unless the canvas
+     carries a transform), clipped to the CSS box. An <img> of the same bitmap
+     is fitted correctly. A mask-image that hides the canvas removes it from
+     the raster while hit-testing and computed opacity are unchanged. -->
+<style>
+  body { margin: 20px; font: 14px monospace; }
+  td, th { padding: 2px 10px; text-align: left; }
+  .bad { color: #b00; }
+</style>
+<h1>Descendant canvas geometry under drawElementImage</h1>
+<table><thead><tr><th>backing</th><th>variant</th><th>drawn (CSS px)</th><th>hit-test</th><th>opacity</th></tr></thead><tbody id="rows"></tbody></table>
+<script type="module">
+  const d = devicePixelRatio;
+  const rows = document.querySelector('#rows');
+  const WANT = '40,20 200x120';
+  const cases = [
+    [150, 90, 'plain'], [200 * d, 120 * d, 'plain'], [400 * d, 240 * d, 'plain'],
+    [150, 90, 'img'], [200 * d, 120 * d, 'transform'], [150, 90, 'transform'],
+    [150 * d, 90 * d, 'scaled-transform'], [150, 90, 'mask'],
+  ];
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  if (typeof CanvasRenderingContext2D.prototype.drawElementImage !== 'function') {
+    rows.innerHTML = '<tr><td class="bad">drawElementImage unavailable: launch with --enable-features=CanvasDrawElement</td></tr>';
+  } else for (const [bw, bh, variant] of cases) {
+    const host = document.createElement('canvas');
+    host.setAttribute('layoutsubtree', '');
+    host.width = 400 * d; host.height = 300 * d;
+    host.style.cssText = 'width:400px;height:300px;display:block';
+    const scene = document.createElement('div');
+    scene.style.cssText = 'position:relative;width:400px;height:300px;background:white';
+    const bitmap = document.createElement('canvas');
+    bitmap.width = bw; bitmap.height = bh;
+    const g = bitmap.getContext('2d'); g.fillStyle = 'red'; g.fillRect(0, 0, bw, bh);
+    let el = bitmap;
+    if (variant === 'img') { el = new Image(); el.src = bitmap.toDataURL(); await el.decode(); }
+    el.style.cssText = 'position:absolute;left:40px;top:20px;width:200px;height:120px;opacity:.9';
+    if (variant === 'transform') el.style.transform = 'scale(1)';
+    if (variant === 'scaled-transform') {
+      el.style.width = '150px'; el.style.height = '90px';
+      el.style.transformOrigin = '0 0'; el.style.transform = `scale(${4 / 3})`;
+    }
+    if (variant === 'mask') el.style.maskImage = 'linear-gradient(transparent, transparent)';
+    scene.append(el); host.append(scene); document.body.append(host);
+    await frame();
+    await new Promise((resolve) => {
+      host.onpaint = () => {
+        const ctx = host.getContext('2d'); ctx.reset(); ctx.drawElementImage(scene, 0, 0); resolve();
+      };
+      host.requestPaint();
+    });
+    const px = host.getContext('2d').getImageData(0, 0, host.width, host.height).data;
+    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    for (let y = 0; y < host.height; y++) for (let x = 0; x < host.width; x++) {
+      if (px[(y * host.width + x) * 4 + 1] < 200) {
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+      }
+    }
+    const drawn = x1 < 0 ? 'nothing' : `${x0 / d},${y0 / d} ${(x1 - x0 + 1) / d}x${(y1 - y0 + 1) / d}`;
+    const box = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + 5, box.top + 5) === el;
+    const ok = variant === 'mask' ? drawn === 'nothing' : drawn === WANT;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${bw}x${bh}</td><td>${variant}</td><td class="${ok ? '' : 'bad'}">${drawn}</td><td>${hit}</td><td>${getComputedStyle(el).opacity}</td>`;
+    rows.append(tr);
+    host.remove();
+  }
+  document.title += ' (done)';
+</script>

@@ -132,36 +132,3 @@ export function buildInterpretSource(src: string, counter: number) {
   const v = `replR${counter}`;
   return `var ${v} = (${src})\nif (${v} != null) System.print(${v})\n`;
 }
-
-/**
- * Tiny ring buffer for ↑/↓ history. Stays in memory only — survives the
- * REPL session but not the window close.
- */
-export function createHistory() {
-  const items: string[] = [];
-  let cursor = -1;
-  return {
-    push(line: string) {
-      if (!line.trim()) return;
-      if (items[items.length - 1] === line) {
-        cursor = items.length;
-        return;
-      }
-      items.push(line);
-      cursor = items.length;
-    },
-    prev() {
-      if (items.length === 0) return null;
-      if (cursor > 0) cursor--;
-      return items[cursor] ?? null;
-    },
-    next() {
-      if (items.length === 0) return null;
-      if (cursor < items.length) cursor++;
-      return items[cursor] ?? "";
-    },
-    reset() {
-      cursor = items.length;
-    },
-  };
-}

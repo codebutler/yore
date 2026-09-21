@@ -37,19 +37,19 @@ import {
   type DocWin,
 } from "../../document-window.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
-import { createVM } from "../../wren/index.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
 import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
-import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
-  wrenErrorsToDiagnostics,
   createScribeDiagnostics,
   createWrenErrorPrinter,
-  type WrenErrorRecord,
+  type ScribeRuntimeState,
+  runEditor,
+  resetVM,
+  submitReplLine,
 } from "./store.ts";
 import {
   createWindowInstanceKey,
@@ -59,39 +59,20 @@ import {
 
 const SAVE_DEBOUNCE_MS = 400;
 
-type WrenVM = Awaited<ReturnType<typeof createVM>>;
-type History = ReturnType<typeof createHistory>;
-
 // The window handle as Scribe uses it — a DOM-free structural interface
 // (never HTMLElement) naming only the members this file actually reads/
 // writes off the opaque handle `mountToolkitWindow` hands back.
 interface ScribeWin extends DocWin {}
 
-interface ScribeEntry {
+interface ScribeEntry extends ScribeRuntimeState {
   win: ScribeWin;
   view: ScribeView;
   id: string;
   path: string;
   creator: string | null;
-  vm: WrenVM | null;
-  vmBusy: boolean;
-  replBuffer: string;
-  replCounter: number;
-  history: History;
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   ready: Promise<void> | null;
-  // Non-null only while an editor Run is in flight: the VM's single onError
-  // callback also fires for REPL submits and for async Bus handlers, and
-  // neither of those has a line in the editor's document to point at.
-  runErrors: WrenErrorRecord[] | null;
-  // Class names the completion scope knows, i.e. library code — used to
-  // blame a runtime error on the user's frame rather than the stdlib's.
-  libraryClasses: ReadonlySet<string>;
-  diagnostics: ReturnType<typeof createScribeDiagnostics>;
-  // Holds a location-less runtime-error message until a stack frame gives it
-  // a line — see createWrenErrorPrinter.
-  errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
 }
 
 const scribeWindowInstanceKey = createWindowInstanceKey<ScribeEntry>("scribe");
@@ -217,8 +198,6 @@ export function create() {
           onResetVm: () => entry && resetVM(entry),
           onClearOutput: () => entry?.view.clearOutput(),
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
-          onHistoryUp: () => entry?.history.prev() ?? null,
-          onHistoryDown: () => entry?.history.next() ?? null,
           onEditorChange: (source) => {
             if (!entry) return;
             scheduleSave(entry);
@@ -246,7 +225,6 @@ export function create() {
       vmBusy: false,
       replBuffer: "",
       replCounter: 0,
-      history: createHistory(),
       saveTimer: null,
       unfollow: null,
       ready: null,
@@ -297,11 +275,6 @@ export function create() {
         completionScopePromise = null;
         return { symbols: [] };
       }));
-  }
-
-  /** Release a runtime error whose stack never arrived. */
-  function flushErrorPrinter(entry: ScribeEntry): void {
-    for (const text of entry.errorPrinter.flush()) entry.view.appendOutput(text, "err");
   }
 
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
@@ -360,117 +333,6 @@ export function create() {
         console.error("[scribe] save failed:", e);
       },
     );
-  }
-
-  async function ensureVM(entry: ScribeEntry): Promise<WrenVM> {
-    if (entry.vm) return entry.vm;
-    entry.view.setVmStatus("VM starting…", "running");
-    entry.vm = await createVM({
-      stdlib: true,
-      write: (s: string) => {
-        const trimmed = s.replace(/\n$/, "");
-        if (trimmed) entry.view.appendOutput(trimmed, "out");
-      },
-      onError: (type: number, module: string, line: number, message: string) => {
-        // A runtime error's own record has no location (module "", line -1);
-        // the printer holds it until the first stack frame supplies one.
-        for (const text of entry.errorPrinter.push({ type, module, line, message })) {
-          entry.view.appendOutput(text, "err");
-        }
-        // Only an editor Run has a buffer open — see ScribeEntry.runErrors.
-        entry.runErrors?.push({ type, module, line, message });
-      },
-    });
-    entry.view.setVmStatus("VM ready", null);
-    return entry.vm;
-  }
-
-  async function runEditor(entry: ScribeEntry): Promise<void> {
-    if (entry.vmBusy) return;
-    const source = entry.view.getEditorValue();
-    if (!source.trim()) return;
-    entry.vmBusy = true;
-    entry.view.setVmStatus("Running…", "running");
-    const diagnosticRun = entry.diagnostics.beginRun();
-    const errors: WrenErrorRecord[] = [];
-    entry.runErrors = errors;
-    try {
-      const vm = await ensureVM(entry);
-      entry.view.appendOutput("// Run", "info");
-      const result = await vm.interpret(source);
-      entry.view.setVmStatus(
-        result === 0 ? "VM ready" : "Run finished with errors",
-        result === 0 ? null : "error",
-      );
-    } catch (e) {
-      entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
-      entry.view.setVmStatus("VM error", "error");
-    } finally {
-      flushErrorPrinter(entry);
-      entry.runErrors = null;
-      entry.vmBusy = false;
-      const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
-      entry.diagnostics.finishRun(diagnosticRun, diagnostics);
-    }
-  }
-
-  async function resetVM(entry: ScribeEntry): Promise<void> {
-    if (entry.vmBusy) return;
-    if (entry.vm) {
-      try {
-        entry.vm.dispose();
-      } catch {
-        /* already gone */
-      }
-      entry.vm = null;
-    }
-    entry.replBuffer = "";
-    entry.replCounter = 0;
-    entry.view.setPromptCont(false);
-    entry.view.appendOutput("// VM reset", "info");
-    entry.view.setVmStatus("VM idle", null);
-  }
-
-  async function submitReplLine(entry: ScribeEntry, line: string): Promise<void> {
-    if (entry.vmBusy) {
-      entry.view.appendOutput(line, "in");
-      entry.view.appendOutput("// VM busy, ignoring", "info");
-      return;
-    }
-    entry.history.push(line);
-    entry.history.reset();
-
-    // Multi-line buffer: append, then decide whether to dispatch or wait for
-    // more. The prompt switches to `…` while the buffer is open.
-    entry.replBuffer += (entry.replBuffer ? "\n" : "") + line;
-    entry.view.appendOutput((entry.replBuffer === line ? "> " : "… ") + line, "in");
-
-    if (needsMore(entry.replBuffer)) {
-      entry.view.setPromptCont(true);
-      return;
-    }
-
-    const source = entry.replBuffer;
-    entry.replBuffer = "";
-    entry.view.setPromptCont(false);
-
-    entry.vmBusy = true;
-    entry.view.setVmStatus("Running…", "running");
-    try {
-      const vm = await ensureVM(entry);
-      const toRun = buildInterpretSource(source, entry.replCounter++);
-      const result = await vm.interpret(toRun);
-      entry.view.setVmStatus(
-        result === 0 ? "VM ready" : "Last statement failed",
-        result === 0 ? null : "error",
-      );
-    } catch (e) {
-      entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
-      entry.view.setVmStatus("VM error", "error");
-    } finally {
-      flushErrorPrinter(entry);
-      entry.vmBusy = false;
-    }
   }
 
   return { show, hide, isVisible, openFile };

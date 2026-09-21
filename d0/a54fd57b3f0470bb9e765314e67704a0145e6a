@@ -1,0 +1,68 @@
+js/apps/usage/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 405
+js/apps/wine/catalog-view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 183
+js/apps/cards/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 439
+js/apps/glyphs/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 221
+js/apps/internals/view-registry.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 118
+js/apps/machines/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 462
+js/apps/filer/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 181
+js/apps/internals/view-bus.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 160,233
+js/file-picker.ts
+  s_2a530a4875650b::t_0aae8afd22522c 389
+js/apps/beacon/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 995,1001
+js/apps/machines/vm-view.ts
+  s_2a530a4875650b::t_00278786baf932 302
+js/apps/mail/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 217,225
+js/apps/text/view.ts
+  s_2a530a4875650b::t_0aae8afd22522c 113
+js/apps/help/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 245
+js/apps/scribe/view.ts
+  s_2a530a4875650b::t_0aae8afd22522c 352,367
+js/apps/omnia/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 321
+js/apps/surf/view.ts
+  s_2a530a4875650b::t_0aae8afd22522c 768
+js/apps/viewer/view.ts
+  s_2a530a4875650b::t_0aae8afd22522c 332
+js/apps/executor/compat-view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 243
+sdk/gui/widgets/split-view.test.ts
+  s_2a530a4875650b::t_379adc5997c9fd 84-96
+js/apps/internals/view-network.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 313
+js/apps/spin/view.ts
+  s_2a530a4875650b::t_0aae8afd22522c 494,500
+js/apps/calendar/view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 130
+sdk/gui/widgets/split-view.ts
+  s_2a530a4875650b::t_66b983fcb90b10 32-38
+  s_2a530a4875650b::t_bb268f72798081 62
+js/apps/buzz/chat-room-view.ts
+  s_2a530a4875650b::t_df1f5efb37f9f1 382
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d0a54fd57b3f0470bb9e765314e67704a0145e6a",
+  "prompts": {},
+  "sessions": {
+    "s_2a530a4875650b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30d4befb-7fa6-4fd1-9e34-27a92e4d821c",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

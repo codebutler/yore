@@ -1309,6 +1309,11 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, wordBreak: value } });
   }
 
+  /** Set text top to bottom — a sideways label on a vertical tab strip. */
+  verticalText(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, vertical: true } });
+  }
+
   tabularNums(): this {
     return this.paint({ typography: { ...this.state.paint.typography, tabularNumbers: true } });
   }

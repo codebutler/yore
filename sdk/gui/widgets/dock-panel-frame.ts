@@ -33,7 +33,7 @@ export interface DockPanelGrip {
 }
 
 /** The titled frame around one dock group. Tabs sit on TOP: a lone panel shows
- *  a header band (icon, title, tools, close); with more than one panel the band
+ *  a header band (icon, title, tools, pin, close); with more than one panel the band
  *  becomes a `subtle` tab strip — reorderable, so it never reads as the
  *  center's document tabs — and the active panel's tools and close move to the
  *  strip's trailing end. `body` is where the owner hosts the panels' content.
@@ -41,7 +41,12 @@ export interface DockPanelGrip {
  *  A frame is built for one fixed list of panels. When the list changes the
  *  owner builds a new frame and moves its retained tools and content across;
  *  the active panel may change in place through `activate`, and a panel's
- *  header tools may arrive later through `setItemTools`. */
+ *  header tools may arrive later through `setItemTools`.
+ *
+ *  The pushpin appears once the owner listens with `onPin`. Upright, it offers
+ *  "Auto Hide" (pin the active panel away to an edge strip); on a frame marked
+ *  `autoHidden()` — the slide-out of an auto-hidden panel — it lies sideways
+ *  and offers "Dock". */
 export class DockPanelFrame extends Box {
   readonly body: Box;
 
@@ -52,12 +57,14 @@ export class DockPanelFrame extends Box {
   readonly #tools: Box;
   readonly #toolRow: Box | null;
   readonly #close: IconButton;
+  readonly #pin: IconButton;
   readonly #gripIds = new Map<WidgetId, string>();
   readonly #fromTab: boolean;
   #onActivate: ((panel: string) => void) | null = null;
   #onClose: ((panel: string) => void) | null = null;
   #onReorder: ((panel: string, index: number) => void) | null = null;
   #onGrip: ((sample: DockPanelGrip) => void) | null = null;
+  #onPin: ((panel: string) => void) | null = null;
   #gripPointer: number | null = null;
   #gripPanel = "";
 
@@ -82,6 +89,20 @@ export class DockPanelFrame extends Box {
         this.#onClose?.(this.#active.get());
         return { type: "consume" };
       });
+    this.#pin = new IconButton("pin", "Auto Hide")
+      .w(20)
+      .h(20)
+      .minW(0)
+      .padX(0)
+      .padY(0)
+      .rounded(0)
+      .iconSize(12)
+      .noDrag()
+      .hidden()
+      .onClick(() => {
+        this.#onPin?.(this.#active.get());
+        return { type: "consume" };
+      });
     // The 20px tools sit inside the band's padding rather than growing it, so
     // a band with tools is the same height as one without.
     this.#trailing = new Box().inlineFlex().items("center").gap(1).flexNone().marginY(-3).noDrag();
@@ -100,7 +121,7 @@ export class DockPanelFrame extends Box {
           .child(this.#tools)
       : null;
     if (!this.#toolRow) this.#trailing.child(this.#tools);
-    this.#trailing.child(this.#close);
+    this.#trailing.child(this.#pin).child(this.#close);
 
     this.#header = this.#fromTab ? this.#buildStrip() : this.#buildBand(items[0]!);
     this.body = new Box().relative().grow().minW(0).minH(0);
@@ -108,7 +129,10 @@ export class DockPanelFrame extends Box {
       this.#toolRow ? [this.#header, this.#toolRow, this.body] : [this.#header, this.body],
     );
     this.#syncTrailing();
-    this.own(() => this.#close.dispose());
+    this.own(() => {
+      this.#close.dispose();
+      this.#pin.dispose();
+    });
   }
 
   /** The panel whose content and tools are showing. */
@@ -159,6 +183,21 @@ export class DockPanelFrame extends Box {
 
   onGrip(handler: (sample: DockPanelGrip) => void): this {
     this.#onGrip = handler;
+    return this;
+  }
+
+  /** Show the pushpin; a press pins (or, on an auto-hidden frame, docks) the
+   *  active panel. */
+  onPin(handler: (panel: string) => void): this {
+    this.#onPin = handler;
+    this.#pin.hidden(false);
+    return this;
+  }
+
+  /** Mark this frame as an auto-hidden panel's slide-out: the pushpin lies
+   *  sideways and offers to dock the panel again. */
+  autoHidden(): this {
+    this.#pin.iconName("pin-sideways").tooltip("Dock").ariaLabel("Dock");
     return this;
   }
 

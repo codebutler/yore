@@ -4,6 +4,7 @@
 // is rejected before it can reach native DOM/SVG rendering.
 
 import type {
+  DesignItem,
   SlideBackground as RenderBackground,
   SlideCard as RenderCard,
   SlideDocument,
@@ -257,3 +258,71 @@ export function mapSlideState(stack: SlideStack, options: SlideStateOptions = {}
 // Kept as a type-only reference so this adapter documents that links remain
 // app policy and cannot accidentally become renderer object fields.
 export type SlideModelLink = SlideLink;
+
+export type SlideDesignItem = DesignItem &
+  (
+    | { readonly kind: "object"; readonly layer: SlideLayer; readonly object: RenderObject }
+    | { readonly kind: "paint"; readonly layer: SlideLayer; readonly paint?: string }
+  );
+
+/** One reconciler per editor; mutable model objects need value comparison. */
+export function createSlideItemsOf(): (
+  stack: SlideStack,
+  layer: SlideLayer,
+) => readonly SlideDesignItem[] {
+  let previous = new Map<string, { key: string; item: SlideDesignItem }>();
+  return (stack, layer) => {
+    const document = mapSlideDocument(stack);
+    const card = document.cards[stack.current] ?? document.cards[0];
+    const background = document.backgrounds.find(
+      (background) => background.id === card.backgroundId,
+    )!;
+    const next = new Map<string, { key: string; item: SlideDesignItem }>();
+    const retain = (item: SlideDesignItem): SlideDesignItem => {
+      const key = JSON.stringify(item);
+      const old = previous.get(item.id);
+      const entry = old?.key === key ? old : { key, item };
+      next.set(item.id, entry);
+      return entry.item;
+    };
+    const items: SlideDesignItem[] = [];
+    for (const [source, itemLayer] of [
+      [background, "background"],
+      [card, "card"],
+    ] as const) {
+      items.push(
+        retain({
+          id: `paint:${itemLayer}:${source.id}`,
+          kind: "paint",
+          layer: itemLayer,
+          x: 0,
+          y: 0,
+          width: document.width,
+          height: document.height,
+          selectable: false,
+          paint: source.paint,
+        }),
+      );
+      for (const object of source.objects)
+        items.push(
+          retain({
+            id: object.id,
+            x: object.x,
+            y: object.y,
+            width: object.width,
+            height: object.height,
+            selectable: itemLayer === layer,
+            kind: "object",
+            layer: itemLayer,
+            object,
+          }),
+        );
+    }
+    previous = next;
+    return items;
+  };
+}
+
+export function slideDesignSurfaceEnabled(value: string | null): boolean {
+  return value === "1";
+}

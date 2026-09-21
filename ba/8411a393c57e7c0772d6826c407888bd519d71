@@ -1,0 +1,19 @@
+blog/2026-09-21-the-tab-well-that-measured-nothing.md
+  s_7a33cfb425525b::t_c138677a24c52f 1-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ba8411a393c57e7c0772d6826c407888bd519d71",
+  "prompts": {},
+  "sessions": {
+    "s_7a33cfb425525b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50152381-2e92-4211-b812-bf271dadb49c",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

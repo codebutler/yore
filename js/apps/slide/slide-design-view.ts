@@ -17,6 +17,8 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { SlideDesignItem } from "./slide-adapter.ts";
 
+import { perfPhase, perfTrace } from "../../../sdk/platform/perf-debug.ts";
+
 interface AuthorState {
   readonly size: DesignSize;
   readonly items: readonly SlideDesignItem[];
@@ -103,7 +105,16 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     root,
     surface,
     selection,
-    update: (value: AuthorState) => state.set(value),
+    update: (value: AuthorState) =>
+      perfTrace(
+        "yore.designSurface.perfDebug",
+        "design-surface",
+        () => state.set(value),
+        () => {
+          perfPhase("flush", () => surface.flush());
+          perfPhase("layout", () => surface.measure());
+        },
+      ),
     onPaintChange: (fn: (layer: SlideLayer, paint: string) => void) => {
       paintChanged = fn;
     },

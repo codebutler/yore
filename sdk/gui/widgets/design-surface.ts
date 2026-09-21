@@ -14,6 +14,7 @@ import {
   type DesignChange,
   type DesignHandle,
 } from "../design-surface-geom.ts";
+import { perfPhase } from "../../platform/perf-debug.ts";
 import { Box } from "./box.ts";
 import { Canvas } from "./canvas.ts";
 import { SelectionMarquee } from "./selection-marquee.ts";
@@ -123,7 +124,9 @@ export class DesignSurface extends Box {
   bindSize(value: ReadSignal<DesignSize>): this {
     return this.own(
       effect(() => {
-        this.#size = { ...value.get() };
+        const next = value.get();
+        if (next.width === this.#size.width && next.height === this.#size.height) return;
+        this.#size = { ...next };
         untrack(() => {
           this.w(this.#size.width).h(this.#size.height);
           this.#paintGrid();
@@ -158,33 +161,37 @@ export class DesignSurface extends Box {
     return this.own(
       effect(() => {
         const items = value.get();
-        untrack(() => {
-          this.#items = items;
-          if (this.#gesture?.originals.some((item) => !items.some((next) => next.id === item.id)))
-            this.#cancel();
-          const keep = new Set<DesignItem>(items);
-          for (const [item, wrapper] of this.#retained) {
-            if (!keep.has(item)) {
-              wrapper.dispose();
-              this.#retained.delete(item);
+        untrack(() =>
+          perfPhase("reconcile", () => {
+            this.#items = items;
+            if (this.#gesture?.originals.some((item) => !items.some((next) => next.id === item.id)))
+              this.#cancel();
+            const keep = new Set<DesignItem>(items);
+            for (const [item, wrapper] of this.#retained) {
+              if (!keep.has(item)) {
+                perfPhase("retire", () => wrapper.dispose());
+                this.#retained.delete(item);
+              }
             }
-          }
-          const children = items.map((item) => {
-            let wrapper = this.#retained.get(item);
-            if (!wrapper) {
-              wrapper = root((dispose) => new Box().absolute().child(content(item)).own(dispose));
-              this.#retained.set(item, wrapper);
-            }
-            return wrapper;
-          });
-          this.#itemsView.replaceChildren(children);
-          this.#selection.set(
-            this.#selection
-              .get()
-              .filter((id) => items.some((item) => item.id === id && item.selectable !== false)),
-          );
-          this.#realize();
-        });
+            const children = items.map((item) => {
+              let wrapper = this.#retained.get(item);
+              if (!wrapper) {
+                wrapper = perfPhase("content-factory", () =>
+                  root((dispose) => new Box().absolute().child(content(item)).own(dispose)),
+                );
+                this.#retained.set(item, wrapper);
+              }
+              return wrapper;
+            });
+            perfPhase("attach", () => this.#itemsView.replaceChildren(children));
+            this.#selection.set(
+              this.#selection
+                .get()
+                .filter((id) => items.some((item) => item.id === id && item.selectable !== false)),
+            );
+            this.#realize();
+          }),
+        );
       }),
     );
   }
@@ -257,7 +264,9 @@ export class DesignSurface extends Box {
     this.#itemsView.pointerEvents(interacting ? "none" : "auto");
     for (const [item, wrapper] of this.#retained) {
       const active = this.#tool.kind === "interact" && this.#tool.id === item.id;
-      wrapper.inert(!active).pointerEvents(active ? "auto" : "none");
+      perfPhase("inert-policy", () =>
+        wrapper.inert(!active).pointerEvents(active ? "auto" : "none"),
+      );
       this.#position(wrapper, this.#preview(item));
     }
     this.#paintChrome();
@@ -271,6 +280,9 @@ export class DesignSurface extends Box {
     return item;
   }
   #paintChrome(): void {
+    perfPhase("overlay", () => this.#buildChrome());
+  }
+  #buildChrome(): void {
     while (this.#chrome.childNodes.length) this.#chrome.childNodes[0].dispose();
     if (this.#tool.kind === "interact") return;
     const selected = this.#items.filter((item) => this.#selection.get().includes(item.id));

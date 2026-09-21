@@ -1,3 +1,4 @@
+import { perfPhase } from "../perf-debug.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
@@ -2582,7 +2583,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     attachment.canvasSurface.update(changes.canvasSurface);
   }
   if ("canvasScene" in changes && element instanceof HTMLCanvasElement)
-    drawCanvas(element, changes.canvasScene);
+    perfPhase("canvas-scene", () => drawCanvas(element, changes.canvasScene));
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
   }
@@ -2742,7 +2743,10 @@ function applySemantics(
 ): void {
   // Composite controls put ordinary semantics on their inner native peer;
   // inert belongs on the wrapper so labels and all descendants are covered.
-  if ("inert" in changes) subtree.inert = changes.inert ?? false;
+  if ("inert" in changes)
+    perfPhase("inert-native", () => {
+      subtree.inert = changes.inert ?? false;
+    });
   if ("capturesInput" in changes) {
     element.toggleAttribute("data-capture-input", changes.capturesInput ?? false);
   }
@@ -5638,14 +5642,17 @@ export class DomWidgetRenderer
     const current = tree.attachments.get(id);
     const attached = Boolean(current && !tree.stopped && current.element.isConnected);
     if (!current || !attached) return { attached, displayed: false };
-    const displayed =
-      !(current.kind === "slider" && current.sliderIsolation) &&
-      (typeof current.element.checkVisibility === "function"
-        ? current.element.checkVisibility({
-            checkOpacity: false,
-            checkVisibilityCSS: true,
-          })
-        : current.element.getClientRects().length > 0);
+    const displayed = perfPhase(
+      "visibility-layout",
+      () =>
+        !(current.kind === "slider" && current.sliderIsolation) &&
+        (typeof current.element.checkVisibility === "function"
+          ? current.element.checkVisibility({
+              checkOpacity: false,
+              checkVisibilityCSS: true,
+            })
+          : current.element.getClientRects().length > 0),
+    );
     return { attached, displayed };
   }
 
@@ -5657,6 +5664,10 @@ export class DomWidgetRenderer
   }
 
   apply(tree: DomTree, patches: readonly RenderPatch[]): void {
+    return perfPhase("renderer-apply", () => this.#applyPatches(tree, patches));
+  }
+
+  #applyPatches(tree: DomTree, patches: readonly RenderPatch[]): void {
     if (tree.stopped) throw new Error("retained DOM tree is unmounted");
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")

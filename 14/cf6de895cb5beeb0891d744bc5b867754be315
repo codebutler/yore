@@ -1,0 +1,19 @@
+blog/2026-09-20-the-line-wren-never-tells-you.md
+  s_9061be8f78cd36::t_ed3995fb6ea6ff 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "14cf6de895cb5beeb0891d744bc5b867754be315",
+  "prompts": {},
+  "sessions": {
+    "s_9061be8f78cd36": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dfaecf07-20ea-48ba-9c3b-628a187e113a",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

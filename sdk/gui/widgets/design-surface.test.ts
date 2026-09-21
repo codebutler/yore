@@ -215,3 +215,22 @@ test("retained content owns its reactive scope across item reconciliation", () =
   label.set("disposed");
   expect(child.state.content.text).toBe("after");
 });
+
+test("topmost selectable content wins regardless of inertness or lock; only nonselectable content falls through", () => {
+  const underneath = { id: "under", x: 20, y: 20, width: 80, height: 60 };
+  const top = { ...underneath, id: "top", locked: true };
+  const decoration = { ...underneath, id: "paint", selectable: false };
+  const s = setup([underneath, top, decoration]);
+  // Pointer mode makes every content subtree inert; inert does not mean
+  // unselectable. A locked item must still occlude selection beneath it.
+  expect(s.surface.childNodes[1].childNodes.every((node) => node.state.semantics.inert)).toBe(true);
+  s.pointer("down", 50, 45);
+  s.pointer("up", 50, 45);
+  expect(s.selection.get()).toEqual(["top"]);
+  expect(s.changes).toEqual([]);
+  s.items.set([underneath, { ...top, selectable: false }, decoration]);
+  s.pointer("down", 50, 45);
+  s.pointer("up", 50, 45);
+  expect(s.selection.get()).toEqual(["under"]);
+  s.mounted.dispose();
+});

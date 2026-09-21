@@ -1,7 +1,9 @@
 sdk/gui/widget-kernel.ts
   s_184eb520f2df8f::t_e232f3b4b2fc0c 2382-2403
+  s_184eb520f2df8f::t_a4a5a54313bc8a 2382-2403
 sdk/gui/widgets/slider.test.ts
   s_74b7c8f92554a8::t_d73fa67a0fd8cb 2,58-89
+  s_184eb520f2df8f::t_c69cc1ae6d8768 2,58-89
 ---
 {
   "schema_version": "authorship/3.0.0",

@@ -1,0 +1,19 @@
+blog/2026-09-21-the-last-native-control.md
+  s_74b7c8f92554a8::t_cb2dce9b195db3 1-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7e091a7295e08269944e2dc8337947b25217a3d1",
+  "prompts": {},
+  "sessions": {
+    "s_74b7c8f92554a8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "617b3195-3876-48cc-8086-68ec3b6ae6e6",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+js/scripting/dictionary-model.ts
+  s_e8c623cba6b360::t_388a71ac8c87ea 1-384
+js/apps/scribe/store.test.ts
+  s_e8c623cba6b360::t_388a71ac8c87ea 1
+js/apps/scribe/store.ts
+  s_e8c623cba6b360::t_388a71ac8c87ea 1-2,4
+js/apps/scribe/view.ts
+  s_e8c623cba6b360::t_c44b3b8ad87a93 44
+  s_e8c623cba6b360::t_388a71ac8c87ea 4,51
+js/apps/scribe/index.ts
+  s_e8c623cba6b360::t_388a71ac8c87ea 41
+js/scripting/dictionary-model.test.ts
+  s_e8c623cba6b360::t_388a71ac8c87ea 1-238
+  s_e8c623cba6b360::t_0f0ad6b95bed21 239-273,275-300,302-337,340-357,359-382,385-387
+  s_e8c623cba6b360::t_fb6ab4368f5eb5 274,301,338-339,358,383-384
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c3e25ec8283dd3e7e246eb95402cc6f0af65a838",
+  "prompts": {},
+  "sessions": {
+    "s_e8c623cba6b360": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c17e-69f3-7ed1-ab31-b59fdaef0518",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -6,7 +6,7 @@
 
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
-import { tabDbg } from "../platform/tab-routing-debug.ts";
+import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
 import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract.ts";
 import type {
   PreparedWindowFrameProjection,
@@ -25,6 +25,7 @@ import {
   installInputRouting,
   inputRoutingScopeFor,
   InputRoutingScope,
+  routeTrace,
   type KeyRoutingResult,
   type RootKeyRoute,
 } from "./input-routing-scope.ts";
@@ -1807,6 +1808,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     }
     if (inputConfig?.keyboardDelivery === "broker") {
       if (!this.environment) throw new Error("Broker keyboard delivery requires a UI environment");
+      inputRoutingScopeFor(this.environment).claimDelivery("broker");
       this.#inputScope = installInputRouting(
         this.environment,
         this.environment.services.keyboard.push,
@@ -1818,6 +1820,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         : this.options.semanticGroupScope
           ? inputRoutingScopeFor(this.semanticGroupScope)
           : new InputRoutingScope();
+      this.#inputScope.claimDelivery("direct");
     }
     const eventSink = (event: WidgetEvent): WidgetEventResponse => {
       return this.#dispatch(event);
@@ -1879,7 +1882,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             : actual?.root === request.owner.root && actual.id === request.owner.id,
         );
       },
-      key: (sample) => this.#inputScope?.dispatch(sample) ?? this.#keyResult(),
+      key: (sample) => {
+        const routed = this.#inputScope?.dispatch(sample) ?? this.#keyResult();
+        keyDbg("direct", { root: this.node.kind, ...routeTrace(sample, routed) });
+        return routed;
+      },
       button: (input) => this.#receiveButton(input),
       beginButtonOperation: () => ++this.#buttonOperations,
       groupNamespace: semanticGroupNamespace(this.semanticGroupScope),

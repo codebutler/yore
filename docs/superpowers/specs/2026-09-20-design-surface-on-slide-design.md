@@ -483,3 +483,26 @@ object clears selection when no eligible object lies beneath it; overlapping
 eligible objects remain reachable. This resolves the ambiguity between the
 full-card paint items and §2.1's “falls through to the artboard” wording without
 adding a second hit-test policy or a layer concept to the widget contract.
+
+### Rulings recorded for S3a (Eric, 2026-09-20)
+
+1. **Compositor (§6 item 1).** The `CanvasDrawElement` empty-artboard result
+   is `paintDescendantCanvases` clearing full-card canvas boxes after DOM
+   rasterization. It reproduces on S1, so it is not S3a's: the S3a criterion
+   is "no worse than S1", which holds. The bug is tracked separately; no pump
+   and no per-app compositor branch.
+2. **Test gate.** Two load-sensitive timeouts are pre-existing on `main`:
+   `scripts/migrate-toolkit-class-imports.test.js` (15 s) and the
+   renderer-import category check (5 s). The gate counts as green when only
+   those fail, and the report says so.
+3. **Performance (§6 item 2).** The measured 47.5 ms switch was a kernel
+   slider-admission flush per child mutation, not retained children; fixed.
+   The bar for S3a is single-digit milliseconds for a 50-object switch with
+   no regression on small cards (measured 4.9 ms and 1.2 ms; S1 1.15 ms and
+   0.6 ms). The residual is per-widget mount cost; whether to chase the
+   literal "not slower than main" is a separate decision (options in the
+   verification report).
+4. **Hit testing.** Only `selectable:false` items fall through; the topmost
+   selectable item wins, locked or not. On the background layer this differs
+   from S1 by design: S1's inactive card paint canvas swallows every click
+   there, so S1 cannot click-select background objects at all.

@@ -37,15 +37,13 @@ claimed.
 - Flag OFF: author, selected, text-edit, paint, Play and Present PNGs are
   byte-for-byte identical to S1. `scripts/visual/png-diff.mjs` reports zero
   changes across all six. Screenshots were opened and read.
-- Flag ON, selection cleared: the PNG helper reports zero differences at its
-  default tolerance, but strict decoded-pixel comparison finds small color
-  shifts: 52,037 pixels on the card layer and 52,467 on the background layer,
-  with a maximum channel delta of 5/255. Their bounds span the 900×640 window;
-  the cause is not established. No geometry or content discrepancy was visible
-  in the inspected images. These captures are not pixel-identical. The selected
-  state has eight 8×8 handles rather than one; the composed dashed border uses
-  a slightly different extent from the old CSS outline. These are the complete
-  observed differences for this fixture.
+- Flag ON, selection cleared: **strictly pixel-identical to S1** (0 differing
+  decoded pixels inside the window; author, paint and Play scenes) once both
+  sessions share a viewport. The earlier report of 52,037 / 52,467 pixels
+  shifted by at most 5/255 was a harness artifact, see "Colour shift" below.
+  The selected state has eight 8x8 handles rather than one, and the composed
+  dashed border uses a slightly different extent from the old CSS outline.
+  These are the complete observed differences.
 - All seven variants on both layers: real click selection, movement and all
   eight handles passed (112 handle drags). Marquee passed on both layers.
 - Shift multi-select, group movement, grid-10 snapping and Alt bypass passed
@@ -60,26 +58,96 @@ claimed.
 - Flag-on Delete, Backspace, arrows and undo/redo keys left the document
   unchanged, as explicitly deferred to S3b. Text edit is not wired in this step.
 
-## Performance stop condition
+## Performance (section 6.2)
 
-30 alternating switches between two 50-text-object cards; discard the first
-five. Time starts immediately before `gotoCard`, includes the retained
-microtask flush, and ends after forcing layout of the visible objects. Each
-sample is separated by two animation frames. Same viewport, document geometry,
-and normal browser flags. Reference is S1 (the one authorized reference tree).
+30 alternating switches between two 50-text-object cards (and two 3-object
+cards); first five discarded; time from just before the scripting `next` /
+`previous` verb, through the retained microtask flush, to a forced layout read;
+two animation frames between samples; both sessions 1280x900, instrumentation
+OFF for the headline numbers. Chromium headless, dpr 1, Apple Silicon host.
 
-| Case | Median | p90 |
+| Case | 50 objects median / p90 | 3 objects median / p90 |
 | --- | ---: | ---: |
-| S1 reference | 1.465 ms | 1.595 ms |
-| New composition, initial implementation | 49.880 ms | 52.510 ms |
-| New composition, duplicate object realization removed | 47.520 ms | 49.090 ms |
-| New composition, same object ids/content across both cards | 52.985 ms | 57.925 ms |
+| S1 reference | 1.15 / 1.25 ms | 0.60 / 0.69 ms |
+| Flag ON, before the fix | 45.03 / 48.11 ms | 1.56 / 1.77 ms |
+| Flag ON, after the fix | **4.91 / 5.64 ms** | **1.21 / 1.43 ms** |
 
-The final row deliberately exercises retained item identity. Unit tests also
-assert factory retention across unchanged item updates. Retention alone does
-not resolve the measured regression. This fails the note's §6.2 stop
-condition. No geometry-overlay fallback, renderer pump, public-contract
-widening, or default flip was introduced. The branch is a draft, not S3a-ready.
+Phase table, one 50-object switch, `localStorage["yore.designSurface.perfDebug"]="1"`
+(left in tree; logs one `[design-surface]` JSON line per author update):
+
+| Phase | Before (calls, ms) | After (calls, ms) |
+| --- | ---: | ---: |
+| `slider-membership-flush` | 154, 40.83 | 0 |
+| `renderer-apply` | 155, 40.87 | 1, 1.58 |
+| `retire` (wrapper disposal) | 51, 23.93 | 51, 0.87 |
+| `attach` (`replaceChildren`) | 1, 19.18 | 1, 0.54 |
+| `content-factory` (per-item reactive roots) | 51, 0.22 | 51, 0.19 |
+| `inert-policy` | 104, 0.21 | 104, 0.11 |
+| `inert-native` | 1430, 0.37 | 53, 0.02 |
+| `overlay` | 3, 0.005 | 3, 0.01 |
+| `reconcile` (whole effect) | 1, 43.67 | 1, 1.84 |
+| `flush` (settle) | 1, 0.18 | 1, 1.59 |
+| `layout` (one forced read) | 1, 0.95 | 1, 0.85 |
+| `total` | 45.00 | 4.47 |
+
+Answers: layout is forced **once** per switch (no per-child geometry read;
+`visibility-layout` never fired). `inert` is a property write per wrapper, not
+a subtree walk (0.02 ms native). Per-item reactive roots cost 0.2 ms for 51.
+The cost was `WidgetNode.#queueChildren -> MountedRoot.updateSliderMembership()
+-> flush()`: whenever the mounted root held any Slider (Slide's paint-size
+slider), every child insertion or removal anywhere in the window forced a
+synchronous renderer flush - 154 per switch, each realizing a half-rebuilt
+child list. The fix (`sdk/gui/widget-kernel.ts`) skips the admission barrier
+when the slider set is unchanged, which is exactly when `#syncSliders` would
+be a no-op. `slider.test.ts` pins both halves: 50 sibling insertions produce
+no renderer batch; a newly inserted Slider is still admitted synchronously.
+The change touches nothing in focus/Tab routing.
+
+The residual (4.9 vs 1.15 ms; 1.2 vs 0.6 ms) is per-widget kernel work for
+real retained children: 51 disposals, 51 mounts, one renderer apply of 50
+subtrees. It meets the single-digit target set for this step; it does not meet
+the design note's literal "not slower than main". Options if that bar is
+wanted: keep off-card wrappers alive keyed by id so a revisit reattaches
+(memory and disposal-semantics cost), or micro-optimise disposal/snapshot in
+the kernel.
+
+## Colour shift (cause: harness, not the widget)
+
+The desktop draws `#vignette`: a fixed, viewport-sized
+`radial-gradient(transparent 60%, rgba(0,0,0,.07))` at z-index 1800, above
+every window. The earlier run's reference session had a 1280x577 viewport and
+the flag-ON session 1280x900, so the same window rectangle sat under a
+different part of the gradient. Evidence, S1 reference alone: 900 vs 577
+shifts 164,104 pixels, deltas clustered at 1-2 and 5-6; with `#vignette`
+hidden only the band the taskbar occludes (y >= 549) differs. With matched
+viewports, three fixtures (text-only; six object variants on both layers;
+overlapping objects) diff 0 strict between flag ON and S1. Harness rule:
+assert `innerWidth`/`innerHeight` equal on both sessions before shooting.
+(The header's "viewport 1280x900" was true of only one of the two sessions.)
+
+## Hit-test rule
+
+`DesignSurface` picks the topmost item with `selectable !== false` under the
+pointer; locked items still occlude; only non-selectable items fall through
+(unit test "topmost selectable content wins..."). Real-mouse comparison:
+
+- Card layer, three overlapping objects (two card, one background beneath):
+  flag ON and S1 select the same topmost card object at both probe points.
+- Background layer: flag ON selects the background object, directly and
+  through dimmed card objects above it. **S1 selects nothing at all** - its
+  inactive card-layer paint canvas (`canvas.slide-paint[data-layer=card]`)
+  covers the card and is the event target for every click, so S1 cannot
+  click-select background objects. Where an inactive object does receive the
+  click S1 clears selection (`slide-surface.ts` pointerdown); S3a clicks
+  through. This is a deliberate divergence, only for non-selectable items.
+
+## Re-verification after the kernel fix
+
+Flag OFF vs S1: author, selected, paint (real stroke) and Play screenshots are
+byte-identical (`cmp`), PNGs read. Flag ON: move (+50,+50), south-east resize
+(+30,+30), marquee (two hits), background-layer select and move, pencil
+strokes on both layers landing on the correct canvas (pixel counts), and a
+real drag of the paint-size Slider (1 -> 9) all pass with zero page errors.
 
 ## CanvasDrawElement stop condition
 
@@ -120,8 +188,9 @@ Source evidence: `sdk/platform/compositor.ts`, `paintWindowHost` first calls
 `drawChild`, then `paintDescendantCanvases`. The latter collects canvas boxes,
 clears every box, and blits only their bitmaps. With transparent full-card
 canvases, that removes the DOM objects already painted inside their boxes.
-This is pre-existing on S1 and blocks the note's compositor exit criterion;
-no pump or per-app compositor branch was added.
+This is pre-existing on S1. Ruling (design note addendum): S3a's criterion is
+"no worse than S1", which holds, so this does not block S3a; no pump or
+per-app compositor branch was added.
 
 ## Deferred and unavailable checks
 
@@ -134,17 +203,17 @@ available, and no PR-verification PNG is committed.
 
 ## Gates and cleanup
 
-`bun run lint`, `bun run format:check`, and `bun run typecheck` pass.
-An earlier full `bun test` run passed 3,520 tests. After adding three more
-contract tests, the final full run passed 3,522 and failed one; the retry
-passed 3,521 and failed two. Both failures are timeouts in existing tests:
+Final run after the kernel fix: `bun run lint`, `bun run format:check` and
+`bun run typecheck` pass. `bun test`: 3,524 pass, 1 fail - the migration
+idempotence test exceeding its explicit 15-second timeout (30.0 s here). By
+ruling (design note addendum) that timeout and the renderer-import category
+check's 5-second timeout are pre-existing on `main` and load-sensitive; the
+test gate is treated as green when only they fail. No unrelated timeout was
+changed.
 
-- Migration idempotence exceeds its explicit 15-second timeout (29.5 seconds
-  in the retry). A focused run also times out at 35.3 seconds; no assertion
-  mismatch was reported.
-- The renderer-import category check exceeds its 5-second timeout in the
-  retry. Its file passes all five tests when run alone (4.07 seconds total).
+Earlier runs on this branch: 3,520 pass; then 3,522 pass with the migration
+timeout; a retry passed 3,521 with both known timeouts.
 
-The test gate is not green. No unrelated timeout was changed. Both servers
-and browser sessions were stopped, and the single reference worktree was
-removed.
+Both development servers and both agent-browser sessions were stopped and the
+single reference worktree removed. Screenshots stayed in temporary storage;
+none is committed.

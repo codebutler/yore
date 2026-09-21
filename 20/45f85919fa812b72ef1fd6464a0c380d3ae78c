@@ -1,0 +1,33 @@
+js/apps/slide/slide-window.ts
+  s_572c77b020cbe7::t_3ca313a7b2c32c 323-324
+  s_572c77b020cbe7::t_656df9925444d9 15-16,44,174-175,199,206-247,294,302-305,309-322,325-363,529,817,909
+js/apps/slide/slide-design-view.ts
+  s_572c77b020cbe7::t_c1021e0a10d759 38
+  s_572c77b020cbe7::t_ebcda0feb5cffd 1-37,39-112
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_572c77b020cbe7::t_3ca313a7b2c32c 479-485
+  s_572c77b020cbe7::t_228a481fddfd01 1-465
+  s_572c77b020cbe7::t_e49087266ee63b 466-478
+js/apps/slide/slide-adapter.test.ts
+  s_572c77b020cbe7::t_3a3afbdfe406a0 1,4-5,218-251
+js/apps/slide/slide-adapter.ts
+  s_572c77b020cbe7::t_ceea451d7f9afb 7,261-328
+js/apps/slide/view.ts
+  s_572c77b020cbe7::t_ba70947be0a64d 31-33,60,173-182,229,233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2045f85919fa812b72ef1fd6464a0c380d3ae78c",
+  "prompts": {},
+  "sessions": {
+    "s_572c77b020cbe7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c185-6393-7920-996f-73b79859578d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

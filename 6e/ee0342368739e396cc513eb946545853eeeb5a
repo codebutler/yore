@@ -1,0 +1,22 @@
+sdk/gui/widget-kernel.test.ts
+  s_6aaf3ee18f24cd::t_23a5d1ae0f8527 1799-1820
+  s_6aaf3ee18f24cd::t_93ae0a0235baf2 1795-1798
+sdk/gui/widget-kernel.ts
+  s_6aaf3ee18f24cd::t_1ec422ea0df255 3568-3574
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6eee0342368739e396cc513eb946545853eeeb5a",
+  "prompts": {},
+  "sessions": {
+    "s_6aaf3ee18f24cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f77f3016-8dd7-4a55-b0c6-14dd020fc674",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

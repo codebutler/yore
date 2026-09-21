@@ -263,15 +263,8 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   // Each pane is `bindVisible`-toggled by `tabbedPane.pane()` above — only
   // one is ever in flow, so a plain flex column (not the classic's
   // absolute-inset stack) is enough; ordinary layout, no positioning needed.
-  const panesWrap = new Box()
-    .grow()
-    .minH(0)
-    .flexCol()
-    .child(thumbsPane)
-    .child(outlinePane)
-    .child(searchPane);
 
-  const sidebar = new Box().flexCol().minH(0).child(tabbedPane).child(panesWrap);
+  const sidebar = new Box().flexCol().minH(0).child(tabbedPane).child(tabbedPane.panes);
 
   // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
   const pages = new PdfPages().grow().relative().scrollY().bg(fg(0.1));

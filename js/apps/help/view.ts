@@ -219,15 +219,16 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .flexNone()
     .pane("contents", tree)
     .pane("index", indexList);
+  // The sidebar (Contents tree / Index list) uses the smaller 10px custom
+  // scrollbar; the wider default 16px would crowd the narrow 210px rail.
+  paneTabs.panes.scrollY().thinScrollbar();
 
   const leftPane = new Box()
     .flexCol()
     .minH(0)
     .bg(accent(0.04))
     .child(paneTabs)
-    // The sidebar (Contents tree / Index list) uses the smaller 10px custom
-    // scrollbar; the wider default 16px would crowd the narrow 210px rail.
-    .child(new Box().grow().scrollY().thinScrollbar().child(tree).child(indexList));
+    .child(paneTabs.panes);
 
   // ── Assembly ────────────────────────────────────────────────────────
   // `slotPx` is the classic leftPane's declared 210px border-box width, whose

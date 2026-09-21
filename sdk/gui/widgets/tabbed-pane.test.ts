@@ -46,3 +46,28 @@ test("TabbedPane binds pane visibility and activates tabs through retained event
   expect(find.isHidden()).toBe(false);
   mounted.dispose();
 });
+
+test("TabbedPane hosts its panes; the strip keeps only its tabs", () => {
+  const current = signal<"pages" | "find">("pages");
+  const pages = new Box();
+  const find = new Box();
+  const tabs = new TabbedPane(
+    [
+      { value: "pages", label: "Pages" },
+      { value: "find", label: "Find" },
+    ],
+    current,
+  )
+    .pane("pages", pages)
+    .pane("find", find);
+
+  expect(tabs.panes.childNodes).toEqual([pages, find]);
+  expect(tabs.childNodes).toHaveLength(2);
+  expect(tabs.panes.state.layout).toMatchObject({
+    mode: "column",
+    grow: 1,
+    minHeight: { unit: "px", value: 0 },
+  });
+  // The host is an ordinary Box: a surface that wants another shape says so.
+  expect(tabs.panes.flexRow().state.layout.mode).toBe("row");
+});

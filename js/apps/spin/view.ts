@@ -382,22 +382,8 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       if (value === "store") storeTick.set(storeTick.get() + 1);
     });
 
-  const previewPane = new Box()
-    .flexCol()
-    .grow()
-    .minW(0)
-    .child(devtabs)
-    .child(
-      new Box()
-        .grow()
-        .minH(0)
-        .flexRow()
-        .items("stretch")
-        .child(previewFrame)
-        .child(storePane)
-        .child(requestPane)
-        .child(consolePane),
-    );
+  devtabs.panes.flexRow().items("stretch");
+  const previewPane = new Box().flexCol().grow().minW(0).child(devtabs).child(devtabs.panes);
 
   // ── Pages tree ──────────────────────────────────────────────────────
   const tree = new Tree().flexNone().w(168).minW(0).dnd();

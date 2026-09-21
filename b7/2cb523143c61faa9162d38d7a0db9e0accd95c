@@ -1,0 +1,25 @@
+sdk/platform/text-selection.test.ts
+  s_f5476c94de5672::t_592390e71a65fb 1-31
+sdk/platform/renderer/dom-renderer.ts
+  s_f5476c94de5672::t_592390e71a65fb 6,5821-5822
+sdk/platform/text-selection.ts
+  s_f5476c94de5672::t_592390e71a65fb 1-11
+sdk/platform/text-input.ts
+  s_f5476c94de5672::t_592390e71a65fb 37,168,171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b72cb523143c61faa9162d38d7a0db9e0accd95c",
+  "prompts": {},
+  "sessions": {
+    "s_f5476c94de5672": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c185-953f-7ea0-8f3a-cbeb565ece91",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

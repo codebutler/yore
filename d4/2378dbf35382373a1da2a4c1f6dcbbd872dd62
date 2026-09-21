@@ -1,0 +1,85 @@
+.claude/rules/gui-apps.md
+  s_1be064f89bff0a::t_af42f73bf824be 140-155
+blog/2026-09-20-design-surface-retention.md
+  s_1be064f89bff0a::t_d27da097f5311b 1-173
+blog/2026-09-21-a-double-click-that-never-arrived.md
+  s_1be064f89bff0a::t_06c145d01a99a0 1-112
+blog/assets/design-surface-retention/layers.svg
+  s_1be064f89bff0a::t_a806e46f2f29c0 1-10
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_1be064f89bff0a::t_84325eae9d11a9 466-542
+docs/superpowers/verification/2026-09-20-design-surface-s3a.md
+  s_1be064f89bff0a::t_a9c22822e460e3 1-223
+docs/superpowers/verification/2026-09-21-design-surface-s3b.md
+  s_1be064f89bff0a::t_f9b6bfc15c3eea 1-109
+js/apps/slide/slide-adapter.test.ts
+  s_1be064f89bff0a::t_8811cc7070ff8b 1,4-6,219-292
+js/apps/slide/slide-adapter.ts
+  s_1be064f89bff0a::t_7f0b019d008fd4 7,261-378
+js/apps/slide/slide-design-view.ts
+  s_1be064f89bff0a::t_96976f0ee1a4f9 1-135
+js/apps/slide/slide-window.ts
+  s_1be064f89bff0a::t_67e57418ec9a95 16-18,46,176-177,183-184,204,211-254,300,302,310-314,318-441,606,608,899,991
+js/apps/slide/view.ts
+  s_1be064f89bff0a::t_31b6307f2d997e 31-33,60,174-183,230,234
+sdk/gui/design-surface-geom.test.ts
+  s_1be064f89bff0a::t_1f00d96438f024 1-357
+sdk/gui/design-surface-geom.ts
+  s_1be064f89bff0a::t_6f1c7fbba4762e 1-390
+sdk/gui/toolkit.ts
+  s_1be064f89bff0a::t_d1bb7f449686c3 375-389
+sdk/gui/widget-kernel.ts
+  s_1be064f89bff0a::t_d34330c7cb214e 7,404,1042-1048,2455,2678-2679,3091
+sdk/gui/widgets/design-surface.test.ts
+  s_1be064f89bff0a::t_041503f3256099 1-274
+sdk/gui/widgets/design-surface.ts
+  s_1be064f89bff0a::t_c85e4697701dc9 1-542
+sdk/gui/widgets/popover.ts
+  s_1be064f89bff0a::t_db9640e8dbfcc1 45,78,106
+sdk/gui/widgets/slide-content.test.ts
+  s_1be064f89bff0a::t_e913a361d359de 1-87
+sdk/gui/widgets/slide-object-view.ts
+  s_1be064f89bff0a::t_bc0115898f2ad9 1-46
+sdk/gui/widgets/slide-paint-layer.ts
+  s_1be064f89bff0a::t_4e58ded6d6938b 1-28
+sdk/gui/widgets/widget-inert.test.ts
+  s_1be064f89bff0a::t_3a501b02f10ecf 1-120
+sdk/gui/widgets/widget.ts
+  s_1be064f89bff0a::t_4524ac85a7ec85 1505-1514
+sdk/platform/perf-debug.ts
+  s_1be064f89bff0a::t_02ea44456ae993 1-40
+sdk/platform/renderer/dom-renderer.ts
+  s_1be064f89bff0a::t_d2c9452f651c26 1,94,185-186,2590,2600-2601,2743-2753,2887,2895-2896,3017-3018,3131-3152,5668-5678,5690-5693,5783,5791,5797
+sdk/platform/renderer/slide-content.ts
+  s_1be064f89bff0a::t_8108ab55d0be57 1-182
+sdk/platform/renderer/slide-contract.ts
+  s_1be064f89bff0a::t_aac85cd112c285 159-178
+sdk/platform/renderer/types.ts
+  s_1be064f89bff0a::t_ed45e9edfc38f9 68-70,201-203,347-348,1205-1206,1336-1337,1437,2061-2065
+sdk/platform/slide-object-dom.test.ts
+  s_1be064f89bff0a::t_8a3ce9c3daf13d 1-12
+sdk/platform/slide-object-dom.ts
+  s_1be064f89bff0a::t_51907259fd5245 1-316
+sdk/platform/slide-paint.test.ts
+  s_1be064f89bff0a::t_5006516f45b9ac 1-15
+sdk/platform/slide-paint.ts
+  s_1be064f89bff0a::t_1350a6aa052b98 1-292
+sdk/platform/slide-surface.ts
+  s_1be064f89bff0a::t_ef108ae9f1c8dd 29-30,74,87-88,140-141,164-169,179,186,222,247,256-258,409,411-414,442-443,456,551,553,657,700
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d42378dbf35382373a1da2a4c1f6dcbbd872dd62",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

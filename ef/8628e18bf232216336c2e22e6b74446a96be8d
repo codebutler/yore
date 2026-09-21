@@ -1,0 +1,32 @@
+js/apps/spin/view.ts
+  s_2a530a4875650b::t_f5dc31148f1f3d 385-386
+sdk/gui/widgets/tabbed-pane.ts
+  s_2a530a4875650b::t_7be3c8a001bc47 9-17,19-22,41
+js/apps/help/view.ts
+  s_2a530a4875650b::t_3d88784b72f36b 222-224,231
+js/apps/settings-yorenet/view.ts
+  s_2a530a4875650b::t_3d88784b72f36b 118
+sdk/gui/widgets/tabbed-pane.test.ts
+  s_2a530a4875650b::t_374e62b43faa06 67,72
+  s_2a530a4875650b::t_f235179af6bbb7 49-66,68-71,73
+js/apps/viewer/view.ts
+  s_2a530a4875650b::t_3d88784b72f36b 267
+js/apps/executor/hub-view.ts
+  s_2a530a4875650b::t_98a5654b801310 256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ef8628e18bf232216336c2e22e6b74446a96be8d",
+  "prompts": {},
+  "sessions": {
+    "s_2a530a4875650b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30d4befb-7fa6-4fd1-9e34-27a92e4d821c",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

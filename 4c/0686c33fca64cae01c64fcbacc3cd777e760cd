@@ -1,0 +1,25 @@
+sdk/gui/widgets/design-surface.test.ts
+  s_184eb520f2df8f::t_080e303eed45e8 242,244,272
+  s_184eb520f2df8f::t_56b9f758bb7594 237-241,243,245-271,273-274
+sdk/gui/widgets/design-surface.ts
+  s_184eb520f2df8f::t_4459ef72da9aab 83,117-121,186-194
+  s_184eb520f2df8f::t_5a59604aff1b85 277-279
+sdk/gui/toolkit.ts
+  s_184eb520f2df8f::t_5a59604aff1b85 331
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4c0686c33fca64cae01c64fcbacc3cd777e760cd",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

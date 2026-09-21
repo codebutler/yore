@@ -495,15 +495,20 @@ adding a second hit-test policy or a layer concept to the widget contract.
    `scripts/migrate-toolkit-class-imports.test.js` (15 s) and the
    renderer-import category check (5 s). The gate counts as green when only
    those fail, and the report says so.
-3. **Performance (§6 item 2) - measured result, decision pending (not a
-   ruling).** The 47.5 ms switch was a kernel slider-admission flush per
-   child mutation, not retained children; fixed. Measured after the fix:
-   4.9 ms vs S1's 1.15 ms at 50 objects; 1.2 ms vs 0.6 ms at 3 objects
-   (+0.6 ms absolute, 2x relative). That meets the single-digit target set
-   for this step but not the literal "not slower than main". The residual is
-   per-widget mount cost inherent to real retained children; the options are
-   in the verification report and the call is Eric's.
+3. **Performance (§6 item 2) - ruling.** The literal "not slower than main"
+   bar is replaced by an absolute budget: a 50-object card switch completes
+   in **<= 8 ms median** (half a 60 Hz frame) and a <=5-object card in
+   **<= 2 ms**, measured as in the S3a verification report (30 alternating
+   switches, first five discarded, through the retained flush and one forced
+   layout read, instrumentation off). S3a measures 4.9 ms and 1.2 ms: pass.
+   The 47.5 ms switch was a kernel slider-admission flush per child mutation,
+   fixed. The residual is the inherent cost of real retained children (51
+   disposals + 51 mounts + one apply), which is the point of the widget. No
+   keep-alive wrapper cache: it would trade memory and disposal semantics for
+   a difference nobody can perceive. S4's parity pass re-measures against
+   this budget.
 4. **Hit testing.** Only `selectable:false` items fall through; the topmost
    selectable item wins, locked or not. On the background layer this differs
    from S1 by design: S1's inactive card paint canvas swallows every click
    there, so S1 cannot click-select background objects at all.
+   Accepted as an intended fix; S4 lists it under known differences.

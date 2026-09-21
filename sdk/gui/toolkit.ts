@@ -15,6 +15,13 @@ export type { Signal, ReadSignal } from "./reactive.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./motion-preference.ts";
 export { RichTextEditor } from "./widgets/rich-text-editor.ts";
+export {
+  Console,
+  type ConsoleEntry,
+  type ConsoleEntryKind,
+  type ConsoleSubmission,
+  type ConsoleOptions,
+} from "./widgets/console.ts";
 export { CodeEditor } from "./widgets/code-editor.ts";
 export { Sheet } from "./widgets/sheet.ts";
 export { Slide } from "./widgets/slide.ts";
@@ -247,6 +254,10 @@ export type {
   VectorCanvasTextEditor,
   VectorCanvasTransform,
   CodeEditorCollaborationId,
+  CodeEditorCompletionMember,
+  CodeEditorCompletionScope,
+  CodeEditorCompletionSymbol,
+  CodeEditorDiagnostic,
   CodeEditorLanguage,
   CodeEditorSelection,
   DoomBootPolicy,

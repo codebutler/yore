@@ -1,10 +1,9 @@
-// store.ts — Scribe's pure, headless-importable logic: the Dictionary panel's
-// data model (built from js/scripting/dictionary.js — no DOM) and small pure
-// helpers (path labels, split-ratio clamping). The VM/REPL/save lifecycle and
-// window mounting stay in index.ts, which owns real I/O and the toolkit's
-// DOM-free window seams — this module is the part that's cheap to unit-test.
+// Scribe's pure layout/path helpers and Wren error presentation.
+// Dictionary groups and completions live in js/scripting/dictionary-model.ts.
 
-import { listDictionaries, verbSnippet, eventSnippet } from "../../scripting/dictionary.ts";
+import type { createVM } from "../../wren/index.ts";
+import { needsMore, buildInterpretSource } from "../../wren/repl.ts";
+import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.85;
@@ -22,186 +21,327 @@ export function pathLabel(path: string | null | undefined): string {
   return base || "Scribe";
 }
 
-// ── App registry shapes this module reads (the scripting-dictionary field of
-// js/app-registry.js's APPS map — see js/scripting/dictionary.js's own header
-// comment for the full contract) ────────────────────────────────────────
+// ── Run errors → editor diagnostics (roadmap I1b) ────────────────────────
+// Wren reports through the embedder's errorFn, which js/wren/index.ts
+// surfaces verbatim as (type, module, line, message) — there is no text to
+// re-parse. The three WrenErrorType values are:
+//
+//   0 COMPILE      module + line + message, one record per error
+//   1 RUNTIME      module "" and line -1: the message, with no location yet
+//   2 STACK_TRACE  module + line + the FRAME's function name as `message`,
+//                  innermost first, following the runtime record
+//
+// So a compile error maps straight across, while a runtime error has to
+// borrow its line from the stack. Every interpret — stdlib bootstrap, the
+// REPL, and the editor — compiles into the module "main", so the innermost
+// frame of `App.launch(42)` is stdlib code with a stdlib line number: the
+// frame has to be attributed to the user's own source, not to whichever
+// library raised.
 
-interface TypeSpec {
-  readonly type?: string;
-  readonly optional?: boolean;
-}
-interface VerbDecl {
-  readonly description?: string;
-  readonly args?: Record<string, TypeSpec | string>;
-}
-interface EventDecl {
-  readonly description?: string;
-  readonly topic?: string;
-  readonly payload?: Record<string, TypeSpec | string>;
-}
-export interface AppRegistryEntry {
-  readonly label?: string;
-  readonly icon?: string;
-  readonly verbs?: Record<string, VerbDecl>;
-  readonly events?: Record<string, EventDecl>;
-}
-export type AppsRegistry = Record<string, AppRegistryEntry>;
+export const WREN_ERROR_COMPILE = 0;
+export const WREN_ERROR_RUNTIME = 1;
+export const WREN_ERROR_STACK_TRACE = 2;
 
-interface NormalizedVerb {
-  readonly description: string;
-  readonly args: Record<string, TypeSpec>;
-}
-interface NormalizedEvent {
-  readonly description: string;
-  readonly topic: string;
-  readonly payload: Record<string, TypeSpec>;
-}
-interface DictionaryEntry {
-  readonly appId: string;
-  readonly label: string;
-  readonly className: string;
-  readonly icon: string | null;
-  readonly description: string | null;
-  readonly verbs: Record<string, NormalizedVerb>;
-  readonly events: Record<string, NormalizedEvent>;
+/** One record exactly as `createVM({ onError })` delivers it. */
+export interface WrenErrorRecord {
+  readonly type: number;
+  readonly module: string;
+  readonly line: number;
+  readonly message: string;
 }
 
-// ── Dictionary panel data model ─────────────────────────────────────────
-
-export interface Snippet {
-  readonly text: string;
-  readonly cursorOffset: number | null;
+/** A stack frame belongs to the user's source unless its function name is
+ *  qualified by a class the completion scope knows about — those are the
+ *  stdlib and synthesized app classes, i.e. library code. Wren names a
+ *  top-level frame `(script)`, which is always the user's. */
+function isUserFrame(frameName: string, libraryClasses: ReadonlySet<string>): boolean {
+  const dot = frameName.indexOf(".");
+  if (dot <= 0) return true;
+  return !libraryClasses.has(frameName.slice(0, dot));
 }
 
-export type DictItem =
-  | { readonly kind: "subhead"; readonly text: string }
-  | { readonly kind: "grouphead"; readonly text: string }
-  | {
-      readonly kind: "row";
-      readonly sig: string;
-      readonly desc: string;
-      readonly snippet: Snippet;
-    };
+/**
+ * Map one Run's error records onto editor diagnostics.
+ *
+ * `libraryClasses` names the classes whose frames are library code (pass the
+ * completion scope's symbol names). A runtime error is attributed to the
+ * innermost frame that ISN'T library code, falling back to the outermost
+ * frame — never to line 1, which a location-less record would otherwise be
+ * clamped to.
+ */
+export function wrenErrorsToDiagnostics(
+  records: readonly WrenErrorRecord[],
+  libraryClasses: ReadonlySet<string> = new Set(),
+): CodeEditorDiagnostic[] {
+  const out: CodeEditorDiagnostic[] = [];
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i]!;
+    if (rec.type === WREN_ERROR_COMPILE) {
+      if (rec.line > 0) out.push({ line: rec.line, message: rec.message, severity: "error" });
+      continue;
+    }
+    if (rec.type !== WREN_ERROR_RUNTIME) continue;
 
-export interface DictGroup {
-  readonly id: string;
-  readonly label: string;
-  readonly idLabel: string | null;
-  readonly icon: string; // bare px- suffix, e.g. "bookmark" (Icon prepends "px-")
-  readonly defaultOpen: boolean;
-  readonly items: readonly DictItem[];
+    const frames: WrenErrorRecord[] = [];
+    for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
+      frames.push(records[j]!);
+    }
+    const blamed =
+      frames.find((f) => f.line > 0 && isUserFrame(f.message, libraryClasses)) ??
+      frames.filter((f) => f.line > 0).at(-1);
+    if (blamed) out.push({ line: blamed.line, message: rec.message, severity: "error" });
+  }
+  return out;
 }
 
-const STANDARD_VERBS_DOC: readonly { verb: string; description: string }[] = [
-  { verb: "launch", description: "Launch the app (start a visual; show a windowed app)." },
-  { verb: "activate", description: "Launch and bring a window to the front." },
-  { verb: "quit", description: "Graceful quit — runs close prompts." },
-  { verb: "kill", description: "Forceful quit — no prompts, no cancel." },
-  { verb: "show", description: "Show the app's window (windowed apps only)." },
-  { verb: "hide", description: "Hide the app's window (windowed apps only)." },
-  { verb: "isVisible", description: "Bool — is the app visible right now?" },
-  { verb: "isRunning", description: "Bool — does the app have a live process record?" },
-  { verb: "windows", description: "List of window snapshots." },
-  { verb: "windowCount", description: "Number of open windows." },
-];
-
-function folderActionSnippet(): Snippet {
-  const text = [
-    `FolderAction.watch("/Home/Inbox", {`,
-    `  "onAdd": Fn.new {|e|`,
-    `    System.print("added: %(e["path"])")`,
-    `  },`,
-    `})`,
-  ].join("\n");
-  const pathStart = text.indexOf('"/Home/Inbox"');
-  return { text, cursorOffset: pathStart >= 0 ? pathStart + 1 : null };
-}
-
-function renderVerbSignature(className: string, verb: string, decl: NormalizedVerb): string {
-  const argList = Object.entries(decl.args)
-    .map(([name, spec]) => (spec.optional ? `${name}?` : name))
-    .join(", ");
-  return `${className}.${verb}(${argList ? "{" + argList + "}" : ""})`;
-}
-
-function standardSuiteGroup(): DictGroup {
-  const items: DictItem[] = [
-    { kind: "subhead", text: "Available on every app via App.<verb>(id):" },
-    ...STANDARD_VERBS_DOC.map(
-      ({ verb, description }): DictItem => ({
-        kind: "row",
-        sig: `App.${verb}(id)`,
-        desc: description,
-        snippet: { text: `App.${verb}("")`, cursorOffset: `App.${verb}("`.length },
-      }),
-    ),
-    { kind: "grouphead", text: "Folder Actions" },
-    {
-      kind: "row",
-      sig: "FolderAction.watch(path, handlers)",
-      desc: "Run handlers when items are added / removed / changed under a folder. Returns a handle; .stop() unsubscribes.",
-      snippet: folderActionSnippet(),
-    },
-  ];
+/**
+ * Format Wren's error records for the REPL transcript, streaming.
+ *
+ * A runtime error's record carries no location at all (module "", line -1) —
+ * the line lives on the stack frames that follow it. Printing each record as
+ * it arrives therefore labelled every runtime error `main:-1:`, so the
+ * message is held back until the first frame supplies its line. Compile
+ * errors and the frames themselves print straight through.
+ *
+ * Returns a push/flush pair rather than a whole-list function so the caller
+ * can keep interleaving these with the script's own `System.print` output.
+ * `flush()` releases a runtime error that never got a frame.
+ */
+export function createWrenErrorPrinter(): {
+  push(record: WrenErrorRecord): string[];
+  flush(): string[];
+} {
+  let pending: string | null = null;
+  const at = (line: number, message: string) => `main:${line}: ${message}`;
   return {
-    id: "__standard__",
-    label: "Standard Suite",
-    idLabel: null,
-    icon: "bookmark",
-    defaultOpen: true,
-    items,
+    push(record: WrenErrorRecord): string[] {
+      if (record.type === WREN_ERROR_RUNTIME) {
+        const out = pending ? [pending] : [];
+        pending = record.message;
+        return out;
+      }
+      if (record.type === WREN_ERROR_STACK_TRACE) {
+        const frame = at(record.line, record.message);
+        if (pending === null) return [frame];
+        const out = [at(record.line, pending), frame];
+        pending = null;
+        return out;
+      }
+      const out = pending ? [pending] : [];
+      pending = null;
+      return [...out, at(record.line, record.message)];
+    },
+    flush(): string[] {
+      if (pending === null) return [];
+      const out = [pending];
+      pending = null;
+      return out;
+    },
   };
 }
 
-/** Build the app-owned dictionary groups (Mail, Buddies, …) — every app that
- *  declares a scriptable surface via its registry `verbs`/`events`. */
-export function buildDictionaryGroups(apps: AppsRegistry): DictGroup[] {
-  const dictionaries = listDictionaries(apps) as DictionaryEntry[];
-
-  return dictionaries.map((app): DictGroup => {
-    const items: DictItem[] = [];
-    if (app.description) items.push({ kind: "subhead", text: app.description });
-
-    const verbEntries = Object.entries(app.verbs);
-    if (verbEntries.length > 0) {
-      items.push({ kind: "grouphead", text: "Verbs" });
-      for (const [verb, decl] of verbEntries) {
-        items.push({
-          kind: "row",
-          sig: renderVerbSignature(app.className, verb, decl),
-          desc: decl.description,
-          snippet: verbSnippet(app.className, verb, decl),
-        });
-      }
-    }
-
-    const eventEntries = Object.entries(app.events);
-    if (eventEntries.length > 0) {
-      items.push({ kind: "grouphead", text: "Events" });
-      for (const [, decl] of eventEntries) {
-        items.push({
-          kind: "row",
-          sig: `Bus.on("${decl.topic}")`,
-          desc: decl.description,
-          snippet: eventSnippet(decl.topic, decl),
-        });
-      }
-    }
-
-    return {
-      id: app.appId,
-      label: app.label,
-      idLabel: app.appId,
-      icon: (app.icon || "px-app").replace(/^px-/, ""),
-      defaultOpen: false,
-      items,
-    };
-  });
+/**
+ * Diagnostic ownership: edits invalidate every older result and clear marks.
+ * Run cancels checks and owns marks until the next edit. A run of an older
+ * revision may still print its output, but cannot mark the edited document.
+ * Checks resume on edits, even while an older run is suspended.
+ */
+export function createScribeDiagnostics(opts: {
+  checker: {
+    checkWren(source: string): Promise<{ line: number; message: string }[]>;
+    cancel(): void;
+    dispose(): void;
+  };
+  publish(diagnostics: readonly CodeEditorDiagnostic[]): void;
+  onFailure(error: unknown): void;
+  delay?: number;
+}) {
+  let revision = 0;
+  let disposed = false;
+  let checking = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  function invalidate() {
+    revision++;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (checking) opts.checker.cancel();
+    checking = false;
+    opts.publish([]);
+  }
+  return {
+    edit(source: string) {
+      if (disposed) return;
+      invalidate();
+      const current = revision;
+      timer = setTimeout(() => {
+        timer = null;
+        checking = true;
+        void opts.checker.checkWren(source).then(
+          (diagnostics) => {
+            if (disposed || current !== revision) return;
+            checking = false;
+            opts.publish(diagnostics.map((d) => ({ ...d, severity: "error" })));
+          },
+          (error: unknown) => {
+            if (disposed || current !== revision) return;
+            checking = false;
+            opts.onFailure(error);
+          },
+        );
+      }, opts.delay ?? 350);
+    },
+    beginRun(): number {
+      invalidate();
+      return revision;
+    },
+    finishRun(token: number, diagnostics: readonly CodeEditorDiagnostic[]) {
+      if (!disposed && token === revision) opts.publish(diagnostics);
+    },
+    dispose() {
+      disposed = true;
+      revision++;
+      if (timer !== null) clearTimeout(timer);
+      opts.checker.dispose();
+    },
+  };
 }
 
-/** The full Dictionary panel model: Standard Suite (always first, always
- *  open) followed by every app's group, alphabetically (listDictionaries
- *  already sorts). */
-export function buildDictionaryTree(apps: AppsRegistry): DictGroup[] {
-  return [standardSuiteGroup(), ...buildDictionaryGroups(apps)];
+// Per-window execution state. The lifecycle owns the VM lifetime; the view
+// only dispatches actions and presents these values. Runtime import is lazy
+// so path/diagnostic helpers remain importable headlessly.
+type WrenVM = Awaited<ReturnType<typeof createVM>>;
+export interface ScribeRuntimeState {
+  vm: WrenVM | null;
+  vmBusy: boolean;
+  replBuffer: string;
+  replCounter: number;
+  runErrors: WrenErrorRecord[] | null;
+  libraryClasses: ReadonlySet<string>;
+  diagnostics: ReturnType<typeof createScribeDiagnostics>;
+  errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
+  view: {
+    getEditorValue(): string;
+    appendOutput(text: string, kind: ConsoleEntryKind): void;
+    setVmBusy(busy: boolean): void;
+    setVmStatus(label: string, state: "running" | "error" | null): void;
+    setPromptCont(value: boolean): void;
+  };
+}
+/** Release a runtime error whose stack never arrived. */
+function flushErrorPrinter(entry: ScribeRuntimeState): void {
+  for (const text of entry.errorPrinter.flush()) entry.view.appendOutput(text, "error");
+}
+
+async function ensureVM(entry: ScribeRuntimeState): Promise<WrenVM> {
+  if (entry.vm) return entry.vm;
+  entry.view.setVmStatus("VM starting…", "running");
+  const { createVM } = await import("../../wren/index.ts");
+  entry.vm = await createVM({
+    stdlib: true,
+    write: (s: string) => {
+      const trimmed = s.replace(/\n$/, "");
+      if (trimmed) entry.view.appendOutput(trimmed, "stdout");
+    },
+    onError: (type: number, module: string, line: number, message: string) => {
+      // A runtime error's own record has no location (module "", line -1);
+      // the printer holds it until the first stack frame supplies one.
+      for (const text of entry.errorPrinter.push({ type, module, line, message })) {
+        entry.view.appendOutput(text, "error");
+      }
+      // Only an editor Run has a buffer open — see ScribeRuntimeState.runErrors.
+      entry.runErrors?.push({ type, module, line, message });
+    },
+  });
+  entry.view.setVmStatus("VM ready", null);
+  return entry.vm;
+}
+
+export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
+  if (entry.vmBusy) return;
+  const source = entry.view.getEditorValue();
+  if (!source.trim()) return;
+  entry.vmBusy = true;
+  entry.view.setVmBusy(true);
+  entry.view.setVmStatus("Running…", "running");
+  const diagnosticRun = entry.diagnostics.beginRun();
+  const errors: WrenErrorRecord[] = [];
+  entry.runErrors = errors;
+  try {
+    const vm = await ensureVM(entry);
+    entry.view.appendOutput("// Run", "info");
+    const result = await vm.interpret(source);
+    entry.view.setVmStatus(
+      result === 0 ? "VM ready" : "Run finished with errors",
+      result === 0 ? null : "error",
+    );
+  } catch (e) {
+    entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "error");
+    entry.view.setVmStatus("VM error", "error");
+  } finally {
+    flushErrorPrinter(entry);
+    entry.runErrors = null;
+    entry.vmBusy = false;
+    entry.view.setVmBusy(false);
+    const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
+    entry.diagnostics.finishRun(diagnosticRun, diagnostics);
+  }
+}
+
+export async function resetVM(entry: ScribeRuntimeState): Promise<void> {
+  if (entry.vmBusy) return;
+  if (entry.vm) {
+    try {
+      entry.vm.dispose();
+    } catch {
+      /* already gone */
+    }
+    entry.vm = null;
+  }
+  entry.replBuffer = "";
+  entry.replCounter = 0;
+  entry.view.setPromptCont(false);
+  entry.view.appendOutput("// VM reset", "info");
+  entry.view.setVmStatus("VM idle", null);
+}
+
+export async function submitReplLine(entry: ScribeRuntimeState, line: string): Promise<void> {
+  if (entry.vmBusy) {
+    entry.view.appendOutput(line, "input");
+    entry.view.appendOutput("// VM busy, ignoring", "info");
+    return;
+  }
+
+  // Multi-line buffer: append, then decide whether to dispatch or wait for
+  // more. The prompt switches to `…` while the buffer is open.
+  entry.replBuffer += (entry.replBuffer ? "\n" : "") + line;
+  entry.view.appendOutput((entry.replBuffer === line ? "> " : "… ") + line, "input");
+
+  if (needsMore(entry.replBuffer)) {
+    entry.view.setPromptCont(true);
+    return;
+  }
+
+  const source = entry.replBuffer;
+  entry.replBuffer = "";
+  entry.view.setPromptCont(false);
+
+  entry.vmBusy = true;
+  entry.view.setVmBusy(true);
+  entry.view.setVmStatus("Running…", "running");
+  try {
+    const vm = await ensureVM(entry);
+    const toRun = buildInterpretSource(source, entry.replCounter++);
+    const result = await vm.interpret(toRun);
+    entry.view.setVmStatus(
+      result === 0 ? "VM ready" : "Last statement failed",
+      result === 0 ? null : "error",
+    );
+  } catch (e) {
+    entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "error");
+    entry.view.setVmStatus("VM error", "error");
+  } finally {
+    flushErrorPrinter(entry);
+    entry.vmBusy = false;
+    entry.view.setVmBusy(false);
+  }
 }

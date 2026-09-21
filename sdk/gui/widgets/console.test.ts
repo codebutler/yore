@@ -1,0 +1,255 @@
+import { expect, test } from "bun:test";
+import { RecordingRenderer } from "../widget-kernel.ts";
+import { Console, type ConsoleSubmission } from "./console.ts";
+import type { RenderSnapshot } from "../../platform/renderer/types.ts";
+
+function nodes(node: RenderSnapshot): RenderSnapshot[] {
+  return [node, ...node.children.flatMap(nodes)];
+}
+function setup(options: ConstructorParameters<typeof Console>[0] = {}) {
+  const widget = new Console(options);
+  const renderer = new RecordingRenderer();
+  const mounted = widget.mount(renderer, "console");
+  const output = widget.snapshot().children[0].id;
+  const prompt = nodes(widget.snapshot()).find((node) => node.kind === "text-field")?.id;
+  const value = () =>
+    nodes(widget.snapshot()).find((node) => node.id === prompt)?.state.control.value;
+  const input = (text: string) => renderer.emit({ type: "input", id: prompt!, value: text });
+  const key = (key: string, caret?: number) => {
+    if (caret !== undefined)
+      renderer.commandResults.push({
+        type: "text-selection",
+        selection: { start: caret, end: caret },
+      });
+    return renderer.emit({
+      type: "key",
+      id: prompt!,
+      kind: "down",
+      key,
+      modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+      repeat: false,
+    });
+  };
+  return { widget, renderer, mounted, output, prompt, value, input, key };
+}
+const settle = () => Bun.sleep(40);
+
+test("Console batches immutable appends and renders all output kinds without evaluation", async () => {
+  const { widget, mounted } = setup();
+  const entry = { kind: "stdout" as const, text: "before" };
+  widget.appendEntries(entry);
+  entry.text = "mutated";
+  widget.appendEntries([
+    { kind: "result", text: "4" },
+    { kind: "input", text: "> 2 + 2" },
+    { kind: "error", text: "boom" },
+    { kind: "info", text: "ready" },
+  ]);
+  expect(nodes(widget.snapshot()).some((node) => node.state.content.text === "before")).toBe(false);
+  await settle();
+  const text = nodes(widget.snapshot()).map((node) => node.state.content.text);
+  expect(text).toContain("before");
+  expect(text).not.toContain("mutated");
+  for (const output of ["4", "> 2 + 2", "boom", "ready"]) expect(text).toContain(output);
+  mounted.dispose();
+});
+
+test("submit emits a frozen value, clears input, and history restores the draft", () => {
+  const { widget, mounted, input, key, value } = setup();
+  const submitted: ConsoleSubmission[] = [];
+  widget.onSubmit((event) => submitted.push(event));
+  input("first");
+  key("Enter");
+  input("second");
+  key("Enter");
+  expect(submitted).toEqual([{ line: "first" }, { line: "second" }]);
+  expect(Object.isFrozen(submitted[0])).toBe(true);
+  expect(value()).toBe("");
+  input("draft");
+  key("ArrowUp", 3);
+  expect(value()).toBe("second");
+  key("ArrowUp", 6);
+  expect(value()).toBe("first");
+  key("ArrowDown", 5);
+  expect(value()).toBe("second");
+  key("ArrowDown", 6);
+  expect(value()).toBe("draft");
+  expect(widget.getHistory()).toEqual(["first", "second"]);
+  mounted.dispose();
+});
+
+test("history setter copies values; blanks and adjacent duplicates are not recorded; Tab is untouched", () => {
+  const { widget, mounted, input, key } = setup();
+  const history = ["saved"];
+  widget.setHistory(history);
+  history.push("not saved");
+  input("saved");
+  key("Enter");
+  input("  ");
+  key("Enter");
+  expect(widget.getHistory()).toEqual(["saved"]);
+  expect(Object.isFrozen(widget.getHistory())).toBe(true);
+  expect(key("Tab")).not.toEqual({ type: "consume" });
+  mounted.dispose();
+});
+
+test("history keys only intercept the first/last logical line", () => {
+  const { widget, mounted, input, key, value } = setup();
+  widget.setHistory(["saved"]);
+  input("one\ntwo");
+  key("ArrowUp", 5);
+  expect(value()).toBe("one\ntwo");
+  key("ArrowUp", 2);
+  expect(value()).toBe("saved");
+  input("a\nb");
+  key("ArrowDown", 1);
+  expect(value()).toBe("a\nb");
+  key("ArrowDown", 3);
+  expect(value()).toBe("one\ntwo");
+  mounted.dispose();
+});
+
+test("append follows the bottom, stays put above it, and follows again at the bottom", async () => {
+  const { widget, renderer, mounted, output } = setup();
+  renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  const scroll = (top: number) =>
+    renderer.emit({ type: "scroll", id: output, left: 0, top, width: 400, height: 500 });
+  const follows = () =>
+    renderer.commands.filter(
+      (command) => command.type === "scroll-to-end" || command.type === "scroll-into-view",
+    ).length;
+  widget.appendEntries({ kind: "stdout", text: "one" });
+  await settle();
+  expect(follows()).toBe(1);
+  scroll(400);
+  scroll(50);
+  widget.appendEntries({ kind: "stdout", text: "two" });
+  await settle();
+  expect(follows()).toBe(1);
+  scroll(400);
+  widget.appendEntries({ kind: "stdout", text: "three" });
+  await settle();
+  expect(follows()).toBe(2);
+  mounted.dispose();
+});
+
+test("clear cancels queued output, retains history and prompt, and disposal cancels timers", async () => {
+  const { widget, mounted, input, value } = setup();
+  widget.setHistory(["saved"]);
+  input("draft");
+  widget.appendEntries({ kind: "stdout", text: "discard" }).clear();
+  await settle();
+  expect(nodes(widget.snapshot()).some((node) => node.state.content.text === "discard")).toBe(
+    false,
+  );
+  expect(widget.getHistory()).toEqual(["saved"]);
+  expect(value()).toBe("draft");
+  widget.appendEntries({ kind: "stdout", text: "never rendered" });
+  mounted.dispose();
+  await settle();
+});
+
+test("large scrollback uses a bounded virtual tree; read-only sinks have no prompt", async () => {
+  const { widget, mounted, prompt } = setup({ prompt: false });
+  expect(prompt).toBeUndefined();
+  widget.appendEntries(
+    Array.from({ length: 2200 }, (_, i) => ({ kind: "stdout", text: `line ${i}` })),
+  );
+  for (let i = 0; i < 80; i++) {
+    await Bun.sleep(25);
+    if (nodes(widget.snapshot()).some((node) => node.state.content.text === "line 2199")) break;
+  }
+  const rendered = nodes(widget.snapshot());
+  expect(rendered.some((node) => node.kind === "scroll-view")).toBe(true);
+  expect(rendered.length).toBeLessThan(120);
+  widget.clear().appendEntries({ kind: "stdout", text: "new session" });
+  await settle();
+  expect(nodes(widget.snapshot()).some((node) => node.state.content.text === "new session")).toBe(
+    true,
+  );
+  mounted.dispose();
+});
+
+test("optional scrollback limit and focusPrompt commands", async () => {
+  const { widget, renderer, mounted, prompt } = setup({ maxScrollback: 2 });
+  widget.appendEntries(["a", "b", "c"].map((text) => ({ kind: "stdout", text })));
+  await settle();
+  const text = nodes(widget.snapshot()).map((node) => node.state.content.text);
+  expect(text).not.toContain("a");
+  expect(text).toContain("b");
+  expect(text).toContain("c");
+  widget.focusPrompt();
+  await settle();
+  expect(
+    renderer.commands.some((command) => command.type === "focus" && command.id === prompt),
+  ).toBe(true);
+  mounted.dispose();
+});
+
+test("descendant resize observations do not replace the output viewport height", async () => {
+  const { widget, renderer, mounted, output } = setup();
+  renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  widget.appendEntries({ kind: "stdout", text: "first" });
+  await settle();
+  const row = nodes(widget.snapshot()).find((node) => node.state.content.text === "first")!;
+  renderer.emit({ type: "resize", id: row.id, width: 400, height: 20 });
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 400, width: 400, height: 500 });
+  renderer.commands.length = 0;
+  widget.appendEntries({ kind: "stdout", text: "second" });
+  await settle();
+  expect(
+    renderer.commands.some(
+      (command) => command.type === "scroll-to-end" || command.type === "scroll-into-view",
+    ),
+  ).toBe(true);
+  mounted.dispose();
+});
+
+test("a delayed scroll observation during growth does not detach a following reader", async () => {
+  const { widget, renderer, mounted, output } = setup();
+  renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 400, width: 400, height: 500 });
+  // Native anchoring can move upward while measured wrapped rows change
+  // the extent; it is not a reader scrolling upward through stable output.
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 350, width: 400, height: 900 });
+  renderer.commands.length = 0;
+  widget.appendEntries({ kind: "stdout", text: "last" });
+  await settle();
+  expect(renderer.commands.some((command) => command.type === "scroll-into-view")).toBe(true);
+  mounted.dispose();
+});
+
+test("busy submissions still emit values without entering history", () => {
+  const { widget, mounted, input, key } = setup();
+  const submitted: string[] = [];
+  widget
+    .setHistory(["accepted"])
+    .recordHistory(false)
+    .onSubmit(({ line }) => submitted.push(line));
+  input("ignored while busy");
+  key("Enter");
+  expect(submitted).toEqual(["ignored while busy"]);
+  expect(widget.getHistory()).toEqual(["accepted"]);
+  widget.recordHistory(true);
+  input("next");
+  key("Enter");
+  expect(widget.getHistory()).toEqual(["accepted", "next"]);
+  mounted.dispose();
+});
+
+test("copyOutput includes offscreen and queued entries exactly once", async () => {
+  const { widget, renderer, mounted } = setup({ prompt: false });
+  const entries = Array.from({ length: 500 }, (_, i) => ({
+    kind: "stdout" as const,
+    text: `line ${i}`,
+  }));
+  widget.appendEntries(entries);
+  await Bun.sleep(10);
+  widget.copyOutput();
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "write-clipboard",
+    id: widget.id,
+    text: entries.map((entry) => entry.text).join("\n"),
+  });
+  mounted.dispose();
+});

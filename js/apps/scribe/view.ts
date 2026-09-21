@@ -1,7 +1,7 @@
 // view.ts — Scribe's UI: toolbar, editor/REPL vertical split, Dictionary
 // sidebar (a SplitView, per the toolkit-app-porting rule), statusbar. Widget
-// construction + signal wiring only — the VM/REPL/save lifecycle lives in
-// index.ts, the Dictionary panel's data model in store.ts. The editor is the
+// construction + signal wiring only — VM/REPL state lives in store.ts,
+// document/save lifecycle in index.ts, and the Dictionary model in js/scripting/dictionary-model.ts. The editor is the
 // toolkit's own `CodeEditor` widget (CodeMirror wrapped, DOM-free from this
 // file's point of view) — no app-local DOM driver needed.
 
@@ -13,13 +13,13 @@ import {
   ToolButton,
   Icon,
   Button,
-  Input,
+  Console,
+  type ConsoleEntryKind,
   StatusBar,
   Spacer,
   SplitView,
   EmptyState,
   CodeEditor,
-  each,
   accentColor as accent,
   foregroundColor as fg,
   warningColor as warn,
@@ -27,45 +27,29 @@ import {
   inputColor as bgInput,
   transparentColor as transparent,
   percent,
+  type CodeEditorCompletionScope,
+  type CodeEditorDiagnostic,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import {
-  signal,
-  computed,
-  effect,
-  type Signal,
-  type ReadSignal,
-} from "../../../sdk/gui/reactive.ts";
+import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { DICT_MIN_PX, DICT_DEFAULT_PX, SPLIT_MIN, SPLIT_MAX, SPLIT_DEFAULT } from "./store.ts";
 import {
   buildDictionaryTree,
-  DICT_MIN_PX,
-  DICT_DEFAULT_PX,
-  SPLIT_MIN,
-  SPLIT_MAX,
-  SPLIT_DEFAULT,
   type DictGroup,
   type DictItem,
   type Snippet,
   type AppsRegistry,
-} from "./store.ts";
+} from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
-
-export type OutputKind = "in" | "out" | "err" | "info";
-interface OutputLine {
-  readonly text: string;
-  readonly kind: OutputKind;
-}
 
 export interface ScribeViewOpts {
   onRun(): void;
   onResetVm(): void;
   onClearOutput(): void;
   onReplSubmit(line: string): void;
-  onHistoryUp(): string | null;
-  onHistoryDown(): string | null;
   onEditorChange(value: string): void;
   onEditorUserEdit(): void;
 }
@@ -190,31 +174,19 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
     .onClick(() => onClick());
 }
 
-// ── REPL output ──────────────────────────────────────────────────────────
-
-function outputLineView(line: OutputLine): Box {
-  const box = new Box().text(line.text);
-  if (line.kind === "in") box.color(accent(1));
-  else if (line.kind === "out") box.color(fg(0.95));
-  else if (line.kind === "err") box.color(warn(1));
-  else box.color(fg(0.55)).italic();
-  return box;
-}
-
 // ── Assembly ─────────────────────────────────────────────────────────────
 
 function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const dictOpen = signal(false);
   const vmLabel = signal("VM idle");
   const vmState = signal<"running" | "error" | null>(null);
-  const promptCont = signal(false);
   const statusLineText = signal("Line 1, Col 1");
-  const outputLines = signal<OutputLine[]>([]);
 
   const editor = new CodeEditor()
     .grow()
     .minH(0)
     .language("wren")
+    .lineNumbers()
     .onChange((v) => opts.onEditorChange(v))
     .onUserEdit(() => opts.onEditorUserEdit())
     .onSelectionChange(({ line, col }) => statusLineText.set(`Line ${line}, Col ${col}`));
@@ -250,94 +222,10 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // no extra wrapper needed.
   const editorPane = new Box().flexCol().grow().minH(60).clip().child(editor);
 
-  const output = each(
-    outputLines as ReadSignal<OutputLine[]>,
-    outputLineView,
-    new Box()
-      .grow()
-      .minH(0)
-      .scrollY()
-      .padX(10)
-      .padY(8)
-      .codeFont()
-      .size(13)
-      .lineHeight(1.5)
-      .preWrap()
-      .wordBreak("break-word")
-      .color(fg(1)),
-  );
-  output.own(
-    effect(() => {
-      const n = outputLines.get().length;
-      if (n > 0) output.childNodes.at(-1)?.scrollIntoView();
-    }),
-  );
-
-  const promptSpan = new Span()
-    .codeFont()
-    .size(13)
-    .bindText(computed(() => (promptCont.get() ? "…" : ">")))
-    .bindForeground(computed(() => (promptCont.get() ? fg(0.45) : accent(1))));
-
-  // `.scribe-input`'s OWN authored rules (transparent bg, no border, Geist
-  // Mono) never actually painted in the classic — `input[type="text"]`'s
-  // global base.css rule (0-1-1 specificity) beat the app's class (0-1-0),
-  // so the REPL input rendered as an ordinary form field: the Input widget's
-  // default window IS that base.css recipe, so only the few properties base
-  // Input sets DIFFERENTLY need overriding (confirmed against the classic's
-  // getComputedStyle rather than its dead stylesheet).
-  const replInput = new Input()
-    .grow()
-    .minW(0)
-    .h(24)
-    .padX(6)
-    .padY(4)
-    .color(fg(0.9))
-    .size(14)
-    .letterSpacing(0.03)
-    .focusStyle((s) => s.outline(accent(0.6), 1, -1))
-    .placeholder("Type a Wren expression…")
-    .onEnter((line) => {
-      replInput.clear();
-      opts.onReplSubmit(line);
-    })
-    .onKey((event) => {
-      if (event.kind !== "down") return;
-      if (event.key === "ArrowUp") {
-        const prev = opts.onHistoryUp();
-        if (prev != null) {
-          replInput.value(prev);
-          return { type: "consume" };
-        }
-      } else if (event.key === "ArrowDown") {
-        const next = opts.onHistoryDown();
-        if (next != null) {
-          replInput.value(next);
-          return { type: "consume" };
-        }
-      }
-    });
-
-  const promptRow = new Box()
-    .flexRow()
-    .items("center")
-    .gap(6)
-    .padT(4)
-    .padX(10)
-    .padB(6)
-    .borderTop(fg(0.12), 1, "dashed")
-    .bg(fg(0.03))
-    .child(promptSpan)
-    .child(replInput);
-
-  const replPane = new Box()
-    .flexCol()
-    .grow()
+  const replPane = new Console({ prompt: { placeholder: "Type a Wren expression…" } })
     .minH(60)
-    .clip()
     .borderTop(fg(0.15))
-    .child(output)
-    .child(promptRow);
+    .onSubmit(({ line }) => opts.onReplSubmit(line));
 
   const verticalSplit = new SplitView(editorPane, replPane, {
     axis: "y",
@@ -399,18 +287,27 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     destroyEditor() {
       editor.dispose();
     },
+    setCompletions(scope: CodeEditorCompletionScope) {
+      editor.completions(scope);
+    },
+    setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
+      editor.diagnostics(list);
+    },
+    setVmBusy(busy: boolean) {
+      replPane.recordHistory(!busy);
+    },
     setVmStatus(label: string, state: "running" | "error" | null) {
       vmLabel.set(label);
       vmState.set(state);
     },
-    appendOutput(text: string, kind: OutputKind) {
-      outputLines.set([...outputLines.get(), { text, kind }]);
+    appendOutput(text: string, kind: ConsoleEntryKind) {
+      replPane.appendEntries({ text, kind });
     },
     clearOutput() {
-      outputLines.set([]);
+      replPane.clear();
     },
     setPromptCont(cont: boolean) {
-      promptCont.set(cont);
+      replPane.continuation(cont);
     },
   };
 }

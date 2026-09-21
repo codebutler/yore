@@ -36,11 +36,21 @@ import {
   type DocumentCfg,
   type DocWin,
 } from "../../document-window.ts";
-import { createVM } from "../../wren/index.ts";
-import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
+import { createWrenChecker } from "../../wren/compile-check.ts";
+import { loadStdlibSource } from "../../wren/stdlib.ts";
+import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { APPS } from "../../app-registry.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
-import { pathLabel } from "./store.ts";
+import {
+  pathLabel,
+  createScribeDiagnostics,
+  createWrenErrorPrinter,
+  type ScribeRuntimeState,
+  runEditor,
+  resetVM,
+  submitReplLine,
+} from "./store.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
@@ -49,25 +59,17 @@ import {
 
 const SAVE_DEBOUNCE_MS = 400;
 
-type WrenVM = Awaited<ReturnType<typeof createVM>>;
-type History = ReturnType<typeof createHistory>;
-
 // The window handle as Scribe uses it — a DOM-free structural interface
 // (never HTMLElement) naming only the members this file actually reads/
 // writes off the opaque handle `mountToolkitWindow` hands back.
 interface ScribeWin extends DocWin {}
 
-interface ScribeEntry {
+interface ScribeEntry extends ScribeRuntimeState {
   win: ScribeWin;
   view: ScribeView;
   id: string;
   path: string;
   creator: string | null;
-  vm: WrenVM | null;
-  vmBusy: boolean;
-  replBuffer: string;
-  replCounter: number;
-  history: History;
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   ready: Promise<void> | null;
@@ -153,6 +155,7 @@ export function create() {
         /* already gone */
       }
       entry.vm = null;
+      entry.diagnostics.dispose();
       entry.view.destroyEditor();
     });
   }
@@ -195,10 +198,15 @@ export function create() {
           onResetVm: () => entry && resetVM(entry),
           onClearOutput: () => entry?.view.clearOutput(),
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
-          onHistoryUp: () => entry?.history.prev() ?? null,
-          onHistoryDown: () => entry?.history.next() ?? null,
-          onEditorChange: () => entry && scheduleSave(entry),
-          onEditorUserEdit: () => entry && markDocumentEdited(entry.win),
+          onEditorChange: (source) => {
+            if (!entry) return;
+            scheduleSave(entry);
+            entry.diagnostics.edit(source);
+          },
+          onEditorUserEdit: () => {
+            if (!entry) return;
+            markDocumentEdited(entry.win);
+          },
         }),
     );
     // `mountToolkitWindow` only calls `build()` (above) on a fresh mount —
@@ -217,10 +225,17 @@ export function create() {
       vmBusy: false,
       replBuffer: "",
       replCounter: 0,
-      history: createHistory(),
       saveTimer: null,
       unfollow: null,
       ready: null,
+      runErrors: null,
+      libraryClasses: new Set<string>(),
+      diagnostics: createScribeDiagnostics({
+        checker: createWrenChecker(loadStdlibSource),
+        publish: (list) => view.setDiagnostics(list),
+        onFailure: (error) => console.warn("[scribe] compile check unavailable:", error),
+      }),
+      errorPrinter: createWrenErrorPrinter(),
     };
     entry = created;
     setWindowInstance(mountedWin, scribeWindowInstanceKey, created);
@@ -246,10 +261,30 @@ export function create() {
     if (entry?.path) void show(entry.path);
   }
 
+  // The completion vocabulary is the same for every window, and building it
+  // means fetching the stdlib sources once — so it's a module-level promise,
+  // not per-entry work.
+  let completionScopePromise: Promise<ReturnType<typeof buildCompletionScope>> | null = null;
+  function loadCompletionScope(): Promise<ReturnType<typeof buildCompletionScope>> {
+    return (completionScopePromise ||= loadStdlibSource()
+      .then((source) => buildCompletionScope(APPS as AppsRegistry, source))
+      .catch((e: unknown) => {
+        // Completion is a convenience; a failed stdlib fetch must not stop
+        // the editor from opening. Retry on the next window.
+        console.error("[scribe] completion scope unavailable:", e);
+        completionScopePromise = null;
+        return { symbols: [] };
+      }));
+  }
+
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
+    void loadCompletionScope().then((scope) => {
+      entry.libraryClasses = new Set(scope.symbols.map((s) => s.name));
+      entry.view.setCompletions(scope);
+    });
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {
@@ -298,103 +333,6 @@ export function create() {
         console.error("[scribe] save failed:", e);
       },
     );
-  }
-
-  async function ensureVM(entry: ScribeEntry): Promise<WrenVM> {
-    if (entry.vm) return entry.vm;
-    entry.view.setVmStatus("VM starting…", "running");
-    entry.vm = await createVM({
-      stdlib: true,
-      write: (s: string) => {
-        const trimmed = s.replace(/\n$/, "");
-        if (trimmed) entry.view.appendOutput(trimmed, "out");
-      },
-      onError: (_type: number, module: string, line: number, message: string) => {
-        entry.view.appendOutput(`${module || "main"}:${line}: ${message}`, "err");
-      },
-    });
-    entry.view.setVmStatus("VM ready", null);
-    return entry.vm;
-  }
-
-  async function runEditor(entry: ScribeEntry): Promise<void> {
-    if (entry.vmBusy) return;
-    const source = entry.view.getEditorValue();
-    if (!source.trim()) return;
-    entry.vmBusy = true;
-    entry.view.setVmStatus("Running…", "running");
-    try {
-      const vm = await ensureVM(entry);
-      entry.view.appendOutput("// Run", "info");
-      const result = await vm.interpret(source);
-      entry.view.setVmStatus(
-        result === 0 ? "VM ready" : "Run finished with errors",
-        result === 0 ? null : "error",
-      );
-    } catch (e) {
-      entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
-      entry.view.setVmStatus("VM error", "error");
-    } finally {
-      entry.vmBusy = false;
-    }
-  }
-
-  async function resetVM(entry: ScribeEntry): Promise<void> {
-    if (entry.vmBusy) return;
-    if (entry.vm) {
-      try {
-        entry.vm.dispose();
-      } catch {
-        /* already gone */
-      }
-      entry.vm = null;
-    }
-    entry.replBuffer = "";
-    entry.replCounter = 0;
-    entry.view.setPromptCont(false);
-    entry.view.appendOutput("// VM reset", "info");
-    entry.view.setVmStatus("VM idle", null);
-  }
-
-  async function submitReplLine(entry: ScribeEntry, line: string): Promise<void> {
-    if (entry.vmBusy) {
-      entry.view.appendOutput(line, "in");
-      entry.view.appendOutput("// VM busy, ignoring", "info");
-      return;
-    }
-    entry.history.push(line);
-    entry.history.reset();
-
-    // Multi-line buffer: append, then decide whether to dispatch or wait for
-    // more. The prompt switches to `…` while the buffer is open.
-    entry.replBuffer += (entry.replBuffer ? "\n" : "") + line;
-    entry.view.appendOutput((entry.replBuffer === line ? "> " : "… ") + line, "in");
-
-    if (needsMore(entry.replBuffer)) {
-      entry.view.setPromptCont(true);
-      return;
-    }
-
-    const source = entry.replBuffer;
-    entry.replBuffer = "";
-    entry.view.setPromptCont(false);
-
-    entry.vmBusy = true;
-    entry.view.setVmStatus("Running…", "running");
-    try {
-      const vm = await ensureVM(entry);
-      const toRun = buildInterpretSource(source, entry.replCounter++);
-      const result = await vm.interpret(toRun);
-      entry.view.setVmStatus(
-        result === 0 ? "VM ready" : "Last statement failed",
-        result === 0 ? null : "error",
-      );
-    } catch (e) {
-      entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
-      entry.view.setVmStatus("VM error", "error");
-    } finally {
-      entry.vmBusy = false;
-    }
   }
 
   return { show, hide, isVisible, openFile };

@@ -1,15 +1,17 @@
-// store.test.ts — bun-tested leaf logic for Scribe's Dictionary panel model
-// and small pure helpers (headless, no DOM).
+// Scribe layout/path helpers and Wren error presentation (headless, no DOM).
 
 import { describe, expect, test } from "bun:test";
 import {
-  buildDictionaryTree,
-  buildDictionaryGroups,
+  wrenErrorsToDiagnostics,
+  createScribeDiagnostics,
+  createWrenErrorPrinter,
+  WREN_ERROR_COMPILE,
+  WREN_ERROR_RUNTIME,
+  WREN_ERROR_STACK_TRACE,
   clampSplit,
   pathLabel,
   SPLIT_MIN,
   SPLIT_MAX,
-  type AppsRegistry,
 } from "./store.ts";
 
 describe("clampSplit", () => {
@@ -35,71 +37,239 @@ describe("pathLabel", () => {
   });
 });
 
-describe("buildDictionaryTree", () => {
-  test("always includes the Standard Suite group, open by default, first", () => {
-    const tree = buildDictionaryTree({});
-    expect(tree.length).toBe(1);
-    expect(tree[0]?.id).toBe("__standard__");
-    expect(tree[0]?.label).toBe("Standard Suite");
-    expect(tree[0]?.defaultOpen).toBe(true);
-    // 1 subhead + 10 verbs + 1 grouphead + 1 folder-action row.
-    expect(tree[0]?.items.length).toBe(13);
+describe("wrenErrorsToDiagnostics", () => {
+  test("maps every compile error straight across", () => {
+    expect(
+      wrenErrorsToDiagnostics([
+        { type: WREN_ERROR_COMPILE, module: "main", line: 2, message: "Expect ')'." },
+        { type: WREN_ERROR_COMPILE, module: "main", line: 7, message: "Variable is undefined." },
+      ]),
+    ).toEqual([
+      { line: 2, message: "Expect ')'.", severity: "error" },
+      { line: 7, message: "Variable is undefined.", severity: "error" },
+    ]);
   });
 
-  test("apps with no verbs/events are omitted", () => {
-    const apps: AppsRegistry = { silent: { label: "Silent" } };
-    expect(buildDictionaryGroups(apps)).toEqual([]);
+  test("borrows a runtime error's line from its innermost frame", () => {
+    expect(
+      wrenErrorsToDiagnostics([
+        { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "Null does not implement 'x'." },
+        { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "(script)" },
+      ]),
+    ).toEqual([{ line: 4, message: "Null does not implement 'x'.", severity: "error" }]);
   });
 
-  test("an app with a verb gets a Verbs section with a snippet", () => {
-    const apps: AppsRegistry = {
-      mail: {
-        label: "Mail",
-        icon: "px-mail",
-        verbs: {
-          compose: { description: "Open a compose window.", args: { to: "string" } },
+  test("blames the user's frame, not the library frame that raised", () => {
+    // App.launch(42) fails inside the stdlib: the innermost frames are App's
+    // and Host's own lines, which are meaningless in the user's document.
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG: id must be a Str" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 41, message: "App.invoke_(_,_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 61, message: "App.launch(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["App", "Host"]),
+      ),
+    ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
+  });
+
+  test("falls back to the outermost frame when every frame is library code", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 12, message: "Bus.fire(_,_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 5, message: "App.tell(_,_)" },
+        ],
+        new Set(["App", "Bus"]),
+      ),
+    ).toEqual([{ line: 5, message: "boom", severity: "error" }]);
+  });
+
+  test("never invents a line for a runtime error with no stack at all", () => {
+    expect(
+      wrenErrorsToDiagnostics([
+        { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+      ]),
+    ).toEqual([]);
+  });
+
+  test("handles several errors in one run", () => {
+    expect(
+      wrenErrorsToDiagnostics([
+        { type: WREN_ERROR_COMPILE, module: "main", line: 1, message: "a" },
+        { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "b" },
+        { type: WREN_ERROR_STACK_TRACE, module: "main", line: 9, message: "(script)" },
+      ]),
+    ).toEqual([
+      { line: 1, message: "a", severity: "error" },
+      { line: 9, message: "b", severity: "error" },
+    ]);
+  });
+});
+
+describe("createWrenErrorPrinter", () => {
+  test("labels a runtime error with the line from its first frame", () => {
+    const p = createWrenErrorPrinter();
+    expect(
+      p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "Null has no 'x'." }),
+    ).toEqual([]);
+    expect(
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 5, message: "(script)" }),
+    ).toEqual(["main:5: Null has no 'x'.", "main:5: (script)"]);
+    expect(p.flush()).toEqual([]);
+  });
+
+  test("passes compile errors straight through", () => {
+    const p = createWrenErrorPrinter();
+    expect(
+      p.push({ type: WREN_ERROR_COMPILE, module: "main", line: 2, message: "Error at ')'." }),
+    ).toEqual(["main:2: Error at ')'."]);
+  });
+
+  test("still prints a runtime error that never gets a stack", () => {
+    const p = createWrenErrorPrinter();
+    expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" })).toEqual([]);
+    expect(p.flush()).toEqual(["boom"]);
+    expect(p.flush()).toEqual([]);
+  });
+
+  test("releases a held message when a second error arrives first", () => {
+    const p = createWrenErrorPrinter();
+    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "first" });
+    expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "second" })).toEqual([
+      "first",
+    ]);
+    expect(p.flush()).toEqual(["second"]);
+  });
+
+  test("prints every frame of a deep stack under the message", () => {
+    const p = createWrenErrorPrinter();
+    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG" });
+    expect(
+      p.push({
+        type: WREN_ERROR_STACK_TRACE,
+        module: "main",
+        line: 41,
+        message: "App.invoke_(_,_)",
+      }),
+    ).toEqual(["main:41: BAD_ARG", "main:41: App.invoke_(_,_)"]);
+    expect(
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" }),
+    ).toEqual(["main:3: (script)"]);
+  });
+});
+
+describe("compile / run diagnostic ownership", () => {
+  const marked = [{ line: 2, message: "syntax", severity: "error" as const }];
+  const runtime = [{ line: 3, message: "runtime", severity: "error" as const }];
+  function setup() {
+    const jobs: {
+      source: string;
+      resolve(value: typeof marked): void;
+      reject(error: Error): void;
+    }[] = [];
+    let latest: readonly { line: number; message: string; severity: string }[] = [];
+    let cancels = 0;
+    let disposed = false;
+    const failures: unknown[] = [];
+    const model = createScribeDiagnostics({
+      delay: 1,
+      checker: {
+        checkWren: (source) =>
+          new Promise((resolve, reject) => jobs.push({ source, resolve, reject })),
+        cancel: () => {
+          cancels++;
+        },
+        dispose: () => {
+          disposed = true;
         },
       },
-    };
-    const groups = buildDictionaryGroups(apps);
-    expect(groups.length).toBe(1);
-    const group = groups[0]!;
-    expect(group.id).toBe("mail");
-    expect(group.icon).toBe("mail"); // "px-" prefix stripped
-    expect(group.defaultOpen).toBe(false);
-    const grouphead = group.items.find((i) => i.kind === "grouphead");
-    expect(grouphead).toEqual({ kind: "grouphead", text: "Verbs" });
-    const row = group.items.find((i) => i.kind === "row");
-    expect(row?.kind).toBe("row");
-    if (row?.kind === "row") {
-      expect(row.sig).toBe("Mail.compose({to?})".replace("?", "")); // no optional marker
-      expect(row.snippet.text).toContain("Mail.compose(");
-    }
-  });
-
-  test("an app with an event gets an Events section", () => {
-    const apps: AppsRegistry = {
-      buddies: {
-        label: "Buddies",
-        events: {
-          received: { description: "A message arrived.", payload: { from: "string" } },
-        },
+      publish: (list) => {
+        latest = list;
       },
+      onFailure: (error) => failures.push(error),
+    });
+    return {
+      model,
+      jobs,
+      failures,
+      latest: () => latest,
+      cancels: () => cancels,
+      disposed: () => disposed,
     };
-    const groups = buildDictionaryGroups(apps);
-    const group = groups[0]!;
-    const grouphead = group.items.find((i) => i.kind === "grouphead" && i.text === "Events");
-    expect(grouphead).toBeDefined();
-    const row = group.items.find((i) => i.kind === "row");
-    expect(row?.kind).toBe("row");
-    if (row?.kind === "row") {
-      expect(row.sig).toBe('Bus.on("buddies.received")');
-    }
-  });
+  }
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-  test("default icon falls back to px-app", () => {
-    const apps: AppsRegistry = { x: { label: "X", verbs: { go: {} } } };
-    const groups = buildDictionaryGroups(apps);
-    expect(groups[0]?.icon).toBe("app");
+  test("debounces, clears on edit, and latest wins out of order", async () => {
+    const s = setup();
+    s.model.edit("first");
+    s.model.edit("second");
+    await pause();
+    expect(s.jobs.map((j) => j.source)).toEqual(["second"]);
+    s.model.edit("third");
+    await pause();
+    s.jobs[1]!.resolve(marked);
+    await Promise.resolve();
+    expect(s.latest()).toEqual(marked);
+    s.jobs[0]!.resolve([]);
+    await Promise.resolve();
+    expect(s.latest()).toEqual(marked);
+    expect(s.cancels()).toBe(1);
+    s.model.edit("fixed");
+    expect(s.latest()).toEqual([]);
+    await pause();
+    s.jobs[2]!.resolve([]);
+    await Promise.resolve();
+    expect(s.latest()).toEqual([]);
+    s.model.dispose();
+  });
+  test("Run cancels the debounce and stale check cannot erase runtime marks", async () => {
+    const s = setup();
+    s.model.edit("old");
+    await pause();
+    s.model.edit("new");
+    const token = s.model.beginRun();
+    s.model.finishRun(token, runtime);
+    s.jobs[0]!.resolve([]);
+    await pause();
+    expect(s.jobs).toHaveLength(1);
+    expect(s.latest()).toEqual(runtime);
+    s.model.dispose();
+  });
+  test("a late Run cannot overwrite diagnostics for a newer edit", async () => {
+    const s = setup();
+    const token = s.model.beginRun();
+    s.model.edit("new");
+    await pause();
+    s.jobs[0]!.resolve(marked);
+    await Promise.resolve();
+    s.model.finishRun(token, runtime);
+    expect(s.latest()).toEqual(marked);
+    const newerRun = s.model.beginRun();
+    expect(s.latest()).toEqual([]);
+    s.model.finishRun(newerRun, []);
+    expect(s.latest()).toEqual([]);
+    s.model.dispose();
+  });
+  test("failed or disposed checks cannot publish a clean result", async () => {
+    const s = setup();
+    s.model.edit("broken worker");
+    await pause();
+    s.jobs[0]!.reject(new Error("failed"));
+    await Promise.resolve();
+    expect(s.failures).toHaveLength(1);
+    s.model.edit("pending");
+    await pause();
+    s.model.dispose();
+    s.jobs[1]!.resolve(marked);
+    await Promise.resolve();
+    expect(s.latest()).toEqual([]);
+    expect(s.disposed()).toBe(true);
+    s.model.edit("after close");
+    await pause();
+    expect(s.jobs).toHaveLength(2);
   });
 });

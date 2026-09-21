@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { needsMore, looksLikeExpression, buildInterpretSource, createHistory } from "./repl.ts";
+import { needsMore, looksLikeExpression, buildInterpretSource } from "./repl.ts";
 
 test("needsMore: balanced single line", () => {
   expect(needsMore("System.print(1 + 1)")).toBe(false);
@@ -62,23 +62,4 @@ test("buildInterpretSource: result var has no leading underscores", () => {
 
 test("buildInterpretSource: passes statements through unchanged", () => {
   expect(buildInterpretSource("var x = 1", 0)).toBe("var x = 1");
-});
-
-test("createHistory: prev walks back, next walks forward", () => {
-  const h = createHistory();
-  h.push("a");
-  h.push("b");
-  expect(h.prev()).toBe("b");
-  expect(h.prev()).toBe("a");
-  expect(h.prev()).toBe("a");
-  expect(h.next()).toBe("b");
-  expect(h.next()).toBe("");
-});
-
-test("createHistory: duplicate consecutive push is ignored", () => {
-  const h = createHistory();
-  h.push("a");
-  h.push("a");
-  expect(h.prev()).toBe("a");
-  expect(h.prev()).toBe("a");
 });

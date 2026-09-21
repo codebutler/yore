@@ -227,6 +227,10 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
+  `Console` (typed immutable output entries, batched appends, virtualised long
+  transcripts, optional prompt, submission value events, get/set history with
+  draft preservation, clear/focus commands; Scribe and droplets are the first
+  consumers — evaluation and persistence stay in the application),
   `each`/`bindWidget`, `Listbox`, `VirtualList`, `Canvas`, `VectorCanvas`, `LcdDevice`
   (a retained handheld shell whose screen accepts closed canvas-scene values
   and whose buttons emit A/B/C domain actions),
@@ -301,7 +305,20 @@ unwound into stores — the audit that closed it is the reference for what
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
   `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
-  lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
+  lazy-loaded; bracket auto-close and an in-editor find/replace panel — `mod+f`,
+  or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
+  for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
+  because prose editors read better without one.
+  `.completions({ symbols })` and `.diagnostics([{ line, message, severity }])`
+  are closed-VALUE setters, not callbacks: the app hands over a
+  `CodeEditorCompletionScope` (bare words complete from `symbols`, `<Name>.`
+  from that symbol's `members`) and a list of 1-BASED-line markers, and the
+  renderer does the converting, clamping and drawing — no app parsing runs
+  inside it. An empty diagnostics list clears the marks AND removes the lint
+  gutter, so an editor that never diagnoses stays pixel-identical. Scribe is
+  the reference consumer: its scope comes from the scripting Dictionary plus
+  the Wren stdlib's own parsed source, and Run's errors become gutter marks
+  that clear on the next edit), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**

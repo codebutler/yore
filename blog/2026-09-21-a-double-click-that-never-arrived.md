@@ -85,7 +85,7 @@ On the new path the first real double-click opened the editor. Nothing had to
 be fixed: the capture layer that receives the press is retained across the
 selection change, so the second click lands on the same node. Button and Shape
 dialogs open too. Retained children were adopted for a form designer; here
-they quietly repaired a bug nobody had been able to see.
+they quietly repaired a bug the earlier PR could only document.
 
 ## Keys as values
 

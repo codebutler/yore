@@ -91,7 +91,10 @@ byte-identical to S1 (`cmp`) on the final tree. The shared
 ## Not covered
 
 Collaboration peers, PDF raster parity, HiDPI, light theme, the other five
-paint tools, touch input. A real IME (OS candidate window) was not available
+paint tools, touch input. A card switch, layer toggle or collaboration echo
+WHILE a text edit is open was not exercised: if the wrapper retires before the
+`editing: false` patch lands, the renderer stops the editor without committing
+and the edit is dropped. S4's parity pass should cover it. A real IME (OS candidate window) was not available
 headless; composition was driven through CDP.
 
 ## Gates

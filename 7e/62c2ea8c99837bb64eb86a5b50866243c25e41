@@ -1,0 +1,19 @@
+js/apps/tasks/view.ts
+  s_dfd9794b60061b::t_507cb52f073b76 110-118,180-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7e62c2ea8c99837bb64eb86a5b50866243c25e41",
+  "prompts": {},
+  "sessions": {
+    "s_dfd9794b60061b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a2908b2-18c8-47e9-a882-cace79cfc3c1",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

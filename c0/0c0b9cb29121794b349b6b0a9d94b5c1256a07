@@ -1,0 +1,33 @@
+js/apps/slide/slide-design-view.ts
+  s_572c77b020cbe7::t_4bca6702126dc8 20-21,108-117
+sdk/gui/widgets/design-surface.ts
+  s_572c77b020cbe7::t_6d91819af66342 17,127-129,164-174,176-194,267-269,283-285
+sdk/platform/perf-debug.ts
+  s_572c77b020cbe7::t_504ee24f0ffaea 1-40
+sdk/platform/renderer/dom-renderer.ts
+  s_5b94b69ae8560d::t_56e24f05dc5728 1,2586,2746-2749,5645-5655,5667-5670
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c00c0b9cb29121794b349b6b0a9d94b5c1256a07",
+  "prompts": {},
+  "sessions": {
+    "s_572c77b020cbe7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c185-6393-7920-996f-73b79859578d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5b94b69ae8560d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c1a5-8eb8-77d0-a454-e43682bdd30b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

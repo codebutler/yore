@@ -1,0 +1,27 @@
+js/apps/slide/slide-adapter.test.ts
+  s_184eb520f2df8f::t_56b9f758bb7594 6,253-291
+  s_184eb520f2df8f::t_b5ba38b61fc33f 292
+js/apps/slide/slide-adapter.ts
+  s_184eb520f2df8f::t_632935cbcc216b 329-378
+js/apps/slide/slide-window.ts
+  s_184eb520f2df8f::t_632935cbcc216b 17,45,182-183,231-240,298,308,359-427,604
+js/apps/slide/slide-design-view.ts
+  s_184eb520f2df8f::t_e211d91bd4d677 16,45,59-65,130-131
+  s_184eb520f2df8f::t_4d4b018951f18e 132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a66ed56ced531511e18e02d008d914cd46e68655",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

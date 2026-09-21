@@ -80,6 +80,7 @@ export class DesignSurface extends Box {
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
   #capture = new Box().absolute().inset(0).z(2);
   #gesture: Gesture | null = null;
+  #interactPress = false;
   #change: ((change: DesignChange) => void)[] = [];
   #activate: ((id: string | null) => void)[] = [];
   #dismiss: (() => void)[] = [];
@@ -113,6 +114,11 @@ export class DesignSurface extends Box {
       const item = this.#items.find(
         (item) => this.#tool.kind === "interact" && item.id === this.#tool.id,
       );
+      // The designated item's own press bubbles through its wrapper first. It
+      // may lie outside the item's rectangle (an in-place editor's format bar).
+      const own = this.#interactPress;
+      this.#interactPress = false;
+      if (own) return;
       if (!item || !this.#contains(item, event.clientX - rect.left, event.clientY - rect.top)) {
         for (const fn of this.#dismiss) fn();
       }
@@ -177,7 +183,15 @@ export class DesignSurface extends Box {
               let wrapper = this.#retained.get(item);
               if (!wrapper) {
                 wrapper = perfPhase("content-factory", () =>
-                  root((dispose) => new Box().absolute().child(content(item)).own(dispose)),
+                  root((dispose) =>
+                    new Box()
+                      .absolute()
+                      .child(content(item))
+                      .onPointer((event) => {
+                        this.#interactPress = event.phase === "down";
+                      })
+                      .own(dispose),
+                  ),
                 );
                 this.#retained.set(item, wrapper);
               }
@@ -260,6 +274,9 @@ export class DesignSurface extends Box {
   }
   #realize(): void {
     const interacting = this.#tool.kind === "interact";
+    // The designated item may need room outside the artboard (an in-place
+    // editor's format bar); nothing else can overflow while it has the input.
+    this.overflow(interacting ? "visible" : "hidden");
     this.#capture.pointerEvents(interacting ? "none" : "auto");
     this.#itemsView.pointerEvents(interacting ? "none" : "auto");
     for (const [item, wrapper] of this.#retained) {

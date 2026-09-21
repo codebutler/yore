@@ -234,3 +234,41 @@ test("topmost selectable content wins regardless of inertness or lock; only nons
   expect(s.selection.get()).toEqual(["under"]);
   s.mounted.dispose();
 });
+
+test("interact un-clips the artboard and the designated item's own press never dismisses", () => {
+  const s = setup();
+  let dismissed = 0;
+  s.surface.onDismiss(() => dismissed++);
+  expect(s.surface.state.layout.overflowX).toBe("hidden");
+  s.tool.set({ kind: "interact", id: "a" });
+  expect(s.surface.state.layout.overflowX).toBe("visible");
+  const bounds = { left: 0, top: 0, width: 200, height: 150, right: 200, bottom: 150 };
+  const press = (id: number, x: number, y: number) => {
+    s.renderer.commandResults.push({ type: "rect", rect: bounds });
+    s.renderer.emit({
+      type: "pointer",
+      id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: x,
+      clientY: y,
+      pressure: 0.5,
+      bounds,
+      modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+    });
+  };
+  // Inside the item's subtree but OUTSIDE its rectangle (a format bar).
+  const content = s.surface.childNodes[1].childNodes[0].childNodes[0];
+  press(content.id, 30, 80);
+  expect(dismissed).toBe(0);
+  // The artboard itself, outside the item.
+  press(s.surface.id, 150, 120);
+  expect(dismissed).toBe(1);
+  s.tool.set({ kind: "pointer" });
+  expect(s.surface.state.layout.overflowX).toBe("hidden");
+  s.mounted.dispose();
+});

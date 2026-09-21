@@ -3565,6 +3565,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
+    // A press is a new intent: it closes any Escape-armed traversal window,
+    // even when it lands inside the control that armed it and so never
+    // changes focus.
+    if (this.#tabEscapeArmed !== null && event.type === "pointer" && event.phase === "down") {
+      tabDbg("disarm", { reason: "pointer-down", focused: this.#tabEscapeArmed });
+      this.#tabEscapeArmed = null;
+    }
     if (
       updateFromRenderer &&
       target.kind === "slider" &&

@@ -1796,6 +1796,32 @@ describe("widget kernel", () => {
     mounted.dispose();
   });
 
+  test("a press closes the escape window even without a focus change", () => {
+    const { renderer, editor, mounted, press } = tabKeyFixture();
+    press("Escape");
+    renderer.mounts[0].events({
+      type: "pointer",
+      id: editor.id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 0,
+      clientY: 0,
+      movementX: 0,
+      movementY: 0,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, right: 1, bottom: 1, width: 1, height: 1 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    const before = renderer.commands.length;
+    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
   test("a Tab chord always traverses, even out of a tabKey input control", () => {
     const { renderer, first, mounted, press } = tabKeyFixture();
     expect(press("Tab", { ctrl: true })).toMatchObject({ nativeDefault: "suppress" });

@@ -641,7 +641,6 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const frame = entry.win.frame();
     const oldSize = { width: frame.width, height: frame.height };
     const stack = entry.stack!;
-    entry.win.setGeometry({ width: stack.width + 16, height: stack.height + 44 });
     const playState = {
       stop: (): void => {
         if (entry.playState !== playState) return;
@@ -655,7 +654,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       },
     };
     entry.playState = playState;
+    // Swap to the play chrome BEFORE sizing: `sync()` hides the authoring
+    // toolbars and shows the play bar synchronously, so the measurement below
+    // sees the layout the card will actually live in. The window system then
+    // measures everything between the frame edge and the stage — its own
+    // titlebar and borders, and the play bar the app stacked above the stage —
+    // so the card lands at exactly stack.width x stack.height.
     sync();
+    entry.win.sizeToContent(entry.view.stageHost, stack.width, stack.height);
     playScriptsPromise = import("./script.ts").then(({ createScriptSession }) => {
       const session = createScriptSession({
         go: (index: number) => gotoCard(index, false),

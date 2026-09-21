@@ -1,0 +1,23 @@
+scripts/renderer/single-window-policy.test.ts
+  s_e07cebf9251d11::t_4ceeec7dd7030c 19-23,29,31,37-51,53-102,104-106,108-217,219-221
+  s_e07cebf9251d11::t_662571bf9d40c6 11-17
+scripts/migrate-toolkit-class-imports.mjs
+  s_e07cebf9251d11::t_4ceeec7dd7030c 1002-1003
+  s_e07cebf9251d11::t_a0040b453c764d 972-989,1015,1050-1053,1066
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fb697c5704a770f58bce0a595962db898703f390",
+  "prompts": {},
+  "sessions": {
+    "s_e07cebf9251d11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c2e92e7-296a-4dd4-a0bc-1074910b006c",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

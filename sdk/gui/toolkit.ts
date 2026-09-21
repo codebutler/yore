@@ -103,6 +103,20 @@ export { LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export { ListDetail, type ListDetailOptions, type ListDetailOpts } from "./widgets/list-detail.ts";
 export { MediaPlayer } from "./widgets/media-player.ts";
 export { Panel } from "./widgets/panel.ts";
+export { ColorPicker } from "./widgets/color-picker.ts";
+export {
+  ColorPickerPanel,
+  COLOR_PICKER_PALETTE,
+  COLOR_PICKER_THEME_TOKENS,
+  COLOR_PICKER_TRIGGER,
+  normalizeColorHex,
+  recentColors,
+  resolveThemeColors,
+  type ColorChange,
+  type ColorPickerPanelOptions,
+  type ColorPickerPhase,
+  type ColorPickerThemeEntry,
+} from "./widgets/color-picker-panel.ts";
 export {
   PropertyGrid,
   type ColorPropertySpec,

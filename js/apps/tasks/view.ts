@@ -107,6 +107,15 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // and scripting all dispatch.
   cx.action("add-task", addFromInput);
   cx.action("clear-completed", () => void clearCompleted().catch(log("clear")));
+  // Print the LIST, not the window: the toolbar, the filter tabs and the
+  // status bar are desktop chrome that has no business on paper. `print()` is
+  // the generic toolkit capability (roadmap I15) — Tasks supplies no print
+  // stylesheet of its own, and the rows paginate because the renderer
+  // un-clamps the scroll region rather than capturing its viewport.
+  cx.action("print-list", () => {
+    const scope = FILTERS.find((entry) => entry.id === filter.get())?.label ?? "All";
+    listWrap.print({ title: `Tasks — ${scope}`, margin: "normal" });
+  });
 
   function commitEdit(id: string, value: string): void {
     if (editing.get() !== id) return; // already handled (e.g. blur after rebuild)
@@ -168,7 +177,24 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .child(new Icon("plus").w(14).h(14))
     .bindDisabled(computed(() => draft.get().trim() === ""))
     .onClick(cx.listener(() => cx.dispatch("add-task")));
-  const toolbar = new Box().flexRow().gap(6).p(6).child(addInput.grow()).child(addBtn);
+  const printBtn = new Button()
+    .h(26)
+    .minW(30)
+    .padX(6)
+    .padY(0)
+    .ariaLabel("Print task list")
+    .tooltip("Print task list (Ctrl/⌘+P)")
+    .child(new Icon("printer").w(14).h(14))
+    .bindDisabled(computed(() => visible.get().length === 0))
+    .onClick(cx.listener(() => cx.dispatch("print-list")));
+  const toolbar = new Box()
+    .flexRow()
+    .gap(6)
+    .p(6)
+    .child(addInput.grow())
+    .child(addBtn)
+    .child(printBtn);
+  cx.bindKeys({ "mod+p": "print-list" });
 
   const filterBar = new Segmented(
     FILTERS.map(({ id, label }) => ({ value: id, label })),

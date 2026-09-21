@@ -12,7 +12,7 @@
 
 import {
   Box,
-  Input,
+  ColorPicker,
   Label,
   Toolbar,
   ToolButton,
@@ -99,6 +99,9 @@ export interface PageViewOpts {
   onFind: () => void;
   onPrint: () => void;
   onColor: (value: string) => void;
+  /** Fires as the picker opens, so the driver can save the editor selection
+   *  that focus moving into the popover would otherwise collapse. */
+  onColorOpen: () => void;
   onShareStatusClick: () => void;
 }
 
@@ -159,17 +162,19 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .onChange((v) => opts.onFontFamily(v));
   const sizeSel = new Select(SIZE_OPTS).value("3").onChange((v) => opts.onFontSize(v));
 
-  // Color swatch — a native picker, which the toolkit deliberately doesn't
-  // wrap yet (CLAUDE.md § "Known gaps"). `bare: true` + the classic metrics
-  // reproduce what the driver's own `<input type=color>` painted.
-  const colorInput = new Input({ bare: true })
-    .type("color")
-    .value("#000000")
+  // Color swatch — the toolkit's `ColorPicker`, at the metrics the native
+  // `<input type=color>` it replaced painted. Only a COMMIT reaches the
+  // document: `foreColor` goes through `execCommand`, so previewing every
+  // hovered swatch would pile that many entries into the editor's own undo
+  // stack for a colour the user may never choose.
+  const colorInput = new ColorPicker("#000000")
     .w(30)
     .h(22)
-    .p(1)
     .tooltip("Color")
-    .onInput((v) => opts.onColor(v));
+    .onOpen(() => opts.onColorOpen())
+    .onChange((change) => {
+      if (change.phase === "commit") opts.onColor(change.value);
+    });
 
   const toolbar1 = new Toolbar()
     .flexWrap("wrap")

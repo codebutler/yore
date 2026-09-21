@@ -177,11 +177,13 @@ export interface BurstDriver {
 }
 
 export function createBurstDriver(
-  hosts: { canvas: VectorCanvas; rail: Box },
+  hosts: { canvas: VectorCanvas; props: Box; layers: Box; layerTools: Box },
   entry: BurstEntry,
 ): BurstDriver {
   const panelsView = createPanelsView(panelCallbacks(entry));
-  hosts.rail.child(panelsView.root);
+  hosts.props.child(panelsView.props);
+  hosts.layers.child(panelsView.layers);
+  hosts.layerTools.child(panelsView.layerTools);
   entry.panels = panelsView;
   entry.serializeDoc = () => serialize(entry.doc);
   hosts.canvas

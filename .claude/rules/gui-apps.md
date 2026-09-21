@@ -201,6 +201,27 @@ unwound into stores — the audit that closed it is the reference for what
   fixed panels and had to be redone. A collapsible rail pairs `SplitView` with
   `bindShowA`/`bindShowB` (it hides the pane AND the divider); persist the width
   with `persistKey`.
+- **`SplitView` stays the default for every ordinary app; `DockLayout` is
+  reserved for IDE-class tool apps where rearranging panels is part of the
+  work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,
+  a rail, master/detail, an editor with a console or preview: all `SplitView`.
+  Do not reach for `DockLayout` to build a sidebar. `DockLayout`
+  (`sdk/gui/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
+  value (`sdk/gui/dock-layout-model.ts` — `split | tabs | center`, one fixed
+  center that never docks): declare panels once with `.panel({ id, title,
+  icon?, content, headerTools?, closable?, minWidth? })` and the work area with
+  `.center(widget)`; the user drags a panel by its header to a guide compass
+  (five zones over a group, four around the center, four outer edges), tabs
+  panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
+  `activatePanel`/`reset`, `isVisible(id)` (a signal), and `viewMenuItems()`
+  (ready-made View rows + Reset Layout). `persistKey` stores arrangement,
+  sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
+  lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
+  widget that fills (`.grow().minH(0)`) and keep its state inside it.
+  `DockPanelFrame` is the titled frame around one dock group — tabs on TOP: a
+  lone panel gets a header band (icon, title, tools, close), several get a
+  `subtle` reorderable tab strip. It replaces hand-rolled panel header bands
+  (Burst's old `sectionHead()`); `DockLayout` builds it for you.
 - Components before hand-rolling: `DesktopIconLabel`, `SelectionMarquee`,
   `PreviewStamp`, and `ScreensaverBackdrop` are system-owned toolkit widgets
   used by the desktop, icon-grid, preview, and screensaver hosts respectively;
@@ -278,7 +299,36 @@ unwound into stores — the audit that closed it is the reference for what
   a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
   Grid's implicit column-stretch has no flexbox default, so a caller
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
-  settings-network's byte-diff), `DataTable` (keeps @tanstack/table-core as a
+  settings-network's byte-diff), `PropertyGrid` (the two-column name/value
+  inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
+  "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
+  record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
+  out. Shipped row kinds are `number`, `enum` and `color`; the union is
+  additive (Wrench's Properties window grows it with text/boolean/readonly/
+  font/list plus per-spec category+description). Structure rebuilds only when
+  the SECTIONS change, so a values-only push never rebuilds the row being
+  dragged. `content`/`tools` are the composition slots for what a row cannot
+  express — an align bar, style chips, an "+ Add" select — and the grid OWNS
+  and disposes them, so build them fresh per push. Burst's Properties panel is
+  the consumer; its `color` row is a `ColorPicker`),
+  `ColorPicker`/`ColorPickerPanel` (roadmap I9 — the toolkit's replacement for
+  `<input type="color">`, which no longer exists anywhere in the tree and is
+  gate-blocked from returning. `ColorPicker` is the swatch BUTTON: give it the
+  `w`/`h` the native input had and it occupies the same box, opening
+  `ColorPickerPanel` in an anchored `openPopover`. `ColorPickerPanel` is the
+  BODY on its own — an 8×5 palette grid, a Theme row over the palette tokens,
+  a persisted Recent row, and a hex field — so a docked always-on picker
+  (Wrench's Color Palette) needs no trigger. **The value is always a lowercase
+  `#rrggbb`** (`normalizeColorHex` is the only door; no alpha — no caller had
+  any). One `onChange` reports `{ value, phase: "preview" | "commit" |
+  "cancel" }`: preview = paint it, don't record it; commit = the value, close
+  the undo step; cancel (Escape or dismiss-without-picking) = the value the
+  picker OPENED with, so a caller that previewed can put it back. Arrows rove
+  the grid (previewing as they go), Enter commits, Escape cancels, focus
+  returns to the trigger. Theme swatches are PAINTED from their token (so the
+  grid flips with light/dark) but COMMIT the hex resolved at open time —
+  keeping the token itself is a property-model decision above the widget),
+  `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;

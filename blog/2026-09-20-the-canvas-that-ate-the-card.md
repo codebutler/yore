@@ -94,9 +94,9 @@ that CSS stacks *above* a canvas is covered wherever that canvas has pixels,
 because the blit lands on top of the whole snapshot. Main, by comparison, erases
 DOM on both sides across the canvas's whole box.
 
-The decision was Eric's. He accepted the gap as a strict improvement, provided
-it is documented in the rules and the PR rather than hidden. He also chose how
-the hiding is applied. The compositor sets an inline `mask-image` on exactly the
+The decision was Eric's: accept the gap as a strict improvement, provided it is
+documented in the rules and the PR rather than hidden. Eric also chose how the
+hiding is applied. The compositor sets an inline `mask-image` on exactly the
 canvases it already enumerates, and removes it when they leave the window or the
 host goes away. A stylesheet rule was rejected because it would apply with the
 compositor off and leak a compositor mechanic into every app's shadow root.

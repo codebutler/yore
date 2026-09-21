@@ -1,0 +1,21 @@
+sdk/gui/widget-kernel.ts
+  s_184eb520f2df8f::t_a4a5a54313bc8a 7,2391-2412,2418
+sdk/gui/widgets/slider.test.ts
+  s_184eb520f2df8f::t_c69cc1ae6d8768 2,58-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "768a5a4b0578536720c8008337ff2b5dc083af66",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

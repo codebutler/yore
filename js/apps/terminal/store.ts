@@ -10,6 +10,8 @@ import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";
 import { DEFAULTS_KEY, parseTabDefaults, type TabDefaults } from "./terminal-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 
+/** The reactive record the `DocumentTabs` strip renders (it satisfies the
+ *  toolkit's `DocumentTab` shape: id + live title + icon + tooltip). */
 export interface TerminalTab {
   id: string;
   /** 1-based tab number, the fallback label until the shell sets a title. */
@@ -18,6 +20,10 @@ export interface TerminalTab {
   rendererKind: string;
   /** Live tab label — the shell's OSC title, or the number until one arrives. */
   title: Signal<string>;
+  /** Provider glyph + the "<provider> · <renderer>" hover string, resolved
+   *  once at creation so the strip renders straight off the record. */
+  icon: string;
+  tooltip: string;
 }
 
 export interface TerminalStore {

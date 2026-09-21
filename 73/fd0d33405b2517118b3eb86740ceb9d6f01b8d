@@ -1,0 +1,26 @@
+docs/superpowers/verification/2026-09-20-design-surface-s3a.md
+  s_184eb520f2df8f::t_ca2037c7d83955 206-212,214-215,217-219
+  s_184eb520f2df8f::t_17680ed7848241 40-46,61,63-67,69,71-73,75-150
+  s_184eb520f2df8f::t_ca787047e8b81b 191-193
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_184eb520f2df8f::t_ca787047e8b81b 486-508
+blog/2026-09-20-design-surface-retention.md
+  s_184eb520f2df8f::t_17680ed7848241 10-11
+  s_184eb520f2df8f::t_bc6c15a48b6d51 4,105-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "73fd0d33405b2517118b3eb86740ceb9d6f01b8d",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

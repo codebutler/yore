@@ -1,0 +1,21 @@
+sdk/gui/widgets/console.test.ts
+  s_5b94b69ae8560d::t_ee25a69d617329 239-255
+sdk/gui/widgets/console.ts
+  s_5b94b69ae8560d::t_f6c2554a75eb46 1,45,74-77,142,154-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "763c954e6e351652a87f0ac8efca131b113ce9f1",
+  "prompts": {},
+  "sessions": {
+    "s_5b94b69ae8560d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c1a5-8eb8-77d0-a454-e43682bdd30b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

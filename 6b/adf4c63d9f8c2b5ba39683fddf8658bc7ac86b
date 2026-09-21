@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_184eb520f2df8f::t_17fd8310c32200 498-505
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6badf4c63d9f8c2b5ba39683fddf8658bc7ac86b",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

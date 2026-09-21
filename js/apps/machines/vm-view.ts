@@ -299,7 +299,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     min: 80,
     max: 600,
     persistKey: "machines.debug-console-h",
-  }).bindShowB(monitorOpen);
+  }).bindShowB(monitorOpen, { persist: true });
 
   // A single passive indicator glyph (hard disk, network, …). Flashes when
   // the backend pulses activity for this kind.

@@ -55,7 +55,6 @@ import {
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { storage } from "../../app-state.ts";
 import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { openApp } from "../../app-registry.ts";
@@ -87,6 +86,8 @@ import {
 } from "./store.ts";
 
 const PREVIEW_DEBOUNCE_MS = 250;
+// Pre-widget key: the split now persists tree visibility itself and reads
+// this once to carry an existing preference over.
 const TREE_SHOWN_KEY = "yore.spin.treeShown";
 
 export interface SpinView {
@@ -114,7 +115,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   let treeSel: string | null = null; // mirrors yore-tree's selection for keyboard ops
 
   const previewingSig = signal(false);
-  const treeShown = signal(storage.get(TREE_SHOWN_KEY) !== "0");
+  const treeShown = signal(true);
   const statusText = signal("");
   const devView = signal("preview");
   const consoleEntries = signal<ConsoleEntry[]>([]);
@@ -465,7 +466,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     tipOn: "Hide pages",
     tipOff: "Show pages",
   }).mR(6);
-  treeToggle.own(effect(() => storage.set(TREE_SHOWN_KEY, treeShown.get() ? "1" : "0")));
   const previewToggle = new StatusToggle(previewingSig, {
     icon: (on) => (on ? "eye" : "eye-off"),
     tipOn: "Hide preview",
@@ -497,7 +497,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     persistKey: "spin.tree.w",
     min: 120,
     max: 360,
-  }).bindShowA(treeShown);
+  }).bindShowA(treeShown, { persist: true, legacyKey: TREE_SHOWN_KEY });
   const root = cx.window;
   root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 

@@ -5,7 +5,7 @@ import {
   readPersistentValue,
   writePersistentValue,
 } from "../../platform/renderer/persistent-storage.ts";
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal, type Signal } from "../reactive.ts";
 import { createSplitDivider, type SplitDivider, type SplitDividerKey } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { Widget, percent, px, accentColor } from "./widget.ts";
@@ -33,6 +33,16 @@ export interface SplitViewOptions {
 }
 
 export type SplitViewOpts = SplitViewOptions;
+
+/** Persist a collapsible pane's shown/hidden state next to the width the
+ *  divider already stores, under `yore-splitter.<persistKey>.showA|showB`.
+ *  Needs a writable source, because restoring means writing back into it. */
+export interface SplitVisibilityPersistence {
+  readonly persist: true;
+  /** An app's pre-widget storage key, read once when nothing is stored under
+   *  the widget's own key. Same `"1"`/`"0"` encoding. */
+  readonly legacyKey?: string;
+}
 
 /** A renderer-neutral, keyboard-accessible two-pane split. The divider is the
  * shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit target.
@@ -94,13 +104,19 @@ export class SplitView extends Box {
     this.children([paneA, this.divider, paneB]);
   }
 
-  bindShowA(source: ReadSignal<boolean>): this {
+  bindShowA(source: ReadSignal<boolean>): this;
+  bindShowA(source: Signal<boolean>, persistence: SplitVisibilityPersistence): this;
+  bindShowA(source: ReadSignal<boolean>, persistence?: SplitVisibilityPersistence): this {
     this.#showA = source;
+    this.#restoreVisibility(source, persistence, "showA");
     return this.own(effect(() => this.#syncVisibility()));
   }
 
-  bindShowB(source: ReadSignal<boolean>): this {
+  bindShowB(source: ReadSignal<boolean>): this;
+  bindShowB(source: Signal<boolean>, persistence: SplitVisibilityPersistence): this;
+  bindShowB(source: ReadSignal<boolean>, persistence?: SplitVisibilityPersistence): this {
     this.#showB = source;
+    this.#restoreVisibility(source, persistence, "showB");
     return this.own(
       effect(() => {
         this.#syncVisibility();
@@ -110,6 +126,24 @@ export class SplitView extends Box {
         }
       }),
     );
+  }
+
+  /** Read the stored (or legacy) state back into the caller's signal, then
+   *  keep writing it. Nothing stored anywhere leaves the app's own default
+   *  alone, so adopting this never changes what a fresh profile sees. */
+  #restoreVisibility(
+    source: ReadSignal<boolean>,
+    persistence: SplitVisibilityPersistence | undefined,
+    slot: "showA" | "showB",
+  ): void {
+    const key = this.#opts.persistKey;
+    if (!persistence || !key) return;
+    const storeKey = `yore-splitter.${key}.${slot}`;
+    const raw =
+      readPersistentValue(storeKey) ??
+      (persistence.legacyKey === undefined ? null : readPersistentValue(persistence.legacyKey));
+    if (raw !== null) (source as Signal<boolean>).set(raw !== "0");
+    this.own(effect(() => writePersistentValue(storeKey, source.get() ? "1" : "0")));
   }
 
   #fixedPane(): Widget {

@@ -53,7 +53,6 @@ import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { createGeckoController } from "../../gecko/controller.ts";
 import { isMobile } from "../../mobile.ts";
-import { storage } from "../../app-state.ts";
 import { escapeHtml, wrapPageDoc } from "../../markdown.ts";
 import { getServers, onServersChanged, onReady } from "../../net-web/index.ts";
 import { networkState } from "../../network/index.ts";
@@ -89,9 +88,10 @@ import {
 const SRCDOC_SANDBOX = "allow-same-origin allow-forms";
 const ASSET_SANDBOX = "";
 
-// Sidebar visibility persists across windows (Surf is multi-instance, so this
-// is global rather than per-window). The drag width persists via the splitter's
-// own `persistKey`.
+// Sidebar visibility and drag width both persist on the splitter's own
+// `persistKey`, so they are global across Surf's windows (it is multi-
+// instance). This pre-widget key is read once to carry an existing
+// preference over.
 const SIDEBAR_SHOWN_KEY = "yore.surf.sidebarShown";
 
 export interface SurfView {
@@ -132,15 +132,10 @@ function surfView(
   const canBack = signal(false);
   const canForward = signal(false);
   const serversTick = signal(0);
-  const sidebarShown = signal(
-    (() => {
-      const stored = storage.get(SIDEBAR_SHOWN_KEY);
-      if (stored !== null) return stored !== "0";
-      // No stored preference: shown on desktop, hidden on mobile. The 168px
-      // rail crowds out the address bar on a phone; the toggle reveals it.
-      return !isMobile();
-    })(),
-  );
+  // No stored preference: shown on desktop, hidden on mobile. The 168px rail
+  // crowds out the address bar on a phone; the toggle reveals it. The split
+  // restores a stored preference over this (see bindShowA below).
+  const sidebarShown = signal(!isMobile());
 
   const servers = (): ServerInfo[] => getServers() as ServerInfo[];
 
@@ -328,7 +323,6 @@ function surfView(
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
   }).mR(6);
-  toggleBtn.own(effect(() => storage.set(SIDEBAR_SHOWN_KEY, sidebarShown.get() ? "1" : "0")));
 
   // ── Loading ─────────────────────────────────────────────────────────
 
@@ -765,7 +759,7 @@ function surfView(
     defaultPx: 168,
     min: 120,
     max: 360,
-  }).bindShowA(sidebarShown);
+  }).bindShowA(sidebarShown, { persist: true, legacyKey: SIDEBAR_SHOWN_KEY });
 
   const root = cx.window;
   root.fill().minW(320).minH(220).child(content).child(status);

@@ -179,7 +179,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     min: 80,
     max: 400,
   });
-  split.bindShowA(sidebarVisible);
+  split.bindShowA(sidebarVisible, { persist: true });
 
   const root = window;
   root.fill().minH(0).child(toolbar).child(findBar).child(split).child(status);

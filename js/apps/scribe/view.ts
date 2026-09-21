@@ -364,7 +364,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  }).bindShowB(dictOpen);
+  }).bindShowB(dictOpen, { persist: true });
 
   const statusBar = new StatusBar()
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))

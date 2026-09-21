@@ -71,7 +71,7 @@ export interface ViewerViewHandle {
   pages: PdfPages;
   thumbnails: PdfThumbnails;
 
-  sidebarCollapsed: Signal<boolean>;
+  sidebarShown: Signal<boolean>;
   activeTab: Signal<string>;
   outlineNodes: Signal<TreeNode[]>;
   outlineExpanded: Signal<Set<string>>;
@@ -103,7 +103,7 @@ export interface ViewerViewHandle {
 }
 
 function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
-  const sidebarCollapsed = signal(false);
+  const sidebarShown = signal(true);
   const activeTab = signal("thumbs");
   const outlineNodes = signal<TreeNode[]>([]);
   const outlineExpanded = signal<Set<string>>(new Set());
@@ -315,9 +315,8 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
 
   // Resizable collapsible rail (gui-apps.md: "sidebars … MUST be a resizable
   // SplitView … never a fixed-width Box + a show/hide toggle"). bindShowA
-  // hides pane A AND the divider together, wired to the existing
-  // sidebarCollapsed signal (inverted — bindShowA takes a "show" signal, and
-  // sidebarCollapsed's true means hidden).
+  // hides pane A AND the divider together, and persists whether it is shown
+  // next to the width the divider already stores.
   // `slotPx` is the classic sidebar's declared 224px border-box width, whose
   // own 1px borderRight the divider replaces (it even defaults to the same
   // fg(0.18) fill).
@@ -326,7 +325,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     slotPx: 224,
     min: 150,
     max: 420,
-  }).bindShowA(computed(() => !sidebarCollapsed.get()));
+  }).bindShowA(sidebarShown, { persist: true });
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()
@@ -341,7 +340,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     root,
     pages,
     thumbnails,
-    sidebarCollapsed,
+    sidebarShown,
     activeTab,
     outlineNodes,
     outlineExpanded,

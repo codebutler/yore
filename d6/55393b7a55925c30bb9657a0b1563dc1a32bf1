@@ -1,0 +1,19 @@
+blog/2026-09-21-the-tab-key-that-never-arrived.md
+  s_6aaf3ee18f24cd::t_69ce29dd5da4a5 1-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d655393b7a55925c30bb9657a0b1563dc1a32bf1",
+  "prompts": {},
+  "sessions": {
+    "s_6aaf3ee18f24cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f77f3016-8dd7-4a55-b0c6-14dd020fc674",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

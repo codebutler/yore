@@ -299,7 +299,12 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     min: 80,
     max: 600,
     persistKey: "machines.debug-console-h",
-  }).bindShowB(monitorOpen, { persist: true });
+  })
+    // The height persists; whether the drawer is OPEN does not. The Debug
+    // Console button is gated on `hasMonitor`, which only QEMU sets, so a
+    // restored open drawer on a v86 VM would be an empty console with no
+    // control to close it. Per-backend state, not a user rail preference.
+    .bindShowB(monitorOpen);
 
   // A single passive indicator glyph (hard disk, network, …). Flashes when
   // the backend pulses activity for this kind.

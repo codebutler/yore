@@ -56,6 +56,7 @@ import {
   markdownLanguage,
   htmlLanguage,
 } from "../../vendor/codemirror/codemirror.mjs";
+import { tabDbg } from "./tab-routing-debug.ts";
 // Type-only imports straight from the real (already-vendored, same-version —
 // see vendor/codemirror/SOURCE.md) npm packages: the vendored bundle's
 // codemirror.d.mts type sibling only re-exports the symbols code-editor.ts
@@ -543,6 +544,22 @@ export function createCodeEditor({
         lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),
         gutterCompartment.of(gutter(showLineNumbers)),
         EditorView.lineWrapping,
+        // Tab-routing instrument (see sdk/platform/tab-routing-debug.ts): logs
+        // whether a Tab press survived the window-capture broker and reached
+        // the editor's own DOM at all. An OBSERVER, not a handler: CodeMirror
+        // only consults `domEventHandlers` for events its own keymap left
+        // unhandled, so a handler here is silent for exactly the keys worth
+        // tracing. Observers always run and never consume.
+        EditorView.domEventObservers({
+          keydown: (event) => {
+            if (event.key === "Tab" || event.key === "Escape")
+              tabDbg("cm", {
+                key: event.key,
+                shift: event.shiftKey,
+                defaultPrevented: event.defaultPrevented,
+              });
+          },
+        }),
         keymap.of([
           ...closeBracketsKeymap,
           ...defaultKeymap,

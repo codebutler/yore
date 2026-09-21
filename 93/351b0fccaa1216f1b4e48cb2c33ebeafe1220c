@@ -1,0 +1,25 @@
+sdk/gui/mdi-area-geom.ts
+  s_003fd5ab8da1d7::t_2100fb1f488443 82-83,86-88
+  s_003fd5ab8da1d7::t_3e7d86816fa673 1-81,84,89-213
+  s_003fd5ab8da1d7::t_5f4b03478a4e37 85
+sdk/gui/mdi-area-geom.test.ts
+  s_003fd5ab8da1d7::t_2100fb1f488443 315-320
+  s_003fd5ab8da1d7::t_cc6c2eb6c3ea8e 1-32,41-46,184-219,223-246,251-259,270-284,289-290,295-314,321-325,335-353,363-376,382-389,408-410,420-422,433-438,445-453,460-461,464-465
+  s_003fd5ab8da1d7::t_5f4b03478a4e37 33-40,47-183,220-222,247-250,260-269,285-288,291-294,326-334,354-362,377-381,390-407,411-419,423-432,439-444,454-459,462-463
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "93351b0fccaa1216f1b4e48cb2c33ebeafe1220c",
+  "prompts": {},
+  "sessions": {
+    "s_003fd5ab8da1d7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c18f-f171-7140-9032-af3d44289dc3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,85 @@
+.claude/rules/gui-apps.md
+  s_1be064f89bff0a::t_cbbd82dad6fac8 204-217,247-255,391-392
+blog/2026-09-21-thirty-four-copies-of-the-same-four-lines.md
+  s_1be064f89bff0a::t_e370361a127401 1-277
+js/apps/beacon/view.ts
+  s_1be064f89bff0a::t_5d7aed39ff5b80 986-988,990,993-994,996,999
+js/apps/buzz/chat-room-view.ts
+  s_1be064f89bff0a::t_a8129b6c83df35 382
+js/apps/calendar/view.ts
+  s_1be064f89bff0a::t_fd2bddbae00783 130
+js/apps/cards/view.ts
+  s_1be064f89bff0a::t_210c03e41b01ba 439
+js/apps/executor/compat-view.ts
+  s_1be064f89bff0a::t_a38b54608331d9 243
+js/apps/executor/hub-view.ts
+  s_1be064f89bff0a::t_507e2cd0e90f1b 256
+js/apps/filer/view.ts
+  s_1be064f89bff0a::t_386cdc78d3d3b9 181-182
+js/apps/glyphs/view.ts
+  s_1be064f89bff0a::t_b7e84d7c4371be 146,213,216,219
+js/apps/help/view.ts
+  s_1be064f89bff0a::t_c9284d7e9e30ee 222-224,231,234-235,238,241
+js/apps/internals/view-bus.ts
+  s_1be064f89bff0a::t_d691168797659c 158,229
+js/apps/internals/view-network.ts
+  s_1be064f89bff0a::t_3bd9ac12fcf19e 311
+js/apps/internals/view-registry.ts
+  s_1be064f89bff0a::t_f7e5a4986fad87 109,115
+js/apps/machines/view.ts
+  s_1be064f89bff0a::t_915d717ad7eb80 451,457
+js/apps/machines/vm-view.ts
+  s_1be064f89bff0a::t_79d61e09c6cd40 303-306
+js/apps/mail/view.ts
+  s_1be064f89bff0a::t_8256c8526e872e 217,225
+js/apps/omnia/view.ts
+  s_1be064f89bff0a::t_4466d641613154 313-314,316,319
+js/apps/scribe/view.ts
+  s_1be064f89bff0a::t_7e7d4ca474e3a2 240,255
+js/apps/settings-yorenet/view.ts
+  s_1be064f89bff0a::t_01781e136aa1b5 118
+js/apps/spin/view.ts
+  s_1be064f89bff0a::t_873cdb42d7495b 89-90,118,385-386,480,486
+js/apps/surf/view.ts
+  s_1be064f89bff0a::t_eacae3140b1b6d 91-94,135-138,755-757,759,762
+js/apps/text/view.ts
+  s_1be064f89bff0a::t_902053b3699045 113
+js/apps/usage/view.ts
+  s_1be064f89bff0a::t_2934326e8da0d3 405
+js/apps/viewer/render-engine.ts
+  s_1be064f89bff0a::t_b3157900103f33 668,676
+js/apps/viewer/view.ts
+  s_1be064f89bff0a::t_2ff7bef1801256 74,106,267,311-315,318,321,336
+js/apps/wine/catalog-view.ts
+  s_1be064f89bff0a::t_c95396660d1d37 183
+js/file-picker.ts
+  s_1be064f89bff0a::t_14b054bf387b3d 389
+sdk/gui/widgets/list-detail.test.ts
+  s_1be064f89bff0a::t_bf087168a5f2ef 1-25
+sdk/gui/widgets/list-detail.ts
+  s_1be064f89bff0a::t_c162ee4aae36e9 6,11-14,19-24,33,37
+sdk/gui/widgets/split-view.test.ts
+  s_1be064f89bff0a::t_8a7de593c8576d 5,85-118,180-229
+sdk/gui/widgets/split-view.ts
+  s_1be064f89bff0a::t_fc7ad413d5d831 8,20,22-28,37-46,50-56,80,107-109,111,115-117,119,131-148,167-174
+sdk/gui/widgets/tabbed-pane.test.ts
+  s_1be064f89bff0a::t_7f17f667706ec7 49-73
+sdk/gui/widgets/tabbed-pane.ts
+  s_1be064f89bff0a::t_7a21a40617ba69 9-17,19-22,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "68345e443ee95e4c87434911dbc1411ee4b06c66",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

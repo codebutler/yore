@@ -1,0 +1,50 @@
+.claude/rules/gui-apps.md
+  s_572c77b020cbe7::t_c1021e0a10d759 147-152
+sdk/gui/widgets/slide-content.test.ts
+  s_572c77b020cbe7::t_843f951755cd35 1-27
+  s_572c77b020cbe7::t_d4d8c49da9b67e 28-52
+sdk/gui/widgets/design-surface.ts
+  s_572c77b020cbe7::t_6abfbc2b86250c 3,127-131,175
+  s_572c77b020cbe7::t_3ca313a7b2c32c 243
+  s_572c77b020cbe7::t_e49087266ee63b 1-2,4-24,26-34,36-37,39-48,50-57,59,61,63,65-97,100-103,105-108,110-112,114-126,133-155,157-162,164-171,177,187,189-196,198-214,216-242,244-245,253-266,268-273,275,277-286,288-305,307-314,316-319,321-328,333-360,362-377,380-398,401,403-404,406-429,431-433,435,437-441,443-449,451-455,457-469,474,481-482,484-488,491-513
+  s_572c77b020cbe7::t_1ccff68e35901d 274
+  s_572c77b020cbe7::t_2374c0b1fb84b3 25,35,38,49,58,60,62,64,98-99,104,109,113,132,156,163,172-174,176,178-186,188,197,215,246-252,267,276,287,306,315,320,329-332,361,378-379,399-400,402,405,430,434,436,442,450,456,470-473,475-480,483,489-490
+sdk/gui/widgets/design-surface.test.ts
+  s_572c77b020cbe7::t_5bad7a89e01bc3 5-10,12-17,20,24-34,36,38-61,63-74,79-80,82-84,87-89,91-92,99-101,104-109,111-115,120-133,135,142-144,146-151,153-155,162-179,181-195,197-199
+  s_572c77b020cbe7::t_1e84cf0467e127 202-203,205-209,211-217
+  s_572c77b020cbe7::t_843f951755cd35 1-4,11,18-19,21-23,35,37,62,75-78,81,85-86,90,93-98,102-103,110,116-119,134,136-141,145,152,156-161,200-201
+  s_572c77b020cbe7::t_5c7002cf1a5112 204,210
+  s_572c77b020cbe7::t_0a0d31ab89eafd 180,196
+sdk/gui/toolkit.ts
+  s_572c77b020cbe7::t_82a04986a1f92c 319-332
+sdk/gui/widget-kernel.ts
+  s_572c77b020cbe7::t_323d15b9cf5b59 380,1018-1024
+sdk/gui/widgets/slide-object-view.ts
+  s_572c77b020cbe7::t_a0c5b9fd6584ce 1-15
+sdk/gui/widgets/slide-paint-layer.ts
+  s_572c77b020cbe7::t_44191a0f98c46d 1-28
+sdk/platform/renderer/dom-renderer.ts
+  s_572c77b020cbe7::t_64c4d185eca8be 91,181,2595-2596,3009,3122-3132
+sdk/platform/renderer/slide-content.ts
+  s_572c77b020cbe7::t_75f3d6ffed4fcb 1-118
+sdk/platform/renderer/slide-contract.ts
+  s_572c77b020cbe7::t_5b18f1caa4c757 159-176
+sdk/platform/renderer/types.ts
+  s_572c77b020cbe7::t_8d5dbee33391c8 68-70,197-199,343-344,1201-1202,1411,2019-2023
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "63c8b2715852913d4d5830341c40f20541bb2b0c",
+  "prompts": {},
+  "sessions": {
+    "s_572c77b020cbe7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c185-6393-7920-996f-73b79859578d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

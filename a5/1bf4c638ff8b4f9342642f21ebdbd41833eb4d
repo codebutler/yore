@@ -1,0 +1,27 @@
+docs/superpowers/verification/2026-09-20-design-surface-s3a.md
+  s_572c77b020cbe7::t_1c65969ce42d58 1-33
+  s_572c77b020cbe7::t_6b07d4863fa6b6 40-48,134-150
+  s_572c77b020cbe7::t_2a6ce1363639fb 83-133
+  s_572c77b020cbe7::t_61d1b14593f937 34-39,49-82
+blog/assets/design-surface-retention/layers.svg
+  s_572c77b020cbe7::t_61d1b14593f937 1-10
+blog/2026-09-20-design-surface-retention.md
+  s_572c77b020cbe7::t_61d1b14593f937 1-76,81-103
+  s_572c77b020cbe7::t_6b07d4863fa6b6 77-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a51bf4c638ff8b4f9342642f21ebdbd41833eb4d",
+  "prompts": {},
+  "sessions": {
+    "s_572c77b020cbe7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c185-6393-7920-996f-73b79859578d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

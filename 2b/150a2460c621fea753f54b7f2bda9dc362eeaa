@@ -1,0 +1,56 @@
+img/icons/yore/pin.svg
+  s_8d3a86f2f14532::t_5b0bff8ee8649c 1-3
+sdk/gui/widgets/dock-layout.test.ts
+  s_8d3a86f2f14532::t_0898e3d2033333 523
+  s_8d3a86f2f14532::t_b0d2f6dd3eb4e0 678,682
+  s_8d3a86f2f14532::t_d907f571b464ca 5-6,12,17,389-506,508-521,524-677,680-681,683-690,695,715-751
+  s_8d3a86f2f14532::t_5ae2aa6cbeced0 507,691-694,696-714
+  s_8d3a86f2f14532::t_f745587c39d774 522
+  s_8d3a86f2f14532::t_bb8d577eff8cac 679
+sdk/platform/renderer/dom-renderer.ts
+  s_8d3a86f2f14532::t_eb583e102f4466 2291-2297
+  s_8d3a86f2f14532::t_294fc82db6ab86 2289-2290
+sdk/platform/renderer/icon-assets.ts
+  s_8d3a86f2f14532::t_5b0bff8ee8649c 11-12
+sdk/gui/widgets/dock-panel-frame.ts
+  s_8d3a86f2f14532::t_a88a21ef927cad 36,43-48,59,66,91-104,123,131-134,176-186,188-189
+  s_8d3a86f2f14532::t_0a8c83b5a3a50e 187
+  s_8d3a86f2f14532::t_6c717314555fea 190
+img/icons/manifest.json
+  s_8d3a86f2f14532::t_5b0bff8ee8649c 1991-1992
+sdk/gui/widgets/widget.ts
+  s_8d3a86f2f14532::t_eb583e102f4466 1287-1291
+img/icons/yore/pin-sideways.svg
+  s_8d3a86f2f14532::t_5b0bff8ee8649c 1-3
+sdk/gui/widgets/dock-layout.ts
+  s_8d3a86f2f14532::t_53eb2900f71916 1132-1133
+  s_8d3a86f2f14532::t_250e98cb76af67 1014,1017
+  s_8d3a86f2f14532::t_91c46e7c63fe65 522
+  s_8d3a86f2f14532::t_c51707b97ca851 1075-1076,1080,1124-1128
+  s_8d3a86f2f14532::t_ea7e10393590ac 132-133,946,961-964,975-990,1004-1005,1024
+  s_8d3a86f2f14532::t_8bc3830691d120 1-2,12,14-15,23,28,31,35,46,53-61,79-80,83-87,90-92,124-131,134-153,168-171,206-212,223-232,241-245,249-270,291-298,300,336-337,339-343,351,358-369,371-372,375,380-395,397-402,411,419-440,442,445-448,451-455,467-470,492-502,511-513,523-529,642
+  s_8d3a86f2f14532::t_8191fa13662fdb 289,808-945,947-960,965-974,991-1003,1006-1013,1015-1016,1018-1023,1025-1074,1077-1079,1081-1123,1129-1131,1134-1135
+  s_8d3a86f2f14532::t_7bc9c8918d3ea2 1136
+sdk/platform/renderer/types.ts
+  s_8d3a86f2f14532::t_eb583e102f4466 1010-1011
+sdk/platform/renderer/icon-vectors.ts
+  s_8d3a86f2f14532::t_5b0bff8ee8649c 5581-5614
+sdk/gui/widgets/icon-button.ts
+  s_8d3a86f2f14532::t_0a8c83b5a3a50e 28-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2b150a2460c621fea753f54b7f2bda9dc362eeaa",
+  "prompts": {},
+  "sessions": {
+    "s_8d3a86f2f14532": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79210e04-f550-44a3-991c-47073604d2e1",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

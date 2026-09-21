@@ -227,6 +227,10 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
+  `Console` (typed immutable output entries, batched appends, virtualised long
+  transcripts, optional prompt, submission value events, get/set history with
+  draft preservation, clear/focus commands; Scribe and droplets are the first
+  consumers — evaluation and persistence stay in the application),
   `each`/`bindWidget`, `Listbox`, `VirtualList`, `Canvas`, `VectorCanvas`, `LcdDevice`
   (a retained handheld shell whose screen accepts closed canvas-scene values
   and whose buttons emit A/B/C domain actions),

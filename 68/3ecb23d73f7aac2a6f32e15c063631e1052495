@@ -1,0 +1,26 @@
+docs/superpowers/verification/2026-09-21-design-surface-s3b.md
+  s_184eb520f2df8f::t_19763bebff1146 1-95
+  s_184eb520f2df8f::t_f543dd799e44e4 96-106
+.claude/rules/gui-apps.md
+  s_184eb520f2df8f::t_abe734f653bef5 152-154
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_184eb520f2df8f::t_19763bebff1146 515-542
+blog/2026-09-21-a-double-click-that-never-arrived.md
+  s_184eb520f2df8f::t_abe734f653bef5 1-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "683ecb23d73f7aac2a6f32e15c063631e1052495",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

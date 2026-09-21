@@ -1,0 +1,45 @@
+sdk/gui/widget-kernel.ts
+  s_572c77b020cbe7::t_9ca78871706288 2391-2411
+  s_572c77b020cbe7::t_f431668bf6f278 1,2417
+sdk/gui/widgets/design-surface.ts
+  s_572c77b020cbe7::t_ecac7ae4f66f9f 17,164-171,173-174,176-185,187-194,267-269,283-285
+  s_572c77b020cbe7::t_4151b4250b9b61 127-129
+  s_572c77b020cbe7::t_03dee5a26da00c 172,186
+js/apps/slide/slide-design-view.ts
+  s_572c77b020cbe7::t_ecac7ae4f66f9f 20-21,108-117
+sdk/platform/perf-debug.ts
+  s_572c77b020cbe7::t_ecac7ae4f66f9f 1-40
+sdk/platform/renderer/dom-renderer.ts
+  s_572c77b020cbe7::t_ecac7ae4f66f9f 1,2586,2746-2749,5645-5655
+  s_5b94b69ae8560d::t_81dbbee2b0607c 5667-5670
+sdk/gui/widgets/slider.test.ts
+  s_572c77b020cbe7::t_9ca78871706288 2,58-66,68-69,71-73,76-77,79-83
+  s_572c77b020cbe7::t_ed00ef77ac6915 67,70,74-75,78
+  s_572c77b020cbe7::t_a97edaca270a25 84
+sdk/gui/widgets/design-surface.test.ts
+  s_572c77b020cbe7::t_9c789cf53d7ec7 218-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "40e7b9caa89bcdaaa3deccb84aeacea266d65ee5",
+  "prompts": {},
+  "sessions": {
+    "s_572c77b020cbe7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c185-6393-7920-996f-73b79859578d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5b94b69ae8560d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c1a5-8eb8-77d0-a454-e43682bdd30b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,53 @@
+.claude/rules/gui-apps.md
+  s_18cc411e6bc7e8::t_deec791b307f31 153-173
+js/app-mount.ts
+  s_18cc411e6bc7e8::t_17180f4ebebe3d 109-124,245,313-314,601-607,614,626-652,655
+js/apps/machines/screen-host.ts
+  s_18cc411e6bc7e8::t_edd52c16317abb 51,54-60,62-65,92
+js/apps/scummvm/index.ts
+  s_18cc411e6bc7e8::t_e1126a59c6a61f 30-33
+js/apps/slide/slide-window.ts
+  s_18cc411e6bc7e8::t_22529185b1305c 657-662,664
+js/apps/tic80/index.ts
+  s_18cc411e6bc7e8::t_7c4ac315a62f7e 36-37,39-40
+js/apps/wasm4/index.ts
+  s_18cc411e6bc7e8::t_42936d7da00301 28-29,31-32
+js/gui-app.ts
+  s_18cc411e6bc7e8::t_f8b978dfb9ec13 62-66,457-459
+js/window-size-plan.test.ts
+  s_18cc411e6bc7e8::t_8e44ef7e83c2c5 1-66
+js/window-size-plan.ts
+  s_8b3de3bc9292e2::t_fd1e821b4afe9e 1-75
+sdk/gui/widgets/window.test.ts
+  s_18cc411e6bc7e8::t_c4e794985d83a2 796-883
+sdk/gui/widgets/window.ts
+  s_18cc411e6bc7e8::t_3bf720e3dcfae0 34-35,480-481,488-521
+sdk/gui/window-content-fit.test.ts
+  s_18cc411e6bc7e8::t_94bf72aa853e1d 1-81
+sdk/gui/window-content-fit.ts
+  s_18cc411e6bc7e8::t_a43d4790964b8f 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a121e3c877300abd0169935b1addae4d287f2d72",
+  "prompts": {},
+  "sessions": {
+    "s_18cc411e6bc7e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e4ac277b-ee8b-433f-bf4f-0cb9bf678ed8",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,181 @@
+#!/usr/bin/env bun
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const sourceDirectory = resolve(repository, "sdk/platform/native/macos-helper");
+const outputDirectory = "/private/tmp/yore-native-helper-phase2-slice1";
+const phase1BaselineCommit = "fb16dba32";
+await mkdir(outputDirectory, { recursive: true });
+assert.equal(process.platform, "darwin", "Phase-2 slice 1 targets macOS");
+assert.equal(process.arch, "arm64", "Phase-2 slice 1 records Apple-silicon evidence");
+
+function spawn(command) {
+  const result = Bun.spawnSync(command, {
+    cwd: repository,
+    env: { ...process.env, TMPDIR: outputDirectory },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `${command.join(" ")} failed (${result.exitCode}):\n${result.stdout.toString()}${result.stderr.toString()}`,
+    );
+  }
+  return result.stdout;
+}
+
+const text = (command) => spawn(command).toString().trim();
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const clang = text(["/usr/bin/xcrun", "--find", "clang++"]);
+const sdk = text(["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"]);
+const common = [
+  "-std=c++20",
+  "-Wall",
+  "-Wextra",
+  "-Werror",
+  "-isysroot",
+  sdk,
+  "-mmacosx-version-min=14.0",
+];
+
+const phase1Test = resolve(outputDirectory, "phase1-protocol-test");
+const phase2Test = resolve(outputDirectory, "phase2-slice1-test");
+const phase2Sanitized = resolve(outputDirectory, "phase2-slice1-sanitized");
+const commands = {
+  phase1Fixture: [
+    clang,
+    ...common,
+    resolve(sourceDirectory, "protocol.cc"),
+    resolve(sourceDirectory, "protocol-test.cc"),
+    "-o",
+    phase1Test,
+  ],
+  phase2Slice1: [
+    clang,
+    ...common,
+    resolve(sourceDirectory, "protocol.cc"),
+    resolve(sourceDirectory, "phase2-codec.cc"),
+    resolve(sourceDirectory, "phase2-state.cc"),
+    resolve(sourceDirectory, "phase2-test.cc"),
+    "-o",
+    phase2Test,
+  ],
+  phase2Sanitized: [
+    clang,
+    ...common,
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    resolve(sourceDirectory, "protocol.cc"),
+    resolve(sourceDirectory, "phase2-codec.cc"),
+    resolve(sourceDirectory, "phase2-state.cc"),
+    resolve(sourceDirectory, "phase2-test.cc"),
+    "-o",
+    phase2Sanitized,
+  ],
+};
+
+spawn(commands.phase1Fixture);
+spawn(commands.phase2Slice1);
+spawn(commands.phase2Sanitized);
+const phase1Result = JSON.parse(text([phase1Test]));
+const phase2Result = JSON.parse(text([phase2Test]));
+const sanitizedResult = JSON.parse(text([phase2Sanitized]));
+assert.equal(phase1Result.status, "pass");
+assert.equal(phase2Result.status, "pass");
+assert.deepEqual(sanitizedResult, phase2Result);
+for (let iteration = 0; iteration < 20; iteration++)
+  assert.deepEqual(JSON.parse(text([phase2Test])), phase2Result);
+
+const phase1Files = ["protocol.h", "protocol.cc", "protocol-test.cc"];
+const phase2Files = [
+  "phase2-codec.h",
+  "phase2-codec.cc",
+  "phase2-state.h",
+  "phase2-state.cc",
+  "phase2-test.cc",
+];
+const currentPhase1Hashes = {};
+const baselinePhase1Hashes = {};
+const phase2SourceHashes = {};
+for (const name of phase1Files) {
+  currentPhase1Hashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
+  baselinePhase1Hashes[name] = sha256(
+    spawn([
+      "/usr/bin/git",
+      "show",
+      `${phase1BaselineCommit}:sdk/platform/native/macos-helper/${name}`,
+    ]),
+  );
+}
+for (const name of phase2Files)
+  phase2SourceHashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
+assert.deepEqual(
+  currentPhase1Hashes,
+  baselinePhase1Hashes,
+  "Phase-1 fixtures changed from baseline",
+);
+
+const evidence = {
+  schema: 1,
+  classification: "partial-m1-helper-phase2-slice1-verified",
+  scope: "private-codecs-and-pure-ownership-state-only",
+  phase1Baseline: {
+    commit: phase1BaselineCommit,
+    unchanged: true,
+    currentHashes: currentPhase1Hashes,
+    baselineHashes: baselinePhase1Hashes,
+    fixture: phase1Result,
+  },
+  phase2: {
+    result: phase2Result,
+    verification: {
+      sanitized: "address-and-undefined-behavior-pass",
+      repeatedRuns: 20,
+    },
+    limits: {
+      slotHeaderBytes: 64,
+      slotsPerGeneration: 3,
+      maximumSlotMappingBytes: 16 * 1024 * 1024,
+      maximumMappedGenerations: 2,
+      maximumMappedBytes: 96 * 1024 * 1024,
+    },
+    scaleEvidence: {
+      codecValues: [1, 2],
+      classification: "simulated-metadata-only",
+      observedAppKitBackingScale: false,
+    },
+    excluded: [
+      "AppKit window or view",
+      "pixels or CanvasKit",
+      "input, IME, or accessibility schema",
+      "native backing-scale observation",
+    ],
+  },
+  outputs: {
+    phase1Test: { path: phase1Test, sha256: sha256(await readFile(phase1Test)) },
+    phase2Test: { path: phase2Test, sha256: sha256(await readFile(phase2Test)) },
+    phase2Sanitized: {
+      path: phase2Sanitized,
+      sha256: sha256(await readFile(phase2Sanitized)),
+    },
+  },
+  commands,
+  sources: phase2SourceHashes,
+  toolchain: {
+    bun: process.versions.bun,
+    clang: text([clang, "--version"]).split("\n")[0],
+    sdk,
+    sdkVersion: text(["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-version"]),
+    macos: text(["/usr/bin/sw_vers", "-productVersion"]),
+    arch: process.arch,
+  },
+};
+await writeFile(
+  resolve(outputDirectory, "evidence.json"),
+  `${JSON.stringify(evidence, null, 2)}\n`,
+);
+console.log(JSON.stringify(evidence, null, 2));

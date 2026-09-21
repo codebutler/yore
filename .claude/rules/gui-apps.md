@@ -150,6 +150,27 @@ unwound into stores — the audit that closed it is the reference for what
     `onFramePointerEvent()`). If you need pointers anywhere on the window —
     titlebar included, the way Show Desktop's restore guard does — use
     `onFramePointerEvent`; the inherited route stops at the content.
+  - **Never hand-add a chrome allowance to a window size.** `width`/`height`
+    (manifest and `setGeometry`) are FRAME dimensions, so `stack.height + 44`
+    style arithmetic bakes today's titlebar/border metrics into app code and
+    silently rots when they change (compact/utility titlebars, mobile, a
+    theme). State the content size instead and let the window system measure
+    its own chrome:
+    - **At mount:** `contentWidth`/`contentHeight` on `toolkitApp` /
+      `mountToolkitWindow` / `mountWindow` — the BODY's content box, both axes
+      required, mutually exclusive with `width`/`height`, and never
+      grid-rounded (exactness is the point). scummvm/tic80/wasm4 are the
+      reference manifests; persisted geometry and mobile auto-maximize still
+      win over it.
+    - **At runtime:** `window.setBodySize(w, h)` for the whole body, or
+      `window.sizeToContent(target, w, h)` when the fixed-size picture sits
+      BELOW the body root, under bands the app itself composes — a play bar, a
+      toolbar + statusbar. `sizeToContent` measures everything between the
+      frame edge and `target` (chrome AND those bands) and grows the frame by
+      the shortfall. Slide's Play mode and the Machines VM window are the
+      reference callers. It reads layout metrics, not visual boxes, so it is
+      safe against the reveal transform — but it needs the target's final
+      layout, so flip your play/run chrome on FIRST, then size.
 - **Don't re-declare what the defaults already do.** `WindowBody` is a
   border-box column with full width, flexible growth and zero minimum sizes. `Button` IS the OS-standard button: the base.css face (square,
   3px/12px padding), the dialog-chrome `min-width: 72px` (yore-dialog-btn's —

@@ -1,0 +1,25 @@
+blog/2026-09-20-design-surface-retention.md
+  s_572c77b020cbe7::t_61d1b14593f937 1-101
+docs/superpowers/verification/2026-09-20-design-surface-s3a.md
+  s_572c77b020cbe7::t_61d1b14593f937 34-78
+  s_572c77b020cbe7::t_1c65969ce42d58 1-33
+  s_572c77b020cbe7::t_2a6ce1363639fb 79-129
+blog/assets/design-surface-retention/layers.svg
+  s_572c77b020cbe7::t_61d1b14593f937 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "99d77c6bcb1ce514e6feda45f1bf685f296ec877",
+  "prompts": {},
+  "sessions": {
+    "s_572c77b020cbe7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c185-6393-7920-996f-73b79859578d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

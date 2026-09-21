@@ -1,0 +1,19 @@
+sdk/gui/widgets/terminal-surface.ts
+  s_6aaf3ee18f24cd::t_4e5e63d03ec991 30-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "27a09a20dc8ed73d2d36b7be68a9836d752a9f51",
+  "prompts": {},
+  "sessions": {
+    "s_6aaf3ee18f24cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f77f3016-8dd7-4a55-b0c6-14dd020fc674",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

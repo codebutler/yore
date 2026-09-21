@@ -1,0 +1,38 @@
+.claude/rules/gui-apps.md
+  s_74b7c8f92554a8::t_aa3b60f38273ec 279-297
+sdk/gui/widgets/color-picker-panel.ts
+  s_74b7c8f92554a8::t_115b5eaf7fe25a 1-36,161-164
+  s_74b7c8f92554a8::t_f054f4ffddbdad 38
+  s_74b7c8f92554a8::t_aa80faf0d5c4d9 37,39-160,165-462
+sdk/gui/toolkit.ts
+  s_74b7c8f92554a8::t_00dd89d1e638da 108-118
+  s_74b7c8f92554a8::t_4e0e845d9f9bae 106,119
+  s_74b7c8f92554a8::t_fed60abf12f9cd 107
+sdk/gui/widgets/color-picker.test.ts
+  s_74b7c8f92554a8::t_82a30361aa55eb 1-3,5-12,14-146,148-155,157-179,181-184,186-197,199-201,203-211,221-239
+  s_74b7c8f92554a8::t_8ab0772566403b 147,156,180,185,198,202,212-220
+  s_74b7c8f92554a8::t_d3df96c432de13 4,13
+sdk/gui/widgets/color-picker.ts
+  s_74b7c8f92554a8::t_d902cd4d84b9e6 139-143
+  s_74b7c8f92554a8::t_5ecee7c59c6cb7 38,52,54,56-60,63,65,70,95-99,108-112,117,119-125,127,136,146-148,150,158-159,168,170,177-179,189-194
+  s_74b7c8f92554a8::t_115b5eaf7fe25a 1-22
+  s_74b7c8f92554a8::t_c0339555600686 34,82-90,133
+  s_74b7c8f92554a8::t_8ec2c84542f682 102-107,115
+  s_74b7c8f92554a8::t_01138c0255c601 23-33,35-37,39-51,53,55,61-62,64,66-69,71-81,91-94,100-101,113-114,116,118,126,128-132,134-135,137-138,144-145,149,151-157,160-167,169,171-176,180-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a1b2ad5e8fa3ef663525c838f5aa50f7255c56c6",
+  "prompts": {},
+  "sessions": {
+    "s_74b7c8f92554a8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "617b3195-3876-48cc-8086-68ec3b6ae6e6",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

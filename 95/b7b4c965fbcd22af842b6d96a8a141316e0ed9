@@ -1,0 +1,30 @@
+sdk/platform/slide-paint.test.ts
+  s_f853f80e93ba83::t_543275a0637daa 1-15
+sdk/platform/slide-surface.ts
+  s_f853f80e93ba83::t_3b21ce70e910ab 29-30,74,87-88,140-141,169,179,186,222,247,256,409,411-412,442-443,456,551,553,657,700
+  s_f853f80e93ba83::t_543275a0637daa 164-168,257-258,413-414
+sdk/platform/slide-paint.ts
+  s_f853f80e93ba83::t_543275a0637daa 44-48
+  s_f853f80e93ba83::t_3b21ce70e910ab 1-43,49-292
+sdk/platform/slide-object-dom.ts
+  s_f853f80e93ba83::t_543275a0637daa 2-8,115-119
+  s_f853f80e93ba83::t_3b21ce70e910ab 1,9-114,120-264
+sdk/platform/slide-object-dom.test.ts
+  s_f853f80e93ba83::t_543275a0637daa 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "95b7b4c965fbcd22af842b6d96a8a141316e0ed9",
+  "prompts": {},
+  "sessions": {
+    "s_f853f80e93ba83": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c173-9fa5-7a33-9b52-76728d75b1ba",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

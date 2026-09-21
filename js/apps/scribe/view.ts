@@ -1,7 +1,7 @@
 // view.ts — Scribe's UI: toolbar, editor/REPL vertical split, Dictionary
 // sidebar (a SplitView, per the toolkit-app-porting rule), statusbar. Widget
 // construction + signal wiring only — the VM/REPL/save lifecycle lives in
-// index.ts, the Dictionary panel's data model in store.ts. The editor is the
+// index.ts, the Dictionary model in js/scripting/dictionary-model.ts. The editor is the
 // toolkit's own `CodeEditor` widget (CodeMirror wrapped, DOM-free from this
 // file's point of view) — no app-local DOM driver needed.
 
@@ -41,18 +41,14 @@ import {
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { DICT_MIN_PX, DICT_DEFAULT_PX, SPLIT_MIN, SPLIT_MAX, SPLIT_DEFAULT } from "./store.ts";
 import {
   buildDictionaryTree,
-  DICT_MIN_PX,
-  DICT_DEFAULT_PX,
-  SPLIT_MIN,
-  SPLIT_MAX,
-  SPLIT_DEFAULT,
   type DictGroup,
   type DictItem,
   type Snippet,
   type AppsRegistry,
-} from "./store.ts";
+} from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 
 export type OutputKind = "in" | "out" | "err" | "info";

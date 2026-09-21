@@ -38,16 +38,15 @@ import {
 } from "../../document-window.ts";
 import { createVM } from "../../wren/index.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
+import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
-  buildCompletionScope,
   wrenErrorsToDiagnostics,
   createWrenErrorPrinter,
-  type AppsRegistry,
   type WrenErrorRecord,
 } from "./store.ts";
 import {

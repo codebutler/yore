@@ -1,0 +1,23 @@
+package.json
+  s_e07cebf9251d11::t_e7fba5b0c580c7 44
+scripts/visual/compare-shell.mjs
+  s_e07cebf9251d11::t_2f91486471885e 94-98,101
+bun.lock
+  s_e07cebf9251d11::t_9bad220e671f5e 29,341-342,381-382
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "684b85d0e6323a038447e90c4e3c502a274e0486",
+  "prompts": {},
+  "sessions": {
+    "s_e07cebf9251d11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c2e92e7-296a-4dd4-a0bc-1074910b006c",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

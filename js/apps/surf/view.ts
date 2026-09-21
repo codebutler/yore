@@ -315,9 +315,6 @@ function surfView(
       .wFull()
       .h(percent(100));
   });
-  // The bindWidget wrapper is the flex item the splitter resizes (classic:
-  // flex 0 0 168px on the rail itself). yore-sidebar fills it.
-  const railWrap = rail.flexNone().w(168).minW(0);
 
   // Statusbar count of discovered servers (peers, excluding your own site),
   // mirroring the sidebar's "Servers" section.
@@ -761,8 +758,11 @@ function surfView(
     .child(statusText);
 
   const main = new Box().grow().minW(0).flexCol().child(topbar).child(pageSurface);
-  const content = new SplitView(railWrap, main, {
+  // The bindWidget wrapper `rail` is the flex item the splitter resizes
+  // (classic: flex 0 0 168px on the rail itself). yore-sidebar fills it.
+  const content = new SplitView(rail, main, {
     persistKey: "surf.sidebar.w",
+    defaultPx: 168,
     min: 120,
     max: 360,
   }).bindShowA(sidebarShown);

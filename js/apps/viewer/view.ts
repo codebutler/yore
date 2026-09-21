@@ -271,14 +271,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .child(outlinePane)
     .child(searchPane);
 
-  // 223, not 224: the classic sidebar's declared 224px border-box WIDTH
-  // included its own 1px borderRight, so the visible content area was
-  // really 223px. SplitView's divider is a separate 1px sibling (not a
-  // border baked into pane A's box, and it defaults to the same fg(0.18)
-  // fill the classic border used), so pane A's own width drops by that
-  // 1px to keep the total sidebar-column width pixel-identical to the
-  // classic layout (same recipe as help's leftPane -1px).
-  const sidebar = new Box().flexCol().minH(0).w(223).flexNone().child(tabbedPane).child(panesWrap);
+  const sidebar = new Box().flexCol().minH(0).child(tabbedPane).child(panesWrap);
 
   // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
   const pages = new PdfPages().grow().relative().scrollY().bg(fg(0.1));
@@ -325,8 +318,12 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   // hides pane A AND the divider together, wired to the existing
   // sidebarCollapsed signal (inverted — bindShowA takes a "show" signal, and
   // sidebarCollapsed's true means hidden).
+  // `slotPx` is the classic sidebar's declared 224px border-box width, whose
+  // own 1px borderRight the divider replaces (it even defaults to the same
+  // fg(0.18) fill).
   const main = new SplitView(sidebar, scrollWrap, {
     persistKey: "viewer.sidebar.w",
+    slotPx: 224,
     min: 150,
     max: 420,
   }).bindShowA(computed(() => !sidebarCollapsed.get()));

@@ -94,6 +94,27 @@ test("a split self-grows and resets both automatic minimums", () => {
   expect(split.growAuto().state.layout.basis).toEqual({ unit: "auto" });
 });
 
+test("slotPx sizes the fixed pane to the slot minus this split's own divider", () => {
+  expect(new SplitView(new Box(), new Box(), { slotPx: 210 }).paneA.state.layout.width).toEqual({
+    unit: "px",
+    value: 209,
+  });
+  expect(
+    new SplitView(new Box(), new Box(), { slotPx: 210, dividerPx: 5 }).paneA.state.layout.width,
+  ).toEqual({ unit: "px", value: 205 });
+  // defaultPx is the pane's own size and wins outright.
+  expect(
+    new SplitView(new Box(), new Box(), { slotPx: 210, defaultPx: 168 }).paneA.state.layout.width,
+  ).toEqual({ unit: "px", value: 168 });
+  // A stored width still wins over either default.
+  const values = store();
+  values.set("yore-splitter.t.slot", "300");
+  expect(
+    new SplitView(new Box(), new Box(), { slotPx: 210, persistKey: "t.slot" }).paneA.state.layout
+      .width,
+  ).toEqual({ unit: "px", value: 300 });
+});
+
 test("dragging a fixedPane:b divider resizes pane B, clamps, and persists on release", () => {
   const values = store();
   const split = new SplitView(new Box(), new Box(), {

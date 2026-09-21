@@ -220,26 +220,21 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .pane("contents", tree)
     .pane("index", indexList);
 
-  // 209, not 210: the classic leftPane's declared 210px border-box WIDTH
-  // included its now-removed 1px borderRight, so the visible content area
-  // was really 209px. SplitView's divider is a separate 1px sibling (not a
-  // border baked into pane A's box), so pane A's own width must drop by
-  // that 1px to keep the total sidebar-column width — and therefore the
-  // article pane's width — pixel-identical to the classic layout.
   const leftPane = new Box()
-    .flexNone()
-    .w(209)
     .flexCol()
     .minH(0)
     .bg(accent(0.04))
     .child(paneTabs)
     // The sidebar (Contents tree / Index list) uses the smaller 10px custom
-    // scrollbar; the wider default 16px would crowd the narrow 209px rail.
+    // scrollbar; the wider default 16px would crowd the narrow 210px rail.
     .child(new Box().grow().scrollY().thinScrollbar().child(tree).child(indexList));
 
   // ── Assembly ────────────────────────────────────────────────────────
+  // `slotPx` is the classic leftPane's declared 210px border-box width, whose
+  // now-removed 1px borderRight the divider replaces.
   const split = new SplitView(leftPane, articlePane, {
     persistKey: "help.sidebar.w",
+    slotPx: 210,
     min: 150,
     max: 420,
   });

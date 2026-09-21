@@ -17,7 +17,15 @@ export interface SplitViewOptions {
   readonly min?: number;
   readonly max?: number;
   readonly defaultRatio?: number;
+  /** The fixed pane's own initial width/height, in px. */
   readonly defaultPx?: number;
+  /** The fixed pane's initial size expressed as the whole SLOT it occupies —
+   *  pane plus divider. Six call sites were porting a classic fixed grid
+   *  track or a bordered rail, where the divider replaces a `border-right`
+   *  rather than adding to it, and each re-derived "N − 1" by hand on the
+   *  pane. Say the classic track width here instead and the widget subtracts
+   *  its own divider. Ignored when `defaultPx` is given. */
+  readonly slotPx?: number;
   readonly dividerPx?: number;
   readonly dividerColor?: ThemeColor;
   readonly dividerHoverColor?: ThemeColor;
@@ -122,7 +130,14 @@ export class SplitView extends Box {
       : null;
     const stored = raw === null ? Number.NaN : Number.parseFloat(raw);
     if (Number.isFinite(stored)) return this.#clampPx(stored);
-    return this.#opts.defaultPx === undefined ? null : this.#clampPx(this.#opts.defaultPx);
+    const fallback =
+      this.#opts.defaultPx ??
+      (this.#opts.slotPx === undefined ? undefined : this.#opts.slotPx - this.#dividerPx());
+    return fallback === undefined ? null : this.#clampPx(fallback);
+  }
+
+  #dividerPx(): number {
+    return Math.max(1, this.#opts.dividerPx ?? 1);
   }
 
   #storedRatio(): number {

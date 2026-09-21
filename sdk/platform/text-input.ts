@@ -34,6 +34,7 @@
 //   (Decision 1).
 
 import { keySampleFrom, type Dispose, type KeySample } from "./dom.ts";
+import { supportsTextSelection } from "./text-selection.ts";
 
 /** A contiguous range of text, as integer offsets into the field's value
  *  (UTF-16 code units — the same space `value().length` and
@@ -164,10 +165,10 @@ export function attachTextField(el: HTMLElement): TextField {
       return { from: start, to: end, direction: dir === null ? "none" : dir };
     },
     select(r: TextRange): void {
-      node.setSelectionRange(r.from, r.to);
+      if (supportsTextSelection(node.type)) node.setSelectionRange(r.from, r.to);
     },
     selectAll(): void {
-      node.select();
+      if (supportsTextSelection(node.type)) node.select();
     },
 
     focus(): void {

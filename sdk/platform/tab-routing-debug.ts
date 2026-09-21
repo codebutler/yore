@@ -30,3 +30,20 @@ export function tabDbg(stage: string, detail: Record<string, unknown>): void {
   if (!tabRoutingDebugEnabled()) return;
   console.log(`[focus-tab] ${stage} ${JSON.stringify(detail)}`);
 }
+
+// Key-route trace — every key, not just Tab.
+//
+//   localStorage["yore.focus.keyDebug"] = "1"   // then press any key
+//
+// Logs one `[focus-key] <route>` line each time a physical key enters an
+// input-routing scope: `broker` for the environment's window-capture handler,
+// `direct` for a renderer's own tree listener. One press should produce ONE
+// line per phase; two lines for the same keydown is a double-routed key.
+// Read per key (a string lookup), so it adds nothing while the flag is off.
+
+const KEY_FLAG = "yore.focus.keyDebug";
+
+export function keyDbg(route: string, detail: Record<string, unknown>): void {
+  if (readPersistentValue(KEY_FLAG) !== "1") return;
+  console.log(`[focus-key] ${route} ${JSON.stringify(detail)}`);
+}

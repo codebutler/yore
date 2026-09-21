@@ -495,13 +495,14 @@ adding a second hit-test policy or a layer concept to the widget contract.
    `scripts/migrate-toolkit-class-imports.test.js` (15 s) and the
    renderer-import category check (5 s). The gate counts as green when only
    those fail, and the report says so.
-3. **Performance (§6 item 2).** The measured 47.5 ms switch was a kernel
-   slider-admission flush per child mutation, not retained children; fixed.
-   The bar for S3a is single-digit milliseconds for a 50-object switch with
-   no regression on small cards (measured 4.9 ms and 1.2 ms; S1 1.15 ms and
-   0.6 ms). The residual is per-widget mount cost; whether to chase the
-   literal "not slower than main" is a separate decision (options in the
-   verification report).
+3. **Performance (§6 item 2) - measured result, decision pending (not a
+   ruling).** The 47.5 ms switch was a kernel slider-admission flush per
+   child mutation, not retained children; fixed. Measured after the fix:
+   4.9 ms vs S1's 1.15 ms at 50 objects; 1.2 ms vs 0.6 ms at 3 objects
+   (+0.6 ms absolute, 2x relative). That meets the single-digit target set
+   for this step but not the literal "not slower than main". The residual is
+   per-widget mount cost inherent to real retained children; the options are
+   in the verification report and the call is Eric's.
 4. **Hit testing.** Only `selectable:false` items fall through; the topmost
    selectable item wins, locked or not. On the background layer this differs
    from S1 by design: S1's inactive card paint canvas swallows every click

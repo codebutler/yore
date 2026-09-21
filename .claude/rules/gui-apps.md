@@ -137,6 +137,22 @@ unwound into stores — the audit that closed it is the reference for what
 
 ## Widgets: use the defaults, grow the toolkit
 
+- **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree
+  from focus, pointer interaction and accessibility without changing its paint
+  or descendants' enabled state.** Use this for temporarily inactive content;
+  `inert(false)` restores the descendants' own focus/interaction settings.
+  `noPointer()` only affects pointers and does not stop Tab or programmatic
+  focus. Popover uses inert while awaiting placement and during dismissal.
+
+- **`DesignSurface`** hosts real inert widgets on a retained artboard, with
+  selection, marquee, eight-handle resize, grid snapping and immutable
+  gesture proposals. The app commits document changes; `interact` routes
+  input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
+  its first content capabilities, behind Slide's `yore.slide.designSurface` flag.
+  `SlideObjectView.bindEditing(signal)` edits a text object in place while it
+  is the `interact` item (the artboard un-clips; the item's own presses never
+  dismiss); the result arrives as an `onTextEdit` value.
+
 - **A Window IS its content root — style it in one chain.** `cx.window` is an
   ordinary widget for composition: `window.flexCol().fill().bg(windowColor())
   .child(toolbar).child(host)` reads as one fluent chain, with no `.body` hop

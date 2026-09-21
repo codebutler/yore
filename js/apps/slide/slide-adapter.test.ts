@@ -1,5 +1,9 @@
+import { parseStack } from "./model.ts";
 import { describe, expect, test } from "bun:test";
 import {
+  createSlideItemsOf,
+  slideDesignSurfaceEnabled,
+  slideAuthorKeyCommand,
   isAllowedImageSource,
   isAllowedShapeColor,
   mapSlideDocument,
@@ -210,5 +214,79 @@ describe("Slide adapter", () => {
       ],
     });
     expect(document.cards[0].objects.map((object) => object.id)).toEqual(["text", "button"]);
+  });
+});
+
+test("author items preserve identity across unchanged mutable-model syncs", () => {
+  const stack = parseStack(
+    JSON.stringify({
+      version: 2,
+      width: 640,
+      height: 400,
+      backgrounds: [{ id: "bg", objects: [] }],
+      cards: [
+        {
+          id: "c",
+          bgId: "bg",
+          objects: [{ id: "t", kind: "text", x: 20, y: 20, w: 100, h: 30, content: "Hello" }],
+        },
+      ],
+      current: 0,
+    }),
+  );
+  const itemsOf = createSlideItemsOf();
+  const first = itemsOf(stack, "card");
+  const next = itemsOf(stack, "card");
+  expect(next.every((item, index) => item === first[index])).toBe(true);
+  stack.cards[0].objects[0].x += 10;
+  const moved = itemsOf(stack, "card");
+  expect(moved[0]).toBe(first[0]);
+  expect(moved[1]).toBe(first[1]);
+  expect(moved[2]).not.toBe(first[2]);
+  expect(itemsOf(stack, "background")[2].selectable).toBe(false);
+});
+
+test("DesignSurface flag is off unless its exact opt-in value is set", () => {
+  for (const value of [null, "", "0", "true"]) expect(slideDesignSurfaceEnabled(value)).toBe(false);
+  expect(slideDesignSurfaceEnabled("1")).toBe(true);
+});
+
+describe("author keyboard commands", () => {
+  const key = (key: string, mods: Partial<Parameters<typeof slideAuthorKeyCommand>[0]> = {}) =>
+    slideAuthorKeyCommand({
+      key,
+      ctrl: false,
+      meta: false,
+      alt: false,
+      shift: false,
+      inText: false,
+      ...mods,
+    });
+  test("history chords on either platform modifier", () => {
+    expect(key("z", { ctrl: true })).toEqual({ type: "undo" });
+    expect(key("Z", { meta: true, shift: true })).toEqual({ type: "redo" });
+    expect(key("y", { ctrl: true })).toEqual({ type: "redo" });
+    expect(key("z")).toBeNull();
+  });
+  test("delete and arrows follow the geometry leaf's nudge rules", () => {
+    expect(key("Delete")).toEqual({ type: "delete" });
+    expect(key("Backspace")).toEqual({ type: "delete" });
+    expect(key("ArrowLeft")).toEqual({ type: "nudge", dx: -1, dy: 0, resize: false, fine: false });
+    expect(key("ArrowDown", { shift: true, ctrl: true })).toEqual({
+      type: "nudge",
+      dx: 0,
+      dy: 1,
+      resize: true,
+      fine: true,
+    });
+  });
+  test("typing, local controls and unrelated chords are never taken", () => {
+    expect(key("Backspace", { inText: true })).toBeNull();
+    expect(key("z", { ctrl: true, inText: true })).toBeNull();
+    expect(key("ArrowRight", { inLocalControl: true })).toBeNull();
+    expect(key("ArrowRight", { alt: true })).toBeNull();
+    expect(key("ArrowRight", { meta: true })).toBeNull();
+    expect(key("Delete", { ctrl: true })).toBeNull();
+    expect(key("a")).toBeNull();
   });
 });

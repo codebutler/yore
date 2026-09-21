@@ -65,6 +65,9 @@ import type {
   SheetState,
 } from "./sheet-contract.ts";
 import type {
+  SlideObjectViewState,
+  SlidePaintLayerState,
+  SlidePaintLayerChange,
   SlideAction,
   SlideHistoryAction,
   SlideImageRequest,
@@ -195,6 +198,9 @@ export type {
   SheetState,
 } from "./sheet-contract.ts";
 export type {
+  SlideObjectViewState,
+  SlidePaintLayerState,
+  SlidePaintLayerChange,
   SlideAction,
   SlideBackground,
   SlideCard,
@@ -338,6 +344,8 @@ export type WidgetKind =
   | "menu"
   | "dialog"
   | "sheet"
+  | "slide-object"
+  | "slide-paint-layer"
   | "slide"
   | "popover"
   | "tooltip"
@@ -1194,6 +1202,8 @@ export interface ContentState {
   readonly assistantCharacter?: AssistantCharacterState;
   readonly sheet?: SheetState;
   readonly slide?: SlideState;
+  readonly slideObject?: SlideObjectViewState;
+  readonly slidePaintLayer?: SlidePaintLayerState;
   readonly vectorCanvas?: VectorCanvasState;
 }
 
@@ -1323,6 +1333,8 @@ export interface SemanticsState {
     | "treeitem";
   readonly label?: string;
   readonly description?: string;
+  /** Exclude the whole subtree from focus, hit testing and accessibility. */
+  readonly inert?: boolean;
   readonly focusable?: boolean;
   readonly tabIndex?: number;
   readonly orientation?: "horizontal" | "vertical";
@@ -1422,6 +1434,7 @@ export interface InteractionState {
   readonly slideObjectEditRequest?: boolean;
   readonly slideTextEdit?: boolean;
   readonly slidePaintChange?: boolean;
+  readonly slidePaintLayerChange?: boolean;
   readonly slideHistory?: boolean;
   readonly slidePlayLink?: boolean;
   readonly slidePlayNavigation?: boolean;
@@ -2044,6 +2057,11 @@ export type WidgetEvent =
       readonly type: "slide-text-edit";
       readonly id: WidgetId;
       readonly edit: SlideTextEdit;
+    }
+  | {
+      readonly type: "slide-paint-layer-change";
+      readonly id: WidgetId;
+      readonly change: SlidePaintLayerChange;
     }
   | {
       readonly type: "slide-paint-change";

@@ -446,6 +446,9 @@ export class ColorPickerPanel extends Box {
       .cursor("pointer")
       .tooltip(entry.label)
       .semantics({ label: entry.label })
+      // Border only — the swatch's background IS the colour it offers, so the
+      // usual button hover wash would misreport what you are about to pick.
+      .hover((style) => style.border(accentColor(0.85), 2))
       .onClick(() => {
         this.#focused.set(index);
         this.#apply(entry.value, "commit");

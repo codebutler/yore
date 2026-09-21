@@ -135,6 +135,7 @@ export class ColorPicker extends Button {
       {
         anchor: anchor ?? this.measure(),
         content: panel,
+        anchorId: this.id,
         placement: "bottom-start",
         // The `menu` band, not the popover default: a colour swatch lives in
         // dialogs (Slide's Shape editor) and docked panels alike, and the

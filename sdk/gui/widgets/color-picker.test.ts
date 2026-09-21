@@ -175,6 +175,43 @@ test("the trigger paints its value, opens a panel, and closes on a settled chang
   expect(changes).toHaveLength(settled);
 });
 
+test("a press on the trigger falls through so the trigger's own click closes it", async () => {
+  memoryStore();
+  const { environment, renderer } = recordingEnvironment();
+  const trigger = new ColorPicker("#123456");
+  environment.mount(trigger);
+
+  primeMeasure(renderer);
+  await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
+  expect(trigger.isOpen()).toBe(true);
+
+  // An outside press ON THE TRIGGER must not dismiss: the click that follows
+  // on pointer-up is the toggle, and a dismissal here would make it reopen.
+  renderer.emit({
+    type: "outside-press",
+    id: popoverId(renderer),
+    clientX: 5,
+    clientY: 5,
+    targetWidgets: [trigger.id],
+  });
+  expect(trigger.isOpen()).toBe(true);
+
+  // A press anywhere else still dismisses.
+  renderer.emit({
+    type: "outside-press",
+    id: popoverId(renderer),
+    clientX: 500,
+    clientY: 500,
+    targetWidgets: [],
+  });
+  expect(trigger.isOpen()).toBe(false);
+});
+
+/** The popover mounts as its own root; its id is the last one the host saw. */
+function popoverId(renderer: { mounts: Array<{ root: { id: number } }> }) {
+  return renderer.mounts[renderer.mounts.length - 1].root.id;
+}
+
 test("Escape cancels the trigger's gesture back to the value it opened with", async () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();

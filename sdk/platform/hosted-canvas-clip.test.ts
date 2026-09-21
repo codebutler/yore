@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
 import {
   clipHostedCanvasBlit,
+  compositedOpacity,
   intersectBlitRect,
   overflowClientBlitRect,
+  snapBlitRect,
+  snapshotHidePlan,
 } from "./hosted-canvas-clip.ts";
 
 test("overflowClientBlitRect is identity when the border box matches offset size", () => {
@@ -176,4 +179,37 @@ test("clipHostedCanvasBlit is null when clips miss the dest", () => {
       100,
     ),
   ).toBeNull();
+});
+
+test("compositedOpacity multiplies the canvas and ancestor opacities", () => {
+  expect(compositedOpacity([])).toBe(1);
+  expect(compositedOpacity([0.55])).toBeCloseTo(0.55);
+  expect(compositedOpacity([0.5, 0.5, 1])).toBeCloseTo(0.25);
+});
+
+test("compositedOpacity ignores unparseable values and clamps to 0..1", () => {
+  expect(compositedOpacity([Number.NaN, 0.5])).toBeCloseTo(0.5);
+  expect(compositedOpacity([2, 0.5])).toBeCloseTo(0.5);
+  expect(compositedOpacity([-1])).toBe(0);
+});
+
+test("snapshotHidePlan hides new canvases and releases departed ones", () => {
+  const plan = snapshotHidePlan(new Set(["a", "b"]), ["b", "c"]);
+  expect(plan.hide).toEqual(["c"]);
+  expect(plan.release).toEqual(["a"]);
+});
+
+test("snapshotHidePlan is empty when nothing changed", () => {
+  const plan = snapshotHidePlan(new Set(["a"]), ["a", "a"]);
+  expect(plan).toEqual({ hide: [], release: [] });
+});
+
+test("snapBlitRect rounds each edge to a whole device pixel", () => {
+  expect(snapBlitRect({ x: 40, y: 160.5, w: 640, h: 400 })).toEqual({
+    x: 40,
+    y: 161,
+    w: 640,
+    h: 400,
+  });
+  expect(snapBlitRect({ x: 0.4, y: 0.6, w: 10.2, h: 10.2 })).toEqual({ x: 0, y: 1, w: 11, h: 10 });
 });

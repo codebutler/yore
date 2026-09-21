@@ -11,7 +11,9 @@
      offset canvas is mis-drawn by drawElementImage; see
      html-canvas-descendant-geometry.html. "nested" (layoutsubtree on the
      descendant canvas) changes nothing. "clear-blit" is main's compositor
-     post-pass: it erases the DOM overlapping the canvas box. -->
+     post-pass: it erases the DOM overlapping the canvas box. "hide-blit" is
+     the compositor since #1017's fix: correct everywhere except [100,80],
+     where the red stripe covers "DOM above" (the documented limitation). -->
 <style>
   body { margin: 20px; background: #ddd; font: 16px sans-serif; }
   main { display: flex; flex-wrap: wrap; gap: 20px; }
@@ -31,7 +33,7 @@
 <pre id="report"></pre>
 <script type="module">
   const dpr = devicePixelRatio;
-  const modes = ['native', 'raw', 'clear-blit', 'source-over', 'opaque-only', 'nested'];
+  const modes = ['native', 'raw', 'clear-blit', 'source-over', 'opaque-only', 'nested', 'hide-blit'];
   const records = [];
   const params = new URLSearchParams(location.search);
   const kind = params.get('kind') || '2d';
@@ -58,6 +60,8 @@
       c.width = px ? 30 : 300 * dpr; c.height = px ? 18 : 180 * dpr;
       if (px) c.style.imageRendering = 'pixelated';
       if (mode === 'nested') c.setAttribute('layoutsubtree', '');
+      // The compositor's shipped pass: hide from the snapshot, blit on top.
+      if (mode === 'hide-blit') c.style.maskImage = 'linear-gradient(transparent, transparent)';
     }
     const host = mode === 'native' ? null : document.createElement('canvas');
     if (host) {
@@ -85,7 +89,14 @@
       try {
         ctx.drawElementImage(scene, 0, 0);
         if (mode === 'clear-blit') ctx.clearRect(0, 0, host.width, host.height);
-        if (['clear-blit', 'source-over', 'opaque-only'].includes(mode)) {
+        if (mode === 'hide-blit') {
+          const o = host.getBoundingClientRect();
+          for (const c of canvases) {
+            const b = c.getBoundingClientRect();
+            ctx.imageSmoothingEnabled = getComputedStyle(c).imageRendering !== 'pixelated';
+            ctx.drawImage(c, (b.left-o.left)*dpr, (b.top-o.top)*dpr, b.width*dpr, b.height*dpr);
+          }
+        } else if (['clear-blit', 'source-over', 'opaque-only'].includes(mode)) {
           // Neither fixture canvas promises opacity, so opaque-only clears none.
           for (const c of canvases) ctx.drawImage(c, 0, 0);
         }

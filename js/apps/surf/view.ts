@@ -765,10 +765,7 @@ function surfView(
     persistKey: "surf.sidebar.w",
     min: 120,
     max: 360,
-  })
-    .grow()
-    .minH(0)
-    .bindShowA(sidebarShown);
+  }).bindShowA(sidebarShown);
 
   const root = cx.window;
   root.fill().minW(320).minH(220).child(content).child(status);

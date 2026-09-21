@@ -299,15 +299,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     min: 80,
     max: 600,
     persistKey: "machines.debug-console-h",
-  })
-    // Fill the window between toolbar and status bar — the SplitView doesn't
-    // self-grow, so without this it collapses to content height (0 for the
-    // absolute-positioned guest screen) and the canvas renders zero-size /
-    // "hidden". Mirrors the flex the old bare screen host carried, and every
-    // other SplitView caller (filer/mail/…).
-    .grow()
-    .minH(0)
-    .bindShowB(monitorOpen);
+  }).bindShowB(monitorOpen);
 
   // A single passive indicator glyph (hard disk, network, …). Flashes when
   // the backend pulses activity for this kind.

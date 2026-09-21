@@ -318,9 +318,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       persistKey: "omnia.sidebar.w",
       min: 120,
       max: 320,
-    })
-      .grow()
-      .minH(0);
+    });
   }
 
   const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));

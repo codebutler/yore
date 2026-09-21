@@ -29,7 +29,13 @@ export type SplitViewOpts = SplitViewOptions;
 /** A renderer-neutral, keyboard-accessible two-pane split. The divider is the
  * shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit target.
  * Pixel widths keep the legacy `yore-splitter.*` persistence namespace while
- * ratio splits keep their historical raw key. */
+ * ratio splits keep their historical raw key.
+ *
+ * A split **self-grows**: it claims the flexible remainder of its parent and
+ * resets both automatic minimums, because a split whose panes scroll must be
+ * free to shrink below their content. Every call site used to chain that by
+ * hand (`.grow().minW(0).minH(0)`); overriding it afterwards still works
+ * (`file-picker.ts` wants `growAuto()`). */
 export class SplitView extends Box {
   readonly paneA: Widget;
   readonly paneB: Widget;
@@ -53,6 +59,7 @@ export class SplitView extends Box {
     this.#axis = opts.axis ?? "x";
     this.#opts = opts;
 
+    this.grow().minW(0).minH(0);
     if (this.#axis === "x") this.flexRow().items("stretch");
     else this.flexCol().items("stretch");
 

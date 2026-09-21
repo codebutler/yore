@@ -459,9 +459,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
     min: 150,
     max: 400,
     detailBg: "none",
-  })
-    .grow()
-    .minH(0);
+  });
 
   const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel);

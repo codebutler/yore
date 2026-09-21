@@ -115,9 +115,7 @@ export function buildRegistryTab(): Box {
     defaultPx: 220,
     persistKey: "internals.registry.split",
     detailBg: "none",
-  })
-    .grow()
-    .minH(0);
+  });
 
   const root = new Box().flexCol().fill().minH(0).child(toolbar).child(panes);
 

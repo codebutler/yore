@@ -157,9 +157,7 @@ function buildEventsSub(
     defaultPx: 320,
     persistKey: "internals.bus.events.split",
     detailBg: "none",
-  })
-    .grow()
-    .minH(0);
+  });
 
   // .mon-events-sub
   return new Box().flexCol().grow().minH(0).child(toolbar).child(split);
@@ -232,9 +230,7 @@ function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
     defaultPx: 320,
     persistKey: "internals.bus.properties.split",
     detailBg: "none",
-  })
-    .grow()
-    .minH(0);
+  });
 
   // .mon-props-sub
   return new Box().flexCol().grow().minH(0).child(split);

@@ -242,9 +242,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     persistKey: "help.sidebar.w",
     min: 150,
     max: 420,
-  })
-    .grow()
-    .minH(0);
+  });
 
   cx.window.fill().minH(0);
   const root = cx.window.child(toolbar.flexNone()).child(split);

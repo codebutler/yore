@@ -310,9 +310,7 @@ function buildMessagesSub(
     defaultPx: 320,
     persistKey: "internals.network.messages.split",
     detailBg: "none",
-  })
-    .grow()
-    .minH(0);
+  });
 
   return new Box().flexCol().grow().minH(0).child(toolbar).child(split);
 }

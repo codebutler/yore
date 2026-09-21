@@ -491,19 +491,13 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     persistKey: "yore.spin.previewSplit",
     min: 0.2,
     max: 0.8,
-  })
-    .grow()
-    .minW(0)
-    .bindShowB(previewingSig);
+  }).bindShowB(previewingSig);
 
   const main = new SplitView(tree, edit, {
     persistKey: "spin.tree.w",
     min: 120,
     max: 360,
-  })
-    .grow()
-    .minH(0)
-    .bindShowA(treeShown);
+  }).bindShowA(treeShown);
   const root = cx.window;
   root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 

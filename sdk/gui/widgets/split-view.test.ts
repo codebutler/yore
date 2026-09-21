@@ -81,6 +81,19 @@ test("the divider is a focusable vertical separator between two panes", () => {
   expect(split.paneA.state.layout.width).toEqual({ unit: "px", value: 200 });
 });
 
+test("a split self-grows and resets both automatic minimums", () => {
+  const split = new SplitView(new Box(), new Box());
+  expect(split.state.layout).toMatchObject({
+    grow: 1,
+    shrink: 1,
+    basis: { unit: "px", value: 0 },
+    minWidth: { unit: "px", value: 0 },
+    minHeight: { unit: "px", value: 0 },
+  });
+  // The default is a default, not a lock: a caller still overrides it.
+  expect(split.growAuto().state.layout.basis).toEqual({ unit: "auto" });
+});
+
 test("dragging a fixedPane:b divider resizes pane B, clamps, and persists on release", () => {
   const values = store();
   const split = new SplitView(new Box(), new Box(), {

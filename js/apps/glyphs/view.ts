@@ -218,9 +218,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     persistKey: "glyphs.sidebar.w",
     min: 120,
     max: 320,
-  })
-    .grow()
-    .minH(0);
+  });
 
   // ── statusbar ──
   // One inline line rebuilt on selection/filter/set change; the set label is

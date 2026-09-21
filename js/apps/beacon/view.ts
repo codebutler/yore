@@ -992,17 +992,13 @@ function beaconView(
     persistKey: "beacon.list.w",
     min: 180,
     max: 520,
-  })
-    .grow()
-    .minH(0);
+  });
   const railSlot = sidebar.flexNone().w(179).minW(0);
   const mainSplit = new SplitView(railSlot, listSplit, {
     persistKey: "beacon.sidebar.w",
     min: 140,
     max: 340,
-  })
-    .grow()
-    .minH(0);
+  });
 
   const root = cx.window;
   root.fill();

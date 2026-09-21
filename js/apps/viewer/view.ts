@@ -329,10 +329,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     persistKey: "viewer.sidebar.w",
     min: 150,
     max: 420,
-  })
-    .grow()
-    .minH(0)
-    .bindShowA(computed(() => !sidebarCollapsed.get()));
+  }).bindShowA(computed(() => !sidebarCollapsed.get()));
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()

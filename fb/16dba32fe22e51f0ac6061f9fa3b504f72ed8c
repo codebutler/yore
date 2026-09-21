@@ -1,0 +1,79 @@
+sdk/platform/native/macos-helper/helper-main.mm
+  s_4ec2b61f0aedd5::t_0919ab2e33f9ae 303,315-319,362-363,365-372,403-405,408-410,418-419,421-494,496,498-505,510,513-514,518,524,527,530-535,538,543-561,563-565,570,574,576-577,588-589,592,594
+  s_4ec2b61f0aedd5::t_a2fac859c27d96 1-6,8,10-13,15-22,24-39,41-50,55-88,95-164,168-174,179-211,213-220,225-248,250-253,255-256,267,270-276,279-302,306-312,320-328,331-361,373-374,399-400,406-407,414,417,420,495,497,506-509,511-512,515-517,519-523,525-526,528-529,536-537,541-542,562,566-569,571-573,575,587,590-591,593,595-644
+  s_4ec2b61f0aedd5::t_1dfde700fc52a9 51,175,221-224,257-266,268-269,277-278
+  s_4ec2b61f0aedd5::t_51454a8e9bb6c8 7
+  s_4ec2b61f0aedd5::t_e27fff84b48ec5 52,166,176,305,579,584
+  s_4ec2b61f0aedd5::t_87895f7663c1f1 9,165,304,401-402,578,580-583,585-586
+  s_4ec2b61f0aedd5::t_d19407c0bd0fe0 14,23
+  s_4ec2b61f0aedd5::t_2818816651c52b 313-314
+  s_4ec2b61f0aedd5::t_90a0670b025099 40,53-54,89-94,167,177-178,212,249,254,329-330,364,375-398,411-413,415-416,539-540
+scripts/native/helper-phase1-worker.mjs
+  s_4ec2b61f0aedd5::t_fdd633ecb4f622 1-12
+sdk/platform/native/macos-helper/README.md
+  s_4ec2b61f0aedd5::t_f6f9fb3e52c069 1-83,87-94,123-131
+  s_4ec2b61f0aedd5::t_dc5eb7d2339232 95-103,122
+  s_4ec2b61f0aedd5::t_3970324200521b 84-86,116-117
+  s_4ec2b61f0aedd5::t_b726f0d2b9b905 104-115,118-121
+sdk/platform/native/macos-helper/protocol-test.cc
+  s_4ec2b61f0aedd5::t_900fccef4f7703 284-307
+  s_4ec2b61f0aedd5::t_4e94ec9d29325a 105-110
+  s_4ec2b61f0aedd5::t_2818816651c52b 5,9,12-13,17-18,174-211,233-283,317-318
+  s_4ec2b61f0aedd5::t_d99f1b7eef1c14 212-232
+  s_4ec2b61f0aedd5::t_886364265a0574 1-2,4,6-8,10-11,14-16,19-104,111-173,308-316,319-322
+  s_4ec2b61f0aedd5::t_0fc6c95ac64344 3
+sdk/platform/native/macos-helper/protocol.h
+  s_4ec2b61f0aedd5::t_0185cb8fc43d65 1-123,125-126
+  s_4ec2b61f0aedd5::t_2818816651c52b 124
+scripts/native/probe-macos-helper-phase1.mjs
+  s_4ec2b61f0aedd5::t_a0f150a646e451 667-677
+  s_4ec2b61f0aedd5::t_dfcd3d649ebc84 625,632,639,644,649
+  s_4ec2b61f0aedd5::t_f9fc9dac677e1d 1-14,16-58,60-75,77-87,89-96,115-149,258,262-284,289-411,416-420,422-440,478-479,484-500,502-516,518-526,528-534,536-557,559-572,574-577,579-581,589-596,598-602,610,612-620,622-624,626-631,633-638,640-643,645-648,650-666,678-680,682
+  s_4ec2b61f0aedd5::t_ef3f4a41c54432 15,59,97-114,150-172,176-193,197-257,259-261,285-288,412-415,421
+  s_4ec2b61f0aedd5::t_132268ca290d9f 173-175,194-196,467
+  s_4ec2b61f0aedd5::t_553e0eb5a2d29b 603-609,621,681
+  s_4ec2b61f0aedd5::t_63115ab6f6fbd3 76,88
+  s_4ec2b61f0aedd5::t_7012df26cd5a47 441-466,468-477,480-483,501,517,527,535,558,573,578,582-588,597,611
+sdk/platform/native/macos-helper/transport-addon.cc
+  s_4ec2b61f0aedd5::t_1cc8cfd1d07875 1-388,391-396,398-522
+  s_4ec2b61f0aedd5::t_fdd633ecb4f622 389-390,397
+sdk/platform/native/macos-helper/protocol.cc
+  s_4ec2b61f0aedd5::t_2818816651c52b 255-265
+  s_4ec2b61f0aedd5::t_f9e8f20170a85b 213-214,230
+  s_4ec2b61f0aedd5::t_0185cb8fc43d65 1-212,215-229,231-254,266
+scripts/native/helper-phase1-child.mjs
+  s_4ec2b61f0aedd5::t_7c167ecd3e2e2c 129
+  s_4ec2b61f0aedd5::t_90a0670b025099 9,15-16,21-26,134-137,140-141,143-146
+  s_4ec2b61f0aedd5::t_fdd633ecb4f622 1-8,10-14,17-20,27-128,130-133,138-139,142,147-175
+scripts/native/helper-phase1-fault-fixture.mjs
+  s_4ec2b61f0aedd5::t_63115ab6f6fbd3 7
+  s_4ec2b61f0aedd5::t_27be398871546f 1-6,8-22,24-29
+  s_4ec2b61f0aedd5::t_455dd239546f87 23
+scripts/native/package-macos-helper-phase1.mjs
+  s_4ec2b61f0aedd5::t_90a0670b025099 9,42-43
+  s_4ec2b61f0aedd5::t_5d85c773174225 91
+  s_4ec2b61f0aedd5::t_2afd87a0e30af3 90,109-116,134-136
+  s_4ec2b61f0aedd5::t_23525fbfaa1da2 1-8,10-16,18-41,44-89,92-108,117-133,137-153
+  s_4ec2b61f0aedd5::t_d90610a2afdb7d 17
+scripts/native/build-macos-helper-phase1.mjs
+  s_4ec2b61f0aedd5::t_5d85c773174225 24
+  s_4ec2b61f0aedd5::t_2afd87a0e30af3 120-126
+  s_4ec2b61f0aedd5::t_d61d529910080b 27
+  s_4ec2b61f0aedd5::t_23525fbfaa1da2 1-23,25-26,28-119,127-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fb16dba32fe22e51f0ac6061f9fa3b504f72ed8c",
+  "prompts": {},
+  "sessions": {
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

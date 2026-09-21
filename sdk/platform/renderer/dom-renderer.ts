@@ -78,8 +78,9 @@ import type {
 } from "./types.ts";
 import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
-import { printRichText, richTextOptions } from "./rich-text-recipes.ts";
+import { richTextOptions } from "./rich-text-recipes.ts";
 import { pdfBytesFromTallElement } from "../pdf-raster.ts";
+import { printSubtree } from "../print.ts";
 import { CodeEditorSurface } from "../code-editor.ts";
 import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
@@ -3922,9 +3923,6 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "rect", value: surface.hostRect() },
       };
-    case "print":
-      printRichText(profile, surface.contentHost());
-      return { type: "none" };
     case "export-pdf":
       return {
         type: "rich-text",
@@ -5801,6 +5799,9 @@ export class DomWidgetRenderer
         });
         return { type: "none" };
       }
+      case "print":
+        printSubtree(element, command.options);
+        return { type: "none" };
       case "read-text-selection": {
         const text = textControl(control);
         const start = text?.selectionStart;

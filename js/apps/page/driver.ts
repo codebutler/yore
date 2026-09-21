@@ -311,7 +311,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   }
 
   function print(): void {
-    surface.print();
+    surface.print({ margin: "normal" });
   }
 
   // ── writability ───────────────────────────────────────────────────────────

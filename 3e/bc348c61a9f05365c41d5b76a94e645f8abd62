@@ -1,0 +1,20 @@
+blog/2026-09-20-dock-layout-two-phase-render.md
+  s_07f8fdea65fd74::t_0c64428b1b1e05 74-75
+  s_07f8fdea65fd74::t_40ca0a0511007d 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3ebc348c61a9f05365c41d5b76a94e645f8abd62",
+  "prompts": {},
+  "sessions": {
+    "s_07f8fdea65fd74": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bf951cb-4603-4320-9d0c-1e32c5ece9d9",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

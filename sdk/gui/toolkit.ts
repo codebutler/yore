@@ -103,6 +103,17 @@ export { LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export { ListDetail, type ListDetailOptions, type ListDetailOpts } from "./widgets/list-detail.ts";
 export { MediaPlayer } from "./widgets/media-player.ts";
 export { Panel } from "./widgets/panel.ts";
+export {
+  PropertyGrid,
+  type ColorPropertySpec,
+  type EnumPropertySpec,
+  type NumberPropertySpec,
+  type PropertyEdit,
+  type PropertySection,
+  type PropertySpec,
+  type PropertyValue,
+  type PropertyValues,
+} from "./widgets/property-grid.ts";
 export { Paragraph as Para, Paragraph } from "./widgets/paragraph.ts";
 export { SearchField } from "./widgets/search-field.ts";
 export { SectionHeader } from "./widgets/section-header.ts";

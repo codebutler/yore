@@ -462,5 +462,108 @@ matrix below matches, including the intentional diffs.
 
 Three PRs, about double a "move four gestures" reading of the roadmap row,
 because the paint canvases have to move with the objects (§ 2.4). Critical
-path: S1 → S3; S2 is off-path until S3. Wrench F1 starts after S3, once Slide
-is on `DesignSurface` and the old author path is gone.
+path: S1 → S3a → S3b → S4 → S5; S2 is off-path until S3a.
+
+## S3a boundary correction
+
+The generic `interact` routing in §2.1/§4.2 ships in S3a: disable the capture
+layer and un-inert only the designated item. Paint is its first consumer;
+there is no paint-specific behavior in DesignSurface.
+
+Text editing, begin/end edit commands, format-bar placement, and app keyboard
+integration (including Delete, undo/redo and arrow nudging) remain S3b. With
+the flag on, text editing cannot be entered and these keys do nothing in S3a.
+The revised flag-on acceptance covers selection/multi-selection/marquee,
+move/eight-handle resize/snap, inert children, paint and erase on both layers,
+and an at-rest visual difference inventory. Flag-off parity is unchanged.
+
+Hit testing excludes `selectable:false` items, including the full-card paint
+items. They cannot block eligible items below them. Thus a click on an inactive
+object clears selection when no eligible object lies beneath it; overlapping
+eligible objects remain reachable. This resolves the ambiguity between the
+full-card paint items and §2.1's “falls through to the artboard” wording without
+adding a second hit-test policy or a layer concept to the widget contract.
+
+### Rulings recorded for S3a (Eric, 2026-09-20)
+
+1. **Compositor (§6 item 1).** The `CanvasDrawElement` empty-artboard result
+   is `paintDescendantCanvases` clearing full-card canvas boxes after DOM
+   rasterization. It reproduces on S1, so it is not S3a's: the S3a criterion
+   is "no worse than S1", which holds. The bug is tracked separately; no pump
+   and no per-app compositor branch.
+2. **Test gate.** Two load-sensitive timeouts are pre-existing on `main`:
+   `scripts/migrate-toolkit-class-imports.test.js` (15 s) and the
+   renderer-import category check (5 s). The gate counts as green when only
+   those fail, and the report says so.
+3. **Performance (§6 item 2) - ruling.** The literal "not slower than main"
+   bar is replaced by an absolute budget: a 50-object card switch completes
+   in **<= 8 ms median** (half a 60 Hz frame) and a <=5-object card in
+   **<= 2 ms**, measured as in the S3a verification report (30 alternating
+   switches, first five discarded, through the retained flush and one forced
+   layout read, instrumentation off). S3a measures 4.9 ms and 1.2 ms: pass.
+   The 47.5 ms switch was a kernel slider-admission flush per child mutation,
+   fixed. The residual is the inherent cost of real retained children (51
+   disposals + 51 mounts + one apply), which is the point of the widget. No
+   keep-alive wrapper cache: it would trade memory and disposal semantics for
+   a difference nobody can perceive. S4's parity pass re-measures against
+   this budget.
+4. **Hit testing.** Only `selectable:false` items fall through; the topmost
+   selectable item wins, locked or not. On the background layer this differs
+   from S1 by design: S1's inactive card paint canvas swallows every click
+   there, so S1 cannot click-select background objects at all.
+   Accepted as an intended fix; S4 lists it under known differences.
+
+## S3b decisions
+
+1. **Editing is state, not a command pair.** §2.2 sketched
+   `view.beginTextEdit()` / `endTextEdit()`. `SlideObjectView` instead takes
+   `editing(on)` / `bindEditing(signal)`: the app derives it from the tool
+   (`interact` on that item), so there is no held widget reference and no
+   second source of truth. Leaving `editing` commits and reports through
+   `onTextEdit`, exactly as blur does.
+2. **Format bar (§2.2 item 4).** The artboard does not clip while `interact`
+   is active. Verified against S1 with a text object at x=590, y=0: same bar
+   position, unclipped. The bar keeps its above/below flip.
+3. **A press in the designated item's subtree never dismisses**, even outside
+   the item's rectangle (the format bar). The wrapper marks its own press
+   before the artboard sees it.
+4. **Keyboard.** Delete/Backspace, undo/redo and arrows arrive through
+   `Window.onKey` as value commands from a pure mapper. Arrows follow the
+   geometry leaf's `nudge`: one grid step, Shift resizes from the south-east
+   corner, Ctrl forces one pixel. S1 has no arrow nudge; this is new, and S4
+   lists it. Delete removes every selected object.
+5. **Real double-click.** S1 never receives `dblclick` (pointer-down
+   re-render). The flagged path does; S4 lists it as an intended fix.
+6. **Shared fix.** `SlideTextEditor`'s format buttons read
+   `window.getSelection()`, which inside a shadow root is retargeted and
+   collapsed, so the commands did nothing after a mouse selection - on S1 too.
+   They now read the shadow root's selection.
+No public `DesignSurface` contract changed. `toolkit.ts` additionally exports
+the geometry leaf's `nudge` as `nudgeDesignItems`.
+
+## S4 decisions
+
+1. **Default flipped.** `slideDesignSurfaceEnabled` is true unless the stored
+   value is exactly `"0"`; the old `Slide`-widget author path stays reachable
+   through that opt-out until S5 deletes it. Play, Present and PDF still
+   render through `Slide` on both paths.
+2. **An open text edit commits before its item retires.** The driver ends the
+   edit synchronously (`endTextEdit`: clear, `sync`, `flush`) before a card
+   switch, tool or layer change, Play or Present, and the renderer view
+   commits on `dispose` as a second line. Typing is never dropped by a
+   navigation; S3b's uncovered path is closed.
+3. **Play dimming (matrix row "Play render started from background editing").**
+   Unchanged in S4: Play still renders through `Slide`, and both start states
+   are pixel-identical to S1. The decision whether Play keeps dimming the
+   inactive layer belongs to S5, when `SlideState.layer` goes; the
+   recommendation stands (drop it - Present already renders undimmed).
+4. **Read-only peers.** No gate exists on either path (§1.2 (6)); S4 measured
+   the same behaviour on S1 and the new view and filed the follow-up issue
+   rather than adding one here.
+5. **Compositor.** Under `CanvasDrawElement` the artboard is still empty on
+   both paths (the `paintDescendantCanvases` bug, tracked separately) while
+   selection and drags work; "no worse than S1" holds. PR #1025 is a draft
+   fix and this step does not depend on it.
+6. **Perf guard.** `design-surface.test.ts` asserts that replacing 50 items
+   in a window that also holds a Slider produces exactly one renderer batch
+   (151 on the pre-#1020 kernel). No wall-clock assertion.

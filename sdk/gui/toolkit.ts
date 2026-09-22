@@ -353,3 +353,18 @@ export type { WindowFrameKeyInfo as WindowKeyInfo } from "../platform/renderer/t
 export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
+
+export { DesignSurface } from "./widgets/design-surface.ts";
+export type {
+  DesignItem,
+  DesignSize,
+  DesignRect,
+  DesignTool,
+  DesignChange,
+  DesignHandle,
+  DesignContextMenu,
+} from "./widgets/design-surface.ts";
+export { SlideObjectView } from "./widgets/slide-object-view.ts";
+export { nudge as nudgeDesignItems } from "./design-surface-geom.ts";
+export { SlidePaintLayer } from "./widgets/slide-paint-layer.ts";
+export type { SlidePaintLayerState, SlidePaintLayerChange } from "./widgets/slide-paint-layer.ts";

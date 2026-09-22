@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Box } from "./box.ts";
 import { Slider } from "./slider.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 
@@ -53,4 +54,36 @@ test("slider input synchronizes state and accessibility before capture handlers"
   } finally {
     mounted.dispose();
   }
+});
+
+test("ordinary sibling reconciliation coalesces without bypassing slider admission", () => {
+  const renderer = new RecordingRenderer();
+  const slider = new Slider(20);
+  const items = new Box();
+  const root = new Box().children([slider, items]);
+  const mounted = root.mount(renderer, null);
+  mounted.flush();
+  const applications = renderer.batches.length;
+  for (let i = 0; i < 50; i++) items.child(new Box());
+  while (items.childNodes.length) items.childNodes[0].dispose();
+  expect(renderer.batches.length).toBe(applications);
+  slider.value(35);
+  mounted.flush();
+  expect(slider.state.control.value).toBe("35");
+  expect(renderer.batches.length).toBeGreaterThan(applications);
+  const beforeAdmission = renderer.batches.length;
+  const added = new Slider(70);
+  items.child(added);
+  expect(renderer.batches.length).toBeGreaterThan(beforeAdmission);
+  const inputs = renderer.mounts.at(-1)!.inputs;
+  const operation = inputs.beginSliderOperation(added.id, "assistive");
+  inputs.slider({
+    type: "slider-native-input",
+    id: added.id,
+    operation,
+    cause: "assistive",
+    observedValue: "80",
+  });
+  expect(added.state.control.value).toBe("80");
+  mounted.dispose();
 });

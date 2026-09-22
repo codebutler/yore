@@ -4,6 +4,7 @@
 // ordering live here. This module has no DOM imports and no renderer-shaped
 // string protocol.
 
+import { perfPhase } from "../platform/perf-debug.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
@@ -401,6 +402,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "slide-image-request") return "slideImageRequest";
   if (type === "slide-object-edit-request") return "slideObjectEditRequest";
   if (type === "slide-text-edit") return "slideTextEdit";
+  if (type === "slide-paint-layer-change") return "slidePaintLayerChange";
   if (type === "slide-paint-change") return "slidePaintChange";
   if (type === "slide-history") return "slideHistory";
   if (type === "slide-play-link") return "slidePlayLink";
@@ -1036,6 +1038,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-text-edit", handler, phase);
+  }
+
+  onSlidePaintLayerChangeEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-paint-layer-change" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("slide-paint-layer-change", handler, phase);
   }
 
   onSlidePaintChangeEvent(
@@ -2424,15 +2433,34 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   updateSliderMembership(): void {
     if (!this.#started || this.#stopped) return;
-    const hasSlider = (node: WidgetNode): boolean =>
-      node.kind === "slider" || node.childNodes.some(hasSlider);
-    if (!this.#sliders.size && !hasSlider(this.node)) return;
+    // Ordinary siblings do not change slider admission. Flushing on every
+    // sibling insertion/removal defeats patch coalescing (and repeatedly
+    // realizes partially rebuilt child lists). Only a changed slider set or
+    // attachment generation needs the synchronous admission barrier.
+    let count = 0;
+    let changed = false;
+    const visit = (node: WidgetNode): void => {
+      if (node.kind === "slider") {
+        count++;
+        const entry = this.#sliders.get(node.id);
+        if (
+          !entry ||
+          entry.node !== node ||
+          entry.generation !== node._attachmentGeneration ||
+          node._root !== this
+        )
+          changed = true;
+      }
+      for (const child of node.childNodes) visit(child);
+    };
+    visit(this.node);
+    if (!changed && count === this.#sliders.size) return;
     if (this.#flushing) {
       this.#sliderAdmissionPending = true;
       return;
     }
     // Structural realization occurs before callback-free Slider preparation.
-    this.flush();
+    perfPhase("slider-membership-flush", () => this.flush());
     if (!this.#stopped) this.#syncSliders();
   }
 

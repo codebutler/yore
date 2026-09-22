@@ -156,3 +156,23 @@ export interface SlidePlayNavigation {
 export type SlidePlayStop = Record<string, never>;
 
 export type SlideHistoryAction = { readonly type: "undo" } | { readonly type: "redo" };
+
+/** Standalone retained object content; geometry is supplied by its parent. */
+export interface SlideObjectViewState {
+  readonly object: SlideObject;
+  readonly mode: SlideMode;
+  /** Text objects only: in-place editing is active. Leaving it commits. */
+  readonly editing?: boolean;
+}
+
+/** One canvas, with no knowledge of the document's layers or selection. */
+export interface SlidePaintLayerState {
+  readonly paint?: string;
+  readonly width: number;
+  readonly height: number;
+  readonly active: boolean;
+  readonly tool: SlidePaintTool;
+  readonly color: string;
+  readonly size: number;
+}
+export type SlidePaintLayerChange = Omit<SlidePaintChange, "layer">;

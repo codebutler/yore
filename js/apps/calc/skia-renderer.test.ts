@@ -1,5 +1,5 @@
 import { CORE_FONT_ASSETS, WINDOW_TYPOGRAPHY } from "../../../sdk/platform/font-assets.ts";
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -13,6 +13,13 @@ import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
 import { SkiaWidgetRenderer } from "../../../sdk/platform/renderer/skia-renderer.ts";
 import type { ThemePalette } from "../../../sdk/platform/renderer/skia-painter.ts";
 import { windowFrameNode as frameOf } from "../../../sdk/gui/internal/window-frame/frame-node.ts";
+
+// Real CanvasKit software rendering, one shared kit per file. Measured on a
+// loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
+// 2-vCPU CI runner took 5-13s for the same tests and tripped bun's 5s default
+// on main and on every open PR (Sep 22). The cost is the assertion's own
+// raster work, so the timeout covers it rather than the test shrinking.
+setDefaultTimeout(30_000);
 
 const kit = await init({
   locateFile: (name) =>

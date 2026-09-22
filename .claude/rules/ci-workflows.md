@@ -31,7 +31,7 @@ expensive way to find out).
           node-version: "22" # LTS; satisfies wrangler's >=22 floor
       - uses: oven-sh/setup-bun@v2 # if also using bun
         with:
-          bun-version: 1.3.11
+          bun-version: 1.4.2
 ```
 
 Put `setup-node` right after `checkout`, before `setup-bun`. Pin the **major**

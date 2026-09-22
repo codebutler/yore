@@ -155,6 +155,21 @@ test("PageDown moves by the rows that fit in the tree", () => {
   mounted.dispose();
 });
 
+test("collapsing an ancestor keeps the selection on a visible row", () => {
+  const { tree, mounted, inputs, press, selects } = fixture();
+  inputs.observeFocus({ id: tree.id, focused: true });
+  press("ArrowDown");
+  press("ArrowRight");
+  press("ArrowRight");
+  expect(selects).toEqual(["a:branch", "a1:leaf"]);
+  tree.expanded([]);
+  expect(selects).toEqual(["a:branch", "a1:leaf", "a:branch"]);
+  const entered = press("Enter");
+  expect(entered.response).toEqual({ type: "consume" });
+  expect(selects.at(-1)).toBe("a:branch");
+  mounted.dispose();
+});
+
 test("keys the tree does not own fall through to the window", () => {
   const { tree, mounted, inputs, press } = fixture();
   inputs.observeFocus({ id: tree.id, focused: true });

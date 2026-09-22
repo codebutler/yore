@@ -165,6 +165,7 @@ export class Tree extends Widget {
   expanded(value: Iterable<string>): this {
     this.#expanded = new Set(value);
     this.#render();
+    this.#keepSelectionVisible();
     return this;
   }
 
@@ -310,6 +311,26 @@ export class Tree extends Widget {
     this.#reveal(id);
   }
 
+  /** Collapsing an ancestor hides the selected row. Point the selection at
+   *  the nearest ancestor that is still on screen so the next key moves from
+   *  there instead of from "nothing selected". */
+  #keepSelectionVisible(): void {
+    const id = this.#selected;
+    if (id === null) return;
+    if (this.#visibleRows.some((row) => row.nodeId === id)) return;
+    if (!this.#find(id)) return;
+    let cursor = id;
+    while (cursor) {
+      const parent = this.#parentOf(cursor);
+      if (!parent) return;
+      if (this.#visibleRows.some((row) => row.nodeId === parent.id)) {
+        this.#keyboardSelect(parent.id);
+        return;
+      }
+      cursor = parent.id;
+    }
+  }
+
   #reveal(id: string): void {
     const row = this.#rows.get(id);
     if (row?.lifecycle === "mounted" && this.#visibleRows.includes(row)) row.scrollIntoView();
@@ -358,6 +379,7 @@ export class Tree extends Widget {
     if (expanded) this.#expanded.add(node.id);
     else this.#expanded.delete(node.id);
     this.#render();
+    this.#keepSelectionVisible();
     for (const callback of this.#toggleCallbacks) callback(node.id, expanded);
   }
 

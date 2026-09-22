@@ -24,7 +24,7 @@ import { mountView } from "../../../sdk/gui/view.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
 
-export type FilerViewMode = "icons" | "list";
+export type FilerViewMode = "icons" | "list" | "columns";
 
 export interface FilerViewHandle {
   root: Window;
@@ -96,6 +96,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     [
       { value: "list", icon: "bulletlist", label: "List view" },
       { value: "icons", icon: "grid-2x2", label: "Icon view" },
+      { value: "columns", icon: "view-columns", label: "Column view" },
     ],
     viewMode,
   );

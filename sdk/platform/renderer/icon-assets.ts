@@ -114,6 +114,7 @@ export const ICON_ASSETS = {
   "list-box-sharp": "img/icons/pixelarticons/list-box-sharp.svg",
   blocks: "img/icons/pixelarticons/blocks.svg",
   "grid-2x2": "img/icons/pixelarticons/grid-2x2-2.svg",
+  "view-columns": "img/icons/yore/view-columns.svg",
   sidebar: "img/icons/pixelarticons/v1/layout-sidebar-left.svg",
   library: "img/icons/pixelarticons/library.svg",
   castle: "img/icons/pixelarticons/castle.svg",

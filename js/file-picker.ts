@@ -28,7 +28,7 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 //   right pane — Eric's standing rule: any sidebar/rail is a real
 //   `SplitView`, never a fixed-width Box.
 // - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
-//   breadcrumb/type-a-path frame — see js/path-bar.js) plus a list/icons
+//   breadcrumb/type-a-path frame — see js/path-bar.js) plus a list/icons/columns
 //   view-mode toggle (the toolkit's `ViewToggle` widget). The view choice
 //   persists in localStorage under VIEW_KEY so the user's last pick
 //   survives across picker invocations.
@@ -57,7 +57,7 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { customDialog } from "./dialog.ts";
-import { createFolderView } from "./folder-view.ts";
+import { createFolderView, type FolderViewMode } from "./folder-view.ts";
 import { PathBar } from "./path-bar.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import type { KeySample } from "../sdk/platform/input.ts";
@@ -91,9 +91,9 @@ function selectableTypesFor(mode: string, accept: string[] | undefined) {
   return null; // 'file' and 'any' with no accept list have no positive filter
 }
 
-function loadView(): "list" | "icons" {
+function loadView(): FolderViewMode {
   const v = readLocalStorage(VIEW_KEY);
-  return v === "list" ? "list" : "icons";
+  return v === "list" || v === "columns" ? v : "icons";
 }
 function saveView(v: string) {
   writeLocalStorage(VIEW_KEY, v);
@@ -304,6 +304,7 @@ export async function pickPath({
     [
       { value: "list", icon: "bulletlist", label: "List view" },
       { value: "icons", icon: "grid-2x2", label: "Icon view" },
+      { value: "columns", icon: "view-columns", label: "Column view" },
     ],
     viewModeSig,
     {
@@ -353,10 +354,11 @@ export async function pickPath({
       selectedPaths = paths;
       if (mode === "save") {
         // Selecting a file copies its name into the field; the chosen
-        // directory is just wherever the picker is currently parked.
+        // directory is wherever the picker is parked (in column view, the
+        // deepest open column). Folders are destinations, not names.
         let last: string | null = null;
         for (const p of paths) last = p;
-        if (last) nameInput?.value(basename(last));
+        if (last && view.getEntry(last)?.type !== "folder") nameInput?.value(basename(last));
         updatePrimary();
         return;
       }
@@ -464,6 +466,8 @@ export async function pickPath({
   ).primary;
   const ok = await dlg;
   offKeyNav();
+  // Read before destroy() drops the column stack.
+  const saveFolder = view.browsedFolder();
   view.destroy();
   treeStore.destroy();
 
@@ -473,7 +477,7 @@ export async function pickPath({
   if (mode === "save") {
     const fname = (nameInput?.getValue() || "").trim();
     if (!fname || fname.includes("/")) return null;
-    const dir = currentPath === "/" ? "" : currentPath;
+    const dir = saveFolder === "/" ? "" : saveFolder;
     return `${dir}/${fname}`;
   }
   if (selectedPaths.size === 0) return null;

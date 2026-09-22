@@ -721,9 +721,14 @@ describe("migrate-toolkit-class-imports", () => {
     expect(results.get(resolve("consumer.mjs")).text).toContain("const { WidgetNode }");
   });
 
-  // This builds a TypeScript program for the whole repository (including
-  // vendors). The unchanged W0 sources took 27.6s on a busy development host;
-  // keep a full-project budget separate from the small fixtures below.
+  // The only whole-project case: it builds a TypeScript program over every
+  // tracked source (~2400 files) and asserts the codemod is a no-op. That cost
+  // is inherent to the assertion, so the timeout has to cover it rather than
+  // shrink it. Measured in isolation on an M-series laptop: 15.3-16.5 s before
+  // the redundant pre-parse was removed from migrateKernelTerminologySources
+  // (which is why a 15 s timeout flaked even on an idle machine), 9.6-10.1 s
+  // after. With every core saturated: 30.6 s (timed out) before, 14.9-20.7 s
+  // after. 60 s keeps a loaded laptop or a 2-vCPU CI runner off the timeout.
   test("is idempotent against an already-migrated tracked project", () => {
     const results = migrateKernelTerminologySources();
     const changes = [...results.values()].flatMap((result) => result.changes);

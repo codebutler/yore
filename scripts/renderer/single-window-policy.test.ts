@@ -1,12 +1,18 @@
 import { compareCalculatorGeometry } from "./compare-calculator-geometry.mjs";
 import domGeometry from "./fixtures/calculator-dom.json";
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { PNG } from "pngjs";
+
+// Every test here spawns a fresh Bun process that loads the whole module
+// graph plus CanvasKit's wasm. That measured 3-7s per test on a 2-vCPU
+// runner, so Bun's 5s default timed out whenever the suite ran under load.
+// File-scoped.
+setDefaultTimeout(60_000);
 
 test("isolated host handles real frame-control clicks and renders visibility transitions", () => {
   const out = mkdtempSync(join(tmpdir(), "yore-frame-policy-"));

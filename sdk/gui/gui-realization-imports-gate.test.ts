@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,6 +9,11 @@ const gate = fileURLToPath(
   new URL("../../scripts/check-gui-realization-imports.mjs", import.meta.url),
 );
 const roots: string[] = [];
+
+// Every test here spawns a fresh Bun process that loads the whole module
+// graph. That measured 3-7s per test on a 2-vCPU runner, so Bun's 5s
+// default timed out whenever the suite ran under load. File-scoped.
+setDefaultTimeout(60_000);
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });

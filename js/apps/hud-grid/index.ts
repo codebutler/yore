@@ -4,7 +4,11 @@
 import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
 import { getObstacleRects } from "../../desktop-obstacles.ts";
 import { cursorPosition } from "../../cursor.ts";
+import { workingArea, type WorkingArea } from "../../window-manager/index.ts";
+import { on as busOn } from "../../bus.ts";
+import { TOPIC_EDGE } from "../../taskbar/edge.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
+import { onViewportResize } from "../../../sdk/platform/viewport.ts";
 import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 import { bracketPaths, edgeTicks, makeDrift, stepDrift, type Drift } from "./layer.ts";
 
@@ -15,6 +19,14 @@ const col = (c: number[], a: number) => rgbColor(c[0]!, c[1]!, c[2]!, a);
 export function create() {
   let unregister: (() => void) | null = null;
   let unsubPointer: (() => void) | null = null;
+  let unsubArea: (() => void)[] = [];
+  // Brackets and edge ticks frame the working area so the taskbar doesn't
+  // cover one side. workingArea() measures the taskbar, so it is cached and
+  // refreshed on resize / taskbar-edge change rather than read per frame.
+  let area: WorkingArea | null = null;
+  const refreshArea = () => {
+    area = workingArea();
+  };
   let drift: Drift[] = [];
   // Obstacle hit-test on pointer MOVE only: getObstacleRects() reads layout,
   // and draw() runs every frame while the layer is registered.
@@ -68,21 +80,32 @@ export function create() {
       });
     }
 
-    for (const t of edgeTicks(W, H, CELL))
+    const {
+      left: ax,
+      top: ay,
+      width: aw,
+      height: ah,
+    } = area ?? {
+      left: 0,
+      top: 0,
+      width: W,
+      height: H,
+    };
+    for (const t of edgeTicks(aw, ah, CELL))
       add({
         type: "line",
-        from: [t.x1, t.y1],
-        to: [t.x2, t.y2],
+        from: [ax + t.x1, ay + t.y1],
+        to: [ax + t.x2, ay + t.y2],
         color: col(theme.crosshair, t.major ? 0.5 : 0.3),
         width: 1,
       });
 
-    for (const path of bracketPaths(W, H))
+    for (const path of bracketPaths(aw, ah))
       for (let i = 0; i < path.length - 1; i++)
         add({
           type: "line",
-          from: path[i]!,
-          to: path[i + 1]!,
+          from: [ax + path[i]![0], ay + path[i]![1]],
+          to: [ax + path[i + 1]![0], ay + path[i + 1]![1]],
           color: col(theme.crosshair, 0.35),
           width: 1,
         });
@@ -117,6 +140,8 @@ export function create() {
       if (unregister) return;
       const { x, y } = cursorPosition();
       track(x, y);
+      refreshArea();
+      unsubArea = [onViewportResize(refreshArea), busOn(TOPIC_EDGE, refreshArea)];
       unsubPointer = onGlobalPointerStream({ onMove, onLeave });
       unregister = registerLayer(draw);
     },
@@ -125,6 +150,9 @@ export function create() {
       unregister = null;
       unsubPointer?.();
       unsubPointer = null;
+      for (const off of unsubArea) off();
+      unsubArea = [];
+      area = null;
       drift = [];
     },
     isActive() {

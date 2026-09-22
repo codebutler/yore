@@ -1,0 +1,33 @@
+.claude/rules/gui-apps.md
+  s_2aa868157fd5a3::t_ee99eb484a83f5 314-323,325
+docs/terminal.md
+  s_2aa868157fd5a3::t_e2f8993ea068fe 1319-1327,1337-1339,1344-1347,1361-1377
+js/apps/terminal/index.ts
+  s_2aa868157fd5a3::t_9b8a4517b05651 10,133
+js/apps/terminal/store.ts
+  s_2aa868157fd5a3::t_b4e4545eea1686 13-14,23-26
+js/apps/terminal/terminal-window.ts
+  s_2aa868157fd5a3::t_c02d14b4d11ec8 12,26-27,32-40,127,134-138,146-147,155,199-201,407-415,430-458,499,502-506
+js/apps/terminal/view.ts
+  s_2aa868157fd5a3::t_2e1dc39278dc79 1-3,5-7,10,12,14,43,65-81,84-85
+sdk/gui/toolkit.ts
+  s_2aa868157fd5a3::t_c3b6432e4b8373 158
+sdk/platform/renderer/types.ts
+  s_2aa868157fd5a3::t_00255ad486aeef 1342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "886a7c94d506846f6cdd591bc95cde9e87a296de",
+  "prompts": {},
+  "sessions": {
+    "s_2aa868157fd5a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4e1e91-14db-4f1e-b460-bd871a04c217",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

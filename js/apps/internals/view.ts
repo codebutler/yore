@@ -44,7 +44,7 @@ function internalsView(cx: ViewCx): { root: Window } {
   const tabs = new Tabs(TABS as Array<{ value: string; label: string }>, activeTab);
 
   // .mon-tab-body
-  const body = bindWidget(() => buildTab(activeTab.get()))
+  const body = bindWidget(() => buildTab(activeTab.get(), cx.window))
     .flexCol()
     .grow()
     .minH(0);
@@ -55,7 +55,7 @@ function internalsView(cx: ViewCx): { root: Window } {
   return { root: win };
 }
 
-function buildTab(id: string) {
+function buildTab(id: string, win: Window) {
   switch (id) {
     case "performance":
       return buildPerformanceTab();
@@ -68,7 +68,7 @@ function buildTab(id: string) {
     case "catalog":
       return buildCatalogTab();
     case "registry":
-      return buildRegistryTab();
+      return buildRegistryTab(win);
     default:
       return buildProcessesTab();
   }

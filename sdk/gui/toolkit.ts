@@ -159,11 +159,7 @@ export { TableHead } from "./widgets/table-head.ts";
 export { TableHeaderCell } from "./widgets/table-header-cell.ts";
 export { TableRow } from "./widgets/table-row.ts";
 export { Tabs } from "./widgets/tabs.ts";
-export {
-  DocumentTabs,
-  type DocumentTab,
-  type DocumentTabMenuRequest,
-} from "./widgets/document-tabs.ts";
+export { DocumentTabs, type DocumentTab } from "./widgets/document-tabs.ts";
 export { TextArea } from "./widgets/text-area.ts";
 export { ToolButton } from "./widgets/tool-button.ts";
 export { Tree, treeBranchIds, type TreeNode } from "./widgets/tree.ts";
@@ -364,19 +360,15 @@ export type {
   SlideBackground,
   SlideCard,
   SlideDocument,
-  SlideHistoryAction,
   SlideLayer,
   SlideMode,
   SlideObject,
-  SlideObjectChange,
   SlidePaintChange,
   SlidePaintTool,
   SlideResult,
-  SlideSelectionChange,
   SlideState,
   SlideTextEdit,
   SlideTextRun,
-  SlideTool,
   ExternalDropFile,
   FileDragExport,
   FileDragSource,

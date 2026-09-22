@@ -19,7 +19,7 @@ import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { setDocumentContext } from "../../awareness-state.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.ts";
-import { customDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { notify } from "../../notify.ts";
 import {
   Box,
@@ -213,7 +213,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   async function insertFancyText(): Promise<void> {
     const saved = surface.selection();
     const { openFancyTextPicker, renderFancyTextMarkup } = await import("../../fancytext.ts");
-    const result = await openFancyTextPicker({ initialText: "", initialStyle: null });
+    const result = await openFancyTextPicker({ initialText: "", initialStyle: null }, entry.win);
     if (!result) {
       surface.focus();
       return;
@@ -229,7 +229,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   async function insertClipart(): Promise<void> {
     const saved = surface.selection();
     const { openClipartPicker } = await import("../../clipart.ts");
-    const result = await openClipartPicker();
+    const result = await openClipartPicker(entry.win);
     if (!result) {
       surface.focus();
       return;
@@ -272,7 +272,10 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     // that a DOM-free program cannot do and should not want to. `customDialog`
     // exposes `.primary.accept()` on the promise it returns for precisely this.
     let removeRequested = false;
-    const pending = customDialog({ title: anchor ? "Edit Link" : "Insert Link", body: wrap });
+    const pending = dialogsFor(entry.win).custom({
+      title: anchor ? "Edit Link" : "Insert Link",
+      body: wrap,
+    });
     if (anchor) {
       wrap.child(
         new Button()
@@ -429,10 +432,13 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     if (e?.double) {
       if (e.kind !== "fancytext") return;
       const { openFancyTextPicker, renderFancyTextMarkup } = await import("../../fancytext.ts");
-      const result = await openFancyTextPicker({
-        initialText: surface.embedAttr(e.id, "data-text") || "",
-        initialStyle: (Number(surface.embedAttr(e.id, "data-style")) || null) as null,
-      });
+      const result = await openFancyTextPicker(
+        {
+          initialText: surface.embedAttr(e.id, "data-text") || "",
+          initialStyle: (Number(surface.embedAttr(e.id, "data-style")) || null) as null,
+        },
+        entry.win,
+      );
       if (!result) {
         surface.focus();
         return;

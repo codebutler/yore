@@ -31,6 +31,7 @@ import { dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
 import { prepareFileDragExport } from "./file-transfer.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
+import type { DialogParent } from "./dialog.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 import {
   Box,
@@ -126,6 +127,10 @@ export function createFolderView(opts: {
   onSelectionChange?: (paths: Set<string>) => void;
   onListChange?: (entries: FolderEntry[]) => void;
   entries?: unknown[] | null;
+  /** The window this folder is shown in. Forwarded to the icon menu so its
+   *  dialogs (delete confirm, version history) open as sheets on that window
+   *  instead of desktop-wide modals. The desktop passes nothing. */
+  parent?: DialogParent;
 }): FolderViewHandle {
   let currentPath = opts.path;
   let mode = opts.viewMode === "list" ? "list" : "icons";
@@ -292,6 +297,7 @@ export function createFolderView(opts: {
             {
               onOpen: (en) => onOpen(en as FolderEntry),
               onRename: (onCommit) => label.beginRename({ onCommit }),
+              parent: opts.parent ?? null,
             },
           ),
       });
@@ -518,6 +524,7 @@ export function createFolderView(opts: {
           {
             onOpen: (value) => onOpen(value as FolderEntry),
             onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
+            parent: opts.parent ?? null,
           },
         );
       })

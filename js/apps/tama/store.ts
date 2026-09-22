@@ -10,7 +10,8 @@
 
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { readBlob, mkdir, write } from "../../vfs/index.ts";
-import { alertDialog, confirmDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { plausibleRomSize } from "./rom.ts";
 
 const LIB_DIR = "/Home/Library/Tama";
@@ -54,6 +55,10 @@ interface GainNode {
 }
 
 export class TamaStore {
+  /** The Tama window these dialogs belong to — ROM errors and the reset
+   *  confirm are questions about THIS device, so they open as sheets on it. */
+  #dlg: ReturnType<typeof dialogsFor>;
+
   readonly status = signal<TamaStatus>("booting");
   readonly error = signal("");
   readonly frame = signal<TamaFrame | null>(null);
@@ -64,6 +69,10 @@ export class TamaStore {
   #freq = -1;
   #saveWaiters: (() => void)[] = [];
   #disposed = false;
+
+  constructor(win: Window | null) {
+    this.#dlg = dialogsFor(win);
+  }
 
   /** Cold boot: load the ROM (a user-swapped dump if present, else the
    *  bundled one) and resume from the last snapshot. */
@@ -108,11 +117,11 @@ export class TamaStore {
     try {
       bytes = new Uint8Array(await (await readBlob(path)).arrayBuffer());
     } catch {
-      await alertDialog(`Couldn't read ${path}.`, { title: "Tama" });
+      await this.#dlg.alert(`Couldn't read ${path}.`, { title: "Tama" });
       return;
     }
     if (!plausibleRomSize(bytes.byteLength)) {
-      await alertDialog(
+      await this.#dlg.alert(
         `That file doesn't look like a Tamagotchi P1 ROM (expected a 12,288-byte tama.b dump; got ${bytes.byteLength} bytes).`,
         { title: "Tama" },
       );
@@ -134,7 +143,7 @@ export class TamaStore {
   /** Restart the egg from scratch (the device's reset button). */
   async reset(): Promise<void> {
     if (this.status.get() !== "running") return;
-    const ok = await confirmDialog(
+    const ok = await this.#dlg.confirm(
       "Reset the Tamagotchi? The current pet and its progress are lost — a new egg appears.",
       { title: "Tama", okLabel: "Reset" },
     );

@@ -2,7 +2,8 @@
 // native catalog and Ruffle player; this file owns VFS loading, recents,
 // dialogs, and menu actions.
 
-import { alertDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { entryFilename } from "../../file-handlers.ts";
 import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
@@ -55,7 +56,14 @@ function isMovieFilename(name: string): boolean {
   return MOVIE_EXTS.some((extension) => lower.endsWith("." + extension));
 }
 
-export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashDriver {
+export function createFlashDriver(
+  player: FlashConsole,
+  sink: FlashSink,
+  parentWindow: Window,
+): FlashDriver {
+  // Every alert here answers "what happened to the movie THIS window tried to
+  // open" — a sheet on that window, not a desktop-wide modal.
+  const dlg = dialogsFor(parentWindow);
   let state: FlashConsoleState = { name: null, started: false };
 
   function rememberRecent(path: string): void {
@@ -72,7 +80,7 @@ export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashD
     if (!entry?.path) return;
     const name = entry.origName || entry.label || entry.name || "movie";
     if (!isMovieFilename(entryFilename(entry))) {
-      alertDialog(`“${name}” isn’t a Flash movie Flash recognises. Supported: .swf .spl`, {
+      dlg.alert(`“${name}” isn’t a Flash movie Flash recognises. Supported: .swf .spl`, {
         title: "Unknown movie type",
       });
       return;
@@ -82,7 +90,7 @@ export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashD
       rememberRecent(entry.path);
       player.loadMovie(bytes, name);
     } catch (error) {
-      alertDialog(
+      dlg.alert(
         `Couldn’t read “${name}”: ${String(
           (error as { message?: unknown } | null)?.message || error,
         )}`,
@@ -112,7 +120,7 @@ export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashD
     }
     if (!entry) {
       saveRecents(loadRecents().filter((recent) => recent !== path));
-      alertDialog(`“${path}” is gone — removed from Recent Movies.`, { title: "Flash" });
+      dlg.alert(`“${path}” is gone — removed from Recent Movies.`, { title: "Flash" });
       return;
     }
     await loadMovie(entry);
@@ -150,7 +158,7 @@ export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashD
       {
         label: "About Flash",
         action: () =>
-          alertDialog(
+          dlg.alert(
             "Flash — plays .swf Flash movies and games.\n\n" +
               "Browse the Internet Archive’s curated Flash Games collection, or " +
               "open your own .swf files.\n\n" +

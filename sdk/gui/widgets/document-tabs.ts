@@ -21,7 +21,7 @@
 //     `pane()` factory returns that same widget).
 //   - Keyboard chords (mod+w, ctrl+tab) are the APP's keymap, not baked in.
 
-import { computed, effect, type ReadSignal, type Signal } from "../reactive.ts";
+import { computed, effect, signal, type ReadSignal, type Signal } from "../reactive.ts";
 import { bindKeyed } from "../bind-keyed.ts";
 import type { MenuHandle } from "../menu.ts";
 import { Box } from "./box.ts";
@@ -47,17 +47,6 @@ export interface DocumentTab {
   readonly tooltip?: string;
 }
 
-/** Where a tab's context-menu request happened, as plain values. */
-export interface DocumentTabMenuRequest<T extends DocumentTab> {
-  readonly tab: T;
-  readonly x: number;
-  readonly y: number;
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-}
-
 function readText(value: string | ReadSignal<string>): ReadSignal<string> {
   return typeof value === "string" ? { get: () => value } : value;
 }
@@ -76,6 +65,9 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
   readonly #contents = new Map<string, Widget>();
 
   #tabs: ReadSignal<readonly T[]> = { get: () => [] };
+  /** Always-live active id. Row selection reads this, so `bindTabs` before
+   *  `bindActive` still subscribes; `bindActive` mirrors the app signal in. */
+  readonly #activeId = signal<string | null>(null);
   #active: Signal<string | null> | null = null;
   #contentFactory: ((tab: T) => Widget) | null = null;
   #empty: Widget | null = null;
@@ -83,7 +75,6 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
   #closeHandler: ((id: string) => void) | null = null;
   #reorderHandler: ((srcId: string, targetId: string, after: boolean) => void) | null = null;
   #adoptHandler: ((srcId: string, targetId: string | null, after: boolean) => void) | null = null;
-  #menuHandler: ((request: DocumentTabMenuRequest<T>) => void) | null = null;
   #activateHandlers: Array<(id: string) => void> = [];
   #overflowMenu: MenuHandle | null = null;
 
@@ -160,7 +151,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
     this.#active = source;
     this.own(
       effect(() => {
-        source.get();
+        this.#activeId.set(source.get());
         this.#ensureActiveContent();
         this.#applyPaneVisibility();
       }),
@@ -221,12 +212,6 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
     return this.#wireReorder();
   }
 
-  /** Right-click on a tab, with the tab value and its bounds. */
-  onContextMenu(handler: (request: DocumentTabMenuRequest<T>) => void): this {
-    this.#menuHandler = handler;
-    return this;
-  }
-
   /** Fired AFTER the activated tab's pane is shown — the moment an engine or
    *  editor can measure and focus itself. */
   onActivate(handler: (id: string) => void): this {
@@ -269,7 +254,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
   }
 
   #renderTab(tab: T): Widget {
-    const active = computed(() => this.#active?.get() === tab.id);
+    const active = computed(() => this.#activeId.get() === tab.id);
     const title = readText(tab.title);
     const dirty = readFlag(tab.dirty);
     const closable = tab.closable !== false;
@@ -285,7 +270,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
       .borderRight(foregroundColor(0.15))
       .color(foregroundColor(0.55))
       .cursor("pointer")
-      .semantics({ role: "tab" });
+      .semantics({ role: "tab", focusable: true });
     if (tab.tooltip) row.tooltip(tab.tooltip);
     if (tab.icon) row.child(new Icon(tab.icon).size(13).opacity(0.7));
     row.child(new Label().bindText(title).size(15).maxW(ch(16)).ellipsis());
@@ -300,6 +285,11 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
       .hover((style) => style.color(foregroundColor(0.85)).bg(foregroundColor(0.05)))
       .selected(active, (style) => style.color(foregroundColor(1)).bg(inputColor()))
       .onClick(() => this.#activate(tab.id))
+      .onKeyEvent((event) => {
+        if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
+        this.#activate(tab.id);
+        return { type: "consume" };
+      })
       .onPointerPress((event) => {
         // Middle-click closes — another REQUEST, never a local removal.
         if (event.button !== 1 || !closable) return;
@@ -307,19 +297,14 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
         event.consume();
         this.#closeHandler?.(tab.id);
       });
-    if (this.#menuHandler) {
-      row.onRightClick((event) => {
-        this.#menuHandler?.({
-          tab,
-          x: event.x,
-          y: event.y,
-          left: event.left,
-          top: event.top,
-          right: event.right,
-          bottom: event.bottom,
-        });
-      });
-    }
+    row.own(
+      effect(() => {
+        title.get();
+        // A live title (an OSC rename) changes the row's width without
+        // resizing the strip, so the overflow chevron has to be recomputed.
+        this.afterMount(() => this.#updateOverflow());
+      }),
+    );
     return row;
   }
 

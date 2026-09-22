@@ -113,6 +113,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // stylesheet of its own, and the rows paginate because the renderer
   // un-clamps the scroll region rather than capturing its viewport.
   cx.action("print-list", () => {
+    if (visible.get().length === 0) return;
     const scope = FILTERS.find((entry) => entry.id === filter.get())?.label ?? "All";
     listWrap.print({ title: `Tasks — ${scope}`, margin: "normal" });
   });

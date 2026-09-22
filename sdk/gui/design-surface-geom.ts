@@ -44,9 +44,13 @@ export interface ResizeOptions {
   aspectLocked?: boolean;
 }
 
-/** Nearest grid line; nonpositive grid bypasses snap. Half ties go toward +∞. */
+/** Nearest grid line; nonpositive grid bypasses snap. Half ties go toward +∞.
+ *  A snapped zero is +0 (`-0` compares equal and would fail an identity check).
+ *  NaN stays NaN so a bad input is not rewritten into a real coordinate. */
 export function snap(value: number, grid: number): number {
-  return grid > 0 ? snapToCell(value, grid) || 0 : value;
+  if (!(grid > 0)) return value;
+  const snapped = snapToCell(value, grid);
+  return snapped === 0 ? 0 : snapped;
 }
 
 function editable(item: DesignItem): boolean {

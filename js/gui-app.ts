@@ -19,6 +19,7 @@ import {
 import { on as busOn, emit as busEmit } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { activateWindow, frontmostWindow } from "./window-manager/index.ts";
+import { floatOwnerFollow } from "./float-owner-follow.ts";
 import type { DockFloatHost, Window } from "../sdk/gui/toolkit.ts";
 import { effect, untrack } from "../sdk/gui/reactive.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
@@ -480,6 +481,9 @@ export interface ToolkitAdHocWindowOpts {
   onClose?: (win: Window) => void | Promise<void>;
   isolated?: boolean;
   document?: DocumentCfg | null;
+  /** Title click opens a menu that is not the document menu. Paints the
+   *  disclosure chevron. Pair with `installAuxiliaryTitleMenu`. */
+  titleMenu?: boolean;
   singleton?: boolean;
   instanceKey?: string | number | null;
   rememberGeom?: boolean;
@@ -550,24 +554,31 @@ export const floatDockPanel: DockFloatHost = {
     win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
 
     const ownerHandle = semanticWindowHandle(owner);
+    const focus = request.focus !== false;
     let first = true;
     const stopFollowing = effect(() => {
       const away = owner.suspended.get();
       untrack(() => {
         if (win.lifecycle !== "mounted") return;
-        if (away) {
-          if (!first) hideSingleWindow(win);
-        } else {
+        const action = floatOwnerFollow(first, away, focus);
+        if (action === "hide") hideSingleWindow(win);
+        else if (action === "show" || action === "show-and-restore-owner") {
           showSingleWindow(win);
-          // Coming back with its owner must not steal the owner's focus;
-          // raising the owner raises the window it owns above it.
-          if (!first && ownerHandle) activateWindow(ownerHandle);
+          // Restoring a saved float, and coming back with the owner, must not
+          // leave the tool window active. Raising the owner keeps the window
+          // it owns above it.
+          if (action === "show-and-restore-owner" && ownerHandle) activateWindow(ownerHandle);
         }
         first = false;
       });
     });
     const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
-      if (ownerHandle && windowAt(closing) === ownerHandle) floatDockPanel.close(win);
+      if (!(ownerHandle && windowAt(closing) === ownerHandle)) return;
+      // Owner teardown destroys this window without going through the
+      // DockLayout's float close. Drop the shell first so the close action
+      // cannot dock the panel and persist that.
+      request.onOwnerClose?.();
+      floatDockPanel.close(win);
     });
     floatTeardown.set(win, () => {
       stopFollowing();
@@ -580,6 +591,8 @@ export const floatDockPanel: DockFloatHost = {
     if (!teardown) return;
     floatTeardown.delete(win);
     teardown();
+    // A later closeWindow must not run the float's dock-on-close action.
+    semanticWindowHandle(win)?.setCloseAction(null);
     if (win.lifecycle === "mounted") destroyWindowGroup(win);
   },
 };

@@ -20,8 +20,9 @@ import {
   foregroundColor as fg,
   autoLength,
   type Widget,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
-import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";
 import {
   buildRegTree,
@@ -34,7 +35,11 @@ import { monBtn, monToolbar } from "./chrome.ts";
 
 type Selection = { kind: "leaf"; key: string } | { kind: "branch"; path: string } | null;
 
-export function buildRegistryTab(): Box {
+// `win` is Internals' own window: the registry's save/create/delete dialogs
+// are questions about what this window is showing, so they open as sheets on
+// it rather than blocking the whole desktop.
+export function buildRegistryTab(win: Window): Box {
+  const dlg = dialogsFor(win);
   const keys = signal<string[]>(readAllKeys());
   const tree = computed(() => buildRegTree(keys.get()));
   const selection = signal<Selection>(null);
@@ -204,7 +209,7 @@ export function buildRegistryTab(): Box {
             try {
               setItem(key, ta.getValue());
             } catch (err) {
-              await alertDialog(`Failed to save: ${(err as Error).message}`, { title: "Error" });
+              await dlg.alert(`Failed to save: ${(err as Error).message}`, { title: "Error" });
               return;
             }
             editing.set(false);
@@ -245,20 +250,20 @@ export function buildRegistryTab(): Box {
   }
 
   async function onNewKey(): Promise<void> {
-    const trimmed = await promptDialog("New key (full path):", {
+    const trimmed = await dlg.prompt("New key (full path):", {
       title: "New key",
       okLabel: "Create",
     });
     if (!trimmed) return;
     if (
       getItem(trimmed) != null &&
-      !(await confirmDialog(`Key "${trimmed}" already exists. Overwrite with empty value?`))
+      !(await dlg.confirm(`Key "${trimmed}" already exists. Overwrite with empty value?`))
     )
       return;
     try {
       setItem(trimmed, "");
     } catch (err) {
-      await alertDialog(`Failed to create key: ${(err as Error).message}`, { title: "Error" });
+      await dlg.alert(`Failed to create key: ${(err as Error).message}`, { title: "Error" });
       return;
     }
     refresh();
@@ -271,7 +276,7 @@ export function buildRegistryTab(): Box {
     const sel = selection.get();
     if (sel?.kind !== "leaf") return;
     if (
-      !(await confirmDialog(`Delete key "${sel.key}"? This cannot be undone.`, {
+      !(await dlg.confirm(`Delete key "${sel.key}"? This cannot be undone.`, {
         title: "Delete key",
         okLabel: "Delete",
       }))
@@ -280,7 +285,7 @@ export function buildRegistryTab(): Box {
     try {
       removeItem(sel.key);
     } catch (err) {
-      await alertDialog(`Failed to delete: ${(err as Error).message}`, { title: "Error" });
+      await dlg.alert(`Failed to delete: ${(err as Error).message}`, { title: "Error" });
       return;
     }
     selection.set(null);

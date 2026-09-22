@@ -2,6 +2,7 @@
 // and VMs cannot share state or an ASYNCIFY stack with a running program.
 import createWrenModule from "../../vendor/wren/wren.mjs";
 import type { CheckRequest, CheckResponse, WrenDiagnostic } from "./compile-check.ts";
+import { USER_MODULE, lineCount, userLine, withoutShebang } from "./source-lines.ts";
 
 type Engine = {
   ccall(name: string, result: string | null, types: string[], args: unknown[]): unknown;
@@ -18,7 +19,7 @@ const guardMessage = "Error at 'break': Cannot use 'break' outside of a loop.";
 let errors: { line: number; message: string }[] = [];
 (globalThis as { __wrenHosts?: unknown }).__wrenHosts = {
   error(_id: number, type: number, module: string, line: number, message: string) {
-    if (type !== 0 || module !== "main") throw new Error("Wren checker reached runtime");
+    if (type !== 0 || module !== USER_MODULE) throw new Error("Wren checker reached runtime");
     errors.push({ line, message });
   },
   write() {
@@ -33,15 +34,10 @@ let errors: { line: number; message: string }[] = [];
 };
 const engine = createWrenModule() as Promise<Engine>;
 
-// Wren recognizes a shebang only at byte zero. Turn just that comment into
-// an ordinary line comment before prefixing; no user lines are added/removed.
-function withoutShebang(source: string): string {
-  return source.startsWith("#!") ? "//" + source.slice(2) : source;
-}
-
 function check(module: Engine, request: CheckRequest): WrenDiagnostic[] {
   const prefix = "break\n" + (request.prelude ? withoutShebang(request.prelude) + "\n" : "");
-  const offset = prefix.split("\n").length - 1;
+  // The prefix ends in a newline, so user line 1 is its last (empty) line.
+  const offset = lineCount(prefix) - 1;
   const source = prefix + withoutShebang(request.source);
   const id = module.ccall("wren_vm_new", "number", [], []) as number;
   if (id < 0) throw new Error("Wren checker VM table full");
@@ -56,10 +52,13 @@ function check(module: Engine, request: CheckRequest): WrenDiagnostic[] {
     if (result !== 1 || !errors.some((e) => e.line === 1 && e.message === guardMessage)) {
       throw new Error("Wren compile-only guard failed");
     }
-    if (errors.some((e) => e.line <= offset && !(e.line === 1 && e.message === guardMessage))) {
+    const inPrefix = (e: { line: number }) => userLine(e.line, offset) === null;
+    if (errors.some((e) => inPrefix(e) && !(e.line === 1 && e.message === guardMessage))) {
       throw new Error("Wren check prelude has compile errors");
     }
-    return errors.filter((e) => e.line > offset).map((e) => ({ ...e, line: e.line - offset }));
+    return errors
+      .filter((e) => !inPrefix(e))
+      .map((e) => ({ ...e, line: userLine(e.line, offset)! }));
   } finally {
     if (ptr) module._free(ptr);
     module.ccall("wren_vm_free", null, ["number"], [id]);

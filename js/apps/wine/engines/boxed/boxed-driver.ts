@@ -751,6 +751,9 @@ export function createBoxedWineDriver(
         callbacks.onStatus("Fatal: " + message);
         if (callbacks.onFailed) callbacks.onFailed(message);
         else {
+          // Fallback path only — a fatal with no onFailed handler means the
+          // emulator died before any guest window existed, so this is a
+          // centered screen modal by necessity.
           void import("../../../../dialog.ts").then(({ alertDialog }) =>
             alertDialog(message, { title: "BoxedWine" }),
           );

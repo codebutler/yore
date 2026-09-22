@@ -21,7 +21,7 @@
 //
 // The toolkit is memoized and loaded when Version History is opened.
 
-import { customDialog } from "./dialog.ts";
+import { dialogsFor, type DialogParent } from "./dialog.ts";
 import {
   listVersionsById,
   readVersionById,
@@ -138,7 +138,13 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
   panel.child(note(tk, "No preview for this file type."));
 }
 
-export async function openVersionHistory(entry: { id: string; label?: string; name?: string }) {
+// `parent` is the window the history was opened from (a Filer folder window),
+// so it sheets onto it; opened from a desktop icon there is no window and it
+// stays a centered screen modal.
+export async function openVersionHistory(
+  entry: { id: string; label?: string; name?: string },
+  parent: DialogParent = null,
+) {
   const tk = await loadToolkit();
   const { Box, Label, Button } = tk;
 
@@ -238,7 +244,7 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
   }
 
   await refresh();
-  await customDialog({
+  await dialogsFor(parent).custom({
     title: "Version History — " + (entry.label || entry.name),
     body,
     okLabel: "Close",

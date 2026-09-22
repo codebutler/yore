@@ -1,11 +1,10 @@
-// Native realization for standalone Slide content. The original author/player
-// remains untouched; all four consumers share S1's object and paint code.
+// Native realization for Slide's retained author content. The player
+// (`slide-surface.ts`) shares the same object and paint painters.
 import type {
   SlideObjectViewState,
   SlideTextEdit,
   SlidePaintLayerState,
   SlidePaintLayerChange,
-  SlideState,
 } from "./slide-contract.ts";
 import {
   objectElement,
@@ -13,7 +12,38 @@ import {
   slideTextEditCss,
   SlideTextEditor,
 } from "../slide-object-dom.ts";
-import { appendPaint, SlidePaint } from "../slide-paint.ts";
+import { appendPaint, SlidePaint, type SlidePaintState } from "../slide-paint.ts";
+
+const slideObjectSheets = new WeakMap<Document | ShadowRoot, CSSStyleSheet>();
+
+function connectedRoot(host: HTMLElement): Document | ShadowRoot | null {
+  const root = host.getRootNode();
+  if (root instanceof ShadowRoot) return root;
+  if (root instanceof Document && host.isConnected) return root;
+  return null;
+}
+
+function adoptSlideObjectCss(root: Document | ShadowRoot): void {
+  if (slideObjectSheets.has(root)) return;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(slideObjectCss() + slideTextEditCss());
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+  slideObjectSheets.set(root, sheet);
+}
+
+// One sheet per app root. Object hosts mount before they join that root, so
+// the shared sheet is installed on the next turn once the renderer places them.
+function ensureSlideObjectCss(host: HTMLElement): void {
+  const root = connectedRoot(host);
+  if (root) {
+    adoptSlideObjectCss(root);
+    return;
+  }
+  queueMicrotask(() => {
+    const later = host.isConnected ? connectedRoot(host) : null;
+    if (later) adoptSlideObjectCss(later);
+  });
+}
 
 /**
  * One standalone object. Text objects can be edited in place: the contenteditable
@@ -47,13 +77,12 @@ export class DomSlideObjectView {
   }
 
   #render(): void {
-    const sheet = document.createElement("style");
-    sheet.textContent = slideObjectCss() + slideTextEditCss();
-    const object = objectElement(this.#state.object, "card", "present");
+    ensureSlideObjectCss(this.#host);
+    const object = objectElement(this.#state.object, "card");
     Object.assign(object.style, { left: "0", top: "0", width: "100%", height: "100%" });
     this.#element = object;
     this.#rendered = JSON.stringify(this.#state.object);
-    this.#host.replaceChildren(sheet, object, this.#formatBar);
+    this.#host.replaceChildren(object, this.#formatBar);
   }
 
   #syncEditing(): void {
@@ -118,7 +147,7 @@ export class DomSlidePaintLayer {
     host.append(this.#host);
     this.#paint = new SlidePaint(
       this.#host,
-      () => this.#legacyState(),
+      () => this.#paintState(),
       (change) => {
         // An accepted echo must not replace a canvas mid-stroke.
         this.#state = { ...this.#state, paint: change.paint };
@@ -131,25 +160,15 @@ export class DomSlidePaintLayer {
     this.#host.addEventListener("pointerup", this.#up);
     this.#host.addEventListener("pointercancel", this.#up);
   }
-  #legacyState(): SlideState {
+  #paintState(): SlidePaintState {
     const state = this.#state;
     return {
-      document: {
-        version: 1,
-        width: state.width,
-        height: state.height,
-        backgrounds: [],
-        cards: [],
-      },
-      card: 0,
+      width: state.width,
+      height: state.height,
       layer: "card",
-      mode: "author",
-      tool: "paint",
       paintTool: state.tool,
       paintColor: state.color,
       paintSize: state.size,
-      selectedId: null,
-      editable: state.active,
     };
   }
   #load(): void {
@@ -175,6 +194,11 @@ export class DomSlidePaintLayer {
     if (reload) this.#load();
   }
   dispose(): void {
+    // The stroke commits onto whatever card is current. Callers that change
+    // the card finish painting first, so this fallback only runs when the
+    // layer itself is going away. update() does the same when the layer is
+    // reloaded; retiring the capability must not drop the stroke.
+    if (this.#paint.drawing) this.#paint.up();
     this.#disposed = true;
     this.#host.removeEventListener("pointerdown", this.#down);
     this.#host.removeEventListener("pointermove", this.#move);

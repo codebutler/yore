@@ -387,6 +387,9 @@ async function morphResize(window: WindowHandle, apply: () => void): Promise<voi
 }
 
 function wobble(window: WindowHandle, grab: { readonly x: number; readonly y: number } | null) {
+  // Hosts off is the normal case, and it must not touch the native element.
+  // beginWobble returns null for the same reason, but only after native().
+  if (!windowEffectsCompositor.hostsEnabled()) return null;
   return beginWobble(native(window), grab);
 }
 

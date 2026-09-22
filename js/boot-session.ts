@@ -379,6 +379,9 @@ export function showLogOffDialog() {
       label: "Factory reset…",
       desc: "Erase all data and restore this system to first-run defaults.",
       run: async () => {
+        // Screen modal by design: this is a system-level question (erase the whole
+        // computer) raised from the log-on panel, with no application window it
+        // could belong to.
         const ok = await confirmDialog(
           "This permanently erases your identity and ALL local data — every " +
             "document, app setting, and saved file. This cannot be undone.\n\n" +

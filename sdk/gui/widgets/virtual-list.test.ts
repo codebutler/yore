@@ -86,3 +86,29 @@ test("a width change keeps the anchored row when measured heights are dropped", 
   expect(list.visibleRange().start).toBe(6);
   mounted.dispose();
 });
+
+test("a width change keeps a bottom anchor when estimates undershoot measured rows", async () => {
+  const source = signal<readonly string[]>(["a", "b", "c", "d", "e", "f", "g", "h"]);
+  const list = new VirtualList(
+    source,
+    { estimateSize: 20, measureRows: true, overscan: 0 },
+    (value) => new Box().text(value.get()),
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "list");
+  renderer.emit({ type: "resize", id: list.id, width: 300, height: 400 });
+  for (const row of list.snapshot().children[0].children) {
+    renderer.emit({ type: "resize", id: row.id, width: 300, height: 80 });
+  }
+  await Bun.sleep(20);
+  renderer.emit({ type: "resize", id: list.id, width: 300, height: 40 });
+  list.scrollToIndex(7);
+  expect(list.visibleRange().start).toBe(7);
+  renderer.emit({ type: "resize", id: list.id, width: 120, height: 40 });
+  for (const row of list.snapshot().children[0].children) {
+    renderer.emit({ type: "resize", id: row.id, width: 120, height: 80 });
+  }
+  await Bun.sleep(20);
+  expect(list.visibleRange().start).toBe(7);
+  mounted.dispose();
+});

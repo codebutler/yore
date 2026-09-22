@@ -66,16 +66,18 @@ export class VirtualList<T, K = T> extends ScrollView {
     return low;
   }
 
-  /** Keep the viewport inside the content after rows or the viewport shrink. */
-  #clampScroll(): void {
+  /** Keep the viewport inside the content after rows or the viewport shrink.
+   * A width-change anchor is only an estimate until rows remeasure, so that
+   * clamp must keep the pin. A clamp after real measurements, or after the
+   * collection shrinks, means the anchor is past the new end. */
+  #clampScroll(keepAnchor = false): void {
     const next = Math.min(
       this.#scrollTop,
       Math.max(0, this.#offset(this.#data.length) - this.#viewportHeight),
     );
     if (next === this.#scrollTop) return;
     this.#scrollTop = next;
-    // The anchor is past the new end; a later measurement must not yank it back.
-    this.#pinnedIndex = null;
+    if (!keepAnchor) this.#pinnedIndex = null;
     if (this.lifecycle === "mounted") this.scrollTo(0, this.#scrollTop);
   }
 
@@ -114,7 +116,7 @@ export class VirtualList<T, K = T> extends ScrollView {
           }
         }
         this.#viewportHeight = Math.max(0, event.height);
-        this.#clampScroll();
+        this.#clampScroll(this.#pinnedIndex !== null);
         this.#renderWindow();
       });
     this.own(() => {

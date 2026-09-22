@@ -74,12 +74,13 @@ radio-group arrow navigation, but it is one-dimensional and it selects as it
 moves, and a native radio cannot carry a custom 32×32 face. The palette
 handles its own keys, following `ColorPickerPanel`'s cursor.
 
-The first real-input run found something the unit tests could not. Burst binds
-the arrow keys at window level to nudge the selected shape. On the reference,
-a focused tool button let those arrows through, so arrowing along the strip
-also moved the artwork. The palette consumes the keys it handles, and the probe
-confirmed it: with a rectangle selected and focus on the palette, four arrows
-left it at `x=180`. Back on the canvas, two arrows moved it to `x=182`.
+Burst binds the arrow keys at window level to nudge the selected shape, so
+the palette consumes the keys it handles. A real-input probe checked that the
+two bindings don't both fire: with a rectangle selected and focus on the
+palette, four arrows roved the palette and left the shape at `x=180`. Back on
+the canvas, two arrows moved it to `x=182`. My first draft of this post said
+the old strip had let arrows through to the nudge. Running the same probe
+against the reference showed it hadn't, so that claim is gone.
 
 ![Burst's tool strip on the reference (left) and the shared palette on the branch (right), light above, dark below](assets/2026-09-22-one-tool-palette/burst-before-after.png)
 
@@ -174,5 +175,6 @@ a different presentation and does not use `Artboard`.
 - **When a scripted gesture does nothing, run the same script against the
   reference before debugging.** The unreachable handle behaved the same on
   both builds, which pointed straight at the test setup.
-- **Real input finds what recording tests can't.** The arrow keys reaching
-  Burst's window-level nudge only showed up with real key events.
+- **Run the probe on the reference before writing a "before" claim.** An
+  inference about what the old code did made it into a draft of this post,
+  and running the same probe against the reference disproved it.

@@ -17,10 +17,13 @@ import type {
   WindowCloseEffect,
   WindowEffectRect,
   WindowEffectsHost,
+  WindowRevealEffect,
 } from "./window-effects-contract.ts";
 import { runFade } from "./window-effects-fade.ts";
 import { runGenie } from "./window-effects-genie.ts";
 import { runDust } from "./window-effects-dust.ts";
+import { runInterlace } from "./window-effects-interlace.ts";
+import { runWipe } from "./window-effects-wipe.ts";
 import { beginWobble, cancelWobble } from "./window-effects-wobbly.ts";
 import { registerWindowEffects } from "./window-effects.ts";
 
@@ -28,6 +31,8 @@ const SHRINK_MS = 300;
 const MAXIMIZE_MS = 230;
 /** A window's arrival: the fade's tilt in reverse, at the fade-in's pace. */
 const REVEAL_MS = 500;
+/** The interlaced arrival is snappier than the tilt. */
+const INTERLACE_MS = 350;
 
 // `localStorage["yore.fx.revealDebug"]="1"` → every handoff on the arrival
 // path (skip / rect / capture / fade / release). Second-report pops have
@@ -346,6 +351,7 @@ const dissolveRuns: Record<WindowCloseEffect, typeof runBurn> = {
   fade: runFade,
   burn: runBurn,
   dust: runDust,
+  wipe: runWipe,
 };
 
 function dissolve(
@@ -406,7 +412,10 @@ function revealRect(member: WindowHandle): WindowEffectRect | null {
   return revealPlacement(member.screenRect(), member.styleRect());
 }
 
-async function reveal(members: readonly WindowHandle[]): Promise<boolean> {
+async function reveal(
+  members: readonly WindowHandle[],
+  style: WindowRevealEffect = "fade",
+): Promise<boolean> {
   if (!windowEffectsCompositor.hostsEnabled()) {
     revealDbg("abort", { reason: "hosts-off", n: members.length });
     return false;
@@ -500,15 +509,18 @@ async function reveal(members: readonly WindowHandle[]): Promise<boolean> {
     }
     const stamped = stampHostShadow(snapshot.canvas, snapshot.rect, windowShadow(native(member)));
     revealDbg("capture", member.name(), JSON.stringify({ rect: stamped.rect, ...stats }));
-    const duration = windowEffectsCompositor.animationDuration(REVEAL_MS);
-    const ok = await runFade(stamped.canvas, stamped.rect, {
-      reverse: true,
-      duration,
-    }).catch((err: unknown) => {
-      revealDbg("fade-throw", member.name(), err);
+    const duration = windowEffectsCompositor.animationDuration(
+      style === "interlace" ? INTERLACE_MS : REVEAL_MS,
+    );
+    const played =
+      style === "interlace"
+        ? runInterlace(stamped.canvas, stamped.rect, { duration })
+        : runFade(stamped.canvas, stamped.rect, { reverse: true, duration });
+    const ok = await played.catch((err: unknown) => {
+      revealDbg(`${style}-throw`, member.name(), err);
       return false;
     });
-    revealDbg("fade-done", member.name(), { ok, duration });
+    revealDbg(`${style}-done`, member.name(), { ok, duration });
     release(member, ok);
     return ok;
   });

@@ -40,9 +40,16 @@ export type WindowEffectDirection = "minimize" | "restore";
 /**
  * The close-window looks. `fade` is the plain fade-out with a slight
  * backward tilt (and, reversed, how every window arrives — see `reveal`);
- * `burn` is Compiz's fire; `dust` turns the window to dust that blows away.
+ * `burn` is Compiz's fire; `dust` turns the window to dust that blows away;
+ * `wipe` is a CRT switching off — collapse to a bright line, then a dot.
  */
-export type WindowCloseEffect = "fade" | "burn" | "dust";
+export type WindowCloseEffect = "fade" | "burn" | "dust" | "wipe";
+
+/**
+ * The arrival looks. `fade` is the close fade's tilt in reverse; `interlace`
+ * opens the window in interlaced bands from its vertical center.
+ */
+export type WindowRevealEffect = "fade" | "interlace";
 
 export interface WindowEffectsHost {
   readonly hostsEnabled: () => boolean;
@@ -77,13 +84,17 @@ export interface WindowEffectsHost {
     origin?: WindowEffectRect | null,
   ) => void;
   /**
-   * Play the fade's tilt in reverse over windows that just became visible:
-   * they arrive tipped back and clear, settling flat as they fill in. The
-   * live windows are omitted from the composite for the run. Resolves true
-   * once at least one window played; false when hosts are off or nothing
-   * could be captured (the caller has nothing to undo either way).
+   * Play an arrival over windows that just became visible — by default the
+   * fade's tilt in reverse (they arrive tipped back and clear, settling flat
+   * as they fill in); `style` picks another look. The live windows are
+   * omitted from the composite for the run. Resolves true once at least one
+   * window played; false when hosts are off or nothing could be captured
+   * (the caller has nothing to undo either way).
    */
-  readonly reveal: (members: readonly WindowHandle[]) => Promise<boolean>;
+  readonly reveal: (
+    members: readonly WindowHandle[],
+    style?: WindowRevealEffect,
+  ) => Promise<boolean>;
   readonly morphResize: (window: WindowHandle, apply: () => void) => Promise<void>;
   /**
    * Jelly-mesh a live window for the length of a drag/resize. `grab` pins the

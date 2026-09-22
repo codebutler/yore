@@ -26,6 +26,7 @@ import "./anim-speed.ts";
 import { installDesktopHost } from "../sdk/platform/compositor.ts";
 import { init as initWindows } from "./window-manager/index.ts";
 import { initTaskbar } from "./taskbar/index.ts";
+import { armCyberSounds, installCyberFx, releaseBootOpenCues } from "./cyber-fx/index.ts";
 import { initDesktop } from "./desktop/index.ts";
 import { initDesktopContextMenu } from "./desktop/context-menu.ts";
 import { initWindowShortcuts } from "./window-shortcuts.ts";
@@ -37,7 +38,12 @@ import { initScreensaver } from "./screensaver-orchestrator.ts";
 import { initClipboard } from "./clipboard.ts";
 import { consumeLinkOnBoot } from "./url-schemes.ts";
 import { installScriptingBridges } from "./scripting/system-events.ts";
-import { mountBootCurtain, runBootSession, revealDesktop } from "./boot-session.ts";
+import {
+  mountBootCurtain,
+  reportBootPhase,
+  runBootSession,
+  revealDesktop,
+} from "./boot-session.ts";
 import { initNetwork } from "./network/tray.ts";
 import { init as initVFS } from "./vfs/index.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
@@ -78,8 +84,12 @@ await initVFS();
 // nothing running — not a desktop hidden under a modal. Runs once per page
 // load (a Log Off is a full reload, so this re-runs fresh on the next boot).
 async function startSession() {
+  // VFS is already open; the first phase report starts the readout's clock.
+  reportBootPhase("vfs");
+
   // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned
   // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.
+  reportBootPhase("defaults");
   await seedSystemDefaults();
 
   // Register the shared layered surface styles before taskbar and desktop
@@ -88,18 +98,22 @@ async function startSession() {
 
   // Taskbar must mount before eager apps so Egg can register its tray
   // icon during boot.
+  reportBootPhase("taskbar");
   initTaskbar();
+  installCyberFx();
 
   // Permanent html-in-canvas hosts (desktop + nested window canvases + the
   // taskbar) when the flag is on and the browser supports nesting. The bar
   // is lifted into the screen host so cube faces capture it with the
   // desktop. No-op otherwise — plain-DOM desktop; effects fall back to
   // FLIP/fade/instant/tooltip (no reparent-capture middle path).
+  reportBootPhase("hosts");
   installDesktopHost();
 
   // Network service: registers its own (always-present) tray icon so the
   // dial-up status is visible from boot. Must run after initTaskbar() so
   // the tray container exists.
+  reportBootPhase("network");
   initNetwork();
 
   // Virtual network (vnet): enabled by default, unless the user explicitly
@@ -135,6 +149,7 @@ async function startSession() {
   // boot; whatever the user drops in Startup gets launched.
   // Skipped when welcomeSuppressed() (`?welcome=0` / webdriver) — agents
   // must pass that unless they are explicitly testing the welcome chrome.
+  reportBootPhase("startup");
   await runStartupItems();
 
   // Now that every startup item has had a chance to register its tray
@@ -147,6 +162,7 @@ async function startSession() {
   // element that doesn't already have one. Used by the canvas-grid hover label.
   prepareGridHighlightTitles();
 
+  reportBootPhase("desktop");
   initWindows();
   initDesktop();
   // Desktop icons may change yore-desktop's box — refresh absolute pins.
@@ -167,7 +183,9 @@ async function startSession() {
 // app-mount.js), so this gate has to be in place before runBootSession mounts
 // the login window. The 500ms batch reveal then catches any fade-in windows.
 installFontReadyReveal(() => {
-  void import("./app-mount.ts").then(({ revealFontReadyWindows }) => revealFontReadyWindows());
+  void import("./app-mount.ts")
+    .then(({ revealFontReadyWindows }) => revealFontReadyWindows())
+    .finally(() => releaseBootOpenCues());
 });
 
 // Gate the system on login: show the boot session (mobile warning + login),
@@ -175,7 +193,8 @@ installFontReadyReveal(() => {
 // link routing runs only after the user has logged in and the system is up.
 await runBootSession();
 await startSession();
-revealDesktop();
+await revealDesktop();
+armCyberSounds();
 consumeLinkOnBoot();
 
 // PR-preview desktop stamp (Windows-beta build watermark).

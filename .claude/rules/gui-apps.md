@@ -248,7 +248,13 @@ unwound into stores — the audit that closed it is the reference for what
   used by the desktop, icon-grid, preview, and screensaver hosts respectively;
   applications should not construct them directly. `SplitView` (two panes + draggable
   divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full
-  TreeView surface: nodes/expanded/value, dnd, context menu, keyboard),
+  TreeView surface: nodes/expanded/value, dnd, context menu, keyboard — ONE
+  Tab stop with roving selection: Up/Down/Home/End/PageUp/PageDown walk the
+  visible rows and report `onSelect` without the click's expand-on-select,
+  Right expands or enters the first child, Left collapses or climbs to the
+  parent, Enter does what a click does; an `onKeys` callback that calls
+  `preventDefault` still wins, and a consumed arrow never reaches
+  `Window.onKey`),
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`,
@@ -356,7 +362,9 @@ unwound into stores — the audit that closed it is the reference for what
   helpers directly. `js/folder-view.js`'s icon mode is the reference
   consumer, shared by Filer and the file picker),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
-  scrolling single-select list — cards), `HtmlDocument`/`HtmlView` (an in-process own-content
+  scrolling single-select list — cards, terminal's remote picker; one Tab
+  stop whose rows never take focus: a click focuses the list, and the same
+  navigation keys as `Tree` move the selection through `onChange`), `HtmlDocument`/`HtmlView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
   `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
   always consumed — for rendered-markdown links; help's article pane); for
@@ -509,7 +517,10 @@ unwound into stores — the audit that closed it is the reference for what
   raw `Window.onKey` only when the keymap genuinely can't express it.
 - **No held references.** Events carry values/bounds (`ClickInfo`); handlers
   close over data, not widgets; keyboard nav scrolls by model index
-  (`container.scrollChildIntoView(idx)`), not via a Map of tile widgets.
+  (the widget reveals its own row — `Tree`/`SelectList` call
+  `scrollIntoView()` on the row they already own; app code never holds one),
+  not via a Map of tile widgets. Shared list-key policy lives in
+  `sdk/gui/list-navigation.ts`.
 - `cx.new` (entities) and `cx.listener` are available but optional — calc is
   the reference use; don't force them where a plain signal/closure reads better.
 

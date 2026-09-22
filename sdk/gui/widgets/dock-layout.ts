@@ -631,7 +631,17 @@ export class DockLayout extends Box {
       onKey: (key, big) => {
         begin();
         const stride = big ? 80 : 8;
-        move(key === "lower" ? -stride : key === "upper" ? stride : key === "home" ? -1e6 : 1e6);
+        const split = shell.node;
+        const before = split.children[index]!;
+        const after = split.children[index + 1]!;
+        // valueNow is the fixed child after a leading center, while a positive
+        // delta grows the leading child. Flip the key so ArrowRight/End raise
+        // the announced size and ArrowLeft/Home lower it.
+        const reportsFollowing =
+          split.children.some(hasCenter) && hasCenter(before) && !hasCenter(after);
+        const step =
+          key === "lower" ? -stride : key === "upper" ? stride : key === "home" ? -1e6 : 1e6;
+        move(reportsFollowing ? -step : step);
       },
       onCommit: () => {
         const path = this.#pathOf(shell.node);

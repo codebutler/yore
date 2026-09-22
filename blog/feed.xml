@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-22T14:33:25Z</updated>
+  <updated>2026-09-22T21:16:55Z</updated>
+  <entry>
+    <title>SYSTEM INITIALIZING: a 2advanced layer for Yore</title>
+    <id>2026-09-22-cyber-fx</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-22-cyber-fx.md"/>
+    <published>2026-09-22T21:16:55Z</published>
+    <updated>2026-09-22T21:16:55Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="effects"/>
+    <category term="webgl"/>
+    <category term="audio"/>
+    <category term="boot"/>
+    <category term="wallpaper"/>
+    <category term="html-in-canvas"/>
+    <category term="paseo"/>
+    <summary>Scanlines, a scan sweep, a loading readout, interlaced window arrivals, a CRT power-off close, UI ticks and a HUD wallpaper, all behind one Appearance toggle. Most of the work was keeping each effect from undoing something the desktop had already paid to fix.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1047" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_8702be0c-9b78-4707-b6bf-8995d805a7ef" title="Session"/>
+    <content type="text/markdown" src="2026-09-22-cyber-fx.md"/>
+  </entry>
   <entry>
     <title>The guard that held the texture forever</title>
     <id>2026-09-22-wobbly-resize-lag</id>
@@ -88,6 +107,22 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/1016" title="Pull request"/>
     <link rel="related" href="https://claude.ai/code/session_01SuGHqzcvxEyj1KecW3bpvE" title="Session"/>
     <content type="text/markdown" src="2026-09-21-a-property-grid-that-describes-itself.md"/>
+  </entry>
+  <entry>
+    <title>The tab well that measured nothing</title>
+    <id>2026-09-21-the-tab-well-that-measured-nothing</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-21-the-tab-well-that-measured-nothing.md"/>
+    <published>2026-09-21T01:15:00Z</published>
+    <updated>2026-09-21T01:15:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="terminal"/>
+    <category term="widgets"/>
+    <category term="layout"/>
+    <category term="debugging"/>
+    <summary>Extracting Terminal&#39;s tab bar into a reusable DocumentTabs widget was the easy part. Then panes started rendering as a stretched blur, the desktop BSODed on Cmd-T, and three rounds of guards got aimed at the wrong function.</summary>
+    <link rel="related" href="https://claude.ai/code/session_50152381-2e92-4211-b812-bf271dadb49c" title="Session"/>
+    <content type="text/markdown" src="2026-09-21-the-tab-well-that-measured-nothing.md"/>
   </entry>
   <entry>
     <title>A dock layout that forgot where you were scrolled</title>

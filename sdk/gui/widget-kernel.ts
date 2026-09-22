@@ -2424,9 +2424,28 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   updateSliderMembership(): void {
     if (!this.#started || this.#stopped) return;
-    const hasSlider = (node: WidgetNode): boolean =>
-      node.kind === "slider" || node.childNodes.some(hasSlider);
-    if (!this.#sliders.size && !hasSlider(this.node)) return;
+    // Ordinary siblings do not change slider admission. Flushing on every
+    // sibling insertion/removal defeats patch coalescing (and repeatedly
+    // realizes partially rebuilt child lists). Only a changed slider set or
+    // attachment generation needs the synchronous admission barrier.
+    let count = 0;
+    let changed = false;
+    const visit = (node: WidgetNode): void => {
+      if (node.kind === "slider") {
+        count++;
+        const entry = this.#sliders.get(node.id);
+        if (
+          !entry ||
+          entry.node !== node ||
+          entry.generation !== node._attachmentGeneration ||
+          node._root !== this
+        )
+          changed = true;
+      }
+      for (const child of node.childNodes) visit(child);
+    };
+    visit(this.node);
+    if (!changed && count === this.#sliders.size) return;
     if (this.#flushing) {
       this.#sliderAdmissionPending = true;
       return;

@@ -997,21 +997,24 @@ export class DockLayout extends Box {
     };
   }
 
-  /** Anchor a slide-out to its edge of the stage, divider on the inner side. */
+  /** Anchor a slide-out to its edge of the stage, divider on the inner side.
+   *  The extent is at least the panel's declared minimum, so a default or a
+   *  saved size from before that floor cannot open the flyout smaller. */
   #placePinned(shell: PinnedShell, side: DockSide, extent: number): void {
     const { container, frame } = shell;
     const vertical = side === "left" || side === "right";
     const axis = vertical ? "x" : "y";
     const moved = shell.side !== side || !shell.divider;
+    const size = Math.max(extent, this.#autoHideMin(shell.panel, side));
     shell.side = side;
-    shell.extent = extent;
+    shell.extent = size;
     container.layout({
       left: side === "right" ? undefined : px(0),
       right: side === "left" ? undefined : px(0),
       top: side === "bottom" ? undefined : px(0),
       bottom: side === "top" ? undefined : px(0),
-      width: vertical ? px(extent) : undefined,
-      height: vertical ? undefined : px(extent),
+      width: vertical ? px(size) : undefined,
+      height: vertical ? undefined : px(size),
     });
     if (moved) {
       if (vertical) container.flexRow();
@@ -1025,7 +1028,8 @@ export class DockLayout extends Box {
       const before = side === "right" || side === "bottom";
       container.children(before ? [handle, frame] : [frame, handle]);
     }
-    shell.divider!.value(extent, this.#autoHideMin(shell.panel, side), undefined);
+    shell.divider!.value(size, this.#autoHideMin(shell.panel, side), undefined);
+    if (size !== extent) this.#apply((value) => resizeAutoHide(value, shell.panel, size));
   }
 
   #buildFlyoutDivider(panel: string, axis: "x" | "y"): SplitDivider & { axis: "x" | "y" } {

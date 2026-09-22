@@ -63,6 +63,7 @@ import type {
   InteractionState,
   LayoutState,
   PaintState,
+  PrintOptions,
   Rect,
   WidgetEvent,
   WidgetEventResponse,
@@ -110,6 +111,7 @@ export type {
   InteractionState,
   LayoutState,
   PaintState,
+  PrintOptions,
   Rect,
   WidgetEvent,
   WidgetEventResponse,
@@ -1431,6 +1433,20 @@ export class WidgetNode {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "write-clipboard", id: this.id, text });
+    return this;
+  }
+
+  /** Print this widget and everything under it (roadmap I15).
+   *
+   *  The renderer masks the rest of the desktop and paginates this subtree
+   *  where it already stands, so what prints is what the widget shows —
+   *  including a field's current value and a list that scrolled past its
+   *  window. The live UI is untouched: the masking rules exist only inside
+   *  `@media print`. */
+  print(options: PrintOptions = {}): this {
+    if (!live(this)) return this;
+    if (!this._root) throw new Error("widget is not mounted");
+    this._root.command({ type: "print", id: this.id, options });
     return this;
   }
 

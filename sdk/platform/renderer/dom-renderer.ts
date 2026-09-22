@@ -4,6 +4,7 @@ import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily } from "./dom-fonts.ts";
+import { supportsTextSelection } from "../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
 //
 // Browser nodes and browser-shaped operations stop here. The renderer keeps
@@ -79,8 +80,9 @@ import type {
 } from "./types.ts";
 import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
-import { printRichText, richTextOptions } from "./rich-text-recipes.ts";
+import { richTextOptions } from "./rich-text-recipes.ts";
 import { pdfBytesFromTallElement } from "../pdf-raster.ts";
+import { printSubtree } from "../print.ts";
 import { CodeEditorSurface } from "../code-editor.ts";
 import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
@@ -3962,9 +3964,6 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "rect", value: surface.hostRect() },
       };
-    case "print":
-      printRichText(profile, surface.contentHost());
-      return { type: "none" };
     case "export-pdf":
       return {
         type: "rich-text",
@@ -5848,6 +5847,9 @@ export class DomWidgetRenderer
         });
         return { type: "none" };
       }
+      case "print":
+        printSubtree(element, command.options);
+        return { type: "none" };
       case "read-text-selection": {
         const text = textControl(control);
         const start = text?.selectionStart;
@@ -5864,6 +5866,8 @@ export class DomWidgetRenderer
       case "set-text-selection": {
         const text = textControl(control);
         if (!text) throw new Error("text selection requires a text control");
+        // Focus remains valid for non-text input types (e.g. a dialog's color field).
+        if (!supportsTextSelection(text.type)) return { type: "none" };
         text.setSelectionRange(
           command.selection.start,
           command.selection.end,

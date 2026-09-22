@@ -15,6 +15,37 @@ import {
 } from "../slide-object-dom.ts";
 import { appendPaint, SlidePaint } from "../slide-paint.ts";
 
+const slideObjectSheets = new WeakMap<Document | ShadowRoot, CSSStyleSheet>();
+
+function connectedRoot(host: HTMLElement): Document | ShadowRoot | null {
+  const root = host.getRootNode();
+  if (root instanceof ShadowRoot) return root;
+  if (root instanceof Document && host.isConnected) return root;
+  return null;
+}
+
+function adoptSlideObjectCss(root: Document | ShadowRoot): void {
+  if (slideObjectSheets.has(root)) return;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(slideObjectCss() + slideTextEditCss());
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+  slideObjectSheets.set(root, sheet);
+}
+
+// One sheet per app root. Object hosts mount before they join that root, so
+// the shared sheet is installed on the next turn once the renderer places them.
+function ensureSlideObjectCss(host: HTMLElement): void {
+  const root = connectedRoot(host);
+  if (root) {
+    adoptSlideObjectCss(root);
+    return;
+  }
+  queueMicrotask(() => {
+    const later = host.isConnected ? connectedRoot(host) : null;
+    if (later) adoptSlideObjectCss(later);
+  });
+}
+
 /**
  * One standalone object. Text objects can be edited in place: the contenteditable
  * node, its selection and the format bar never leave this class.
@@ -47,13 +78,12 @@ export class DomSlideObjectView {
   }
 
   #render(): void {
-    const sheet = document.createElement("style");
-    sheet.textContent = slideObjectCss() + slideTextEditCss();
-    const object = objectElement(this.#state.object, "card", "present");
+    ensureSlideObjectCss(this.#host);
+    const object = objectElement(this.#state.object, "card", this.#state.mode);
     Object.assign(object.style, { left: "0", top: "0", width: "100%", height: "100%" });
     this.#element = object;
     this.#rendered = JSON.stringify(this.#state.object);
-    this.#host.replaceChildren(sheet, object, this.#formatBar);
+    this.#host.replaceChildren(object, this.#formatBar);
   }
 
   #syncEditing(): void {

@@ -71,7 +71,7 @@ import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
-import { promptDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import type { BurstViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
 import { setWindowHistory } from "../../window-manager/window-policy-state.ts";
@@ -177,11 +177,13 @@ export interface BurstDriver {
 }
 
 export function createBurstDriver(
-  hosts: { canvas: VectorCanvas; rail: Box },
+  hosts: { canvas: VectorCanvas; props: Box; layers: Box; layerTools: Box },
   entry: BurstEntry,
 ): BurstDriver {
   const panelsView = createPanelsView(panelCallbacks(entry));
-  hosts.rail.child(panelsView.root);
+  hosts.props.child(panelsView.props);
+  hosts.layers.child(panelsView.layers);
+  hosts.layerTools.child(panelsView.layerTools);
   entry.panels = panelsView;
   entry.serializeDoc = () => serialize(entry.doc);
   hosts.canvas
@@ -401,16 +403,17 @@ function renderCanvasOnly(entry: BurstEntry): void {
 function saveStyleFromSelection(entry: BurstEntry): void {
   const obj = selectedObj(entry);
   if (!obj) return;
-  promptDialog("Style name:", { title: "Save Style", defaultValue: obj.styleRef || "" }).then(
-    (name: string | null) => {
+  // The style-name prompt is about the drawing in THIS window — a sheet.
+  dialogsFor(entry.win)
+    .prompt("Style name:", { title: "Save Style", defaultValue: obj.styleRef || "" })
+    .then((name: string | null) => {
       if (!name) return;
       entry.history?.record();
       addStyle(entry.doc, styleFromObject(name, obj));
       obj.styleRef = name;
       renderAll(entry);
       scheduleSave(entry);
-    },
-  );
+    });
 }
 
 async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> {

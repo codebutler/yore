@@ -215,6 +215,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .grow()
     .minH(0)
     .language("wren")
+    .lineNumbers()
     .onChange((v) => opts.onEditorChange(v))
     .onUserEdit(() => opts.onEditorUserEdit())
     .onSelectionChange(({ line, col }) => statusLineText.set(`Line ${line}, Col ${col}`));

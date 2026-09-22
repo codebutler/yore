@@ -65,6 +65,15 @@ const handles: readonly [DesignHandle, number, number][] = [
   ["w", 0, 0.5],
 ];
 
+function handleCursor(
+  handle: DesignHandle,
+): "ns-resize" | "ew-resize" | "nesw-resize" | "nwse-resize" {
+  if (handle === "n" || handle === "s") return "ns-resize";
+  if (handle === "e" || handle === "w") return "ew-resize";
+  if (handle === "ne" || handle === "sw") return "nesw-resize";
+  return "nwse-resize";
+}
+
 export class DesignSurface extends Box {
   #size: DesignSize = { width: 640, height: 400 };
   #grid = 1;
@@ -78,7 +87,7 @@ export class DesignSurface extends Box {
   #gridView = new Canvas().absolute().left(0).top(0).noPointer();
   #itemsView = new Box().absolute().inset(0);
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
-  #capture = new Box().absolute().inset(0).z(2);
+  #capture = new Box().absolute().inset(0).z(2).touchAction("none");
   #gesture: Gesture | null = null;
   #interactPress = false;
   #change: ((change: DesignChange) => void)[] = [];
@@ -329,13 +338,7 @@ export class DesignSurface extends Box {
               .w(8)
               .h(8)
               .bg(accentColor())
-              .cursor(
-                handle === "n" || handle === "s"
-                  ? "ns-resize"
-                  : handle === "e" || handle === "w"
-                    ? "ew-resize"
-                    : "nwse-resize",
-              )
+              .cursor(handleCursor(handle))
               .noPointer(),
           );
       }

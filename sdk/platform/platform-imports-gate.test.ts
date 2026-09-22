@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { runPlatformImportsGate } from "../../scripts/check-platform-imports.mjs";
 
 const gate = fileURLToPath(new URL("../../scripts/check-platform-imports.mjs", import.meta.url));
 const roots: string[] = [];
@@ -24,7 +25,13 @@ function runGate(source: string, destination = "sdk/gui/contract.ts") {
     destinationFile,
     "export default 1; export const value = 1; export type Value = number;\n",
   );
-  return spawnSync("bun", [gate], { cwd: root, encoding: "utf8" });
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const status = runPlatformImportsGate(root, {
+    log: (message: string) => stdout.push(message),
+    error: (message: string) => stderr.push(message),
+  });
+  return { root, status, stdout: stdout.join("\n"), stderr: stderr.join("\n") };
 }
 
 describe("platform upward-import gate", () => {
@@ -63,3 +70,21 @@ describe("platform upward-import gate", () => {
     expect(result.stderr).toContain("js/**");
   });
 });
+
+// The category matrix above runs the gate in-process (it used to spawn one `bun`
+// per import form, which is what made it time out under load). This test keeps
+// executable/exit-code coverage of the CLI entry point, at two spawns instead of
+// eight. Each spawn pays a cold `typescript-api` load: ~0.6 s idle, ~1.5 s with
+// every core saturated — 30 s leaves room for a loaded laptop or a 2-vCPU runner.
+test("check-platform-imports CLI agrees with the in-process gate", () => {
+  for (const fixture of [
+    'import type { Value } from "../gui/contract.ts";',
+    'import { value } from "../gui/contract.ts";',
+  ]) {
+    const expected = runGate(fixture);
+    const result = spawnSync(process.execPath, [gate], { cwd: expected.root, encoding: "utf8" });
+    expect(result.status).toBe(expected.status);
+    expect(result.stdout.trim()).toBe(expected.stdout.trim());
+    expect(result.stderr.trim()).toBe(expected.stderr.trim());
+  }
+}, 30_000);

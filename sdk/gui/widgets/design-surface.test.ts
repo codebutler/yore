@@ -74,6 +74,24 @@ function setup(
   };
 }
 
+test("capture reserves touch gestures and corner handles use both diagonal cursors", () => {
+  const s = setup();
+  expect(s.surface.childNodes[3].state.paint.touchAction).toBe("none");
+  s.selection.set(["a"]);
+  const handles = s.surface.childNodes[2].childNodes.slice(1);
+  expect(handles.map((handle) => handle.state.paint.cursor)).toEqual([
+    "nwse-resize",
+    "ns-resize",
+    "nesw-resize",
+    "ew-resize",
+    "nwse-resize",
+    "ns-resize",
+    "nesw-resize",
+    "ew-resize",
+  ]);
+  s.mounted.dispose();
+});
+
 test("selection retains real inert widgets; interact releases exactly one subtree", () => {
   const s = setup();
   s.pointer("down", 35, 35);

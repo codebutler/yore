@@ -32,7 +32,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { CONTROL_TYPES, controlType, type ControlInstance } from "./controls/registry.ts";
+import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { GRID, controlById } from "./form-model.ts";
 import type { WrenchDesignItem, WrenchStore } from "./store.ts";
 
@@ -136,7 +136,6 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     );
 
   // ── Designer: DesignSurface over real, inert control widgets ──────────────
-  const instances = new Map<string, ControlInstance>();
   const surface = new DesignSurface()
     .grid(GRID)
     .showGrid(true)
@@ -148,14 +147,12 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .bindItems(store.items, (item: WrenchDesignItem) => {
       const kind = controlType(item.control.type);
       const instance = kind.build("design", item.control.props);
-      instances.set(item.id, instance);
       // Push live prop edits (F2's Properties pane) into the retained widget.
       effect(() => {
         const control = controlById(store.doc.get(), item.id);
         if (!control) return;
         for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
       });
-      instance.widget.own(() => instances.delete(item.id));
       return instance.widget;
     })
     .onChange((change) => store.applyChange(change));

@@ -96,7 +96,7 @@ that would have been a regression.
 
 ## Verification on a shared machine
 
-The brief was explicit that a partial render is the trap, so the browser
+The project's rule is that a partial render is the trap, so the browser
 pass enumerated the window — menubar, Toolbox with three rows, `Form1
 [Design]` tab, dotted 480×320 form with its grip, status bar — and checked
 each against the PNG. The first screenshot was missing the status bar
@@ -156,9 +156,9 @@ No undo (F2 brings model-level undo and "Revert to"), no Properties pane
 (the status bar readout is F1's stand-in), no Code tab, no Run, no Format
 menu, no keyboard nudge, no z-order commands. The menubar shows only File,
 Edit, View and Help because those are the menus with real items; a Project
-or Run menu with nothing in it is dead UI. The brief said `css/icons.css`;
-the tree says that file is gone and icons live in `ICON_ASSETS` with a
-generated vector table — I followed the tree.
+or Run menu with nothing in it is dead UI. The task text still pointed at
+`css/icons.css` for new glyphs; the tree says that file is gone and icons
+live in `ICON_ASSETS` with a generated vector table — I followed the tree.
 
 ## Lessons
 

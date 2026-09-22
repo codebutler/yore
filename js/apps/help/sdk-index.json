@@ -384,7 +384,14 @@
           "path": "js/folder-view.ts",
           "title": "folder-view",
           "blurb": "Shared folder-view component.",
-          "exports": ["createFolderView"]
+          "exports": [
+            "columnPlainClick",
+            "columnArrowIndex",
+            "selectionShownInListing",
+            "columnSaveFolder",
+            "columnStripReusable",
+            "createFolderView"
+          ]
         },
         {
           "path": "js/follow-by-id.ts",

@@ -229,6 +229,9 @@ export class DockLayout extends Box {
   readonly #mode = signal(DOCK_DEFAULT_MODE);
   readonly #openPanel = signal<string | null>(null);
   #flyout: FlyoutState | null = null;
+  /** Close animation still running after `#flyout` is cleared. An immediate
+   *  close settles it, so a reopen does not adopt the offstage transform. */
+  #flyoutExit: { readonly panel: string; readonly finish: () => void } | null = null;
   #hoverTimer: Dispose | null = null;
   #shells = new Map<DockTree, Shell>();
   #onLayoutChange: ((value: DockLayoutValue) => void) | null = null;
@@ -910,7 +913,10 @@ export class DockLayout extends Box {
       })
       .onKeyEvent((event) => {
         if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
-        if (this.#flyout?.panel === panel) this.#closeFlyout({ restoreFocus: true });
+        // A hover-shown slide-out is not sticky. Enter pins it open (and
+        // focuses it), matching a click; only a second press toggles it shut.
+        const open = this.#flyout;
+        if (open?.panel === panel && open.sticky) this.#closeFlyout({ restoreFocus: true });
         else this.#openFlyout(panel, "key");
         return { type: "consume" };
       })
@@ -1144,8 +1150,13 @@ export class DockLayout extends Box {
 
   #closeFlyout(options: { animate?: boolean; restoreFocus?: boolean } = {}): void {
     this.#cancelHover();
+    if (!this.#flyout) {
+      // The slide-out is already logically closed, but its exit may still be
+      // translating it offstage. Snap that home before a reopen reads it.
+      if (options.animate === false) this.#flyoutExit?.finish();
+      return;
+    }
     const flyout = this.#flyout;
-    if (!flyout) return;
     this.#flyout = null;
     this.#openPanel.set(null);
     flyout.releaseEscape?.();
@@ -1158,8 +1169,10 @@ export class DockLayout extends Box {
     if (!shell || shell.container.lifecycle === "disposed") return;
     shell.container.interactions({ outsidePress: false });
     const settle = () => {
+      if (this.#flyoutExit?.panel === flyout.panel) this.#flyoutExit = null;
       if (this.#flyout?.panel === flyout.panel || shell.container.lifecycle === "disposed") return;
       shell.container
+        .paint({ motion: undefined })
         .visibility("hidden")
         .pointerEvents("none")
         .semantics({ tabIndex: -1 })
@@ -1168,8 +1181,18 @@ export class DockLayout extends Box {
       if (!this.#flyout) this.#stage.overflow("visible");
     };
     const reduced = this.environment?.services.preferences.read().reducedMotion ?? true;
-    if (options.animate === false || reduced) settle();
-    else void shell.container.exit(this.#offstage(shell), SLIDE_MS).then(settle);
+    if (options.animate === false || reduced) {
+      settle();
+      return;
+    }
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      settle();
+    };
+    this.#flyoutExit = { panel: flyout.panel, finish };
+    void shell.container.exit(this.#offstage(shell), SLIDE_MS).then(finish);
   }
 
   // ── Drag to dock ──────────────────────────────────────────────────────────

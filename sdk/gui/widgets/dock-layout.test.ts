@@ -109,7 +109,7 @@ function key(id: WidgetId, name: string, shift = false): Extract<WidgetEvent, { 
 
 function pointer(
   id: WidgetId,
-  phase: "down" | "move" | "up" | "cancel",
+  phase: "down" | "move" | "up" | "cancel" | "enter" | "leave",
   x: number,
   y: number,
 ): Extract<WidgetEvent, { type: "pointer" }> {
@@ -600,8 +600,15 @@ function slideOut(dock: DockLayout, title: string): WidgetNode {
   return box;
 }
 
-function mounted(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
-  const env = recordingEnvironment();
+function mounted(
+  options: {
+    persistKey?: string;
+    minWidth?: number;
+    minHeight?: number;
+    reducedMotion?: boolean;
+  } = {},
+) {
+  const env = recordingEnvironment(320, options.reducedMotion ?? true);
   const parts = fixture(options);
   env.environment.mount(parts.dock);
   return { ...env, ...parts };
@@ -705,6 +712,51 @@ test("hover shows a slide-out after a pause and hides it when the pointer leaves
   renderer.emit(pointer(box.id, "leave", 0, 0));
   scheduler.advance(1000);
   expect(dock.slidOut().get()).toBe("layers");
+});
+
+test("Enter on a hover-opened slide-out keeps it open and focuses it", () => {
+  const { dock, renderer, scheduler } = mounted();
+  dock.pin("layers");
+  const tab = stripTab(dock, "Layers");
+  const box = slideOut(dock, "Layers");
+  renderer.emit(pointer(tab.id, "enter", 0, 0));
+  scheduler.advance(300);
+  expect(dock.slidOut().get()).toBe("layers");
+
+  key(renderer, tab.id, "Enter");
+  expect(dock.slidOut().get()).toBe("layers");
+  expect(renderer.commands.some((c) => c.type === "focus" && c.id === box.id)).toBe(true);
+
+  // Pinned open: the pointer leaving no longer dismisses it.
+  renderer.emit(pointer(tab.id, "leave", 0, 0));
+  scheduler.advance(1000);
+  expect(dock.slidOut().get()).toBe("layers");
+
+  // A second Enter toggles the pinned-open slide-out shut.
+  key(renderer, tab.id, "Enter");
+  expect(dock.slidOut().get()).toBeNull();
+});
+
+test("reopening a slide-out during its close animation brings it back on screen", () => {
+  const { environment, dock, renderer, scheduler } = mounted({ reducedMotion: false });
+  dock.pin("layers");
+  const tab = stripTab(dock, "Layers");
+  press(renderer, tab.id);
+  scheduler.advance(16);
+  const box = slideOut(dock, "Layers");
+  expect(box.state.paint.transform?.translateX ?? 0).toBe(0);
+
+  press(renderer, tab.id);
+  expect(dock.slidOut().get()).toBeNull();
+  expect(box.state.paint.transform?.translateX).toBeGreaterThan(0);
+
+  press(renderer, tab.id);
+  scheduler.advance(16);
+  expect(dock.slidOut().get()).toBe("layers");
+  expect(box.state.paint.visibility).toBe("visible");
+  expect(box.state.paint.transform?.translateX ?? 0).toBe(0);
+  expect(box.state.paint.transform?.translateY ?? 0).toBe(0);
+  environment.dispose();
 });
 
 test("the slide-out's pushpin docks the panel where it was, content intact", () => {

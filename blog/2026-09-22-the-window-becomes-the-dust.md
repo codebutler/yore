@@ -115,6 +115,32 @@ Once the click landed on the real close button, the frames showed what they
 should: the intact part of the window stays sharp, and the dust coming off it
 carries the window's own colours.
 
+## Detour: the gate that wouldn't go green
+
+Review caught one real bug in the grid sizing: `Math.round` on both axes could
+go over `maxCells` (1000×900 gives 316×285 = 90,060) and could shrink a cell
+below `minPx`. `Math.floor` guarantees both limits. Then CI stayed red twice in
+a row, on tests nowhere near this change: the Calc renderer scenarios hit
+bun's 5 s timeout. `main` was failing the same way.
+
+Rerunning until it went green was an option, and an earlier PR had half taken
+it: it assumed a slow cold start and said sharing one CanvasKit would fix it.
+Measured, the scenarios still took 8.7 s and 10.2 s. Wrapping the renderer's
+entry points with timers pinned it down right away:
+
+```
+operations total 14082 ms {"Window.flush":"1127ms/42","renderer.draw":"1116ms/9","renderer.pointer":"11005ms/96"}
+```
+
+That's 115 ms per pointer event. A CPU profile showed why. `SceneLayout.flush`
+has no dirty tracking: every flush, a hover included, calls
+`invalidateMeasurement()` on every text node, and each measure built, shaped
+and laid out a new CanvasKit paragraph. Memoizing
+`SkiaParagraphText.measure` (a bounded LRU keyed on width, text and
+typography; failures never cached) took the scenarios from 14 s to 1 s. That
+shipped as its own PR, #1042. Dirty tracking in the layout itself is still
+open.
+
 ## Lessons
 
 - **If an effect should read as one thing turning into another, draw one
@@ -126,3 +152,6 @@ carries the window's own colours.
   with coherent noise for timing keeps the organic edge without losing identity.
 - **Time your screenshots before you trust a sequence.** A gap between tool
   calls looks exactly like a rendering jump.
+- **A test that times out "under load" is usually slow when idle too.**
+  Measure it before raising the timeout. Here the timeout was the only
+  visible symptom of a 115 ms hover.

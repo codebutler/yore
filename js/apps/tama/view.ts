@@ -156,7 +156,7 @@ export interface TamaView {
 }
 
 function tamaView(cx: ViewCx): TamaView {
-  const store = new TamaStore();
+  const store = new TamaStore(cx.window);
   void store.boot();
 
   cx.action("btn-a", () => store.tap(0));

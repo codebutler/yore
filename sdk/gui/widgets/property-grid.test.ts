@@ -105,6 +105,36 @@ test("PropertyGrid previews every keystroke and commits the gesture once", () =>
   mounted.dispose();
 });
 
+test("a clamped number preview does not replace the digits being typed", () => {
+  const renderer = new RecordingRenderer();
+  const values = signal({ size: 14 });
+  const grid = new PropertyGrid()
+    .sections([
+      {
+        id: "font",
+        specs: [{ key: "size", label: "FontSize", kind: "number", min: 6, max: 96 }],
+      },
+    ])
+    .bindValues(values)
+    .onEdit((edit) => {
+      if (edit.phase !== "preview" || edit.key !== "size") return;
+      const n = Number(edit.value);
+      values.set({ size: Math.max(6, Math.min(96, Math.round(n))) });
+    });
+  const mounted = grid.mount(renderer, "root");
+  const input = editors(grid)[0] as Input;
+  expect(input.getValue()).toBe("14");
+  renderer.emit({ type: "input", id: input.id, value: "1" });
+  expect(input.getValue()).toBe("1");
+  renderer.emit({ type: "input", id: input.id, value: "12" });
+  expect(input.getValue()).toBe("12");
+  values.set({ size: 14 });
+  expect(input.getValue()).toBe("12");
+  grid.abandonDraft();
+  expect(input.getValue()).toBe("14");
+  mounted.dispose();
+});
+
 test("PropertyGrid forwards the color row's preview, commit and cancel phases", async () => {
   const { environment, renderer } = recordingEnvironment();
   const edits: PropertyEdit[] = [];
@@ -186,4 +216,230 @@ test("PropertyGrid rebuilds rows when the sections signal changes", () => {
 
   expect(labels(grid)).toEqual(["Stroke", "Width"]);
   expect((editors(grid)[0] as Input).getValue()).toBe("2");
+});
+
+// ── Wrench F2 additions: more kinds, MIXED, sticky selection, type-to-edit, folding ──
+
+import { Checkbox } from "./checkbox.ts";
+import { TextArea } from "./text-area.ts";
+
+const controlSection = (): PropertySection => ({
+  id: "control",
+  label: "Control",
+  collapsible: true,
+  specs: [
+    { key: "name", label: "(Name)", kind: "text", category: "Misc", description: "Identifier." },
+    { key: "caption", label: "Caption", kind: "multiline" },
+    { key: "enabled", label: "Enabled", kind: "boolean" },
+    { key: "type", label: "Type", kind: "readonly" },
+    { key: "width", label: "Width", kind: "number", min: 1 },
+    { key: "backColor", label: "BackColor", kind: "color", unset: "Theme" },
+  ],
+});
+
+function allEditors(grid: PropertyGrid): WidgetNode[] {
+  const out: WidgetNode[] = [];
+  const walk = (widget: WidgetNode) => {
+    if (
+      widget instanceof Input ||
+      widget instanceof TextArea ||
+      widget instanceof Checkbox ||
+      widget instanceof Select ||
+      widget instanceof ColorPicker
+    )
+      out.push(widget);
+    for (const child of widget.childNodes) walk(child);
+  };
+  walk(grid);
+  return out;
+}
+
+test("PropertyGrid renders text, multiline, boolean, readonly and unsettable color rows", () => {
+  const renderer = new RecordingRenderer();
+  const edits: PropertyEdit[] = [];
+  const grid = new PropertyGrid()
+    .sections([controlSection()])
+    .values({
+      name: "Command1",
+      caption: "Go\nNow",
+      enabled: true,
+      type: "CommandButton",
+      width: 100,
+      backColor: "",
+    })
+    .onEdit((edit) => edits.push(edit));
+  const mounted = grid.mount(renderer, "root");
+  const [name, caption, enabled, width, color] = allEditors(grid);
+  expect(name).toBeInstanceOf(Input);
+  expect((name as Input).getValue()).toBe("Command1");
+  expect(caption).toBeInstanceOf(TextArea);
+  expect((caption as TextArea).getValue()).toBe("Go\nNow");
+  expect((enabled as Checkbox).isChecked()).toBe(true);
+  expect(labels(grid)).toContain("CommandButton");
+  expect(labels(grid)).toContain("Theme");
+  expect((color as ColorPicker).state.paint.opacity).toBe(0.35);
+
+  renderer.emit({ type: "input", id: name!.id, value: "Go" });
+  renderer.emit({ type: "change", id: name!.id, value: "Go", checked: null });
+  renderer.emit({ type: "change", id: enabled!.id, value: "", checked: false });
+  // A blank number never commits (tabbing through an empty row is not an edit).
+  renderer.emit({ type: "change", id: width!.id, value: "", checked: null });
+  const themeButton = grid.childNodes
+    .flatMap((n) => [...n.childNodes])
+    .flatMap((n) => [...n.childNodes])
+    .find((n) => n.state.content.text === "Theme");
+  renderer.emit({
+    type: "press",
+    id: themeButton!.id,
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(edits).toEqual([
+    { key: "name", value: "Go", phase: "preview" },
+    { key: "name", value: "Go", phase: "commit" },
+    { key: "enabled", value: false, phase: "commit" },
+    { key: "backColor", value: "", phase: "commit" },
+  ]);
+  mounted.dispose();
+});
+
+test("PropertyGrid blanks MIXED rows and keeps the selected key across a rebuild", () => {
+  const selected = signal<string | null>(null);
+  const sections = signal<readonly PropertySection[]>([controlSection()]);
+  const mixed = signal<ReadonlySet<string>>(new Set(["width", "enabled"]));
+  const grid = new PropertyGrid()
+    .bindSections(sections)
+    .values({ name: "Command1", enabled: true, width: 100 })
+    .bindMixed(mixed)
+    .bindSelectedKey(selected);
+  const mounted = grid.mount(new RecordingRenderer(), "root");
+  const [name, , enabled, width] = allEditors(grid);
+  expect((width as Input).getValue()).toBe("");
+  expect((enabled as Checkbox).isChecked()).toBe(false);
+  expect((name as Input).getValue()).toBe("Command1");
+
+  expect(grid.focusRow("width")).toBe(true);
+  expect(selected.get()).toBe("width");
+  const rows = grid.childNodes.filter((n) => n.childNodes.length > 1);
+  const widthRow = rows.find((n) => n.childNodes[0]?.state.content.text === "Width")!;
+  expect(widthRow.state.semantics.selected).toBe(true);
+  expect(
+    rows.find((n) => n.childNodes[0]?.state.content.text === "(Name)")!.state.semantics.selected,
+  ).toBe(false);
+
+  // Same key in the next object → still selected, still highlighted.
+  sections.set([{ ...controlSection(), id: "control2" }]);
+  expect(selected.get()).toBe("width");
+  const widthRow2 = grid.childNodes.find((n) => n.childNodes[0]?.state.content.text === "Width")!;
+  expect(widthRow2).not.toBe(widthRow);
+  expect(widthRow2.state.semantics.selected).toBe(true);
+
+  // The key vanishes with the object → the selection clears.
+  sections.set([
+    { id: "form", label: "Form", specs: [{ key: "caption", label: "Caption", kind: "text" }] },
+  ]);
+  expect(selected.get()).toBeNull();
+  expect(grid.focusRow("nope")).toBe(false);
+  mounted.dispose();
+});
+
+test("PropertyGrid focusRow with typed text seeds the editor and previews once", () => {
+  const renderer = new RecordingRenderer();
+  const edits: PropertyEdit[] = [];
+  const grid = new PropertyGrid()
+    .sections([controlSection()])
+    .values({ name: "Command1" })
+    .onEdit((edit) => edits.push(edit));
+  const mounted = grid.mount(renderer, "root");
+  expect(grid.focusRow("name", "G")).toBe(true);
+  const [name] = allEditors(grid);
+  expect((name as Input).getValue()).toBe("G");
+  expect(edits).toEqual([{ key: "name", value: "G", phase: "preview" }]);
+  expect(grid.selectedKey()).toBe("name");
+  // A readonly row has no editor to focus.
+  expect(grid.focusRow("type", "x")).toBe(false);
+  mounted.dispose();
+});
+
+test("PropertyGrid folds a collapsible band and remembers it across rebuilds", () => {
+  const renderer = new RecordingRenderer();
+  const sections = signal<readonly PropertySection[]>([controlSection()]);
+  const grid = new PropertyGrid().bindSections(sections);
+  const mounted = grid.mount(renderer, "root");
+  const header = grid.childNodes[0]!;
+  expect(header.childNodes[0]?.state.content.icon).toBe("chevron-down");
+  const rowHidden = () => grid.childNodes[1]!.state.layout.hidden;
+  expect(rowHidden()).toBeFalsy();
+  renderer.emit({
+    type: "press",
+    id: header.id,
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(rowHidden()).toBe(true);
+  expect(header.childNodes[0]?.state.content.icon).toBe("chevron-right");
+  sections.set([controlSection()]);
+  expect(grid.childNodes[1]!.state.layout.hidden).toBe(true);
+  // A section without `collapsible` gets no chevron (Burst's bands are unchanged).
+  sections.set([{ id: "plain", label: "Fill", specs: [{ key: "w", label: "W", kind: "number" }] }]);
+  expect(grid.childNodes[0]!.childNodes[0]?.state.content.icon).toBeUndefined();
+  mounted.dispose();
+});
+
+test("PropertyGrid rows never take the press: a checkbox inside keeps its own click", () => {
+  const selected = signal<string | null>(null);
+  const grid = new PropertyGrid()
+    .sections([controlSection()])
+    .values({ enabled: true })
+    .bindSelectedKey(selected);
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "root");
+  const enabled = allEditors(grid).find((n) => n instanceof Checkbox)!;
+  const walk = (n: WidgetNode): WidgetNode[] => [n, ...n.childNodes.flatMap(walk)];
+  // No ancestor of the checkbox inside the grid may register a press handler.
+  const ancestors = walk(grid).filter((n) => walk(n).includes(enabled) && n !== enabled);
+  expect(ancestors.some((n) => n.state.interactions.press)).toBe(false);
+  // A pointer-down on the row still selects its key.
+  const row = ancestors[ancestors.length - 1]!;
+  renderer.emit({
+    type: "pointer",
+    id: row.id,
+    phase: "down",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 0,
+    clientY: 0,
+    pressure: 0.5,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(selected.get()).toBe("enabled");
+  mounted.dispose();
+});
+
+test("PropertyGrid without bindSelectedKey keeps rows exactly as before (Burst)", () => {
+  const grid = new PropertyGrid().sections([fillSection()]);
+  const rows = grid.childNodes.filter((n) => n.childNodes.length > 1);
+  expect(rows.length).toBe(3);
+  for (const row of rows) {
+    expect(row.state.semantics.selected).toBeUndefined();
+    expect(row.state.interactions.pointer).toBeFalsy();
+    expect(row.childNodes[0]!.state.interactions.press).toBeFalsy();
+  }
+  // Binding later rebuilds the rows with selection tracking.
+  grid.bindSelectedKey(signal<string | null>(null));
+  const tracked = grid.childNodes.filter((n) => n.childNodes.length > 1);
+  expect(tracked[0]!.state.semantics.selected).toBe(false);
+  expect(tracked[0]!.childNodes[0]!.state.interactions.press).toBe(true);
 });

@@ -208,12 +208,12 @@ available, and no PR-verification PNG is committed.
 ## Gates and cleanup
 
 Final run after the kernel fix: `bun run lint`, `bun run format:check` and
-`bun run typecheck` pass. `bun test`: 3,524 pass, 1 fail - the migration
-idempotence test exceeding its explicit 15-second timeout (30.0 s here). By
-ruling (design note addendum) that timeout and the renderer-import category
-check's 5-second timeout are pre-existing on `main` and load-sensitive; the
-test gate is treated as green when only they fail. No unrelated timeout was
-changed.
+`bun run typecheck` pass. `bun test` is not green: 3,524 pass, 1 fail, and the
+command exits non-zero. The failure is the migration idempotence test exceeding
+its explicit 15-second timeout (30.0 s here). That timeout, and the
+renderer-import category check's 5-second timeout, are pre-existing on `main`
+and load-sensitive. That history explains the failure; it does not change the
+gate result. No unrelated timeout was changed.
 
 Earlier runs on this branch: 3,520 pass; then 3,522 pass with the migration
 timeout; a retry passed 3,521 with both known timeouts.

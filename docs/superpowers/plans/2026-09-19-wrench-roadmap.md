@@ -25,12 +25,18 @@ Design detail lives in the three sibling plans; this file is only the order.
   change; public signatures stay DOM-free.
 - Steps are independent unless "needs" says otherwise — they can run in
   parallel worktrees.
+- **`MdiArea` is app-specific, not an infrastructure step.** No existing app
+  has an MDI surface, so there is no proving consumer to convert in the same
+  PR. The widget lands with Wrench **F14** (its first consumer), and the
+  cascade/tile geometry is a tested leaf in that same PR. It is not a Track I
+  row and it is not an infra-only PR. The "existing-app consumer" rule and
+  the Track I definition of done do not apply to it.
 
 ## Track I — infrastructure
 
 | # | Shared piece | Proven on (same PR) | Then adopted by | Needs |
 |---|---|---|---|---|
-| **I1a** ✅ | **`CodeEditor` defaults** — CodeMirror re-vendor (`@codemirror/search`, `/autocomplete`, `/lint`); find/replace panel in OS chrome, bracket auto-close for every consumer; opt-in `.lineNumbers()`. [PR #1001](https://github.com/codebutler/pc/pull/1001). (Indent/outdent already existed via `indentWithTab`.) | **Scribe** (gutter); Text + Spin get find/close-brackets for free | — | — |
+| **I1a** (in progress) | **`CodeEditor` defaults** — CodeMirror re-vendor (`@codemirror/search`, `/autocomplete`, `/lint`); find/replace panel in OS chrome, bracket auto-close for every consumer; opt-in `.lineNumbers()`. [PR #1001](https://github.com/codebutler/pc/pull/1001) is open and unmerged, and it leaves I1b as a follow-up. This row is not done until that PR merges. (Indent/outdent already existed via `indentWithTab`.) | **Scribe** (gutter); Text + Spin get find/close-brackets for free | — | — |
 | **I1b** | **`CodeEditor.completions(scope)` + `.diagnostics([...])`** — closed-value setters; diagnostics carry 1-based lines, the renderer converts and clamps. | **Scribe** — completion fed by its Dictionary (`App.`, stdlib classes); Run errors become gutter marks, reusing its existing Wren error parsing | — | I1a |
 | **I2** | **Wren compile-only check** (spike, then helper in `js/wren/`): wrap source in an uncalled `Fn.new { … }` in a scratch VM. If the trick fails, record that and drop the row. | **Scribe** — syntax errors marked as you pause typing | droplets (pre-flight before register) | I1 |
 | **I3** | **`Console` widget** — scrolling output + prompt line + history, the REPL pane as a widget. | **Scribe** REPL pane; **droplets'** console window (`js/scripting/droplets.ts`) | Wrench Immediate window | — |
@@ -42,11 +48,9 @@ Design detail lives in the three sibling plans; this file is only the order.
 | **I10** | **Body-sized window mount** (content-box `width`/`height`, or a `Window` content-size command) in `js/gui-app.ts` / `app-mount.ts`. | **Slide** Play mode — deletes its `+16` / `+44` magic numbers | Wrench run windows | — |
 | **I11** | **DockLayout D1** (auto-hide, per-mode layouts) and **D2** (floating) | **Burst** | Wrench run-mode layout | I6 |
 | **I12** | **SplitView / TabbedPane / ListDetail housekeeping** (self-grow, slot −1px baked in, **persisted visibility**, `TabbedPane` hosting panes, `ListDetail` defaults). This — not docking — is how the simple panel apps (Scribe, Spin, Viewer, Machines, Internals, Filer, Text…) get their fixes. | the 34 call sites, mechanically | — | — |
-| **I13** | Small toolkit gaps found by the parity pass: vertical `Slider`, a subtree "non-focusable" modifier | first caller that needs each (Amp/Groove volume; `DesignSurface`) | Wrench | — |
+| **I13** | Small toolkit gap found by the parity pass: vertical `Slider` | first caller that needs it (Amp/Groove volume) | Wrench F3 | — |
 | **I15** | **Print a widget subtree** on `sdk/platform/print.ts` | an existing app with something worth printing (Sheet or Calendar) | Wrench F13 | — |
-| **I16** | **`MdiArea`** widget | no existing consumer — Wrench F14 is first; cascade/tile geometry lands earlier as a tested leaf | — | — |
-
-| **I14** | **`DesignSurface`** — proven on **Slide first** (decided 2026-09-19): Slide's object select / move / resize / create leave the renderer-owned `sdk/platform/slide-surface.ts` and run on the toolkit widget; text runs, the paint layer, and play mode stay where they are. **Own design note first** (the slide contract bundles all of these), then: geometry leaf + tests → widget + Slide author mode → reference-render parity across card/background layers, paint mode, and Play. | **Slide** | Wrench F1 | I13 (non-focusable subtree) |
+| **I14** | **`DesignSurface`** — proven on **Slide first** (decided 2026-09-19): Slide's object select / move / resize / create leave the renderer-owned `sdk/platform/slide-surface.ts` and run on the toolkit widget; text runs, the paint layer, and play mode stay where they are. The subtree non-focusable modifier (`SemanticsState.inert`, `Widget.inert`) lands in this same PR, with Slide as its proving consumer. I13 is only the vertical Slider (Wave 3). **Own design note first** (the slide contract bundles all of these), then: geometry leaf + tests → widget + Slide author mode (conversion, parity, and deletion of the replaced author path in one PR) → reference-render parity across card/background layers, paint mode, and Play. | **Slide** | Wrench F1 | — |
 
 `DesignSurface` is the largest Track I item and gates Wrench F1. It can run in
 parallel with everything else in Wave 1.
@@ -61,7 +65,7 @@ source of record (same rule as wine-assembly/executor: fixes go to the fork,
 | # | Piece | Proven on |
 |---|---|---|
 | **W0** | Run the Wren wasm under `bun test` (glue is `MODULARIZE`/ES6 with `FILESYSTEM=0` — likely only a loader shim). Unlocks executed tests for every Wren-side library (`Vb`, prelude, stdlib). | the existing `js/wren/stdlib/*.wren` get their first executed tests |
-| **W1** | **Worker-hosted VM**: `js/wren/` gains a worker backend behind the same `createVM` surface; host calls cross by message, blocking ones through the SAB/`Atomics.wait` pattern the WASI bridge already uses. A looping script no longer freezes the desktop, and one VM's modal dialog no longer stalls every other VM. | **Scribe** (an infinite loop stays killable), then droplets, Slide |
+| **W1** | **Worker-hosted VM, one worker per VM.** `js/wren/` gains a worker backend behind the same `createVM` surface; host calls cross by message, blocking ones through the SAB/`Atomics.wait` pattern the WASI bridge already uses. Each VM owns its worker, so `Atomics.wait` inside a blocking host call waits only that VM. A looping script no longer freezes the desktop, and one VM's modal dialog no longer stalls any other VM. | **Scribe** (an infinite loop stays killable), then droplets, Slide |
 | **W2** | **Debug hook** in the fork: per-line callback behind a flag, compiler-recorded local-name tables, fiber stack walk. Suspends through ASYNCIFY (or blocks the worker under W1). | **Scribe** gets breakpoints, step, locals first |
 | **W3** | **Watchdog** on W2's hook: instruction budget / wall clock → "not responding: End / Wait". | Scribe, droplets |
 
@@ -83,6 +87,9 @@ picker). That is the proof.
 
 ## Track F — Wrench, after Waves 1–2
 
+F4's Run is also gated on **W1** (one worker per VM). The code tab can be
+built against I1; Run does not interpret on the UI thread.
+
 Phases keep their numbers from the Wrench plan; what changes is how little
 each one has to invent.
 
@@ -91,12 +98,12 @@ each one has to invent.
 | F1 Designer skeleton | app spine, `form-model`, menubar | I14, I6, I5, I10 |
 | F2 Properties | specs per control, model undo, type-to-edit | I8 |
 | F3 Controls + Format | control modules, Format menu, Options | I9, I13 |
-| F4 Code + Run | `prelude`, `runtime`, Object/Procedure dropdowns | I1, I10 |
-| F5 Depth + tools | events/methods, `MsgBox`, Watches | I1, I2, I3, I4 |
+| F4 Code + Run | `prelude`, `runtime`, Object/Procedure dropdowns | I1, I10, W1 |
+| F5 Depth + tools | events/methods, `MsgBox.show`, Watches | I1, I2, I3, I4 |
 | F6 Menus · F7 Projects · F8 Containers + graphics · F9 `.frm` import/export · F10 Make App | as planned | I11 for run-mode layout |
 | F11 Control arrays · F12 Groups/References/Components/Add-Ins · F15 UserControls · F16 Data + OLE · F17 Fidelity · F19 Collaboration | as planned | — |
 | F13 Print | `PrintForm`, `Printer` | I15 |
-| F14 MDI | MDIForm runtime, IDE option | I16 |
+| F14 MDI | `MdiArea` (app-specific; this PR is the consumer), MDIForm runtime, IDE option | — |
 | F18 Debugger | Debug menu, Locals, Call Stack | W2 (+W1) |
 
 ## Definition of done for Track I

@@ -198,6 +198,37 @@ test("DocumentTabs releaseContent hands a live pane back without disposing it", 
   mounted.dispose();
 });
 
+test("bindActive after bindTabs still updates the selected tab", () => {
+  const list = signal<readonly Tab[]>([tab("a"), tab("b")]);
+  const active = signal<string | null>("a");
+  const tabs = new DocumentTabs<Tab>().bindTabs(list).bindActive(active);
+  const renderer = new RecordingRenderer();
+  const mounted = tabs.mount(renderer, "root");
+  const rows = stripRows(tabs);
+  expect(rows[0]!.state.semantics.selected).toBe(true);
+  expect(rows[1]!.state.semantics.selected).toBe(false);
+  expect(rows[0]!.state.semantics).toMatchObject({ role: "tab", focusable: true });
+
+  active.set("b");
+  expect(rows[0]!.state.semantics.selected).toBe(false);
+  expect(rows[1]!.state.semantics.selected).toBe(true);
+
+  renderer.emit({
+    type: "key",
+    id: rows[0]!.id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(active.get()).toBe("a");
+  expect(rows[0]!.state.semantics.selected).toBe(true);
+
+  mounted.dispose();
+});
+
 test("DocumentTabs shows its empty state only while the list is empty", () => {
   const list = signal<readonly Tab[]>([]);
   const active = signal<string | null>(null);

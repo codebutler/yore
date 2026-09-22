@@ -33,7 +33,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { alertDialog, confirmDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { openBrowse } from "./browse-window.ts";
@@ -71,6 +71,8 @@ export function buildWireView(window: Window, opts: WireViewOpts): WireViewHandl
 }
 
 function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
+  // Shared-folder warnings belong to Wire's own window.
+  const dlg = dialogsFor(cx.window);
   const store = opts.store;
 
   // ---- Peer context menu (shared: results user cell + hot list rows) --------
@@ -509,10 +511,10 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         cell: (r) =>
           smallBtn("Remove", async () => {
             if (store.rootCount() <= 1) {
-              await alertDialog("You must share at least one folder.", { title: "Wire" });
+              await dlg.alert("You must share at least one folder.", { title: "Wire" });
               return;
             }
-            const ok = await confirmDialog(`Remove ${r.path} from your shared folders?`, {
+            const ok = await dlg.confirm(`Remove ${r.path} from your shared folders?`, {
               title: "Stop sharing?",
             });
             if (ok) store.removeShareRoot(r.path);
@@ -530,7 +532,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     });
     if (!path) return;
     if (!path.startsWith("/Home/")) {
-      await alertDialog("Shared folders must live under /Home.", { title: "Wire" });
+      await dlg.alert("Shared folders must live under /Home.", { title: "Wire" });
       return;
     }
     store.addShareRoot(path);

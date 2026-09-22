@@ -159,6 +159,10 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
         hasCustomAvatar = true;
         preview.src(stagedUrl);
       } catch (err) {
+        // Deliberately a screen modal, NOT a sheet on the Chirp window: this
+        // fires from inside the Edit Profile SHEET, and openDialog cancels the
+        // existing sheet when a second one opens on the same parent — which
+        // would destroy the half-filled profile form to show an error about it.
         if (err instanceof MediaTooLargeError) {
           await alertDialog(
             `That image is too large. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
@@ -494,6 +498,8 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
 
   async function onDelete(row: UploadAuditRow): Promise<void> {
     if (row.deletedAt) return;
+    // Screen modal on purpose — raised from inside the Chirp Settings sheet;
+    // a second sheet on the same parent would tear that settings window down.
     const ok = await confirmDialog(
       "Ask the Blossom server to delete this blob?\n\n" +
         "This only removes the copy on that server. Other servers and notes " +

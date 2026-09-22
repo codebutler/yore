@@ -38,7 +38,7 @@ import {
 } from "../../document-window.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
-import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
@@ -207,12 +207,19 @@ export function create() {
           },
         }),
     );
-    // `mountToolkitWindow` only calls `build()` (above) on a fresh mount —
-    // a cache hit (same instanceKey already mounted) skips it, so `view` is
-    // `undefined` and there's nothing new to wire (matches the pre-toolkit
-    // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
+    // `mountToolkitWindow` only calls `build()` on a fresh mount. A cache hit
+    // (same instanceKey) skips it, so `view` is undefined and the window is
+    // already wired — but the open still has to raise that window. Text and
+    // Sheet do the same on their instanceKey cache.
     const mountedWin = win;
-    if (!view) return;
+    if (!view) {
+      showWindowGroup(mountedWin);
+      setTimeout(
+        () => getWindowInstance(mountedWin, scribeWindowInstanceKey)?.view.focusEditor(),
+        80,
+      );
+      return;
+    }
     const created: ScribeEntry = {
       win: mountedWin,
       view,
@@ -228,7 +235,6 @@ export function create() {
       unfollow: null,
       ready: null,
       runErrors: null,
-      libraryClasses: new Set<string>(),
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),
@@ -266,7 +272,7 @@ export function create() {
   let completionScopePromise: Promise<ReturnType<typeof buildCompletionScope>> | null = null;
   function loadCompletionScope(): Promise<ReturnType<typeof buildCompletionScope>> {
     return (completionScopePromise ||= loadStdlibSource()
-      .then((source) => buildCompletionScope(APPS as AppsRegistry, source))
+      .then((source) => buildCompletionScope(APPS, source))
       .catch((e: unknown) => {
         // Completion is a convenience; a failed stdlib fetch must not stop
         // the editor from opening. Retry on the next window.
@@ -280,10 +286,7 @@ export function create() {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
-    void loadCompletionScope().then((scope) => {
-      entry.libraryClasses = new Set(scope.symbols.map((s) => s.name));
-      entry.view.setCompletions(scope);
-    });
+    void loadCompletionScope().then((scope) => entry.view.setCompletions(scope));
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {

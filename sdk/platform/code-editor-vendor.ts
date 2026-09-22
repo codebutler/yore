@@ -177,6 +177,11 @@ const highlightStyle = HighlightStyle.define([
   { tag: tags.variableName, color: "rgb(var(--c-fg))" },
 ]);
 
+// A CodeMirror theme sheet has no stylesheet URL, so a relative mask
+// resolves against the document. PR previews live under a subpath; an
+// absolute URL built from this module keeps the icon on that same origin.
+const closeIconUrl = new URL("../../img/icons/pixelarticons/close.svg", import.meta.url).href;
+
 const baseTheme = EditorView.theme({
   "&": {
     height: "100%",
@@ -220,10 +225,22 @@ const baseTheme = EditorView.theme({
   ".cm-panels.cm-panels-top": { borderBottom: "1px solid rgb(var(--c-accent) / 0.3)" },
   ".cm-panel.cm-search": { padding: "6px 28px 6px 8px" },
   ".cm-panel.cm-search label": { fontSize: "inherit", cursor: "var(--cursor-pointer)" },
+  // CodeMirror paints the panel's close control as a literal "×". Mask that
+  // glyph out and use the same pixelart close icon as the rest of the chrome.
   ".cm-panel.cm-search [name=close]": {
-    color: "rgb(var(--c-fg) / 0.6)",
+    color: "transparent",
+    fontSize: "0",
+    lineHeight: "0",
+    width: "16px",
+    height: "16px",
+    padding: "0",
+    border: "none",
+    overflow: "hidden",
+    backgroundColor: "rgb(var(--c-fg) / 0.6)",
+    backgroundImage: "none",
+    mask: `url("${closeIconUrl}") center / contain no-repeat`,
+    WebkitMask: `url("${closeIconUrl}") center / contain no-repeat`,
     cursor: "var(--cursor-pointer)",
-    fontSize: "18px",
   },
   // CodeMirror gives its panel controls their own light faces (.cm-textfield is
   // white, .cm-button a grey gradient) that out-specify the adopted base
@@ -431,6 +448,20 @@ type LangKey = keyof typeof LANGS;
  *   extensions?: Extension[],
  * }} opts
  */
+/** Where a bare-word completion starts, or null when there is nothing to offer.
+ *  `matchBefore` cannot see an empty prefix, so an explicit trigger (Ctrl-Space)
+ *  with no identifier yet completes at the cursor; a typed prefix completes
+ *  over that word. */
+export function bareWordCompletionFrom(
+  matched: { from: number; to: number } | null,
+  pos: number,
+  explicit: boolean,
+): number | null {
+  if (matched && matched.from !== matched.to) return matched.from;
+  if (!explicit) return null;
+  return pos;
+}
+
 export function createCodeEditor({
   parent,
   doc = "",
@@ -498,8 +529,13 @@ export function createCodeEditor({
     }
 
     const word = context.matchBefore(/[A-Za-z_]\w*$/);
-    if (!word || (word.from === word.to && !context.explicit)) return null;
-    return { from: word.from, options: completionOptions(scope), validFor: /^\w*$/ };
+    const from = bareWordCompletionFrom(
+      word ? { from: word.from, to: word.to } : null,
+      context.pos,
+      context.explicit,
+    );
+    if (from === null) return null;
+    return { from, options: completionOptions(scope), validFor: /^\w*$/ };
   }
 
   // CodeMirror binds Enter to acceptCompletion for us (completionKeymap at
@@ -576,13 +612,20 @@ export function createCodeEditor({
         ...extensions,
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !suppress) {
-            // Local user edit = a transaction with a CM "input" or "delete"
-            // userEvent. Remote applies from y-codemirror's ySync dispatch
-            // carry no userEvent (just a ySyncAnnotation), so they don't
-            // count — that's what keeps the dirty flag clean during collab.
+            // Local user edit = a transaction with a CM "input", "delete",
+            // "undo", or "redo" userEvent. Remote applies from y-codemirror's
+            // ySync dispatch carry no userEvent (just a ySyncAnnotation), so
+            // they don't count — that's what keeps the dirty flag clean
+            // during collab.
             if (
               onUserEdit &&
-              u.transactions.some((tr) => tr.isUserEvent("input") || tr.isUserEvent("delete"))
+              u.transactions.some(
+                (tr) =>
+                  tr.isUserEvent("input") ||
+                  tr.isUserEvent("delete") ||
+                  tr.isUserEvent("undo") ||
+                  tr.isUserEvent("redo"),
+              )
             ) {
               onUserEdit();
             }

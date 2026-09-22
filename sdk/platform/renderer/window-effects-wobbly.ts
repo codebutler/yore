@@ -6,7 +6,7 @@
 //   • the window's permanent html-in-canvas host is dropped from the desktop
 //     composite (`setWindowHostSkipped(win, true, { hide: false })`) — it keeps
 //     painting, it just stops being drawn, so we own the pixels;
-//   • the host's warm bitmap is re-uploaded as a texture EVERY frame, so a
+//   • the host's bitmap is re-uploaded as a texture on EVERY host paint, so a
 //     wobbling window is live, not a frozen screenshot — a clock keeps ticking
 //     and a video keeps playing while it jiggles, exactly like Compiz;
 //   • the lattice is evaluated as a bicubic Bézier patch onto a 16×16 mesh and
@@ -180,12 +180,10 @@ type WobbleRun = {
   host: HTMLCanvasElement;
   model: WobbleModel;
   tex: WebGLTexture;
-  /** Backing-store size of the last upload — see the resize note in `draw`. */
-  texW: number;
-  texH: number;
-  /** Debug counters: frames uploaded vs. frames the texture was held. */
+  /** Unsubscribes the host-paint upload — see `onHostPainted`. */
+  unwatchPaint: () => void;
+  /** Debug counter: texture uploads (one per host paint). */
   uploads: number;
-  heldFrames: number;
   positions: Float32Array;
   /** The window's CSS drop shadow, drawn as a second (offset, flat) pass. */
   shadow: ReturnType<typeof windowEffectsCompositor.shadow>;
@@ -225,34 +223,36 @@ function maxLag(model: WobbleModel) {
   return worst;
 }
 
+/**
+ * Live pixels: the host is skipped from the desktop composite but still
+ * painting, so its bitmap is the window's current content (DPR-sized, so
+ * already device resolution). Upload it from the host's paint callback — the
+ * only moment it is guaranteed current. Sampling it from rAF instead races
+ * resize: the backing store is resized (which CLEARS it) after the frame's
+ * paint and repainted after the next rAF, so during a resize drag rAF almost
+ * always sees a blank canvas. Holding the texture on those frames left the
+ * wobble scaling a stale picture for the whole drag, then snapping on release.
+ * Redraw immediately so the new pixels don't wait a frame for the next rAF.
+ */
+function onHostPainted(run: WobbleRun) {
+  if (run.done) return;
+  const st = _stage;
+  if (!st || !(run.host.width > 0) || !(run.host.height > 0)) return;
+  try {
+    updateTexture(st.gl, run.tex, run.host);
+    run.uploads++;
+    draw(run);
+  } catch (err) {
+    console.warn("[wobbly] upload failed:", (err as Error).message);
+    finish(run);
+  }
+}
+
 function draw(run: WobbleRun) {
   const st = stage();
   if (!st) return;
   const { gl } = st;
   const { vw, vh } = sizeStage(st);
-
-  // Live pixels: the host is skipped from the desktop composite but still
-  // painting, so its bitmap is this frame's window content. The backing store
-  // is DPR-sized, so this is already device resolution.
-  //
-  // EXCEPT on the frame its backing store was just resized: assigning
-  // `canvas.width` CLEARS the canvas, and the host repaints later in the same
-  // frame — after rAF. Uploading then means a blank texture for one frame,
-  // which is the flicker while resizing a window. The size change is an exact
-  // tell, so hold the previous texture and pick the new pixels up next frame
-  // (one frame of a slightly stretched texture, instead of a hole).
-  const hw = run.host.width;
-  const hh = run.host.height;
-  if (hw > 0 && hh > 0) {
-    if (hw === run.texW && hh === run.texH) {
-      updateTexture(gl, run.tex, run.host);
-      run.uploads++;
-    } else {
-      run.texW = hw;
-      run.texH = hh;
-      run.heldFrames++;
-    }
-  }
 
   evaluateMesh(run.model, MESH, MESH, run.positions);
   for (let i = 0; i < run.positions.length; i += 2) {
@@ -311,6 +311,7 @@ function finish(run: WobbleRun, restore = true) {
   run.done = true;
   if (run.raf) cancelAnimationFrame(run.raf);
   run.raf = 0;
+  run.unwatchPaint();
   const st = _stage;
   if (st) {
     st.gl.deleteTexture(run.tex);
@@ -361,9 +362,9 @@ function frame(run: WobbleRun, now: number) {
       rect: `${Math.round(rect.left)},${Math.round(rect.top)} ${Math.round(rect.width)}×${Math.round(rect.height)}`,
       lag: Math.round(maxLag(run.model)),
       releasing: run.releasing,
-      // uploads vs held: a "held" frame is one where the host's backing store
-      // had just been resized (and therefore cleared) — see draw().
-      tex: `${run.uploads}up/${run.heldFrames}held`,
+      // Host paints uploaded so far. During a resize drag this should climb
+      // about once per frame; a flat count means paints are not landing.
+      uploads: run.uploads,
     });
   }
 
@@ -431,12 +432,10 @@ export function beginWobble(
     win: handle,
     host,
     model,
-    // Seeded from the host's warm bitmap; `draw` re-uploads it every frame.
+    // Seeded from the host's warm bitmap; every host paint re-uploads it.
     tex: textureFromCanvas(st.gl, host.width > 0 && host.height > 0 ? host : blankSource()),
-    texW: host.width,
-    texH: host.height,
+    unwatchPaint: () => {},
     uploads: 0,
-    heldFrames: 0,
     positions: new Float32Array((MESH + 1) * (MESH + 1) * 2),
     shadow: compositor.shadow(handle),
     raf: 0,
@@ -447,6 +446,7 @@ export function beginWobble(
     done: false,
   };
   _run = run;
+  run.unwatchPaint = compositor.onHostPainted(handle, () => onHostPainted(run));
 
   // Draw the first frame synchronously so the overlay is up in the same task
   // the host left the composite — otherwise the window blinks out for a frame.

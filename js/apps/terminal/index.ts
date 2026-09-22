@@ -13,7 +13,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
 import { appWindows } from "../../app-registry.ts";
-import { confirmDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
@@ -69,7 +69,7 @@ export function create() {
                   // Always a chooser — never dial a discovered peer implicitly.
                   void (async () => {
                     const { pickRemoteServer } = await import("./remote-picker.ts");
-                    const peer = await pickRemoteServer();
+                    const peer = await pickRemoteServer(win);
                     if (peer) await driver.newTab({ shell: "remote", peer });
                   })();
                   return;
@@ -145,7 +145,7 @@ export function create() {
       const n = inst.store.count();
       if (n <= 1) return true;
       return Boolean(
-        await confirmDialog(`Close this terminal? ${n} tabs will be closed.`, {
+        await dialogsFor(win).confirm(`Close this terminal? ${n} tabs will be closed.`, {
           title: "Close Terminal",
           okLabel: "Close",
         }),

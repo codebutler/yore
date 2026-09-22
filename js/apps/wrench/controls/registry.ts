@@ -5,7 +5,7 @@
 // layer, run mode (F4) places it in a plain window and wires events.
 
 import { label } from "./label.ts";
-import { commandButton } from "./command-button.ts";
+import { button } from "./button.ts";
 import type { ControlType } from "./types.ts";
 
 export type {
@@ -13,13 +13,14 @@ export type {
   ControlMode,
   ControlType,
   EventSpec,
+  PropCategory,
   PropSpec,
   PropValue,
 } from "./types.ts";
-export { COMMON_PROPS } from "./types.ts";
+export { COMMON_PROPS, commonDefaults } from "./types.ts";
 
-/** Toolbox order (VB6's: Label before CommandButton). */
-export const CONTROL_TYPES: readonly ControlType[] = [label, commandButton];
+/** Toolbox order (VB6's: Label before the button). */
+export const CONTROL_TYPES: readonly ControlType[] = [label, button];
 
 export function controlType(type: string): ControlType {
   const found = CONTROL_TYPES.find((k) => k.type === type);

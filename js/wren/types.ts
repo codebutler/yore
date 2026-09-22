@@ -2,6 +2,8 @@ export type WrenVM = {
   id: number;
   /** 0 = success, 1 = compile error, 2 = runtime error. */
   interpret(source: string): Promise<number>;
+  /** False after dispose, or after a worker dies on its own. */
+  alive(): boolean;
   /** Worker: terminates immediately. Main: frees after the current host call. */
   dispose(): void;
 };
@@ -12,6 +14,8 @@ export type VMOptions = {
   stdlib?: boolean;
   write?: (text: string) => void;
   onError?: (type: number, module: string, line: number, message: string) => void;
+  /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
+  onLibrarySettled?: () => void;
   methods?: Record<string, (arg: string) => unknown>;
   /** Worker results transfer ownership of their ArrayBuffer to the VM. */
   binMethods?: Record<string, (arg: Uint8Array) => unknown>;

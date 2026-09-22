@@ -39,6 +39,8 @@ export class VirtualList<T, K = T> extends ScrollView {
   readonly #heights = new Map<K, number>();
   #offsets: number[] = [0];
   #resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Row to keep at the top of the viewport while a width change remeasures. */
+  #pinnedIndex: number | null = null;
 
   #rebuildOffsets(): void {
     this.#offsets = [0];
@@ -64,6 +66,21 @@ export class VirtualList<T, K = T> extends ScrollView {
     return low;
   }
 
+  /** Keep the viewport inside the content after rows or the viewport shrink.
+   * A width-change anchor is only an estimate until rows remeasure, so that
+   * clamp must keep the pin. A clamp after real measurements, or after the
+   * collection shrinks, means the anchor is past the new end. */
+  #clampScroll(keepAnchor = false): void {
+    const next = Math.min(
+      this.#scrollTop,
+      Math.max(0, this.#offset(this.#data.length) - this.#viewportHeight),
+    );
+    if (next === this.#scrollTop) return;
+    this.#scrollTop = next;
+    if (!keepAnchor) this.#pinnedIndex = null;
+    if (this.lifecycle === "mounted") this.scrollTo(0, this.#scrollTop);
+  }
+
   constructor(
     source: ReadSignal<readonly T[]>,
     opts: VirtualListOptions<T, K>,
@@ -81,17 +98,25 @@ export class VirtualList<T, K = T> extends ScrollView {
       .child(this.#spacer)
       .onScrollEvent((event) => {
         if (event.id !== this.id) return;
+        if (event.top !== this.#scrollTop) this.#pinnedIndex = null;
         this.#scrollTop = Math.max(0, event.top);
         this.#renderWindow();
       })
       .onResize((event) => {
         if (event.id !== this.id) return;
         if (this.#measureRows && event.width !== this.#viewportWidth) {
+          const anchor = this.#viewportWidth > 0 ? this.#indexAt(this.#scrollTop) : 0;
           this.#viewportWidth = event.width;
           this.#heights.clear();
           this.#rebuildOffsets();
+          if (anchor > 0) {
+            this.#pinnedIndex = anchor;
+            this.#scrollTop = this.#offset(anchor);
+            this.scrollTo(0, this.#scrollTop);
+          }
         }
         this.#viewportHeight = Math.max(0, event.height);
+        this.#clampScroll(this.#pinnedIndex !== null);
         this.#renderWindow();
       });
     this.own(() => {
@@ -106,24 +131,56 @@ export class VirtualList<T, K = T> extends ScrollView {
           for (const key of this.#heights.keys()) if (!keys.has(key)) this.#heights.delete(key);
           this.#rebuildOffsets();
         }
-        this.#scrollTop = Math.min(
-          this.#scrollTop,
-          Math.max(0, this.#offset(this.#data.length) - this.#viewportHeight),
-        );
+        this.#clampScroll();
         this.#renderWindow();
       }),
     );
   }
 
-  scrollToIndex(index: number): void {
+  override scrollTo(left: number, top: number): this {
+    const next = Math.max(0, top);
+    // Widget.scrollTo only sends a command. Without this, a restored offset
+    // keeps realizing the first rows until a later scroll sample arrives.
+    if (next !== this.#scrollTop) {
+      this.#scrollTop = next;
+      this.#renderWindow();
+    }
+    return super.scrollTo(left, this.#scrollTop);
+  }
+
+  /** Put `index` at the top, seeding measured heights so wrapped rows keep their offset. */
+  restoreTop(index: number, heights: readonly number[]): void {
     if (!this.#data.length) return;
+    if (this.#measureRows) {
+      for (let i = 0; i < this.#data.length; i++) {
+        const height = heights[i] ?? 0;
+        const value = this.#data[i];
+        if (value !== undefined && height > 0) this.#heights.set(this.#key(value, i), height);
+      }
+      this.#rebuildOffsets();
+    }
+    this.scrollToIndex(index);
+    this.#pinnedIndex = Math.max(0, Math.min(this.#data.length - 1, Math.floor(index)));
+  }
+
+  scrollToIndex(index: number): boolean {
+    if (!this.#data.length) return false;
+    // A later measurement must not yank the viewport back to a row pinned
+    // by an earlier width change. Console follow scrolls here.
+    this.#pinnedIndex = null;
     const target = Math.max(0, Math.min(this.#data.length - 1, Math.floor(index)));
     this.#scrollTop = Math.min(
       this.#offset(target),
       Math.max(0, this.#offset(this.#data.length) - this.#viewportHeight),
     );
     this.#renderWindow();
-    this.scrollTo(0, this.#scrollTop);
+    const result = this.invokeRenderer({
+      type: "scroll-to",
+      id: this.id,
+      left: 0,
+      top: this.#scrollTop,
+    });
+    return result.type === "scrolled" && result.moved;
   }
 
   /** Reports the measured/estimated extent after a collection layout change. */
@@ -186,6 +243,14 @@ export class VirtualList<T, K = T> extends ScrollView {
               this.#resizeTimer = setTimeout(() => {
                 this.#resizeTimer = undefined;
                 this.#rebuildOffsets();
+                if (this.#pinnedIndex !== null) {
+                  const top = this.#offset(this.#pinnedIndex);
+                  if (top !== this.#scrollTop) {
+                    this.#scrollTop = top;
+                    this.scrollTo(0, top);
+                  }
+                }
+                this.#clampScroll();
                 this.#renderWindow();
               }, 0);
             });

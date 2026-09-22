@@ -69,6 +69,18 @@ const IDLE_MS = 5000;
 // ephemeral runs). Keyed by registry id; inode is the VFS record id so
 // renames inside the Droplets folder re-key cleanly on rescan.
 const registered = new Map<string, { inode: unknown }>();
+// The console window is a singleton, so a later create() can adopt the cached
+// frame without the builder running. The Console built the first time has to
+// outlive that closure or append drops every line.
+const dropletConsoles = new WeakMap<Window, Console>();
+
+/** The console built into a cached window, when this instance's builder did not run. */
+export function adoptedDropletConsole(
+  built: Console | null,
+  remembered: Console | null,
+): Console | null {
+  return built ?? remembered;
+}
 
 function inodeRegisteredAs(inode: unknown) {
   for (const [id, rec] of registered) {
@@ -111,6 +123,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
           },
           (consoleWindow) => {
             conOut = new Console({ prompt: false, appearance: "transcript" });
+            dropletConsoles.set(consoleWindow, conOut);
             consoleWindow
               .flexCol()
               .h("100%")
@@ -119,6 +132,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
           },
         );
         conWin = mounted.win;
+        conOut = adoptedDropletConsole(conOut, dropletConsoles.get(conWin) ?? null);
       }
       showWindowGroup(conWin);
     }
@@ -174,7 +188,10 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     }
 
     function isVisible() {
-      return !!(conWin && !conWin.frameState().closed && !conWin.frameState().minimized);
+      // frameState() throws once the console window is detached.
+      if (!conWin || conWin.lifecycle !== "mounted") return false;
+      const state = conWin.frameState();
+      return !state.closed && !state.minimized;
     }
 
     // Files routed here by the file-opener (creator = droplet id) and

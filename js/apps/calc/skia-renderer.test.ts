@@ -1,9 +1,9 @@
 import { CORE_FONT_ASSETS, WINDOW_TYPOGRAPHY } from "../../../sdk/platform/font-assets.ts";
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Label, Window } from "../../../sdk/gui/toolkit.ts";
+import { Box, Label, Window } from "../../../sdk/gui/toolkit.ts";
 import { WindowBody } from "../../../sdk/gui/widgets/window-body.ts";
 import type { WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { Engine } from "./engine.ts";
@@ -13,6 +13,13 @@ import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
 import { SkiaWidgetRenderer } from "../../../sdk/platform/renderer/skia-renderer.ts";
 import type { ThemePalette } from "../../../sdk/platform/renderer/skia-painter.ts";
 import { windowFrameNode as frameOf } from "../../../sdk/gui/internal/window-frame/frame-node.ts";
+
+// Real CanvasKit software rendering, one shared kit per file. Measured on a
+// loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
+// 2-vCPU CI runner took 5-13s for the same tests and tripped bun's 5s default
+// on main and on every open PR (Sep 22). The cost is the assertion's own
+// raster work, so the timeout covers it rather than the test shrinking.
+setDefaultTimeout(30_000);
 
 const kit = await init({
   locateFile: (name) =>
@@ -377,6 +384,44 @@ test("collapsed or detached calculator content cannot retain focus or activate",
     expect(app.tree.focus).toBeNull();
     expect(() => detached.activate()).toThrow("not mounted");
     expect(app.engine.display.get()).toBe("77");
+  } finally {
+    app.dispose();
+  }
+});
+
+test("an inert ancestor cancels a press and is not a hit target", () => {
+  const app = calculator();
+  try {
+    const id = app.button("7");
+    const button = app.node(id);
+    const parent = button.parent!;
+    const rect = app.tree.rect(id);
+    const point = { x: rect.left + 2, y: rect.top + 2 };
+    app.renderer.pointer(app.tree, { type: "down", ...point });
+    expect(app.tree.focus).toBe(id);
+    parent.inert(true);
+    app.root.flush();
+    expect(app.tree.focus).toBeNull();
+    expect(app.tree.pressed).toBeNull();
+    expect(app.tree.pointerId).toBeNull();
+    app.renderer.pointer(app.tree, { type: "up", ...point });
+    button.focus();
+    button.activate();
+    app.root.flush();
+    expect(app.tree.focus).toBeNull();
+    expect(app.engine.display.get()).toBe("0");
+
+    parent.inert(false);
+    app.root.flush();
+    const overlay = new Box().absolute().left(0).top(0).w(400).h(500).inert();
+    app.root.append(overlay);
+    app.root.flush();
+    app.click("7");
+    expect(app.engine.display.get()).toBe("7");
+    overlay.inert(false);
+    app.root.flush();
+    app.click("8");
+    expect(app.engine.display.get()).toBe("7");
   } finally {
     app.dispose();
   }

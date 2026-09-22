@@ -16,6 +16,7 @@ import {
   dockTabs,
   dockFloating,
   dropRect,
+  clampFloatRect,
   floatPanel,
   floatingOf,
   groupsIn,
@@ -369,6 +370,46 @@ describe("reconcile", () => {
     const value = burst();
     expect(reconcile(value, ["props", "layers"], value)).toBe(value);
   });
+
+  test("a new panel the default auto-hides is pinned, not docked", () => {
+    const persisted = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props"])], [1, 240]));
+    const fallback = pinPanel(
+      dockLayout(
+        dockSplit("x", [dockCenter(), dockTabs(["props"]), dockTabs(["output"])], [1, 220, 180]),
+      ),
+      "output",
+      "left",
+    );
+    const next = reconcile(persisted, ["props", "output"], fallback);
+    expect(shape(next)).toEqual({ x: ["C", "props"] });
+    expect(next.autoHide.left).toEqual(["output"]);
+    expect(isPanelVisible(next, "output")).toBe(false);
+    expect(isPanelOpen(next, "output")).toBe(true);
+    expect(next.autoHideSize.output).toBe(DOCK_DEFAULT_PX);
+    expect(next.lastPosition.output).toEqual(fallback.lastPosition.output);
+    expect(shape(unpinPanel(next, "output"))).toEqual(shape(unpinPanel(fallback, "output")));
+
+    const sized = reconcile(
+      persisted,
+      ["props", "output"],
+      resizeAutoHide(fallback, "output", 164),
+    );
+    expect(sized.autoHide.left).toEqual(["output"]);
+    expect(sized.autoHideSize.output).toBe(164);
+
+    const docked = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["output"])], [1, 240]));
+    const stays = reconcile(docked, ["output"], fallback);
+    expect(isPanelVisible(stays, "output")).toBe(true);
+    expect(autoHideSideOf(stays, "output")).toBeNull();
+
+    const closed = closePanel(
+      dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props", "output"])], [1, 240])),
+      "output",
+    );
+    const kept = reconcile(closed, ["props", "output"], fallback);
+    expect(kept.hidden).toEqual(["output"]);
+    expect(autoHideSideOf(kept, "output")).toBeNull();
+  });
 });
 
 describe("auto-hide", () => {
@@ -613,6 +654,20 @@ describe("floating", () => {
     const fromStrip = floatPanel(pinPanel(burst(), "props"), "props", rect);
     expect(fromStrip.autoHide.right).toEqual([]);
     expect(shape(dockFloating(fromStrip, "props"))).toEqual(shape(burst()));
+  });
+
+  test("clampFloatRect keeps a titlebar inside the work area", () => {
+    const area = { width: 800, height: 600 };
+    const rect = { x: 4000, y: 3000, width: 220, height: 320 };
+    expect(clampFloatRect(rect, area)).toEqual({ x: 768, y: 568, width: 220, height: 320 });
+    expect(clampFloatRect({ x: -400, y: -80, width: 220, height: 320 }, area)).toEqual({
+      x: 0,
+      y: 0,
+      width: 220,
+      height: 320,
+    });
+    expect(clampFloatRect(rect, { width: 0, height: 0 })).toEqual(rect);
+    expect(clampFloatRect({ ...rect, width: 0 }, area)).toEqual({ ...rect, width: 0 });
   });
 
   test("bad geometry and the center token are refused", () => {

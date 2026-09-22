@@ -8,7 +8,7 @@
 import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { toggleAppVisibility } from "../../app-registry.ts";
-import { confirmDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { now } from "../../time.ts";
 
 import {
@@ -241,14 +241,16 @@ export function create() {
     instanceOriginalStart: number | undefined,
     win: Window,
   ): Promise<void> {
+    // Deleting an event is a question about THIS calendar window — a sheet.
+    const dlg = dialogsFor(win);
     try {
       if (isRecurring && instanceOriginalStart != null) {
-        const choice = await confirmDialog(
+        const choice = await dlg.confirm(
           "Delete only this occurrence? OK deletes this one; Cancel will then ask about the entire series.",
           { title: "Delete event", okLabel: "Only this", cancelLabel: "Cancel" },
         );
         if (!choice) {
-          const all = await confirmDialog("Delete the ENTIRE series instead?", {
+          const all = await dlg.confirm("Delete the ENTIRE series instead?", {
             title: "Delete series",
             okLabel: "Delete series",
             cancelLabel: "Cancel",

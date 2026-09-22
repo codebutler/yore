@@ -6,6 +6,7 @@ import {
   writePersistentValue,
 } from "../../platform/renderer/persistent-storage.ts";
 import type { Rect } from "../../platform/renderer/types.ts";
+import { viewport } from "../../platform/viewport.ts";
 import {
   DOCK_GUIDE_SIZE,
   DOCK_MIN_PX,
@@ -13,6 +14,7 @@ import {
   activatePanel,
   autoHideExtent,
   autoHideSideOf,
+  clampFloatRect,
   closePanel,
   dockFloating,
   dockPanel,
@@ -26,6 +28,7 @@ import {
   isPanelOpen,
   isPanelVisible,
   moveFloating,
+  nearestSide,
   nodeAt,
   parse,
   pathOfPanel,
@@ -111,6 +114,12 @@ export interface DockFloatRequest {
   /** The tool window's close button was pressed: the DockLayout docks the
    *  panel back where it floated from, then closes the window. */
   readonly onClose: () => void;
+  /** False for a float reopened from a saved layout: its first show must
+   *  leave focus with the owner. A float the user just asked for omits this. */
+  readonly focus?: boolean;
+  /** The owner window is closing. Drop the float without docking it, so the
+   *  persisted arrangement stays floating. */
+  readonly onOwnerClose?: () => void;
 }
 
 /** Mounts and closes floating tool windows. `sdk/gui` cannot mount a window,
@@ -185,6 +194,9 @@ interface FloatShell {
   toolRow: Box | null;
   /** The geometry last applied to or reported by the window. */
   rect: DockFloatRect;
+  /** The layout value this open started against. A later value (close, pin,
+   *  reset, re-dock) means the open must not float the panel when it resolves. */
+  epoch: DockLayoutValue;
   readonly disposers: Dispose[];
   closed: boolean;
 }
@@ -268,6 +280,33 @@ function rectOf(rect: DockFloatRect): DockFloatRect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }
 
+/** Where a panel sits, ignoring siblings that moved. Two docked panels on the
+ *  same edge share a home, so one of them floating does not look like the
+ *  other moved. */
+function panelHome(value: DockLayoutValue, panel: string): string {
+  if (floatingOf(value, panel)) return "floating";
+  const side = autoHideSideOf(value, panel);
+  if (side) return `strip:${side}`;
+  if (isPanelVisible(value, panel)) return `docked:${nearestSide(value.root, panel)}`;
+  return "closed";
+}
+
+/** A float that has not opened yet is abandoned when that panel is pinned,
+ *  unpinned, moved to another edge, or closed. An explicit float of a panel
+ *  that was already closed is the request itself, so it stays pending while
+ *  the panel remains closed. Another panel's float, a tab, or a splitter
+ *  leaves this panel's home alone. Reset and mode switches abandon opening
+ *  floats separately. */
+function pendingFloatSuperseded(
+  start: DockLayoutValue,
+  current: DockLayoutValue,
+  panel: string,
+): boolean {
+  if (floatingOf(current, panel)) return false;
+  if (!isPanelOpen(start, panel)) return isPanelOpen(current, panel);
+  return panelHome(start, panel) !== panelHome(current, panel);
+}
+
 function sameRect(a: DockFloatRect, b: DockFloatRect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
@@ -305,6 +344,9 @@ export class DockLayout extends Box {
   readonly #centerSlot: Box;
   readonly #shellHost: Box;
   readonly #park: Box;
+  /** Where a floating panel's live host waits until its tool window exists.
+   *  Not display:none — a parked host would drop scroll, focus, and caret. */
+  readonly #floatHold: Box;
   #guides: GuideOverlay | null = null;
   readonly #stage: Box;
   readonly #strips: Record<DockSide, Box>;
@@ -359,7 +401,8 @@ export class DockLayout extends Box {
       .children([this.#strips.left, this.#stage, this.#strips.right]);
     this.#centerSlot = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
     this.#park = new Box().hidden();
-    this.children([this.#strips.top, middle, this.#strips.bottom, this.#park]);
+    this.#floatHold = new Box().absolute().inset(0).visibility("hidden").pointerEvents("none");
+    this.children([this.#strips.top, middle, this.#strips.bottom, this.#park, this.#floatHold]);
 
     // Only the current mode's value is a dependency: building a panel's
     // content must not subscribe the render to whatever signals it reads.
@@ -481,6 +524,7 @@ export class DockLayout extends Box {
 
   /** Restore the current mode's default arrangement. */
   reset(): this {
+    this.#abandonOpeningFloats();
     const { defaultLayout } = this.#mode_();
     return this.#apply(() => reconcile(defaultLayout, [...this.#panels.keys()], defaultLayout));
   }
@@ -497,6 +541,7 @@ export class DockLayout extends Box {
     if (!this.#modes.has(name)) throw new Error(`unknown dock mode "${name}"`);
     if (name === untrack(() => this.#mode.get())) return this;
     this.#closeFlyout({ animate: false });
+    this.#abandonOpeningFloats();
     this.#mode.set(name);
     return this;
   }
@@ -613,10 +658,18 @@ export class DockLayout extends Box {
         else moves.push(this.#buildPinned(panel, side, autoHideExtent(value, panel)));
       }
     }
-    // Floating panels whose tool window is up move into it.
+    // Floating panels whose tool window is up move into it. Until that window
+    // exists, stage the live host in the float hold (attached, not
+    // display:none) so a restored float keeps scroll, focus, and caret.
     for (const entry of value.floating) {
       const shell = this.#floats.get(entry.panel);
+      const panelEntry = this.#panels.get(entry.panel);
       if (shell?.body) moves.push(() => this.#placeFloating(shell));
+      else if (panelEntry?.built) {
+        moves.push(() => {
+          if (panelEntry.host.parent !== this.#floatHold) this.#floatHold.child(panelEntry.host);
+        });
+      }
     }
     if (moves.length) {
       this.flush();
@@ -630,7 +683,7 @@ export class DockLayout extends Box {
       const held =
         isPanelVisible(value, id) ||
         (autoHideSideOf(value, id) && this.#pinned.has(id)) ||
-        (floatingOf(value, id) && this.#floats.get(id)?.body);
+        floatingOf(value, id) !== null;
       if (entry.built && !held && entry.host.parent !== this.#park) this.#park.child(entry.host);
     }
     const kept = new Set(next.values());
@@ -678,7 +731,10 @@ export class DockLayout extends Box {
         if (candidate.kind !== "tabs" || claimed.has(candidate)) continue;
         if (candidate.node.panels.join("\u0000") !== panels) continue;
         candidate.node = node;
-        if (node.active !== candidate.widget.activePanel()) this.#entry(node.active);
+        if (node.active !== candidate.widget.activePanel()) {
+          const entry = this.#entry(node.active);
+          if (entry) candidate.widget.setItemTools(node.active, entry.tools ?? []);
+        }
         candidate.widget.setActivePanel(node.active);
         this.#syncPanes(candidate.widget, node.panels);
         shell = candidate;
@@ -756,7 +812,8 @@ export class DockLayout extends Box {
     });
     const frame = new DockPanelFrame(items, node.active)
       .onActivate((panel) => {
-        this.#entry(panel);
+        const entry = this.#entry(panel);
+        if (entry) frame.setItemTools(panel, entry.tools ?? []);
         this.#syncPanes(frame, node.panels);
         this.#apply((value) => activatePanel(value, panel));
       })
@@ -842,8 +899,25 @@ export class DockLayout extends Box {
       }
     });
     shell.dividers.forEach((divider, index) => {
-      divider.value(Math.round(shell.sizes[index]!), 0, undefined);
+      const before = node.children[index]!;
+      const after = node.children[index + 1]!;
+      // A center-bearing split stores the center child as the sentinel weight
+      // 1 and every other child in pixels. When the center sits before this
+      // divider, the separator's position is the following fixed child's size.
+      const now =
+        centered && hasCenter(before) && !hasCenter(after)
+          ? shell.sizes[index + 1]!
+          : shell.sizes[index]!;
+      divider.value(Math.round(now), 0, undefined);
     });
+  }
+
+  /** Slide-out floor for `side`: the panel's declared minimum on that axis,
+   *  and never below the global dock floor. */
+  #autoHideMin(panel: string, side: DockSide): number {
+    const spec = this.#panels.get(panel)?.spec;
+    const declared = (side === "left" || side === "right" ? spec?.minWidth : spec?.minHeight) ?? 0;
+    return Math.max(DOCK_MIN_PX, declared);
   }
 
   #minExtent(node: DockTree, axis: "x" | "y"): number {
@@ -903,6 +977,10 @@ export class DockLayout extends Box {
       label: "Resize panels",
       onDragStart: begin,
       onDragMove: move,
+      onDragCancel: () => {
+        shell.sizes = [...startSizes];
+        this.#applySizes(shell, shell.node);
+      },
       onKey: (key, big) => {
         begin();
         const stride = big ? 80 : 8;
@@ -1108,7 +1186,7 @@ export class DockLayout extends Box {
       const before = side === "right" || side === "bottom";
       container.children(before ? [handle, frame] : [frame, handle]);
     }
-    shell.divider!.value(extent, DOCK_MIN_PX, undefined);
+    shell.divider!.value(extent, this.#autoHideMin(shell.panel, side), undefined);
   }
 
   #buildFlyoutDivider(panel: string, axis: "x" | "y"): SplitDivider & { axis: "x" | "y" } {
@@ -1121,7 +1199,10 @@ export class DockLayout extends Box {
       const room = pinned.side === "left" || pinned.side === "right" ? stage.width : stage.height;
       const sign = pinned.side === "right" || pinned.side === "bottom" ? -1 : 1;
       const extent = Math.round(
-        Math.max(DOCK_MIN_PX, Math.min(room - STRIP_PX * 2, start + sign * delta)),
+        Math.max(
+          this.#autoHideMin(panel, pinned.side),
+          Math.min(room - STRIP_PX * 2, start + sign * delta),
+        ),
       );
       this.#placePinned(pinned, pinned.side, extent);
     };
@@ -1540,26 +1621,64 @@ export class DockLayout extends Box {
     };
   }
 
+  /** Drop tool windows that have not opened yet. Reset and a mode switch
+   *  replace the arrangement; applying the in-flight `floatPanel` afterwards
+   *  would write that float into the replacement. */
+  #abandonOpeningFloats(): void {
+    const opening: FloatShell[] = [];
+    for (const shell of this.#floats.values()) if (!shell.window) opening.push(shell);
+    for (const shell of opening) {
+      shell.closed = true;
+      this.#floats.delete(shell.panel);
+    }
+  }
+
   /** Float a panel that is not floating yet: open its tool window first, and
    *  only once it is up move the panel into the value — so the content goes
    *  straight from its dock frame into the window, never through the park. */
   #beginFloat(panel: string, rect: DockFloatRect): void {
     if (this.#floats.has(panel)) return;
     this.#entry(panel);
-    this.#openFloat(panel, rect, () => this.#apply((value) => floatPanel(value, panel, rect)));
+    const epoch = this.value();
+    this.#openFloat(
+      panel,
+      rect,
+      epoch,
+      () => {
+        const shell = this.#floats.get(panel);
+        if (!shell || shell.closed) return;
+        this.#apply((value) => floatPanel(value, panel, rect));
+      },
+      true,
+    );
   }
 
   /** Open (or re-open after a reload or mode switch) the tool windows the
    *  value lists, and close the ones it no longer does. */
   #syncFloats(value: DockLayoutValue): void {
     for (const shell of this.#floats.values()) {
-      if (!floatingOf(value, shell.panel) && shell.window) this.#closeFloat(shell);
+      if (floatingOf(value, shell.panel)) continue;
+      if (shell.window) this.#closeFloat(shell);
+      else if (pendingFloatSuperseded(shell.epoch, value, shell.panel)) {
+        // Pinned, moved, or closed while the window was opening. Another
+        // panel's float, a tab, or a splitter keeps this open alive: the
+        // panel is not in `floating` until this open finishes.
+        shell.closed = true;
+        this.#floats.delete(shell.panel);
+      }
     }
     if (!this.#floatHost || this.lifecycle !== "mounted") return;
     for (const entry of value.floating) {
       const shell = this.#floats.get(entry.panel);
-      if (!shell) this.#openFloat(entry.panel, entry, null);
-      else if (shell.window && !sameRect(shell.rect, entry)) {
+      if (!shell) {
+        const clamped = clampFloatRect(rectOf(entry), viewport());
+        if (!sameRect(clamped, entry)) {
+          // Persist the corrected rect, then let the re-render open it once.
+          this.#apply((current) => moveFloating(current, entry.panel, clamped));
+          return;
+        }
+        this.#openFloat(entry.panel, clamped, value, null, false);
+      } else if (shell.window && !sameRect(shell.rect, entry)) {
         shell.rect = rectOf(entry);
         shell.window.setGeometry({
           left: entry.x,
@@ -1571,7 +1690,13 @@ export class DockLayout extends Box {
     }
   }
 
-  #openFloat(panel: string, rect: DockFloatRect, onReady: (() => void) | null): void {
+  #openFloat(
+    panel: string,
+    rect: DockFloatRect,
+    epoch: DockLayoutValue,
+    onReady: (() => void) | null,
+    focus: boolean,
+  ): void {
     const host = this.#floatHost;
     const owner = this.#ownerWindow();
     const spec = this.#panels.get(panel)?.spec;
@@ -1582,6 +1707,7 @@ export class DockLayout extends Box {
       body: null,
       toolRow: null,
       rect: rectOf(rect),
+      epoch,
       disposers: [],
       closed: false,
     };
@@ -1596,6 +1722,10 @@ export class DockLayout extends Box {
         onClose: () => {
           if (this.#floats.get(panel) === shell) this.dock(panel);
         },
+        onOwnerClose: () => {
+          if (this.#floats.get(panel) === shell) this.#closeFloat(shell);
+        },
+        focus,
       })
       .then(
         (window) => {
@@ -1603,8 +1733,15 @@ export class DockLayout extends Box {
             host.close(window);
             return;
           }
+          const current = this.value();
+          if (pendingFloatSuperseded(shell.epoch, current, panel)) {
+            shell.closed = true;
+            if (this.#floats.get(panel) === shell) this.#floats.delete(panel);
+            host.close(window);
+            return;
+          }
           this.#wireFloat(shell, window);
-          if (onReady) onReady();
+          if (onReady && !floatingOf(this.value(), panel)) onReady();
           else if (floatingOf(this.value(), panel)) this.#placeFloating(shell);
           else this.#closeFloat(shell);
         },

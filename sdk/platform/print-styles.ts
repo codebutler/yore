@@ -27,6 +27,7 @@
 // re-pointing the variables is enough; a widget that hard-codes a literal RGB
 // keeps that literal.
 
+import type { PrintOptions } from "./renderer/types.ts";
 import { ACCENT_IDS, themePalette, themeSurfaces, type AccentId } from "./theme-palette.ts";
 
 /** On every ancestor of the printed subtree, up to and including `<body>`. */
@@ -35,20 +36,22 @@ export const PRINT_PATH_CLASS = "yore-print-path";
 export const PRINT_TARGET_CLASS = "yore-print-target";
 /** On `<html>` for the duration of the print. */
 export const PRINT_DOC_CLASS = "yore-printing";
+/** On a canvas snapshot printed in place of a retained widget. Hidden on
+ *  screen; the print sheet reveals it. */
+export const PRINT_SNAPSHOT_CLASS = "yore-print-snapshot";
 /** The `<style>` id that keys the document sheet's one-time injection. */
 export const PRINT_STYLE_ID = "yore-print-subtree-style";
 
-/** Closed page-setup values a program may choose. */
-export interface PrintPageSetup {
-  readonly orientation?: "portrait" | "landscape";
-  readonly margin?: "normal" | "narrow" | "none";
-}
+/** Closed page-setup values a program may choose. `title` is accepted so a
+ *  caller can pass the public `PrintOptions` object; it is not page geometry
+ *  and is applied by `printSubtree` as the document title. */
+export type PrintPageSetup = PrintOptions;
 
 const MARGINS = { normal: "0.75in", narrow: "0.4in", none: "0" } as const;
 
 /** `@page` for the requested setup. Both properties are omitted when the
  *  program expressed no preference, so the browser's own defaults win. */
-export function printPageCss(setup: PrintPageSetup): string {
+export function printPageCss(setup: PrintOptions): string {
   const lines: string[] = [];
   if (setup.orientation) lines.push(`size: ${setup.orientation};`);
   if (setup.margin) lines.push(`margin: ${MARGINS[setup.margin]};`);
@@ -178,6 +181,12 @@ html.${doc} .${path} > *:not(.${path}):not(.${target}) { display: none !importan
 html.${doc} .${path} {${UNCLAMP}}
 html.${doc} .${target} {${TARGET_RELEASE}${COLOR_EXACT}}
 html.${doc} .${target} * {${COLOR_EXACT}}
+html.${doc} .${PRINT_SNAPSHOT_CLASS} {
+  visibility: visible !important;
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+}
 ${fragmentationCss(`html.${doc} .${target}`)}
 }`;
 }

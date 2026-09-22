@@ -148,9 +148,10 @@ unwound into stores — the audit that closed it is the reference for what
   selection, marquee, eight-handle resize, grid snapping and immutable
   gesture proposals. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
-  its first content capabilities and, since S4, Slide's default author view
-  (`localStorage["yore.slide.designSurface"]="0"` opts back into the old
-  `Slide`-widget author path until S5 deletes it).
+  its first content capabilities and Slide's only author view: the old
+  renderer-owned author path (`DomSlideSurface` selection/drag/edit code and
+  the `yore.slide.designSurface` flag) was deleted in S5. `Slide` is now the
+  player only (in-window Play, Present, PDF); do not put authoring back in it.
   `SlideObjectView.bindEditing(signal)` edits a text object in place while it
   is the `interact` item (the artboard un-clips; the item's own presses never
   dismiss); the result arrives as an `onTextEdit` value.
@@ -341,7 +342,10 @@ unwound into stores — the audit that closed it is the reference for what
   geometry is in the layout value (`floating`, per mode) and persists. The float
   is OWNED by the layout's `Window` (typed `Window.owner`, never a title match):
   stacked above it, hidden while it is minimized/hidden/off-desktop, destroyed
-  with it. Without a float host there is no Float row and a drag released
+  with it. A float reopened from a saved layout does not take the owner's
+  focus; a float the user just asked for does. Pinning, moving to another
+  edge, or closing a panel while its tool window is still opening wins over
+  that in-flight float. Without a float host there is no Float row and a drag released
   outside the layout cancels, exactly as before. The drag guides are a
   body-level surface in the `dockGuide` z-band (`sdk/platform/z-bands.ts` —
   the ONE desktop z table; `css/tokens.css` mirrors it under test), so they
@@ -356,7 +360,13 @@ unwound into stores — the audit that closed it is the reference for what
   used by the desktop, icon-grid, preview, and screensaver hosts respectively;
   applications should not construct them directly. `SplitView` (two panes + draggable
   divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full
-  TreeView surface: nodes/expanded/value, dnd, context menu, keyboard),
+  TreeView surface: nodes/expanded/value, dnd, context menu, keyboard — ONE
+  Tab stop with roving selection: Up/Down/Home/End/PageUp/PageDown walk the
+  visible rows and report `onSelect` without the click's expand-on-select,
+  Right expands or enters the first child, Left collapses or climbs to the
+  parent, Enter does what a click does; an `onKeys` callback that calls
+  `preventDefault` still wins, and a consumed arrow never reaches
+  `Window.onKey`),
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`,
@@ -436,15 +446,31 @@ unwound into stores — the audit that closed it is the reference for what
   settings-network's byte-diff), `PropertyGrid` (the two-column name/value
   inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
-  record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
-  out. Shipped row kinds are `number`, `enum` and `color`; the union is
-  additive (Wrench's Properties window grows it with text/boolean/readonly/
-  font/list plus per-spec category+description). Structure rebuilds only when
-  the SECTIONS change, so a values-only push never rebuilds the row being
-  dragged. `content`/`tools` are the composition slots for what a row cannot
-  express — an align bar, style chips, an "+ Add" select — and the grid OWNS
-  and disposes them, so build them fresh per push. Burst's Properties panel is
-  the consumer; its `color` row is a `ColorPicker`),
+  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }`
+  edits out. `cancel` carries the value the gesture opened with, so a consumer
+  that has been applying previews can restore it; only editors that can be
+  abandoned (the color popover's Escape or click-away) ever emit it. Row kinds: `number`, `enum`, `color` (+ `unset: "Theme"` — a clear
+  affordance that commits `""`), `text`, `multiline`, `boolean`, `readonly`;
+  the union is additive (F3 adds font/list/path). Every spec may carry
+  `category`/`description`, which the grid ignores — Alphabetic/Categorized
+  and a description strip are APP composition over the same specs (Wrench's
+  `props.ts`). The grid owns what that composition needs: `bindSelectedKey`
+  (the row the user is on; kept across a sections rebuild when the key
+  survives — the "sticky property"; opt-in, so a grid that never binds it —
+  Burst's — keeps its rows untouched. Rows select on pointer-DOWN, never with
+  a row `onClick`: a press handler on a row makes it the renderer's press
+  target and starves a checkbox inside it of its own toggle), `focusRow(key, typed?)` (type-to-edit
+  from a designer: seeds a text-shaped editor and previews once),
+  `bindMixed(keys)` (a multi-selection's differing values render blank; an
+  edit still emits so the app applies it to all), and `collapsible` sections
+  whose folded state survives rebuilds. Structure rebuilds only when the
+  SECTIONS change, so a values-only push never rebuilds the row being dragged
+  — keep the sections signal independent of the document (key it on the
+  selected TYPES, not the selected objects). `content`/`tools` are the
+  composition slots for what a row cannot express — an align bar, style
+  chips, an "+ Add" select — and the grid OWNS and disposes them, so build
+  them fresh per push. Burst's Properties panel and Wrench's Properties
+  window are the consumers; the `color` row is a `ColorPicker`),
   `ColorPicker`/`ColorPickerPanel` (roadmap I9 — the toolkit's replacement for
   `<input type="color">`, which no longer exists anywhere in the tree and is
   gate-blocked from returning. `ColorPicker` is the swatch BUTTON: give it the
@@ -485,7 +511,9 @@ unwound into stores — the audit that closed it is the reference for what
   helpers directly. `js/folder-view.js`'s icon mode is the reference
   consumer, shared by Filer and the file picker),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
-  scrolling single-select list — cards), `HtmlDocument`/`HtmlView` (an in-process own-content
+  scrolling single-select list — cards, terminal's remote picker; one Tab
+  stop whose rows never take focus: a click focuses the list, and the same
+  navigation keys as `Tree` move the selection through `onChange`), `HtmlDocument`/`HtmlView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
   `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
   always consumed — for rendered-markdown links; help's article pane); for
@@ -549,7 +577,7 @@ unwound into stores — the audit that closed it is the reference for what
   focus back as an ordinary observation on the widget. `TerminalSurface` and
   `RichTextEditor` declare it too; a new capability widget with a private
   focusable peer should do the same, and wire its renderer realization's
-  `capabilityFocus`), `Button.icon(name,label?)` (tinted icon+label action);
+  `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**
@@ -638,7 +666,10 @@ unwound into stores — the audit that closed it is the reference for what
   raw `Window.onKey` only when the keymap genuinely can't express it.
 - **No held references.** Events carry values/bounds (`ClickInfo`); handlers
   close over data, not widgets; keyboard nav scrolls by model index
-  (`container.scrollChildIntoView(idx)`), not via a Map of tile widgets.
+  (the widget reveals its own row — `Tree`/`SelectList` call
+  `scrollIntoView()` on the row they already own; app code never holds one),
+  not via a Map of tile widgets. Shared list-key policy lives in
+  `sdk/gui/list-navigation.ts`.
 - `cx.new` (entities) and `cx.listener` are available but optional — calc is
   the reference use; don't force them where a plain signal/closure reads better.
 

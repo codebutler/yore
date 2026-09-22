@@ -16,7 +16,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { pickPath } from "../../file-picker.ts";
-import { promptDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import {
   loadShares,
   addShare,
@@ -49,6 +49,8 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "dispose"> {
+  // The new-folder prompt belongs to this control panel's window.
+  const dlg = dialogsFor(cx.window);
   const shares = signal<ShareRecord[]>([]);
   const status = signal("");
   const joinDraft = signal("");
@@ -76,7 +78,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
   }
 
   async function onCreate(): Promise<void> {
-    const name = await promptDialog("Name for this synced folder:", {
+    const name = await dlg.prompt("Name for this synced folder:", {
       title: "New Synced Folder",
       defaultValue: "Documents Sync",
       okLabel: "Create",

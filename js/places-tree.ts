@@ -28,6 +28,7 @@ import type { VfsEntry } from "./vfs/entries.ts";
 import { glyphForEntry } from "./icon-glyph.ts";
 import { supportsHostMounts, mountHostFolder, isHostMount } from "./vfs/host-mount.ts";
 import { Icon } from "../sdk/gui/toolkit.ts";
+import type { DialogParent } from "./dialog.ts";
 
 export interface TreeNodeData {
   id: string;
@@ -109,7 +110,14 @@ export interface TreeStoreController {
   destroy(): void;
 }
 
-export function createTreeStore(opts: { onChange: () => void }): TreeStoreController {
+export function createTreeStore(opts: {
+  onChange: () => void;
+  /** The window this tree is shown in, read lazily — a host mounts its tree
+   *  before its own window resolves. Forwarded to the icon menu so its dialogs
+   *  sheet onto that window, matching the folder body's menu. The file picker
+   *  passes nothing (its own dialog is already a sheet). */
+  parent?: () => DialogParent;
+}): TreeStoreController {
   const rootNode: TreeNodeData = {
     id: "/",
     label: "Yore Computer",
@@ -342,7 +350,10 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
     const { openIconMenu } = await import("./icon-menu.ts");
     if (typeof entry !== "object" || entry === null) return;
     const value = entry as { id: string; type: string; path: string };
-    await openIconMenu(x, y, value, { onOpen: () => onOpen(value.path) });
+    await openIconMenu(x, y, value, {
+      onOpen: () => onOpen(value.path),
+      parent: opts.parent?.() ?? null,
+    });
   }
 
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;

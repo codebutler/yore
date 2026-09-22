@@ -387,9 +387,8 @@ async function morphResize(window: WindowHandle, apply: () => void): Promise<voi
 }
 
 function wobble(window: WindowHandle, grab: { readonly x: number; readonly y: number } | null) {
-  // beginWobble answers null when hosts are off, but only once it has an
-  // element. A closed host has nothing to look up, and a handle that was
-  // never realized has no element — so decline before native().
+  // Hosts off is the normal case, and it must not touch the native element.
+  // beginWobble returns null for the same reason, but only after native().
   if (!windowEffectsCompositor.hostsEnabled()) return null;
   return beginWobble(native(window), grab);
 }

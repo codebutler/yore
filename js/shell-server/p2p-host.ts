@@ -47,6 +47,9 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
 
   let ok = false;
   try {
+    // Screen modal by design: this arrives UNBIDDEN from the network. A sheet on
+    // some window could be minimized or hidden behind others, and the user would
+    // never see a request to hand out a shell on their computer.
     ok = !!(await confirmDialog(`${who} wants a remote shell on this Yore computer.`, {
       title: "Remote shell",
       okLabel: "Allow",

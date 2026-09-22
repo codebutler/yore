@@ -97,7 +97,7 @@ export function blankForm(): FormDoc {
 
 // ── Naming ────────────────────────────────────────────────────────────────
 
-/** `Command1`, `Command2`, … — the first free ordinal for the type's prefix,
+/** `Button1`, `Button2`, … — the first free ordinal for the type's prefix,
  *  counting every existing name (any type) so two types sharing a prefix
  *  can never collide. */
 export function nextName(type: string, controls: readonly ControlSpec[]): string {
@@ -277,7 +277,17 @@ export function setCode(doc: FormDoc, code: string): FormDoc {
 
 // ── Serialization ─────────────────────────────────────────────────────────
 
-const PROP_ORDER = ["caption", "enabled", "visible"] as const;
+const PROP_ORDER = [
+  "caption",
+  "enabled",
+  "visible",
+  "toolTip",
+  "tag",
+  "foreColor",
+  "backColor",
+  "fontSize",
+  "fontBold",
+] as const;
 
 function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
@@ -325,6 +335,15 @@ function num(value: unknown, what: string): number {
   return value;
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** A missing or non-hex colour is the theme, so paint never sees a bad string. */
+function formBackColor(value: unknown): string | null {
+  if (value == null) return null;
+  const text = str(value, "form.backColor");
+  return HEX_COLOR.test(text) ? text : null;
+}
+
 function str(value: unknown, what: string): string {
   if (typeof value !== "string") throw new FormParseError(`${what} must be a string.`);
   return value;
@@ -336,10 +355,25 @@ function propValue(value: unknown, what: string): PropValue {
   throw new FormParseError(`${what} must be a string, number, boolean, or null.`);
 }
 
+/** Older and foreign spellings of a control type → the registry's type id.
+ *  VB6 (and the pre-rename Toolbox) called the push button `CommandButton`;
+ *  Wrench's is `Button`, stored as `"button"`. F9's `.frm` import maps VB's
+ *  class names through this same table. Unknown names pass through, so the
+ *  caller still reports them. */
+const TYPE_ALIASES: Readonly<Record<string, string>> = {
+  commandbutton: "button",
+  "command-button": "button",
+  command: "button",
+};
+
+export function migrateControlType(type: string): string {
+  return TYPE_ALIASES[type.toLowerCase()] ?? type;
+}
+
 function parseControl(raw: unknown, index: number): ControlSpec {
   const at = `controls[${index}]`;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
-  const type = str(raw.type, `${at}.type`);
+  const type = migrateControlType(str(raw.type, `${at}.type`));
   if (!CONTROL_TYPES.some((k) => k.type === type))
     throw new FormParseError(
       `Unknown control type "${type}" at ${at}. This file may need a newer Wrench.`,
@@ -389,7 +423,7 @@ export function parseForm(text: string): FormDoc {
     width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
     height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
     resizable: raw.form.resizable === undefined ? blank.resizable : Boolean(raw.form.resizable),
-    backColor: raw.form.backColor == null ? null : str(raw.form.backColor, "form.backColor"),
+    backColor: formBackColor(raw.form.backColor),
   };
   if (!NAME_RE.test(form.name))
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);

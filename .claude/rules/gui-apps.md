@@ -401,6 +401,51 @@ unwound into stores — the audit that closed it is the reference for what
 - `cx.new` (entities) and `cx.listener` are available but optional — calc is
   the reference use; don't force them where a plain signal/closure reads better.
 
+## Printing (`Widget.print`, roadmap I15)
+
+Any widget prints itself and everything under it:
+
+```ts
+listWrap.print({ title: "Tasks — All", margin: "normal" });
+```
+
+`PrintOptions` is closed and all-optional — `title` (the browser's page header
+and "Save as PDF" filename, restored afterwards), `orientation`
+(`portrait`/`landscape`), `margin` (`normal`/`narrow`/`none`). Omitting a field
+leaves the browser's own default. Tasks' toolbar and Page's File ▸ Print are
+the two consumers.
+
+- **An app never writes print CSS.** The renderer marks the ancestor chain from
+  the widget up to `<body>`, and the shared sheet
+  (`sdk/platform/print-styles.ts`) hides everything off that chain, un-clamps
+  what is on it, forces `print-color-adjust: exact` (without it Chromium drops
+  `background-color` and every mask-tinted `.px-*` icon disappears), and adds
+  the fragmentation rules (`break-inside: avoid` on rows/list items,
+  `thead` repeats, headings stick to their content). A tall subtree paginates.
+- **Dark mode prints dark-on-white.** The sheet re-points the theme tokens at
+  the LIGHT palette for the current accent, regenerated from
+  `theme-palette.ts` — not a hand-rolled palette. The renderer emits token
+  colours as `rgb(var(--c-fg) / α)`, so this reaches every widget; a widget
+  that hard-codes a literal RGB keeps it.
+- **Nothing is cloned or captured**, so a field's current value, a canvas's
+  pixels and a list scrolled past its window all print as shown — and the live
+  UI is untouched (the rules exist only inside `@media print`; measured at 0
+  differing pixels across an apply/revert cycle, with focus preserved).
+- **Choose the subtree, not the window.** Tasks prints its list, not its
+  toolbar/filter tabs/status bar. An app may still hide one thing inside the
+  printed subtree from a profile sheet it already owns (Page hides its find
+  bar via `.yore-print-target [role="search"]`).
+- **Debugging.** `localStorage["yore.print.hold"] = "1"` makes a print apply
+  its classes and sheets and then stop — no `window.print()`, no revert — until
+  `yorePrint.release()`. Headless Chromium has no print dialog and the revert
+  runs on the next tick, so this is the only way to screenshot or PDF-export
+  the print document, and it is how the "live UI unchanged" check is taken.
+- **Honest gaps.** Virtualized content (`CodeEditor`, `VirtualList`) prints
+  only what it has rendered. Under the flag-gated html-in-canvas compositor
+  windows live inside `layoutsubtree` canvases and print output is unverified.
+  Nested scroll regions *inside* the printed subtree keep their own clipping —
+  only the target and its ancestors are un-clamped.
+
 ## Lifecycle
 
 `toolkitApp(opts, build, hooks)` in `js/gui-app.ts` is the only mount path:

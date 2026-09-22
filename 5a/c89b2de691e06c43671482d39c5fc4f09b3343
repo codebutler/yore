@@ -1,0 +1,133 @@
+.claude/rules/gui-apps.md
+  s_2aa868157fd5a3::t_66a64fadbc6c08 239-283,355-359,366-384
+CLAUDE.md
+  s_2aa868157fd5a3::t_ed20b66c46377c 125-126
+blog/2026-09-21-panels-that-slide-away.md
+  s_2aa868157fd5a3::t_75df7462dc7f07 1-190
+blog/2026-09-21-the-last-native-control.md
+  s_2aa868157fd5a3::t_c0ad52b90ed8f9 1-178
+blog/2026-09-22-tool-windows-that-float.md
+  s_2aa868157fd5a3::t_e0a1834aaa214e 1-150
+css/boot-session.css
+  s_2aa868157fd5a3::t_8ee3638a094780 8
+css/tokens.css
+  s_2aa868157fd5a3::t_a6d0f1fd8257c8 5-6,16,20,25,28-29
+img/icons/manifest.json
+  s_2aa868157fd5a3::t_6623bdd92d2be6 1991-1992
+img/icons/yore/pin-sideways.svg
+  s_2aa868157fd5a3::t_a8d31511d84e4d 1-3
+img/icons/yore/pin.svg
+  s_2aa868157fd5a3::t_925c7b5ef1d3b3 1-3
+js/apps/burst/index.ts
+  s_74bb2eeb9e2eb5::t_3b4c29e1507ce9 24-29,265,372-373
+js/apps/burst/panels.ts
+  s_2aa868157fd5a3::t_cb0b6b82e4b912 759-764,773-786,788,791-795
+js/apps/burst/view.ts
+  s_2aa868157fd5a3::t_c8729e5a1809b4 2-7
+js/apps/buzz/buzz-window.ts
+  s_2aa868157fd5a3::t_ad8b1d87b69b57 23,106,146-148,290-295
+js/apps/page/driver.ts
+  s_2aa868157fd5a3::t_ece7aead7fa4f8 31,107-108,191-204,510
+js/apps/page/index.ts
+  s_2aa868157fd5a3::t_2b49fa28f0fb4b 161
+js/apps/page/view.ts
+  s_2aa868157fd5a3::t_750a15f01b3843 15,102-104,165-170,174-177
+js/apps/slide/slide-window.ts
+  s_2aa868157fd5a3::t_700c62746c49f6 10,223-226,229-232,747,764
+js/apps/slide/view.ts
+  s_2aa868157fd5a3::t_093dd07c6da0fa 157-158
+js/float-owner-follow.test.ts
+  s_2aa868157fd5a3::t_58e8ecba6c1141 1-26
+js/float-owner-follow.ts
+  s_2aa868157fd5a3::t_88f3c97b289905 1-12
+js/gui-app.ts
+  s_74bb2eeb9e2eb5::t_d3f2fee266ac2a 11-18,21-24,511-595
+js/window-manager/index.ts
+  s_2aa868157fd5a3::t_8253b00d9cfe78 29,38-40,56-57,341-347,350,355
+scripts/check-no-native-color-input.mjs
+  s_2aa868157fd5a3::t_2e77baca1e124f 1-77
+scripts/check-no-native-color-input.test.js
+  s_2aa868157fd5a3::t_41e4aa17b64e42 1-14
+scripts/check-public-toolkit-api.mjs
+  s_2aa868157fd5a3::t_5bd63cb0be0108 224-226,229
+scripts/typecheck.mjs
+  s_2aa868157fd5a3::t_9376a2f81cb058 68
+sdk/gui/dock-layout-model.test.ts
+  s_2aa868157fd5a3::t_74d0835d7661b2 9-10,17,19-21,25,27-28,34,37,41,373-725,775-824,950,977-1008,1032-1037,1039-1040
+sdk/gui/dock-layout-model.ts
+  s_2aa868157fd5a3::t_5705c0863446dd 16-28,35-37,87,89-92,140,195,200-233,337-358,367-374,513-526,579-580,585-587,589-596,607-609,612,628-629,634-826,863-892,894-896,911-922,924,926-928,930-937,941,944-949,1018-1057,1059-1062,1084-1086,1243-1262
+sdk/gui/floating-layer.ts
+  s_2aa868157fd5a3::t_c8c160e521e8f4 10-12,17-19,25,31-43
+sdk/gui/toolkit.ts
+  s_2aa868157fd5a3::t_472eb0529de689 113-126,200-207,218-220,222
+sdk/gui/widgets/color-picker-panel.ts
+  s_2aa868157fd5a3::t_3358eaeaa65e24 1-523
+sdk/gui/widgets/color-picker.test.ts
+  s_2aa868157fd5a3::t_2809715842a3ba 1-353
+sdk/gui/widgets/color-picker.ts
+  s_2aa868157fd5a3::t_9e6c91ee9637f7 1-178
+sdk/gui/widgets/dock-layout.test.ts
+  s_2aa868157fd5a3::t_dad47fdc9c43c1 5-6,12-13,18-24,26,62,68,77-78,303-341,468-1254
+sdk/gui/widgets/dock-layout.ts
+  s_74bb2eeb9e2eb5::t_253e7ae51ff67a 1-2,9,13,15-17,19,22-23,28,30-31,35,38,42-43,54-56,62-72,90-91,94-132,166-231,238-239,248-257,279-313,327-340,347-360,365-367,372-376,380-401,404-405,407-414,416-419,421,449-450,454-459,465-466,468-476,484,491-525,527-529,532,537-553,555-560,569,577-598,600,603-606,609-613,625-628,650-673,682-687,696-704,821,826,906-913,1000-1332,1351,1372-1374,1376,1379-1386,1390-1403,1405,1413-1425,1434,1448-1462,1464-1496,1501,1514-1515,1517,1519-1520,1524,1526,1528-1536,1538,1541-1545,1548-1890,1892,1894
+sdk/gui/widgets/dock-panel-frame.ts
+  s_2aa868157fd5a3::t_1fd2ffe240cc1e 36,43-51,62,69-70,95-108,127,135-138,192-212,310-317
+sdk/gui/widgets/icon-button.ts
+  s_2aa868157fd5a3::t_d2e5b47e5ae009 28-33
+sdk/gui/widgets/input.ts
+  s_2aa868157fd5a3::t_692ff63e8cb983 26-27
+sdk/gui/widgets/popover.ts
+  s_2aa868157fd5a3::t_0c65ee64e205ea 11,20-26,49-54
+sdk/gui/widgets/property-grid.test.ts
+  s_2aa868157fd5a3::t_d67f4bf605fda0 4,6,25-27,62,94,108-152,162
+sdk/gui/widgets/property-grid.ts
+  s_2aa868157fd5a3::t_1dec0ed264e330 26-30,35,42,94-98,102,230-244
+sdk/gui/widgets/widget.ts
+  s_2aa868157fd5a3::t_8666440a455dbd 1312-1316
+sdk/platform/renderer/dom-renderer.test.ts
+  s_2aa868157fd5a3::t_dbd02350efb72c 2,5,13-27
+sdk/platform/renderer/dom-renderer.ts
+  s_2aa868157fd5a3::t_c019b2567691d3 137,674-679,683,689-693,721-823,1084,2436-2444,3106-3111,3113-3117,3119,3860-3861,5920-5922,5924-5931,5933
+sdk/platform/renderer/icon-assets.ts
+  s_2aa868157fd5a3::t_48b9c2ed3fe6da 11-12
+sdk/platform/renderer/icon-vectors.ts
+  s_2aa868157fd5a3::t_7a0111a74e987a 5581-5614
+sdk/platform/renderer/skia-paragraph.ts
+  s_2aa868157fd5a3::t_ca711a9217a22e 52-56,138-143,149-152,154,159-180,211-220
+sdk/platform/renderer/skia-text.test.ts
+  s_2aa868157fd5a3::t_d3d0e9ea9acc27 477-524
+sdk/platform/renderer/types.ts
+  s_2aa868157fd5a3::t_73bcc5903ffa03 1022-1023,1255-1259
+sdk/platform/renderer/window-frame-renderer.ts
+  s_2aa868157fd5a3::t_a89ef14dba2e4a 47,921
+sdk/platform/vendors/gecko-popup-host.ts
+  s_2aa868157fd5a3::t_0281abcb9e1ae2 8,203
+sdk/platform/z-bands.test.ts
+  s_2aa868157fd5a3::t_9e0898cdf2c47e 1-65
+sdk/platform/z-bands.ts
+  s_2aa868157fd5a3::t_64555e0c52c7a1 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5ac89b2de691e06c43671482d39c5fc4f09b3343",
+  "prompts": {},
+  "sessions": {
+    "s_2aa868157fd5a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4e1e91-14db-4f1e-b460-bd871a04c217",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_74bb2eeb9e2eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bb34c1fe-ed23-4213-bd69-8526b4a8164b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

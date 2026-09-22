@@ -21,7 +21,7 @@ export const checkbox: ControlType = {
   props: [
     ...COMMON_PROPS,
     captionSpec("The text beside the box."),
-    booleanSpec("value", "Value", "Misc", "Whether the box is checked."),
+    booleanSpec("value", "Value", "Whether the box is checked."),
   ],
   events: [{ name: "Click", params: [] }],
   visual: true,

@@ -21,14 +21,12 @@ export const image: ControlType = {
       key: "picture",
       label: "Picture",
       kind: "path",
-      category: "Appearance",
       description:
         "The picture to show: type a file path, or browse for one with the button beside it.",
     },
     booleanSpec(
       "stretch",
       "Stretch",
-      "Appearance",
       "Whether the picture is stretched to fill the control, or fitted inside it.",
     ),
   ],

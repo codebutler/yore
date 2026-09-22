@@ -22,16 +22,14 @@
 // `list` and `path` (Wrench F3). The union is additive. A value is always a
 // scalar: a font row's value is `formatPropertyFont`'s string (all five facts
 // in ONE edit, so one undo step), a list row's is its items one per line, and
-// a path row's is the path text. Every spec may carry
-// `category`/`description`; the grid itself is blind to both — an
-// Alphabetic/Categorized toggle and a description strip are app composition
-// over the same specs (the app groups specs into sections, and reads the
+// a path row's is the path text. Every spec may carry a `description`; the
+// grid itself is blind to it — a description strip is app composition over the same specs (the app reads the
 // selected key's description). What the grid DOES own for that composition:
 // a bound SELECTED KEY (the row the user is on — it survives a sections
 // rebuild when the key still exists, which is what makes a property "sticky"
 // across object changes), `focusRow(key, typed?)` for type-to-edit, a set of
-// MIXED keys whose rows render blank (a multi-selection whose values differ),
-// and `collapsible` sections whose collapsed state survives rebuilds.
+// and MIXED keys whose rows render blank (a multi-selection whose values
+// differ).
 //
 // The color row is a `ColorPicker` (roadmap I9) — the swatch button whose
 // popover carries the palette, the theme tokens and a hex field. It is the one
@@ -79,8 +77,6 @@ export type PropertyValues = Readonly<Record<string, PropertyValue>>;
 interface PropertySpecBase {
   readonly key: string;
   readonly label: string;
-  /** Grouping hint for a Categorized view — the grid does not read it. */
-  readonly category?: string;
   /** Shown by a description strip the app composes — the grid does not read it. */
   readonly description?: string;
 }
@@ -177,9 +173,6 @@ export interface PropertySection {
   readonly specs?: readonly PropertySpec[];
   /** Extra content below the rows. */
   readonly content?: readonly Widget[];
-  /** The band gets a chevron and folds its rows away; the folded state is
-   *  remembered by section id across rebuilds. */
-  readonly collapsible?: boolean;
 }
 
 /** `preview` fires continuously while a value is being dragged or typed;
@@ -204,7 +197,6 @@ export class PropertyGrid extends Box {
   readonly #values: Signal<PropertyValues> = signal<PropertyValues>({});
   readonly #built: WidgetNode[] = [];
   readonly #mixed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
-  readonly #collapsed = new Set<string>();
   /** Row editors by key, for focusRow — rebuilt with the sections. */
   readonly #editors = new Map<string, Widget>();
   /** Rows read this one; a bound external signal is mirrored both ways so
@@ -333,15 +325,14 @@ export class PropertyGrid extends Box {
     this.#editors.clear();
     const live = new Set<string>();
     for (const section of sections) {
-      const folded = signal(section.collapsible === true && this.#collapsed.has(section.id));
       if (section.label !== undefined || section.tools?.length) {
-        this.#built.push(this.#header(section, folded));
+        this.#built.push(this.#header(section));
       }
       for (const spec of section.specs ?? []) {
         live.add(spec.key);
-        this.#built.push(this.#row(spec).bindHidden(folded));
+        this.#built.push(this.#row(spec));
       }
-      for (const widget of section.content ?? []) this.#built.push(widget.bindHidden(folded));
+      for (const widget of section.content ?? []) this.#built.push(widget);
     }
     this.replaceChildren(this.#built);
     // A selected key that left with the old sections is not carried over.
@@ -349,7 +340,7 @@ export class PropertyGrid extends Box {
     if (selected !== null && !live.has(selected)) this.#select(null);
   }
 
-  #header(section: PropertySection, folded: Signal<boolean>): Box {
+  #header(section: PropertySection): Box {
     const label = section.label ?? "";
     const box = new Box().flexRow().items("center").justify("between");
     if (section.header === "item") {
@@ -362,19 +353,6 @@ export class PropertyGrid extends Box {
         .uppercase()
         .opacity(0.6)
         .child(new SectionHeader(label).letterSpacing(0.04));
-    }
-    if (section.collapsible) {
-      const chevron = new Icon("chevron-down").w(12).h(12).flexNone();
-      chevron.own(effect(() => chevron.name(folded.get() ? "chevron-right" : "chevron-down")));
-      box
-        .cursor("pointer")
-        .insert(chevron, 0)
-        .onClick(() => {
-          const next = !folded.get();
-          folded.set(next);
-          if (next) this.#collapsed.add(section.id);
-          else this.#collapsed.delete(section.id);
-        });
     }
     for (const tool of section.tools ?? []) box.child(tool);
     return box;

@@ -303,9 +303,10 @@ new PropertyGrid()
   dragging a number or a color previews; blur/Enter commits one undo step.
 - Multi-selection shows the intersection of specs; differing values render as
   `MIXED` (blank) and an edit applies to all.
-- Every spec also carries `category` and `description`; the grid offers
-  Alphabetic / Categorized (collapsible) and a description pane under a
+- Every spec also carries a `description`; Wrench shows one flat
+  alphabetical list (`(Name)` first) and a description pane under a
   splitter, and keeps the same property selected when the object changes.
+  (The Alphabetic/Categorized toggle was removed 2026-09-22 — Decisions log.)
 - Editors are existing widgets (`Input`, `Checkbox`, `Select`) plus a new
   `ColorPicker` popover (swatch grid, Theme-token tab, hex field) shared with
   the Color Palette panel.
@@ -534,7 +535,7 @@ CommandButton; place / select / move / resize / delete; form resize; save,
 reopen, drafts, rename-follow. Properties pane is a read-only name + geometry
 readout in the status bar. *Ships: a designer that round-trips files.*
 
-**F2 — Properties.** `PropertyGrid` widget (Alphabetic/Categorized,
+**F2 — Properties.** `PropertyGrid` widget (alphabetical list,
 description pane, sticky property, type-to-edit from the designer); Object selector; per-control and
 form specs; multi-select editing; name validation; model-level undo/redo;
 `_revert`. *Ships: forms that look the way you set them.*
@@ -781,3 +782,11 @@ These supersede the plan text above where they conflict.
   no VB-compat shims. Struck with it: the `Vb` string/math/constant module,
   `Vb.*` MsgBox button/result constants, and `DoEvents`. `MsgBox` and
   `InputBox` stay, as plain Wren classes (`MsgBox.show(text)`).
+
+### 2026-09-22 — Properties is one alphabetical list (Eric)
+
+- The Alphabetic / Categorized toggle is removed: its buttons were large for
+  what they did. Properties shows one flat alphabetical list, `(Name)` pinned
+  first (VB6's default view); the description strip stays. The categorized
+  mode went with it — PropertyGrid's `collapsible` sections (no other
+  consumer) and every spec's `category` metadata (nothing else read it).

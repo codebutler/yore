@@ -1,5 +1,5 @@
 // Properties window model — pure, bun-tested. Turns a selection into the
-// PropertyGrid's SECTIONS (Alphabetic or Categorized), its VALUES (with the
+// PropertyGrid's SECTIONS (one alphabetical list), its VALUES (with the
 // keys a multi-selection disagrees on), and turns a grid edit back into one
 // form-model operation. The registry's PropSpec list is the single source:
 // the Properties window and (in F4) the Wren object model read the same rows.
@@ -17,12 +17,7 @@ import type {
 } from "../../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property-font.ts";
 import { FONT_FAMILIES, HEX_COLOR } from "./controls/appearance.ts";
-import {
-  controlType,
-  type PropCategory,
-  type PropSpec,
-  type PropValue,
-} from "./controls/registry.ts";
+import { controlType, type PropSpec, type PropValue } from "./controls/registry.ts";
 import {
   renameControl,
   resizeControl,
@@ -32,16 +27,6 @@ import {
   type FormDoc,
 } from "./form-model.ts";
 
-export type PropsView = "alphabetic" | "categorized";
-
-export const CATEGORY_ORDER: readonly PropCategory[] = [
-  "Appearance",
-  "Behavior",
-  "Font",
-  "Misc",
-  "Position",
-];
-
 /** The form's own rows. Its name is read-only until the Code tab (F4) can
  *  rename the `class Form1 is Form` shell to match. */
 export const FORM_PROPS: readonly PropSpec[] = [
@@ -49,21 +34,18 @@ export const FORM_PROPS: readonly PropSpec[] = [
     key: "name",
     label: "(Name)",
     kind: "readonly",
-    category: "Misc",
     description: "The form's class name in code. Renaming arrives with the Code tab.",
   },
   {
     key: "caption",
     label: "Caption",
     kind: "text",
-    category: "Appearance",
     description: "The text in the form's title bar at run time.",
   },
   {
     key: "width",
     label: "Width",
     kind: "number",
-    category: "Position",
     min: 100,
     description: "Width of the form's client area, in pixels.",
   },
@@ -71,7 +53,6 @@ export const FORM_PROPS: readonly PropSpec[] = [
     key: "height",
     label: "Height",
     kind: "number",
-    category: "Position",
     min: 60,
     description: "Height of the form's client area, in pixels.",
   },
@@ -79,7 +60,6 @@ export const FORM_PROPS: readonly PropSpec[] = [
     key: "resizable",
     label: "Resizable",
     kind: "boolean",
-    category: "Behavior",
     description: "Whether the user can resize the form's window at run time.",
   },
   {
@@ -87,7 +67,6 @@ export const FORM_PROPS: readonly PropSpec[] = [
     label: "BackColor",
     kind: "color",
     theme: true,
-    category: "Appearance",
     description: "Background colour of the form. Theme follows the desktop's light/dark palette.",
   },
 ];
@@ -112,18 +91,17 @@ export function specsFor(doc: FormDoc, ids: readonly string[]): readonly PropSpe
 }
 
 /** Changes exactly when `sectionsFor` would produce a different list. */
-export function sectionsSignature(doc: FormDoc, ids: readonly string[], view: PropsView): string {
+export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string {
   const controls = selectedControls(doc, ids);
-  if (!controls.length) return `form|${view}`;
+  if (!controls.length) return "form";
   const types = [...new Set(controls.map((c) => c.type))].sort();
-  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${view}`;
+  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}`;
 }
 
 function gridSpec(spec: PropSpec): GridSpec {
   const base = {
     key: spec.key,
     label: spec.label,
-    category: spec.category,
     description: spec.description,
   };
   switch (spec.kind) {
@@ -141,27 +119,15 @@ function gridSpec(spec: PropSpec): GridSpec {
 }
 
 function byLabel(a: PropSpec, b: PropSpec): number {
-  // VB6 pins (Name) first in the Alphabetic view.
+  // VB6 pins (Name) first.
   if (a.key === "name") return -1;
   if (b.key === "name") return 1;
   return a.label.localeCompare(b.label);
 }
 
-/** Alphabetic: one flush list. Categorized: one collapsible band per category,
- *  in `CATEGORY_ORDER`, rows sorted by label inside each. */
-export function sectionsFor(specs: readonly PropSpec[], view: PropsView): PropertySection[] {
-  if (view === "alphabetic") {
-    return [{ id: "all", specs: [...specs].sort(byLabel).map(gridSpec) }];
-  }
-  return CATEGORY_ORDER.map((category) => ({
-    id: `cat:${category}`,
-    label: category,
-    collapsible: true,
-    specs: specs
-      .filter((p) => p.category === category)
-      .sort(byLabel)
-      .map(gridSpec),
-  })).filter((section) => section.specs.length > 0);
+/** One flush alphabetical list (VB6's default view), `(Name)` pinned first. */
+export function sectionsFor(specs: readonly PropSpec[]): PropertySection[] {
+  return [{ id: "all", specs: [...specs].sort(byLabel).map(gridSpec) }];
 }
 
 /** A stored value as the grid shows it: null (theme) colours are "". */

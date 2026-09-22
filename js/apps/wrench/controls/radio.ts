@@ -28,7 +28,6 @@ export const radio: ControlType = {
     booleanSpec(
       "value",
       "Value",
-      "Misc",
       "Whether this option is the chosen one. Choosing it clears the others on the form.",
     ),
   ],

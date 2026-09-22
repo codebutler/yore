@@ -15,9 +15,9 @@ export const progressbar: ControlType = {
   minSize: { width: 20, height: 8 },
   props: [
     ...COMMON_PROPS,
-    numberSpec("value", "Value", "Misc", "How far along the bar is, between Min and Max."),
-    numberSpec("min", "Min", "Behavior", "The value of an empty bar."),
-    numberSpec("max", "Max", "Behavior", "The value of a full bar."),
+    numberSpec("value", "Value", "How far along the bar is, between Min and Max."),
+    numberSpec("min", "Min", "The value of an empty bar."),
+    numberSpec("max", "Max", "The value of a full bar."),
   ],
   events: [],
   visual: true,

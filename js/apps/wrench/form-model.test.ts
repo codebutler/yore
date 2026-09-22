@@ -342,7 +342,7 @@ describe("F3 controls", () => {
           continue;
         expect(c.props).toHaveProperty(spec.key);
       }
-      expect(kind.props.every((p) => p.category && p.description)).toBe(true);
+      expect(kind.props.every((p) => p.description)).toBe(true);
     }
     expect(parseForm(serializeForm(doc))).toEqual(doc);
   });

@@ -261,18 +261,10 @@ describe("Properties window signals", () => {
       dragged: false,
     });
     const [a, b] = store.doc.get().controls.map((c) => c.id);
-    // VB6 opens the Properties window Alphabetic.
-    expect(store.propsView.get()).toBe("alphabetic");
-    store.propsView.set("categorized");
     store.selection.set([a!]);
     const first = store.sections.get();
-    expect(first.map((s) => s.label)).toEqual([
-      "Appearance",
-      "Behavior",
-      "Font",
-      "Misc",
-      "Position",
-    ]);
+    expect(first).toHaveLength(1);
+    expect(first[0]?.specs?.[0]?.label).toBe("(Name)");
     store.selection.set([b!]);
     expect(store.sections.get()).toBe(first); // same type → same sections object
     expect(store.values.get().left).toBe(200);
@@ -283,7 +275,6 @@ describe("Properties window signals", () => {
     expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
     store.selectObject("*multi");
     expect(store.selection.get()).toHaveLength(2);
-    store.propsView.set("alphabetic");
     expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("BackColor"); // (Name) dropped for multi
     store.selectObject(a!);
     expect(store.selection.get()).toEqual([a]);

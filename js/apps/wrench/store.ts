@@ -63,7 +63,6 @@ import {
   specsFor,
   typeToEditKey,
   valuesFor,
-  type PropsView,
 } from "./props.ts";
 
 export const UNDO_MAX = 100;
@@ -140,7 +139,6 @@ export interface WrenchStore {
   readonly editorEpoch: ReadSignal<number>;
 
   // ── Properties window ────────────────────────────────────────────────
-  readonly propsView: Signal<PropsView>;
   /** The PropertyGrid's sections — memoized on the selection's SIGNATURE so a
    *  same-type selection change is a values-only push (no row rebuild). */
   readonly sections: ReadSignal<readonly PropertySection[]>;
@@ -276,7 +274,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const items = signal<readonly WrenchDesignItem[]>([]);
   const retained = new Map<string, WrenchDesignItem>();
   const editListeners = new Set<(doc: FormDoc) => void>();
-  const propsView = signal<PropsView>("alphabetic"); // VB6 opens Alphabetic
   const propertyKey = signal<string | null>(null);
 
   function syncItems(next: FormDoc): void {
@@ -360,11 +357,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const sectionCache = new Map<string, readonly PropertySection[]>();
   const sections = computed(() => {
     const ids = selectedIds.get();
-    const view = propsView.get();
-    const key = sectionsSignature(doc.get(), ids, view);
+    const key = sectionsSignature(doc.get(), ids);
     let built = sectionCache.get(key);
     if (!built) {
-      built = sectionsFor(specsFor(doc.get(), ids), view);
+      built = sectionsFor(specsFor(doc.get(), ids));
       sectionCache.set(key, built);
     }
     return built;
@@ -446,7 +442,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       sync: () => history.sync(),
     },
 
-    propsView,
     sections,
     values: computed(() => gridState.get().values),
     mixed: computed(() => gridState.get().mixed),

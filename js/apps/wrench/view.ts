@@ -63,7 +63,7 @@ import { HEX_COLOR } from "./controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { FORM_MIN, controlById } from "./form-model.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
-import { specsFor, type PropsView } from "./props.ts";
+import { specsFor } from "./props.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
@@ -162,16 +162,6 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .onChange((value) => store.selectObject(value))
     .flexNone()
     .marginX(6)
-    .mT(6);
-  const viewToggle = new Segmented<PropsView>(
-    [
-      { value: "alphabetic", label: "Alphabetic" },
-      { value: "categorized", label: "Categorized" },
-    ],
-    store.propsView,
-  )
-    .flexNone()
-    .marginX(6)
     .marginY(6);
   const grid = new PropertyGrid()
     .pickPath((key, current) => opts.pickPath(key, current))
@@ -225,7 +215,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .grow()
     .minH(0)
     .ariaLabel("Properties")
-    .children([objectSelect, viewToggle, propertiesSplit]);
+    .children([objectSelect, propertiesSplit]);
 
   // ── Designer: DesignSurface over real, inert control widgets ──────────────
   // While an Artboard handle drags, the form follows it live; the commit is

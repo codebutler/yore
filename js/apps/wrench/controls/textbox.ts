@@ -28,27 +28,19 @@ export const textbox: ControlType = {
       key: "text",
       label: "Text",
       kind: "multiline",
-      category: "Misc",
       description: "The text in the box.",
     },
     alignmentSpec("How the text is aligned inside the box."),
-    booleanSpec("multiline", "MultiLine", "Behavior", "Whether the box holds several lines."),
+    booleanSpec("multiline", "MultiLine", "Whether the box holds several lines."),
     booleanSpec(
       "password",
       "PasswordChar",
-      "Behavior",
       "Whether typed characters are hidden behind dots (a password field).",
     ),
-    booleanSpec("locked", "Locked", "Behavior", "Whether the text can be read but not edited."),
-    numberSpec(
-      "maxLength",
-      "MaxLength",
-      "Behavior",
-      "The most characters allowed; 0 is no limit.",
-      {
-        min: 0,
-      },
-    ),
+    booleanSpec("locked", "Locked", "Whether the text can be read but not edited."),
+    numberSpec("maxLength", "MaxLength", "The most characters allowed; 0 is no limit.", {
+      min: 0,
+    }),
   ],
   events: [
     { name: "Change", params: [] },

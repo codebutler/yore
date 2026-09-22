@@ -41,8 +41,7 @@ selected control — or on the form itself when nothing is selected.
 
 - The dropdown at the top picks the object to inspect: the form, or any
   control by name.
-- **Alphabetic** lists every property A–Z; **Categorized** groups them
-  (Appearance, Behavior, Font, Misc, Position) under bands you can fold.
+- Properties are listed A–Z, with **(Name)** first.
 - Click a property to read what it does in the strip at the bottom; drag the
   divider above it to make it taller.
 - The property you last picked stays picked when you select another control,

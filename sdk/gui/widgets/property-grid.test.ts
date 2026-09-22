@@ -218,7 +218,7 @@ test("PropertyGrid rebuilds rows when the sections signal changes", () => {
   expect((editors(grid)[0] as Input).getValue()).toBe("2");
 });
 
-// ── Wrench F2 additions: more kinds, MIXED, sticky selection, type-to-edit, folding ──
+// ── Wrench F2 additions: more kinds, MIXED, sticky selection, type-to-edit ──
 
 import { Checkbox } from "./checkbox.ts";
 import { TextArea } from "./text-area.ts";
@@ -226,9 +226,8 @@ import { TextArea } from "./text-area.ts";
 const controlSection = (): PropertySection => ({
   id: "control",
   label: "Control",
-  collapsible: true,
   specs: [
-    { key: "name", label: "(Name)", kind: "text", category: "Misc", description: "Identifier." },
+    { key: "name", label: "(Name)", kind: "text", description: "Identifier." },
     { key: "caption", label: "Caption", kind: "multiline" },
     { key: "enabled", label: "Enabled", kind: "boolean" },
     { key: "type", label: "Type", kind: "readonly" },
@@ -362,35 +361,6 @@ test("PropertyGrid focusRow with typed text seeds the editor and previews once",
   expect(grid.selectedKey()).toBe("name");
   // A readonly row has no editor to focus.
   expect(grid.focusRow("type", "x")).toBe(false);
-  mounted.dispose();
-});
-
-test("PropertyGrid folds a collapsible band and remembers it across rebuilds", () => {
-  const renderer = new RecordingRenderer();
-  const sections = signal<readonly PropertySection[]>([controlSection()]);
-  const grid = new PropertyGrid().bindSections(sections);
-  const mounted = grid.mount(renderer, "root");
-  const header = grid.childNodes[0]!;
-  expect(header.childNodes[0]?.state.content.icon).toBe("chevron-down");
-  const rowHidden = () => grid.childNodes[1]!.state.layout.hidden;
-  expect(rowHidden()).toBeFalsy();
-  renderer.emit({
-    type: "press",
-    id: header.id,
-    button: 0,
-    clientX: 0,
-    clientY: 0,
-    clickCount: 1,
-    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
-    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-  });
-  expect(rowHidden()).toBe(true);
-  expect(header.childNodes[0]?.state.content.icon).toBe("chevron-right");
-  sections.set([controlSection()]);
-  expect(grid.childNodes[1]!.state.layout.hidden).toBe(true);
-  // A section without `collapsible` gets no chevron (Burst's bands are unchanged).
-  sections.set([{ id: "plain", label: "Fill", specs: [{ key: "w", label: "W", kind: "number" }] }]);
-  expect(grid.childNodes[0]!.childNodes[0]?.state.content.icon).toBeUndefined();
   mounted.dispose();
 });
 

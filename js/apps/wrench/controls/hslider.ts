@@ -7,13 +7,13 @@ import { controlInstance } from "./instance.ts";
 import { COMMON_PROPS, commonDefaults, numberSpec, type ControlType } from "./types.ts";
 
 export const SLIDER_PROPS = [
-  numberSpec("value", "Value", "Misc", "The current position, between Min and Max."),
-  numberSpec("min", "Min", "Behavior", "The value at the start of the track."),
-  numberSpec("max", "Max", "Behavior", "The value at the end of the track."),
-  numberSpec("smallChange", "SmallChange", "Behavior", "How far one arrow key moves it.", {
+  numberSpec("value", "Value", "The current position, between Min and Max."),
+  numberSpec("min", "Min", "The value at the start of the track."),
+  numberSpec("max", "Max", "The value at the end of the track."),
+  numberSpec("smallChange", "SmallChange", "How far one arrow key moves it.", {
     min: 1,
   }),
-  numberSpec("largeChange", "LargeChange", "Behavior", "How far one Page key moves it.", {
+  numberSpec("largeChange", "LargeChange", "How far one Page key moves it.", {
     min: 1,
   }),
 ];

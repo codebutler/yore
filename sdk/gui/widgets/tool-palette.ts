@@ -14,8 +14,9 @@
 // Keyboard: the palette is ONE tab stop (the active tool, else the first
 // item). Arrow keys rove the focus — Left/Right step through the items in
 // order, Up/Down move a row inside a group and cross into the next group at
-// the same column — Home/End jump to the ends, Enter/Space activate. That is
-// the WAI-ARIA toolbar pattern: moving focus never changes the tool.
+// the same column — Home/End jump to the ends, Enter/Space activate once
+// per press. That is the WAI-ARIA toolbar pattern: moving focus never
+// changes the tool.
 
 import { computed, effect, signal, type ReadSignal } from "../reactive.ts";
 import { Box } from "./box.ts";
@@ -245,7 +246,9 @@ export class ToolPalette<T extends string = string> extends Box {
         const { ctrl, meta, alt } = event.modifiers;
         if (ctrl || meta || alt) return;
         if (event.key === "Enter" || event.key === " ") {
-          this.#activate(index);
+          // One activation per press. A held Space must not re-fire an
+          // action or toggle (Burst's Place image, Snap) on each repeat.
+          if (!event.repeat) this.#activate(index);
           return { type: "consume" };
         }
         const next = this.#neighbour(index, event.key);

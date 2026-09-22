@@ -1,5 +1,12 @@
 import type { Window } from "../sdk/gui/toolkit.ts";
-import type { AppInstance, AppManifest, AppModule, CreatableFile } from "./app-registry-types.ts";
+import type {
+  AppFactoryContext,
+  AppInstance,
+  AppManifest,
+  AppModule,
+  AppProcessScope,
+  CreatableFile,
+} from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "./window-close-events.ts";
 
 type RuntimeTimer = ReturnType<typeof setTimeout>;
@@ -39,6 +46,7 @@ export interface AppRuntimeOptions {
   readonly events: AppRuntimeEvents;
   readonly scheduling: AppRuntimeScheduling;
   readonly windows: TransitionalWindowPolicy;
+  readonly createFactoryContext: (scope: AppProcessScope) => AppFactoryContext;
   readonly loadDevelopmentHost: () => Promise<AppRuntimeDevelopmentHost>;
 }
 
@@ -56,11 +64,22 @@ export class AppRuntimeStaleOperationError extends Error {
   }
 }
 
+export class AppRuntimeDuplicateOwnershipError extends Error {
+  constructor(
+    readonly appId: string,
+    readonly resource: "window" | "teardown",
+  ) {
+    super(`Application ${appId} already owns this ${resource}`);
+    this.name = "AppRuntimeDuplicateOwnershipError";
+  }
+}
+
 export function createAppRuntime({
   catalog,
   events,
   scheduling,
   windows: windowPolicy,
+  createFactoryContext,
   loadDevelopmentHost,
 }: AppRuntimeOptions) {
   const APPS: Record<string, AppManifest> = { ...catalog };
@@ -194,7 +213,10 @@ export function createAppRuntime({
     module: AppModule | null;
     instance: AppInstance | null;
     instanceOwner: RuntimeOperation | null;
-    windows: Set<Window>;
+    // The value is the exact acquisition identity. A Window can be
+    // unregistered and reacquired without an older receipt releasing the new
+    // ownership merely because the semantic object is the same.
+    windows: Map<Window, object>;
     // Tray registrations are value identities owned by the tray widget layer;
     // keeping DOM elements here would couple process lifetime to one renderer.
     tray: Map<object, (() => void) | null>;
@@ -205,6 +227,8 @@ export function createAppRuntime({
     _quitting: boolean;
     operationRevision: number;
     tearingDown: boolean;
+    scope!: AppProcessScope;
+    factoryContext!: AppFactoryContext;
 
     constructor(id: string, entry: AppManifest | undefined) {
       this.id = id;
@@ -212,7 +236,7 @@ export function createAppRuntime({
       this.module = null; // raw module object (lazy import result)
       this.instance = null; // active app instance (module.create() result, or module itself for legacy apps)
       this.instanceOwner = null; // first launch owns rollback until one launcher succeeds
-      this.windows = new Set();
+      this.windows = new Map();
       this.tray = new Map();
       this.intervals = new Set();
       this.timeouts = new Set();
@@ -226,7 +250,7 @@ export function createAppRuntime({
       // Runtime ownership follows the semantic mounted lifetime. The browser
       // mount boundary disposes that lifetime on native disconnect; no native
       // connectivity query crosses into this runtime.
-      for (const w of this.windows) {
+      for (const w of this.windows.keys()) {
         if (w.lifecycle === "mounted" && !w.isClosed()) return true;
       }
       return false;
@@ -268,6 +292,11 @@ export function createAppRuntime({
   }
 
   const processes = new Map<string, ProcessRecord>();
+  // Context construction is synchronous but observable: a composition may
+  // register exact-record resources, reenter getProc(), cancel the record, or
+  // dispose the runtime. Keep that unpublished record separate so no ordinary
+  // process listing can observe a context that has not completed construction.
+  const constructingRecords = new Map<string, ProcessRecord>();
   interface PendingLoad {
     readonly record: ProcessRecord;
     readonly generation: number;
@@ -281,14 +310,99 @@ export function createAppRuntime({
   // browser-cached namespace.
   const developmentModules = new Map<string, AppModule>();
 
+  function recordScopeCurrent(rec: ProcessRecord): boolean {
+    return (
+      !disposed &&
+      !rec.tearingDown &&
+      (processes.get(rec.id) === rec || constructingRecords.get(rec.id) === rec)
+    );
+  }
+
+  function processScope(rec: ProcessRecord): AppProcessScope {
+    const assertCurrent = () => {
+      if (!recordScopeCurrent(rec)) throw new AppRuntimeStaleOperationError(rec.id);
+    };
+    return Object.freeze({
+      appId: rec.id,
+      current: () => recordScopeCurrent(rec),
+      windows: () =>
+        [...rec.windows.keys()].filter(
+          (semanticWindow) => semanticWindow.lifecycle === "mounted" && !semanticWindow.isClosed(),
+        ),
+      ownWindow: (semanticWindow: Window) => {
+        assertCurrent();
+        if (semanticWindow.lifecycle !== "mounted") throw new AppRuntimeStaleOperationError(rec.id);
+        if (rec.windows.has(semanticWindow))
+          throw new AppRuntimeDuplicateOwnershipError(rec.id, "window");
+        const acquisition = {};
+        rec.windows.set(semanticWindow, acquisition);
+        const release = () => {
+          if (rec.windows.get(semanticWindow) !== acquisition) return;
+          rec.windows.delete(semanticWindow);
+          if (!disposed && processes.get(rec.id) === rec) notifyProcessesChanged();
+        };
+        try {
+          if (processes.get(rec.id) === rec) notifyProcessesChanged();
+        } catch (error) {
+          if (rec.windows.get(semanticWindow) === acquisition) rec.windows.delete(semanticWindow);
+          throw error;
+        }
+        if (
+          !recordScopeCurrent(rec) ||
+          rec.windows.get(semanticWindow) !== acquisition ||
+          semanticWindow.lifecycle !== "mounted"
+        ) {
+          if (rec.windows.get(semanticWindow) === acquisition) rec.windows.delete(semanticWindow);
+          throw new AppRuntimeStaleOperationError(rec.id);
+        }
+        return release;
+      },
+      own: (dispose: () => void) => {
+        assertCurrent();
+        if (rec.teardowns.has(dispose))
+          throw new AppRuntimeDuplicateOwnershipError(rec.id, "teardown");
+        let owned = true;
+        rec.teardowns.add(dispose);
+        return () => {
+          if (!owned) return;
+          owned = false;
+          rec.teardowns.delete(dispose);
+        };
+      },
+    });
+  }
+
   function ensureRecord(id: string) {
     assertLive();
     let rec = processes.get(id);
-    if (!rec) {
-      rec = new ProcessRecord(id, APPS[id]);
-      processes.set(id, rec);
+    if (rec) return rec;
+    rec = constructingRecords.get(id);
+    if (rec) {
+      if (rec.tearingDown) throw new AppRuntimeStaleOperationError(id);
+      return rec;
     }
-    return rec;
+
+    rec = new ProcessRecord(id, APPS[id]);
+    rec.scope = processScope(rec);
+    constructingRecords.set(id, rec);
+    try {
+      const context = createFactoryContext(rec.scope);
+      if (!recordScopeCurrent(rec)) {
+        if (disposed) throw disposedError();
+        throw new AppRuntimeStaleOperationError(id);
+      }
+      rec.factoryContext = context;
+      constructingRecords.delete(id);
+      processes.set(id, rec);
+      return rec;
+    } catch (error) {
+      if (constructingRecords.get(id) === rec) constructingRecords.delete(id);
+      if (!rec.tearingDown) {
+        rec.tearingDown = true;
+        sweepRecord(rec, id);
+      }
+      throw error;
+    }
   }
 
   function notifyProcessesChanged() {
@@ -368,7 +482,8 @@ export function createAppRuntime({
   // by app-mount.js and taskbar/tray.js, not by app code.
   function registerWindow(id: string, win: Window) {
     if (!id || !win) return;
-    ensureRecord(id).windows.add(win);
+    const rec = ensureRecord(id);
+    if (!rec.windows.has(win)) rec.windows.set(win, {});
     notifyProcessesChanged();
   }
   function unregisterWindow(id: string, win: Window) {
@@ -383,7 +498,7 @@ export function createAppRuntime({
     const rec = processes.get(id);
     if (!rec) return [];
     const out: Window[] = [];
-    for (const appWindow of rec.windows) {
+    for (const appWindow of rec.windows.keys()) {
       if (appWindow.lifecycle === "mounted" && !appWindow.isClosed()) out.push(appWindow);
     }
     return out;
@@ -493,7 +608,7 @@ export function createAppRuntime({
         if (generation !== operationGeneration || processes.get(id) !== rec)
           throw new AppRuntimeStaleOperationError(id);
         rec.module = module;
-        instance = typeof module.create === "function" ? module.create() : module;
+        instance = typeof module.create === "function" ? module.create(rec.factoryContext) : module;
         if (disposed) {
           cleanupUnpublished();
           throw disposedError();
@@ -544,6 +659,7 @@ export function createAppRuntime({
     invokeLifecycle = true,
   ) {
     if (rec.tearingDown) return;
+    const wasPublished = processes.get(id) === rec;
     rec.tearingDown = true;
     rec.operationRevision++;
     if (invokeLifecycle) {
@@ -560,11 +676,11 @@ export function createAppRuntime({
         }
       }
     }
-    if (processes.get(id) === rec) processes.delete(id);
+    if (wasPublished) processes.delete(id);
     rec.instance = null;
     rec.instanceOwner = null;
     sweepRecord(rec, id);
-    if (!disposed) notifyProcessesChanged();
+    if (!disposed && wasPublished) notifyProcessesChanged();
   }
 
   // Graceful, cancellable quit. Drives each of the app's window clusters
@@ -634,12 +750,12 @@ export function createAppRuntime({
 
   // Tear down every tracked resource on a process record. Shared by
   // maybeQuit (cooperative — runs after mod.onQuit()) and killApp
-  // (forceful — runs even if mod.onQuit() threw). The Sets are
+  // (forceful — runs even if mod.onQuit() threw). The owned collections are
   // intentionally walked individually so one failing teardown doesn't
   // skip the rest.
   function sweepRecord(rec: ProcessRecord, id: string) {
     const owned = {
-      windows: [...rec.windows],
+      windows: [...rec.windows.keys()],
       tray: [...rec.tray.values()],
       intervals: [...rec.intervals],
       timeouts: [...rec.timeouts],
@@ -696,7 +812,7 @@ export function createAppRuntime({
   // hatch for a wedged app (Monitor's Kill button).
   function killApp(id: string) {
     assertLive();
-    const rec = processes.get(id);
+    const rec = processes.get(id) ?? constructingRecords.get(id);
     if (rec) discardRecord(id, rec);
   }
 
@@ -758,7 +874,7 @@ export function createAppRuntime({
         throw new AppRuntimeStaleOperationError(id);
     };
     const createNextInstance = () => {
-      const instance = nextModule.create!();
+      const instance = nextModule.create!(rec.factoryContext);
       try {
         assertCurrent();
       } catch (error) {
@@ -938,9 +1054,18 @@ export function createAppRuntime({
       const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
       const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());
 
+      // A probed instance was created with this record's factory context. If it
+      // cannot be adopted in place, it cannot cross the full-relaunch boundary:
+      // the replacement record owns a new exact context. Retire the unpublished
+      // probe before discarding the old record, then let loadApp create once for
+      // the replacement context.
+      if (probed) {
+        probedOwnership?.cleanup();
+        probed = null;
+        probedOwnership = null;
+      }
       discardRecord(id, rec);
       if (!hadAppFootprint && !wasVisualActive) {
-        probedOwnership?.cleanup();
         return true;
       }
 
@@ -953,12 +1078,6 @@ export function createAppRuntime({
 
       const nextRecord = ensureRecord(id);
       nextRecord.module = nextModule;
-      // A probe above already ran the factory once; reuse that instance rather
-      // than paying create-time work (listeners, closure state) a second time.
-      if (probed) {
-        nextRecord.instance = probed;
-        probedOwnership?.publish();
-      }
       const nextInstance = await raceOperation(runtimeOperation, loadApp(id));
 
       if (wasVisualActive) {
@@ -1036,8 +1155,9 @@ export function createAppRuntime({
         icon: entry?.icon || null,
         kind: entry?.kind || "app",
         isVisual: VISUAL_KINDS.has(entry?.kind ?? ""),
-        windowCount: [...rec.windows].filter((w) => w.lifecycle === "mounted" && !w.isClosed())
-          .length,
+        windowCount: [...rec.windows.keys()].filter(
+          (semanticWindow) => semanticWindow.lifecycle === "mounted" && !semanticWindow.isClosed(),
+        ).length,
         hasTray: rec.tray.size > 0,
       });
     }
@@ -1454,8 +1574,12 @@ export function createAppRuntime({
 
     // Snapshot first: lifecycle hooks may mutate the map, but disposal owns
     // only the records present when this generation began shutting down.
-    const recordsToDispose = Array.from(processes);
+    const recordsToDispose = [
+      ...Array.from(processes),
+      ...Array.from(constructingRecords).filter(([id, rec]) => processes.get(id) !== rec),
+    ];
     for (const [id, rec] of recordsToDispose) discardRecord(id, rec);
+    constructingRecords.clear();
     pendingLoads.clear();
     developmentModules.clear();
 

@@ -11,10 +11,12 @@ import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
 import type { WindowClosedSettlement } from "./window-close-events.ts";
 
 export type {
+  AppFactoryContext,
   AppCreateSpec,
   AppInstance,
   AppManifest,
   AppModule,
+  AppProcessScope,
   CreatableFile,
 } from "./app-registry-types.ts";
 
@@ -39,6 +41,11 @@ const legacyRuntime = createAppRuntime({
     showHideMilliseconds: SHOW_HIDE_MS,
     close: closeWindow,
   },
+  // This compatibility composition currently provides only the real immutable
+  // process identity. The reviewed browser host cut will extend the same
+  // context with bound window/persistence services; it must not use an ambient
+  // environment lookup or a placeholder service meanwhile.
+  createFactoryContext: (scope) => Object.freeze({ appId: scope.appId }),
   // Kept lazy because gui-app.ts imports this compatibility module. Loading
   // these modules while constructing the adapter would reintroduce the cycle
   // A2 is extracting from the runtime core.

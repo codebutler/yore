@@ -1,6 +1,30 @@
 import type { Window } from "../sdk/gui/toolkit.ts";
+import type { Dispose } from "../sdk/gui/widget-kernel.ts";
 import type { FileActionSpec } from "./file-handlers.ts";
 import type { ProxyManifest } from "./vnet/proxy/types.ts";
+
+/** Public identity shared by every factory instance in one exact process record.
+ * Concrete window and persistence services join this finite contract when the
+ * browser composition owns their real implementations; no ambient fallback is
+ * installed here. */
+export interface AppFactoryContext {
+  readonly appId: string;
+}
+
+/** Composition-only ownership for one exact process-record generation. App
+ * instances receive AppFactoryContext, never this mutation authority. */
+export interface AppProcessScope {
+  readonly appId: string;
+  current(): boolean;
+  windows(): readonly Window[];
+  /** Acquire one mounted Window for this exact record. A duplicate live
+   * acquisition is rejected; after releasing its receipt, it may be acquired
+   * again without an older receipt affecting the new acquisition. */
+  ownWindow(semanticWindow: Window): Dispose;
+  /** Acquire one teardown callback by identity. Duplicate live acquisition is
+   * rejected with the same release/reacquire semantics as ownWindow. */
+  own(dispose: Dispose): Dispose;
+}
 
 // The standardized app-instance surface. Every member is optional because
 // windowed apps carry show/hide/isVisible while visuals carry
@@ -31,7 +55,7 @@ export interface AppInstance {
 // A manifest thunk resolves to either a modern create() factory module or a
 // legacy module exporting the instance surface directly.
 export interface AppModule extends AppInstance {
-  create?(): AppInstance;
+  create?(context: AppFactoryContext): AppInstance;
 }
 
 export interface AppCreateSpec {

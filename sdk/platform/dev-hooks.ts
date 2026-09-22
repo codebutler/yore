@@ -14,10 +14,10 @@ export interface DevHooks {
   yoreFx: {
     get(name: "wobbly" | "genie" | "cyber" | "cyberSounds"): boolean;
     set(name: "wobbly" | "genie" | "cyber" | "cyberSounds", on: boolean): boolean;
-    close(): "fade" | "burn" | "dust";
-    setClose(style: "fade" | "burn" | "dust"): "fade" | "burn" | "dust";
+    close(): "fade" | "burn" | "dust" | "wipe";
+    setClose(style: "fade" | "burn" | "dust" | "wipe"): "fade" | "burn" | "dust" | "wipe";
     list(): Record<"wobbly" | "genie" | "cyber" | "cyberSounds", boolean> & {
-      close: "fade" | "burn" | "dust";
+      close: "fade" | "burn" | "dust" | "wipe";
     };
     cyber(): boolean;
   };

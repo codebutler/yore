@@ -9,7 +9,7 @@
 //
 //     yoreFx.set("wobbly", true)    // persists across reloads
 //     yoreFx.get("genie")           // → true
-//     yoreFx.setClose("dust")       // "fade" | "burn" | "dust"
+//     yoreFx.setClose("dust")       // "fade" | "burn" | "dust" | "wipe"
 //     yoreFx.list()                 // → { wobbly, genie, cyber, cyberSounds, close }
 //     yoreFx.cyber()                // → Cyber FX master (yore.fx.cyber)
 //
@@ -23,8 +23,9 @@
 // every other html-in-canvas extra's hard requirement; there's no reason to
 // let someone turn off a free 3D flourish that costs nothing when unsupported.
 //
-// The close effect is a CHOICE, not a toggle — fade, burn and dust are
-// mutually exclusive looks for the same moment — so it has its own key. Kept DOM-light
+// The close effect is a CHOICE, not a toggle — fade, burn, dust and wipe are
+// mutually exclusive looks for the same moment — so it has its own key. With
+// no stored choice, Cyber FX makes the default wipe. Kept DOM-light
 // so it imports clean under `bun test`.
 
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
@@ -46,7 +47,7 @@ const DEFAULTS: Record<FxName, boolean> = {
 const CLOSE_KEY = "yore.fx.close";
 /** Pre-choice boolean; `"0"` meant the user turned the fire off. */
 const LEGACY_BURN_KEY = "yore.fx.burn";
-export const CLOSE_EFFECTS: readonly CloseEffect[] = ["fade", "burn", "dust"];
+export const CLOSE_EFFECTS: readonly CloseEffect[] = ["fade", "burn", "dust", "wipe"];
 const DEFAULT_CLOSE: CloseEffect = "fade";
 
 /**
@@ -88,12 +89,13 @@ function isCloseEffect(v: unknown): v is CloseEffect {
  * panel, the console and another tab always agree. Migrates the old
  * `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one
  * who had switched it off gets the plain fade — as does everyone else, since
- * fade is the default now.
+ * fade is the default now (wipe while Cyber FX is on).
  */
 export function closeEffect(): CloseEffect {
   const raw = readLocalStorage(CLOSE_KEY);
   if (isCloseEffect(raw)) return raw;
-  return readLocalStorage(LEGACY_BURN_KEY) === "1" ? "burn" : DEFAULT_CLOSE;
+  if (readLocalStorage(LEGACY_BURN_KEY) === "1") return "burn";
+  return cyberFx() ? "wipe" : DEFAULT_CLOSE;
 }
 
 export function setCloseEffect(style: CloseEffect): CloseEffect {

@@ -38,12 +38,13 @@ const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "genie", label: "Genie minimize" },
 ];
 
-// One choice, not a toggle: burn and dust are alternative looks for the
-// same moment, so they share a dropdown; "Fade" is the plain close.
+// One choice, not a toggle: burn, dust and wipe are alternative looks for
+// the same moment, so they share a dropdown; "Fade" is the plain close.
 const CLOSE_OPTIONS: ReadonlyArray<{ value: CloseEffect; label: string }> = [
   { value: "fade", label: "Fade" },
   { value: "burn", label: "Burn" },
   { value: "dust", label: "Dust" },
+  { value: "wipe", label: "Wipe" },
 ];
 
 export interface DisplayView {

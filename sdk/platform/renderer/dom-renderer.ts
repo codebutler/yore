@@ -129,6 +129,7 @@ import { attachDomTooltip, installDomTooltips } from "./dom-tooltips.ts";
 import { paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
 import { installDomWindowEffects, registerDomWindowEffectIdentity } from "./dom-window-effects.ts";
+import { Z_LAYERS } from "../z-bands.ts";
 import type {
   CheckControlEffect,
   CheckControlResult,
@@ -955,7 +956,7 @@ function ensurePortalRoot(tree: DomTree): HTMLElement {
   root.dataset.yoreRetainedPortal = "";
   root.style.position = "fixed";
   root.style.inset = "0";
-  root.style.zIndex = "110000";
+  root.style.zIndex = String(Z_LAYERS.menu);
   root.style.pointerEvents = "none";
   projectProgressMotion(root, tree.reducedMotion);
   const style = document.createElement("style");

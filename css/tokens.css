@@ -2,7 +2,8 @@
 @import "theme-colors.css";
 
 :root {
-  /* Z-index layers — see js/window-manager/index.js `Z`.
+  /* Z-index layers — mirrors sdk/platform/z-bands.ts `Z_LAYERS` (the one
+     table; sdk/platform/z-bands.test.ts fails when these drift).
      Taskbar sits ABOVE modals (start menu, context menus, toasts) so the
      bar is always visible. Modals geometrically anchor above the bar so
      this only affects unusual overlap (e.g. a wide context menu at the
@@ -12,15 +13,18 @@
   --z-sticky:         50;
   --z-window-base:   100;
   --z-always-on-top: 700;
+  --z-dock-guide:    790;
   --z-modal:         800;
   --z-taskbar:      1000;
   --z-vignette:     1800;
-  /* Boot curtain (js/boot-session.js) is a hardcoded 100000, not a var here —
-     see js/window-manager/index.js's `Z` for the mirrored JS constants.
+  /* Boot curtain (css/boot-session.css).
      Dialogs sit above the curtain (distinct band, no DOM-order reliance);
      the screensaver + BSOD deliberately paint above an open dialog (a
      full-screen takeover always wins), so --z-saver jumps well past
      --z-dialog rather than sitting near --z-vignette. */
+  --z-curtain:    100000;
   --z-dialog:     100500;
   --z-saver:      100600;
+  --z-lock:       100700;
+  --z-menu:       110000;
 }

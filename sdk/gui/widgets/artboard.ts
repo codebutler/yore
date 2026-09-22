@@ -14,7 +14,7 @@
 
 import { effect, type ReadSignal } from "../reactive.ts";
 import { Box } from "./box.ts";
-import type { PointerSample } from "../../platform/input.ts";
+import type { PointerSample } from "../../platform/renderer/pointer-stream-contract.ts";
 import { type Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
 
 export interface ArtboardSize {

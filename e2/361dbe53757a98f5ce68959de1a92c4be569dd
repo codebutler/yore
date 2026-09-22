@@ -1,0 +1,19 @@
+blog/2026-09-22-one-jelly-for-the-whole-cluster.md
+  s_942c73737cbd41::t_2c52f1c0eaf92e 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e2361dbe53757a98f5ce68959de1a92c4be569dd",
+  "prompts": {},
+  "sessions": {
+    "s_942c73737cbd41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41a25d94-9146-4bfe-848e-3f2e46bec974",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

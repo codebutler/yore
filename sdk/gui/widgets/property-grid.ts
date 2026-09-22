@@ -326,10 +326,14 @@ export class PropertyGrid extends Box {
     });
     row.labelWidget.opacity(0.8);
     const selected = computed(() => this.#selected.get() === spec.key);
+    // Selecting on pointer-down, not with onClick: a press handler on the
+    // row would make the ROW the renderer's press target for every click
+    // inside it, and a checkbox (which has no press handler of its own)
+    // would never see its toggle.
     row
       .selected(selected, (style: StyleRefinement) => style.bg(accentColor(0.12)))
-      .onClick(() => {
-        this.#select(spec.key);
+      .onPointer((sample) => {
+        if (sample.phase === "down") this.#select(spec.key);
       });
     if (editable) {
       const editor = Array.isArray(control) ? control[0]! : (control as Widget);

@@ -363,3 +363,37 @@ test("PropertyGrid folds a collapsible band and remembers it across rebuilds", (
   expect(grid.childNodes[0]!.childNodes[0]?.state.content.icon).toBeUndefined();
   mounted.dispose();
 });
+
+test("PropertyGrid rows never take the press: a checkbox inside keeps its own click", () => {
+  const selected = signal<string | null>(null);
+  const grid = new PropertyGrid()
+    .sections([controlSection()])
+    .values({ enabled: true })
+    .bindSelectedKey(selected);
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "root");
+  const enabled = allEditors(grid).find((n) => n instanceof Checkbox)!;
+  const walk = (n: WidgetNode): WidgetNode[] => [n, ...n.childNodes.flatMap(walk)];
+  // No ancestor of the checkbox inside the grid may register a press handler.
+  const ancestors = walk(grid).filter((n) => walk(n).includes(enabled) && n !== enabled);
+  expect(ancestors.some((n) => n.state.interactions.press)).toBe(false);
+  // A pointer-down on the row still selects its key.
+  const row = ancestors[ancestors.length - 1]!;
+  renderer.emit({
+    type: "pointer",
+    id: row.id,
+    phase: "down",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 0,
+    clientY: 0,
+    pressure: 0.5,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(selected.get()).toBe("enabled");
+  mounted.dispose();
+});

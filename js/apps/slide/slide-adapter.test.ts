@@ -2,7 +2,6 @@ import { parseStack } from "./model.ts";
 import { describe, expect, test } from "bun:test";
 import {
   createSlideItemsOf,
-  slideDesignSurfaceEnabled,
   slideAuthorKeyCommand,
   isAllowedImageSource,
   isAllowedShapeColor,
@@ -114,29 +113,9 @@ describe("Slide adapter", () => {
     });
   });
 
-  test("maps transient state and converts the background layer name", () => {
-    expect(
-      mapSlideState(stack, {
-        layer: "bg",
-        mode: "present",
-        tool: "paint",
-        paintTool: "ellipse",
-        paintColor: "#ff00ff",
-        paintSize: 5,
-        selectedId: "bg-text",
-        editable: false,
-      }),
-    ).toMatchObject({
-      card: 1,
-      layer: "background",
-      mode: "present",
-      tool: "paint",
-      paintTool: "ellipse",
-      paintColor: "#ff00ff",
-      paintSize: 5,
-      selectedId: "bg-text",
-      editable: false,
-    });
+  test("maps the player state", () => {
+    expect(mapSlideState(stack, "present")).toMatchObject({ card: 1, mode: "present" });
+    expect(mapSlideState(stack).mode).toBe("author");
   });
 
   test("rejects remote, active, malformed, and external-reference image data", () => {
@@ -244,11 +223,6 @@ test("author items preserve identity across unchanged mutable-model syncs", () =
   expect(moved[1]).toBe(first[1]);
   expect(moved[2]).not.toBe(first[2]);
   expect(itemsOf(stack, "background")[2].selectable).toBe(false);
-});
-
-test("DesignSurface is the default author view; only the exact opt-out disables it", () => {
-  for (const value of [null, "", "1", "true"]) expect(slideDesignSurfaceEnabled(value)).toBe(true);
-  expect(slideDesignSurfaceEnabled("0")).toBe(false);
 });
 
 describe("author keyboard commands", () => {

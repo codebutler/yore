@@ -91,6 +91,51 @@ describe("windowHandle interning", () => {
   });
 });
 
+describe("frame() size is transform-free", () => {
+  // frame() asks whether the parent is a canvas host. Bun has no DOM, so the
+  // class has to exist for that check; these fakes are not canvases.
+  if (typeof globalThis.HTMLCanvasElement === "undefined") {
+    globalThis.HTMLCanvasElement =
+      class HTMLCanvasElement {} as unknown as typeof HTMLCanvasElement;
+  }
+
+  test("a missing inline size uses the layout box, not the scaled visual box", () => {
+    const el = {
+      parentElement: null,
+      style: { left: "12px", top: "24px", width: "", height: "" },
+      offsetWidth: 100,
+      offsetHeight: 50,
+      getBoundingClientRect: () => ({
+        width: 98,
+        height: 49,
+        left: 0,
+        top: 0,
+        right: 98,
+        bottom: 49,
+      }),
+    };
+    expect(windowHandle(el).frame()).toEqual({ left: 12, top: 24, width: 100, height: 50 });
+  });
+
+  test("an authored inline size wins over the layout box and the visual box", () => {
+    const el = {
+      parentElement: null,
+      style: { left: "0px", top: "0px", width: "200px", height: "80px" },
+      offsetWidth: 100,
+      offsetHeight: 50,
+      getBoundingClientRect: () => ({
+        width: 196,
+        height: 78.4,
+        left: 0,
+        top: 0,
+        right: 196,
+        bottom: 78.4,
+      }),
+    };
+    expect(windowHandle(el).frame()).toEqual({ left: 0, top: 0, width: 200, height: 80 });
+  });
+});
+
 describe("WindowFlags storage table", () => {
   // The point of the table is that the window layer's class/dataset vocabulary
   // is written down ONCE. These pin the legacy spellings: change one and the

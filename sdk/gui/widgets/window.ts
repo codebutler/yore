@@ -31,6 +31,8 @@ import type {
 } from "../../platform/renderer/window-frame-contract.ts";
 import type { Rect } from "../../platform/renderer/types.ts";
 import { WindowBody } from "./window-body.ts";
+import type { Widget } from "./widget.ts";
+import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 
 export interface WindowOptions {
   readonly frame: WindowFrameOptions;
@@ -475,9 +477,45 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Size the frame so this window's BODY content box is exactly width × height.
+   *  The window system measures its own chrome; callers never add an allowance. */
   setBodySize(width: number, height: number): this {
     validateWindowFrameBodySize(width, height);
     this.#command({ type: "set-body-size", width, height });
+    return this;
+  }
+
+  /**
+   * Size the frame so `target` — a descendant widget of this window — measures
+   * exactly width × height.
+   *
+   * `setBodySize` is the special case where the target is the whole body. Use
+   * this one when a fixed-size picture lives BELOW the body root, under bands
+   * the app itself composes (a play bar, a toolbar + statusbar): everything
+   * between the frame edge and the target — window chrome AND those sibling
+   * bands — is measured here, never assumed. Hand-added `+16`/`+44` allowances
+   * are what this replaces; they silently rot when either side changes.
+   *
+   * Best effort: converges in one pass for the usual "fixed bands + one
+   * flexible target" layout, and settles at the closest realizable frame when
+   * a resize floor or the target's own minimum prevents an exact fit.
+   */
+  sizeToContent(target: Widget, width: number, height: number): this {
+    validateWindowFrameBodySize(width, height);
+    for (let pass = 0; pass < 4; pass++) {
+      // Layout metrics, not a visual box: a window mid-reveal carries a scale
+      // transform, and getBoundingClientRect would feed that scale straight
+      // back into the frame size. `frame()` reads authored geometry for the
+      // same reason, so both sides of the delta are transform-free.
+      const box = target.measureLayout();
+      if (contentFitted(box, { width, height })) return this;
+      const frame = this.frame();
+      const next = nextFrameSizeForContent(frame, box, { width, height });
+      if (!next) return this;
+      this.setGeometry(next);
+      const settled = this.frame();
+      if (settled.width === frame.width && settled.height === frame.height) return this;
+    }
     return this;
   }
 

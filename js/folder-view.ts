@@ -150,6 +150,26 @@ export function columnPlainClick(
 }
 
 /**
+ * Next row for an arrow key. Unselectable files are skipped so a dimmed row
+ * in a type-filtered picker does not trap keyboard focus. Unselectable
+ * folders still count: the browser has to be able to land on them.
+ * Returns null when every row in that direction is an unselectable file.
+ */
+export function columnArrowIndex(
+  entries: readonly { type: string; selectable: boolean }[],
+  from: number,
+  step: 1 | -1,
+): number | null {
+  if (!entries.length) return null;
+  const start = from < 0 ? (step > 0 ? -1 : entries.length) : from;
+  for (let index = start + step; index >= 0 && index < entries.length; index += step) {
+    const entry = entries[index]!;
+    if (entry.selectable || entry.type === "folder") return index;
+  }
+  return null;
+}
+
+/**
  * Save destination for column view. The drilled column is appended only after
  * its listing returns, so the last rendered column is still the parent during
  * that wait. A focused folder is already the destination; a focused file saves
@@ -1037,8 +1057,15 @@ export function createFolderView(opts: {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const at = f ? column.entries.findIndex((entry) => entry.path === f) : -1;
       const step = e.key === "ArrowDown" ? 1 : -1;
-      const to = at < 0 ? 0 : Math.max(0, Math.min(column.entries.length - 1, at + step));
-      move(column, column.entries[to]?.path);
+      const to = columnArrowIndex(
+        column.entries.map((entry) => ({
+          type: entry.type,
+          selectable: isGridEntrySelectable(entry),
+        })),
+        at,
+        step,
+      );
+      if (to !== null) move(column, column.entries[to]?.path);
       return true;
     }
     if (e.key === "ArrowRight") {

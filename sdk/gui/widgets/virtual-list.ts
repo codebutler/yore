@@ -124,8 +124,8 @@ export class VirtualList<T, K = T> extends ScrollView {
     );
   }
 
-  scrollToIndex(index: number): void {
-    if (!this.#data.length) return;
+  scrollToIndex(index: number): boolean {
+    if (!this.#data.length) return false;
     // A later measurement must not yank the viewport back to a row pinned
     // by an earlier width change. Console follow scrolls here.
     this.#pinnedIndex = null;
@@ -135,7 +135,13 @@ export class VirtualList<T, K = T> extends ScrollView {
       Math.max(0, this.#offset(this.#data.length) - this.#viewportHeight),
     );
     this.#renderWindow();
-    this.scrollTo(0, this.#scrollTop);
+    const result = this.invokeRenderer({
+      type: "scroll-to",
+      id: this.id,
+      left: 0,
+      top: this.#scrollTop,
+    });
+    return result.type === "scrolled" && result.moved;
   }
 
   /** Reports the measured/estimated extent after a collection layout change. */

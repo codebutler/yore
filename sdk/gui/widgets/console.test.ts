@@ -208,6 +208,7 @@ test("descendant resize observations do not replace the output viewport height",
 test("a follow scroll that arrives after paging up does not resume following", async () => {
   const { widget, renderer, mounted, output } = setup();
   renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  renderer.commandResults.push({ type: "scrolled", moved: true });
   widget.appendEntries({ kind: "stdout", text: "one" });
   await settle();
   // The follow actually moved, so its echo is still in flight. A no-op
@@ -249,6 +250,7 @@ test("a follow scroll that arrives after paging up does not resume following", a
 test("paging up before a follow echo arrives does not resume following", async () => {
   const { widget, renderer, mounted, output } = setup();
   renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  renderer.commandResults.push({ type: "scrolled", moved: true });
   widget.appendEntries({ kind: "stdout", text: "one" });
   await settle();
   renderer.emit({

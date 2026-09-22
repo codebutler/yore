@@ -722,6 +722,27 @@ function stageCheckSnapshot(
   };
 }
 
+function snapshotScrollOffsets(
+  tree: SkiaTree,
+): Map<WidgetId, { readonly left: number; readonly top: number }> {
+  const copy = new Map<WidgetId, { readonly left: number; readonly top: number }>();
+  for (const [id, offset] of tree.scrollOffsets)
+    copy.set(id, { left: offset.left, top: offset.top });
+  return copy;
+}
+
+function scrollOffsetsMoved(
+  before: ReadonlyMap<WidgetId, { readonly left: number; readonly top: number }>,
+  tree: SkiaTree,
+): boolean {
+  if (before.size !== tree.scrollOffsets.size) return true;
+  for (const [id, offset] of before) {
+    const next = tree.scrollOffsets.get(id);
+    if (!next || next.left !== offset.left || next.top !== offset.top) return true;
+  }
+  return false;
+}
+
 export class SkiaWidgetRenderer
   implements
     WidgetRenderer<SkiaTarget, SkiaTree>,
@@ -1250,20 +1271,26 @@ export class SkiaWidgetRenderer
         return { type: "rect", rect: tree.visualRect(command.id) };
       case "measure-layout":
         return { type: "rect", rect: tree.rect(command.id) };
-      case "scroll-into-view":
+      case "scroll-into-view": {
+        const before = snapshotScrollOffsets(tree);
         tree.scrollIntoView(command.id, command.block);
-        return { type: "none" };
-      case "scroll-to":
+        return { type: "scrolled", moved: scrollOffsetsMoved(before, tree) };
+      }
+      case "scroll-to": {
+        const before = snapshotScrollOffsets(tree);
         tree.scrollTo(command.id, command.left, command.top);
-        return { type: "none" };
-      case "scroll-to-end":
+        return { type: "scrolled", moved: scrollOffsetsMoved(before, tree) };
+      }
+      case "scroll-to-end": {
+        const before = snapshotScrollOffsets(tree);
         tree.flush();
         tree.scrollTo(
           command.id,
           tree.scrollOffsets.get(command.id)?.left ?? 0,
           tree.scrollMetrics(command.id).scrollHeight,
         );
-        return { type: "none" };
+        return { type: "scrolled", moved: scrollOffsetsMoved(before, tree) };
+      }
       case "capture-pointer":
         tree.flush();
         if (!tree.activePointers.has(command.pointerId))

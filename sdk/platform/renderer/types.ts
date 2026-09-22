@@ -1648,6 +1648,8 @@ export type RenderCommand =
 
 export type RenderResult =
   | { readonly type: "none" }
+  /** Whether a scroll command changed an offset. False means no scroll event will follow. */
+  | { readonly type: "scrolled"; readonly moved: boolean }
   | { readonly type: "window-frame"; readonly result: WindowFrameCommandResult }
   | { readonly type: "rect"; readonly rect: Rect }
   | {

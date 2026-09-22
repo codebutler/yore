@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   FORM_MIN,
+  applyRects,
+  bringToFront,
+  sendToBack,
   FormParseError,
   addControl,
   blankForm,
@@ -43,6 +46,7 @@ describe("blankForm / parse / serialize", () => {
       height: 320,
       resizable: true,
       backColor: null,
+      locked: false,
     });
     expect(doc.controls).toEqual([]);
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
@@ -279,6 +283,36 @@ describe("edit operations", () => {
     // Growing never touches a control.
     const big = setFormProp(doc, "width", 800);
     expect(controlById(big, "c_a")).toBe(controlById(doc, "c_a")!);
+  });
+});
+
+describe("z-order, rects, lock", () => {
+  test("bring to front / send to back reorder only, keeping tabIndex and relative order", () => {
+    let doc = twoControls();
+    doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "c_c" }).doc;
+    const front = bringToFront(doc, ["c_a", "c_b"]);
+    expect(front.controls.map((c) => c.id)).toEqual(["c_c", "c_a", "c_b"]);
+    expect(front.controls.map((c) => c.tabIndex)).toEqual([2, 0, 1]);
+    expect(front.controls[1]).toBe(doc.controls[0]!);
+    expect(sendToBack(front, ["c_b"]).controls.map((c) => c.id)).toEqual(["c_b", "c_c", "c_a"]);
+    expect(bringToFront(doc, ["c_c"])).toBe(doc); // already on top
+    expect(sendToBack(doc, ["nope"])).toBe(doc);
+  });
+
+  test("applyRects rounds, clamps, and keeps untouched identity", () => {
+    const doc = twoControls();
+    const next = applyRects(doc, [{ id: "c_a", x: 12.4, y: -5, width: 900, height: 29.6 }]);
+    expect(next.controls[0]).toMatchObject({ x: 0, y: 0, width: 480, height: 30 });
+    expect(next.controls[1]).toBe(doc.controls[1]!);
+    expect(applyRects(doc, [{ ...doc.controls[0]! }])).toBe(doc);
+  });
+
+  test("locked round-trips and old files load unlocked", () => {
+    const doc = setFormProp(blankForm(), "locked", true);
+    expect(parseForm(serializeForm(doc)).form.locked).toBe(true);
+    const old = serializeForm(blankForm()).replace(',\n    "locked": false', "");
+    expect(old).not.toContain("locked");
+    expect(parseForm(old).form.locked).toBe(false);
   });
 });
 

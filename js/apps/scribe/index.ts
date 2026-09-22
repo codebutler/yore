@@ -228,7 +228,6 @@ export function create() {
       unfollow: null,
       ready: null,
       runErrors: null,
-      libraryClasses: new Set<string>(),
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),
@@ -280,10 +279,7 @@ export function create() {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
-    void loadCompletionScope().then((scope) => {
-      entry.libraryClasses = new Set(scope.symbols.map((s) => s.name));
-      entry.view.setCompletions(scope);
-    });
+    void loadCompletionScope().then((scope) => entry.view.setCompletions(scope));
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {

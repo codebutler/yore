@@ -113,6 +113,9 @@ function flip(
 
 function setHidden(windows: readonly WindowHandle[], hidden: boolean): void {
   for (const window of windows) {
+    // The scale overlay owns these pixels now; a settling wobble must not
+    // keep drawing them, nor hand the host back mid-animation.
+    if (hidden) cancelWobble(native(window), false);
     native(window).style.visibility = hidden ? "hidden" : "";
     windowEffectsCompositor.skip(window, hidden);
   }

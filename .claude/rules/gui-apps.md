@@ -413,7 +413,9 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `Console` (typed immutable output entries, batched appends, virtualised long
+  `Console` (typed immutable output entries — an entry with a `link` value is
+  clickable and reported through `onLinkActivate` (Wrench's Output errors jump
+  to their line) — batched appends, virtualised long
   transcripts, optional prompt, submission value events, get/set history with
   draft preservation, clear/focus commands; Scribe and droplets are the first
   consumers — evaluation and persistence stay in the application),

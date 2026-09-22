@@ -1,0 +1,23 @@
+css/main.css
+  s_f6649e2f69dc96::t_f40965624e6409 37
+css/yore-ambience.css
+  s_f6649e2f69dc96::t_6fa39b1c0d73cd 1-40
+sdk/platform/renderer/screen-ambience.ts
+  s_f6649e2f69dc96::t_f422309bd49d5c 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "77a687bcc093a10dd5da8b1fef054eb70447e24d",
+  "prompts": {},
+  "sessions": {
+    "s_f6649e2f69dc96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9ea3e371-66e1-45af-aff0-6fd4ed53ad62",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

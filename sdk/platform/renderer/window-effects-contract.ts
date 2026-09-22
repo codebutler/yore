@@ -97,13 +97,16 @@ export interface WindowEffectsHost {
   ) => Promise<boolean>;
   readonly morphResize: (window: WindowHandle, apply: () => void) => Promise<void>;
   /**
-   * Jelly-mesh a live window for the length of a drag/resize. `grab` pins the
-   * nearest lattice point (titlebar drag); `null` pins the origin corner
-   * (resize). Returns null when hosts are off or the window is not wrapped —
-   * callers treat that as the normal no-decoration case.
+   * Jelly-mesh live windows for the length of a drag/resize. `windows[0]` is
+   * the window under the gesture; any others move rigidly with it (a docked
+   * cluster) and wobble as one body with it — one lattice over the group.
+   * `grab` pins the nearest lattice point (titlebar drag); `null` pins the
+   * origin corner (resize). Returns null when hosts are off or the grabbed
+   * window is not wrapped — callers treat that as the normal no-decoration
+   * case.
    */
   readonly wobble: (
-    window: WindowHandle,
+    windows: readonly WindowHandle[],
     grab: { readonly x: number; readonly y: number } | null,
   ) => WindowWobbleGesture | null;
   readonly compositor?: WindowEffectsCompositor;

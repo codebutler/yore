@@ -317,7 +317,7 @@ unwound into stores — the audit that closed it is the reference for what
   settings-network's byte-diff), `PropertyGrid` (the two-column name/value
   inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
-  record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
+  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }` edits
   out. Shipped row kinds are `number`, `enum` and `color`; the union is
   additive (Wrench's Properties window grows it with text/boolean/readonly/
   font/list plus per-spec category+description). Structure rebuilds only when
@@ -325,8 +325,25 @@ unwound into stores — the audit that closed it is the reference for what
   dragged. `content`/`tools` are the composition slots for what a row cannot
   express — an align bar, style chips, an "+ Add" select — and the grid OWNS
   and disposes them, so build them fresh per push. Burst's Properties panel is
-  the consumer; roadmap I9's `ColorPicker` replaces the one private color
-  editor inside it), `DataTable` (keeps @tanstack/table-core as a
+  the consumer; its `color` row is a `ColorPicker`),
+  `ColorPicker`/`ColorPickerPanel` (roadmap I9 — the toolkit's replacement for
+  `<input type="color">`, which no longer exists anywhere in the tree and is
+  gate-blocked from returning. `ColorPicker` is the swatch BUTTON: give it the
+  `w`/`h` the native input had and it occupies the same box, opening
+  `ColorPickerPanel` in an anchored `openPopover`. `ColorPickerPanel` is the
+  BODY on its own — an 8×5 palette grid, a Theme row over the palette tokens,
+  a persisted Recent row, and a hex field — so a docked always-on picker
+  (Wrench's Color Palette) needs no trigger. **The value is always a lowercase
+  `#rrggbb`** (`normalizeColorHex` is the only door; no alpha — no caller had
+  any). One `onChange` reports `{ value, phase: "preview" | "commit" |
+  "cancel" }`: preview = paint it, don't record it; commit = the value, close
+  the undo step; cancel (Escape or dismiss-without-picking) = the value the
+  picker OPENED with, so a caller that previewed can put it back. Arrows rove
+  the grid (previewing as they go), Enter commits, Escape cancels, focus
+  returns to the trigger. Theme swatches are PAINTED from their token (so the
+  grid flips with light/dark) but COMMIT the hex resolved at open time —
+  keeping the token itself is a property-model decision above the widget),
+  `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;

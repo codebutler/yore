@@ -74,6 +74,14 @@ export function reflowCluster(group: string): void {
   clusterReflow?.(group);
 }
 
+// Which windows a drag carries along with `frame` (itself first). The cluster
+// policy owns docking, so it registers the answer — same seam as reflow, to
+// keep index.ts from importing cluster.ts (which imports this module).
+let dragCompanions: ((frame: WindowHandle) => readonly WindowHandle[]) | null = null;
+export function registerDragCompanions(fn: (frame: WindowHandle) => readonly WindowHandle[]): void {
+  dragCompanions = fn;
+}
+
 export interface Strut {
   readonly edge: string;
   readonly size: number | (() => number);
@@ -474,10 +482,13 @@ export function bindWindowFrame(semanticWindow: Window, frame: WindowHandle): vo
       if (event.intent.type === "activate") bringToFront(frame);
       if (event.intent.type === "collapse") semanticWindow.toggleCollapse();
     }
+    // A docked cluster moves as one rigid body, so it wobbles as one: the
+    // lead drags every attached window along; a dragged child detaches with
+    // its own docked subtree. Resize reshapes only the one window.
     if (event.type === "drag-start" && fxEnabled("wobbly"))
-      wobble = windowEffects().wobble(frame, event.gesture.pointer);
+      wobble = windowEffects().wobble(dragCompanions?.(frame) ?? [frame], event.gesture.pointer);
     if (event.type === "resize-start" && fxEnabled("wobbly"))
-      wobble = windowEffects().wobble(frame, null);
+      wobble = windowEffects().wobble([frame], null);
     if (event.type === "drag-end" || event.type === "resize-end") endWobble();
     if (event.type === "geometry-settled") frame.emitGeomSettled();
   });

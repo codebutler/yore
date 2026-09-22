@@ -1,5 +1,5 @@
 // Leaf geometry for hosted descendant-canvas blits. `paintDescendantCanvases`
-// punches each canvas out of the window host and draws its live bitmap;
+// hides each canvas from the window's DOM snapshot and draws its live bitmap;
 // getBoundingClientRect is the unclipped border box, so an overflow:auto
 // parent (Brush's paper wrap, any scrollport) would otherwise be overdrawn —
 // scrollbars, sibling chrome, everything. Clip dest to the overflow client
@@ -89,4 +89,52 @@ export function clipHostedCanvasBlit(
     dw: visible.w,
     dh: visible.h,
   };
+}
+
+/** The alpha a canvas blit must carry: the product of the canvas's own
+ *  computed `opacity` and every ancestor's up to (not including) the window
+ *  root. The DOM snapshot applies these to ordinary DOM; a canvas drawn
+ *  outside the snapshot must apply them itself. Unparseable values count as 1
+ *  and the result is clamped to 0…1. */
+export function compositedOpacity(opacities: readonly number[]): number {
+  let alpha = 1;
+  for (const o of opacities) {
+    if (Number.isFinite(o)) alpha *= Math.min(1, Math.max(0, o));
+  }
+  return alpha;
+}
+
+/** Which canvases a host paint must hide from the snapshot and which it must
+ *  release: `hide` are newly seen (still in this frame's paint record, so their
+ *  box is cleared once), `release` were hidden by an earlier paint and are no
+ *  longer inside the window (removed or moved elsewhere). */
+export function snapshotHidePlan<T>(
+  previous: ReadonlySet<T>,
+  current: Iterable<T>,
+): { hide: T[]; release: T[] } {
+  const seen = new Set(current);
+  const hide: T[] = [];
+  const release: T[] = [];
+  for (const item of seen) if (!previous.has(item)) hide.push(item);
+  for (const item of previous) if (!seen.has(item)) release.push(item);
+  return { hide, release };
+}
+
+/** Snap a host-pixel rect to whole device pixels, edge by edge, the way the
+ *  browser snaps replaced content. A canvas at a half-pixel CSS offset (Slide's
+ *  card sits at y = 160.5) would otherwise be sampled exactly on its source
+ *  pixel edges, and a nearest-neighbour blit turns those ties into ragged
+ *  edges. */
+export function snapBlitRect(r: BlitRect): BlitRect {
+  const x = Math.round(r.x);
+  const y = Math.round(r.y);
+  return { x, y, w: Math.round(r.x + r.w) - x, h: Math.round(r.y + r.h) - y };
+}
+
+/** Whether a computed CSS `background-color` paints anything. Computed
+ *  colors serialize as `rgb(…)`/`rgba(…)` (or `transparent`); zero alpha is
+ *  nothing to draw. */
+export function cssColorPaints(color: string): boolean {
+  if (!color || color === "transparent") return false;
+  return !/^rgba\([^)]*[,/]\s*0(\.0+)?\)$/.test(color);
 }

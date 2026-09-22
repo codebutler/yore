@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { columnArrowIndex, columnPlainClick, columnSaveFolder } from "./folder-view.ts";
+import {
+  columnArrowIndex,
+  columnPlainClick,
+  columnSaveFolder,
+  selectionShownInListing,
+} from "./folder-view.ts";
 
 test("an unselectable file click does not clear a chosen folder", () => {
   const chosen = new Set(["/Home/Projects"]);
@@ -34,6 +39,14 @@ test("column arrows skip unselectable files and still land on folders", () => {
   ];
   expect(columnArrowIndex(folders, -1, 1)).toBe(1);
   expect(columnArrowIndex(rows, 3, 1)).toBeNull();
+});
+
+test("leaving columns drops a selection the current folder does not show", () => {
+  const listing = ["/Home/Documents", "/Home/notes.txt"];
+  const drilled = new Set(["/Home/Documents/draft.txt"]);
+  expect(selectionShownInListing(drilled, listing)).toEqual([]);
+  const mixed = new Set(["/Home/notes.txt", "/Home/Documents/draft.txt"]);
+  expect(selectionShownInListing(mixed, listing)).toEqual(["/Home/notes.txt"]);
 });
 
 test("a save uses the focused folder before its column has listed", () => {

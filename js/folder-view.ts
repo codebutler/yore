@@ -176,6 +176,20 @@ export function columnArrowIndex(
  * that wait. A focused folder is already the destination; a focused file saves
  * into its parent.
  */
+/**
+ * Paths from `selection` that a list or icon view of `listing` can show.
+ * A column drill selects entries that are not children of the current folder;
+ * leaving columns has to drop those or Quick Look and Enter act on a row the
+ * new view does not contain.
+ */
+export function selectionShownInListing(
+  selection: Iterable<string>,
+  listing: Iterable<string>,
+): string[] {
+  const visible = new Set(listing);
+  return [...selection].filter((path) => visible.has(path));
+}
+
 export function columnSaveFolder(
   currentPath: string,
   focusPath: string | null,
@@ -1128,6 +1142,24 @@ export function createFolderView(opts: {
   function setViewMode(next: string) {
     if (next !== "icons" && next !== "list" && next !== "columns") return;
     if (next === mode) return;
+    // Column view can select a file in a drilled column. List and icon views
+    // only show the current folder, so a selection that isn't in that listing
+    // would stay in getSelection() with no row — Quick Look opens it, Enter
+    // cannot resolve it.
+    if ((next === "icons" || next === "list") && showingColumns()) {
+      const listing = columns[0]?.entries.length ? columns[0].entries : lastEntries;
+      if (listing.length) {
+        const kept = selectionShownInListing(
+          selectionSet,
+          listing.map((entry) => entry.path),
+        );
+        if (kept.length !== selectionSet.size) {
+          selectionSet = new Set(kept);
+          if (_anchor && !selectionSet.has(_anchor)) _anchor = kept[0] ?? null;
+          notifySelection();
+        }
+      }
+    }
     mode = next;
     focus.set(deepestUnder(selectionSet));
     render();

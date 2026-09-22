@@ -80,6 +80,8 @@ export interface SlideEntry {
   unfollow: (() => void) | null;
   goto: (i: number) => void;
   applyCollab?: () => Promise<void>;
+  /** Commit an in-progress stroke before the stack underneath it changes. */
+  endPaint?: () => void;
   updateStatusLabel?: () => void;
   playState: { stop: () => void } | null;
   ready?: Promise<void>;
@@ -291,6 +293,25 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     scheduleSave();
   }
 
+  // Finish an open stroke while `stack.current` still names the card being
+  // painted. Card switches, undo, and collab replace that card and then
+  // dispose the canvas; a commit from that dispose would stamp the stroke
+  // onto the destination. Switching the tool off paints through the live
+  // layer first, and skips history so an undo restore is not recorded twice.
+  let finishingStroke = false;
+  function endPainting(): void {
+    if (!entry.stack || !author || tool !== "paint" || finishingStroke) return;
+    finishingStroke = true;
+    const keep = tool;
+    tool = "pointer";
+    try {
+      sync();
+    } finally {
+      tool = keep;
+      finishingStroke = false;
+    }
+  }
+
   // Leave in-place text before the item tree changes. One update both clears
   // `editing` and retires the wrapper, and the retire drops the content patch
   // that would have committed. Flush while the wrapper is still mounted.
@@ -305,6 +326,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const stack = entry.stack;
     if (!stack) return;
     endEditing();
+    endPainting();
     stack.current = Math.max(0, Math.min(Math.floor(index), stack.cards.length - 1));
     selectedId = null;
     author?.selection.set([]);
@@ -438,6 +460,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
     author.onPaintChange((layer, paint) => {
       layerOf(entry, layer).paint = paint;
+      if (finishingStroke) return;
       changed();
     });
     author.surface.own(
@@ -586,16 +609,19 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   function newCard(): void {
     if (!entry.stack) return;
+    endPainting();
     addCardAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function newBackground(): void {
     if (!entry.stack) return;
+    endPainting();
     addBackgroundAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function duplicateCard(): void {
     if (!entry.stack) return;
+    endPainting();
     modelDuplicateCard(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
@@ -604,6 +630,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (entry.stack.cards.length <= 1) return;
     void confirmDialog(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
       if (!ok) return;
+      endPainting();
       modelDeleteCard(entry.stack!, entry.stack!.current);
       gotoCard(entry.stack!.current);
     });
@@ -891,6 +918,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       snapshot: () => serializeStack(entry.stack!),
       restore: (snapshot: string) => {
         editingId = null;
+        endPainting();
         entry.stack = parseStack(snapshot);
         sync();
       },
@@ -900,7 +928,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
     entry.history.sync();
     entry.goto = (index) => gotoCard(index);
+    entry.endPaint = endPainting;
     entry.applyCollab = async () => {
+      endPainting();
       editingId = null;
       selectedId = null;
       author?.selection.set([]);
@@ -926,6 +956,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       })
       .onPaintChange((change) => {
         layerOf(entry, change.layer).paint = change.paint;
+        if (finishingStroke) return;
         changed();
       })
       .onPlayLink((link) => {
@@ -994,6 +1025,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       return host.exportPdf(mapSlideDocument(entry.stack));
     },
     applyCollab: async () => {
+      endPainting();
       editingId = null;
       selectedId = null;
       author?.selection.set([]);

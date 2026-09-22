@@ -174,6 +174,9 @@ export class DomSlidePaintLayer {
     if (reload) this.#load();
   }
   dispose(): void {
+    // The stroke commits onto whatever card is current. Callers that change
+    // the card (goto, undo, collab) finish painting first; this is the
+    // fallback for a layer that is simply going away.
     if (this.#paint.drawing) this.#paint.up();
     this.#disposed = true;
     this.#host.removeEventListener("pointerdown", this.#down);

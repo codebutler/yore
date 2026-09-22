@@ -49,6 +49,8 @@ export interface SlideShareEntry {
     current: number;
   };
   applyCollab?: () => Promise<void> | void;
+  /** Commit an in-progress stroke before remote cards replace the stack. */
+  endPaint?: () => void;
 }
 
 const collab = createYoreLink<SlideShareEntry>({
@@ -67,6 +69,7 @@ const collab = createYoreLink<SlideShareEntry>({
     async function applyRemote() {
       applyingRemote = true;
       try {
+        entry.endPaint?.();
         const stack = entry.stack;
         const cards = cloneJson(readUnits(yCards)) as Record<string, ShareUnit>; // { id: card }
         const bgs = cloneJson(readUnits(yBgs)) as Record<string, ShareUnit>; // { id: bg }

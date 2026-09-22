@@ -80,6 +80,8 @@ export interface SlideEntry {
   unfollow: (() => void) | null;
   goto: (i: number) => void;
   applyCollab?: () => Promise<void>;
+  /** Commit an in-progress stroke before the stack underneath it changes. */
+  endPaint?: () => void;
   updateStatusLabel?: () => void;
   playState: { stop: () => void } | null;
   ready?: Promise<void>;
@@ -297,6 +299,29 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     scheduleSave();
   }
 
+  // Finish an open stroke while `stack.current` still names the card being
+  // painted. Card switches, undo, and collab replace that card and then
+  // dispose the canvas; a commit from that dispose would stamp the stroke
+  // onto the destination. Switching the tool off deactivates the live layer,
+  // but the patch that commits the stroke is applied only when the surface
+  // flushes — do that before this function returns, and skip history so an
+  // undo restore is not recorded twice.
+  let finishingStroke = false;
+  function endPainting(): void {
+    if (!entry.stack || !author || tool !== "paint" || finishingStroke) return;
+    finishingStroke = true;
+    const keep = tool;
+    const surface = author.surface;
+    tool = "pointer";
+    try {
+      sync();
+      surface.flush();
+    } finally {
+      tool = keep;
+      finishingStroke = false;
+    }
+  }
+
   // End an in-place text edit NOW: the content commits when `editing` leaves
   // it, and the flush delivers that edit before the caller retires the item.
   function endTextEdit(): void {
@@ -323,6 +348,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   function gotoCard(index: number, save = true): void {
     endTextEdit();
+    endPainting();
     const stack = entry.stack;
     if (!stack) return;
     stack.current = Math.max(0, Math.min(Math.floor(index), stack.cards.length - 1));
@@ -459,6 +485,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
     author.onPaintChange((layer, paint) => {
       layerOf(entry, layer).paint = paint;
+      if (finishingStroke) return;
       changed();
     });
     author.surface.own(
@@ -609,16 +636,19 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   function newCard(): void {
     if (!entry.stack) return;
+    endPainting();
     addCardAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function newBackground(): void {
     if (!entry.stack) return;
+    endPainting();
     addBackgroundAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function duplicateCard(): void {
     if (!entry.stack) return;
+    endPainting();
     modelDuplicateCard(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
@@ -627,6 +657,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (entry.stack.cards.length <= 1) return;
     void confirmDialog(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
       if (!ok) return;
+      endPainting();
       modelDeleteCard(entry.stack!, entry.stack!.current);
       gotoCard(entry.stack!.current);
     });
@@ -916,6 +947,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       snapshot: () => serializeStack(entry.stack!),
       restore: (snapshot: string) => {
         abandonTextEdit();
+        endPainting();
         entry.stack = parseStack(snapshot);
         selectedId = null;
         author?.selection.set([]);
@@ -927,7 +959,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
     entry.history.sync();
     entry.goto = (index) => gotoCard(index);
+    entry.endPaint = endPainting;
     entry.applyCollab = async () => {
+      endPainting();
       selectedId = null;
       author?.selection.set([]);
       sync();
@@ -953,6 +987,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       })
       .onPaintChange((change) => {
         layerOf(entry, change.layer).paint = change.paint;
+        if (finishingStroke) return;
         changed();
       })
       .onPlayLink((link) => {
@@ -1022,6 +1057,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       return host.exportPdf(mapSlideDocument(entry.stack));
     },
     applyCollab: async () => {
+      endPainting();
       selectedId = null;
       author?.selection.set([]);
       sync();

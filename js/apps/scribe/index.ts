@@ -44,7 +44,6 @@ import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
-  libraryFrameNames,
   createScribeDiagnostics,
   createWrenErrorPrinter,
   type ScribeRuntimeState,
@@ -236,8 +235,6 @@ export function create() {
       unfollow: null,
       ready: null,
       runErrors: null,
-      libraryClasses: new Set<string>(),
-      loadLibraryNames: async () => libraryFrameNames((await loadCompletionScope()).symbols),
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),
@@ -289,10 +286,7 @@ export function create() {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
-    void loadCompletionScope().then((scope) => {
-      entry.libraryClasses = libraryFrameNames(scope.symbols);
-      entry.view.setCompletions(scope);
-    });
+    void loadCompletionScope().then((scope) => entry.view.setCompletions(scope));
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {

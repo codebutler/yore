@@ -97,22 +97,23 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // renders a string error value — any other value reports as the literal
     // "[error object]". So the useful text ("Expected 'Num' argument for
     // 'ms'") never reaches the embedder: every stdlib validation failure
-    // prints as "[error object]" (droplets with line -1, Scribe with the
-    // first frame's stdlib line). Pinned
-    // here as the current contract, not as the desired one.
+    // prints as "[error object]" (droplets with line -1, Scribe at the
+    // user's calling line). Pinned here as the current contract, not as the
+    // desired one.
     expect(errs[0]).toEqual({
       type: 1,
       module: "",
       line: -1,
       message: "[error object]",
     });
-    // Preserve W0's stdlib source offsets as well as the user source line.
+    // Stdlib frames keep W0's bootstrap line numbers under their own module
+    // label; the user's call site stays main:1 (js/wren/source-lines.ts).
     expect(errs.slice(1)).toEqual([
-      { type: 2, module: "main", line: 470, message: "raise()" },
-      { type: 2, module: "main", line: 481, message: "argumentError(_)" },
-      { type: 2, module: "main", line: 506, message: "type(_,_,_)" },
-      { type: 2, module: "main", line: 485, message: "num(_,_)" },
-      { type: 2, module: "main", line: 655, message: "sleep(_)" },
+      { type: 2, module: "stdlib", line: 470, message: "raise()" },
+      { type: 2, module: "stdlib", line: 481, message: "argumentError(_)" },
+      { type: 2, module: "stdlib", line: 506, message: "type(_,_,_)" },
+      { type: 2, module: "stdlib", line: 485, message: "num(_,_)" },
+      { type: 2, module: "stdlib", line: 655, message: "sleep(_)" },
       { type: 2, module: "main", line: 1, message: "(script)" },
     ]);
     vm.dispose();

@@ -3,6 +3,7 @@
 
 import type { createVM } from "../../wren/index.ts";
 import { needsMore, buildInterpretSource } from "../../wren/repl.ts";
+import { USER_MODULE } from "../../wren/source-lines.ts";
 import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
@@ -32,11 +33,11 @@ export function pathLabel(path: string | null | undefined): string {
 //                  innermost first, following the runtime record
 //
 // So a compile error maps straight across, while a runtime error has to
-// borrow its line from the stack. Every interpret — stdlib bootstrap, the
-// REPL, and the editor — compiles into the module "main", so the innermost
-// frames of `App.launch(42)` are unqualified stdlib signatures (`raise()`,
-// `launch(_)`) with stdlib line numbers. The blamed frame has to be the
-// user's own source, not whichever library raised.
+// borrow its line from the stack. createVM labels each frame's module
+// (js/wren/source-lines.ts): the user's source is "main", the stdlib/host
+// bootstrap is "stdlib". The innermost "main" frame is where the user's code
+// was when it failed — the failing line itself, or the call into the library
+// that raised (`VFS.read` rejecting, `App.launch(42)` failing validation).
 
 export const WREN_ERROR_COMPILE = 0;
 export const WREN_ERROR_RUNTIME = 1;
@@ -50,57 +51,19 @@ export interface WrenErrorRecord {
   readonly message: string;
 }
 
-/** Class names and member names from a completion scope. Unqualified stdlib
- *  frames (`raise()`, `launch(_)`) match the member; a setter spelling is
- *  `name=`. Private helpers are absent here — `isUserFrame` still treats an
- *  unqualified trailing `_` or `=` as library plumbing. */
-export function libraryFrameNames(
-  symbols: readonly {
-    readonly name: string;
-    readonly members: readonly { readonly name: string; readonly detail?: string }[];
-  }[],
-): ReadonlySet<string> {
-  const names = new Set<string>();
-  for (const symbol of symbols) {
-    names.add(symbol.name);
-    for (const member of symbol.members) {
-      names.add(member.name);
-      if (member.detail?.includes("=(")) names.add(`${member.name}=`);
-    }
-  }
-  return names;
-}
-
-/** A stack frame belongs to the user's source unless it is library code.
- *  `(script)` is the user's top-level frame. A qualified name is library
- *  only when its class is a library class. An unqualified name is library
- *  when it is a known member (`raise()`, `launch(_)`), or private-helper /
- *  setter plumbing (`invoke_()`, `title=(_)`). A user method such as `go()`
- *  is not library just because it has no dot. */
-function isUserFrame(frameName: string, libraryNames: ReadonlySet<string>): boolean {
-  if (frameName === "(script)" || frameName.startsWith("(script)")) return true;
-  const paren = frameName.indexOf("(");
-  const head = (paren >= 0 ? frameName.slice(0, paren) : frameName).trim();
-  if (!head) return true;
-  const dot = head.lastIndexOf(".");
-  if (dot > 0) return !libraryNames.has(head.slice(0, dot));
-  if (libraryNames.has(head)) return false;
-  if (head.endsWith("_") || head.includes("=")) return false;
-  return true;
+function isUserFrame(record: WrenErrorRecord): boolean {
+  return record.type === WREN_ERROR_STACK_TRACE && record.module === USER_MODULE && record.line > 0;
 }
 
 /**
  * Map one Run's error records onto editor diagnostics.
  *
- * `libraryClasses` names the classes and methods whose frames are library
- * code (pass `libraryFrameNames` of the completion scope). A runtime error is
- * attributed to the innermost frame that ISN'T library code, falling back to
- * the outermost frame — never to line 1, which a location-less record would
- * otherwise be clamped to.
+ * A runtime error is attributed to its innermost user frame. One with no
+ * user frame at all (raised entirely inside library glue) gets no mark —
+ * never a guessed line.
  */
 export function wrenErrorsToDiagnostics(
   records: readonly WrenErrorRecord[],
-  libraryClasses: ReadonlySet<string> = new Set(),
 ): CodeEditorDiagnostic[] {
   const out: CodeEditorDiagnostic[] = [];
   for (let i = 0; i < records.length; i++) {
@@ -111,14 +74,11 @@ export function wrenErrorsToDiagnostics(
     }
     if (rec.type !== WREN_ERROR_RUNTIME) continue;
 
-    const frames: WrenErrorRecord[] = [];
     for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
-      frames.push(records[j]!);
+      if (!isUserFrame(records[j]!)) continue;
+      out.push({ line: records[j]!.line, message: rec.message, severity: "error" });
+      break;
     }
-    const blamed =
-      frames.find((f) => f.line > 0 && isUserFrame(f.message, libraryClasses)) ??
-      frames.filter((f) => f.line > 0).at(-1);
-    if (blamed) out.push({ line: blamed.line, message: rec.message, severity: "error" });
   }
   return out;
 }
@@ -127,45 +87,54 @@ export function wrenErrorsToDiagnostics(
  * Format Wren's error records for the REPL transcript, streaming.
  *
  * A runtime error's record carries no location at all (module "", line -1) —
- * the line lives on the stack frames that follow it. Printing each record as
- * it arrives therefore labelled every runtime error `main:-1:`, so the
- * message is held back until the first frame supplies its line. Compile
- * errors and the frames themselves print straight through.
+ * the line lives on the stack frames that follow it, innermost first. The
+ * message is held back, with any library frames ahead of it, until the first
+ * user frame supplies its line, so the transcript's `main:N:` names the same
+ * line the editor marks. Compile errors print straight through; each frame
+ * prints under its own module (`stdlib:13: checked_(_)`).
  *
  * Returns a push/flush pair rather than a whole-list function so the caller
  * can keep interleaving these with the script's own `System.print` output.
- * `flush()` releases a runtime error that never got a frame.
+ * `flush()` releases a runtime error that never got a user frame, unlabelled.
+ * Bus dispatch interprets library code after Run/REPL have already flushed, so
+ * that path must flush again when its interpret settles — otherwise a
+ * library-only failure stays buffered and prints on the next Run.
  */
 export function createWrenErrorPrinter(): {
   push(record: WrenErrorRecord): string[];
   flush(): string[];
 } {
   let pending: string | null = null;
-  const at = (line: number, message: string) => `main:${line}: ${message}`;
+  let held: string[] = [];
+  const at = (module: string, line: number, message: string) => `${module}:${line}: ${message}`;
+  function release(): string[] {
+    const out = pending === null ? held : [pending, ...held];
+    pending = null;
+    held = [];
+    return out;
+  }
   return {
     push(record: WrenErrorRecord): string[] {
       if (record.type === WREN_ERROR_RUNTIME) {
-        const out = pending ? [pending] : [];
+        const out = release();
         pending = record.message;
         return out;
       }
       if (record.type === WREN_ERROR_STACK_TRACE) {
-        const frame = at(record.line, record.message);
+        const frame = at(record.module, record.line, record.message);
         if (pending === null) return [frame];
-        const out = [at(record.line, pending), frame];
+        if (!isUserFrame(record)) {
+          held.push(frame);
+          return [];
+        }
+        const out = [at(record.module, record.line, pending), ...held, frame];
         pending = null;
+        held = [];
         return out;
       }
-      const out = pending ? [pending] : [];
-      pending = null;
-      return [...out, at(record.line, record.message)];
+      return [...release(), at(record.module, record.line, record.message)];
     },
-    flush(): string[] {
-      if (pending === null) return [];
-      const out = [pending];
-      pending = null;
-      return out;
-    },
+    flush: release,
   };
 }
 
@@ -254,9 +223,6 @@ export interface ScribeRuntimeState {
   replBuffer: string;
   replCounter: number;
   runErrors: WrenErrorRecord[] | null;
-  libraryClasses: ReadonlySet<string>;
-  /** Library frame names from the stdlib completion scope, once loaded. */
-  loadLibraryNames(): Promise<ReadonlySet<string>>;
   diagnostics: ReturnType<typeof createScribeDiagnostics>;
   errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
   view: {
@@ -290,10 +256,14 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
       const trimmed = s.replace(/\n$/, "");
       if (trimmed) entry.view.appendOutput(trimmed, "stdout");
     },
+    onLibrarySettled: () => {
+      if (entry.vmEpoch !== epoch) return;
+      flushErrorPrinter(entry);
+    },
     onError: (type: number, module: string, line: number, message: string) => {
       if (entry.vmEpoch !== epoch) return;
       // A runtime error's own record has no location (module "", line -1);
-      // the printer holds it until the first stack frame supplies one.
+      // the printer holds it until the first user frame supplies one.
       for (const text of entry.errorPrinter.push({ type, module, line, message })) {
         entry.view.appendOutput(text, "error");
       }
@@ -345,16 +315,10 @@ export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
     if (entry.vmEpoch === epoch) {
       flushErrorPrinter(entry);
       entry.runErrors = null;
-      // Library frames are only recognizable once the stdlib scope has
-      // loaded. A Run started before that fetch returns must still wait.
-      const libraryNames = await entry.loadLibraryNames();
-      if (entry.vmEpoch === epoch) {
-        entry.libraryClasses = libraryNames;
-        const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
-        entry.diagnostics.finishRun(diagnosticRun, diagnostics);
-        entry.vmBusy = false;
-        entry.view.setVmBusy(false);
-      }
+      entry.vmBusy = false;
+      entry.view.setVmBusy(false);
+      const diagnostics = wrenErrorsToDiagnostics(errors);
+      entry.diagnostics.finishRun(diagnosticRun, diagnostics);
     }
   }
 }

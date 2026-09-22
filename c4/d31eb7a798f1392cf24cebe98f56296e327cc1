@@ -1,0 +1,28 @@
+js/apps/brush/brush-model.test.ts
+  s_46ed28fcc0fcae::t_00f22779017ad4 2
+js/apps/brush/brush-window.ts
+  s_46ed28fcc0fcae::t_00f22779017ad4 2-3,177-178
+  s_46ed28fcc0fcae::t_63f7076f8c558a 11,14-15,37-38,136-137,141,146-150,152-153,155-161,193
+  s_46ed28fcc0fcae::t_0f34a801fdf711 151
+  s_46ed28fcc0fcae::t_4c8953e8ec020b 154
+js/apps/brush/brush-model.ts
+  s_46ed28fcc0fcae::t_00f22779017ad4 17
+js/apps/brush/view.ts
+  s_46ed28fcc0fcae::t_00f22779017ad4 4-5,12,45,95-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c4d31eb7a798f1392cf24cebe98f56296e327cc1",
+  "prompts": {},
+  "sessions": {
+    "s_46ed28fcc0fcae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "173121d2-f89b-42d1-a209-89cdecd9364a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -25,7 +25,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { alertDialog, promptDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { current as currentIdentity } from "../../identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer } from "./buzz-window.ts";
@@ -61,6 +61,8 @@ interface Internal {
 }
 
 function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
+  // Topic prompt / permission alert belong to this room's window.
+  const dlg = dialogsFor(cx.window);
   void cx;
   const { store, slug, cb } = opts;
   const convo = store.roomConvo(slug);
@@ -393,11 +395,11 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .onClick(async () => {
       const id = currentIdentity();
       if (!id || !isOwnerOrOpOf(slug, id.signingPubkey)) {
-        await alertDialog("Only the room owner or an op can set the topic.");
+        await dlg.alert("Only the room owner or an op can set the topic.");
         return;
       }
       const cur = roomTopic(slug) || "";
-      const next = await promptDialog("Set room topic:", {
+      const next = await dlg.prompt("Set room topic:", {
         title: "Topic",
         defaultValue: cur,
         trim: false,

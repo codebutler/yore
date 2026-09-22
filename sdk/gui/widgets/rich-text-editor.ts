@@ -26,6 +26,10 @@ export class RichTextEditor extends Widget {
   constructor(profile: RichTextProfile) {
     super("rich-text-editor");
     this.flexCol().minH(0).content({ richTextProfile: profile });
+    // A Tab stop in its own right: its editable surface is private to the
+    // renderer, which forwards traversal focus there. Tab still traverses
+    // (no `tabKey("input")`): nothing in the rich-text surface acts on it.
+    this.focusStop();
   }
 
   #result(action: RichTextAction): RichTextResult {
@@ -190,10 +194,6 @@ export class RichTextEditor extends Widget {
       throw new Error("renderer returned no rich-text host rectangle");
     }
     return result.value;
-  }
-
-  print(): this {
-    return this.#write({ type: "print" });
   }
 
   exportPdf(): Promise<Uint8Array> {

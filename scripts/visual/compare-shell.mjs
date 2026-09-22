@@ -91,9 +91,14 @@ function runPngDiff(before, after, diff) {
 }
 
 function ensureVisualDependencies() {
+  // png-diff.mjs is spawned with cwd: root, so the root devDependency is what it
+  // actually resolves. The scripts/visual/node_modules copy is only a fallback
+  // for running these scripts from inside scripts/visual; it has no committed
+  // lockfile (see scripts/visual/.gitignore), so the install must not be frozen.
+  if (existsSync(join(root, "node_modules", "pixelmatch", "package.json"))) return;
   if (existsSync(join(visualDir, "node_modules", "pixelmatch", "package.json"))) return;
   console.log("installing scripts/visual dependencies");
-  const result = spawnSync("bun", ["install", "--frozen-lockfile"], {
+  const result = spawnSync("bun", ["install"], {
     cwd: visualDir,
     encoding: "utf8",
     stdio: "inherit",

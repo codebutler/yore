@@ -51,6 +51,9 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     document: "hello",
     language: "markdown",
     readOnly: false,
+    lineNumbers: false,
+    completions: null,
+    diagnostics: [],
     collaboration: null,
   });
   expect(preview?.state.content.webSandbox).toBe("");

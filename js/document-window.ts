@@ -46,8 +46,8 @@ import {
 import { closeAllMenus, openMenu, type MenuItem } from "../sdk/gui/menu.ts";
 import { windowHandle, type WindowHandle, type WindowTitleRect } from "../sdk/platform/window.ts";
 import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
-import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
-import { confirmDialog, promptDialog, alertDialog } from "./dialog.ts";
+import { semanticWindowForHandle, semanticWindowHandle } from "./window-manager/semantic-window.ts";
+import { dialogsFor } from "./dialog.ts";
 import { pickPath } from "./file-picker.ts";
 import { destroyWindowGroup, setWindowDirty } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
@@ -355,6 +355,21 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
   });
 }
 
+/** Title-bar menu for a window that is not a document. Peer windows use this
+ *  so a closed dock panel can be shown again without New/Open/Save. Mount the
+ *  window with `titleMenu: true` — the disclosure chevron is part of the title
+ *  pill, which is built once, and this function only wires the click. */
+export function installAuxiliaryTitleMenu(win: DocWin, items: () => MenuItem[]): () => void {
+  const handle = semanticWindowHandle(win);
+  if (!handle) return () => {};
+  return handle.onTitleClick((clickCount) => {
+    if (clickCount > 1) return;
+    const anchor = handle.titleRect();
+    if (!anchor) return;
+    openMenu({ x: anchor.left, y: anchor.bottom, items: items() }, desktopEnvironment());
+  });
+}
+
 // Older versions surfaced in the Revert-to submenu. The full history
 // lives in the Filer "Version History" dialog; the menu shows the most
 // recent handful.
@@ -406,14 +421,16 @@ async function doOpen(documentCfg: DocumentCfg) {
 }
 
 async function doSave(win: DocWin, documentCfg: DocumentCfg) {
+  // Save As / bad-name are questions about THIS document's window — sheets.
+  const dlg = dialogsFor(win);
   const path = await currentPath(win);
   if (!path || !isDraftPath(documentCfg, path)) return;
-  const next = await promptDialog("Save as:", { title: "Save", okLabel: "Save" });
+  const next = await dlg.prompt("Save as:", { title: "Save", okLabel: "Save" });
   if (next == null) return;
   const trimmed = next.trim();
   if (!trimmed) return;
   if (trimmed.includes("/")) {
-    await alertDialog('Name cannot contain "/".', { title: "Save" });
+    await dlg.alert('Name cannot contain "/".', { title: "Save" });
     return;
   }
   try {
@@ -558,7 +575,8 @@ export function installDocumentClose(win: WindowHandle, documentCfg: DocumentCfg
     // Untouched draft → silently delete on close. The user never typed
     // anything; nothing to lose.
     if (!isWindowDocumentEdited(win)) return true;
-    const ok = await confirmDialog("Delete this draft?", {
+    // The close prompt belongs to the window being closed — a sheet on it.
+    const ok = await dialogsFor(win).confirm("Delete this draft?", {
       title: "Close Draft",
       okLabel: "Delete",
       cancelLabel: "Cancel",

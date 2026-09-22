@@ -91,7 +91,7 @@ import {
   isPeerFeedId,
 } from "../../beacon/feed-store.ts";
 import { fetchRssFeed, looksLikeFeedUrl } from "../../beacon/rss.ts";
-import { promptDialog, alertDialog, confirmDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../markdown.ts";
 import { on as busOn } from "../../bus.ts";
@@ -139,6 +139,9 @@ function beaconView(
   cx: ViewCx,
   hooks: { requestShow(): void },
 ): { root: Window; openUrl(url: string): Promise<void>; refreshTray(): void; cleanup(): void } {
+  // Every dialog Beacon raises is about this window's own feed/post — sheets,
+  // not desktop-wide modals.
+  const dlg = dialogsFor(cx.window);
   const knownEvents = new Map<string, BeaconEvent>();
   const backfilled = new Set<string>();
 
@@ -276,9 +279,9 @@ function beaconView(
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
       await nav.clipboard!.writeText(link);
-      alertDialog("A link to this post has been copied to the clipboard.", { title: "Copy Link" });
+      dlg.alert("A link to this post has been copied to the clipboard.", { title: "Copy Link" });
     } catch {
-      await promptDialog("Copy this link to share the post:", {
+      await dlg.prompt("Copy this link to share the post:", {
         title: "Copy Link",
         defaultValue: link,
       });
@@ -286,7 +289,7 @@ function beaconView(
   }
 
   async function deletePost(ev: BeaconEvent): Promise<void> {
-    const ok = await confirmDialog(
+    const ok = await dlg.confirm(
       "Delete this post? It's removed from your device, but peers who already received it keep their copy.",
       { title: "Delete Post", okLabel: "Delete" },
     );
@@ -422,7 +425,7 @@ function beaconView(
   }
 
   async function promptFollow(): Promise<void> {
-    const raw = await promptDialog("Paste a feed's pubkey, a Beacon follow link, or an RSS URL:", {
+    const raw = await dlg.prompt("Paste a feed's pubkey, a Beacon follow link, or an RSS URL:", {
       title: "Follow Feed",
       okLabel: "Follow",
     });
@@ -435,13 +438,13 @@ function beaconView(
     }
     const pubkey = parseFollowTarget(raw);
     if (!pubkey) {
-      alertDialog("That doesn't look like a feed pubkey, follow link, or RSS URL.", {
+      dlg.alert("That doesn't look like a feed pubkey, follow link, or RSS URL.", {
         title: "Follow Feed",
       });
       return;
     }
     if (pubkey === myPubkey()) {
-      alertDialog("That's your own feed.", { title: "Follow Feed" });
+      dlg.alert("That's your own feed.", { title: "Follow Feed" });
       return;
     }
     await subscribeTo(pubkey);
@@ -454,9 +457,9 @@ function beaconView(
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
       await nav.clipboard!.writeText(link);
-      alertDialog("A link to your feed has been copied to the clipboard.", { title: "Share Feed" });
+      dlg.alert("A link to your feed has been copied to the clipboard.", { title: "Share Feed" });
     } catch {
-      await promptDialog("Copy this link to share your feed:", {
+      await dlg.prompt("Copy this link to share your feed:", {
         title: "Share Feed",
         defaultValue: link,
       });
@@ -536,7 +539,7 @@ function beaconView(
         items.push({
           label: "Unsubscribe",
           action: async () => {
-            const ok = await confirmDialog(`Unsubscribe from “${nameForAuthor(value)}”?`, {
+            const ok = await dlg.confirm(`Unsubscribe from “${nameForAuthor(value)}”?`, {
               title: "Unsubscribe",
             });
             if (!ok) return;

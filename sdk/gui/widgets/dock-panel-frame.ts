@@ -40,7 +40,8 @@ export interface DockPanelGrip {
  *
  *  A frame is built for one fixed list of panels. When the list changes the
  *  owner builds a new frame and moves its retained tools and content across;
- *  the active panel alone may change in place through `activate`. */
+ *  the active panel may change in place through `activate`, and a panel's
+ *  header tools may arrive later through `setItemTools`. */
 export class DockPanelFrame extends Box {
   readonly body: Box;
 

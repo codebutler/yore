@@ -55,7 +55,7 @@ import {
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { openApp } from "../../app-registry.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
@@ -96,6 +96,8 @@ export interface SpinView {
 }
 
 function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(): void } {
+  // Spin edits the site in THIS window — every prompt/confirm is a sheet.
+  const dlg = dialogsFor(cx.window);
   let pages: PageRef[] = [];
   let currentPath: string | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -202,7 +204,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         .child(storeBtn("Refresh", "reload", () => storeTick.set(storeTick.get() + 1)))
         .child(
           storeBtn("Clear all", "trash", async () => {
-            if (await confirmDialog("Clear the preview store? (The live store is untouched.)")) {
+            if (await dlg.confirm("Clear the preview store? (The live store is untouched.)")) {
               previewStore.clear();
               schedulePreview();
             }
@@ -239,7 +241,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
             .text(String(snap[k]))
             .tooltip("Click to edit")
             .onClick(async () => {
-              const next = await promptDialog(`Value for "${k}"`, {
+              const next = await dlg.prompt(`Value for "${k}"`, {
                 defaultValue: String(snap[k]),
               });
               if (next == null) return;
@@ -583,7 +585,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function newPage(dir = SITE_ROOT): Promise<void> {
-    const res = await textFieldDialog({
+    const res = await dlg.textField({
       title: "New Page",
       label: "Page title",
       okLabel: "Create",
@@ -619,7 +621,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function newFolder(dir = SITE_ROOT): Promise<void> {
-    const name = await promptDialog("Folder name", {
+    const name = await dlg.prompt("Folder name", {
       title: "New Folder",
       okLabel: "Create",
       trim: true,
@@ -640,7 +642,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!path) return;
     const slash = path.lastIndexOf("/");
     const oldName = path.slice(slash + 1);
-    const next = await promptDialog("New name", {
+    const next = await dlg.prompt("New name", {
       title: "Rename",
       defaultValue: oldName,
       okLabel: "Rename",
@@ -650,7 +652,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     const result = await renamePath(path, next, doSave);
     if (result.kind === "no-op" || result.kind === "error") return;
     if (result.kind === "conflict") {
-      await alertDialog(`"${result.to.split("/").pop()}" already exists here.`);
+      await dlg.alert(`"${result.to.split("/").pop()}" already exists here.`);
       return;
     }
     // Keep the open page / expansion pointed at the new path.
@@ -674,7 +676,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   async function deleteItem(path: string, isFolder: boolean): Promise<void> {
     if (!path) return;
     const name = path.slice(path.lastIndexOf("/") + 1);
-    const ok = await confirmDialog(
+    const ok = await dlg.confirm(
       isFolder
         ? `Move folder "${name}" and everything in it to the Trash?`
         : `Move "${name}" to the Trash?`,
@@ -706,7 +708,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     const result = await movePath(sourceId, targetId, doSave);
     if (result.kind === "no-op" || result.kind === "error") return;
     if (result.kind === "conflict") {
-      await alertDialog(`"${result.to.split("/").pop()}" already exists there.`);
+      await dlg.alert(`"${result.to.split("/").pop()}" already exists there.`);
       return;
     }
     currentPath = reparentPath(currentPath, sourceId, result.to);

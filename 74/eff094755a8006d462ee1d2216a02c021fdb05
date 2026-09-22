@@ -1,0 +1,25 @@
+blog/2026-09-22-deleting-the-old-author-path.md
+  s_184eb520f2df8f::t_1233a97fac6442 1-86
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_184eb520f2df8f::t_c051cfd3b233e1 582-585
+docs/superpowers/verification/2026-09-22-design-surface-s5.md
+  s_184eb520f2df8f::t_4d7f464977c9cd 1-85,88,92-94
+  s_184eb520f2df8f::t_c051cfd3b233e1 86-87,89-91,95-97
+  s_184eb520f2df8f::t_87200c4da0284d 98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "74eff094755a8006d462ee1d2216a02c021fdb05",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

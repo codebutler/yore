@@ -103,6 +103,20 @@ export { LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export { ListDetail, type ListDetailOptions, type ListDetailOpts } from "./widgets/list-detail.ts";
 export { MediaPlayer } from "./widgets/media-player.ts";
 export { Panel } from "./widgets/panel.ts";
+export { ColorPicker } from "./widgets/color-picker.ts";
+export {
+  ColorPickerPanel,
+  COLOR_PICKER_PALETTE,
+  COLOR_PICKER_THEME_TOKENS,
+  COLOR_PICKER_TRIGGER,
+  normalizeColorHex,
+  recentColors,
+  resolveThemeColors,
+  type ColorChange,
+  type ColorPickerPanelOptions,
+  type ColorPickerPhase,
+  type ColorPickerThemeEntry,
+} from "./widgets/color-picker-panel.ts";
 export {
   PropertyGrid,
   type ColorPropertySpec,
@@ -134,6 +148,7 @@ export { TableHead } from "./widgets/table-head.ts";
 export { TableHeaderCell } from "./widgets/table-header-cell.ts";
 export { TableRow } from "./widgets/table-row.ts";
 export { Tabs } from "./widgets/tabs.ts";
+export { DocumentTabs, type DocumentTab } from "./widgets/document-tabs.ts";
 export { TextArea } from "./widgets/text-area.ts";
 export { ToolButton } from "./widgets/tool-button.ts";
 export { Tree, treeBranchIds, type TreeNode } from "./widgets/tree.ts";
@@ -176,7 +191,12 @@ export { IconButton } from "./widgets/icon-button.ts";
 export { StatusBar } from "./widgets/status-bar.ts";
 export { ListRow } from "./widgets/list-row.ts";
 export { SplitView, type SplitViewOptions, type SplitViewOpts } from "./widgets/split-view.ts";
-export { DockLayout, type DockLayoutOptions, type DockPanelSpec } from "./widgets/dock-layout.ts";
+export {
+  DOCK_DEFAULT_MODE,
+  DockLayout,
+  type DockLayoutOptions,
+  type DockPanelSpec,
+} from "./widgets/dock-layout.ts";
 export {
   DockPanelFrame,
   type DockPanelFrameItem,
@@ -187,7 +207,9 @@ export {
   dockLayout,
   dockSplit,
   dockTabs,
+  pinPanel,
   type DockLayoutValue,
+  type DockSide,
   type DockTree,
 } from "./dock-layout-model.ts";
 export { VirtualList, type VirtualListOptions } from "./widgets/virtual-list.ts";

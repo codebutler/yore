@@ -152,7 +152,8 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
       )
       .onClick(() => opts.onPaintToolPick(t.id));
 
-  // Color picker is expressed through the ordinary Input widget API.
+  // Parked host for the brush colour: slide-window.ts fills it with the
+  // toolkit `ColorPicker` once the paint tools exist.
   const paintColorHost = new ToolbarBox().w(28).h(22).tooltip("Color");
   const paintSize = new Slider({ min: 1, max: 12 })
     .value(1)

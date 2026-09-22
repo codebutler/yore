@@ -7,6 +7,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 import {
   Box,
   Button,
+  ColorPicker,
   FieldLabel,
   Input,
   Select,
@@ -186,14 +187,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   let presentationActive = false;
   // The hidden play host stays in present mode unless sync tells it to leave.
 
-  const paintColorInput = new Input({ bare: true })
-    .type("color")
-    .value(paintColor)
+  // Only a commit changes the brush. Previewing a hovered swatch would make
+  // the colour the user backed out of the one a stray stroke used.
+  const paintColorInput = new ColorPicker(paintColor)
     .w(28)
     .h(22)
-    .p(1)
-    .onInput((value) => {
-      paintColor = value;
+    .onChange((change) => {
+      if (change.phase !== "commit") return;
+      paintColor = change.value;
       sync();
     });
   entry.view.paintColorHost.child(paintColorInput);
@@ -659,7 +660,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
     const strokeRow = new Box().mB(8);
     strokeRow.child(new FieldLabel("Stroke").flexCol().mB(2));
-    const strokeColor = new Input({ bare: true }).type("color").value(object.stroke || "#000000");
+    const strokeColor = new ColorPicker(object.stroke || "#000000");
     const strokeWidth = new Input({ bare: true })
       .type("range")
       .value(String(object.strokeWidth ?? 2))
@@ -676,10 +677,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       { value: "none", label: "No fill" },
       { value: "solid", label: "Solid" },
     ]).value(hasFill ? "solid" : "none");
-    const fillColor = new Input({ bare: true })
-      .type("color")
-      .value(hasFill ? object.fill! : "#cccccc")
-      .mL(8);
+    const fillColor = new ColorPicker(hasFill ? object.fill! : "#cccccc").mL(8);
     fillRow.child(fillSelect).child(fillColor);
     body.child(fillRow);
 

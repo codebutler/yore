@@ -220,6 +220,20 @@ unwound into stores — the audit that closed it is the reference for what
   fixed panels and had to be redone. A collapsible rail pairs `SplitView` with
   `bindShowA`/`bindShowB` (it hides the pane AND the divider); persist the width
   with `persistKey`.
+- **`SplitView` already does the four things every call site used to spell out
+  (roadmap I12) — do not re-add them.** It **self-grows** (`.grow().minW(0)
+  .minH(0)` is baked in; override only to change it, as `file-picker.ts` does
+  with `.growAuto()`). A fixed pane's initial size is an OPTION, never styling
+  on the pane: `defaultPx` for the pane's own width, **`slotPx`** when you are
+  reproducing a classic grid track or bordered rail whose `border-right` the
+  divider replaces — say the classic track width and the widget subtracts its
+  own divider (never hand-write `.flexNone().w(N - 1).minW(0)` again, and never
+  re-derive that "minus one" in a comment). And `bindShowA`/`bindShowB` take
+  **`{ persist: true }`** to store the pane's shown/hidden state next to the
+  width under the same `persistKey` — `{ legacyKey }` carries an app's own
+  pre-widget storage key over once. Do not hand-roll a visibility key + a
+  write-back effect; nothing stored leaves the app's default alone, so
+  adopting it never changes a fresh profile.
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,
@@ -237,24 +251,64 @@ unwound into stores — the audit that closed it is the reference for what
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
   widget that fills (`.grow().minH(0)`) and keep its state inside it.
-  `DockPanelFrame` is the titled frame around one dock group — tabs on TOP: a
-  lone panel gets a header band (icon, title, tools, close), several get a
-  `subtle` reorderable tab strip. It replaces hand-rolled panel header bands
-  (Burst's old `sectionHead()`); `DockLayout` builds it for you.
+  **Auto-hide (D1)** comes free with every DockLayout: each header's pushpin
+  pins its panel to the edge strip it sits nearest (`pin(id, side?)` /
+  `unpin(id)` from code); the strip tab slides it out on hover (after a pause,
+  gone when the pointer leaves) or press/Enter (kept until an outside press,
+  Escape, or the tab again), resizable from its inner edge, size persisted,
+  and its sideways pushpin docks it back where it was. `isVisible(id)` and the
+  View rows count an auto-hidden panel as open; `show(id)` slides it out;
+  `slidOut()` is the open one. The slide-out stays laid out while closed, so
+  scroll and half-typed state survive. **Named modes (D1)** are for an app
+  whose arrangement genuinely changes with what the user is doing (Wrench's
+  design vs run): `modes: { run: layout }` beside `defaultLayout`, then
+  `setMode("run")` / `setMode(DOCK_DEFAULT_MODE)` and the `mode()` signal. Each
+  mode keeps its own arrangement, visibility and slide-out sizes
+  (`yore-dock.<key>#<mode>`; the default mode keeps `yore-dock.<key>`), and a
+  switch moves the live content — never rebuilds it. `reset()` resets the
+  current mode. Build a mode's default with the pure model ops
+  (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden).
+  Do not invent a mode to have one: Burst has none (its symbol-edit state
+  wants the same panels). `DockPanelFrame` is the titled frame around one dock
+  group — tabs on TOP: a lone panel gets a header band (icon, title, tools,
+  pushpin, close), several get a `subtle` reorderable tab strip. It replaces
+  hand-rolled panel header bands (Burst's old `sectionHead()`); `DockLayout`
+  builds it for you. A panel body does not scroll for you: content taller
+  than its slot needs its own `.scrollY()` (Burst's Properties/Layers do).
 - Components before hand-rolling: `DesktopIconLabel`, `SelectionMarquee`,
   `PreviewStamp`, and `ScreensaverBackdrop` are system-owned toolkit widgets
   used by the desktop, icon-grid, preview, and screensaver hosts respectively;
   applications should not construct them directly. `SplitView` (two panes + draggable
   divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full
-  TreeView surface: nodes/expanded/value, dnd, context menu, keyboard),
+  TreeView surface: nodes/expanded/value, dnd, context menu, keyboard — ONE
+  Tab stop with roving selection: Up/Down/Home/End/PageUp/PageDown walk the
+  visible rows and report `onSelect` without the click's expand-on-select,
+  Right expands or enters the first child, Left collapses or climbs to the
+  parent, Enter does what a click does; an `onKeys` callback that calls
+  `preventDefault` still wins, and a consumed arrow never reaches
+  `Window.onKey`),
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
-  array — trailing per-tab widget for badges — plus `.pane(value, widget)`
-  to wire that pane's `bindVisible` to the strip's signal; spin's devtabs
-  and help's Contents/Index are the reference uses — these are FIXED option
-  strips, not document/session tabs), `Widget.reorderable` / `.reorderItem`
+  array — trailing per-tab widget for badges — plus `.pane(value, widget)`,
+  which binds that pane's visibility AND parents it into **`TabbedPane.panes`**,
+  the host the widget owns. Place two children — the strip where the tabs
+  belong, `panes` where the body belongs — and never name the panes a second
+  time or build a host Box by hand. `panes` is an ordinary Box defaulting to
+  `flexCol().grow().minH(0)`; restyle it when a surface needs another shape
+  (spin's dev panes are a row, help's rail scrolls). spin's devtabs and help's
+  Contents/Index are the reference uses — these are FIXED option strips, not
+  document/session tabs), `DocumentTabs` (the DYNAMIC tab well
+  `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-
+  retained tab list PLUS the panes it hosts — `bindTabs`/`bindActive`/
+  `pane(tab => Widget)` (built once per id, hidden not disposed when
+  inactive, disposed when the id leaves)/`onClose`/`onReorder`/`onAdopt(fn,
+  mime)`/`onContextMenu`/`onActivate`/`trailing`/`emptyState`, plus
+  `releaseContent(id)` to hand a LIVE pane to another window. `onClose` is a
+  REQUEST — the widget never removes a tab, so dirty-close prompts stay app
+  policy. Terminal's tab bar, incl. its cross-window tab adoption, is the
+  reference consumer), `Widget.reorderable` / `.reorderItem`
   / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
-  strip — terminal's tab bar is the reference; put the primitive on the host
+  strip — `DocumentTabs`'s strip is built on it; put the primitive on the host
   + each item, mutate the signal in `onReorder`, don't hand-roll DnD),
   `WebView` (a renderer-owned sandboxed document surface with typed
   navigation/message events and no frame/document handout), `Segmented`
@@ -308,7 +362,7 @@ unwound into stores — the audit that closed it is the reference for what
   settings-network's byte-diff), `PropertyGrid` (the two-column name/value
   inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
-  record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
+  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }` edits
   out. Shipped row kinds are `number`, `enum` and `color`; the union is
   additive (Wrench's Properties window grows it with text/boolean/readonly/
   font/list plus per-spec category+description). Structure rebuilds only when
@@ -316,8 +370,25 @@ unwound into stores — the audit that closed it is the reference for what
   dragged. `content`/`tools` are the composition slots for what a row cannot
   express — an align bar, style chips, an "+ Add" select — and the grid OWNS
   and disposes them, so build them fresh per push. Burst's Properties panel is
-  the consumer; roadmap I9's `ColorPicker` replaces the one private color
-  editor inside it), `DataTable` (keeps @tanstack/table-core as a
+  the consumer; its `color` row is a `ColorPicker`),
+  `ColorPicker`/`ColorPickerPanel` (roadmap I9 — the toolkit's replacement for
+  `<input type="color">`, which no longer exists anywhere in the tree and is
+  gate-blocked from returning. `ColorPicker` is the swatch BUTTON: give it the
+  `w`/`h` the native input had and it occupies the same box, opening
+  `ColorPickerPanel` in an anchored `openPopover`. `ColorPickerPanel` is the
+  BODY on its own — an 8×5 palette grid, a Theme row over the palette tokens,
+  a persisted Recent row, and a hex field — so a docked always-on picker
+  (Wrench's Color Palette) needs no trigger. **The value is always a lowercase
+  `#rrggbb`** (`normalizeColorHex` is the only door; no alpha — no caller had
+  any). One `onChange` reports `{ value, phase: "preview" | "commit" |
+  "cancel" }`: preview = paint it, don't record it; commit = the value, close
+  the undo step; cancel (Escape or dismiss-without-picking) = the value the
+  picker OPENED with, so a caller that previewed can put it back. Arrows rove
+  the grid (previewing as they go), Enter commits, Escape cancels, focus
+  returns to the trigger. Theme swatches are PAINTED from their token (so the
+  grid flips with light/dark) but COMMIT the hex resolved at open time —
+  keeping the token itself is a property-model decision above the widget),
+  `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
@@ -340,7 +411,9 @@ unwound into stores — the audit that closed it is the reference for what
   helpers directly. `js/folder-view.js`'s icon mode is the reference
   consumer, shared by Filer and the file picker),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
-  scrolling single-select list — cards), `HtmlDocument`/`HtmlView` (an in-process own-content
+  scrolling single-select list — cards, terminal's remote picker; one Tab
+  stop whose rows never take focus: a click focuses the list, and the same
+  navigation keys as `Tree` move the selection through `onChange`), `HtmlDocument`/`HtmlView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
   `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
   always consumed — for rendered-markdown links; help's article pane); for
@@ -358,7 +431,8 @@ unwound into stores — the audit that closed it is the reference for what
   selectable-row recipe — leading/trailing slots, baked hover+selected+pointer;
   the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
   frame — list pane + detail pane, replaces internals' `detailSplit` and
-  machines' fixed sidebar), `Panel` (titled bordered box + `.headerBand()` —
+  machines' fixed sidebar; defaults to a `px` rail and an UNtinted detail pane,
+  so `detailBg` opts INTO a tint rather than out of one), `Panel` (titled bordered box + `.headerBand()` —
   replaces `.cls('yore-panel')` reaches), `StatTile` (label-above-value cell), `SectionHeader` (the uppercase dim
   letter-spaced caption band for a group/list/panel section — `.divider()` adds
   the bottom hairline; scribe's dictionary/sidebar heads),
@@ -492,7 +566,10 @@ unwound into stores — the audit that closed it is the reference for what
   raw `Window.onKey` only when the keymap genuinely can't express it.
 - **No held references.** Events carry values/bounds (`ClickInfo`); handlers
   close over data, not widgets; keyboard nav scrolls by model index
-  (`container.scrollChildIntoView(idx)`), not via a Map of tile widgets.
+  (the widget reveals its own row — `Tree`/`SelectList` call
+  `scrollIntoView()` on the row they already own; app code never holds one),
+  not via a Map of tile widgets. Shared list-key policy lives in
+  `sdk/gui/list-navigation.ts`.
 - `cx.new` (entities) and `cx.listener` are available but optional — calc is
   the reference use; don't force them where a plain signal/closure reads better.
 

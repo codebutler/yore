@@ -8,6 +8,7 @@ import {
   type Placement,
   type ZBand,
 } from "../floating-layer.ts";
+import type { WidgetId } from "../widget-kernel.ts";
 import { Widget } from "./widget.ts";
 
 export interface PopoverOptions {
@@ -16,6 +17,13 @@ export interface PopoverOptions {
   readonly placement?: Placement;
   readonly matchWidth?: boolean;
   readonly band?: ZBand;
+  /** The widget that opened this popover, when that widget TOGGLES it. An
+   *  outside press is delivered on pointer-down and a click on pointer-up, so
+   *  without this a second press on the trigger dismisses the popover and the
+   *  click that follows immediately reopens it — the popover flickers and
+   *  stays up. Naming the trigger lets a press on it fall through to that
+   *  trigger's own handler, which is the one that knows it means "close". */
+  readonly anchorId?: WidgetId;
   readonly onDismiss?: () => void;
 }
 
@@ -38,7 +46,12 @@ export class Popover extends Widget {
       .transformOrigin("left", options.placement === "top-start" ? "bottom" : "top")
       .child(options.content)
       .interactions({ outsidePress: true })
-      .onOutsidePress(() => this.close());
+      .onOutsidePress((event) => {
+        if (options.anchorId !== undefined && event.targetWidgets.includes(options.anchorId)) {
+          return;
+        }
+        this.close();
+      });
   }
 
   /** Mount and reveal this standalone popover through the renderer boundary. */

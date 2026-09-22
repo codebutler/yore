@@ -5578,6 +5578,40 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/yore/pin-sideways.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M20 7h2v10h-2zM14 9h6v2h-6zm0 4h6v2h-6zM12 7h2v2h-2zm0 8h2v2h-2zM10 5h2v14h-2zM2 11h8v2H2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/yore/pin.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M7 2h10v2H7zM9 4h2v6H9zm4 0h2v6h-2zM7 10h2v2H7zm8 0h2v2h-2zM5 12h14v2H5zm6 2h2v8h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/yore/play-solid.svg": {
     viewBox: [-4.5, -4.5, 33.0, 33.0],
     shapes: [
@@ -5973,6 +6007,35 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       {
         path: "M1.323 2.91h.794v.265h-.794zm-.265-.264h.265v.265h-.265zm1.059 0h.265v.265h-.265z",
         fill: "#fff",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/yore/view-columns.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M4 2h16v2H4zM2 4h2v16H2zm18 0h2v16h-2zM4 20h16v2H4z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M8 4h2v16H8zm6 0h2v16h-2z",
+        fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
         fillRule: "nonzero",

@@ -1988,6 +1988,8 @@
     "paint-eraser.svg",
     "paint-eyedropper.svg",
     "paint-line.svg",
+    "pin-sideways.svg",
+    "pin.svg",
     "play-solid.svg",
     "radio-on.svg",
     "snap-bottom-left.svg",
@@ -2002,6 +2004,7 @@
     "stop.svg",
     "tama.svg",
     "tic80.svg",
+    "view-columns.svg",
     "wasm4.svg",
     "wine.svg"
   ],

@@ -5,7 +5,7 @@ import {
   readPersistentValue,
   writePersistentValue,
 } from "../../platform/renderer/persistent-storage.ts";
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal, type Signal } from "../reactive.ts";
 import { createSplitDivider, type SplitDivider, type SplitDividerKey } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { Widget, percent, px, accentColor } from "./widget.ts";
@@ -17,7 +17,15 @@ export interface SplitViewOptions {
   readonly min?: number;
   readonly max?: number;
   readonly defaultRatio?: number;
+  /** The fixed pane's own initial width/height, in px. */
   readonly defaultPx?: number;
+  /** The fixed pane's initial size expressed as the whole SLOT it occupies —
+   *  pane plus divider. Six call sites were porting a classic fixed grid
+   *  track or a bordered rail, where the divider replaces a `border-right`
+   *  rather than adding to it, and each re-derived "N − 1" by hand on the
+   *  pane. Say the classic track width here instead and the widget subtracts
+   *  its own divider. Ignored when `defaultPx` is given. */
+  readonly slotPx?: number;
   readonly dividerPx?: number;
   readonly dividerColor?: ThemeColor;
   readonly dividerHoverColor?: ThemeColor;
@@ -26,10 +34,26 @@ export interface SplitViewOptions {
 
 export type SplitViewOpts = SplitViewOptions;
 
+/** Persist a collapsible pane's shown/hidden state next to the width the
+ *  divider already stores, under `yore-splitter.<persistKey>.showA|showB`.
+ *  Needs a writable source, because restoring means writing back into it. */
+export interface SplitVisibilityPersistence {
+  readonly persist: true;
+  /** An app's pre-widget storage key, read once when nothing is stored under
+   *  the widget's own key. Same `"1"`/`"0"` encoding. */
+  readonly legacyKey?: string;
+}
+
 /** A renderer-neutral, keyboard-accessible two-pane split. The divider is the
  * shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit target.
  * Pixel widths keep the legacy `yore-splitter.*` persistence namespace while
- * ratio splits keep their historical raw key. */
+ * ratio splits keep their historical raw key.
+ *
+ * A split **self-grows**: it claims the flexible remainder of its parent and
+ * resets both automatic minimums, because a split whose panes scroll must be
+ * free to shrink below their content. Every call site used to chain that by
+ * hand (`.grow().minW(0).minH(0)`); overriding it afterwards still works
+ * (`file-picker.ts` wants `growAuto()`). */
 export class SplitView extends Box {
   readonly paneA: Widget;
   readonly paneB: Widget;
@@ -55,6 +79,7 @@ export class SplitView extends Box {
     this.#axis = opts.axis ?? "x";
     this.#opts = opts;
 
+    this.grow().minW(0).minH(0);
     if (this.#axis === "x") this.flexRow().items("stretch");
     else this.flexCol().items("stretch");
 
@@ -87,13 +112,19 @@ export class SplitView extends Box {
     this.children([paneA, this.divider, paneB]);
   }
 
-  bindShowA(source: ReadSignal<boolean>): this {
+  bindShowA(source: ReadSignal<boolean>): this;
+  bindShowA(source: Signal<boolean>, persistence: SplitVisibilityPersistence): this;
+  bindShowA(source: ReadSignal<boolean>, persistence?: SplitVisibilityPersistence): this {
     this.#showA = source;
+    this.#restoreVisibility(source, persistence, "showA");
     return this.own(effect(() => this.#syncVisibility()));
   }
 
-  bindShowB(source: ReadSignal<boolean>): this {
+  bindShowB(source: ReadSignal<boolean>): this;
+  bindShowB(source: Signal<boolean>, persistence: SplitVisibilityPersistence): this;
+  bindShowB(source: ReadSignal<boolean>, persistence?: SplitVisibilityPersistence): this {
     this.#showB = source;
+    this.#restoreVisibility(source, persistence, "showB");
     return this.own(
       effect(() => {
         this.#syncVisibility();
@@ -103,6 +134,24 @@ export class SplitView extends Box {
         }
       }),
     );
+  }
+
+  /** Read the stored (or legacy) state back into the caller's signal, then
+   *  keep writing it. Nothing stored anywhere leaves the app's own default
+   *  alone, so adopting this never changes what a fresh profile sees. */
+  #restoreVisibility(
+    source: ReadSignal<boolean>,
+    persistence: SplitVisibilityPersistence | undefined,
+    slot: "showA" | "showB",
+  ): void {
+    const key = this.#opts.persistKey;
+    if (!persistence || !key) return;
+    const storeKey = `yore-splitter.${key}.${slot}`;
+    const raw =
+      readPersistentValue(storeKey) ??
+      (persistence.legacyKey === undefined ? null : readPersistentValue(persistence.legacyKey));
+    if (raw !== null) (source as Signal<boolean>).set(raw !== "0");
+    this.own(effect(() => writePersistentValue(storeKey, source.get() ? "1" : "0")));
   }
 
   #fixedPane(): Widget {
@@ -123,7 +172,14 @@ export class SplitView extends Box {
       : null;
     const stored = raw === null ? Number.NaN : Number.parseFloat(raw);
     if (Number.isFinite(stored)) return this.#clampPx(stored);
-    return this.#opts.defaultPx === undefined ? null : this.#clampPx(this.#opts.defaultPx);
+    const fallback =
+      this.#opts.defaultPx ??
+      (this.#opts.slotPx === undefined ? undefined : this.#opts.slotPx - this.#dividerPx());
+    return fallback === undefined ? null : this.#clampPx(fallback);
+  }
+
+  #dividerPx(): number {
+    return Math.max(1, this.#opts.dividerPx ?? 1);
   }
 
   #storedRatio(): number {

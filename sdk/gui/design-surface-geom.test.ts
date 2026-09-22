@@ -42,6 +42,10 @@ test("snap rounds to nearest, handles negatives and bypasses disabled grids", ()
   expect(snap(1.26, 0.5)).toBe(1.5);
   expect(snap(-12.5, 0)).toBe(-12.5);
   expect(snap(12.5, -1)).toBe(12.5);
+  expect(Object.is(snap(-1, 10), 0)).toBe(true);
+  expect(Object.is(snap(-5, 10), 0)).toBe(true);
+  expect(Number.isNaN(snap(Number.NaN, 10))).toBe(true);
+  expect(Number.isNaN(snap(Number.NaN, 0))).toBe(true);
 });
 
 const handles: [DesignHandle, number, number][] = [

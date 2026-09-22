@@ -153,22 +153,12 @@ function clusterHasDirty(win: WindowHandle): boolean {
   return clusterMembers(win).some((member) => member.flag("dirty"));
 }
 
-// A sheet is only reachable when its parent is actually on screen: it follows
-// the parent and never activates or restores it. `quitApp`/`killApp` reach this
-// for minimized, hidden, and other-desktop windows too, and a sheet on one of
-// those would be an invisible prompt the quit promise waits on forever — so
-// those fall back to the centered screen modal.
-function promptIsReachableOn(win: WindowHandle): boolean {
-  return (
-    win.flag("visible") && !win.flag("minimized") && !win.flag("closed") && !win.flag("offDesktop")
-  );
-}
-
 function confirmDiscardChanges(win: WindowHandle): Promise<boolean> {
   // The canonical sheet: a question about ONE window's unsaved work, attached
-  // to that window so every other window stays usable while it's up.
+  // to that window so every other window stays usable while it's up. (Off
+  // screen — quitApp on a minimized window — openDialog falls back to modal.)
   return confirmDialog(`"${win.label()}" has unsaved changes. Close anyway?`, {
-    parent: promptIsReachableOn(win) ? win : null,
+    parent: win,
     title: "Unsaved changes",
     okLabel: "Close",
     cancelLabel: "Cancel",

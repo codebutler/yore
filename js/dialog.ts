@@ -103,6 +103,16 @@ export type DialogParent = Window | WindowHandle | null;
 
 // Both spellings resolve to the frame handle the sheet mechanism attaches to;
 // an unmounted window resolves to null, which degrades to a screen modal.
+function sheetIsReachableOn(win: WindowHandle): boolean {
+  return (
+    win.isConnected() &&
+    win.flag("visible") &&
+    !win.flag("minimized") &&
+    !win.flag("closed") &&
+    !win.flag("offDesktop")
+  );
+}
+
 function resolveParentHandle(parent: Window | WindowHandle): WindowHandle | null {
   try {
     return nativeWindowHandle(parent);
@@ -191,7 +201,13 @@ function openDialog({
     const mobile = isMobile();
     if (mobile) parentWin = null;
     const resizable = mobile ? null : resize;
-    if (parentWin && !parentWin.isConnected()) {
+    // A sheet follows its parent and never activates or restores it, so it is
+    // only reachable while that parent is on screen. Prompts raised without a
+    // user gesture on the parent (quitApp/killApp on a minimized window, a
+    // Wine "not responding" watchdog) can target a minimized, hidden, closed,
+    // or other-desktop window, where a sheet would be an invisible prompt the
+    // caller waits on forever; those fall back to the centered screen modal.
+    if (parentWin && !sheetIsReachableOn(parentWin)) {
       parentWin = null;
     }
     // Concurrency: replace any existing dialog on the same target.

@@ -809,7 +809,9 @@ export function createWineWorkerDriver(
     disarmWatchdog();
     try {
       // "Not Responding" is a question about ONE guest window, so it sheets
-      // onto that window rather than blocking the whole desktop.
+      // onto that window rather than blocking the whole desktop. The watchdog
+      // fires with no user gesture, so that window may be minimized or on
+      // another desktop; openDialog then falls back to a screen modal.
       const end = await dialogsFor(cb.getPrimaryWin()).confirm(
         `${exeName} is not responding. End the program? Unsaved work will be lost.`,
         { title: "Wine", okLabel: "End Program", cancelLabel: "Wait" },

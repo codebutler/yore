@@ -58,7 +58,10 @@ export const hslider: ControlType = {
           .opacity(mode === "run" && values.visible === false ? 0 : 1);
         look(values);
       },
-      (fire) => widget.onInput(() => fire("Scroll")),
+      (fire) => {
+        widget.onInput((value) => fire("Scroll", [], { value }));
+        widget.onChangeEvent((event) => fire("Change", [], { value: Number(event.value) }));
+      },
     );
   },
 };

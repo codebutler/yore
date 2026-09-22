@@ -43,7 +43,7 @@ export const checkbox: ControlType = {
           .opacity(mode === "run" && values.visible === false ? 0 : 1);
         look(values);
       },
-      (fire) => widget.onChange(() => fire("Click")),
+      (fire) => widget.onChange((checked) => fire("Click", [], { value: checked })),
     );
   },
 };

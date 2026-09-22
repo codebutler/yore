@@ -38,8 +38,9 @@ export const combobox: ControlType = {
         look(values);
       },
       (fire) =>
-        widget.onChange(() => {
-          fire("Change");
+        widget.onChange((value) => {
+          const changes = { listIndex: value === "" ? -1 : Number(value) };
+          fire("Change", [], changes);
           fire("Click");
         }),
     );

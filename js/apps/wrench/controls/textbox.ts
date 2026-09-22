@@ -61,14 +61,14 @@ export const textbox: ControlType = {
     let field: Input | TextArea | null = null;
     let multiline: boolean | null = null;
     let look: ((values: Readonly<Record<string, PropValue>>) => void) | null = null;
-    let fire: ((event: string) => void) | null = null;
+    let fire: ((event: string, changes?: Record<string, PropValue>) => void) | null = null;
     const build = (lines: boolean) => {
       field?.dispose();
       const next: Input | TextArea = lines
         ? new TextArea().grow().minH(0).resizable("none")
         : new Input({ bare: true }).grow().minH(0);
       next.w("100%").boxBorder().border(foregroundColor(0.35)).padX(4);
-      next.onInput(() => fire?.("Change"));
+      next.onInput((value) => fire?.("Change", { text: value }));
       next.onClick(() => fire?.("Click"));
       look = appearance(next, { foreground: foregroundColor(), background: inputColor() });
       host.replaceChildren([next]);
@@ -95,7 +95,7 @@ export const textbox: ControlType = {
         look!(values);
       },
       (emit) => {
-        fire = emit;
+        fire = (event, changes) => emit(event, [], changes);
       },
     );
   },

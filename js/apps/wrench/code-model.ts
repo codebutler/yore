@@ -715,11 +715,18 @@ export function spliceProcedure(
   };
 }
 
-/** Full Module View's procedure separators: the first line of every member
- *  after the first in its class (VB6 draws a rule above each procedure). */
-export function separatorLines(o: Outline): number[] {
+/** Full Module View's procedure separators: above every member after the
+ *  first in its class (VB6 draws a rule above each procedure). A procedure's
+ *  own `//` comment lines directly above it sit under its rule. */
+export function separatorLines(o: Outline, source = ""): number[] {
+  const lines = source.split("\n");
   const out: number[] = [];
-  for (const cls of o.classes) for (const m of cls.members.slice(1)) out.push(m.startLine);
+  for (const cls of o.classes)
+    for (const m of cls.members.slice(1)) {
+      let line = m.startLine;
+      while (line > 1 && (lines[line - 2] ?? "").trim().startsWith("//")) line--;
+      out.push(line);
+    }
   return out;
 }
 

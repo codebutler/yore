@@ -125,8 +125,13 @@ describe("outline", () => {
     expect(memberAt(o, 5)).toBeNull();
   });
 
-  test("separators sit above every member after the first", () => {
-    expect(separatorLines(outline(FORM))).toEqual([6, 10, 11, 12, 13]);
+  test("separators sit above every member after the first, and its comment", () => {
+    expect(separatorLines(outline(FORM), FORM)).toEqual([6, 10, 11, 12, 13]);
+    const commented = FORM.replace(
+      "  greet(name) {",
+      "  // Says hi.\n  // Twice.\n  greet(name) {",
+    );
+    expect(separatorLines(outline(commented), commented)).toEqual([6, 12, 13, 14, 15]);
   });
 });
 

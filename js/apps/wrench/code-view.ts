@@ -201,9 +201,15 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
       mode.set("procedure");
       show(sliceProcedure(code, r));
     } else {
+      // Leaving Procedure View keeps the caret on that procedure.
+      const from = range;
       range = null;
       mode.set("module");
       show(code);
+      if (from) {
+        editor.setSelection({ line: from.startLine, col: 1 });
+        caretLine.set(from.startLine);
+      }
     }
   }
 
@@ -252,7 +258,7 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
   // Separators and marks are full-module lines; Procedure View shifts them.
   effect(() => {
     const inModule = mode.get() === "module";
-    editor.separators(inModule ? separatorLines(tree.get()) : []);
+    editor.separators(inModule ? separatorLines(tree.get(), store.code.get()) : []);
     const list = diagnostics.get();
     if (inModule || !range) {
       editor.diagnostics(list);

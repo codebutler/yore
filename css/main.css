@@ -34,6 +34,7 @@
    any stylesheet declares a rule for it. See sdk/gui/floating-layer.ts for
    the shared class-vocabulary contract. */
 @import "yore-screensaver.css";
+@import "yore-ambience.css";
 /* yore-dialog.css used to @import here. Deleted (epic #420 dialogs PR4 — the
    window/document is dialogs-as-widgets PR4): its body-scoped rules
    (.yore-dialog-body/.yore-dialog-buttons/.yore-dialog-btn+primary/hover/focus/

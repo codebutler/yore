@@ -79,3 +79,60 @@ test("CodeEditor routes find commands through its renderer", () => {
     { type: "code-editor", id: editor.id, action: { type: "find-previous" } },
   ]);
 });
+
+test("CodeEditor completions and diagnostics are closed retained values", () => {
+  const empty = new CodeEditor().snapshot();
+  expect(empty).toMatchObject({
+    state: { content: { codeEditor: { completions: null, diagnostics: [] } } },
+  });
+
+  const editor = new CodeEditor()
+    .completions({
+      symbols: [
+        {
+          name: "App",
+          kind: "class",
+          detail: "Cross-app automation",
+          members: [{ name: "launch", kind: "method", detail: "launch(id)" }],
+        },
+      ],
+    })
+    .diagnostics([{ line: 3, message: "Expect expression.", severity: "error" }]);
+
+  expect(editor.snapshot()).toMatchObject({
+    state: {
+      content: {
+        codeEditor: {
+          completions: {
+            symbols: [
+              {
+                name: "App",
+                kind: "class",
+                detail: "Cross-app automation",
+                members: [{ name: "launch", kind: "method", detail: "launch(id)" }],
+              },
+            ],
+          },
+          diagnostics: [{ line: 3, message: "Expect expression.", severity: "error" }],
+        },
+      },
+    },
+  });
+});
+
+test("CodeEditor diagnostics clear back to an empty list", () => {
+  const editor = new CodeEditor().diagnostics([{ line: 1, message: "boom", severity: "error" }]);
+  expect(editor.diagnostics([]).snapshot()).toMatchObject({
+    state: { content: { codeEditor: { diagnostics: [] } } },
+  });
+});
+
+test("CodeEditor completions survive a mount as retained state, not a command", () => {
+  const renderer = new RecordingRenderer();
+  const editor = new CodeEditor().completions({ symbols: [] }).diagnostics([]);
+  editor.mount(renderer, "scribe");
+
+  // Neither setter is a renderer command — they ride the content patch, so a
+  // scope set before the lazy CodeMirror mount is still there afterwards.
+  expect(renderer.commands).toEqual([]);
+});

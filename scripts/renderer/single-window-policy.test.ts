@@ -1,7 +1,7 @@
 import { compareCalculatorGeometry } from "./compare-calculator-geometry.mjs";
 import { renderCalculatorScenario } from "../render-calc.mjs";
 import domGeometry from "./fixtures/calculator-dom.json";
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,12 @@ import { PNG } from "pngjs";
 // fresh `bun` per scenario cold-started the renderer at 2–4s and tripped bun's
 // 5s default whenever the runner was busy: the child was killed and `status`
 // came back null. Sharing the host removes that race; the assertions are unchanged.
+//
+// It removed the per-scenario spawn, not the cost: whichever test runs first
+// still pays the module graph plus CanvasKit's wasm compile. In a 2-vCPU
+// container (bun 1.3.11) that first test took 5.6-8.3s and the operations
+// scenario 2.7-4.3s, so bun's 5s default kept failing them on CI. File-scoped.
+setDefaultTimeout(60_000);
 test("isolated host handles real frame-control clicks and renders visibility transitions", async () => {
   const out = mkdtempSync(join(tmpdir(), "yore-frame-policy-"));
   try {

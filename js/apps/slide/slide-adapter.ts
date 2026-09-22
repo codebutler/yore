@@ -284,6 +284,12 @@ export function parseSlideObjectSurfaceId(id: string): SlideObjectSurfaceRef | n
   return { layer: match[1] as SlideLayer, index, objectId: match[3] };
 }
 
+/** The Slide widget selects a persisted object id. DesignSurface keys do not. */
+export function slideModelSelectionId(surfaceId: string | null): string | null {
+  if (surfaceId === null) return null;
+  return parseSlideObjectSurfaceId(surfaceId)?.objectId ?? null;
+}
+
 /** Bitmap bytes are content. Geometry and id are what keep the canvas mounted. */
 function slideItemIdentity(item: SlideDesignItem): string {
   if (item.kind !== "paint") return JSON.stringify(item);
@@ -304,7 +310,10 @@ export function createSlideItemsOf(): (
   let previous = new Map<string, { key: string; item: SlideDesignItem }>();
   return (stack, layer) => {
     const document = mapSlideDocument(stack);
-    const card = document.cards[stack.current] ?? document.cards[0];
+    // current can sit past the last card. Paint and objects must come from
+    // the same clamped card; an unclamped lookup falls back to card 0.
+    const cardIndex = Math.max(0, Math.min(stack.current, Math.max(0, stack.cards.length - 1)));
+    const card = document.cards[cardIndex] ?? document.cards[0];
     const background = document.backgrounds.find(
       (background) => background.id === card.backgroundId,
     )!;
@@ -322,7 +331,6 @@ export function createSlideItemsOf(): (
       next.set(item.id, entry);
       return entry.item;
     };
-    const cardIndex = Math.max(0, Math.min(stack.current, stack.cards.length - 1));
     const modelCard = stack.cards[cardIndex] ?? stack.cards[0];
     const modelBackground =
       stack.backgrounds.find((candidate) => candidate.id === modelCard?.bgId) ??

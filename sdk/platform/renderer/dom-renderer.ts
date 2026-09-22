@@ -3986,6 +3986,21 @@ function scrollOwner(attachment: Attachment): HTMLElement {
   return attachment.windowContent ?? attachment.element;
 }
 
+/** Scroll offsets for this element and its ancestors, before and after a command. */
+function scrollOffsetSnapshot(element: HTMLElement): number[] {
+  const offsets: number[] = [];
+  for (let node: HTMLElement | null = element; node; node = node.parentElement)
+    offsets.push(node.scrollTop, node.scrollLeft);
+  return offsets;
+}
+
+function scrollOffsetsMoved(before: readonly number[], after: readonly number[]): boolean {
+  if (before.length !== after.length) return true;
+  for (let index = 0; index < before.length; index++)
+    if (before[index] !== after[index]) return true;
+  return false;
+}
+
 function eventAttachment(tree: DomTree, event: Event): Attachment | null {
   for (const value of event.composedPath()) {
     if (!(value instanceof Element)) continue;
@@ -5837,21 +5852,32 @@ export class DomWidgetRenderer
       }
       case "measure-layout":
         return { type: "rect", rect: layoutRect(element) };
-      case "scroll-into-view":
+      case "scroll-into-view": {
+        const before = scrollOffsetSnapshot(element);
         element.scrollIntoView({ block: command.block });
-        return { type: "none" };
+        return {
+          type: "scrolled",
+          moved: scrollOffsetsMoved(before, scrollOffsetSnapshot(element)),
+        };
+      }
       case "scroll-to": {
         const owner = scrollOwner(current);
+        const beforeTop = owner.scrollTop;
+        const beforeLeft = owner.scrollLeft;
         owner.scrollTo({ left: command.left, top: command.top });
-        return { type: "none" };
+        return {
+          type: "scrolled",
+          moved: owner.scrollTop !== beforeTop || owner.scrollLeft !== beforeLeft,
+        };
       }
       case "scroll-to-end": {
         const owner = scrollOwner(current);
+        const beforeTop = owner.scrollTop;
         owner.scrollTo({
           left: owner.scrollLeft,
           top: owner.scrollHeight,
         });
-        return { type: "none" };
+        return { type: "scrolled", moved: owner.scrollTop !== beforeTop };
       }
       case "print":
         printSubtree(element, command.options);

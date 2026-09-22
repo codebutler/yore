@@ -388,9 +388,7 @@ export async function pickPath({
     persistKey: "file-picker.sidebar.w",
     min: 120,
     max: 320,
-  })
-    .growAuto()
-    .minH(0);
+  }).growAuto();
 
   const wrap = new Box()
     .flexCol()

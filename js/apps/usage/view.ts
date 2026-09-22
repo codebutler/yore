@@ -402,9 +402,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     defaultPx: 460,
     min: 240,
     max: 760,
-  })
-    .grow()
-    .minH(0);
+  });
 
   // ── statusbar ──
   const status = new StatusBar().child(

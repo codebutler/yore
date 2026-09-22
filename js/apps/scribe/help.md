@@ -5,7 +5,13 @@ left, run it, and try expressions interactively on the right.
 
 ## Using it
 
-- Type your script in the editor pane on the left.
+- Type your script in the editor pane on the left. Syntax errors are marked
+  after a short pause, without running your code. Fixing the source clears
+  the marks and error gutter.
+- **Run** errors take precedence until you edit again. Live checks use fresh
+  module state plus the stdlib; they cannot see variables from earlier REPL
+  commands or Runs. Imports and foreign bindings are resolved only on Run.
+  Live checks do not preflight bytecode capacity limits.
 - **Run** executes the editor source against the shared VM (`Ctrl-R`).
 - The REPL on the right runs single Wren expressions: type one at the prompt
   and press `Enter`. It shares the same VM as the editor, so values and classes

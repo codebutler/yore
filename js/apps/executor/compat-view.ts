@@ -240,9 +240,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     persistKey: "executor-compat",
     min: 220,
     defaultPx: 380,
-  })
-    .grow()
-    .minH(0);
+  });
 
   // ── Status bar ──
   const status = new StatusBar().child(

@@ -208,6 +208,20 @@ unwound into stores — the audit that closed it is the reference for what
   fixed panels and had to be redone. A collapsible rail pairs `SplitView` with
   `bindShowA`/`bindShowB` (it hides the pane AND the divider); persist the width
   with `persistKey`.
+- **`SplitView` already does the four things every call site used to spell out
+  (roadmap I12) — do not re-add them.** It **self-grows** (`.grow().minW(0)
+  .minH(0)` is baked in; override only to change it, as `file-picker.ts` does
+  with `.growAuto()`). A fixed pane's initial size is an OPTION, never styling
+  on the pane: `defaultPx` for the pane's own width, **`slotPx`** when you are
+  reproducing a classic grid track or bordered rail whose `border-right` the
+  divider replaces — say the classic track width and the widget subtracts its
+  own divider (never hand-write `.flexNone().w(N - 1).minW(0)` again, and never
+  re-derive that "minus one" in a comment). And `bindShowA`/`bindShowB` take
+  **`{ persist: true }`** to store the pane's shown/hidden state next to the
+  width under the same `persistKey` — `{ legacyKey }` carries an app's own
+  pre-widget storage key over once. Do not hand-roll a visibility key + a
+  write-back effect; nothing stored leaves the app's default alone, so
+  adopting it never changes a fresh profile.
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,
@@ -263,10 +277,15 @@ unwound into stores — the audit that closed it is the reference for what
   `Window.onKey`),
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
-  array — trailing per-tab widget for badges — plus `.pane(value, widget)`
-  to wire that pane's `bindVisible` to the strip's signal; spin's devtabs
-  and help's Contents/Index are the reference uses — these are FIXED option
-  strips, not document/session tabs), `DocumentTabs` (the DYNAMIC tab well
+  array — trailing per-tab widget for badges — plus `.pane(value, widget)`,
+  which binds that pane's visibility AND parents it into **`TabbedPane.panes`**,
+  the host the widget owns. Place two children — the strip where the tabs
+  belong, `panes` where the body belongs — and never name the panes a second
+  time or build a host Box by hand. `panes` is an ordinary Box defaulting to
+  `flexCol().grow().minH(0)`; restyle it when a surface needs another shape
+  (spin's dev panes are a row, help's rail scrolls). spin's devtabs and help's
+  Contents/Index are the reference uses — these are FIXED option strips, not
+  document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-
   retained tab list PLUS the panes it hosts — `bindTabs`/`bindActive`/
   `pane(tab => Widget)` (built once per id, hidden not disposed when
@@ -400,7 +419,8 @@ unwound into stores — the audit that closed it is the reference for what
   selectable-row recipe — leading/trailing slots, baked hover+selected+pointer;
   the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
   frame — list pane + detail pane, replaces internals' `detailSplit` and
-  machines' fixed sidebar), `Panel` (titled bordered box + `.headerBand()` —
+  machines' fixed sidebar; defaults to a `px` rail and an UNtinted detail pane,
+  so `detailBg` opts INTO a tint rather than out of one), `Panel` (titled bordered box + `.headerBand()` —
   replaces `.cls('yore-panel')` reaches), `StatTile` (label-above-value cell), `SectionHeader` (the uppercase dim
   letter-spaced caption band for a group/list/panel section — `.divider()` adds
   the bottom hairline; scribe's dictionary/sidebar heads),

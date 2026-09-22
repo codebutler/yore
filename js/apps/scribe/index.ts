@@ -36,19 +36,20 @@ import {
   type DocumentCfg,
   type DocWin,
 } from "../../document-window.ts";
+import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createVM } from "../../wren/index.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
+import { buildCompletionScope, parseWrenSymbols } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
-  buildCompletionScope,
   libraryFrameNames,
   wrenErrorsToDiagnostics,
+  createScribeDiagnostics,
   createWrenErrorPrinter,
-  type AppsRegistry,
   type WrenErrorRecord,
 } from "./store.ts";
 import {
@@ -88,7 +89,7 @@ interface ScribeEntry {
   // Class names the completion scope knows, i.e. library code — used to
   // blame a runtime error on the user's frame rather than the stdlib's.
   libraryClasses: ReadonlySet<string>;
-  diagnosed: boolean;
+  diagnostics: ReturnType<typeof createScribeDiagnostics>;
   // Holds a location-less runtime-error message until a stack frame gives it
   // a line — see createWrenErrorPrinter.
   errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
@@ -174,6 +175,7 @@ export function create() {
         /* already gone */
       }
       entry.vm = null;
+      entry.diagnostics.dispose();
       entry.view.destroyEditor();
     });
   }
@@ -218,10 +220,10 @@ export function create() {
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
           onHistoryUp: () => entry?.history.prev() ?? null,
           onHistoryDown: () => entry?.history.next() ?? null,
-          onEditorChange: () => {
+          onEditorChange: (source) => {
             if (!entry) return;
             scheduleSave(entry);
-            clearDiagnostics(entry);
+            entry.diagnostics.edit(source);
           },
           onEditorUserEdit: () => {
             if (!entry) return;
@@ -251,7 +253,11 @@ export function create() {
       ready: null,
       runErrors: null,
       libraryClasses: new Set<string>(),
-      diagnosed: false,
+      diagnostics: createScribeDiagnostics({
+        checker: createWrenChecker(loadStdlibSource),
+        publish: (list) => view.setDiagnostics(list),
+        onFailure: (error) => console.warn("[scribe] compile check unavailable:", error),
+      }),
       errorPrinter: createWrenErrorPrinter(),
     };
     created.errorPrinter = createWrenErrorPrinter((lines) => {
@@ -284,40 +290,49 @@ export function create() {
   // The completion vocabulary is the same for every window, and building it
   // means fetching the stdlib sources once — so it's a module-level promise,
   // not per-entry work.
-  let completionScopePromise: Promise<ReturnType<typeof buildCompletionScope>> | null = null;
-  function loadCompletionScope(): Promise<ReturnType<typeof buildCompletionScope>> {
+  let completionScopePromise: Promise<{
+    scope: ReturnType<typeof buildCompletionScope>;
+    libraryNames: ReadonlySet<string>;
+  }> | null = null;
+  function loadCompletionScope(): Promise<{
+    scope: ReturnType<typeof buildCompletionScope>;
+    libraryNames: ReadonlySet<string>;
+  }> {
     return (completionScopePromise ||= loadStdlibSource()
-      .then((source) => buildCompletionScope(APPS as AppsRegistry, source))
+      .then((source) => {
+        const scope = buildCompletionScope(APPS, source);
+        // Completion drops private classes. Their methods still show up in
+        // stack traces (`fire()`, `register(_)`, `FolderActionHandle_.stop()`).
+        return {
+          scope,
+          libraryNames: libraryFrameNames([
+            ...scope.symbols,
+            ...parseWrenSymbols(source, { includePrivate: true }),
+          ]),
+        };
+      })
       .catch((e: unknown) => {
         // Completion is a convenience; a failed stdlib fetch must not stop
         // the editor from opening. Retry on the next window.
         console.error("[scribe] completion scope unavailable:", e);
         completionScopePromise = null;
-        return { symbols: [] };
+        return { scope: { symbols: [] }, libraryNames: new Set<string>() };
       }));
   }
 
-  /** Drop the gutter marks as soon as the user changes the source they were
-   *  computed from. Cheap enough to call on every keystroke — it no-ops once
-   *  there is nothing marked. */
   /** Release a runtime error whose stack never arrived. */
   function flushErrorPrinter(entry: ScribeEntry): void {
     for (const text of entry.errorPrinter.flush()) entry.view.appendOutput(text, "err");
-  }
-
-  function clearDiagnostics(entry: ScribeEntry): void {
-    if (!entry.diagnosed) return;
-    entry.diagnosed = false;
-    entry.view.setDiagnostics([]);
   }
 
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
-    const scope = await loadCompletionScope();
-    entry.libraryClasses = libraryFrameNames(scope.symbols);
-    entry.view.setCompletions(scope);
+    void loadCompletionScope().then((loaded) => {
+      entry.libraryClasses = loaded.libraryNames;
+      entry.view.setCompletions(loaded.scope);
+    });
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {
@@ -397,7 +412,7 @@ export function create() {
     if (!source.trim()) return;
     entry.vmBusy = true;
     entry.view.setVmStatus("Running…", "running");
-    clearDiagnostics(entry);
+    const diagnosticRun = entry.diagnostics.beginRun();
     const errors: WrenErrorRecord[] = [];
     entry.runErrors = errors;
     try {
@@ -414,12 +429,13 @@ export function create() {
     } finally {
       flushErrorPrinter(entry);
       entry.runErrors = null;
-      entry.vmBusy = false;
+      // Library frames are only recognizable once the stdlib scope has
+      // loaded. A Run started before that fetch returns must still wait.
+      const loaded = await loadCompletionScope();
+      entry.libraryClasses = loaded.libraryNames;
       const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
-      if (diagnostics.length > 0) {
-        entry.diagnosed = true;
-        entry.view.setDiagnostics(diagnostics);
-      }
+      entry.diagnostics.finishRun(diagnosticRun, diagnostics);
+      entry.vmBusy = false;
     }
   }
 

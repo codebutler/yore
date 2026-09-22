@@ -228,7 +228,7 @@ Wrench type names are plain (override 2 and F3's decisions).
 | F3 | ComboBox (`combobox` · `Combo1`) | `Select` | `Change` |
 | F3 | ListBox (`listbox` · `List1`) | `SelectList` | `Click` |
 | F3 | HSlider (`hslider` · `HSlider1`) | `Slider` | `Change` |
-| F3 → later | VSlider (`vslider` · `VSlider1`) | `Slider` + a vertical orientation (not built — see Decisions log) | `Change` |
+| F3 (I13) | VSlider (`vslider` · `VSlider1`) | `Slider().vertical()` (min at the bottom — see Decisions log) | `Change` |
 | F3 | Image (`image` · `Image1`) | `Image` (VFS path via `pickPath`) | `Click` |
 | F3 | ProgressBar (`progressbar` · `Progress1`) | `Progress` | — |
 | F5 | Timer | none; design tile is `Icon` in a `Box` | `Timer` |
@@ -632,7 +632,7 @@ module. Format migration `version: 1 → 2`.
 `DesignSurface` (nested surfaces; draw-into, drag-into/out-of; children follow
 move/visible/enabled; OptionButtons group per container); PictureBox (container
 + closed drawing scene + `Paint`); Shape; Line; VFS-backed FileList/DirList.
-Needs a vertical `Slider` orientation if not landed in F3.
+The vertical `Slider` orientation it needs landed with VSlider (I13).
 
 **F9 — removed** (2026-09-22; see the Decisions log).
 
@@ -777,13 +777,13 @@ These supersede the plan text above where they conflict.
   plain type where VB's would mislead (`Radio1`, `Group1`, `HSlider1`,
   `Progress1`). Type ids are lowercase single words (`textbox`, `radio`,
   `groupbox`, …).
-- **VSlider (VScrollBar) is not built.** The toolkit `Slider` has no vertical
-  orientation, and adding one is a renderer contract change (a
+- **VSlider (VScrollBar) was not built in F3.** The toolkit `Slider` had no
+  vertical orientation, and adding one is a renderer contract change (a
   `ControlState` orientation, the DOM range's custom track/thumb CSS, the
   Skia painter's geometry and pointer-fraction math, intrinsic layout) — more
   than the small shared-widget addition F3 allows. Rotating a horizontal
   Slider was rejected. It is the tenth control and lands with the toolkit
-  change (F8 already needs it).
+  change (F8 already needs it). **Closed by I13** (below).
 - **Format is a toolbar**, not a menu (override 1): a second `Toolbar` under
   the main one, plus a Format submenu in the document menu and the designer's
   right-click menu. All three iterate one `FORMAT_COMMANDS` table

@@ -1,5 +1,5 @@
 import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
-import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
+import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
 import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
 import type { CanvasKit, Surface } from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -1607,11 +1607,15 @@ export class SkiaWidgetRenderer
     for (const id of path) {
       const node = tree.scene.get(id);
       if (node.kind === "slider" && observation) {
-        const { thumb } = sliderGeometry(tree.layout.get(id).contentRect, {
-          min: node.state.control.min!,
-          max: node.state.control.max!,
-          value: Number(node.state.control.value),
-        });
+        const { thumb } = sliderGeometry(
+          tree.layout.get(id).contentRect,
+          {
+            min: node.state.control.min!,
+            max: node.state.control.max!,
+            value: Number(node.state.control.value),
+          },
+          node.state.control.orientation,
+        );
         const point = this.#sliderPoint(tree, id, observation);
         if (
           point &&
@@ -1939,18 +1943,18 @@ export class SkiaWidgetRenderer
     const point = this.#sliderPoint(tree, id, sample);
     if (!point) return { fraction: null, onThumb: false };
     const rect = tree.layout.get(id).contentRect;
-    const travel = rect.width - SLIDER_DEFAULTS.borderWidth * 2 - SLIDER_DEFAULTS.thumbWidth;
-    if (travel <= 0) return { fraction: null, onThumb: false };
-    const fraction = Math.max(
-      0,
-      Math.min(1, (point.x - rect.left - SLIDER_DEFAULTS.thumbWidth / 2) / travel),
-    );
     const control = tree.scene.get(id).state.control;
-    const { thumb } = sliderGeometry(rect, {
-      min: control.min!,
-      max: control.max!,
-      value: Number(control.value),
-    });
+    const fraction = sliderPointerFraction(rect, point, control.orientation);
+    if (fraction === null) return { fraction: null, onThumb: false };
+    const { thumb } = sliderGeometry(
+      rect,
+      {
+        min: control.min!,
+        max: control.max!,
+        value: Number(control.value),
+      },
+      control.orientation,
+    );
     return {
       fraction,
       onThumb:

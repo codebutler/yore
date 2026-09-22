@@ -6602,6 +6602,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/yore/wrench-vslider.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M4 6h2v6h-2zM6 6h2v2h-2zM6 10h2v2h-2zM8 6h2v2h-2zM8 10h2v2h-2zM10 0h2v8h-2zM10 10h2v14h-2zM12 0h2v8h-2zM12 10h2v14h-2zM14 6h2v2h-2zM14 10h2v2h-2zM16 6h2v2h-2zM16 10h2v2h-2zM18 6h2v6h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/yore/wrench-vspace-decrease.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [

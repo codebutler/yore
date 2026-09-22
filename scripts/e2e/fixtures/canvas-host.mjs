@@ -1,6 +1,6 @@
 import { radioFixture } from "/sdk/gui/fixtures/radio.ts";
 import { checkboxFixture } from "/sdk/gui/fixtures/checkbox.ts";
-import { sliderFixture } from "/sdk/gui/fixtures/slider.ts";
+import { sliderFixture, verticalSliderFixture } from "/sdk/gui/fixtures/slider.ts";
 import { progressFixture } from "/sdk/gui/fixtures/progress.ts";
 import { createCanvasUiEnvironment } from "/sdk/platform/renderer/canvas-ui-environment.ts";
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts";
@@ -285,15 +285,16 @@ export async function mountCanvasSyncingGlyph() {
   };
 }
 
-export async function mountCanvasSliderFixture() {
+/** `vertical` mounts the same four sliders stood up (104 × 140). */
+export async function mountCanvasSliderFixture(vertical = false) {
   const { kit, fonts } = await loadCanvasAssets();
   const canvas = document.createElement("canvas");
-  canvas.style.cssText =
-    "position:fixed;left:20px;top:20px;width:160px;height:104px;z-index:2147483647";
+  const [width, height] = vertical ? [104, 140] : [160, 104];
+  canvas.style.cssText = `position:fixed;left:20px;top:20px;width:${width}px;height:${height}px;z-index:2147483647`;
   canvas.style.setProperty("cursor", "crosshair", "important");
   document.body.append(canvas);
   const environment = createCanvasUiEnvironment(canvas, { kit, fonts, presentation: "software" });
-  const fixture = sliderFixture();
+  const fixture = vertical ? verticalSliderFixture() : sliderFixture();
   const pointerEvents = [];
   const sliderEvents = [];
   let throwOnUp = false;

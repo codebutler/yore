@@ -1271,6 +1271,13 @@ export interface ControlState {
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
+  /** Slider only: the axis its track runs along. "horizontal" (the default)
+   *  maps min to the left edge; "vertical" maps min to the BOTTOM edge, as a
+   *  volume fader reads. Keys are axis-independent — Up/Right increase,
+   *  Down/Left decrease — so only geometry (layout, hit testing, thumb
+   *  placement) reads this. There is no inverted flag: a top-is-min slider has
+   *  no caller yet, and adding one means keys that follow the thumb. */
+  readonly orientation?: "horizontal" | "vertical";
   readonly progress?: number | null;
   /** Who executes a plain Tab / Shift+Tab press while this control holds
    *  focus.

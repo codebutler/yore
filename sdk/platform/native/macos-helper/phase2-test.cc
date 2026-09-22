@@ -114,8 +114,8 @@ void TestCodecsAndLayout() {
   EXPECT(phase2::DecodeSurfaceOffer(encoded, &decoded) ==
          phase2::CodecError::InvalidValue);
   encoded[79] = 0;
-  yore::native::phase1::StoreU64(encoded, 24,
-                                 std::bit_cast<uint64_t>(__builtin_nan("")));
+  yore::native::transport::StoreU64(encoded, 24,
+                                    std::bit_cast<uint64_t>(__builtin_nan("")));
   EXPECT(phase2::DecodeSurfaceOffer(encoded, &decoded) ==
          phase2::CodecError::InvalidValue);
 

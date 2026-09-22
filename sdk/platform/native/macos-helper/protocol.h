@@ -1,5 +1,7 @@
 #pragma once
 
+#include "transport-core.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -9,7 +11,7 @@
 
 namespace yore::native::phase1 {
 
-constexpr uint32_t kMagic = 0x45524f59;  // "YORE" in little-endian bytes.
+constexpr uint32_t kMagic = 0x45524f59; // "YORE" in little-endian bytes.
 constexpr uint16_t kProtocolVersion = 1;
 constexpr uint16_t kHeaderBytes = 40;
 constexpr uint32_t kMaximumPayloadBytes = 256;
@@ -74,53 +76,50 @@ uint64_t LoadU64(std::span<const uint8_t> input, size_t offset);
 std::vector<uint8_t> EncodeFrame(const Header &header,
                                  std::span<const uint8_t> payload,
                                  ProtocolError *error);
-ProtocolError DecodeFramePrefix(std::span<const uint8_t> bytes,
-                                Frame *frame,
+ProtocolError DecodeFramePrefix(std::span<const uint8_t> bytes, Frame *frame,
                                 size_t *consumed);
 
 class StreamDecoder {
- public:
+public:
+  StreamDecoder();
   ProtocolError Append(std::span<const uint8_t> bytes);
   ProtocolError Next(Frame *frame, bool *available);
-  size_t bufferedBytes() const { return buffer_.size(); }
+  size_t bufferedBytes() const { return decoder_.bufferedBytes(); }
 
- private:
-  std::vector<uint8_t> buffer_;
+private:
+  transport::StreamDecoder decoder_;
 };
 
 enum class FlushResult { Drained, WouldBlock, PeerClosed, Error };
 
 class BoundedWriteQueue {
- public:
+public:
+  BoundedWriteQueue();
   ProtocolError Enqueue(std::vector<uint8_t> frame);
   FlushResult Flush(int descriptor);
-  size_t queuedFrames() const { return frames_.size(); }
-  size_t queuedBytes() const { return queuedBytes_; }
+  size_t queuedFrames() const { return queue_.queuedFrames(); }
+  size_t queuedBytes() const { return queue_.queuedBytes(); }
 
- private:
-  struct PendingFrame {
-    std::vector<uint8_t> bytes;
-    size_t offset = 0;
-  };
-  std::deque<PendingFrame> frames_;
-  size_t queuedBytes_ = 0;
+private:
+  transport::BoundedWriteQueue queue_;
 };
 
 class PeerValidator {
- public:
+public:
   PeerValidator(uint64_t session, uint64_t generation)
       : session_(session), generation_(generation) {}
 
   ProtocolError Accept(const Header &header);
   uint64_t lastSequence() const { return lastSequence_; }
 
- private:
+private:
   uint64_t session_;
   uint64_t generation_;
   uint64_t lastSequence_ = 0;
 };
 
 bool SetNonBlockingSocket(int descriptor, std::string *error);
-bool RelocateDescriptorAtLeast(int *descriptor, int minimum, std::string *error);
+bool RelocateDescriptorAtLeast(int *descriptor, int minimum,
+                               std::string *error);
 
-}  // namespace yore::native::phase1
+} // namespace yore::native::phase1

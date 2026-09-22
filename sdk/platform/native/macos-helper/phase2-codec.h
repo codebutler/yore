@@ -1,6 +1,6 @@
 #pragma once
 
-#include "protocol.h"
+#include "transport-core.h"
 
 #include <array>
 #include <atomic>
@@ -13,10 +13,8 @@
 namespace yore::native::phase2 {
 
 /** Slice 1 owns phase-2 payload and shared-slot codecs only. It reuses the
- * reviewed phase-1 endian primitives and deliberately does not clone the
- * stream header/decoder/supervisor. Integrating these payloads requires a
- * separately reviewed tiny generic-envelope extraction with unchanged v1
- * golden fixtures. */
+ * private transport core's endian and descriptor-ownership primitives and
+ * deliberately does not clone or extend the phase-1 supervisor here. */
 
 constexpr uint16_t kProtocolVersion = 2;
 constexpr size_t kSlotCount = 3;
@@ -138,22 +136,7 @@ CodecError AcquirePublishedSlot(std::span<const uint8_t> header,
                                 uint64_t frameSequence);
 CodecError ResetReleasedSlot(std::span<uint8_t> header, uint64_t frameSequence);
 
-class OwnedDescriptor {
-public:
-  OwnedDescriptor() = default;
-  explicit OwnedDescriptor(int value) : value_(value) {}
-  ~OwnedDescriptor();
-  OwnedDescriptor(const OwnedDescriptor &) = delete;
-  OwnedDescriptor &operator=(const OwnedDescriptor &) = delete;
-  OwnedDescriptor(OwnedDescriptor &&other) noexcept;
-  OwnedDescriptor &operator=(OwnedDescriptor &&other) noexcept;
-
-  int get() const { return value_; }
-  int release();
-
-private:
-  int value_ = -1;
-};
+using OwnedDescriptor = transport::OwnedDescriptor;
 
 struct ReceivedSurfaceDescriptors {
   std::array<OwnedDescriptor, kSlotCount> descriptors;

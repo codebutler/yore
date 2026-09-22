@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const sourceDirectory = resolve(repository, "sdk/platform/native/macos-helper");
 const outputDirectory = "/private/tmp/yore-native-helper-phase2-slice1";
-const phase1BaselineCommit = "fb16dba32";
+const extractionBaselineCommit = "f47677337";
 await mkdir(outputDirectory, { recursive: true });
 assert.equal(process.platform, "darwin", "Phase-2 slice 1 targets macOS");
 assert.equal(process.arch, "arm64", "Phase-2 slice 1 records Apple-silicon evidence");
@@ -49,6 +49,7 @@ const commands = {
   phase1Fixture: [
     clang,
     ...common,
+    resolve(sourceDirectory, "transport-core.cc"),
     resolve(sourceDirectory, "protocol.cc"),
     resolve(sourceDirectory, "protocol-test.cc"),
     "-o",
@@ -57,6 +58,7 @@ const commands = {
   phase2Slice1: [
     clang,
     ...common,
+    resolve(sourceDirectory, "transport-core.cc"),
     resolve(sourceDirectory, "protocol.cc"),
     resolve(sourceDirectory, "phase2-codec.cc"),
     resolve(sourceDirectory, "phase2-state.cc"),
@@ -69,6 +71,7 @@ const commands = {
     ...common,
     "-fsanitize=address,undefined",
     "-fno-omit-frame-pointer",
+    resolve(sourceDirectory, "transport-core.cc"),
     resolve(sourceDirectory, "protocol.cc"),
     resolve(sourceDirectory, "phase2-codec.cc"),
     resolve(sourceDirectory, "phase2-state.cc"),
@@ -90,7 +93,9 @@ assert.deepEqual(sanitizedResult, phase2Result);
 for (let iteration = 0; iteration < 20; iteration++)
   assert.deepEqual(JSON.parse(text([phase2Test])), phase2Result);
 
-const phase1Files = ["protocol.h", "protocol.cc", "protocol-test.cc"];
+const extractionFiles = ["transport-core.h", "transport-core.cc"];
+const wrapperFiles = ["protocol.h", "protocol.cc"];
+const unchangedV1Files = ["protocol-test.cc", "transport-addon.cc", "helper-main.mm"];
 const phase2Files = [
   "phase2-codec.h",
   "phase2-codec.cc",
@@ -98,36 +103,64 @@ const phase2Files = [
   "phase2-state.cc",
   "phase2-test.cc",
 ];
-const currentPhase1Hashes = {};
-const baselinePhase1Hashes = {};
+const extractionSourceHashes = {};
+const currentWrapperHashes = {};
+const baselineWrapperHashes = {};
+const currentUnchangedV1Hashes = {};
+const baselineUnchangedV1Hashes = {};
 const phase2SourceHashes = {};
-for (const name of phase1Files) {
-  currentPhase1Hashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
-  baselinePhase1Hashes[name] = sha256(
+for (const name of extractionFiles)
+  extractionSourceHashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
+for (const name of wrapperFiles) {
+  currentWrapperHashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
+  baselineWrapperHashes[name] = sha256(
     spawn([
       "/usr/bin/git",
       "show",
-      `${phase1BaselineCommit}:sdk/platform/native/macos-helper/${name}`,
+      `${extractionBaselineCommit}:sdk/platform/native/macos-helper/${name}`,
+    ]),
+  );
+}
+for (const name of unchangedV1Files) {
+  currentUnchangedV1Hashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
+  baselineUnchangedV1Hashes[name] = sha256(
+    spawn([
+      "/usr/bin/git",
+      "show",
+      `${extractionBaselineCommit}:sdk/platform/native/macos-helper/${name}`,
     ]),
   );
 }
 for (const name of phase2Files)
   phase2SourceHashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
 assert.deepEqual(
-  currentPhase1Hashes,
-  baselinePhase1Hashes,
-  "Phase-1 fixtures changed from baseline",
+  currentUnchangedV1Hashes,
+  baselineUnchangedV1Hashes,
+  "Phase-1 golden fixture or wrapper callsites changed during extraction",
 );
+assert.equal(phase1Result.assertions, 199, "V1 golden fixture assertion count changed");
 
 const evidence = {
   schema: 1,
   classification: "partial-m1-helper-phase2-slice1-verified",
   scope: "private-codecs-and-pure-ownership-state-only",
-  phase1Baseline: {
-    commit: phase1BaselineCommit,
-    unchanged: true,
-    currentHashes: currentPhase1Hashes,
-    baselineHashes: baselinePhase1Hashes,
+  transportCoreExtraction: {
+    baselineCommit: extractionBaselineCommit,
+    sourceHashes: extractionSourceHashes,
+    wrapperHashes: {
+      current: currentWrapperHashes,
+      beforeExtraction: baselineWrapperHashes,
+    },
+    unchangedV1Hashes: {
+      current: currentUnchangedV1Hashes,
+      baseline: baselineUnchangedV1Hashes,
+    },
+    compatibility: {
+      publicWrapperCallsitesUnchanged: true,
+      protocolTestSourceUnchanged: true,
+      exactV1WireVectorsExercised: true,
+      expectedAssertions: 199,
+    },
     fixture: phase1Result,
   },
   phase2: {

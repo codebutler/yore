@@ -14,7 +14,7 @@
 
 namespace yore::native::phase2 {
 
-namespace p1 = yore::native::phase1;
+namespace wire = yore::native::transport;
 
 namespace {
 
@@ -178,18 +178,18 @@ std::vector<uint8_t> EncodeSurfaceOffer(const SurfaceOffer &value,
       value.descriptorCount != kSlotCount)
     return Fail<SurfaceOffer>(CodecError::InvalidValue, error);
   std::vector<uint8_t> bytes(kSurfaceOfferBytes);
-  p1::StoreU64(bytes, 0, value.surfaceGeneration);
-  p1::StoreU64(bytes, 8, value.logicalWidthBits);
-  p1::StoreU64(bytes, 16, value.logicalHeightBits);
-  p1::StoreU64(bytes, 24, value.scaleBits);
-  p1::StoreU32(bytes, 32, value.layout.width);
-  p1::StoreU32(bytes, 36, value.layout.height);
-  p1::StoreU32(bytes, 40, value.layout.rowBytes);
-  p1::StoreU32(bytes, 44, value.layout.pageBytes);
-  p1::StoreU64(bytes, 48, value.layout.pixelOffset);
-  p1::StoreU64(bytes, 56, value.layout.pixelBytes);
-  p1::StoreU64(bytes, 64, value.layout.mappingBytes);
-  p1::StoreU16(bytes, 72, value.descriptorCount);
+  wire::StoreU64(bytes, 0, value.surfaceGeneration);
+  wire::StoreU64(bytes, 8, value.logicalWidthBits);
+  wire::StoreU64(bytes, 16, value.logicalHeightBits);
+  wire::StoreU64(bytes, 24, value.scaleBits);
+  wire::StoreU32(bytes, 32, value.layout.width);
+  wire::StoreU32(bytes, 36, value.layout.height);
+  wire::StoreU32(bytes, 40, value.layout.rowBytes);
+  wire::StoreU32(bytes, 44, value.layout.pageBytes);
+  wire::StoreU64(bytes, 48, value.layout.pixelOffset);
+  wire::StoreU64(bytes, 56, value.layout.pixelBytes);
+  wire::StoreU64(bytes, 64, value.layout.mappingBytes);
+  wire::StoreU16(bytes, 72, value.descriptorCount);
   if (error)
     *error = CodecError::None;
   return bytes;
@@ -203,18 +203,18 @@ CodecError DecodeSurfaceOffer(std::span<const uint8_t> bytes,
     if (bytes[index] != 0)
       return CodecError::InvalidValue;
   SurfaceOffer decoded;
-  decoded.surfaceGeneration = p1::LoadU64(bytes, 0);
-  decoded.logicalWidthBits = p1::LoadU64(bytes, 8);
-  decoded.logicalHeightBits = p1::LoadU64(bytes, 16);
-  decoded.scaleBits = p1::LoadU64(bytes, 24);
-  decoded.layout.width = p1::LoadU32(bytes, 32);
-  decoded.layout.height = p1::LoadU32(bytes, 36);
-  decoded.layout.rowBytes = p1::LoadU32(bytes, 40);
-  decoded.layout.pageBytes = p1::LoadU32(bytes, 44);
-  decoded.layout.pixelOffset = p1::LoadU64(bytes, 48);
-  decoded.layout.pixelBytes = p1::LoadU64(bytes, 56);
-  decoded.layout.mappingBytes = p1::LoadU64(bytes, 64);
-  decoded.descriptorCount = p1::LoadU16(bytes, 72);
+  decoded.surfaceGeneration = wire::LoadU64(bytes, 0);
+  decoded.logicalWidthBits = wire::LoadU64(bytes, 8);
+  decoded.logicalHeightBits = wire::LoadU64(bytes, 16);
+  decoded.scaleBits = wire::LoadU64(bytes, 24);
+  decoded.layout.width = wire::LoadU32(bytes, 32);
+  decoded.layout.height = wire::LoadU32(bytes, 36);
+  decoded.layout.rowBytes = wire::LoadU32(bytes, 40);
+  decoded.layout.pageBytes = wire::LoadU32(bytes, 44);
+  decoded.layout.pixelOffset = wire::LoadU64(bytes, 48);
+  decoded.layout.pixelBytes = wire::LoadU64(bytes, 56);
+  decoded.layout.mappingBytes = wire::LoadU64(bytes, 64);
+  decoded.descriptorCount = wire::LoadU16(bytes, 72);
   double logicalWidth = std::bit_cast<double>(decoded.logicalWidthBits);
   double logicalHeight = std::bit_cast<double>(decoded.logicalHeightBits);
   double scale = std::bit_cast<double>(decoded.scaleBits);
@@ -236,9 +236,9 @@ std::vector<uint8_t> EncodeFrameCommit(const FrameCommit &value,
       value.slot >= kSlotCount)
     return Fail<FrameCommit>(CodecError::InvalidValue, error);
   std::vector<uint8_t> bytes(kFrameCommitBytes);
-  p1::StoreU64(bytes, 0, value.surfaceGeneration);
-  p1::StoreU64(bytes, 8, value.frameSequence);
-  p1::StoreU16(bytes, 16, value.slot);
+  wire::StoreU64(bytes, 0, value.surfaceGeneration);
+  wire::StoreU64(bytes, 8, value.frameSequence);
+  wire::StoreU16(bytes, 16, value.slot);
   if (error)
     *error = CodecError::None;
   return bytes;
@@ -251,8 +251,8 @@ CodecError DecodeFrameCommit(std::span<const uint8_t> bytes,
   for (size_t index = 18; index < bytes.size(); index++)
     if (bytes[index] != 0)
       return CodecError::InvalidValue;
-  FrameCommit decoded{p1::LoadU64(bytes, 0), p1::LoadU64(bytes, 8),
-                      p1::LoadU16(bytes, 16)};
+  FrameCommit decoded{wire::LoadU64(bytes, 0), wire::LoadU64(bytes, 8),
+                      wire::LoadU16(bytes, 16)};
   if (decoded.surfaceGeneration == 0 || decoded.frameSequence == 0 ||
       decoded.slot >= kSlotCount)
     return CodecError::InvalidValue;
@@ -266,10 +266,10 @@ std::vector<uint8_t> EncodeFrameRelease(const FrameRelease &value,
       value.slot >= kSlotCount || !ValidDisposition(value.disposition))
     return Fail<FrameRelease>(CodecError::InvalidValue, error);
   std::vector<uint8_t> bytes(kFrameReleaseBytes);
-  p1::StoreU64(bytes, 0, value.surfaceGeneration);
-  p1::StoreU64(bytes, 8, value.frameSequence);
-  p1::StoreU16(bytes, 16, value.slot);
-  p1::StoreU16(bytes, 18, static_cast<uint16_t>(value.disposition));
+  wire::StoreU64(bytes, 0, value.surfaceGeneration);
+  wire::StoreU64(bytes, 8, value.frameSequence);
+  wire::StoreU16(bytes, 16, value.slot);
+  wire::StoreU16(bytes, 18, static_cast<uint16_t>(value.disposition));
   if (error)
     *error = CodecError::None;
   return bytes;
@@ -282,9 +282,10 @@ CodecError DecodeFrameRelease(std::span<const uint8_t> bytes,
   for (size_t index = 20; index < bytes.size(); index++)
     if (bytes[index] != 0)
       return CodecError::InvalidValue;
-  FrameRelease decoded{p1::LoadU64(bytes, 0), p1::LoadU64(bytes, 8),
-                       p1::LoadU16(bytes, 16),
-                       static_cast<ReleaseDisposition>(p1::LoadU16(bytes, 18))};
+  FrameRelease decoded{
+      wire::LoadU64(bytes, 0), wire::LoadU64(bytes, 8),
+      wire::LoadU16(bytes, 16),
+      static_cast<ReleaseDisposition>(wire::LoadU16(bytes, 18))};
   if (decoded.surfaceGeneration == 0 || decoded.frameSequence == 0 ||
       decoded.slot >= kSlotCount || !ValidDisposition(decoded.disposition))
     return CodecError::InvalidValue;
@@ -297,9 +298,9 @@ std::vector<uint8_t> EncodeRetireValue(const RetireValue &value,
   if (value.surfaceGeneration == 0 || !ValidRetireReason(value.reason))
     return Fail<RetireValue>(CodecError::InvalidValue, error);
   std::vector<uint8_t> bytes(kRetireValueBytes);
-  p1::StoreU64(bytes, 0, value.surfaceGeneration);
-  p1::StoreU64(bytes, 8, value.lastAcceptedFrameSequence);
-  p1::StoreU16(bytes, 16, static_cast<uint16_t>(value.reason));
+  wire::StoreU64(bytes, 0, value.surfaceGeneration);
+  wire::StoreU64(bytes, 8, value.lastAcceptedFrameSequence);
+  wire::StoreU16(bytes, 16, static_cast<uint16_t>(value.reason));
   if (error)
     *error = CodecError::None;
   return bytes;
@@ -312,8 +313,8 @@ CodecError DecodeRetireValue(std::span<const uint8_t> bytes,
   for (size_t index = 18; index < bytes.size(); index++)
     if (bytes[index] != 0)
       return CodecError::InvalidValue;
-  RetireValue decoded{p1::LoadU64(bytes, 0), p1::LoadU64(bytes, 8),
-                      static_cast<RetireReason>(p1::LoadU16(bytes, 16))};
+  RetireValue decoded{wire::LoadU64(bytes, 0), wire::LoadU64(bytes, 8),
+                      static_cast<RetireReason>(wire::LoadU16(bytes, 16))};
   if (decoded.surfaceGeneration == 0 || !ValidRetireReason(decoded.reason))
     return CodecError::InvalidValue;
   *value = decoded;
@@ -331,15 +332,15 @@ CodecError InitializeSlotHeader(std::span<uint8_t> header,
   if (atomic != CodecError::None)
     return atomic;
   std::fill(header.begin(), header.begin() + kSlotHeaderBytes, 0);
-  p1::StoreU32(header, 0, kSlotMagic);
-  p1::StoreU16(header, 4, kSlotHeaderVersion);
-  p1::StoreU16(header, 6, kSlotHeaderBytes);
-  p1::StoreU64(header, 8, generation);
-  p1::StoreU32(header, 16, layout.width);
-  p1::StoreU32(header, 20, layout.height);
-  p1::StoreU32(header, 24, layout.rowBytes);
-  p1::StoreU64(header, 32, layout.pixelOffset);
-  p1::StoreU64(header, 40, layout.pixelBytes);
+  wire::StoreU32(header, 0, kSlotMagic);
+  wire::StoreU16(header, 4, kSlotHeaderVersion);
+  wire::StoreU16(header, 6, kSlotHeaderBytes);
+  wire::StoreU64(header, 8, generation);
+  wire::StoreU32(header, 16, layout.width);
+  wire::StoreU32(header, 20, layout.height);
+  wire::StoreU32(header, 24, layout.rowBytes);
+  wire::StoreU64(header, 32, layout.pixelOffset);
+  wire::StoreU64(header, 40, layout.pixelBytes);
   std::atomic_ref<uint64_t> word(
       *reinterpret_cast<uint64_t *>(header.data() + kPublicationOffset));
   word.store(0, std::memory_order_relaxed);
@@ -370,15 +371,15 @@ CodecError AcquirePublishedSlot(std::span<const uint8_t> header,
   CodecError atomic = CheckAtomicWord(header);
   if (atomic != CodecError::None)
     return atomic;
-  if (p1::LoadU32(header, 0) != kSlotMagic ||
-      p1::LoadU16(header, 4) != kSlotHeaderVersion ||
-      p1::LoadU16(header, 6) != kSlotHeaderBytes ||
-      p1::LoadU64(header, 8) != generation ||
-      p1::LoadU32(header, 16) != layout.width ||
-      p1::LoadU32(header, 20) != layout.height ||
-      p1::LoadU32(header, 24) != layout.rowBytes ||
-      p1::LoadU64(header, 32) != layout.pixelOffset ||
-      p1::LoadU64(header, 40) != layout.pixelBytes)
+  if (wire::LoadU32(header, 0) != kSlotMagic ||
+      wire::LoadU16(header, 4) != kSlotHeaderVersion ||
+      wire::LoadU16(header, 6) != kSlotHeaderBytes ||
+      wire::LoadU64(header, 8) != generation ||
+      wire::LoadU32(header, 16) != layout.width ||
+      wire::LoadU32(header, 20) != layout.height ||
+      wire::LoadU32(header, 24) != layout.rowBytes ||
+      wire::LoadU64(header, 32) != layout.pixelOffset ||
+      wire::LoadU64(header, 40) != layout.pixelBytes)
     return CodecError::InvalidValue;
   std::atomic_ref<uint64_t> word(*const_cast<uint64_t *>(
       reinterpret_cast<const uint64_t *>(header.data() + kPublicationOffset)));
@@ -401,29 +402,6 @@ CodecError ResetReleasedSlot(std::span<uint8_t> header,
     return CodecError::InvalidValue;
   word.store(0, std::memory_order_release);
   return CodecError::None;
-}
-
-OwnedDescriptor::~OwnedDescriptor() {
-  if (value_ >= 0)
-    close(value_);
-}
-
-OwnedDescriptor::OwnedDescriptor(OwnedDescriptor &&other) noexcept
-    : value_(other.release()) {}
-
-OwnedDescriptor &OwnedDescriptor::operator=(OwnedDescriptor &&other) noexcept {
-  if (this == &other)
-    return *this;
-  if (value_ >= 0)
-    close(value_);
-  value_ = other.release();
-  return *this;
-}
-
-int OwnedDescriptor::release() {
-  int result = value_;
-  value_ = -1;
-  return result;
 }
 
 CodecError ReceiveSurfaceDescriptors(int socket, const SurfaceOffer &offer,

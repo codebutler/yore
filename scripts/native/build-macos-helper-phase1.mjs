@@ -52,16 +52,37 @@ const common = [
   "-mmacosx-version-min=14.0",
 ];
 const protocolTest = resolve(outputDirectory, "protocol-test");
+const transportCoreTest = resolve(outputDirectory, "transport-core-test");
+const transportCoreSanitized = resolve(outputDirectory, "transport-core-sanitized");
 const addon = resolve(outputDirectory, "macos-helper-transport.node");
 const helper = resolve(outputDirectory, "YoreAppKitHost");
 const commands = {
   protocolTest: [
     clang,
     ...common,
+    resolve(sources, "transport-core.cc"),
     resolve(sources, "protocol.cc"),
     resolve(sources, "protocol-test.cc"),
     "-o",
     protocolTest,
+  ],
+  transportCoreTest: [
+    clang,
+    ...common,
+    resolve(sources, "transport-core.cc"),
+    resolve(sources, "transport-core-test.cc"),
+    "-o",
+    transportCoreTest,
+  ],
+  transportCoreSanitized: [
+    clang,
+    ...common,
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    resolve(sources, "transport-core.cc"),
+    resolve(sources, "transport-core-test.cc"),
+    "-o",
+    transportCoreSanitized,
   ],
   addon: [
     clang,
@@ -71,6 +92,7 @@ const commands = {
     "-undefined",
     "dynamic_lookup",
     `-I${nodeInclude}`,
+    resolve(sources, "transport-core.cc"),
     resolve(sources, "protocol.cc"),
     resolve(sources, "transport-addon.cc"),
     "-o",
@@ -80,6 +102,7 @@ const commands = {
     clang,
     ...common,
     "-fobjc-arc",
+    resolve(sources, "transport-core.cc"),
     resolve(sources, "protocol.cc"),
     resolve(sources, "helper-main.mm"),
     "-framework",
@@ -91,6 +114,25 @@ const commands = {
 run(commands.protocolTest);
 const protocolResult = JSON.parse(run([protocolTest]));
 assert.equal(protocolResult.status, "pass");
+run(commands.transportCoreTest);
+run(commands.transportCoreSanitized);
+const transportCoreResult = JSON.parse(run([transportCoreTest]));
+const transportCoreSanitizedResult = JSON.parse(run([transportCoreSanitized]));
+assert.equal(transportCoreResult.status, "pass");
+const stableCoreResult = ({ realSmallSocketWouldBlock: _observation, ...stable }) => stable;
+assert.deepEqual(
+  stableCoreResult(transportCoreSanitizedResult),
+  stableCoreResult(transportCoreResult),
+);
+const realBackpressureObservations = [
+  transportCoreResult.realSmallSocketWouldBlock,
+  transportCoreSanitizedResult.realSmallSocketWouldBlock,
+];
+for (let iteration = 0; iteration < 20; iteration++) {
+  const repeated = JSON.parse(run([transportCoreTest]));
+  assert.deepEqual(stableCoreResult(repeated), stableCoreResult(transportCoreResult));
+  realBackpressureObservations.push(repeated.realSmallSocketWouldBlock);
+}
 run(commands.addon);
 run(commands.helper);
 
@@ -118,6 +160,9 @@ assert.equal(
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sourceFiles = [
+  "transport-core.h",
+  "transport-core.cc",
+  "transport-core-test.cc",
   "protocol.h",
   "protocol.cc",
   "protocol-test.cc",
@@ -131,10 +176,32 @@ const evidence = {
   classification: "partial-m1-helper-phase1-build",
   outputs: {
     protocolTest: { path: protocolTest, sha256: sha256(await readFile(protocolTest)) },
+    transportCoreTest: {
+      path: transportCoreTest,
+      sha256: sha256(await readFile(transportCoreTest)),
+    },
+    transportCoreSanitized: {
+      path: transportCoreSanitized,
+      sha256: sha256(await readFile(transportCoreSanitized)),
+    },
     addon: { path: addon, sha256: sha256(await readFile(addon)) },
     helper: { path: helper, sha256: sha256(await readFile(helper)) },
   },
   protocolResult,
+  transportCoreResult,
+  transportCoreVerification: {
+    sanitized: "address-and-undefined-behavior-pass",
+    repeatedRuns: 20,
+    realSmallSocketBackpressure: {
+      runs: realBackpressureObservations.length,
+      observedRuns: realBackpressureObservations.filter(Boolean).length,
+    },
+    injectedFaultEvidence: [
+      "ancillary EAGAIN after partial prefix",
+      "bounded EINTR",
+      "MSG_CTRUNC with visible received rights",
+    ],
+  },
   dependencies: { addon: addonDependencies, helper: helperDependencies },
   commands,
   sources: sourceHashes,

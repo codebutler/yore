@@ -1,266 +1,230 @@
 #include "protocol.h"
 
-#include <cerrno>
-#include <cstring>
-#include <fcntl.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
-#include <algorithm>
 #include <limits>
 
 namespace yore::native::phase1 {
 
+namespace core = yore::native::transport;
+
 namespace {
 
-bool KnownKind(MessageKind kind) {
-  switch (kind) {
-    case MessageKind::Hello:
-    case MessageKind::HelloAck:
-    case MessageKind::Heartbeat:
-    case MessageKind::ShutdownRequest:
-    case MessageKind::ShutdownAck:
-    case MessageKind::ProtocolError:
-      return true;
+ProtocolError FromCore(core::Error error) {
+  switch (error) {
+  case core::Error::None:
+    return ProtocolError::None;
+  case core::Error::NeedMoreData:
+    return ProtocolError::NeedMoreData;
+  case core::Error::BadMagic:
+    return ProtocolError::BadMagic;
+  case core::Error::BadVersion:
+    return ProtocolError::BadVersion;
+  case core::Error::BadHeaderSize:
+    return ProtocolError::BadHeaderSize;
+  case core::Error::BadFlags:
+    return ProtocolError::BadFlags;
+  case core::Error::UnknownKind:
+    return ProtocolError::UnknownKind;
+  case core::Error::PayloadTooLarge:
+    return ProtocolError::PayloadTooLarge;
+  case core::Error::WrongPayloadSize:
+    return ProtocolError::WrongPayloadSize;
+  case core::Error::ZeroCorrelation:
+    return ProtocolError::ZeroCorrelation;
+  case core::Error::BufferLimit:
+    return ProtocolError::BufferLimit;
+  case core::Error::QueueLimit:
+    return ProtocolError::QueueLimit;
+  case core::Error::StaleSession:
+    return ProtocolError::StaleSession;
+  case core::Error::StaleGeneration:
+    return ProtocolError::StaleGeneration;
+  case core::Error::StaleSequence:
+    return ProtocolError::StaleSequence;
+  case core::Error::IoError:
+  case core::Error::WouldBlock:
+  case core::Error::PeerClosed:
+  case core::Error::UnexpectedDescriptors:
+  case core::Error::MissingDescriptors:
+  case core::Error::MalformedAncillary:
+  case core::Error::DescriptorFlags:
+  case core::Error::TruncatedFrame:
+    return ProtocolError::IoError;
   }
-  return false;
+  return ProtocolError::IoError;
 }
 
-}  // namespace
+core::Header ToCore(const Header &header) {
+  return {header.version, static_cast<uint16_t>(header.kind),
+          header.flags,   header.payloadBytes,
+          header.session, header.generation,
+          header.sequence};
+}
+
+Header FromCore(const core::Header &header) {
+  return {header.version, static_cast<MessageKind>(header.kind),
+          header.flags,   header.payloadBytes,
+          header.session, header.generation,
+          header.sequence};
+}
+
+} // namespace
+
+static_assert(kMagic == core::kMagic);
+static_assert(kHeaderBytes == core::kHeaderBytes);
 
 const char *ProtocolErrorName(ProtocolError error) {
   switch (error) {
-    case ProtocolError::None:
-      return "none";
-    case ProtocolError::NeedMoreData:
-      return "need-more-data";
-    case ProtocolError::BadMagic:
-      return "bad-magic";
-    case ProtocolError::BadVersion:
-      return "bad-version";
-    case ProtocolError::BadHeaderSize:
-      return "bad-header-size";
-    case ProtocolError::BadFlags:
-      return "bad-flags";
-    case ProtocolError::UnknownKind:
-      return "unknown-kind";
-    case ProtocolError::PayloadTooLarge:
-      return "payload-too-large";
-    case ProtocolError::WrongPayloadSize:
-      return "wrong-payload-size";
-    case ProtocolError::ZeroCorrelation:
-      return "zero-correlation";
-    case ProtocolError::BufferLimit:
-      return "buffer-limit";
-    case ProtocolError::QueueLimit:
-      return "queue-limit";
-    case ProtocolError::StaleSession:
-      return "stale-session";
-    case ProtocolError::StaleGeneration:
-      return "stale-generation";
-    case ProtocolError::StaleSequence:
-      return "stale-sequence";
-    case ProtocolError::IoError:
-      return "io-error";
+  case ProtocolError::None:
+    return "none";
+  case ProtocolError::NeedMoreData:
+    return "need-more-data";
+  case ProtocolError::BadMagic:
+    return "bad-magic";
+  case ProtocolError::BadVersion:
+    return "bad-version";
+  case ProtocolError::BadHeaderSize:
+    return "bad-header-size";
+  case ProtocolError::BadFlags:
+    return "bad-flags";
+  case ProtocolError::UnknownKind:
+    return "unknown-kind";
+  case ProtocolError::PayloadTooLarge:
+    return "payload-too-large";
+  case ProtocolError::WrongPayloadSize:
+    return "wrong-payload-size";
+  case ProtocolError::ZeroCorrelation:
+    return "zero-correlation";
+  case ProtocolError::BufferLimit:
+    return "buffer-limit";
+  case ProtocolError::QueueLimit:
+    return "queue-limit";
+  case ProtocolError::StaleSession:
+    return "stale-session";
+  case ProtocolError::StaleGeneration:
+    return "stale-generation";
+  case ProtocolError::StaleSequence:
+    return "stale-sequence";
+  case ProtocolError::IoError:
+    return "io-error";
   }
   return "unknown-error";
 }
 
 size_t PayloadSizeFor(MessageKind kind) {
-  switch (kind) {
-    case MessageKind::Hello:
-      return 24;
-    case MessageKind::HelloAck:
-      return 16;
-    case MessageKind::Heartbeat:
-      return 16;
-    case MessageKind::ShutdownRequest:
-      return 4;
-    case MessageKind::ShutdownAck:
-      return 8;
-    case MessageKind::ProtocolError:
-      return 4;
-  }
-  return std::numeric_limits<size_t>::max();
+  const core::MessageRule *rule =
+      core::Phase1Policy().FindRule(static_cast<uint16_t>(kind));
+  return rule ? rule->payloadBytes : std::numeric_limits<size_t>::max();
 }
 
 void StoreU16(std::span<uint8_t> output, size_t offset, uint16_t value) {
-  output[offset] = static_cast<uint8_t>(value);
-  output[offset + 1] = static_cast<uint8_t>(value >> 8);
+  core::StoreU16(output, offset, value);
 }
 
 void StoreU32(std::span<uint8_t> output, size_t offset, uint32_t value) {
-  for (size_t index = 0; index < 4; index++)
-    output[offset + index] = static_cast<uint8_t>(value >> (index * 8));
+  core::StoreU32(output, offset, value);
 }
 
 void StoreU64(std::span<uint8_t> output, size_t offset, uint64_t value) {
-  for (size_t index = 0; index < 8; index++)
-    output[offset + index] = static_cast<uint8_t>(value >> (index * 8));
+  core::StoreU64(output, offset, value);
 }
 
 uint16_t LoadU16(std::span<const uint8_t> input, size_t offset) {
-  return static_cast<uint16_t>(input[offset]) |
-         static_cast<uint16_t>(input[offset + 1]) << 8;
+  return core::LoadU16(input, offset);
 }
 
 uint32_t LoadU32(std::span<const uint8_t> input, size_t offset) {
-  uint32_t value = 0;
-  for (size_t index = 0; index < 4; index++)
-    value |= static_cast<uint32_t>(input[offset + index]) << (index * 8);
-  return value;
+  return core::LoadU32(input, offset);
 }
 
 uint64_t LoadU64(std::span<const uint8_t> input, size_t offset) {
-  uint64_t value = 0;
-  for (size_t index = 0; index < 8; index++)
-    value |= static_cast<uint64_t>(input[offset + index]) << (index * 8);
-  return value;
+  return core::LoadU64(input, offset);
 }
 
 std::vector<uint8_t> EncodeFrame(const Header &header,
                                  std::span<const uint8_t> payload,
                                  ProtocolError *error) {
-  auto fail = [&](ProtocolError value) {
-    if (error) *error = value;
-    return std::vector<uint8_t>();
-  };
-  if (!KnownKind(header.kind)) return fail(ProtocolError::UnknownKind);
-  if (header.version != kProtocolVersion) return fail(ProtocolError::BadVersion);
-  if (header.flags != 0) return fail(ProtocolError::BadFlags);
-  if (header.session == 0 || header.generation == 0 || header.sequence == 0)
-    return fail(ProtocolError::ZeroCorrelation);
-  if (payload.size() > kMaximumPayloadBytes) return fail(ProtocolError::PayloadTooLarge);
-  if (payload.size() != PayloadSizeFor(header.kind))
-    return fail(ProtocolError::WrongPayloadSize);
-
-  std::vector<uint8_t> output(kHeaderBytes + payload.size());
-  StoreU32(output, 0, kMagic);
-  StoreU16(output, 4, header.version);
-  StoreU16(output, 6, static_cast<uint16_t>(header.kind));
-  StoreU16(output, 8, kHeaderBytes);
-  StoreU16(output, 10, header.flags);
-  StoreU32(output, 12, static_cast<uint32_t>(payload.size()));
-  StoreU64(output, 16, header.session);
-  StoreU64(output, 24, header.generation);
-  StoreU64(output, 32, header.sequence);
-  std::copy(payload.begin(), payload.end(), output.begin() + kHeaderBytes);
-  if (error) *error = ProtocolError::None;
-  return output;
+  core::Error coreError = core::Error::None;
+  std::vector<uint8_t> encoded = core::EncodeEnvelope(
+      core::Phase1Policy(), ToCore(header), payload, &coreError);
+  if (error)
+    *error = FromCore(coreError);
+  return encoded;
 }
 
-ProtocolError DecodeFramePrefix(std::span<const uint8_t> bytes,
-                                Frame *frame,
+ProtocolError DecodeFramePrefix(std::span<const uint8_t> bytes, Frame *frame,
                                 size_t *consumed) {
-  if (consumed) *consumed = 0;
-  if (bytes.size() < kHeaderBytes) return ProtocolError::NeedMoreData;
-  if (LoadU32(bytes, 0) != kMagic) return ProtocolError::BadMagic;
-  if (LoadU16(bytes, 4) != kProtocolVersion) return ProtocolError::BadVersion;
-  MessageKind kind = static_cast<MessageKind>(LoadU16(bytes, 6));
-  if (!KnownKind(kind)) return ProtocolError::UnknownKind;
-  if (LoadU16(bytes, 8) != kHeaderBytes) return ProtocolError::BadHeaderSize;
-  if (LoadU16(bytes, 10) != 0) return ProtocolError::BadFlags;
-  uint32_t payloadBytes = LoadU32(bytes, 12);
-  if (payloadBytes > kMaximumPayloadBytes) return ProtocolError::PayloadTooLarge;
-  if (payloadBytes != PayloadSizeFor(kind)) return ProtocolError::WrongPayloadSize;
-  if (bytes.size() < kHeaderBytes + payloadBytes) return ProtocolError::NeedMoreData;
-
-  Header header;
-  header.kind = kind;
-  header.payloadBytes = payloadBytes;
-  header.session = LoadU64(bytes, 16);
-  header.generation = LoadU64(bytes, 24);
-  header.sequence = LoadU64(bytes, 32);
-  if (header.session == 0 || header.generation == 0 || header.sequence == 0)
-    return ProtocolError::ZeroCorrelation;
-  frame->header = header;
-  frame->payload.assign(bytes.begin() + kHeaderBytes,
-                        bytes.begin() + kHeaderBytes + payloadBytes);
-  if (consumed) *consumed = kHeaderBytes + payloadBytes;
+  core::Envelope envelope;
+  core::Error error = core::DecodeEnvelopePrefix(core::Phase1Policy(), bytes,
+                                                 &envelope, consumed);
+  if (error != core::Error::None)
+    return FromCore(error);
+  if (!frame)
+    return ProtocolError::IoError;
+  frame->header = FromCore(envelope.header);
+  frame->payload = std::move(envelope.payload);
   return ProtocolError::None;
 }
+
+StreamDecoder::StreamDecoder() : decoder_(core::Phase1Policy()) {}
 
 ProtocolError StreamDecoder::Append(std::span<const uint8_t> bytes) {
-  if (bytes.size() > kMaximumBufferedReadBytes - buffer_.size())
-    return ProtocolError::BufferLimit;
-  buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
-  return ProtocolError::None;
+  return FromCore(decoder_.Append(bytes));
 }
 
 ProtocolError StreamDecoder::Next(Frame *frame, bool *available) {
-  *available = false;
-  size_t consumed = 0;
-  ProtocolError result = DecodeFramePrefix(buffer_, frame, &consumed);
-  if (result == ProtocolError::NeedMoreData) return ProtocolError::None;
-  if (result != ProtocolError::None) return result;
-  buffer_.erase(buffer_.begin(), buffer_.begin() + consumed);
-  *available = true;
+  if (!frame || !available)
+    return ProtocolError::IoError;
+  core::Envelope envelope;
+  core::Error error = decoder_.Next(&envelope, available);
+  if (error != core::Error::None)
+    return FromCore(error);
+  if (*available) {
+    frame->header = FromCore(envelope.header);
+    frame->payload = std::move(envelope.payload);
+  }
   return ProtocolError::None;
 }
 
+BoundedWriteQueue::BoundedWriteQueue() : queue_(core::Phase1Policy()) {}
+
 ProtocolError BoundedWriteQueue::Enqueue(std::vector<uint8_t> frame) {
-  if (frame.empty() || frame.size() > kHeaderBytes + kMaximumPayloadBytes)
-    return ProtocolError::PayloadTooLarge;
-  if (frames_.size() == kMaximumQueuedFrames ||
-      frame.size() > kMaximumQueuedBytes - queuedBytes_)
-    return ProtocolError::QueueLimit;
-  queuedBytes_ += frame.size();
-  frames_.push_back({std::move(frame), 0});
-  return ProtocolError::None;
+  core::OutboundEnvelope envelope;
+  envelope.bytes = std::move(frame);
+  return FromCore(queue_.TryEnqueue(&envelope));
 }
 
 FlushResult BoundedWriteQueue::Flush(int descriptor) {
-  constexpr size_t kMaximumSyscallsPerFlush = 128;
-  for (size_t attempt = 0; attempt < kMaximumSyscallsPerFlush && !frames_.empty(); attempt++) {
-    PendingFrame &frame = frames_.front();
-    ssize_t written = write(descriptor, frame.bytes.data() + frame.offset,
-                            frame.bytes.size() - frame.offset);
-    if (written > 0) {
-      frame.offset += static_cast<size_t>(written);
-      queuedBytes_ -= static_cast<size_t>(written);
-      if (frame.offset == frame.bytes.size()) frames_.pop_front();
-      continue;
-    }
-    if (written == 0) return FlushResult::PeerClosed;
-    if (errno == EAGAIN || errno == EWOULDBLOCK) return FlushResult::WouldBlock;
-    if (errno == EINTR) continue;
-    if (errno == EPIPE || errno == ECONNRESET) return FlushResult::PeerClosed;
+  switch (queue_.Flush(descriptor)) {
+  case core::FlushResult::Drained:
+    return FlushResult::Drained;
+  case core::FlushResult::WouldBlock:
+    return FlushResult::WouldBlock;
+  case core::FlushResult::PeerClosed:
+    return FlushResult::PeerClosed;
+  case core::FlushResult::Error:
     return FlushResult::Error;
   }
-  return frames_.empty() ? FlushResult::Drained : FlushResult::WouldBlock;
+  return FlushResult::Error;
 }
 
 ProtocolError PeerValidator::Accept(const Header &header) {
-  if (header.session != session_) return ProtocolError::StaleSession;
-  if (header.generation != generation_) return ProtocolError::StaleGeneration;
-  if (header.sequence <= lastSequence_) return ProtocolError::StaleSequence;
+  if (header.session != session_)
+    return ProtocolError::StaleSession;
+  if (header.generation != generation_)
+    return ProtocolError::StaleGeneration;
+  if (header.sequence <= lastSequence_)
+    return ProtocolError::StaleSequence;
   lastSequence_ = header.sequence;
   return ProtocolError::None;
 }
 
 bool SetNonBlockingSocket(int descriptor, std::string *error) {
-  int flags = fcntl(descriptor, F_GETFL);
-  if (flags < 0 || fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) != 0) {
-    if (error) *error = std::strerror(errno);
-    return false;
-  }
-  int enabled = 1;
-  if (setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled)) != 0) {
-    if (error) *error = std::strerror(errno);
-    return false;
-  }
-  return true;
+  return core::SetNonBlockingSocket(descriptor, error);
 }
 
-bool RelocateDescriptorAtLeast(int *descriptor, int minimum, std::string *error) {
-  int relocated = fcntl(*descriptor, F_DUPFD_CLOEXEC, minimum);
-  if (relocated < 0) {
-    if (error) *error = std::strerror(errno);
-    return false;
-  }
-  close(*descriptor);
-  *descriptor = relocated;
-  return true;
+bool RelocateDescriptorAtLeast(int *descriptor, int minimum,
+                               std::string *error) {
+  return core::RelocateDescriptorAtLeast(descriptor, minimum, error);
 }
 
-}  // namespace yore::native::phase1
+} // namespace yore::native::phase1

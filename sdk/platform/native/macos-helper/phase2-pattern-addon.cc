@@ -59,6 +59,7 @@ struct PatternTransportState {
   bool disposed = false;
   bool eof = false;
   bool eofReported = false;
+  bool writeClosed = false;
   bool helloReceived = false;
   bool helloAckSent = false;
   bool cleanupRegistered = false;
@@ -235,16 +236,22 @@ wire::Error TryEnqueue(PatternTransportState *state, uint16_t kind,
 }
 
 bool FlushOrPoison(napi_env env, PatternTransportState *state) {
+  if (state->writeClosed)
+    return true;
   wire::FlushResult result = state->writes.Flush(state->descriptor);
   if (result == wire::FlushResult::Drained ||
       result == wire::FlushResult::WouldBlock)
     return true;
-  Poison(env, state,
-         result == wire::FlushResult::PeerClosed ? "ERR_NATIVE_PATTERN_EOF"
-                                                 : "ERR_NATIVE_PATTERN_IO",
-         result == wire::FlushResult::PeerClosed
-             ? "Native pattern helper closed the transport"
-             : "Could not flush native pattern transport");
+  if (result == wire::FlushResult::PeerClosed) {
+    // A failed write does not establish inbound EOF. Keep the descriptor and
+    // reader alive so Poll can drain any final frames and observe read-side
+    // EOF. This is especially important when the helper dies after receiving
+    // HelloAck but before the child has flushed a queued heartbeat.
+    state->writeClosed = true;
+    return true;
+  }
+  Poison(env, state, "ERR_NATIVE_PATTERN_IO",
+         "Could not flush native pattern transport");
   return false;
 }
 
@@ -264,6 +271,12 @@ bool DrainPending(napi_env env, PatternTransportState *state) {
         state, static_cast<uint16_t>(MessageKind::FrameCommit), payload);
     if (queued == wire::Error::QueueLimit)
       break;
+    if (queued == wire::Error::PeerClosed) {
+      state->writeClosed = true;
+      Throw(env, "ERR_NATIVE_PATTERN_WRITE_CLOSED",
+            "Native pattern write side closed before read EOF");
+      return false;
+    }
     if (queued != wire::Error::None)
       return Poison(env, state, "ERR_NATIVE_PATTERN_PROTOCOL",
                     wire::ErrorName(queued)) != nullptr;
@@ -323,6 +336,12 @@ bool DrainPending(napi_env env, PatternTransportState *state) {
     wire::Error queued = TryEnqueue(state, kind, payload);
     if (queued == wire::Error::QueueLimit)
       break;
+    if (queued == wire::Error::PeerClosed) {
+      state->writeClosed = true;
+      Throw(env, "ERR_NATIVE_PATTERN_WRITE_CLOSED",
+            "Native pattern write side closed before read EOF");
+      return false;
+    }
     if (queued != wire::Error::None)
       return Poison(env, state, "ERR_NATIVE_PATTERN_PROTOCOL",
                     wire::ErrorName(queued)) != nullptr;
@@ -562,8 +581,10 @@ napi_value Poll(napi_env env, napi_callback_info info) {
   uint32_t eventIndex = 0;
   if (state->eof)
     return events;
-  if (!DrainPending(env, state) ||
-      !DecodeAvailable(env, state, events, &eventIndex))
+  // Inbound terminal state has precedence over outbound retries. Reading
+  // first prevents an already-closed peer from turning a pending local frame
+  // into another write-side exception before EOF can be observed.
+  if (!DecodeAvailable(env, state, events, &eventIndex))
     return nullptr;
   for (size_t attempt = 0; attempt < 32 && eventIndex < 64; attempt++) {
     wire::ReceiveResult received = state->reader.Receive(state->descriptor);
@@ -580,16 +601,22 @@ napi_value Poll(napi_env env, napi_callback_info info) {
       state->mappedBytes = 0;
       close(state->descriptor);
       state->descriptor = -1;
-      if (!state->eofReported) {
-        napi_value event;
-        if (!AppendEvent(env, events, &eventIndex, "eof", &event))
-          return nullptr;
-        state->eofReported = true;
-      }
-      break;
+      // EOF invalidates any surface/control events decoded earlier in this
+      // same poll call. Returning those values before EOF would let JS invoke
+      // operations against mappings that were just unmapped. Return a fresh
+      // terminal-only list instead.
+      napi_value terminalEvents;
+      napi_value event;
+      uint32_t terminalIndex = 0;
+      if (!Check(env, napi_create_array(env, &terminalEvents),
+                 "Could not allocate terminal event list") ||
+          !AppendEvent(env, terminalEvents, &terminalIndex, "eof", &event))
+        return nullptr;
+      state->eofReported = true;
+      return terminalEvents;
     }
   }
-  if (!state->eof && !DrainPending(env, state))
+  if (!state->eof && !state->writeClosed && !DrainPending(env, state))
     return nullptr;
   return events;
 }
@@ -628,6 +655,12 @@ napi_value SendHeartbeat(napi_env env, napi_callback_info info) {
   wire::StoreU64(payload, 0, counter);
   wire::StoreU64(payload, 8, monotonic);
   wire::Error queued = TryEnqueue(state, kHeartbeat, payload);
+  if (queued == wire::Error::PeerClosed) {
+    // The read side still owns terminal classification. A heartbeat racing a
+    // helper crash must not dispose the reader before Poll observes EOF.
+    state->writeClosed = true;
+    return Undefined(env);
+  }
   if (queued != wire::Error::None)
     return Poison(env, state, "ERR_NATIVE_PATTERN_BACKPRESSURE",
                   wire::ErrorName(queued));

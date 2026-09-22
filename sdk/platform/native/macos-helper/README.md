@@ -191,6 +191,118 @@ closes the transport so JavaScript cannot retry ambiguously.
 Evidence is written under `/private/tmp/yore-native-helper-phase2-pattern/` as
 `build.json`, `package.json`, and `probe.json`.
 
-This evidence is AppKit-surface-free. It proves neither a visible native
-window, CanvasKit presentation, real backing scale, physical input, IME,
-VoiceOver, nor renderer integration. Those remain later reviewed slices.
+The transport/mapping checkpoint itself is presentation-neutral. A subsequent
+uncommitted AppKit comparison slice has separate native-view evidence; it is
+preserved while the SDL candidate below is evaluated and is not retired by the
+SDL gate.
+
+## SDL 3.4.16 window-surface gate (partial)
+
+The candidate SDL path reuses the same helper process, Bun child, private
+socket, mappings, codecs, generation state, and watchdog. It adds no second
+supervisor and no public GUI or native-handle API. `phase2-presentation.*` is
+the finite private cross-thread seam shared with the preserved AppKit
+comparison; `phase2-sdl-surface.*` and `helper-sdl-main.cc` are the candidate
+window adapter and bundle main.
+
+Reproduce from the exact upstream source tarball (the build script performs no
+network access and refuses a pre-existing output directory):
+
+```sh
+/opt/homebrew/bin/bun scripts/native/build-macos-sdl3.mjs \
+  --source-tar /path/to/SDL3-3.4.16.tar.gz \
+  --output /private/tmp/a-fresh-sdl-build
+/opt/homebrew/bin/bun scripts/native/build-macos-helper-phase2-sdl.mjs \
+  --sdl-build /private/tmp/a-fresh-sdl-build
+/opt/homebrew/bin/bun scripts/native/package-macos-helper-phase2-sdl.mjs \
+  --bundle /private/tmp/yore-native-helper-phase2-sdl/a-fresh-name.app
+YORE_NATIVE_PATTERN_BACKEND=sdl \
+YORE_NATIVE_PATTERN_OUTPUT=/private/tmp/yore-native-helper-phase2-sdl \
+YORE_NATIVE_PATTERN_HELPER=/private/tmp/yore-native-helper-phase2-sdl/a-fresh-name.app/Contents/MacOS/YoreSDLHost \
+  /opt/homebrew/bin/bun scripts/native/probe-macos-helper-phase2-pattern.mjs
+```
+
+The source input is SDL 3.4.16 with SHA-256
+`7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68`.
+It is built for arm64 macOS 14 with shared-library output, tests/examples/static
+library/libusb disabled, and an `@rpath` install name. The bundle gate requires
+the helper to resolve SDL only through
+`@executable_path/../Frameworks`; SDL may resolve only `/usr/lib` and Apple
+system frameworks. The installed Homebrew SDL is not copied. This remains a
+scratch feasibility input, not a committed vendor update.
+
+For each frame the adapter validates the shared layout and opaque alpha, wraps
+the bytes as top-down `BGRA32`, honors SDL locking, and converts into a
+separate adapter-owned surface using the source and destination pitches. Only
+after all shared-memory reads and unlocks finish does `FramePrepared` authorize
+the supervisor's exactly-once release. Installation reacquires the
+resize-invalidated window surface, locks as required, performs a checked
+format conversion, ends both lock scopes, and only then calls
+`SDL_UpdateWindowSurface` on the SDL main thread. Every helper startup also
+creates an RLE-accelerated test surface, proves `SDL_MUSTLOCK` is true, converts
+while the surface reports `SDL_SURFACE_LOCKED`, and proves it is unlocked on
+return. This covers the lock-required branch that the ordinary Cocoa window
+surface does not exercise.
+
+The shared mapping state retains its independent 96 MiB cap. SDL presentation
+has a separate 128 MiB cap covering exact adapter-owned BGRA buffers, 64-byte
+row-pitch padding, a 64 KiB accounting reserve per retained SDL surface, and a
+64 KiB reserve for the transient shared-memory wrapper before any pixel-buffer
+allocation. Current plus pending copies and preparation staging all participate
+in admission. The gate-14 normal runs measured a 3,268,608-byte peak and zero
+adapter-owned bytes after teardown. Together the shared-mapping and
+adapter-admission ceilings account for at most 224 MiB. SDL's window-surface
+allocation, Cocoa and compositor backing, SDL allocator metadata beyond the
+explicit reserve, and
+process/library memory are OS/library-owned and outside those ceilings;
+they must be measured separately for production budgeting.
+
+This gate requires every submitted BGRA pixel to be opaque. A future CanvasKit
+hookup must composite the desktop background before submission rather than
+silently treating this pattern-only constraint as general alpha support.
+
+An injected failure occurs after the destination copy but before the update is
+accepted. It is terminal: the safe owned copy remains alive until teardown,
+the shared slot is still released exactly once after the completed read, and no
+installed-frame acknowledgement is emitted. The destination may already have
+changed, so this gate makes no old-pixel or last-frame-preservation claim.
+
+The accepted gate-14 bundle and run under
+`/private/tmp/yore-native-helper-phase2-sdl/` record
+three normal runs with eight checksummed/presented/released frames, two mapped
+generations, two retirements, zero provider references, and zero final
+mappings. The observed scale was 2.0 before and after programmatic resize; that
+is observed backing state, not forced metadata. The 800x480 SDL window-surface
+bitmap was inspected for orientation and channel order; its converted PNG is
+`normal-0-sdl-window-surface-gate14.png` with SHA-256
+`e226003d5c4de04fda218f3650ac816d712679f14d61991d31976f78c7988f27`.
+This is SDL-owned surface memory, not a window-server screenshot. The largest
+measured `SDL_UpdateWindowSurface` call in those three runs was about 6.8 ms,
+but this is an observation only, not a hard callback-duration bound.
+
+The same watchdog passes result-allocation fault, ambiguous-response poison,
+explicit-dispose terminal hold, child crash, immediate helper crash, and the
+post-copy update-failure scenario. The immediate helper-crash test exposed and
+now covers two terminal-ordering cases: write-side peer closure cannot dispose
+the reader before read EOF, and EOF supersedes surface values decoded earlier
+in the same poll so JavaScript cannot operate on already-unmapped state.
+
+`SDL_EVENT_QUIT` and the selected window's close request now request bounded
+supervisor shutdown without immediately stopping either bridge queue. The SDL
+main callback continues draining prepare/install/clear ownership work; it joins
+the supervisor only after completion. If shutdown does not complete during the
+3.5-second main-thread drain used by the final SDL quit callback, the helper
+exits with status 70 rather than freeing state still referenced by the thread.
+Watchdog cases inject an SDL window-close while preparation is pending and an
+SDL quit while installation is pending. In the final gate-14 run they completed
+in 186 ms and 246 ms, respectively, cleared adapter ownership to zero, reaped
+both processes, and left the backing-file inventory unchanged. These are
+native-synthetic lifecycle tests, not physical close or live-interaction
+evidence.
+
+This is still partial M1 evidence. It uses deterministic pattern bytes, not
+CanvasKit or the production Calculator tree. It does not prove physical live
+drag, physical input, real IME composition, VoiceOver, or production
+performance. SDL's Cocoa responder already owns text-input behavior; a future
+`NSTextInputClient`/`NSAccessibility` adapter must first prove how it attaches
+without competing responders. No such integration is assumed trivial here.

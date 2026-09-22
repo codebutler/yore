@@ -1,6 +1,7 @@
 #include "phase2-pattern-helper.h"
 
 #include "helper-process.h"
+#include "phase2-presentation.h"
 #include "phase2-pattern.h"
 #include "phase2-state.h"
 #include "transport-core.h"
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <memory>
 #include <new>
@@ -46,11 +48,12 @@ constexpr uint64_t kSecondGeneration = 2;
 constexpr uint64_t kExpectedFramesPerGeneration = 4;
 
 struct HelperPool {
-  PatternPool pool;
+  std::shared_ptr<PatternPool> pool;
   bool offerQueued = false;
   bool accepted = false;
   uint64_t verifiedFrames = 0;
-  std::vector<FrameCommit> ready;
+  uint64_t installedFrames = 0;
+  std::deque<FrameCommit> ready;
 };
 
 uint64_t RandomNonzeroU64() {
@@ -82,19 +85,17 @@ std::string JsonEscape(const std::string &value) {
   return output;
 }
 
-SurfaceOffer MakeOffer(uint64_t generation) {
-  uint32_t width = generation == kFirstGeneration ? 64 : 96;
-  uint32_t height = generation == kFirstGeneration ? 48 : 64;
-  double scale = generation == kFirstGeneration ? 1.0 : 2.0;
+SurfaceOffer MakeOffer(uint64_t generation, const SurfaceGeometry &geometry) {
   SlotLayout layout;
   CodecError computed = ComputeSlotLayout(
-      width, height, static_cast<uint32_t>(getpagesize()), &layout);
+      geometry.pixelWidth, geometry.pixelHeight,
+      static_cast<uint32_t>(getpagesize()), &layout);
   if (computed != CodecError::None)
     return {};
   return {generation,
-          std::bit_cast<uint64_t>(static_cast<double>(width) / scale),
-          std::bit_cast<uint64_t>(static_cast<double>(height) / scale),
-          std::bit_cast<uint64_t>(scale),
+          std::bit_cast<uint64_t>(geometry.logicalWidth),
+          std::bit_cast<uint64_t>(geometry.logicalHeight),
+          std::bit_cast<uint64_t>(geometry.scale),
           layout,
           kSlotCount};
 }
@@ -137,6 +138,20 @@ bool ValidateInbound(const wire::Header &header, uint64_t session,
   return true;
 }
 
+const char *StopReasonName(PresentationStopReason reason) {
+  switch (reason) {
+  case PresentationStopReason::WindowClose:
+    return "sdl-window-close";
+  case PresentationStopReason::Quit:
+    return "sdl-quit";
+  case PresentationStopReason::AppQuit:
+    return "sdl-app-quit";
+  case PresentationStopReason::None:
+    return "none";
+  }
+  return "unknown";
+}
+
 } // namespace
 
 PatternResult RunPatternSupervisor(const PatternOptions &options,
@@ -145,6 +160,11 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
                                    const std::string &addonPath) {
   const auto startedAt = Clock::now();
   PatternResult result;
+  if (!options.presentation) {
+    result.detail = "Pattern presentation bridge is unavailable";
+    return result;
+  }
+  result.occludedNoDraw = options.occludedNoDraw;
   process::ChildProcess child;
   if (!process::LaunchChild(
           bunPath, scriptPath, addonPath, options.childEvidence,
@@ -168,6 +188,23 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
   bool fatal = false;
   bool childReaped = false;
   bool eof = false;
+  std::optional<FrameCommit> presentationInFlight;
+  uint64_t presentationToken = 0;
+  uint64_t nextPresentationToken = 1;
+  bool resizeRequested = false;
+  bool resizedGeometryReceived = false;
+  bool resizeFailureInjected = false;
+  bool installationFailureInjected = false;
+  bool inFlightInstallationFailure = false;
+  bool captureRequested = false;
+  bool clearRequested = false;
+  bool secondRetireRequested = false;
+  std::optional<SurfaceGeometry> initialGeometry;
+  std::optional<SurfaceGeometry> resizedGeometry;
+  const std::string viewPngPath =
+      options.viewPngPath.empty() ? options.childEvidence + ".native-view.png"
+                                  : options.viewPngPath;
+  result.viewPngPath = viewPngPath;
 
   auto fail = [&](const std::string &classification,
                   const std::string &detail) {
@@ -199,10 +236,11 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
               static_cast<unsigned long long>(transportGeneration));
   std::fflush(stdout);
 
-  auto createPool = [&](uint64_t generation) {
+  auto createPool = [&](uint64_t generation,
+                        const SurfaceGeometry &geometry) {
     if (pools.contains(generation) || pools.size() >= 2)
       return false;
-    SurfaceOffer offer = MakeOffer(generation);
+    SurfaceOffer offer = MakeOffer(generation, geometry);
     CodecError validOffer = ValidateSurfaceOffer(offer);
     if (validOffer != CodecError::None) {
       fail("mapping-error", CodecErrorName(validOffer));
@@ -226,15 +264,22 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
       ~StagingReservation() { *bytes -= reserved; }
     } reservation{&stagingMappedBytes, poolBytes};
 
-    PatternPool pool;
+    std::shared_ptr<PatternPool> pool;
+    try {
+      pool = std::make_shared<PatternPool>();
+    } catch (const std::bad_alloc &) {
+      fail("mapping-cap", "Could not allocate staged surface pool");
+      return false;
+    }
     std::string ioError;
-    CodecError created = PatternPool::CreateHelperOwned(offer, &pool, &ioError);
+    CodecError created =
+        PatternPool::CreateHelperOwned(offer, pool.get(), &ioError);
     if (created != CodecError::None) {
       fail("mapping-error",
            ioError.empty() ? CodecErrorName(created) : ioError);
       return false;
     }
-    if (pool.mappedBytes() != poolBytes) {
+    if (pool->mappedBytes() != poolBytes) {
       fail("mapping-cap", "Created pool differs from reserved byte count");
       return false;
     }
@@ -264,13 +309,13 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
       std::vector<uint8_t> payload;
       std::vector<wire::OwnedDescriptor> descriptors;
       try {
-        payload = EncodeSurfaceOffer(value->pool.offer(), &codec);
+        payload = EncodeSurfaceOffer(value->pool->offer(), &codec);
       } catch (const std::bad_alloc &) {
         codec = CodecError::CapacityExceeded;
       }
       std::string ioError;
       if (codec == CodecError::None)
-        codec = value->pool.DuplicateDescriptors(&descriptors, &ioError);
+        codec = value->pool->DuplicateDescriptors(&descriptors, &ioError);
       if (codec != CodecError::None) {
         fail("mapping-error",
              ioError.empty() ? CodecErrorName(codec) : ioError);
@@ -330,7 +375,14 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
         result.surfaceRetirements++;
       StateError confirmed = surfaces.ConfirmOutboundEnqueued();
       if (confirmed != StateError::None) {
-        fail("state-error", StateErrorName(confirmed));
+        const char *outboundKind =
+            std::holds_alternative<FrameRelease>(*outbound)
+                ? "frame-release"
+                : (std::holds_alternative<RetireRequestValue>(*outbound)
+                       ? "retire-request"
+                       : "surface-retire");
+        fail("state-error", std::string("confirm-") + outboundKind + ":" +
+                                StateErrorName(confirmed));
         return;
       }
     }
@@ -345,7 +397,8 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
       else if (queued != StateError::ReleasesRemain &&
                queued != StateError::ConsumersRemain &&
                queued != StateError::QueueFull) {
-        fail("state-error", StateErrorName(queued));
+        fail("state-error", std::string("queue-retire:") +
+                                StateErrorName(queued));
         return;
       }
     }
@@ -356,7 +409,8 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
   auto requestRetire = [&](uint64_t generation, RetireReason reason) {
     StateError requested = surfaces.RequestRetire(generation, reason);
     if (requested != StateError::None) {
-      fail("state-error", StateErrorName(requested));
+      fail("state-error", std::string("request-retire:") +
+                              StateErrorName(requested));
       return false;
     }
     return true;
@@ -370,7 +424,7 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
     }
     uint64_t actual = 0;
     uint64_t expected = 0;
-    CodecError verified = found->second->pool.VerifyPublishedPattern(
+    CodecError verified = found->second->pool->VerifyPublishedPattern(
         commit.slot, commit.frameSequence, &actual, &expected);
     if (verified != CodecError::None) {
       result.checksumMismatches++;
@@ -379,74 +433,13 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
     }
     StateError received = surfaces.ReceiveCommit(commit);
     if (received != StateError::None) {
-      fail("state-error", StateErrorName(received));
+      fail("state-error", std::string("receive-commit:") +
+                              StateErrorName(received));
       return;
     }
     found->second->verifiedFrames++;
     result.verifiedFrames++;
     found->second->ready.push_back(commit);
-
-    if (commit.surfaceGeneration == kFirstGeneration &&
-        found->second->verifiedFrames == 3) {
-      StateError first = surfaces.SupersedeReady(found->second->ready[0]);
-      StateError second = surfaces.SupersedeReady(found->second->ready[1]);
-      StateError retained = surfaces.RetainConsumer(commit);
-      StateError installed = surfaces.InstallCurrent(commit);
-      StateError dropped = surfaces.DropConsumer(commit);
-      if (first != StateError::None || second != StateError::None ||
-          retained != StateError::None || installed != StateError::None ||
-          dropped != StateError::None) {
-        if (!fatal)
-          fail("state-error", "Could not display first pattern generation");
-      }
-    } else if (commit.surfaceGeneration == kFirstGeneration &&
-               found->second->verifiedFrames == kExpectedFramesPerGeneration) {
-      StateError retained = surfaces.RetainConsumer(commit);
-      StateError installed = surfaces.InstallCurrent(commit);
-      StateError dropped = surfaces.DropConsumer(commit);
-      if (retained != StateError::None || installed != StateError::None ||
-          dropped != StateError::None || !createPool(kSecondGeneration) ||
-          !requestRetire(kFirstGeneration, RetireReason::Replaced)) {
-        if (!fatal)
-          fail("state-error", "Could not replace first pattern generation");
-      }
-    } else if (commit.surfaceGeneration == kSecondGeneration) {
-      if (found->second->verifiedFrames == 1) {
-        StateError retained = surfaces.RetainConsumer(commit);
-        StateError installed = surfaces.InstallCurrent(commit);
-        StateError dropped = surfaces.DropConsumer(commit);
-        if (retained != StateError::None || installed != StateError::None ||
-            dropped != StateError::None)
-          fail("state-error", "Could not install replacement pattern frame");
-      } else if (found->second->verifiedFrames == 3) {
-        StateError superseded =
-            surfaces.SupersedeReady(found->second->ready[1]);
-        StateError retained = surfaces.RetainConsumer(commit);
-        StateError installed = surfaces.InstallCurrent(commit);
-        StateError dropped = surfaces.DropConsumer(commit);
-        if (superseded != StateError::None || retained != StateError::None ||
-            installed != StateError::None || dropped != StateError::None) {
-          if (!fatal)
-            fail("state-error", "Could not display second pattern generation");
-        }
-      } else if (found->second->verifiedFrames ==
-                 kExpectedFramesPerGeneration) {
-        StateError retained = surfaces.RetainConsumer(commit);
-        StateError installed = surfaces.InstallCurrent(commit);
-        StateError dropped = surfaces.DropConsumer(commit);
-        if (retained != StateError::None || installed != StateError::None ||
-            dropped != StateError::None ||
-            !requestRetire(kSecondGeneration, RetireReason::Shutdown)) {
-          if (!fatal)
-            fail("state-error", "Could not retire second pattern generation");
-          return;
-        }
-        StateError teardown =
-            surfaces.ConfirmConsumersDroppedForTeardown(kSecondGeneration);
-        if (teardown != StateError::None && teardown != StateError::QueueFull)
-          fail("state-error", StateErrorName(teardown));
-      }
-    }
   };
 
   auto handleInbound = [&](wire::InboundEnvelope inbound) {
@@ -468,7 +461,8 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
         return;
       }
       result.helloAck = true;
-      createPool(kFirstGeneration);
+      if (initialGeometry)
+        createPool(kFirstGeneration, *initialGeometry);
       return;
     }
     if (header.kind == kHeartbeat) {
@@ -494,7 +488,7 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
       }
       std::string unlinkError;
       CodecError transferred =
-          found->second->pool.MarkTransferred(&unlinkError);
+          found->second->pool->MarkTransferred(&unlinkError);
       if (transferred != CodecError::None) {
         fail("mapping-error",
              unlinkError.empty() ? CodecErrorName(transferred) : unlinkError);
@@ -529,9 +523,10 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
                                 ? surfaces.ReceiveRetireReady(ready)
                                 : StateError::InvalidTransition;
       if (accepted != StateError::None) {
-        fail("state-error", decoded == CodecError::None
-                                ? StateErrorName(accepted)
-                                : CodecErrorName(decoded));
+        fail("state-error",
+             std::string("receive-retire-ready:") +
+                 (decoded == CodecError::None ? StateErrorName(accepted)
+                                              : CodecErrorName(decoded)));
         return;
       }
       retireReady.insert(ready.surfaceGeneration);
@@ -547,7 +542,7 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
         fail("state-error", "Invalid surface released acknowledgement");
         return;
       }
-      mappedBytes -= found->second->pool.mappedBytes();
+      mappedBytes -= found->second->pool->mappedBytes();
       pools.erase(found);
       if (generation == kSecondGeneration && pools.empty() &&
           result.verifiedFrames == 2 * kExpectedFramesPerGeneration) {
@@ -570,9 +565,291 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
     fail("protocol-error", "Unexpected child message kind");
   };
 
+  auto queueMain = [&](MainCommand command, const char *detail) {
+    if (options.presentation->QueueMain(std::move(command)))
+      return true;
+    fail("presentation-queue", detail);
+    return false;
+  };
+
+  auto schedulePresentation = [&]() {
+    if (presentationInFlight || fatal)
+      return;
+    for (auto &[generation, value] : pools) {
+      if (!value->accepted || value->ready.empty())
+        continue;
+      FrameCommit commit = value->ready.front();
+      value->ready.pop_front();
+      StateError retained = surfaces.RetainConsumer(commit);
+      if (retained != StateError::None) {
+        fail("state-error", std::string("retain-consumer:") +
+                                StateErrorName(retained));
+        return;
+      }
+      MainCommand command;
+      command.kind = MainCommandKind::PrepareFrame;
+      command.token = nextPresentationToken++;
+      command.commit = commit;
+      command.pool = value->pool;
+      command.injectPreparationFailure =
+          generation == kSecondGeneration &&
+          options.injectResizePreparationFailure && !resizeFailureInjected;
+      if (command.injectPreparationFailure)
+        resizeFailureInjected = true;
+      inFlightInstallationFailure =
+          generation == kSecondGeneration &&
+          options.injectInstallationFailure && !installationFailureInjected;
+      if (inFlightInstallationFailure)
+        installationFailureInjected = true;
+      presentationToken = command.token;
+      presentationInFlight = commit;
+      if (!queueMain(std::move(command), "Could not queue frame preparation")) {
+        surfaces.DropConsumer(commit);
+        presentationInFlight.reset();
+      }
+      return;
+    }
+  };
+
+  auto dropConsumer = [&](const FrameCommit &commit) {
+    StateError dropped = surfaces.DropConsumer(commit);
+    if (dropped == StateError::QueueFull) {
+      dropped = surfaces.QueuePendingReleases(commit.surfaceGeneration);
+      if (dropped == StateError::QueueFull)
+        return;
+    }
+    if (dropped != StateError::None)
+      fail("state-error", std::string("drop-consumer:") +
+                              StateErrorName(dropped));
+  };
+
+  auto handleSurfaceEvent = [&](SurfaceEvent event) {
+    result.displayTicks = std::max(result.displayTicks, event.displayTicks);
+    if (event.kind == SurfaceEventKind::Geometry) {
+      result.geometryChanges++;
+      if (!initialGeometry) {
+        initialGeometry = event.geometry;
+        result.initialScale = event.geometry.scale;
+        result.initialLogicalWidth = event.geometry.logicalWidth;
+        if (result.helloAck && pools.empty())
+          createPool(kFirstGeneration, event.geometry);
+      } else if (resizeRequested && !resizedGeometry) {
+        resizedGeometry = event.geometry;
+        resizedGeometryReceived = true;
+        result.resizedScale = event.geometry.scale;
+        result.resizedLogicalWidth = event.geometry.logicalWidth;
+        if (!createPool(kSecondGeneration, event.geometry) ||
+            !requestRetire(kFirstGeneration, RetireReason::Replaced)) {
+          if (!fatal)
+            fail("presentation-state",
+                 "Could not create resized generation and retire the first");
+        }
+      }
+      return;
+    }
+    if (event.kind == SurfaceEventKind::ConsumerReleased) {
+      if (options.presentationOwnership ==
+          PresentationOwnership::CopiedBeforePrepared) {
+        fail("presentation-state",
+             "Copied presentation unexpectedly retained a shared consumer");
+        return;
+      }
+      result.providerReleases++;
+      dropConsumer(event.commit);
+      return;
+    }
+    if (event.kind == SurfaceEventKind::FramePreparationFailed) {
+      if (!presentationInFlight || event.token != presentationToken ||
+          event.commit.surfaceGeneration !=
+              presentationInFlight->surfaceGeneration ||
+          event.commit.frameSequence != presentationInFlight->frameSequence) {
+        fail("presentation-state", "Mismatched failed frame preparation");
+        return;
+      }
+      result.preparationFailures++;
+      if (event.commit.surfaceGeneration == kSecondGeneration)
+        result.oldImageRetainedAfterResizeFailure =
+            event.previousImageRetained;
+      dropConsumer(event.commit);
+      presentationInFlight.reset();
+      inFlightInstallationFailure = false;
+      return;
+    }
+    if (event.kind == SurfaceEventKind::FramePrepared) {
+      if (!presentationInFlight || event.token != presentationToken ||
+          event.commit.surfaceGeneration !=
+              presentationInFlight->surfaceGeneration ||
+          event.commit.frameSequence != presentationInFlight->frameSequence) {
+        fail("presentation-state", "Mismatched prepared frame");
+        return;
+      }
+      if (options.presentationOwnership ==
+          PresentationOwnership::CopiedBeforePrepared) {
+        if (!event.sharedReadComplete) {
+          fail("presentation-state",
+               "Copied presentation prepared before shared reads completed");
+          return;
+        }
+        dropConsumer(event.commit);
+        if (fatal)
+          return;
+        result.sharedReadCompletions++;
+      } else {
+        StateError installed = surfaces.InstallCurrent(event.commit);
+        if (installed == StateError::QueueFull) {
+          for (const auto &[generation, value] : pools) {
+            (void)value;
+            StateError retried = surfaces.QueuePendingReleases(generation);
+            if (retried != StateError::None &&
+                retried != StateError::QueueFull) {
+              fail("state-error", std::string("install-retry-release:") +
+                                      StateErrorName(retried));
+              return;
+            }
+          }
+        } else if (installed != StateError::None) {
+          MainCommand discard;
+          discard.kind = MainCommandKind::DiscardPrepared;
+          discard.token = event.token;
+          queueMain(std::move(discard), "Could not discard rejected image");
+          fail("state-error", std::string("install-current:") +
+                                  StateErrorName(installed));
+          return;
+        }
+      }
+      MainCommand install;
+      install.kind = MainCommandKind::InstallPrepared;
+      install.token = event.token;
+      install.injectInstallationFailure = inFlightInstallationFailure;
+      if (!queueMain(std::move(install), "Could not queue prepared image install"))
+        return;
+      return;
+    }
+    if (event.kind == SurfaceEventKind::FrameInstallationFailed) {
+      if (!presentationInFlight || event.token != presentationToken ||
+          event.commit.surfaceGeneration !=
+              presentationInFlight->surfaceGeneration ||
+          event.commit.frameSequence != presentationInFlight->frameSequence) {
+        fail("presentation-state", "Mismatched failed frame installation");
+        return;
+      }
+      result.installationFailures++;
+      result.maximumPresentationNanoseconds =
+          std::max(result.maximumPresentationNanoseconds,
+                   event.presentationNanoseconds);
+      presentationInFlight.reset();
+      inFlightInstallationFailure = false;
+      fail("presentation-update-failure", event.detail);
+      return;
+    }
+    if (event.kind == SurfaceEventKind::FrameInstalled) {
+      if (!presentationInFlight || event.token != presentationToken) {
+        fail("presentation-state", "Mismatched installed frame");
+        return;
+      }
+      auto found = pools.find(event.commit.surfaceGeneration);
+      if (found == pools.end()) {
+        fail("presentation-state", "Installed frame generation disappeared");
+        return;
+      }
+      found->second->installedFrames++;
+      result.framesPresented++;
+      result.maximumPresentationNanoseconds =
+          std::max(result.maximumPresentationNanoseconds,
+                   event.presentationNanoseconds);
+      presentationInFlight.reset();
+      inFlightInstallationFailure = false;
+      if (event.commit.surfaceGeneration == kFirstGeneration &&
+          found->second->installedFrames == kExpectedFramesPerGeneration &&
+          found->second->verifiedFrames == kExpectedFramesPerGeneration &&
+          !resizeRequested) {
+        MainCommand resize;
+        resize.kind = MainCommandKind::ResizeWindow;
+        resize.width = 400;
+        resize.height = 240;
+        if (queueMain(std::move(resize), "Could not queue native resize"))
+          resizeRequested = true;
+      }
+      if (event.commit.surfaceGeneration == kSecondGeneration &&
+          found->second->verifiedFrames == kExpectedFramesPerGeneration &&
+          found->second->ready.empty() && !captureRequested) {
+        MainCommand capture;
+        capture.kind = MainCommandKind::CaptureView;
+        capture.path = viewPngPath;
+        if (queueMain(std::move(capture), "Could not queue native view capture"))
+          captureRequested = true;
+      }
+      return;
+    }
+    if (event.kind == SurfaceEventKind::ViewCaptured) {
+      if (!event.detail.empty()) {
+        fail("presentation-capture", event.detail);
+        return;
+      }
+      result.capturedView = true;
+      result.bitmapWidth = event.bitmapWidth;
+      result.bitmapHeight = event.bitmapHeight;
+      result.topLeftRgba = event.topLeftRgba;
+      result.bottomLeftRgba = event.bottomLeftRgba;
+      if (options.occludedNoDraw) {
+        MainCommand occlude;
+        occlude.kind = MainCommandKind::SetOccluded;
+        if (!queueMain(std::move(occlude), "Could not queue window occlusion"))
+          return;
+      }
+      MainCommand clear;
+      clear.kind = MainCommandKind::ClearImages;
+      if (queueMain(std::move(clear), "Could not queue image teardown"))
+        clearRequested = true;
+      if (!secondRetireRequested &&
+          requestRetire(kSecondGeneration, RetireReason::Shutdown))
+        secondRetireRequested = true;
+      return;
+    }
+    if (event.kind == SurfaceEventKind::ImagesCleared) {
+      result.imagesCleared = true;
+      if (secondRetireRequested &&
+          options.presentationOwnership ==
+              PresentationOwnership::RetainedSharedMapping) {
+        StateError begun =
+            surfaces.BeginConsumerTeardown(kSecondGeneration);
+        if (begun != StateError::None && begun != StateError::QueueFull)
+          fail("teardown-state", StateErrorName(begun));
+      }
+      return;
+    }
+    if (event.kind == SurfaceEventKind::Fatal)
+      fail("presentation-error", event.detail);
+  };
+
   const auto deadline =
       startedAt + std::chrono::milliseconds(options.deadlineMilliseconds);
   while (!fatal && Clock::now() < deadline && !(eof && childReaped)) {
+    PresentationStopReason stopReason = PresentationStopReason::None;
+    if (options.presentation->StopRequested(&stopReason)) {
+      result.stopRequested = true;
+      result.stopReason = StopReasonName(stopReason);
+      fail("presentation-closed", result.stopReason);
+      break;
+    }
+    SurfaceEvent surfaceEvent;
+    for (size_t count = 0;
+         count < PatternPresentationBridge::kCapacity &&
+         options.presentation->TakeSupervisor(&surfaceEvent);
+         count++) {
+      handleSurfaceEvent(std::move(surfaceEvent));
+      surfaceEvent = {};
+    }
+    if (options.presentation->overflowed())
+      fail("presentation-queue", "Native presentation queue overflowed");
+    schedulePresentation();
+    for (const auto &[generation, value] : pools) {
+      (void)value;
+      StateError pending = surfaces.QueuePendingReleases(generation);
+      if (pending != StateError::None && pending != StateError::QueueFull &&
+          pending != StateError::InvalidTransition)
+        fail("state-error", StateErrorName(pending));
+    }
     queueOffers();
     drainSurfaceOutbound();
     queueReadyRetires();
@@ -643,6 +920,38 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
 
   if (!fatal && Clock::now() >= deadline)
     fail("deadline", "Pattern supervisor deadline expired");
+
+  if (!result.imagesCleared) {
+    MainCommand clear;
+    clear.kind = MainCommandKind::ClearImages;
+    options.presentation->QueueMain(std::move(clear));
+    const auto clearDeadline = Clock::now() + std::chrono::milliseconds(750);
+    while (!result.imagesCleared && Clock::now() < clearDeadline) {
+      SurfaceEvent event;
+      bool received = false;
+      while (options.presentation->TakeSupervisor(&event)) {
+        received = true;
+        handleSurfaceEvent(std::move(event));
+        event = {};
+      }
+      if (!received)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+  }
+  if (result.imagesCleared) {
+    if (options.presentationOwnership ==
+        PresentationOwnership::RetainedSharedMapping) {
+      for (const auto &[generation, value] : pools) {
+        (void)value;
+        StateError begun = surfaces.BeginConsumerTeardown(generation);
+        if (begun != StateError::None && begun != StateError::QueueFull &&
+            !fatal)
+          fail("teardown-state", StateErrorName(begun));
+      }
+    }
+  } else if (!pools.empty() && !fatal) {
+    fail("teardown-timeout", "Native presentation consumers did not clear");
+  }
   close(child.socket);
   if (!childReaped)
     process::ReapOrTerminate(child.pid, &result.childStatus);
@@ -654,9 +963,34 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
           .count());
   bool exitedNormally =
       WIFEXITED(result.childStatus) && WEXITSTATUS(result.childStatus) == 0;
+  bool expectedPreparationEvidence =
+      options.injectResizePreparationFailure
+          ? result.preparationFailures == 1 &&
+                result.oldImageRetainedAfterResizeFailure &&
+                result.framesPresented == 7
+          : result.preparationFailures == 0 && result.framesPresented == 8;
+  uint64_t expectedProviderReleases =
+      options.presentationOwnership ==
+              PresentationOwnership::RetainedSharedMapping
+          ? (options.injectResizePreparationFailure ? 7 : 8)
+          : 0;
+  uint64_t expectedSharedReadCompletions =
+      options.presentationOwnership ==
+              PresentationOwnership::CopiedBeforePrepared
+          ? (options.injectResizePreparationFailure ? 7 : 8)
+          : 0;
   if (!fatal && result.helloAck && result.verifiedFrames == 8 &&
       result.checksumMismatches == 0 && result.frameReleases == 8 &&
       result.surfaceOffers == 2 && result.surfaceRetirements == 2 &&
+      expectedPreparationEvidence &&
+      result.providerReleases == expectedProviderReleases &&
+      result.sharedReadCompletions == expectedSharedReadCompletions &&
+      result.installationFailures == 0 &&
+      result.displayTicks > 0 && result.geometryChanges >= 2 &&
+      result.initialScale > 0 && result.resizedScale > 0 &&
+      result.initialLogicalWidth != result.resizedLogicalWidth &&
+      resizedGeometryReceived && result.capturedView && result.imagesCleared &&
+      result.bitmapWidth > 0 && result.bitmapHeight > 0 &&
       result.shutdownRequested && result.shutdownAck && result.cleanEof &&
       exitedNormally) {
     result.classification = "graceful-pattern-shutdown";
@@ -675,9 +1009,30 @@ void PrintPatternResult(const PatternResult &result) {
               "\"frameReleases\":%llu,\"surfaceOffers\":%llu,"
               "\"surfaceRetirements\":%llu,\"heartbeats\":%llu,"
               "\"lastHeartbeat\":%llu,\"peakMappedBytes\":%llu,"
+              "\"framesPresented\":%llu,\"providerReleases\":%llu,"
+              "\"displayTicks\":%llu,\"geometryChanges\":%llu,"
+              "\"preparationFailures\":%llu,"
+              "\"installationFailures\":%llu,"
+              "\"sharedReadCompletions\":%llu,"
+              "\"maximumPresentationNanoseconds\":%llu,"
+              "\"adapterOwnedBytes\":%llu,"
+              "\"peakAdapterOwnedBytes\":%llu,"
+              "\"adapterOwnedLimitBytes\":%llu,"
+              "\"bitmapWidth\":%llu,\"bitmapHeight\":%llu,"
+              "\"initialScale\":%.6f,"
+              "\"resizedScale\":%.6f,\"initialLogicalWidth\":%.6f,"
+              "\"resizedLogicalWidth\":%.6f,"
+              "\"oldImageRetainedAfterResizeFailure\":%s,"
+              "\"capturedView\":%s,\"imagesCleared\":%s,"
+              "\"occludedNoDraw\":%s,"
+              "\"topLeftRgba\":[%u,%u,%u,%u],"
+              "\"bottomLeftRgba\":[%u,%u,%u,%u],\"viewPngPath\":\"%s\","
               "\"elapsedMilliseconds\":%llu,\"helloAck\":%s,"
               "\"shutdownRequested\":%s,\"shutdownAck\":%s,"
-              "\"cleanEof\":%s,\"childStatus\":%d}\n",
+              "\"cleanEof\":%s,\"childStatus\":%d,"
+              "\"lockRequiredCopyExercised\":%s,"
+              "\"stopEventInjected\":%s,\"stopRequested\":%s,"
+              "\"stopReason\":\"%s\"}\n",
               JsonEscape(result.classification).c_str(),
               JsonEscape(result.detail).c_str(), getpid(), result.childPid,
               static_cast<unsigned long long>(result.verifiedFrames),
@@ -688,11 +1043,40 @@ void PrintPatternResult(const PatternResult &result) {
               static_cast<unsigned long long>(result.heartbeats),
               static_cast<unsigned long long>(result.lastHeartbeat),
               static_cast<unsigned long long>(result.peakMappedBytes),
+              static_cast<unsigned long long>(result.framesPresented),
+              static_cast<unsigned long long>(result.providerReleases),
+              static_cast<unsigned long long>(result.displayTicks),
+              static_cast<unsigned long long>(result.geometryChanges),
+              static_cast<unsigned long long>(result.preparationFailures),
+              static_cast<unsigned long long>(result.installationFailures),
+              static_cast<unsigned long long>(result.sharedReadCompletions),
+              static_cast<unsigned long long>(
+                  result.maximumPresentationNanoseconds),
+              static_cast<unsigned long long>(result.adapterOwnedBytes),
+              static_cast<unsigned long long>(result.peakAdapterOwnedBytes),
+              static_cast<unsigned long long>(result.adapterOwnedLimitBytes),
+              static_cast<unsigned long long>(result.bitmapWidth),
+              static_cast<unsigned long long>(result.bitmapHeight),
+              result.initialScale, result.resizedScale,
+              result.initialLogicalWidth, result.resizedLogicalWidth,
+              result.oldImageRetainedAfterResizeFailure ? "true" : "false",
+              result.capturedView ? "true" : "false",
+              result.imagesCleared ? "true" : "false",
+              result.occludedNoDraw ? "true" : "false",
+              result.topLeftRgba[0], result.topLeftRgba[1],
+              result.topLeftRgba[2], result.topLeftRgba[3],
+              result.bottomLeftRgba[0], result.bottomLeftRgba[1],
+              result.bottomLeftRgba[2], result.bottomLeftRgba[3],
+              JsonEscape(result.viewPngPath).c_str(),
               static_cast<unsigned long long>(result.elapsedMilliseconds),
               result.helloAck ? "true" : "false",
               result.shutdownRequested ? "true" : "false",
               result.shutdownAck ? "true" : "false",
-              result.cleanEof ? "true" : "false", result.childStatus);
+              result.cleanEof ? "true" : "false", result.childStatus,
+              result.lockRequiredCopyExercised ? "true" : "false",
+              result.stopEventInjected ? "true" : "false",
+              result.stopRequested ? "true" : "false",
+              JsonEscape(result.stopReason).c_str());
   std::fflush(stdout);
 }
 

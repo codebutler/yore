@@ -279,6 +279,13 @@ CodecError PatternPool::ResetReleased(uint16_t slot, uint64_t frameSequence) {
   return ResetReleasedSlot(Header(slot), frameSequence);
 }
 
+std::span<const uint8_t>
+PatternPool::PixelBytesForPresentation(uint16_t slot) const {
+  if (slot >= kSlotCount || !valid())
+    return {};
+  return Pixels(slot);
+}
+
 void PatternPool::Reset() {
   for (size_t index = 0; index < kSlotCount; index++) {
     if (mappings_[index])

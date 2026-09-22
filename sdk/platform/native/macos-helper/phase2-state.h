@@ -143,9 +143,13 @@ public:
   StateError DropConsumer(const FrameCommit &commit);
   StateError SupersedeReady(const FrameCommit &commit);
   StateError QueuePendingReleases(uint64_t generation);
+  /** Stop treating a frame as current and reject new consumers while retaining
+   * the exact outstanding provider counts. Each actual provider release must
+   * still arrive through DropConsumer before its slot can be released. */
+  StateError BeginConsumerTeardown(uint64_t generation);
   /** Call only after AppKit main has destroyed every view/image/provider
-   * reference for this generation. This confirmation lets shutdown retire
-   * without waiting for another draw callback. */
+   * reference for this generation and provider callbacks are known complete.
+   * This forced confirmation is not valid merely because the view was cleared. */
   StateError ConfirmConsumersDroppedForTeardown(uint64_t generation);
   StateError RequestRetire(uint64_t generation, RetireReason reason);
   StateError ReceiveRetireReady(const RetireValue &value);

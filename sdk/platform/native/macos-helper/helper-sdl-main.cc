@@ -1,0 +1,258 @@
+#define SDL_MAIN_USE_CALLBACKS 1
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include "phase2-pattern-helper.h"
+#include "phase2-presentation.h"
+#include "phase2-sdl-surface.h"
+
+#include <atomic>
+#include <charconv>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <thread>
+
+namespace {
+
+struct Options {
+  std::string childEvidence;
+  std::string capturePath;
+  uint64_t deadlineMilliseconds = 8000;
+  uint64_t childTerminalHoldMilliseconds = 0;
+  bool phase2Pattern = false;
+  bool injectResizePreparationFailure = false;
+  bool injectUpdateFailure = false;
+  bool injectCloseWhilePreparePending = false;
+  bool injectQuitWhileInstallPending = false;
+  bool occludedNoDraw = false;
+};
+
+bool ParseUnsigned(const char *text, uint64_t *value) {
+  if (!text || !value)
+    return false;
+  const char *end = text + std::char_traits<char>::length(text);
+  auto parsed = std::from_chars(text, end, *value);
+  return parsed.ec == std::errc{} && parsed.ptr == end;
+}
+
+bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
+  for (int index = 1; index < argc; index++) {
+    std::string argument = argv[index];
+    if (argument == "--child-evidence" && index + 1 < argc) {
+      options->childEvidence = argv[++index];
+    } else if (argument == "--deadline-ms" && index + 1 < argc) {
+      if (!ParseUnsigned(argv[++index], &options->deadlineMilliseconds) ||
+          options->deadlineMilliseconds < 500 ||
+          options->deadlineMilliseconds > 30000) {
+        *error = "--deadline-ms must be an integer from 500 through 30000";
+        return false;
+      }
+    } else if (argument == "--child-terminal-hold-ms" && index + 1 < argc) {
+      if (!ParseUnsigned(argv[++index],
+                         &options->childTerminalHoldMilliseconds) ||
+          options->childTerminalHoldMilliseconds > 2000) {
+        *error =
+            "--child-terminal-hold-ms must be an integer from 0 through 2000";
+        return false;
+      }
+    } else if (argument == "--phase2-pattern") {
+      options->phase2Pattern = true;
+    } else if (argument == "--phase2-view-png" && index + 1 < argc) {
+      options->capturePath = argv[++index];
+    } else if (argument ==
+               "--phase2-inject-resize-preparation-failure") {
+      options->injectResizePreparationFailure = true;
+    } else if (argument == "--phase2-inject-update-failure") {
+      options->injectUpdateFailure = true;
+    } else if (argument == "--phase2-inject-close-while-prepare-pending") {
+      options->injectCloseWhilePreparePending = true;
+    } else if (argument == "--phase2-inject-quit-while-install-pending") {
+      options->injectQuitWhileInstallPending = true;
+    } else if (argument == "--phase2-occluded-no-draw") {
+      options->occludedNoDraw = true;
+    } else {
+      *error = "unknown or incomplete option: " + argument;
+      return false;
+    }
+  }
+  if (!options->phase2Pattern) {
+    *error = "--phase2-pattern is required by the bounded SDL host gate";
+    return false;
+  }
+  if (options->childEvidence.empty()) {
+    *error = "--child-evidence is required";
+    return false;
+  }
+  return true;
+}
+
+struct AppState {
+  Options options;
+  std::shared_ptr<yore::native::phase2::helper::PatternPresentationBridge>
+      presentation;
+  std::unique_ptr<yore::native::phase2::helper::PatternSdlSurface> surface;
+  std::thread supervisor;
+  std::atomic<bool> complete{false};
+  yore::native::phase2::helper::PatternResult result;
+  bool emitted = false;
+};
+
+void Finish(AppState *state) {
+  if (!state || state->emitted)
+    return;
+  if (!state->complete.load(std::memory_order_acquire)) {
+    state->presentation->RequestStop(
+        yore::native::phase2::helper::PresentationStopReason::AppQuit);
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(3500);
+    while (!state->complete.load(std::memory_order_acquire) &&
+           std::chrono::steady_clock::now() < deadline) {
+      if (state->surface)
+        state->surface->Iterate();
+      SDL_Delay(1);
+    }
+    if (!state->complete.load(std::memory_order_acquire)) {
+      std::fprintf(stderr,
+                   "SDL supervisor did not stop within the bounded quit drain\n");
+      std::_Exit(70);
+    }
+  }
+  if (state->supervisor.joinable())
+    state->supervisor.join();
+  if (state->surface) {
+    state->surface->Iterate();
+    state->result.adapterOwnedBytes = state->surface->ownedBytes();
+    state->result.peakAdapterOwnedBytes = state->surface->peakOwnedBytes();
+    state->result.adapterOwnedLimitBytes = state->surface->ownedLimitBytes();
+    state->result.lockRequiredCopyExercised =
+        state->surface->exercisedLockRequiredCopy();
+    state->result.stopEventInjected = state->surface->injectedStopEvent();
+    state->surface->Teardown();
+  }
+  if (state->presentation)
+    state->presentation->MarkStopping();
+  yore::native::phase2::helper::PrintPatternResult(state->result);
+  state->emitted = true;
+}
+
+} // namespace
+
+SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
+  auto state = std::make_unique<AppState>();
+  std::string error;
+  if (!ParseOptions(argc, argv, &state->options, &error)) {
+    std::fprintf(stderr, "%s\n", error.c_str());
+    return SDL_APP_FAILURE;
+  }
+  if (!SDL_IsMainThread()) {
+    std::fprintf(stderr, "SDL helper did not start on the process main thread\n");
+    return SDL_APP_FAILURE;
+  }
+  SDL_SetAppMetadata("Yore SDL Host Gate", "1", "org.yore.sdl-host-gate");
+  SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "120");
+  if (!SDL_Init(SDL_INIT_VIDEO)) {
+    std::fprintf(stderr, "SDL video initialization failed: %s\n",
+                 SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+  const char *base = SDL_GetBasePath();
+  if (!base) {
+    std::fprintf(stderr, "SDL application base path is unavailable: %s\n",
+                 SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+  std::filesystem::path resources;
+  try {
+    resources = (std::filesystem::path(base) / ".." / "Resources")
+                    .lexically_normal();
+  } catch (const std::exception &exception) {
+    std::fprintf(stderr, "SDL resource path failed: %s\n", exception.what());
+    return SDL_APP_FAILURE;
+  }
+  std::string bunPath = (resources / "runtime" / "bun").string();
+  std::string scriptPath =
+      (resources / "runtime" / "helper-phase2-pattern-child.mjs").string();
+  std::string addonPath =
+      (resources / "native" / "macos-helper-transport.node").string();
+  if (state->options.capturePath.empty())
+    state->options.capturePath =
+        state->options.childEvidence + ".sdl-window-surface.bmp";
+
+  try {
+    state->presentation = std::make_shared<
+        yore::native::phase2::helper::PatternPresentationBridge>();
+  } catch (const std::bad_alloc &) {
+    std::fprintf(stderr, "Could not allocate SDL presentation bridge\n");
+    return SDL_APP_FAILURE;
+  }
+  yore::native::phase2::helper::PatternSdlSurfaceOptions surfaceOptions;
+  surfaceOptions.forceLockRequiredCopy = true;
+  surfaceOptions.injectCloseWhilePreparePending =
+      state->options.injectCloseWhilePreparePending;
+  surfaceOptions.injectQuitWhileInstallPending =
+      state->options.injectQuitWhileInstallPending;
+  state->surface = yore::native::phase2::helper::PatternSdlSurface::Create(
+      state->presentation, surfaceOptions, &error);
+  if (!state->surface) {
+    std::fprintf(stderr, "%s\n", error.c_str());
+    return SDL_APP_FAILURE;
+  }
+  AppState *raw = state.get();
+  try {
+    state->supervisor = std::thread([raw, bunPath, scriptPath, addonPath]() {
+      yore::native::phase2::helper::PatternOptions options;
+      options.childEvidence = raw->options.childEvidence;
+      options.deadlineMilliseconds = raw->options.deadlineMilliseconds;
+      options.childTerminalHoldMilliseconds =
+          raw->options.childTerminalHoldMilliseconds;
+      options.presentation = raw->presentation;
+      options.presentationOwnership = yore::native::phase2::helper::
+          PresentationOwnership::CopiedBeforePrepared;
+      options.viewPngPath = raw->options.capturePath;
+      options.injectResizePreparationFailure =
+          raw->options.injectResizePreparationFailure;
+      options.injectInstallationFailure = raw->options.injectUpdateFailure;
+      options.occludedNoDraw = raw->options.occludedNoDraw;
+      raw->result = yore::native::phase2::helper::RunPatternSupervisor(
+          options, bunPath, scriptPath, addonPath);
+      raw->complete.store(true, std::memory_order_release);
+    });
+  } catch (const std::exception &exception) {
+    std::fprintf(stderr, "Could not start SDL supervisor: %s\n",
+                 exception.what());
+    state->surface->Teardown();
+    return SDL_APP_FAILURE;
+  }
+  *appstate = state.release();
+  return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
+  auto *state = static_cast<AppState *>(appstate);
+  if (state && state->surface && event)
+    state->surface->HandleEvent(*event);
+  return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppIterate(void *appstate) {
+  auto *state = static_cast<AppState *>(appstate);
+  if (!state)
+    return SDL_APP_FAILURE;
+  if (state->surface)
+    state->surface->Iterate();
+  if (!state->complete.load(std::memory_order_acquire))
+    return SDL_APP_CONTINUE;
+  Finish(state);
+  return state->result.classification == "graceful-pattern-shutdown"
+             ? SDL_APP_SUCCESS
+             : SDL_APP_FAILURE;
+}
+
+void SDL_AppQuit(void *appstate, SDL_AppResult) {
+  std::unique_ptr<AppState> state(static_cast<AppState *>(appstate));
+  Finish(state.get());
+}

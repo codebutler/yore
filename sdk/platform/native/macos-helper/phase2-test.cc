@@ -360,15 +360,39 @@ void TestPendingCancellationAndTeardown() {
   EXPECT(helper.RetainConsumer(frame) == phase2::StateError::InvalidTransition);
   EXPECT(helper.InstallCurrent(frame) == phase2::StateError::InvalidTransition);
   EXPECT(helper.QueueSurfaceRetire(11) == phase2::StateError::ConsumersRemain);
-  EXPECT(helper.ConfirmConsumersDroppedForTeardown(11) ==
-         phase2::StateError::None);
+  EXPECT(helper.BeginConsumerTeardown(11) == phase2::StateError::None);
+  EXPECT(helper.QueueSurfaceRetire(11) == phase2::StateError::ConsumersRemain);
   EXPECT(helper.RetainConsumer(frame) == phase2::StateError::InvalidTransition);
   EXPECT(helper.InstallCurrent(frame) == phase2::StateError::InvalidTransition);
+  EXPECT(helper.DropConsumer(frame) == phase2::StateError::None);
   EXPECT(helper.QueueSurfaceRetire(11) == phase2::StateError::None);
   phase2::HelperOutbound release = ConfirmHelperOutbound(&helper);
   ExpectRelease(release, 11, 1, phase2::ReleaseDisposition::Displayed);
   ConfirmHelperOutbound(&helper);
   EXPECT(helper.ReceiveSurfaceReleased(11) == phase2::StateError::None);
+
+  EXPECT(helper.Offer(12) == phase2::StateError::None);
+  EXPECT(helper.AcceptOffer(12) == phase2::StateError::None);
+  frame = {12, 1, 0};
+  EXPECT(helper.ReceiveCommit(frame) == phase2::StateError::None);
+  EXPECT(helper.RetainConsumer(frame) == phase2::StateError::None);
+  EXPECT(helper.InstallCurrent(frame) == phase2::StateError::None);
+  EXPECT(helper.RequestRetire(12, phase2::RetireReason::Shutdown) ==
+         phase2::StateError::None);
+  ConfirmHelperOutbound(&helper);
+  ready = {12, 1, phase2::RetireReason::Shutdown};
+  EXPECT(helper.ReceiveRetireReady(ready) == phase2::StateError::None);
+  EXPECT(helper.ConfirmConsumersDroppedForTeardown(11) ==
+         phase2::StateError::UnknownGeneration);
+  EXPECT(helper.ConfirmConsumersDroppedForTeardown(12) ==
+         phase2::StateError::None);
+  EXPECT(helper.RetainConsumer(frame) == phase2::StateError::InvalidTransition);
+  EXPECT(helper.InstallCurrent(frame) == phase2::StateError::InvalidTransition);
+  EXPECT(helper.QueueSurfaceRetire(12) == phase2::StateError::None);
+  release = ConfirmHelperOutbound(&helper);
+  ExpectRelease(release, 12, 1, phase2::ReleaseDisposition::Displayed);
+  ConfirmHelperOutbound(&helper);
+  EXPECT(helper.ReceiveSurfaceReleased(12) == phase2::StateError::None);
 }
 
 void TestHelperQueueAtomicity() {

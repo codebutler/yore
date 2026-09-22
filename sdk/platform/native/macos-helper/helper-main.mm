@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 
 #include "helper-process.h"
+#include "phase2-appkit-surface.h"
 #include "phase2-pattern-helper.h"
 #include "protocol.h"
 
@@ -22,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <signal.h>
 #include <string>
 #include <thread>
@@ -41,6 +43,9 @@ struct Options {
   uint64_t deadlineMilliseconds = 8000;
   uint64_t childTerminalHoldMilliseconds = 0;
   bool phase2Pattern = false;
+  std::string phase2ViewPng;
+  bool phase2InjectResizePreparationFailure = false;
+  bool phase2OccludedNoDraw = false;
 };
 
 struct SupervisorResult {
@@ -97,6 +102,12 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
       }
     } else if (argument == "--phase2-pattern") {
       options->phase2Pattern = true;
+    } else if (argument == "--phase2-view-png" && index + 1 < argc) {
+      options->phase2ViewPng = argv[++index];
+    } else if (argument == "--phase2-inject-resize-preparation-failure") {
+      options->phase2InjectResizePreparationFailure = true;
+    } else if (argument == "--phase2-occluded-no-draw") {
+      options->phase2OccludedNoDraw = true;
     } else {
       *error = "unknown or incomplete option: " + argument;
       return false;
@@ -516,16 +527,40 @@ int main(int argc, char **argv) {
     std::string addonPath = resourcePath + "/native/macos-helper-transport.node";
 
     [NSApplication sharedApplication];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    std::shared_ptr<yore::native::phase2::helper::PatternPresentationBridge>
+        presentation;
+    std::unique_ptr<yore::native::phase2::helper::PatternAppKitSurface>
+        patternSurface;
+    if (options.phase2Pattern) {
+      presentation = std::make_shared<
+          yore::native::phase2::helper::PatternPresentationBridge>();
+      std::string surfaceError;
+      patternSurface =
+          yore::native::phase2::helper::PatternAppKitSurface::Create(
+              presentation, &surfaceError);
+      if (!patternSurface) {
+        std::fprintf(stderr, "%s\n", surfaceError.c_str());
+        return 66;
+      }
+    } else {
+      [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    }
 
     std::atomic<bool> complete = false;
     SupervisorResult result;
     yore::native::phase2::helper::PatternResult patternResult;
     std::thread supervisor([&]() {
       if (options.phase2Pattern) {
-        yore::native::phase2::helper::PatternOptions patternOptions{
-            options.childEvidence, options.deadlineMilliseconds,
-            options.childTerminalHoldMilliseconds};
+        yore::native::phase2::helper::PatternOptions patternOptions;
+        patternOptions.childEvidence = options.childEvidence;
+        patternOptions.deadlineMilliseconds = options.deadlineMilliseconds;
+        patternOptions.childTerminalHoldMilliseconds =
+            options.childTerminalHoldMilliseconds;
+        patternOptions.presentation = presentation;
+        patternOptions.viewPngPath = options.phase2ViewPng;
+        patternOptions.injectResizePreparationFailure =
+            options.phase2InjectResizePreparationFailure;
+        patternOptions.occludedNoDraw = options.phase2OccludedNoDraw;
         patternResult = yore::native::phase2::helper::RunPatternSupervisor(
             patternOptions, bunPath, scriptPath, addonPath);
       } else {
@@ -535,12 +570,19 @@ int main(int argc, char **argv) {
     });
     while (!complete.load(std::memory_order_acquire)) {
       @autoreleasepool {
+        if (patternSurface) {
+          patternSurface->DrainCommands();
+          patternSurface->ConsumeDisplayTick();
+        }
         [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
                                  beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
       }
     }
     supervisor.join();
     if (options.phase2Pattern) {
+      patternSurface->DrainCommands();
+      patternSurface->Teardown();
+      presentation->MarkStopping();
       yore::native::phase2::helper::PrintPatternResult(patternResult);
       return patternResult.classification == "graceful-pattern-shutdown" ? 0
                                                                           : 2;

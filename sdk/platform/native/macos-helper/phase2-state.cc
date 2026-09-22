@@ -445,6 +445,36 @@ StateError HelperSurfaceState::QueuePendingReleases(uint64_t generationValue) {
   return StateError::None;
 }
 
+StateError
+HelperSurfaceState::BeginConsumerTeardown(uint64_t generationValue) {
+  Generation *generation = Find(generationValue);
+  if (!generation)
+    return StateError::UnknownGeneration;
+  if (current_ && current_->surfaceGeneration == generationValue)
+    current_.reset();
+  generation->consumerTeardownConfirmed = true;
+  StateError result = StateError::None;
+  for (std::optional<FrameRecord> &slot : generation->frames) {
+    if (!slot || slot->consumers != 0 || slot->releaseQueued)
+      continue;
+    ReleaseDisposition disposition = slot->state == FrameState::Ready
+                                         ? ReleaseDisposition::Superseded
+                                         : slot->pendingDisposition;
+    if (slot->state != FrameState::Ready &&
+        slot->state != FrameState::ReleasePending)
+      disposition = ReleaseDisposition::Displayed;
+    StateError error = QueueRelease(generation, &*slot, disposition);
+    if (error == StateError::QueueFull) {
+      slot->state = FrameState::ReleasePending;
+      slot->pendingDisposition = disposition;
+      result = error;
+    } else if (error != StateError::None) {
+      return error;
+    }
+  }
+  return result;
+}
+
 StateError HelperSurfaceState::ConfirmConsumersDroppedForTeardown(
     uint64_t generationValue) {
   Generation *generation = Find(generationValue);

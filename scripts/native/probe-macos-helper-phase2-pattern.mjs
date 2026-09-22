@@ -3,9 +3,18 @@ import assert from "node:assert/strict";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-const outputDirectory = "/private/tmp/yore-native-helper-phase2-pattern";
-const bundle = resolve(outputDirectory, "YoreNativeHelperPhase2Pattern.app");
-const helper = resolve(bundle, "Contents/MacOS/YoreAppKitHost");
+const backend = process.env.YORE_NATIVE_PATTERN_BACKEND ?? "appkit";
+assert.ok(["appkit", "sdl"].includes(backend));
+const outputDirectory =
+  process.env.YORE_NATIVE_PATTERN_OUTPUT ?? "/private/tmp/yore-native-helper-phase2-pattern";
+const bundle = resolve(
+  outputDirectory,
+  backend === "sdl" ? "YoreNativeHelperPhase2SDL.app" : "YoreNativeHelperPhase2Pattern.app",
+);
+const helper =
+  process.env.YORE_NATIVE_PATTERN_HELPER ??
+  resolve(bundle, "Contents/MacOS", backend === "sdl" ? "YoreSDLHost" : "YoreAppKitHost");
+const expectedFailureExit = backend === "sdl" ? 1 : 2;
 const lifetimeMilliseconds = 10_000;
 const stageMilliseconds = 8_500;
 const activeScenarios = new Set();
@@ -212,6 +221,9 @@ const results = {
   terminalHold: null,
   childCrash: null,
   helperCrash: null,
+  updateFailure: null,
+  earlyClosePendingPrepare: null,
+  earlyQuitPendingInstall: null,
 };
 try {
   for (let iteration = 0; iteration < 3; iteration++) {
@@ -225,6 +237,20 @@ try {
       assert.equal(finished.result.frameReleases, 8);
       assert.equal(finished.result.surfaceOffers, 2);
       assert.equal(finished.result.surfaceRetirements, 2);
+      if (backend === "sdl") {
+        assert.equal(finished.result.providerReleases, 0);
+        assert.equal(finished.result.sharedReadCompletions, 8);
+        assert.equal(finished.result.installationFailures, 0);
+        assert.equal(finished.result.adapterOwnedBytes, 0);
+        assert.ok(finished.result.peakAdapterOwnedBytes > 0);
+        assert.ok(finished.result.peakAdapterOwnedBytes <= finished.result.adapterOwnedLimitBytes);
+        assert.equal(finished.result.lockRequiredCopyExercised, true);
+        assert.ok(finished.result.maximumPresentationNanoseconds >= 0);
+        assert.match(finished.result.viewPngPath, /\.bmp$/);
+      } else {
+        assert.equal(finished.result.providerReleases, 8);
+        assert.equal(finished.result.sharedReadCompletions, 0);
+      }
       assert.equal(finished.child.backpressureAttempts, 2);
       assert.equal(finished.child.retryAccepted, 2);
       assert.equal(finished.child.finalStatus.mappedGenerations, 0);
@@ -232,6 +258,70 @@ try {
       results.normal.push(finished);
     } finally {
       await cleanup(scenario);
+    }
+  }
+
+  if (backend === "sdl") {
+    const scenario = await launch("update-failure", ["--phase2-inject-update-failure"]);
+    try {
+      const finished = await finish(scenario);
+      assert.equal(finished.exitCode, 1);
+      assert.equal(finished.result.classification, "presentation-update-failure");
+      assert.equal(finished.result.detail, "injected-sdl-update-failure-after-copy");
+      assert.equal(finished.result.installationFailures, 1);
+      assert.equal(finished.result.providerReleases, 0);
+      assert.equal(finished.result.sharedReadCompletions, 5);
+      assert.equal(finished.result.frameReleases, 5);
+      assert.equal(finished.result.framesPresented, 4);
+      assert.equal(finished.result.adapterOwnedBytes, 0);
+      assert.ok(finished.result.peakAdapterOwnedBytes <= finished.result.adapterOwnedLimitBytes);
+      results.updateFailure = finished;
+    } finally {
+      await cleanup(scenario);
+    }
+  }
+
+  if (backend === "sdl") {
+    for (const stop of [
+      {
+        name: "early-close-pending-prepare",
+        argument: "--phase2-inject-close-while-prepare-pending",
+        reason: "sdl-window-close",
+        result: "earlyClosePendingPrepare",
+      },
+      {
+        name: "early-quit-pending-install",
+        argument: "--phase2-inject-quit-while-install-pending",
+        reason: "sdl-quit",
+        result: "earlyQuitPendingInstall",
+      },
+    ]) {
+      const scenario = await launch(stop.name, [stop.argument]);
+      try {
+        const finished = await finish(scenario);
+        assert.equal(finished.exitCode, 1);
+        assert.equal(finished.result.classification, "presentation-closed");
+        assert.equal(finished.result.detail, stop.reason);
+        assert.equal(finished.result.stopReason, stop.reason);
+        assert.equal(finished.result.stopRequested, true);
+        assert.equal(finished.result.stopEventInjected, true);
+        assert.equal(finished.result.imagesCleared, true);
+        assert.equal(finished.result.adapterOwnedBytes, 0);
+        assert.ok(finished.result.peakAdapterOwnedBytes <= finished.result.adapterOwnedLimitBytes);
+        assert.ok(finished.result.peakAdapterOwnedBytes > 1_048_576);
+        assert.ok(finished.result.elapsedMilliseconds < 3_500);
+        assert.equal(finished.child.classification, "parent-eof");
+        if (stop.reason === "sdl-window-close") {
+          assert.equal(finished.result.framesPresented, 0);
+        } else {
+          assert.equal(finished.result.framesPresented, 1);
+          assert.equal(finished.result.sharedReadCompletions, 1);
+          assert.equal(finished.result.frameReleases, 1);
+        }
+        results[stop.result] = finished;
+      } finally {
+        await cleanup(scenario);
+      }
     }
   }
 
@@ -261,7 +351,7 @@ try {
     });
     try {
       const finished = await finish(scenario);
-      assert.equal(finished.exitCode, 2);
+      assert.equal(finished.exitCode, expectedFailureExit);
       assert.equal(finished.result.classification, "child-crash-or-eof");
       assert.ok(finished.result.verifiedFrames <= 1);
       assert.equal(finished.child.classification, "commit-response-fault");
@@ -315,7 +405,7 @@ try {
       );
       await observeGone(scenario, [scenario.helperPid, scenario.childPid]);
       const result = parseTagged(scenario.stdout.lines, "PHASE2_RESULT");
-      assert.equal(exitCode, 2);
+      assert.equal(exitCode, expectedFailureExit);
       assert.equal(result.classification, "child-crash-or-eof");
       results.childCrash = { exitCode, result, stderr: scenario.stderr.lines };
       scenario.cleaned = true;
@@ -381,6 +471,7 @@ assert.deepEqual(slotsAfter, slotsBefore, "Pattern backing files leaked");
 const evidence = {
   schema: 1,
   classification: "partial-m1-helper-phase2-pattern-probe-pass",
+  backend,
   watchdog: {
     scenarioLifetimeMilliseconds: lifetimeMilliseconds,
     stageMilliseconds,
@@ -393,6 +484,9 @@ const evidence = {
     terminalHold: results.terminalHold,
     childCrash: results.childCrash,
     helperCrash: results.helperCrash,
+    updateFailure: results.updateFailure,
+    earlyClosePendingPrepare: results.earlyClosePendingPrepare,
+    earlyQuitPendingInstall: results.earlyQuitPendingInstall,
   },
   cleanup: {
     activeScenarios: activeScenarios.size,
@@ -400,9 +494,12 @@ const evidence = {
     backingFilesAfter: slotsAfter,
   },
   exclusions: [
-    "No AppKit window/view or physical input evidence",
+    "No physical input, live drag, or hard-bounded SDL update timing evidence",
     "No CanvasKit, renderer, IME, accessibility, or public GUI API",
   ],
 };
-await writeFile(resolve(outputDirectory, "probe.json"), `${JSON.stringify(evidence, null, 2)}\n`);
+await writeFile(
+  resolve(outputDirectory, backend === "sdl" ? "probe-sdl.json" : "probe.json"),
+  `${JSON.stringify(evidence, null, 2)}\n`,
+);
 console.log(JSON.stringify(evidence, null, 2));

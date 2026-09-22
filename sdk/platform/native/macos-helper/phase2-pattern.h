@@ -43,6 +43,7 @@ public:
                                     uint64_t *actualChecksum,
                                     uint64_t *expectedChecksum) const;
   CodecError ResetReleased(uint16_t slot, uint64_t frameSequence);
+  std::span<const uint8_t> PixelBytesForPresentation(uint16_t slot) const;
   void Reset();
 
   const SurfaceOffer &offer() const { return offer_; }

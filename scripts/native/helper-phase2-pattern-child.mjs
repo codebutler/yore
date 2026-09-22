@@ -50,10 +50,12 @@ let postFaultDisposed = false;
 let commitFaultCode = null;
 
 async function writeEvidence(classification, extra = {}) {
-  const rawStatus =
-    transport && classification !== "parent-eof" && classification !== "commit-response-fault"
-      ? transport.status()
-      : null;
+  let rawStatus = null;
+  if (transport && classification !== "parent-eof" && classification !== "commit-response-fault") {
+    try {
+      rawStatus = transport.status();
+    } catch {}
+  }
   const status = rawStatus ? { ...rawStatus, mappedBytes: rawStatus.mappedBytes.toString() } : null;
   const evidence = {
     schema: 1,
@@ -247,14 +249,39 @@ try {
   }
   if (!done) throw new Error("Phase-2 pattern child deadline expired");
 } catch (error) {
-  try {
-    await writeEvidence("child-error", {
-      errorCode: error?.code ?? null,
-      errorMessage: String(error?.stack ?? error),
-    });
-  } catch {}
-  try {
-    transport?.dispose();
-  } catch {}
-  throw error;
+  let terminalWaitError = null;
+  if (error?.code === "ERR_NATIVE_PATTERN_WRITE_CLOSED" && transport) {
+    const eofDeadline = performance.now() + 1000;
+    try {
+      while (performance.now() < eofDeadline) {
+        const events = transport.poll();
+        if (events.some((event) => event.type === "eof")) {
+          await writeEvidence("parent-eof", {
+            cleanupMode: "explicit-dispose-after-write-close-then-read-eof",
+          });
+          transport.dispose();
+          transport = null;
+          break;
+        }
+        await Bun.sleep(2);
+      }
+    } catch (pollError) {
+      terminalWaitError = String(pollError?.stack ?? pollError);
+    }
+  }
+  if (!transport) {
+    // Read-side EOF, not the earlier write failure, established termination.
+  } else {
+    try {
+      await writeEvidence("child-error", {
+        errorCode: error?.code ?? null,
+        errorMessage: String(error?.stack ?? error),
+        terminalWaitError,
+      });
+    } catch {}
+    try {
+      transport?.dispose();
+    } catch {}
+    throw error;
+  }
 }

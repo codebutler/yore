@@ -137,6 +137,13 @@ unwound into stores — the audit that closed it is the reference for what
 
 ## Widgets: use the defaults, grow the toolkit
 
+- **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree
+  from focus, pointer interaction and accessibility without changing its paint
+  or descendants' enabled state.** Use this for temporarily inactive content;
+  `inert(false)` restores the descendants' own focus/interaction settings.
+  `noPointer()` only affects pointers and does not stop Tab or programmatic
+  focus. Popover uses inert while awaiting placement and during dismissal.
+
 - **A Window IS its content root — style it in one chain.** `cx.window` is an
   ordinary widget for composition: `window.flexCol().fill().bg(windowColor())
   .child(toolbar).child(host)` reads as one fluent chain, with no `.body` hop

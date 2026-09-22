@@ -1068,7 +1068,10 @@ export class SkiaWidgetRenderer
   }
 
   // A retained node can still exist after release. Input requires an attached,
-  // visible, enabled ancestry, including when a window body is collapsed.
+  // visible, enabled ancestry that is not inert, including when a window body
+  // is collapsed. Inert matches the DOM renderer's HTMLElement.inert: the
+  // subtree is skipped by hit testing (so it cannot cover widgets under it)
+  // and reconciliation drops focus and pointer captures it still holds.
   #eligible(
     tree: SkiaTree,
     id: WidgetId,
@@ -1089,6 +1092,7 @@ export class SkiaWidgetRenderer
       if (
         item.layout.hidden ||
         item.paint.visibility === "hidden" ||
+        node.state.semantics.inert === true ||
         (!presentation && node.state.control.enabled === false) ||
         (point && item.paint.pointerEvents === "none")
       )

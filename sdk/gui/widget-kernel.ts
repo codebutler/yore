@@ -2610,7 +2610,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const becameUnavailable =
       (area === "control" && (changes as Partial<ControlState>).enabled === false) ||
       (area === "semantics" &&
-        ((changes as Partial<SemanticsState>).disabled === true ||
+        ((changes as Partial<SemanticsState>).inert === true ||
+          (changes as Partial<SemanticsState>).disabled === true ||
           (changes as Partial<SemanticsState>).hidden === true)) ||
       (area === "layout" && (changes as Partial<LayoutState>).hidden === true) ||
       (area === "paint" && (changes as Partial<PaintState>).visibility === "hidden");
@@ -3018,6 +3019,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         current.lifecycle !== "mounted" ||
         current.state.control.enabled === false ||
         current.state.layout.hidden === true ||
+        current.state.semantics.inert === true ||
         current.state.paint.visibility === "hidden" ||
         projectedHidden
       )

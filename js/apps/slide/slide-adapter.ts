@@ -4,6 +4,7 @@
 // is rejected before it can reach native DOM/SVG rendering.
 
 import type {
+  DesignItem,
   SlideBackground as RenderBackground,
   SlideCard as RenderCard,
   SlideDocument,
@@ -257,3 +258,126 @@ export function mapSlideState(stack: SlideStack, options: SlideStateOptions = {}
 // Kept as a type-only reference so this adapter documents that links remain
 // app policy and cannot accidentally become renderer object fields.
 export type SlideModelLink = SlideLink;
+
+export type SlideDesignItem = DesignItem &
+  (
+    | { readonly kind: "object"; readonly layer: SlideLayer; readonly object: RenderObject }
+    | { readonly kind: "paint"; readonly layer: SlideLayer; readonly paint?: string }
+  );
+
+export interface SlideObjectSurfaceRef {
+  readonly layer: SlideLayer;
+  readonly index: number;
+  readonly objectId: string;
+}
+
+/** DesignSurface identity for one model object. Unique even when persisted ids collide. */
+export function slideObjectSurfaceId(layer: SlideLayer, index: number, objectId: string): string {
+  return `object:${layer}:${index}:${objectId}`;
+}
+
+export function parseSlideObjectSurfaceId(id: string): SlideObjectSurfaceRef | null {
+  const match = /^object:(background|card):(\d+):(.*)$/.exec(id);
+  if (!match) return null;
+  const index = Number(match[2]);
+  if (!Number.isInteger(index)) return null;
+  return { layer: match[1] as SlideLayer, index, objectId: match[3] };
+}
+
+/** The Slide widget selects a persisted object id. DesignSurface keys do not. */
+export function slideModelSelectionId(surfaceId: string | null): string | null {
+  if (surfaceId === null) return null;
+  return parseSlideObjectSurfaceId(surfaceId)?.objectId ?? null;
+}
+
+/** Bitmap bytes are content. Geometry and id are what keep the canvas mounted. */
+function slideItemIdentity(item: SlideDesignItem): string {
+  if (item.kind !== "paint") return JSON.stringify(item);
+  const { paint: _paint, ...rest } = item;
+  return JSON.stringify(rest);
+}
+
+function writePaint(item: SlideDesignItem & { kind: "paint" }, paint: string | undefined): void {
+  if (item.paint === paint) return;
+  (item as { paint?: string }).paint = paint;
+}
+
+/** One reconciler per editor; mutable model objects need value comparison. */
+export function createSlideItemsOf(): (
+  stack: SlideStack,
+  layer: SlideLayer,
+) => readonly SlideDesignItem[] {
+  let previous = new Map<string, { key: string; item: SlideDesignItem }>();
+  return (stack, layer) => {
+    const document = mapSlideDocument(stack);
+    // current can sit past the last card. Paint and objects must come from
+    // the same clamped card; an unclamped lookup falls back to card 0.
+    const cardIndex = Math.max(0, Math.min(stack.current, Math.max(0, stack.cards.length - 1)));
+    const card = document.cards[cardIndex] ?? document.cards[0];
+    const background = document.backgrounds.find(
+      (background) => background.id === card.backgroundId,
+    )!;
+    const next = new Map<string, { key: string; item: SlideDesignItem }>();
+    const retain = (item: SlideDesignItem): SlideDesignItem => {
+      // The bitmap is content. Including it in the key minted a new object
+      // after every stroke, and DesignSurface (keyed by object reference)
+      // tore down the live canvas to load that bitmap back in.
+      const key = slideItemIdentity(item);
+      const old = previous.get(item.id);
+      const entry = old?.key === key ? old : { key, item };
+      if (entry === old && item.kind === "paint" && entry.item.kind === "paint") {
+        writePaint(entry.item, item.paint);
+      }
+      next.set(item.id, entry);
+      return entry.item;
+    };
+    const modelCard = stack.cards[cardIndex] ?? stack.cards[0];
+    const modelBackground =
+      stack.backgrounds.find((candidate) => candidate.id === modelCard?.bgId) ??
+      stack.backgrounds[0];
+    const items: SlideDesignItem[] = [];
+    for (const [model, source, itemLayer] of [
+      [modelBackground, background, "background"],
+      [modelCard, card, "card"],
+    ] as const) {
+      items.push(
+        retain({
+          id: `paint:${itemLayer}:${source.id}`,
+          kind: "paint",
+          layer: itemLayer,
+          x: 0,
+          y: 0,
+          width: document.width,
+          height: document.height,
+          selectable: false,
+          paint: source.paint,
+        }),
+      );
+      // Index into the persisted array, not the filtered render list, so a
+      // duplicate or missing id still points at one model object.
+      model?.objects.forEach((candidate, index) => {
+        const object = mapSlideObject(candidate);
+        if (!object) return;
+        items.push(
+          retain({
+            id: slideObjectSurfaceId(itemLayer, index, object.id),
+            x: object.x,
+            y: object.y,
+            width: object.width,
+            height: object.height,
+            selectable: itemLayer === layer,
+            kind: "object",
+            layer: itemLayer,
+            object,
+          }),
+        );
+      });
+    }
+    previous = next;
+    return items;
+  };
+}
+
+export function slideDesignSurfaceEnabled(value: string | null): boolean {
+  return value === "1";
+}

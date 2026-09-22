@@ -28,6 +28,9 @@ import {
   type Window,
   Slide,
 } from "../../../sdk/gui/toolkit.ts";
+import { storage } from "../../app-state.ts";
+import { slideDesignSurfaceEnabled } from "./slide-adapter.ts";
+import { buildSlideDesignView, type SlideDesignView } from "./slide-design-view.ts";
 import { Box } from "../../../sdk/gui/toolkit.ts";
 import { TOOLS, PAINT_TOOLS } from "./slide-model.ts";
 
@@ -54,6 +57,7 @@ export interface SlideViewOpts {
 export interface SlideViewHandle {
   root: Window;
   stageHost: Slide;
+  author: SlideDesignView | null;
   paintColorHost: ToolbarBox;
   setActiveTool(tool: string): void;
   setActivePaintTool(tool: string): void;
@@ -167,6 +171,16 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
 
   // ── Semantic card editor ──────────────────────────────────────────────────
   const stageHost = new Slide().grow().minH(0).flexCol();
+  const author = slideDesignSurfaceEnabled(storage.get("yore.slide.designSurface"))
+    ? buildSlideDesignView(playActive)
+    : null;
+  const stage = author
+    ? new Box()
+        .grow()
+        .minH(0)
+        .flexCol()
+        .children([author.root, stageHost.bindVisible(playActive)])
+    : stageHost;
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const prevBtn = new ToolButton()
@@ -213,10 +227,11 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .fill()
     .bg(windowColor())
     .color(foregroundColor())
-    .children([toolbar, playBar, paintToolbar, stageHost, statusbar]);
+    .children([toolbar, playBar, paintToolbar, stage, statusbar]);
   return {
     root,
     stageHost,
+    author,
     paintColorHost,
     setActiveTool: (tool) => activeTool.set(tool),
     setActivePaintTool: (tool) => activePaintTool.set(tool),

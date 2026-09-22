@@ -409,7 +409,8 @@ unwound into stores — the audit that closed it is the reference for what
   `aria-orientation`, realized natively in both renderers (DOM: a vertical
   writing-mode range; Skia: transposed geometry), never by rotating a
   horizontal one. Keys are axis-independent: Up/Right increase, Down/Left
-  decrease, PageUp/PageDown a tenth of the range, Home/End. No wheel, no
+  decrease, PageUp/PageDown a tenth of the range unless `.pageStep(n)`
+  declares a page (a scroll bar's LargeChange), Home/End. No wheel, no
   `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
   VSlider is the first vertical consumer),
   `Progress` (+ `.chunky()`),

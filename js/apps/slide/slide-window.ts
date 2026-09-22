@@ -171,6 +171,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   let paintSize = 1;
   // Flagged author view only: the text object being edited in place.
   let editingId: string | null = null;
+  let hostPresent = false;
   /** While set, an editor commit (leaving interact mode) is discarded. */
   let suppressTextEdit = false;
   let playScripts: { dispose(): void; run(source: string): unknown } | null = null;
@@ -204,10 +205,17 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function sync(): void {
     const stack = entry.stack;
     if (!stack) return;
-    host
-      .document(mapSlideDocument(stack))
-      .activeCard(stack.current)
-      .mode(entry.playState ? "present" : "author");
+    // The player is only visible while Play is on; feeding it during
+    // authoring would re-render a hidden card on every sync. Leaving present
+    // mode once Play stops drops its focus so arrow keys go back to the author.
+    const playing = !!entry.playState;
+    if (playing) {
+      host.document(mapSlideDocument(stack)).activeCard(stack.current).mode("present");
+      hostPresent = true;
+    } else if (hostPresent) {
+      host.mode("author").blur();
+      hostPresent = false;
+    }
     // Play hides the author root. Rebuilding it on every card change is wasted
     // work; stop() calls sync() again once that view is visible.
     if (!entry.playState) {

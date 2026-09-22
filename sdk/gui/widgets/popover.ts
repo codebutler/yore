@@ -34,7 +34,7 @@ export class Popover extends Widget {
     this.fixed()
       .z(Z_BANDS[options.band ?? "modal"])
       .opacity(0)
-      .noPointer()
+      .inert()
       .transformOrigin("left", options.placement === "top-start" ? "bottom" : "top")
       .child(options.content)
       .interactions({ outsidePress: true })
@@ -62,6 +62,7 @@ export class Popover extends Widget {
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.inert();
     const finalize = () => {
       const unmount = this.#unmountOverlay;
       this.#unmountOverlay = null;
@@ -89,7 +90,7 @@ export class Popover extends Widget {
       this.#options.placement ?? "bottom-start",
       this.requireEnvironment().services.geometry.read(),
     );
-    this.left(placed.left).top(placed.top).pointerEvents("auto");
+    this.left(placed.left).top(placed.top).inert(false);
     if (this.requireEnvironment().services.preferences.read().reducedMotion) {
       this.scale(1).opacity(1);
       return;

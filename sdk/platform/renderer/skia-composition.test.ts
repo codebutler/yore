@@ -124,3 +124,62 @@ test("surface composition rejects a stopped member before accessing the shared s
     text.dispose();
   }
 });
+
+test("print is a presentation-host command, not an unsupported fallback", () => {
+  const surface = kit.MakeSurface(4, 4)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const printed: Array<{ id: string; title?: string }> = [];
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 4,
+        viewportHeight: 4,
+        containingWidth: 4,
+        containingHeight: 4,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+    printWidget(id: string, options: { title?: string }) {
+      printed.push({ id, title: options.title });
+    },
+  };
+  const box = new Box().w(4).h(4);
+  const mounted = box.mount(renderer, target);
+  try {
+    expect(
+      renderer.command(renderer.tree(box.id), {
+        type: "print",
+        id: box.id,
+        options: { title: "Box" },
+      }),
+    ).toEqual({ type: "none" });
+    expect(printed).toEqual([{ id: box.id, title: "Box" }]);
+    const headless = { ...target, printWidget: undefined };
+    const plain = new Box().w(2).h(2);
+    const plainMount = plain.mount(renderer, headless);
+    try {
+      expect(() =>
+        renderer.command(renderer.tree(plain.id), {
+          type: "print",
+          id: plain.id,
+          options: {},
+        }),
+      ).toThrow("presentation host");
+    } finally {
+      plainMount.dispose();
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

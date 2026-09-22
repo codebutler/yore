@@ -39,7 +39,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openApp } from "../../app-registry.ts";
-import { confirmDialog, promptDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { stat as vfsStat } from "../../vfs/index.ts";
 import { on as busOn } from "../../bus.ts";
@@ -115,6 +115,8 @@ export interface ServerTabOpts {
 }
 
 export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle {
+  // Live-KV edits are about the server shown in THIS window.
+  const dlg = dialogsFor(cx.window);
   const sub = signal<"overview" | "kv" | "files" | "log">("overview");
   const serving = signal(getServingEnabledSync());
   const hostname = signal("—");
@@ -345,7 +347,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
           .text(row.val)
           .tooltip("Click to edit")
           .onClick(async () => {
-            const next = await promptDialog(`Value for "${row.k}"`, { defaultValue: row.val });
+            const next = await dlg.prompt(`Value for "${row.k}"`, { defaultValue: row.val });
             if (next == null) return;
             const n = Number(next);
             const val = next !== "" && !Number.isNaN(n) && String(n) === next ? n : next;
@@ -385,7 +387,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .child(new Button().icon("reload", "Refresh").onClick(() => void refreshKv()))
         .child(
           new Button().icon("trash", "Clear all").onClick(async () => {
-            if (await confirmDialog("Clear the entire live store? Visitors lose all data.")) {
+            if (await dlg.confirm("Clear the entire live store? Visitors lose all data.")) {
               await kvClear();
             }
           }),

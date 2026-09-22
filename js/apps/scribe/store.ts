@@ -293,15 +293,17 @@ function parseWrenMember(line: string): ParsedMember | null {
   if (!m) return null;
   const name = m[3]!;
   if (WREN_STATEMENT_KEYWORDS.has(name) || name === "construct") return null;
-  const isSetter = Boolean(m[4]);
+  const setter = Boolean(m[4]);
   const args = m[6];
   const isStatic = Boolean(m[2]);
   const prefix = isStatic ? "static " : "";
-  if (isSetter) {
+  // A setter is `name=(v)`. A getter has no argument list and needs a body.
+  // A method has an argument list (possibly empty). `name=` with no list is
+  // not a declaration.
+  if (setter) {
     if (args === undefined) return null;
     return { name, kind: "method", isStatic, detail: `${prefix}${name}=(${args})` };
   }
-  // A getter has no argument list; a method does (possibly empty).
   if (args === undefined) {
     if (m[7] !== "{") return null; // a bare identifier statement, not a getter
     return { name, kind: "property", isStatic, detail: name };
@@ -359,12 +361,18 @@ function finishSymbol(
   const seen = new Set<string>();
   const members: CodeEditorCompletionMember[] = [];
   for (const m of chosen) {
-    // Wren overloads by arity share one row. A setter is a different member
-    // from the getter of the same name (`title` vs `title=(v)`).
-    const key = m.detail.includes("=") ? `${m.name}=` : m.name;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    members.push({ name: m.name, kind: m.kind, detail: m.detail });
+    const row = { name: m.name, kind: m.kind, detail: m.detail };
+    if (seen.has(m.name)) {
+      // A getter and its setter share a name (`title` then `title=(v)`).
+      // The setter is the signature completion should show.
+      if (m.detail.includes("=(")) {
+        const index = members.findIndex((existing) => existing.name === m.name);
+        if (index >= 0) members[index] = row;
+      }
+      continue;
+    }
+    seen.add(m.name);
+    members.push(row);
   }
   const index = symbols.findIndex((s) => s.name === parsed.name);
   if (index >= 0) symbols[index] = { ...symbols[index]!, members };
@@ -407,9 +415,33 @@ export function buildCompletionScope(
   stdlibSource: string,
 ): CodeEditorCompletionScope {
   const fromApps = buildAppSymbols(apps);
-  const appNames = new Set(fromApps.map((s) => s.name));
-  const fromStdlib = parseWrenSymbols(stdlibSource).filter((s) => !appNames.has(s.name));
-  const symbols = [...fromStdlib, ...fromApps].sort((a, b) => a.name.localeCompare(b.name));
+  const appByName = new Map(fromApps.map((symbol) => [symbol.name, symbol]));
+  const merged: CodeEditorCompletionSymbol[] = [];
+  const seen = new Set<string>();
+  for (const parsed of parseWrenSymbols(stdlibSource)) {
+    const dictionary = appByName.get(parsed.name);
+    if (!dictionary) {
+      merged.push(parsed);
+      seen.add(parsed.name);
+      continue;
+    }
+    // Dictionary verbs carry the real descriptions. Parsed members (the
+    // standard-suite forwarders the synthesized class also declares) fill
+    // in anything the dictionary doesn't name.
+    const dictNames = new Set(dictionary.members.map((member) => member.name));
+    merged.push({
+      ...dictionary,
+      members: [
+        ...dictionary.members,
+        ...parsed.members.filter((member) => !dictNames.has(member.name)),
+      ],
+    });
+    seen.add(parsed.name);
+  }
+  for (const app of fromApps) {
+    if (!seen.has(app.name)) merged.push(app);
+  }
+  const symbols = merged.sort((a, b) => a.name.localeCompare(b.name));
   return { symbols };
 }
 
@@ -426,9 +458,9 @@ export function buildCompletionScope(
 // So a compile error maps straight across, while a runtime error has to
 // borrow its line from the stack. Every interpret — stdlib bootstrap, the
 // REPL, and the editor — compiles into the module "main", so the innermost
-// frame of `App.launch(42)` is stdlib code with a stdlib line number: the
-// frame has to be attributed to the user's own source, not to whichever
-// library raised.
+// frames of `App.launch(42)` are unqualified stdlib signatures (`raise()`,
+// `launch(_)`) with stdlib line numbers. The blamed frame has to be the
+// user's own source, not whichever library raised.
 
 export const WREN_ERROR_COMPILE = 0;
 export const WREN_ERROR_RUNTIME = 1;
@@ -442,24 +474,52 @@ export interface WrenErrorRecord {
   readonly message: string;
 }
 
-/** A stack frame belongs to the user's source unless its function name is
- *  qualified by a class the completion scope knows about — those are the
- *  stdlib and synthesized app classes, i.e. library code. Wren names a
- *  top-level frame `(script)`, which is always the user's. */
-function isUserFrame(frameName: string, libraryClasses: ReadonlySet<string>): boolean {
-  const dot = frameName.indexOf(".");
-  if (dot <= 0) return true;
-  return !libraryClasses.has(frameName.slice(0, dot));
+/** Class names, member names, and setter spellings (`title=`) from a
+ *  completion scope. Wren's stack often drops the class (`launch(_)`, not
+ *  `App.launch(_)`), so an unqualified member name is a library frame.
+ *  Private helpers are not in the completion scope; `isUserFrame` still
+ *  treats an unqualified trailing `_` or `=` as library plumbing. */
+export function libraryFrameNames(
+  symbols: readonly CodeEditorCompletionSymbol[],
+): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const symbol of symbols) {
+    names.add(symbol.name);
+    for (const member of symbol.members) {
+      names.add(member.name);
+      if (member.detail?.includes("=(")) names.add(`${member.name}=`);
+    }
+  }
+  return names;
+}
+
+/** A stack frame belongs to the user's source unless it is library code.
+ *  Wren prints `(script)` for the top-level script. A qualified name is
+ *  library only when its class is a library class — a user method that
+ *  shares a stdlib verb (`Widget.show()`) stays a user frame. An
+ *  unqualified name is library when it is a known member, or when it is
+ *  private-helper / setter plumbing (`invoke_()`, `title=(_)`) that the
+ *  completion scope never lists. */
+function isUserFrame(frameName: string, libraryNames: ReadonlySet<string>): boolean {
+  if (frameName === "(script)" || frameName.startsWith("(script)")) return true;
+  const paren = frameName.indexOf("(");
+  const head = (paren >= 0 ? frameName.slice(0, paren) : frameName).trim();
+  if (!head) return true;
+  const dot = head.lastIndexOf(".");
+  if (dot > 0) return !libraryNames.has(head.slice(0, dot));
+  if (libraryNames.has(head)) return false;
+  if (head.endsWith("_") || head.includes("=")) return false;
+  return true;
 }
 
 /**
  * Map one Run's error records onto editor diagnostics.
  *
- * `libraryClasses` names the classes whose frames are library code (pass the
- * completion scope's symbol names). A runtime error is attributed to the
- * innermost frame that ISN'T library code, falling back to the outermost
- * frame — never to line 1, which a location-less record would otherwise be
- * clamped to.
+ * `libraryClasses` names the classes and methods whose frames are library
+ * code (pass `libraryFrameNames` of the completion scope). A runtime error is
+ * attributed to the innermost frame that ISN'T library code, falling back to
+ * the outermost frame — never to line 1, which a location-less record would
+ * otherwise be clamped to.
  */
 export function wrenErrorsToDiagnostics(
   records: readonly WrenErrorRecord[],

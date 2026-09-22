@@ -9,6 +9,7 @@ import {
   buildAppSymbols,
   buildCompletionScope,
   parseWrenSymbols,
+  libraryFrameNames,
   wrenErrorsToDiagnostics,
   createWrenErrorPrinter,
   WREN_ERROR_COMPILE,
@@ -229,25 +230,21 @@ class Win {
     expect(app).not.toContain("if");
     expect(app).not.toContain("return");
     expect(byName.get("Time")!.members.map((m) => m.name)).toEqual(["now", "sleep"]);
-    const win = byName.get("Win")!.members.map((m) => m.detail);
-    expect(win).toContain("title=(v)");
-    expect(win).toContain("bounds=(v)");
-    expect(win).toContain("group=(v)");
+    const sourceWithWin = readFileSync("js/wren/stdlib/app.wren", "utf8");
+    const win = parseWrenSymbols(sourceWithWin).find((s) => s.name === "Win")!;
+    expect(win.members.find((m) => m.name === "title")?.detail).toBe("title=(v)");
+    expect(win.members.find((m) => m.name === "bounds")?.detail).toBe("bounds=(v)");
+    expect(win.members.find((m) => m.name === "group")?.detail).toBe("group=(v)");
   });
 
-  test("reads setter declarations separately from the getter of the same name", () => {
+  test("keeps a setter signature ahead of the getter of the same name", () => {
     const symbols = parseWrenSymbols(`
 class Win {
-  title { _ref["title"] }
+  title { _ref["label"] }
   title=(v) { setProp_("title", v) }
-  foreign bounds=(v)
 }
 `);
-    expect(symbols[0]!.members).toEqual([
-      { name: "title", kind: "property", detail: "title" },
-      { name: "title", kind: "method", detail: "title=(v)" },
-      { name: "bounds", kind: "method", detail: "bounds=(v)" },
-    ]);
+    expect(symbols[0]!.members).toEqual([{ name: "title", kind: "method", detail: "title=(v)" }]);
   });
 });
 
@@ -270,7 +267,7 @@ describe("buildCompletionScope", () => {
     ]);
   });
 
-  test("dictionary entries win over the synthesized class of the same name", () => {
+  test("merges parsed runtime members and lets dictionary entries override", () => {
     const scope = buildCompletionScope(
       apps,
       `
@@ -278,15 +275,29 @@ class Time {
   static now { 1 }
 }
 class Mail {
+  static launch() { 1 }
   static compose(args) { 1 }
+  static show() { 1 }
 }
 `,
     );
     const mail = scope.symbols.find((s) => s.name === "Mail")!;
     expect(mail.members).toEqual([
       { name: "compose", kind: "method", detail: "Open a compose window." },
+      { name: "launch", kind: "method", detail: "static launch()" },
+      { name: "show", kind: "method", detail: "static show()" },
     ]);
     expect(scope.symbols.map((s) => s.name)).toEqual(["Mail", "Time"]);
+  });
+
+  test("library frame names include classes and their members", () => {
+    const symbols = parseWrenSymbols(
+      ["ensure", "app"].map((f) => readFileSync(`js/wren/stdlib/${f}.wren`, "utf8")).join("\n"),
+    );
+    const names = libraryFrameNames(symbols);
+    for (const name of ["App", "Ensure", "raise", "argumentError", "string", "launch"]) {
+      expect(names.has(name)).toBe(true);
+    }
   });
 });
 
@@ -326,6 +337,67 @@ describe("wrenErrorsToDiagnostics", () => {
         new Set(["App", "Host"]),
       ),
     ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
+  });
+
+  test("blames the script when stdlib frames are unqualified", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG: id must be a Str" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 9, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 20, message: "argumentError(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 25, message: "string(_,_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 52, message: "launch(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["raise", "argumentError", "string", "launch", "App"]),
+      ),
+    ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
+  });
+
+  test("a user class keeps its method even when the verb is also a library member", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 9, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 6, message: "Widget.show()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["App", "show", "raise"]),
+      ),
+    ).toEqual([{ line: 6, message: "boom", severity: "error" }]);
+  });
+
+  test("unqualified private helpers and setters are library even when hidden from completion", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 40, message: "invoke_()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 18, message: "setProp_(_,_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 7, message: "title=(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "go()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["App", "show"]),
+      ),
+    ).toEqual([{ line: 4, message: "boom", severity: "error" }]);
+  });
+
+  test("blames the innermost user method between library frames and the script", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 9, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 52, message: "launch(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "bar()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["raise", "launch"]),
+      ),
+    ).toEqual([{ line: 4, message: "boom", severity: "error" }]);
   });
 
   test("falls back to the outermost frame when every frame is library code", () => {

@@ -1969,5 +1969,6 @@ export const windowEffectsCompositor: WindowEffectsCompositor = {
   skip: (handle, skipped, options) =>
     setWindowHostSkipped(handle._platformElement(), skipped, options),
   shadow: (handle) => windowShadow(handle._platformElement()),
+  onHostPainted: (handle, fn) => onWindowHostPainted(handle._platformElement(), fn),
   animationDuration: (baseMs) => animationDurationProvider(baseMs),
 };

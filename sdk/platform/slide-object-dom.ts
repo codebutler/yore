@@ -5,6 +5,7 @@ import type {
   SlideTextRun,
   SlideTextEdit,
 } from "./renderer/slide-contract.ts";
+import { attachDomTooltip } from "./renderer/dom-tooltips.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -105,6 +106,13 @@ function shapeSvg(object: Extract<SlideObject, { kind: "shape" }>): SVGElement {
   return svg;
 }
 
+/** Icon-only format controls name themselves for assistive tech and Yore's
+ *  tooltip layer. Native `title` is omitted so the browser tooltip does not
+ *  paint over the desktop. */
+export function formatButtonName(label: string): { ariaLabel: string; tooltip: string } {
+  return { ariaLabel: label, tooltip: label };
+}
+
 interface EditingText {
   readonly element: HTMLElement;
   readonly id: string;
@@ -122,6 +130,7 @@ export class SlideTextEditor {
   };
   #editing: EditingText | null = null;
   #savedRange: Range | null = null;
+  #tooltipDisposers: (() => void)[] = [];
 
   constructor(
     formatBar: HTMLDivElement,
@@ -168,6 +177,7 @@ export class SlideTextEditor {
   }
 
   stop(): void {
+    this.#clearTooltips();
     const editing = this.#editing;
     if (!editing) return;
     this.#editing = null;
@@ -176,12 +186,20 @@ export class SlideTextEditor {
     this.#formatBar.style.display = "none";
   }
 
+  #clearTooltips(): void {
+    for (const dispose of this.#tooltipDisposers.splice(0)) dispose();
+  }
+
   #showFormatBar(object: Extract<SlideObject, { kind: "text" }>): void {
+    this.#clearTooltips();
     this.#formatBar.replaceChildren();
     const button = (command: string, icon: string, title: string): HTMLButtonElement => {
       const result = document.createElement("button");
       result.type = "button";
-      result.title = title;
+      const name = formatButtonName(title);
+      result.setAttribute("aria-label", name.ariaLabel);
+      const releaseTooltip = attachDomTooltip(result, name.tooltip);
+      if (releaseTooltip) this.#tooltipDisposers.push(releaseTooltip);
       const glyph = document.createElement("span");
       glyph.className = "px-icon " + icon;
       result.append(glyph);

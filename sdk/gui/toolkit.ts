@@ -103,6 +103,17 @@ export { LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export { ListDetail, type ListDetailOptions, type ListDetailOpts } from "./widgets/list-detail.ts";
 export { MediaPlayer } from "./widgets/media-player.ts";
 export { Panel } from "./widgets/panel.ts";
+export {
+  PropertyGrid,
+  type ColorPropertySpec,
+  type EnumPropertySpec,
+  type NumberPropertySpec,
+  type PropertyEdit,
+  type PropertySection,
+  type PropertySpec,
+  type PropertyValue,
+  type PropertyValues,
+} from "./widgets/property-grid.ts";
 export { Paragraph as Para, Paragraph } from "./widgets/paragraph.ts";
 export { SearchField } from "./widgets/search-field.ts";
 export { SectionHeader } from "./widgets/section-header.ts";
@@ -165,6 +176,20 @@ export { IconButton } from "./widgets/icon-button.ts";
 export { StatusBar } from "./widgets/status-bar.ts";
 export { ListRow } from "./widgets/list-row.ts";
 export { SplitView, type SplitViewOptions, type SplitViewOpts } from "./widgets/split-view.ts";
+export { DockLayout, type DockLayoutOptions, type DockPanelSpec } from "./widgets/dock-layout.ts";
+export {
+  DockPanelFrame,
+  type DockPanelFrameItem,
+  type DockPanelGrip,
+} from "./widgets/dock-panel-frame.ts";
+export {
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  type DockLayoutValue,
+  type DockTree,
+} from "./dock-layout-model.ts";
 export { VirtualList, type VirtualListOptions } from "./widgets/virtual-list.ts";
 export {
   HtmlView,
@@ -247,6 +272,10 @@ export type {
   VectorCanvasTextEditor,
   VectorCanvasTransform,
   CodeEditorCollaborationId,
+  CodeEditorCompletionMember,
+  CodeEditorCompletionScope,
+  CodeEditorCompletionSymbol,
+  CodeEditorDiagnostic,
   CodeEditorLanguage,
   CodeEditorSelection,
   DoomBootPolicy,
@@ -310,6 +339,7 @@ export type {
   ThemeColor,
 } from "../platform/renderer/types.ts";
 export type { WindowFrameKeyInfo as WindowKeyInfo } from "../platform/renderer/types.ts";
+export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 

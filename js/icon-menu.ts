@@ -16,7 +16,7 @@ import {
   isEjectable,
 } from "./vfs/index.ts";
 import { isHostEntryId } from "./vfs/host-mount.ts";
-import { confirmDialog } from "./dialog.ts";
+import { dialogsFor, type DialogParent } from "./dialog.ts";
 import { showProperties } from "./properties-window.ts";
 import { creatableFiles } from "./app-registry.ts";
 import { candidateAppsFor, openEntryWith } from "./file-opener.ts";
@@ -171,9 +171,13 @@ export async function openIconMenu(
   {
     onOpen,
     onRename,
+    parent = null,
   }: {
     onOpen?: (entry?: unknown) => void;
     onRename?: (onCommit: (next: string) => void | Promise<void>) => void;
+    /** The window this menu was opened in (a Filer folder). Its dialogs sheet
+     *  onto that window; the desktop passes nothing and keeps screen modals. */
+    parent?: DialogParent;
   } = {},
 ) {
   // Host-mount entries are plain host files/folders — writable whatever
@@ -224,7 +228,7 @@ export async function openIconMenu(
         items: candidates.map((c) => ({
           label: c.isDefault ? `${c.label} (default)` : c.label,
           icon: c.icon ? new Icon(c.icon.slice(3)) : undefined,
-          action: () => openEntryWith(c.id, entry),
+          action: () => openEntryWith(c.id, entry, parent),
         })),
       }
     : null;
@@ -310,7 +314,7 @@ export async function openIconMenu(
             label: "Delete",
             action: async () => {
               const name = entry.label || entry.name || "this item";
-              const ok = await confirmDialog(
+              const ok = await dialogsFor(parent).confirm(
                 `Delete “${name}” from the host folder? This deletes the real file and can’t be undone.`,
                 { title: "Delete", okLabel: "Delete" },
               );
@@ -329,7 +333,7 @@ export async function openIconMenu(
       ? [
           {
             label: "Version History",
-            action: () => openVersionHistory({ ...entry, id: entry.id || entry.path }),
+            action: () => openVersionHistory({ ...entry, id: entry.id || entry.path }, parent),
           },
         ]
       : []),

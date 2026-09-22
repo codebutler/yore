@@ -22,7 +22,7 @@ import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { openClipartPicker } from "../../clipart.ts";
-import { confirmDialog, customDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { executeLink } from "./link.ts";
 import {
   addBackgroundAfter,
@@ -36,7 +36,14 @@ import {
   serializeStack,
   TRANSITIONS,
 } from "./model.ts";
-import { createSlideItemsOf, mapSlideDocument, slideAuthorKeyCommand } from "./slide-adapter.ts";
+import {
+  createSlideItemsOf,
+  mapSlideDocument,
+  slideAuthorKeyCommand,
+  slideModelSelectionId,
+  slideObjectSurfaceId,
+  parseSlideObjectSurfaceId,
+} from "./slide-adapter.ts";
 import type { SlideBackground, SlideCard, SlideLink, SlideObj, SlideStack } from "./slide-types.ts";
 import { SAVE_DEBOUNCE_MS, stripSlideNav, truncate, UNDO_MAX } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
@@ -74,6 +81,8 @@ export interface SlideEntry {
   unfollow: (() => void) | null;
   goto: (i: number) => void;
   applyCollab?: () => Promise<void>;
+  /** Commit an in-progress stroke before the stack underneath it changes. */
+  endPaint?: () => void;
   updateStatusLabel?: () => void;
   playState: { stop: () => void } | null;
   ready?: Promise<void>;
@@ -87,6 +96,10 @@ export interface SlideDriver {
   updateStatusLabel(): void;
   scheduleSave(): void;
   flushSave(): Promise<unknown> | void;
+  /** Drop an open text edit without writing it into the stack. Restore and
+   *  undo call this before replacing the stack, so the editor's commit cannot
+   *  land on the version being restored. */
+  abandonTextEdit(): void;
   newCard(): void;
   newBackground(): void;
   duplicateCard(): void;
@@ -113,11 +126,20 @@ function layerOf(entry: SlideEntry, layer: SlideLayer): SlideCard | SlideBackgro
   return layer === "background" ? bgForCard(stack, card) : card;
 }
 
+function normalizedObjectId(id: unknown): string {
+  return typeof id === "string" ? id : "object";
+}
+
 function objectOf(
   entry: SlideEntry,
   id: string,
   layer = entry.editLayer === "bg" ? "background" : "card",
 ) {
+  const parsed = parseSlideObjectSurfaceId(id);
+  if (parsed) {
+    const object = layerOf(entry, parsed.layer).objects[parsed.index];
+    if (object && normalizedObjectId(object.id) === parsed.objectId) return object;
+  }
   return layerOf(entry, layer as SlideLayer).objects.find((object) => object.id === id);
 }
 
@@ -140,12 +162,17 @@ function recordBody(stack: SlideStack) {
 export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   const author = entry.view.author;
   const itemsOf = createSlideItemsOf();
+  // Card delete / shape / button editors are all about the deck in THIS
+  // window, so they open as sheets on it.
+  const dlg = dialogsFor(entry.win);
   let tool = "pointer";
   let paintTool = "pencil";
   let paintColor = "#000000";
   let paintSize = 1;
-  // The text object being edited in place, if any.
+  // Flagged author view only: the text object being edited in place.
   let editingId: string | null = null;
+  /** While set, an editor commit (leaving interact mode) is discarded. */
+  let suppressTextEdit = false;
   let playScripts: { dispose(): void; run(source: string): unknown } | null = null;
   let playScriptsPromise: Promise<{ dispose(): void; run(source: string): unknown }> | null = null;
   let presentationScripts: { dispose(): void; run(source: string): unknown } | null = null;
@@ -154,6 +181,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     run(source: string): unknown;
   }> | null = null;
   let presentationActive = false;
+  // The hidden play host stays in present mode unless sync tells it to leave.
 
   const paintColorInput = new Input({ bare: true })
     .type("color")
@@ -167,6 +195,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
   entry.view.paintColorHost.child(paintColorInput);
 
+  function selectCreated(layer: SlideLayer, object: SlideObj): void {
+    const index = layerOf(entry, layer).objects.lastIndexOf(object);
+    if (index < 0) return;
+    author.selection.set([slideObjectSurfaceId(layer, index, normalizedObjectId(object.id))]);
+  }
+
   function sync(): void {
     const stack = entry.stack;
     if (!stack) return;
@@ -174,7 +208,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       .document(mapSlideDocument(stack))
       .activeCard(stack.current)
       .mode(entry.playState ? "present" : "author");
-    {
+    // Play hides the author root. Rebuilding it on every card change is wasted
+    // work; stop() calls sync() again once that view is visible.
+    if (!entry.playState) {
       const layer = entry.editLayer === "bg" ? "background" : "card";
       const items = itemsOf(stack, layer);
       author.update({
@@ -245,6 +281,32 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     scheduleSave();
   }
 
+  // Finish an open stroke while `stack.current` still names the card being
+  // painted. Card switches, undo, and collab replace that card and then
+  // dispose the canvas; a commit from that dispose would stamp the stroke
+  // onto the destination. Switching the tool off deactivates the live layer,
+  // but the patch that commits the stroke is applied only when the surface
+  // flushes — do that before this function returns, and skip history so an
+  // undo restore is not recorded twice.
+  let finishingStroke = false;
+  function endPainting(): void {
+    if (!entry.stack || tool !== "paint" || finishingStroke) return;
+    finishingStroke = true;
+    const keep = tool;
+    const surface = author.surface;
+    tool = "pointer";
+    try {
+      sync();
+      surface.flush();
+      // The paint handlers skip changed() so undo does not record this twice.
+      // Collab still has to publish the card before a remote replace reads Yjs.
+      if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+    } finally {
+      tool = keep;
+      finishingStroke = false;
+    }
+  }
+
   // End an in-place text edit NOW: the content commits when `editing` leaves
   // it, and the flush delivers that edit before the caller retires the item.
   function endTextEdit(): void {
@@ -254,8 +316,24 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     author.surface.flush();
   }
 
+  // Leave the edit without applying it. The surface still commits on the way
+  // out; that report is ignored so it cannot be written into a stack the
+  // caller is about to replace.
+  function abandonTextEdit(): void {
+    if (!editingId) return;
+    suppressTextEdit = true;
+    try {
+      editingId = null;
+      sync();
+      author.surface.flush();
+    } finally {
+      suppressTextEdit = false;
+    }
+  }
+
   function gotoCard(index: number, save = true): void {
     endTextEdit();
+    endPainting();
     const stack = entry.stack;
     if (!stack) return;
     stack.current = Math.max(0, Math.min(Math.floor(index), stack.cards.length - 1));
@@ -292,7 +370,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       object.h = Math.max(1, Math.min(object.h, entry.stack.height - object.y));
       layerOf(entry, layer).objects.push(object);
       setTool("pointer");
-      author.selection.set([object.id]);
+      selectCreated(layer, object);
     } else if (change.type === "move") {
       for (const id of change.ids) {
         const object = objectOf(entry, id, layer);
@@ -329,7 +407,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       sync();
     });
     author.onTextEdit((layer, edit) => {
-      if (editingId === edit.id) editingId = null;
+      if (suppressTextEdit) return;
+      // editingId is a DesignSurface key; the edit reports the model id.
+      if (editingId && slideModelSelectionId(editingId) === edit.id) editingId = null;
       const object = objectOf(entry, edit.id, layer);
       if (!object || object.kind !== "text") {
         sync();
@@ -349,18 +429,21 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         return true;
       }
       const layer = entry.editLayer === "bg" ? "background" : "card";
-      const selected = new Set(author.selection.get());
       const target = layerOf(entry, layer);
-      const objects = target.objects.filter((object) => selected.has(object.id));
+      // Selection holds DesignSurface keys (layer, index, id), not model ids.
+      const objects = author.selection
+        .get()
+        .map((id) => objectOf(entry, id, layer))
+        .filter((object): object is SlideObj => !!object && target.objects.includes(object));
       if (!objects.length) return;
       event.preventDefault();
       if (command.type === "delete") {
-        target.objects = target.objects.filter((object) => !selected.has(object.id));
+        target.objects = target.objects.filter((object) => !objects.includes(object));
         author.selection.set([]);
       } else {
         const moved = nudgeDesignItems(
-          objects.map((object) => ({
-            id: object.id,
+          objects.map((object, index) => ({
+            id: String(index),
             x: object.x,
             y: object.y,
             width: object.w,
@@ -377,7 +460,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
           },
         );
         for (const rect of moved) {
-          const object = objects.find((candidate) => candidate.id === rect.id);
+          const object = objects[Number(rect.id)];
           if (object)
             Object.assign(object, { x: rect.x, y: rect.y, w: rect.width, h: rect.height });
         }
@@ -387,6 +470,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
     author.onPaintChange((layer, paint) => {
       layerOf(entry, layer).paint = paint;
+      if (finishingStroke) return;
       changed();
     });
   }
@@ -416,6 +500,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       }) as SlideObj;
       layerOf(entry, layer).objects.push(object);
       setTool("pointer");
+      selectCreated(layer, object);
       changed();
     } catch (error) {
       console.error("[slide] image insertion failed:", error);
@@ -426,7 +511,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function insertClipart(): void {
     if (entry.playState) return;
     setTool("pointer");
-    void openClipartPicker().then(async (result) => {
+    void openClipartPicker(entry.win).then(async (result) => {
       if (!result || !entry.stack) return;
       const stack = entry.stack;
       const size = await imageDimensions(result.dataUrl);
@@ -439,8 +524,10 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         h,
         src: result.dataUrl,
       }) as SlideObj;
-      layerOf(entry, entry.editLayer === "bg" ? "background" : "card").objects.push(object);
+      const layer = entry.editLayer === "bg" ? "background" : "card";
+      layerOf(entry, layer).objects.push(object);
       setTool("pointer");
+      selectCreated(layer, object);
       changed();
     });
   }
@@ -500,26 +587,37 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     );
   }
 
+  // These actions move `stack.current` before `gotoCard` runs `endTextEdit`.
+  // Finish the open editor while the current card still owns that text object;
+  // a flush after the move looks the object up on the destination and drops it.
+  function commitBeforeCardChange(): void {
+    endTextEdit();
+    endPainting();
+  }
   function newCard(): void {
     if (!entry.stack) return;
+    commitBeforeCardChange();
     addCardAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function newBackground(): void {
     if (!entry.stack) return;
+    commitBeforeCardChange();
     addBackgroundAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function duplicateCard(): void {
     if (!entry.stack) return;
+    commitBeforeCardChange();
     modelDuplicateCard(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function deleteCard(): void {
     if (!entry.stack) return;
     if (entry.stack.cards.length <= 1) return;
-    void confirmDialog(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
+    void dlg.confirm(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
       if (!ok) return;
+      commitBeforeCardChange();
       modelDeleteCard(entry.stack!, entry.stack!.current);
       gotoCard(entry.stack!.current);
     });
@@ -584,8 +682,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     fillSelect.onChange(syncFill);
     syncFill();
 
-    if (!(await customDialog({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" })))
-      return;
+    if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" }))) return;
     object.shape = typeSelect.getValue();
     object.stroke = strokeColor.getValue();
     object.strokeWidth = Number(strokeWidth.getValue()) || 1;
@@ -714,7 +811,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     linkSelect.onChange(syncRows);
     syncRows();
 
-    const dialog = customDialog({
+    const dialog = dlg.custom({
       title: "Button",
       body,
       okLabel: "OK",
@@ -740,7 +837,6 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const frame = entry.win.frame();
     const oldSize = { width: frame.width, height: frame.height };
     const stack = entry.stack!;
-    entry.win.setGeometry({ width: stack.width + 16, height: stack.height + 44 });
     const playState = {
       stop: (): void => {
         if (entry.playState !== playState) return;
@@ -754,7 +850,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       },
     };
     entry.playState = playState;
+    // Swap to the play chrome BEFORE sizing: `sync()` hides the authoring
+    // toolbars and shows the play bar synchronously, so the measurement below
+    // sees the layout the card will actually live in. The window system then
+    // measures everything between the frame edge and the stage — its own
+    // titlebar and borders, and the play bar the app stacked above the stage —
+    // so the card lands at exactly stack.width x stack.height.
     sync();
+    entry.win.sizeToContent(entry.view.stageHost, stack.width, stack.height);
     playScriptsPromise = import("./script.ts").then(({ createScriptSession }) => {
       const session = createScriptSession({
         go: (index: number) => gotoCard(index, false),
@@ -807,7 +910,10 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history = createHistory({
       snapshot: () => serializeStack(entry.stack!),
       restore: (snapshot: string) => {
+        abandonTextEdit();
+        endPainting();
         entry.stack = parseStack(snapshot);
+        author.selection.set([]);
         sync();
       },
       equals: (a: string, b: string) => stripSlideNav(a) === stripSlideNav(b),
@@ -816,7 +922,10 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
     entry.history.sync();
     entry.goto = (index) => gotoCard(index);
+    entry.endPaint = endPainting;
     entry.applyCollab = async () => {
+      abandonTextEdit();
+      endPainting();
       author.selection.set([]);
       sync();
     };
@@ -854,6 +963,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     updateStatusLabel,
     scheduleSave,
     flushSave,
+    abandonTextEdit,
     newCard,
     newBackground,
     duplicateCard,
@@ -884,6 +994,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       return host.exportPdf(mapSlideDocument(entry.stack));
     },
     applyCollab: async () => {
+      abandonTextEdit();
+      endPainting();
       author.selection.set([]);
       sync();
     },

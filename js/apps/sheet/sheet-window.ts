@@ -302,7 +302,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     }
     if (!entry.writable) return;
     if (action.type === "edit-request") {
-      void editFancyTextById(entry.state.images, action.imageId).then((images) => {
+      void editFancyTextById(entry.state.images, action.imageId, entry.win).then((images) => {
         if (!images || disposed) return;
         entry.history?.record();
         entry.state.images = images;
@@ -498,8 +498,8 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     ready,
     applyStyle,
     applyFmt,
-    insertClipart: () => addImage(insertClipart(() => positionOf(entry))),
-    insertFancyText: () => addImage(insertFancyText(() => positionOf(entry))),
+    insertClipart: () => addImage(insertClipart(() => positionOf(entry), entry.win)),
+    insertFancyText: () => addImage(insertFancyText(() => positionOf(entry), entry.win)),
     flushSave,
     scheduleSave,
     applyWritability,

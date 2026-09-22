@@ -49,6 +49,8 @@ export interface SlideShareEntry {
     current: number;
   };
   applyCollab?: () => Promise<void> | void;
+  /** Commit an in-progress stroke before remote cards replace the stack. */
+  endPaint?: () => void;
 }
 
 const collab = createYoreLink<SlideShareEntry>({
@@ -65,6 +67,10 @@ const collab = createYoreLink<SlideShareEntry>({
     let applyQueued = false;
 
     async function applyRemote() {
+      // Commit the open stroke into Yjs before this turn is marked remote.
+      // push() no-ops while applyingRemote is set, and the card replace below
+      // would otherwise drop a stroke that never left the local stack.
+      entry.endPaint?.();
       applyingRemote = true;
       try {
         const stack = entry.stack;

@@ -118,6 +118,9 @@ function flip(
 
 function setHidden(windows: readonly WindowHandle[], hidden: boolean): void {
   for (const window of windows) {
+    // The scale overlay owns these pixels now; a settling wobble must not
+    // keep drawing them, nor hand the host back mid-animation.
+    if (hidden) cancelWobble(native(window), false);
     native(window).style.visibility = hidden ? "hidden" : "";
     windowEffectsCompositor.skip(window, hidden);
   }
@@ -298,6 +301,9 @@ async function genieMinimize(
     rect: snapshot.rect,
     onPrimed: () => {
       for (const member of members) {
+        // Genie owns these pixels now; a settling wobble must not keep
+        // drawing them, nor hand the host back mid-warp when it finishes.
+        cancelWobble(native(member), false);
         native(member).style.visibility = "hidden";
         windowEffectsCompositor.skip(member, true);
       }
@@ -564,8 +570,11 @@ async function morphResize(window: WindowHandle, apply: () => void): Promise<voi
   canvas.remove();
 }
 
-function wobble(window: WindowHandle, grab: { readonly x: number; readonly y: number } | null) {
-  return beginWobble(native(window), grab);
+function wobble(
+  windows: readonly WindowHandle[],
+  grab: { readonly x: number; readonly y: number } | null,
+) {
+  return beginWobble(windows.map(native), grab);
 }
 
 const domWindowEffects: WindowEffectsHost = {

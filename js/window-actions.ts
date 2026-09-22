@@ -154,7 +154,11 @@ function clusterHasDirty(win: WindowHandle): boolean {
 }
 
 function confirmDiscardChanges(win: WindowHandle): Promise<boolean> {
+  // The canonical sheet: a question about ONE window's unsaved work, attached
+  // to that window so every other window stays usable while it's up. (Off
+  // screen — quitApp on a minimized window — openDialog falls back to modal.)
   return confirmDialog(`"${win.label()}" has unsaved changes. Close anyway?`, {
+    parent: win,
     title: "Unsaved changes",
     okLabel: "Close",
     cancelLabel: "Cancel",

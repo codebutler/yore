@@ -16,7 +16,8 @@
 // peer that finishes joining a second after the dialog opens appears in the
 // list without a re-open, and one that goes stale drops out of it.
 
-import { customDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../bus.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import {
@@ -43,7 +44,7 @@ interface ServerRow {
  * Ask the user which computer to open a shell on. Resolves to a 64-hex
  * system pubkey, or null if they cancelled / picked nothing.
  */
-export async function pickRemoteServer(): Promise<string | null> {
+export async function pickRemoteServer(parent: Window | null = null): Promise<string | null> {
   const servers = signal<ServerRow[]>([]);
   const clicked = signal<string | null>(null);
   const typed = signal<string>("");
@@ -142,7 +143,8 @@ export async function pickRemoteServer(): Promise<string | null> {
     .child(manual)
     .child(notice);
 
-  const dlg = customDialog({
+  // Opened from a terminal window's "+" menu, so it sheets onto that window.
+  const dlg = dialogsFor(parent).custom({
     title: "Remote shell",
     body,
     okLabel: "Connect",

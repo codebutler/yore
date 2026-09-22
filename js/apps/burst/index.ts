@@ -113,7 +113,15 @@ function newEntry(path: string | null, win: BurstWin, view: BurstViewHandle): Bu
 // Bind the controller to the view's vector canvas and rail, then load the
 // document and initialize panels/history.
 function attachDriver(entry: BurstEntry): Promise<void> {
-  entry.driver = createBurstDriver({ canvas: entry.view.canvas, rail: entry.view.railHost }, entry);
+  entry.driver = createBurstDriver(
+    {
+      canvas: entry.view.canvas,
+      props: entry.view.propsHost,
+      layers: entry.view.layersHost,
+      layerTools: entry.view.layerToolsHost,
+    },
+    entry,
+  );
   return entry.driver.ready;
 }
 
@@ -138,6 +146,8 @@ export function create() {
     extraMenuItems: (win: BurstWin) => {
       const entry = getWindowInstance(win, burstWindowInstanceKey);
       return [
+        { separator: true },
+        { label: "View", items: () => entry?.view.dock.viewMenuItems() ?? [] },
         { separator: true },
         {
           label: entry?.share ? "Stop YoreLink" : "YoreLink…",

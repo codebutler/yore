@@ -24,21 +24,23 @@ export const HANDLE_NEAR_PX = 28; // show a handle when the pointer is this clos
 
 export interface ToolSpec {
   id: string;
-  glyph: string;
+  /** Bare icon name — the same sprites the classic template used. */
+  icon: string;
   label: string;
+  /** Single-key shortcut (no modifier), shown in the palette tooltip. */
+  shortcut: string;
 }
 
-// The 8 tools, in toolbox order (2-col grid). Glyphs are the same px- sprites
-// the classic template used.
+// The 8 tools, in toolbox order (2-col grid).
 export const TOOLS: ToolSpec[] = [
-  { id: "pencil", glyph: "px-pencil-hn", label: "Pencil" },
-  { id: "brush", glyph: "px-paint-brush", label: "Brush" },
-  { id: "eraser", glyph: "px-paint-eraser", label: "Eraser" },
-  { id: "fill", glyph: "px-fill-half", label: "Fill" },
-  { id: "picker", glyph: "px-paint-eyedropper", label: "Pick color" },
-  { id: "line", glyph: "px-paint-line", label: "Line" },
-  { id: "rect", glyph: "px-square", label: "Rectangle" },
-  { id: "ellipse", glyph: "px-circle", label: "Ellipse" },
+  { id: "pencil", icon: "pencil-hn", label: "Pencil", shortcut: "P" },
+  { id: "brush", icon: "paint-brush", label: "Brush", shortcut: "B" },
+  { id: "eraser", icon: "paint-eraser", label: "Eraser", shortcut: "E" },
+  { id: "fill", icon: "fill-half", label: "Fill", shortcut: "F" },
+  { id: "picker", icon: "paint-eyedropper", label: "Pick color", shortcut: "K" },
+  { id: "line", icon: "paint-line", label: "Line", shortcut: "L" },
+  { id: "rect", icon: "square", label: "Rectangle", shortcut: "R" },
+  { id: "ellipse", icon: "circle", label: "Ellipse", shortcut: "O" },
 ];
 
 export interface SizeSpec {
@@ -56,16 +58,9 @@ export const SIZES: SizeSpec[] = [
 ];
 
 // Single-key tool shortcuts (no modifier), matching the classic onKey switch.
-export const TOOL_KEYS: Record<string, string> = {
-  p: "pencil",
-  b: "brush",
-  e: "eraser",
-  f: "fill",
-  k: "picker",
-  l: "line",
-  r: "rect",
-  o: "ellipse",
-};
+export const TOOL_KEYS: Record<string, string> = Object.fromEntries(
+  TOOLS.map((t) => [t.shortcut.toLowerCase(), t.id]),
+);
 
 const TOOL_LABELS: Record<string, string> = Object.fromEntries(TOOLS.map((t) => [t.id, t.label]));
 

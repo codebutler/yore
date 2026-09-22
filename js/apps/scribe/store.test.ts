@@ -10,9 +10,20 @@ import {
   WREN_ERROR_STACK_TRACE,
   clampSplit,
   pathLabel,
+  dropDeadVM,
   SPLIT_MIN,
   SPLIT_MAX,
 } from "./store.ts";
+
+describe("dropDeadVM", () => {
+  test("keeps a live handle and drops one whose worker has died", () => {
+    const live = { alive: () => true };
+    const dead = { alive: () => false };
+    expect(dropDeadVM(live)).toBe(live);
+    expect(dropDeadVM(dead)).toBeNull();
+    expect(dropDeadVM(null)).toBeNull();
+  });
+});
 
 describe("clampSplit", () => {
   test("passes through values inside the range", () => {

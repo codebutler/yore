@@ -1,0 +1,19 @@
+blog/2026-09-22-wobbly-resize-lag.md
+  s_85c00c3ea6dd4e::t_dff347c597d57a 1-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6f63b9ec43caaf423f47d3edfecfdff0a9837790",
+  "prompts": {},
+  "sessions": {
+    "s_85c00c3ea6dd4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee932730-8d01-49c1-a0fc-73a01dfdf473",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

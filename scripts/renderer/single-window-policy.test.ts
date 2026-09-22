@@ -1,35 +1,20 @@
 import { compareCalculatorGeometry } from "./compare-calculator-geometry.mjs";
+import { renderCalculatorScenario } from "../render-calc.mjs";
 import domGeometry from "./fixtures/calculator-dom.json";
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
 import { PNG } from "pngjs";
 
-// Every test here spawns a fresh Bun process that loads the whole module
-// graph plus CanvasKit's wasm. That measured 3-7s per test on a 2-vCPU
-// runner, so Bun's 5s default timed out whenever the suite ran under load.
-// File-scoped.
-setDefaultTimeout(60_000);
-
-test("isolated host handles real frame-control clicks and renders visibility transitions", () => {
+// Scenarios run in this process and reuse one compiled CanvasKit. Spawning a
+// fresh `bun` per scenario cold-started the renderer at 2–4s and tripped bun's
+// 5s default whenever the runner was busy: the child was killed and `status`
+// came back null. Sharing the host removes that race; the assertions are unchanged.
+test("isolated host handles real frame-control clicks and renders visibility transitions", async () => {
   const out = mkdtempSync(join(tmpdir(), "yore-frame-policy-"));
   try {
-    const run = spawnSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../render-calc.mjs", import.meta.url)),
-        "--out",
-        out,
-        "--scenario",
-        "frame",
-      ],
-      { encoding: "utf8" },
-    );
-    expect(run.stderr).toBe("");
-    expect(run.status).toBe(0);
+    await renderCalculatorScenario({ out, scenario: "frame" });
     const result = JSON.parse(readFileSync(join(out, "result.json"), "utf8"));
     expect(result.browserGlobals).toBe(false);
     expect(result.hostState).toEqual({ closed: false, minimized: false });
@@ -99,7 +84,7 @@ test("isolated host handles real frame-control clicks and renders visibility tra
   }
 });
 
-test("light and dark CPU hosts share logical geometry at different backing scales", () => {
+test("light and dark CPU hosts share logical geometry at different backing scales", async () => {
   const out = mkdtempSync(join(tmpdir(), "yore-theme-render-"));
   try {
     const results = [];
@@ -108,23 +93,12 @@ test("light and dark CPU hosts share logical geometry at different backing scale
       ["dark", "2", [21, 30, 44, 255]],
     ] as const) {
       const directory = join(out, theme);
-      const run = spawnSync(
-        process.execPath,
-        [
-          fileURLToPath(new URL("../render-calc.mjs", import.meta.url)),
-          "--out",
-          directory,
-          "--theme",
-          theme,
-          "--scale",
-          scale,
-          "--scenario",
-          "keyboard",
-        ],
-        { encoding: "utf8" },
-      );
-      expect(run.stderr).toBe("");
-      expect(run.status).toBe(0);
+      await renderCalculatorScenario({
+        out: directory,
+        theme,
+        scale: Number(scale),
+        scenario: "keyboard",
+      });
       const result = JSON.parse(readFileSync(join(directory, "result.json"), "utf8"));
       expect(result.display).toBe("56");
       expect(result.theme).toBe(theme);
@@ -148,22 +122,10 @@ test("light and dark CPU hosts share logical geometry at different backing scale
   }
 });
 
-test("calculator operation scenarios paint results and clear the pending operator", () => {
+test("calculator operation scenarios paint results and clear the pending operator", async () => {
   const out = mkdtempSync(join(tmpdir(), "yore-calc-operations-"));
   try {
-    const run = spawnSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../render-calc.mjs", import.meta.url)),
-        "--out",
-        out,
-        "--scenario",
-        "operations",
-      ],
-      { encoding: "utf8" },
-    );
-    expect(run.stderr).toBe("");
-    expect(run.status).toBe(0);
+    await renderCalculatorScenario({ out, scenario: "operations" });
     const result = JSON.parse(readFileSync(join(out, "result.json"), "utf8"));
     const records = result.trace.filter(
       (sample: { type: string }) => sample.type === "operation-result",

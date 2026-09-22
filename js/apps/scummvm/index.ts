@@ -27,10 +27,10 @@ export function create() {
       app: "scummvm",
       title: "ScummVM",
       singleton: true,
-      // 640×480 stage + 1px borders / 20px titlebar — same math as DOOM.
-      width: 642,
-      height: 502,
-      exactInitialSize: true,
+      // The 640×480 stage IS the body; the window system measures its own
+      // titlebar/borders (the old 642×502 frame constants were a pixel out).
+      contentWidth: 640,
+      contentHeight: 480,
       minWidth: 420,
       minHeight: 340,
     },

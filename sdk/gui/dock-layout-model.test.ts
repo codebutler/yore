@@ -1,0 +1,593 @@
+import { describe, expect, test } from "bun:test";
+import {
+  DOCK_CENTER,
+  DOCK_DEFAULT_PX,
+  DOCK_GUIDE_SIZE,
+  DOCK_MIN_PX,
+  activatePanel,
+  anchorOf,
+  closePanel,
+  dockCenter,
+  dockLayout,
+  dockPanel,
+  dockSplit,
+  dockTabs,
+  dropRect,
+  groupsIn,
+  guidesAt,
+  hitTest,
+  isPanelVisible,
+  nodeAt,
+  normalize,
+  panelsIn,
+  parse,
+  pathOfPanel,
+  reconcile,
+  reorderTab,
+  resizeSplit,
+  serialize,
+  showPanel,
+  violations,
+  type DockHitRects,
+  type DockLayoutValue,
+  type DockSide,
+  type DockSplit,
+  type DockTabs,
+  type DropTarget,
+} from "./dock-layout-model.ts";
+
+/** Burst's shape: center | (props over layers). */
+function burst(): DockLayoutValue {
+  return dockLayout(
+    dockSplit(
+      "x",
+      [dockCenter(), dockSplit("y", [dockTabs(["props"]), dockTabs(["layers"])], [1, 1])],
+      [1, 200],
+    ),
+  );
+}
+
+function shape(value: DockLayoutValue): unknown {
+  const walk = (node: DockLayoutValue["root"]): unknown =>
+    node.kind === "center"
+      ? "C"
+      : node.kind === "tabs"
+        ? node.panels.join("+")
+        : { [node.axis]: node.children.map(walk) };
+  return walk(value.root);
+}
+
+describe("normalize", () => {
+  test("a well-formed layout is returned unchanged, by identity", () => {
+    const value = burst();
+    expect(normalize(value)).toBe(value);
+    expect(violations(value)).toEqual([]);
+  });
+
+  test("collapses single-child splits and drops empty groups", () => {
+    const value = dockLayout(
+      dockSplit(
+        "x",
+        [dockCenter(), dockSplit("y", [dockTabs([]), dockTabs(["a"])], [1, 1])],
+        [1, 1],
+      ),
+    );
+    expect(shape(value)).toEqual({ x: ["C", "a"] });
+    expect(violations(value)).toEqual([]);
+  });
+
+  test("merges same-axis nested weight splits proportionally into the slot", () => {
+    const value = dockLayout(
+      dockSplit(
+        "x",
+        [dockCenter(), dockSplit("x", [dockTabs(["a"]), dockTabs(["b"])], [1, 3])],
+        [1, 400],
+      ),
+    );
+    expect(shape(value)).toEqual({ x: ["C", "a", "b"] });
+    expect((value.root as DockSplit).sizes).toEqual([1, 100, 300]);
+  });
+
+  test("guarantees exactly one center", () => {
+    const none = dockLayout(dockTabs(["a"]));
+    expect(violations(none)).toEqual([]);
+    expect(shape(none)).toEqual({ x: ["C", "a"] });
+    const two = dockLayout(
+      dockSplit("x", [dockCenter(), dockTabs(["a"]), dockCenter()], [1, 9, 1]),
+    );
+    expect(shape(two)).toEqual({ x: ["C", "a"] });
+  });
+
+  test("de-duplicates panels and keeps hidden disjoint from the tree", () => {
+    const value = dockLayout(
+      dockSplit("x", [dockCenter(), dockTabs(["a", "a", "b"]), dockTabs(["b"])], [1, 100, 100]),
+      ["a", "z", "z"],
+    );
+    expect(panelsIn(value.root)).toEqual(["a", "b"]);
+    expect(value.hidden).toEqual(["z"]);
+    expect(violations(value)).toEqual([]);
+  });
+
+  test("clamps pixel sizes to the minimum and repairs the active tab", () => {
+    const value = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["a", "b"], "gone")], [7, 3]));
+    const root = value.root as DockSplit;
+    expect(root.sizes).toEqual([1, DOCK_MIN_PX]);
+    expect((root.children[1] as DockTabs).active).toBe("a");
+  });
+});
+
+describe("dockPanel", () => {
+  const sides: DockSide[] = ["left", "right", "top", "bottom"];
+
+  test("outer edges wrap the whole layout", () => {
+    const expected: Record<DockSide, unknown> = {
+      left: { x: ["layers", "C", "props"] },
+      right: { x: ["C", "props", "layers"] },
+      top: { y: ["layers", { x: ["C", "props"] }] },
+      bottom: { y: [{ x: ["C", "props"] }, "layers"] },
+    };
+    for (const side of sides) {
+      const next = dockPanel(burst(), "layers", { kind: "edge", side });
+      expect(shape(next)).toEqual(expected[side]);
+      expect(violations(next)).toEqual([]);
+    }
+  });
+
+  test("an edge panel next to the center is a pixel slot", () => {
+    const next = dockPanel(burst(), "layers", { kind: "edge", side: "left" });
+    expect((next.root as DockSplit).sizes).toEqual([DOCK_DEFAULT_PX, 1, 200]);
+  });
+
+  test("center edges dock adjacent to the well", () => {
+    const expected: Record<DockSide, unknown> = {
+      left: { x: ["layers", "C", "props"] },
+      right: { x: ["C", "layers", "props"] },
+      top: { x: [{ y: ["layers", "C"] }, "props"] },
+      bottom: { x: [{ y: ["C", "layers"] }, "props"] },
+    };
+    for (const side of sides) {
+      const next = dockPanel(burst(), "layers", { kind: "centerEdge", side });
+      expect(shape(next)).toEqual(expected[side]);
+      expect(violations(next)).toEqual([]);
+    }
+  });
+
+  test("the five compass zones of a group", () => {
+    const propsPath = pathOfPanel(burst().root, "props")!;
+    const expected: Record<DockSide | "center", unknown> = {
+      center: { x: ["C", "props+layers"] },
+      left: { x: ["C", "layers", "props"] },
+      right: { x: ["C", "props", "layers"] },
+      top: { x: ["C", { y: ["layers", "props"] }] },
+      bottom: { x: ["C", { y: ["props", "layers"] }] },
+    };
+    for (const zone of [...sides, "center"] as const) {
+      const next = dockPanel(burst(), "layers", { kind: "group", groupPath: propsPath, zone });
+      expect(shape(next)).toEqual(expected[zone]);
+      expect(violations(next)).toEqual([]);
+    }
+  });
+
+  test("splitting a 200px rail horizontally halves the slot", () => {
+    const propsPath = pathOfPanel(burst().root, "props")!;
+    const next = dockPanel(burst(), "layers", {
+      kind: "group",
+      groupPath: propsPath,
+      zone: "left",
+    });
+    expect((next.root as DockSplit).sizes).toEqual([1, 100, 100]);
+  });
+
+  test("tabbing activates the moved panel; dragging back out restores a split", () => {
+    const propsPath = pathOfPanel(burst().root, "props")!;
+    const tabbed = dockPanel(burst(), "layers", {
+      kind: "group",
+      groupPath: propsPath,
+      zone: "center",
+    });
+    const group = nodeAt(tabbed.root, pathOfPanel(tabbed.root, "layers")!) as DockTabs;
+    expect(group.active).toBe("layers");
+    const back = dockPanel(tabbed, "layers", {
+      kind: "group",
+      groupPath: pathOfPanel(tabbed.root, "props")!,
+      zone: "bottom",
+    });
+    expect(shape(back)).toEqual(shape(burst()));
+  });
+
+  test("dropping a lone panel on its own group is a no-op", () => {
+    const value = burst();
+    const path = pathOfPanel(value.root, "layers")!;
+    for (const zone of [...sides, "center"] as const) {
+      expect(dockPanel(value, "layers", { kind: "group", groupPath: path, zone })).toBe(value);
+    }
+  });
+
+  test("docking a hidden panel un-hides it", () => {
+    const closed = closePanel(burst(), "layers");
+    const next = dockPanel(closed, "layers", { kind: "edge", side: "bottom" });
+    expect(next.hidden).toEqual([]);
+    expect(next.lastPosition.layers).toBeUndefined();
+    expect(isPanelVisible(next, "layers")).toBe(true);
+  });
+
+  test("untouched subtrees keep their identity", () => {
+    const value = dockLayout(
+      dockSplit(
+        "x",
+        [
+          dockSplit("y", [dockTabs(["a"]), dockTabs(["b"])], [1, 1]),
+          dockCenter(),
+          dockSplit("y", [dockTabs(["c"]), dockTabs(["d"])], [1, 1]),
+        ],
+        [150, 1, 200],
+      ),
+    );
+    const left = (value.root as DockSplit).children[0];
+    const next = dockPanel(value, "d", {
+      kind: "group",
+      groupPath: pathOfPanel(value.root, "c")!,
+      zone: "center",
+    });
+    expect((next.root as DockSplit).children[0]).toBe(left!);
+  });
+});
+
+describe("close / show", () => {
+  test("reopens beside its old neighbour at its old size", () => {
+    const resized = resizeSplit(burst(), [1], [3, 1]);
+    const closed = closePanel(resized, "props");
+    expect(shape(closed)).toEqual({ x: ["C", "layers"] });
+    expect(closed.hidden).toEqual(["props"]);
+    const shown = showPanel(closed, "props");
+    expect(shape(shown)).toEqual(shape(burst()));
+    const rail = nodeAt(shown.root, [1]) as DockSplit;
+    expect(rail.sizes[0]! / rail.sizes[1]!).toBeCloseTo(3);
+    expect(shown.hidden).toEqual([]);
+  });
+
+  test("reopens into its old tab group at its old index", () => {
+    const tabbed = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["a", "b", "c"])], [1, 200]));
+    const shown = showPanel(closePanel(tabbed, "b"), "b");
+    expect((nodeAt(shown.root, [1]) as DockTabs).panels).toEqual(["a", "b", "c"]);
+  });
+
+  test("a pixel slot beside the center comes back at its width", () => {
+    const value = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["a"])], [1, 333]));
+    const shown = showPanel(closePanel(value, "a"), "a");
+    expect((shown.root as DockSplit).sizes).toEqual([1, 333]);
+  });
+
+  test("falls back to the default layout, then to the right edge", () => {
+    const bare = dockLayout(dockCenter(), []);
+    expect(shape(showPanel(bare, "layers", burst()))).toEqual({ x: ["C", "layers"] });
+    expect(shape(showPanel(bare, "mystery"))).toEqual({ x: ["C", "mystery"] });
+  });
+
+  test("closing both panels and reopening in the other order still lands", () => {
+    let value = closePanel(closePanel(burst(), "props"), "layers");
+    expect(shape(value)).toBe("C");
+    value = showPanel(showPanel(value, "props", burst()), "layers", burst());
+    expect(violations(value)).toEqual([]);
+    expect(panelsIn(value.root).sort()).toEqual(["layers", "props"]);
+  });
+
+  test("anchorOf names the neighbouring subtree's leaves", () => {
+    expect(anchorOf(burst().root, "props")).toEqual({
+      kind: "beside",
+      of: ["layers"],
+      side: "top",
+      share: 0.5,
+    });
+    const value = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["a"])], [1, 200]));
+    expect(anchorOf(value.root, "a")).toEqual({
+      kind: "beside",
+      of: [DOCK_CENTER],
+      side: "right",
+      px: 200,
+    });
+  });
+});
+
+describe("activate / resize / reorder", () => {
+  test("activatePanel", () => {
+    const value = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["a", "b"])], [1, 200]));
+    expect(activatePanel(value, "a")).toBe(value);
+    const next = activatePanel(value, "b");
+    expect((nodeAt(next.root, [1]) as DockTabs).active).toBe("b");
+    expect(activatePanel(value, "nope")).toBe(value);
+  });
+
+  test("resizeSplit clamps and rejects malformed sizes", () => {
+    const value = burst();
+    expect((resizeSplit(value, [], [1, 10]).root as DockSplit).sizes).toEqual([1, DOCK_MIN_PX]);
+    expect(resizeSplit(value, [], [1])).toBe(value);
+    expect(resizeSplit(value, [], [1, Number.NaN])).toBe(value);
+    expect(resizeSplit(value, [0], [1, 1])).toBe(value);
+  });
+
+  test("resizeSplit leaves sibling subtrees alone", () => {
+    const value = burst();
+    const rail = (value.root as DockSplit).children[1];
+    expect((resizeSplit(value, [], [1, 260]).root as DockSplit).children[1]).toBe(rail!);
+  });
+
+  test("reorderTab", () => {
+    const value = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["a", "b", "c"])], [1, 200]));
+    const next = reorderTab(value, [1], "c", 0);
+    expect((nodeAt(next.root, [1]) as DockTabs).panels).toEqual(["c", "a", "b"]);
+    expect(reorderTab(value, [1], "a", 0)).toBe(value);
+    expect(reorderTab(value, [1], "zzz", 0)).toBe(value);
+  });
+});
+
+describe("reconcile", () => {
+  test("drops unknown ids everywhere", () => {
+    const value = closePanel(
+      dockLayout(
+        dockSplit(
+          "x",
+          [dockCenter(), dockTabs(["props", "old"]), dockTabs(["gone"])],
+          [1, 200, 200],
+        ),
+      ),
+      "gone",
+    );
+    const next = reconcile(value, ["props"], burst());
+    expect(shape(next)).toEqual({ x: ["C", "props"] });
+    expect(next.hidden).toEqual([]);
+    expect(next.lastPosition).toEqual({});
+  });
+
+  test("places a newly registered panel where the default has it", () => {
+    const old = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props"])], [1, 240]));
+    const next = reconcile(old, ["props", "layers"], burst());
+    expect(shape(next)).toEqual(shape(burst()));
+  });
+
+  test("a panel the default closes arrives closed", () => {
+    const fallback = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props"])], [1, 200]), [
+      "output",
+    ]);
+    const next = reconcile(fallback, ["props", "output", "extra"], fallback);
+    expect(next.hidden).toEqual(["output"]);
+    expect(isPanelVisible(next, "extra")).toBe(true);
+  });
+
+  test("an already-reconciled layout is unchanged by identity", () => {
+    const value = burst();
+    expect(reconcile(value, ["props", "layers"], value)).toBe(value);
+  });
+});
+
+describe("serialize / parse", () => {
+  test("round-trips, including closed panels and their anchors", () => {
+    const value = closePanel(resizeSplit(burst(), [], [1, 310]), "layers");
+    expect(parse(serialize(value), burst())).toEqual(value);
+  });
+
+  test("anything unreadable yields the fallback and never throws", () => {
+    const fallback = burst();
+    const bad = [
+      null,
+      undefined,
+      "",
+      "{",
+      "null",
+      "[]",
+      "42",
+      JSON.stringify({ version: 2, root: { kind: "center" } }),
+      JSON.stringify({ version: 1 }),
+      JSON.stringify({ version: 1, root: { kind: "nope" } }),
+      JSON.stringify({ version: 1, root: { kind: "tabs", panels: [1, 2] } }),
+      JSON.stringify({ version: 1, root: { kind: "split", axis: "z", children: [], sizes: [] } }),
+      JSON.stringify({
+        version: 1,
+        root: { kind: "split", axis: "x", children: [{ kind: "center" }], sizes: [1, 2] },
+      }),
+      JSON.stringify({
+        version: 1,
+        root: { kind: "split", axis: "x", children: [{ kind: "center" }], sizes: [-4] },
+      }),
+    ];
+    for (const text of bad) expect(parse(text, fallback)).toBe(fallback);
+  });
+
+  test("a readable but sloppy blob is normalized", () => {
+    const text = JSON.stringify({
+      version: 1,
+      root: { kind: "tabs", panels: ["a", "a"], active: "zzz" },
+      hidden: ["a", 7, "b"],
+      lastPosition: { b: { kind: "bogus" }, c: { kind: "tab", beside: "a", index: 0 } },
+    });
+    const value = parse(text, burst());
+    expect(violations(value)).toEqual([]);
+    expect(shape(value)).toEqual({ x: ["C", "a"] });
+    expect(value.hidden).toEqual(["b"]);
+    expect(Object.keys(value.lastPosition)).toEqual(["c"]);
+  });
+
+  test("a deeply nested blob is rejected rather than overflowing", () => {
+    let node: unknown = { kind: "center" };
+    for (let i = 0; i < 200; i++)
+      node = { kind: "split", axis: i % 2 ? "x" : "y", children: [node], sizes: [1] };
+    expect(parse(JSON.stringify({ version: 1, root: node }), burst())).toEqual(burst());
+  });
+});
+
+describe("hit testing", () => {
+  const rects: DockHitRects = {
+    bounds: { left: 0, top: 0, width: 800, height: 600 },
+    center: { left: 0, top: 0, width: 600, height: 600 },
+    groups: [
+      { path: [1, 0], rect: { left: 600, top: 0, width: 200, height: 300 } },
+      { path: [1, 1], rect: { left: 600, top: 300, width: 200, height: 300 } },
+    ],
+  };
+  const step = DOCK_GUIDE_SIZE + 2;
+
+  test("the five zones of a group's compass", () => {
+    const [cx, cy] = [700, 150];
+    const at = (dx: number, dy: number) => hitTest(rects, cx + dx, cy + dy);
+    const group = (zone: DockSide | "center"): DropTarget => ({
+      kind: "group",
+      groupPath: [1, 0],
+      zone,
+    });
+    expect(at(0, 0)).toEqual(group("center"));
+    expect(at(-step, 0)).toEqual(group("left"));
+    expect(at(step, 0)).toEqual(group("right"));
+    expect(at(0, -step)).toEqual(group("top"));
+    expect(at(0, step)).toEqual(group("bottom"));
+    expect(at(-step, -step)).toBeNull();
+    expect(hitTest(rects, 700, 450)).toEqual({ kind: "group", groupPath: [1, 1], zone: "center" });
+  });
+
+  test("the center well offers four edges and no tab zone", () => {
+    expect(hitTest(rects, 300, 300)).toBeNull();
+    expect(hitTest(rects, 300 - step, 300)).toEqual({ kind: "centerEdge", side: "left" });
+    expect(hitTest(rects, 300 + step, 300)).toEqual({ kind: "centerEdge", side: "right" });
+    expect(hitTest(rects, 300, 300 - step)).toEqual({ kind: "centerEdge", side: "top" });
+    expect(hitTest(rects, 300, 300 + step)).toEqual({ kind: "centerEdge", side: "bottom" });
+  });
+
+  test("the four outer-edge guides", () => {
+    expect(hitTest(rects, 20, 300)).toEqual({ kind: "edge", side: "left" });
+    expect(hitTest(rects, 780, 300)).toEqual({ kind: "edge", side: "right" });
+    expect(hitTest(rects, 400, 20)).toEqual({ kind: "edge", side: "top" });
+    expect(hitTest(rects, 400, 580)).toEqual({ kind: "edge", side: "bottom" });
+  });
+
+  test("outside everything, and off any guide, is null", () => {
+    expect(hitTest(rects, -50, -50)).toBeNull();
+    expect(hitTest(rects, 100, 100)).toBeNull();
+  });
+
+  test("guidesAt lists edges always, and a compass only over a target", () => {
+    expect(guidesAt(rects, -50, -50)).toHaveLength(4);
+    expect(guidesAt(rects, 700, 150)).toHaveLength(9);
+    expect(guidesAt(rects, 300, 300)).toHaveLength(8);
+  });
+
+  test("dropRect previews the area a drop would take", () => {
+    expect(dropRect(rects, { kind: "edge", side: "left" })).toEqual({
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 600,
+    });
+    expect(dropRect(rects, { kind: "edge", side: "bottom" })).toEqual({
+      left: 0,
+      top: 400,
+      width: 800,
+      height: 200,
+    });
+    expect(dropRect(rects, { kind: "centerEdge", side: "right" })).toEqual({
+      left: 400,
+      top: 0,
+      width: 200,
+      height: 600,
+    });
+    expect(dropRect(rects, { kind: "group", groupPath: [1, 0], zone: "center" })).toEqual(
+      rects.groups[0]!.rect,
+    );
+    expect(dropRect(rects, { kind: "group", groupPath: [1, 0], zone: "top" })).toEqual({
+      left: 600,
+      top: 0,
+      width: 200,
+      height: 150,
+    });
+    expect(dropRect(rects, { kind: "group", groupPath: [9], zone: "top" })).toBeNull();
+  });
+});
+
+describe("fuzz", () => {
+  // Deterministic LCG so a failure reproduces.
+  function rng(seed: number) {
+    let state = seed >>> 0;
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 0x100000000;
+    };
+  }
+
+  test("random operation sequences never violate the invariants", () => {
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    const sides: DockSide[] = ["left", "right", "top", "bottom"];
+    const fallback = dockLayout(
+      dockSplit(
+        "x",
+        [
+          dockTabs(["a", "b"]),
+          dockCenter(),
+          dockSplit("y", [dockTabs(["c"]), dockTabs(["d", "e"])], [2, 1]),
+        ],
+        [180, 1, 220],
+      ),
+      ["f"],
+    );
+    for (let seed = 1; seed <= 60; seed++) {
+      const random = rng(seed);
+      const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
+      let value = fallback;
+      for (let step = 0; step < 120; step++) {
+        const panel = pick(ids);
+        const op = Math.floor(random() * 8);
+        if (op === 0) value = dockPanel(value, panel, { kind: "edge", side: pick(sides) });
+        else if (op === 1)
+          value = dockPanel(value, panel, { kind: "centerEdge", side: pick(sides) });
+        else if (op === 2) {
+          const groups = groupsIn(value.root);
+          if (groups.length) {
+            value = dockPanel(value, panel, {
+              kind: "group",
+              groupPath: pick(groups).path,
+              zone: pick([...sides, "center"] as const),
+            });
+          }
+        } else if (op === 3) value = closePanel(value, panel);
+        else if (op === 4) value = showPanel(value, panel, fallback);
+        else if (op === 5) value = activatePanel(value, panel);
+        else if (op === 6) {
+          const groups = groupsIn(value.root);
+          if (groups.length) {
+            const group = pick(groups);
+            value = reorderTab(
+              value,
+              group.path,
+              pick(group.group.panels),
+              Math.floor(random() * 4),
+            );
+          }
+        } else {
+          const splits: number[][] = [];
+          const walk = (node: DockLayoutValue["root"], path: number[]) => {
+            if (node.kind !== "split") return;
+            splits.push(path);
+            node.children.forEach((child, i) => walk(child, [...path, i]));
+          };
+          walk(value.root, []);
+          if (splits.length) {
+            const path = pick(splits);
+            const split = nodeAt(value.root, path) as DockSplit;
+            value = resizeSplit(
+              value,
+              path,
+              split.sizes.map(() => random() * 500 + 0.001),
+            );
+          }
+        }
+        const problems = violations(value);
+        if (problems.length) {
+          throw new Error(`seed ${seed} step ${step} op ${op} ${panel}: ${problems.join("; ")}`);
+        }
+        // Every id is in exactly one place, and nothing is invented.
+        const placed = [...panelsIn(value.root), ...value.hidden].sort();
+        expect(placed).toEqual([...new Set(placed)]);
+        for (const id of placed) expect(ids).toContain(id);
+        // The value survives a persistence round trip unchanged.
+        expect(parse(serialize(value), fallback)).toEqual(value);
+      }
+    }
+  });
+});

@@ -192,10 +192,6 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  print(): this {
-    return this.#write({ type: "print" });
-  }
-
   exportPdf(): Promise<Uint8Array> {
     const result = this.#result({ type: "export-pdf" });
     if (result.type !== "bytes-task") throw new Error("renderer returned no PDF task");

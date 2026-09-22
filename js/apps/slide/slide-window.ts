@@ -25,7 +25,7 @@ import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { openClipartPicker } from "../../clipart.ts";
-import { confirmDialog, customDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { executeLink } from "./link.ts";
 import {
   addBackgroundAfter,
@@ -169,6 +169,9 @@ function recordBody(stack: SlideStack) {
 }
 
 export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
+  // Card delete / shape / button editors are all about the deck in THIS
+  // window, so they open as sheets on it.
+  const dlg = dialogsFor(entry.win);
   let tool = "pointer";
   let paintTool = "pencil";
   let paintColor = "#000000";
@@ -328,7 +331,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function insertClipart(): void {
     if (entry.playState) return;
     setTool("pointer");
-    void openClipartPicker().then(async (result) => {
+    void openClipartPicker(entry.win).then(async (result) => {
       if (!result || !entry.stack) return;
       const stack = entry.stack;
       const size = await imageDimensions(result.dataUrl);
@@ -421,7 +424,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function deleteCard(): void {
     if (!entry.stack) return;
     if (entry.stack.cards.length <= 1) return;
-    void confirmDialog(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
+    void dlg.confirm(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
       if (!ok) return;
       modelDeleteCard(entry.stack!, entry.stack!.current);
       gotoCard(entry.stack!.current);
@@ -486,8 +489,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     fillSelect.onChange(syncFill);
     syncFill();
 
-    if (!(await customDialog({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" })))
-      return;
+    if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" }))) return;
     object.shape = typeSelect.getValue();
     object.stroke = strokeColor.getValue();
     object.strokeWidth = Number(strokeWidth.getValue()) || 1;
@@ -616,7 +618,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     linkSelect.onChange(syncRows);
     syncRows();
 
-    const dialog = customDialog({
+    const dialog = dlg.custom({
       title: "Button",
       body,
       okLabel: "OK",
@@ -641,7 +643,6 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const frame = entry.win.frame();
     const oldSize = { width: frame.width, height: frame.height };
     const stack = entry.stack!;
-    entry.win.setGeometry({ width: stack.width + 16, height: stack.height + 44 });
     const playState = {
       stop: (): void => {
         if (entry.playState !== playState) return;
@@ -655,7 +656,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       },
     };
     entry.playState = playState;
+    // Swap to the play chrome BEFORE sizing: `sync()` hides the authoring
+    // toolbars and shows the play bar synchronously, so the measurement below
+    // sees the layout the card will actually live in. The window system then
+    // measures everything between the frame edge and the stage — its own
+    // titlebar and borders, and the play bar the app stacked above the stage —
+    // so the card lands at exactly stack.width x stack.height.
     sync();
+    entry.win.sizeToContent(entry.view.stageHost, stack.width, stack.height);
     playScriptsPromise = import("./script.ts").then(({ createScriptSession }) => {
       const session = createScriptSession({
         go: (index: number) => gotoCard(index, false),

@@ -9,6 +9,7 @@ import { Window } from "../../gui/widgets/window.ts";
 import { WindowBody } from "../../gui/widgets/window-body.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
+import { YogaLayoutBox } from "./yoga-layout.ts";
 import { FRAME_INACTIVE_OPACITY } from "./frame-defaults.ts";
 import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
@@ -518,5 +519,76 @@ test("standalone and nested WindowBody wrappers preserve neutral host sizing", (
     expect(nestedLayout.get(nested.id).rect).toMatchObject({ width: 74, height: 54 });
   } finally {
     nestedLayout.dispose();
+  }
+});
+
+test("flushes touch Yoga only where its input changed", () => {
+  const calls = { children: 0, invalidate: 0, measure: 0 };
+  const proto = YogaLayoutBox.prototype;
+  const original = {
+    children: proto.children,
+    invalidate: proto.invalidateMeasurement,
+    measure: proto.measure,
+  };
+  proto.children = function (...args) {
+    calls.children++;
+    return original.children.apply(this, args);
+  };
+  proto.invalidateMeasurement = function () {
+    calls.invalidate++;
+    return original.invalidate.apply(this);
+  };
+  proto.measure = function (...args) {
+    calls.measure++;
+    return original.measure.apply(this, args);
+  };
+  const reset = () => Object.assign(calls, { children: 0, invalidate: 0, measure: 0 });
+  const title = new Label("title"),
+    body = new Label("body text"),
+    ok = new Button("OK");
+  // Start-aligned so each label's box is its measured text width.
+  const root = new Column().w(400).gap(4).items("start").child(title).child(body).child(ok);
+  const scene = new RetainedScene(root.snapshot()),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const before = layout.get(body.id).rect;
+    // An unchanged flush — what every pointer event used to pay for in full.
+    reset();
+    layout.flush(scene, environment);
+    expect(calls).toEqual({ children: 0, invalidate: 0, measure: 0 });
+    // A paint-only change (a hover wash) leaves Yoga alone.
+    scene.apply([{ type: "paint", id: ok.id, changes: { background: { token: "accent" } } }]);
+    reset();
+    layout.flush(scene, environment);
+    expect(calls).toEqual({ children: 0, invalidate: 0, measure: 0 });
+    expect(layout.get(body.id).rect).toEqual(before);
+    // One text change re-measures exactly that leaf, and its box follows.
+    scene.apply([{ type: "content", id: body.id, changes: { text: "a much longer body text" } }]);
+    reset();
+    layout.flush(scene, environment);
+    expect(calls).toEqual({ children: 0, invalidate: 1, measure: 0 });
+    expect(layout.get(body.id).rect.width).toBeGreaterThan(before.width);
+    // A font-size change re-measures through the retained callback.
+    scene.apply([{ type: "paint", id: title.id, changes: { typography: { size: 40 } } }]);
+    reset();
+    layout.flush(scene, environment);
+    expect(calls.invalidate).toBe(1);
+    expect(layout.get(title.id).rect.height).toBe(40);
+    // Structure changes still rebuild the child lists.
+    scene.apply([{ type: "dispose", id: ok.id }]);
+    reset();
+    layout.flush(scene, environment);
+    expect(calls.children).toBeGreaterThan(0);
+    expect(() => layout.get(ok.id)).toThrow("not laid out");
+    expect(layout.get(body.id).rect.top).toBe(before.top + 20);
+  } finally {
+    Object.assign(proto, {
+      children: original.children,
+      invalidateMeasurement: original.invalidate,
+      measure: original.measure,
+    });
+    layout.dispose();
+    scene.dispose();
   }
 });

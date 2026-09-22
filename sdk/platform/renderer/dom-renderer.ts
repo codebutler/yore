@@ -1,3 +1,4 @@
+import { perfPhase } from "../perf-debug.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
@@ -90,6 +91,7 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import { CameraSource } from "../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "../terminal-surface.ts";
 import { DomSheetSurface } from "../sheet-surface.ts";
+import { DomSlidePaintLayer, renderSlideObject } from "./slide-content.ts";
 import { DomSlideSurface } from "../slide-surface.ts";
 import { VectorCanvasSurface } from "../vector-canvas-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
@@ -181,6 +183,7 @@ interface Attachment {
   terminalSurface: TerminalSurface | null;
   sheetSurface: DomSheetSurface | null;
   slideSurface: DomSlideSurface | null;
+  slidePaintLayer: DomSlidePaintLayer | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   assistantCharacter: AssistantCharacterSurface | null;
   canvasSurface: DomCanvasSurface | null;
@@ -2732,7 +2735,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     attachment.canvasSurface.update(changes.canvasSurface);
   }
   if ("canvasScene" in changes && element instanceof HTMLCanvasElement)
-    drawCanvas(element, changes.canvasScene);
+    perfPhase("canvas-scene", () => drawCanvas(element, changes.canvasScene));
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
   }
@@ -2742,6 +2745,8 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   if ("sheet" in changes && changes.sheet && attachment.sheetSurface) {
     attachment.sheetSurface.update(changes.sheet);
   }
+  if (changes.slideObject) renderSlideObject(attachment.element, changes.slideObject);
+  if (changes.slidePaintLayer) attachment.slidePaintLayer?.update(changes.slidePaintLayer);
   if ("slide" in changes && changes.slide && attachment.slideSurface) {
     attachment.slideSurface.update(changes.slide);
   }
@@ -2890,7 +2895,10 @@ function applySemantics(
 ): void {
   // Composite controls put ordinary semantics on their inner native peer;
   // inert belongs on the wrapper so labels and all descendants are covered.
-  if ("inert" in changes) subtree.inert = changes.inert ?? false;
+  if ("inert" in changes)
+    perfPhase("inert-native", () => {
+      subtree.inert = changes.inert ?? false;
+    });
   if ("capturesInput" in changes) {
     element.toggleAttribute("data-capture-input", changes.capturesInput ?? false);
   }
@@ -3165,6 +3173,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     terminalSurface: null,
     sheetSurface: null,
     slideSurface: null,
+    slidePaintLayer: null,
     vectorCanvasSurface: null,
     assistantCharacter: null,
     canvasSurface: null,
@@ -3277,6 +3286,17 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
     });
     attachment.sheetSurface = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "slide-paint-layer" && snapshot.state.content.slidePaintLayer) {
+    const surface = new DomSlidePaintLayer(
+      attachment.element,
+      snapshot.state.content.slidePaintLayer,
+      (change) => {
+        tree.events({ type: "slide-paint-layer-change", id: attachment.id, change });
+      },
+    );
+    attachment.slidePaintLayer = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "slide") {
@@ -5802,14 +5822,17 @@ export class DomWidgetRenderer
     const current = tree.attachments.get(id);
     const attached = Boolean(current && !tree.stopped && current.element.isConnected);
     if (!current || !attached) return { attached, displayed: false };
-    const displayed =
-      !(current.kind === "slider" && current.sliderIsolation) &&
-      (typeof current.element.checkVisibility === "function"
-        ? current.element.checkVisibility({
-            checkOpacity: false,
-            checkVisibilityCSS: true,
-          })
-        : current.element.getClientRects().length > 0);
+    const displayed = perfPhase(
+      "visibility-layout",
+      () =>
+        !(current.kind === "slider" && current.sliderIsolation) &&
+        (typeof current.element.checkVisibility === "function"
+          ? current.element.checkVisibility({
+              checkOpacity: false,
+              checkVisibilityCSS: true,
+            })
+          : current.element.getClientRects().length > 0),
+    );
     return { attached, displayed };
   }
 
@@ -5821,6 +5844,10 @@ export class DomWidgetRenderer
   }
 
   apply(tree: DomTree, patches: readonly RenderPatch[]): void {
+    return perfPhase("renderer-apply", () => this.#applyPatches(tree, patches));
+  }
+
+  #applyPatches(tree: DomTree, patches: readonly RenderPatch[]): void {
     if (tree.stopped) throw new Error("retained DOM tree is unmounted");
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")

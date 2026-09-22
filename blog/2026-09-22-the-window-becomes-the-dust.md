@@ -138,8 +138,21 @@ has no dirty tracking: every flush, a hover included, calls
 and laid out a new CanvasKit paragraph. Memoizing
 `SkiaParagraphText.measure` (a bounded LRU keyed on width, text and
 typography; failures never cached) took the scenarios from 14 s to 1 s. That
-shipped as its own PR, #1042. Dirty tracking in the layout itself is still
-open.
+shipped as its own PR, #1042.
+
+The cache hid the cost, but not the cause, so a follow-up went after the
+layout itself. Yoga already tracks dirtiness; `SceneLayout` was defeating it
+three ways on every flush. It reattached every child, rebound every measure
+function, and force-dirtied every text leaf. Stopping those turned up one
+surprise: re-applying *identical* style to a Yoga node still dirties it,
+because some setters mark the node dirty unconditionally. So "equal input is a
+no-op" had to become `YogaLayoutBox.update`'s own contract, not something the
+caller hoped for. A second gotcha came from a test that mutated its layout
+object in place: a remembered *reference* always compares equal to itself, so
+the applied input has to be kept as a copy. With both fixed, a hover touches
+Yoga not at all, and `SceneLayout.flush` fell from ~620 ms to ~260 ms per
+scenario. What remains is re-resolving every widget's style in JS on each
+flush, which is the next layer down.
 
 ## Lessons
 

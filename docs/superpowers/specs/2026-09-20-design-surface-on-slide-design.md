@@ -462,5 +462,53 @@ matrix below matches, including the intentional diffs.
 
 Three PRs, about double a "move four gestures" reading of the roadmap row,
 because the paint canvases have to move with the objects (§ 2.4). Critical
-path: S1 → S3; S2 is off-path until S3. Wrench F1 starts after S3, once Slide
-is on `DesignSurface` and the old author path is gone.
+path: S1 → S3a → S3b → S4 → S5; S2 is off-path until S3a.
+
+## S3a boundary correction
+
+The generic `interact` routing in §2.1/§4.2 ships in S3a: disable the capture
+layer and un-inert only the designated item. Paint is its first consumer;
+there is no paint-specific behavior in DesignSurface.
+
+Text editing, begin/end edit commands, format-bar placement, and app keyboard
+integration (including Delete, undo/redo and arrow nudging) remain S3b. With
+the flag on, text editing cannot be entered and these keys do nothing in S3a.
+The revised flag-on acceptance covers selection/multi-selection/marquee,
+move/eight-handle resize/snap, inert children, paint and erase on both layers,
+and an at-rest visual difference inventory. Flag-off parity is unchanged.
+
+Hit testing excludes `selectable:false` items, including the full-card paint
+items. They cannot block eligible items below them. Thus a click on an inactive
+object clears selection when no eligible object lies beneath it; overlapping
+eligible objects remain reachable. This resolves the ambiguity between the
+full-card paint items and §2.1's “falls through to the artboard” wording without
+adding a second hit-test policy or a layer concept to the widget contract.
+
+### Rulings recorded for S3a (Eric, 2026-09-20)
+
+1. **Compositor (§6 item 1).** The `CanvasDrawElement` empty-artboard result
+   is `paintDescendantCanvases` clearing full-card canvas boxes after DOM
+   rasterization. It reproduces on S1, so it is not S3a's: the S3a criterion
+   is "no worse than S1", which holds. The bug is tracked separately; no pump
+   and no per-app compositor branch.
+2. **Test gate.** Two load-sensitive timeouts are pre-existing on `main`:
+   `scripts/migrate-toolkit-class-imports.test.js` (15 s) and the
+   renderer-import category check (5 s). The gate counts as green when only
+   those fail, and the report says so.
+3. **Performance (§6 item 2) - ruling.** The literal "not slower than main"
+   bar is replaced by an absolute budget: a 50-object card switch completes
+   in **<= 8 ms median** (half a 60 Hz frame) and a <=5-object card in
+   **<= 2 ms**, measured as in the S3a verification report (30 alternating
+   switches, first five discarded, through the retained flush and one forced
+   layout read, instrumentation off). S3a measures 4.9 ms and 1.2 ms: pass.
+   The 47.5 ms switch was a kernel slider-admission flush per child mutation,
+   fixed. The residual is the inherent cost of real retained children (51
+   disposals + 51 mounts + one apply), which is the point of the widget. No
+   keep-alive wrapper cache: it would trade memory and disposal semantics for
+   a difference nobody can perceive. S4's parity pass re-measures against
+   this budget.
+4. **Hit testing.** Only `selectable:false` items fall through; the topmost
+   selectable item wins, locked or not. On the background layer this differs
+   from S1 by design: S1's inactive card paint canvas swallows every click
+   there, so S1 cannot click-select background objects at all.
+   Accepted as an intended fix; S4 lists it under known differences.

@@ -474,6 +474,54 @@ test("ellipsis preserves display color glyphs when truncated", () => {
   }
 });
 
+test("vertical text measures and draws as a top-to-bottom line", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const surface = kit.MakeSurface(80, 120)!;
+  const paint = new kit.Paint();
+  paint.setColor(kit.WHITE);
+  const horizontal = { family: "ui", size: 20, lineHeight: 1 } as const;
+  const vertical = { ...horizontal, vertical: true };
+  try {
+    const flat = text.measure("alpha", horizontal);
+    const turned = text.measure("alpha", vertical);
+    expect(turned.width).toBeCloseTo(flat.height, 3);
+    expect(turned.height).toBeCloseTo(flat.width, 3);
+    expect(text.intrinsic("alpha", vertical)).toEqual({
+      minWidth: turned.width,
+      maxWidth: turned.width,
+    });
+    expect(text.draw(surface.getCanvas(), "alpha", vertical, 0, 0, turned.width, paint)).toEqual(
+      turned,
+    );
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: 80,
+        height: 120,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      const ink = (x0: number, y0: number, x1: number, y1: number) => {
+        let count = 0;
+        for (let y = y0; y < y1; y++)
+          for (let x = x0; x < x1; x++) if (pixels[(y * 80 + x) * 4]! > 0) count++;
+        return count;
+      };
+      const col = Math.ceil(turned.width) + 1;
+      expect(ink(0, 0, col, 20)).toBeGreaterThan(0);
+      expect(ink(0, 20, col, Math.floor(turned.height))).toBeGreaterThan(0);
+      expect(ink(col + 8, 0, 80, 40)).toBe(0);
+    } finally {
+      image.delete();
+    }
+  } finally {
+    paint.delete();
+    surface.dispose();
+    text.dispose();
+  }
+});
+
 test("ellipsis draw preserves intrinsic width and whole-input admission beyond discovery width", () => {
   const text = new SkiaText(kit, { ui: face });
   const surface = kit.MakeSurface(40, 30)!;

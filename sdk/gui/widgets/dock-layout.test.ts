@@ -59,13 +59,13 @@ function store() {
 
 afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
 
-function fixture(options: { persistKey?: string } = {}) {
+function fixture(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
   const built = { props: 0, layers: 0, tools: 0 };
   const props = new Box();
   const layers = new Box();
   const tool = new Box();
   const center = new Box();
-  const dock = new DockLayout({ ...options, defaultLayout: burstDefault() })
+  const dock = new DockLayout({ persistKey: options.persistKey, defaultLayout: burstDefault() })
     .panel({
       id: "props",
       title: "Properties",
@@ -74,6 +74,8 @@ function fixture(options: { persistKey?: string } = {}) {
     .panel({
       id: "layers",
       title: "Layers",
+      minWidth: options.minWidth,
+      minHeight: options.minHeight,
       content: () => (built.layers++, layers),
       headerTools: () => (built.tools++, [tool]),
     })
@@ -240,6 +242,36 @@ test("a press on a header tool never starts a dock drag", () => {
   renderer.emit(pointer(tool.id, "move", 20, 300));
   renderer.emit(pointer(tool.id, "up", 20, 300));
   expect(dock.value()).toBe(before);
+});
+
+test("activating a tab that was inactive when the frame was built shows its tools", () => {
+  const built = { tools: 0 };
+  const tool = new Box();
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(
+      dockSplit("x", [dockCenter(), dockTabs(["props", "layers"], "props")], [1, 200]),
+    ),
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({
+      id: "layers",
+      title: "Layers",
+      content: () => new Box(),
+      headerTools: () => (built.tools++, [tool]),
+    })
+    .center(new Box());
+  const renderer = new RecordingRenderer();
+  const mounted = dock.mount(renderer, "root");
+  const frame = frames(dock)[0]!;
+  expect(frame.activePanel()).toBe("props");
+  expect(built.tools).toBe(0);
+  expect(within(tool, frame)).toBe(false);
+
+  dock.activatePanel("layers");
+  expect(frames(dock)[0]).toBe(frame);
+  expect(built.tools).toBe(1);
+  expect(within(tool, frame)).toBe(true);
+  mounted.dispose();
 });
 
 test("tabbing two panels shows a tab strip; the inactive pane stays laid out", () => {
@@ -496,7 +528,7 @@ function slideOut(dock: DockLayout, title: string): WidgetNode {
   return box;
 }
 
-function mounted(options: { persistKey?: string } = {}) {
+function mounted(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
   const env = recordingEnvironment();
   const parts = fixture(options);
   env.environment.mount(parts.dock);
@@ -667,6 +699,28 @@ test("a slide-out resizes from the keyboard and its size persists", () => {
   expect(again.built.layers).toBe(1);
   expect(again.dock.slidOut().get()).toBe("layers");
   expect(slideOut(again.dock, "Layers").state.layout.width).toEqual({ value: 208, unit: "px" });
+});
+
+test("an auto-hide resize honors the panel minimum on that edge", () => {
+  const right = mounted({ minWidth: 150, minHeight: 120 });
+  right.dock.pin("layers");
+  press(right.renderer, stripTab(right.dock, "Layers").id);
+  const rightBox = slideOut(right.dock, "Layers");
+  const [rightDivider] = findAll(rightBox, (n) => n.state.semantics.role === "separator");
+  expect(rightDivider!.state.semantics.valueMin).toBe(150);
+  right.renderer.commandResults.push(rect(0, 0, 800, 600));
+  key(right.renderer, rightDivider!.id, "End");
+  expect(right.dock.value().autoHideSize.layers).toBe(150);
+
+  const top = mounted({ minWidth: 150, minHeight: 120 });
+  top.dock.pin("layers", "top");
+  press(top.renderer, stripTab(top.dock, "Layers").id);
+  const topBox = slideOut(top.dock, "Layers");
+  const [topDivider] = findAll(topBox, (n) => n.state.semantics.role === "separator");
+  expect(topDivider!.state.semantics.valueMin).toBe(120);
+  top.renderer.commandResults.push(rect(0, 0, 800, 600));
+  key(top.renderer, topDivider!.id, "Home");
+  expect(top.dock.value().autoHideSize.layers).toBe(120);
 });
 
 test("closing an auto-hidden panel parks it; show docks it where it was", () => {

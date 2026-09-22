@@ -16,6 +16,8 @@ export {
   rectangularSelection,
   crosshairCursor,
   highlightActiveLine,
+  lineNumbers,
+  highlightActiveLineGutter,
   ViewPlugin,
   WidgetType,
   Decoration,
@@ -44,3 +46,17 @@ export { tags, Tag } from "@lezer/highlight";
 export { parseMixed } from "@lezer/common";
 export { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 export { html, htmlLanguage } from "@codemirror/lang-html";
+export {
+  search,
+  searchKeymap,
+  openSearchPanel,
+  findNext,
+  findPrevious,
+} from "@codemirror/search";
+export {
+  closeBrackets,
+  closeBracketsKeymap,
+  autocompletion,
+  completionKeymap,
+} from "@codemirror/autocomplete";
+export { linter, lintGutter, setDiagnostics } from "@codemirror/lint";

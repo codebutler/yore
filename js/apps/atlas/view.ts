@@ -52,7 +52,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
   const state = createAtlasState();
 
   const stage = new Box().grow().minH(0).relative().clip();
-  const engine: AtlasEngine = mountAtlasEngine(stage, state);
+  const engine: AtlasEngine = mountAtlasEngine(stage, state, cx.window);
 
   const toolbar = new Toolbar();
   toolbar.children([

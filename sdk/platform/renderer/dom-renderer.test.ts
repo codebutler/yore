@@ -3,6 +3,7 @@ import type { WidgetId } from "./types.ts";
 import {
   buttonRecipeCss,
   claimPreservedSubtree,
+  capabilityFocusRequestResult,
   renderCanvasScene,
   scrollbarWidthStyleValue,
   windowControlTag,
@@ -22,6 +23,11 @@ test("realizing a widget on its own tree cancels a pending preserve of that tree
   expect(pending.get(8 as WidgetId)).toBe(other);
   claimPreservedSubtree(pending, 8 as WidgetId, tree);
   expect(pending.get(8 as WidgetId)).toBe(other);
+});
+
+test("an unready capability focus stays pending instead of rejecting Tab", () => {
+  expect(capabilityFocusRequestResult(false)).toBe("pending");
+  expect(capabilityFocusRequestResult(true)).toBe("confirmed");
 });
 
 test("standard buttons retain the classic keyboard-only focus ring", () => {

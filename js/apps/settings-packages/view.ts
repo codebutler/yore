@@ -33,7 +33,7 @@ import {
   installPackage,
   performUninstall,
 } from "./store.ts";
-import { confirmDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 
 function fmtSize(bytes?: number): string {
   if (!bytes) return "";
@@ -55,6 +55,8 @@ export interface PackagesView {
 }
 
 function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispose"> {
+  // Remove-package confirms belong to this control panel's window.
+  const dlg = dialogsFor(cx.window);
   const rows = signal<Row[]>([]);
   const busy = signal(false);
   const status = signal("");
@@ -88,7 +90,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     // shut the app down as part of the removal instead of silently yanking it.
     const owner = runningOwner(pkg.pkgId);
     const label = owner ? ownerLabel(pkg.pkgId) : "";
-    const ok = await confirmDialog(
+    const ok = await dlg.confirm(
       owner
         ? `${label} is currently running and using ${pkg.title}. Shut down ${label} and remove the package?`
         : pkg.kind === "files"

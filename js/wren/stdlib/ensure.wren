@@ -6,7 +6,10 @@
 
 class Error {
   toString { message }
-  raise() { Fiber.abort(this) }
+  // Fiber.abort only renders a String. Aborting the error object reaches
+  // the embedder as the literal "[error object]", which hides the
+  // validation message.
+  raise() { Fiber.abort(message) }
 }
 
 class ArgumentError is Error {

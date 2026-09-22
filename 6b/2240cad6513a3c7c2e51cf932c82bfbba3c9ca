@@ -1,0 +1,21 @@
+js/apps/wrench/view.ts
+  s_dedadc9aaa1734::t_831a6ed5ff2130 35
+blog/2026-09-22-a-form-designer-made-of-real-buttons.md
+  s_dedadc9aaa1734::t_831a6ed5ff2130 99,159-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6b2240cad6513a3c7c2e51cf932c82bfbba3c9ca",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -27,21 +27,23 @@ export interface ToolSpec {
 export const TOOLS: ToolSpec[] = [
   { id: "pointer", glyph: "cursor", label: "Pointer" },
   { id: "text", glyph: "text-box", label: "Text" },
-  { id: "button", glyph: "square", label: "Button" },
+  { id: "button", glyph: "square-cursor", label: "Button" },
   { id: "image", glyph: "image", label: "Image" },
   { id: "shape", glyph: "shapes", label: "Shape" },
   { id: "paint", glyph: "edit", label: "Paint" },
 ];
 
-// The 7 paint sub-tools (data-ptool in the classic template), in order.
+// The 7 paint sub-tools (data-ptool in the classic template), in order. They
+// share one palette with TOOLS, so no glyph repeats across the two lists; the
+// paint glyphs are Brush's, so the same tool reads the same in both apps.
 export const PAINT_TOOLS: ToolSpec[] = [
-  { id: "pencil", glyph: "pencil", label: "Pencil" },
-  { id: "brush", glyph: "brush", label: "Brush" },
-  { id: "eraser", glyph: "delete", label: "Eraser" },
-  { id: "line", glyph: "edit", label: "Line" },
+  { id: "pencil", glyph: "pencil-hn", label: "Pencil" },
+  { id: "brush", glyph: "paint-brush", label: "Brush" },
+  { id: "eraser", glyph: "paint-eraser", label: "Eraser" },
+  { id: "line", glyph: "paint-line", label: "Line" },
   { id: "rect", glyph: "square", label: "Rect" },
   { id: "ellipse", glyph: "circle", label: "Ellipse" },
-  { id: "fill", glyph: "zap", label: "Fill" },
+  { id: "fill", glyph: "fill-half", label: "Fill" },
 ];
 
 // The window title = the file's basename (no extension stripping — Slide

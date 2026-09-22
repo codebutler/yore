@@ -150,6 +150,15 @@ export {
   parsePropertyFont,
   type PropertyFont,
 } from "./property-font.ts";
+export {
+  ToolPalette,
+  type ToolPaletteAction,
+  type ToolPaletteGroup,
+  type ToolPaletteItem,
+  type ToolPaletteOptions,
+  type ToolPaletteTool,
+  type ToolPaletteToggle,
+} from "./widgets/tool-palette.ts";
 export { Paragraph as Para, Paragraph } from "./widgets/paragraph.ts";
 export { SearchField } from "./widgets/search-field.ts";
 export { SectionHeader } from "./widgets/section-header.ts";
@@ -399,6 +408,13 @@ export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 
+export {
+  Artboard,
+  type ArtboardEdge,
+  type ArtboardResize,
+  type ArtboardResizeOptions,
+  type ArtboardSize,
+} from "./widgets/artboard.ts";
 export { DesignSurface } from "./widgets/design-surface.ts";
 export type {
   DesignItem,

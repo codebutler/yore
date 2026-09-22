@@ -1,0 +1,139 @@
+import { expect, test } from "bun:test";
+import { RecordingRenderer } from "../widget-kernel.ts";
+import { signal } from "../reactive.ts";
+import type { WidgetId } from "../../platform/renderer/types.ts";
+import { Box } from "./box.ts";
+import { Artboard, type ArtboardResize, type ArtboardResizeOptions } from "./artboard.ts";
+
+const bounds = { left: 0, top: 0, right: 9, bottom: 9, width: 9, height: 9 };
+
+function setup(options: ArtboardResizeOptions = {}) {
+  const size = signal({ width: 200, height: 100 });
+  const changes: ArtboardResize[] = [];
+  const art = new Box();
+  const board = new Artboard()
+    .surface(art)
+    .bindSize(size)
+    .resizable(options)
+    .onSurfaceResize((change) => changes.push(change));
+  const renderer = new RecordingRenderer();
+  board.mount(renderer, "root");
+  const [stage, outline, ...handles] = board.childNodes;
+  function pointer(id: WidgetId, phase: "down" | "move" | "up" | "cancel", x: number, y: number) {
+    renderer.emit({
+      type: "pointer",
+      id,
+      phase,
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: phase === "up" || phase === "cancel" ? 0 : 1,
+      clientX: x,
+      clientY: y,
+      pressure: 0.5,
+      bounds,
+      modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+    });
+  }
+  return { size, changes, art, board, stage, outline, handles, renderer, pointer };
+}
+
+const px = (value: number) => ({ unit: "px", value });
+
+test("the surface sits 1px inside the bevel at the bound size", () => {
+  const { stage, art, size } = setup();
+  expect(stage.childNodes[0]).toBe(art);
+  expect(stage.state.layout.left).toEqual(px(1));
+  expect(stage.state.layout.top).toEqual(px(1));
+  expect(stage.state.layout.width).toEqual(px(200));
+  expect(stage.state.layout.height).toEqual(px(100));
+  size.set({ width: 64, height: 48 });
+  expect(stage.state.layout.width).toEqual(px(64));
+  expect(stage.state.layout.height).toEqual(px(48));
+});
+
+test("handles straddle the right edge, bottom edge and corner, and follow the size", () => {
+  const { handles, size } = setup();
+  const at = () => handles.map((h) => [h.state.layout.left, h.state.layout.top]);
+  // INSET 1 + edge − HANDLE_HALF 4.
+  expect(at()).toEqual([
+    [px(197), px(47)],
+    [px(97), px(97)],
+    [px(197), px(97)],
+  ]);
+  size.set({ width: 51, height: 31 });
+  expect(at()).toEqual([
+    [px(48), px(13)],
+    [px(23), px(28)],
+    [px(48), px(28)],
+  ]);
+});
+
+test("a right-edge drag previews width only, then commits; the widget never self-resizes", () => {
+  const { handles, outline, stage, changes, pointer } = setup();
+  const right = handles[0];
+  pointer(right.id, "down", 500, 300);
+  expect(outline.state.layout.hidden).toBe(false);
+  expect(outline.state.layout.width).toEqual(px(200));
+  pointer(right.id, "move", 530, 380);
+  pointer(right.id, "move", 530, 390); // same proposal: no repeat
+  pointer(right.id, "up", 540, 390);
+  expect(changes).toEqual([
+    { width: 230, height: 100, phase: "preview" },
+    { width: 230, height: 100, phase: "commit" },
+  ]);
+  expect(outline.state.layout.hidden).toBe(true);
+  // The app has not written its size yet.
+  expect(stage.state.layout.width).toEqual(px(200));
+});
+
+test("bottom drags height only; the corner drags both", () => {
+  const { handles, changes, pointer } = setup();
+  pointer(handles[1].id, "down", 0, 0);
+  pointer(handles[1].id, "move", 70, 25);
+  pointer(handles[1].id, "up", 70, 25);
+  pointer(handles[2].id, "down", 0, 0);
+  pointer(handles[2].id, "move", 10, -20);
+  pointer(handles[2].id, "up", 10, -20);
+  expect(changes.filter((c) => c.phase === "commit")).toEqual([
+    { width: 200, height: 125, phase: "commit" },
+    { width: 210, height: 80, phase: "commit" },
+  ]);
+});
+
+test("proposals snap, then clamp to min and max per axis", () => {
+  const { handles, changes, pointer } = setup({
+    min: { width: 40, height: 20 },
+    max: 300,
+    snap: 8,
+  });
+  const corner = handles[2];
+  pointer(corner.id, "down", 0, 0);
+  pointer(corner.id, "move", 13, 13); // 213→216, 113→112
+  pointer(corner.id, "move", -1000, -1000);
+  pointer(corner.id, "move", 1000, 1000);
+  pointer(corner.id, "up", 1000, 1000);
+  expect(changes).toEqual([
+    { width: 216, height: 112, phase: "preview" },
+    { width: 40, height: 20, phase: "preview" },
+    { width: 300, height: 300, phase: "preview" },
+    { width: 300, height: 300, phase: "commit" },
+  ]);
+});
+
+test("a lost pointer cancels with the size the drag started from", () => {
+  const { handles, outline, changes, pointer } = setup();
+  pointer(handles[2].id, "down", 0, 0);
+  pointer(handles[2].id, "move", 50, 50);
+  pointer(handles[2].id, "cancel", 50, 50);
+  expect(changes.at(-1)).toEqual({ width: 200, height: 100, phase: "cancel" });
+  expect(outline.state.layout.hidden).toBe(true);
+});
+
+test("edges choose the handles; resizable(false) removes them", () => {
+  const { board } = setup({ edges: ["corner"] });
+  expect(board.childNodes).toHaveLength(3);
+  board.resizable(false);
+  expect(board.childNodes).toHaveLength(2);
+});

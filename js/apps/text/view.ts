@@ -110,10 +110,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     min: SPLIT_MIN,
     max: SPLIT_MAX,
     defaultRatio: SPLIT_DEFAULT,
-  })
-    .grow()
-    .minH(0)
-    .bindShowB(previewVisible);
+  }).bindShowB(previewVisible);
 
   // ── Statusbar ─────────────────────────────────────────────────────────
   const lineCol = new Label().text("Line 1, Col 1").tabularNums();

@@ -254,7 +254,7 @@ export function pascalCaseLabel(
   return out || "App";
 }
 
-export function scriptClassFor(apps: AppsMap, appId: string) {
+export function scriptClassFor<T extends DictionaryApp>(apps: Record<string, T>, appId: string) {
   const entry = apps[appId];
   if (!entry) return null;
   return entry.scriptClass || pascalCaseLabel(entry.label, appId);
@@ -365,7 +365,7 @@ export function synthesizeAppClasses(apps: AppsMap) {
  *   events: Record<string, ReturnType<typeof normalizeEvent>>,
  * }>
  */
-export function listDictionaries(apps: AppsMap) {
+export function listDictionaries<T extends DictionaryApp>(apps: Record<string, T>) {
   const out = [];
   for (const [appId, entry] of Object.entries(apps)) {
     const verbs: Record<string, ReturnType<typeof normalizeVerb>> = {};

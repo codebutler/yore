@@ -103,6 +103,20 @@ export { LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export { ListDetail, type ListDetailOptions, type ListDetailOpts } from "./widgets/list-detail.ts";
 export { MediaPlayer } from "./widgets/media-player.ts";
 export { Panel } from "./widgets/panel.ts";
+export { ColorPicker } from "./widgets/color-picker.ts";
+export {
+  ColorPickerPanel,
+  COLOR_PICKER_PALETTE,
+  COLOR_PICKER_THEME_TOKENS,
+  COLOR_PICKER_TRIGGER,
+  normalizeColorHex,
+  recentColors,
+  resolveThemeColors,
+  type ColorChange,
+  type ColorPickerPanelOptions,
+  type ColorPickerPhase,
+  type ColorPickerThemeEntry,
+} from "./widgets/color-picker-panel.ts";
 export {
   PropertyGrid,
   type ColorPropertySpec,
@@ -134,6 +148,7 @@ export { TableHead } from "./widgets/table-head.ts";
 export { TableHeaderCell } from "./widgets/table-header-cell.ts";
 export { TableRow } from "./widgets/table-row.ts";
 export { Tabs } from "./widgets/tabs.ts";
+export { DocumentTabs, type DocumentTab } from "./widgets/document-tabs.ts";
 export { TextArea } from "./widgets/text-area.ts";
 export { ToolButton } from "./widgets/tool-button.ts";
 export { Tree, treeBranchIds, type TreeNode } from "./widgets/tree.ts";

@@ -29,6 +29,7 @@ import {
   type CloseEffect,
   type FxName,
 } from "../../window-effects/prefs.ts";
+import { applyCyberFx } from "../../cyber-fx/index.ts";
 import { snapEnabled, setSnapEnabled } from "../../window-snap-prefs.ts";
 import { ACCENT_SWATCHES, accentId, setAccent, type AccentId } from "../../accent-prefs.ts";
 
@@ -37,12 +38,13 @@ const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "genie", label: "Genie minimize" },
 ];
 
-// One choice, not a toggle: burn and dust are alternative looks for the
-// same moment, so they share a dropdown; "Fade" is the plain close.
+// One choice, not a toggle: burn, dust and wipe are alternative looks for
+// the same moment, so they share a dropdown; "Fade" is the plain close.
 const CLOSE_OPTIONS: ReadonlyArray<{ value: CloseEffect; label: string }> = [
   { value: "fade", label: "Fade" },
   { value: "burn", label: "Burn" },
   { value: "dust", label: "Dust" },
+  { value: "wipe", label: "Wipe" },
 ];
 
 export interface DisplayView {
@@ -132,10 +134,14 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const close = signal<string>(closeEffect());
   const snap = signal(snapEnabled());
   const accent = signal(accentId());
+  const cyber = signal(fxEnabled("cyber"));
+  const cyberSnd = signal(fxEnabled("cyberSounds"));
 
   function refresh(): void {
     fx.set(FX_ROWS.map((r) => fxEnabled(r.id)));
     close.set(closeEffect());
+    cyber.set(fxEnabled("cyber"));
+    cyberSnd.set(fxEnabled("cyberSounds"));
     snap.set(snapEnabled());
     accent.set(accentId());
   }
@@ -213,6 +219,35 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .children(fxBoxes)
     .child(closeRow);
 
+  // Not gated on canFx: the overlay, boot readout and sounds work in plain
+  // DOM; the GL transitions no-op there like every other effect.
+  const cyberBox = new Checkbox("Cyber FX (scanlines, boot readout, transitions)")
+    .bindChecked(cyber)
+    .onChange((on) => {
+      setFxEnabled("cyber", on);
+      cyber.set(on);
+      close.set(closeEffect());
+      applyCyberFx();
+    });
+  const cyberSoundBox = new Checkbox("UI sounds")
+    .bindDisabled(computed(() => !cyber.get()))
+    .bindChecked(cyberSnd)
+    .onChange((on) => {
+      setFxEnabled("cyberSounds", on);
+      cyberSnd.set(on);
+    });
+  const cyberSet = new Fieldset()
+    .border(fg(0.35))
+    .padT(6)
+    .padX(12)
+    .padB(10)
+    .m(0)
+    .flexCol()
+    .gap(8)
+    .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text("Cyber FX"))
+    .child(cyberBox)
+    .child(cyberSoundBox);
+
   const snapBox = new Checkbox("Snap windows to grid").bindChecked(snap).onChange((on) => {
     setSnapEnabled(on);
     snap.set(on);
@@ -248,6 +283,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .color(fg(0.9))
     .child(theme)
     .child(effects)
+    .child(cyberSet)
     .child(placement);
 
   return { root, refresh };

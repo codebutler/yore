@@ -32,7 +32,7 @@ import { showLogOffDialog } from "../boot-session.ts";
 import { TOPIC_META_TAP } from "../meta-tracker.ts";
 import { isAppInputCaptured, onGlobalKeys } from "../../sdk/platform/input.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { on as busOn } from "../bus.ts";
+import { emit as busEmit, on as busOn } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
 import { getEdge } from "./edge.ts";
 import { workingArea } from "../window-manager/index.ts";
@@ -46,7 +46,8 @@ import {
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
 import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/menu.ts";
-import { mediaConditionMatches } from "../../sdk/platform/preferences.ts";
+import { mediaConditionMatches, prefersReducedMotion } from "../../sdk/platform/preferences.ts";
+import { cyberFx } from "../window-effects/prefs.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
@@ -171,6 +172,9 @@ function wireStartMenuKeyboard(
     unregister?.();
   };
 }
+
+/** Emitted each time the Start menu opens (Cyber FX plays its click on it). */
+export const TOPIC_START_MENU_OPENED = "yore.startmenu.opened";
 
 const openState = signal(false);
 export const startMenuOpen: ReadSignal<boolean> = computed(() => openState.get());
@@ -838,6 +842,7 @@ export async function toggleStartMenu() {
   surface.open(desktopEnvironment());
   main = surface;
   openState.set(true);
+  busEmit(TOPIC_START_MENU_OPENED);
   const placeMainSurface = () => {
     if (mobile) return;
     const r = controlBounds("yore-start-button");
@@ -891,6 +896,17 @@ export async function toggleStartMenu() {
   mainKbOff = wireStartMenuKeyboard(kbItems, closeMenus);
   outsideOff = wireOutside(surface);
   surface.enter(rootSlideTransform(), 180);
+  if (cyberFx() && !prefersReducedMotion()) {
+    // CRT "power-on" blink as the slide lands. The slide transitions
+    // transform only, so these opacity steps are instant, not faded.
+    setTimeout(() => {
+      if (main !== surface) return;
+      surface.opacity(0.35);
+      setTimeout(() => {
+        if (main === surface) surface.opacity(1);
+      }, 45);
+    }, 180);
+  }
 }
 
 export function initStartMenu(trigger: Box): Dispose {

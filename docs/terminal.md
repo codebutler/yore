@@ -1316,11 +1316,15 @@ programs* it spawns interactive- and stream-capable from v1, not just filters.
 
 An **sdk/gui toolkit app** (`js/apps/terminal/`, all-TypeScript — ported off the
 classic template.html/style.css path), factory pattern, shadow-DOM isolated.
-The chrome (tab strip + "+" button) is toolkit widgets in `view.ts` over the
-reactive tab model in `store.ts`; the irreducibly-DOM/WebGL half (renderer
-screens, WASI sessions, keyboard focus, the OSC-133 gutter, the visual bell)
-lives behind ONE `.hostEl()` panes host in the `terminal-window.ts` driver — the
-same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
+The chrome is the toolkit's **`DocumentTabs`** widget (`sdk/gui/widgets/
+document-tabs.ts`) in `view.ts` over the reactive tab model in `store.ts`: the
+widget owns the strip AND the panes it hosts, so the app supplies a
+`pane(tab => Widget)` factory and never parents a screen itself. The
+irreducibly-DOM/WebGL half (renderer screens, WASI sessions, keyboard focus,
+the OSC-133 gutter, the visual bell) lives inside those panes, behind the
+`TerminalSurface` capability. Tabs, the tab list and the panes carry real
+`tab`/`tablist`/`tabpanel` semantics, which the pre-`DocumentTabs` strip did
+not expose at all. Pure metadata + the defaults parser are the bun-tested
 `terminal-model.ts`. Per the app model:
 
 - **Manifest** (`manifest.js`): `{ label: "Terminal", kind: "app", category:
@@ -1330,15 +1334,17 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
 - **Caching:** *no* singleton/instanceKey — each launch opens a **new**
   terminal window (its own tab set), via `mountToolkitWindow`, like Filer's
   new-folder-per-launch. Multiple terminals are independent sessions.
-- **Tabs drag within a window and BETWEEN windows.** The strip rides the shared
-  toolkit primitive (`sdk/gui/drag-reorder.ts`, `Widget.reorderable()` /
-  `.reorderItem()`); every Terminal window's strip passes the same drag mime
+- **Tabs drag within a window and BETWEEN windows.** `DocumentTabs` rides the
+  shared toolkit primitive (`sdk/gui/drag-reorder.ts`, `Widget.reorderable()` /
+  `.reorderItem()`) internally; every Terminal window's strip passes the same drag mime
   (`application/x-yore-terminal-tab`) plus an `onAdopt` handler, so a drop whose
   drag started in another window is a cross-window MOVE instead of a reorder —
   dropped on a tab it lands on that half, dropped on the strip's empty space it
   appends. The move TRANSFERS THE LIVE TAB, it does not re-spawn:
-  `driver.detachTab(id)` unmounts only the screen element (the shell session and
-  renderer keep running, scrollback intact) and `driver.adoptTab()` re-mounts it
+  `driver.detachTab(id)` hands the LIVE pane back out of the well via
+  `tabs.releaseContent(id)` (the shell session and renderer keep running,
+  scrollback intact — the widget disposes a pane only when its id leaves the
+  list, never when it is merely hidden) and `driver.adoptTab()` re-mounts it
   in the receiving window, which raises itself (`chrome.activate()`) and focuses
   the tab. Emptying the source window closes it, browser-style. Tab ids are
   therefore minted per-store with a window prefix (`w<seq>t<n>`, the prefix
@@ -1352,6 +1358,23 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
   shortcuts are re-bound to the receiving driver — and a tab detached while its
   shell is still opening finishes wiring in its new home instead of being killed
   by the donor's continuation (`rec.closed` distinguishes "left" from "closed").
+- **A pane refits from its OWN box settling, not from the well's.** Each tab's
+  screen carries an `onResize` that fits that tab's `TerminalSurface`
+  (`terminal-window.ts`). This is the only cue that is honest about when a
+  measurement is meaningful: `activate()` also fits synchronously, which is
+  right for a pane already laid out but a tick early for one that was just
+  (re)parented — the cross-window adopt path, where an unrefitted pane keeps
+  the 1-cell backing store it measured while detached and renders as a blur.
+  The handler skips zero-size reports (a hidden or in-flight pane) and tolerates
+  a throw, because a pane mid-move sits between renderer attachments and its
+  landing produces the resize that fits it. Its guards are **rec-owned**
+  (`rec.closed` / `rec.isActive()`, re-pointed by `bindOwner`) rather than
+  driver-owned: an adopted pane outlives the driver that built it, so a
+  `disposed` check there would silently kill the refit of a tab whose origin
+  window closed behind it. There is deliberately NO well-level resize→fit — it
+  fires for the same window resizes but cannot tell a pane that is merely
+  between attachments from one that is ready, and an unguarded fit from there
+  BSODs the desktop the first time a new tab is opened.
 - **`create()`** (in the DOM-free `index.ts`) returns `{ show, hide, isVisible,
   onQuit, openWith }`:
   - `show()` → `mountToolkitWindow({ app:"terminal", width:720, height:440 },

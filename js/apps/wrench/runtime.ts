@@ -1,0 +1,531 @@
+// Wrench runtime — one Run of one form. DOM-free orchestration (the no-DOM
+// gate covers it): a VM, a window, a dispatch queue, and the host bridge the
+// generated prelude calls.
+//
+//   start   snapshot the document → one worker VM (killable: a runaway loop
+//           never freezes the desktop, and End terminates it) with the stdlib
+//           plus the generated prelude as LIBRARY source → interpret the form's
+//           text unmodified (a compile error ends the run before any window
+//           exists, marked at its real line) → mount the run window sized by
+//           contentWidth/contentHeight = the form's client size → boot `Me` →
+//           Form_Load.
+//   events  every control event goes through `fire`. No handler → nothing
+//           touches the VM. Otherwise the one-line dispatch joins a promise
+//           chain, so a handler parked in MsgBox is never re-entered and later
+//           events wait their turn.
+//   errors  → Output (the real line, clickable) and the End / Continue /
+//           Show Code sheet. The failing handler has already aborted.
+//   end     End / Restart / the designer closing: dispose the VM immediately
+//           (never waiting on a handler that may never return), close the
+//           window. Closing the run window itself runs Form_Unload first when
+//           the VM is idle, then ends.
+//
+// Every timer the run uses goes through getProc("wrench"), and the run
+// registers a teardown there, so killApp/maybeQuit sweep it even if End never
+// runs.
+
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { Label } from "../../../sdk/gui/toolkit.ts";
+import { getProc } from "../../app-registry.ts";
+import { mountToolkitWindow } from "../../gui-app.ts";
+import { destroyWindowGroup, showWindowGroup } from "../../window-actions.ts";
+import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
+import type { WrenVM } from "../../wren/index.ts";
+import type { WrenErrorRecord } from "../../wren/diagnostics.ts";
+import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
+import { FORM_OBJECT, findClass, handlerName, handlersFor, outline } from "./code-model.ts";
+import {
+  FORM_ID,
+  FORM_RUNTIME_PROPS,
+  bootSource,
+  dispatchSource,
+  eventObjects,
+  preludeSource,
+  runtimeProps,
+  type RuntimeProp,
+} from "./prelude.ts";
+import { coerceRuntimeValue, errorReports, listCall, type ErrorReport } from "./run-bridge.ts";
+import { buildRunView, type RunControl, type RunView } from "./run-view.ts";
+import type { FormDoc, FormSpec } from "./form-model.ts";
+
+export type RunState = "starting" | "running" | "ended";
+
+export interface RunOutput {
+  readonly kind: "stdout" | "error" | "info";
+  readonly text: string;
+  /** The form-text line an error belongs to (clickable in Output). */
+  readonly line?: number;
+}
+
+export interface RunCallbacks {
+  output(entry: RunOutput): void;
+  state(state: RunState): void;
+  /** Marks for the code editor (a compile error, a runtime error's line). */
+  diagnostics(list: readonly { line: number; message: string }[]): void;
+  /** Show Code: put the editor on this line. */
+  showCode(line: number): void;
+}
+
+export interface RunHandle {
+  readonly state: () => RunState;
+  /** The run window, once mounted. */
+  readonly window: () => Window | null;
+  /** End the run now (End, Restart, designer close, killApp). Idempotent. */
+  end(): void;
+  /** Resolves when the run has ended, however it ended. */
+  readonly ended: Promise<void>;
+}
+
+let runSerial = 0;
+
+const APP = "wrench";
+/** A Form_Unload may not hold a closing window's VM forever. */
+const UNLOAD_LIMIT_MS = 2000;
+
+export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
+  const proc = getProc(APP);
+  const serial = ++runSerial;
+  let state: RunState = "starting";
+  let vm: WrenVM | null = null;
+  let win: Window | null = null;
+  let view: RunView | null = null;
+  let chain: Promise<void> = Promise.resolve();
+  let busy = 0;
+  let records: WrenErrorRecord[] = [];
+  const timers = new Set<number>();
+  let resolveEnded: () => void = () => {};
+  const ended = new Promise<void>((resolve) => {
+    resolveEnded = resolve;
+  });
+  const form: { -readonly [K in keyof FormSpec]: FormSpec[K] } = { ...snapshot.form };
+  const handlers = new Set(
+    handlersFor(outline(snapshot.code), form.name, eventObjects(snapshot.controls)).keys(),
+  );
+  const unregister = proc.registerTeardown(() => end());
+
+  /** Read through a call: an await may have ended the run meanwhile. */
+  const over = () => state === "ended";
+
+  function setState(next: RunState) {
+    state = next;
+    cb.state(next);
+  }
+
+  function end(): void {
+    if (state === "ended") return;
+    setState("ended");
+    unregister();
+    for (const id of timers) proc.clearTimeout(id);
+    timers.clear();
+    vm?.dispose();
+    vm = null;
+    view?.dispose();
+    view = null;
+    const closing = win;
+    win = null;
+    if (closing && !closing.isClosed()) destroyWindowGroup(closing);
+    resolveEnded();
+  }
+
+  // ── Host bridge (the prelude's WrenchHost_ and the VB dialogs) ─────────
+  function control(id: string): RunControl {
+    const found = view?.controls.get(id);
+    if (!found) throw new Error("That control is not on the running form.");
+    return found;
+  }
+  function propOf(owner: string, props: readonly RuntimeProp[], key: string): RuntimeProp {
+    const prop = props.find((p) => p.key === key);
+    if (!prop) throw new Error(`${owner} has no property ${key}.`);
+    return prop;
+  }
+
+  function get(id: string, key: string): PropValue {
+    if (id === FORM_ID) {
+      switch (key) {
+        case "name":
+          return form.name;
+        case "caption":
+          return form.caption;
+        case "width":
+          return form.width;
+        case "height":
+          return form.height;
+        case "backColor":
+          return form.backColor;
+        default:
+          throw new Error(`Form has no property ${key}.`);
+      }
+    }
+    const c = control(id);
+    switch (key) {
+      case "left":
+        return c.rect.x;
+      case "top":
+        return c.rect.y;
+      case "width":
+        return c.rect.width;
+      case "height":
+        return c.rect.height;
+      case "tabIndex":
+        return c.spec.tabIndex;
+      case "visible":
+        return c.visible;
+      default:
+        return c.instance.get(key);
+    }
+  }
+
+  function set(id: string, key: string, raw: unknown): void {
+    if (id === FORM_ID) {
+      const value = coerceRuntimeValue("Me", propOf("Me", FORM_RUNTIME_PROPS, key), raw);
+      if (key === "caption") {
+        form.caption = String(value);
+        win?.title(form.caption);
+      } else if (key === "width" || key === "height") {
+        const n = Math.max(key === "width" ? 100 : 60, Math.round(Number(value)));
+        form[key] = n;
+        view?.setFormSize(form.width, form.height);
+      } else if (key === "backColor") {
+        form.backColor = value === null ? null : String(value);
+        view?.setFormBackColor(form.backColor);
+      }
+      return;
+    }
+    const c = control(id);
+    const props = runtimeProps(controlType(c.spec.type).props);
+    const value = coerceRuntimeValue(c.spec.name, propOf(c.spec.name, props, key), raw);
+    if (key === "left" || key === "top" || key === "width" || key === "height") {
+      const n = Math.round(Number(value));
+      const rect = { ...c.rect };
+      if (key === "left") rect.x = n;
+      else if (key === "top") rect.y = n;
+      else if (key === "width") rect.width = Math.max(1, n);
+      else rect.height = Math.max(1, n);
+      view?.setRect(id, rect);
+      return;
+    }
+    if (key === "visible") {
+      view?.setVisible(id, value === true);
+      c.instance.set(key, value);
+      return;
+    }
+    c.instance.set(key, value);
+    if (c.spec.type === "radio" && key === "value" && value === true) clearOtherRadios(id);
+  }
+
+  function clearOtherRadios(id: string): void {
+    for (const other of view?.controls.values() ?? [])
+      if (other.spec.type === "radio" && other.spec.id !== id) other.instance.set("value", false);
+  }
+
+  function call(id: string, name: string, args: readonly unknown[]): PropValue {
+    if (id === FORM_ID) {
+      if (name === "close") {
+        // Form_Unload runs after the handler that asked has returned.
+        requestClose();
+        return null;
+      }
+      throw new Error(`Form has no method ${name}.`);
+    }
+    const c = control(id);
+    const i = c.instance;
+    const out = listCall(
+      c.spec.name,
+      {
+        list: String(i.get("list") ?? ""),
+        listIndex: Number(i.get("listIndex") ?? -1),
+        sorted: i.get("sorted") === true,
+      },
+      name,
+      args,
+    );
+    if (out.state.list !== i.get("list")) i.set("list", out.state.list);
+    if (out.state.listIndex !== i.get("listIndex")) i.set("listIndex", out.state.listIndex);
+    return out.result;
+  }
+
+  const json = (fn: (...args: never[]) => unknown) => (arg: string) => {
+    const parsed: unknown = JSON.parse(arg);
+    const value = (fn as (...a: unknown[]) => unknown)(
+      ...(Array.isArray(parsed) ? parsed : [parsed]),
+    );
+    return JSON.stringify(value ?? null);
+  };
+  const title = (t: unknown) => (typeof t === "string" && t ? t : form.caption);
+
+  const methods: Record<string, (arg: string) => unknown> = {
+    "wrench.get": json((id: string, key: string) => get(id, key)),
+    "wrench.set": json((id: string, key: string, value: unknown) => {
+      set(id, key, value);
+      return null;
+    }),
+    "wrench.call": json((id: string, name: string, args: unknown[]) => call(id, name, args ?? [])),
+    // VB dialogs are sheets on the running form.
+    "wrench.msgbox": async (arg: string) => {
+      const { prompt, title: t } = JSON.parse(arg) as { prompt: string; title: string };
+      await alertDialog(prompt, { title: title(t), parent: win });
+      return "null";
+    },
+    "wrench.inputbox": async (arg: string) => {
+      const { prompt, initial } = JSON.parse(arg) as { prompt: string; initial: string };
+      const answer = await promptDialog(prompt, {
+        title: form.caption,
+        defaultValue: initial,
+        parent: win,
+      });
+      return JSON.stringify(answer);
+    },
+    // The stdlib's Dialog, reached from a running form, sheets onto it too.
+    "dialog.alert": async (arg: string) => {
+      const { message, title: t } = JSON.parse(arg) as { message: string; title?: string };
+      await alertDialog(message, { title: title(t), parent: win });
+      return "null";
+    },
+    "dialog.confirm": async (arg: string) => {
+      const { message, title: t } = JSON.parse(arg) as { message: string; title?: string };
+      return JSON.stringify(!!(await confirmDialog(message, { title: title(t), parent: win })));
+    },
+    "dialog.prompt": async (arg: string) => {
+      const {
+        message,
+        default: def,
+        title: t,
+      } = JSON.parse(arg) as {
+        message: string;
+        default?: string;
+        title?: string;
+      };
+      const answer = await promptDialog(message, {
+        title: title(t),
+        ...(def != null ? { defaultValue: def } : {}),
+        parent: win,
+      });
+      return JSON.stringify(answer);
+    },
+    // Time.sleep through the app's process record, so killApp sweeps it.
+    "time.sleep": async (arg: string) => {
+      const ms = Math.max(0, Number(JSON.parse(arg)) || 0);
+      await new Promise<void>((resolve) => {
+        const id = proc.setTimeout(() => {
+          timers.delete(id);
+          resolve();
+        }, ms);
+        timers.add(id);
+      });
+      return "null";
+    },
+  };
+
+  // ── Interprets ──────────────────────────────────────────────────────────
+  async function interpret(
+    source: string,
+    dispatch: boolean,
+  ): Promise<{ rc: number; reports: ErrorReport[] }> {
+    const current = vm;
+    if (!current) return { rc: -1, reports: [] };
+    records = [];
+    busy++;
+    try {
+      const rc = await current.interpret(source);
+      return { rc, reports: errorReports(records, dispatch) };
+    } finally {
+      busy--;
+    }
+  }
+
+  function report(r: ErrorReport, where: string): void {
+    const at = r.line !== null ? ` (line ${r.line})` : "";
+    const label = r.kind === "compile" ? "Compile error" : "Runtime error";
+    cb.output({
+      kind: "error",
+      text: `${label}${where}${at}: ${r.message}`,
+      ...(r.line !== null ? { line: r.line } : {}),
+    });
+  }
+
+  /** The runtime error sheet: End / Continue / Show Code. */
+  async function runtimeError(r: ErrorReport, where: string): Promise<void> {
+    report(r, where);
+    if (r.line !== null) cb.diagnostics([{ line: r.line, message: r.message }]);
+    if (state === "ended") return;
+    const at = r.line !== null ? ` at line ${r.line}` : "";
+    const choice = await customDialog({
+      title: `${form.caption} — Run-time error`,
+      body: new Label(`${r.message}\n\nIn ${where.replace(/^ in /, "") || "the form"}${at}.`)
+        .preWrap()
+        .maxW(420),
+      okLabel: "End",
+      cancel: false,
+      extraButtons: [
+        { label: "Continue", value: "continue" },
+        { label: "Show Code", value: "show" },
+      ],
+      parent: win,
+    });
+    if (choice === true) end();
+    else if (choice === "show") {
+      end();
+      if (r.line !== null) cb.showCode(r.line);
+    }
+  }
+
+  function fire(object: string, event: string): void {
+    const method = handlerName(object, event);
+    if (!handlers.has(method) || state !== "running") return;
+    chain = chain.then(async () => {
+      if (state !== "running") return;
+      const { rc, reports } = await interpret(dispatchSource(object, event), true);
+      if (rc !== 2) return;
+      const runtime = reports.find((r) => r.kind === "runtime");
+      if (runtime) await runtimeError(runtime, ` in ${method}`);
+    });
+  }
+
+  function wireEvents(): void {
+    for (const c of view?.controls.values() ?? []) {
+      for (const event of controlType(c.spec.type).events)
+        c.instance.on(event.name, () => {
+          if (c.spec.type === "radio" && c.instance.get("value") === true)
+            clearOtherRadios(c.spec.id);
+          fire(c.spec.name, event.name);
+        });
+    }
+  }
+
+  /** Form_Unload (bounded), then end — queued behind any running handler. */
+  function requestClose(): void {
+    chain = chain.then(async () => {
+      if (state !== "running") return;
+      if (handlers.has(handlerName(FORM_OBJECT, "Unload"))) {
+        await Promise.race([
+          interpret(dispatchSource(FORM_OBJECT, "Unload"), true),
+          new Promise<void>((resolve) => {
+            const id = proc.setTimeout(resolve, UNLOAD_LIMIT_MS);
+            timers.add(id);
+          }),
+        ]);
+      }
+      end();
+    });
+  }
+
+  /** The run window's ×. Idle: Form_Unload gets its turn. Busy (a handler
+   *  parked in a dialog, or looping): end at once — waiting could be forever. */
+  function onRunWindowClose(): void {
+    if (state === "starting") end();
+    else if (state === "running") {
+      if (busy > 0) end();
+      else requestClose();
+    }
+  }
+
+  // ── Start ───────────────────────────────────────────────────────────────
+  void (async () => {
+    setState("starting");
+    cb.diagnostics([]);
+    cb.output({ kind: "info", text: `// Run ${form.name}` });
+    const cls = findClass(outline(snapshot.code), form.name);
+    if (!cls) {
+      cb.output({
+        kind: "error",
+        text: `Compile error: the code has no class ${form.name}. The form's code must declare \`class ${form.name} is Form\`.`,
+      });
+      end();
+      return;
+    }
+    const userConstructor = cls.members.some(
+      (m) => m.kind === "constructor" && m.name === "new" && m.params.length === 0,
+    );
+    try {
+      const { createVM } = await import("../../wren/index.ts");
+      const created = await createVM({
+        thread: "worker",
+        stdlib: true,
+        library: preludeSource(
+          snapshot.controls,
+          CONTROL_TYPES.map((t) => t.type),
+        ),
+        methods,
+        write: (text) => {
+          const trimmed = text.replace(/\n$/, "");
+          if (trimmed && state !== "ended") cb.output({ kind: "stdout", text: trimmed });
+        },
+        onError: (type, module, line, message) => {
+          records.push({ type, module, line, message });
+        },
+      });
+      if (over()) {
+        created.dispose();
+        return;
+      }
+      vm = created;
+    } catch (error) {
+      cb.output({ kind: "error", text: `Could not start the Wren VM: ${String(error)}` });
+      end();
+      return;
+    }
+
+    // The form's text, exactly as written.
+    const compiled = await interpret(snapshot.code, false);
+    if (over()) return;
+    if (compiled.rc === 1) {
+      const errors = compiled.reports.filter((r) => r.kind === "compile");
+      for (const r of errors) report(r, "");
+      cb.diagnostics(
+        errors.filter((r) => r.line !== null).map((r) => ({ line: r.line!, message: r.message })),
+      );
+      const first = errors.find((r) => r.line !== null);
+      end();
+      if (first?.line) cb.showCode(first.line);
+      return;
+    }
+    if (compiled.rc === 2) {
+      const runtime = compiled.reports.find((r) => r.kind === "runtime");
+      if (runtime) report(runtime, "");
+      if (runtime?.line) cb.diagnostics([{ line: runtime.line, message: runtime.message }]);
+      end();
+      return;
+    }
+
+    const { win: mounted, value } = await mountToolkitWindow(
+      {
+        app: APP,
+        title: `wrench-run:${serial}`,
+        label: form.caption,
+        contentWidth: form.width,
+        contentHeight: form.height,
+        noResize: !form.resizable,
+        noMaximize: !form.resizable,
+        center: true,
+        onClose: () => onRunWindowClose(),
+      },
+      (runWindow) => buildRunView(runWindow, snapshot),
+    );
+    if (over()) {
+      value?.dispose();
+      destroyWindowGroup(mounted);
+      return;
+    }
+    win = mounted;
+    view = value ?? null;
+    wireEvents();
+    showWindowGroup(mounted);
+
+    const booted = await interpret(bootSource(form.name, userConstructor), true);
+    if (over()) return;
+    setState("running");
+    if (booted.rc !== 0) {
+      const runtime = booted.reports.find((r) => r.kind === "runtime");
+      if (runtime) await runtimeError(runtime, ` in ${form.name}.new()`);
+      return;
+    }
+    fire(FORM_OBJECT, "Load");
+  })();
+
+  return {
+    state: () => state,
+    window: () => win,
+    end,
+    ended,
+  };
+}

@@ -736,6 +736,14 @@ export class DockLayout extends Box {
     });
   }
 
+  /** Slide-out floor for `side`: the panel's declared minimum on that axis,
+   *  and never below the global dock floor. */
+  #autoHideMin(panel: string, side: DockSide): number {
+    const spec = this.#panels.get(panel)?.spec;
+    const declared = (side === "left" || side === "right" ? spec?.minWidth : spec?.minHeight) ?? 0;
+    return Math.max(DOCK_MIN_PX, declared);
+  }
+
   #minExtent(node: DockTree, axis: "x" | "y"): number {
     if (node.kind === "center") return CENTER_MIN_PX;
     if (node.kind === "tabs") {
@@ -1011,7 +1019,7 @@ export class DockLayout extends Box {
       const before = side === "right" || side === "bottom";
       container.children(before ? [handle, frame] : [frame, handle]);
     }
-    shell.divider!.value(extent, DOCK_MIN_PX, undefined);
+    shell.divider!.value(extent, this.#autoHideMin(shell.panel, side), undefined);
   }
 
   #buildFlyoutDivider(panel: string, axis: "x" | "y"): SplitDivider & { axis: "x" | "y" } {
@@ -1024,7 +1032,10 @@ export class DockLayout extends Box {
       const room = pinned.side === "left" || pinned.side === "right" ? stage.width : stage.height;
       const sign = pinned.side === "right" || pinned.side === "bottom" ? -1 : 1;
       const extent = Math.round(
-        Math.max(DOCK_MIN_PX, Math.min(room - STRIP_PX * 2, start + sign * delta)),
+        Math.max(
+          this.#autoHideMin(panel, pinned.side),
+          Math.min(room - STRIP_PX * 2, start + sign * delta),
+        ),
       );
       this.#placePinned(pinned, pinned.side, extent);
     };

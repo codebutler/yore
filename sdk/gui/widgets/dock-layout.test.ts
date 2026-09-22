@@ -51,13 +51,13 @@ function store() {
 
 afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
 
-function fixture(options: { persistKey?: string } = {}) {
+function fixture(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
   const built = { props: 0, layers: 0, tools: 0 };
   const props = new Box();
   const layers = new Box();
   const tool = new Box();
   const center = new Box();
-  const dock = new DockLayout({ ...options, defaultLayout: burstDefault() })
+  const dock = new DockLayout({ persistKey: options.persistKey, defaultLayout: burstDefault() })
     .panel({
       id: "props",
       title: "Properties",
@@ -66,6 +66,8 @@ function fixture(options: { persistKey?: string } = {}) {
     .panel({
       id: "layers",
       title: "Layers",
+      minWidth: options.minWidth,
+      minHeight: options.minHeight,
       content: () => (built.layers++, layers),
       headerTools: () => (built.tools++, [tool]),
     })
@@ -598,7 +600,7 @@ function slideOut(dock: DockLayout, title: string): WidgetNode {
   return box;
 }
 
-function mounted(options: { persistKey?: string } = {}) {
+function mounted(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
   const env = recordingEnvironment();
   const parts = fixture(options);
   env.environment.mount(parts.dock);
@@ -769,6 +771,28 @@ test("a slide-out resizes from the keyboard and its size persists", () => {
   expect(again.built.layers).toBe(1);
   expect(again.dock.slidOut().get()).toBe("layers");
   expect(slideOut(again.dock, "Layers").state.layout.width).toEqual({ value: 208, unit: "px" });
+});
+
+test("an auto-hide resize honors the panel minimum on that edge", () => {
+  const right = mounted({ minWidth: 150, minHeight: 120 });
+  right.dock.pin("layers");
+  press(right.renderer, stripTab(right.dock, "Layers").id);
+  const rightBox = slideOut(right.dock, "Layers");
+  const [rightDivider] = findAll(rightBox, (n) => n.state.semantics.role === "separator");
+  expect(rightDivider!.state.semantics.valueMin).toBe(150);
+  right.renderer.commandResults.push(rect(0, 0, 800, 600));
+  key(right.renderer, rightDivider!.id, "End");
+  expect(right.dock.value().autoHideSize.layers).toBe(150);
+
+  const top = mounted({ minWidth: 150, minHeight: 120 });
+  top.dock.pin("layers", "top");
+  press(top.renderer, stripTab(top.dock, "Layers").id);
+  const topBox = slideOut(top.dock, "Layers");
+  const [topDivider] = findAll(topBox, (n) => n.state.semantics.role === "separator");
+  expect(topDivider!.state.semantics.valueMin).toBe(120);
+  top.renderer.commandResults.push(rect(0, 0, 800, 600));
+  key(top.renderer, topDivider!.id, "Home");
+  expect(top.dock.value().autoHideSize.layers).toBe(120);
 });
 
 test("closing an auto-hidden panel parks it; show docks it where it was", () => {

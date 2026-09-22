@@ -696,8 +696,34 @@ export function reorderTab(
   return { ...value, root };
 }
 
+/** Place a panel the current value has never seen onto the default's
+ *  auto-hide strip, copying that strip's slide-out size. `pinPanel` cannot
+ *  do this: it no-ops unless the panel is already in the tree. */
+function adoptDefaultAutoHide(
+  value: DockLayoutValue,
+  panel: string,
+  side: DockSide,
+  defaultLayout: DockLayoutValue,
+): DockLayoutValue {
+  const size = Math.max(
+    DOCK_MIN_PX,
+    Math.round(finitePositive(defaultLayout.autoHideSize[panel], DOCK_DEFAULT_PX)),
+  );
+  const autoHideSize =
+    value.autoHideSize[panel] === size
+      ? value.autoHideSize
+      : { ...value.autoHideSize, [panel]: size };
+  return normalize({
+    ...value,
+    autoHide: { ...value.autoHide, [side]: [...value.autoHide[side], panel] },
+    autoHideSize,
+  });
+}
+
 /** Drop ids that are no longer registered; place newly registered panels
- *  where the default layout has them (closed if the default closes them). */
+ *  where the default layout has them (closed if the default closes them,
+ *  auto-hidden if the default pins them). A panel the persisted value
+ *  already opens or closes stays as the user left it. */
 export function reconcile(
   value: DockLayoutValue,
   registered: readonly string[],
@@ -742,7 +768,12 @@ export function reconcile(
     if (isPanelOpen(next, panel) || next.hidden.includes(panel)) continue;
     if (defaultLayout.hidden.includes(panel)) {
       next = { ...next, hidden: [...next.hidden, panel] };
-    } else next = showPanel(next, panel, defaultLayout);
+    } else {
+      const side = autoHideSideOf(defaultLayout, panel);
+      next = side
+        ? adoptDefaultAutoHide(next, panel, side, defaultLayout)
+        : showPanel(next, panel, defaultLayout);
+    }
   }
   return next;
 }

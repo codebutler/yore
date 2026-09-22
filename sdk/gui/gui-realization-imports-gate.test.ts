@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { runGuiRealizationImportsGate } from "../../scripts/check-gui-realization-imports.mjs";
 
 const gate = fileURLToPath(
   new URL("../../scripts/check-gui-realization-imports.mjs", import.meta.url),
@@ -23,7 +24,13 @@ function runGate(files: Record<string, string>) {
     writeFileSync(path, source);
   }
   mkdirSync(join(root, "sdk/gui"), { recursive: true });
-  return spawnSync("bun", [gate], { cwd: root, encoding: "utf8" });
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const status = runGuiRealizationImportsGate(root, {
+    log: (message: string) => stdout.push(message),
+    error: (message: string) => stderr.push(message),
+  });
+  return { root, status, stdout: stdout.join("\n"), stderr: stderr.join("\n") };
 }
 
 describe("GUI concrete-realization import gate", () => {
@@ -100,3 +107,24 @@ describe("GUI concrete-realization import gate", () => {
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
   });
 });
+
+// The category matrix above runs the gate in-process (it used to spawn one `bun`
+// per fixture, which is what made it time out under load). This test keeps
+// executable/exit-code coverage of the CLI entry point, at two spawns instead of
+// eleven. Each spawn pays a cold module load: ~0.4 s idle, ~1.2 s with every core
+// saturated — 30 s leaves room for a loaded laptop or a 2-vCPU runner.
+test("check-gui-realization-imports CLI agrees with the in-process gate", () => {
+  for (const fixture of [
+    { "sdk/gui/probe.ts": "export const value = 1;" },
+    {
+      "sdk/gui/probe.ts": 'import value from "/sdk/platform/renderer/dom-renderer.ts";',
+      "sdk/platform/renderer/dom-renderer.ts": "export default 1;",
+    },
+  ]) {
+    const expected = runGate(fixture);
+    const result = spawnSync(process.execPath, [gate], { cwd: expected.root, encoding: "utf8" });
+    expect(result.status).toBe(expected.status);
+    expect(result.stdout.trim()).toBe(expected.stdout.trim());
+    expect(result.stderr.trim()).toBe(expected.stderr.trim());
+  }
+}, 30_000);

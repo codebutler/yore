@@ -204,3 +204,65 @@ test("the options slot sits under a rule and can be hidden with it", () => {
   shown.set(true);
   expect(slot.state.layout.hidden).toBe(false);
 });
+
+test("a group can carry its own selection set and hide out of the keyboard order", () => {
+  const tool = signal("pointer");
+  const paintTool = signal("pencil");
+  const painting = signal(false);
+  const log: string[] = [];
+  const palette = new ToolPalette({
+    groups: [
+      [
+        { id: "pointer", icon: "cursor", label: "Pointer" },
+        { id: "paint", icon: "edit", label: "Paint" },
+      ],
+      {
+        items: [
+          { id: "pencil", icon: "pencil", label: "Pencil" },
+          { id: "brush", icon: "brush", label: "Brush" },
+        ],
+        value: paintTool,
+        onPick: (id) => log.push(`paint:${id}`),
+        visible: painting,
+      },
+    ],
+    value: tool,
+    onPick: (id) => {
+      log.push(`tool:${id}`);
+      tool.set(id);
+    },
+  });
+  const renderer = new RecordingRenderer();
+  palette.mount(renderer, "root");
+  const group = palette.childNodes[1];
+  const [pointer, paint] = palette.childNodes[0].childNodes;
+  const [pencil, brush] = group.childNodes[0].childNodes;
+  const focused = () =>
+    renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
+
+  // The sub-set is pressed against its own value, independently.
+  expect(pointer.state.semantics.pressed).toBe(true);
+  expect(pencil.state.semantics.pressed).toBe(true);
+  expect(brush.state.semantics.pressed).toBe(false);
+
+  // Hidden: the group (rule included) is gone and the keyboard skips it.
+  expect(group.state.layout.hidden).toBe(true);
+  renderer.emit(key(paint.id, "ArrowDown"));
+  renderer.emit(key(paint.id, "End"));
+  expect(focused()).toEqual([]);
+
+  // Shown: it joins the order, and a pick routes to its own handler.
+  renderer.emit(press(paint.id));
+  painting.set(true);
+  expect(group.state.layout.hidden).toBe(false);
+  renderer.emit(key(paint.id, "ArrowDown"));
+  expect(focused()).toEqual([brush.id]);
+  renderer.emit(key(brush.id, "Enter"));
+  expect(log).toEqual(["tool:paint", "paint:brush"]);
+  expect(tool.get()).toBe("paint");
+
+  // Hiding the group again moves the tab stop back to the active main tool.
+  painting.set(false);
+  expect(paint.state.semantics.tabIndex).toBe(0);
+  expect(brush.state.semantics.tabIndex).toBe(-1);
+});

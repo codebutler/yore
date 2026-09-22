@@ -138,6 +138,7 @@ export {
 export {
   ToolPalette,
   type ToolPaletteAction,
+  type ToolPaletteGroup,
   type ToolPaletteItem,
   type ToolPaletteOptions,
   type ToolPaletteTool,

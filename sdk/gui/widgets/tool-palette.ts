@@ -57,11 +57,23 @@ export type ToolPaletteItem<T extends string = string> =
   | ToolPaletteAction
   | ToolPaletteToggle;
 
+/** A group with its own single-selection set — a sub-tool set that belongs to
+ *  one tool, like Slide's paint tools under Paint. Its tools are pressed
+ *  against its own `value` and report through its own `onPick`. */
+export interface ToolPaletteGroup {
+  readonly items: readonly ToolPaletteItem[];
+  readonly value: ReadSignal<string | null> | ReadSignal<string>;
+  readonly onPick: (tool: string) => void;
+  /** Hides the group, its rule included, and takes it out of the keyboard
+   *  order while hidden. */
+  readonly visible?: ReadSignal<boolean>;
+}
+
 export interface ToolPaletteOptions<T extends string> {
-  /** Groups render in order, a rule between each. */
-  readonly groups: readonly (readonly ToolPaletteItem<T>[])[];
-  /** The active tool; null when none is (Wrench's pointer is a tool, so it
-   *  rarely is). */
+  /** Groups render in order, a rule between each. A plain list belongs to the
+   *  palette's own selection set; a `ToolPaletteGroup` carries its own. */
+  readonly groups: readonly (readonly ToolPaletteItem<T>[] | ToolPaletteGroup)[];
+  /** The active tool; null when none is. */
   readonly value: ReadSignal<T | null> | ReadSignal<T>;
   /** A tool was picked — by click or Enter/Space. Re-picking the active tool
    *  reports it again; the app decides whether that means anything. */
@@ -84,26 +96,29 @@ const BEVEL = [
   { color: accentColor(0.3), offsetX: -1, offsetY: -1, blur: 0, spread: 0, inset: true },
 ] as const;
 
-interface Cell {
-  readonly item: ToolPaletteItem<string>;
-  readonly widget: Box;
-}
-
 interface Run {
   readonly start: number;
   readonly count: number;
+  readonly value: ReadSignal<string | null>;
+  readonly onPick: (tool: string) => void;
+  readonly visible: ReadSignal<boolean> | null;
+}
+
+interface Cell {
+  readonly item: ToolPaletteItem<string>;
+  readonly widget: Box;
+  readonly run: Run;
 }
 
 export class ToolPalette<T extends string = string> extends Box {
   readonly #columns: number;
   readonly #cells: Cell[] = [];
   readonly #runs: Run[] = [];
-  readonly #value: ReadSignal<T | null>;
-  readonly #onPick: (tool: T) => void;
+  readonly #mainValue: ReadSignal<string | null>;
   /** The roving tab stop: the last cell the keyboard or a click landed on,
-   *  stamped with the tool active at the time. A tool change made elsewhere
-   *  (a shortcut) moves the stop back to the new active tool. */
-  readonly #rove = signal<{ readonly index: number; readonly value: T | null }>({
+   *  stamped with the main tool active at the time. A tool change made
+   *  elsewhere (a shortcut) moves the stop back to the new active tool. */
+  readonly #rove = signal<{ readonly index: number; readonly value: string | null }>({
     index: -1,
     value: null,
   });
@@ -111,9 +126,12 @@ export class ToolPalette<T extends string = string> extends Box {
   constructor(options: ToolPaletteOptions<T>) {
     super();
     this.#columns = Math.max(1, Math.round(options.columns ?? 2));
-    this.#value = options.value as ReadSignal<T | null>;
-    this.#onPick = options.onPick;
     const inner = this.#columns * CELL + (this.#columns - 1) * GAP;
+    const main = {
+      value: options.value as ReadSignal<string | null>,
+      onPick: options.onPick as (tool: string) => void,
+    };
+    this.#mainValue = main.value;
 
     this.flexNone()
       .flexCol()
@@ -129,22 +147,36 @@ export class ToolPalette<T extends string = string> extends Box {
         label: options.label ?? "Tools",
       });
 
-    options.groups.forEach((group, index) => {
-      if (!group.length) return;
-      const start = this.#cells.length;
+    options.groups.forEach((spec, index) => {
+      const group = "items" in spec ? spec : { ...main, items: spec as readonly ToolPaletteItem[] };
+      if (!group.items.length) return;
+      const run: Run = {
+        start: this.#cells.length,
+        count: group.items.length,
+        value: group.value as ReadSignal<string | null>,
+        onPick: group.onPick,
+        visible: "visible" in group && group.visible ? group.visible : null,
+      };
+      this.#runs.push(run);
       const grid = new Box().gridCols(this.#columns).gap(GAP);
-      for (const item of group) grid.child(this.#cell(item as ToolPaletteItem<string>));
-      this.#runs.push({ start, count: group.length });
-      this.child(index === 0 ? grid : ToolPalette.#rule(grid));
+      for (const item of group.items) grid.child(this.#cell(item, run));
+      const host = index === 0 ? grid : ToolPalette.#rule(grid);
+      if (run.visible) host.bindVisible(run.visible);
+      this.child(host);
     });
 
-    // One tab stop: the roved cell, else the active tool, else the first.
+    // One tab stop: the roved cell while it is shown and the main tool has
+    // not changed since, else the active main tool, else the first cell.
     const stop = computed(() => {
       const roved = this.#rove.get();
-      const active = this.#value.get();
-      if (roved.index >= 0 && roved.value === active) return roved.index;
+      const active = main.value.get();
+      if (roved.index >= 0 && roved.value === active && this.#shown(this.#cells[roved.index]))
+        return roved.index;
       const index = this.#cells.findIndex(
-        (cell) => (cell.item.kind ?? "tool") === "tool" && cell.item.id === active,
+        (cell) =>
+          (cell.item.kind ?? "tool") === "tool" &&
+          cell.run.value === main.value &&
+          cell.item.id === active,
       );
       return Math.max(0, index);
     });
@@ -158,7 +190,7 @@ export class ToolPalette<T extends string = string> extends Box {
 
   /** The area under the tools — size pips, fill modes, a colour and a slider.
    *  Separated from the tools by the same rule as a group. `visible` hides the
-   *  slot, rule included (Slide shows its paint tools only in Paint). */
+   *  slot, rule included. */
   options(content: Widget, opts: { visible?: ReadSignal<boolean> } = {}): this {
     const slot = ToolPalette.#rule(content);
     if (opts.visible) slot.bindVisible(opts.visible);
@@ -169,9 +201,12 @@ export class ToolPalette<T extends string = string> extends Box {
     return new Box().flexCol().borderTop(accentColor(0.18)).padT(4).child(content);
   }
 
-  #cell(item: ToolPaletteItem<string>): Box {
+  #shown(cell: Cell | undefined): boolean {
+    return !!cell && (cell.run.visible?.get() ?? true);
+  }
+
+  #cell(item: ToolPaletteItem<string>, run: Run): Box {
     const index = this.#cells.length;
-    const kind = item.kind ?? "tool";
     const face = new Box()
       .w(CELL)
       .h(CELL)
@@ -190,14 +225,14 @@ export class ToolPalette<T extends string = string> extends Box {
       .hover((style) => style.bg(accentColor(0.1)))
       .focusStyle((style) => style.outline(accentColor(0.85), 1, -3, "dotted"));
 
-    if (kind === "tool") {
+    if (item.kind === "toggle") {
+      face.pressed(item.pressed, (style) => style.bg(accentColor(0.22)));
+    } else if (item.kind !== "action") {
       const id = item.id;
       face.pressed(
-        computed(() => this.#value.get() === id),
+        computed(() => run.value.get() === id),
         (style) => style.bg(accentColor(0.22)),
       );
-    } else if (item.kind === "toggle") {
-      face.pressed(item.pressed, (style) => style.bg(accentColor(0.22)));
     }
 
     face
@@ -222,36 +257,38 @@ export class ToolPalette<T extends string = string> extends Box {
         return { type: "consume" };
       });
 
-    this.#cells.push({ item, widget: face });
+    this.#cells.push({ item, widget: face, run });
     return face;
   }
 
   #roveTo(index: number): void {
-    this.#rove.set({ index, value: this.#value.get() });
+    this.#rove.set({ index, value: this.#mainValue.get() });
   }
 
   #activate(index: number): void {
-    const item = this.#cells[index]?.item;
-    if (!item) return;
+    const cell = this.#cells[index];
+    if (!cell) return;
+    const { item, run } = cell;
     if (item.kind === "action") item.onPress();
     else if (item.kind === "toggle") item.onToggle();
-    else this.#onPick(item.id as T);
+    else run.onPick(item.id);
   }
 
   /** The cell a navigation key moves to, `index` itself at an edge, or null
-   *  for a key the palette does not navigate with. */
+   *  for a key the palette does not navigate with. Hidden groups are skipped. */
   #neighbour(index: number, key: string): number | null {
-    const last = this.#cells.length - 1;
-    if (key === "Home") return 0;
-    if (key === "End") return last;
-    if (key === "ArrowLeft") return Math.max(0, index - 1);
-    if (key === "ArrowRight") return Math.min(last, index + 1);
+    const order = this.#cells.flatMap((cell, at) => (this.#shown(cell) ? [at] : []));
+    const here = order.indexOf(index);
+    if (key === "Home") return order[0] ?? index;
+    if (key === "End") return order.at(-1) ?? index;
+    if (key === "ArrowLeft") return order[Math.max(0, here - 1)] ?? index;
+    if (key === "ArrowRight") return order[Math.min(order.length - 1, here + 1)] ?? index;
     if (key !== "ArrowUp" && key !== "ArrowDown") return null;
     const up = key === "ArrowUp";
-    const runIndex = this.#runs.findIndex(
-      (run) => index >= run.start && index < run.start + run.count,
-    );
-    const run = this.#runs[runIndex];
+    const runs = this.#runs.filter((run) => run.visible?.get() ?? true);
+    const runIndex = runs.findIndex((run) => index >= run.start && index < run.start + run.count);
+    const run = runs[runIndex];
+    if (!run) return index;
     const offset = index - run.start;
     const column = offset % this.#columns;
     const row = Math.floor(offset / this.#columns);
@@ -259,7 +296,7 @@ export class ToolPalette<T extends string = string> extends Box {
     const target = up ? row - 1 : row + 1;
     if (target >= 0 && target < rows)
       return run.start + Math.min(target * this.#columns + column, run.count - 1);
-    const other = this.#runs[runIndex + (up ? -1 : 1)];
+    const other = runs[runIndex + (up ? -1 : 1)];
     if (!other) return index;
     const base = up ? (Math.ceil(other.count / this.#columns) - 1) * this.#columns : 0;
     return other.start + Math.min(base + column, other.count - 1);

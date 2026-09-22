@@ -41,6 +41,24 @@
     <content type="text/markdown" src="2026-09-22-the-parity-pass.md"/>
   </entry>
   <entry>
+    <title>Tool windows that float</title>
+    <id>2026-09-22-tool-windows-that-float</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-22-tool-windows-that-float.md"/>
+    <published>2026-09-22T14:48:35Z</published>
+    <updated>2026-09-22T14:48:35Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="dock-layout"/>
+    <category term="renderer"/>
+    <category term="window-manager"/>
+    <category term="wrench"/>
+    <category term="burst"/>
+    <summary>DockLayout panels can now tear off into their own tool windows and dock back. The layout model took an hour. Most of the work was elsewhere: every window is its own DOM tree, so moving a panel between windows threw away its scroll position, and the first float to be minimized got the keyboard focus.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1037" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-09-22-tool-windows-that-float.md"/>
+  </entry>
+  <entry>
     <title>Column view, and the Rename button that never worked</title>
     <id>2026-09-22-column-view</id>
     <link rel="alternate" type="text/markdown" href="2026-09-22-column-view.md"/>

@@ -381,6 +381,12 @@
           "exports": ["prepareFileDragExport"]
         },
         {
+          "path": "js/float-owner-follow.ts",
+          "title": "float-owner-follow",
+          "blurb": "What a floating tool window does when its owner's visibility is read.",
+          "exports": ["floatOwnerFollow"]
+        },
+        {
           "path": "js/folder-view.ts",
           "title": "folder-view",
           "blurb": "Shared folder-view component.",
@@ -441,7 +447,8 @@
             "onWindowClose",
             "onAppWindowClose",
             "frontmostAppWindow",
-            "mountToolkitWindow"
+            "mountToolkitWindow",
+            "floatDockPanel"
           ]
         },
         {

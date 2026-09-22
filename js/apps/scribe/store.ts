@@ -51,8 +51,9 @@ export interface WrenErrorRecord {
 /** Class names, member names, and setter spellings (`title=`) from a
  *  completion scope. Wren's stack often drops the class (`launch(_)`, not
  *  `App.launch(_)`), so an unqualified member name is a library frame.
- *  Private helpers are not in the completion scope; `isUserFrame` still
- *  treats an unqualified trailing `_` or `=` as library plumbing. */
+ *  Pass private classes too (`parseWrenSymbols(source, { includePrivate: true })`):
+ *  methods that live only on them (`register`, `fire`, `stop`) are ordinary
+ *  identifiers, so a trailing `_` cannot recognize `fire()`. */
 export function libraryFrameNames(
   symbols: readonly CodeEditorCompletionSymbol[],
 ): ReadonlySet<string> {
@@ -70,17 +71,24 @@ export function libraryFrameNames(
 /** A stack frame belongs to the user's source unless it is library code.
  *  Wren prints `(script)` for the top-level script. A qualified name is
  *  library only when its class is a library class — a user method that
- *  shares a stdlib verb (`Widget.show()`) stays a user frame. An
- *  unqualified name is library when it is a known member, or when it is
- *  private-helper / setter plumbing (`invoke_()`, `title=(_)`) that the
- *  completion scope never lists. */
+ *  shares a stdlib verb (`Widget.show()`) stays a user frame. A class
+ *  whose name is private (`BusDispatch_`) is library even when the
+ *  completion scope omitted it. An unqualified name is library when it
+ *  is a known member, or when it is private-helper / setter plumbing
+ *  (`invoke_()`, `title=(_)`) that the completion scope never lists. */
 function isUserFrame(frameName: string, libraryNames: ReadonlySet<string>): boolean {
   if (frameName === "(script)" || frameName.startsWith("(script)")) return true;
   const paren = frameName.indexOf("(");
   const head = (paren >= 0 ? frameName.slice(0, paren) : frameName).trim();
   if (!head) return true;
   const dot = head.lastIndexOf(".");
-  if (dot > 0) return !libraryNames.has(head.slice(0, dot));
+  if (dot > 0) {
+    const className = head.slice(0, dot);
+    // A private class (`BusDispatch_`, `FolderActionHandle_`) is stdlib
+    // plumbing even when the completion scope omitted it.
+    if (className.endsWith("_") || className.startsWith("__")) return false;
+    return !libraryNames.has(className);
+  }
   if (libraryNames.has(head)) return false;
   if (head.endsWith("_") || head.includes("=")) return false;
   return true;

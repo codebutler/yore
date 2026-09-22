@@ -150,6 +150,73 @@ describe("wrenErrorsToDiagnostics", () => {
     ).toEqual([{ line: 6, message: "boom", severity: "error" }]);
   });
 
+  test("private stdlib methods are library frames even though completion omits them", () => {
+    const source = ["bus", "folder-action"]
+      .map((f) => readFileSync(`js/wren/stdlib/${f}.wren`, "utf8"))
+      .join("\n");
+    const completion = libraryFrameNames(parseWrenSymbols(source));
+    for (const name of ["BusDispatch_", "register", "fire", "FolderActionHandle_", "stop"]) {
+      expect(completion.has(name)).toBe(false);
+    }
+    const names = libraryFrameNames(parseWrenSymbols(source, { includePrivate: true }));
+    for (const name of ["BusDispatch_", "register", "fire", "FolderActionHandle_", "stop"]) {
+      expect(names.has(name)).toBe(true);
+    }
+    // Wren prints `fire()` / `register(_)` with no class. Those line numbers
+    // belong to the stdlib. A user class that happens to define `register`
+    // stays the blamed frame because the class is not a library class.
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 104, message: "fire(_,_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 78, message: "register(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 53, message: "stop()" },
+          {
+            type: WREN_ERROR_STACK_TRACE,
+            module: "main",
+            line: 104,
+            message: "BusDispatch_.fire(_,_)",
+          },
+          {
+            type: WREN_ERROR_STACK_TRACE,
+            module: "main",
+            line: 53,
+            message: "FolderActionHandle_.stop()",
+          },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 6, message: "Script.register()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "go()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        names,
+      ),
+    ).toEqual([{ line: 6, message: "boom", severity: "error" }]);
+  });
+
+  test("a qualified private class is library even when the name set is empty", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          {
+            type: WREN_ERROR_STACK_TRACE,
+            module: "main",
+            line: 104,
+            message: "BusDispatch_.fire(_,_)",
+          },
+          {
+            type: WREN_ERROR_STACK_TRACE,
+            module: "main",
+            line: 53,
+            message: "FolderActionHandle_.stop()",
+          },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "go()" },
+        ],
+        new Set(),
+      ),
+    ).toEqual([{ line: 4, message: "boom", severity: "error" }]);
+  });
+
   test("unqualified private helpers and setters are library even when hidden from completion", () => {
     expect(
       wrenErrorsToDiagnostics(

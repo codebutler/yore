@@ -297,7 +297,14 @@ function parseWrenMember(line: string): ParsedMember | null {
  * type `App.launch`, never `App.someInstanceGetter`); a purely instance class
  * offers its getters and methods.
  */
-export function parseWrenSymbols(source: string): CodeEditorCompletionSymbol[] {
+export function parseWrenSymbols(
+  source: string,
+  options?: { readonly includePrivate?: boolean },
+): CodeEditorCompletionSymbol[] {
+  // Completions hide private classes (`BusDispatch_`) and their members.
+  // Stack traces still name those methods (`fire()`, `register(_)`), so
+  // frame classification asks for them with `includePrivate`.
+  const includePrivate = options?.includePrivate === true;
   const clean = stripWrenLiterals(source);
   const symbols: CodeEditorCompletionSymbol[] = [];
   let current: { name: string; members: ParsedMember[] } | null = null;
@@ -321,14 +328,14 @@ export function parseWrenSymbols(source: string): CodeEditorCompletionSymbol[] {
     }
     if (!current || depthBefore !== 1) continue;
     const member = parseWrenMember(line);
-    if (member && !isPrivateWrenName(member.name)) current.members.push(member);
+    if (member && (includePrivate || !isPrivateWrenName(member.name))) current.members.push(member);
     if (depth === 0) {
       finishSymbol(symbols, current);
       current = null;
     }
   }
   if (current) finishSymbol(symbols, current);
-  return symbols.filter((s) => !isPrivateWrenName(s.name));
+  return includePrivate ? symbols : symbols.filter((s) => !isPrivateWrenName(s.name));
 }
 
 function finishSymbol(

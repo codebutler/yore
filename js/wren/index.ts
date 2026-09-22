@@ -23,7 +23,11 @@
 // execution is serialised — moot on JS's single thread.)
 
 import createWrenModule from "../../vendor/wren/wren.mjs";
-import { loadStdlibSource, stdlibMethods, stdlibBinMethods } from "./stdlib.ts";
+
+// ./stdlib.ts is loaded on demand (below) rather than statically: it pulls in
+// the VFS, the app registry, the window manager and the dialog layer, and a VM
+// created without `stdlib: true` needs none of them. Keeping this module a
+// leaf is what lets it load in a worker — and under `bun test`.
 
 // The slice of the Emscripten factory output this module uses. The vendored
 // glue ships untyped; `ccall` genuinely returns whatever the C signature
@@ -153,50 +157,59 @@ export async function createVM(
   dispose: () => void;
 }> {
   const Module = await loadModule();
+  // Import before taking a VM-table slot. A rejected stdlib load must not
+  // leak a wren_vm_new entry; the table is fixed-size.
+  const stdlib = opts.stdlib ? await import("./stdlib.ts") : null;
   const id = Module.ccall("wren_vm_new", "number", [], []) as number;
   if (id < 0) throw new Error("wren: VM table full");
-  // vmRef gives stdlib methods (Bus, future) a handle they can fill in
-  // after createVM completes — at the time stdlibMethods() runs, the
-  // VM's interpret/dispose closures don't exist yet. `disposers` is the
-  // teardown hook list run before wren_vm_free; stdlib registers per-VM
-  // cleanup (bus unsubs, etc.) into it.
-  const vmRef: {
-    id: number;
-    vm: { interpret: (source: string) => Promise<number> } | null;
-    disposers: Array<() => void>;
-  } = { id, vm: null, disposers: [] };
-  const methods = opts.stdlib
-    ? { ...stdlibMethods({ vmRef }), ...opts.methods }
-    : opts.methods || {};
-  const binMethods = opts.stdlib
-    ? { ...stdlibBinMethods(), ...opts.binMethods }
-    : opts.binMethods || {};
-  hosts.set(id, {
-    write: opts.write || noop,
-    methods,
-    binMethods,
-    onError: opts.onError,
-  });
-  const bootstrap = opts.stdlib ? await loadStdlibSource() : HOST_CLASS;
-  await enqueue(() => interpret(Module, id, bootstrap));
-  const vm = {
-    id,
-    interpret: (source: string) => enqueue(() => interpret(Module, id, source)),
-    dispose() {
-      for (const fn of vmRef.disposers) {
-        try {
-          fn();
-        } catch (e) {
-          console.warn("[wren] disposer threw:", e);
+  try {
+    // vmRef gives stdlib methods (Bus, future) a handle they can fill in
+    // after createVM completes — at the time stdlibMethods() runs, the
+    // VM's interpret/dispose closures don't exist yet. `disposers` is the
+    // teardown hook list run before wren_vm_free; stdlib registers per-VM
+    // cleanup (bus unsubs, etc.) into it.
+    const vmRef: {
+      id: number;
+      vm: { interpret: (source: string) => Promise<number> } | null;
+      disposers: Array<() => void>;
+    } = { id, vm: null, disposers: [] };
+    const methods = stdlib
+      ? { ...stdlib.stdlibMethods({ vmRef }), ...opts.methods }
+      : opts.methods || {};
+    const binMethods = stdlib
+      ? { ...stdlib.stdlibBinMethods(), ...opts.binMethods }
+      : opts.binMethods || {};
+    hosts.set(id, {
+      write: opts.write || noop,
+      methods,
+      binMethods,
+      onError: opts.onError,
+    });
+    const bootstrap = stdlib ? await stdlib.loadStdlibSource() : HOST_CLASS;
+    await enqueue(() => interpret(Module, id, bootstrap));
+    const vm = {
+      id,
+      interpret: (source: string) => enqueue(() => interpret(Module, id, source)),
+      dispose() {
+        for (const fn of vmRef.disposers) {
+          try {
+            fn();
+          } catch (e) {
+            console.warn("[wren] disposer threw:", e);
+          }
         }
-      }
-      vmRef.disposers.length = 0;
-      Module.ccall("wren_vm_free", null, ["number"], [id]);
-      hosts.delete(id);
-    },
-  };
-  vmRef.vm = vm;
-  return vm;
+        vmRef.disposers.length = 0;
+        Module.ccall("wren_vm_free", null, ["number"], [id]);
+        hosts.delete(id);
+      },
+    };
+    vmRef.vm = vm;
+    return vm;
+  } catch (error) {
+    Module.ccall("wren_vm_free", null, ["number"], [id]);
+    hosts.delete(id);
+    throw error;
+  }
 }
 
 function allocUtf8(Module: WrenModule, str: string) {

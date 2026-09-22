@@ -25,7 +25,11 @@ export function create() {
         movieMenuItems: () => driver?.movieMenuItems() ?? [],
         helpMenuItems: () => driver?.helpMenuItems() ?? [],
       });
-      driver = createFlashDriver(view.console, { setStatus: (text) => view.setStatus(text) });
+      driver = createFlashDriver(
+        view.console,
+        { setStatus: (text) => view.setStatus(text) },
+        window,
+      );
       return view;
     },
     {

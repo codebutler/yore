@@ -168,6 +168,10 @@ export type {
 export type {
   CodeEditorAction,
   CodeEditorCollaborationId,
+  CodeEditorCompletionMember,
+  CodeEditorCompletionScope,
+  CodeEditorCompletionSymbol,
+  CodeEditorDiagnostic,
   CodeEditorLanguage,
   CodeEditorResult,
   CodeEditorSelection,
@@ -1263,6 +1267,33 @@ export interface ControlState {
   readonly max?: number;
   readonly step?: number;
   readonly progress?: number | null;
+  /** Who executes a plain Tab / Shift+Tab press while this control holds
+   *  focus.
+   *
+   *  "traverse" (the default) — shared focus policy moves focus to the next
+   *  tab stop, the classic form-control behaviour.
+   *
+   *  "input" — the control consumes Tab as INPUT: a text-editing surface that
+   *  indents, dedents, or accepts a completion with it. Shared focus policy
+   *  then does not execute traversal for an unmodified Tab, so the control's
+   *  own executor is the only one that acts on the key. Escape-then-Tab is
+   *  the guaranteed keyboard escape route back to traversal, so focus is
+   *  never trapped. A chord (Ctrl/Alt/Meta + Tab) always traverses.
+   *
+   *  This is a declared property of the control, never a guess about what
+   *  kind of widget it is: the kernel reads the declaration and knows nothing
+   *  about editors. */
+  readonly tabKey?: "traverse" | "input";
+  /** This control is a sequential focus stop in shared traversal.
+   *
+   *  For a capability widget whose focusable native peer (an editor's
+   *  content element, a terminal's input) is created privately below the
+   *  renderer, so the renderer cannot report it as a native tab stop. Shared
+   *  policy admits the declared stop in document order; a focus request for
+   *  it is forwarded by the renderer to the capability's native peer, and the
+   *  peer's focus gained/lost is reported back as an ordinary focus
+   *  observation on this control. */
+  readonly focusStop?: boolean;
 }
 
 export interface SemanticsState {
@@ -1297,6 +1328,8 @@ export interface SemanticsState {
     | "treeitem";
   readonly label?: string;
   readonly description?: string;
+  /** Exclude the whole subtree from focus, hit testing and accessibility. */
+  readonly inert?: boolean;
   readonly focusable?: boolean;
   readonly tabIndex?: number;
   readonly orientation?: "horizontal" | "vertical";
@@ -1469,6 +1502,17 @@ export interface Rect {
   readonly height: number;
 }
 
+/** Closed page setup for `Widget.print()` (roadmap I15).
+ *
+ *  Everything is optional: with no preference expressed the browser's own
+ *  print defaults apply. `title` becomes the document title for the duration
+ *  of the print — the browser's page header and its "Save as PDF" filename. */
+export interface PrintOptions {
+  readonly title?: string;
+  readonly orientation?: "portrait" | "landscape";
+  readonly margin?: "normal" | "narrow" | "none";
+}
+
 export type RenderCommand =
   | {
       readonly type: "focus";
@@ -1492,6 +1536,11 @@ export type RenderCommand =
       readonly top: number;
     }
   | { readonly type: "scroll-to-end"; readonly id: WidgetId }
+  | {
+      readonly type: "print";
+      readonly id: WidgetId;
+      readonly options: PrintOptions;
+    }
   | { readonly type: "read-text-selection"; readonly id: WidgetId }
   | {
       readonly type: "set-text-selection";

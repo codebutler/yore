@@ -1,0 +1,54 @@
+js/apps/wrench/store.ts
+  s_dedadc9aaa1734::t_35467a7803ba9b 384
+  s_dedadc9aaa1734::t_a972d335caf243 3-5,13-20,29-31,43-59,66-74,87-110,127-162,170-171,205,210-212,216-229,234-248,256-277,288-322,324-330,332-342,351,355,357,359,370,372,379,385
+  s_dedadc9aaa1734::t_3c37b2811ae9cc 249-255,323,331
+js/apps/wrench/controls/types.ts
+  s_dedadc9aaa1734::t_65d37b97f612b8 26-31
+  s_dedadc9aaa1734::t_b08882e41fc603 9-19,21-25,32-40,75-93,100-131,145-199
+js/apps/wrench/props.test.ts
+  s_dedadc9aaa1734::t_52f567ba68d84e 1-41,54-64,72,79-102,109-181
+  s_dedadc9aaa1734::t_65d37b97f612b8 42-53,65-71,73-78,103-108
+js/apps/wrench/props.ts
+  s_dedadc9aaa1734::t_65d37b97f612b8 20-25,314-316,330-331
+  s_dedadc9aaa1734::t_40e0ce54927486 1-19,26-313,317-329,332-336
+js/apps/wrench/controls/registry.ts
+  s_dedadc9aaa1734::t_5830f216bca630 16,20
+js/apps/wrench/controls/command-button.ts
+  s_dedadc9aaa1734::t_63c8e719966869 4-5,8,34,51
+js/apps/wrench/view.test.ts
+  s_dedadc9aaa1734::t_e2bf8c82d85811 289
+  s_dedadc9aaa1734::t_4315df677fa896 78-81,89,209-288,290-316
+js/apps/wrench/store.test.ts
+  s_dedadc9aaa1734::t_35467a7803ba9b 265
+  s_dedadc9aaa1734::t_5932426738c726 124-264,266-319
+js/apps/wrench/index.ts
+  s_dedadc9aaa1734::t_292ca5b9d18313 30,245-268
+js/apps/wrench/controls/appearance.ts
+  s_dedadc9aaa1734::t_c600b46adb18e6 1-38
+js/apps/wrench/form-model.ts
+  s_dedadc9aaa1734::t_63c8e719966869 280-290
+js/apps/wrench/controls/label.ts
+  s_dedadc9aaa1734::t_63c8e719966869 3-4,7,26,28-40,45,50,57,60,62-65
+js/apps/wrench/form-model.test.ts
+  s_dedadc9aaa1734::t_5830f216bca630 78-88,140,144-145,198
+  s_dedadc9aaa1734::t_a972d335caf243 94-96
+js/apps/wrench/view.ts
+  s_dedadc9aaa1734::t_94aada6d90400a 2-7,18-20,22,32,42,45-46,60,64-65,67,73,77-78,88-90,147-152,154-162,165-208,221,231-233,240-241,243,255,279-281,283-285,291-309,325
+  s_dedadc9aaa1734::t_77e18ccd24bbf9 34,153,163-164,242,282
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b5e06a3ef9177325ce41ad88d83ee720c78fac38",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

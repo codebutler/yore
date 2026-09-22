@@ -40,6 +40,7 @@ import {
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { HEX_COLOR } from "./controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { GRID, controlById } from "./form-model.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
@@ -210,7 +211,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .child(surface);
   effect(() => {
     const color = store.doc.get().form.backColor;
-    formFrame.bg(color ? hexColor(color) : bgWindow());
+    // A file can carry a colour hexColor refuses. Paint the theme instead of
+    // throwing out of this effect, which would leave the artboard blank.
+    formFrame.bg(color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow());
   });
   const stage = new Box()
     .grow()

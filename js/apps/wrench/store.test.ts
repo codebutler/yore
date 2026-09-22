@@ -201,6 +201,20 @@ describe("history", () => {
     expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
   });
 
+  test("undo during a preview keeps the last commit on the redo stack", () => {
+    const store = createWrenchStore(seeded());
+    store.selection.set(["c_a"]);
+    store.editProperty({ key: "caption", value: "Hello", phase: "commit" });
+    store.editProperty({ key: "left", value: 8, phase: "preview" });
+    expect(store.doc.get().controls[0]?.x).toBe(8);
+    expect(store.history.undo()).toBe(true);
+    expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
+    expect(store.doc.get().controls[0]?.x).toBe(40);
+    expect(store.history.redo()).toBe(true);
+    expect(store.doc.get().controls[0]?.props.caption).toBe("Hello");
+    expect(store.doc.get().controls[0]?.x).toBe(40);
+  });
+
   test("a rejected value returns the message and puts the document back", () => {
     const store = createWrenchStore(seeded());
     store.selection.set(["c_a"]);

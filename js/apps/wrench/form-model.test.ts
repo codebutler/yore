@@ -185,6 +185,14 @@ describe("blankForm / parse / serialize", () => {
     const tiny = parseForm(JSON.stringify({ version: 1, form: { width: 1, height: 1 } }));
     expect(tiny.form.width).toBe(FORM_MIN.width);
     expect(tiny.form.height).toBe(FORM_MIN.height);
+    const foreign = parseForm(
+      JSON.stringify({ version: 1, form: { backColor: "red" }, controls: [] }),
+    );
+    expect(foreign.form.backColor).toBeNull();
+    const painted = parseForm(
+      JSON.stringify({ version: 1, form: { backColor: "#112233" }, controls: [] }),
+    );
+    expect(painted.form.backColor).toBe("#112233");
   });
 });
 

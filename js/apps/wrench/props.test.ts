@@ -163,6 +163,23 @@ describe("applyPropertyEdit", () => {
     expect(applyPropertyEdit(d, ["c_a"], "nope", 1)).toBe(d);
   });
 
+  test("a preview keeps a not-yet-finished number instead of clamping it", () => {
+    const d = doc();
+    expect(() => applyPropertyEdit(d, ["c_a"], "fontSize", 1, "preview")).toThrow(
+      PropertyEditError,
+    );
+    expect(
+      applyPropertyEdit(d, ["c_a"], "fontSize", 1).controls.find((c) => c.id === "c_a")?.props
+        .fontSize,
+    ).toBe(6);
+    expect(applyPropertyEdit(d, ["c_a"], "width", 8, "preview")).toBe(d);
+    expect(controlById(applyPropertyEdit(d, ["c_a"], "width", 8), "c_a")?.width).toBe(20);
+    expect(
+      applyPropertyEdit(d, ["c_a"], "fontSize", 12, "preview").controls.find((c) => c.id === "c_a")
+        ?.props.fontSize,
+    ).toBe(12);
+  });
+
   test("an unchanged edit keeps the document identity", () => {
     const d = doc();
     expect(applyPropertyEdit(d, ["c_a"], "caption", "Button1")).toBe(d);

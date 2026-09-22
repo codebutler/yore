@@ -105,6 +105,32 @@ test("PropertyGrid previews every keystroke and commits the gesture once", () =>
   mounted.dispose();
 });
 
+test("a clamped number preview does not replace the digits being typed", () => {
+  const renderer = new RecordingRenderer();
+  const values = signal({ size: 14 });
+  const grid = new PropertyGrid()
+    .sections([
+      {
+        id: "font",
+        specs: [{ key: "size", label: "FontSize", kind: "number", min: 6, max: 96 }],
+      },
+    ])
+    .bindValues(values)
+    .onEdit((edit) => {
+      if (edit.phase !== "preview" || edit.key !== "size") return;
+      const n = Number(edit.value);
+      values.set({ size: Math.max(6, Math.min(96, Math.round(n))) });
+    });
+  const mounted = grid.mount(renderer, "root");
+  const input = editors(grid)[0] as Input;
+  expect(input.getValue()).toBe("14");
+  renderer.emit({ type: "input", id: input.id, value: "1" });
+  expect(input.getValue()).toBe("1");
+  renderer.emit({ type: "input", id: input.id, value: "12" });
+  expect(input.getValue()).toBe("12");
+  mounted.dispose();
+});
+
 test("PropertyGrid forwards the color row's preview, commit and cancel phases", async () => {
   const { environment, renderer } = recordingEnvironment();
   const edits: PropertyEdit[] = [];

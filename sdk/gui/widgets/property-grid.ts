@@ -170,6 +170,8 @@ export class PropertyGrid extends Box {
   readonly #selected: Signal<string | null> = signal<string | null>(null);
   #selectedSource: Signal<string | null> | null = null;
   #onEdit: ((edit: PropertyEdit) => void) | null = null;
+  /** The row currently taking keystrokes. Its values echo must not replace them. */
+  #draftKey: string | null = null;
 
   constructor() {
     super();
@@ -401,14 +403,26 @@ export class PropertyGrid extends Box {
     input.own(
       effect(() => {
         const value = this.#shown(spec.key);
-        input.value(value === undefined ? "" : String(value));
+        const text = value === undefined ? "" : String(value);
+        // The parent's preview often comes back clamped (fontSize 1 → 6,
+        // a control width below its minimum). Writing that into the focused
+        // field replaces the digit the user just typed.
+        if (this.#draftKey === spec.key && input.getValue() !== text) return;
+        input.value(text);
       }),
     );
     const coerce = (raw: string): PropertyValue => (spec.kind === "number" ? Number(raw) : raw);
-    input.onInput((raw) => this.#emit(spec.key, coerce(raw), "preview"));
+    input.onInput((raw) => {
+      this.#draftKey = spec.key;
+      this.#emit(spec.key, coerce(raw), "preview");
+    });
+    input.onBlur(() => {
+      if (this.#draftKey === spec.key) this.#draftKey = null;
+    });
     // A blank number is not a value: tabbing through a MIXED or empty row
     // must not commit 0.
     input.onCommit((raw) => {
+      if (this.#draftKey === spec.key) this.#draftKey = null;
       if (spec.kind === "number" && raw.trim() === "") return;
       this.#emit(spec.key, coerce(raw), "commit");
     });

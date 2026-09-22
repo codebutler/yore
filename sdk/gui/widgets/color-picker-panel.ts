@@ -227,6 +227,13 @@ export interface ColorPickerPanelOptions {
   readonly value: string;
   /** Where the theme row reads its palette. */
   readonly environment: UiEnvironment;
+  /**
+   * `once` is the popover transaction: the first commit or cancel settles the
+   * panel and later reports are ignored so dismissal cannot double-fire.
+   * `repeat` (the docked default) starts a fresh transaction after each
+   * commit, so the next swatch or Enter still reaches `onChange`.
+   */
+  readonly transaction?: "once" | "repeat";
 }
 
 /**
@@ -236,13 +243,21 @@ export interface ColorPickerPanelOptions {
  * that wants the picker always-on (Wrench's Color Palette). It owns the
  * provisional value and reports every change; it never mutates anything.
  */
+const ARROW_MOVES: Record<string, "left" | "right" | "up" | "down" | undefined> = {
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  ArrowUp: "up",
+  ArrowDown: "down",
+};
+
 export class ColorPickerPanel extends Box {
-  readonly #initial: string;
+  #initial: string;
   readonly #current;
   readonly #focused = signal(-1);
   readonly #entries: SwatchEntry[] = [];
   readonly #groups: SwatchGroup[] = [];
   readonly #hex: Input;
+  readonly #transaction: "once" | "repeat";
   #onChange: ((change: ColorChange) => void) | null = null;
   #settled = false;
 
@@ -250,6 +265,7 @@ export class ColorPickerPanel extends Box {
     super();
     this.#initial = normalizeColorHex(options.value) ?? "#000000";
     this.#current = signal(this.#initial);
+    this.#transaction = options.transaction ?? "repeat";
 
     this.flexCol()
       .gap(5)
@@ -319,6 +335,27 @@ export class ColorPickerPanel extends Box {
     this.child(new Box().flexRow().items("center").gap(4).child(preview).child(this.#hex));
 
     this.own(effect(() => preview.bg(hexColor(this.#current.get()))));
+    // The body owns roving keys in both mounts. The popover still closes on
+    // Escape from its own later handler; this one covers a docked panel that
+    // has no popover, and it does not register a second time from the trigger.
+    this.own(
+      options.environment.services.keyboard.push("color-picker-panel", (event) => {
+        if (event.kind !== "down") return;
+        if (event.key === "Escape") {
+          this.cancel();
+          return true;
+        }
+        if (event.key === "Enter") {
+          this.activateFocus();
+          return true;
+        }
+        if (event.inText) return;
+        const move = ARROW_MOVES[event.key];
+        if (!move) return;
+        this.moveFocus(move);
+        return true;
+      }),
+    );
   }
 
   /** The value the panel opened with — what `cancel` restores. */
@@ -401,6 +438,13 @@ export class ColorPickerPanel extends Box {
   }
 
   #apply(value: string, phase: "preview" | "commit", opts: { echoToField?: boolean } = {}): void {
+    // A docked panel stays mounted, so a commit must not freeze the body.
+    // The next gesture starts a new transaction whose cancel target is the
+    // colour that last committed. A popover passes `transaction: "once"`.
+    if (this.#transaction === "repeat" && this.#settled) {
+      this.#settled = false;
+      this.#initial = this.#current.get();
+    }
     this.#current.set(value);
     // Echo into the field for every source BUT the field itself — rewriting
     // the text mid-keystroke would fight the caret.

@@ -111,9 +111,11 @@ test("commit settles once and records a recent; cancel restores the opening valu
   const store = memoryStore();
   const { environment } = recordingEnvironment();
   const committed: ColorChange[] = [];
-  const first = new ColorPickerPanel({ value: "#000000", environment }).onChange((change) =>
-    committed.push(change),
-  );
+  const first = new ColorPickerPanel({
+    value: "#000000",
+    environment,
+    transaction: "once",
+  }).onChange((change) => committed.push(change));
 
   first.moveFocus("right");
   first.moveFocus("right");
@@ -140,6 +142,40 @@ test("commit settles once and records a recent; cancel restores the opening valu
   expect(cancelled.at(-1)).toEqual({ value: "#abcdef", phase: "cancel" });
   expect(second.currentValue()).toBe("#abcdef");
   expect(second.settled).toBe(true);
+});
+
+test("a docked panel commits again and keeps keyboard inside the body", () => {
+  const { widget, changes, environment } = panel("#112233");
+  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[0], phase: "preview" });
+  environment.services.keyboard.dispatch(keySample("Enter"));
+  expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[0], phase: "commit" });
+  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  environment.services.keyboard.dispatch(keySample("Enter"));
+  expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[1], phase: "commit" });
+  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  environment.services.keyboard.dispatch(keySample("Escape"));
+  expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[1], phase: "cancel" });
+  expect(widget.currentValue()).toBe(COLOR_PICKER_PALETTE[1]);
+
+  widget.dispose();
+  const settled = changes.length;
+  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  expect(changes).toHaveLength(settled);
+});
+
+test("disposing an open trigger closes the popover and drops a late mount", async () => {
+  memoryStore();
+  const { environment, renderer } = recordingEnvironment();
+  const trigger = new ColorPicker("#00ff00");
+  environment.mount(trigger);
+  primeMeasure(renderer);
+  await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
+  expect(trigger.isOpen()).toBe(true);
+  const unmounts = renderer.unmounts.length;
+  trigger.dispose();
+  expect(trigger.isOpen()).toBe(false);
+  expect(renderer.unmounts.length).toBeGreaterThan(unmounts);
 });
 
 test("the trigger paints its value, opens a panel, and closes on a settled change", async () => {

@@ -789,6 +789,10 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
     applier.apply(value);
     cb.preview();
     cb.endEdit();
+    // Live commits never call `renderProps`, so the values signal would keep
+    // the pre-gesture colour. The next cancel or undo snapshot must start
+    // from the colour that just committed.
+    values.set({ ...values.get(), [key]: value });
   }
 
   const grid = new PropertyGrid().bindSections(sections).bindValues(values).onEdit(onEdit);

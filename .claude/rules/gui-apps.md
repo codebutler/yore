@@ -268,7 +268,7 @@ unwound into stores — the audit that closed it is the reference for what
   settings-network's byte-diff), `PropertyGrid` (the two-column name/value
   inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
-  record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
+  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }` edits
   out. Shipped row kinds are `number`, `enum` and `color`; the union is
   additive (Wrench's Properties window grows it with text/boolean/readonly/
   font/list plus per-spec category+description). Structure rebuilds only when

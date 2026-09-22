@@ -73,9 +73,13 @@ const collab = createYoreLink<SlideShareEntry>({
       // push() no-ops while applyingRemote is set, and the card replace below
       // would otherwise drop a stroke that never left the local stack.
       entry.endPaint?.();
-      entry.endText?.();
       applyingRemote = true;
       try {
+        // Close the editor while push() is suppressed and the local card is
+        // still current. Doing it earlier publishes the draft over the remote
+        // transaction; doing it after the replace lets dispose write that
+        // draft onto the remote card.
+        entry.endText?.();
         const stack = entry.stack;
         const cards = cloneJson(readUnits(yCards)) as Record<string, ShareUnit>; // { id: card }
         const bgs = cloneJson(readUnits(yBgs)) as Record<string, ShareUnit>; // { id: bg }

@@ -1,0 +1,19 @@
+blog/2026-09-22-a-form-designer-made-of-real-buttons.md
+  s_dedadc9aaa1734::t_c50b5be13b1a53 1-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "dcfbc9ec3e992a3503bb2fc85ca5aee39669aeeb",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

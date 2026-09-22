@@ -4,6 +4,7 @@ import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily } from "./dom-fonts.ts";
+import { supportsTextSelection } from "../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
 //
 // Browser nodes and browser-shaped operations stop here. The renderer keeps
@@ -5851,6 +5852,8 @@ export class DomWidgetRenderer
       case "set-text-selection": {
         const text = textControl(control);
         if (!text) throw new Error("text selection requires a text control");
+        // Focus remains valid for non-text input types (e.g. a dialog's color field).
+        if (!supportsTextSelection(text.type)) return { type: "none" };
         text.setSelectionRange(
           command.selection.start,
           command.selection.end,

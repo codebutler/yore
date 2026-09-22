@@ -21,6 +21,7 @@ export class CodeEditor extends Widget {
     lineNumbers: false,
     completions: null,
     diagnostics: [],
+    separators: [],
     collaboration: null,
   };
 
@@ -89,6 +90,12 @@ export class CodeEditor extends Widget {
     return this.#setState({ diagnostics });
   }
 
+  /** Thin rules above these 1-based lines — a code editor's procedure
+   *  separators. Data only: the app decides where procedures begin. */
+  separators(lines: readonly number[]): this {
+    return this.#setState({ separators: lines });
+  }
+
   collaboration(collaboration: CodeEditorCollaborationId | null): this {
     return this.#setState({ collaboration });
   }
@@ -150,6 +157,11 @@ export class CodeEditor extends Widget {
 
   override focus(): this {
     return this.#write({ type: "focus" });
+  }
+
+  /** Move the caret to a 1-based line/column and scroll it into view. */
+  setSelection(selection: CodeEditorSelection): this {
+    return this.#write({ type: "set-selection", line: selection.line, col: selection.col });
   }
 
   insertAtCursor(text: string): this {

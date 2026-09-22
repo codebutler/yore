@@ -56,6 +56,10 @@ export interface CodeEditorState {
   /** Current markers. Empty (the default) shows no lint gutter at all, so an
    *  editor that never diagnoses is pixel-identical to one without them. */
   readonly diagnostics: readonly CodeEditorDiagnostic[];
+  /** 1-based lines that get a thin rule drawn above them (procedure
+   *  separators). Clamped to the live document like diagnostics; empty (the
+   *  default) draws nothing. */
+  readonly separators: readonly number[];
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 
@@ -76,6 +80,9 @@ export type CodeEditorAction =
   | { readonly type: "undo" }
   | { readonly type: "redo" }
   | { readonly type: "focus" }
+  /** Put the caret at a 1-based line/column (clamped) and scroll it into
+   *  view. Applied once the editor exists if it has not mounted yet. */
+  | { readonly type: "set-selection"; readonly line: number; readonly col: number }
   | { readonly type: "open-search" }
   | { readonly type: "find-next" }
   | { readonly type: "find-previous" };

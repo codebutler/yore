@@ -552,7 +552,11 @@ unwound into stores — the audit that closed it is the reference for what
   from that symbol's `members`) and a list of 1-BASED-line markers, and the
   renderer does the converting, clamping and drawing — no app parsing runs
   inside it. An empty diagnostics list clears the marks AND removes the lint
-  gutter, so an editor that never diagnoses stays pixel-identical. Scribe is
+  gutter, so an editor that never diagnoses stays pixel-identical. `.separators(lines)` is the same kind of closed value — 1-based
+  lines that get a thin rule above them (Wrench's procedure separators in Full
+  Module view; empty draws nothing) — and `.setSelection({ line, col })` puts
+  the caret there and scrolls it into view (jump-to-handler, jump-to-error;
+  queued until the editor has mounted). Scribe is
   the reference consumer: its scope comes from the scripting Dictionary plus
   the Wren stdlib's own parsed source, and Run's errors become gutter marks
   that clear on the next edit. **Tab is editing input here, not traversal**:

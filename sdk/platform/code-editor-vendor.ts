@@ -24,6 +24,7 @@ import {
   highlightActiveLine,
   lineNumbers,
   highlightActiveLineGutter,
+  Decoration,
   search,
   searchKeymap,
   openSearchPanel,
@@ -302,6 +303,8 @@ const baseTheme = EditorView.theme({
   // #d11 / #d70 baked into the markup, and a data URL can't read a CSS
   // custom property — so replace both with token-driven CSS rather than
   // trying to recolor them.
+  // Procedure separators: an inset rule, so a separated line keeps its height.
+  ".cm-line.cm-separator": { boxShadow: "inset 0 1px 0 rgb(var(--c-fg) / 0.22)" },
   ".cm-lintRange": { backgroundImage: "none" },
   ".cm-lintRange-error": { textDecoration: "underline wavy rgb(var(--c-warn))" },
   ".cm-lintRange-warning": { textDecoration: "underline wavy rgb(var(--c-accent))" },
@@ -443,6 +446,7 @@ export function createCodeEditor({
   lineNumbers: showLineNumbers = false,
   completions = null,
   diagnostics = [],
+  separators = [],
   extensions = [],
 }: {
   parent: HTMLElement;
@@ -456,6 +460,7 @@ export function createCodeEditor({
   lineNumbers?: boolean;
   completions?: CodeEditorCompletionScope | null;
   diagnostics?: readonly CodeEditorDiagnostic[];
+  separators?: readonly number[];
   extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
@@ -474,6 +479,18 @@ export function createCodeEditor({
   // The live completion vocabulary. Held in a closure the source reads on
   // every keystroke, so replacing it never reconfigures the editor.
   let scope: CodeEditorCompletionScope | null = completions;
+  // Separator lines, read by the decoration function on every view update so
+  // they clamp to the live document; replacing them just forces an update.
+  let separatorLines: readonly number[] = separators;
+  const separatorMark = Decoration.line({ class: "cm-separator" });
+  const separatorDecorations = EditorView.decorations.of((v: EditorView) => {
+    if (separatorLines.length === 0) return Decoration.none;
+    const total = v.state.doc.lines;
+    const lines = [...new Set(separatorLines.map((n) => Math.floor(n)))]
+      .filter((n) => n >= 1 && n <= total)
+      .sort((a, b) => a - b);
+    return Decoration.set(lines.map((n) => separatorMark.range(v.state.doc.line(n).from)));
+  });
 
   function completionSource(context: CompletionContext): CompletionResult | null {
     if (!scope || scope.symbols.length === 0) return null;
@@ -542,6 +559,7 @@ export function createCodeEditor({
         // each option still drives the a11y role.
         autocompletion({ icons: false, override: [completionSource] }),
         lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),
+        separatorDecorations,
         gutterCompartment.of(gutter(showLineNumbers)),
         EditorView.lineWrapping,
         // Tab-routing instrument (see sdk/platform/tab-routing-debug.ts): logs
@@ -614,6 +632,21 @@ export function createCodeEditor({
       scope = next;
     },
     setDiagnostics: applyDiagnostics,
+    setSeparators(lines: readonly number[]) {
+      separatorLines = lines;
+      // Deferred like diagnostics: the usual caller reacts to an edit from
+      // inside CodeMirror's own update.
+      queueMicrotask(() => {
+        if (!destroyed) view.dispatch({});
+      });
+    },
+    setSelection(line: number, col: number) {
+      const doc = view.state.doc;
+      const n = Math.min(Math.max(1, Math.floor(line) || 1), doc.lines);
+      const target = doc.line(n);
+      const at = target.from + Math.min(Math.max(0, Math.floor(col) - 1), target.length);
+      view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+    },
     openSearch: () => openSearchPanel(view),
     findNext: () => findNext(view),
     findPrevious: () => findPrevious(view),

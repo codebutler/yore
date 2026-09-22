@@ -136,3 +136,22 @@ test("CodeEditor completions survive a mount as retained state, not a command", 
   // scope set before the lazy CodeMirror mount is still there afterwards.
   expect(renderer.commands).toEqual([]);
 });
+
+test("CodeEditor separators are closed retained line numbers", () => {
+  expect(new CodeEditor().snapshot()).toMatchObject({
+    state: { content: { codeEditor: { separators: [] } } },
+  });
+  expect(new CodeEditor().separators([4, 9]).snapshot()).toMatchObject({
+    state: { content: { codeEditor: { separators: [4, 9] } } },
+  });
+});
+
+test("CodeEditor setSelection routes a closed caret command", () => {
+  const renderer = new RecordingRenderer();
+  const editor = new CodeEditor();
+  editor.mount(renderer, "wrench");
+  editor.setSelection({ line: 12, col: 5 });
+  expect(renderer.commands).toEqual([
+    { type: "code-editor", id: editor.id, action: { type: "set-selection", line: 12, col: 5 } },
+  ]);
+});

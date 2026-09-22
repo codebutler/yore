@@ -131,6 +131,43 @@ function isUnder(path: string, root: string): boolean {
   return root === "/" ? path.startsWith("/") : path.startsWith(root + "/");
 }
 
+/**
+ * Plain column click. Unselectable files are ignored, the way list and icon
+ * views ignore them — moving focus and clearing the selection would drop a
+ * directory picker's chosen folder. An unselectable folder still takes focus
+ * so the browser can drill, without wiping a selection this mode can't replace.
+ */
+export function columnPlainClick(
+  entry: { type: string } | null,
+  selectable: boolean,
+  path: string,
+  selection: ReadonlySet<string>,
+): { focus: string; selection: ReadonlySet<string> } | null {
+  if (entry && !selectable && entry.type !== "folder") return null;
+  if (entry && !selectable) return { focus: path, selection };
+  return { focus: path, selection: new Set([path]) };
+}
+
+/**
+ * Save destination for column view. The drilled column is appended only after
+ * its listing returns, so the last rendered column is still the parent during
+ * that wait. A focused folder is already the destination; a focused file saves
+ * into its parent.
+ */
+export function columnSaveFolder(
+  currentPath: string,
+  focusPath: string | null,
+  focusIsFolder: boolean,
+): string {
+  if (!focusPath || (focusPath !== currentPath && !isUnder(focusPath, currentPath))) {
+    return currentPath;
+  }
+  if (focusIsFolder) return focusPath;
+  const parent = parentOf(focusPath);
+  if (parent === currentPath || isUnder(parent, currentPath)) return parent;
+  return currentPath;
+}
+
 // The icon menu renames/versions by inode id, so keep the entry's real id
 // and fall back to its path only when the listing carries none (the menu's
 // own contract). Overwriting it with the path made every Rename ENOENT.
@@ -929,6 +966,7 @@ export function createFolderView(opts: {
   ): void {
     const f = focus.get();
     const sameColumn = !!f && parentOf(f) === column.path;
+    if (!isGridEntrySelectable(entry) && entry.type !== "folder") return;
     if (multi && sameColumn && (info.ctrl || info.meta)) {
       const next = new Set(selectionSet);
       if (next.has(entry.path)) next.delete(entry.path);
@@ -964,7 +1002,14 @@ export function createFolderView(opts: {
     }
     const entry = getEntry(path);
     const pickable = entry ? isGridEntrySelectable(entry) : true;
-    applyColumnFocus(path, pickable ? new Set([path]) : new Set());
+    const next = columnPlainClick(
+      entry ? { type: entry.type } : null,
+      pickable,
+      path,
+      selectionSet,
+    );
+    if (!next) return;
+    applyColumnFocus(next.focus, new Set(next.selection));
   }
 
   function applyColumnFocus(path: string | null, next: Set<string>, moveAnchor = true): void {
@@ -1020,8 +1065,10 @@ export function createFolderView(opts: {
   }
 
   function browsedFolder(): string {
-    if (!showingColumns() || !columns.length) return currentPath;
-    return columns[columns.length - 1].path;
+    if (!showingColumns()) return currentPath;
+    const f = focus.get();
+    const entry = f ? getEntry(f) : undefined;
+    return columnSaveFolder(currentPath, f, entry?.type === "folder");
   }
 
   // The surrounding window/dialog routes finite key values here; IconGrid

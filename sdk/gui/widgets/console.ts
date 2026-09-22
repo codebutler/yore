@@ -26,6 +26,7 @@ export interface ConsoleOptions {
 
 const BATCH_SIZE = 128;
 const VIRTUAL_THRESHOLD = 256;
+const ROW_ESTIMATE = 19.5;
 
 /** An output transcript and optional command line. Evaluation, continuation
  * parsing, and persistence belong to the caller. Tab is deliberately untouched. */
@@ -51,6 +52,9 @@ export class Console extends Box {
   /** Last scroll sample's content height. Used only to map a detached reader's
    *  place onto a virtual row when the transcript crosses the threshold. */
   #scrollExtent = 0;
+  /** Measured row heights aligned with `#entries`, before and after virtualization. */
+  #rowHeights: number[] = [];
+  readonly #padY: number;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #followTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -58,6 +62,7 @@ export class Console extends Box {
     super();
     this.#options = options;
     const transcript = options.appearance === "transcript";
+    this.#padY = transcript ? 6 : 8;
     this.flexCol().grow().minH(0).clip();
     this.#output
       .grow()
@@ -65,7 +70,7 @@ export class Console extends Box {
       .scrollY()
       .selectable()
       .padX(transcript ? 8 : 10)
-      .padY(transcript ? 6 : 8)
+      .padY(this.#padY)
       .size(transcript ? 15 : 13)
       .lineHeight(transcript ? 1.3 : 1.5)
       .preWrap()
@@ -236,6 +241,7 @@ export class Console extends Box {
     this.#pendingFollowEpoch = null;
     this.#scrollTop = 0;
     this.#scrollExtent = 0;
+    this.#rowHeights = [];
     if (this.lifecycle === "mounted") this.#output.scrollTo(0, 0);
     return this;
   }
@@ -325,6 +331,8 @@ export class Console extends Box {
     line.onResize(({ id, height }) => {
       if (id !== line.id || height <= 0 || height === measured) return;
       measured = height;
+      const index = this.#entries.indexOf(entry);
+      if (index >= 0) this.#rowHeights[index] = height;
       this.#follow();
     });
     return line;
@@ -342,13 +350,15 @@ export class Console extends Box {
         limit === undefined
           ? 0
           : Math.max(0, this.#entries.length - Math.max(1, Math.floor(limit)));
-      if (dropped) this.#entries.splice(0, dropped);
+      if (dropped) {
+        this.#entries.splice(0, dropped);
+        this.#rowHeights.splice(0, dropped);
+      }
       if (!this.#virtual && this.#entries.length > VIRTUAL_THRESHOLD) {
-        const top = this.#scrollTop;
         const stale = this.#output.childNodes.slice();
         this.#virtual = new VirtualList(
           this.#source,
-          { estimateSize: 19.5, measureRows: true },
+          { estimateSize: ROW_ESTIMATE, measureRows: true },
           (entry) => this.#line(entry.get()),
         )
           .grow()
@@ -360,15 +370,8 @@ export class Console extends Box {
         for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();
         this.#source.set([...this.#entries]);
         if (!this.#stick) {
-          const count = this.#entries.length;
-          const extent = this.#scrollExtent;
-          // Pixel top from the padded output is not a virtual offset. Wrapped
-          // rows make that number land on the wrong entry, and Widget.scrollTo
-          // would not move the list's window, so the viewport would be empty
-          // spacer. A fraction of the scrolled extent selects the entry.
-          const index =
-            count > 0 && extent > 0 ? Math.min(count - 1, Math.floor((top / extent) * count)) : 0;
-          this.#virtual.scrollToIndex(index);
+          const index = this.#visibleIndex();
+          this.#virtual.restoreTop(index, this.#rowHeights);
         }
       } else if (this.#virtual) this.#source.set([...this.#entries]);
       else if (dropped) {
@@ -383,6 +386,28 @@ export class Console extends Box {
         this.#pendingIndex = 0;
       } else this.#schedule();
     }, 0);
+  }
+
+  /** Entry under the top of the output viewport. Measured rows are exact;
+   *  the unmeasured remainder uses its share of the real scroll extent. */
+  #visibleIndex(): number {
+    const count = this.#entries.length;
+    if (count <= 0) return 0;
+    const last = count - 1;
+    let y = this.#padY;
+    let index = 0;
+    while (index < last) {
+      const height = this.#rowHeights[index] ?? 0;
+      if (height <= 0) break;
+      if (y + height > this.#scrollTop) return index;
+      y += height;
+      index++;
+    }
+    const remaining = count - index;
+    const span = this.#scrollExtent - y;
+    if (remaining <= 0 || span <= 0) return Math.min(last, index);
+    const into = Math.max(0, this.#scrollTop - y);
+    return Math.min(last, index + Math.floor((into / span) * remaining));
   }
 
   #follow(): void {

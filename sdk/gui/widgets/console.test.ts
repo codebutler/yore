@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { Console, type ConsoleSubmission } from "./console.ts";
+import { VirtualList } from "./virtual-list.ts";
 import type { RenderSnapshot } from "../../platform/renderer/types.ts";
 
 function nodes(node: RenderSnapshot): RenderSnapshot[] {
@@ -431,6 +432,47 @@ test("virtualization restores a detached reader by entry, not the old pixel offs
   expect(text).not.toContain("line 0");
   const placed = renderer.commands.filter((command) => command.type === "scroll-to");
   expect(placed.at(-1)).toMatchObject({ top: 64 * 19.5 });
+  mounted.dispose();
+});
+
+test("virtualization keeps a wrapped row instead of a pixel fraction", async () => {
+  const { widget, renderer, mounted, output } = setup();
+  renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  widget.appendEntries(
+    Array.from({ length: 250 }, (_, i) => ({ kind: "stdout" as const, text: `line ${i}` })),
+  );
+  await settle();
+  const rows = nodes(widget.snapshot()).filter((node) =>
+    String(node.state.content.text).startsWith("line "),
+  );
+  for (const row of rows.slice(0, 10))
+    renderer.emit({ type: "resize", id: row.id, width: 400, height: 40 });
+  renderer.emit({
+    type: "key",
+    id: output,
+    kind: "down",
+    key: "PageUp",
+    code: "PageUp",
+    modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+    repeat: false,
+    composing: false,
+  });
+  // Ten 40px rows plus 8px padding. A fraction of an 8000px extent would
+  // pick a much later entry.
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 408, width: 400, height: 8000 });
+  renderer.commands.length = 0;
+  widget.appendEntries(
+    Array.from({ length: 10 }, (_, i) => ({ kind: "stdout" as const, text: `more ${i}` })),
+  );
+  await settle();
+  await settle();
+  const virtual = widget.childNodes[0]!.childNodes[0]!;
+  expect(virtual).toBeInstanceOf(VirtualList);
+  if (!(virtual instanceof VirtualList)) return;
+  expect(virtual.visibleRange().start).toBe(2);
+  expect(
+    renderer.commands.some((command) => command.type === "scroll-to" && command.top === 400),
+  ).toBe(true);
   mounted.dispose();
 });
 

@@ -802,11 +802,16 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
     layerTools,
     renderProps(objs, doc) {
       const described = describeProps(objs, doc, cb);
-      appliers = described.appliers;
+      // Drop the previous appliers BEFORE the live rows tear down. A blur or
+      // change from the outgoing editor still calls onEdit, and that commit
+      // must not write into the newly selected object.
+      const gestureOpen = editing.size > 0;
+      appliers = new Map();
       editing.clear();
-      // Values first: the rows the sections push are built against them.
+      if (gestureOpen) cb.endEdit();
       values.set(described.values);
       sections.set(described.sections);
+      appliers = described.appliers;
     },
     renderLayers(doc, selectedId, activeLayerId) {
       layersState.set({ doc, selectedId, activeLayerId });

@@ -428,10 +428,33 @@ test("virtualization restores a detached reader by entry, not the old pixel offs
   widget.appendEntries({ kind: "stdout", text: "line 256" });
   await settle();
   const text = nodes(widget.snapshot()).map((node) => node.state.content.text);
-  expect(text).toContain("line 64");
+  expect(text).toContain("line 63");
   expect(text).not.toContain("line 0");
   const placed = renderer.commands.filter((command) => command.type === "scroll-to");
-  expect(placed.at(-1)).toMatchObject({ top: 64 * 19.5 });
+  expect(placed.at(-1)).toMatchObject({ top: 63 * 19.5 });
+  mounted.dispose();
+});
+
+test("a large detached append does not restore into the new batch", async () => {
+  const { widget, renderer, mounted, output } = setup();
+  renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  widget.appendEntries(
+    Array.from({ length: 200 }, (_, i) => ({ kind: "stdout" as const, text: `line ${i}` })),
+  );
+  await settle();
+  await settle();
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 3900, width: 400, height: 4000 });
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 2000, width: 400, height: 4000 });
+  renderer.commands.length = 0;
+  widget.appendEntries(
+    Array.from({ length: 100 }, (_, i) => ({ kind: "stdout" as const, text: `more ${i}` })),
+  );
+  await settle();
+  const text = nodes(widget.snapshot()).map((node) => node.state.content.text);
+  expect(text).toContain("line 99");
+  expect(text).not.toContain("line 149");
+  const placed = renderer.commands.filter((command) => command.type === "scroll-to");
+  expect(placed.at(-1)).toMatchObject({ top: 99 * 19.5 });
   mounted.dispose();
 });
 

@@ -370,8 +370,10 @@ export class Console extends Box {
         for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();
         this.#source.set([...this.#entries]);
         if (!this.#stick) {
-          const index = this.#visibleIndex();
-          this.#virtual.restoreTop(index, this.#rowHeights);
+          // The scroll sample describes the transcript before this batch. Counting
+          // the new lines makes the fractional fallback jump forward.
+          const laidOut = this.#entries.length - batch.length;
+          this.#virtual.restoreTop(this.#visibleIndex(laidOut), this.#rowHeights);
         }
       } else if (this.#virtual) this.#source.set([...this.#entries]);
       else if (dropped) {
@@ -388,10 +390,11 @@ export class Console extends Box {
     }, 0);
   }
 
-  /** Entry under the top of the output viewport. Measured rows are exact;
-   *  the unmeasured remainder uses its share of the real scroll extent. */
-  #visibleIndex(): number {
-    const count = this.#entries.length;
+  /** Entry under the top of the output viewport. `laidOut` is how many of
+   *  `#entries` were in the transcript the scroll sample measured. Measured
+   *  rows are exact; the unmeasured remainder uses its share of that extent. */
+  #visibleIndex(laidOut: number): number {
+    const count = Math.max(0, Math.min(this.#entries.length, laidOut));
     if (count <= 0) return 0;
     const last = count - 1;
     let y = this.#padY;

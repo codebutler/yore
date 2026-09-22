@@ -1301,6 +1301,8 @@ export interface SemanticsState {
     | "treeitem";
   readonly label?: string;
   readonly description?: string;
+  /** Exclude the whole subtree from focus, hit testing and accessibility. */
+  readonly inert?: boolean;
   readonly focusable?: boolean;
   readonly tabIndex?: number;
   readonly orientation?: "horizontal" | "vertical";
@@ -1473,6 +1475,17 @@ export interface Rect {
   readonly height: number;
 }
 
+/** Closed page setup for `Widget.print()` (roadmap I15).
+ *
+ *  Everything is optional: with no preference expressed the browser's own
+ *  print defaults apply. `title` becomes the document title for the duration
+ *  of the print — the browser's page header and its "Save as PDF" filename. */
+export interface PrintOptions {
+  readonly title?: string;
+  readonly orientation?: "portrait" | "landscape";
+  readonly margin?: "normal" | "narrow" | "none";
+}
+
 export type RenderCommand =
   | {
       readonly type: "focus";
@@ -1496,6 +1509,11 @@ export type RenderCommand =
       readonly top: number;
     }
   | { readonly type: "scroll-to-end"; readonly id: WidgetId }
+  | {
+      readonly type: "print";
+      readonly id: WidgetId;
+      readonly options: PrintOptions;
+    }
   | { readonly type: "read-text-selection"; readonly id: WidgetId }
   | {
       readonly type: "set-text-selection";

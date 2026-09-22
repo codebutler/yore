@@ -41,6 +41,7 @@ function setup() {
   const store = createWrenchStore(blankForm());
   const view = buildWrenchView(recordingWindow(renderer), store, {
     onHelp: () => calls.push("help"),
+    onRejected: (message) => calls.push(`rejected:${message}`),
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.
@@ -296,6 +297,9 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.renderer.emit({ type: "change", id: name.id, value: "bad name", checked: null });
   expect(s.store.doc.get().controls[0]?.name).toBe("Button1");
   expect((name as Input).getValue()).toBe("Button1");
+  expect(s.calls).toEqual([
+    "rejected:Names start with a capital letter and use only letters, digits, and underscores.",
+  ]);
   s.view.dispose();
 });
 

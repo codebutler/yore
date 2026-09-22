@@ -40,7 +40,6 @@ import {
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { alertDialog } from "../../dialog.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { GRID, controlById } from "./form-model.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
@@ -48,6 +47,8 @@ import type { PropsView } from "./props.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
+  /** A property value was refused (a bad name, a bad colour); show why. */
+  onRejected: (message: string) => void;
 }
 
 export interface WrenchViewHandle {
@@ -138,7 +139,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .bindSelectedKey(store.propertyKey)
     .onEdit((edit) => {
       const message = store.editProperty(edit);
-      if (message) void alertDialog(message, { title: "Wrench" });
+      if (message) opts.onRejected(message);
     });
   const gridScroll = new Box().flexCol().grow().minH(0).scrollY().child(grid);
   const descriptionTitle = new Label()

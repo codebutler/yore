@@ -229,7 +229,10 @@ export function create() {
   }
 
   function viewOpts(): WrenchViewOpts {
-    return { onHelp: () => void openHelp() };
+    return {
+      onHelp: () => void openHelp(),
+      onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
+    };
   }
 
   async function openHelp(): Promise<void> {

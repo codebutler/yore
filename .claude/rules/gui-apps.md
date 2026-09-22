@@ -385,7 +385,10 @@ unwound into stores — the audit that closed it is the reference for what
   and a description strip are APP composition over the same specs (Wrench's
   `props.ts`). The grid owns what that composition needs: `bindSelectedKey`
   (the row the user is on; kept across a sections rebuild when the key
-  survives — the "sticky property"), `focusRow(key, typed?)` (type-to-edit
+  survives — the "sticky property"; opt-in, so a grid that never binds it —
+  Burst's — keeps its rows untouched. Rows select on pointer-DOWN, never with
+  a row `onClick`: a press handler on a row makes it the renderer's press
+  target and starves a checkbox inside it of its own toggle), `focusRow(key, typed?)` (type-to-edit
   from a designer: seeds a text-shaped editor and previews once),
   `bindMixed(keys)` (a multi-selection's differing values render blank; an
   edit still emits so the app applies it to all), and `collapsible` sections

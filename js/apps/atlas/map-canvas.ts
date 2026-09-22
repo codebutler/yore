@@ -15,7 +15,8 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // Canvas capability, never a named DOM type. The dataset shapes from
 // data-source.js (checkJs:false) are typed structurally at the seam below.
 
-import { promptDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import {
@@ -153,7 +154,9 @@ export interface AtlasEngine {
  * `state` (store.ts's AtlasState signals). Returns the plain-function handle
  * view.ts's toolbar calls drive.
  */
-export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
+export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): AtlasEngine {
+  // The pushpin-label prompt is about this map — a sheet on Atlas's window.
+  const dlg = dialogsFor(win);
   const canvasEl = new Canvas().wFull().hFull().cursor("grab").touchAction("none");
   host.child(canvasEl);
 
@@ -657,7 +660,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     if (!data) return;
     const [lon, lat] = unproject(sx, sy);
     if (mode() === "pin") {
-      const label = await promptDialog("Pushpin label", {
+      const label = await dlg.prompt("Pushpin label", {
         title: "Drop Pushpin",
         defaultValue: "",
         okLabel: "Drop",

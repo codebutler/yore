@@ -158,6 +158,7 @@ export function create() {
       onFind: () => getEntry()?.driver?.openFind(false),
       onPrint: () => getEntry()?.driver?.print(),
       onColor: (v) => getEntry()?.driver?.setColor(v),
+      onColorOpen: () => getEntry()?.driver?.beginColor(),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
     };
   }

@@ -23,20 +23,23 @@
 // per-spec `category`/`description` feeding an Alphabetic/Categorized toggle
 // and a description strip. None of those need this contract to change shape.
 //
-// The color editor is the one native `<input type="color">` left in a property
-// row; it is isolated in `#colorEditor` so roadmap I9's `ColorPicker` popover
-// replaces exactly one function.
+// The color row is a `ColorPicker` (roadmap I9) — the swatch button whose
+// popover carries the palette, the theme tokens and a hex field. It is the one
+// editor that can also ABANDON a gesture, which is where `phase: "cancel"`
+// comes from: a caller that applied previews puts them back, and records no
+// undo step for a choice the user never made.
 
 import { effect, signal, type ReadSignal, type Signal } from "../reactive.ts";
 import type { WidgetNode } from "../widget-kernel.ts";
 import { Box } from "./box.ts";
+import { ColorPicker } from "./color-picker.ts";
 import { FormRow } from "./form-row.ts";
 import { Input } from "./input.ts";
 import { SectionHeader } from "./section-header.ts";
 import { Select } from "./select.ts";
 import type { SelectOption } from "./select-types.ts";
 import { Span } from "./span.ts";
-import { type Widget, foregroundColor, transparentColor } from "./widget.ts";
+import { type Widget, foregroundColor } from "./widget.ts";
 
 /** What a property row reads and writes. */
 export type PropertyValue = string | number;
@@ -88,11 +91,15 @@ export interface PropertySection {
 }
 
 /** `preview` fires continuously while a value is being dragged or typed;
- *  `commit` fires once when the gesture ends (blur, Enter, a picked option). */
+ *  `commit` fires once when the gesture ends (blur, Enter, a picked option);
+ *  `cancel` fires when an editor that can be dismissed was (the color popover's
+ *  Escape or click-away) and carries the value the gesture STARTED with, so a
+ *  caller that has been applying previews can restore it. Only editors that can
+ *  be abandoned ever emit it — a number field never does. */
 export interface PropertyEdit {
   readonly key: string;
   readonly value: PropertyValue;
-  readonly phase: "preview" | "commit";
+  readonly phase: "preview" | "commit" | "cancel";
 }
 
 const COLOR_WIDTH = 44;
@@ -220,19 +227,21 @@ export class PropertyGrid extends Box {
     return this.#liveEditor(spec, input);
   }
 
-  /** The lone native color input left in a property row — roadmap I9 replaces
-   *  this function body with the `ColorPicker` popover. */
-  #colorEditor(spec: ColorPropertySpec): Input {
-    const input = new Input({ bare: true })
-      .type("color")
-      .w(COLOR_WIDTH)
-      .h(COLOR_HEIGHT)
-      .padX(0)
-      .padY(0)
-      .border(foregroundColor(0.3))
-      .bg(transparentColor())
-      .cursor("pointer");
-    return this.#liveEditor(spec, input);
+  /** A swatch that opens the toolkit's own picker. Unlike the text-shaped
+   *  editors it does not go through `#liveEditor`: its value never round-trips
+   *  as free text, and it has a third phase the others cannot produce. */
+  #colorEditor(spec: ColorPropertySpec): ColorPicker {
+    const picker = new ColorPicker().w(COLOR_WIDTH).h(COLOR_HEIGHT);
+    picker.own(
+      effect(() => {
+        const value = this.#values.get()[spec.key];
+        // Only re-seed the swatch while the popover is closed; a values push
+        // mid-gesture is this row's own preview coming back around.
+        if (!picker.isOpen()) picker.value(value === undefined ? "#000000" : String(value));
+      }),
+    );
+    picker.onChange((change) => this.#emit(spec.key, change.value, change.phase));
+    return picker;
   }
 
   #enumEditor(spec: EnumPropertySpec): Select {

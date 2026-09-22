@@ -986,26 +986,20 @@ function beaconView(
 
   // ---- assembly ---------------------------------------------------------
   // Two nested SplitViews (rail outer, list inner) replace the classic's
-  // fixed 3-column grid ("180px 240px 1fr"). Each pane's default width is
-  // 1px less than its old grid-track width — the SplitView's 1px divider
-  // makes up the difference, so the list|reader boundary lands at the same
-  // x as before; the divider replaces each border-right, not adds to it.
-  const listSlot = list.flexNone().w(239).minW(0);
-  const listSplit = new SplitView(listSlot, reader, {
+  // fixed 3-column grid ("180px 240px 1fr"); `slotPx` is each old grid track,
+  // divider included.
+  const listSplit = new SplitView(list, reader, {
     persistKey: "beacon.list.w",
+    slotPx: 240,
     min: 180,
     max: 520,
-  })
-    .grow()
-    .minH(0);
-  const railSlot = sidebar.flexNone().w(179).minW(0);
-  const mainSplit = new SplitView(railSlot, listSplit, {
+  });
+  const mainSplit = new SplitView(sidebar, listSplit, {
     persistKey: "beacon.sidebar.w",
+    slotPx: 180,
     min: 140,
     max: 340,
-  })
-    .grow()
-    .minH(0);
+  });
 
   const root = cx.window;
   root.fill();

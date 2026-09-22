@@ -1,0 +1,21 @@
+js/anim-speed.ts
+  s_1af671dce35739::t_875a606d1d3082 20,53-55,57
+js/anim-speed.test.ts
+  s_1af671dce35739::t_b31a8ba689a05c 1-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f12187030466b1f96ca19aa5ebbdbd46c4067a83",
+  "prompts": {},
+  "sessions": {
+    "s_1af671dce35739": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80aa2fc0-a9db-45c6-a15e-066b7416b789",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

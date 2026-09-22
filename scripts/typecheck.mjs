@@ -9,7 +9,7 @@
 // sub-second and several share walk-the-tree work that isn't worth forking.
 
 import { spawn } from "node:child_process";
-import { cpus } from "node:os";
+import { availableParallelism } from "node:os";
 
 /** @param {string} cmd @param {string[]} args */
 function run(cmd, args) {
@@ -80,7 +80,11 @@ const light = [
   ["bun", ["scripts/check-workflow-paths.mjs"]],
 ];
 
-const concurrency = Math.max(1, cpus().length);
+// availableParallelism() honours container CPU quotas and affinity; cpus()
+// lists every CPU on the host, which ran 8 tsc processes inside a 1.5-CPU CI
+// runner. Capped at 4 because each tsc is memory-hungry and CI runners have a
+// 4.5 GB limit.
+const concurrency = Math.max(1, Math.min(availableParallelism(), 4));
 const heavyResults = await pool(heavy, concurrency);
 
 let failed = false;

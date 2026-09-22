@@ -28,6 +28,11 @@ export interface DevHooks {
     set(value: number | string): number;
     readonly SHIFT_FACTOR: number;
   };
+  yorePrint: {
+    /** Restore the live UI after a `yore.print.hold` print. */
+    release(): void;
+    held(): boolean;
+  };
   __kbStack: () => string[];
 }
 

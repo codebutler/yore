@@ -74,6 +74,9 @@ export function create() {
   let pageHideUnbind: (() => void) | null = null;
 
   // ── main window ─────────────────────────────────────────────────────────────
+  // The mailbox window, captured at mount so dialogs raised from it (add
+  // recipient, save sender) open as sheets on it rather than screen modals.
+  let mailWin: Window | null = null;
   function mailViewOpts(): MailViewOpts {
     return {
       onCompose: () => void openCompose(),
@@ -101,6 +104,7 @@ export function create() {
     (window) => {
       const v = buildMailView(window, mailViewOpts());
       preview = createMailPreview(v.previewBodyHost);
+      mailWin = window;
       const me = currentIdentity();
       v.setIdentity(me.signingPubkey, me.screenName || "");
       view = v;
@@ -251,6 +255,7 @@ export function create() {
     const name = await newCardDialog(
       `Save ${fromName || shortPub(pubkey)} to Address Book?`,
       fromName,
+      mailWin,
     );
     if (name == null) return;
     const title = name || fromName || "(unnamed)";
@@ -441,7 +446,9 @@ export function create() {
   }
 
   async function promptForPubkey(entry: ComposeEntry): Promise<void> {
-    const res = await pubkeyDialog();
+    // Sheets onto the COMPOSE window this recipient is being added to — the
+    // mailbox window is `hideOnClose` and may not even be showing.
+    const res = await pubkeyDialog(entry.win);
     if (!res) return;
     const hex = res.hex;
     if (!isMailPubkey(hex)) {

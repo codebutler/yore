@@ -244,6 +244,10 @@ export interface WrenchKey {
 }
 
 export type WrenchKeyCommand =
+  | { type: "run" }
+  | { type: "restart" }
+  | { type: "view-code" }
+  | { type: "view-object" }
   | { type: "delete" }
   | { type: "select-all" }
   | { type: "pointer" }
@@ -270,6 +274,12 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
  *  that owns its own keys has the input — that is what keeps Delete, ⌘A and
  *  undo from reaching the designer while a property field is being edited. */
 export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
+  // VB6's function keys work from anywhere, the code editor included:
+  // F5 Start, Shift+F5 Restart, F7 View Code, Shift+F7 View Object.
+  if (!event.ctrl && !event.meta && !event.alt) {
+    if (event.key === "F5") return { type: event.shift ? "restart" : "run" };
+    if (event.key === "F7") return { type: event.shift ? "view-object" : "view-code" };
+  }
   if (event.inText || event.inLocalControl || event.alt) return null;
   const mod = event.ctrl || event.meta;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;

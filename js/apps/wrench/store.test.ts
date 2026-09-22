@@ -407,6 +407,14 @@ describe("edit and format commands", () => {
 
 describe("wrenchKeyCommand", () => {
   const base = { ctrl: false, meta: false, alt: false, shift: false, inText: false };
+  test("VB6 function keys work even while typing", () => {
+    expect(wrenchKeyCommand({ ...base, key: "F5", inText: true })).toEqual({ type: "run" });
+    expect(wrenchKeyCommand({ ...base, key: "F5", shift: true })).toEqual({ type: "restart" });
+    expect(wrenchKeyCommand({ ...base, key: "F7" })).toEqual({ type: "view-code" });
+    expect(wrenchKeyCommand({ ...base, key: "F7", shift: true })).toEqual({ type: "view-object" });
+    expect(wrenchKeyCommand({ ...base, key: "F5", ctrl: true })).toBeNull();
+  });
+
   test("designer keys, undo/redo chords, and type-to-edit", () => {
     expect(wrenchKeyCommand({ ...base, key: "Delete" })).toEqual({ type: "delete" });
     expect(wrenchKeyCommand({ ...base, key: "Backspace" })).toEqual({ type: "delete" });
@@ -454,7 +462,7 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "Delete", inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "F5" })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "F9" })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
   });
 });

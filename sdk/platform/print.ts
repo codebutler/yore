@@ -32,6 +32,7 @@ import { setDevHook } from "./dev-hooks.ts";
 import {
   PRINT_DOC_CLASS,
   PRINT_PATH_CLASS,
+  PRINT_SNAPSHOT_CLASS,
   PRINT_STYLE_ID,
   PRINT_TARGET_CLASS,
   printPageCss,
@@ -133,7 +134,11 @@ function adoptShadowSheet(root: ShadowRoot): void {
  * The rules only exist inside `@media print`, so the class marks are invisible
  * on screen: no layout jump, no theme flash, no focus change.
  */
-export function printSubtree(node: HTMLElement, options: PrintOptions = {}): void {
+export function printSubtree(
+  node: HTMLElement,
+  options: PrintOptions = {},
+  release?: () => void,
+): void {
   runPrint(() => {
     injectDocumentStyle(PRINT_STYLE_ID, `${printSubtreeDocumentCss()}\n${printPageCss(options)}`);
 
@@ -170,6 +175,23 @@ export function printSubtree(node: HTMLElement, options: PrintOptions = {}): voi
       node.classList.remove(PRINT_TARGET_CLASS);
       document.documentElement.classList.remove(PRINT_DOC_CLASS);
       if (options.title !== undefined) document.title = previousTitle;
+      release?.();
     };
+  });
+}
+
+/** Print a canvas bitmap. The canvas renderer has no DOM subtree to mask, so
+ *  the snapshot is inserted for the print and removed when it ends. Inline
+ *  visibility keeps it off the live desktop; the print sheet reveals it. */
+export function printCanvasSnapshot(node: HTMLCanvasElement, options: PrintOptions = {}): void {
+  node.classList.add(PRINT_SNAPSHOT_CLASS);
+  node.style.visibility = "hidden";
+  node.style.position = "fixed";
+  node.style.left = "0";
+  node.style.top = "0";
+  node.setAttribute("aria-hidden", "true");
+  node.ownerDocument.body.appendChild(node);
+  printSubtree(node, options, () => {
+    node.remove();
   });
 }

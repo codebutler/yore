@@ -1,0 +1,20 @@
+blog/2026-09-20-a-stop-button-that-can-stop.md
+  s_6b0d24af61c37c::t_8065ca1308810e 6
+  s_6b0d24af61c37c::t_9ca01fd24442cc 89-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2fd8c1cf8845ba4b0998bfc45ddcb3d698e0f2ff",
+  "prompts": {},
+  "sessions": {
+    "s_6b0d24af61c37c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "96818bfb-6701-4508-85fb-149da478e55d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

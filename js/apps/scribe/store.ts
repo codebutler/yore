@@ -48,13 +48,15 @@ export interface WrenErrorRecord {
   readonly message: string;
 }
 
-/** A stack frame belongs to the user's source unless its function name is
- *  qualified by a class the completion scope knows about — those are the
- *  stdlib and synthesized app classes, i.e. library code. Wren names a
- *  top-level frame `(script)`, which is always the user's. */
+/** A stack frame belongs to the user's source unless it is library code.
+ *  Wren names the user's top-level frame `(script)`. Frames raised inside
+ *  the stdlib are often unqualified — `raise()`, `argumentError(_)`,
+ *  `launch(_)` — and must not be blamed on the document. A qualified name
+ *  is library code when its class is in the completion scope. */
 function isUserFrame(frameName: string, libraryClasses: ReadonlySet<string>): boolean {
+  if (frameName.startsWith("(script)")) return true;
   const dot = frameName.indexOf(".");
-  if (dot <= 0) return true;
+  if (dot <= 0) return false;
   return !libraryClasses.has(frameName.slice(0, dot));
 }
 

@@ -38,7 +38,7 @@ import {
 } from "../../document-window.ts";
 import { createVM } from "../../wren/index.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
-import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
@@ -216,11 +216,17 @@ export function create() {
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
           onHistoryUp: () => entry?.history.prev() ?? null,
           onHistoryDown: () => entry?.history.next() ?? null,
-          onEditorChange: () => entry && scheduleSave(entry),
+          onEditorChange: () => {
+            if (!entry) return;
+            scheduleSave(entry);
+            // Undo, redo, and Dictionary inserts change the document without
+            // an input/delete user event. Drop gutter marks on every change;
+            // the dirty bit stays on the local-user callback.
+            clearDiagnostics(entry);
+          },
           onEditorUserEdit: () => {
             if (!entry) return;
             markDocumentEdited(entry.win);
-            clearDiagnostics(entry);
           },
         }),
     );
@@ -279,7 +285,7 @@ export function create() {
   let completionScopePromise: Promise<ReturnType<typeof buildCompletionScope>> | null = null;
   function loadCompletionScope(): Promise<ReturnType<typeof buildCompletionScope>> {
     return (completionScopePromise ||= loadStdlibSource()
-      .then((source) => buildCompletionScope(APPS as AppsRegistry, source))
+      .then((source) => buildCompletionScope(APPS, source))
       .catch((e: unknown) => {
         // Completion is a convenience; a failed stdlib fetch must not stop
         // the editor from opening. Retry on the next window.
@@ -407,6 +413,10 @@ export function create() {
     } finally {
       flushErrorPrinter(entry);
       entry.runErrors = null;
+      // Library frames are only recognizable once the stdlib scope has
+      // loaded. A Run started before that fetch returns must still wait.
+      const scope = await loadCompletionScope();
+      entry.libraryClasses = new Set(scope.symbols.map((symbol) => symbol.name));
       entry.vmBusy = false;
       const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
       if (diagnostics.length > 0) {

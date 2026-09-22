@@ -58,6 +58,37 @@ describe("wrenErrorsToDiagnostics", () => {
     ).toEqual([{ line: 4, message: "Null does not implement 'x'.", severity: "error" }]);
   });
 
+  test("blames (script) when stdlib frames are unqualified", () => {
+    // The real embedder names `raise()`, `argumentError(_)`, and `launch(_)`
+    // with no class prefix. Those lines live in the stdlib, not the document.
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG: id must be a Str" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 470, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 88, message: "argumentError(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 61, message: "launch(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["App", "Host"]),
+      ),
+    ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
+  });
+
+  test("blames a user method ahead of the top-level script frame", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 470, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 8, message: "Form1.click()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 2, message: "(script)" },
+        ],
+        new Set(["App"]),
+      ),
+    ).toEqual([{ line: 8, message: "boom", severity: "error" }]);
+  });
+
   test("blames the user's frame, not the library frame that raised", () => {
     // App.launch(42) fails inside the stdlib: the innermost frames are App's
     // and Host's own lines, which are meaningless in the user's document.

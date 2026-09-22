@@ -251,7 +251,10 @@ unwound into stores — the audit that closed it is the reference for what
     items, value, onPick, visible? }` is its OWN selection set — sub-tools
     that belong to one tool (Slide's paint tools, shown only in Paint).
     `shortcut` is a HINT in the tooltip ("Pencil (P)"); the key itself stays
-    bound in the app's keymap. Keyboard: ONE tab stop (the active tool),
+    bound in the app's keymap. `onLock(tool)` reports the second click of a
+    double-click on a main-set tool (after its pick) so a designer can keep
+    the tool armed — Wrench's sticky Toolbox tool — and `locked` (a signal of
+    that tool) gives its button a solid accent border. Keyboard: ONE tab stop (the active tool),
     arrows rove focus 2-D across groups (skipping hidden ones), Home/End jump,
     Enter/Space activate — moving focus never changes the tool (WAI-ARIA
     toolbar pattern), and the palette consumes those keys so a window-level

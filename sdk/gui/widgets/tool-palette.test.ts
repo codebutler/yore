@@ -266,3 +266,39 @@ test("a group can carry its own selection set and hide out of the keyboard order
   expect(paint.state.semantics.tabIndex).toBe(0);
   expect(brush.state.semantics.tabIndex).toBe(-1);
 });
+
+test("a double-click on a main tool reports onLock after its pick; locked paints a border", () => {
+  const value = signal<Tool>("pencil");
+  const locked = signal<Tool | null>(null);
+  const log: string[] = [];
+  const palette = new ToolPalette<Tool>({
+    groups: [
+      [
+        { id: "pencil", icon: "pencil", label: "Pencil" },
+        { id: "brush", icon: "paint-brush", label: "Brush" },
+      ],
+    ],
+    value,
+    locked,
+    onPick: (tool) => log.push(`pick:${tool}`),
+    onLock: (tool) => {
+      log.push(`lock:${tool}`);
+      locked.set(tool);
+    },
+  });
+  const renderer = new RecordingRenderer();
+  palette.mount(renderer, "root");
+  const brush = palette.childNodes[0].childNodes[1];
+  renderer.emit(press(brush.id));
+  renderer.emit({ ...press(brush.id), clickCount: 2 });
+  expect(log).toEqual(["pick:brush", "pick:brush", "lock:brush"]);
+  expect(brush.state.semantics.selected).toBe(true);
+  expect(palette.childNodes[0].childNodes[0].state.semantics.selected).toBeFalsy();
+});
+
+test("without onLock a double-click is just two picks", () => {
+  const { renderer, cells, log } = setup();
+  renderer.emit(press(cells[1].id));
+  renderer.emit({ ...press(cells[1].id), clickCount: 2 });
+  expect(log).toEqual(["pick:brush", "pick:brush"]);
+});

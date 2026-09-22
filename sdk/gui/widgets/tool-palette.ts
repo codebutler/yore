@@ -82,6 +82,13 @@ export interface ToolPaletteOptions<T extends string> {
   readonly columns?: number;
   /** Accessible name of the palette. Default "Tools". */
   readonly label?: string;
+  /** A main-set tool was double-clicked: the app may keep it armed for
+   *  repeated use (a designer's "sticky" tool). Reported after the second
+   *  click's `onPick`. Without it a double-click is just two picks. */
+  readonly onLock?: (tool: T) => void;
+  /** The tool the app is keeping armed; its button gets a solid accent
+   *  border on top of the pressed wash. */
+  readonly locked?: ReadSignal<T | null>;
 }
 
 /** Button edge, the gap between buttons, and the palette's own padding. */
@@ -115,6 +122,8 @@ export class ToolPalette<T extends string = string> extends Box {
   readonly #cells: Cell[] = [];
   readonly #runs: Run[] = [];
   readonly #mainValue: ReadSignal<string | null>;
+  readonly #onLock: ((tool: string) => void) | null;
+  readonly #locked: ReadSignal<string | null> | null;
   /** The roving tab stop: the last cell the keyboard or a click landed on,
    *  stamped with the main tool active at the time. A tool change made
    *  elsewhere (a shortcut) moves the stop back to the new active tool. */
@@ -132,6 +141,8 @@ export class ToolPalette<T extends string = string> extends Box {
       onPick: options.onPick as (tool: string) => void,
     };
     this.#mainValue = main.value;
+    this.#onLock = (options.onLock as ((tool: string) => void) | undefined) ?? null;
+    this.#locked = (options.locked as ReadSignal<string | null> | undefined) ?? null;
 
     this.flexNone()
       .flexCol()
@@ -233,12 +244,25 @@ export class ToolPalette<T extends string = string> extends Box {
         computed(() => run.value.get() === id),
         (style) => style.bg(accentColor(0.22)),
       );
+      const locked = this.#locked;
+      if (locked && run.value === this.#mainValue)
+        face.selected(
+          computed(() => locked.get() === id),
+          (style) => style.border(accentColor(0.95)),
+        );
     }
 
     face
-      .onClick(() => {
+      .onClick((sample) => {
         this.#roveTo(index);
         this.#activate(index);
+        // The second click of a double-click: pick first, then lock.
+        if (
+          sample.clickCount > 1 &&
+          (item.kind ?? "tool") === "tool" &&
+          run.value === this.#mainValue
+        )
+          this.#onLock?.(item.id);
       })
       .onKeyEvent((event): WidgetEventResponse | void => {
         if (event.kind !== "down" || event.composing) return;

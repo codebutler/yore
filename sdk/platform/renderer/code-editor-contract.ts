@@ -16,6 +16,9 @@ export interface CodeEditorState {
   readonly document: string;
   readonly language: CodeEditorLanguage;
   readonly readOnly: boolean;
+  /** Show the line-number gutter. Off by default: prose editors (Text, Weave's
+   * Markdown pages) read better without it; code editors opt in. */
+  readonly lineNumbers: boolean;
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 
@@ -35,7 +38,10 @@ export type CodeEditorAction =
   | { readonly type: "can-redo" }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
-  | { readonly type: "focus" };
+  | { readonly type: "focus" }
+  | { readonly type: "open-search" }
+  | { readonly type: "find-next" }
+  | { readonly type: "find-previous" };
 
 export type CodeEditorResult =
   | { readonly type: "string"; readonly value: string }

@@ -209,10 +209,19 @@ export function createScribeDiagnostics(opts: {
 // Per-window execution state. The lifecycle owns the VM lifetime; the view
 // only dispatches actions and presents these values. Runtime import is lazy
 // so path/diagnostic helpers remain importable headlessly.
+//
+// Scripts run in a worker-hosted VM (roadmap W1), so Stop can terminate an
+// infinite loop. `vmEpoch` fences one VM's lifetime: Stop, Reset and window
+// close bump it, and every callback or await that outlives its VM checks it
+// before touching the view — late output, a late startup result, or the
+// rejection of an interrupted interpret belong to a VM that no longer exists.
+// The compile checks (createScribeDiagnostics) run in their own scratch
+// workers and are unaffected by either lifecycle.
 type WrenVM = Awaited<ReturnType<typeof createVM>>;
 export interface ScribeRuntimeState {
   vm: WrenVM | null;
   vmBusy: boolean;
+  vmEpoch: number;
   replBuffer: string;
   replCounter: number;
   runErrors: WrenErrorRecord[] | null;
@@ -232,17 +241,20 @@ function flushErrorPrinter(entry: ScribeRuntimeState): void {
   for (const text of entry.errorPrinter.flush()) entry.view.appendOutput(text, "error");
 }
 
-async function ensureVM(entry: ScribeRuntimeState): Promise<WrenVM> {
+async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenVM> {
   if (entry.vm) return entry.vm;
   entry.view.setVmStatus("VM starting…", "running");
   const { createVM } = await import("../../wren/index.ts");
-  entry.vm = await createVM({
+  const vm = await createVM({
+    thread: "worker",
     stdlib: true,
     write: (s: string) => {
+      if (entry.vmEpoch !== epoch) return;
       const trimmed = s.replace(/\n$/, "");
       if (trimmed) entry.view.appendOutput(trimmed, "stdout");
     },
     onError: (type: number, module: string, line: number, message: string) => {
+      if (entry.vmEpoch !== epoch) return;
       // A runtime error's own record has no location (module "", line -1);
       // the printer holds it until the first stack frame supplies one.
       for (const text of entry.errorPrinter.push({ type, module, line, message })) {
@@ -252,14 +264,22 @@ async function ensureVM(entry: ScribeRuntimeState): Promise<WrenVM> {
       entry.runErrors?.push({ type, module, line, message });
     },
   });
-  entry.view.setVmStatus("VM ready", null);
-  return entry.vm;
+  // Stop/close can happen during async startup. Dispose that late result
+  // and never let it run source or replace a newer VM.
+  if (entry.vmEpoch !== epoch) {
+    vm.dispose();
+    throw new Error("wren: VM disposed");
+  }
+  entry.vm = vm;
+  entry.view.setVmStatus("Running…", "running");
+  return vm;
 }
 
 export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
   if (entry.vmBusy) return;
   const source = entry.view.getEditorValue();
   if (!source.trim()) return;
+  const epoch = entry.vmEpoch;
   entry.vmBusy = true;
   entry.view.setVmBusy(true);
   entry.view.setVmStatus("Running…", "running");
@@ -267,39 +287,59 @@ export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
   const errors: WrenErrorRecord[] = [];
   entry.runErrors = errors;
   try {
-    const vm = await ensureVM(entry);
+    const vm = await ensureVM(entry, epoch);
     entry.view.appendOutput("// Run", "info");
     const result = await vm.interpret(source);
+    if (entry.vmEpoch !== epoch) return;
     entry.view.setVmStatus(
       result === 0 ? "VM ready" : "Run finished with errors",
       result === 0 ? null : "error",
     );
   } catch (e) {
+    if (entry.vmEpoch !== epoch) return;
+    entry.vm?.dispose();
+    entry.vm = null;
     entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "error");
     entry.view.setVmStatus("VM error", "error");
   } finally {
-    flushErrorPrinter(entry);
-    entry.runErrors = null;
-    entry.vmBusy = false;
-    entry.view.setVmBusy(false);
-    const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
-    entry.diagnostics.finishRun(diagnosticRun, diagnostics);
+    // A stopped run owns nothing any more: releaseVM already reset the
+    // printer, the run buffer and the busy state, and a stopped script has
+    // no error to mark.
+    if (entry.vmEpoch === epoch) {
+      flushErrorPrinter(entry);
+      entry.runErrors = null;
+      entry.vmBusy = false;
+      entry.view.setVmBusy(false);
+      const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
+      entry.diagnostics.finishRun(diagnosticRun, diagnostics);
+    }
   }
+}
+
+/** End this window's VM lifetime: terminate it and drop its user state. */
+export function releaseVM(entry: ScribeRuntimeState): void {
+  entry.vmEpoch++;
+  entry.vm?.dispose();
+  entry.vm = null;
+  entry.vmBusy = false;
+  entry.runErrors = null;
+  entry.errorPrinter.flush();
+  entry.replBuffer = "";
+  entry.replCounter = 0;
+  entry.view.setVmBusy(false);
+  entry.view.setPromptCont(false);
+}
+
+export function stopVM(entry: ScribeRuntimeState): void {
+  if (!entry.vmBusy) return;
+  releaseVM(entry);
+  entry.view.appendOutput("// Stopped; VM reset", "info");
+  entry.view.setVmStatus("VM stopped", null);
 }
 
 export async function resetVM(entry: ScribeRuntimeState): Promise<void> {
   if (entry.vmBusy) return;
-  if (entry.vm) {
-    try {
-      entry.vm.dispose();
-    } catch {
-      /* already gone */
-    }
-    entry.vm = null;
-  }
-  entry.replBuffer = "";
-  entry.replCounter = 0;
-  entry.view.setPromptCont(false);
+  releaseVM(entry);
   entry.view.appendOutput("// VM reset", "info");
   entry.view.setVmStatus("VM idle", null);
 }
@@ -325,23 +365,30 @@ export async function submitReplLine(entry: ScribeRuntimeState, line: string): P
   entry.replBuffer = "";
   entry.view.setPromptCont(false);
 
+  const epoch = entry.vmEpoch;
   entry.vmBusy = true;
   entry.view.setVmBusy(true);
   entry.view.setVmStatus("Running…", "running");
   try {
-    const vm = await ensureVM(entry);
+    const vm = await ensureVM(entry, epoch);
     const toRun = buildInterpretSource(source, entry.replCounter++);
     const result = await vm.interpret(toRun);
+    if (entry.vmEpoch !== epoch) return;
     entry.view.setVmStatus(
       result === 0 ? "VM ready" : "Last statement failed",
       result === 0 ? null : "error",
     );
   } catch (e) {
+    if (entry.vmEpoch !== epoch) return;
+    entry.vm?.dispose();
+    entry.vm = null;
     entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "error");
     entry.view.setVmStatus("VM error", "error");
   } finally {
-    flushErrorPrinter(entry);
-    entry.vmBusy = false;
-    entry.view.setVmBusy(false);
+    if (entry.vmEpoch === epoch) {
+      flushErrorPrinter(entry);
+      entry.vmBusy = false;
+      entry.view.setVmBusy(false);
+    }
   }
 }

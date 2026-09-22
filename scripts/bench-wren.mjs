@@ -1,0 +1,61 @@
+// Run with `bun scripts/bench-wren.mjs`, or import this module from a
+// service-worker-controlled browser page and await benchmarkWren().
+import { createVM } from "../js/wren/index.ts";
+
+export async function benchmarkWren() {
+  const results = {};
+  const median = (xs) => xs.toSorted((a, b) => a - b)[Math.floor(xs.length / 2)];
+  for (const thread of ["main", "worker"]) {
+    results[thread] = {};
+    for (const stdlib of [false, true]) {
+      const bootMs = [],
+        callMs = [],
+        binary64KiBMs = [];
+      for (let sample = 0; sample < 5; sample++) {
+        const started = performance.now();
+        const vm = await createVM({
+          thread,
+          stdlib,
+          methods: { echo: (s) => s },
+          binMethods: { echo: (b) => b, make: () => new Uint8Array(65536) },
+        });
+        bootMs.push(performance.now() - started);
+        try {
+          if (sample < 3) {
+            const strings = performance.now();
+            if (await vm.interpret('for (i in 0...500) { Host.call("echo", "payload") }')) {
+              throw new Error("string benchmark failed");
+            }
+            callMs.push((performance.now() - strings) / 500);
+            if (await vm.interpret('var data = Host.callBin("make", "")')) {
+              throw new Error("binary setup failed");
+            }
+            const binary = performance.now();
+            if (await vm.interpret('for (i in 0...100) { Host.callBin("echo", data) }')) {
+              throw new Error("binary benchmark failed");
+            }
+            binary64KiBMs.push((performance.now() - binary) / 100);
+          }
+        } finally {
+          vm.dispose();
+        }
+      }
+      results[thread][stdlib ? "stdlib" : "bare"] = {
+        bootMs,
+        bootMedianMs: median(bootMs),
+        callMs,
+        callMedianMs: median(callMs),
+        binary64KiBMs,
+        binaryMedianMs: median(binary64KiBMs),
+      };
+    }
+  }
+  return results;
+}
+
+if (import.meta.main) {
+  console.log(JSON.stringify(await benchmarkWren(), null, 2));
+  // The optional stdlib imports long-lived desktop services. The standalone
+  // CLI has finished its work; those service timers must not keep it alive.
+  process.exit(0);
+}

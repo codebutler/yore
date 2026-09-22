@@ -1,7 +1,10 @@
 // Burst body view — the toolkit tree for one Burst window. Properties and
-// Layers are DockLayout panels the user can re-dock, tab, close and reopen
-// (View, in the document menu); the 76px tool strip is fixed chrome beside the
-// canvas inside the dock's center, not a panel. The canvas
+// Layers are DockLayout panels the user can re-dock, tab, auto-hide to an edge
+// strip (the header pushpin), close and reopen (View, in the document menu);
+// the 76px tool strip is fixed chrome beside the canvas inside the dock's
+// center, not a panel. Burst uses no named dock modes: symbol editing wants
+// the same two panels as the document, so a second arrangement would only be
+// a demo. The canvas
 // accepts closed SVG scene values and emits semantic interaction samples; its
 // native SVG and text editor stay private to the renderer.
 

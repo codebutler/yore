@@ -13,11 +13,22 @@
 // is derived from the tree, never stored, so a panel moving across the two
 // kinds cannot leave a stale unit behind.
 //
+// Auto-hide (roadmap I11, D1). A pinned-away panel leaves the tree for one of
+// the four edge strips (`autoHide`) and slides out over the layout on demand.
+// It remembers where it was docked in `lastPosition` — the same anchor a
+// closed panel returns to — so unpinning puts it back. Its slide-out extent
+// lives in `autoHideSize` and outlives an unpin, so a re-pin comes back at the
+// size the user left it. Every panel id sits in exactly one of: the tree, an
+// edge strip, `hidden`.
+//
 // No widget, renderer, or storage import belongs here: this module loads
 // headless under `bun test`.
 
 export type DockSide = "left" | "right" | "top" | "bottom";
 export type DockAxis = "x" | "y";
+
+export const DOCK_SIDES: readonly DockSide[] = ["left", "right", "top", "bottom"];
+const SIDES = DOCK_SIDES;
 
 export interface DockSplit {
   readonly kind: "split";
@@ -68,8 +79,10 @@ export interface DockLayoutValue {
   readonly root: DockTree;
   readonly hidden: readonly string[];
   readonly lastPosition: Readonly<Record<string, DockAnchor>>;
-  /** Reserved for auto-hide (D1); always empty in v1. */
+  /** Auto-hidden panels, per edge strip, in strip order. */
   readonly autoHide: Readonly<Record<DockSide, readonly string[]>>;
+  /** Slide-out extent (px) per panel; kept after an unpin. */
+  readonly autoHideSize: Readonly<Record<string, number>>;
   /** Reserved for floating tool windows (D2); always empty in v1. */
   readonly floating: readonly DockFloating[];
 }
@@ -118,6 +131,7 @@ export function dockLayout(root: DockTree, hidden: readonly string[] = []): Dock
     hidden: [...hidden],
     lastPosition: {},
     autoHide: EMPTY_AUTO_HIDE,
+    autoHideSize: {},
     floating: [],
   });
 }
@@ -172,8 +186,33 @@ function findPath(node: DockTree, match: (node: DockTree) => boolean): DockPath 
   return null;
 }
 
+/** Docked in the tree (not auto-hidden, not closed). */
 export function isPanelVisible(value: DockLayoutValue, panel: string): boolean {
   return pathOfPanel(value.root, panel) !== null;
+}
+
+/** The edge strip an auto-hidden panel sits in, or null. */
+export function autoHideSideOf(value: DockLayoutValue, panel: string): DockSide | null {
+  return SIDES.find((side) => value.autoHide[side].includes(panel)) ?? null;
+}
+
+/** Docked or auto-hidden — anything but closed. What a View menu checks. */
+export function isPanelOpen(value: DockLayoutValue, panel: string): boolean {
+  return isPanelVisible(value, panel) || autoHideSideOf(value, panel) !== null;
+}
+
+/** The edge of the layout a docked panel is nearest: which side of the center
+ *  it sits on, read off the lowest split that separates the two. */
+export function nearestSide(root: DockTree, panel: string): DockSide {
+  const own = pathOfPanel(root, panel);
+  const center = pathOfCenter(root);
+  if (!own || !center) return "right";
+  let depth = 0;
+  while (own[depth] !== undefined && own[depth] === center[depth]) depth++;
+  const split = nodeAt(root, own.slice(0, depth));
+  if (!split || split.kind !== "split") return "right";
+  const before = own[depth]! < center[depth]!;
+  return split.axis === "x" ? (before ? "left" : "right") : before ? "top" : "bottom";
 }
 
 /** Every tab group with its path, depth-first. */
@@ -279,6 +318,20 @@ export function normalize(value: DockLayoutValue): DockLayoutValue {
       { kept: false },
     )!;
   }
+  // Precedence: the tree, then an edge strip, then `hidden`.
+  let autoHideChanged = false;
+  const stripped = {} as Record<DockSide, readonly string[]>;
+  for (const side of SIDES) {
+    const list = value.autoHide[side].filter((panel) => {
+      if (typeof panel !== "string" || !panel || panel === DOCK_CENTER || seen.has(panel))
+        return false;
+      seen.add(panel);
+      return true;
+    });
+    const same = sameArray(list, value.autoHide[side]);
+    stripped[side] = same ? value.autoHide[side] : list;
+    autoHideChanged ||= !same;
+  }
   const hiddenSeen = new Set<string>();
   const hidden = value.hidden.filter((panel) => {
     if (typeof panel !== "string" || !panel || seen.has(panel) || hiddenSeen.has(panel))
@@ -287,8 +340,13 @@ export function normalize(value: DockLayoutValue): DockLayoutValue {
     return true;
   });
   const sameHidden = sameArray(hidden, value.hidden);
-  if (root === value.root && sameHidden) return value;
-  return { ...value, root, hidden: sameHidden ? value.hidden : hidden };
+  if (root === value.root && sameHidden && !autoHideChanged) return value;
+  return {
+    ...value,
+    root,
+    hidden: sameHidden ? value.hidden : hidden,
+    autoHide: autoHideChanged ? stripped : value.autoHide,
+  };
 }
 
 // ── Tree edits (path-copying) ───────────────────────────────────────────────
@@ -427,6 +485,13 @@ function placeByAnchor(root: DockTree, panel: string, anchor: DockAnchor): DockT
 
 // ── Operations ──────────────────────────────────────────────────────────────
 
+/** `autoHide` without `panel`; the same object when it was not there. */
+function unstrip(value: DockLayoutValue, panel: string): DockLayoutValue["autoHide"] {
+  const side = autoHideSideOf(value, panel);
+  if (!side) return value.autoHide;
+  return { ...value.autoHide, [side]: value.autoHide[side].filter((id) => id !== panel) };
+}
+
 function forget(record: DockLayoutValue["lastPosition"], panel: string) {
   if (!(panel in record)) return record;
   const { [panel]: _dropped, ...rest } = record;
@@ -479,11 +544,21 @@ export function dockPanel(
     ...value,
     root,
     hidden: value.hidden.filter((id) => id !== panel),
+    autoHide: unstrip(value, panel),
     lastPosition: forget(value.lastPosition, panel),
   });
 }
 
+/** Close a docked or auto-hidden panel. An auto-hidden one keeps the anchor
+ *  it was pinned from, so reopening docks it where it last was docked. */
 export function closePanel(value: DockLayoutValue, panel: string): DockLayoutValue {
+  if (autoHideSideOf(value, panel)) {
+    return normalize({
+      ...value,
+      autoHide: unstrip(value, panel),
+      hidden: [...value.hidden.filter((id) => id !== panel), panel],
+    });
+  }
   const anchor = anchorOf(value.root, panel);
   if (!pathOfPanel(value.root, panel)) return value;
   return normalize({
@@ -494,15 +569,13 @@ export function closePanel(value: DockLayoutValue, panel: string): DockLayoutVal
   });
 }
 
-/** Reopen a closed panel where it last sat; failing that where the default
- *  layout puts it; failing that on the right edge. A visible panel is just
- *  activated. */
-export function showPanel(
+/** Dock `panel` (currently out of the tree) where it last sat; failing that
+ *  where the default layout puts it; failing that on the right edge. */
+function redock(
   value: DockLayoutValue,
   panel: string,
-  defaultLayout?: DockLayoutValue,
+  defaultLayout: DockLayoutValue | undefined,
 ): DockLayoutValue {
-  if (pathOfPanel(value.root, panel)) return activatePanel(value, panel);
   const anchors = [
     value.lastPosition[panel],
     defaultLayout ? anchorOf(defaultLayout.root, panel) : null,
@@ -517,8 +590,74 @@ export function showPanel(
     ...value,
     root,
     hidden: value.hidden.filter((id) => id !== panel),
+    autoHide: unstrip(value, panel),
     lastPosition: forget(value.lastPosition, panel),
   });
+}
+
+/** Reopen a closed panel where it last sat; failing that where the default
+ *  layout puts it; failing that on the right edge. A docked panel is just
+ *  activated; an auto-hidden one is already open (it slides out on demand),
+ *  so the value is unchanged. */
+export function showPanel(
+  value: DockLayoutValue,
+  panel: string,
+  defaultLayout?: DockLayoutValue,
+): DockLayoutValue {
+  if (pathOfPanel(value.root, panel)) return activatePanel(value, panel);
+  if (autoHideSideOf(value, panel)) return value;
+  return redock(value, panel, defaultLayout);
+}
+
+/** Auto-hide a docked panel into the edge strip on `side` (by default the
+ *  edge it sits nearest). Its docked position is remembered for `unpinPanel`.
+ *  An auto-hidden panel moves to `side` when one is given. */
+export function pinPanel(value: DockLayoutValue, panel: string, side?: DockSide): DockLayoutValue {
+  const current = autoHideSideOf(value, panel);
+  if (current) {
+    if (!side || side === current) return value;
+    return normalize({
+      ...value,
+      autoHide: { ...unstrip(value, panel), [side]: [...value.autoHide[side], panel] },
+    });
+  }
+  const anchor = anchorOf(value.root, panel);
+  if (!pathOfPanel(value.root, panel)) return value;
+  const edge = side ?? nearestSide(value.root, panel);
+  return normalize({
+    ...value,
+    root: withoutPanel(value.root, panel),
+    autoHide: { ...value.autoHide, [edge]: [...value.autoHide[edge], panel] },
+    lastPosition: anchor ? { ...value.lastPosition, [panel]: anchor } : value.lastPosition,
+  });
+}
+
+/** Dock an auto-hidden panel back where it was pinned from (then where the
+ *  default layout has it, then the right edge). */
+export function unpinPanel(
+  value: DockLayoutValue,
+  panel: string,
+  defaultLayout?: DockLayoutValue,
+): DockLayoutValue {
+  if (!autoHideSideOf(value, panel)) return value;
+  return redock(value, panel, defaultLayout);
+}
+
+/** Set an auto-hidden panel's slide-out extent, clamped to the minimum. */
+export function resizeAutoHide(
+  value: DockLayoutValue,
+  panel: string,
+  extent: number,
+): DockLayoutValue {
+  if (!Number.isFinite(extent) || extent <= 0) return value;
+  const size = Math.max(DOCK_MIN_PX, Math.round(extent));
+  if (value.autoHideSize[panel] === size) return value;
+  return { ...value, autoHideSize: { ...value.autoHideSize, [panel]: size } };
+}
+
+/** The slide-out extent for `panel`. */
+export function autoHideExtent(value: DockLayoutValue, panel: string): number {
+  return value.autoHideSize[panel] ?? DOCK_DEFAULT_PX;
 }
 
 export function activatePanel(value: DockLayoutValue, panel: string): DockLayoutValue {
@@ -573,15 +712,34 @@ export function reconcile(
   const lastPosition = Object.fromEntries(
     Object.entries(next.lastPosition).filter(([panel]) => known.has(panel)),
   );
+  const autoHideSize = Object.fromEntries(
+    Object.entries(next.autoHideSize).filter(([panel]) => known.has(panel)),
+  );
+  const keep = (side: DockSide) => next.autoHide[side].filter((panel) => known.has(panel));
+  const autoHide = {
+    left: keep("left"),
+    right: keep("right"),
+    top: keep("top"),
+    bottom: keep("bottom"),
+  };
+  const stripsChanged = SIDES.some((side) => autoHide[side].length !== next.autoHide[side].length);
   if (
     hidden.length !== next.hidden.length ||
-    Object.keys(lastPosition).length !== Object.keys(next.lastPosition).length
+    stripsChanged ||
+    Object.keys(lastPosition).length !== Object.keys(next.lastPosition).length ||
+    Object.keys(autoHideSize).length !== Object.keys(next.autoHideSize).length
   ) {
-    next = { ...next, hidden, lastPosition };
+    next = {
+      ...next,
+      hidden,
+      lastPosition,
+      autoHideSize,
+      autoHide: stripsChanged ? autoHide : next.autoHide,
+    };
   }
   next = normalize(next);
   for (const panel of registered) {
-    if (pathOfPanel(next.root, panel) || next.hidden.includes(panel)) continue;
+    if (isPanelOpen(next, panel) || next.hidden.includes(panel)) continue;
     if (defaultLayout.hidden.includes(panel)) {
       next = { ...next, hidden: [...next.hidden, panel] };
     } else next = showPanel(next, panel, defaultLayout);
@@ -653,8 +811,33 @@ function parseAnchor(raw: unknown): DockAnchor | null {
   return null;
 }
 
+function parseAutoHide(raw: unknown): DockLayoutValue["autoHide"] {
+  if (!isRecord(raw)) return EMPTY_AUTO_HIDE;
+  const strip = (list: unknown): readonly string[] =>
+    Array.isArray(list) ? list.filter((panel): panel is string => typeof panel === "string") : [];
+  return {
+    left: strip(raw.left),
+    right: strip(raw.right),
+    top: strip(raw.top),
+    bottom: strip(raw.bottom),
+  };
+}
+
+function parseSizes(raw: unknown): Record<string, number> {
+  const sizes: Record<string, number> = {};
+  if (!isRecord(raw)) return sizes;
+  for (const [panel, size] of Object.entries(raw)) {
+    if (typeof size === "number" && Number.isFinite(size) && size > 0) {
+      sizes[panel] = Math.max(DOCK_MIN_PX, Math.round(size));
+    }
+  }
+  return sizes;
+}
+
 /** Read a persisted layout. Anything unreadable — not JSON, another version,
- *  a malformed tree — yields `fallback`; this never throws. */
+ *  a malformed tree — yields `fallback`; this never throws. A layout saved
+ *  before auto-hide existed (no `autoHide`/`autoHideSize`) reads as one with
+ *  empty strips, and fields this build does not know are ignored. */
 export function parse(text: string | null | undefined, fallback: DockLayoutValue): DockLayoutValue {
   if (!text) return fallback;
   try {
@@ -676,7 +859,8 @@ export function parse(text: string | null | undefined, fallback: DockLayoutValue
       root,
       hidden,
       lastPosition,
-      autoHide: EMPTY_AUTO_HIDE,
+      autoHide: parseAutoHide(raw.autoHide),
+      autoHideSize: parseSizes(raw.autoHideSize),
       floating: [],
     });
   } catch {
@@ -737,8 +921,6 @@ function crossAt(rect: DockRect): Record<DockSide | "center", DockRect> {
     bottom: square(cx, cy + step),
   };
 }
-
-const SIDES: readonly DockSide[] = ["left", "right", "top", "bottom"];
 
 /** The guide buttons to show for a pointer at (x, y): always the four outer
  *  edges, plus a compass over the hovered group (five zones) or the hovered
@@ -836,5 +1018,14 @@ export function violations(value: DockLayoutValue): string[] {
     if (seen.has(panel)) problems.push(`hidden panel ${panel} is in the tree`);
   }
   if (new Set(value.hidden).size !== value.hidden.length) problems.push("duplicate hidden panel");
+  const stripped = new Set<string>();
+  for (const side of SIDES) {
+    for (const panel of value.autoHide[side]) {
+      if (seen.has(panel)) problems.push(`auto-hidden panel ${panel} is in the tree`);
+      if (stripped.has(panel)) problems.push(`panel ${panel} auto-hidden twice`);
+      if (value.hidden.includes(panel)) problems.push(`auto-hidden panel ${panel} is hidden`);
+      stripped.add(panel);
+    }
+  }
   return problems;
 }

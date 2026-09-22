@@ -4,6 +4,8 @@
 import type {
   CodeEditorAction,
   CodeEditorCollaborationId,
+  CodeEditorCompletionScope,
+  CodeEditorDiagnostic,
   CodeEditorLanguage,
   CodeEditorResult,
   CodeEditorSelection,
@@ -17,6 +19,8 @@ export class CodeEditor extends Widget {
     language: null,
     readOnly: false,
     lineNumbers: false,
+    completions: null,
+    diagnostics: [],
     collaboration: null,
   };
 
@@ -24,6 +28,13 @@ export class CodeEditor extends Widget {
     super("code-editor");
     this.content({ codeEditor: this.#state });
     this.layout({ minWidth: { unit: "px", value: 0 }, minHeight: { unit: "px", value: 0 } });
+    // Tab is editing input here, not focus traversal: it indents, Shift+Tab
+    // dedents, and it accepts an open completion. Shared focus policy stands
+    // down while this widget holds focus; Escape-then-Tab is the escape route.
+    this.tabKey("input");
+    // A Tab stop in its own right: its focusable content element is private
+    // to the renderer, which forwards traversal focus there.
+    this.focusStop();
     this.onCodeEditorChangeEvent((event) => {
       this.#state = { ...this.#state, document: event.document };
     });
@@ -62,6 +73,20 @@ export class CodeEditor extends Widget {
 
   lineNumbers(lineNumbers = true): this {
     return this.#setState({ lineNumbers });
+  }
+
+  /** The completion vocabulary: bare words complete from `symbols`, and
+   *  `<Name>.` completes from that symbol's `members`. Data, not a callback —
+   *  no app parsing runs inside the renderer. `null` turns completion off. */
+  completions(completions: CodeEditorCompletionScope | null): this {
+    return this.#setState({ completions });
+  }
+
+  /** Gutter marks + underlines. `line` is 1-based; the renderer clamps to the
+   *  live document, so a stale marker from an earlier run cannot point past
+   *  the end. An empty list clears every mark and hides the lint gutter. */
+  diagnostics(diagnostics: readonly CodeEditorDiagnostic[]): this {
+    return this.#setState({ diagnostics });
   }
 
   collaboration(collaboration: CodeEditorCollaborationId | null): this {

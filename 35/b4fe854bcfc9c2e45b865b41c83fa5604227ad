@@ -1,0 +1,45 @@
+sdk/gui/widgets/tree.ts
+  s_795eba5a5b9007::t_f9ed2024bff2e1 4-9,269
+  s_795eba5a5b9007::t_c891a79302c1ae 34,133-134,149-151,256-268,270,273-324
+  s_795eba5a5b9007::t_61df76cf922671 271-272
+  s_795eba5a5b9007::t_9fe3b42792edc4 135-137
+  s_795eba5a5b9007::t_9f78f1a1a066a4 325
+sdk/gui/list-navigation.test.ts
+  s_795eba5a5b9007::t_5f7ad95cd08242 1-11,15-42
+  s_795eba5a5b9007::t_61df76cf922671 12-14
+sdk/gui/widgets/select-list.ts
+  s_795eba5a5b9007::t_f9ed2024bff2e1 3-8,96
+  s_795eba5a5b9007::t_9fe3b42792edc4 87
+  s_795eba5a5b9007::t_ed3f042148c854 79-86,88-95,97-106
+sdk/gui/widgets/select-list.test.ts
+  s_795eba5a5b9007::t_41eab244210a65 1-81
+  s_795eba5a5b9007::t_e1b32b659d2710 82-97
+sdk/gui/list-navigation.ts
+  s_795eba5a5b9007::t_f9ed2024bff2e1 6-7,75-88
+  s_795eba5a5b9007::t_2999cbd7d42954 1-5,8-74,89
+sdk/gui/widgets/tree.test.ts
+  s_795eba5a5b9007::t_61df76cf922671 25-32,42-46,55-59,61-76
+  s_795eba5a5b9007::t_f7b299cdeb1db7 107-108,120,158-161
+  s_795eba5a5b9007::t_5f7ad95cd08242 1-24,33-41,47-54,60,77-106,109-119,121-157,162-163
+js/apps/help/view.ts
+  s_795eba5a5b9007::t_09154267af18ad 97-100,103,106
+.claude/rules/gui-apps.md
+  s_795eba5a5b9007::t_00ffc0eb0a2add 188-194
+  s_795eba5a5b9007::t_61df76cf922671 276-278,430-433
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "35b4fe854bcfc9c2e45b865b41c83fa5604227ad",
+  "prompts": {},
+  "sessions": {
+    "s_795eba5a5b9007": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0583d0b2-9255-4a9c-8231-823367dccad6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

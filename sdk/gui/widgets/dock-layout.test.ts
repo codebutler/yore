@@ -257,6 +257,37 @@ test("tabbing two panels shows a tab strip; the inactive pane stays laid out", (
   expect(tool.lifecycle).not.toBe("disposed");
 });
 
+test("activating a tab that was built inactive shows its header tools", () => {
+  const built = { tools: 0 };
+  const tool = new Box();
+  const dock = new DockLayout({ defaultLayout: dockLayout(dockTabs(["props", "layers"], "props")) })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({
+      id: "layers",
+      title: "Layers",
+      content: () => new Box(),
+      headerTools: () => (built.tools++, [tool]),
+    });
+  expect(built.tools).toBe(0);
+  expect(within(tool, dock)).toBe(false);
+  dock.activatePanel("layers");
+  expect(built.tools).toBe(1);
+  expect(within(tool, dock)).toBe(true);
+});
+
+test("a center-first separator reports the fixed child's pixel size", () => {
+  const { dock } = fixture();
+  const values: number[] = [];
+  const walk = (node: WidgetNode) => {
+    if (node.state.semantics.role === "separator" && node.state.semantics.valueNow != null) {
+      values.push(node.state.semantics.valueNow);
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(dock);
+  expect(values).toContain(200);
+});
+
 test("close parks the content, show restores the position, reset restores the default", () => {
   const { dock, layers, built } = fixture();
   const visible = dock.isVisible("layers");

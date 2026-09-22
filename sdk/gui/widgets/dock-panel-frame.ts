@@ -40,11 +40,12 @@ export interface DockPanelGrip {
  *
  *  A frame is built for one fixed list of panels. When the list changes the
  *  owner builds a new frame and moves its retained tools and content across;
- *  the active panel alone may change in place through `activate`. */
+ *  the active panel may change in place through `activate`, and a panel's
+ *  header tools may arrive later through `setPanelTools`. */
 export class DockPanelFrame extends Box {
   readonly body: Box;
 
-  readonly #items: readonly DockPanelFrameItem[];
+  readonly #items: DockPanelFrameItem[];
   readonly #active: Signal<string>;
   readonly #header: Box;
   readonly #trailing: Box;
@@ -63,7 +64,7 @@ export class DockPanelFrame extends Box {
   constructor(items: readonly DockPanelFrameItem[], active: string) {
     super();
     if (!items.length) throw new Error("DockPanelFrame needs at least one panel");
-    this.#items = items;
+    this.#items = [...items];
     this.#active = signal(items.some((item) => item.id === active) ? active : items[0]!.id);
     this.#fromTab = items.length > 1;
     this.flexCol().items("stretch").grow().minW(0).minH(0).bg(buttonColor());
@@ -113,6 +114,16 @@ export class DockPanelFrame extends Box {
   /** The panel whose content and tools are showing. */
   activePanel(): string {
     return this.#active.get();
+  }
+
+  /** Header tools for a panel that was recorded empty and built later. */
+  setPanelTools(panel: string, tools: readonly Widget[]): void {
+    const index = this.#items.findIndex((item) => item.id === panel);
+    if (index < 0) return;
+    const current = this.#items[index]!;
+    if (current.tools === tools) return;
+    this.#items[index] = { ...current, tools };
+    if (this.#active.get() === panel) this.#syncTrailing();
   }
 
   /** Switch the showing panel without rebuilding the frame. */

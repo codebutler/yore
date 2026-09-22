@@ -46,7 +46,7 @@ import {
 import { closeAllMenus, openMenu, type MenuItem } from "../sdk/gui/menu.ts";
 import { windowHandle, type WindowHandle, type WindowTitleRect } from "../sdk/platform/window.ts";
 import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
-import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
+import { semanticWindowForHandle, semanticWindowHandle } from "./window-manager/semantic-window.ts";
 import { confirmDialog, promptDialog, alertDialog } from "./dialog.ts";
 import { pickPath } from "./file-picker.ts";
 import { destroyWindowGroup, setWindowDirty } from "./window-actions.ts";
@@ -352,6 +352,19 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
     if (!title) return;
     const request = ++menuRequest;
     void openDocumentMenu(win, live, title, () => request === menuRequest);
+  });
+}
+
+/** Title-bar menu for a window that is not a document. Peer windows use this
+ *  so a closed dock panel can be shown again without New/Open/Save. */
+export function installAuxiliaryTitleMenu(win: DocWin, items: () => MenuItem[]): () => void {
+  const handle = semanticWindowHandle(win);
+  if (!handle) return () => {};
+  return handle.onTitleClick((clickCount) => {
+    if (clickCount > 1) return;
+    const anchor = handle.titleRect();
+    if (!anchor) return;
+    openMenu({ x: anchor.left, y: anchor.bottom, items: items() }, desktopEnvironment());
   });
 }
 

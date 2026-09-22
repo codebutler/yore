@@ -388,7 +388,10 @@ export class DockLayout extends Box {
         if (candidate.kind !== "tabs" || claimed.has(candidate)) continue;
         if (candidate.node.panels.join("\u0000") !== panels) continue;
         candidate.node = node;
-        if (node.active !== candidate.widget.activePanel()) this.#entry(node.active);
+        if (node.active !== candidate.widget.activePanel()) {
+          const entry = this.#entry(node.active);
+          if (entry) candidate.widget.setPanelTools(node.active, entry.tools ?? []);
+        }
         candidate.widget.setActivePanel(node.active);
         this.#syncPanes(candidate.widget, node.panels);
         shell = candidate;
@@ -550,7 +553,16 @@ export class DockLayout extends Box {
       }
     });
     shell.dividers.forEach((divider, index) => {
-      divider.value(Math.round(shell.sizes[index]!), 0, undefined);
+      const before = node.children[index]!;
+      const after = node.children[index + 1]!;
+      // A center-bearing split stores the center child as the sentinel weight
+      // 1 and every other child in pixels. When the center sits before this
+      // divider, the separator's position is the following fixed child's size.
+      const now =
+        centered && hasCenter(before) && !hasCenter(after)
+          ? shell.sizes[index + 1]!
+          : shell.sizes[index]!;
+      divider.value(Math.round(now), 0, undefined);
     });
   }
 

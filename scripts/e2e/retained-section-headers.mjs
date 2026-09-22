@@ -71,7 +71,7 @@ try {
         const panels = createPanelsView(callbacks);
         panels.renderProps([rect], doc);
         panels.renderLayers(doc, rect.id, doc.layers[0].id);
-        return { root: new toolkit.Window(chrome).fill().child(panels.root), panels };
+        return { root: new toolkit.Window(chrome).fill().flexCol().child(panels.props), panels };
       },
     );
     showWindowGroup(result.win);

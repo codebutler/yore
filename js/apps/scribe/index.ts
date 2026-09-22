@@ -208,12 +208,19 @@ export function create() {
           },
         }),
     );
-    // `mountToolkitWindow` only calls `build()` (above) on a fresh mount —
-    // a cache hit (same instanceKey already mounted) skips it, so `view` is
-    // `undefined` and there's nothing new to wire (matches the pre-toolkit
-    // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
+    // `mountToolkitWindow` only calls `build()` on a fresh mount. A cache hit
+    // (same instanceKey) skips it, so `view` is undefined and the window is
+    // already wired — but the open still has to raise that window. Text and
+    // Sheet do the same on their instanceKey cache.
     const mountedWin = win;
-    if (!view) return;
+    if (!view) {
+      showWindowGroup(mountedWin);
+      setTimeout(
+        () => getWindowInstance(mountedWin, scribeWindowInstanceKey)?.view.focusEditor(),
+        80,
+      );
+      return;
+    }
     const created: ScribeEntry = {
       win: mountedWin,
       view,

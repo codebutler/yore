@@ -51,6 +51,8 @@ import {
 } from "./props.ts";
 
 export const UNDO_MAX = 100;
+/** The Object selector's value while several controls are selected. */
+export const MULTI_OBJECT = "*multi";
 
 export interface ObjectOption {
   /** "" is the form. */
@@ -260,7 +262,10 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
   });
   const objects = computed<readonly ObjectOption[]>(() => {
     const d = doc.get();
+    const count = selectedIds.get().length;
     return [
+      // A multi-selection is no single object; the selector says so.
+      ...(count > 1 ? [{ value: MULTI_OBJECT, label: `(${count} controls)` }] : []),
       { value: "", label: `${d.form.name}  Form` },
       ...d.controls.map((c) => ({
         value: c.id,
@@ -270,7 +275,7 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
   });
   const selectedObject = computed(() => {
     const ids = selectedIds.get();
-    return ids.length === 1 ? ids[0]! : "";
+    return ids.length > 1 ? MULTI_OBJECT : (ids[0] ?? "");
   });
 
   // Property edit in flight: the document as it was before the first preview.
@@ -302,6 +307,7 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
     objects,
     selectedObject,
     selectObject(value) {
+      if (value === MULTI_OBJECT) return;
       selection.set(value ? [value] : []);
     },
     editProperty({ key, value, phase }) {

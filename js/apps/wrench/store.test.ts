@@ -260,7 +260,10 @@ describe("Properties window signals", () => {
     store.selection.set([a!, b!]);
     expect(store.sections.get()).not.toBe(first);
     expect([...store.mixed.get()].sort()).toEqual(["caption", "left", "tabIndex", "top"]);
-    expect(store.selectedObject.get()).toBe("");
+    expect(store.selectedObject.get()).toBe("*multi");
+    expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
+    store.selectObject("*multi");
+    expect(store.selection.get()).toHaveLength(2);
     store.propsView.set("alphabetic");
     expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("BackColor"); // (Name) dropped for multi
     store.selectObject(a!);

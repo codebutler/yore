@@ -22,14 +22,12 @@ import type {
   SlideSelectionChange,
   SlideState,
   SlideTextEdit,
-  SlideTextRun,
   SlideResult,
-  SlideMode,
 } from "./renderer/slide-contract.ts";
 import { pdfBytesFromElementPages } from "./pdf-raster.ts";
 
-const ERASER = "#ffffff";
-const SVG_NS = "http://www.w3.org/2000/svg";
+import { objectElement, slideObjectCss, SlideTextEditor } from "./slide-object-dom.ts";
+import { appendPaint, SlidePaint } from "./slide-paint.ts";
 
 const CARD_CSS = `
 .slide-stage {
@@ -73,14 +71,7 @@ const CARD_CSS = `
 .slide-stage.slide-play-active { padding: 0; background: #000; }
 .slide-stage.slide-play-active .slide-card-frame { border: 0; box-shadow: none; }
 .slide-card canvas.slide-paint { position: absolute; inset: 0; image-rendering: pixelated; }
-.slide-obj { position: absolute; box-sizing: border-box; }
-.slide-obj-text { padding: 4px 6px; font: 14px/1.3 'VT323', monospace; color: rgb(var(--c-fg)); overflow: hidden; }
-.slide-obj-button {
-  display: flex; align-items: center; justify-content: center; background: var(--bg-button);
-  border: 1px solid rgb(var(--c-fg) / 0.4); border-radius: 4px; font: 14px/1 'VT323', monospace;
-  color: rgb(var(--c-fg)); user-select: none;
-}
-.slide-obj-shape > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+${slideObjectCss()}
 `;
 
 const PRESENTATION_CSS = `
@@ -93,18 +84,8 @@ const PRESENTATION_CSS = `
   position: relative; background: #fff; transform-origin: center center; overflow: hidden;
 }
 .slide-present-overlay .slide-card canvas.slide-paint { position: absolute; inset: 0; image-rendering: pixelated; }
-.slide-present-overlay .slide-obj { position: absolute; box-sizing: border-box; }
-.slide-present-overlay .slide-obj-text {
-  padding: 4px 6px; font: 14px/1.3 'VT323', monospace;
-  color: rgb(var(--c-fg)); overflow: hidden;
-}
-.slide-present-overlay .slide-obj-button {
-  display: flex; align-items: center; justify-content: center; background: var(--bg-button);
-  border: 1px solid rgb(var(--c-fg) / 0.4); border-radius: 4px;
-  font: 14px/1 'VT323', monospace; color: rgb(var(--c-fg)); user-select: none;
-  cursor: var(--cursor-pointer);
-}
-.slide-present-overlay .slide-obj-shape > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+${slideObjectCss(".slide-present-overlay ")}
+.slide-present-overlay .slide-obj-button { cursor: var(--cursor-pointer); }
 `;
 
 let presentationCssInstalled = false;
@@ -128,13 +109,6 @@ export interface SlideSurfaceCallbacks {
   readonly onPlayLink?: (link: SlidePlayLink) => void;
   readonly onPlayNavigation?: (navigation: SlidePlayNavigation) => void;
   readonly onPlayStop?: (stop: SlidePlayStop) => void;
-}
-
-interface EditingText {
-  readonly element: HTMLElement;
-  readonly id: string;
-  readonly layer: SlideLayer;
-  readonly finish: () => void;
 }
 
 interface DragCleanup {
@@ -163,13 +137,9 @@ export class DomSlideSurface {
   #lastCard = -1;
   #lastMode: SlideState["mode"] | null = null;
   #selectedId: string | null = null;
-  #editing: EditingText | null = null;
-  #savedRange: Range | null = null;
+  readonly #textEditor: SlideTextEditor;
+  readonly #paint: SlidePaint;
   #dragCancel: DragCleanup | null = null;
-  #paintDrawing = false;
-  #paintLast = { x: 0, y: 0 };
-  #paintStart = { x: 0, y: 0 };
-  #paintSnapshot: ImageData | null = null;
   #disposed = false;
   #cleanup: Array<() => void> = [];
   #presentation: Presentation | null = null;
@@ -191,6 +161,12 @@ export class DomSlideSurface {
     this.#card.tabIndex = 0;
     this.#formatBar = document.createElement("div");
     this.#formatBar.className = "slide-text-format";
+    this.#textEditor = new SlideTextEditor(
+      this.#formatBar,
+      () => this.#state.layer,
+      callbacks.onTextEdit,
+    );
+    this.#paint = new SlidePaint(this.#card, () => this.#state, callbacks.onPaintChange);
     this.#frame.append(this.#card, this.#formatBar);
     this.#stage.append(this.#frame);
     host.append(this.#stage);
@@ -200,14 +176,14 @@ export class DomSlideSurface {
 
   update(state: SlideState): void {
     if (this.#disposed) return;
-    if (this.#paintDrawing) this.#paintUp();
+    if (this.#paint.drawing) this.#paint.up();
     const shouldTransition =
       this.#lastMode === "present" && state.mode === "present" && state.card !== this.#lastCard;
     const needsRender =
       state.document !== this.#lastDocument ||
       state.card !== this.#lastCard ||
       state.mode !== this.#lastMode;
-    if (this.#editing && (needsRender || !state.editable)) this.#stopEditing();
+    if (this.#textEditor.active && (needsRender || !state.editable)) this.#textEditor.stop();
     this.#state = state;
     this.#selectedId = state.selectedId;
     if (needsRender) this.#render();
@@ -243,7 +219,7 @@ export class DomSlideSurface {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#stopPresentation(false);
-    this.#stopEditing();
+    this.#textEditor.stop();
     this.#dragCancel?.();
     this.#dragCancel = null;
     for (const cleanup of this.#cleanup.splice(0)) cleanup();
@@ -268,7 +244,7 @@ export class DomSlideSurface {
     target.style.height = slideDocument.height + "px";
     target.replaceChildren();
     const paints = [
-      this.#appendPaint(
+      appendPaint(
         target,
         background?.paint,
         slideDocument.width,
@@ -277,12 +253,9 @@ export class DomSlideSurface {
       ),
     ];
     for (const object of background?.objects ?? [])
-      target.append(this.#objectElement(object, "background", "present"));
-    paints.push(
-      this.#appendPaint(target, card.paint, slideDocument.width, slideDocument.height, "card"),
-    );
-    for (const object of card.objects)
-      target.append(this.#objectElement(object, "card", "present"));
+      target.append(objectElement(object, "background", "present"));
+    paints.push(appendPaint(target, card.paint, slideDocument.width, slideDocument.height, "card"));
+    for (const object of card.objects) target.append(objectElement(object, "card", "present"));
     return Promise.all(paints).then(() => {});
   }
 
@@ -433,11 +406,12 @@ export class DomSlideSurface {
     this.#card.style.width = width + "px";
     this.#card.style.height = height + "px";
     this.#card.replaceChildren();
-    void this.#appendPaint(this.#card, background?.paint, width, height, "background");
+    void appendPaint(this.#card, background?.paint, width, height, "background");
     for (const object of background?.objects ?? [])
-      this.#card.append(this.#objectElement(object, "background"));
-    void this.#appendPaint(this.#card, card.paint, width, height, "card");
-    for (const object of card.objects) this.#card.append(this.#objectElement(object, "card"));
+      this.#card.append(objectElement(object, "background", this.#state.mode));
+    void appendPaint(this.#card, card.paint, width, height, "card");
+    for (const object of card.objects)
+      this.#card.append(objectElement(object, "card", this.#state.mode));
     this.#formatBar.style.display = "none";
     this.#syncSelection();
   }
@@ -448,110 +422,6 @@ export class DomSlideSurface {
     this.#stage.classList.toggle("slide-paint-active", this.#state.tool === "paint");
     this.#card.dataset.tool = this.#state.tool;
     this.#syncSelection();
-  }
-
-  #appendPaint(
-    target: HTMLElement,
-    dataUrl: string | undefined,
-    width: number,
-    height: number,
-    layer: SlideLayer,
-  ): Promise<void> {
-    const canvas = document.createElement("canvas");
-    canvas.className = "slide-paint";
-    canvas.dataset.layer = layer;
-    canvas.width = width;
-    canvas.height = height;
-    if (!dataUrl) {
-      target.append(canvas);
-      return Promise.resolve();
-    }
-    const loaded = new Promise<void>((resolve) => {
-      const image = new Image();
-      image.onload = () => {
-        canvas.getContext("2d")?.drawImage(image, 0, 0);
-        resolve();
-      };
-      image.onerror = () => resolve();
-      image.src = dataUrl;
-    });
-    target.append(canvas);
-    return loaded;
-  }
-
-  #objectElement(
-    object: SlideObject,
-    layer: SlideLayer,
-    mode: SlideMode = this.#state.mode,
-  ): HTMLElement {
-    const element = document.createElement("div");
-    element.className = "slide-obj slide-obj-" + object.kind;
-    element.dataset.id = object.id;
-    element.dataset.layer = layer;
-    element.style.left = object.x + "px";
-    element.style.top = object.y + "px";
-    element.style.width = object.width + "px";
-    element.style.height = object.height + "px";
-    if (object.kind === "text") {
-      if (object.runs?.some((run) => run.bold || run.italic || run.underline))
-        this.#renderRich(element, object.runs);
-      else element.textContent = object.text;
-    } else if (object.kind === "button") {
-      element.textContent = object.label;
-    } else if (object.kind === "image") {
-      const image = document.createElement("img");
-      image.src = object.src;
-      image.alt = object.alt;
-      image.draggable = false;
-      image.style.width = "100%";
-      image.style.height = "100%";
-      image.style.objectFit = "fill";
-      element.append(image);
-    } else element.append(this.#shapeSvg(object));
-    if (mode === "author") {
-      const handle = document.createElement("div");
-      handle.className = "slide-resize";
-      element.append(handle);
-    }
-    return element;
-  }
-
-  #shapeSvg(object: Extract<SlideObject, { kind: "shape" }>): SVGElement {
-    const width = Math.max(1, object.width);
-    const height = Math.max(1, object.height);
-    const strokeWidth = object.strokeWidth;
-    const inset = strokeWidth / 2;
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("width", "100%");
-    svg.setAttribute("height", "100%");
-    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    svg.setAttribute("preserveAspectRatio", "none");
-    let shape: SVGElement;
-    if (object.shape === "ellipse") {
-      shape = document.createElementNS(SVG_NS, "ellipse");
-      shape.setAttribute("cx", String(width / 2));
-      shape.setAttribute("cy", String(height / 2));
-      shape.setAttribute("rx", String(Math.max(0, width / 2 - inset)));
-      shape.setAttribute("ry", String(Math.max(0, height / 2 - inset)));
-    } else if (object.shape === "line") {
-      shape = document.createElementNS(SVG_NS, "line");
-      shape.setAttribute("x1", String(inset));
-      shape.setAttribute("y1", String(inset));
-      shape.setAttribute("x2", String(width - inset));
-      shape.setAttribute("y2", String(height - inset));
-    } else {
-      shape = document.createElementNS(SVG_NS, "rect");
-      shape.setAttribute("x", String(inset));
-      shape.setAttribute("y", String(inset));
-      shape.setAttribute("width", String(Math.max(0, width - strokeWidth)));
-      shape.setAttribute("height", String(Math.max(0, height - strokeWidth)));
-    }
-    shape.setAttribute("stroke", object.stroke);
-    shape.setAttribute("stroke-width", String(strokeWidth));
-    shape.setAttribute("fill", object.shape === "line" ? "none" : object.fill);
-    shape.setAttribute("stroke-linecap", "round");
-    svg.append(shape);
-    return svg;
   }
 
   #syncSelection(): void {
@@ -569,8 +439,8 @@ export class DomSlideSurface {
     this.#card.addEventListener("dblclick", (event) => this.#doubleClick(event));
     this.#card.addEventListener("click", (event) => this.#click(event));
     this.#card.addEventListener("keydown", (event) => this.#keyDown(event));
-    const onPaintMove = (event: PointerEvent): void => this.#paintMove(event);
-    const onPaintUp = (): void => this.#paintUp();
+    const onPaintMove = (event: PointerEvent): void => this.#paint.move(event);
+    const onPaintUp = (): void => this.#paint.up();
     document.addEventListener("pointermove", onPaintMove);
     document.addEventListener("pointerup", onPaintUp);
     this.#cleanup.push(() => document.removeEventListener("pointermove", onPaintMove));
@@ -583,7 +453,7 @@ export class DomSlideSurface {
     if (!target || target.closest('[contenteditable="true"]')) return;
     this.#card.focus();
     if (this.#state.tool === "paint") {
-      this.#paintDown(event);
+      this.#paint.down(event);
       return;
     }
     const objectElement = target.closest<HTMLElement>(".slide-obj");
@@ -678,9 +548,9 @@ export class DomSlideSurface {
 
   #beginCreate(object: SlideObject): void {
     const layer = this.#state.layer;
-    const element = this.#objectElement(object, layer);
+    const element = objectElement(object, layer, this.#state.mode);
     element.classList.add("is-selected");
-    const cardPaint = this.#paintCanvas("card");
+    const cardPaint = this.#paint.canvas("card");
     if (layer === "background" && cardPaint) this.#card.insertBefore(element, cardPaint);
     else this.#card.append(element);
     const rect = this.#card.getBoundingClientRect();
@@ -784,7 +654,7 @@ export class DomSlideSurface {
     if (!object) return;
     if (object.kind === "text") {
       event.stopPropagation();
-      this.#beginTextEdit(element, object);
+      this.#textEditor.begin(element, object);
     } else if (object.kind === "button" || object.kind === "shape") {
       event.stopPropagation();
       this.#callbacks.onObjectEditRequest?.({
@@ -813,246 +683,6 @@ export class DomSlideSurface {
     this.#callbacks.onSelectionChange?.({ id, layer: this.#state.layer });
   }
 
-  #beginTextEdit(element: HTMLElement, object: Extract<SlideObject, { kind: "text" }>): void {
-    this.#stopEditing();
-    element.contentEditable = "true";
-    element.focus();
-    this.#savedRange = null;
-    const finish = (): void => {
-      if (this.#editing?.element !== element) return;
-      const runs = this.#serializeRich(element);
-      this.#stopEditing();
-      this.#callbacks.onTextEdit?.({
-        layer: this.#state.layer,
-        id: object.id,
-        text: runs.map((run) => run.text).join(""),
-        runs,
-      });
-    };
-    element.addEventListener("blur", finish);
-    this.#editing = { element, id: object.id, layer: this.#state.layer, finish };
-    this.#showFormatBar(object);
-  }
-
-  #stopEditing(): void {
-    const editing = this.#editing;
-    if (!editing) return;
-    this.#editing = null;
-    editing.element.removeEventListener("blur", editing.finish);
-    editing.element.contentEditable = "false";
-    this.#formatBar.style.display = "none";
-  }
-
-  #showFormatBar(object: Extract<SlideObject, { kind: "text" }>): void {
-    this.#formatBar.replaceChildren();
-    const button = (command: string, icon: string, title: string): HTMLButtonElement => {
-      const result = document.createElement("button");
-      result.type = "button";
-      result.title = title;
-      const glyph = document.createElement("span");
-      glyph.className = "px-icon " + icon;
-      result.append(glyph);
-      result.addEventListener("mousedown", (event) => {
-        event.preventDefault();
-        const selection = window.getSelection();
-        if (selection?.rangeCount) this.#savedRange = selection.getRangeAt(0).cloneRange();
-        this.#editing?.element.focus();
-        if (this.#savedRange) {
-          selection?.removeAllRanges();
-          selection?.addRange(this.#savedRange);
-        }
-        document.execCommand(command);
-      });
-      return result;
-    };
-    this.#formatBar.append(
-      button("bold", "px-bold-solid", "Bold"),
-      button("italic", "px-italics-solid", "Italic"),
-      button("underline", "px-underline-solid", "Underline"),
-    );
-    this.#formatBar.style.left = object.x + "px";
-    this.#formatBar.style.top =
-      (object.y >= 28 ? object.y - 28 : object.y + object.height + 4) + "px";
-    this.#formatBar.style.display = "flex";
-  }
-
-  #renderRich(element: HTMLElement, runs: readonly SlideTextRun[]): void {
-    element.replaceChildren();
-    for (const run of runs) {
-      const pieces = run.text.split("\n");
-      pieces.forEach((piece, index) => {
-        if (index) element.append(document.createElement("br"));
-        if (!piece) return;
-        const span = document.createElement("span");
-        if (run.bold) span.style.fontWeight = "bold";
-        if (run.italic) span.style.fontStyle = "italic";
-        if (run.underline) span.style.textDecoration = "underline";
-        span.textContent = piece;
-        element.append(span);
-      });
-    }
-  }
-
-  #serializeRich(element: HTMLElement): SlideTextRun[] {
-    const runs: SlideTextRun[] = [];
-    const walk = (
-      node: Node,
-      format: { bold: boolean; italic: boolean; underline: boolean },
-    ): void => {
-      node.childNodes.forEach((child) => {
-        if (child.nodeType === Node.TEXT_NODE) {
-          if (child.nodeValue) runs.push({ text: child.nodeValue, ...format });
-          return;
-        }
-        if (child.nodeType !== Node.ELEMENT_NODE) return;
-        const childElement = child as HTMLElement;
-        const tag = childElement.tagName;
-        if (tag === "BR") {
-          runs.push({ text: "\n", ...format });
-          return;
-        }
-        const style = childElement.style;
-        const weight = style.fontWeight || "";
-        const next = {
-          bold:
-            format.bold ||
-            tag === "B" ||
-            tag === "STRONG" ||
-            weight === "bold" ||
-            parseInt(weight, 10) >= 600,
-          italic: format.italic || tag === "I" || tag === "EM" || style.fontStyle === "italic",
-          underline:
-            format.underline ||
-            tag === "U" ||
-            style.textDecoration.includes("underline") ||
-            style.textDecorationLine.includes("underline"),
-        };
-        if ((tag === "DIV" || tag === "P") && runs.length && runs[runs.length - 1].text !== "\n")
-          runs.push({ text: "\n", ...format });
-        walk(childElement, next);
-      });
-    };
-    walk(element, { bold: false, italic: false, underline: false });
-    const merged: SlideTextRun[] = [];
-    for (const run of runs) {
-      const last = merged[merged.length - 1];
-      if (
-        last &&
-        last.bold === run.bold &&
-        last.italic === run.italic &&
-        last.underline === run.underline
-      )
-        merged[merged.length - 1] = { ...last, text: last.text + run.text };
-      else merged.push({ ...run });
-    }
-    if (merged.length && merged[merged.length - 1].text === "\n") merged.pop();
-    return merged;
-  }
-
-  #paintCanvas(layer: SlideLayer): HTMLCanvasElement | null {
-    return this.#card.querySelector<HTMLCanvasElement>(`canvas.slide-paint[data-layer="${layer}"]`);
-  }
-
-  #paintDown(event: PointerEvent): void {
-    const canvas = this.#paintCanvas(this.#state.layer);
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
-    event.preventDefault();
-    const point = this.#paintPoint(event);
-    this.#paintDrawing = true;
-    this.#paintLast = point;
-    this.#paintStart = point;
-    const tool = this.#state.paintTool;
-    const color = tool === "eraser" ? ERASER : this.#state.paintColor;
-    if (tool === "pencil" || tool === "brush" || tool === "eraser")
-      stampLine(
-        context,
-        point.x,
-        point.y,
-        point.x,
-        point.y,
-        color,
-        tool === "pencil" ? 1 : this.#state.paintSize,
-      );
-    else if (tool === "line" || tool === "rect" || tool === "ellipse")
-      this.#paintSnapshot = context.getImageData(0, 0, canvas.width, canvas.height);
-    else if (tool === "fill") {
-      floodFill(context, point.x, point.y, color);
-      this.#paintDrawing = false;
-      this.#emitPaint(canvas);
-    }
-  }
-
-  #paintMove(event: PointerEvent): void {
-    if (!this.#paintDrawing) return;
-    const canvas = this.#paintCanvas(this.#state.layer);
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
-    const point = this.#paintPoint(event);
-    const tool = this.#state.paintTool;
-    const color = tool === "eraser" ? ERASER : this.#state.paintColor;
-    if (tool === "pencil" || tool === "brush" || tool === "eraser") {
-      const size = tool === "pencil" ? 1 : this.#state.paintSize;
-      stampLine(context, this.#paintLast.x, this.#paintLast.y, point.x, point.y, color, size);
-      this.#paintLast = point;
-    } else if (this.#paintSnapshot) {
-      context.putImageData(this.#paintSnapshot, 0, 0);
-      if (tool === "line")
-        stampLine(
-          context,
-          this.#paintStart.x,
-          this.#paintStart.y,
-          point.x,
-          point.y,
-          color,
-          this.#state.paintSize,
-        );
-      if (tool === "rect")
-        strokeRect(
-          context,
-          this.#paintStart.x,
-          this.#paintStart.y,
-          point.x,
-          point.y,
-          color,
-          this.#state.paintSize,
-        );
-      if (tool === "ellipse")
-        strokeEllipse(
-          context,
-          this.#paintStart.x,
-          this.#paintStart.y,
-          point.x,
-          point.y,
-          color,
-          this.#state.paintSize,
-        );
-    }
-  }
-
-  #paintUp(): void {
-    if (!this.#paintDrawing) return;
-    this.#paintDrawing = false;
-    this.#paintSnapshot = null;
-    const canvas = this.#paintCanvas(this.#state.layer);
-    if (canvas) this.#emitPaint(canvas);
-  }
-
-  #paintPoint(event: PointerEvent): { x: number; y: number } {
-    const rect = this.#card.getBoundingClientRect();
-    return {
-      x: clamp(Math.round(event.clientX - rect.left), 0, this.#document().width - 1),
-      y: clamp(Math.round(event.clientY - rect.top), 0, this.#document().height - 1),
-    };
-  }
-
-  #emitPaint(canvas: HTMLCanvasElement): void {
-    this.#callbacks.onPaintChange?.({
-      layer: this.#state.layer,
-      paint: canvas.toDataURL("image/png"),
-    });
-  }
-
   #keyDown(event: KeyboardEvent): void {
     if (this.#state.mode === "present") {
       if (event.key === "ArrowRight" || event.key === " ")
@@ -1067,7 +697,7 @@ export class DomSlideSurface {
       return;
     }
     if (!this.#state.editable) return;
-    if (this.#editing) return;
+    if (this.#textEditor.active) return;
     if ((event.ctrlKey || event.metaKey) && ["z", "y"].includes(event.key.toLowerCase())) {
       const type =
         event.key.toLowerCase() === "y" || (event.key.toLowerCase() === "z" && event.shiftKey)
@@ -1115,131 +745,4 @@ export class DomSlideSurface {
 
 function clamp(value: number, low: number, high: number): number {
   return Math.max(low, Math.min(high, value));
-}
-
-function stampLine(
-  context: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-  size: number,
-): void {
-  context.fillStyle = color;
-  const dx = Math.abs(x1 - x0);
-  const dy = Math.abs(y1 - y0);
-  const sx = x0 < x1 ? 1 : -1;
-  const sy = y0 < y1 ? 1 : -1;
-  let error = dx - dy;
-  let x = x0;
-  let y = y0;
-  const half = Math.floor(size / 2);
-  for (;;) {
-    context.fillRect(x - half, y - half, size, size);
-    if (x === x1 && y === y1) break;
-    const twice = 2 * error;
-    if (twice > -dy) {
-      error -= dy;
-      x += sx;
-    }
-    if (twice < dx) {
-      error += dx;
-      y += sy;
-    }
-  }
-}
-
-function strokeRect(
-  context: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-  size: number,
-): void {
-  stampLine(context, x0, y0, x1, y0, color, size);
-  stampLine(context, x1, y0, x1, y1, color, size);
-  stampLine(context, x1, y1, x0, y1, color, size);
-  stampLine(context, x0, y1, x0, y0, color, size);
-}
-
-function strokeEllipse(
-  context: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-  size: number,
-): void {
-  const centerX = (x0 + x1) / 2;
-  const centerY = (y0 + y1) / 2;
-  const radiusX = Math.abs(x1 - x0) / 2;
-  const radiusY = Math.abs(y1 - y0) / 2;
-  if (radiusX < 0.5 || radiusY < 0.5) return;
-  context.fillStyle = color;
-  const half = Math.floor(size / 2);
-  const steps = Math.max(32, Math.ceil(Math.PI * (radiusX + radiusY)));
-  for (let i = 0; i <= steps; i++) {
-    const angle = (i / steps) * Math.PI * 2;
-    context.fillRect(
-      Math.round(centerX + Math.cos(angle) * radiusX) - half,
-      Math.round(centerY + Math.sin(angle) * radiusY) - half,
-      size,
-      size,
-    );
-  }
-}
-
-function floodFill(context: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-  const width = context.canvas.width;
-  const height = context.canvas.height;
-  if (x < 0 || y < 0 || x >= width || y >= height) return;
-  const image = context.getImageData(0, 0, width, height);
-  const data = image.data;
-  const at = (px: number, py: number): number => (py * width + px) * 4;
-  const seedIndex = at(x, y);
-  const seed = [data[seedIndex], data[seedIndex + 1], data[seedIndex + 2], data[seedIndex + 3]];
-  const match = (index: number): boolean =>
-    data[index] === seed[0] &&
-    data[index + 1] === seed[1] &&
-    data[index + 2] === seed[2] &&
-    data[index + 3] === seed[3];
-  const parsed = parseColor(color);
-  if (seed.every((value, index) => value === parsed[index])) return;
-  const pending = [x, y];
-  while (pending.length) {
-    const py = pending.pop()!;
-    const px = pending.pop()!;
-    let left = px;
-    while (left >= 0 && match(at(left, py))) left--;
-    left++;
-    let above = false;
-    let below = false;
-    for (let right = left; right < width && match(at(right, py)); right++) {
-      const index = at(right, py);
-      data[index] = parsed[0];
-      data[index + 1] = parsed[1];
-      data[index + 2] = parsed[2];
-      data[index + 3] = parsed[3];
-      if (py > 0) {
-        const isMatch = match(at(right, py - 1));
-        if (isMatch && !above) pending.push(right, py - 1);
-        above = isMatch;
-      }
-      if (py < height - 1) {
-        const isMatch = match(at(right, py + 1));
-        if (isMatch && !below) pending.push(right, py + 1);
-        below = isMatch;
-      }
-    }
-  }
-  context.putImageData(image, 0, 0);
-}
-
-function parseColor(color: string): [number, number, number, number] {
-  const value = Number.parseInt(color.replace(/^#/, ""), 16);
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255, 255];
 }

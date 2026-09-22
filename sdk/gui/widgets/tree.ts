@@ -1,6 +1,12 @@
 // Retained Tree widget (#950).
 
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
+import {
+  listNavigationIndex,
+  listNavigationKey,
+  listPageSize,
+  listViewportHeight,
+} from "../list-navigation.ts";
 import { signal } from "../reactive.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
@@ -25,6 +31,7 @@ export function treeBranchIds(nodes: readonly TreeNode[]): string[] {
 }
 
 type TreeDropTarget = string | null | undefined;
+type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
 type TreeContext = { kind: "branch" | "leaf" | "root"; id: string; x: number; y: number };
 
 interface TreeRowActions {
@@ -123,6 +130,11 @@ export class Tree extends Widget {
       .size(14)
       .noSelect()
       .semantics({ role: "tree", focusable: true })
+      // One Tab stop for the whole tree; arrows move the selection inside it.
+      .focusStop()
+      // The desktop's dashed accent ring (Button's), inset so the scrolling
+      // edge does not clip it, instead of the browser's own outline.
+      .focusStyle((style) => style.outline(accentColor(0.55), 1, -1, "dashed"))
       .onContextPress((event) => {
         for (const callback of this.#contextCallbacks) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
@@ -134,7 +146,9 @@ export class Tree extends Widget {
         let prevented = false;
         for (const callback of this.#keyCallbacks)
           callback(event.key, () => void (prevented = true));
-        return prevented ? { type: "prevent-default" } : undefined;
+        if (prevented) return { type: "prevent-default" };
+        if (event.composing) return;
+        return this.#navigate(event) ? { type: "consume" } : undefined;
       });
     this.own(() => {
       for (const row of this.#rows.values()) row.dispose();
@@ -237,6 +251,78 @@ export class Tree extends Widget {
       rows.push(row);
       if (open && node.children) this.#renderNodes(node.children, depth + 1, rows);
     }
+  }
+
+  /** Roving selection: the focused tree owns the arrow keys (WAI-ARIA tree
+   *  pattern). Up/Down/Home/End/PageUp/PageDown walk the visible rows, Right
+   *  expands a branch or enters its first child, Left collapses or climbs to
+   *  the parent, and Enter does what a click on the selected row does.
+   *  Returns whether the key was one of those. */
+  #navigate(event: KeyNavigationSample): boolean {
+    const { shift, alt, ctrl, meta } = event.modifiers;
+    const selected = this.#selected === null ? null : this.#find(this.#selected);
+    const index = this.#visibleRows.findIndex((row) => row.nodeId === this.#selected);
+    const key = listNavigationKey(event);
+    if (key) {
+      const page =
+        key === "PageUp" || key === "PageDown"
+          ? listPageSize(listViewportHeight(this), this.#visibleRows[0]?.measure().height ?? 0)
+          : 1;
+      const next =
+        this.#visibleRows[listNavigationIndex(key, index, this.#visibleRows.length, page)];
+      // A clamped press at either end re-selects nothing (no duplicate
+      // onSelect: Help would push history, Filer would re-navigate).
+      if (next && next.nodeId !== this.#selected) this.#keyboardSelect(next.nodeId);
+      return true;
+    }
+    if (shift || alt || ctrl || meta) return false;
+    if (event.key === "Enter") {
+      if (!selected || index < 0) return false;
+      this.#selectRow(selected.id);
+      this.#reveal(selected.id);
+      return true;
+    }
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return false;
+    if (!selected || index < 0) return true;
+    if (event.key === "ArrowRight") {
+      if (!selected.children) return true;
+      if (!this.#expanded.has(selected.id)) this.#toggle(selected);
+      else if (selected.children[0]) this.#keyboardSelect(selected.children[0].id);
+      return true;
+    }
+    if (selected.children && this.#expanded.has(selected.id)) this.#toggle(selected);
+    else {
+      const parent = this.#parentOf(selected.id);
+      if (parent) this.#keyboardSelect(parent.id);
+    }
+    return true;
+  }
+
+  /** Select from the keyboard: the same value + onSelect a click reports,
+   *  without the click's expand-on-select, so walking past a collapsed branch
+   *  does not open it. */
+  #keyboardSelect(id: string): void {
+    const node = this.#find(id);
+    if (!node) return;
+    this.value(id);
+    for (const callback of this.#selectCallbacks)
+      callback(id, node.children !== undefined ? "branch" : "leaf");
+    this.#reveal(id);
+  }
+
+  #reveal(id: string): void {
+    const row = this.#rows.get(id);
+    if (row?.lifecycle === "mounted" && this.#visibleRows.includes(row)) row.scrollIntoView();
+  }
+
+  #parentOf(id: string, nodes: readonly TreeNode[] = this.#nodes): TreeNode | null {
+    for (const node of nodes) {
+      if (!node.children) continue;
+      if (node.children.some((child) => child.id === id)) return node;
+      const found = this.#parentOf(id, node.children);
+      if (found) return found;
+    }
+    return null;
   }
 
   #find(id: string, nodes: readonly TreeNode[] = this.#nodes): TreeNode | null {

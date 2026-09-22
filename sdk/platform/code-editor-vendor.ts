@@ -167,6 +167,11 @@ const highlightStyle = HighlightStyle.define([
   { tag: tags.variableName, color: "rgb(var(--c-fg))" },
 ]);
 
+// A CodeMirror theme sheet has no stylesheet URL, so a relative mask
+// resolves against the document. PR previews live under a subpath; an
+// absolute URL built from this module keeps the icon on that same origin.
+const closeIconUrl = new URL("../../img/icons/pixelarticons/close.svg", import.meta.url).href;
+
 const baseTheme = EditorView.theme({
   "&": {
     height: "100%",
@@ -223,8 +228,8 @@ const baseTheme = EditorView.theme({
     overflow: "hidden",
     backgroundColor: "rgb(var(--c-fg) / 0.6)",
     backgroundImage: "none",
-    mask: "url(../img/icons/pixelarticons/close.svg) center / contain no-repeat",
-    WebkitMask: "url(../img/icons/pixelarticons/close.svg) center / contain no-repeat",
+    mask: `url("${closeIconUrl}") center / contain no-repeat`,
+    WebkitMask: `url("${closeIconUrl}") center / contain no-repeat`,
     cursor: "var(--cursor-pointer)",
   },
   // CodeMirror gives its panel controls their own light faces (.cm-textfield is

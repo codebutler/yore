@@ -198,12 +198,15 @@ export class CodeEditorSurface {
       this.update(latest);
       this.#observer.disconnect();
       if (this.#disposed) return;
-      const queued = this.#searchWhenReady.splice(0);
-      for (const type of queued) runSearch(handle, type);
+      // Focus first. Search opens the find field and focuses it; running
+      // that after a queued focus() would put the caret back in the document.
+      // Immediate commands already keep caller order (focus, then Find).
       if (this.#focusWhenReady) {
         this.#focusWhenReady = false;
         handle.focus();
       }
+      const queued = this.#searchWhenReady.splice(0);
+      for (const type of queued) runSearch(handle, type);
     } finally {
       this.#mounting = false;
     }

@@ -132,7 +132,9 @@ describe("applyPropertyEdit", () => {
     expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "Label1")).toThrow(/already a control/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "backColor", "red")).toThrow(PropertyEditError);
     expect(() => applyPropertyEdit(doc(), ["c_b"], "alignment", "diagonal")).toThrow(/no option/);
-    expect(() => applyPropertyEdit(doc(), [], "name", "Form2")).toThrow(/read-only/);
+    expect(applyPropertyEdit(doc(), [], "name", "Main").form.name).toBe("Main");
+    expect(() => applyPropertyEdit(doc(), [], "name", "Button1")).toThrow(/already a control/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "TextBox")).toThrow(/already a name/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "left", "abc")).toThrow(/must be a number/);
     // An unknown key is a no-op, never a throw.
     const d = doc();

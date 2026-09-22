@@ -112,6 +112,45 @@ export function nextName(type: string, controls: readonly ControlSpec[]): string
   }
 }
 
+/** Names code already uses at run time: the prelude's classes (every control
+ *  type's plain name, `Form`, `Control`, the VB dialogs), `Me`, and the Wren
+ *  core and stdlib classes. A control or form named one of these would
+ *  collide with that declaration when the form runs. */
+export const RESERVED_NAMES: ReadonlySet<string> = new Set([
+  ...CONTROL_TYPES.map((t) => t.label),
+  "Form",
+  "Control",
+  "Me",
+  "MsgBox",
+  "InputBox",
+  // Wren core
+  "Bool",
+  "Class",
+  "Fiber",
+  "Fn",
+  "List",
+  "Map",
+  "Null",
+  "Num",
+  "Object",
+  "Range",
+  "Sequence",
+  "String",
+  "System",
+  // pc's Wren stdlib
+  "App",
+  "Bus",
+  "Clipboard",
+  "Dialog",
+  "Ensure",
+  "FolderAction",
+  "Host",
+  "JSON",
+  "Runtime",
+  "Time",
+  "VFS",
+]);
+
 /** A readable reason the name is unusable, or null when it is fine. */
 export function validateName(
   name: string,
@@ -121,10 +160,19 @@ export function validateName(
 ): string | null {
   if (!NAME_RE.test(name))
     return "Names start with a capital letter and use only letters, digits, and underscores.";
+  if (RESERVED_NAMES.has(name)) return `${name} is already a name in Wren code.`;
   if (formName !== null && name === formName) return `${name} is the form's name.`;
   if (controls.some((c) => c.name === name && c.id !== selfId))
     return `There is already a control named ${name}.`;
   return null;
+}
+
+/** Rename the form (its class in code follows through the store). */
+export function renameForm(doc: FormDoc, name: string): FormDoc {
+  if (name === doc.form.name) return doc;
+  const reason = validateName(name, doc.controls);
+  if (reason) throw new Error(reason);
+  return { ...doc, form: { ...doc.form, name } };
 }
 
 export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {

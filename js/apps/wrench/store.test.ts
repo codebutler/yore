@@ -458,3 +458,60 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
   });
 });
+
+describe("code (F4)", () => {
+  function withButton() {
+    const store = createWrenchStore(
+      addControl(blankForm(), "button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc,
+    );
+    store.selection.set(["c_b"]);
+    return store;
+  }
+
+  test("ensureHandler inserts once and returns the caret; code edits are not model undo steps", () => {
+    const store = withButton();
+    const caret = store.ensureHandler("Button1", "Click");
+    expect(caret).toEqual({ line: 3, col: 5 });
+    expect(store.code.get()).toContain("Button1_Click() {");
+    expect(store.ensureHandler("Button1", "Click")).toEqual(caret);
+    expect(store.history.canUndo()).toBe(false);
+    store.setCode(store.code.get().replace("    \n", '    System.print("hi")\n'));
+    expect(store.history.canUndo()).toBe(false);
+  });
+
+  test("renaming a control renames its handlers; undo restores the name around live code", () => {
+    const store = withButton();
+    store.ensureHandler("Button1", "Click");
+    store.editProperty({ key: "name", value: "Go", phase: "commit" });
+    expect(store.code.get()).toContain("  Go_Click() {");
+    store.setCode(store.code.get().replace("    \n", "    System.print(1)\n"));
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.name).toBe("Button1");
+    // The typed line survives, and the handler follows the name back.
+    expect(store.code.get()).toContain("  Button1_Click() {\n    System.print(1)\n");
+    store.history.redo();
+    expect(store.code.get()).toContain("  Go_Click() {\n    System.print(1)\n");
+  });
+
+  test("renaming the form renames its class", () => {
+    const store = withButton();
+    store.selection.set([]);
+    store.editProperty({ key: "name", value: "Main", phase: "commit" });
+    expect(store.doc.get().form.name).toBe("Main");
+    expect(store.code.get()).toStartWith("class Main is Form {");
+  });
+
+  test("a live Run makes the document read-only", () => {
+    const store = withButton();
+    store.running.set(true);
+    const before = store.doc.get();
+    expect(store.editProperty({ key: "caption", value: "X", phase: "commit" })).toMatch(/running/);
+    store.deleteSelection();
+    store.setCode("// nope");
+    expect(store.ensureHandler("Button1", "Click")).toBeNull();
+    expect(store.doc.get()).toBe(before);
+    store.running.set(false);
+    store.setCode("// yes");
+    expect(store.code.get()).toBe("// yes");
+  });
+});

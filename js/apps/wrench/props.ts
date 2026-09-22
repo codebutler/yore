@@ -20,6 +20,7 @@ import { FONT_FAMILIES, HEX_COLOR } from "./controls/appearance.ts";
 import { controlType, type PropSpec, type PropValue } from "./controls/registry.ts";
 import {
   renameControl,
+  renameForm,
   resizeControl,
   setFormProp,
   setProp,
@@ -33,8 +34,9 @@ export const FORM_PROPS: readonly PropSpec[] = [
   {
     key: "name",
     label: "(Name)",
-    kind: "readonly",
-    description: "The form's class name in code. Renaming arrives with the Code tab.",
+    kind: "text",
+    description:
+      "The form's class name in code (`class Form1 is Form`). Renaming it renames the class.",
   },
   {
     key: "caption",
@@ -265,6 +267,8 @@ export function applyPropertyEdit(
   const controls = selectedControls(doc, ids);
   if (!controls.length) {
     switch (key) {
+      case "name":
+        return renameForm(doc, String(next));
       case "caption":
         return setFormProp(doc, "caption", String(next));
       case "width":
@@ -346,7 +350,8 @@ export function applyPropertyEdit(
 export function typeToEditKey(specs: readonly PropSpec[], sticky: string | null): string | null {
   const textual = (p: PropSpec) =>
     p.kind === "text" || p.kind === "multiline" || p.kind === "number";
-  const stickySpec = specs.find((p) => p.key === sticky);
+  // Typing never renames anything: (Name) is not a type-to-edit target.
+  const stickySpec = sticky === "name" ? undefined : specs.find((p) => p.key === sticky);
   if (stickySpec && textual(stickySpec)) return stickySpec.key;
   if (specs.some((p) => p.key === "caption" && textual(p))) return "caption";
   // A TextBox has no Caption; its Text is what typing means (never its Name).

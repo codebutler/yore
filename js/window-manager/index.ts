@@ -338,21 +338,21 @@ export function bringToFront(value: WindowIdentity): ReturnType<typeof applyFram
 }
 export const activateWindow = bringToFront;
 export function focusPrevious(): void {
+  // A closed window is still minimized=false while it fades out (and a hidden
+  // owned tool window stays that way until its owner returns); neither may be
+  // handed focus.
+  const eligible = (m: WindowHandle) => {
+    const state = frameStateFor(m);
+    return !state.pinned && !state.offDesktop && !state.minimized && !state.closed;
+  };
   for (let i = activeStack.length - 1; i >= 0; i--) {
     const m = activeStack[i];
-    if (
-      windows.has(m) &&
-      !frameStateFor(m).pinned &&
-      !frameStateFor(m).offDesktop &&
-      !frameStateFor(m).minimized
-    ) {
+    if (windows.has(m) && eligible(m)) {
       bringToFront(m);
       return;
     }
   }
-  const visible = listWindowHandles().filter(
-    (m) => !frameStateFor(m).pinned && !frameStateFor(m).offDesktop && !frameStateFor(m).minimized,
-  );
+  const visible = listWindowHandles().filter(eligible);
   visible.sort(
     (a, b) =>
       (semanticWindowForHandle(b)?.authoredGeometry().zIndex ?? 0) -

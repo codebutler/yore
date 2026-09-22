@@ -1,0 +1,23 @@
+sdk/gui/dock-layout-model.test.ts
+  s_affc86d429ee98::t_2650f173160b88 984-985
+  s_affc86d429ee98::t_c33f4b9665929d 17,19-20,26,516-672,895,927-953,981
+sdk/gui/dock-layout-model.ts
+  s_affc86d429ee98::t_2650f173160b88 665-668
+  s_affc86d429ee98::t_963ba1c7837628 21-27,91-92,205-211,213-217,337,351-358,367,373,520-526,580,585-587,589,593,629,636-637,644,660-664,669-670,693-777,858,860,872,961-977,991-993,1017,1183-1193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9b65395be27e1ff242fc43bfb1777c506fd4301f",
+  "prompts": {},
+  "sessions": {
+    "s_affc86d429ee98": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37861d2e-7c03-4e23-a6e6-adc19875ce40",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+scripts/e2e/fixtures/canvas-host.mjs
+  s_74bb2eeb9e2eb5::t_d9994cfd1edcc9 3,288-289,292-293,297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "81378e087764f53dfcd823034d1ff1885883ece3",
+  "prompts": {},
+  "sessions": {
+    "s_74bb2eeb9e2eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bb34c1fe-ed23-4213-bd69-8526b4a8164b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

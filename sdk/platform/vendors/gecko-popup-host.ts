@@ -5,6 +5,7 @@
 // only semantic input and lifecycle callbacks cross this boundary.
 
 import { onGlobalPointerStream } from "../dom.ts";
+import { Z_LAYERS } from "../z-bands.ts";
 import type { GeckoPopup } from "./gecko-chrome.ts";
 
 function dbg(...args: unknown[]): void {
@@ -199,7 +200,7 @@ export function createPopupHost(opts: {
   function createOne(pop: GeckoPopup): LivePopup {
     const surface = document.createElement("div");
     surface.style.position = "fixed";
-    surface.style.zIndex = "110000";
+    surface.style.zIndex = String(Z_LAYERS.menu);
     surface.style.padding = "0";
     surface.style.margin = "0";
     surface.style.overflow = "hidden";

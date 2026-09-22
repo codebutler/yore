@@ -205,6 +205,8 @@ export { SplitView, type SplitViewOptions, type SplitViewOpts } from "./widgets/
 export {
   DOCK_DEFAULT_MODE,
   DockLayout,
+  type DockFloatHost,
+  type DockFloatRequest,
   type DockLayoutOptions,
   type DockPanelSpec,
 } from "./widgets/dock-layout.ts";
@@ -218,7 +220,9 @@ export {
   dockLayout,
   dockSplit,
   dockTabs,
+  floatPanel,
   pinPanel,
+  type DockFloatRect,
   type DockLayoutValue,
   type DockSide,
   type DockTree,

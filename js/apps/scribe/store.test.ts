@@ -1,10 +1,7 @@
 // Scribe layout/path helpers and Wren error presentation (headless, no DOM).
 
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { parseWrenSymbols } from "../../scripting/dictionary-model.ts";
 import {
-  libraryFrameNames,
   wrenErrorsToDiagnostics,
   createScribeDiagnostics,
   createWrenErrorPrinter,
@@ -13,9 +10,20 @@ import {
   WREN_ERROR_STACK_TRACE,
   clampSplit,
   pathLabel,
+  dropDeadVM,
   SPLIT_MIN,
   SPLIT_MAX,
 } from "./store.ts";
+
+describe("dropDeadVM", () => {
+  test("keeps a live handle and drops one whose worker has died", () => {
+    const live = { alive: () => true };
+    const dead = { alive: () => false };
+    expect(dropDeadVM(live)).toBe(live);
+    expect(dropDeadVM(dead)).toBeNull();
+    expect(dropDeadVM(null)).toBeNull();
+  });
+});
 
 describe("clampSplit", () => {
   test("passes through values inside the range", () => {
@@ -37,18 +45,6 @@ describe("pathLabel", () => {
     expect(pathLabel(null)).toBe("Scribe");
     expect(pathLabel(undefined)).toBe("Scribe");
     expect(pathLabel("")).toBe("Scribe");
-  });
-});
-
-describe("libraryFrameNames", () => {
-  test("library frame names include classes and their members", () => {
-    const symbols = parseWrenSymbols(
-      ["ensure", "app"].map((f) => readFileSync(`js/wren/stdlib/${f}.wren`, "utf8")).join("\n"),
-    );
-    const names = libraryFrameNames(symbols);
-    for (const name of ["App", "Ensure", "raise", "argumentError", "string", "launch"]) {
-      expect(names.has(name)).toBe(true);
-    }
   });
 });
 
@@ -74,204 +70,39 @@ describe("wrenErrorsToDiagnostics", () => {
     ).toEqual([{ line: 4, message: "Null does not implement 'x'.", severity: "error" }]);
   });
 
-  test("blames (script) when stdlib frames are unqualified", () => {
+  // Frame names below are what Wren really reports (see the executed-VM
+  // cases in errors-vm.test.ts): unqualified method signatures, with
+  // stdlib frames labelled by createVM's module, not by their name.
+  test("blames the user's call site, not the library frame that raised", () => {
     expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG: id must be a Str" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 470, message: "raise()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 88, message: "argumentError(_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 61, message: "launch(_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
-        ],
-        new Set(["App", "Host", "raise", "argumentError", "launch"]),
-      ),
-    ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
+      wrenErrorsToDiagnostics([
+        { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "ENOENT" },
+        { type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 13, message: "checked_(_)" },
+        { type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 16, message: "call(_,_)" },
+        { type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 548, message: "read(_)" },
+        { type: WREN_ERROR_STACK_TRACE, module: "main", line: 2, message: "(script)" },
+      ]),
+    ).toEqual([{ line: 2, message: "ENOENT", severity: "error" }]);
   });
 
-  test("blames a user method even when the frame has no class prefix", () => {
+  test("a user method named like a stdlib one is still the user's", () => {
     expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 12, message: "raise()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 8, message: "go()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
-        ],
-        new Set(["App", "raise"]),
-      ),
-    ).toEqual([{ line: 8, message: "boom", severity: "error" }]);
+      wrenErrorsToDiagnostics([
+        { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+        { type: WREN_ERROR_STACK_TRACE, module: "main", line: 2, message: "read(_)" },
+        { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "(script)" },
+      ]),
+    ).toEqual([{ line: 2, message: "boom", severity: "error" }]);
   });
 
-  test("blames a user method ahead of the top-level script frame", () => {
+  test("marks nothing when every frame is library code", () => {
     expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 470, message: "raise()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 8, message: "Form1.click()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 2, message: "(script)" },
-        ],
-        new Set(["App", "raise"]),
-      ),
-    ).toEqual([{ line: 8, message: "boom", severity: "error" }]);
-  });
-
-  test("blames the user's frame, not the library frame that raised", () => {
-    // App.launch(42) fails inside the stdlib: the innermost frames are App's
-    // and Host's own lines, which are meaningless in the user's document.
-    expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG: id must be a Str" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 41, message: "App.invoke_(_,_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 61, message: "App.launch(_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
-        ],
-        new Set(["App", "Host", "Ensure", "raise", "argumentError", "launch"]),
-      ),
-    ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
-  });
-
-  test("blames the script when stdlib frames are unqualified", () => {
-    expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG: id must be a Str" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 9, message: "raise()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 20, message: "argumentError(_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 25, message: "string(_,_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 52, message: "launch(_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
-        ],
-        new Set(["raise", "argumentError", "string", "launch", "App"]),
-      ),
-    ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
-  });
-
-  test("a user class keeps its method even when the verb is also a library member", () => {
-    expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 9, message: "raise()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 6, message: "Widget.show()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
-        ],
-        new Set(["App", "show", "raise"]),
-      ),
-    ).toEqual([{ line: 6, message: "boom", severity: "error" }]);
-  });
-
-  test("private stdlib methods are library frames even though completion omits them", () => {
-    const source = ["bus", "folder-action"]
-      .map((f) => readFileSync(`js/wren/stdlib/${f}.wren`, "utf8"))
-      .join("\n");
-    const completion = libraryFrameNames(parseWrenSymbols(source));
-    for (const name of ["BusDispatch_", "register", "fire", "FolderActionHandle_", "stop"]) {
-      expect(completion.has(name)).toBe(false);
-    }
-    const names = libraryFrameNames(parseWrenSymbols(source, { includePrivate: true }));
-    for (const name of ["BusDispatch_", "register", "fire", "FolderActionHandle_", "stop"]) {
-      expect(names.has(name)).toBe(true);
-    }
-    // Wren prints `fire()` / `register(_)` with no class. Those line numbers
-    // belong to the stdlib. A user class that happens to define `register`
-    // stays the blamed frame because the class is not a library class.
-    expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 104, message: "fire(_,_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 78, message: "register(_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 53, message: "stop()" },
-          {
-            type: WREN_ERROR_STACK_TRACE,
-            module: "main",
-            line: 104,
-            message: "BusDispatch_.fire(_,_)",
-          },
-          {
-            type: WREN_ERROR_STACK_TRACE,
-            module: "main",
-            line: 53,
-            message: "FolderActionHandle_.stop()",
-          },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 6, message: "Script.register()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "go()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
-        ],
-        names,
-      ),
-    ).toEqual([{ line: 6, message: "boom", severity: "error" }]);
-  });
-
-  test("a qualified private class is library even when the name set is empty", () => {
-    expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
-          {
-            type: WREN_ERROR_STACK_TRACE,
-            module: "main",
-            line: 104,
-            message: "BusDispatch_.fire(_,_)",
-          },
-          {
-            type: WREN_ERROR_STACK_TRACE,
-            module: "main",
-            line: 53,
-            message: "FolderActionHandle_.stop()",
-          },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "go()" },
-        ],
-        new Set(),
-      ),
-    ).toEqual([{ line: 4, message: "boom", severity: "error" }]);
-  });
-
-  test("unqualified private helpers and setters are library even when hidden from completion", () => {
-    expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 40, message: "invoke_()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 18, message: "setProp_(_,_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 7, message: "title=(_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "go()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
-        ],
-        new Set(["App", "show"]),
-      ),
-    ).toEqual([{ line: 4, message: "boom", severity: "error" }]);
-  });
-
-  test("blames the innermost user method between library frames and the script", () => {
-    expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 9, message: "raise()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 52, message: "launch(_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "bar()" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
-        ],
-        new Set(["raise", "launch"]),
-      ),
-    ).toEqual([{ line: 4, message: "boom", severity: "error" }]);
-  });
-
-  test("falls back to the outermost frame when every frame is library code", () => {
-    expect(
-      wrenErrorsToDiagnostics(
-        [
-          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 12, message: "Bus.fire(_,_)" },
-          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 5, message: "App.tell(_,_)" },
-        ],
-        new Set(["App", "Bus"]),
-      ),
-    ).toEqual([{ line: 5, message: "boom", severity: "error" }]);
+      wrenErrorsToDiagnostics([
+        { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+        { type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 830, message: "fire(_,_)" },
+        { type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 1, message: "(script)" },
+      ]),
+    ).toEqual([]);
   });
 
   test("never invents a line for a runtime error with no stack at all", () => {
@@ -315,30 +146,6 @@ describe("createWrenErrorPrinter", () => {
     ).toEqual(["main:2: Error at ')'."]);
   });
 
-  test("a location-less runtime error prints once the turn goes idle", async () => {
-    const lines: string[][] = [];
-    const p = createWrenErrorPrinter((out) => lines.push([...out]));
-    expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "bus down" })).toEqual(
-      [],
-    );
-    expect(lines).toEqual([]);
-    await Promise.resolve();
-    expect(lines).toEqual([["bus down"]]);
-    expect(p.flush()).toEqual([]);
-  });
-
-  test("a stack frame in the same turn keeps the idle release quiet", async () => {
-    const lines: string[][] = [];
-    const p = createWrenErrorPrinter((out) => lines.push([...out]));
-    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" });
-    expect(
-      p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "(script)" }),
-    ).toEqual(["main:4: boom", "main:4: (script)"]);
-    await Promise.resolve();
-    expect(lines).toEqual([]);
-    expect(p.flush()).toEqual([]);
-  });
-
   test("still prints a runtime error that never gets a stack", () => {
     const p = createWrenErrorPrinter();
     expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" })).toEqual([]);
@@ -355,20 +162,36 @@ describe("createWrenErrorPrinter", () => {
     expect(p.flush()).toEqual(["second"]);
   });
 
-  test("prints every frame of a deep stack under the message", () => {
+  test("labels a host error with the user's call line, library frames kept", () => {
     const p = createWrenErrorPrinter();
-    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG" });
+    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "ENOENT" });
     expect(
-      p.push({
-        type: WREN_ERROR_STACK_TRACE,
-        module: "main",
-        line: 41,
-        message: "App.invoke_(_,_)",
-      }),
-    ).toEqual(["main:41: BAD_ARG", "main:41: App.invoke_(_,_)"]);
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 13, message: "checked_(_)" }),
+    ).toEqual([]);
     expect(
-      p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" }),
-    ).toEqual(["main:3: (script)"]);
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 548, message: "read(_)" }),
+    ).toEqual([]);
+    expect(
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 2, message: "(script)" }),
+    ).toEqual([
+      "main:2: ENOENT",
+      "stdlib:13: checked_(_)",
+      "stdlib:548: read(_)",
+      "main:2: (script)",
+    ]);
+    expect(p.flush()).toEqual([]);
+  });
+
+  test("a library-only bus error prints when that interpret settles, not on the next run", () => {
+    const p = createWrenErrorPrinter();
+    expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" })).toEqual([]);
+    expect(
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 830, message: "fire(_,_)" }),
+    ).toEqual([]);
+    // interpretLibrary's onSettled flushes here. The following Run must not
+    // reprint the same failure.
+    expect(p.flush()).toEqual(["boom", "stdlib:830: fire(_,_)"]);
+    expect(p.flush()).toEqual([]);
   });
 });
 

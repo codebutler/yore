@@ -46,6 +46,7 @@ import { APPS } from "../../app-registry.ts";
 
 export interface ScribeViewOpts {
   onRun(): void;
+  onStop(): void;
   onResetVm(): void;
   onClearOutput(): void;
   onReplSubmit(line: string): void;
@@ -177,6 +178,7 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
 
 function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const dictOpen = signal(false);
+  const busy = signal(false);
   const vmLabel = signal("VM idle");
   const vmState = signal<"running" | "error" | null>(null);
   const statusLineText = signal("Line 1, Col 1");
@@ -191,6 +193,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .onSelectionChange(({ line, col }) => statusLineText.set(`Line ${line}, Col ${col}`));
 
   cx.action("run", () => opts.onRun());
+  cx.action("stop", () => opts.onStop());
   cx.action("reset-vm", () => opts.onResetVm());
   cx.action("clear-output", () => opts.onClearOutput());
   cx.action("toggle-dictionary", () => {
@@ -205,11 +208,20 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   cx.bindKeys({ "mod+r": "run" });
 
   const toolbar = new Toolbar()
-    .child(toolButton("play", "Run", "Run editor source (Ctrl-R)", () => cx.dispatch("run")))
+    .child(
+      toolButton("play", "Run", "Run editor source (Ctrl-R)", () =>
+        cx.dispatch("run"),
+      ).bindDisabled(busy),
+    )
+    .child(
+      toolButton("stop", "Stop", "Stop the script and reset its VM", () =>
+        cx.dispatch("stop"),
+      ).bindDisabled(computed(() => !busy.get())),
+    )
     .child(
       toolButton("reload", "Reset VM", "Reset the VM (clears all defined vars and classes)", () =>
         cx.dispatch("reset-vm"),
-      ),
+      ).bindDisabled(busy),
     )
     .child(toolButton("trash", "Clear", "Clear the REPL output", () => cx.dispatch("clear-output")))
     .child(dictToggleButton(dictOpen, () => cx.dispatch("toggle-dictionary")));
@@ -292,8 +304,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
       editor.diagnostics(list);
     },
-    setVmBusy(busy: boolean) {
-      replPane.recordHistory(!busy);
+    setVmBusy(value: boolean) {
+      busy.set(value);
+      replPane.recordHistory(!value);
     },
     setVmStatus(label: string, state: "running" | "error" | null) {
       vmLabel.set(label);

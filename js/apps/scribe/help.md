@@ -16,6 +16,8 @@ left, run it, and try expressions interactively on the right.
 - The REPL on the right runs single Wren expressions: type one at the prompt
   and press `Enter`. It shares the same VM as the editor, so values and classes
   you defined are available there too.
+- **Stop** ends a running script, including an infinite loop, and resets its VM.
+  The next Run starts fresh; other Scribe windows keep their state.
 - **Reset VM** clears every defined variable and class to start fresh.
 - **Clear** empties the REPL output.
 - **Dictionary** toggles a reference panel of available script API.

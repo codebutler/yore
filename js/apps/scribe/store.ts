@@ -3,6 +3,7 @@
 
 import type { createVM } from "../../wren/index.ts";
 import { needsMore, buildInterpretSource } from "../../wren/repl.ts";
+import { USER_MODULE } from "../../wren/source-lines.ts";
 import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
@@ -32,11 +33,11 @@ export function pathLabel(path: string | null | undefined): string {
 //                  innermost first, following the runtime record
 //
 // So a compile error maps straight across, while a runtime error has to
-// borrow its line from the stack. Every interpret — stdlib bootstrap, the
-// REPL, and the editor — compiles into the module "main", so the innermost
-// frames of `App.launch(42)` are unqualified stdlib signatures (`raise()`,
-// `launch(_)`) with stdlib line numbers. The blamed frame has to be the
-// user's own source, not whichever library raised.
+// borrow its line from the stack. createVM labels each frame's module
+// (js/wren/source-lines.ts): the user's source is "main", the stdlib/host
+// bootstrap is "stdlib". The innermost "main" frame is where the user's code
+// was when it failed — the failing line itself, or the call into the library
+// that raised (`VFS.read` rejecting, `App.launch(42)` failing validation).
 
 export const WREN_ERROR_COMPILE = 0;
 export const WREN_ERROR_RUNTIME = 1;
@@ -50,67 +51,19 @@ export interface WrenErrorRecord {
   readonly message: string;
 }
 
-/** Class names, member names, and setter spellings (`title=`) from a
- *  completion scope. Wren's stack often drops the class (`launch(_)`, not
- *  `App.launch(_)`), so an unqualified member name is a library frame.
- *  Pass private classes too (`parseWrenSymbols(source, { includePrivate: true })`):
- *  methods that live only on them (`register`, `fire`, `stop`) are ordinary
- *  identifiers, so a trailing `_` cannot recognize `fire()`. */
-export function libraryFrameNames(
-  symbols: readonly {
-    readonly name: string;
-    readonly members: readonly { readonly name: string; readonly detail?: string }[];
-  }[],
-): ReadonlySet<string> {
-  const names = new Set<string>();
-  for (const symbol of symbols) {
-    names.add(symbol.name);
-    for (const member of symbol.members) {
-      names.add(member.name);
-      if (member.detail?.includes("=(")) names.add(`${member.name}=`);
-    }
-  }
-  return names;
-}
-
-/** A stack frame belongs to the user's source unless it is library code.
- *  Wren prints `(script)` for the top-level script. A qualified name is
- *  library only when its class is a library class — a user method that
- *  shares a stdlib verb (`Widget.show()`) stays a user frame. A class
- *  whose name is private (`BusDispatch_`) is library even when the
- *  completion scope omitted it. An unqualified name is library when it
- *  is a known member, or when it is private-helper / setter plumbing
- *  (`invoke_()`, `title=(_)`) that the completion scope never lists. */
-function isUserFrame(frameName: string, libraryNames: ReadonlySet<string>): boolean {
-  if (frameName === "(script)" || frameName.startsWith("(script)")) return true;
-  const paren = frameName.indexOf("(");
-  const head = (paren >= 0 ? frameName.slice(0, paren) : frameName).trim();
-  if (!head) return true;
-  const dot = head.lastIndexOf(".");
-  if (dot > 0) {
-    const className = head.slice(0, dot);
-    // A private class (`BusDispatch_`, `FolderActionHandle_`) is stdlib
-    // plumbing even when the completion scope omitted it.
-    if (className.endsWith("_") || className.startsWith("__")) return false;
-    return !libraryNames.has(className);
-  }
-  if (libraryNames.has(head)) return false;
-  if (head.endsWith("_") || head.includes("=")) return false;
-  return true;
+function isUserFrame(record: WrenErrorRecord): boolean {
+  return record.type === WREN_ERROR_STACK_TRACE && record.module === USER_MODULE && record.line > 0;
 }
 
 /**
  * Map one Run's error records onto editor diagnostics.
  *
- * `libraryClasses` names the classes and methods whose frames are library
- * code (pass `libraryFrameNames` of the completion scope). A runtime error is
- * attributed to the innermost frame that ISN'T library code, falling back to
- * the outermost frame — never to line 1, which a location-less record would
- * otherwise be clamped to.
+ * A runtime error is attributed to its innermost user frame. One with no
+ * user frame at all (raised entirely inside library glue) gets no mark —
+ * never a guessed line.
  */
 export function wrenErrorsToDiagnostics(
   records: readonly WrenErrorRecord[],
-  libraryClasses: ReadonlySet<string> = new Set(),
 ): CodeEditorDiagnostic[] {
   const out: CodeEditorDiagnostic[] = [];
   for (let i = 0; i < records.length; i++) {
@@ -121,14 +74,11 @@ export function wrenErrorsToDiagnostics(
     }
     if (rec.type !== WREN_ERROR_RUNTIME) continue;
 
-    const frames: WrenErrorRecord[] = [];
     for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
-      frames.push(records[j]!);
+      if (!isUserFrame(records[j]!)) continue;
+      out.push({ line: records[j]!.line, message: rec.message, severity: "error" });
+      break;
     }
-    const blamed =
-      frames.find((f) => f.line > 0 && isUserFrame(f.message, libraryClasses)) ??
-      frames.filter((f) => f.line > 0).at(-1);
-    if (blamed) out.push({ line: blamed.line, message: rec.message, severity: "error" });
   }
   return out;
 }
@@ -137,64 +87,54 @@ export function wrenErrorsToDiagnostics(
  * Format Wren's error records for the REPL transcript, streaming.
  *
  * A runtime error's record carries no location at all (module "", line -1) —
- * the line lives on the stack frames that follow it. Printing each record as
- * it arrives therefore labelled every runtime error `main:-1:`, so the
- * message is held back until the first frame supplies its line. Compile
- * errors and the frames themselves print straight through.
+ * the line lives on the stack frames that follow it, innermost first. The
+ * message is held back, with any library frames ahead of it, until the first
+ * user frame supplies its line, so the transcript's `main:N:` names the same
+ * line the editor marks. Compile errors print straight through; each frame
+ * prints under its own module (`stdlib:13: checked_(_)`).
  *
  * Returns a push/flush pair rather than a whole-list function so the caller
  * can keep interleaving these with the script's own `System.print` output.
- * `flush()` releases a runtime error that never got a frame. Pass `onIdle`
- * and that same release runs on its own when the turn ends, so a bare async
- * failure is not stuck until the next interpret.
+ * `flush()` releases a runtime error that never got a user frame, unlabelled.
+ * Bus dispatch interprets library code after Run/REPL have already flushed, so
+ * that path must flush again when its interpret settles — otherwise a
+ * library-only failure stays buffered and prints on the next Run.
  */
-export function createWrenErrorPrinter(onIdle?: (lines: readonly string[]) => void): {
+export function createWrenErrorPrinter(): {
   push(record: WrenErrorRecord): string[];
   flush(): string[];
 } {
   let pending: string | null = null;
-  let idle = false;
-  const at = (line: number, message: string) => `main:${line}: ${message}`;
-  const releaseIdle = () => {
-    idle = false;
-    if (!onIdle || pending === null) return;
-    const out = [pending];
+  let held: string[] = [];
+  const at = (module: string, line: number, message: string) => `${module}:${line}: ${message}`;
+  function release(): string[] {
+    const out = pending === null ? held : [pending, ...held];
     pending = null;
-    onIdle(out);
-  };
-  // A runtime record often has no location; the line arrives on a following
-  // frame in the same turn. If the turn ends with the message still held —
-  // an async failure that never got a frame — hand it to `onIdle`.
-  const armIdle = () => {
-    if (!onIdle || idle) return;
-    idle = true;
-    queueMicrotask(releaseIdle);
-  };
+    held = [];
+    return out;
+  }
   return {
     push(record: WrenErrorRecord): string[] {
       if (record.type === WREN_ERROR_RUNTIME) {
-        const out = pending ? [pending] : [];
+        const out = release();
         pending = record.message;
-        armIdle();
         return out;
       }
       if (record.type === WREN_ERROR_STACK_TRACE) {
-        const frame = at(record.line, record.message);
+        const frame = at(record.module, record.line, record.message);
         if (pending === null) return [frame];
-        const out = [at(record.line, pending), frame];
+        if (!isUserFrame(record)) {
+          held.push(frame);
+          return [];
+        }
+        const out = [at(record.module, record.line, pending), ...held, frame];
         pending = null;
+        held = [];
         return out;
       }
-      const out = pending ? [pending] : [];
-      pending = null;
-      return [...out, at(record.line, record.message)];
+      return [...release(), at(record.module, record.line, record.message)];
     },
-    flush(): string[] {
-      if (pending === null) return [];
-      const out = [pending];
-      pending = null;
-      return out;
-    },
+    flush: release,
   };
 }
 
@@ -267,16 +207,22 @@ export function createScribeDiagnostics(opts: {
 // Per-window execution state. The lifecycle owns the VM lifetime; the view
 // only dispatches actions and presents these values. Runtime import is lazy
 // so path/diagnostic helpers remain importable headlessly.
+//
+// Scripts run in a worker-hosted VM (roadmap W1), so Stop can terminate an
+// infinite loop. `vmEpoch` fences one VM's lifetime: Stop, Reset and window
+// close bump it, and every callback or await that outlives its VM checks it
+// before touching the view — late output, a late startup result, or the
+// rejection of an interrupted interpret belong to a VM that no longer exists.
+// The compile checks (createScribeDiagnostics) run in their own scratch
+// workers and are unaffected by either lifecycle.
 type WrenVM = Awaited<ReturnType<typeof createVM>>;
 export interface ScribeRuntimeState {
   vm: WrenVM | null;
   vmBusy: boolean;
+  vmEpoch: number;
   replBuffer: string;
   replCounter: number;
   runErrors: WrenErrorRecord[] | null;
-  libraryClasses: ReadonlySet<string>;
-  /** Library frame names from the stdlib completion scope, once loaded. */
-  loadLibraryNames(): Promise<ReadonlySet<string>>;
   diagnostics: ReturnType<typeof createScribeDiagnostics>;
   errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
   view: {
@@ -292,19 +238,32 @@ function flushErrorPrinter(entry: ScribeRuntimeState): void {
   for (const text of entry.errorPrinter.flush()) entry.view.appendOutput(text, "error");
 }
 
-async function ensureVM(entry: ScribeRuntimeState): Promise<WrenVM> {
+/** A worker can die without Stop. A non-null dead handle must not be reused. */
+export function dropDeadVM<T extends { alive(): boolean }>(vm: T | null): T | null {
+  return vm && vm.alive() ? vm : null;
+}
+
+async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenVM> {
+  entry.vm = dropDeadVM(entry.vm);
   if (entry.vm) return entry.vm;
   entry.view.setVmStatus("VM starting…", "running");
   const { createVM } = await import("../../wren/index.ts");
-  entry.vm = await createVM({
+  const vm = await createVM({
+    thread: "worker",
     stdlib: true,
     write: (s: string) => {
+      if (entry.vmEpoch !== epoch) return;
       const trimmed = s.replace(/\n$/, "");
       if (trimmed) entry.view.appendOutput(trimmed, "stdout");
     },
+    onLibrarySettled: () => {
+      if (entry.vmEpoch !== epoch) return;
+      flushErrorPrinter(entry);
+    },
     onError: (type: number, module: string, line: number, message: string) => {
+      if (entry.vmEpoch !== epoch) return;
       // A runtime error's own record has no location (module "", line -1);
-      // the printer holds it until the first stack frame supplies one.
+      // the printer holds it until the first user frame supplies one.
       for (const text of entry.errorPrinter.push({ type, module, line, message })) {
         entry.view.appendOutput(text, "error");
       }
@@ -312,14 +271,22 @@ async function ensureVM(entry: ScribeRuntimeState): Promise<WrenVM> {
       entry.runErrors?.push({ type, module, line, message });
     },
   });
-  entry.view.setVmStatus("VM ready", null);
-  return entry.vm;
+  // Stop/close can happen during async startup. Dispose that late result
+  // and never let it run source or replace a newer VM.
+  if (entry.vmEpoch !== epoch) {
+    vm.dispose();
+    throw new Error("wren: VM disposed");
+  }
+  entry.vm = vm;
+  entry.view.setVmStatus("Running…", "running");
+  return vm;
 }
 
 export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
   if (entry.vmBusy) return;
   const source = entry.view.getEditorValue();
   if (!source.trim()) return;
+  const epoch = entry.vmEpoch;
   entry.vmBusy = true;
   entry.view.setVmBusy(true);
   entry.view.setVmStatus("Running…", "running");
@@ -327,42 +294,59 @@ export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
   const errors: WrenErrorRecord[] = [];
   entry.runErrors = errors;
   try {
-    const vm = await ensureVM(entry);
+    const vm = await ensureVM(entry, epoch);
     entry.view.appendOutput("// Run", "info");
     const result = await vm.interpret(source);
+    if (entry.vmEpoch !== epoch) return;
     entry.view.setVmStatus(
       result === 0 ? "VM ready" : "Run finished with errors",
       result === 0 ? null : "error",
     );
   } catch (e) {
+    if (entry.vmEpoch !== epoch) return;
+    entry.vm?.dispose();
+    entry.vm = null;
     entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "error");
     entry.view.setVmStatus("VM error", "error");
   } finally {
-    flushErrorPrinter(entry);
-    entry.runErrors = null;
-    // Library frames are only recognizable once the stdlib scope has
-    // loaded. A Run started before that fetch returns must still wait.
-    entry.libraryClasses = await entry.loadLibraryNames();
-    const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
-    entry.diagnostics.finishRun(diagnosticRun, diagnostics);
-    entry.vmBusy = false;
-    entry.view.setVmBusy(false);
+    // A stopped run owns nothing any more: releaseVM already reset the
+    // printer, the run buffer and the busy state, and a stopped script has
+    // no error to mark.
+    if (entry.vmEpoch === epoch) {
+      flushErrorPrinter(entry);
+      entry.runErrors = null;
+      entry.vmBusy = false;
+      entry.view.setVmBusy(false);
+      const diagnostics = wrenErrorsToDiagnostics(errors);
+      entry.diagnostics.finishRun(diagnosticRun, diagnostics);
+    }
   }
+}
+
+/** End this window's VM lifetime: terminate it and drop its user state. */
+export function releaseVM(entry: ScribeRuntimeState): void {
+  entry.vmEpoch++;
+  entry.vm?.dispose();
+  entry.vm = null;
+  entry.vmBusy = false;
+  entry.runErrors = null;
+  entry.errorPrinter.flush();
+  entry.replBuffer = "";
+  entry.replCounter = 0;
+  entry.view.setVmBusy(false);
+  entry.view.setPromptCont(false);
+}
+
+export function stopVM(entry: ScribeRuntimeState): void {
+  if (!entry.vmBusy) return;
+  releaseVM(entry);
+  entry.view.appendOutput("// Stopped; VM reset", "info");
+  entry.view.setVmStatus("VM stopped", null);
 }
 
 export async function resetVM(entry: ScribeRuntimeState): Promise<void> {
   if (entry.vmBusy) return;
-  if (entry.vm) {
-    try {
-      entry.vm.dispose();
-    } catch {
-      /* already gone */
-    }
-    entry.vm = null;
-  }
-  entry.replBuffer = "";
-  entry.replCounter = 0;
-  entry.view.setPromptCont(false);
+  releaseVM(entry);
   entry.view.appendOutput("// VM reset", "info");
   entry.view.setVmStatus("VM idle", null);
 }
@@ -388,23 +372,30 @@ export async function submitReplLine(entry: ScribeRuntimeState, line: string): P
   entry.replBuffer = "";
   entry.view.setPromptCont(false);
 
+  const epoch = entry.vmEpoch;
   entry.vmBusy = true;
   entry.view.setVmBusy(true);
   entry.view.setVmStatus("Running…", "running");
   try {
-    const vm = await ensureVM(entry);
+    const vm = await ensureVM(entry, epoch);
     const toRun = buildInterpretSource(source, entry.replCounter++);
     const result = await vm.interpret(toRun);
+    if (entry.vmEpoch !== epoch) return;
     entry.view.setVmStatus(
       result === 0 ? "VM ready" : "Last statement failed",
       result === 0 ? null : "error",
     );
   } catch (e) {
+    if (entry.vmEpoch !== epoch) return;
+    entry.vm?.dispose();
+    entry.vm = null;
     entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "error");
     entry.view.setVmStatus("VM error", "error");
   } finally {
-    flushErrorPrinter(entry);
-    entry.vmBusy = false;
-    entry.view.setVmBusy(false);
+    if (entry.vmEpoch === epoch) {
+      flushErrorPrinter(entry);
+      entry.vmBusy = false;
+      entry.view.setVmBusy(false);
+    }
   }
 }

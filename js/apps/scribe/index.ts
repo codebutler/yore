@@ -38,17 +38,18 @@ import {
 } from "../../document-window.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
-import { buildCompletionScope, parseWrenSymbols } from "../../scripting/dictionary-model.ts";
+import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
-  libraryFrameNames,
   createScribeDiagnostics,
   createWrenErrorPrinter,
   type ScribeRuntimeState,
   runEditor,
+  stopVM,
+  releaseVM,
   resetVM,
   submitReplLine,
 } from "./store.ts";
@@ -150,12 +151,7 @@ export function create() {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
       }
-      try {
-        entry.vm?.dispose();
-      } catch {
-        /* already gone */
-      }
-      entry.vm = null;
+      releaseVM(entry);
       entry.diagnostics.dispose();
       entry.view.destroyEditor();
     });
@@ -196,6 +192,7 @@ export function create() {
       (window) =>
         buildScribeView(window, {
           onRun: () => entry && runEditor(entry),
+          onStop: () => entry && stopVM(entry),
           onResetVm: () => entry && resetVM(entry),
           onClearOutput: () => entry?.view.clearOutput(),
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
@@ -210,12 +207,19 @@ export function create() {
           },
         }),
     );
-    // `mountToolkitWindow` only calls `build()` (above) on a fresh mount —
-    // a cache hit (same instanceKey already mounted) skips it, so `view` is
-    // `undefined` and there's nothing new to wire (matches the pre-toolkit
-    // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
+    // `mountToolkitWindow` only calls `build()` on a fresh mount. A cache hit
+    // (same instanceKey) skips it, so `view` is undefined and the window is
+    // already wired — but the open still has to raise that window. Text and
+    // Sheet do the same on their instanceKey cache.
     const mountedWin = win;
-    if (!view) return;
+    if (!view) {
+      showWindowGroup(mountedWin);
+      setTimeout(
+        () => getWindowInstance(mountedWin, scribeWindowInstanceKey)?.view.focusEditor(),
+        80,
+      );
+      return;
+    }
     const created: ScribeEntry = {
       win: mountedWin,
       view,
@@ -224,14 +228,13 @@ export function create() {
       creator: (entryStat.creator as string | undefined) || null,
       vm: null,
       vmBusy: false,
+      vmEpoch: 0,
       replBuffer: "",
       replCounter: 0,
       saveTimer: null,
       unfollow: null,
       ready: null,
       runErrors: null,
-      libraryClasses: new Set<string>(),
-      loadLibraryNames: async () => (await loadCompletionScope()).libraryNames,
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),
@@ -239,9 +242,6 @@ export function create() {
       }),
       errorPrinter: createWrenErrorPrinter(),
     };
-    created.errorPrinter = createWrenErrorPrinter((lines) => {
-      for (const text of lines) created.view.appendOutput(text, "error");
-    });
     entry = created;
     setWindowInstance(mountedWin, scribeWindowInstanceKey, created);
     wireCloseCleanup(mountedWin);
@@ -269,33 +269,16 @@ export function create() {
   // The completion vocabulary is the same for every window, and building it
   // means fetching the stdlib sources once — so it's a module-level promise,
   // not per-entry work.
-  let completionScopePromise: Promise<{
-    scope: ReturnType<typeof buildCompletionScope>;
-    libraryNames: ReadonlySet<string>;
-  }> | null = null;
-  function loadCompletionScope(): Promise<{
-    scope: ReturnType<typeof buildCompletionScope>;
-    libraryNames: ReadonlySet<string>;
-  }> {
+  let completionScopePromise: Promise<ReturnType<typeof buildCompletionScope>> | null = null;
+  function loadCompletionScope(): Promise<ReturnType<typeof buildCompletionScope>> {
     return (completionScopePromise ||= loadStdlibSource()
-      .then((source) => {
-        const scope = buildCompletionScope(APPS, source);
-        // Completion drops private classes. Their methods still show up in
-        // stack traces (`fire()`, `register(_)`, `FolderActionHandle_.stop()`).
-        return {
-          scope,
-          libraryNames: libraryFrameNames([
-            ...scope.symbols,
-            ...parseWrenSymbols(source, { includePrivate: true }),
-          ]),
-        };
-      })
+      .then((source) => buildCompletionScope(APPS, source))
       .catch((e: unknown) => {
         // Completion is a convenience; a failed stdlib fetch must not stop
         // the editor from opening. Retry on the next window.
         console.error("[scribe] completion scope unavailable:", e);
         completionScopePromise = null;
-        return { scope: { symbols: [] }, libraryNames: new Set<string>() };
+        return { symbols: [] };
       }));
   }
 
@@ -303,10 +286,7 @@ export function create() {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
-    void loadCompletionScope().then((loaded) => {
-      entry.libraryClasses = loaded.libraryNames;
-      entry.view.setCompletions(loaded.scope);
-    });
+    void loadCompletionScope().then((scope) => entry.view.setCompletions(scope));
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {

@@ -43,6 +43,7 @@ export type TestVM = {
  */
 export async function createTestVM(
   opts: {
+    thread?: "main" | "worker";
     stdlib?: boolean;
     methods?: Record<string, (arg: string) => unknown>;
     binMethods?: Record<string, (arg: Uint8Array) => unknown>;
@@ -52,6 +53,7 @@ export async function createTestVM(
   const errors: WrenErrorEvent[] = [];
   const vm = await createVM({
     stdlib: opts.stdlib ?? false,
+    thread: opts.thread,
     ...(opts.methods ? { methods: opts.methods } : {}),
     ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
     write: (text) => chunks.push(text),

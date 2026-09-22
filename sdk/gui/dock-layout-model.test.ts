@@ -381,6 +381,8 @@ describe("reconcile", () => {
     expect(isPanelVisible(next, "output")).toBe(false);
     expect(isPanelOpen(next, "output")).toBe(true);
     expect(next.autoHideSize.output).toBe(DOCK_DEFAULT_PX);
+    expect(next.lastPosition.output).toEqual(fallback.lastPosition.output);
+    expect(shape(unpinPanel(next, "output"))).toEqual(shape(unpinPanel(fallback, "output")));
 
     const sized = reconcile(
       persisted,

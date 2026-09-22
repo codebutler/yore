@@ -83,3 +83,38 @@ has already called.
 
 The protocol, measurements and reproduction command are in
 [the worker notes](../docs/wren-workers.md).
+
+## Re-landing on a rewritten Scribe
+
+While W1 was in review, four Scribe PRs landed under it: editor diagnostics
+and completions, the shared dictionary builder, compile-only checks on typing
+pauses, and the `Console` widget. W1 was re-landed as a merge rather than
+retyped, so its commits keep their authorship. Git reported three textual
+conflicts; the real ones were semantic.
+
+The VM lifecycle W1 had added to Scribe's `index.ts` no longer had a home
+there. The I-stack had moved Run, Reset and the REPL into `store.ts`, so the
+worker VM, the `vmEpoch` fence, `releaseVM` and `stopVM` moved with them. Two
+busy setters collided in the view: W1's `setBusy` disabled Run and Reset, while
+the Console port's `setVmBusy` stopped a busy REPL line entering history. One
+setter now does both.
+
+The diagnostics precedence needed the most care. A Run clears pending checks
+and owns the editor's marks until the next edit. A stopped Run has no errors to
+mark, so it skips that handoff; whatever the user typed during the loop keeps
+its typing-pause marks. Those checks run in their own scratch workers. The
+browser pass typed a syntax error into a script that was still spinning in its
+VM worker: the mark appeared on schedule, and Stop left it alone.
+
+The merge compiled cleanly and still failed one test. `host.wren` had become
+generated source, while a new dictionary test read the deleted file from disk.
+It now parses `hostSource()` and asserts that the private error bridge stays
+out of completion.
+
+The browser pass also found a bug the merge did not cause. A rejecting host
+call raised on line 2 was marked on line 4 of a four-line script: the stdlib's
+line 13, clamped to the last line. The editor decides which stack frames are
+library code by their class prefix, but Wren names frames without one
+(`read(_)`, not `VFS.read(_)`). The base branch misattributes `App.launch(42)`
+the same way. W1 makes this failure more common, because host rejections now
+reach the editor instead of hanging the VM.

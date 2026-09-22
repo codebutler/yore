@@ -1,0 +1,19 @@
+blog/2026-09-22-standing-the-slider-up.md
+  s_74bb2eeb9e2eb5::t_ea48e7b924570f 1-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4f545350b14772792fa17b83ad128fd1e4b930f8",
+  "prompts": {},
+  "sessions": {
+    "s_74bb2eeb9e2eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bb34c1fe-ed23-4213-bd69-8526b4a8164b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -51,7 +51,9 @@ type WindowSnapshot = NonNullable<Awaited<ReturnType<typeof captureWindow>>>;
 
 const widgetIds = new WeakMap<WindowHandle, string>();
 const minimizeTargets = new WeakMap<WindowHandle, HTMLElement>();
-const genieSnapshots = new WeakMap<WindowHandle, WindowSnapshot>();
+/** What each minimized window looked like, for the restore to play back
+ *  (it is display:none by then, so there is nothing live to capture). */
+const minimizeSnapshots = new WeakMap<WindowHandle, WindowSnapshot>();
 
 function native(window: WindowHandle): HTMLElement {
   return window._platformElement();
@@ -95,17 +97,181 @@ function flip(
   onComplete: () => void,
 ): void {
   for (const window of windows) window.setFlags({ animating: true });
-  void Promise.all(
-    windows.map((window) =>
-      window.runFrameAnimation({
-        target,
-        direction,
-        durationMs: windowEffectsCompositor.animationDuration(SHRINK_MS),
-      }),
-    ),
-  ).then(() => {
+  const duration = windowEffectsCompositor.animationDuration(SHRINK_MS);
+  const run = windowEffectsCompositor.hostsEnabled()
+    ? scaleOverlay(windows, target, direction, duration)
+    : Promise.all(
+        windows.map((window) =>
+          window.runFrameAnimation({ target, direction, durationMs: duration }),
+        ),
+      );
+  void run.then(() => {
     for (const window of windows) window.setFlags({ animating: false });
     onComplete();
+  });
+}
+
+function setHidden(windows: readonly WindowHandle[], hidden: boolean): void {
+  for (const window of windows) {
+    native(window).style.visibility = hidden ? "hidden" : "";
+    windowEffectsCompositor.skip(window, hidden);
+  }
+}
+
+/**
+ * Where a restore overlay must finish. `restoreWindow` has already laid the
+ * live frame out — possibly somewhere other than the minimize-time snapshot —
+ * so the identity transform has to land on that box. The snapshot rect is
+ * only the fallback when the live frame has no geometry yet.
+ */
+export function restoreOverlayBox(
+  live: WindowEffectRect | null,
+  snapshot: WindowEffectRect,
+): WindowEffectRect {
+  if (live && live.width > 0 && live.height > 0) return live;
+  return snapshot;
+}
+
+/** Shrink `from` onto the taskbar target. Identity on `from` is the other end. */
+export function dockScaleTransform(from: WindowEffectRect, target: WindowEffectRect): string {
+  const dx = target.left + target.width / 2 - (from.left + from.width / 2);
+  const dy = target.top + target.height / 2 - (from.top + from.height / 2);
+  const sx = from.width ? target.width / from.width : 0.1;
+  const sy = from.height ? target.height / from.height : 0.1;
+  return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+}
+
+/** Lead first, then every other cluster member, each once. */
+export function minimizeSnapshotTargets<T>(lead: T, members: readonly T[]): T[] {
+  const targets: T[] = [];
+  const seen = new Set<T>();
+  for (const member of [lead, ...members]) {
+    if (seen.has(member)) continue;
+    seen.add(member);
+    targets.push(member);
+  }
+  return targets;
+}
+
+/**
+ * Members with a stored snapshot animate; the rest stay on the live frame.
+ * Hiding a companion that was never captured leaves it blank until the
+ * overlay comes down.
+ */
+export function restoreAnimationMembers<T>(
+  members: readonly T[],
+  hasSnapshot: (member: T) => boolean,
+): { animated: T[]; live: T[] } {
+  const animated: T[] = [];
+  const live: T[] = [];
+  for (const member of members) {
+    if (hasSnapshot(member)) animated.push(member);
+    else live.push(member);
+  }
+  return { animated, live };
+}
+
+/** A finished restore drops every member's snapshot, companions included. */
+export function forgetMinimizedSnapshots<T extends object>(
+  store: { delete(key: T): boolean },
+  members: readonly T[],
+): void {
+  for (const member of members) store.delete(member);
+}
+
+/**
+ * The plain (non-genie) minimize under the html-in-canvas hosts. The screen
+ * composite draws every host untransformed and resets its CSS transform on
+ * each paint, so `runFrameAnimation`'s transform never shows there — the
+ * window sat still and then vanished. Scale a snapshot overlay instead, the
+ * way `morphResize` does.
+ */
+function releaseOverlay(canvas: HTMLCanvasElement): void {
+  canvas.remove();
+  canvas.style.cssText = "";
+}
+
+async function captureMinimizeSnapshot(member: WindowHandle): Promise<WindowSnapshot | null> {
+  const frame = revealRect(member);
+  if (!frame) return null;
+  const shot = await captureWindow(native(member), { rect: frame });
+  if (shot) minimizeSnapshots.set(member, shot);
+  return shot;
+}
+
+async function scaleOverlay(
+  windows: readonly WindowHandle[],
+  target: WindowEffectRect,
+  direction: "minimize" | "restore",
+  duration: number,
+): Promise<void> {
+  if (direction === "restore") {
+    // Read live boxes before skip: a skipped host's screen rect parks at the
+    // origin, and the overlay has to land on the rect restoreWindow laid out.
+    const { animated } = restoreAnimationMembers(windows, (window) =>
+      minimizeSnapshots.has(window),
+    );
+    const canvases = animated.map((window) => {
+      const snapshot = minimizeSnapshots.get(window);
+      if (!snapshot) return null;
+      const destination = restoreOverlayBox(revealRect(window), snapshot.rect);
+      return scaleSnapshot(snapshot, target, "restore", duration, destination);
+    });
+    // Companions with no snapshot stay on the live frame. Hiding them for
+    // the whole scale would pop them in only when the overlay comes down.
+    setHidden(animated, true);
+    const shown = (await Promise.all(canvases)).filter(
+      (canvas): canvas is HTMLCanvasElement => !!canvas,
+    );
+    // Unskip under the overlay, then wait a paint before removing it. Dropping
+    // the canvas in the same turn leaves a blank frame — the screen composite
+    // has not drawn the live host yet. runGenie waits the same way.
+    setHidden(animated, false);
+    await nextFrame();
+    for (const canvas of shown) releaseOverlay(canvas);
+    forgetMinimizedSnapshots(minimizeSnapshots, windows);
+    return;
+  }
+  const shots = await Promise.all(windows.map((window) => captureMinimizeSnapshot(window)));
+  setHidden(windows, true);
+  await Promise.all(
+    shots.map((shot) =>
+      shot ? scaleSnapshot(shot, target, "minimize", duration, shot.rect) : null,
+    ),
+  );
+  setHidden(windows, false);
+}
+
+function scaleSnapshot(
+  snapshot: WindowSnapshot,
+  target: WindowEffectRect,
+  direction: "minimize" | "restore",
+  duration: number,
+  destination: WindowEffectRect,
+): Promise<HTMLCanvasElement> {
+  // Minimize starts on the captured box and shrinks toward the taskbar.
+  // Restore starts shrunk and finishes at identity on the live box — the
+  // snapshot rect is the old place, and landing there jumps.
+  const from = direction === "restore" ? destination : snapshot.rect;
+  const shrunk = dockScaleTransform(from, target);
+  const canvas = snapshot.canvas;
+  canvas.style.cssText =
+    `position:fixed;left:${from.left}px;top:${from.top}px;` +
+    `width:${from.width}px;height:${from.height}px;` +
+    "transform-origin:center;pointer-events:none;z-index:90000;margin:0;" +
+    `transform:${direction === "minimize" ? "none" : shrunk}`;
+  document.body.append(canvas);
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      canvas.style.transition = `transform ${duration}ms ease`;
+      canvas.style.transform = direction === "minimize" ? shrunk : "none";
+      setTimeout(() => {
+        // Restore keeps the canvas up; the caller removes it after the live
+        // host has painted. Minimize has nothing live left to hand off to.
+        if (direction === "minimize") releaseOverlay(canvas);
+        resolve(canvas);
+      }, duration);
+    });
   });
 }
 
@@ -115,13 +281,16 @@ async function genieMinimize(
   members: readonly WindowHandle[],
   onComplete: () => void,
 ): Promise<boolean> {
-  const frame = lead.screenRect();
-  const snapshot = await captureWindow(native(lead), { rect: frame });
+  // The mesh only warps the lead, but a later plain-scale restore (genie
+  // turned off while the cluster is minimized) reads a snapshot per member.
+  const stored = await Promise.all(
+    minimizeSnapshotTargets(lead, members).map((member) => captureMinimizeSnapshot(member)),
+  );
+  const snapshot = stored[0];
   if (!snapshot) return false;
-  genieSnapshots.set(lead, snapshot);
   const warped = await runGenie(native(lead), target, "minimize", {
     snapshot,
-    rect: frame,
+    rect: snapshot.rect,
     onPrimed: () => {
       for (const member of members) {
         native(member).style.visibility = "hidden";
@@ -144,16 +313,13 @@ async function genieRestore(
   members: readonly WindowHandle[],
   onComplete: () => void,
 ): Promise<boolean> {
-  const snapshot = genieSnapshots.get(lead);
+  const snapshot = minimizeSnapshots.get(lead);
   if (!snapshot) return false;
   for (const member of members) {
     native(member).style.visibility = "hidden";
     windowEffectsCompositor.skip(member, true);
   }
-  const liveRect = () => {
-    const frame = lead.screenRect();
-    return frame.width > 0 && frame.height > 0 ? frame : snapshot.rect;
-  };
+  const liveRect = () => restoreOverlayBox(revealRect(lead), snapshot.rect);
   const warped = await runGenie(native(lead), target, "restore", {
     snapshot,
     rect: liveRect,
@@ -171,7 +337,7 @@ async function genieRestore(
     }
     return false;
   }
-  genieSnapshots.delete(lead);
+  forgetMinimizedSnapshots(minimizeSnapshots, members);
   onComplete();
   return true;
 }

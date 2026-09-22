@@ -259,9 +259,18 @@ unwound into stores — the audit that closed it is the reference for what
   `flexCol().grow().minH(0)`; restyle it when a surface needs another shape
   (spin's dev panes are a row, help's rail scrolls). spin's devtabs and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
-  document/session tabs), `Widget.reorderable` / `.reorderItem`
+  document/session tabs), `DocumentTabs` (the DYNAMIC tab well
+  `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-
+  retained tab list PLUS the panes it hosts — `bindTabs`/`bindActive`/
+  `pane(tab => Widget)` (built once per id, hidden not disposed when
+  inactive, disposed when the id leaves)/`onClose`/`onReorder`/`onAdopt(fn,
+  mime)`/`onContextMenu`/`onActivate`/`trailing`/`emptyState`, plus
+  `releaseContent(id)` to hand a LIVE pane to another window. `onClose` is a
+  REQUEST — the widget never removes a tab, so dirty-close prompts stay app
+  policy. Terminal's tab bar, incl. its cross-window tab adoption, is the
+  reference consumer), `Widget.reorderable` / `.reorderItem`
   / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
-  strip — terminal's tab bar is the reference; put the primitive on the host
+  strip — `DocumentTabs`'s strip is built on it; put the primitive on the host
   + each item, mutate the signal in `onReorder`, don't hand-roll DnD),
   `WebView` (a renderer-owned sandboxed document surface with typed
   navigation/message events and no frame/document handout), `Segmented`

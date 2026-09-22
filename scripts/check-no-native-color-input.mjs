@@ -24,9 +24,16 @@ const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".html", ".css"];
 const PATTERNS = [
   /type\s*=\s*["']color["']/,
   /\btype\s*:\s*["']color["']/,
+  /\.type\s*=\s*["']color["']/,
   /\.type\s*\(\s*["']color["']\s*\)/,
   /setAttribute\(\s*["']type["']\s*,\s*["']color["']\s*\)/,
 ];
+
+/** True when a source line would reintroduce a native colour input. */
+export function matchesNativeColorInput(line) {
+  if (/^\s*(\/\/|\*|\/\*)/.test(line)) return false;
+  return PATTERNS.some((pattern) => pattern.test(line));
+}
 
 /** @param {string} dir @returns {string[]} */
 function sources(dir) {
@@ -40,27 +47,31 @@ function sources(dir) {
   return out;
 }
 
-const offenders = [];
-for (const dir of DIRS) {
-  for (const file of sources(dir)) {
-    const lines = readFileSync(file, "utf8").split("\n");
-    for (let index = 0; index < lines.length; index++) {
-      const line = lines[index];
-      // A comment explaining the retirement is not a reintroduction.
-      if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
-      if (PATTERNS.some((pattern) => pattern.test(line))) {
-        offenders.push(`${file.slice(ROOT.length)}:${index + 1}: ${line.trim()}`);
+function scan() {
+  const offenders = [];
+  for (const dir of DIRS) {
+    for (const file of sources(dir)) {
+      const lines = readFileSync(file, "utf8").split("\n");
+      for (let index = 0; index < lines.length; index++) {
+        const line = lines[index];
+        // A comment explaining the retirement is not a reintroduction.
+        if (matchesNativeColorInput(line)) {
+          offenders.push(`${file.slice(ROOT.length)}:${index + 1}: ${line.trim()}`);
+        }
       }
     }
   }
+  return offenders;
 }
 
-if (offenders.length) {
-  console.error(
-    '✗ native-color-input gate: `<input type="color">` is retired — use the toolkit\'s `ColorPicker` (swatch button) or `ColorPickerPanel` (docked body):',
-  );
-  for (const offender of offenders) console.error("  " + offender);
-  process.exit(1);
+if (import.meta.main) {
+  const offenders = scan();
+  if (offenders.length) {
+    console.error(
+      '✗ native-color-input gate: `<input type="color">` is retired — use the toolkit\'s `ColorPicker` (swatch button) or `ColorPickerPanel` (docked body):',
+    );
+    for (const offender of offenders) console.error("  " + offender);
+    process.exit(1);
+  }
+  console.log('✓ native-color-input gate: no `<input type="color">` in the tree.');
 }
-
-console.log('✓ native-color-input gate: no `<input type="color">` in the tree.');

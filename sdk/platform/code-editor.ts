@@ -9,6 +9,7 @@ import type {
   CodeEditorState,
 } from "./renderer/code-editor-contract.ts";
 import { codeEditorCollaborationExtensions } from "./code-editor-collaboration.ts";
+import { deliverSearch, runSearch, type PendingSearch } from "./code-editor-search.ts";
 
 type CodeEditorHandle = ReturnType<typeof createCodeEditor>;
 
@@ -34,6 +35,7 @@ export class CodeEditorSurface {
   #disposed = false;
   #focusWhenReady = false;
   #selectionWhenReady: CodeEditorSelection | null = null;
+  #searchWhenReady: PendingSearch[] = [];
 
   constructor(
     private readonly host: HTMLElement,
@@ -105,13 +107,9 @@ export class CodeEditorSurface {
         handle?.redo();
         return null;
       case "open-search":
-        handle?.openSearch();
-        return null;
       case "find-next":
-        handle?.findNext();
-        return null;
       case "find-previous":
-        handle?.findPrevious();
+        deliverSearch(handle, action.type, this.#searchWhenReady);
         return null;
       case "set-selection":
         if (handle) handle.setSelection(action.line, action.col);
@@ -164,6 +162,7 @@ export class CodeEditorSurface {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#searchWhenReady = [];
     this.#observer.disconnect();
     this.#handle?.destroy();
     this.#handle = null;
@@ -215,15 +214,21 @@ export class CodeEditorSurface {
       this.#state = state;
       this.update(latest);
       this.#observer.disconnect();
+      if (this.#disposed) return;
       if (this.#selectionWhenReady) {
         const { line, col } = this.#selectionWhenReady;
         this.#selectionWhenReady = null;
         handle.setSelection(line, col);
       }
+      // Focus first. Search opens the find field and focuses it; running
+      // that after a queued focus() would put the caret back in the document.
+      // Immediate commands already keep caller order (focus, then Find).
       if (this.#focusWhenReady) {
         this.#focusWhenReady = false;
         handle.focus();
       }
+      const queued = this.#searchWhenReady.splice(0);
+      for (const type of queued) runSearch(handle, type);
     } finally {
       this.#mounting = false;
     }

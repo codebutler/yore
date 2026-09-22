@@ -1,6 +1,9 @@
 # DesignSurface on Slide — design note (roadmap I14)
 
-**Status:** design only — no production code in this change
+**Status:** S1–S5 landed (S1 #1009, S2 #1004, S3a #1017, S3b #1023, S4 #1039,
+S5 draft). Pending on the S4 preview deploy before S5 merges: the two-browser
+collab check and a few days of the default running without a second sighting
+of the S4 unreproduced overwrite. Read-only peers: #1038.
 **Branch:** `wrench-i14-design-surface-note` (base `wrench-plans`, PR #1000)
 **Decided already, not relitigated here:** Slide's object select / move /
 resize / create move onto a new toolkit widget `DesignSurface`; text runs, the
@@ -133,7 +136,7 @@ new DesignSurface()
   .onChange(applyDesignChange).onActivate(editOrOpenDialog);
 ```
 
-Three consequences for the app, all inside S3a:
+Three consequences for the app, all inside S3:
 
 - **The stage holds two widgets.** `view.ts:168` has one
   `stageHost = new Slide()`. After migration the stage is a `Box` holding the
@@ -180,8 +183,8 @@ an **explicit tool state**, not an emergent one:
 4. The format bar stays private to `SlideObjectView`. **Parity item:** today
    it is a child of `.slide-card-frame`, outside the card's `overflow: hidden`
    (39–47, 194), so it never clips. Inside an item wrapper under a clipping
-   artboard it would be cut off near the right edge. Not designed here: S3b
-   settles it against a reference screenshot of a text object at x≈600, y≈0
+   artboard it would be cut off near the right edge. S3 settles it against
+   a reference screenshot of a text object at x≈600, y≈0
    (candidates: the artboard does not clip while `interact` is active; or the
    bar flips left the way it already flips below at y<28, line 875).
 
@@ -246,9 +249,9 @@ drag/drop scene composed from `onPointer` (123, 164, 331), `capturePointer`
 | Positioning / chrome | `absolute/left/top/w/h/z`, `noPointer()` (1364), `cursor()` (285, 1333), `opacity()` — all verified. `SelectionMarquee` is exactly that composition (`selection-marquee.ts`: `absolute().z(1).noPointer()` + `frame()`), so DesignSurface may construct it (it is "system-owned" for *apps*, not for `sdk/gui`). Handles are eight small `Box`es. |
 | Double-click | `onDoubleClick` exists, driven by `clickCount` (`widget.ts:1521–1525`). |
 | Context menu | `onRightClick` → `RightClickSample` (1552–1570); the widget adds the hit item id. |
-| **Inert subtree** | **Missing.** `SemanticsState` has `focusable`/`tabIndex` per node (`types.ts:1300–1301`, applied at `dom-renderer.ts:2741–2743`) and no subtree modifier. The DOM renderer already uses native `inert` privately (`window-frame-renderer.ts:906, 966`). Addition (this is roadmap I13): `SemanticsState.inert?: boolean`, `Widget.inert(value = true)`, one line in `applySemantics` (`element.inert = changes.inert ?? false`). A closed boolean a second renderer can implement ("skip this subtree for focus, hit-testing and AT") — passes `platform-layering.md`. Consequence to design around: inert also removes the subtree from hit-testing and the accessibility tree, which is why `interact` must un-inert its item. |
+| **Inert subtree** | **Missing.** `SemanticsState` has `focusable`/`tabIndex` per node (`types.ts:1300–1301`, applied at `dom-renderer.ts:2741–2743`) and no subtree modifier. The DOM renderer already uses native `inert` privately (`window-frame-renderer.ts:906, 966`). Addition, in the S3 conversion PR with `DesignSurface`: `SemanticsState.inert?: boolean`, `Widget.inert(value = true)`. `applySemantics` receives partial patches (`dom-renderer.ts:5740`), so the write matches the other semantic fields: `if ("inert" in changes) element.inert = !!changes.inert`. A patch that omits `inert` leaves the element's current inertness unchanged. A closed boolean a second renderer can implement ("skip this subtree for focus, hit-testing and AT") — passes `platform-layering.md`. Consequence to design around: inert also removes the subtree from hit-testing and the accessibility tree, which is why `interact` must un-inert its item. |
 | HiDPI handle hit-testing | Not a rendering question: hits are computed in `design-surface-geom.ts` from `clientX/Y − rect()` in CSS px against item rects, never from DOM targets, so DPR does not enter. `PointerSample.pointerType` is available (`widget.ts:1603`) to widen handle slop for touch. |
-| html-in-canvas compositor | The surface is an ordinary widget subtree inside the window host; the compositor keeps DOM live for hit-testing, and only *nested hosts* miss hits (`compositor.ts:1367–1376`). **Unverified in a browser** for a capture layer over canvases: every canvas box is punched out and blitted separately (`.claude/rules/workers.md`), and Slide interleaves two canvases with DOM siblings. Today's surface has the same interleave, so parity is expected — but it is an exit criterion for S3a, run with `--enable-features=CanvasDrawElement`, not a claim. |
+| html-in-canvas compositor | The surface is an ordinary widget subtree inside the window host; the compositor keeps DOM live for hit-testing, and only *nested hosts* miss hits (`compositor.ts:1367–1376`). **Unverified in a browser** for a capture layer over canvases: every canvas box is punched out and blitted separately (`.claude/rules/workers.md`), and Slide interleaves two canvases with DOM siblings. Today's surface has the same interleave, so parity is expected — but it is an exit criterion for S3, run with `--enable-features=CanvasDrawElement`, not a claim. |
 
 Stacking note: item wrappers must **not** set `z` — DOM order is the z-order;
 a wrapper with its own z-index would form a stacking context per item and
@@ -345,12 +348,17 @@ the gesture cancels silently; otherwise it continues from the original rects
 
 ## 5. Migration plan
 
-Every step is shippable alone and verified against a reference render from
-`origin/main` on a second port (`CLAUDE.md` workflow;
+S1 and S2 are each their own PR and do not put `DesignSurface` next to the
+hand-rolled author path. **S3 is one PR.** The roadmap rule is one PR for the
+shared piece, the converted consumer, the parity check, and deletion of the
+replaced path (`docs/superpowers/plans/2026-09-19-wrench-roadmap.md`, "Rules
+for every infrastructure step"). S3 therefore lands the widget, Slide's author
+migration, text editing, the parity matrix, and deletion of the legacy author
+path together. There is no `yore.slide.designSurface` flag and no follow-up
+PR that keeps the old path alive. Every step is verified against a reference
+render from `origin/main` on a second port (`CLAUDE.md` workflow;
 `scripts/visual/capture-shell.mjs:22` already opens
-`/Home/Visual Regression.slide`). The new author path lives behind
-`localStorage["yore.slide.designSurface"]="1"` from S3a until S4 flips it, so
-no step ships a half-migrated editor.
+`/Home/Visual Regression.slide`).
 
 **S1 — Extract, no behavior change.** Split `slide-surface.ts` into
 `slide-object-dom.ts` (482–555, 816–950, object CSS 76–83 unified with
@@ -360,30 +368,22 @@ Present, PDF page raster. *Deletes:* the duplicated present CSS.
 
 **S2 — Geometry leaf.** `sdk/gui/design-surface-geom.ts` + tests (`snap`,
 `hitHandle`, `applyResize` incl. keep-aspect, `marqueeHits`, union
-`clampMove`, `nudge`, align set). Pure; parallel with S1.
+`clampMove`, `nudge`, align set). Pure; parallel with S1. S3 is its first
+consumer.
 
-**S3a — Widget + Slide objects, layers, paint (flagged).**
+**S3 — Convert Slide, prove it, delete the old author path.** One PR:
 `sdk/gui/widgets/design-surface.ts`; `Widget.inert` + `SemanticsState.inert`
-(I13); kinds `slide-object` and `slide-paint-layer` (contract types, renderer
-mount, recording-renderer tests); `js/apps/slide/view.ts` +
-`slide-window.ts` compose the author stack (two-widget stage, stage chrome
-as Box styling — § 2.1) and translate `DesignChange`; `slide-adapter.ts`
-gains an identity-preserving `itemsOf(stack, layer)` with a bun test that
-unchanged objects keep their item object. Docs in the same PR:
-widget list in `.claude/rules/gui-apps.md`. *Exit criteria:* pointer tool
-parity on both layers; paint strokes land on the active layer with objects
-above it; capture-layer hits correct under `CanvasDrawElement`; card switch
-with 50 objects no slower than `main` (measure, § 6).
-
-**S3b — Text editing + keyboard (flagged).** `interact` tool, `onDismiss`,
-begin/end edit commands, format-bar clipping decision, Delete/undo/redo moved
-to `window.onKey`. *Exit:* caret placement, IME composition, bold/italic/
-underline round-trip through runs, blur-to-toolbar ends the edit once.
-
-**S4 — Parity pass, flip the default.** Run the matrix below on flag-on vs
-`origin/main`; fix; default on.
-
-**S5 — Delete.** From `slide-surface.ts`: CSS 52–72, handle creation
+(the guarded `applySemantics` write in § 3); kinds `slide-object` and
+`slide-paint-layer` (contract types, renderer mount, recording-renderer
+tests); `js/apps/slide/view.ts` + `slide-window.ts` compose the author stack
+(two-widget stage, stage chrome as Box styling — § 2.1) and translate
+`DesignChange`; `slide-adapter.ts` gains an identity-preserving
+`itemsOf(stack, layer)` with a bun test that unchanged objects keep their
+item object; `interact` tool, `onDismiss`, begin/end edit commands,
+format-bar clipping decision, Delete/undo/redo moved to `window.onKey`.
+Run the parity matrix below against `origin/main` and fix before the PR
+opens. The new path is the only author path in the commit that adds it.
+Delete, in that same PR, from `slide-surface.ts`: CSS 52–72, handle creation
 511–515, `#syncSelection`, `#pointerDown`, `#newObject`, `#move`,
 `#beginCreate`, `#resize`, `#globalDrag`, `#doubleClick`, `#emitSelection`,
 the author half of `#keyDown` (1069–1090), author `#render`. From
@@ -393,10 +393,16 @@ the author half of `#keyDown` (1069–1090), author `#render`. From
 paintSize, selectedId, editable, layer}`; the matching events in `types.ts`
 and handlers in `slide.ts:206–234`. `Slide` keeps `document / activeCard /
 mode("present") / presentation / exportPdf / onPlay*`. Update
-`.claude/rules/document-windows.md` ("Slide: `Slide`" → the composition) and
-`slide.test.ts` / `slide-adapter.test.ts`. Remove the flag.
+`.claude/rules/document-windows.md` ("Slide: `Slide`" → the composition),
+the widget list in `.claude/rules/gui-apps.md`, and `slide.test.ts` /
+`slide-adapter.test.ts`. *Exit:* pointer-tool parity on both layers; paint
+strokes land on the active layer with objects above it; capture-layer hits
+correct under `CanvasDrawElement`; card switch with 50 objects no slower
+than `main` (measure, § 6); caret placement, IME composition, bold/italic/
+underline round-trip through runs; blur-to-toolbar ends the edit once; the
+matrix below matches, including the intentional diffs.
 
-### Parity matrix (S4)
+### Parity matrix (S3)
 
 | Case | Expectation | How |
 |---|---|---|
@@ -408,7 +414,7 @@ mode("present") / presentation / exportPdf / onPlay*`. Update
 | Paint mode, all seven paint tools, both layers; eraser over a bg object | identical pixels | diff of `paint` data URL |
 | Resize / create past the card edge | **intentional change**: clamped to the card (§ 4.4) | probe model |
 | In-window Play: button links, script buttons, arrows / Esc, transitions | unchanged (still `Slide`) | probe |
-| In-window Play render, started from card editing and from background editing | S5 removes `SlideState.layer` and CSS 61–68, so the player would stop dimming (§ 1.2 (7)). Decide in S4: keep a mode-scoped rule for byte parity, or drop the dimming as an **intentional fix** (recommended — Present already renders undimmed) | diff both start states |
+| In-window Play render, started from card editing and from background editing | S3 deletes `SlideState.layer` and CSS 61–68, so the player would stop dimming (§ 1.2 (7)). Decide in that same PR: keep a mode-scoped rule for byte parity, or drop the dimming as an **intentional fix** (recommended — Present already renders undimmed) | diff both start states |
 | Present overlay + navigation | unchanged | diff |
 | PDF export | identical page rasters | hash pages |
 | Undo / redo | one step per gesture (`history.commit()` in `scheduleSave`, `slide-window.ts:232`); disabled while sharing (715) | probe |
@@ -444,7 +450,7 @@ mode("present") / presentation / exportPdf / onPlay*`. Update
 5. **Composition needs a native handle or a widened signature.** *Stop*
    (plan, "Toolkit additions").
 6. **Keyboard regressions**: mod+Z reaching app history while a text edit is
-   active. Guarded by `inText`; covered in S3b's exit list.
+   active. Guarded by `inText`; covered in S3's exit list.
 7. **Scope creep into the read-only-peer gap.** Out of scope; file an issue.
 
 ---
@@ -455,12 +461,9 @@ mode("present") / presentation / exportPdf / onPlay*`. Update
 |---|---|---|
 | S1 extract | S (1 PR, mechanical) | S2 |
 | S2 geom leaf + tests | S | S1 |
-| S3a widget + kinds + Slide composition | **L** — the bulk; three new files in `sdk/gui/widgets`, two renderer kinds, the app rewrite | — |
-| S3b text edit + keyboard | M | Wrench F1 can start against the flagged widget once S3a lands, accepting API churn until S4 |
-| S4 parity pass + flip | M (mostly verification) | PropertyGrid / I8 |
-| S5 delete + docs | S | — |
+| S3 widget + Slide conversion + text edit + parity + delete the legacy author path | **L** — one PR: three new files in `sdk/gui/widgets`, two renderer kinds, the app rewrite, the matrix, and deletion of the replaced path | — |
 
-Six PRs, about double a "move four gestures" reading of the roadmap row,
+Three PRs, about double a "move four gestures" reading of the roadmap row,
 because the paint canvases have to move with the objects (§ 2.4). Critical
 path: S1 → S3a → S3b → S4 → S5; S2 is off-path until S3a.
 
@@ -567,3 +570,28 @@ the geometry leaf's `nudge` as `nudgeDesignItems`.
 6. **Perf guard.** `design-surface.test.ts` asserts that replacing 50 items
    in a window that also holds a Slider produces exactly one renderer batch
    (151 on the pre-#1020 kernel). No wall-clock assertion.
+
+## S5 decisions
+
+1. **Play dimming dropped.** In-window Play no longer dims either layer
+   (S1 dimmed the background layer at 0.55 when started from card editing and
+   the card layer at 0.35 when started from background editing, because the
+   author sheet's `.slide-edit-bg` rules were still in force). Present and
+   PDF already rendered both layers at full opacity, and a player that shows
+   the document as the audience will see it is the point of Play. This is the
+   only intended pixel difference between S5 and the S4 head. S5's
+   verification found the same author rules had been dimming the background
+   layer in PDF export too (S1-S4 exported it at 0.55); PDF now matches
+   Present.
+2. **`SlideState` is `{ document, card, mode }`.** `tool`, `paintTool`,
+   `paintColor`, `paintSize`, `selectedId`, `editable` and `layer` are gone
+   with the events that carried them (`slide-selection-change`,
+   `slide-object-change`, `slide-image-request`, `slide-object-edit-request`,
+   `slide-paint-change`, `slide-history`). `SlidePaint` takes its own narrow
+   `SlidePaintState` instead of the widget state.
+3. **`objectElement(object, layer)`** has no author mode: the south-east
+   resize handle it used to append was the old path's only mode-specific
+   output. `SlideObjectView` and `SlideObjectViewState` lose their `mode`.
+4. **The opt-out flag is gone.** `slideDesignSurfaceEnabled` and
+   `localStorage["yore.slide.designSurface"]` no longer exist; the author
+   view is unconditional.

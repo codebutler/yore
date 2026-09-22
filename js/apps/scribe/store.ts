@@ -238,7 +238,13 @@ function flushErrorPrinter(entry: ScribeRuntimeState): void {
   for (const text of entry.errorPrinter.flush()) entry.view.appendOutput(text, "error");
 }
 
+/** A worker can die without Stop. A non-null dead handle must not be reused. */
+export function dropDeadVM<T extends { alive(): boolean }>(vm: T | null): T | null {
+  return vm && vm.alive() ? vm : null;
+}
+
 async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenVM> {
+  entry.vm = dropDeadVM(entry.vm);
   if (entry.vm) return entry.vm;
   entry.view.setVmStatus("VM starting…", "running");
   const { createVM } = await import("../../wren/index.ts");

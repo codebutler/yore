@@ -12,6 +12,7 @@
 
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
+import { effect } from "../../../sdk/gui/reactive.ts";
 import type { Box, Window } from "../../../sdk/gui/toolkit.ts";
 import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";
 
@@ -49,7 +50,13 @@ export function findManagerWindow(): Window | null {
 // `win.setGeometry(...)`; guest geometry comes from the backend's
 // value-only GuestDisplay channel.
 function fitWindowToGuest(win: Window, host: Box, display: GuestDisplay): void {
-  const apply = ({ width: gw, height: gh }: { width: number; height: number }) => {
+  let latest: { width: number; height: number } | null = null;
+  let waiting: (() => void) | null = null;
+  let disposed = false;
+
+  const place = () => {
+    if (!latest) return;
+    const { width: gw, height: gh } = latest;
     if (!gw || !gh) return;
     // Ask for the screen host itself to BE the guest resolution: the window
     // system measures everything around it — its own titlebar/borders plus the
@@ -64,6 +71,36 @@ function fitWindowToGuest(win: Window, host: Box, display: GuestDisplay): void {
     const h = Math.min(frame.height, Math.round(vp.height * 0.92));
     if (w !== frame.width || h !== frame.height) win.setGeometry({ width: w, height: h });
   };
+
+  // A minimized frame is display:none, so measureLayout() is 0 and
+  // sizeToContent would add the guest size on every pass. Wait until the
+  // window is shown; the microtask runs after showWindowGroup settles.
+  const apply = (size: { width: number; height: number }) => {
+    if (!size.width || !size.height) return;
+    latest = size;
+    if (!win.isMinimized()) {
+      place();
+      return;
+    }
+    if (waiting) return;
+    waiting = effect(() => {
+      const hidden = win.suspended.get() || win.isMinimized();
+      if (hidden) return;
+      queueMicrotask(() => {
+        if (disposed || !waiting) return;
+        const stop = waiting;
+        waiting = null;
+        stop();
+        place();
+      });
+    });
+  };
+
+  win.own(() => {
+    disposed = true;
+    waiting?.();
+    waiting = null;
+  });
   apply(display.size());
   display.onSizeChange(apply);
 }

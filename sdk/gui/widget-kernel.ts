@@ -397,14 +397,8 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "sheet-clear") return "sheetClear";
   if (type === "sheet-fill") return "sheetFill";
   if (type === "sheet-history") return "sheetHistory";
-  if (type === "slide-selection-change") return "slideSelectionChange";
-  if (type === "slide-object-change") return "slideObjectChange";
-  if (type === "slide-image-request") return "slideImageRequest";
-  if (type === "slide-object-edit-request") return "slideObjectEditRequest";
   if (type === "slide-text-edit") return "slideTextEdit";
   if (type === "slide-paint-layer-change") return "slidePaintLayerChange";
-  if (type === "slide-paint-change") return "slidePaintChange";
-  if (type === "slide-history") return "slideHistory";
   if (type === "slide-play-link") return "slidePlayLink";
   if (type === "slide-play-navigation") return "slidePlayNavigation";
   if (type === "slide-play-stop") return "slidePlayStop";
@@ -1005,34 +999,6 @@ export class WidgetNode {
     return this.#on("sheet-history", handler, phase);
   }
 
-  onSlideSelectionChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-selection-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-selection-change", handler, phase);
-  }
-
-  onSlideObjectChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-object-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-object-change", handler, phase);
-  }
-
-  onSlideImageRequestEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-image-request" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-image-request", handler, phase);
-  }
-
-  onSlideObjectEditRequestEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-object-edit-request" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-object-edit-request", handler, phase);
-  }
-
   onSlideTextEditEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-text-edit" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -1045,20 +1011,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-paint-layer-change", handler, phase);
-  }
-
-  onSlidePaintChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-paint-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-paint-change", handler, phase);
-  }
-
-  onSlideHistoryEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-history" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-history", handler, phase);
   }
 
   onSlidePlayLinkEvent(

@@ -66,6 +66,8 @@ export class SplitView extends Box {
   #showA: ReadSignal<boolean> | null = null;
   #showB: ReadSignal<boolean> | null = null;
   #dragStartSize = 0;
+  #cancelPx: number | null = null;
+  #cancelRatio = 0.5;
   #currentPx: number | null = null;
   #currentRatio = 0.5;
 
@@ -88,8 +90,14 @@ export class SplitView extends Box {
       hoverColor: opts.dividerHoverColor ?? accentColor(0.6),
       onDragStart: () => {
         this.#dragStartSize = this.#axisSize(this.#mode === "px" ? this.#fixedPane() : this.paneA);
+        this.#cancelPx = this.#currentPx;
+        this.#cancelRatio = this.#currentRatio;
       },
       onDragMove: (delta) => this.#onDividerDrag(delta),
+      onDragCancel: () => {
+        if (this.#mode === "px") this.#applyPx(this.#cancelPx ?? this.#dragStartSize);
+        else this.#applyRatio(this.#cancelRatio);
+      },
       onKey: (key, big) => this.#onDividerKey(key, big),
       onCommit: () => this.#persistCurrent(),
     });

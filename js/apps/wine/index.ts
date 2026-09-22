@@ -21,7 +21,7 @@ import { isAppWindowVisible, loadAppModule } from "../../app-registry.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { alertDialog, confirmDialog } from "../../dialog.ts";
+import { alertDialog, dialogsFor } from "../../dialog.ts";
 import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { buildWineView } from "./view.ts";
@@ -203,6 +203,9 @@ export function create() {
     // to winhlp32.exe so the taskbar still says "mirc.hlp", not the viewer.
     let labelName = name;
 
+    // The alerts in this launch path are deliberately screen modals: the
+    // open-file intent can arrive from Filer, the desktop or a yore: URL, so
+    // there is no Wine window yet to attach a sheet to.
     if (!packagedBoxed) {
       const blob = await readBlob(entry.path).catch(() => null);
       if (!blob) {
@@ -349,6 +352,8 @@ export function create() {
               } catch {
                 /* ignore */
               }
+              // The guest window is destroyed on the line above, so this
+              // failure notice has nothing left to sheet onto.
               if (primaryWindow) destroyWindowGroup(primaryWindow);
               void alertDialog(message, { title: useBoxed ? "BoxedWine" : "Wine" });
             },
@@ -396,7 +401,7 @@ export function create() {
   }
 
   // ── "Open…" — run a local .exe from the VFS ──────────────────────────────
-  async function openLocal(): Promise<void> {
+  async function openLocal(from: Window | null): Promise<void> {
     const path = await pickPath({
       title: "Run Windows Program",
       mode: "file",
@@ -407,7 +412,7 @@ export function create() {
     const entry = (await vfsStat(path)) as WineEntry | null;
     if (!entry) return;
     if (!/\.(exe|scr)$/i.test(entryName(entry))) {
-      await alertDialog("Pick a Windows program (.exe or .scr).", { title: "Wine" });
+      await dialogsFor(from).alert("Pick a Windows program (.exe or .scr).", { title: "Wine" });
       return;
     }
     await openExeEntry(entry, {});
@@ -436,7 +441,11 @@ export function create() {
     view.setStatus(wineEngineStatus(engine));
   }
 
-  async function runDemo(view: DemosViewHandle, demo: WineDemo): Promise<void> {
+  async function runDemo(
+    view: DemosViewHandle,
+    demo: WineDemo,
+    from: Window | null,
+  ): Promise<void> {
     if (busy) return;
     busy = true;
     try {
@@ -481,15 +490,19 @@ export function create() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       view.setStatus(`Failed: ${msg}`);
-      await alertDialog(`Couldn’t get “${demo.label}” — ${msg}`, { title: "Wine" });
+      await dialogsFor(from).alert(`Couldn’t get “${demo.label}” — ${msg}`, { title: "Wine" });
     } finally {
       view.setProgress(null);
       busy = false;
     }
   }
 
-  async function removeDemoFlow(view: DemosViewHandle, demo: WineDemo): Promise<void> {
-    const ok = await confirmDialog(`Move “${demo.label}” to the Trash?`, {
+  async function removeDemoFlow(
+    view: DemosViewHandle,
+    demo: WineDemo,
+    from: Window | null,
+  ): Promise<void> {
+    const ok = await dialogsFor(from).confirm(`Move “${demo.label}” to the Trash?`, {
       title: "Wine",
       okLabel: "Remove",
     });
@@ -518,9 +531,9 @@ export function create() {
         let viewRef: DemosViewHandle | undefined;
         const view = buildDemosView(window, {
           groups: ALL_DEMO_GROUPS,
-          onRun: (demo) => void runDemo(viewRef!, demo),
-          onRemove: (demo) => void removeDemoFlow(viewRef!, demo),
-          onOpen: () => void openLocal(),
+          onRun: (demo) => void runDemo(viewRef!, demo, window),
+          onRemove: (demo) => void removeDemoFlow(viewRef!, demo, window),
+          onOpen: () => void openLocal(window),
           onEngine: (engine) => onEngineChange(viewRef!, engine),
         });
         viewRef = view;

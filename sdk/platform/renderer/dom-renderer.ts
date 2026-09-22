@@ -1861,6 +1861,13 @@ function nativeControl(attachment: Attachment): HTMLElement {
 /** The deepest focused element, when it lies inside this attachment (through
  *  any shadow roots a capability created) — i.e. whether a forwarded focus
  *  request actually landed in the capability's native peer. */
+/** A capability peer that is not the deep active element yet is still in
+ *  flight (CodeMirror focuses after its lazy mount). Rejecting that request
+ *  lets Tab leave the window before the peer lands. */
+export function capabilityFocusRequestResult(landed: boolean): HostFocusRequestResult {
+  return landed ? "confirmed" : "pending";
+}
+
 function focusedWithin(attachment: Attachment): HTMLElement | null {
   let active: Element | null = attachment.element.ownerDocument.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
@@ -3103,6 +3110,12 @@ function bindWindowFrameChildren(
   attachment.windowBody = directBodies.length === 1 ? directBodies[0] : null;
 }
 
+/** Drop a pending preserve when `tree` is realizing `id` again. Leaving the
+ *  entry would let its microtask forget the live attachment. */
+export function claimPreservedSubtree<T>(pending: Map<WidgetId, T>, id: WidgetId, tree: T): void {
+  if (pending.get(id) === tree) pending.delete(id);
+}
+
 function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   let existing = tree.attachments.get(snapshot.id);
   if (!existing) {
@@ -3110,6 +3123,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     if (source) existing = adoptSubtree(tree, source, snapshot.id);
   }
   if (existing) {
+    claimPreservedSubtree(preservedSubtrees, snapshot.id, tree);
     complete(tree, existing, snapshot);
     return existing;
   }
@@ -3309,44 +3323,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     const state = snapshot.state.content.slide;
     if (!state) throw new Error("slide requires initial state");
     const surface = new DomSlideSurface(attachment.element, state, {
-      onSelectionChange: (change) => {
-        tree.events({
-          type: "slide-selection-change",
-          id: attachment.id,
-          change,
-        });
-      },
-      onObjectChange: (change) => {
-        tree.events({ type: "slide-object-change", id: attachment.id, change });
-      },
-      onImageRequest: (request) => {
-        tree.events({
-          type: "slide-image-request",
-          id: attachment.id,
-          request,
-        });
-      },
-      onObjectEditRequest: (request) => {
-        tree.events({
-          type: "slide-object-edit-request",
-          id: attachment.id,
-          request,
-        });
-      },
-      onTextEdit: (edit) => {
-        tree.events({ type: "slide-text-edit", id: attachment.id, edit });
-      },
-      onPaintChange: (change) => {
-        tree.events({ type: "slide-paint-change", id: attachment.id, change });
-      },
-      onHistory: (action) => {
-        const response = tree.events({
-          type: "slide-history",
-          id: attachment.id,
-          action,
-        });
-        return response.type === "consume" || response.type === "prevent-default";
-      },
       onPlayLink: (link) => {
         tree.events({ type: "slide-play-link", id: attachment.id, link });
       },
@@ -4147,6 +4123,21 @@ function attachment(tree: DomTree, id: WidgetId): Attachment {
  * outer host remains the frame viewport and public measurement target. */
 function scrollOwner(attachment: Attachment): HTMLElement {
   return attachment.windowContent ?? attachment.element;
+}
+
+/** Scroll offsets for this element and its ancestors, before and after a command. */
+function scrollOffsetSnapshot(element: HTMLElement): number[] {
+  const offsets: number[] = [];
+  for (let node: HTMLElement | null = element; node; node = node.parentElement)
+    offsets.push(node.scrollTop, node.scrollLeft);
+  return offsets;
+}
+
+function scrollOffsetsMoved(before: readonly number[], after: readonly number[]): boolean {
+  if (before.length !== after.length) return true;
+  for (let index = 0; index < before.length; index++)
+    if (before[index] !== after[index]) return true;
+  return false;
 }
 
 function eventAttachment(tree: DomTree, event: Event): Attachment | null {
@@ -5766,7 +5757,7 @@ export class DomWidgetRenderer
       if (!current) return "rejected";
       if (current.capabilityFocus) {
         current.capabilityFocus();
-        return focusedWithin(current) ? "confirmed" : "rejected";
+        return capabilityFocusRequestResult(focusedWithin(current) !== null);
       }
       const control = nativeControl(current);
       control.focus({
@@ -6018,21 +6009,32 @@ export class DomWidgetRenderer
       }
       case "measure-layout":
         return { type: "rect", rect: layoutRect(element) };
-      case "scroll-into-view":
+      case "scroll-into-view": {
+        const before = scrollOffsetSnapshot(element);
         element.scrollIntoView({ block: command.block });
-        return { type: "none" };
+        return {
+          type: "scrolled",
+          moved: scrollOffsetsMoved(before, scrollOffsetSnapshot(element)),
+        };
+      }
       case "scroll-to": {
         const owner = scrollOwner(current);
+        const beforeTop = owner.scrollTop;
+        const beforeLeft = owner.scrollLeft;
         owner.scrollTo({ left: command.left, top: command.top });
-        return { type: "none" };
+        return {
+          type: "scrolled",
+          moved: owner.scrollTop !== beforeTop || owner.scrollLeft !== beforeLeft,
+        };
       }
       case "scroll-to-end": {
         const owner = scrollOwner(current);
+        const beforeTop = owner.scrollTop;
         owner.scrollTo({
           left: owner.scrollLeft,
           top: owner.scrollHeight,
         });
-        return { type: "none" };
+        return { type: "scrolled", moved: owner.scrollTop !== beforeTop };
       }
       case "print":
         printSubtree(element, command.options);

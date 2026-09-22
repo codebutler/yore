@@ -1,5 +1,11 @@
 // Retained SelectList widget (#950).
 
+import {
+  listNavigationIndex,
+  listNavigationKey,
+  listPageSize,
+  listViewportHeight,
+} from "../list-navigation.ts";
 import { computed, effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
 import { KeyedChildren, WidgetNode } from "../widget-kernel.ts";
 import { Box } from "./box.ts";
@@ -70,7 +76,34 @@ export class SelectList<T = string> extends Widget {
     options: SelectListOptions<T> = {},
   ) {
     super("list");
-    this.p(0).size(16).semantics({ role: "listbox" });
+    // One Tab stop for the whole list (roving selection): rows stay
+    // unfocusable, a click on a row focuses the list, and while it holds focus
+    // the navigation keys move the selection through the same onChange a
+    // click reports.
+    this.p(0)
+      .size(16)
+      .semantics({ role: "listbox", focusable: true })
+      .focusStop()
+      .focusStyle((style) => style.outline(accentColor(0.55), 1, -1, "dashed"))
+      .onKeyEvent((event) => {
+        if (event.kind !== "down" || event.composing) return;
+        const key = listNavigationKey(event);
+        if (!key) return;
+        const values = items.get();
+        const index = values.findIndex((item) => item.id === current.get());
+        const page =
+          key === "PageUp" || key === "PageDown"
+            ? listPageSize(listViewportHeight(this), this.childNodes[0]?.measure().height ?? 0)
+            : 1;
+        const next = listNavigationIndex(key, index, values.length, page);
+        const item = values[next];
+        if (!item) return { type: "consume" };
+        if (next !== index) options.onChange?.(item.id);
+        // Rows follow `items` order one-to-one (the empty placeholder only
+        // exists when there are no items), so the model index names the row.
+        this.childNodes[next]?.scrollIntoView();
+        return { type: "consume" };
+      });
 
     type Row = SelectListItem<T> | { readonly empty: true; readonly label: string };
     const rows = computed<readonly Row[]>(() => {

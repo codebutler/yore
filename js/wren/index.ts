@@ -76,6 +76,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     const vm: WrenVM = {
       id: engine.id,
       interpret: (source) => engine.interpret(pad + withoutShebang(String(source ?? ""))),
+      alive: () => engine.alive(),
       dispose() {
         engine.dispose();
         cleanup();

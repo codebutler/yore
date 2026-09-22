@@ -276,6 +276,7 @@ async function vfsEntryToSpec(entry: DesktopEntry): Promise<IconSpec> {
   };
 }
 
+// Screen modal: About is about the SYSTEM, not any one window.
 function showAboutPC() {
   alertDialog("Yore\n\n© 2026 Eric Butler", { title: "About Yore" });
 }

@@ -331,6 +331,11 @@ export interface WindowManifest {
    *  pass the flag. Accepted so those manifests keep type-checking. */
   isolated?: boolean;
   document?: DocumentCfg | null;
+  /** Title click opens a menu that is not the document menu. The frame paints
+   *  the disclosure chevron. The click handler is installed separately
+   *  (`installAuxiliaryTitleMenu`). Must be set at mount: the title pill is
+   *  built once. */
+  titleMenu?: boolean;
   singleton?: boolean;
   instanceKey?: string | number | null;
   rememberGeom?: boolean;
@@ -526,6 +531,7 @@ async function doMountWindow(manifest: WindowManifest) {
       // current VFS path from win.dataset.instanceKey.
       document: !!manifest.document,
       documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
+      titleMenu: manifest.titleMenu,
       // Mobile chrome mode is a program preference INJECTED into the frame
       // (#874 W2 — the frame no longer reads `html.mobile` itself).
       mobile: isMobile(),
@@ -636,9 +642,14 @@ async function doMountWindow(manifest: WindowManifest) {
   // resized keeps their size. A window that mounts hidden (minimized /
   // startClosed) has no layout yet, so `sizeBody` cannot converge — wait for
   // the first real size, which lands before the first paint the user sees.
+  let remeasureContent: (() => void) | null = null;
   if (sizePlan.content && !restoredSize) {
     const content = sizePlan.content;
     const applyContentSize = () => {
+      // Mobile opens every window maximized onto the working area. A content
+      // measure after that replaces the maximized frame with the body's
+      // intrinsic size (scummvm, wasm4, tic80).
+      if (isMobile()) return;
       try {
         appWindow.setBodySize(content.width, content.height);
       } catch (error) {
@@ -648,6 +659,7 @@ async function doMountWindow(manifest: WindowManifest) {
         );
       }
     };
+    remeasureContent = applyContentSize;
     const size = frame.offsetSize();
     if (size.width > 0 && size.height > 0) applyContentSize();
     else {
@@ -949,6 +961,14 @@ async function doMountWindow(manifest: WindowManifest) {
   }
   if (typeof manifest.setup === "function") {
     await manifest.setup(frame, appWindow);
+  }
+  // Toolkit setup styles the body (padding, borders) after the first
+  // measurement. Measure again once that layout is in place. A window that
+  // is still unlaid-out (minimized) keeps the observer registered above,
+  // which fires after setup has already run.
+  if (remeasureContent) {
+    const size = frame.offsetSize();
+    if (size.width > 0 && size.height > 0) remeasureContent();
   }
   return frame;
 }

@@ -93,7 +93,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Feature | Ref | Wrench |
 |---|---|---|
 | Object dropdown (bold name + type) | ✔ | F2 |
-| Alphabetic / Categorized tabs, collapsible categories | ✔ | F2 (`PropertyGrid.sort`, `category` on `PropSpec`) |
+| Alphabetic / Categorized tabs, collapsible categories | ✔ | one alphabetical list, `(Name)` first — the toggle was dropped (Eric, 2026-09-22) |
 | Description pane with splitter | ✔ | F2 (`description` on `PropSpec`) |
 | Sticky selected property across controls | ✔ | F2 |
 | Editors: text, number | ✔ | F2 |
@@ -114,7 +114,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Full Module View / Procedure View toggle, procedure separators | ✘ | F4 — both views over one Wren text; **Full Module is the default** (decided 2026-09-19) |
 | Auto event stubs, navigate if present | ✔ | F4 |
 | Add Procedure dialog (name, kind, scope) | ✔ | F4 — kinds map to Wren: method / getter / setter / static |
-| Find / Replace / Find Next | ◐ | F5 (CodeMirror search, re-vendor) |
+| Find / Replace / Find Next | ◐ | Shared `CodeEditor` search is roadmap **I1a** (re-vendor, OS-chrome panel, `.openSearch()` / `.findNext()` / `.findPrevious()`). **F5** only wires Wrench's Edit menu and Options to that API |
 | Indent / Outdent, auto-indent, tab width | ✔ / ✘ | F5 + Options |
 | Insert File… | ✔ | F5 (`pickPath` → insert) |
 | Bookmarks | ✘ | F5 — toggle / next / previous / clear, gutter marks (on the I1 gutter) |
@@ -227,7 +227,7 @@ in (`Fiber.try` for error handling). What needs building is the *library*:
 | VB6 | Wrench |
 |---|---|
 | `MsgBox(text, buttons+icon, title)` | F4: `MsgBox.show(text[, title])`, a plain Wren class shown as a sheet on the run window. F5: buttons/icons/results as plain Wren values over `customDialog` — no `Vb.*` constants (the stdlib's `Dialog.alert/confirm/prompt` stay available) |
-| `InputBox(prompt, title, default)`; cancel distinguishable | F5 (`null` on cancel) |
+| `InputBox(prompt, title, default)`; cancel distinguishable | F5: `InputBox.show(prompt, title, default)` (`null` on cancel) |
 | `Debug.Print` | F5 → Immediate window |
 | `App` (title, path), `Screen` (width, height) | F5 |
 | `Clipboard`, file I/O, settings | already in the Wren stdlib (`Clipboard`, `VFS`) |

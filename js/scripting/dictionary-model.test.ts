@@ -166,6 +166,29 @@ class BusDispatch_ {
     expect(symbols[0]!.members.map((m) => m.name)).toEqual(["launch"]);
   });
 
+  test("includePrivate keeps private classes for stack-frame names", () => {
+    const symbols = parseWrenSymbols(
+      `
+class App {
+  static invoke_(name, arg) { 1 }
+  static launch(id) { 2 }
+}
+class BusDispatch_ {
+  static register(fn) { 1 }
+  static fire(id, payload) { 2 }
+}
+class FolderActionHandle_ {
+  stop() { 1 }
+}
+`,
+      { includePrivate: true },
+    );
+    const byName = new Map(symbols.map((s) => [s.name, s]));
+    expect(byName.get("App")!.members.map((m) => m.name)).toEqual(["invoke_", "launch"]);
+    expect(byName.get("BusDispatch_")!.members.map((m) => m.name)).toEqual(["register", "fire"]);
+    expect(byName.get("FolderActionHandle_")!.members.map((m) => m.name)).toEqual(["stop"]);
+  });
+
   test("offers instance members only when a class declares no statics", () => {
     const symbols = parseWrenSymbols(`
 class Win {
@@ -349,8 +372,8 @@ describe("manifest dictionary model", () => {
         },
       ],
     });
+    // Events-only apps are dictionary rows, not synthesized Wren classes.
     expect(buildAppSymbols(apps).map((s) => [s.name, s.members])).toEqual([
-      ["Alarm", []],
       ["API", [{ name: "run", kind: "method", detail: "API.run()" }]],
     ]);
   });
@@ -362,10 +385,28 @@ describe("manifest dictionary model", () => {
     const source = readFileSync("js/wren/stdlib/app.wren", "utf8") + synthesizeAppClasses(apps);
     const scope = buildCompletionScope(apps, source);
     expect(scope.symbols.map((s) => s.name)).toEqual(["App", "Calc", "Win"]);
-    expect(scope.symbols.find((s) => s.name === "Calc")).toEqual(buildAppSymbols(apps)[0]);
+    const calcSymbol = scope.symbols.find((s) => s.name === "Calc");
+    const declared = buildAppSymbols(apps)[0]!;
+    expect(calcSymbol?.detail).toBe(declared.detail);
+    for (const member of declared.members) {
+      expect(calcSymbol?.members.find((row) => row.name === member.name)).toEqual(member);
+    }
+    expect(calcSymbol?.members.map((member) => member.name)).toEqual(
+      expect.arrayContaining(["launch", "activate"]),
+    );
     expect(scope.symbols.find((s) => s.name === "App")!.members.map((m) => m.name)).toContain(
       "launch",
     );
+    expect(scope.symbols.find((s) => s.name === "Win")!.members).toContainEqual({
+      name: "title=",
+      kind: "method",
+      detail: "title=(v)",
+    });
+    expect(scope.symbols.find((s) => s.name === "Win")!.members).toContainEqual({
+      name: "bounds=",
+      kind: "method",
+      detail: "bounds=(v)",
+    });
   });
 
   test("deduplicates member overloads only, retaining first details and declaration order", () => {

@@ -26,6 +26,9 @@ export interface SplitDividerOptions {
   onKey(key: SplitDividerKey, big: boolean): void;
   /** A drag released or a key was handled: persist. */
   onCommit(): void;
+  /** Pointer capture was interrupted after a preview resize. Restore the
+   *  sizes captured in `onDragStart`. */
+  onDragCancel?(): void;
 }
 
 export interface SplitDivider {
@@ -51,6 +54,7 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
     }
     if (event.phase === "cancel") {
       line.bg(color);
+      options.onDragCancel?.();
       return { type: "consume" };
     }
     const final = event.phase !== "move";

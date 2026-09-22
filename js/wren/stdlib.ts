@@ -293,6 +293,9 @@ export function stdlibMethods(opts: { vmRef?: VmRefLike } = {}) {
       return JSON.stringify(null);
     },
 
+    // Script dialogs stay centered screen modals: a Wren script runs from a
+    // droplet, the scripting subsystem or an editor's Run, and the stdlib has
+    // no window to attribute the question to.
     "dialog.alert": async (json: string) => {
       const { message, title } = JSON.parse(json);
       await alertDialog(message, title ? { title } : undefined);

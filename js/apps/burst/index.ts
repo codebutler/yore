@@ -43,7 +43,7 @@ import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
 import type * as Share from "./share.ts";
 import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
-import type { DocumentCfg } from "../../document-window.ts";
+import { installAuxiliaryTitleMenu, type DocumentCfg } from "../../document-window.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
 // module-namespace/`BurstShareEntry` are each narrower, independently-typed
@@ -254,6 +254,7 @@ export function create() {
         width: 760,
         height: 560,
         isolated: true,
+        titleMenu: true,
       },
       (window) =>
         buildBurstView(
@@ -267,6 +268,9 @@ export function create() {
     entry.isPeer = true;
     entry.readOnly = true;
     setWindowInstance(win, burstWindowInstanceKey, entry);
+    installAuxiliaryTitleMenu(win, () => [
+      { label: "View", items: () => entry.view.dock.viewMenuItems() },
+    ]);
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {

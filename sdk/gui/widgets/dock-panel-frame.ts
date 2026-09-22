@@ -40,7 +40,8 @@ export interface DockPanelGrip {
  *
  *  A frame is built for one fixed list of panels. When the list changes the
  *  owner builds a new frame and moves its retained tools and content across;
- *  the active panel alone may change in place through `activate`.
+ *  the active panel may change in place through `activate`, and a panel's
+ *  header tools may arrive later through `setItemTools`.
  *
  *  The pushpin appears once the owner listens with `onPin`. Upright, it offers
  *  "Auto Hide" (pin the active panel away to an edge strip); on a frame marked
@@ -52,7 +53,7 @@ export interface DockPanelGrip {
 export class DockPanelFrame extends Box {
   readonly body: Box;
 
-  readonly #items: readonly DockPanelFrameItem[];
+  #items: DockPanelFrameItem[];
   readonly #active: Signal<string>;
   readonly #header: Box;
   readonly #trailing: Box;
@@ -74,7 +75,7 @@ export class DockPanelFrame extends Box {
   constructor(items: readonly DockPanelFrameItem[], active: string) {
     super();
     if (!items.length) throw new Error("DockPanelFrame needs at least one panel");
-    this.#items = items;
+    this.#items = items.map((item) => ({ ...item }));
     this.#active = signal(items.some((item) => item.id === active) ? active : items[0]!.id);
     this.#fromTab = items.length > 1;
     this.flexCol().items("stretch").grow().minW(0).minH(0).bg(buttonColor());
@@ -141,6 +142,18 @@ export class DockPanelFrame extends Box {
   /** The panel whose content and tools are showing. */
   activePanel(): string {
     return this.#active.get();
+  }
+
+  /** Replace one panel's header tools and refresh the trailing band.
+   *  Tools are built lazily, so a tab that was inactive when the frame was
+   *  created arrives with an empty list and fills it in on first show. */
+  setItemTools(panel: string, tools: readonly Widget[]): this {
+    const index = this.#items.findIndex((item) => item.id === panel);
+    if (index < 0) return this;
+    const current = this.#items[index]!;
+    if (current.tools !== tools) this.#items[index] = { ...current, tools };
+    this.#syncTrailing();
+    return this;
   }
 
   /** Switch the showing panel without rebuilding the frame. */

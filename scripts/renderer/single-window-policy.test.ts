@@ -7,6 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 
+// Real CanvasKit software rendering, one shared kit per file. Measured on a
+// loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
+// 2-vCPU CI runner took 5-13s for the same tests and tripped bun's 5s default
+// on main and on every open PR (Sep 22). The cost is the assertion's own
+// raster work, so the timeout covers it rather than the test shrinking.
+setDefaultTimeout(30_000);
+
 // Scenarios run in this process and reuse one compiled CanvasKit. Spawning a
 // fresh `bun` per scenario cold-started the renderer at 2–4s and tripped bun's
 // 5s default whenever the runner was busy: the child was killed and `status`

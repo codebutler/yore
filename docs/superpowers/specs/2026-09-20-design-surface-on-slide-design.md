@@ -540,3 +540,30 @@ adding a second hit-test policy or a layer concept to the widget contract.
    They now read the shadow root's selection.
 No public `DesignSurface` contract changed. `toolkit.ts` additionally exports
 the geometry leaf's `nudge` as `nudgeDesignItems`.
+
+## S4 decisions
+
+1. **Default flipped.** `slideDesignSurfaceEnabled` is true unless the stored
+   value is exactly `"0"`; the old `Slide`-widget author path stays reachable
+   through that opt-out until S5 deletes it. Play, Present and PDF still
+   render through `Slide` on both paths.
+2. **An open text edit commits before its item retires.** The driver ends the
+   edit synchronously (`endTextEdit`: clear, `sync`, `flush`) before a card
+   switch, tool or layer change, Play or Present, and the renderer view
+   commits on `dispose` as a second line. Typing is never dropped by a
+   navigation; S3b's uncovered path is closed.
+3. **Play dimming (matrix row "Play render started from background editing").**
+   Unchanged in S4: Play still renders through `Slide`, and both start states
+   are pixel-identical to S1. The decision whether Play keeps dimming the
+   inactive layer belongs to S5, when `SlideState.layer` goes; the
+   recommendation stands (drop it - Present already renders undimmed).
+4. **Read-only peers.** No gate exists on either path (§1.2 (6)); S4 measured
+   the same behaviour on S1 and the new view and filed the follow-up issue
+   rather than adding one here.
+5. **Compositor.** Under `CanvasDrawElement` the artboard is still empty on
+   both paths (the `paintDescendantCanvases` bug, tracked separately) while
+   selection and drags work; "no worse than S1" holds. PR #1025 is a draft
+   fix and this step does not depend on it.
+6. **Perf guard.** `design-surface.test.ts` asserts that replacing 50 items
+   in a window that also holds a Slider produces exactly one renderer batch
+   (151 on the pre-#1020 kernel). No wall-clock assertion.

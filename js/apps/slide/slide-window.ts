@@ -293,11 +293,20 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     scheduleSave();
   }
 
+  // End an in-place text edit NOW: the content commits when `editing` leaves
+  // it, and the flush delivers that edit before the caller retires the item.
+  function endTextEdit(): void {
+    if (!editingId || !author) return;
+    editingId = null;
+    sync();
+    author.surface.flush();
+  }
+
   function gotoCard(index: number, save = true): void {
+    endTextEdit();
     const stack = entry.stack;
     if (!stack) return;
     stack.current = Math.max(0, Math.min(Math.floor(index), stack.cards.length - 1));
-    editingId = null;
     selectedId = null;
     author?.selection.set([]);
     sync();
@@ -306,8 +315,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   function setTool(next: string): void {
     if (!["pointer", "text", "button", "image", "shape", "paint"].includes(next)) return;
+    endTextEdit();
     tool = next;
-    editingId = null;
     if (next !== "pointer") {
       selectedId = null;
       author?.selection.set([]);
@@ -602,8 +611,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
   function toggleLayer(): void {
     if (entry.playState) return;
+    endTextEdit();
     entry.editLayer = entry.editLayer === "bg" ? "card" : "bg";
-    editingId = null;
     selectedId = null;
     author?.selection.set([]);
     sync();
@@ -810,6 +819,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   function startPlay(): void {
     if (entry.playState) return;
+    endTextEdit();
     const frame = entry.win.frame();
     const oldSize = { width: frame.width, height: frame.height };
     const stack = entry.stack!;
@@ -847,6 +857,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   function startPresentation(): void {
+    endTextEdit();
     if (presentationActive || !entry.stack) return;
     const stack = entry.stack;
     presentationActive = true;

@@ -76,6 +76,9 @@ export class DomSlideObjectView {
   }
 
   dispose(): void {
+    // A retiring view (card switch, remote replacement) still reports an open
+    // edit; dropping the user's typing silently is never the right outcome.
+    this.#editor.commit();
     this.#editor.stop();
     this.#host.replaceChildren();
   }

@@ -256,6 +256,7 @@ import { manifest as solitaireManifest } from "./apps/solitaire/manifest.ts";
 import { manifest as heartsManifest } from "./apps/hearts/manifest.ts";
 import { manifest as brushManifest } from "./apps/brush/manifest.ts";
 import { manifest as burstManifest } from "./apps/burst/manifest.ts";
+import { manifest as wrenchManifest } from "./apps/wrench/manifest.ts";
 import { manifest as clockManifest } from "./apps/clock/manifest.ts";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.ts";
 import { manifest as tasksManifest } from "./apps/tasks/manifest.ts";
@@ -370,6 +371,7 @@ export const APPS: Record<string, AppManifest> = {
   hearts: heartsManifest,
   brush: brushManifest,
   burst: burstManifest,
+  wrench: wrenchManifest,
   clock: clockManifest,
   calendar: calendarManifest,
   tasks: tasksManifest,

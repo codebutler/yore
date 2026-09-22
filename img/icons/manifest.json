@@ -2005,7 +2005,10 @@
     "tama.svg",
     "tic80.svg",
     "wasm4.svg",
-    "wine.svg"
+    "wine.svg",
+    "wrench-button.svg",
+    "wrench-label.svg",
+    "wrench.svg"
   ],
   "dotto": [
     "adhesive_bandage.svg",

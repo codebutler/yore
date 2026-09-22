@@ -1,0 +1,444 @@
+// Wrench document model — pure, bun-tested, no DOM/VFS at load.
+//
+// One userFS record per project: `type: "wrench"`, body = the JSON below.
+// `id` is stable identity (selection, retention, undo); `name` is the
+// user-facing + code-facing identifier. Array order is z-order.
+//
+//   { "version": 1,
+//     "form": { "name": "Form1", "caption": "Form1", "width": 480, "height": 320,
+//               "resizable": true, "backColor": null },
+//     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
+//                     "tabIndex", "props": { … } } ],
+//     "code": "class Form1 is Form {\n}\n" }
+//
+// Every edit operation is `(doc, …) => doc`: the result is a new document, but
+// every control the operation did not touch is the SAME object as before, so a
+// store can hand identity-retained rows to `each()` / `DesignSurface`.
+
+import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
+
+export const FORM_VERSION = 1 as const;
+/** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
+export const GRID = 10;
+export const SAVE_DEBOUNCE_MS = 400;
+/** A form cannot shrink below this (the surface grip would otherwise hide
+ *  every control behind a 10×10 artboard). */
+export const FORM_MIN = { width: 100, height: 60 } as const;
+export const DEFAULT_FORM_SIZE = { width: 480, height: 320 } as const;
+
+/** Inside a Wren method a lowercase bare identifier is a getter send to
+ *  `this`; a capitalized one resolves as a module variable — which is how
+ *  `Text1` reaches the control object. So names must start uppercase. */
+export const NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
+
+export type PropValue = string | number | boolean | null;
+
+export interface FormSpec {
+  readonly name: string;
+  readonly caption: string;
+  /** Client area, px. */
+  readonly width: number;
+  readonly height: number;
+  readonly resizable: boolean;
+  /** null = theme. */
+  readonly backColor: string | null;
+}
+
+export interface ControlSpec {
+  readonly id: string;
+  readonly type: string;
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly tabIndex: number;
+  readonly props: Readonly<Record<string, PropValue>>;
+}
+
+export interface FormDoc {
+  readonly version: typeof FORM_VERSION;
+  readonly form: FormSpec;
+  readonly controls: readonly ControlSpec[];
+  /** The form's whole Wren module. */
+  readonly code: string;
+}
+
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export class FormParseError extends Error {
+  override readonly name = "FormParseError";
+}
+
+export function defaultCode(formName: string): string {
+  return `class ${formName} is Form {\n}\n`;
+}
+
+export function blankForm(): FormDoc {
+  return {
+    version: FORM_VERSION,
+    form: {
+      name: "Form1",
+      caption: "Form1",
+      width: DEFAULT_FORM_SIZE.width,
+      height: DEFAULT_FORM_SIZE.height,
+      resizable: true,
+      backColor: null,
+    },
+    controls: [],
+    code: defaultCode("Form1"),
+  };
+}
+
+// ── Naming ────────────────────────────────────────────────────────────────
+
+/** `Command1`, `Command2`, … — the first free ordinal for the type's prefix,
+ *  counting every existing name (any type) so two types sharing a prefix
+ *  can never collide. */
+export function nextName(type: string, controls: readonly ControlSpec[]): string {
+  const prefix = controlType(type).namePrefix;
+  const taken = new Set(controls.map((c) => c.name));
+  for (let n = 1; ; n++) {
+    const name = `${prefix}${n}`;
+    if (!taken.has(name)) return name;
+  }
+}
+
+/** A readable reason the name is unusable, or null when it is fine. */
+export function validateName(
+  name: string,
+  controls: readonly ControlSpec[],
+  selfId: string | null = null,
+  formName: string | null = null,
+): string | null {
+  if (!NAME_RE.test(name))
+    return "Names start with a capital letter and use only letters, digits, and underscores.";
+  if (formName !== null && name === formName) return `${name} is the form's name.`;
+  if (controls.some((c) => c.name === name && c.id !== selfId))
+    return `There is already a control named ${name}.`;
+  return null;
+}
+
+export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
+  const reason = validateName(name, doc.controls, id, doc.form.name);
+  if (reason) throw new Error(reason);
+  return mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
+}
+
+// ── Geometry helpers ──────────────────────────────────────────────────────
+
+function clampRect(rect: Rect, type: string, form: FormSpec): Rect {
+  const min = controlType(type).minSize;
+  const width = Math.max(min.width, Math.min(rect.width, form.width));
+  const height = Math.max(min.height, Math.min(rect.height, form.height));
+  const x = Math.max(0, Math.min(rect.x, form.width - width));
+  const y = Math.max(0, Math.min(rect.y, form.height - height));
+  return { x, y, width, height };
+}
+
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+function mapControl(doc: FormDoc, id: string, fn: (c: ControlSpec) => ControlSpec): FormDoc {
+  let changed = false;
+  const controls = doc.controls.map((c) => {
+    if (c.id !== id) return c;
+    const next = fn(c);
+    if (next !== c) changed = true;
+    return next;
+  });
+  return changed ? { ...doc, controls } : doc;
+}
+
+export function controlById(doc: FormDoc, id: string): ControlSpec | undefined {
+  return doc.controls.find((c) => c.id === id);
+}
+
+export function newControlId(): string {
+  return "c_" + Math.random().toString(36).slice(2, 10);
+}
+
+// ── Edit operations ───────────────────────────────────────────────────────
+
+export interface AddControlOptions {
+  /** Omit width/height (a click-to-place) to take the type's default size. */
+  readonly rect: { x: number; y: number; width?: number; height?: number };
+  readonly id?: string;
+}
+
+/** Appends a control of `type` on top (last = frontmost), named by `nextName`,
+ *  sized to the type's default when the rect carries no size, clamped to the
+ *  form and the type's minimum. */
+export function addControl(
+  doc: FormDoc,
+  type: string,
+  options: AddControlOptions,
+): { doc: FormDoc; control: ControlSpec } {
+  const kind = controlType(type);
+  const name = nextName(type, doc.controls);
+  const rect = clampRect(
+    {
+      x: options.rect.x,
+      y: options.rect.y,
+      width: options.rect.width ?? kind.defaultSize.width,
+      height: options.rect.height ?? kind.defaultSize.height,
+    },
+    type,
+    doc.form,
+  );
+  const control: ControlSpec = {
+    id: options.id ?? newControlId(),
+    type,
+    name,
+    ...rect,
+    tabIndex: doc.controls.length,
+    props: kind.defaultProps(name),
+  };
+  return { doc: { ...doc, controls: [...doc.controls, control] }, control };
+}
+
+export function moveControls(
+  doc: FormDoc,
+  ids: readonly string[],
+  dx: number,
+  dy: number,
+): FormDoc {
+  if ((!dx && !dy) || !ids.length) return doc;
+  const wanted = new Set(ids);
+  let changed = false;
+  const controls = doc.controls.map((c) => {
+    if (!wanted.has(c.id)) return c;
+    const rect = clampRect({ ...c, x: c.x + dx, y: c.y + dy }, c.type, doc.form);
+    if (sameRect(rect, c)) return c;
+    changed = true;
+    return { ...c, ...rect };
+  });
+  return changed ? { ...doc, controls } : doc;
+}
+
+export function resizeControl(doc: FormDoc, id: string, rect: Rect): FormDoc {
+  return mapControl(doc, id, (c) => {
+    const next = clampRect(rect, c.type, doc.form);
+    return sameRect(next, c) ? c : { ...c, ...next };
+  });
+}
+
+export function deleteControls(doc: FormDoc, ids: readonly string[]): FormDoc {
+  const wanted = new Set(ids);
+  const controls = doc.controls.filter((c) => !wanted.has(c.id));
+  if (controls.length === doc.controls.length) return doc;
+  // tabIndex stays dense so a later control keeps its keyboard order.
+  return {
+    ...doc,
+    controls: controls.map((c, i) => (c.tabIndex === i ? c : { ...c, tabIndex: i })),
+  };
+}
+
+export function setProp(doc: FormDoc, id: string, key: string, value: PropValue): FormDoc {
+  return mapControl(doc, id, (c) =>
+    c.props[key] === value ? c : { ...c, props: { ...c.props, [key]: value } },
+  );
+}
+
+export type FormPropKey = keyof FormSpec;
+
+/** Width/height are clamped to `FORM_MIN`; controls that no longer fit are
+ *  pulled back inside (a form never hides a control off its edge). */
+export function setFormProp<K extends FormPropKey>(
+  doc: FormDoc,
+  key: K,
+  value: FormSpec[K],
+): FormDoc {
+  let next = value;
+  if (key === "width" || key === "height") {
+    const floor = key === "width" ? FORM_MIN.width : FORM_MIN.height;
+    const n = Math.round(Number(value));
+    next = Math.max(floor, Number.isFinite(n) ? n : floor) as FormSpec[K];
+  }
+  if (doc.form[key] === next) return doc;
+  const form = { ...doc.form, [key]: next };
+  if (key !== "width" && key !== "height") return { ...doc, form };
+  const controls = doc.controls.map((c) => {
+    const rect = clampRect(c, c.type, form);
+    return sameRect(rect, c) ? c : { ...c, ...rect };
+  });
+  return { ...doc, form, controls };
+}
+
+export function setCode(doc: FormDoc, code: string): FormDoc {
+  return doc.code === code ? doc : { ...doc, code };
+}
+
+// ── Serialization ─────────────────────────────────────────────────────────
+
+const PROP_ORDER = ["caption", "enabled", "visible"] as const;
+
+function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string, PropValue> {
+  const out: Record<string, PropValue> = {};
+  for (const key of PROP_ORDER) if (key in props) out[key] = props[key];
+  for (const key of Object.keys(props).sort()) if (!(key in out)) out[key] = props[key];
+  return out;
+}
+
+/** Stable key order (so version-history diffs are line-clean), two-space
+ *  indent, trailing newline. */
+export function serializeForm(doc: FormDoc): string {
+  const ordered = {
+    version: doc.version,
+    form: {
+      name: doc.form.name,
+      caption: doc.form.caption,
+      width: doc.form.width,
+      height: doc.form.height,
+      resizable: doc.form.resizable,
+      backColor: doc.form.backColor,
+    },
+    controls: doc.controls.map((c) => ({
+      id: c.id,
+      type: c.type,
+      name: c.name,
+      x: c.x,
+      y: c.y,
+      width: c.width,
+      height: c.height,
+      tabIndex: c.tabIndex,
+      props: orderedProps(c.props),
+    })),
+    code: doc.code,
+  };
+  return JSON.stringify(ordered, null, 2) + "\n";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function num(value: unknown, what: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value))
+    throw new FormParseError(`${what} must be a number.`);
+  return value;
+}
+
+function str(value: unknown, what: string): string {
+  if (typeof value !== "string") throw new FormParseError(`${what} must be a string.`);
+  return value;
+}
+
+function propValue(value: unknown, what: string): PropValue {
+  if (value === null || ["string", "number", "boolean"].includes(typeof value))
+    return value as PropValue;
+  throw new FormParseError(`${what} must be a string, number, boolean, or null.`);
+}
+
+function parseControl(raw: unknown, index: number): ControlSpec {
+  const at = `controls[${index}]`;
+  if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
+  const type = str(raw.type, `${at}.type`);
+  if (!CONTROL_TYPES.some((k) => k.type === type))
+    throw new FormParseError(
+      `Unknown control type "${type}" at ${at}. This file may need a newer Wrench.`,
+    );
+  const kind = controlType(type);
+  const props: Record<string, PropValue> = {};
+  const rawProps = raw.props ?? {};
+  if (!isRecord(rawProps)) throw new FormParseError(`${at}.props must be an object.`);
+  for (const [key, value] of Object.entries(rawProps))
+    props[key] = propValue(value, `${at}.props.${key}`);
+  const name = str(raw.name, `${at}.name`);
+  return {
+    id: str(raw.id, `${at}.id`),
+    type,
+    name,
+    x: num(raw.x, `${at}.x`),
+    y: num(raw.y, `${at}.y`),
+    width: num(raw.width, `${at}.width`),
+    height: num(raw.height, `${at}.height`),
+    tabIndex: typeof raw.tabIndex === "number" ? raw.tabIndex : index,
+    props: { ...kind.defaultProps(name), ...props },
+  };
+}
+
+/** Validates and migrates by `version`. An empty body is a blank Form1 (the
+ *  manifest's `defaultRecord` and the draft body both start empty so the
+ *  registry-loaded manifest stays import-light). */
+export function parseForm(text: string): FormDoc {
+  if (!text.trim()) return blankForm();
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (err) {
+    throw new FormParseError(`Not a Wrench project: ${(err as Error).message}`);
+  }
+  if (!isRecord(raw)) throw new FormParseError("Not a Wrench project: the body is not an object.");
+  const version = raw.version;
+  if (version !== FORM_VERSION)
+    throw new FormParseError(
+      `Unsupported Wrench project version ${String(version)} (this Wrench reads version ${FORM_VERSION}).`,
+    );
+  if (!isRecord(raw.form)) throw new FormParseError("form must be an object.");
+  const blank = blankForm().form;
+  const form: FormSpec = {
+    name: str(raw.form.name ?? blank.name, "form.name"),
+    caption: str(raw.form.caption ?? blank.caption, "form.caption"),
+    width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
+    height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
+    resizable: raw.form.resizable === undefined ? blank.resizable : Boolean(raw.form.resizable),
+    backColor: raw.form.backColor == null ? null : str(raw.form.backColor, "form.backColor"),
+  };
+  if (!NAME_RE.test(form.name))
+    throw new FormParseError(`form.name "${form.name}" is not a valid name.`);
+  const rawControls = raw.controls ?? [];
+  if (!Array.isArray(rawControls)) throw new FormParseError("controls must be an array.");
+  const controls = rawControls.map(parseControl);
+  const ids = new Set<string>();
+  for (const c of controls) {
+    if (ids.has(c.id)) throw new FormParseError(`Duplicate control id "${c.id}".`);
+    ids.add(c.id);
+  }
+  const code = raw.code === undefined ? defaultCode(form.name) : str(raw.code, "code");
+  return { version: FORM_VERSION, form, controls, code };
+}
+
+/**
+ * Turn a VFS read into a document. An empty body is a blank Form1; a thrown
+ * read is not. Callers that treat a failure as `""` will parse a blank project
+ * and then save it back over the real file.
+ */
+export function documentFromRead(
+  outcome: { ok: true; text: string } | { ok: false; error: unknown },
+): { ok: true; doc: FormDoc } | { ok: false; message: string } {
+  if (!outcome.ok) {
+    const message = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
+    return { ok: false, message: message || "The project could not be read." };
+  }
+  try {
+    return { ok: true, doc: parseForm(outcome.text) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, message };
+  }
+}
+
+// ── Presentation helpers (pure) ───────────────────────────────────────────
+
+export function pathLabel(path: string | null | undefined): string {
+  if (!path) return "Untitled.wrench";
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+/** The status-bar readout: the selection's name + geometry, or the form's. */
+export function selectionLabel(doc: FormDoc, selection: readonly string[]): string {
+  const selected = doc.controls.filter((c) => selection.includes(c.id));
+  if (selected.length === 1) {
+    const c = selected[0]!;
+    return `${c.name} — ${c.x}, ${c.y} × ${c.width} × ${c.height}`;
+  }
+  if (selected.length > 1) return `${selected.length} controls selected`;
+  return `${doc.form.name} — ${doc.form.width} × ${doc.form.height}`;
+}

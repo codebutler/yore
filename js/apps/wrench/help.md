@@ -27,21 +27,29 @@ save the whole project as one `.wrench` file.
 Controls are named automatically. Names start with a capital letter because
 that is how code will reach them later (`Command1_Click`).
 
+## Toolbar
+
+Wrench has no menu bar. The toolbar holds **Undo**, **Redo**, **Delete**, the
+**Toolbox** and **Properties** panel toggles, and **Help** — hover a button for
+its name.
+
 ## Panels
 
-- **View ▸ Toolbox** shows or hides the Toolbox; drag its header to dock it
-  elsewhere. **View ▸ Reset Layout** restores the default arrangement. The
-  arrangement is remembered across sessions.
+- The **Toolbox** and **Properties** toolbar buttons show or hide those
+  panels; drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
+  in the title menu restores the default arrangement. The arrangement is
+  remembered across sessions.
 
 ## Files
 
-- Make a new project from the desktop **New** menu, **File ▸ New Project**, or
-  by launching Wrench from the Start menu.
+- Make a new project from the desktop **New** menu, **New** in the title
+  menu, or by launching Wrench from the Start menu.
 - New projects start as drafts and keep themselves around across reloads;
   rename a draft (or pick Save from the title menu) to file it under
   `Documents/Wrench`.
-- The title menu (click the filename in the title bar) holds Save, rename,
-  recent files, and other document actions. Edits save automatically.
+- The title menu (click the filename in the title bar) is Wrench's only
+  menu: New, Open, Save, rename, recent files, Revert, and View. Edits save
+  automatically.
 
 ## Coming next
 

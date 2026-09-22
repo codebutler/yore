@@ -383,11 +383,12 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
     },
     load(next) {
       editBase = null;
+      // Clear first: the toolbar's Undo/Redo read the stacks when doc changes.
+      history.clear();
       doc.set(next);
       syncItems(next);
       selection.set([]);
       tool.set({ kind: "pointer" });
-      history.clear();
       history.sync();
     },
     snapshot: () => doc.get(),

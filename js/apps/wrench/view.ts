@@ -1,5 +1,6 @@
-// Wrench IDE body — the toolkit tree for ONE designer window: a MenuButton
-// menubar, a DockLayout with the Toolbox (left) and Properties (right) panels
+// Wrench IDE body — the toolkit tree for ONE designer window: an icon toolbar
+// (no menubar — the window's titlebar document menu is Wrench's only menu), a
+// DockLayout with the Toolbox (left) and Properties (right) panels
 // around a DocumentTabs center holding the `Form1 [Design]` tab (a
 // DesignSurface hosting REAL retained control widgets under its capture
 // layer), and a status bar reading out the selection's name + geometry.
@@ -14,7 +15,6 @@ import {
   Icon,
   Label,
   ListRow,
-  MenuButton,
   PropertyGrid,
   Segmented,
   Select,
@@ -22,6 +22,8 @@ import {
   SplitView,
   StatusBar,
   Toolbar,
+  ToolButton,
+  ToolbarSeparator,
   dockCenter,
   dockLayout,
   dockSplit,
@@ -37,7 +39,6 @@ import {
   type DocumentTab,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
-import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { alertDialog } from "../../dialog.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
@@ -46,9 +47,6 @@ import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./sto
 import type { PropsView } from "./props.ts";
 
 export interface WrenchViewOpts {
-  onNewProject: () => void;
-  onSave: () => void;
-  onClose: () => void;
   onHelp: () => void;
 }
 
@@ -76,35 +74,6 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   cx.action("pointer", () => store.pointerTool());
   cx.action("undo", () => void store.history.undo());
   cx.action("redo", () => void store.history.redo());
-
-  // ── Menubar — only menus whose items are real today ───────────────────────
-  const fileMenu = (): MenuItem[] => [
-    { label: "New Project", action: opts.onNewProject },
-    { label: "Save Project", action: opts.onSave },
-    { separator: true },
-    { label: "Close", action: opts.onClose },
-  ];
-  const editMenu = (): MenuItem[] => [
-    { label: "Undo", disabled: !store.history.canUndo(), action: () => cx.dispatch("undo") },
-    { label: "Redo", disabled: !store.history.canRedo(), action: () => cx.dispatch("redo") },
-    { separator: true },
-    { label: "Select All", action: () => cx.dispatch("select-all") },
-    { separator: true },
-    {
-      label: "Delete",
-      disabled: store.selected.get().length === 0,
-      action: () => cx.dispatch("delete"),
-    },
-  ];
-  const helpMenu = (): MenuItem[] => [{ label: "Wrench Help", action: opts.onHelp }];
-  const menubar = new Toolbar()
-    .flexNone()
-    .children([
-      new MenuButton("File").menu(fileMenu),
-      new MenuButton("Edit").menu(editMenu),
-      new MenuButton("View").menu(() => dock.viewMenuItems()),
-      new MenuButton("Help").menu(helpMenu),
-    ]);
 
   // ── Toolbox: pointer + one row per registry entry ─────────────────────────
   const toolRow = (icon: string, text: string, selected: () => boolean, pick: () => void) =>
@@ -289,6 +258,34 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .minW(0)
     .minH(0);
 
+  // ── Toolbar — direct buttons, no dropdowns. Document verbs (New, Open,
+  // Save As, Revert…) live in the titlebar's document menu. ────────────────
+  const tool = (icon: string, tip: string, run: () => void) =>
+    new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
+  const toolbar = new Toolbar()
+    .flexNone()
+    .children([
+      tool("undo", "Undo", () => cx.dispatch("undo")).bindDisabled(
+        computed(() => (store.doc.get(), !store.history.canUndo())),
+      ),
+      tool("redo", "Redo", () => cx.dispatch("redo")).bindDisabled(
+        computed(() => (store.doc.get(), !store.history.canRedo())),
+      ),
+      new ToolbarSeparator(),
+      tool("delete", "Delete", () => cx.dispatch("delete")).bindDisabled(
+        computed(() => store.selected.get().length === 0),
+      ),
+      new ToolbarSeparator(),
+      tool("toolcase", "Toolbox", () => dock.toggle("toolbox")).bindActive(
+        dock.isVisible("toolbox"),
+      ),
+      tool("settings-cog", "Properties", () => dock.toggle("properties")).bindActive(
+        dock.isVisible("properties"),
+      ),
+      new ToolbarSeparator(),
+      tool("book", "Wrench Help", opts.onHelp),
+    ]);
+
   // ── Keys: one window handler over a pure mapper (typing wins) ─────────────
   window.onKey((event) => {
     const command = wrenchKeyCommand(event);
@@ -322,7 +319,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .child(new Label().bindText(hint).color(fg(0.6)).ellipsis());
 
   window.flexCol().fill().bg(bgWindow()).color(fg());
-  const root = window.children([menubar, dock, statusbar]);
+  const root = window.children([toolbar, dock, statusbar]);
   return { root, dock, surface, tabs, grid };
 }
 

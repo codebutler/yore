@@ -15,7 +15,7 @@ import {
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
-import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { frontmostAppWindow, mountToolkitInstanceWindow, onAppWindowClose } from "../../gui-app.ts";
@@ -114,6 +114,12 @@ export function create() {
     // desktop New entry both start empty and the manifest stays import-light.
     draftBody: { ...WRENCH_RECORD, body: "" },
     open: (p: string) => show(p),
+    // The titlebar document menu is Wrench's only menu: panel visibility and
+    // Reset Layout ride in it the way they do in Burst.
+    extraMenuItems: (win: WinHandle) => [
+      { separator: true },
+      { label: "View", items: () => entryOf(win)?.view.dock.viewMenuItems() ?? [] },
+    ],
   };
 
   let beforeCloseUnsub: (() => void) | null = null;
@@ -187,9 +193,6 @@ export function create() {
     }
     const store = cached?.store ?? createWrenchStore(doc);
 
-    // The view callbacks resolve the entry off this holder, set below once the
-    // entry exists — avoids referencing the still-initializing `win` in build().
-    let entryRef: WrenchEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
         app: "wrench",
@@ -204,12 +207,7 @@ export function create() {
         minHeight: 420,
         isolated: true,
       },
-      (window) =>
-        buildWrenchView(
-          window,
-          store,
-          viewOpts(() => entryRef),
-        ),
+      (window) => buildWrenchView(window, store, viewOpts()),
     );
 
     // First mount only (cache hits skip straight through — the registry is set).
@@ -225,22 +223,13 @@ export function create() {
         unlistenEdit: null,
       };
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
-      entryRef = entry;
       wireOwnerWindow(entry);
     }
     showWindowGroup(win);
   }
 
-  function viewOpts(getEntry: () => WrenchEntry | undefined): WrenchViewOpts {
-    return {
-      onNewProject: () => void newProject(),
-      onSave: () => void flushSave(getEntry()),
-      onClose: () => {
-        const e = getEntry();
-        if (e) void closeWindow(e.win);
-      },
-      onHelp: () => void openHelp(),
-    };
+  function viewOpts(): WrenchViewOpts {
+    return { onHelp: () => void openHelp() };
   }
 
   async function openHelp(): Promise<void> {

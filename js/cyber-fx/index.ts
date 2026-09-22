@@ -18,10 +18,21 @@ export function installCyberFx(): void {
 }
 
 let soundsInstalled = false;
+// Open cues stay off until the font-ready batch has revealed. That batch
+// runs up to 500 ms after fonts load, which can be after the curtain lifts,
+// and those arrivals are boot mounts, not a gesture.
+let bootOpenCues = false;
+
+/** The deferred boot reveals have played. Later window arrivals may tick. */
+export function releaseBootOpenCues(): void {
+  bootOpenCues = true;
+}
+
 /** Sounds arm only after the desktop is revealed, so boot-time mounts
- *  (startup items, restored windows) never tick. */
+ *  (startup items, restored windows) never tick. Open cues wait one step
+ *  longer, for `releaseBootOpenCues`. */
 export function armCyberSounds(): void {
   if (soundsInstalled) return;
   soundsInstalled = true;
-  installCyberSounds();
+  installCyberSounds(() => bootOpenCues);
 }

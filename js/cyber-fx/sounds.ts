@@ -12,17 +12,23 @@ import {
 import { TOPIC_START_MENU_OPENED } from "../taskbar/start-menu.ts";
 import { cyberSounds } from "../window-effects/prefs.ts";
 import { CUES, type CueKind } from "./cues.ts";
-import { createThrottle } from "./throttle.ts";
+import { acceptCue, createThrottle } from "./throttle.ts";
 
 export function playCue(kind: CueKind): void {
   for (const step of CUES[kind]) playSystemTone(step);
 }
 
-export function installCyberSounds(): () => void {
+export function installCyberSounds(openCuesReady: () => boolean = () => true): () => void {
   const allow = createThrottle(80);
   const cue = (kind: CueKind) => {
-    // Nothing unlocks audio at boot; a cue outside a gesture is dropped.
-    if (cyberSounds() && allow(kind) && primeAudioForGesture()) playCue(kind);
+    // Gate before priming and before the throttle. A cue dropped for a
+    // missing gesture, or an open cue still inside the boot reveal, must
+    // not consume the 80 ms window.
+    if (!cyberSounds()) return;
+    if (kind === "open" && !openCuesReady()) return;
+    if (!acceptCue(kind, { enabled: true, openReady: true, primed: primeAudioForGesture() }, allow))
+      return;
+    playCue(kind);
   };
   const offs = [
     // Not yore.window.opened: every frame registers minimized and shows

@@ -26,7 +26,7 @@ import "./anim-speed.ts";
 import { installDesktopHost } from "../sdk/platform/compositor.ts";
 import { init as initWindows } from "./window-manager/index.ts";
 import { initTaskbar } from "./taskbar/index.ts";
-import { armCyberSounds, installCyberFx } from "./cyber-fx/index.ts";
+import { armCyberSounds, installCyberFx, releaseBootOpenCues } from "./cyber-fx/index.ts";
 import { initDesktop } from "./desktop/index.ts";
 import { initDesktopContextMenu } from "./desktop/context-menu.ts";
 import { initWindowShortcuts } from "./window-shortcuts.ts";
@@ -183,7 +183,9 @@ async function startSession() {
 // app-mount.js), so this gate has to be in place before runBootSession mounts
 // the login window. The 500ms batch reveal then catches any fade-in windows.
 installFontReadyReveal(() => {
-  void import("./app-mount.ts").then(({ revealFontReadyWindows }) => revealFontReadyWindows());
+  void import("./app-mount.ts")
+    .then(({ revealFontReadyWindows }) => revealFontReadyWindows())
+    .finally(() => releaseBootOpenCues());
 });
 
 // Gate the system on login: show the boot session (mobile warning + login),

@@ -13,3 +13,19 @@ export function createThrottle(
     return true;
   };
 }
+
+/**
+ * Whether this cue should sound. `allow` runs last, so a cue that is muted,
+ * still inside the boot reveal, or dropped because audio isn't primed does
+ * not consume the throttle window.
+ */
+export function acceptCue(
+  kind: string,
+  gates: { enabled: boolean; openReady: boolean; primed: boolean },
+  allow: (kind: string) => boolean,
+): boolean {
+  if (!gates.enabled) return false;
+  if (kind === "open" && !gates.openReady) return false;
+  if (!gates.primed) return false;
+  return allow(kind);
+}

@@ -11,6 +11,13 @@ import type {
 import { codeEditorCollaborationExtensions } from "./code-editor-collaboration.ts";
 
 type CodeEditorHandle = ReturnType<typeof createCodeEditor>;
+type PendingSearch = "open-search" | "find-next" | "find-previous";
+
+function runSearch(handle: CodeEditorHandle, type: PendingSearch): void {
+  if (type === "open-search") handle.openSearch();
+  else if (type === "find-next") handle.findNext();
+  else handle.findPrevious();
+}
 
 export interface CodeEditorCallbacks {
   readonly onChange: (document: string, userEdit: boolean) => void;
@@ -33,6 +40,7 @@ export class CodeEditorSurface {
   #mounting = false;
   #disposed = false;
   #focusWhenReady = false;
+  #searchWhenReady: PendingSearch[] = [];
 
   constructor(
     private readonly host: HTMLElement,
@@ -88,13 +96,10 @@ export class CodeEditorSurface {
         handle?.redo();
         return null;
       case "open-search":
-        handle?.openSearch();
-        return null;
       case "find-next":
-        handle?.findNext();
-        return null;
       case "find-previous":
-        handle?.findPrevious();
+        if (handle) runSearch(handle, action.type);
+        else this.#searchWhenReady.push(action.type);
         return null;
       case "focus":
         if (handle) handle.focus();
@@ -143,6 +148,7 @@ export class CodeEditorSurface {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#searchWhenReady = [];
     this.#observer.disconnect();
     this.#handle?.destroy();
     this.#handle = null;
@@ -191,6 +197,9 @@ export class CodeEditorSurface {
       this.#state = state;
       this.update(latest);
       this.#observer.disconnect();
+      if (this.#disposed) return;
+      const queued = this.#searchWhenReady.splice(0);
+      for (const type of queued) runSearch(handle, type);
       if (this.#focusWhenReady) {
         this.#focusWhenReady = false;
         handle.focus();

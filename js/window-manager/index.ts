@@ -2,17 +2,12 @@
 // browser realization lives in sdk/platform/renderer.
 
 import { CELL } from "../state.ts";
-import { emit as busEmit } from "../bus.ts";
+import { desktopWindows } from "./browser-desktop-window-system.ts";
 import { snapEnabled } from "../window-snap-prefs.ts";
 import { isMobile } from "../mobile.ts";
 import { viewport, onViewportResize } from "../../sdk/platform/viewport.ts";
 import { WindowHandle } from "../../sdk/platform/window.ts";
-import {
-  applyFrameStateFor,
-  frameStateFor,
-  nativeWindowHandle,
-  semanticWindowForHandle,
-} from "./semantic-window.ts";
+import { frameStateFor, nativeWindowHandle, semanticWindowForHandle } from "./semantic-window.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WindowFrameEvent } from "../../sdk/platform/renderer/window-frame-contract.ts";
 import {
@@ -27,45 +22,15 @@ import {
 } from "../../sdk/platform/renderer/window-effects.ts";
 import { fxEnabled } from "../window-effects/prefs.ts";
 import { clearWindowPolicyState } from "./window-policy-state.ts";
-import { TOPIC_WINDOW_CLOSED, type WindowClosedSettlement } from "../window-close-events.ts";
+import type { DesktopWindowRegistration } from "./desktop-window-system.ts";
+import { WINDOW_Z } from "./window-system-constants.ts";
+export { TOPIC_WINDOWS_CHANGED, TOPIC_WINDOW_OPENED } from "./window-system-events.ts";
 
-export const TOPIC_WINDOWS_CHANGED = "yore.windows.changed";
-export const TOPIC_WINDOW_OPENED = "yore.window.opened";
 type WindowIdentity = WindowHandle | Window;
 function frameOf(value: WindowIdentity): WindowHandle {
   return nativeWindowHandle(value);
 }
-export const Z = Object.freeze({
-  background: 0,
-  desktop: 10,
-  sticky: 50,
-  windowBase: 100,
-  alwaysOnTop: 700,
-  modal: 800,
-  taskbar: 1000,
-  vignette: 1800,
-  dialog: 100500,
-  saver: 100600,
-  lock: 100700,
-});
-let nextWin = Z.windowBase;
-export function nextWindowZ(): number {
-  nextWin++;
-  if (nextWin >= Z.alwaysOnTop) nextWin = Z.windowBase;
-  return nextWin;
-}
-let nextSticky = Z.sticky;
-export function nextStickyZ(): number {
-  nextSticky++;
-  if (nextSticky >= Z.windowBase) nextSticky = Z.sticky + 1;
-  return nextSticky;
-}
-let nextAlwaysOnTop = Z.alwaysOnTop;
-export function nextAlwaysOnTopZ(): number {
-  nextAlwaysOnTop++;
-  if (nextAlwaysOnTop >= Z.modal) nextAlwaysOnTop = Z.alwaysOnTop + 1;
-  return nextAlwaysOnTop;
-}
+export const Z = WINDOW_Z;
 
 let clusterReflow: ((group: string) => void) | null = null;
 export function registerReflowCluster(fn: (group: string) => void): void {
@@ -150,267 +115,97 @@ function onChrome(): void {
   reapplyMaximized();
 }
 
-const windows = new Set<WindowHandle>();
-let activationOperation = 0;
-// Owner relationships are window policy state, not renderer attributes. The
-// renderer resolves semantic owner ids at its boundary and reports the
-// interned handles here, where activation can keep owners below their owned
-// dialogs without exposing native elements to programs.
-const windowOwners = new WeakMap<WindowHandle, WindowHandle>();
 const flagDisposers = new WeakMap<WindowHandle, () => void>();
-function emitChange(): void {
-  busEmit(TOPIC_WINDOWS_CHANGED);
-}
-export function registerWindow(frame: WindowHandle): void {
-  if (windows.has(frame)) return;
-  windows.add(frame);
+const registrations = new WeakMap<WindowHandle, DesktopWindowRegistration>();
+export function registerWindow(frame: WindowHandle): DesktopWindowRegistration {
+  const existing = registrations.get(frame);
+  if (existing?.current()) return existing;
+  const semanticWindow = semanticWindowForHandle(frame);
+  if (!semanticWindow) throw new Error("Window handle has no semantic Window");
+  const registration = desktopWindows.register(semanticWindow);
+  registrations.set(frame, registration);
   flagDisposers.set(
     frame,
     frame.onFlagsChange(() => {
       // Transitional native markers still feed window-list consumers while
       // their deferred policy/presentation debts are migrated. Accepted
       // semantic activation owns input-lead selection independently.
-      emitChange();
+      registration.changed();
     }),
   );
-  busEmit(TOPIC_WINDOW_OPENED, frame);
-  emitChange();
+  return registration;
 }
 export function unregisterWindow(frame: WindowHandle): void {
-  if (!windows.delete(frame)) return;
-  activationOperation++;
-  clearAppHandlerIf(frame);
+  const registration = registrations.get(frame);
+  if (registration) unregisterRegistration(frame, registration);
+}
+function unregisterRegistration(
+  frame: WindowHandle,
+  registration: DesktopWindowRegistration,
+): void {
+  if (!registration.current()) return;
   flagDisposers.get(frame)?.();
   flagDisposers.delete(frame);
-  windowOwners.delete(frame);
-  const semanticWindow = semanticWindowForHandle(frame);
-  if (semanticWindow) clearWindowPolicyState(semanticWindow);
-  emitChange();
+  if (registrations.get(frame) === registration) registrations.delete(frame);
+  clearWindowPolicyState(registration.window);
+  registration.unregister();
 }
 export function listWindowHandles(): WindowHandle[] {
-  return [...windows];
+  return desktopWindows
+    .windows()
+    .map(nativeWindowHandle)
+    .filter((frame) => registrations.get(frame)?.current() === true);
 }
 export function listSemanticWindows(): Window[] {
   // A window removed from the DOM by something other than its handle leaves
   // the registry only once the disconnect observer runs; skip it until then,
   // since its semantic Window is already unmounted and cannot answer.
-  return listWindowHandles()
-    .map(semanticWindowForHandle)
-    .filter((v): v is Window => v !== null && v.lifecycle === "mounted");
+  return desktopWindows.windows().filter((win) => win.lifecycle === "mounted");
 }
 
-let activeStack: WindowHandle[] = [];
+/** Exact browser-policy lifetime for action scheduling and close settlement. */
+export function windowRegistration(value: WindowIdentity): DesktopWindowRegistration | null {
+  const semanticWindow = semanticWindowForHandle(frameOf(value));
+  return semanticWindow ? desktopWindows.registration(semanticWindow) : null;
+}
+
 let revealHook: ((frame: WindowHandle) => boolean | void) | null = null;
 export function setWindowRevealHook(fn: (frame: WindowHandle) => boolean | void): void {
   revealHook = fn;
 }
-function members(frame: WindowHandle): WindowHandle[] {
-  const group = frame.group();
-  return group ? listWindowHandles().filter((m) => m.group() === group) : [frame];
-}
-function shadows(a: WindowHandle, b: WindowHandle): boolean {
-  const x = a.frame(),
-    y = b.frame(),
-    s = 2;
-  return (
-    (y.left < x.left + x.width + s &&
-      y.left + y.width > x.left + x.width &&
-      y.top < x.top + x.height + s &&
-      y.top + y.height > x.top + s) ||
-    (y.left < x.left + x.width + s &&
-      y.left + y.width > x.left + s &&
-      y.top < x.top + x.height + s &&
-      y.top + y.height > x.top + x.height)
-  );
-}
-function shadowOrder(input: WindowHandle[]): WindowHandle[] {
-  if (input.length < 2) return input;
-  const indeg = new Map(input.map((m) => [m, 0]));
-  const edges = new Map(input.map((m) => [m, [] as WindowHandle[]]));
-  for (const a of input)
-    for (const b of input)
-      if (a !== b && shadows(a, b)) {
-        edges.get(a)!.push(b);
-        indeg.set(b, indeg.get(b)! + 1);
-      }
-  const ready = input.filter((m) => indeg.get(m) === 0),
-    out: WindowHandle[] = [];
-  while (ready.length) {
-    const m = ready.shift()!;
-    out.push(m);
-    for (const b of edges.get(m)!) if (indeg.set(b, indeg.get(b)! - 1).get(b) === 0) ready.push(b);
-  }
-  return out.length === input.length ? out : input;
-}
-function ownerChain(frame: WindowHandle): WindowHandle[] {
-  const chain: WindowHandle[] = [];
-  const seen = new Set<WindowHandle>();
-  for (
-    let owner = windowOwners.get(frame);
-    owner && !seen.has(owner);
-    owner = windowOwners.get(owner)
-  ) {
-    seen.add(owner);
-    if (!windows.has(owner)) break;
-    chain.unshift(owner);
-  }
-  return chain;
-}
-function ownedDescendants(frame: WindowHandle): WindowHandle[] {
-  const out: WindowHandle[] = [];
-  let frontier = [frame];
-  while (frontier.length) {
-    const next: WindowHandle[] = [];
-    for (const candidate of windows) {
-      if (candidate === frame || out.includes(candidate)) continue;
-      const owner = windowOwners.get(candidate);
-      if (!owner || !frontier.includes(owner)) continue;
-      out.push(candidate);
-      next.push(candidate);
-    }
-    frontier = next;
-  }
-  return out;
-}
-export function bringToFront(value: WindowIdentity): ReturnType<typeof applyFrameStateFor> | null {
+export function bringToFront(value: WindowIdentity): ReturnType<Window["applyFrameState"]> | null {
   const frame = frameOf(value);
-  if (!windows.has(frame)) return null;
-  const operation = ++activationOperation;
-  const ownsOperation = () => operation === activationOperation && windows.has(frame);
+  const semanticWindow = semanticWindowForHandle(frame);
+  if (!semanticWindow || !registrations.get(frame)?.current()) return null;
   if (revealHook && frameStateFor(frame).offDesktop) revealHook(frame);
-  if (!ownsOperation()) return null;
-  const group = members(frame);
-  const ordered = group.some((member) => member.independentStack())
-    ? [...group.filter((member) => member !== frame), frame]
-    : shadowOrder(
-        group
-          .slice()
-          .sort((a, b) => a.frame().left + a.frame().top - b.frame().left - b.frame().top),
-      );
-  const orderedSet = new Set(ordered);
-  const raiseUnder = ownerChain(frame).filter((owner) => !orderedSet.has(owner));
-  const raiseOver = ownedDescendants(frame).filter((owned) => !orderedSet.has(owned));
-  const deactivated: Array<ReturnType<typeof applyFrameStateFor>> = [];
-  for (const item of windows) {
-    if (!ownsOperation()) return null;
-    if (!orderedSet.has(item) && frameStateFor(item).active) {
-      const transition = applyFrameStateFor(item, { active: false });
-      if (!transition.current() || !ownsOperation()) return null;
-      deactivated.push(transition);
-    }
-  }
-  const activated: Array<{
-    item: WindowHandle;
-    transition: ReturnType<typeof applyFrameStateFor>;
-  }> = [];
-  let frameTransition: ReturnType<typeof applyFrameStateFor> | null = null;
-  for (const item of [...raiseUnder, ...ordered, ...raiseOver]) {
-    if (!ownsOperation() || !windows.has(item)) return null;
-    item.setFrame({
-      zIndex: frameStateFor(item).pinned
-        ? nextStickyZ()
-        : item.alwaysOnTop()
-          ? nextAlwaysOnTopZ()
-          : nextWindowZ(),
-    });
-    if (!ownsOperation() || !windows.has(item)) return null;
-    if (orderedSet.has(item)) {
-      const transition = applyFrameStateFor(item, { active: true, attention: false });
-      if (!transition.current() || !ownsOperation()) return null;
-      if (item === frame) {
-        frameTransition = transition;
-      }
-      activated.push({ item, transition });
-    }
-  }
-  if (
-    !frameTransition?.current() ||
-    !ownsOperation() ||
-    deactivated.some((transition) => !transition.current()) ||
-    activated.some(({ transition }) => !transition.current())
-  )
-    return null;
-  for (const { item } of activated) {
-    activeStack = activeStack.filter((member) => member !== item);
-    activeStack.push(item);
-  }
-  syncActiveAppHandler(frame);
-  if (!frameTransition.current() || !ownsOperation()) return null;
-  return {
-    state: frameTransition.state,
-    revision: frameTransition.revision,
-    current: () =>
-      frameTransition.current() &&
-      ownsOperation() &&
-      deactivated.every((transition) => transition.current()) &&
-      activated.every(({ transition }) => transition.current()),
-  };
+  if (!registrations.get(frame)?.current()) return null;
+  return desktopWindows.bringToFront(semanticWindow);
 }
 export const activateWindow = bringToFront;
 export function focusPrevious(): void {
-  for (let i = activeStack.length - 1; i >= 0; i--) {
-    const m = activeStack[i];
-    if (
-      windows.has(m) &&
-      !frameStateFor(m).pinned &&
-      !frameStateFor(m).offDesktop &&
-      !frameStateFor(m).minimized
-    ) {
-      bringToFront(m);
-      return;
-    }
-  }
-  const visible = listWindowHandles().filter(
-    (m) => !frameStateFor(m).pinned && !frameStateFor(m).offDesktop && !frameStateFor(m).minimized,
-  );
-  visible.sort(
-    (a, b) =>
-      (semanticWindowForHandle(b)?.authoredGeometry().zIndex ?? 0) -
-      (semanticWindowForHandle(a)?.authoredGeometry().zIndex ?? 0),
-  );
-  if (visible[0]) bringToFront(visible[0]);
+  desktopWindows.focusPrevious();
 }
 export function removeFromActiveStack(value: WindowIdentity): void {
-  const frame = frameOf(value);
-  activeStack = activeStack.filter((m) => m !== frame);
-  clearAppHandlerIf(frame);
+  const semanticWindow = semanticWindowForHandle(frameOf(value));
+  if (semanticWindow) desktopWindows.removeFromActiveStack(semanticWindow);
 }
 export function activeWindow(): WindowHandle | null {
-  for (let i = activeStack.length - 1; i >= 0; i--) {
-    const m = activeStack[i];
-    if (windows.has(m) && !frameStateFor(m).pinned && !frameStateFor(m).minimized) return m;
-  }
-  return null;
+  const semanticWindow = desktopWindows.activeWindow();
+  return semanticWindow ? nativeWindowHandle(semanticWindow) : null;
 }
 export function activeWindowHandle(): WindowHandle | null {
   return activeWindow();
 }
 export function activeWindowGroup(): string | null {
-  return activeWindow()?.group() ?? null;
+  return desktopWindows.activeGroup();
 }
 export function frontmostWindow(app: string): WindowHandle | null {
-  for (let i = activeStack.length - 1; i >= 0; i--)
-    if (windows.has(activeStack[i]) && activeStack[i].app() === app) return activeStack[i];
-  const all = listWindowHandles().filter((m) => m.app() === app && !frameStateFor(m).closed);
-  return all.find((m) => !frameStateFor(m).minimized) ?? all.at(-1) ?? null;
-}
-
-let selectedInputLead: Window | null = null;
-function syncActiveAppHandler(frame: WindowHandle): void {
-  const lead = frame.group() ? (members(frame).find((m) => m.clusterLead()) ?? frame) : frame;
-  const semanticLead = semanticWindowForHandle(lead);
-  if (selectedInputLead === semanticLead) return;
-  selectedInputLead?.selectInputLead(false);
-  selectedInputLead = semanticLead;
-  selectedInputLead?.selectInputLead(true);
-}
-function clearAppHandlerIf(frame: WindowHandle): void {
-  if (selectedInputLead !== semanticWindowForHandle(frame)) return;
-  selectedInputLead?.selectInputLead(false);
-  selectedInputLead = null;
+  const semanticWindow = desktopWindows.frontmost(app);
+  return semanticWindow ? nativeWindowHandle(semanticWindow) : null;
 }
 export function notifyWindowDeactivated(value: WindowIdentity): void {
-  clearAppHandlerIf(frameOf(value));
+  const semanticWindow = semanticWindowForHandle(frameOf(value));
+  if (semanticWindow) desktopWindows.notifyDeactivated(semanticWindow);
 }
 export function clampToViewport(
   frame: WindowHandle,
@@ -426,7 +221,7 @@ export function clampToViewport(
 }
 function clampAllWindows(): void {
   const wa = workingArea();
-  for (const m of windows) {
+  for (const m of listWindowHandles()) {
     if (frameStateFor(m).minimized || frameStateFor(m).maximized || m.flag("snapped")) continue;
     const f = m.frame(),
       left = Math.max(wa.left, Math.min(Math.max(wa.left, wa.right - (f.width || 200)), f.left)),
@@ -436,7 +231,7 @@ function clampAllWindows(): void {
 }
 function reapplyMaximized(): void {
   const wa = workingArea();
-  for (const m of windows) {
+  for (const m of listWindowHandles()) {
     if (frameStateFor(m).minimized) continue;
     if (frameStateFor(m).maximized) {
       m.setFrame({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
@@ -453,15 +248,8 @@ function reapplyMaximized(): void {
 }
 
 export function bindWindowFrame(semanticWindow: Window, frame: WindowHandle): void {
-  registerWindow(frame);
-  frame.onDisconnect(() => unregisterWindow(frame));
-  semanticWindow.setGeometry({
-    zIndex: frameStateFor(frame).pinned
-      ? nextStickyZ()
-      : frame.alwaysOnTop()
-        ? nextAlwaysOnTopZ()
-        : nextWindowZ(),
-  });
+  const registration = registerWindow(frame);
+  frame.onDisconnect(() => unregisterRegistration(frame, registration));
   semanticWindow.setDragClamp((left, top) => clampToViewport(frame, left, top));
   semanticWindow.setSnapToGrid(snapEnabled);
   // Bound last so a cluster drop snaps geometry before this decoration
@@ -540,10 +328,8 @@ export function init(): void {
   const first = listWindowHandles().find(
     (m) => !frameStateFor(m).minimized && !frameStateFor(m).pinned,
   );
-  if (first) {
-    applyFrameStateFor(first, { active: true });
-    syncActiveAppHandler(first);
-  }
+  const semanticWindow = first ? semanticWindowForHandle(first) : null;
+  if (semanticWindow) desktopWindows.bringToFront(semanticWindow);
 }
 
 registerWindowFrameDetachBridge((frame) => {
@@ -552,45 +338,25 @@ registerWindowFrameDetachBridge((frame) => {
   // disconnect boundary. app-mount's earlier disconnect owner disposes the
   // MountedWidgetTree first, so subscribers observe a completed lifetime and
   // never need a post-disposal handle lookup.
-  const appWindow = semanticWindowForHandle(frame);
-  if (appWindow) {
+  const registration = registrations.get(frame);
+  if (registration?.current()) {
+    const settle = registration.detachedSettlement();
     let stop = () => {};
     stop = frame.onDisconnect(() => {
       stop();
-      busEmit(TOPIC_WINDOW_CLOSED, {
-        window: appWindow,
-        disposition: "detached",
-      } satisfies WindowClosedSettlement);
+      settle();
     });
   }
-  // Registry and activation bookkeeping remain pre-removal mechanics.
+  // Pre-removal cleanup is deliberately non-terminal. The exact registration
+  // is unregistered by the real disconnect observer after mounted disposal.
   removeFromActiveStack(frame);
-  unregisterWindow(frame);
 });
 registerWindowFrameOwnerBridge((frame, owner) => {
-  if (owner === null || owner === frame) {
-    windowOwners.delete(frame);
-    return;
-  }
-  for (
-    let ancestor: WindowHandle | undefined = owner;
-    ancestor;
-    ancestor = windowOwners.get(ancestor)
-  ) {
-    if (ancestor === frame) return;
-  }
-  windowOwners.set(frame, owner);
+  const semanticWindow = semanticWindowForHandle(frame);
+  if (!semanticWindow) return;
+  desktopWindows.setOwner(semanticWindow, owner ? semanticWindowForHandle(owner) : null);
 });
 registerDesktopPointerBridge(() => {
-  const operation = ++activationOperation;
-  const ownsOperation = () => operation === activationOperation;
-  for (const frame of Array.from(windows)) {
-    if (!ownsOperation() || !windows.has(frame)) return;
-    if (!frameStateFor(frame).active) continue;
-    const transition = applyFrameStateFor(frame, { active: false });
-    if (!transition.current() || !ownsOperation()) return;
-    notifyWindowDeactivated(frame);
-    if (!transition.current() || !ownsOperation()) return;
-  }
+  desktopWindows.deactivateDesktop();
 });
 setDialogWorkingAreaProvider(workingArea);

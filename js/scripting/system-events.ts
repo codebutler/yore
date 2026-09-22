@@ -21,6 +21,7 @@ import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.ts";
 import { listOwnedTopics } from "./dictionary.ts";
 import { windowAt } from "../../sdk/platform/window.ts";
 import { TOPIC_WINDOW_OPENED } from "../window-manager/index.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).
@@ -92,6 +93,14 @@ function snapshotWindow(winRaw: unknown) {
   };
 }
 
+function snapshotSemanticWindow(appWindow: Window) {
+  return {
+    app: appWindow.app() || null,
+    label: appWindow.label() || null,
+    group: appWindow.group() || null,
+  };
+}
+
 // The VFS conversion typed subscribe's callback as the union of every
 // existing subscriber; the runtime contract is "called with the change
 // event (sometimes absent)". Local structural seam.
@@ -129,8 +138,8 @@ export function installScriptingBridges() {
   );
 
   unsubs.push(
-    busOn(TOPIC_WINDOW_OPENED, (winRaw: unknown) => {
-      busEmit("window.opened", snapshotWindow(winRaw));
+    busOn<Window>(TOPIC_WINDOW_OPENED, (appWindow) => {
+      busEmit("window.opened", snapshotSemanticWindow(appWindow));
     }),
   );
 

@@ -9,6 +9,7 @@ import {
   notifyWindowDeactivated,
   removeFromActiveStack,
   snapRectFor,
+  windowRegistration,
   workingArea,
 } from "./window-manager/index.ts";
 import { saveClusterOpenState } from "./window-manager/cluster.ts";
@@ -34,8 +35,6 @@ import type {
 } from "../sdk/platform/renderer/window-effects.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
-import { TOPIC_WINDOW_CLOSED, type WindowClosedSettlement } from "./window-close-events.ts";
-
 const FADE_MS = 150;
 export const SHOW_HIDE_MS = 500;
 /** A closing window's fade-out (half of SHOW_HIDE_MS — see the compositor's
@@ -57,7 +56,7 @@ function clusterMembers(win: WindowHandle): WindowHandle[] {
 }
 
 function animationState(win: WindowHandle) {
-  return windowAnimationState(win);
+  return windowAnimationState(requiredSemanticWindow(win));
 }
 
 function effects(): WindowEffectsHost {
@@ -95,7 +94,7 @@ export function showWindowGroup(
     if (member.flag("userClosed")) continue;
     const state = animationState(member);
     if (state.hideTimer) {
-      clearTimeout(state.hideTimer);
+      state.hideTimer();
       state.hideTimer = null;
     }
     hidden.set(
@@ -168,6 +167,8 @@ export function hideWindowGroup(
 ): void {
   const win = native(value);
   const semanticWindow = requiredSemanticWindow(win);
+  const registration = windowRegistration(semanticWindow);
+  if (!registration) return;
   if (win.flag("animating")) return;
   if (!opts.skipDirtyCheck && clusterHasDirty(win)) {
     void confirmDiscardChanges(win).then((ok) => {
@@ -187,24 +188,27 @@ export function hideWindowGroup(
     removeFromActiveStack(member);
     notifyWindowDeactivated(member);
     const state = animationState(member);
-    if (state.hideTimer) clearTimeout(state.hideTimer);
-    const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
-      if (state.hideTimer === timer) state.hideTimer = null;
+    state.hideTimer?.();
+    const memberRegistration = windowRegistration(member);
+    if (!memberRegistration) continue;
+    let cancel = () => {};
+    cancel = memberRegistration.delay(SHOW_HIDE_MS, () => {
+      if (state.hideTimer === cancel) state.hideTimer = null;
       if (transition.current())
         completed.set(member, applyFrameStateFor(member, { minimized: true }));
-    }, SHOW_HIDE_MS);
-    state.hideTimer = timer;
+    });
+    state.hideTimer = cancel;
   }
-  setTimeout(() => {
+  registration.delay(SHOW_HIDE_MS, () => {
     if (
       members.length > 0 &&
       members.every((member) => completed.get(member)?.current() === true)
     ) {
       focusPrevious();
       if (members.every((member) => completed.get(member)?.current() === true))
-        notifyWindowClosed(semanticWindow, "retained");
+        registration.retainedSettlement();
     }
-  }, SHOW_HIDE_MS);
+  });
 }
 
 export function destroyWindowGroup(
@@ -215,10 +219,17 @@ export function destroyWindowGroup(
   // Capture semantic identity before native removal synchronously runs every
   // disconnect disposer and may retire the private handle mapping.
   const semanticWindow = requiredSemanticWindow(win);
+  const registration = windowRegistration(semanticWindow);
+  if (!registration) return;
+  const settleDetached = registration.detachedSettlement();
   if (win.flag("animating")) return;
   win.takeModalTeardown()?.();
   win.takeSheetTeardown()?.();
   const members = clusterMembers(win);
+  const registrations = new Map(
+    members.map((member) => [member, windowRegistration(member)] as const),
+  );
+  if ([...registrations.values()].some((memberRegistration) => !memberRegistration)) return;
   const host = effects();
   if (host.hostsEnabled() && !isMobile()) host.dissolve(closeEffect(), members, opts.origin);
   const expected = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
@@ -233,37 +244,65 @@ export function destroyWindowGroup(
     removeFromActiveStack(member);
     notifyWindowDeactivated(member);
   }
-  setTimeout(() => {
-    let complete = members.length > 0;
-    let removed = 0;
+  registration.delay(CLOSE_MS, () => {
+    if (
+      members.length === 0 ||
+      members.some(
+        (member) =>
+          !expected.get(member)?.current() || registrations.get(member)?.current() !== true,
+      )
+    )
+      return;
     for (const member of members) {
-      if (!expected.get(member)?.current()) {
-        complete = false;
-        continue;
-      }
-      clearWindowAnimationState(member);
-      if (!expected.get(member)?.current()) {
-        complete = false;
-        continue;
+      clearWindowAnimationState(requiredSemanticWindow(member));
+    }
+    if (
+      members.some(
+        (member) =>
+          !expected.get(member)?.current() || registrations.get(member)?.current() !== true,
+      )
+    )
+      return;
+
+    const removed = new Set<WindowHandle>();
+    const stops: Array<() => void> = [];
+    let settled = false;
+    const stopWatching = () => {
+      for (const stop of stops.splice(0)) stop();
+    };
+    const settleAfterEveryMount = () => {
+      if (settled || removed.size !== members.length) return;
+      if (members.some((member) => member.isConnected())) return;
+      if (members.some((member) => registrations.get(member)!.window.lifecycle !== "disposed"))
+        return;
+      if (members.some((member) => registrations.get(member)?.current() === true)) return;
+      settled = true;
+      stopWatching();
+      focusPrevious();
+      settleDetached();
+    };
+    for (const member of members) {
+      stops.push(member.onDisconnect(settleAfterEveryMount));
+      stops.push(registrations.get(member)!.onTerminal(settleAfterEveryMount));
+    }
+    for (let index = 0; index < members.length; index++) {
+      const member = members[index];
+      const remaining = members.slice(index);
+      if (
+        remaining.some(
+          (candidate) =>
+            !expected.get(candidate)?.current() || registrations.get(candidate)?.current() !== true,
+        )
+      ) {
+        stopWatching();
+        return;
       }
       member.remove();
-      removed++;
+      removed.add(member);
+      settleAfterEveryMount();
     }
-    if (complete && removed === members.length) {
-      notifyWindowClosed(semanticWindow, "detached");
-      focusPrevious();
-    }
-  }, CLOSE_MS);
-}
-
-function notifyWindowClosed(
-  semanticWindow: Window,
-  disposition: WindowClosedSettlement["disposition"],
-): void {
-  busEmit(TOPIC_WINDOW_CLOSED, {
-    window: semanticWindow,
-    disposition,
-  } satisfies WindowClosedSettlement);
+    settleAfterEveryMount();
+  });
 }
 
 /**
@@ -295,18 +334,21 @@ export function closeWindow(
 
 export function hideSingleWindow(value: WindowIdentity): void {
   const win = native(value);
+  const registration = windowRegistration(win);
+  if (!registration) return;
   const state = animationState(win);
   win.setFlags({ userClosed: true });
   const transition = applyFrameStateFor(win, { closed: true, visible: false, active: false });
   if (!transition.current()) return;
-  if (state.hideTimer) clearTimeout(state.hideTimer);
+  state.hideTimer?.();
   removeFromActiveStack(win);
   notifyWindowDeactivated(win);
-  const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
-    if (state.hideTimer === timer) state.hideTimer = null;
+  let cancel = () => {};
+  cancel = registration.delay(FADE_MS, () => {
+    if (state.hideTimer === cancel) state.hideTimer = null;
     if (transition.current()) applyFrameStateFor(win, { minimized: true });
-  }, FADE_MS);
-  state.hideTimer = timer;
+  });
+  state.hideTimer = cancel;
   const group = win.group();
   if (group) saveClusterOpenState(group);
 }
@@ -314,7 +356,7 @@ export function hideSingleWindow(value: WindowIdentity): void {
 export function showSingleWindow(value: WindowIdentity): void {
   const win = native(value);
   const state = animationState(win);
-  if (state.hideTimer) clearTimeout(state.hideTimer);
+  if (state.hideTimer) state.hideTimer();
   win.setFlags({ userClosed: false });
   const hidden = applyFrameStateFor(win, { closed: false, visible: false, minimized: false });
   if (!hidden.current()) return;

@@ -1,30 +1,29 @@
 // Per-window policy state that must not be stored on the renderer-owned DOM
-// node. The WindowHandle is interned, so this map has the same identity and
-// lifetime as the corresponding window while keeping policy data out of the
-// platform element.
+// node. State follows the semantic Window lifetime across renderer hosts.
 
-import type { WindowHandle } from "../../sdk/platform/window.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { WindowFrameAuthoredGeometry } from "../../sdk/platform/renderer/window-frame-contract.ts";
 
 export interface WindowAnimationState {
-  hideTimer: ReturnType<typeof setTimeout> | null;
+  hideTimer: Dispose | null;
   preMaxRect: Pick<WindowFrameAuthoredGeometry, "left" | "top" | "width" | "height"> | null;
 }
 
-const states = new WeakMap<WindowHandle, WindowAnimationState>();
+const states = new WeakMap<Window, WindowAnimationState>();
 
-export function windowAnimationState(handle: WindowHandle): WindowAnimationState {
-  let state = states.get(handle);
+export function windowAnimationState(win: Window): WindowAnimationState {
+  let state = states.get(win);
   if (!state) {
     state = { hideTimer: null, preMaxRect: null };
-    states.set(handle, state);
+    states.set(win, state);
   }
   return state;
 }
 
-export function clearWindowAnimationState(handle: WindowHandle): void {
-  const state = states.get(handle);
+export function clearWindowAnimationState(win: Window): void {
+  const state = states.get(win);
   if (!state) return;
-  if (state.hideTimer) clearTimeout(state.hideTimer);
-  states.delete(handle);
+  state.hideTimer?.();
+  states.delete(win);
 }

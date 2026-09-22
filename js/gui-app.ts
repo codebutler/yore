@@ -559,7 +559,12 @@ export const floatDockPanel: DockFloatHost = {
       });
     });
     const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
-      if (ownerHandle && windowAt(closing) === ownerHandle) floatDockPanel.close(win);
+      if (!(ownerHandle && windowAt(closing) === ownerHandle)) return;
+      // Owner teardown destroys this window without going through the
+      // DockLayout's float close. Drop the shell first so the close action
+      // cannot dock the panel and persist that.
+      request.onOwnerClose?.();
+      floatDockPanel.close(win);
     });
     floatTeardown.set(win, () => {
       stopFollowing();
@@ -572,6 +577,8 @@ export const floatDockPanel: DockFloatHost = {
     if (!teardown) return;
     floatTeardown.delete(win);
     teardown();
+    // A later closeWindow must not run the float's dock-on-close action.
+    semanticWindowHandle(win)?.setCloseAction(null);
     if (win.lifecycle === "mounted") destroyWindowGroup(win);
   },
 };

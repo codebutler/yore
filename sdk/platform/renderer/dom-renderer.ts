@@ -3059,6 +3059,12 @@ function bindWindowFrameChildren(
   attachment.windowBody = directBodies.length === 1 ? directBodies[0] : null;
 }
 
+/** Drop a pending preserve when `tree` is realizing `id` again. Leaving the
+ *  entry would let its microtask forget the live attachment. */
+export function claimPreservedSubtree<T>(pending: Map<WidgetId, T>, id: WidgetId, tree: T): void {
+  if (pending.get(id) === tree) pending.delete(id);
+}
+
 function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   let existing = tree.attachments.get(snapshot.id);
   if (!existing) {
@@ -3066,6 +3072,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     if (source) existing = adoptSubtree(tree, source, snapshot.id);
   }
   if (existing) {
+    claimPreservedSubtree(preservedSubtrees, snapshot.id, tree);
     complete(tree, existing, snapshot);
     return existing;
   }

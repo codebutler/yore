@@ -53,6 +53,9 @@ export class DockPanelFrame extends Box {
   readonly body: Box;
 
   readonly #items: readonly DockPanelFrameItem[];
+  /** Header tools per panel. The constructor's item list is fixed, so tools
+   *  built later (an inactive tab's first showing) land here. */
+  readonly #itemTools = new Map<string, readonly Widget[]>();
   readonly #active: Signal<string>;
   readonly #header: Box;
   readonly #trailing: Box;
@@ -75,6 +78,7 @@ export class DockPanelFrame extends Box {
     super();
     if (!items.length) throw new Error("DockPanelFrame needs at least one panel");
     this.#items = items;
+    for (const item of items) this.#itemTools.set(item.id, item.tools ?? []);
     this.#active = signal(items.some((item) => item.id === active) ? active : items[0]!.id);
     this.#fromTab = items.length > 1;
     this.flexCol().items("stretch").grow().minW(0).minH(0).bg(buttonColor());
@@ -143,6 +147,15 @@ export class DockPanelFrame extends Box {
     return this.#active.get();
   }
 
+  /** Replace one panel's header tools. Tools built on first activation replace
+   *  the empty list captured when the frame was constructed. */
+  setTools(panel: string, tools: readonly Widget[]): this {
+    if (!this.#itemTools.has(panel)) return this;
+    this.#itemTools.set(panel, tools);
+    if (this.#active.get() === panel) this.#syncTrailing();
+    return this;
+  }
+
   /** Switch the showing panel without rebuilding the frame. */
   setActivePanel(panel: string): this {
     if (!this.#items.some((item) => item.id === panel) || this.#active.get() === panel) return this;
@@ -200,9 +213,8 @@ export class DockPanelFrame extends Box {
 
   /** Hand the active panel's tools back before this frame is disposed. */
   releaseTools(): void {
-    for (const item of this.#items) {
-      for (const tool of item.tools ?? [])
-        if (tool.parent === this.#tools) this.#tools.remove(tool);
+    for (const tools of this.#itemTools.values()) {
+      for (const tool of tools) if (tool.parent === this.#tools) this.#tools.remove(tool);
     }
   }
 
@@ -336,7 +348,7 @@ export class DockPanelFrame extends Box {
 
   #syncTrailing(): void {
     const active = this.#items.find((item) => item.id === this.#active.get()) ?? this.#items[0]!;
-    const wanted = [...(active.tools ?? [])];
+    const wanted = [...(this.#itemTools.get(active.id) ?? [])];
     for (const child of this.#tools.childNodes.slice()) {
       if (!wanted.includes(child as Widget)) this.#tools.remove(child);
     }

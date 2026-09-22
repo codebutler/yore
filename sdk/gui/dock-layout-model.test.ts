@@ -16,6 +16,7 @@ import {
   dockTabs,
   dockFloating,
   dropRect,
+  clampFloatRect,
   floatPanel,
   floatingOf,
   groupsIn,
@@ -613,6 +614,20 @@ describe("floating", () => {
     const fromStrip = floatPanel(pinPanel(burst(), "props"), "props", rect);
     expect(fromStrip.autoHide.right).toEqual([]);
     expect(shape(dockFloating(fromStrip, "props"))).toEqual(shape(burst()));
+  });
+
+  test("clampFloatRect keeps a titlebar inside the work area", () => {
+    const area = { width: 800, height: 600 };
+    const rect = { x: 4000, y: 3000, width: 220, height: 320 };
+    expect(clampFloatRect(rect, area)).toEqual({ x: 768, y: 568, width: 220, height: 320 });
+    expect(clampFloatRect({ x: -400, y: -80, width: 220, height: 320 }, area)).toEqual({
+      x: 0,
+      y: 0,
+      width: 220,
+      height: 320,
+    });
+    expect(clampFloatRect(rect, { width: 0, height: 0 })).toEqual(rect);
+    expect(clampFloatRect({ ...rect, width: 0 }, area)).toEqual({ ...rect, width: 0 });
   });
 
   test("bad geometry and the center token are refused", () => {

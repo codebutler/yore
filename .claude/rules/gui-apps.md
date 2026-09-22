@@ -306,8 +306,11 @@ unwound into stores — the audit that closed it is the reference for what
   settings-network's byte-diff), `PropertyGrid` (the two-column name/value
   inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
-  record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
-  out. Shipped row kinds are `number`, `enum` and `color`; the union is
+  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }`
+  edits out. `cancel` carries the value the gesture opened with, so a consumer
+  that has been applying previews can restore it; only editors that can be
+  abandoned (the color popover's Escape or click-away) ever emit it. Shipped
+  row kinds are `number`, `enum` and `color`; the union is
   additive (Wrench's Properties window grows it with text/boolean/readonly/
   font/list plus per-spec category+description). Structure rebuilds only when
   the SECTIONS change, so a values-only push never rebuilds the row being

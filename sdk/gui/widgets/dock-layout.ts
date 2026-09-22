@@ -6,6 +6,7 @@ import {
   writePersistentValue,
 } from "../../platform/renderer/persistent-storage.ts";
 import type { Rect } from "../../platform/renderer/types.ts";
+import { viewport } from "../../platform/viewport.ts";
 import {
   DOCK_GUIDE_SIZE,
   DOCK_MIN_PX,
@@ -13,6 +14,7 @@ import {
   activatePanel,
   autoHideExtent,
   autoHideSideOf,
+  clampFloatRect,
   closePanel,
   dockFloating,
   dockPanel,
@@ -111,6 +113,9 @@ export interface DockFloatRequest {
   /** The tool window's close button was pressed: the DockLayout docks the
    *  panel back where it floated from, then closes the window. */
   readonly onClose: () => void;
+  /** The owner window is closing. Drop the float without docking it, so the
+   *  persisted arrangement stays floating. */
+  readonly onOwnerClose?: () => void;
 }
 
 /** Mounts and closes floating tool windows. `sdk/gui` cannot mount a window,
@@ -185,6 +190,9 @@ interface FloatShell {
   toolRow: Box | null;
   /** The geometry last applied to or reported by the window. */
   rect: DockFloatRect;
+  /** The layout value this open started against. A later value (close, pin,
+   *  reset, re-dock) means the open must not float the panel when it resolves. */
+  epoch: DockLayoutValue;
   readonly disposers: Dispose[];
   closed: boolean;
 }
@@ -305,6 +313,9 @@ export class DockLayout extends Box {
   readonly #centerSlot: Box;
   readonly #shellHost: Box;
   readonly #park: Box;
+  /** Where a floating panel's live host waits until its tool window exists.
+   *  Not display:none — a parked host would drop scroll, focus, and caret. */
+  readonly #floatHold: Box;
   #guides: GuideOverlay | null = null;
   readonly #stage: Box;
   readonly #strips: Record<DockSide, Box>;
@@ -359,7 +370,8 @@ export class DockLayout extends Box {
       .children([this.#strips.left, this.#stage, this.#strips.right]);
     this.#centerSlot = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
     this.#park = new Box().hidden();
-    this.children([this.#strips.top, middle, this.#strips.bottom, this.#park]);
+    this.#floatHold = new Box().absolute().inset(0).visibility("hidden").pointerEvents("none");
+    this.children([this.#strips.top, middle, this.#strips.bottom, this.#park, this.#floatHold]);
 
     // Only the current mode's value is a dependency: building a panel's
     // content must not subscribe the render to whatever signals it reads.
@@ -613,10 +625,18 @@ export class DockLayout extends Box {
         else moves.push(this.#buildPinned(panel, side, autoHideExtent(value, panel)));
       }
     }
-    // Floating panels whose tool window is up move into it.
+    // Floating panels whose tool window is up move into it. Until that window
+    // exists, stage the live host in the float hold (attached, not
+    // display:none) so a restored float keeps scroll, focus, and caret.
     for (const entry of value.floating) {
       const shell = this.#floats.get(entry.panel);
+      const panelEntry = this.#panels.get(entry.panel);
       if (shell?.body) moves.push(() => this.#placeFloating(shell));
+      else if (panelEntry?.built) {
+        moves.push(() => {
+          if (panelEntry.host.parent !== this.#floatHold) this.#floatHold.child(panelEntry.host);
+        });
+      }
     }
     if (moves.length) {
       this.flush();
@@ -630,7 +650,7 @@ export class DockLayout extends Box {
       const held =
         isPanelVisible(value, id) ||
         (autoHideSideOf(value, id) && this.#pinned.has(id)) ||
-        (floatingOf(value, id) && this.#floats.get(id)?.body);
+        floatingOf(value, id) !== null;
       if (entry.built && !held && entry.host.parent !== this.#park) this.#park.child(entry.host);
     }
     const kept = new Set(next.values());
@@ -678,7 +698,10 @@ export class DockLayout extends Box {
         if (candidate.kind !== "tabs" || claimed.has(candidate)) continue;
         if (candidate.node.panels.join("\u0000") !== panels) continue;
         candidate.node = node;
-        if (node.active !== candidate.widget.activePanel()) this.#entry(node.active);
+        if (node.active !== candidate.widget.activePanel()) {
+          const entry = this.#entry(node.active);
+          if (entry) candidate.widget.setTools(node.active, entry.tools ?? []);
+        }
         candidate.widget.setActivePanel(node.active);
         this.#syncPanes(candidate.widget, node.panels);
         shell = candidate;
@@ -756,7 +779,8 @@ export class DockLayout extends Box {
     });
     const frame = new DockPanelFrame(items, node.active)
       .onActivate((panel) => {
-        this.#entry(panel);
+        const entry = this.#entry(panel);
+        frame.setTools(panel, entry?.tools ?? []);
         this.#syncPanes(frame, node.panels);
         this.#apply((value) => activatePanel(value, panel));
       })
@@ -1546,20 +1570,38 @@ export class DockLayout extends Box {
   #beginFloat(panel: string, rect: DockFloatRect): void {
     if (this.#floats.has(panel)) return;
     this.#entry(panel);
-    this.#openFloat(panel, rect, () => this.#apply((value) => floatPanel(value, panel, rect)));
+    const epoch = this.value();
+    this.#openFloat(panel, rect, epoch, () => {
+      if (this.value() !== epoch) return;
+      this.#apply((value) => floatPanel(value, panel, rect));
+    });
   }
 
   /** Open (or re-open after a reload or mode switch) the tool windows the
    *  value lists, and close the ones it no longer does. */
   #syncFloats(value: DockLayoutValue): void {
     for (const shell of this.#floats.values()) {
-      if (!floatingOf(value, shell.panel) && shell.window) this.#closeFloat(shell);
+      if (floatingOf(value, shell.panel)) continue;
+      if (shell.window) this.#closeFloat(shell);
+      else if (shell.epoch !== value) {
+        // The open was superseded before the window existed. Mark it closed
+        // so the pending promise closes the window instead of floating.
+        shell.closed = true;
+        this.#floats.delete(shell.panel);
+      }
     }
     if (!this.#floatHost || this.lifecycle !== "mounted") return;
     for (const entry of value.floating) {
       const shell = this.#floats.get(entry.panel);
-      if (!shell) this.#openFloat(entry.panel, entry, null);
-      else if (shell.window && !sameRect(shell.rect, entry)) {
+      if (!shell) {
+        const clamped = clampFloatRect(rectOf(entry), viewport());
+        if (!sameRect(clamped, entry)) {
+          // Persist the corrected rect, then let the re-render open it once.
+          this.#apply((current) => moveFloating(current, entry.panel, clamped));
+          return;
+        }
+        this.#openFloat(entry.panel, clamped, value, null);
+      } else if (shell.window && !sameRect(shell.rect, entry)) {
         shell.rect = rectOf(entry);
         shell.window.setGeometry({
           left: entry.x,
@@ -1571,7 +1613,12 @@ export class DockLayout extends Box {
     }
   }
 
-  #openFloat(panel: string, rect: DockFloatRect, onReady: (() => void) | null): void {
+  #openFloat(
+    panel: string,
+    rect: DockFloatRect,
+    epoch: DockLayoutValue,
+    onReady: (() => void) | null,
+  ): void {
     const host = this.#floatHost;
     const owner = this.#ownerWindow();
     const spec = this.#panels.get(panel)?.spec;
@@ -1582,6 +1629,7 @@ export class DockLayout extends Box {
       body: null,
       toolRow: null,
       rect: rectOf(rect),
+      epoch,
       disposers: [],
       closed: false,
     };
@@ -1596,6 +1644,9 @@ export class DockLayout extends Box {
         onClose: () => {
           if (this.#floats.get(panel) === shell) this.dock(panel);
         },
+        onOwnerClose: () => {
+          if (this.#floats.get(panel) === shell) this.#closeFloat(shell);
+        },
       })
       .then(
         (window) => {
@@ -1603,8 +1654,16 @@ export class DockLayout extends Box {
             host.close(window);
             return;
           }
+          const current = this.value();
+          if (current !== shell.epoch && !floatingOf(current, panel)) {
+            shell.closed = true;
+            if (this.#floats.get(panel) === shell) this.#floats.delete(panel);
+            host.close(window);
+            return;
+          }
           this.#wireFloat(shell, window);
-          if (onReady) onReady();
+          if (onReady && this.value() === shell.epoch && !floatingOf(this.value(), panel))
+            onReady();
           else if (floatingOf(this.value(), panel)) this.#placeFloating(shell);
           else this.#closeFloat(shell);
         },

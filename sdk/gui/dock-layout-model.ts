@@ -710,6 +710,38 @@ function floatRect(rect: DockFloatRect): DockFloatRect | null {
   };
 }
 
+/** How much of a floating tool window's titlebar must stay inside the work
+ *  area, so a restored window can still be dragged after the viewport shrinks. */
+const FLOAT_TITLE_MARGIN = 32;
+
+/** Pull `rect` back inside `area` (the shell viewport, in pixels) so its
+ *  titlebar stays reachable. A non-positive area — no viewport installed —
+ *  returns `rect` unchanged. The window is shrunk to the area when it is
+ *  larger, and shifted so at least `margin` pixels of the titlebar remain
+ *  on screen. */
+export function clampFloatRect(
+  rect: DockFloatRect,
+  area: { readonly width: number; readonly height: number },
+  margin = FLOAT_TITLE_MARGIN,
+): DockFloatRect {
+  if (!(area.width > 0) || !(area.height > 0)) return rect;
+  const geometry = floatRect(rect);
+  if (!geometry) return rect;
+  const inset = Math.min(Math.max(0, margin), area.width, area.height);
+  const width = Math.min(geometry.width, Math.max(DOCK_MIN_PX, area.width));
+  const height = Math.min(geometry.height, Math.max(DOCK_MIN_PX, area.height));
+  const maxX = area.width - inset;
+  const maxY = area.height - inset;
+  const minX = Math.min(0, area.width - width);
+  const minY = Math.min(0, area.height - height);
+  return {
+    x: Math.round(Math.min(maxX, Math.max(minX, geometry.x))),
+    y: Math.round(Math.min(maxY, Math.max(minY, geometry.y))),
+    width,
+    height,
+  };
+}
+
 /** Float `panel` in a tool window at `rect` (screen pixels). A docked panel
  *  remembers its slot, as pinning does, so `dockFloating` without a target
  *  returns it there; an auto-hidden one keeps the anchor it was pinned from.

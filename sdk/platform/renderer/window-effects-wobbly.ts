@@ -366,9 +366,9 @@ function finish(run: WobbleRun, restore = true, keep: WobbleMember | null = null
 }
 
 /**
- * The window left the desktop mid-gesture (closed, minimized, workspace
- * switch, or another effect took it). Its composite state is someone else's
- * now — leave it exactly as they set it.
+ * The window left the desktop mid-gesture: disconnected, re-hosted,
+ * minimized, or closed. A workspace switch is `offDesktop`, not this — the
+ * run keeps that member and hands it back on release.
  */
 function memberGone(m: WobbleMember) {
   const compositor = windowEffectsCompositor;
@@ -380,11 +380,45 @@ function memberGone(m: WobbleMember) {
   );
 }
 
-/** Drop a member from the run without handing its pixels back. */
+interface WobbleSkippedHost {
+  _cbSkipPaint?: boolean;
+  _cbSkipInteractive?: boolean;
+  style: { display: string; visibility: string; pointerEvents: string };
+}
+
+/**
+ * Clear a wobble skip. `skip(false)` is the full hand-back (it also asks the
+ * desktop to repaint), but it only sees the window's *current* host. A pane
+ * that hid, minimized, or moved to a new canvas mid-gesture still carries the
+ * skip on the canvas this run captured — `finish` never sees it again, because
+ * the member is already off `run.members`.
+ */
+export function releaseWobbleSkip(
+  host: WobbleSkippedHost,
+  current: WobbleSkippedHost | null,
+  skip: (skipped: boolean) => void,
+): void {
+  if (current === host) {
+    skip(false);
+    return;
+  }
+  host._cbSkipPaint = false;
+  host._cbSkipInteractive = false;
+  if (host.style.display !== "none") {
+    host.style.visibility = "";
+    host.style.pointerEvents = "auto";
+  }
+}
+
+/** Drop a member from the run and hand the host it skipped back. */
 function dropMember(run: WobbleRun, m: WobbleMember) {
   run.members = run.members.filter((x) => x !== m);
   m.unwatchPaint();
   _stage?.gl.deleteTexture(m.tex);
+  const compositor = windowEffectsCompositor;
+  releaseWobbleSkip(m.host, compositor.windowHost(m.win), (skipped) => {
+    compositor.skip(m.win, skipped);
+  });
 }
 
 function frame(run: WobbleRun, now: number) {

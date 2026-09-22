@@ -89,6 +89,8 @@ export interface SlideEntry {
   applyCollab?: () => Promise<void>;
   /** Commit an in-progress stroke before the stack underneath it changes. */
   endPaint?: () => void;
+  /** Commit in-place text before the stack underneath it changes. */
+  endText?: () => void;
   updateStatusLabel?: () => void;
   playState: { stop: () => void } | null;
   ready?: Promise<void>;
@@ -926,7 +928,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   function startPlay(): void {
     if (entry.playState) return;
+    // Finish text and paint while sync still updates the author tree. Once
+    // playState is set, sync skips that tree, and a later card change would
+    // dispose the editor onto the destination card.
     endTextEdit();
+    endPainting();
     const frame = entry.win.frame();
     const oldSize = { width: frame.width, height: frame.height };
     const stack = entry.stack!;
@@ -1003,6 +1009,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history = createHistory({
       snapshot: () => serializeStack(entry.stack!),
       restore: (snapshot: string) => {
+        // Drop the draft. Committing here would record a history step in the
+        // middle of undo, and a bare clear after the swap lets dispose write
+        // the draft onto the restored card.
         abandonTextEdit();
         endPainting();
         entry.stack = parseStack(snapshot);
@@ -1017,6 +1026,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history.sync();
     entry.goto = (index) => gotoCard(index);
     entry.endPaint = endPainting;
+    // share.ts calls this before Yjs replaces the stack, so the draft is
+    // published onto the card being edited rather than the incoming one.
+    entry.endText = endTextEdit;
     entry.applyCollab = async () => {
       abandonTextEdit();
       endPainting();

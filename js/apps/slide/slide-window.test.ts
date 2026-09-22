@@ -192,3 +192,36 @@ test("a collab replace keeps the remote card after the local edit is finished", 
   await driver.applyCollab();
   expect(entry.stack.cards[0].objects[0].content).toBe("Remote");
 });
+
+test("a collab replace keeps an open edit when the object survives", async () => {
+  const { entry, driver } = await editingDriver();
+  entry.stack = deck();
+  entry.stack.cards[0].objects[0].content = "Remote";
+  await driver.applyCollab();
+  expect(entry.stack.cards[0].objects[0].content).toBe("Hello!");
+});
+
+test("a collab replace drops an open edit when the object is gone", async () => {
+  const { entry, driver } = await editingDriver();
+  entry.stack = deck();
+  entry.stack.cards[0].objects = [];
+  await driver.applyCollab();
+  expect(entry.stack.cards[0].objects).toEqual([]);
+});
+
+test("undo keeps the selection when the object is still there", async () => {
+  const entry = entryFor(deck(), null as unknown as SlideDesignView);
+  const author = authorDouble(() => entry.stack!);
+  entry.view = { ...entry.view, author: author.author } as SlideViewHandle;
+  const driver = createSlideDriver(chainHost(), entry);
+  await driver.ready;
+  entry.stack = deck();
+  entry.history!.sync();
+  const kept = slideObjectSurfaceId("card", 0, "text");
+  author.author.selection.set([kept]);
+  entry.stack.cards[0].objects[0].x = 30;
+  entry.history!.commit();
+  expect(entry.history!.undo()).toBe(true);
+  expect(entry.stack.cards[0].objects[0].x).toBe(1);
+  expect(author.author.selection.get()).toEqual([kept]);
+});

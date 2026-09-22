@@ -926,11 +926,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       restore: (snapshot: string) => {
         // Drop the draft. Committing here would record a history step in the
         // middle of undo, and a bare clear after the swap lets dispose write
-        // the draft onto the restored card.
+        // the draft onto the restored card. Leave the selection: the surface
+        // drops keys that the restored card no longer has, and a move or
+        // resize of an object that is still there should stay selected.
         abandonTextEdit();
         endPainting();
         entry.stack = parseStack(snapshot);
-        author.selection.set([]);
         sync();
       },
       equals: (a: string, b: string) => stripSlideNav(a) === stripSlideNav(b),
@@ -940,11 +941,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history.sync();
     entry.goto = (index) => gotoCard(index);
     entry.endPaint = endPainting;
-    // share.ts calls this before Yjs replaces the stack, so the draft is
-    // published onto the card being edited rather than the incoming one.
+    // Commit onto the stack that is current when this runs. Collab calls it
+    // from applyCollab, after the remote cards are installed.
     entry.endText = endTextEdit;
     entry.applyCollab = async () => {
-      abandonTextEdit();
+      endTextEdit();
       endPainting();
       author.selection.set([]);
       sync();
@@ -1014,7 +1015,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       return host.exportPdf(mapSlideDocument(entry.stack));
     },
     applyCollab: async () => {
-      abandonTextEdit();
+      endTextEdit();
       endPainting();
       author.selection.set([]);
       sync();

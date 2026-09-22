@@ -246,7 +246,7 @@ export class DataTable<T = unknown> extends Box {
             shift: event.modifiers.shift,
             ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
           });
-          if (event.clickCount === 2) this.#onRowDoubleClick?.(value.original, index);
+          if (event.clickCount > 1) this.#onRowDoubleClick?.(value.original, index);
         });
       if (this.#onRowContextMenu) {
         row.onContextPress((event) => {

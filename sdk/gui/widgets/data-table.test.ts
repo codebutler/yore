@@ -121,5 +121,9 @@ test("DataTable opens a row on double-click even when the click handler re-rende
   expect(opened).toEqual([]);
   press(2);
   expect(opened).toEqual([rows[0]]);
+  // Widget.onDoubleClick fires for every clickCount > 1, so a triple-click
+  // opens the row as well.
+  press(3);
+  expect(opened).toEqual([rows[0], rows[0]]);
   mounted.dispose();
 });

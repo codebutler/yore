@@ -230,6 +230,7 @@ export class Console extends Box {
     this.#stick = true;
     this.#stickEpoch = 0;
     this.#pendingFollowEpoch = null;
+    this.#pendingFollowTop = 0;
     this.#scrollTop = 0;
     if (this.lifecycle === "mounted") this.#output.scrollTo(0, 0);
     return this;
@@ -264,9 +265,16 @@ export class Console extends Box {
    *  before that must not snap them back when its scroll event arrives. */
   #stickEpoch = 0;
   #pendingFollowEpoch: number | null = null;
+  /** Viewport offset when the pending follow was armed. A command that never
+   *  moves delivers no echo, so that epoch must not outlive the detach. */
+  #pendingFollowTop = 0;
 
   #releaseFollow(): void {
-    if (this.#stick) this.#stickEpoch++;
+    if (this.#stick) {
+      this.#stickEpoch++;
+      if (this.#pendingFollowEpoch !== null && this.#scrollTop === this.#pendingFollowTop)
+        this.#pendingFollowEpoch = null;
+    }
     this.#stick = false;
   }
 
@@ -362,6 +370,7 @@ export class Console extends Box {
       this.#followTimer = undefined;
       if (!this.#stick) return;
       this.#pendingFollowEpoch = this.#stickEpoch;
+      this.#pendingFollowTop = this.#scrollTop;
       if (this.#virtual) {
         this.#virtual.scrollToIndex(this.#entries.length - 1);
         this.#virtual.scrollToEnd();

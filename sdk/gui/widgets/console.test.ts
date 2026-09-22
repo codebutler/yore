@@ -210,6 +210,9 @@ test("a follow scroll that arrives after paging up does not resume following", a
   renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
   widget.appendEntries({ kind: "stdout", text: "one" });
   await settle();
+  // The follow actually moved, so its echo is still in flight. A no-op
+  // follow is a different case and must not arm an epoch.
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 120, width: 400, height: 500 });
   renderer.emit({
     type: "key",
     id: output,
@@ -234,6 +237,34 @@ test("a follow scroll that arrives after paging up does not resume following", a
   ).toBe(false);
   renderer.emit({ type: "scroll", id: output, left: 0, top: 400, width: 400, height: 500 });
   widget.appendEntries({ kind: "stdout", text: "three" });
+  await settle();
+  expect(
+    renderer.commands.some(
+      (command) => command.type === "scroll-to-end" || command.type === "scroll-into-view",
+    ),
+  ).toBe(true);
+  mounted.dispose();
+});
+
+test("a follow that does not scroll lets the reader resume at the bottom", async () => {
+  const { widget, renderer, mounted, output } = setup();
+  renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  widget.appendEntries({ kind: "stdout", text: "one" });
+  await settle();
+  renderer.emit({
+    type: "key",
+    id: output,
+    kind: "down",
+    key: "PageUp",
+    code: "PageUp",
+    modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+    repeat: false,
+    composing: false,
+  });
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 40, width: 400, height: 500 });
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 400, width: 400, height: 500 });
+  renderer.commands.length = 0;
+  widget.appendEntries({ kind: "stdout", text: "two" });
   await settle();
   expect(
     renderer.commands.some(

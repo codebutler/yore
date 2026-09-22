@@ -24,7 +24,7 @@ Default is now the `DesignSurface` author view. "ON" below means the default;
 | Delete | Removes every selected object (multi-select); S1 removes the single selection | intended (S3b) |
 | Click-create text | Click without drag yields the app default size 100x30; S1 yields 10x10 | intended (§4.4) |
 | Resize past the card edge | Clamped to the card (`ce` 530..640 -> width 110); S1 lets it run past (width 170, hidden by overflow) | intended (§4.4) |
-| Text edit during a card switch / layer toggle / Play | The edit commits; on S1 the same actions also commit via blur | no difference (S4 closed S3b's gap) |
+| Text edit open during a card switch / layer toggle / Play | New path commits the edit synchronously (S4 decision 2); S1's behaviour in this scenario was not measured | intended / not compared |
 | Rest render, both layers, dark + light, dpr 1 + 2 | none | 0 px |
 | Play from card editing, Play from background editing, Present | none | 0 px |
 | Paint, all seven tools, both layers | identical paint data URLs after every tool and identical pixels | 0 |

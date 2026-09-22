@@ -26,14 +26,16 @@ chrome, and light/dark policy do not change.
 
 ## Delivery
 
-Four PRs, in order. Each carries its own screenshots (before/after from a
-known-good rev), the four CI gates, and a blog post.
+One branch and one PR, built as four commit series in this order (the
+direction was "everything", and one session gets one blog post). The PR
+carries before/after screenshots from a known-good rev, the four CI gates,
+and the blog post.
 
-| PR | Slice | Depends on |
+| Slice | Contents | Depends on |
 |---|---|---|
 | 1 | Toggle plumbing + CRT overlay + UI sounds | — |
-| 2 | Boot preloader readout | PR 1 (reads the pref) |
-| 3 | Interlace arrival, wipe close, Start-menu flicker, reduced-motion in `animDuration` | PR 1 |
+| 2 | Boot preloader readout | 1 (reads the pref) |
+| 3 | Interlace arrival, wipe close, Start-menu flicker, reduced-motion in `animDuration` | 1 |
 | 4 | HUD Grid wallpaper | none (standalone wallpaper app) |
 
 ## 1. Preferences (PR 1)
@@ -68,10 +70,15 @@ fourth option, "Wipe".
 
 ## 2. Ambient CRT overlay (PR 1)
 
-Realized on the existing full-screen `#vignette` overlay (`index.html`,
-styled in `sdk/platform/renderer/base-styles.ts`). It already sits at
-`--z-vignette`, `pointer-events: none`, above the composited screen host, and
-is omitted from saver/cube capture, so window snapshots are unaffected.
+Realized on a **new body-level overlay**, `#yore-ambience`, outside
+`#yore-screen`. Not `#vignette`: under html-in-canvas hosts `#vignette` is
+pinned inside the screen host and painted into the screen canvas, so an
+animation on it would repaint the whole screen host every frame (the loop
+PR #978 removed). A body-level `position: fixed; inset: 0;
+pointer-events: none; z-index: var(--z-vignette)` element sits above the
+screen host (z 0) and above DOM-mode windows and taskbar, below dialogs,
+menus, the saver backdrop, and the boot curtain. The browser composites its
+CSS animation itself; nothing is captured into window or cube snapshots.
 
 Closed renderer API, in a new `sdk/platform/renderer/screen-ambience.ts`:
 
@@ -80,8 +87,10 @@ export type ScreenAmbience = { scanlines: boolean; sweep: boolean };
 export function setScreenAmbience(a: ScreenAmbience): void;
 ```
 
-It toggles an attribute on the overlay; all visuals are CSS in
-`base-styles.ts`, zero JS per frame:
+It creates the element on first enable, removes it when both flags are
+off, and toggles `data-scanlines` / `data-sweep` attributes. All visuals are
+CSS in a new `css/yore-ambience.css` (imported from `css/main.css` beside
+`yore-screensaver.css`), zero JS per frame:
 
 - **Scanlines:** `repeating-linear-gradient(0deg, transparent 0 1px, rgb(var(--c-accent) / 0.05) 1px 2px)` — the boot curtain's recipe, so desktop and curtain match.
 - **Edge tint:** the radial vignette deepens to `rgb(var(--c-accent) / 0.10)` at the edge instead of neutral black.
@@ -105,21 +114,21 @@ blog post).
 | `open` | `yore.window.opened` | two rising square ticks, 1200→1800 Hz, 30 ms each, vol 0.03 |
 | `close` | `yore.window.before-close` | descending triangle 900→300 Hz over 90 ms, vol 0.04 |
 | `minimize` | `yore.window.before-minimize` | one sine blip 700 Hz, 40 ms, vol 0.03 |
-| `restore` | `yore.window.opened` for a window returning from minimized | one sine blip 1000 Hz, 40 ms |
+| `restore` | new bus topic `yore.window.restored`, emitted at the top of `restoreWindow` in `js/window-actions.ts` | one sine blip 1000 Hz, 40 ms |
 | `menu` | new bus topic `yore.startmenu.opened` emitted in `start-menu.ts` where `openState.set(true)` runs | soft click: square 2400 Hz, 12 ms, vol 0.02 |
 
-`playSystemTone` accepts one frequency; a two-tone cue is two calls with a
-`when` offset. If `SystemToneOptions` lacks an offset, add one there (platform
-mechanism, no policy).
+`playSystemTone` gains two optional fields (platform mechanism, no
+policy): `delay` (seconds from now) and `endFrequency` (exponential glide).
+A two-tone cue is two calls with a delay. The `open` cue skips a window whose
+frame is flagged minimized at registration (document editors mount
+minimized and show later).
 
 `js/cyber-fx/sounds.ts` is the subscriber, installed from
 `js/cyber-fx/index.ts` in `startSession` right after `initTaskbar()`. It
 subscribes once and reads `cyberSounds()` per event, so flipping the pref
 needs no re-install. A pure throttle (`js/cyber-fx/throttle.ts`, bun-tested)
 allows one cue per kind per 80 ms, so a cluster of windows closing together
-plays once. The restore case is detected from the frame's minimized flag at
-the time of the `opened` emit; if the frame does not expose it, restore
-shares the `open` cue.
+plays once.
 
 ## 4. Boot preloader (PR 2)
 
@@ -202,7 +211,8 @@ before the existing 180 ms slide. Implemented with the toolkit's existing
 **Reduced motion for the whole suite.** `js/anim-speed.ts`'s `animDuration`
 returns 0 when `prefersReducedMotion()` is true. Every GL effect already
 takes its duration from it, and a zero-duration dissolve completes on its
-first frame. This closes the gap where genie/cube/wobbly/burn/dust ignored
+first frame. The floor is 1 ms, not 0: the dissolve engine divides by the
+duration, and 0/0 would leave a run that never finishes. This closes the gap where genie/cube/wobbly/burn/dust ignored
 the preference. `cbAnim`'s scale and Shift slow-mo are unaffected when the
 preference is off.
 
@@ -215,7 +225,7 @@ preference is off.
 
 Painted on `registerLayer` from `js/canvas-grid.ts`:
 
-- Reticle grid: a 1 px line every 8 cells at `theme.fill` alpha 0.10, a dot at every cell corner in between at 0.05.
+- Reticle grid: a 1 px line every 8 cells at `theme.fill` alpha 0.10 and every 32 cells at 0.18 (no per-cell dots: tens of thousands of primitives per frame).
 - Corner brackets: 40 px L-shapes in the four screen corners, accent at 0.35.
 - Edge ticks: 4 px ticks every 5 cells along all four edges, 12 px every 20.
 - Cursor readout: `X:0420 Y:0310` in VT323 12 px near the cursor, from `cursorPosition()` in `js/cursor.ts`; hidden when the cursor is over a window (uses `js/desktop-obstacles.ts`).
@@ -244,7 +254,5 @@ Browser (agent-browser, `?user=X&saver=0&welcome=0`):
 
 ## Risks and open items
 
-- `SystemToneOptions` may need a `when` offset for the two-tone cue.
-- Whether the `opened` frame exposes "returning from minimized" decides if `restore` has its own cue.
 - The 1200 ms boot floor is a taste call; it is one constant.
 - The login/logout chimes bypass mute today; a follow-up should move them to the master-gain path.

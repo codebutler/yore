@@ -32,7 +32,13 @@ assert.equal(typeof document, "undefined");
 // compiled kit and the font bytes, and copies the bytes per scenario because
 // the typeface provider takes ownership of the buffer it registers.
 let hostPromise;
-function loadCalculatorHost() {
+/**
+ * Compile CanvasKit and read the font bytes once for this process. Scenarios
+ * call it themselves; a test harness calls it up front so the one-time cold
+ * start is charged to setup instead of to whichever scenario happens to run
+ * first.
+ */
+export function loadCalculatorHost() {
   hostPromise ??= (async () => {
     const kit = await init({
       locateFile: (name) => fileURLToPath(new URL(`../vendor/canvaskit/${name}`, import.meta.url)),

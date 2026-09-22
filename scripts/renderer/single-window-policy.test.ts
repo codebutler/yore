@@ -1,7 +1,7 @@
 import { compareCalculatorGeometry } from "./compare-calculator-geometry.mjs";
-import { renderCalculatorScenario } from "../render-calc.mjs";
+import { loadCalculatorHost, renderCalculatorScenario } from "../render-calc.mjs";
 import domGeometry from "./fixtures/calculator-dom.json";
-import { expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,13 @@ import { PNG } from "pngjs";
 // fresh `bun` per scenario cold-started the renderer at 2–4s and tripped bun's
 // 5s default whenever the runner was busy: the child was killed and `status`
 // came back null. Sharing the host removes that race; the assertions are unchanged.
+//
+// The shared host's one-time cost (CanvasKit's wasm compile plus the font
+// reads) is paid here, not inside the first scenario: on CI's 2-vCPU runner
+// the warm scenarios take ~2.5s, and cold start on top pushed whichever ran
+// first past 5s. Only this hook gets the long timeout.
+beforeAll(() => loadCalculatorHost(), 60_000);
+
 test("isolated host handles real frame-control clicks and renders visibility transitions", async () => {
   const out = mkdtempSync(join(tmpdir(), "yore-frame-policy-"));
   try {

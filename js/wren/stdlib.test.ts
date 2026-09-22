@@ -96,8 +96,9 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // Ensure raises an ArgumentError OBJECT via Fiber.abort, and Wren only
     // renders a string error value — any other value reports as the literal
     // "[error object]". So the useful text ("Expected 'Num' argument for
-    // 'ms'") never reaches the embedder: Scribe and droplets print
-    // "main:-1: [error object]" for every stdlib validation failure. Pinned
+    // 'ms'") never reaches the embedder: every stdlib validation failure
+    // prints as "[error object]" (droplets with line -1, Scribe with the
+    // first frame's stdlib line). Pinned
     // here as the current contract, not as the desired one.
     expect(errs[0]).toEqual({
       type: 1,

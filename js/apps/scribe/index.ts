@@ -408,9 +408,13 @@ export function create() {
     } finally {
       flushErrorPrinter(entry);
       entry.runErrors = null;
-      entry.vmBusy = false;
+      // Library frames are only recognizable once the stdlib scope has
+      // loaded. A Run started before that fetch returns must still wait.
+      const scope = await loadCompletionScope();
+      entry.libraryClasses = new Set(scope.symbols.map((symbol) => symbol.name));
       const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
       entry.diagnostics.finishRun(diagnosticRun, diagnostics);
+      entry.vmBusy = false;
     }
   }
 

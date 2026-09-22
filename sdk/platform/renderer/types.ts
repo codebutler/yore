@@ -1019,6 +1019,8 @@ export interface TypographyState {
   readonly preWrap?: boolean;
   readonly wordBreak?: "normal" | "break-all" | "break-word";
   readonly tabularNumbers?: boolean;
+  /** Lines run top to bottom (a sideways tab label on a vertical strip). */
+  readonly vertical?: boolean;
   readonly textShadow?: Omit<ShadowState, "spread" | "inset">;
 }
 

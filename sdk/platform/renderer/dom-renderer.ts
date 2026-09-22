@@ -2319,6 +2319,15 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     );
     setStyle(
       style,
+      "writing-mode",
+      typography?.vertical === undefined
+        ? undefined
+        : typography.vertical
+          ? "vertical-rl"
+          : "horizontal-tb",
+    );
+    setStyle(
+      style,
       "font-variant-numeric",
       typography?.tabularNumbers === undefined
         ? undefined

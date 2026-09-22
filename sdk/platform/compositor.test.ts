@@ -41,6 +41,8 @@ test("descendant canvases are hidden from the snapshot, not punched out of it", 
   // is cleared, and only before any bitmap is drawn.
   expect(body).toContain("hideFromSnapshot(canvas)");
   expect(body).toContain("if (fresh.has(canvas)) ctx.clearRect(");
+  // Only a canvas masked by this paint is cleared, not one already masked.
+  expect(body).toContain("if (hideFromSnapshot(canvas)) fresh.add(canvas)");
   const clearAt = body.indexOf("ctx.clearRect(");
   const drawAt = body.indexOf("ctx.drawImage(");
   expect(drawAt).toBeGreaterThan(clearAt);

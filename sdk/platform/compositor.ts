@@ -807,10 +807,13 @@ const SNAPSHOT_HIDE_MASK = "linear-gradient(transparent, transparent)";
 /** The canvas's own inline `mask-image` before we replaced it. */
 const _maskBefore = new WeakMap<HTMLCanvasElement, string>();
 
-function hideFromSnapshot(canvas: HTMLCanvasElement) {
-  if (canvas.style.maskImage === SNAPSHOT_HIDE_MASK) return;
+/** Returns whether the mask was applied now (false: already masked, e.g. a
+ *  canvas that moved in from another host, which the paint record omits). */
+function hideFromSnapshot(canvas: HTMLCanvasElement): boolean {
+  if (canvas.style.maskImage === SNAPSHOT_HIDE_MASK) return false;
   _maskBefore.set(canvas, canvas.style.maskImage);
   canvas.style.maskImage = SNAPSHOT_HIDE_MASK;
+  return true;
 }
 
 function showInSnapshot(canvas: HTMLCanvasElement) {
@@ -872,16 +875,17 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
     hidden.delete(canvas);
     releaseHiddenCanvas(host, canvas);
   }
+  // A canvas masked during THIS paint is still in the paint record Chromium
+  // captured before onpaint, mis-drawn. Clear its box for this one frame; the
+  // style change makes Chromium record and paint the host once more (measured:
+  // exactly one follow-up paint, none while idle). A canvas that arrived
+  // already masked is absent from the record, so the DOM under it is kept.
+  const fresh = new Set<HTMLCanvasElement>();
   for (const canvas of plan.hide) {
-    hideFromSnapshot(canvas);
+    if (hideFromSnapshot(canvas)) fresh.add(canvas);
     hidden.add(canvas);
   }
   host._cbSnapshotHidden = hidden.size ? hidden : undefined;
-  // A canvas hidden during THIS paint is still in the paint record Chromium
-  // captured before onpaint, mis-drawn. Clear its box for this one frame; the
-  // style change makes Chromium record and paint the host once more (measured:
-  // exactly one follow-up paint, none while idle).
-  const fresh = new Set(plan.hide);
 
   const dpr = dprNow();
   const origin = host.getBoundingClientRect();

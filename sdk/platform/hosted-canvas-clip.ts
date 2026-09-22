@@ -130,3 +130,11 @@ export function snapBlitRect(r: BlitRect): BlitRect {
   const y = Math.round(r.y);
   return { x, y, w: Math.round(r.x + r.w) - x, h: Math.round(r.y + r.h) - y };
 }
+
+/** Whether a computed CSS `background-color` paints anything. Computed
+ *  colors serialize as `rgb(…)`/`rgba(…)` (or `transparent`); zero alpha is
+ *  nothing to draw. */
+export function cssColorPaints(color: string): boolean {
+  if (!color || color === "transparent") return false;
+  return !/^rgba\([^)]*[,/]\s*0(\.0+)?\)$/.test(color);
+}

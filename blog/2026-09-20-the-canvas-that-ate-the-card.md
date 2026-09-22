@@ -151,6 +151,26 @@ and the word "HELLO", both of which CSS stacks above it.
   three seconds, before and after.
 - Compositor off: Slide and Calc are byte-identical to main.
 
+## Postscript: the holes nobody filed
+
+The same bug had been showing up elsewhere, reported one app at a time. Disk
+Usage's sunburst chart was a see-through hole to the desktop, and so was Amp's
+visualizer. The old pass cleared each canvas's box, which also removed the
+window background under it, so any transparent canvas pixel showed the desktop.
+Neither chart draws a background of its own, so each looked like a bug in its
+app. The Clock was hit too: on main, Terminal's text shows through the clock
+face.
+
+This fix already covered those cases. Measured under hosts: a pixel inside
+Disk Usage's chart went from `0,0,0,0` to the window color `242,246,250`, and
+Amp's visualizer went from `0,0,0,0` to window color. The Amp check also found
+a gap. The snapshot mask hides the canvas element's own CSS background as well
+as its bitmap, and Amp tints its visualizer with `accent(0.05)`. The pass now
+fills the canvas's computed `background-color` under the bitmap, as CSS would.
+Amp now reads `232,237,244`, the expected tint over the window color. None of
+this needed an app-level background fill: the fix belongs in the layer every
+app shares.
+
 ## What to take from it
 
 - **A harness can only fail in the geometry you gave it.** Every "raw is

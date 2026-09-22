@@ -29,6 +29,7 @@ import { installFrameClockDebug } from "./frame-clock-debug.ts";
 import {
   clipHostedCanvasBlit,
   compositedOpacity,
+  cssColorPaints,
   intersectBlitRect,
   overflowClientBlitRect,
   type BlitRect,
@@ -884,8 +885,9 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
   // over that wrap's scrollbars and every sibling below it (palette,
   // statusbar). Clip to each overflow client box, then to the host.
   const hostClip: BlitRect = { x: 0, y: 0, w: host.width, h: host.height };
-  const blits: Array<{ canvas: HTMLCanvasElement; alpha: number; smooth: boolean } & CanvasBlit> =
-    [];
+  const blits: Array<
+    { canvas: HTMLCanvasElement; alpha: number; smooth: boolean; bg: string | null } & CanvasBlit
+  > = [];
   for (const canvas of canvases) {
     if (!canvas.width || !canvas.height) continue;
     const cs = getComputedStyle(canvas);
@@ -912,12 +914,20 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
     const alpha = canvasCompositeAlpha(canvas, root);
     if (!(alpha > 0)) continue;
     const smooth = cs.imageRendering !== "pixelated" && cs.imageRendering !== "crisp-edges";
-    blits.push({ canvas, alpha, smooth, ...blit });
+    // The snapshot mask hides the canvas element's own CSS background along
+    // with its bitmap (Amp's viz tints its canvas `accent(0.05)`), so paint it
+    // back under the bitmap, as CSS would.
+    const bg = cssColorPaints(cs.backgroundColor) ? cs.backgroundColor : null;
+    blits.push({ canvas, alpha, smooth, bg, ...blit });
   }
   for (const b of blits) {
     ctx.save();
     ctx.globalAlpha = b.alpha;
     ctx.imageSmoothingEnabled = b.smooth;
+    if (b.bg) {
+      ctx.fillStyle = b.bg;
+      ctx.fillRect(b.dx, b.dy, b.dw, b.dh);
+    }
     ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh);
     ctx.restore();
   }

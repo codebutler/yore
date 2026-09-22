@@ -45,6 +45,11 @@ test("descendant canvases are hidden from the snapshot, not punched out of it", 
   const drawAt = body.indexOf("ctx.drawImage(");
   expect(drawAt).toBeGreaterThan(clearAt);
   expect(body.slice(drawAt)).not.toContain("ctx.clearRect(");
+  // The mask also hides the canvas element's own CSS background (Amp's viz
+  // tint), so it is painted back under the bitmap.
+  const fillAt = body.indexOf("ctx.fillRect(b.dx, b.dy, b.dw, b.dh)");
+  expect(fillAt).toBeGreaterThan(-1);
+  expect(fillAt).toBeLessThan(drawAt);
   // The mask is released when a host goes away, so an unhosted canvas paints.
   const tearDown = source.slice(source.indexOf("function tearDownHost"));
   expect(tearDown.indexOf("releaseSnapshotHidden(host)")).toBeGreaterThan(-1);

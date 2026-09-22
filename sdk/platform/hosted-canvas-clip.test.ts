@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   clipHostedCanvasBlit,
   compositedOpacity,
+  cssColorPaints,
   intersectBlitRect,
   overflowClientBlitRect,
   snapBlitRect,
@@ -212,4 +213,12 @@ test("snapBlitRect rounds each edge to a whole device pixel", () => {
     h: 400,
   });
   expect(snapBlitRect({ x: 0.4, y: 0.6, w: 10.2, h: 10.2 })).toEqual({ x: 0, y: 1, w: 11, h: 10 });
+});
+
+test("cssColorPaints skips fully transparent computed colors", () => {
+  expect(cssColorPaints("transparent")).toBe(false);
+  expect(cssColorPaints("rgba(0, 0, 0, 0)")).toBe(false);
+  expect(cssColorPaints("")).toBe(false);
+  expect(cssColorPaints("rgba(40, 70, 140, 0.05)")).toBe(true);
+  expect(cssColorPaints("rgb(242, 246, 250)")).toBe(true);
 });

@@ -198,7 +198,7 @@ interface ControlInstance {
 | Phase | Control (VB name) | Toolkit widget | Default event |
 |---|---|---|---|
 | F1 | Label | `Label` | `Click` |
-| F1 | CommandButton | `Button` | `Click` |
+| F1 | Button (VB6's CommandButton — renamed, see Decisions log) | `Button` | `Click` |
 | F3 | TextBox (+ `multiline`) | `Input` / `TextArea` | `Change` |
 | F3 | CheckBox | `Checkbox` | `Click` |
 | F3 | OptionButton | `Radio` (one group per form in v1) | `Click` |
@@ -312,7 +312,7 @@ new PropertyGrid()
 ## IDE layout
 
 ```
-┌ Toolbar: New Open Save │ Run Stop │ align…                           ┐
+┌ Toolbar (icons): Undo Redo │ Delete │ Toolbox Properties │ Run Stop… ┐
 ├──────────┬──────────────────────────────────────┬───────────────────────┤
 │ Toolbox  │ [Form1 [Design]] [Form1 [Code]]      │ Object Select         │
 │ (ListRow │ Design tab: DesignSurface in scrollY │ PropertyGrid          │
@@ -320,7 +320,7 @@ new PropertyGrid()
 │          ├──────────────────────────────────────┤                       │
 │          │ Output (System.print / errors)       │                       │
 ├──────────┴──────────────────────────────────────┴───────────────────────┤
-│ StatusBar: Command1 — 40, 60 × 100 × 30                    ● Running    │
+│ StatusBar: Button1 — 40, 60 × 100 × 30                     ● Running    │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -330,9 +330,14 @@ new PropertyGrid()
   until first Run). Center = `DocumentTabs`: `[Design]` (not closable) and
   `[Code]` (opened by double-clicking a control, F7, or View ▸ Code; closable;
   shows the dirty dot while its procedure has unsaved edits). Tab list lives in
-  `store.ts`, not in the persisted dock layout. View menu from
-  `dock.viewMenuItems()`. Once DockLayout D1 lands, Run/Stop swap a run-mode
-  layout via `bindLayout`.
+  `store.ts`, not in the persisted dock layout. The View rows from
+  `dock.viewMenuItems()` ride in the titlebar document menu (`extraMenuItems`),
+  as Burst's do. Run/Stop swap a run-mode layout via DockLayout D1's named
+  modes (`modes:` / `setMode()`; `bindLayout` was removed by #1026).
+- **No menubar** (override, 2026-09-22 — Decisions log). The titlebar document
+  menu is the IDE's only menu; every other command is a direct `ToolButton`
+  with an SVG icon and a tooltip. F6's menubars are the *user's form's*
+  menus (Menu Editor, run-time menubar), not the IDE's.
 - Toolbox: pointer + one `ListRow` per registry entry. Click arms the create
   tool (sticky with a double-click, VB-style); `Escape` returns to pointer.
 - Code tab header: **Object** and **Procedure** `Select`s — the signature VB
@@ -520,7 +525,7 @@ Leaf modules under test import nothing that touches `indexedDB`/DOM at load.
 > body-sized windows, the dictionary builder) land **earlier**, in roadmap
 > Track I, on existing apps — `DesignSurface` included (I14, on Slide).
 
-**F1 — Designer skeleton** (after DockLayout D0)**.** IDE shell on `DockLayout` with a `MenuButton` menubar (File/Edit/View/Project/Format/Run/Tools/Window/Help — items appear as they become real); `DesignSurface` + geom tests; Wrench manifest,
+**F1 — Designer skeleton** (after DockLayout D0)**.** IDE shell on `DockLayout` with an icon toolbar and no menubar (**overridden 2026-09-22** — the plan first said a `MenuButton` menubar; see Decisions log); `DesignSurface` + geom tests; Wrench manifest,
 registration, icons, document spine, `form-model`; Toolbox with Label and
 CommandButton; place / select / move / resize / delete; form resize; save,
 reopen, drafts, rename-follow. Properties pane is a read-only name + geometry
@@ -569,7 +574,8 @@ Needs a vertical `Slider` orientation if not landed in F3.
 (nested `Begin…End`, twips ÷ 15, `&H…&` colors with system colors → theme
 tokens, fractional font sizes, unknown controls → placeholders); original code
 imported as a comment block. Must load real VB6 files — the reference's own
-loader cannot.
+loader cannot. VB's `CommandButton` class maps to Wrench's `Button` (type
+`"button"`) through `form-model.ts`'s `migrateControlType` alias table.
 
 **F10 — Make App.** **Generalize droplets** (decided 2026-09-19): extend
 `js/scripting/droplets.ts` so a droplet is a Wren script *or* a Wrench
@@ -675,3 +681,26 @@ tabs on top · Toolbox is a closable dock panel (Burst's tool strip stays fixed
 chrome) · `DesignSurface` is proven on **Slide first** · no BASIC dialect ·
 no-referent VB6 properties omitted, pass-through on import · `codebutler/wren`
 fork approved · multi-file tabbed windows dropped · first step: roadmap **I1**.
+
+### Overrides (Eric, 2026-09-22, after F1 / #1035)
+
+These supersede the plan text above where they conflict.
+
+1. **No menubar.** The File/Edit/View/Help `MenuButton` menubar F1 shipped is
+   replaced by a `Toolbar` of `ToolButton`s (SVG icon + tooltip, no
+   dropdowns). The window titlebar's document menu (from the `document:`
+   config) is Wrench's only menu: document verbs (New/Open/Save As/Revert/…)
+   live there, and document-level extras go in via `extraMenuItems` (the View
+   rows + Reset Layout, as in Burst). Undo/Redo, Delete, the Toolbox and
+   Properties toggles, Help — and later Run/Stop — are direct toolbar
+   buttons. No `MenuButton` "because VB6". Landed in F2 (#1035's follow-up).
+2. **`CommandButton` is renamed `Button`** — module `controls/button.ts`,
+   Toolbox label, icon, default names `Button1`, `Button2`, …. The stored type
+   id was already `"button"`; `parseForm` migrates the spelled-out
+   `CommandButton`/`commandButton`/`command-button` names, and F9's `.frm`
+   import maps VB's `CommandButton` to `Button` through the same table.
+3. **The form canvas frame and the Toolbox are not restyled in F2.** The
+   form-inside-the-window with its resize grip should look and behave like
+   Brush's canvas, and tool palettes should be consistent across Brush,
+   Slide, Burst and Wrench. Shared toolkit widgets for both are being
+   extracted from Brush/Burst/Slide; Wrench adopts them in the next phase.

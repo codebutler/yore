@@ -126,14 +126,18 @@ export {
 } from "./widgets/color-picker-panel.ts";
 export {
   PropertyGrid,
+  type BooleanPropertySpec,
   type ColorPropertySpec,
   type EnumPropertySpec,
+  type MultilinePropertySpec,
   type NumberPropertySpec,
   type PropertyEdit,
   type PropertySection,
   type PropertySpec,
   type PropertyValue,
   type PropertyValues,
+  type ReadonlyPropertySpec,
+  type TextPropertySpec,
 } from "./widgets/property-grid.ts";
 export { Paragraph as Para, Paragraph } from "./widgets/paragraph.ts";
 export { SearchField } from "./widgets/search-field.ts";

@@ -15,7 +15,7 @@ import {
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
-import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { frontmostAppWindow, mountToolkitInstanceWindow, onAppWindowClose } from "../../gui-app.ts";
@@ -27,6 +27,7 @@ import {
   getWindowInstance,
   setWindowInstance,
 } from "../../window-manager/window-instance.ts";
+import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { createWrenchStore, type WrenchStore } from "./store.ts";
 import {
@@ -88,6 +89,21 @@ async function readFileBody(id: string, path: string): Promise<string> {
   return blob ? await blob.text() : "";
 }
 
+/** Read + parse, never collapsing a failed read into a blank Form1. */
+async function loadDocument(
+  id: string,
+  path: string,
+): Promise<{ ok: true; doc: FormDoc } | { ok: false; message: string }> {
+  let outcome: { ok: true; text: string } | { ok: false; error: unknown };
+  try {
+    outcome = { ok: true, text: await readFileBody(id, path) };
+  } catch (error) {
+    console.error("[wrench] load failed:", error);
+    outcome = { ok: false, error };
+  }
+  return documentFromRead(outcome);
+}
+
 export function create() {
   const wrenchDocumentCfg: DocumentCfg = {
     type: "wrench",
@@ -98,6 +114,12 @@ export function create() {
     // desktop New entry both start empty and the manifest stays import-light.
     draftBody: { ...WRENCH_RECORD, body: "" },
     open: (p: string) => show(p),
+    // The titlebar document menu is Wrench's only menu: panel visibility and
+    // Reset Layout ride in it the way they do in Burst.
+    extraMenuItems: (win: WinHandle) => [
+      { separator: true },
+      { label: "View", items: () => entryOf(win)?.view.dock.viewMenuItems() ?? [] },
+    ],
   };
 
   let beforeCloseUnsub: (() => void) | null = null;
@@ -160,14 +182,7 @@ export function create() {
       // A failed read must not become a blank Form1. flushSave writes the
       // in-memory model on close, hide, and pagehide, so opening that blank
       // would overwrite the project the read could not load.
-      let outcome: { ok: true; text: string } | { ok: false; error: unknown };
-      try {
-        outcome = { ok: true, text: await readFileBody(id, startPath) };
-      } catch (error) {
-        console.error("[wrench] load failed:", error);
-        outcome = { ok: false, error };
-      }
-      const loaded = documentFromRead(outcome);
+      const loaded = await loadDocument(id, startPath);
       if (!loaded.ok) {
         await alertDialog(`Wrench can't open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
           title: "Wrench",
@@ -178,9 +193,6 @@ export function create() {
     }
     const store = cached?.store ?? createWrenchStore(doc);
 
-    // The view callbacks resolve the entry off this holder, set below once the
-    // entry exists — avoids referencing the still-initializing `win` in build().
-    let entryRef: WrenchEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
         app: "wrench",
@@ -195,12 +207,7 @@ export function create() {
         minHeight: 420,
         isolated: true,
       },
-      (window) =>
-        buildWrenchView(
-          window,
-          store,
-          viewOpts(() => entryRef),
-        ),
+      (window) => buildWrenchView(window, store, viewOpts()),
     );
 
     // First mount only (cache hits skip straight through — the registry is set).
@@ -216,21 +223,15 @@ export function create() {
         unlistenEdit: null,
       };
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
-      entryRef = entry;
       wireOwnerWindow(entry);
     }
     showWindowGroup(win);
   }
 
-  function viewOpts(getEntry: () => WrenchEntry | undefined): WrenchViewOpts {
+  function viewOpts(): WrenchViewOpts {
     return {
-      onNewProject: () => void newProject(),
-      onSave: () => void flushSave(getEntry()),
-      onClose: () => {
-        const e = getEntry();
-        if (e) void closeWindow(e.win);
-      },
       onHelp: () => void openHelp(),
+      onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
     };
   }
 
@@ -247,6 +248,28 @@ export function create() {
     entry.unlistenEdit = entry.store.onEdit(() => {
       markDocumentEdited(entry.win);
       scheduleSave(entry);
+    });
+    // Document menu Undo/Redo → the store's model-level history (one step per
+    // designer gesture / property commit).
+    setWindowHistory(entry.win, {
+      canUndo: () => entry.store.history.canUndo(),
+      canRedo: () => entry.store.history.canRedo(),
+      undo: () => void entry.store.history.undo(),
+      redo: () => void entry.store.history.redo(),
+    });
+    // Document menu "Revert to ▸" (VFS version history): reload through the
+    // same parse path as an open, then re-baseline the history.
+    setWindowRevert(entry.win, {
+      enabled: () => isWritablePath(entry.path),
+      flush: () => flushSave(entry),
+      apply: async () => {
+        const loaded = await loadDocument(entry.id, entry.path);
+        if (loaded.ok) entry.store.load(loaded.doc);
+        else
+          await alertDialog(`Wrench can't read that version.\n\n${loaded.message}`, {
+            title: "Wrench",
+          });
+      },
     });
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {

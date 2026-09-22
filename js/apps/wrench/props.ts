@@ -1,0 +1,354 @@
+// Properties window model — pure, bun-tested. Turns a selection into the
+// PropertyGrid's SECTIONS (Alphabetic or Categorized), its VALUES (with the
+// keys a multi-selection disagrees on), and turns a grid edit back into one
+// form-model operation. The registry's PropSpec list is the single source:
+// the Properties window and (in F4) the Wren object model read the same rows.
+//
+// The sections list must not depend on the document — the grid rebuilds its
+// rows whenever it changes, and a rebuild under the caret would swallow the
+// commit. `sectionsSignature` is what a caller keys its memo on: it changes
+// only when the selected TYPES, the form-vs-control choice, or the view do.
+
+import type {
+  PropertySection,
+  PropertySpec as GridSpec,
+  PropertyValue as GridValue,
+  PropertyValues as GridValues,
+} from "../../../sdk/gui/toolkit.ts";
+import { HEX_COLOR } from "./controls/appearance.ts";
+import {
+  controlType,
+  type PropCategory,
+  type PropSpec,
+  type PropValue,
+} from "./controls/registry.ts";
+import {
+  renameControl,
+  resizeControl,
+  setFormProp,
+  setProp,
+  type ControlSpec,
+  type FormDoc,
+} from "./form-model.ts";
+
+export type PropsView = "alphabetic" | "categorized";
+
+export const CATEGORY_ORDER: readonly PropCategory[] = [
+  "Appearance",
+  "Behavior",
+  "Font",
+  "Misc",
+  "Position",
+];
+
+/** The form's own rows. Its name is read-only until the Code tab (F4) can
+ *  rename the `class Form1 is Form` shell to match. */
+export const FORM_PROPS: readonly PropSpec[] = [
+  {
+    key: "name",
+    label: "(Name)",
+    kind: "readonly",
+    category: "Misc",
+    description: "The form's class name in code. Renaming arrives with the Code tab.",
+  },
+  {
+    key: "caption",
+    label: "Caption",
+    kind: "text",
+    category: "Appearance",
+    description: "The text in the form's title bar at run time.",
+  },
+  {
+    key: "width",
+    label: "Width",
+    kind: "number",
+    category: "Position",
+    min: 100,
+    description: "Width of the form's client area, in pixels.",
+  },
+  {
+    key: "height",
+    label: "Height",
+    kind: "number",
+    category: "Position",
+    min: 60,
+    description: "Height of the form's client area, in pixels.",
+  },
+  {
+    key: "resizable",
+    label: "Resizable",
+    kind: "boolean",
+    category: "Behavior",
+    description: "Whether the user can resize the form's window at run time.",
+  },
+  {
+    key: "backColor",
+    label: "BackColor",
+    kind: "color",
+    theme: true,
+    category: "Appearance",
+    description: "Background colour of the form. Theme follows the desktop's light/dark palette.",
+  },
+];
+
+function selectedControls(doc: FormDoc, ids: readonly string[]): ControlSpec[] {
+  return doc.controls.filter((c) => ids.includes(c.id));
+}
+
+/** The rows for a selection: the form's when nothing is selected, one type's
+ *  rows for a single control, and the intersection (by key) for several —
+ *  minus `(Name)`, which cannot mean anything for two controls at once. */
+export function specsFor(doc: FormDoc, ids: readonly string[]): readonly PropSpec[] {
+  const controls = selectedControls(doc, ids);
+  if (!controls.length) return FORM_PROPS;
+  const types = [...new Set(controls.map((c) => c.type))];
+  let specs = controlType(types[0]!).props;
+  for (const type of types.slice(1)) {
+    const keys = new Set(controlType(type).props.map((p) => p.key));
+    specs = specs.filter((p) => keys.has(p.key));
+  }
+  return controls.length > 1 ? specs.filter((p) => p.key !== "name") : specs;
+}
+
+/** Changes exactly when `sectionsFor` would produce a different list. */
+export function sectionsSignature(doc: FormDoc, ids: readonly string[], view: PropsView): string {
+  const controls = selectedControls(doc, ids);
+  if (!controls.length) return `form|${view}`;
+  const types = [...new Set(controls.map((c) => c.type))].sort();
+  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${view}`;
+}
+
+function gridSpec(spec: PropSpec): GridSpec {
+  const base = {
+    key: spec.key,
+    label: spec.label,
+    category: spec.category,
+    description: spec.description,
+  };
+  switch (spec.kind) {
+    case "number":
+      return { ...base, kind: "number", min: spec.min, max: spec.max, step: spec.step };
+    case "enum":
+      return { ...base, kind: "enum", options: spec.options };
+    case "color":
+      return spec.theme ? { ...base, kind: "color", unset: "Theme" } : { ...base, kind: "color" };
+    default:
+      return { ...base, kind: spec.kind };
+  }
+}
+
+function byLabel(a: PropSpec, b: PropSpec): number {
+  // VB6 pins (Name) first in the Alphabetic view.
+  if (a.key === "name") return -1;
+  if (b.key === "name") return 1;
+  return a.label.localeCompare(b.label);
+}
+
+/** Alphabetic: one flush list. Categorized: one collapsible band per category,
+ *  in `CATEGORY_ORDER`, rows sorted by label inside each. */
+export function sectionsFor(specs: readonly PropSpec[], view: PropsView): PropertySection[] {
+  if (view === "alphabetic") {
+    return [{ id: "all", specs: [...specs].sort(byLabel).map(gridSpec) }];
+  }
+  return CATEGORY_ORDER.map((category) => ({
+    id: `cat:${category}`,
+    label: category,
+    collapsible: true,
+    specs: specs
+      .filter((p) => p.category === category)
+      .sort(byLabel)
+      .map(gridSpec),
+  })).filter((section) => section.specs.length > 0);
+}
+
+/** A stored value as the grid shows it: null (theme) colours are "". */
+export function toGridValue(value: PropValue): GridValue {
+  return value === null ? "" : value;
+}
+
+export function readProp(doc: FormDoc, control: ControlSpec | null, key: string): PropValue {
+  if (!control) {
+    const form = doc.form;
+    switch (key) {
+      case "name":
+        return form.name;
+      case "caption":
+        return form.caption;
+      case "width":
+        return form.width;
+      case "height":
+        return form.height;
+      case "resizable":
+        return form.resizable;
+      case "backColor":
+        return form.backColor;
+      default:
+        return null;
+    }
+  }
+  switch (key) {
+    case "name":
+      return control.name;
+    case "left":
+      return control.x;
+    case "top":
+      return control.y;
+    case "width":
+      return control.width;
+    case "height":
+      return control.height;
+    case "tabIndex":
+      return control.tabIndex;
+    default:
+      return control.props[key] ?? null;
+  }
+}
+
+/** Values for every spec in the selection, plus the keys where the selected
+ *  controls disagree (rendered blank; an edit still applies to all). */
+export function valuesFor(
+  doc: FormDoc,
+  ids: readonly string[],
+): { values: GridValues; mixed: ReadonlySet<string> } {
+  const controls = selectedControls(doc, ids);
+  const specs = specsFor(doc, ids);
+  const values: Record<string, GridValue> = {};
+  const mixed = new Set<string>();
+  const targets: (ControlSpec | null)[] = controls.length ? controls : [null];
+  for (const spec of specs) {
+    const first = readProp(doc, targets[0]!, spec.key);
+    values[spec.key] = toGridValue(first);
+    if (targets.slice(1).some((t) => readProp(doc, t, spec.key) !== first)) mixed.add(spec.key);
+  }
+  return { values, mixed };
+}
+
+export class PropertyEditError extends Error {
+  override readonly name = "PropertyEditError";
+}
+
+function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
+  switch (spec.kind) {
+    case "number": {
+      const n = Number(value);
+      if (!Number.isFinite(n)) throw new PropertyEditError(`${spec.label} must be a number.`);
+      let out = Math.round(n);
+      // A commit lands inside the range. A preview of a not-yet-finished
+      // number (the "1" in "12") must not be rewritten to the floor, or the
+      // grid echoes that floor back into the focused field.
+      if (!clamp) {
+        if (spec.min !== undefined && out < spec.min)
+          throw new PropertyEditError(`${spec.label} is below ${spec.min}.`);
+        if (spec.max !== undefined && out > spec.max)
+          throw new PropertyEditError(`${spec.label} is above ${spec.max}.`);
+        return out;
+      }
+      if (spec.min !== undefined) out = Math.max(spec.min, out);
+      if (spec.max !== undefined) out = Math.min(spec.max, out);
+      return out;
+    }
+    case "boolean":
+      return value === true || value === "true";
+    case "color": {
+      const text = String(value).trim().toLowerCase();
+      if (text === "" && spec.theme) return null;
+      if (!HEX_COLOR.test(text))
+        throw new PropertyEditError(`${spec.label} must be a colour like #336699.`);
+      return text;
+    }
+    case "enum": {
+      const text = String(value);
+      if (!spec.options.some((o) => o.value === text))
+        throw new PropertyEditError(`${spec.label} has no option "${text}".`);
+      return text;
+    }
+    case "readonly":
+      throw new PropertyEditError(`${spec.label} is read-only.`);
+    default:
+      return String(value);
+  }
+}
+
+/** One grid edit → one document. Throws `PropertyEditError` with the message
+ *  the user should see (a bad name, a bad colour, a read-only row). */
+export function applyPropertyEdit(
+  doc: FormDoc,
+  ids: readonly string[],
+  key: string,
+  value: GridValue,
+  phase: "preview" | "commit" = "commit",
+): FormDoc {
+  const specs = specsFor(doc, ids);
+  const spec = specs.find((p) => p.key === key);
+  if (!spec) return doc;
+  const next = coerce(spec, value, phase !== "preview");
+  const controls = selectedControls(doc, ids);
+  if (!controls.length) {
+    switch (key) {
+      case "caption":
+        return setFormProp(doc, "caption", String(next));
+      case "width":
+        return setFormProp(doc, "width", Number(next));
+      case "height":
+        return setFormProp(doc, "height", Number(next));
+      case "resizable":
+        return setFormProp(doc, "resizable", next === true);
+      case "backColor":
+        return setFormProp(doc, "backColor", next === null ? null : String(next));
+      default:
+        return doc;
+    }
+  }
+  let out = doc;
+  for (const control of controls) {
+    switch (key) {
+      case "name":
+        out = renameControl(out, control.id, String(next));
+        break;
+      case "left":
+        out = resizeControl(out, control.id, { ...control, x: Number(next) });
+        break;
+      case "top":
+        out = resizeControl(out, control.id, { ...control, y: Number(next) });
+        break;
+      case "width":
+        out = resizeControl(out, control.id, { ...control, width: Number(next) });
+        break;
+      case "height":
+        out = resizeControl(out, control.id, { ...control, height: Number(next) });
+        break;
+      case "tabIndex": {
+        const current = out.controls.find((c) => c.id === control.id)!;
+        if (current.tabIndex === next) break;
+        out = {
+          ...out,
+          controls: out.controls.map((c) =>
+            c.id === control.id ? { ...c, tabIndex: Number(next) } : c,
+          ),
+        };
+        break;
+      }
+      default:
+        out = setProp(out, control.id, key, next);
+    }
+  }
+  // resizeControl / setFormProp clamp on their own. A preview that would
+  // come back as a different number is not applied, so the field can keep
+  // the digits the user has typed so far.
+  if (phase === "preview") {
+    const echoed = readProp(out, selectedControls(out, ids)[0] ?? null, key);
+    if (echoed !== next) return doc;
+  }
+  return out;
+}
+
+/** The row type-to-edit lands on: the sticky key when it is text-shaped,
+ *  else Caption (VB6's habit), else the first text-shaped row, else nothing. */
+export function typeToEditKey(specs: readonly PropSpec[], sticky: string | null): string | null {
+  const textual = (p: PropSpec) =>
+    p.kind === "text" || p.kind === "multiline" || p.kind === "number";
+  const stickySpec = specs.find((p) => p.key === sticky);
+  if (stickySpec && textual(stickySpec)) return stickySpec.key;
+  if (specs.some((p) => p.key === "caption" && textual(p))) return "caption";
+  return specs.find(textual)?.key ?? null;
+}

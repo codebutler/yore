@@ -1,20 +1,23 @@
-// CommandButton — VB6's push button, on the toolkit `Button` (the OS-standard
-// face, so design and run paint identically in both themes).
+// Button — the push button (VB6's CommandButton, named for what it is), on
+// the toolkit `Button` (the OS-standard face, so design and run paint
+// identically in both themes).
 
-import { Button } from "../../../../sdk/gui/toolkit.ts";
+import { Button, buttonColor, foregroundColor } from "../../../../sdk/gui/toolkit.ts";
+import { applyAppearance } from "./appearance.ts";
 import {
   COMMON_PROPS,
+  commonDefaults,
   type ControlInstance,
   type ControlMode,
   type ControlType,
   type PropValue,
 } from "./types.ts";
 
-export const commandButton: ControlType = {
+export const button: ControlType = {
   type: "button",
-  label: "CommandButton",
+  label: "Button",
   icon: "wrench-button",
-  namePrefix: "Command",
+  namePrefix: "Button",
   defaultSize: { width: 100, height: 30 },
   minSize: { width: 20, height: 20 },
   props: [
@@ -29,7 +32,7 @@ export const commandButton: ControlType = {
   ],
   events: [{ name: "Click", params: [] }],
   visual: true,
-  defaultProps: (name) => ({ caption: name, enabled: true, visible: true }),
+  defaultProps: (name) => commonDefaults(name),
   build: (mode, props) => instance(mode, props),
 };
 
@@ -46,6 +49,7 @@ function instance(mode: ControlMode, props: Readonly<Record<string, PropValue>>)
       .text(String(values.caption ?? ""))
       .disabled(values.enabled === false)
       .opacity(mode === "run" && values.visible === false ? 0 : 1);
+    applyAppearance(widget, values, { foreground: foregroundColor(), background: buttonColor() });
   };
   paint();
   return {

@@ -117,7 +117,225 @@ describe("createWrenchStore", () => {
     expect(store.selection.get()).toEqual([]);
     expect(store.tool.get()).toEqual({ kind: "pointer" });
     expect(edits).toBe(0);
-    expect(store.serialize()).toContain('"name": "Command1"');
+    expect(store.serialize()).toContain('"name": "Button1"');
     expect(() => store.armCreate("gizmo")).toThrow(/Unknown control type/);
+  });
+});
+
+// ── F2: history, property edits, the Properties window signals, keys ──
+
+import { wrenchKeyCommand } from "./store.ts";
+
+describe("history", () => {
+  test("one undo step per gesture kind; undo/redo restore through the edit funnel", () => {
+    const store = createWrenchStore(blankForm());
+    const edits: FormDoc[] = [];
+    store.onEdit((doc) => edits.push(doc));
+    expect(store.history.canUndo()).toBe(false);
+    store.applyChange({
+      type: "create",
+      token: "button",
+      x: 40,
+      y: 60,
+      width: 0,
+      height: 0,
+      dragged: false,
+    });
+    const id = store.doc.get().controls[0]!.id;
+    store.applyChange({ type: "move", ids: [id], dx: 10, dy: 10 });
+    store.applyChange({ type: "resize", id, x: 50, y: 70, width: 120, height: 40 });
+    store.applyChange({ type: "resizeSurface", width: 600, height: 400 });
+    store.selection.set([id]);
+    store.deleteSelection();
+    expect(edits).toHaveLength(5);
+    expect(store.doc.get().controls).toHaveLength(0);
+    expect(store.history.undo()).toBe(true); // delete
+    expect(store.doc.get().controls).toHaveLength(1);
+    expect(store.history.undo()).toBe(true); // form resize
+    expect(store.formSize.get()).toEqual({ width: 480, height: 320 });
+    expect(store.history.undo()).toBe(true); // resize
+    expect(store.doc.get().controls[0]).toMatchObject({ x: 50, y: 70, width: 100, height: 30 });
+    expect(store.history.undo()).toBe(true); // move
+    expect(store.doc.get().controls[0]).toMatchObject({ x: 40, y: 60 });
+    expect(store.history.undo()).toBe(true); // create
+    expect(store.doc.get().controls).toHaveLength(0);
+    expect(store.history.undo()).toBe(false);
+    expect(store.history.redo()).toBe(true);
+    expect(store.doc.get().controls).toHaveLength(1);
+    // Every restore reached the edit listeners (save + dirty), 6 restores.
+    expect(edits).toHaveLength(11);
+    // Items follow an undo without being rebuilt.
+    expect(store.items.get()[0]?.id).toBe(id);
+  });
+
+  test("a property preview→commit gesture is ONE step landing on the pre-gesture doc; cancel is none", () => {
+    const store = createWrenchStore(seeded());
+    store.selection.set(["c_a"]);
+    expect(store.editProperty({ key: "left", value: 4, phase: "preview" })).toBeNull();
+    expect(store.editProperty({ key: "left", value: 45, phase: "preview" })).toBeNull();
+    expect(store.doc.get().controls[0]?.x).toBe(45);
+    expect(store.history.canUndo()).toBe(false);
+    expect(store.editProperty({ key: "left", value: 45, phase: "commit" })).toBeNull();
+    expect(store.doc.get().controls[0]?.x).toBe(45);
+    expect(store.history.undo()).toBe(true);
+    expect(store.doc.get().controls[0]?.x).toBe(40);
+    expect(store.history.undo()).toBe(false);
+    store.history.redo();
+    expect(store.doc.get().controls[0]?.x).toBe(45);
+
+    store.editProperty({ key: "backColor", value: "#ff0000", phase: "preview" });
+    expect(store.doc.get().controls[0]?.props.backColor).toBe("#ff0000");
+    store.editProperty({ key: "backColor", value: "", phase: "cancel" });
+    expect(store.doc.get().controls[0]?.props.backColor).toBeNull();
+    expect(store.history.canRedo()).toBe(false); // redo stack untouched: no step recorded
+    expect(store.history.canUndo()).toBe(true);
+    // A commit without a preview is also one step.
+    store.editProperty({ key: "caption", value: "Go", phase: "commit" });
+    expect(store.doc.get().controls[0]?.props.caption).toBe("Go");
+    store.history.undo();
+    expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
+    // An unchanged commit records nothing.
+    store.history.redo();
+    store.editProperty({ key: "caption", value: "Go", phase: "commit" });
+    store.history.undo();
+    expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
+  });
+
+  test("undo during a preview keeps the last commit on the redo stack", () => {
+    const store = createWrenchStore(seeded());
+    store.selection.set(["c_a"]);
+    store.editProperty({ key: "caption", value: "Hello", phase: "commit" });
+    store.editProperty({ key: "left", value: 8, phase: "preview" });
+    expect(store.doc.get().controls[0]?.x).toBe(8);
+    expect(store.editorEpoch.get()).toBe(0);
+    expect(store.history.undo()).toBe(true);
+    expect(store.editorEpoch.get()).toBe(1);
+    expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
+    expect(store.doc.get().controls[0]?.x).toBe(40);
+    expect(store.history.redo()).toBe(true);
+    expect(store.doc.get().controls[0]?.props.caption).toBe("Hello");
+    expect(store.doc.get().controls[0]?.x).toBe(40);
+  });
+
+  test("a rejected value returns the message and puts the document back", () => {
+    const store = createWrenchStore(seeded());
+    store.selection.set(["c_a"]);
+    store.editProperty({ key: "name", value: "go", phase: "preview" }); // ignored while typing
+    expect(store.editProperty({ key: "name", value: "go", phase: "commit" })).toMatch(
+      /capital letter/,
+    );
+    expect(store.doc.get().controls[0]?.name).toBe("Button1");
+    expect(store.history.canUndo()).toBe(false);
+    expect(store.editProperty({ key: "name", value: "Go", phase: "commit" })).toBeNull();
+    expect(store.doc.get().controls[0]?.name).toBe("Go");
+    expect(store.objects.get().map((o) => o.label)).toEqual(["Form1  Form", "Go  Button"]);
+    expect(store.status.get()).toBe("Go — 40, 60 × 100 × 30");
+  });
+
+  test("load adopts a new baseline: nothing to undo", () => {
+    const store = createWrenchStore(blankForm());
+    store.applyChange({
+      type: "create",
+      token: "label",
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      dragged: false,
+    });
+    store.load(seeded());
+    expect(store.history.canUndo()).toBe(false);
+  });
+});
+
+describe("Properties window signals", () => {
+  test("sections are memoized on the signature; values and MIXED follow the selection", () => {
+    const store = createWrenchStore(seeded());
+    store.applyChange({
+      type: "create",
+      token: "button",
+      x: 200,
+      y: 200,
+      width: 0,
+      height: 0,
+      dragged: false,
+    });
+    const [a, b] = store.doc.get().controls.map((c) => c.id);
+    // VB6 opens the Properties window Alphabetic.
+    expect(store.propsView.get()).toBe("alphabetic");
+    store.propsView.set("categorized");
+    store.selection.set([a!]);
+    const first = store.sections.get();
+    expect(first.map((s) => s.label)).toEqual([
+      "Appearance",
+      "Behavior",
+      "Font",
+      "Misc",
+      "Position",
+    ]);
+    store.selection.set([b!]);
+    expect(store.sections.get()).toBe(first); // same type → same sections object
+    expect(store.values.get().left).toBe(200);
+    store.selection.set([a!, b!]);
+    expect(store.sections.get()).not.toBe(first);
+    expect([...store.mixed.get()].sort()).toEqual(["caption", "left", "tabIndex", "top"]);
+    expect(store.selectedObject.get()).toBe("*multi");
+    expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
+    store.selectObject("*multi");
+    expect(store.selection.get()).toHaveLength(2);
+    store.propsView.set("alphabetic");
+    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("BackColor"); // (Name) dropped for multi
+    store.selectObject(a!);
+    expect(store.selection.get()).toEqual([a]);
+    expect(store.selectedObject.get()).toBe(a);
+    store.selectObject("");
+    expect(store.selection.get()).toEqual([]);
+    expect(store.values.get()).toMatchObject({ name: "Form1", width: 480 });
+    // A multi-selection edit applies to all.
+    store.selection.set([a!, b!]);
+    store.editProperty({ key: "caption", value: "Both", phase: "commit" });
+    expect(store.doc.get().controls.map((c) => c.props.caption)).toEqual(["Both", "Both"]);
+    expect(store.mixed.get().has("caption")).toBe(false);
+  });
+
+  test("the sticky key resolves to its spec and to the type-to-edit row", () => {
+    const store = createWrenchStore(seeded());
+    store.selection.set(["c_a"]);
+    store.propertyKey.set("toolTip");
+    expect(store.propertySpec.get()?.label).toBe("ToolTipText");
+    expect(store.typeToEditKey()).toBe("toolTip");
+    store.propertyKey.set("enabled");
+    expect(store.typeToEditKey()).toBe("caption");
+    store.selection.set([]);
+    expect(store.propertySpec.get()).toBeNull(); // the form has no `enabled`
+    expect(store.typeToEditKey()).toBe("caption");
+  });
+});
+
+describe("wrenchKeyCommand", () => {
+  const base = { ctrl: false, meta: false, alt: false, shift: false, inText: false };
+  test("designer keys, undo/redo chords, and type-to-edit", () => {
+    expect(wrenchKeyCommand({ ...base, key: "Delete" })).toEqual({ type: "delete" });
+    expect(wrenchKeyCommand({ ...base, key: "Backspace" })).toEqual({ type: "delete" });
+    expect(wrenchKeyCommand({ ...base, key: "Escape" })).toEqual({ type: "pointer" });
+    expect(wrenchKeyCommand({ ...base, key: "a", meta: true })).toEqual({ type: "select-all" });
+    expect(wrenchKeyCommand({ ...base, key: "z", ctrl: true })).toEqual({ type: "undo" });
+    expect(wrenchKeyCommand({ ...base, key: "Z", meta: true, shift: true })).toEqual({
+      type: "redo",
+    });
+    expect(wrenchKeyCommand({ ...base, key: "y", ctrl: true })).toEqual({ type: "redo" });
+    expect(wrenchKeyCommand({ ...base, key: "G" })).toEqual({ type: "type", text: "G" });
+    expect(wrenchKeyCommand({ ...base, key: "1" })).toEqual({ type: "type", text: "1" });
+  });
+  test("typing wins: nothing fires from a text field or a local control", () => {
+    expect(wrenchKeyCommand({ ...base, key: "Delete", inText: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inText: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "z", meta: true, inText: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "G", inText: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "Delete", inLocalControl: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "F5" })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "x", meta: true })).toBeNull();
   });
 });

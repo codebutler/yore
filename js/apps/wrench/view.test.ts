@@ -40,10 +40,8 @@ function setup() {
   const calls: string[] = [];
   const store = createWrenchStore(blankForm());
   const view = buildWrenchView(recordingWindow(renderer), store, {
-    onNewProject: () => calls.push("new"),
-    onSave: () => calls.push("save"),
-    onClose: () => calls.push("close"),
     onHelp: () => calls.push("help"),
+    onRejected: (message) => calls.push(`rejected:${message}`),
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.
@@ -75,7 +73,10 @@ function setup() {
       modifiers: { ctrl: false, meta: false, shift, alt: false },
     });
   }
-  function key(key: string, mods: Partial<{ meta: boolean; inText: boolean }> = {}) {
+  function key(
+    key: string,
+    mods: Partial<{ meta: boolean; inText: boolean; shift: boolean }> = {},
+  ) {
     return renderer.mounts[0]!.inputs.key({
       kind: "down",
       key,
@@ -83,7 +84,7 @@ function setup() {
       keyCode: 0,
       location: 0,
       repeat: false,
-      shift: false,
+      shift: mods.shift ?? false,
       alt: false,
       ctrl: false,
       meta: mods.meta ?? false,
@@ -97,12 +98,20 @@ function setup() {
   return { renderer, store, view, calls, pointer, key, wrappers };
 }
 
-test("the IDE shell retains a menubar, the Toolbox panel, the design tab, and the status readout", () => {
+test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the design tab, and the status readout", () => {
   const s = setup();
   expect(s.renderer.mounts).toHaveLength(1);
   const all = texts(s.view.root);
-  for (const label of ["File", "Edit", "View", "Help"]) expect(all).toContain(label);
-  for (const row of ["Pointer", "Label", "CommandButton"]) expect(all).toContain(row);
+  // No menubar: the toolbar is icon buttons with tooltips, no dropdowns.
+  for (const label of ["File", "Edit", "View"]) expect(all).not.toContain(label);
+  const tips = descendants(s.view.root)
+    .filter((n) => n.kind === "button")
+    .map((n) => n.state.content.tooltip)
+    .filter(Boolean);
+  for (const tip of ["Undo", "Redo", "Delete", "Toolbox", "Properties", "Wrench Help"])
+    expect(tips).toContain(tip);
+  expect(descendants(s.view.root).some((n) => n instanceof MenuButton)).toBe(false);
+  for (const row of ["Pointer", "Label", "Button"]) expect(all).toContain(row);
   expect(all).toContain("Toolbox");
   expect(all).toContain("Form1 [Design]");
   expect(all).toContain("Form1 — 480 × 320");
@@ -115,18 +124,18 @@ test("the IDE shell retains a menubar, the Toolbox panel, the design tab, and th
 test("click-to-place and draw-to-size land in the model as real retained control widgets", () => {
   const s = setup();
   s.store.armCreate("button");
-  expect(texts(s.view.root)).toContain("Click or drag on the form to place a CommandButton");
+  expect(texts(s.view.root)).toContain("Click or drag on the form to place a Button");
   s.pointer("down", 43, 61);
   s.pointer("up", 43, 61);
   const [button] = s.store.doc.get().controls;
-  expect(button).toMatchObject({ name: "Command1", x: 40, y: 60, width: 100, height: 30 });
+  expect(button).toMatchObject({ name: "Button1", x: 40, y: 60, width: 100, height: 30 });
   expect(s.store.tool.get()).toEqual({ kind: "pointer" });
   expect(s.store.selection.get()).toEqual([button!.id]);
-  expect(texts(s.view.root)).toContain("Command1 — 40, 60 × 100 × 30");
+  expect(texts(s.view.root)).toContain("Button1 — 40, 60 × 100 × 30");
   // The wrapper hosts a real Button widget carrying the caption.
   expect(s.wrappers()).toHaveLength(1);
   const buttonNode = descendants(s.wrappers()[0]!).find((n) => n.kind === "button");
-  expect(buttonNode?.state.content.text).toBe("Command1");
+  expect(buttonNode?.state.content.text).toBe("Button1");
   expect(s.wrappers()[0]!.state.semantics.inert).toBe(true);
 
   s.store.armCreate("label");
@@ -202,4 +211,155 @@ test("dispose empties the window and leaves the frame mounted", () => {
   s.view.dispose();
   expect(s.view.root.lifecycle).toBe("mounted");
   expect(s.view.root.childNodes).toHaveLength(0);
+});
+
+// ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
+
+import { Input, MenuButton, Select, TextArea } from "../../../sdk/gui/toolkit.ts";
+
+function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
+  const rows = descendants(s.view.grid).filter(
+    (n) => n.childNodes.length > 1 && n.childNodes[0]?.state.content.text === label,
+  );
+  const row = rows[0];
+  if (!row) return undefined;
+  return descendants(row).find(
+    (n) => n instanceof Input || n instanceof TextArea || n instanceof Select,
+  );
+}
+
+test("the Properties panel shows the form's rows, then a selected control's, with the description strip", () => {
+  const s = setup();
+  const all = texts(s.view.root);
+  expect(all).toContain("Properties");
+  expect(all).toContain("Alphabetic");
+  expect(all).toContain("Categorized");
+  // Form rows (categorized bands) and the object selector's current entry.
+  // Alphabetic by default (VB6): one flush list, no bands.
+  expect(all).not.toContain("Appearance");
+  for (const label of ["(Name)", "Caption", "Resizable", "BackColor", "Width", "Height"])
+    expect(all).toContain(label);
+  expect(
+    descendants(s.view.root).some((n) => n instanceof Select && (n as Select).getValue() === ""),
+  ).toBe(true);
+  expect((gridEditor(s, "Width") as Input).getValue()).toBe("480");
+
+  s.store.armCreate("button");
+  s.pointer("down", 40, 60);
+  s.pointer("up", 40, 60);
+  const after = texts(s.view.root);
+  for (const label of [
+    "(Name)",
+    "Caption",
+    "Enabled",
+    "Left",
+    "Top",
+    "ForeColor",
+    "FontBold",
+    "ToolTipText",
+  ])
+    expect(after).toContain(label);
+  expect((gridEditor(s, "(Name)") as Input).getValue()).toBe("Button1");
+  expect((gridEditor(s, "Left") as Input).getValue()).toBe("40");
+  expect(after).toContain("Button1  Button");
+
+  // Selecting a row shows its description; the key sticks across objects.
+  s.store.propertyKey.set("caption");
+  expect(texts(s.view.root)).toContain("The text displayed on the button.");
+  s.store.selection.set([]);
+  expect(s.store.propertyKey.get()).toBe("caption");
+  expect(texts(s.view.root)).toContain("The text in the form's title bar at run time.");
+  s.view.dispose();
+});
+
+test("a grid edit previews live, commits one undo step, and a bad name is rejected", () => {
+  const s = setup();
+  s.store.armCreate("button");
+  s.pointer("down", 40, 60);
+  s.pointer("up", 40, 60);
+  const caption = gridEditor(s, "Caption")!;
+  s.renderer.emit({ type: "input", id: caption.id, value: "G" });
+  s.renderer.emit({ type: "input", id: caption.id, value: "Go" });
+  // The retained Button under the design surface follows the preview.
+  const button = descendants(s.wrappers()[0]!).find((n) => n.kind === "button");
+  expect(button?.state.content.text).toBe("Go");
+  expect(s.store.history.canUndo()).toBe(true); // the create
+  s.renderer.emit({ type: "change", id: caption.id, value: "Go", checked: null });
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Go");
+  s.store.history.undo();
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Button1");
+  expect(button?.state.content.text).toBe("Button1");
+  s.store.history.undo();
+  expect(s.store.doc.get().controls).toHaveLength(0);
+  expect(s.store.history.undo()).toBe(false);
+
+  s.store.history.redo();
+  s.store.selection.set([s.store.doc.get().controls[0]!.id]);
+  const name = gridEditor(s, "(Name)")!;
+  s.renderer.emit({ type: "change", id: name.id, value: "bad name", checked: null });
+  expect(s.store.doc.get().controls[0]?.name).toBe("Button1");
+  expect((name as Input).getValue()).toBe("Button1");
+  expect(s.calls).toEqual([
+    "rejected:Names start with a capital letter and use only letters, digits, and underscores.",
+  ]);
+  s.view.dispose();
+});
+
+test("type-to-edit lands the typed key in Caption; keys in a field never reach the designer", () => {
+  const s = setup();
+  s.store.armCreate("button");
+  s.pointer("down", 40, 60);
+  s.pointer("up", 40, 60);
+  expect(s.key("G").handled).toBe(true);
+  expect(s.store.propertyKey.get()).toBe("caption");
+  expect((gridEditor(s, "Caption") as Input).getValue()).toBe("G");
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("G"); // previewed
+  // With focus in a text field nothing reaches the designer.
+  expect(s.key("Delete", { inText: true }).handled).toBe(false);
+  expect(s.key("a", { meta: true, inText: true }).handled).toBe(false);
+  expect(s.key("z", { meta: true, inText: true }).handled).toBe(false);
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  // Undo/redo chords from the designer.
+  s.renderer.emit({ type: "change", id: gridEditor(s, "Caption")!.id, value: "G", checked: null });
+  expect(s.key("z", { meta: true }).handled).toBe(true);
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Button1");
+  s.view.dispose();
+});
+
+test("toolbar buttons run their commands and track state", () => {
+  const s = setup();
+  const button = (tip: string) =>
+    descendants(s.view.root).find((n) => n.kind === "button" && n.state.content.tooltip === tip)!;
+  const press = (tip: string) =>
+    s.renderer.emit({
+      type: "press",
+      id: button(tip).id,
+      button: 0,
+      clientX: 1,
+      clientY: 1,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  expect(button("Undo").state.control.enabled).toBe(false);
+  expect(button("Delete").state.control.enabled).toBe(false);
+  s.store.armCreate("label");
+  s.pointer("down", 20, 20);
+  s.pointer("up", 20, 20);
+  expect(button("Undo").state.control.enabled).toBe(true);
+  expect(button("Delete").state.control.enabled).toBe(true);
+  press("Delete");
+  expect(s.store.doc.get().controls).toHaveLength(0);
+  press("Undo");
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  expect(button("Redo").state.control.enabled).toBe(true);
+  press("Redo");
+  expect(s.store.doc.get().controls).toHaveLength(0);
+  expect(button("Properties").state.semantics.pressed).toBe(true);
+  press("Properties");
+  expect(s.view.dock.isVisible("properties").get()).toBe(false);
+  expect(button("Properties").state.semantics.pressed).toBe(false);
+  press("Wrench Help");
+  expect(s.calls).toEqual(["help"]);
+  s.view.dispose();
 });

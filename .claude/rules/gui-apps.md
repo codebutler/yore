@@ -378,14 +378,28 @@ unwound into stores — the audit that closed it is the reference for what
   inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
   record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
-  out. Shipped row kinds are `number`, `enum` and `color`; the union is
-  additive (Wrench's Properties window grows it with text/boolean/readonly/
-  font/list plus per-spec category+description). Structure rebuilds only when
-  the SECTIONS change, so a values-only push never rebuilds the row being
-  dragged. `content`/`tools` are the composition slots for what a row cannot
-  express — an align bar, style chips, an "+ Add" select — and the grid OWNS
-  and disposes them, so build them fresh per push. Burst's Properties panel is
-  the consumer; its `color` row is a `ColorPicker`),
+  out. Row kinds: `number`, `enum`, `color` (+ `unset: "Theme"` — a clear
+  affordance that commits `""`), `text`, `multiline`, `boolean`, `readonly`;
+  the union is additive (F3 adds font/list/path). Every spec may carry
+  `category`/`description`, which the grid ignores — Alphabetic/Categorized
+  and a description strip are APP composition over the same specs (Wrench's
+  `props.ts`). The grid owns what that composition needs: `bindSelectedKey`
+  (the row the user is on; kept across a sections rebuild when the key
+  survives — the "sticky property"; opt-in, so a grid that never binds it —
+  Burst's — keeps its rows untouched. Rows select on pointer-DOWN, never with
+  a row `onClick`: a press handler on a row makes it the renderer's press
+  target and starves a checkbox inside it of its own toggle), `focusRow(key, typed?)` (type-to-edit
+  from a designer: seeds a text-shaped editor and previews once),
+  `bindMixed(keys)` (a multi-selection's differing values render blank; an
+  edit still emits so the app applies it to all), and `collapsible` sections
+  whose folded state survives rebuilds. Structure rebuilds only when the
+  SECTIONS change, so a values-only push never rebuilds the row being dragged
+  — keep the sections signal independent of the document (key it on the
+  selected TYPES, not the selected objects). `content`/`tools` are the
+  composition slots for what a row cannot express — an align bar, style
+  chips, an "+ Add" select — and the grid OWNS and disposes them, so build
+  them fresh per push. Burst's Properties panel and Wrench's Properties
+  window are the consumers; the `color` row is a `ColorPicker`),
   `ColorPicker`/`ColorPickerPanel` (roadmap I9 — the toolkit's replacement for
   `<input type="color">`, which no longer exists anywhere in the tree and is
   gate-blocked from returning. `ColorPicker` is the swatch BUTTON: give it the

@@ -1,0 +1,53 @@
+js/apps/wrench/view.test.ts
+  s_dedadc9aaa1734::t_e52ec5442523ff 151-152
+  s_dedadc9aaa1734::t_7dd012d39f8f17 172
+  s_dedadc9aaa1734::t_03b3cb4d082b33 1-150,153-171,173-205
+js/apps/wrench/help.md
+  s_dedadc9aaa1734::t_e9c3d579be3264 1-48
+js/apps/wrench/view.ts
+  s_dedadc9aaa1734::t_db4d419ea45450 33
+  s_dedadc9aaa1734::t_164d565d2fe691 1-25,27-32,34-190,192-236
+  s_dedadc9aaa1734::t_be7670d365cbfe 26,191
+js/app-registry.ts
+  s_dedadc9aaa1734::t_9fdcc38cb98356 259,374
+img/icons/manifest.json
+  s_dedadc9aaa1734::t_9fdcc38cb98356 2006-2009
+js/apps/wrench/manifest.ts
+  s_dedadc9aaa1734::t_82f7fa07132342 1-41
+js/apps/wrench/store.test.ts
+  s_dedadc9aaa1734::t_b5d3fbe2e36bcb 1-2,4-15,25-34,44-81,100-123
+  s_dedadc9aaa1734::t_2504f71240224f 3
+  s_dedadc9aaa1734::t_ddd9e00dcf3329 16-24,35-43,82-99
+js/apps/wrench/store.ts
+  s_dedadc9aaa1734::t_ddd9e00dcf3329 14-19
+  s_dedadc9aaa1734::t_2bd45a6c97453c 1-13,20-177
+img/icons/yore/wrench-button.svg
+  s_dedadc9aaa1734::t_9fdcc38cb98356 1-3
+js/apps/wrench/index.ts
+  s_dedadc9aaa1734::t_4ed95554dbcdf7 1-162,169-346
+  s_dedadc9aaa1734::t_ddd9e00dcf3329 163-168
+sdk/platform/renderer/icon-assets.ts
+  s_dedadc9aaa1734::t_9fdcc38cb98356 59-61
+sdk/platform/renderer/icon-vectors.ts
+  s_dedadc9aaa1734::t_9fdcc38cb98356 6105-6155
+img/icons/yore/wrench.svg
+  s_dedadc9aaa1734::t_9fdcc38cb98356 1-3
+img/icons/yore/wrench-label.svg
+  s_dedadc9aaa1734::t_9fdcc38cb98356 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f607f0ef8d302f931034788810c78d4789ed68d8",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

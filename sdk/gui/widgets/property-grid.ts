@@ -18,8 +18,11 @@
 // push — do not pass a long-lived host.
 //
 // Shipped kinds: `number`, `enum`, `color` (Burst) plus `text`, `multiline`,
-// `boolean` and `readonly` (Wrench's Properties window, plan F2). The union is
-// additive; F3 grows it with `font`, `list` and `path`. Every spec may carry
+// `boolean` and `readonly` (Wrench's Properties window, plan F2) and `font`,
+// `list` and `path` (Wrench F3). The union is additive. A value is always a
+// scalar: a font row's value is `formatPropertyFont`'s string (all five facts
+// in ONE edit, so one undo step), a list row's is its items one per line, and
+// a path row's is the path text. Every spec may carry
 // `category`/`description`; the grid itself is blind to both — an
 // Alphabetic/Categorized toggle and a description strip are app composition
 // over the same specs (the app groups specs into sections, and reads the
@@ -37,6 +40,14 @@
 // undo step for a choice the user never made.
 
 import { computed, effect, signal, untrack, type ReadSignal, type Signal } from "../reactive.ts";
+import {
+  describePropertyFont,
+  describePropertyList,
+  formatPropertyFont,
+  parsePropertyFont,
+  type PropertyFont,
+} from "../property-font.ts";
+import { Button } from "./button.ts";
 import type { WidgetNode } from "../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
@@ -51,7 +62,13 @@ import type { SelectOption } from "./select-types.ts";
 import { Span } from "./span.ts";
 import { TextArea } from "./text-area.ts";
 import type { TextControl } from "./text-control.ts";
-import { type StyleRefinement, type Widget, accentColor, foregroundColor } from "./widget.ts";
+import {
+  type StyleRefinement,
+  type Widget,
+  accentColor,
+  foregroundColor,
+  windowColor,
+} from "./widget.ts";
 
 /** What a property row reads and writes. */
 export type PropertyValue = string | number | boolean;
@@ -111,6 +128,28 @@ export interface ColorPropertySpec extends PropertySpecBase {
   readonly unset?: string;
 }
 
+/** A font row — a summary plus a "…" button opening a family/size/style
+ *  editor. The value is `formatPropertyFont`'s string; `families` lists the
+ *  faces on offer (value = what the caller stores, label = what it shows). */
+export interface FontPropertySpec extends PropertySpecBase {
+  readonly kind: "font";
+  readonly families: readonly SelectOption[];
+  readonly minSize?: number;
+  readonly maxSize?: number;
+}
+
+/** A list of strings — an item count plus a "…" button opening a text area
+ *  with one item per line. The value is the items joined with `\n`. */
+export interface ListPropertySpec extends PropertySpecBase {
+  readonly kind: "list";
+}
+
+/** A file path — a text field plus, when the grid has a picker
+ *  (`pickPath`), a "…" button that asks it for one. */
+export interface PathPropertySpec extends PropertySpecBase {
+  readonly kind: "path";
+}
+
 export type PropertySpec =
   | NumberPropertySpec
   | EnumPropertySpec
@@ -118,7 +157,10 @@ export type PropertySpec =
   | TextPropertySpec
   | MultilinePropertySpec
   | BooleanPropertySpec
-  | ReadonlyPropertySpec;
+  | ReadonlyPropertySpec
+  | FontPropertySpec
+  | ListPropertySpec
+  | PathPropertySpec;
 
 /** One caption band and the rows under it. `content` is the composition slot
  *  for the affordances a property row cannot express (an align bar, a row of
@@ -170,6 +212,7 @@ export class PropertyGrid extends Box {
   readonly #selected: Signal<string | null> = signal<string | null>(null);
   #selectedSource: Signal<string | null> | null = null;
   #onEdit: ((edit: PropertyEdit) => void) | null = null;
+  #pickPath: ((key: string, current: string) => Promise<string | null>) | null = null;
   /** The row currently taking keystrokes. Its values echo must not replace them. */
   #draftKey: string | null = null;
 
@@ -215,6 +258,14 @@ export class PropertyGrid extends Box {
 
   onEdit(handler: (edit: PropertyEdit) => void): this {
     this.#onEdit = handler;
+    return this;
+  }
+
+  /** How a `path` row's "…" button chooses a file: the caller opens its
+   *  picker and resolves the chosen path, or null when the user cancelled.
+   *  Without one, path rows are a plain text field. Set before the sections. */
+  pickPath(handler: (key: string, current: string) => Promise<string | null>): this {
+    this.#pickPath = handler;
     return this;
   }
 
@@ -376,6 +427,12 @@ export class PropertyGrid extends Box {
         return this.#booleanEditor(spec);
       case "readonly":
         return this.#readonlyRow(spec);
+      case "font":
+        return this.#fontEditor(spec);
+      case "list":
+        return this.#listEditor(spec);
+      case "path":
+        return this.#pathEditor(spec);
       default:
         return this.#numberEditor(spec);
     }
@@ -471,6 +528,124 @@ export class PropertyGrid extends Box {
     return [new Box().flexRow().items("center").gap(4).children([picker, clear])];
   }
 
+  /** A path is free text (type it, or clear it) plus the caller's picker. */
+  #pathEditor(spec: PathPropertySpec): Input | readonly Widget[] {
+    const input = this.#liveEditor(spec, new Input({ bare: true }).w(NUMBER_WIDTH * 2 - 26));
+    const pick = this.#pickPath;
+    if (!pick) return input;
+    const browse = moreButton()
+      .tooltip("Browse")
+      .ariaLabel(`Choose ${spec.label}`)
+      .onClick(() => {
+        void pick(spec.key, String(this.#shown(spec.key) ?? "")).then((path) => {
+          if (path !== null) this.#emit(spec.key, path, "commit");
+        });
+      });
+    return [new Box().flexRow().items("center").gap(4).children([input, browse])];
+  }
+
+  #fontEditor(spec: FontPropertySpec): readonly Widget[] {
+    return this.#popoverRow(
+      spec,
+      (value) => describePropertyFont(parsePropertyFont(value), spec.families),
+      (start, preview) => fontPanel(spec, parsePropertyFont(start), preview),
+    );
+  }
+
+  #listEditor(spec: ListPropertySpec): readonly Widget[] {
+    return this.#popoverRow(
+      spec,
+      (value) => describePropertyList(value),
+      (start, preview) => {
+        const area = new TextArea()
+          .rows(6)
+          .w(NUMBER_WIDTH * 3)
+          .value(start);
+        area.onInput((raw) => preview(raw));
+        return { content: area, value: () => area.getValue(), focus: () => area.focus() };
+      },
+    );
+  }
+
+  /** A summary label and a "…" button that opens an editor panel in an
+   *  anchored popover. Changes preview as they happen; OK commits; Escape,
+   *  Cancel or a click away report `cancel` with the value the popover
+   *  opened on — the same gesture the colour row has. */
+  #popoverRow(
+    spec: PropertySpec,
+    summarize: (value: string) => string,
+    panel: (
+      start: string,
+      preview: (value: string) => void,
+    ) => { content: Widget; value: () => string; focus: () => void },
+  ): readonly Widget[] {
+    const summary = new Span().opacity(0.85).ellipsis().minW(0).grow();
+    summary.own(
+      effect(() => {
+        const value = this.#shown(spec.key);
+        summary.text(value === undefined ? "" : summarize(String(value)));
+      }),
+    );
+    const open = moreButton().tooltip(`Edit ${spec.label}`).ariaLabel(`Edit ${spec.label}`);
+    let close: (() => void) | null = null;
+    open.onClick((sample) => {
+      if (close) return;
+      const start = String(this.#shown(spec.key) ?? "");
+      let settled = false;
+      let current = start;
+      const built = panel(start, (value) => {
+        current = value;
+        this.#emit(spec.key, value, "preview");
+      });
+      const finish = (phase: "commit" | "cancel") => {
+        if (settled) return;
+        settled = true;
+        this.#emit(spec.key, phase === "commit" ? built.value() : start, phase);
+        const done = close;
+        close = null;
+        done?.();
+        open.focus();
+      };
+      const ok = new Button("OK").onClick(() => finish("commit"));
+      const cancel = new Button("Cancel").onClick(() => finish("cancel"));
+      // The colour picker's popover face, so every editor popover matches.
+      const body = new Box()
+        .flexCol()
+        .gap(8)
+        .p(8)
+        .border(accentColor(0.55))
+        .bg(windowColor())
+        .shadow(accentColor(0.2), 2, 2, 0)
+        .semantics({ role: "dialog", label: spec.label })
+        .children([
+          built.content,
+          new Box().flexRow().justify("end").gap(6).children([cancel, ok]),
+        ]);
+      void import("./popover.ts").then(({ openPopover }) => {
+        const handle = openPopover(
+          {
+            anchor: sample.bounds,
+            content: body,
+            anchorId: open.id,
+            placement: "bottom-end",
+            band: "menu",
+            // Escape and a click away land here: abandon, unless OK already
+            // settled it. `current` differs from `start` only if previews ran.
+            onDismiss: () => {
+              if (!settled && current !== start) finish("cancel");
+              settled = true;
+              close = null;
+            },
+          },
+          open.requireEnvironment(),
+        );
+        close = () => handle.close();
+        built.focus();
+      });
+    });
+    return [new Box().flexRow().items("center").gap(4).minW(0).children([summary, open])];
+  }
+
   #enumEditor(spec: EnumPropertySpec): Select {
     const select = new Select(spec.options).minW(SELECT_MIN_WIDTH);
     select.own(
@@ -482,6 +657,64 @@ export class PropertyGrid extends Box {
     select.onChange((value) => this.#emit(spec.key, value, "commit"));
     return select;
   }
+}
+
+/** The "…" affordance of the font, list and path rows — an icon, never a
+ *  text glyph. */
+function moreButton(): GhostButton {
+  return new GhostButton()
+    .padX(4)
+    .padY(1)
+    .minW(0)
+    .child(new Icon("more-horizontal").w(14).h(14).flexNone());
+}
+
+/** The font row's editor: family, size, and the three style switches. Every
+ *  change previews the whole font. */
+function fontPanel(
+  spec: FontPropertySpec,
+  start: PropertyFont,
+  preview: (value: string) => void,
+): { content: Widget; value: () => string; focus: () => void } {
+  let font = start;
+  const report = (next: Partial<PropertyFont>) => {
+    font = { ...font, ...next };
+    preview(formatPropertyFont(font));
+  };
+  const family = new Select(spec.families).minW(SELECT_MIN_WIDTH * 2).value(font.family);
+  family.onChange((value) => report({ family: value }));
+  const size = new Input({ bare: true })
+    .type("number")
+    .numericBounds({ min: spec.minSize ?? 6, max: spec.maxSize ?? 96, step: 1 })
+    .w(NUMBER_WIDTH)
+    .value(String(font.size));
+  size.onInput((raw) => {
+    const n = Number(raw);
+    if (raw.trim() !== "" && Number.isFinite(n) && n > 0) report({ size: n });
+  });
+  const style = (label: string, key: "bold" | "italic" | "underline") => {
+    const box = new Checkbox(label, font[key]);
+    box.onChange((checked) => report({ [key]: checked }));
+    return box;
+  };
+  const row = (label: string, control: Widget) =>
+    new FormRow(label, control, { labelWidth: 48, labelAlign: "left", gap: 8, align: "center" });
+  const content = new Box()
+    .flexCol()
+    .gap(6)
+    .children([
+      row("Font", family),
+      row("Size", size),
+      new Box()
+        .flexRow()
+        .gap(10)
+        .children([
+          style("Bold", "bold"),
+          style("Italic", "italic"),
+          style("Underline", "underline"),
+        ]),
+    ]);
+  return { content, value: () => formatPropertyFont(font), focus: () => family.focus() };
 }
 
 function isTextControl(widget: Widget): widget is TextControl {

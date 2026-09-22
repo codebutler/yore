@@ -30,11 +30,27 @@ import type { PropertyEdit, PropertySection, PropertyValues } from "../../../sdk
 import { createHistory } from "../../undo-history.ts";
 import { controlType, type PropSpec } from "./controls/registry.ts";
 import {
+  copyControls,
+  duplicateControls,
+  pasteControls,
+  type ClipboardPayload,
+} from "./clipboard.ts";
+import {
+  applyFormat,
+  formatEnabled,
+  nudgeControls,
+  type FormatCommandId,
+  type NudgeKey,
+} from "./format.ts";
+import {
+  GRID,
   addControl,
+  bringToFront,
   deleteControls,
   moveControls,
   resizeControl,
   selectionLabel,
+  sendToBack,
   serializeForm,
   setFormProp,
   type ControlSpec,
@@ -74,6 +90,37 @@ export interface WrenchHistory {
   sync(): void;
 }
 
+/** Where Copy puts controls and Paste reads them. The app owns ONE for all
+ *  its windows so a paste can land in another open project. */
+export interface WrenchClipboard {
+  get(): ClipboardPayload | null;
+  set(payload: ClipboardPayload): void;
+  /** Bumped on every set, so a Paste button can re-check. */
+  readonly changed: ReadSignal<number>;
+}
+
+export function memoryClipboard(): WrenchClipboard {
+  let payload: ClipboardPayload | null = null;
+  const changed = signal(0);
+  return {
+    changed,
+    get: () => payload,
+    set(next) {
+      payload = next;
+      changed.set(changed.get() + 1);
+    },
+  };
+}
+
+export interface WrenchStoreOptions {
+  readonly clipboard?: WrenchClipboard;
+  /** The designer grid step (Options); read at command time. */
+  readonly grid?: () => number;
+  /** Whether nudges move by the grid (Options ▸ Snap to Grid); off, an
+   *  arrow moves one pixel, as Ctrl+arrow always does. */
+  readonly snap?: () => boolean;
+}
+
 export interface WrenchStore {
   readonly doc: ReadSignal<FormDoc>;
   /** Written by DesignSurface; may briefly hold ids that no longer exist. */
@@ -81,6 +128,8 @@ export interface WrenchStore {
   /** The selection resolved against live controls, in z-order. */
   readonly selected: ReadSignal<readonly ControlSpec[]>;
   readonly tool: Signal<DesignTool>;
+  /** A double-clicked Toolbox tool stays armed after each placement. */
+  readonly sticky: ReadSignal<boolean>;
   readonly items: ReadSignal<readonly WrenchDesignItem[]>;
   readonly formSize: ReadSignal<DesignSize>;
   readonly formName: ReadSignal<string>;
@@ -112,13 +161,39 @@ export interface WrenchStore {
   /** The row type-to-edit should land on for the current selection. */
   typeToEditKey(): string | null;
 
-  /** Commit one DesignSurface gesture. A create returns the tool to pointer. */
+  /** Commit one DesignSurface gesture. A create returns the tool to pointer
+   *  unless the tool is sticky. */
   applyChange(change: DesignChange): void;
-  /** Arm click-to-place / draw-to-size for a registry type. */
-  armCreate(type: string): void;
+  /** The form artboard's resize handles committed a size (one undo step). */
+  resizeForm(width: number, height: number): void;
+  /** Keep the armed Toolbox tool for repeated placements (a double-click). */
+  lockTool(type: string): void;
+  /** Arm click-to-place / draw-to-size for a registry type. `sticky` keeps
+   *  it armed for repeated placements until Escape or the pointer tool. */
+  armCreate(type: string, sticky?: boolean): void;
   pointerTool(): void;
   deleteSelection(): void;
   selectAll(): void;
+
+  // ── Edit / Format (each one undo step) ─────────────────────────────────
+  /** The selection in the order the user picked it (Format's reference is
+   *  the first), filtered to live controls. */
+  readonly selectionOrder: ReadSignal<readonly string[]>;
+  /** Changes whenever the shared clipboard does (Paste enablement). */
+  readonly clipboardVersion: ReadSignal<number>;
+  copy(): boolean;
+  cut(): boolean;
+  paste(): boolean;
+  canPaste(): boolean;
+  duplicate(): boolean;
+  bringToFront(): boolean;
+  sendToBack(): boolean;
+  format(id: FormatCommandId): boolean;
+  formatEnabled(id: FormatCommandId): boolean;
+  nudge(key: NudgeKey): boolean;
+  /** Point the grid's selection at one control (a right-click on an
+   *  unselected control selects it first). */
+  selectOnly(id: string): void;
   /** Replace the document wholesale (open, revert); clears the selection and
    *  does NOT count as a user edit. */
   load(doc: FormDoc): void;
@@ -144,8 +219,22 @@ export type WrenchKeyCommand =
   | { type: "pointer" }
   | { type: "undo" }
   | { type: "redo" }
+  | { type: "copy" }
+  | { type: "cut" }
+  | { type: "paste" }
+  | { type: "duplicate" }
+  | { type: "bring-front" }
+  | { type: "send-back" }
+  | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
   | { type: "type"; text: string };
+
+const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
+  ArrowLeft: { dx: -1, dy: 0 },
+  ArrowRight: { dx: 1, dy: 0 },
+  ArrowUp: { dx: 0, dy: -1 },
+  ArrowDown: { dx: 0, dy: 1 },
+};
 
 /** Typing always wins: nothing here fires while a text field or a control
  *  that owns its own keys has the input — that is what keeps Delete, ⌘A and
@@ -157,6 +246,18 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   if (mod && key === "z") return { type: event.shift ? "redo" : "undo" };
   if (mod && key === "y") return { type: "redo" };
   if (mod && key === "a" && !event.shift) return { type: "select-all" };
+  if (mod && !event.shift) {
+    if (key === "c") return { type: "copy" };
+    if (key === "x") return { type: "cut" };
+    if (key === "v") return { type: "paste" };
+    if (key === "d") return { type: "duplicate" };
+    // VB6's own chords: Ctrl+J Bring to Front, Ctrl+K Send to Back.
+    if (key === "j") return { type: "bring-front" };
+    if (key === "k") return { type: "send-back" };
+  }
+  const arrow = ARROWS[event.key];
+  // Arrows: grid step; Ctrl/⌘ 1 px; Shift resizes (VB6's designer keys).
+  if (arrow) return { type: "nudge", ...arrow, ctrl: mod, shift: event.shift };
   if (mod) return null;
   if (key === "Delete" || key === "Backspace") return { type: "delete" };
   if (key === "Escape") return { type: "pointer" };
@@ -164,10 +265,14 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   return null;
 }
 
-export function createWrenchStore(initial: FormDoc): WrenchStore {
+export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions = {}): WrenchStore {
+  const clipboard = options.clipboard ?? memoryClipboard();
+  const gridStep = options.grid ?? (() => GRID);
+  const snapOn = options.snap ?? (() => true);
   const doc = signal<FormDoc>(initial);
   const selection = signal<string[]>([]);
   const tool = signal<DesignTool>({ kind: "pointer" });
+  const sticky = signal(false);
   const items = signal<readonly WrenchDesignItem[]>([]);
   const retained = new Map<string, WrenchDesignItem>();
   const editListeners = new Set<(doc: FormDoc) => void>();
@@ -189,6 +294,7 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
           height: control.height,
           minWidth: min.width,
           minHeight: min.height,
+          locked: next.form.locked,
           control,
         };
         retained.set(control.id, item);
@@ -197,6 +303,7 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
         item.y = control.y;
         item.width = control.width;
         item.height = control.height;
+        item.locked = next.form.locked;
         item.control = control;
       }
       return item;
@@ -236,6 +343,18 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
     return doc.get().controls.filter((c) => ids.includes(c.id));
   });
   const selectedIds = computed(() => selected.get().map((c) => c.id));
+  const selectionOrder = computed<readonly string[]>(() => {
+    const live = new Set(doc.get().controls.map((c) => c.id));
+    return selection.get().filter((id) => live.has(id));
+  });
+
+  /** Record `next` as one step and select `ids` (paste, duplicate). */
+  function recordAndSelect(next: FormDoc, ids: string[]): boolean {
+    if (next === doc.get()) return false;
+    record(next);
+    selection.set(ids);
+    return true;
+  }
 
   // ── Properties window ────────────────────────────────────────────────
   const sectionCache = new Map<string, readonly PropertySection[]>();
@@ -301,6 +420,7 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
     selection,
     selected,
     tool,
+    sticky,
     items,
     formSize: computed(() => ({ width: doc.get().form.width, height: doc.get().form.height })),
     formName: computed(() => doc.get().form.name),
@@ -384,20 +504,28 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
         });
         record(added.doc);
         selection.set([added.control.id]);
-        tool.set({ kind: "pointer" });
+        if (!sticky.get()) tool.set({ kind: "pointer" });
       } else if (change.type === "move") {
         record(moveControls(current, change.ids, change.dx, change.dy));
       } else if (change.type === "resize") {
         record(resizeControl(current, change.id, change));
-      } else if (change.type === "resizeSurface") {
-        record(setFormProp(setFormProp(current, "width", change.width), "height", change.height));
       }
     },
-    armCreate(type) {
+    resizeForm(width, height) {
+      record(setFormProp(setFormProp(doc.get(), "width", width), "height", height));
+    },
+    armCreate(type, keep = false) {
       controlType(type); // throws on an unknown type
+      sticky.set(keep);
+      tool.set({ kind: "create", token: type });
+    },
+    lockTool(type) {
+      controlType(type);
+      sticky.set(true);
       tool.set({ kind: "create", token: type });
     },
     pointerTool() {
+      sticky.set(false);
       tool.set({ kind: "pointer" });
     },
     deleteSelection() {
@@ -409,6 +537,64 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
     selectAll() {
       selection.set(doc.get().controls.map((c) => c.id));
     },
+
+    selectionOrder,
+    clipboardVersion: clipboard.changed,
+    copy() {
+      const payload = copyControls(doc.get(), selectedIds.get());
+      if (!payload) return false;
+      clipboard.set(payload);
+      return true;
+    },
+    cut() {
+      const ids = selectedIds.get();
+      const payload = copyControls(doc.get(), ids);
+      if (!payload) return false;
+      clipboard.set(payload);
+      record(deleteControls(doc.get(), ids));
+      selection.set([]);
+      return true;
+    },
+    canPaste: () => (clipboard.get()?.controls.length ?? 0) > 0,
+    paste() {
+      const payload = clipboard.get();
+      if (!payload) return false;
+      const pasted = pasteControls(doc.get(), payload, gridStep());
+      return recordAndSelect(pasted.doc, pasted.ids);
+    },
+    duplicate() {
+      const out = duplicateControls(doc.get(), selectedIds.get(), gridStep());
+      return recordAndSelect(out.doc, out.ids);
+    },
+    bringToFront() {
+      const next = bringToFront(doc.get(), selectedIds.get());
+      if (next === doc.get()) return false;
+      record(next);
+      return true;
+    },
+    sendToBack() {
+      const next = sendToBack(doc.get(), selectedIds.get());
+      if (next === doc.get()) return false;
+      record(next);
+      return true;
+    },
+    format(id) {
+      const next = applyFormat(doc.get(), selectionOrder.get(), id, gridStep());
+      if (next === doc.get()) return false;
+      record(next);
+      return true;
+    },
+    formatEnabled: (id) => formatEnabled(doc.get(), selectionOrder.get(), id),
+    nudge(key) {
+      const ids = selectionOrder.get();
+      if (!ids.length) return false;
+      // A held arrow is many steps, like any key repeat in VB6.
+      record(nudgeControls(doc.get(), ids, snapOn() ? key : { ...key, ctrl: true }, gridStep()));
+      return true;
+    },
+    selectOnly(id) {
+      if (!selection.get().includes(id)) selection.set([id]);
+    },
     load(next) {
       editBase = null;
       // Clear first: the toolbar's Undo/Redo read the stacks when doc changes.
@@ -416,6 +602,7 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
       doc.set(next);
       syncItems(next);
       selection.set([]);
+      sticky.set(false);
       tool.set({ kind: "pointer" });
       history.sync();
     },

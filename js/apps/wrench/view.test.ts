@@ -1,20 +1,26 @@
 import { afterEach, expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
+import type { RecordingRenderer, WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
+import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
 import { Window } from "../../../sdk/gui/toolkit.ts";
 import { blankForm } from "./form-model.ts";
 import { createWrenchStore } from "./store.ts";
 import { buildWrenchView } from "./view.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
+import { DEFAULT_SETTINGS } from "./settings.ts";
 
 afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
 
-function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+function recordingWindow(target = "test-window"): { root: Window; renderer: RecordingRenderer } {
+  // Mounted in a recording UI environment: the view's popups (right-click
+  // menu, Color Palette) resolve their environment through the window.
+  const { environment, renderer } = recordingEnvironment();
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
-  const mounted = root.mount(renderer, target);
+  const mounted = environment.mount(root);
   root.own(() => mounted.unmount());
   root.reveal(false);
   root.selectInputLead(true);
-  return root;
+  return { root, renderer };
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -36,12 +42,16 @@ function setup() {
       return true;
     },
   });
-  const renderer = new RecordingRenderer();
+  const { root: window, renderer } = recordingWindow();
   const calls: string[] = [];
   const store = createWrenchStore(blankForm());
-  const view = buildWrenchView(recordingWindow(renderer), store, {
+  const view = buildWrenchView(window, store, {
     onHelp: () => calls.push("help"),
     onRejected: (message) => calls.push(`rejected:${message}`),
+    pickPath: async () => null,
+    onOptions: () => calls.push("options"),
+    settings: signal(DEFAULT_SETTINGS),
+    formatToolbar: signal(true),
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.
@@ -57,6 +67,14 @@ function setup() {
   });
   function pointer(phase: "down" | "move" | "up", x: number, y: number, shift = false) {
     if (phase === "down") renderer.commandResults.push({ type: "rect", rect: bounds() });
+    // The Artboard measures its three resize handles on every hover move to
+    // decide whether to reveal them; answer "far away".
+    if (phase === "move")
+      for (let i = 0; i < 3; i++)
+        renderer.commandResults.push({
+          type: "rect",
+          rect: { left: 5000, top: 5000, width: 7, height: 7, right: 5007, bottom: 5007 },
+        });
     renderer.emit({
       type: "pointer",
       id: capture.id,
@@ -111,7 +129,16 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   for (const tip of ["Undo", "Redo", "Delete", "Toolbox", "Properties", "Wrench Help"])
     expect(tips).toContain(tip);
   expect(descendants(s.view.root).some((n) => n instanceof MenuButton)).toBe(false);
-  for (const row of ["Pointer", "Label", "Button"]) expect(all).toContain(row);
+  // The Toolbox is the shared ToolPalette: icon cells named for each tool.
+  const palette = descendants(s.view.root).find(
+    (n) => n.state.semantics.label === "Toolbox" && n.state.semantics.role === "toolbar",
+  );
+  expect(palette?.state.semantics.role).toBe("toolbar");
+  const cells = descendants(palette!).filter((n) => n.state.semantics.role === "button");
+  expect(cells.map((n) => n.state.semantics.label)).toEqual(
+    expect.arrayContaining(["Pointer", "Label", "Button"]),
+  );
+  expect(cells[0]!.state.semantics.pressed).toBe(true);
   expect(all).toContain("Toolbox");
   expect(all).toContain("Form1 [Design]");
   expect(all).toContain("Form1 — 480 × 320");
@@ -148,7 +175,7 @@ test("click-to-place and draw-to-size land in the model as real retained control
   s.view.dispose();
 });
 
-test("move, resize, and the form grip commit one change each and keep the widget alive", () => {
+test("move, resize, and the form's Artboard handle commit one change each and keep the widget alive", () => {
   const s = setup();
   s.store.armCreate("button");
   s.pointer("down", 40, 60);
@@ -172,11 +199,34 @@ test("move, resize, and the form grip commit one change each and keep the widget
   expect(s.wrappers()[0]).toBe(wrapper);
   expect(wrapper.state.layout.width).toEqual({ unit: "px", value: 140 });
 
-  // The bottom-right grip resizes the form itself.
-  s.pointer("down", 475, 315);
-  s.pointer("move", 528, 384);
-  s.pointer("up", 528, 384);
+  // The Artboard's corner handle resizes the form: live while dragging, one
+  // undo step on release.
+  const corner = descendants(s.view.root).find((n) => n.state.content.tooltip === "Resize")!;
+  const handle = (phase: "down" | "move" | "up", x: number, y: number) =>
+    s.renderer.emit({
+      type: "pointer",
+      id: corner.id,
+      phase,
+      pointerId: 2,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: phase === "up" ? 0 : 1,
+      clientX: x,
+      clientY: y,
+      pressure: 0.5,
+      bounds: { left: x, top: y, width: 7, height: 7, right: x + 7, bottom: y + 7 },
+      modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+    });
+  handle("down", 480, 320);
+  handle("move", 533, 389);
+  expect(s.view.surface.state.layout.width).toEqual({ unit: "px", value: 530 });
+  expect(s.store.formSize.get()).toEqual({ width: 480, height: 320 });
+  handle("up", 533, 389);
   expect(s.store.formSize.get()).toEqual({ width: 530, height: 390 });
+  s.store.history.undo();
+  expect(s.store.formSize.get()).toEqual({ width: 480, height: 320 });
+  s.store.history.redo();
   expect(s.view.surface.state.layout.width).toEqual({ unit: "px", value: 530 });
   s.store.selection.set([]);
   expect(texts(s.view.root)).toContain("Form1 — 530 × 390");
@@ -255,7 +305,7 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
     "Left",
     "Top",
     "ForeColor",
-    "FontBold",
+    "Font",
     "ToolTipText",
   ])
     expect(after).toContain(label);
@@ -361,5 +411,125 @@ test("toolbar buttons run their commands and track state", () => {
   expect(button("Properties").state.semantics.pressed).toBe(false);
   press("Wrench Help");
   expect(s.calls).toEqual(["help"]);
+  s.view.dispose();
+});
+
+test("the Color Palette follows Theme and hides ForeColor on the form", async () => {
+  const s = setup();
+  const flush = () => Promise.resolve();
+  s.view.dock.show("palette");
+  await flush();
+  const hex = () => {
+    const input = descendants(s.view.root).find(
+      (n) => n instanceof Input && n.state.semantics.label === "Hex color",
+    );
+    return (input as Input).getValue();
+  };
+  const press = (node: WidgetNode) =>
+    s.renderer.emit({
+      type: "press",
+      id: node.id,
+      button: 0,
+      clientX: 1,
+      clientY: 1,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  const labeled = (label: string) =>
+    descendants(s.view.root).find((n) => n.kind === "button" && n.state.content.text === label);
+  // The form has BackColor only. Theme is the window colour, not black.
+  expect(labeled("ForeColor")).toBeUndefined();
+  expect(labeled("BackColor")).toBeDefined();
+  expect(hex()).toBe("#f2f6fa");
+
+  s.store.armCreate("button");
+  s.pointer("down", 40, 60);
+  s.pointer("up", 40, 60);
+  // A Properties edit, undo, or redo must move the palette. Otherwise the
+  // stale swatch is what the next pick writes back.
+  s.store.editProperty({ key: "backColor", value: "#00ff00", phase: "commit" });
+  await flush();
+  expect(hex()).toBe("#00ff00");
+  expect(s.store.history.undo()).toBe(true);
+  await flush();
+  expect(s.store.doc.get().controls[0]?.props.backColor).toBeNull();
+  expect(hex()).toBe("#f2f6fa");
+  const fore = labeled("ForeColor");
+  expect(fore).toBeDefined();
+  press(fore!);
+  await flush();
+  // A theme ForeColor paints the desktop foreground, not #000000.
+  expect(hex()).toBe("#283c78");
+  const swatch = descendants(s.view.root).find(
+    (n) => n.kind === "button" && n.state.semantics.label === "#ff0000",
+  )!;
+  press(swatch);
+  await flush();
+  expect(s.store.doc.get().controls[0]?.props.foreColor).toBe("#ff0000");
+  expect(hex()).toBe("#ff0000");
+  press(
+    descendants(s.view.root).find(
+      (n) => n.kind === "button" && n.state.content.tooltip === "Back to the theme colour",
+    )!,
+  );
+  await flush();
+  expect(s.store.doc.get().controls[0]?.props.foreColor).toBeNull();
+  expect(hex()).toBe("#283c78");
+  s.view.dispose();
+});
+
+test("edit, z-order and Format toolbars; arrows nudge; the Format menu mirrors the toolbar", () => {
+  const s = setup();
+  const button = (tip: string) =>
+    descendants(s.view.root).find((n) => n.kind === "button" && n.state.content.tooltip === tip)!;
+  const press = (tip: string) =>
+    s.renderer.emit({
+      type: "press",
+      id: button(tip).id,
+      button: 0,
+      clientX: 1,
+      clientY: 1,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  for (const tip of ["Cut", "Copy", "Paste", "Duplicate", "Bring to Front", "Send to Back"])
+    expect(button(tip).state.control.enabled).toBe(false);
+  expect(button("Options").state.control.enabled).not.toBe(false);
+  expect(button("Align Lefts").state.control.enabled).toBe(false);
+  for (const x of [20, 150]) {
+    s.store.armCreate("button");
+    s.pointer("down", x, 20 + x / 10);
+    s.pointer("up", x, 20 + x / 10);
+  }
+  const ids = s.store.doc.get().controls.map((c) => c.id);
+  s.store.selection.set([ids[1]!, ids[0]!]);
+  expect(button("Align Lefts").state.control.enabled).toBe(true);
+  press("Align Lefts");
+  expect(s.store.doc.get().controls.map((c) => c.x)).toEqual([150, 150]);
+  press("Copy");
+  expect(button("Paste").state.control.enabled).toBe(true);
+  press("Paste");
+  expect(s.store.doc.get().controls).toHaveLength(4);
+  press("Lock Controls");
+  expect(button("Lock Controls").state.semantics.pressed).toBe(true);
+  expect(button("Align Tops").state.control.enabled).toBe(false);
+  press("Lock Controls");
+  s.store.selection.set([ids[0]!]);
+  expect(s.key("ArrowRight").handled).toBe(true);
+  expect(s.store.doc.get().controls[0]!.x).toBe(160);
+  expect(s.key("ArrowRight", { inText: true }).handled).toBe(false);
+  expect(s.store.doc.get().controls[0]!.x).toBe(160);
+  const menu = s.view.formatMenuItems();
+  expect(menu.map((item) => item.label ?? "—")).toEqual([
+    "Align",
+    "Make Same Size",
+    "Horizontal Spacing",
+    "Vertical Spacing",
+    "Center in Form",
+    "—",
+    "Lock Controls",
+  ]);
   s.view.dispose();
 });

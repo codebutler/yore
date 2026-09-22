@@ -1,20 +1,22 @@
 // Wrench IDE body — the toolkit tree for ONE designer window: an icon toolbar
-// (no menubar — the window's titlebar document menu is Wrench's only menu), a
-// DockLayout with the Toolbox (left) and Properties (right) panels
-// around a DocumentTabs center holding the `Form1 [Design]` tab (a
-// DesignSurface hosting REAL retained control widgets under its capture
-// layer), and a status bar reading out the selection's name + geometry.
+// and a Format toolbar (no menubar — the window's titlebar document menu is
+// Wrench's only menu), a DockLayout with the Toolbox (left), Properties and
+// Color Palette (right) panels around a DocumentTabs center holding the
+// `Form1 [Design]` tab (a DesignSurface hosting REAL retained control widgets
+// under its capture layer, on an Artboard), and a status bar reading out the
+// selection's name + geometry. Format and edit commands come from one table
+// (format.ts) whether they are reached from a toolbar, the designer's
+// right-click menu, or the document menu.
 // UI-only: every gesture and grid edit is a value event the store commits to
 // form-model; file lifecycle lives in index.ts.
 
 import {
+  Artboard,
   Box,
   DesignSurface,
   DockLayout,
   DocumentTabs,
-  Icon,
   Label,
-  ListRow,
   PropertyGrid,
   Segmented,
   Select,
@@ -23,7 +25,13 @@ import {
   StatusBar,
   Toolbar,
   ToolButton,
+  ToolPalette,
   ToolbarSeparator,
+  ColorPickerPanel,
+  COLOR_PICKER_THEME_TOKENS,
+  normalizeColorHex,
+  resolveThemeColors,
+  closePanel,
   dockCenter,
   dockLayout,
   dockSplit,
@@ -35,22 +43,40 @@ import {
   buttonColor as bgButton,
   foregroundColor as fg,
   hexColor,
-  rgbColor,
   windowColor as bgWindow,
+  type DesignSize,
   type DocumentTab,
+  type ReadSignal,
+  type Signal,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
+import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import {
+  FORMAT_COMMANDS,
+  FORMAT_GROUP_LABELS,
+  type FormatCommand,
+  type FormatGroup,
+} from "./format.ts";
+import { snapStep, type WrenchSettings } from "./settings.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
-import { GRID, controlById } from "./form-model.ts";
+import { FORM_MIN, controlById } from "./form-model.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
-import type { PropsView } from "./props.ts";
+import { specsFor, type PropsView } from "./props.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
   onRejected: (message: string) => void;
+  /** A Path row's "…": open the file picker; null when cancelled. */
+  pickPath: (key: string, current: string) => Promise<string | null>;
+  /** Tools ▸ Options (the dialog lives in index.ts). */
+  onOptions: () => void;
+  /** The IDE-wide Options (grid size, show grid, snap). */
+  settings: ReadSignal<WrenchSettings>;
+  /** Whether the Format toolbar is shown (persisted by index.ts). */
+  formatToolbar: Signal<boolean>;
 }
 
 export interface WrenchViewHandle {
@@ -59,14 +85,31 @@ export interface WrenchViewHandle {
   surface: DesignSurface;
   tabs: DocumentTabs;
   grid: PropertyGrid;
+  /** The Format submenu — shared by the designer's right-click menu and the
+   *  titlebar document menu. */
+  formatMenuItems(): MenuItem[];
   dispose(): void;
 }
 
-/** Toolbox left, Properties right, VB6-style; both closable and back from
- *  View. Output arrives with F4. */
-const WRENCH_DEFAULT_LAYOUT = dockLayout(
-  dockSplit("x", [dockTabs(["toolbox"]), dockCenter(), dockTabs(["properties"])], [170, 1, 260]),
+/** Toolbox left, Properties right, VB6-style; all closable and back from
+ *  View. The Color Palette starts closed, as VB6's does, and opens under
+ *  Properties. Output arrives with F4. */
+const WRENCH_DEFAULT_LAYOUT = closePanel(
+  dockLayout(
+    dockSplit(
+      "x",
+      [
+        dockTabs(["toolbox"]),
+        dockCenter(),
+        dockSplit("y", [dockTabs(["properties"]), dockTabs(["palette"])], [3, 2]),
+      ],
+      [124, 1, 260],
+    ),
+  ),
+  "palette",
 );
+
+const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
 
 function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   const window = cx.window;
@@ -77,44 +120,40 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   cx.action("pointer", () => store.pointerTool());
   cx.action("undo", () => void store.history.undo());
   cx.action("redo", () => void store.history.redo());
+  cx.action("cut", () => void store.cut());
+  cx.action("copy", () => void store.copy());
+  cx.action("paste", () => void store.paste());
+  cx.action("duplicate", () => void store.duplicate());
+  cx.action("bring-front", () => void store.bringToFront());
+  cx.action("send-back", () => void store.sendToBack());
+  cx.action("options", () => opts.onOptions());
+  for (const command of FORMAT_COMMANDS)
+    cx.action(`format-${command.id}`, () => void store.format(command.id));
 
-  // ── Toolbox: pointer + one row per registry entry ─────────────────────────
-  const toolRow = (icon: string, text: string, selected: () => boolean, pick: () => void) =>
-    new ListRow({
-      leading: new Icon(icon).w(16).h(16).flexNone(),
-      selected: computed(selected),
-      onClick: pick,
-    })
-      .padY(4)
-      .child(new Label(text).size(13).ellipsis());
-  const toolbox = new Box()
-    .flexCol()
+  // ── Toolbox: VB6's 2-up icon grid — the shared ToolPalette (Brush, Burst,
+  // Slide). A double-click keeps a control tool armed (the sticky tool). ─────
+  const toolValue = computed(() => {
+    const tool = store.tool.get();
+    return tool.kind === "create" ? tool.token : "pointer";
+  });
+  const toolbox = new ToolPalette({
+    label: "Toolbox",
+    groups: [
+      [
+        { id: "pointer", icon: "cursor", label: "Pointer" },
+        ...CONTROL_TYPES.map((kind) => ({ id: kind.type, icon: kind.icon, label: kind.label })),
+      ],
+    ],
+    value: toolValue,
+    locked: computed(() => (store.sticky.get() ? toolValue.get() : null)),
+    onPick: (id) => (id === "pointer" ? store.pointerTool() : store.armCreate(id)),
+    onLock: (id) => {
+      if (id !== "pointer") store.lockTool(id);
+    },
+  })
+    .m(6)
     .grow()
-    .minH(0)
-    .scrollY()
-    .padY(4)
-    .ariaLabel("Toolbox")
-    .child(
-      toolRow(
-        "cursor",
-        "Pointer",
-        () => store.tool.get().kind === "pointer",
-        () => store.pointerTool(),
-      ),
-    )
-    .children(
-      CONTROL_TYPES.map((kind) =>
-        toolRow(
-          kind.icon,
-          kind.label,
-          () => {
-            const tool = store.tool.get();
-            return tool.kind === "create" && tool.token === kind.type;
-          },
-          () => store.armCreate(kind.type),
-        ),
-      ),
-    );
+    .minH(0);
 
   // ── Properties: object selector, view toggle, grid, description strip ─────
   const objectSelect = new Select()
@@ -135,6 +174,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .marginX(6)
     .marginY(6);
   const grid = new PropertyGrid()
+    .pickPath((key, current) => opts.pickPath(key, current))
     .bindSections(store.sections)
     .bindValues(store.values)
     .bindMixed(store.mixed)
@@ -188,12 +228,13 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .children([objectSelect, viewToggle, propertiesSplit]);
 
   // ── Designer: DesignSurface over real, inert control widgets ──────────────
+  // While an Artboard handle drags, the form follows it live; the commit is
+  // one undo step and a cancel puts the stored size back.
+  const resizing = signal<DesignSize | null>(null);
+  const formSize = computed(() => resizing.get() ?? store.formSize.get());
   const surface = new DesignSurface()
-    .grid(GRID)
-    .showGrid(true)
-    .surfaceResizable(true)
     .minItemSize(10)
-    .bindSize(store.formSize)
+    .bindSize(formSize)
     .bindSelection(store.selection)
     .bindTool(store.tool)
     .bindItems(store.items, (item: WrenchDesignItem) => {
@@ -208,32 +249,146 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       return instance.widget;
     })
     .onChange((change) => store.applyChange(change));
-
-  // The form: a window-colored artboard (or the form's own BackColor) on a
-  // padded, dimmed stage (top-left, like VB6's MDI client), scrollable when
-  // the form outgrows the tab.
-  const formFrame = new Box()
-    .relative()
-    .shrink(0)
-    .border(fg(0.3))
-    .shadow(rgbColor(0, 0, 0, 0.2), 0, 4, 12)
-    .child(surface);
+  // The form paints the window colour (or its own BackColor).
   effect(() => {
     const color = store.doc.get().form.backColor;
     // A file can carry a colour hexColor refuses. Paint the theme instead of
     // throwing out of this effect, which would leave the artboard blank.
-    formFrame.bg(color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow());
+    surface.bg(color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow());
   });
-  const stage = new Box()
+
+  // The form on Brush's sunken client area, with its right/bottom/corner
+  // handles. The backdrop is tinted so a window-coloured form keeps its edge.
+  const stage = new Artboard()
+    .surface(surface)
+    .bindSize(formSize)
+    .onSurfaceResize(({ width, height, phase }) => {
+      if (phase === "preview") {
+        resizing.set({ width, height });
+        return;
+      }
+      resizing.set(null);
+      if (phase === "commit") store.resizeForm(width, height);
+    })
+    .bg(fg(0.08));
+  // Options ▸ grid size / show grid / snap reach both the surface and the
+  // form's own resize handles.
+  effect(() => {
+    const settings = opts.settings.get();
+    surface.grid(settings.gridSize).showGrid(settings.showGrid).snap(settings.snapToGrid);
+    stage.resizable({ snap: snapStep(settings), min: FORM_MIN });
+  });
+
+  // ── Right-click: VB6's designer menu over the same commands ───────────────
+  // Popups ride the window's own environment (the owner the menu belongs to).
+  const environment = () => window.requireEnvironment();
+  surface.onContextMenu((sample) => {
+    // A right-click on an unselected control selects it first; on the bare
+    // form it leaves the selection alone (Paste lands on the form).
+    if (sample.itemId) store.selectOnly(sample.itemId);
+    openContextMenu(sample.x, sample.y, designerMenuItems(), environment());
+  });
+
+  // ── Color Palette: one docked ColorPickerPanel over the selection's
+  // ForeColor or BackColor. The form has no ForeColor, so that choice is
+  // offered only when the selection's specs include it. A panel settles after
+  // a commit, so it is rebuilt fresh after each pick. A blank value is Theme
+  // (the desktop colour that property follows), not black. ───
+  type PaletteTarget = "foreColor" | "backColor";
+  const paletteTarget = signal<PaletteTarget>("backColor");
+  const paletteHost = new Box().flexCol().minH(0);
+  const paletteKeys = computed((): readonly PaletteTarget[] => {
+    const keys = specsFor(store.doc.get(), store.selection.get())
+      .filter(
+        (spec) => spec.kind === "color" && (spec.key === "foreColor" || spec.key === "backColor"),
+      )
+      .map((spec) => spec.key as PaletteTarget);
+    return keys.length ? keys : ["backColor"];
+  });
+  const themeHex = (key: PaletteTarget): string => {
+    const token = key === "foreColor" ? "foreground" : "window";
+    const colors = resolveThemeColors(environment());
+    const index = COLOR_PICKER_THEME_TOKENS.findIndex((entry) => entry.token === token);
+    return index >= 0 ? (colors[index] ?? "#000000") : "#000000";
+  };
+  const currentColor = (): string => {
+    const key = paletteTarget.get();
+    const value = store.values.get()[key];
+    if (typeof value === "string") {
+      const hex = normalizeColorHex(value);
+      if (hex) return hex;
+    }
+    return themeHex(key);
+  };
+  let paletteQueued = false;
+  const mountPalette = () => {
+    paletteQueued = false;
+    const panel = new ColorPickerPanel({
+      value: currentColor(),
+      environment: environment(),
+    }).onChange((change) => {
+      const key = paletteTarget.get();
+      paletteShown = paletteSignature(key, change.value);
+      const message = store.editProperty({
+        key,
+        value: change.value,
+        phase: change.phase,
+      });
+      if (message) opts.onRejected(message);
+      if (change.phase !== "preview") queuePalette();
+    });
+    paletteHost.replaceChildren([panel]);
+  };
+  const queuePalette = () => {
+    if (paletteQueued) return;
+    paletteQueued = true;
+    queueMicrotask(mountPalette);
+  };
+  // The form has no ForeColor. Drop that target before the panel mounts, or
+  // a pick would be a no-op and the swatch would snap back.
+  effect(() => {
+    const keys = paletteKeys.get();
+    if (!keys.includes(paletteTarget.get())) paletteTarget.set(keys[0] ?? "backColor");
+  });
+  // Remount when the committed colour changes from outside (Properties, undo,
+  // redo). The panel's own onChange updates this first, so a preview does not
+  // rebuild the picker out from under the gesture.
+  let paletteShown = "";
+  const paletteSignature = (key: PaletteTarget, value: string) =>
+    `${store.selectedObject.get()}\0${key}\0${value}`;
+  effect(() => {
+    const key = paletteTarget.get();
+    const raw = store.values.get()[key];
+    const value = typeof raw === "string" ? raw : "";
+    const next = paletteSignature(key, value);
+    if (next === paletteShown) return;
+    paletteShown = next;
+    queuePalette();
+  });
+  const paletteChooser = new Box().flexRow().items("center").gap(6);
+  const themeButton = new ToolButton()
+    .text("Theme")
+    .tooltip("Back to the theme colour")
+    .onClick(() => {
+      store.editProperty({ key: paletteTarget.get(), value: "", phase: "commit" });
+      queuePalette();
+    });
+  effect(() => {
+    const options = paletteKeys.get().map((value) => ({
+      value,
+      label: value === "foreColor" ? "ForeColor" : "BackColor",
+    }));
+    paletteChooser.replaceChildren([new Segmented(options, paletteTarget), themeButton]);
+  });
+  const palette = new Box()
+    .flexCol()
+    .gap(6)
+    .p(6)
     .grow()
-    .minW(0)
     .minH(0)
-    .overflow("auto")
-    .flexRow()
-    .items("start")
-    .bg(fg(0.06))
-    .p(20)
-    .child(formFrame);
+    .scrollY()
+    .ariaLabel("Color Palette")
+    .children([paletteChooser, paletteHost]);
 
   // ── Center: the document well (one tab in F1/F2; [Code] arrives with F4) ──
   const designTab: DocumentTab = {
@@ -256,7 +411,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       id: "toolbox",
       title: "Toolbox",
       icon: "toolcase",
-      minWidth: 120,
+      minWidth: 100,
       content: () => toolbox,
     })
     .panel({
@@ -266,15 +421,23 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       minWidth: 200,
       content: () => properties,
     })
+    .panel({
+      id: "palette",
+      title: "Color Palette",
+      icon: "colors-swatch",
+      minWidth: 200,
+      content: () => palette,
+    })
     .center(tabs)
     .grow()
     .minW(0)
     .minH(0);
 
-  // ── Toolbar — direct buttons, no dropdowns. Document verbs (New, Open,
+  // ── Toolbars — direct buttons, no dropdowns. Document verbs (New, Open,
   // Save As, Revert…) live in the titlebar's document menu. ────────────────
   const tool = (icon: string, tip: string, run: () => void) =>
     new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
+  const noSelection = computed(() => store.selected.get().length === 0);
   const toolbar = new Toolbar()
     .flexNone()
     .children([
@@ -285,8 +448,19 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
         computed(() => (store.doc.get(), !store.history.canRedo())),
       ),
       new ToolbarSeparator(),
-      tool("delete", "Delete", () => cx.dispatch("delete")).bindDisabled(
-        computed(() => store.selected.get().length === 0),
+      tool("cut", "Cut", () => cx.dispatch("cut")).bindDisabled(noSelection),
+      tool("copy", "Copy", () => cx.dispatch("copy")).bindDisabled(noSelection),
+      tool("clipboard", "Paste", () => cx.dispatch("paste")).bindDisabled(
+        computed(() => (store.clipboardVersion.get(), !store.canPaste())),
+      ),
+      tool("section-copy", "Duplicate", () => cx.dispatch("duplicate")).bindDisabled(noSelection),
+      tool("delete", "Delete", () => cx.dispatch("delete")).bindDisabled(noSelection),
+      new ToolbarSeparator(),
+      tool("wrench-bring-front", "Bring to Front", () => cx.dispatch("bring-front")).bindDisabled(
+        noSelection,
+      ),
+      tool("wrench-send-back", "Send to Back", () => cx.dispatch("send-back")).bindDisabled(
+        noSelection,
       ),
       new ToolbarSeparator(),
       tool("toolcase", "Toolbox", () => dock.toggle("toolbox")).bindActive(
@@ -295,9 +469,85 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       tool("settings-cog", "Properties", () => dock.toggle("properties")).bindActive(
         dock.isVisible("properties"),
       ),
+      tool("colors-swatch", "Color Palette", () => dock.toggle("palette")).bindActive(
+        dock.isVisible("palette"),
+      ),
       new ToolbarSeparator(),
+      tool("gear", "Options", () => cx.dispatch("options")),
       tool("book", "Wrench Help", opts.onHelp),
     ]);
+
+  // The Format toolbar: every Format command, grouped as the menus group them.
+  const formatButton = (command: FormatCommand) => {
+    const button = tool(command.icon, command.tooltip, () => cx.dispatch(`format-${command.id}`));
+    return command.group === "lock"
+      ? button.bindActive(computed(() => store.doc.get().form.locked))
+      : button.bindDisabled(computed(() => !store.formatEnabled(command.id)));
+  };
+  const formatToolbar = new Toolbar()
+    .flexNone()
+    .ariaLabel("Format")
+    .bindVisible(opts.formatToolbar)
+    .children(
+      [...FORMAT_GROUPS, "lock" as const].flatMap((group, index) => [
+        ...(index ? [new ToolbarSeparator()] : []),
+        ...FORMAT_COMMANDS.filter((c) => c.group === group).map(formatButton),
+      ]),
+    );
+
+  // ── Menus: the Format submenu (right-click + document menu) and the
+  // designer's right-click menu. Built on open, so enablement is current. ──
+  function formatMenuItems(): MenuItem[] {
+    const row = (command: FormatCommand): MenuItem => ({
+      label: command.label,
+      iconName: command.icon,
+      disabled: !store.formatEnabled(command.id),
+      action: () => cx.dispatch(`format-${command.id}`),
+    });
+    return [
+      ...FORMAT_GROUPS.map((group) => ({
+        label: FORMAT_GROUP_LABELS[group],
+        items: () => FORMAT_COMMANDS.filter((c) => c.group === group).map(row),
+      })),
+      { separator: true },
+      {
+        label: FORMAT_GROUP_LABELS.lock,
+        iconName: "lock",
+        indicator: "check",
+        current: store.doc.get().form.locked,
+        action: () => cx.dispatch("format-lock"),
+      },
+    ];
+  }
+  function designerMenuItems(): MenuItem[] {
+    const none = store.selected.get().length === 0;
+    const item = (label: string, iconName: string, action: string, disabled: boolean) => ({
+      label,
+      iconName,
+      disabled,
+      action: () => cx.dispatch(action),
+    });
+    return [
+      item("Cut", "cut", "cut", none),
+      item("Copy", "copy", "copy", none),
+      item("Paste", "clipboard", "paste", !store.canPaste()),
+      item("Duplicate", "section-copy", "duplicate", none),
+      item("Delete", "delete", "delete", none),
+      { separator: true },
+      item("Bring to Front", "wrench-bring-front", "bring-front", none),
+      item("Send to Back", "wrench-send-back", "send-back", none),
+      { separator: true },
+      { label: "Format", items: formatMenuItems },
+      { separator: true },
+      {
+        label: "Properties",
+        iconName: "settings-cog",
+        action: () => {
+          dock.show("properties").activatePanel("properties");
+        },
+      },
+    ];
+  }
 
   // ── Keys: one window handler over a pure mapper (typing wins) ─────────────
   window.onKey((event) => {
@@ -313,6 +563,11 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       event.preventDefault();
       return true;
     }
+    if (command.type === "nudge") {
+      if (!store.nudge(command)) return;
+      event.preventDefault();
+      return true;
+    }
     if (!cx.dispatch(command.type)) return;
     event.preventDefault();
     return true;
@@ -321,9 +576,11 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   // ── Status bar: the selection readout + the armed tool's hint ─────────────
   const hint = computed(() => {
     const tool = store.tool.get();
-    return tool.kind === "create"
-      ? `Click or drag on the form to place a ${controlType(tool.token).label}`
-      : "";
+    if (tool.kind !== "create") return store.doc.get().form.locked ? "Controls are locked" : "";
+    const label = controlType(tool.token).label;
+    return store.sticky.get()
+      ? `Placing ${label} controls — Esc to stop`
+      : `Click or drag on the form to place a ${label}`;
   });
   const statusbar = new StatusBar()
     .items("center")
@@ -332,8 +589,8 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .child(new Label().bindText(hint).color(fg(0.6)).ellipsis());
 
   window.flexCol().fill().bg(bgWindow()).color(fg());
-  const root = window.children([toolbar, dock, statusbar]);
-  return { root, dock, surface, tabs, grid };
+  const root = window.children([toolbar, formatToolbar, dock, statusbar]);
+  return { root, dock, surface, tabs, grid, formatMenuItems };
 }
 
 export function buildWrenchView(

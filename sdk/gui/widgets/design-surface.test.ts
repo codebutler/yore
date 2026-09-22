@@ -322,3 +322,22 @@ test("a 50-item switch is one renderer batch even with a Slider in the window", 
   expect(renderer.batches.length - before).toBe(1);
   mounted.dispose();
 });
+
+test("snap(false) lands moves on any pixel while the grid stays; Alt bypasses snap too", () => {
+  const s = setup();
+  s.selection.set(["a"]);
+  s.pointer("down", 30, 30);
+  s.pointer("move", 43, 37);
+  s.pointer("up", 43, 37);
+  expect(s.changes.at(-1)).toEqual({ type: "move", ids: ["a"], dx: 10, dy: 10 });
+  s.pointer("down", 30, 30, false, true);
+  s.pointer("move", 43, 37, false, true);
+  s.pointer("up", 43, 37, false, true);
+  expect(s.changes.at(-1)).toEqual({ type: "move", ids: ["a"], dx: 13, dy: 7 });
+  s.surface.snap(false);
+  s.pointer("down", 30, 30);
+  s.pointer("move", 44, 36);
+  s.pointer("up", 44, 36);
+  expect(s.changes.at(-1)).toEqual({ type: "move", ids: ["a"], dx: 14, dy: 6 });
+  s.mounted.dispose();
+});

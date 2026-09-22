@@ -6,7 +6,7 @@
 //
 //   { "version": 1,
 //     "form": { "name": "Form1", "caption": "Form1", "width": 480, "height": 320,
-//               "resizable": true, "backColor": null },
+//               "resizable": true, "backColor": null, "locked": false },
 //     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
 //                     "tabIndex", "props": { … } } ],
 //     "code": "class Form1 is Form {\n}\n" }
@@ -42,6 +42,8 @@ export interface FormSpec {
   readonly resizable: boolean;
   /** null = theme. */
   readonly backColor: string | null;
+  /** Format ▸ Lock Controls: the designer will not move or resize controls. */
+  readonly locked: boolean;
 }
 
 export interface ControlSpec {
@@ -89,6 +91,7 @@ export function blankForm(): FormDoc {
       height: DEFAULT_FORM_SIZE.height,
       resizable: true,
       backColor: null,
+      locked: false,
     },
     controls: [],
     code: defaultCode("Form1"),
@@ -275,18 +278,75 @@ export function setCode(doc: FormDoc, code: string): FormDoc {
   return doc.code === code ? doc : { ...doc, code };
 }
 
+// ── Z-order ───────────────────────────────────────────────────────────────
+// Array order is z-order (last = frontmost). TabIndex is independent of it,
+// as in VB6, so neither operation touches it.
+
+function reorder(doc: FormDoc, ids: readonly string[], front: boolean): FormDoc {
+  const wanted = new Set(ids);
+  const moving = doc.controls.filter((c) => wanted.has(c.id));
+  if (!moving.length) return doc;
+  const rest = doc.controls.filter((c) => !wanted.has(c.id));
+  const controls = front ? [...rest, ...moving] : [...moving, ...rest];
+  return controls.every((c, i) => c === doc.controls[i]) ? doc : { ...doc, controls };
+}
+
+/** Moves the controls to the top of the stack, keeping their relative order. */
+export function bringToFront(doc: FormDoc, ids: readonly string[]): FormDoc {
+  return reorder(doc, ids, true);
+}
+
+/** Moves the controls to the bottom of the stack, keeping their relative order. */
+export function sendToBack(doc: FormDoc, ids: readonly string[]): FormDoc {
+  return reorder(doc, ids, false);
+}
+
+/** Writes new geometry for several controls at once (a Format command's
+ *  result). Values are rounded to whole pixels, then clamped to the form and
+ *  each type's minimum like any other move or resize. */
+export function applyRects(
+  doc: FormDoc,
+  rects: readonly ({ readonly id: string } & Rect)[],
+): FormDoc {
+  const byId = new Map(rects.map((r) => [r.id, r]));
+  let changed = false;
+  const controls = doc.controls.map((c) => {
+    const r = byId.get(c.id);
+    if (!r) return c;
+    const rect = clampRect(
+      {
+        x: Math.round(r.x),
+        y: Math.round(r.y),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+      },
+      c.type,
+      doc.form,
+    );
+    if (sameRect(rect, c)) return c;
+    changed = true;
+    return { ...c, ...rect };
+  });
+  return changed ? { ...doc, controls } : doc;
+}
+
 // ── Serialization ─────────────────────────────────────────────────────────
 
 const PROP_ORDER = [
   "caption",
+  "text",
+  "value",
   "enabled",
   "visible",
   "toolTip",
   "tag",
   "foreColor",
   "backColor",
+  "fontName",
   "fontSize",
   "fontBold",
+  "fontItalic",
+  "fontUnderline",
 ] as const;
 
 function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string, PropValue> {
@@ -308,6 +368,7 @@ export function serializeForm(doc: FormDoc): string {
       height: doc.form.height,
       resizable: doc.form.resizable,
       backColor: doc.form.backColor,
+      locked: doc.form.locked,
     },
     controls: doc.controls.map((c) => ({
       id: c.id,
@@ -364,6 +425,22 @@ const TYPE_ALIASES: Readonly<Record<string, string>> = {
   commandbutton: "button",
   "command-button": "button",
   command: "button",
+  // VB6's intrinsic control classes → Wrench's plainer names (F3). Keys are
+  // lowercased, so `TextBox` and `textbox` both land here.
+  label: "label",
+  textbox: "textbox",
+  checkbox: "checkbox",
+  optionbutton: "radio",
+  radiobutton: "radio",
+  frame: "groupbox",
+  groupbox: "groupbox",
+  listbox: "listbox",
+  combobox: "combobox",
+  hscrollbar: "hslider",
+  hslider: "hslider",
+  image: "image",
+  progressbar: "progressbar",
+  // VScrollBar → "vslider" once the toolkit Slider can stand vertically.
 };
 
 export function migrateControlType(type: string): string {
@@ -424,6 +501,7 @@ export function parseForm(text: string): FormDoc {
     height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
     resizable: raw.form.resizable === undefined ? blank.resizable : Boolean(raw.form.resizable),
     backColor: formBackColor(raw.form.backColor),
+    locked: raw.form.locked === true,
   };
   if (!NAME_RE.test(form.name))
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);

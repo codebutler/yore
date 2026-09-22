@@ -20,7 +20,9 @@ import { getAllInstanceWindows } from "../../app-mount.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { frontmostAppWindow, mountToolkitInstanceWindow, onAppWindowClose } from "../../gui-app.ts";
 import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../document-window.ts";
-import { alertDialog } from "../../dialog.ts";
+import { alertDialog, customDialog } from "../../dialog.ts";
+import { storage } from "../../app-state.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
@@ -29,7 +31,8 @@ import {
 } from "../../window-manager/window-instance.ts";
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
-import { createWrenchStore, type WrenchStore } from "./store.ts";
+import { createWrenchStore, memoryClipboard, type WrenchStore } from "./store.ts";
+import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
 import {
   SAVE_DEBOUNCE_MS,
   blankForm,
@@ -54,6 +57,15 @@ interface WrenchEntry {
 const wrenchWindowInstanceKey = createWindowInstanceKey<WrenchEntry>("wrench");
 
 const WRENCH_RECORD = { type: "wrench", creator: "wrench" } as const;
+const FORMAT_TOOLBAR_KEY = "yore.wrench.formatToolbar";
+
+function readSettings(): WrenchSettings {
+  try {
+    return normalizeSettings(JSON.parse(storage.get(SETTINGS_KEY) ?? "null"));
+  } catch {
+    return normalizeSettings(null);
+  }
+}
 
 // mkdir each segment of the parent chain so a lazy-created file can land in a
 // nested folder that doesn't exist yet.
@@ -105,6 +117,13 @@ async function loadDocument(
 }
 
 export function create() {
+  // App-wide state every Wrench window shares: ONE designer clipboard (so a
+  // paste can land in another open project), the Options, and whether the
+  // Format toolbar shows.
+  const clipboard = memoryClipboard();
+  const settings = signal<WrenchSettings>(readSettings());
+  const formatToolbar = signal(storage.getBool(FORMAT_TOOLBAR_KEY, true));
+
   const wrenchDocumentCfg: DocumentCfg = {
     type: "wrench",
     appLabel: "Wrench",
@@ -118,7 +137,21 @@ export function create() {
     // Reset Layout ride in it the way they do in Burst.
     extraMenuItems: (win: WinHandle) => [
       { separator: true },
-      { label: "View", items: () => entryOf(win)?.view.dock.viewMenuItems() ?? [] },
+      { label: "Format", items: () => entryOf(win)?.view.formatMenuItems() ?? [] },
+      {
+        label: "View",
+        items: () => [
+          ...(entryOf(win)?.view.dock.viewMenuItems() ?? []),
+          { separator: true },
+          {
+            label: "Format Toolbar",
+            indicator: "check",
+            current: formatToolbar.get(),
+            action: () => setFormatToolbar(!formatToolbar.get()),
+          },
+        ],
+      },
+      { label: "Options…", action: () => void openOptions(win) },
     ],
   };
 
@@ -191,7 +224,14 @@ export function create() {
       }
       doc = loaded.doc;
     }
-    const store = cached?.store ?? createWrenchStore(doc);
+    const store =
+      cached?.store ??
+      createWrenchStore(doc, {
+        clipboard,
+        grid: () => settings.get().gridSize,
+        snap: () => settings.get().snapToGrid,
+      });
+    let winRef: WinHandle | null = null;
 
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -207,8 +247,14 @@ export function create() {
         minHeight: 420,
         isolated: true,
       },
-      (window) => buildWrenchView(window, store, viewOpts()),
+      (window) =>
+        buildWrenchView(
+          window,
+          store,
+          viewOpts(() => winRef),
+        ),
     );
+    winRef = win;
 
     // First mount only (cache hits skip straight through — the registry is set).
     if (!getWindowInstance(win, wrenchWindowInstanceKey)) {
@@ -228,11 +274,56 @@ export function create() {
     showWindowGroup(win);
   }
 
-  function viewOpts(): WrenchViewOpts {
+  function viewOpts(winOf: () => WinHandle | null): WrenchViewOpts {
     return {
       onHelp: () => void openHelp(),
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
+      pickPath: (_key, current) => pickPicture(current, winOf()),
+      onOptions: () => {
+        const win = winOf();
+        if (win) void openOptions(win);
+      },
+      settings,
+      formatToolbar,
     };
+  }
+
+  function setFormatToolbar(on: boolean): void {
+    formatToolbar.set(on);
+    storage.setBool(FORMAT_TOOLBAR_KEY, on);
+  }
+
+  async function pickPicture(current: string, parent: WinHandle | null): Promise<string | null> {
+    const { pickPath } = await import("../../file-picker.ts");
+    const folder = current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : "";
+    return pickPath({
+      title: "Choose Picture",
+      mode: "file",
+      accept: ["image"],
+      startPath: folder || "/Home/Pictures",
+      okLabel: "Choose",
+      parent,
+    });
+  }
+
+  /** Tools ▸ Options — a sheet on the IDE window; OK stores the settings for
+   *  every Wrench window. */
+  async function openOptions(win: WinHandle): Promise<void> {
+    const { optionsDialogBody } = await import("./options-view.ts");
+    const dialog = optionsDialogBody(settings.get(), () => {
+      entryOf(win)?.view.dock.reset();
+    });
+    const ok = await customDialog({
+      title: "Options",
+      body: dialog.body,
+      okLabel: "OK",
+      cancelLabel: "Cancel",
+      parent: win,
+    });
+    if (!ok) return;
+    const next = normalizeSettings(dialog.value());
+    settings.set(next);
+    storage.set(SETTINGS_KEY, JSON.stringify(next));
   }
 
   async function openHelp(): Promise<void> {

@@ -13,6 +13,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import type { ColorFilter, Paint, Path } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { ICON_ASSETS } from "./icon-assets.ts";
 import { SkiaIcons } from "./skia-icons.ts";
+
 // Real CanvasKit software rendering, one shared kit per file. Measured on a
 // loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
 // 2-vCPU CI runner took 5-13s for the same tests and tripped bun's 5s default

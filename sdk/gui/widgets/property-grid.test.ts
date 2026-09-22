@@ -443,3 +443,79 @@ test("PropertyGrid without bindSelectedKey keeps rows exactly as before (Burst)"
   expect(tracked[0]!.state.semantics.selected).toBe(false);
   expect(tracked[0]!.childNodes[0]!.state.interactions.press).toBe(true);
 });
+
+test("PropertyGrid font/list rows summarise their scalar value; path rows add a picker", async () => {
+  const picks: string[] = [];
+  const edits: PropertyEdit[] = [];
+  const grid = new PropertyGrid()
+    .pickPath(async (key, current) => {
+      picks.push(`${key}:${current}`);
+      return "/Home/Pictures/cat.png";
+    })
+    .onEdit((edit) => edits.push(edit))
+    .sections([
+      {
+        id: "all",
+        specs: [
+          {
+            key: "font",
+            label: "Font",
+            kind: "font",
+            families: [{ value: "code", label: "Geist Mono" }],
+          },
+          { key: "list", label: "List", kind: "list" },
+          { key: "picture", label: "Picture", kind: "path" },
+        ],
+      },
+    ])
+    .values({
+      font: '{"family":"code","size":18,"bold":true,"italic":false,"underline":false}',
+      list: "a\nb",
+      picture: "/old.png",
+    });
+  const text = labels(grid);
+  expect(text).toContain("Geist Mono, 18px, Bold");
+  expect(text).toContain("(2 items)");
+  const [path] = editors(grid);
+  expect((path as Input).getValue()).toBe("/old.png");
+  const browse = findByLabel(grid, "Choose Picture");
+  expect(browse).toBeDefined();
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "root");
+  renderer.emit({
+    type: "press",
+    id: browse!.id,
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(picks).toEqual(["picture:/old.png"]);
+  expect(edits.at(-1)).toEqual({
+    key: "picture",
+    value: "/Home/Pictures/cat.png",
+    phase: "commit",
+  });
+  mounted.dispose();
+});
+
+test("PropertyGrid path rows without a picker are a plain field", () => {
+  const grid = new PropertyGrid()
+    .sections([{ id: "all", specs: [{ key: "p", label: "Picture", kind: "path" }] }])
+    .values({ p: "/x.png" });
+  expect(findByLabel(grid, "Choose Picture")).toBeUndefined();
+  expect((editors(grid)[0] as Input).getValue()).toBe("/x.png");
+});
+
+function findByLabel(node: WidgetNode, label: string): WidgetNode | undefined {
+  if (node.state.semantics.label === label) return node;
+  for (const child of node.childNodes) {
+    const hit = findByLabel(child, label);
+    if (hit) return hit;
+  }
+  return undefined;
+}

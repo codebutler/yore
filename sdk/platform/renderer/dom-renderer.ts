@@ -2865,7 +2865,14 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   if ("readOnly" in changes && input) input.readOnly = changes.readOnly ?? false;
   if ("required" in changes && input) input.required = changes.required ?? false;
   if ("placeholder" in changes && input) input.placeholder = changes.placeholder ?? "";
-  if ("maxLength" in changes && input) input.maxLength = changes.maxLength ?? -1;
+  // Clearing the limit removes the attribute: assigning -1 (the IDL "no
+  // limit" value) throws IndexSizeError in Chromium.
+  if ("maxLength" in changes && input)
+    setAttribute(
+      input,
+      "maxlength",
+      changes.maxLength === undefined ? undefined : String(changes.maxLength),
+    );
   if ("autocomplete" in changes && input) input.autocomplete = changes.autocomplete ?? "";
   if ("autocapitalize" in changes && input)
     setAttribute(input, "autocapitalize", changes.autocapitalize);

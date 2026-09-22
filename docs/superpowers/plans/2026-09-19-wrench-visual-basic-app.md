@@ -229,24 +229,30 @@ interface ControlInstance {
 }
 ```
 
-| Phase | Control (VB name) | Toolkit widget | Default event |
-|---|---|---|---|
-| F1 | Label | `Label` | `Click` |
-| F1 | Button (VB6's CommandButton — renamed, see Decisions log) | `Button` | `Click` |
-| F3 | TextBox (+ `multiline`) | `Input` / `TextArea` | `Change` |
-| F3 | CheckBox | `Checkbox` | `Click` |
-| F3 | OptionButton | `Radio` (one group per form in v1) | `Click` |
-| F3 | ListBox | `SelectList` | `Click` |
-| F3 | ComboBox | `Select` | `Change` |
-| F3 | Frame | `Fieldset` + `Legend` (visual only) | — |
-| F3 | Image | `Image` (VFS path via `pickPath`) | `Click` |
-| F3 | HScrollBar | `Slider` | `Change` |
-| F3 | ProgressBar | `Progress` | — |
-| F5 | Timer | none; design tile is `Icon` in a `Box` | `Timer` |
+Wrench type names are plain (override 2 and F3's decisions); the VB6 class
+column is what F9's `.frm` import maps through `migrateControlType`.
+
+| Phase | Wrench type (id · default names) | VB6 class | Toolkit widget | Default event |
+|---|---|---|---|---|
+| F1 | Label (`label` · `Label1`) | Label | `Label` | `Click` |
+| F1 | Button (`button` · `Button1`) | CommandButton | `Button` | `Click` |
+| F3 | TextBox (`textbox` · `Text1`; + MultiLine) | TextBox | `Input` / `TextArea` | `Change` |
+| F3 | GroupBox (`groupbox` · `Group1`) | Frame | `Fieldset` + `Legend` (visual only) | — |
+| F3 | CheckBox (`checkbox` · `Check1`) | CheckBox | `Checkbox` | `Click` |
+| F3 | RadioButton (`radio` · `Radio1`) | OptionButton | `Radio` (one group per form in v1) | `Click` |
+| F3 | ComboBox (`combobox` · `Combo1`) | ComboBox | `Select` | `Change` |
+| F3 | ListBox (`listbox` · `List1`) | ListBox | `SelectList` | `Click` |
+| F3 | HSlider (`hslider` · `HSlider1`) | HScrollBar | `Slider` | `Change` |
+| F3 → later | VSlider (`vslider` · `VSlider1`) | VScrollBar | `Slider` + a vertical orientation (not built — see Decisions log) | `Change` |
+| F3 | Image (`image` · `Image1`) | Image | `Image` (VFS path via `pickPath`) | `Click` |
+| F3 | ProgressBar (`progressbar` · `Progress1`) | ProgressBar (MSComctl) | `Progress` | — |
+| F5 | Timer | Timer | none; design tile is `Icon` in a `Box` | `Timer` |
 
 Common props on every visual control: `name`, `left`/`top`/`width`/`height`
 (aliases of the geometry fields), `enabled`, `visible`, `tabIndex`, `toolTip`
-(→ `tooltip()`), `foreColor`, `backColor`, `fontSize`, `fontBold`.
+(→ `tooltip()`), `tag`, `foreColor`, `backColor`, and the Font (`fontName`,
+`fontSize`, `fontBold`, `fontItalic`, `fontUnderline` — one Font row in
+Properties).
 If a control needs a widget behavior the toolkit lacks, add it to the widget
 with Wrench as the caller; never reach around it.
 
@@ -271,8 +277,8 @@ type DesignTool = { kind: "pointer" } | { kind: "create"; token: string };
 type DesignChange =
   | { type: "create"; token: string; x: number; y: number; width: number; height: number } // rubber-banded rect
   | { type: "move";   ids: string[]; dx: number; dy: number }
-  | { type: "resize"; id: string; x: number; y: number; width: number; height: number }
-  | { type: "resizeSurface"; width: number; height: number };
+  | { type: "resize"; id: string; x; y; width; height };
+  // F3: the form's own size belongs to the host's Artboard, not DesignSurface.
 
 new DesignSurface()
   .bindSize(sig) .grid(10) .showGrid(true)
@@ -291,8 +297,8 @@ new DesignSurface()
   on a single selection; rubber-band create with click-without-drag falling
   back to `defaultSize` (supplied by the app via the create token → the app
   answers the `create` change); snap to grid with `alt` to bypass; min-size
-  clamp; surface-edge clamp; a bottom-right grip resizes the artboard itself
-  (the form).
+  clamp; surface-edge clamp. The form itself is resized by the host's
+  `Artboard` handles (F3 — DesignSurface's own grip was removed).
 - Children are inert in design mode because the capture layer sits above them
   (`z`), not because each control is disabled — `enabled: false` must still
   *look* disabled at design time.
@@ -650,8 +656,13 @@ Needs a vertical `Slider` orientation if not landed in F3.
 (nested `Begin…End`, twips ÷ 15, `&H…&` colors with system colors → theme
 tokens, fractional font sizes, unknown controls → placeholders); original code
 imported as a comment block. Must load real VB6 files — the reference's own
-loader cannot. VB's `CommandButton` class maps to Wrench's `Button` (type
-`"button"`) through `form-model.ts`'s `migrateControlType` alias table.
+loader cannot. VB's class names map to Wrench's types through
+`form-model.ts`'s `migrateControlType` alias table (bun-tested): CommandButton
+→ `button`, TextBox → `textbox`, Frame → `groupbox`, CheckBox → `checkbox`,
+OptionButton → `radio`, ComboBox → `combobox`, ListBox → `listbox`,
+HScrollBar → `hslider`, Image → `image`, ProgressBar → `progressbar`, Label →
+`label`. VScrollBar gets `vslider` when that control exists; until then it
+imports as a placeholder.
 
 **F10 — Make App.** **Generalize droplets** (decided 2026-09-19): extend
 `js/scripting/droplets.ts` so a droplet is a Wren script *or* a Wrench
@@ -783,3 +794,69 @@ These supersede the plan text above where they conflict.
    Brush's canvas, and tool palettes should be consistent across Brush,
    Slide, Burst and Wrench. Shared toolkit widgets for both are being
    extracted from Brush/Burst/Slide; Wrench adopts them in the next phase.
+
+### F3 decisions (2026-09-22, Wrench F3 — the plan was silent or overridden)
+
+- **Type names** are plain, not VB6's: TextBox, GroupBox (Frame), CheckBox,
+  RadioButton (OptionButton), ComboBox, ListBox, HSlider (HScrollBar), Image,
+  ProgressBar. Default instance names stay VB-flavoured where they read
+  naturally (`Text1`, `Check1`, `List1`, `Combo1`, `Image1`) and follow the
+  plain type where VB's would mislead (`Radio1`, `Group1`, `HSlider1`,
+  `Progress1`). Type ids are lowercase single words (`textbox`, `radio`,
+  `groupbox`, …).
+- **VSlider (VScrollBar) is not built.** The toolkit `Slider` has no vertical
+  orientation, and adding one is a renderer contract change (a
+  `ControlState` orientation, the DOM range's custom track/thumb CSS, the
+  Skia painter's geometry and pointer-fraction math, intrinsic layout) — more
+  than the small shared-widget addition F3 allows. Rotating a horizontal
+  Slider was rejected. It is the tenth control and lands with the toolkit
+  change (F8 already needs it).
+- **Format is a toolbar**, not a menu (override 1): a second `Toolbar` under
+  the main one, plus a Format submenu in the document menu and the designer's
+  right-click menu. All three iterate one `FORMAT_COMMANDS` table
+  (`format.ts`). View ▸ Format Toolbar hides it (persisted,
+  `yore.wrench.formatToolbar`).
+- **Format anchors on the first-picked control** (DesignSurface's geometry
+  helpers use the first item; VB6 uses the last-clicked). Spacing
+  increase/decrease steps by the grid size. Align/Size to Grid use the grid
+  size even when snap is off.
+- **Lock Controls is saved with the project** (`form.locked`, optional in
+  version 1 — older files load unlocked) and is an undo step. Locked items
+  stay selectable and editable in Properties; the mouse, arrow keys and
+  Format do not move them. The form itself stays resizable.
+- **Clipboard**: one app-wide in-memory clipboard (in `create()`'s closure),
+  not the system clipboard — paste works across Wrench windows, not across
+  browser tabs. A pasted control keeps a free name, else takes its type's
+  next ordinal; a paste landing exactly on an existing same-type control
+  cascades one grid step down-right. Duplicate = copy + paste in one step.
+  Copies keep their Caption (as VB6 does).
+- **Z-order** keys are VB6's: Ctrl/⌘-J Bring to Front, Ctrl/⌘-K Send to
+  Back. Z-order never touches TabIndex.
+- **Nudge**: arrows move by the grid (1 px when snap is off), Ctrl/⌘ 1 px,
+  Shift resizes from the bottom-right; one undo step per key press.
+- **Sticky tool is a double-click** on a Toolbox icon (Eric's instruction;
+  VB6 used Ctrl-click), shown with a solid border (`ToolPalette.onLock` /
+  `locked`). Escape or the Pointer ends it.
+- **Font**: one Font row over five stored props (VB6 shows one row; code in
+  F4 will see `fontName` etc.). The face list is the toolkit's semantic
+  families (there is no arbitrary font-family), labelled by the face each
+  renders; `""` is the window's own face. The grid value is one JSON string
+  so a font change is a single edit.
+- **List** props are one newline-joined string; ListIndex −1 selects none;
+  Sorted sorts the display (ListIndex counts in sorted order).
+- **Picture** is a VFS path resolved lazily through `readURL`; an empty Image
+  shows a dashed outline at design time only. A missing file shows nothing.
+- **RadioButton**: setting Value = True clears every other RadioButton on
+  the form (one set per form until F8's containers).
+- **TextBox**: Text is multiline-edited in Properties; type-to-edit lands on
+  Text (never Name). ComboBox is the Dropdown List style only.
+- **Color Palette** panel starts closed (VB6's does) and opens under
+  Properties; ForeColor/BackColor target toggle; a pick goes through the
+  Properties edit funnel (preview / one-step commit / cancel restores). With
+  nothing selected it sets the form's BackColor.
+- **Options** holds only what works today (grid size 2–50, show grid, snap to
+  grid, Reset Layout); IDE-wide, persisted as `yore.wrench.options`. The
+  Editor page arrives with F4.
+- **Form frame and Toolbox** adopt #1043's `Artboard` and `ToolPalette`
+  (override 3). DesignSurface's own surface grip is deleted; the form's size
+  commits through `store.resizeForm` as one undo step.

@@ -1,7 +1,8 @@
 // Slide body view — the toolkit window for ONE stack window: the authoring
-// toolbar (tool buttons + card ops + play/present), the play bar (shown while
-// a windowed Play run is live), the paint sub-toolbar (shown while the Paint
-// tool is active), the card stage host, and the yore-statusbar (prev/next nav, a
+// toolbar (background toggle + card ops + play/present), the play bar (shown
+// while a windowed Play run is live), the left tool palette (the authoring
+// tools, plus the paint sub-tools, colour and size while Paint is active), the
+// card stage host, and the yore-statusbar (prev/next nav, a
 // clickable card-label that opens the jump menu, a background-layer chip, and
 // the collab share-status chip). The public Slide widget owns the card surface
 // and reports semantic edits to slide-window.ts; file load/save, history,
@@ -18,6 +19,7 @@ import {
   Slider,
   StatusBar,
   ShareStatus,
+  ToolPalette,
   signal,
   computed,
   accentColor,
@@ -77,21 +79,54 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const cardLabel = signal("Card 1 of 1");
   const layerChip = signal("");
 
-  // ── Authoring toolbar ─────────────────────────────────────────────────────
-  const toolButton = (t: { id: string; glyph: string; label: string }) =>
-    new ToolButton()
-      .icon(t.glyph)
-      .tooltip(t.label)
-      .selected(
-        computed(() => activeTool.get() === t.id),
-        (s) => s.bg(accentColor(0.25)),
-      )
-      .onClick(() => opts.onToolPick(t.id));
+  // ── Tool palette (left) + authoring toolbar ─────────────────────────────
+  // The authoring tools and Insert Clipart live in the shared ToolPalette.
+  // Paint's sub-tools are a second selection set in the same palette, shown
+  // only while Paint is the tool, with the brush colour and size under them.
+  const asTool = (t: { id: string; glyph: string; label: string }) => ({
+    id: t.id,
+    icon: t.glyph,
+    label: t.label,
+  });
+  // Parked host for the brush colour: slide-window.ts fills it with the
+  // toolkit `ColorPicker` once the paint tools exist.
+  const paintColorHost = new ToolbarBox().w(28).h(22).tooltip("Color");
+  const paintSize = new Slider({ min: 1, max: 12 })
+    .value(1)
+    .m(0)
+    .w("100%")
+    .tooltip("Size")
+    .onInput((v) => opts.onPaintSize(v));
+  const paintOptions = new Box().flexCol().gap(6).children([paintColorHost, paintSize]);
+  const palette = new ToolPalette({
+    groups: [
+      TOOLS.map(asTool),
+      [
+        {
+          kind: "action",
+          id: "clipart",
+          icon: "images",
+          label: "Insert Clipart",
+          onPress: () => opts.onClipart(),
+        },
+      ],
+      {
+        items: PAINT_TOOLS.map(asTool),
+        value: activePaintTool,
+        onPick: (tool) => opts.onPaintToolPick(tool),
+        visible: paintActive,
+      },
+    ],
+    value: activeTool,
+    onPick: (tool) => opts.onToolPick(tool),
+  })
+    .options(paintOptions, { visible: paintActive })
+    .m(6)
+    .bindVisible(computed(() => !playActive.get()));
 
   const actionButton = (glyph: string, tip: string, fn: () => void) =>
     new ToolButton().icon(glyph).tooltip(tip).onClick(fn);
 
-  const clipartBtn = actionButton("images", "Insert Clipart", () => opts.onClipart());
   const bgToggleBtn = new ToolButton()
     .icon("section-copy")
     .tooltip("Edit Background")
@@ -101,12 +136,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   // Visibility is driven via `display` (not `bindHidden`): the `hidden`
   // attribute's UA `display:none` is overridden by these widgets' explicit
   // inline/CSS `display:flex`, so we toggle display directly.
-  const toolbar = new Toolbar()
-    .children(TOOLS.filter((t) => t.id !== "paint").map(toolButton))
-    .child(clipartBtn)
-    .child(toolButton(TOOLS.find((t) => t.id === "paint")!));
-  toolbar.child(new ToolbarSeparator());
-  toolbar.child(bgToggleBtn);
+  const toolbar = new Toolbar().child(bgToggleBtn);
   toolbar.child(new ToolbarSeparator());
   toolbar
     .child(actionButton("plus", "New Card", () => opts.onNewCard()))
@@ -141,33 +171,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     )
     .bindVisible(playActive);
 
-  // ── Paint sub-toolbar (visible only while the Paint tool is active) ───────
-  const paintToolButton = (t: { id: string; glyph: string; label: string }) =>
-    new ToolButton()
-      .icon(t.glyph)
-      .tooltip(t.label)
-      .selected(
-        computed(() => activePaintTool.get() === t.id),
-        (s) => s.bg(accentColor(0.25)),
-      )
-      .onClick(() => opts.onPaintToolPick(t.id));
-
-  // Parked host for the brush colour: slide-window.ts fills it with the
-  // toolkit `ColorPicker` once the paint tools exist.
-  const paintColorHost = new ToolbarBox().w(28).h(22).tooltip("Color");
-  const paintSize = new Slider({ min: 1, max: 12 })
-    .value(1)
-    .w(90)
-    .tooltip("Size")
-    .onInput((v) => opts.onPaintSize(v));
-
-  const paintToolbar = new Toolbar()
-    .children(PAINT_TOOLS.map(paintToolButton))
-    .child(paintColorHost);
-  paintToolbar.child(paintSize);
-  paintToolbar.bindVisible(computed(() => paintActive.get() && !playActive.get()));
-
-  // ── Author view (DesignSurface) + the player shown while Play is on ───────
+  // ── Semantic card editor ──────────────────────────────────────────────────
   const stageHost = new Slide().grow().minH(0).flexCol();
   const author = buildSlideDesignView(playActive);
   const stage = new Box()
@@ -221,7 +225,12 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .fill()
     .bg(windowColor())
     .color(foregroundColor())
-    .children([toolbar, playBar, paintToolbar, stage, statusbar]);
+    .children([
+      toolbar,
+      playBar,
+      new Box().flexRow().items("stretch").grow().minH(0).children([palette, stage]),
+      statusbar,
+    ]);
   return {
     root,
     stageHost,

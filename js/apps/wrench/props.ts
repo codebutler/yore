@@ -15,7 +15,8 @@ import type {
   PropertyValue as GridValue,
   PropertyValues as GridValues,
 } from "../../../sdk/gui/toolkit.ts";
-import { HEX_COLOR } from "./controls/appearance.ts";
+import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property-font.ts";
+import { FONT_FAMILIES, HEX_COLOR } from "./controls/appearance.ts";
 import {
   controlType,
   type PropCategory,
@@ -132,6 +133,8 @@ function gridSpec(spec: PropSpec): GridSpec {
       return { ...base, kind: "enum", options: spec.options };
     case "color":
       return spec.theme ? { ...base, kind: "color", unset: "Theme" } : { ...base, kind: "color" };
+    case "font":
+      return { ...base, kind: "font", families: FONT_FAMILIES, minSize: 6, maxSize: 96 };
     default:
       return { ...base, kind: spec.kind };
   }
@@ -187,6 +190,15 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
     }
   }
   switch (key) {
+    case "font":
+      // The Font row stands for five stored props; it reads them as one value.
+      return formatPropertyFont({
+        family: String(control.props.fontName ?? ""),
+        size: Number(control.props.fontSize ?? 14),
+        bold: control.props.fontBold === true,
+        italic: control.props.fontItalic === true,
+        underline: control.props.fontUnderline === true,
+      });
     case "name":
       return control.name;
     case "left":
@@ -264,6 +276,8 @@ function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
     }
     case "readonly":
       throw new PropertyEditError(`${spec.label} is read-only.`);
+    case "path":
+      return String(value).trim();
     default:
       return String(value);
   }
@@ -328,8 +342,27 @@ export function applyPropertyEdit(
         };
         break;
       }
+      case "font": {
+        const font = parsePropertyFont(next);
+        out = setProp(out, control.id, "fontName", font.family);
+        out = setProp(
+          out,
+          control.id,
+          "fontSize",
+          Math.max(6, Math.min(96, Math.round(font.size))),
+        );
+        out = setProp(out, control.id, "fontBold", font.bold);
+        out = setProp(out, control.id, "fontItalic", font.italic);
+        out = setProp(out, control.id, "fontUnderline", font.underline);
+        break;
+      }
       default:
         out = setProp(out, control.id, key, next);
+        // RadioButtons on a form are one set: choosing one clears the rest.
+        if (control.type === "radio" && key === "value" && next === true)
+          for (const other of out.controls)
+            if (other.type === "radio" && other.id !== control.id)
+              out = setProp(out, other.id, "value", false);
     }
   }
   // resizeControl / setFormProp clamp on their own. A preview that would
@@ -350,5 +383,7 @@ export function typeToEditKey(specs: readonly PropSpec[], sticky: string | null)
   const stickySpec = specs.find((p) => p.key === sticky);
   if (stickySpec && textual(stickySpec)) return stickySpec.key;
   if (specs.some((p) => p.key === "caption" && textual(p))) return "caption";
+  // A TextBox has no Caption; its Text is what typing means (never its Name).
+  if (specs.some((p) => p.key === "text" && textual(p))) return "text";
   return specs.find(textual)?.key ?? null;
 }

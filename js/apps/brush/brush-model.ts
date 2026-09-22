@@ -14,31 +14,29 @@ export const DEFAULT_H = 320;
 export const SHARE_W = 800;
 export const SHARE_H = 500;
 
-// Canvas resize bounds + the geometry constants the handles/outline align to
-// (matches the 1px inset the base canvas paints at inside the wrap's bevel).
+// Canvas resize bounds (the Artboard's handles clamp to them).
 export const MIN_CANVAS_DIM = 8;
 export const MAX_CANVAS_DIM = 4000;
-export const CANVAS_INSET = 1;
-export const HANDLE_HALF = 4; // half of a 7px handle + 1px border
-export const HANDLE_NEAR_PX = 28; // show a handle when the pointer is this close
 
 export interface ToolSpec {
   id: string;
-  glyph: string;
+  /** Bare icon name — the same sprites the classic template used. */
+  icon: string;
   label: string;
+  /** Single-key shortcut (no modifier), shown in the palette tooltip. */
+  shortcut: string;
 }
 
-// The 8 tools, in toolbox order (2-col grid). Glyphs are the same px- sprites
-// the classic template used.
+// The 8 tools, in toolbox order (2-col grid).
 export const TOOLS: ToolSpec[] = [
-  { id: "pencil", glyph: "px-pencil-hn", label: "Pencil" },
-  { id: "brush", glyph: "px-paint-brush", label: "Brush" },
-  { id: "eraser", glyph: "px-paint-eraser", label: "Eraser" },
-  { id: "fill", glyph: "px-fill-half", label: "Fill" },
-  { id: "picker", glyph: "px-paint-eyedropper", label: "Pick color" },
-  { id: "line", glyph: "px-paint-line", label: "Line" },
-  { id: "rect", glyph: "px-square", label: "Rectangle" },
-  { id: "ellipse", glyph: "px-circle", label: "Ellipse" },
+  { id: "pencil", icon: "pencil-hn", label: "Pencil", shortcut: "P" },
+  { id: "brush", icon: "paint-brush", label: "Brush", shortcut: "B" },
+  { id: "eraser", icon: "paint-eraser", label: "Eraser", shortcut: "E" },
+  { id: "fill", icon: "fill-half", label: "Fill", shortcut: "F" },
+  { id: "picker", icon: "paint-eyedropper", label: "Pick color", shortcut: "K" },
+  { id: "line", icon: "paint-line", label: "Line", shortcut: "L" },
+  { id: "rect", icon: "square", label: "Rectangle", shortcut: "R" },
+  { id: "ellipse", icon: "circle", label: "Ellipse", shortcut: "O" },
 ];
 
 export interface SizeSpec {
@@ -56,16 +54,9 @@ export const SIZES: SizeSpec[] = [
 ];
 
 // Single-key tool shortcuts (no modifier), matching the classic onKey switch.
-export const TOOL_KEYS: Record<string, string> = {
-  p: "pencil",
-  b: "brush",
-  e: "eraser",
-  f: "fill",
-  k: "picker",
-  l: "line",
-  r: "rect",
-  o: "ellipse",
-};
+export const TOOL_KEYS: Record<string, string> = Object.fromEntries(
+  TOOLS.map((t) => [t.shortcut.toLowerCase(), t.id]),
+);
 
 const TOOL_LABELS: Record<string, string> = Object.fromEntries(TOOLS.map((t) => [t.id, t.label]));
 
@@ -78,8 +69,4 @@ export function pathLabel(path: string | null | undefined): string {
   if (!path) return "Brush";
   const base = path.slice(path.lastIndexOf("/") + 1);
   return base.replace(/\.[^.]+$/, "") || "Brush";
-}
-
-export function clampDim(v: number): number {
-  return Math.max(MIN_CANVAS_DIM, Math.min(MAX_CANVAS_DIM, Math.round(v)));
 }

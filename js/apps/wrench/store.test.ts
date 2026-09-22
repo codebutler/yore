@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addControl, blankForm, type FormDoc } from "./form-model.ts";
-import { createWrenchStore } from "./store.ts";
+import { createWrenchStore, memoryClipboard } from "./store.ts";
 
 function seeded(): FormDoc {
   return addControl(blankForm(), "button", { rect: { x: 40, y: 60 }, id: "c_a" }).doc;
@@ -44,7 +44,7 @@ describe("createWrenchStore", () => {
     expect(store.doc.get().controls[0]).toMatchObject({ x: 10, y: 20, width: 150, height: 50 });
   });
 
-  test("move/resize/resizeSurface commit through form-model and keep item identity", () => {
+  test("move/resize/resizeForm commit through form-model and keep item identity", () => {
     const store = createWrenchStore(seeded());
     const before = store.items.get()[0]!;
     store.applyChange({ type: "move", ids: ["c_a"], dx: 10, dy: 20 });
@@ -55,7 +55,7 @@ describe("createWrenchStore", () => {
     store.applyChange({ type: "resize", id: "c_a", x: 50, y: 80, width: 120, height: 40 });
     expect(store.items.get()[0]).toBe(before);
     expect(before).toMatchObject({ width: 120, height: 40 });
-    store.applyChange({ type: "resizeSurface", width: 600, height: 400 });
+    store.resizeForm(600, 400);
     expect(store.formSize.get()).toEqual({ width: 600, height: 400 });
     expect(store.status.get()).toBe("Form1 — 600 × 400");
     // Items carry the registry minimum so the widget clamps per control.
@@ -67,7 +67,7 @@ describe("createWrenchStore", () => {
     let edits = 0;
     store.onEdit(() => edits++);
     store.applyChange({ type: "move", ids: ["c_a"], dx: 0, dy: 0 });
-    store.applyChange({ type: "resizeSurface", width: 480, height: 320 });
+    store.resizeForm(480, 320);
     expect(edits).toBe(0);
   });
 
@@ -144,7 +144,7 @@ describe("history", () => {
     const id = store.doc.get().controls[0]!.id;
     store.applyChange({ type: "move", ids: [id], dx: 10, dy: 10 });
     store.applyChange({ type: "resize", id, x: 50, y: 70, width: 120, height: 40 });
-    store.applyChange({ type: "resizeSurface", width: 600, height: 400 });
+    store.resizeForm(600, 400);
     store.selection.set([id]);
     store.deleteSelection();
     expect(edits).toHaveLength(5);
@@ -312,6 +312,108 @@ describe("Properties window signals", () => {
   });
 });
 
+describe("edit and format commands", () => {
+  function three() {
+    let doc = blankForm();
+    for (const [id, x] of [
+      ["a", 10],
+      ["b", 150],
+      ["c", 300],
+    ] as const)
+      doc = addControl(doc, "button", { rect: { x, y: 10 + x / 10 }, id }).doc;
+    return doc;
+  }
+
+  test("copy/paste crosses two stores through one clipboard; each paste is one undo step", () => {
+    const clipboard = memoryClipboard();
+    const one = createWrenchStore(three(), { clipboard });
+    const two = createWrenchStore(blankForm(), { clipboard });
+    expect(two.canPaste()).toBe(false);
+    one.selection.set(["a", "b"]);
+    expect(one.copy()).toBe(true);
+    expect(two.canPaste()).toBe(true);
+    expect(two.paste()).toBe(true);
+    expect(two.doc.get().controls.map((c) => c.name)).toEqual(["Button1", "Button2"]);
+    expect(two.selection.get()).toEqual(two.doc.get().controls.map((c) => c.id));
+    expect(two.history.undo()).toBe(true);
+    expect(two.doc.get().controls).toHaveLength(0);
+  });
+
+  test("cut removes and fills the clipboard; duplicate offsets and selects the copy", () => {
+    const store = createWrenchStore(three());
+    store.selection.set(["c"]);
+    expect(store.cut()).toBe(true);
+    expect(store.doc.get().controls.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(store.paste()).toBe(true);
+    expect(store.doc.get().controls.at(-1)).toMatchObject({ name: "Button3", x: 300 });
+    store.selection.set(["a"]);
+    expect(store.duplicate()).toBe(true);
+    const copy = store.doc.get().controls.at(-1)!;
+    expect(copy).toMatchObject({ name: "Button4", x: 20, y: 21 });
+    expect(store.selection.get()).toEqual([copy.id]);
+    store.history.undo();
+    store.history.undo();
+    store.history.undo();
+    expect(store.doc.get().controls.map((c) => c.id)).toEqual(["a", "b", "c"]);
+  });
+
+  test("z-order, format and nudge are single undo steps using the pick order", () => {
+    const store = createWrenchStore(three());
+    store.selection.set(["a"]);
+    expect(store.bringToFront()).toBe(true);
+    expect(store.doc.get().controls.map((c) => c.id)).toEqual(["b", "c", "a"]);
+    expect(store.sendToBack()).toBe(true);
+    expect(store.doc.get().controls.map((c) => c.id)).toEqual(["a", "b", "c"]);
+    store.selection.set(["c", "a"]);
+    expect(store.formatEnabled("align-left")).toBe(true);
+    expect(store.format("align-left")).toBe(true);
+    expect(store.doc.get().controls.map((c) => c.x)).toEqual([300, 150, 300]);
+    expect(store.nudge({ dx: 0, dy: 1, ctrl: false, shift: false })).toBe(true);
+    expect(store.doc.get().controls.map((c) => c.y)).toEqual([21, 25, 50]);
+    store.history.undo();
+    store.history.undo();
+    expect(store.doc.get().controls.map((c) => c.x)).toEqual([10, 150, 300]);
+  });
+
+  test("lock is an undo step; a locked form refuses format and nudge and locks items", () => {
+    const store = createWrenchStore(three());
+    expect(store.format("lock")).toBe(true);
+    expect(store.items.get().every((item) => item.locked)).toBe(true);
+    store.selection.set(["a", "b"]);
+    expect(store.formatEnabled("align-top")).toBe(false);
+    store.nudge({ dx: 1, dy: 0, ctrl: false, shift: false });
+    expect(store.doc.get().controls[0]!.x).toBe(10);
+    store.history.undo();
+    expect(store.doc.get().form.locked).toBe(false);
+    expect(store.items.get().some((item) => item.locked)).toBe(false);
+  });
+
+  test("a sticky tool stays armed after placing; the pointer tool clears it", () => {
+    const store = createWrenchStore(blankForm());
+    store.armCreate("label", true);
+    const place = (x: number) =>
+      store.applyChange({
+        type: "create",
+        token: "label",
+        x,
+        y: 0,
+        width: 0,
+        height: 0,
+        dragged: false,
+      });
+    place(0);
+    place(120);
+    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["Label1", "Label2"]);
+    expect(store.tool.get()).toEqual({ kind: "create", token: "label" });
+    expect(store.sticky.get()).toBe(true);
+    store.pointerTool();
+    expect(store.sticky.get()).toBe(false);
+    store.armCreate("label");
+    place(240);
+    expect(store.tool.get()).toEqual({ kind: "pointer" });
+  });
+});
+
 describe("wrenchKeyCommand", () => {
   const base = { ctrl: false, meta: false, alt: false, shift: false, inText: false };
   test("designer keys, undo/redo chords, and type-to-edit", () => {
@@ -327,6 +429,32 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "G" })).toEqual({ type: "type", text: "G" });
     expect(wrenchKeyCommand({ ...base, key: "1" })).toEqual({ type: "type", text: "1" });
   });
+  test("clipboard, z-order and arrow nudges", () => {
+    expect(wrenchKeyCommand({ ...base, key: "c", meta: true })).toEqual({ type: "copy" });
+    expect(wrenchKeyCommand({ ...base, key: "x", ctrl: true })).toEqual({ type: "cut" });
+    expect(wrenchKeyCommand({ ...base, key: "v", ctrl: true })).toEqual({ type: "paste" });
+    expect(wrenchKeyCommand({ ...base, key: "d", meta: true })).toEqual({ type: "duplicate" });
+    expect(wrenchKeyCommand({ ...base, key: "j", ctrl: true })).toEqual({ type: "bring-front" });
+    expect(wrenchKeyCommand({ ...base, key: "k", ctrl: true })).toEqual({ type: "send-back" });
+    expect(wrenchKeyCommand({ ...base, key: "ArrowLeft" })).toEqual({
+      type: "nudge",
+      dx: -1,
+      dy: 0,
+      ctrl: false,
+      shift: false,
+    });
+    expect(wrenchKeyCommand({ ...base, key: "ArrowDown", ctrl: true, shift: true })).toEqual({
+      type: "nudge",
+      dx: 0,
+      dy: 1,
+      ctrl: true,
+      shift: true,
+    });
+    // Never while a property field or a local control has the keys.
+    expect(wrenchKeyCommand({ ...base, key: "ArrowLeft", inText: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "ArrowUp", inLocalControl: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "c", meta: true, inText: true })).toBeNull();
+  });
   test("typing wins: nothing fires from a text field or a local control", () => {
     expect(wrenchKeyCommand({ ...base, key: "Delete", inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inText: true })).toBeNull();
@@ -336,6 +464,6 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "F5" })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "x", meta: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
   });
 });

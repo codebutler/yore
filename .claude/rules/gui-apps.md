@@ -146,7 +146,10 @@ unwound into stores — the audit that closed it is the reference for what
 
 - **`DesignSurface`** hosts real inert widgets on a retained artboard, with
   selection, marquee, eight-handle resize, grid snapping and immutable
-  gesture proposals. The app commits document changes; `interact` routes
+  gesture proposals. `grid(step)` + `showGrid(on)` + `snap(on)` are
+  independent (dots can show while gestures land on any pixel; Alt always
+  bypasses snap). It has no surface grip — a host that lets the user resize
+  the artboard puts it in an `Artboard`. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
   its first content capabilities and Slide's only author view: the old
   renderer-owned author path (`DomSlideSurface` selection/drag/edit code and
@@ -234,6 +237,61 @@ unwound into stores — the audit that closed it is the reference for what
   pre-widget storage key over once. Do not hand-roll a visibility key + a
   write-back effect; nothing stored leaves the app's default alone, so
   adopting it never changes a fresh profile.
+- **Tool palettes use `ToolPalette`; fixed-size artboards use `Artboard`.**
+  Never hand-roll a tool grid, a tool strip of `IconButton`s, a toolbar of
+  selected `ToolButton`s standing in for tools, a canvas host with resize
+  grips, or a padded stage around a fixed-size surface. Brush, Burst and Slide
+  are the consumers; Wrench adopts both next.
+  - **`ToolPalette`** (`sdk/gui/widgets/tool-palette.ts`) — groups of 32×32
+    bevelled icon buttons laid out `columns`-up (default 2), a rule between
+    groups, Brush's face (Win95 bevel, accent 0.1 hover, accent 0.22 active),
+    and an `options(widget, { visible? })` slot under a rule for what belongs
+    to the tools (Brush's size pips, Slide's paint colour and size). Items are
+    `{ id, icon, label, shortcut? }` tools, `{ kind: "action", …, onPress }`
+    commands (Burst's Place image, Slide's Insert Clipart) and `{ kind:
+    "toggle", …, pressed, onToggle }` options (Burst's Snap) — one face for
+    all three. Selection is value-only: pass the active tool as `value`, get
+    picks from `onPick`, write the pick back yourself. A group given as `{
+    items, value, onPick, visible? }` is its OWN selection set — sub-tools
+    that belong to one tool (Slide's paint tools, shown only in Paint).
+    `shortcut` is a HINT in the tooltip ("Pencil (P)"); the key itself stays
+    bound in the app's keymap. `onLock(tool)` reports the second click of a
+    double-click on a main-set tool (after its pick) so a designer can keep
+    the tool armed — Wrench's sticky Toolbox tool — and `locked` (a signal of
+    that tool) gives its button a solid accent border. Keyboard: ONE tab stop (the active tool),
+    arrows rove focus 2-D across groups (skipping hidden ones), Home/End jump,
+    Enter/Space activate — moving focus never changes the tool (WAI-ARIA
+    toolbar pattern), and the palette consumes those keys so a window-level
+    arrow nudge does not also fire. Glyphs must not repeat anywhere in one
+    palette (sub-groups included). Place it with a margin (`.m(6)`) at the
+    window's left, stretched to the work area's height, as Burst and Slide do.
+  - **`Artboard`** (`sdk/gui/widgets/artboard.ts`) — Brush's sunken,
+    scrollable client area hosting ONE fixed-size surface 1px inside the
+    bevel, top-left. `.surface(widget)` places it (absolutely positioned
+    content resolves against the surface box), `.bindSize(signal<{ width,
+    height }>)` sizes it, `.resizable({ edges?, min?, max?, snap? })` adds
+    right/bottom/corner handles that appear when the pointer comes within 28px,
+    and `.onSurfaceResize(({ width, height, phase }) => …)` reports `preview`
+    (a dashed outline shows the proposal), `commit` (possibly the unchanged
+    size) and `cancel` (the starting size, on a lost pointer). Proposals snap,
+    then clamp. **The widget never resizes itself:** apply a commit by writing
+    the size signal and recording your own undo. It self-grows like
+    `SplitView`. It is a `Box`, so a host whose surface paints the window
+    colour tints the backdrop with `.bg(…)` to keep the edge visible.
+    Slide's centred, non-resizable card on a padded, dimmed stage is a
+    different presentation and does not use it.
+  - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
+    "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
+    `value` computed from `store.tool`, `onLock`/`locked` for the sticky
+    (double-clicked) tool — and its form sits in an `Artboard`
+    (`.resizable({ snap: GRID, min: FORM_MIN })`, backdrop tinted because the
+    form paints the window colour). A handle `preview` drives a view-local
+    size override so the form follows the drag; `commit` is
+    `store.resizeForm(w, h)` (one undo step); `cancel` drops the override.
+    DesignSurface no longer has a surface grip of its own (`surfaceResizable`
+    and the `resizeSurface` change are gone): the Artboard's handles are the
+    one surface-resize implementation.
+
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,
@@ -267,7 +325,9 @@ unwound into stores — the audit that closed it is the reference for what
   (`yore-dock.<key>#<mode>`; the default mode keeps `yore-dock.<key>`), and a
   switch moves the live content — never rebuilds it. `reset()` resets the
   current mode. Build a mode's default with the pure model ops
-  (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden).
+  (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden,
+  `closePanel(dockLayout(…), "palette")` for one that starts closed but
+  remembers where View puts it back — Wrench's Color Palette).
   Do not invent a mode to have one: Burst has none (its symbol-edit state
   wants the same panels). **Floating tool windows (D2)** need one line in the
   app's `index.ts` — `dock.floatHost(floatDockPanel)` (`js/gui-app.ts`; `sdk/gui`
@@ -388,11 +448,16 @@ unwound into stores — the audit that closed it is the reference for what
   inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
   record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }`
-  edits out. `cancel` carries the value the gesture opened with, so a consumer
-  that has been applying previews can restore it; only editors that can be
-  abandoned (the color popover's Escape or click-away) ever emit it. Row kinds: `number`, `enum`, `color` (+ `unset: "Theme"` — a clear
-  affordance that commits `""`), `text`, `multiline`, `boolean`, `readonly`;
-  the union is additive (F3 adds font/list/path). Every spec may carry
+  edits out. Row kinds: `number`, `enum`, `color` (+ `unset: "Theme"` — a clear
+  affordance that commits `""`), `text`, `multiline`, `boolean`, `readonly`,
+  `font` (summary + "…" popover: family `Select` over the spec's `families`,
+  size, Bold/Italic/Underline — the value is ONE `formatPropertyFont` JSON
+  string so a font change is one edit), `list` (item count + "…" popover
+  text area, value = items joined by `\n`) and `path` (a text field plus a
+  "…" that calls the grid's `pickPath(key, current)` handler when one is
+  set). The popover rows preview while open, commit on OK, and report
+  `cancel` with the opening value on Escape/Cancel/click-away — the colour
+  row's gesture. Values stay scalars; the union is additive. Every spec may carry
   `category`/`description`, which the grid ignores — Alphabetic/Categorized
   and a description strip are APP composition over the same specs (Wrench's
   `props.ts`). The grid owns what that composition needs: `bindSelectedKey`

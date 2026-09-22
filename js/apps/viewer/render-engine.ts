@@ -19,7 +19,7 @@
 
 import { readBlob, stat } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
-import { alertDialog, promptDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { loadDocument } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
 import { PDF_THUMB_WIDTH } from "../../../sdk/gui/toolkit.ts";
@@ -113,6 +113,8 @@ export interface ViewerEngine {
 }
 
 export function mountViewerEngine(window: Window, view: ViewerViewHandle): ViewerEngine {
+  // Password prompt / bad-file alert are about the document THIS window opened.
+  const dlg = dialogsFor(window);
   const host = view.pages.connect(view.thumbnails);
 
   const v = {
@@ -209,7 +211,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
       reason === 2
         ? "Incorrect password — try again:"
         : "This document is password-protected. Enter its password:";
-    promptDialog(msg, { title: "Password required" }).then((pw) => {
+    dlg.prompt(msg, { title: "Password required" }).then((pw) => {
       if (seq !== v.loadSeq) return;
       if (pw == null) {
         v.loadSeq++; // abandon this load
@@ -233,7 +235,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
     const isPdf =
       st && (st.mime === "application/pdf" || /\.pdf$/i.test(st.origName || st.name || path));
     if (!isPdf) {
-      await alertDialog("That file isn't a PDF.", { title: "Can't open" });
+      await dlg.alert("That file isn't a PDF.", { title: "Can't open" });
       return;
     }
     loadPath(path);

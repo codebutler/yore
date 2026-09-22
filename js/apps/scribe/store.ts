@@ -96,6 +96,9 @@ export function wrenErrorsToDiagnostics(
  * Returns a push/flush pair rather than a whole-list function so the caller
  * can keep interleaving these with the script's own `System.print` output.
  * `flush()` releases a runtime error that never got a user frame, unlabelled.
+ * Bus dispatch interprets library code after Run/REPL have already flushed, so
+ * that path must flush again when its interpret settles — otherwise a
+ * library-only failure stays buffered and prints on the next Run.
  */
 export function createWrenErrorPrinter(): {
   push(record: WrenErrorRecord): string[];
@@ -252,6 +255,10 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
       if (entry.vmEpoch !== epoch) return;
       const trimmed = s.replace(/\n$/, "");
       if (trimmed) entry.view.appendOutput(trimmed, "stdout");
+    },
+    onLibrarySettled: () => {
+      if (entry.vmEpoch !== epoch) return;
+      flushErrorPrinter(entry);
     },
     onError: (type: number, module: string, line: number, message: string) => {
       if (entry.vmEpoch !== epoch) return;

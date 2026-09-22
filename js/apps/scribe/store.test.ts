@@ -182,11 +182,16 @@ describe("createWrenErrorPrinter", () => {
     expect(p.flush()).toEqual([]);
   });
 
-  test("prints a library-only error unlabelled, frames after it", () => {
+  test("a library-only bus error prints when that interpret settles, not on the next run", () => {
     const p = createWrenErrorPrinter();
-    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" });
-    p.push({ type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 830, message: "fire(_,_)" });
+    expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" })).toEqual([]);
+    expect(
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 830, message: "fire(_,_)" }),
+    ).toEqual([]);
+    // interpretLibrary's onSettled flushes here. The following Run must not
+    // reprint the same failure.
     expect(p.flush()).toEqual(["boom", "stdlib:830: fire(_,_)"]);
+    expect(p.flush()).toEqual([]);
   });
 });
 

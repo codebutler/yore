@@ -1,0 +1,260 @@
+#!/usr/bin/env bun
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+
+const options = { addon: "", evidence: "", terminalHoldMilliseconds: 0 };
+const args = process.argv.slice(2);
+for (let index = 0; index < args.length; index++) {
+  if (args[index] === "--addon" && args[index + 1]) options.addon = resolve(args[++index]);
+  else if (args[index] === "--evidence" && args[index + 1])
+    options.evidence = resolve(args[++index]);
+  else if (args[index] === "--terminal-hold-ms" && args[index + 1])
+    options.terminalHoldMilliseconds = Number(args[++index]);
+  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+}
+assert.ok(options.addon, "--addon is required");
+assert.ok(options.evidence.startsWith("/private/tmp/"), "Evidence must stay beneath /private/tmp");
+assert.ok(
+  Number.isSafeInteger(options.terminalHoldMilliseconds) &&
+    options.terminalHoldMilliseconds >= 0 &&
+    options.terminalHoldMilliseconds <= 2000,
+  "Terminal hold must be an integer from 0 through 2000",
+);
+
+const startedAt = performance.now();
+const commitFault = process.env.YORE_NATIVE_PATTERN_COMMIT_FAULT ?? "";
+assert.ok(
+  commitFault === "" ||
+    commitFault === "result-allocation-once" ||
+    commitFault === "response-property-once",
+  "Unknown private commit fault mode",
+);
+const surfaces = new Map();
+const checksums = [];
+let transport;
+let heartbeat = 0n;
+let helloReceived = false;
+let helloAckSent = false;
+let backpressureAttempts = 0;
+let retryAccepted = 0;
+let acceptedFrames = 0;
+let releases = 0;
+let retireRequests = 0;
+let retirements = 0;
+let peakMappedBytes = 0n;
+let peakMappedGenerations = 0;
+let commitFaultObserved = false;
+let postFaultDisposed = false;
+let commitFaultCode = null;
+
+async function writeEvidence(classification, extra = {}) {
+  const rawStatus =
+    transport && classification !== "parent-eof" && classification !== "commit-response-fault"
+      ? transport.status()
+      : null;
+  const status = rawStatus ? { ...rawStatus, mappedBytes: rawStatus.mappedBytes.toString() } : null;
+  const evidence = {
+    schema: 1,
+    classification,
+    pid: process.pid,
+    parentPid: process.ppid,
+    elapsedMilliseconds: Math.round(performance.now() - startedAt),
+    helloReceived,
+    helloAckSent,
+    heartbeat: Number(heartbeat),
+    surfaceOffers: surfaces.size,
+    acceptedFrames,
+    backpressureAttempts,
+    retryAccepted,
+    releases,
+    retireRequests,
+    retirements,
+    peakMappedBytes: peakMappedBytes.toString(),
+    peakMappedGenerations,
+    commitFault,
+    commitFaultObserved,
+    commitFaultCode,
+    postFaultDisposed,
+    finalStatus: status,
+    checksums,
+    ...extra,
+  };
+  await mkdir(dirname(options.evidence), { recursive: true });
+  const temporary = `${options.evidence}.tmp-${process.pid}`;
+  await writeFile(temporary, `${JSON.stringify(evidence, null, 2)}\n`);
+  await rename(temporary, options.evidence);
+}
+
+function submitInitialFrames(generation) {
+  const surface = surfaces.get(generation);
+  assert.ok(surface);
+  for (let sequence = 1n; sequence <= 3n; sequence++) {
+    let committed;
+    try {
+      committed = transport.commitPattern(generation, sequence);
+    } catch (error) {
+      if (commitFault === "result-allocation-once" && !commitFaultObserved && sequence === 1n) {
+        commitFaultObserved = true;
+        commitFaultCode = error?.code ?? null;
+        assert.equal(commitFaultCode, "ERR_NATIVE_PATTERN_INJECTED_RESULT");
+        const status = transport.status();
+        assert.equal(status.pendingCommits, 0);
+        assert.equal(status.queuedFrames, 0);
+        committed = transport.commitPattern(generation, sequence);
+      } else if (
+        commitFault === "response-property-once" &&
+        !commitFaultObserved &&
+        sequence === 1n
+      ) {
+        commitFaultObserved = true;
+        commitFaultCode = error?.code ?? null;
+        assert.equal(commitFaultCode, "ERR_NATIVE_PATTERN_INJECTED_RESPONSE");
+        assert.throws(
+          () => transport.status(),
+          (disposed) => disposed?.code === "ERR_NATIVE_PATTERN_DISPOSED",
+        );
+        postFaultDisposed = true;
+        return false;
+      } else {
+        throw error;
+      }
+    }
+    assert.equal(committed.accepted, true);
+    checksums.push({
+      generation: generation.toString(),
+      sequence: sequence.toString(),
+      checksum: committed.checksum.toString(),
+    });
+    acceptedFrames++;
+  }
+  const blocked = transport.commitPattern(generation, 4n);
+  assert.deepEqual(blocked, { accepted: false, reason: "backpressured" });
+  backpressureAttempts++;
+  surface.retryPending = true;
+  return true;
+}
+
+function retryFrame(surface) {
+  if (!surface.retryPending) return;
+  const committed = transport.commitPattern(surface.generation, 4n);
+  if (!committed.accepted) return;
+  checksums.push({
+    generation: surface.generation.toString(),
+    sequence: "4",
+    checksum: committed.checksum.toString(),
+  });
+  acceptedFrames++;
+  retryAccepted++;
+  surface.retryPending = false;
+}
+
+try {
+  const require = createRequire(import.meta.url);
+  const addon = require(options.addon);
+  transport = addon.openPhase2PatternTransport();
+  const deadline = startedAt + 8000;
+  let nextHeartbeatAt = Number.POSITIVE_INFINITY;
+  let done = false;
+  while (!done && performance.now() < deadline) {
+    const events = transport.poll();
+    for (const event of events) {
+      if (event.type === "hello") {
+        assert.equal(helloReceived, false);
+        helloReceived = true;
+        transport.sendHelloAck();
+        helloAckSent = true;
+        nextHeartbeatAt = performance.now();
+        await writeEvidence("handshake");
+      } else if (event.type === "surface-offer") {
+        assert.equal(surfaces.has(event.generation), false);
+        const accepted = transport.acceptSurface(event.generation);
+        assert.equal(accepted.accepted, true);
+        surfaces.set(event.generation, {
+          generation: event.generation,
+          retryPending: false,
+          retired: false,
+          width: event.width,
+          height: event.height,
+          scale: event.scale,
+        });
+        const status = transport.status();
+        peakMappedBytes =
+          status.mappedBytes > peakMappedBytes ? status.mappedBytes : peakMappedBytes;
+        peakMappedGenerations = Math.max(peakMappedGenerations, status.mappedGenerations);
+        if (!submitInitialFrames(event.generation)) {
+          await writeEvidence("commit-response-fault", {
+            cleanupMode: "transport-poisoned-after-accepted-publication",
+          });
+          if (options.terminalHoldMilliseconds > 0)
+            await Bun.sleep(options.terminalHoldMilliseconds);
+          done = true;
+          break;
+        }
+      } else if (event.type === "frame-release") {
+        releases++;
+        const surface = surfaces.get(event.generation);
+        assert.ok(surface);
+        retryFrame(surface);
+      } else if (event.type === "retire-request") {
+        retireRequests++;
+        assert.ok(surfaces.has(event.generation));
+      } else if (event.type === "surface-retire") {
+        retirements++;
+        const surface = surfaces.get(event.generation);
+        assert.ok(surface);
+        surface.retired = true;
+      } else if (event.type === "surface-rejected") {
+        throw new Error(`Surface ${event.generation} rejected: ${event.reason}`);
+      } else if (event.type === "shutdown-request") {
+        const status = transport.status();
+        assert.equal(status.mappedGenerations, 0);
+        assert.equal(status.mappedBytes, 0n);
+        assert.equal(acceptedFrames, 8);
+        assert.equal(backpressureAttempts, 2);
+        assert.equal(retryAccepted, 2);
+        assert.equal(releases, 8);
+        assert.equal(retireRequests, 2);
+        assert.equal(retirements, 2);
+        transport.sendShutdownAck(heartbeat);
+        await writeEvidence("graceful-pattern-shutdown", {
+          shutdownReason: event.reason,
+          cleanupMode:
+            options.terminalHoldMilliseconds > 0
+              ? "explicit-dispose-before-terminal-hold"
+              : "napi-env-cleanup",
+        });
+        if (options.terminalHoldMilliseconds > 0) {
+          transport.dispose();
+          await Bun.sleep(options.terminalHoldMilliseconds);
+        }
+        done = true;
+      } else if (event.type === "eof") {
+        await writeEvidence("parent-eof", { cleanupMode: "explicit-dispose-after-eof" });
+        transport.dispose();
+        done = true;
+      } else {
+        throw new Error(`Unexpected pattern event ${event.type}`);
+      }
+    }
+    if (!done && helloAckSent && performance.now() >= nextHeartbeatAt) {
+      heartbeat++;
+      transport.sendHeartbeat(heartbeat, BigInt(Math.round(performance.now() * 1_000_000)));
+      nextHeartbeatAt += 20;
+    }
+    if (!done) await Bun.sleep(2);
+  }
+  if (!done) throw new Error("Phase-2 pattern child deadline expired");
+} catch (error) {
+  try {
+    await writeEvidence("child-error", {
+      errorCode: error?.code ?? null,
+      errorMessage: String(error?.stack ?? error),
+    });
+  } catch {}
+  try {
+    transport?.dispose();
+  } catch {}
+  throw error;
+}

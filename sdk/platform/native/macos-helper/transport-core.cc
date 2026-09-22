@@ -40,6 +40,28 @@ constexpr std::array<MessageRule, 5> kPhase2Slice1Rules{{
     {0x107, 24, 0, 0},    // SurfaceRetire
 }};
 
+// The pattern integration adds only the lifecycle values it exercises. The
+// low message kinds preserve the reviewed launch/heartbeat/shutdown contract
+// under protocol version 2; the high kinds are the complete two-generation
+// pattern-pool exchange. There is no runtime registration path.
+constexpr std::array<MessageRule, 15> kPhase2PatternRules{{
+    {1, 24, 0, 0},        // Hello
+    {2, 16, 0, 0},        // HelloAck
+    {3, 16, 0, 0},        // Heartbeat
+    {4, 4, 0, 0},         // ShutdownRequest
+    {5, 8, 0, 0},         // ShutdownAck
+    {6, 4, 0, 0},         // ProtocolError
+    {0x100, 80, 3, 0xf2}, // SurfaceOffer
+    {0x101, 8, 0, 0},     // SurfaceAccept
+    {0x102, 16, 0, 0},    // SurfaceReject
+    {0x103, 24, 0, 0},    // FrameCommit
+    {0x104, 24, 0, 0},    // FrameRelease
+    {0x105, 16, 0, 0},    // RetireRequest
+    {0x106, 24, 0, 0},    // RetireReady
+    {0x107, 24, 0, 0},    // SurfaceRetire
+    {0x108, 8, 0, 0},     // SurfaceReleased
+}};
+
 ssize_t DefaultSendBytes(int descriptor, const void *bytes, size_t byteCount,
                          int flags, void *) {
   return send(descriptor, bytes, byteCount, flags);
@@ -161,6 +183,12 @@ const Policy &Phase1Policy() {
 const Policy &Phase2Slice1Policy() {
   static const Policy policy(2, 256, 16 * 1024, 64, 64 * 1024, 6,
                              kPhase2Slice1Rules);
+  return policy;
+}
+
+const Policy &Phase2PatternPolicy() {
+  static const Policy policy(2, 256, 16 * 1024, 64, 64 * 1024, 6,
+                             kPhase2PatternRules);
   return policy;
 }
 

@@ -594,7 +594,7 @@ StateError HelperSurfaceState::ConfirmOutboundEnqueued() {
       return StateError::InvalidTransition;
     frame.reset();
   } else if (const auto *request = std::get_if<RetireRequestValue>(&value)) {
-    Generation *generation = Find(request->generation);
+    Generation *generation = Find(request->surfaceGeneration);
     if (!generation ||
         generation->state != GenerationState::RetireRequestQueued)
       return StateError::InvalidTransition;

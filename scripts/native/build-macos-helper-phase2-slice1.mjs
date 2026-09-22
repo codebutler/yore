@@ -95,7 +95,8 @@ for (let iteration = 0; iteration < 20; iteration++)
 
 const extractionFiles = ["transport-core.h", "transport-core.cc"];
 const wrapperFiles = ["protocol.h", "protocol.cc"];
-const unchangedV1Files = ["protocol-test.cc", "transport-addon.cc", "helper-main.mm"];
+const unchangedV1Files = ["protocol-test.cc"];
+const extendedIntegrationFiles = ["transport-addon.cc", "helper-main.mm"];
 const phase2Files = [
   "phase2-codec.h",
   "phase2-codec.cc",
@@ -108,6 +109,8 @@ const currentWrapperHashes = {};
 const baselineWrapperHashes = {};
 const currentUnchangedV1Hashes = {};
 const baselineUnchangedV1Hashes = {};
+const currentExtendedIntegrationHashes = {};
+const baselineExtendedIntegrationHashes = {};
 const phase2SourceHashes = {};
 for (const name of extractionFiles)
   extractionSourceHashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
@@ -131,12 +134,22 @@ for (const name of unchangedV1Files) {
     ]),
   );
 }
+for (const name of extendedIntegrationFiles) {
+  currentExtendedIntegrationHashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
+  baselineExtendedIntegrationHashes[name] = sha256(
+    spawn([
+      "/usr/bin/git",
+      "show",
+      `${extractionBaselineCommit}:sdk/platform/native/macos-helper/${name}`,
+    ]),
+  );
+}
 for (const name of phase2Files)
   phase2SourceHashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));
 assert.deepEqual(
   currentUnchangedV1Hashes,
   baselineUnchangedV1Hashes,
-  "Phase-1 golden fixture or wrapper callsites changed during extraction",
+  "Phase-1 golden fixture changed during transport integration",
 );
 assert.equal(phase1Result.assertions, 199, "V1 golden fixture assertion count changed");
 
@@ -155,9 +168,13 @@ const evidence = {
       current: currentUnchangedV1Hashes,
       baseline: baselineUnchangedV1Hashes,
     },
+    extendedIntegrationHashes: {
+      current: currentExtendedIntegrationHashes,
+      beforePatternMode: baselineExtendedIntegrationHashes,
+    },
     compatibility: {
-      publicWrapperCallsitesUnchanged: true,
-      protocolTestSourceUnchanged: true,
+      phase1GoldenTestSourceUnchanged: true,
+      addonAndHelperExtendedByFinitePatternMode: true,
       exactV1WireVectorsExercised: true,
       expectedAssertions: 199,
     },

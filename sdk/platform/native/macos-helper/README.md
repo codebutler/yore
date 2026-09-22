@@ -8,6 +8,12 @@ runs on a helper worker thread; Bun polls an AppKit-free Node-API addon. This
 structurally isolates Bun from a future AppKit live resize/drag tracking loop.
 The checkpointed in-process host remains comparison evidence only.
 
+The same private helper/addon binaries now also contain a separately selected
+protocol-v2 **pattern mode**. That mode proves helper-owned `MAP_SHARED` pixel
+pools, addon copy/publication, two-generation retirement, and process cleanup.
+It still creates no AppKit window or view and is not the phase-2 presentation
+or Calculator milestone.
+
 Phase 1 intentionally has no `NSWindow`, pixels, renderer integration, input,
 IME, clipboard, drag/drop, or accessibility schema. Existing editing and
 accessibility contracts remain requirements; they are not replaced by a generic
@@ -125,7 +131,66 @@ clean-machine release gates remain open.
 
 The earlier native-synthetic `performWindowDragWithEvent:` call returned
 immediately and is not a live drag/resize proxy. No physical input or live
-tracking gate has passed. Phase 2 must be separately reviewed before adding a
-window or shared pixel generations, and later locality design must keep native
-IME/accessibility in the AppKit process without moving desktop activation,
-modality, or other semantic policy below the existing platform layer.
+tracking gate has passed. The AppKit surface/presentation slice still requires
+separate review, and later locality design must keep native IME/accessibility
+in the AppKit process without moving desktop activation, modality, or other
+semantic policy below the existing platform layer.
+
+## Phase-2 pattern integration (partial slice 2)
+
+Run:
+
+```sh
+/opt/homebrew/bin/bun scripts/native/build-macos-helper-phase2-pattern.mjs
+/opt/homebrew/bin/bun scripts/native/package-macos-helper-phase2-pattern.mjs
+/opt/homebrew/bin/bun scripts/native/probe-macos-helper-phase2-pattern.mjs
+```
+
+Protocol v2 has a compile-time rule table only: the six reviewed
+launch/heartbeat/shutdown values plus `SurfaceOffer`, `SurfaceAccept`,
+`SurfaceReject`, `FrameCommit`, `FrameRelease`, `RetireRequest`, `RetireReady`,
+`SurfaceRetire`, and `SurfaceReleased`. There is no runtime registration or
+generic command route. JavaScript receives copied metadata and checksum/status
+values only; file descriptors, mapping addresses, and native objects remain in
+the addon.
+
+The helper creates three mode-0600 regular backing objects per generation,
+marks each original descriptor close-on-exec, and unlinks each name directly
+after `mkstemp`, before sizing or mapping with checked layout arithmetic. The
+unavoidable interval between creation and unlink is not claimed crash-proof;
+the watchdog measures named-file deltas. The helper transfers only
+close-on-exec duplicates.
+The addon validates and adopts all three descriptors as one operation, maps
+them `MAP_SHARED`, and closes the descriptors after mapping; the helper closes
+its originals after `SurfaceAccept`. Both sides cap all current, pending, and
+retiring records at two generations/96 MiB. Unmap precedes `SurfaceReleased`;
+the helper keeps its pool until that acknowledgement.
+
+`commitPattern(generation, sequence)` is deliberately probe-specific. It
+chooses a free private slot, copies deterministic BGRA bytes including defined
+row padding, release-publishes the sequence, and transactionally queues the
+commit. The helper acquire-validates the header and independently recomputes
+the FNV-1a checksum over mapped bytes. The three-slot fixture fills every slot,
+observes immediate backpressure, processes releases, and proves the retry is
+accepted. Every accepted frame receives exactly one release.
+
+The verified run records 60 mapping unit assertions under ASan/UBSan and 20
+repeats, while preserving the 199 v1 protocol and 254 transport-core
+assertions. Three normal subprocess runs plus explicit-dispose terminal hold,
+child `SIGKILL`, and helper `SIGKILL` scenarios run under a 10-second external
+watchdog. Each normal run verified eight checksummed frames, two backpressure
+retries, eight releases, two generations, zero checksum mismatches, and zero
+final mappings. Crash cases left no owned process and created no additional
+named backing file relative to the pre-probe snapshot. Three named files from
+the deliberately failed pre-fix watchdog run remain preserved in `/private/tmp`
+under the no-deletion instruction; new pools unlink their names immediately
+after `mkstemp`, so the verified helper-crash run added none. Private injected
+N-API failure cases also prove that result allocation fails before a slot lease,
+while any response-property failure after accepted publication poisons and
+closes the transport so JavaScript cannot retry ambiguously.
+Evidence is written under `/private/tmp/yore-native-helper-phase2-pattern/` as
+`build.json`, `package.json`, and `probe.json`.
+
+This evidence is AppKit-surface-free. It proves neither a visible native
+window, CanvasKit presentation, real backing scale, physical input, IME,
+VoiceOver, nor renderer integration. Those remain later reviewed slices.

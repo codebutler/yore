@@ -80,6 +80,7 @@ private:
 
   friend const Policy &Phase1Policy();
   friend const Policy &Phase2Slice1Policy();
+  friend const Policy &Phase2PatternPolicy();
 
   uint16_t version_;
   uint32_t maximumPayloadBytes_;
@@ -92,6 +93,7 @@ private:
 
 const Policy &Phase1Policy();
 const Policy &Phase2Slice1Policy();
+const Policy &Phase2PatternPolicy();
 
 struct Header {
   uint16_t version = 0;

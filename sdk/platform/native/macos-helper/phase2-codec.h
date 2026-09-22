@@ -69,6 +69,12 @@ enum class ReleaseDisposition : uint16_t {
   Stale = 3
 };
 
+enum class SurfaceRejectReason : uint16_t {
+  MappingFailed = 1,
+  CapacityExceeded = 2,
+  AtomicUnsupported = 3,
+};
+
 struct SlotLayout {
   uint32_t width = 0;
   uint32_t height = 0;
@@ -91,6 +97,8 @@ struct SurfaceOffer {
   uint16_t descriptorCount = kSlotCount;
 };
 
+CodecError ValidateSurfaceOffer(const SurfaceOffer &value);
+
 struct FrameCommit {
   uint64_t surfaceGeneration = 0;
   uint64_t frameSequence = 0;
@@ -110,6 +118,16 @@ struct RetireValue {
   RetireReason reason = RetireReason::Replaced;
 };
 
+struct SurfaceRejectValue {
+  uint64_t surfaceGeneration = 0;
+  SurfaceRejectReason reason = SurfaceRejectReason::MappingFailed;
+};
+
+struct RetireRequestValue {
+  uint64_t surfaceGeneration = 0;
+  RetireReason reason = RetireReason::Replaced;
+};
+
 std::vector<uint8_t> EncodeSurfaceOffer(const SurfaceOffer &value,
                                         CodecError *error);
 CodecError DecodeSurfaceOffer(std::span<const uint8_t> bytes,
@@ -126,6 +144,17 @@ std::vector<uint8_t> EncodeRetireValue(const RetireValue &value,
                                        CodecError *error);
 CodecError DecodeRetireValue(std::span<const uint8_t> bytes,
                              RetireValue *value);
+std::vector<uint8_t> EncodeGeneration(uint64_t generation, CodecError *error);
+CodecError DecodeGeneration(std::span<const uint8_t> bytes,
+                            uint64_t *generation);
+std::vector<uint8_t> EncodeSurfaceReject(const SurfaceRejectValue &value,
+                                         CodecError *error);
+CodecError DecodeSurfaceReject(std::span<const uint8_t> bytes,
+                               SurfaceRejectValue *value);
+std::vector<uint8_t> EncodeRetireRequest(const RetireRequestValue &value,
+                                         CodecError *error);
+CodecError DecodeRetireRequest(std::span<const uint8_t> bytes,
+                               RetireRequestValue *value);
 
 CodecError InitializeSlotHeader(std::span<uint8_t> header,
                                 const SlotLayout &layout, uint64_t generation);

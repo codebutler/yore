@@ -24,6 +24,8 @@ constexpr size_t kSurfaceOfferBytes = 80;
 constexpr size_t kFrameCommitBytes = 24;
 constexpr size_t kFrameReleaseBytes = 24;
 constexpr size_t kRetireValueBytes = 24;
+constexpr size_t kGenerationBytes = 8;
+constexpr size_t kReasonValueBytes = 16;
 // Darwin 27 rejects 255 SCM_RIGHTS descriptors in one sendmsg with EINVAL;
 // slice 1 exercises the accepted 254-descriptor boundary on a real socket.
 constexpr size_t kMaximumReceivedDescriptors = 254;
@@ -49,6 +51,12 @@ bool ValidRetireReason(RetireReason value) {
   return value == RetireReason::Replaced ||
          value == RetireReason::PendingCancelled ||
          value == RetireReason::Shutdown;
+}
+
+bool ValidRejectReason(SurfaceRejectReason value) {
+  return value == SurfaceRejectReason::MappingFailed ||
+         value == SurfaceRejectReason::CapacityExceeded ||
+         value == SurfaceRejectReason::AtomicUnsupported;
 }
 
 template <typename T>
@@ -166,17 +174,9 @@ CodecError ComputeSlotLayout(uint32_t width, uint32_t height,
 
 std::vector<uint8_t> EncodeSurfaceOffer(const SurfaceOffer &value,
                                         CodecError *error) {
-  CodecError valid = ValidateLayout(value.layout);
+  CodecError valid = ValidateSurfaceOffer(value);
   if (valid != CodecError::None)
     return Fail<SurfaceOffer>(valid, error);
-  double logicalWidth = std::bit_cast<double>(value.logicalWidthBits);
-  double logicalHeight = std::bit_cast<double>(value.logicalHeightBits);
-  double scale = std::bit_cast<double>(value.scaleBits);
-  if (value.surfaceGeneration == 0 || !std::isfinite(logicalWidth) ||
-      logicalWidth <= 0 || !std::isfinite(logicalHeight) ||
-      logicalHeight <= 0 || !std::isfinite(scale) || scale <= 0 || scale > 4 ||
-      value.descriptorCount != kSlotCount)
-    return Fail<SurfaceOffer>(CodecError::InvalidValue, error);
   std::vector<uint8_t> bytes(kSurfaceOfferBytes);
   wire::StoreU64(bytes, 0, value.surfaceGeneration);
   wire::StoreU64(bytes, 8, value.logicalWidthBits);
@@ -193,6 +193,21 @@ std::vector<uint8_t> EncodeSurfaceOffer(const SurfaceOffer &value,
   if (error)
     *error = CodecError::None;
   return bytes;
+}
+
+CodecError ValidateSurfaceOffer(const SurfaceOffer &value) {
+  CodecError valid = ValidateLayout(value.layout);
+  if (valid != CodecError::None)
+    return valid;
+  double logicalWidth = std::bit_cast<double>(value.logicalWidthBits);
+  double logicalHeight = std::bit_cast<double>(value.logicalHeightBits);
+  double scale = std::bit_cast<double>(value.scaleBits);
+  if (value.surfaceGeneration == 0 || !std::isfinite(logicalWidth) ||
+      logicalWidth <= 0 || !std::isfinite(logicalHeight) ||
+      logicalHeight <= 0 || !std::isfinite(scale) || scale <= 0 || scale > 4 ||
+      value.descriptorCount != kSlotCount)
+    return CodecError::InvalidValue;
+  return CodecError::None;
 }
 
 CodecError DecodeSurfaceOffer(std::span<const uint8_t> bytes,
@@ -215,15 +230,7 @@ CodecError DecodeSurfaceOffer(std::span<const uint8_t> bytes,
   decoded.layout.pixelBytes = wire::LoadU64(bytes, 56);
   decoded.layout.mappingBytes = wire::LoadU64(bytes, 64);
   decoded.descriptorCount = wire::LoadU16(bytes, 72);
-  double logicalWidth = std::bit_cast<double>(decoded.logicalWidthBits);
-  double logicalHeight = std::bit_cast<double>(decoded.logicalHeightBits);
-  double scale = std::bit_cast<double>(decoded.scaleBits);
-  if (decoded.surfaceGeneration == 0 || !std::isfinite(logicalWidth) ||
-      logicalWidth <= 0 || !std::isfinite(logicalHeight) ||
-      logicalHeight <= 0 || !std::isfinite(scale) || scale <= 0 || scale > 4 ||
-      decoded.descriptorCount != kSlotCount)
-    return CodecError::InvalidValue;
-  CodecError valid = ValidateLayout(decoded.layout);
+  CodecError valid = ValidateSurfaceOffer(decoded);
   if (valid != CodecError::None)
     return valid;
   *value = decoded;
@@ -315,6 +322,83 @@ CodecError DecodeRetireValue(std::span<const uint8_t> bytes,
       return CodecError::InvalidValue;
   RetireValue decoded{wire::LoadU64(bytes, 0), wire::LoadU64(bytes, 8),
                       static_cast<RetireReason>(wire::LoadU16(bytes, 16))};
+  if (decoded.surfaceGeneration == 0 || !ValidRetireReason(decoded.reason))
+    return CodecError::InvalidValue;
+  *value = decoded;
+  return CodecError::None;
+}
+
+std::vector<uint8_t> EncodeGeneration(uint64_t generation, CodecError *error) {
+  if (generation == 0)
+    return Fail<uint64_t>(CodecError::InvalidValue, error);
+  std::vector<uint8_t> bytes(kGenerationBytes);
+  wire::StoreU64(bytes, 0, generation);
+  if (error)
+    *error = CodecError::None;
+  return bytes;
+}
+
+CodecError DecodeGeneration(std::span<const uint8_t> bytes,
+                            uint64_t *generation) {
+  if (!generation || bytes.size() != kGenerationBytes)
+    return CodecError::WrongSize;
+  uint64_t decoded = wire::LoadU64(bytes, 0);
+  if (decoded == 0)
+    return CodecError::InvalidValue;
+  *generation = decoded;
+  return CodecError::None;
+}
+
+std::vector<uint8_t> EncodeSurfaceReject(const SurfaceRejectValue &value,
+                                         CodecError *error) {
+  if (value.surfaceGeneration == 0 || !ValidRejectReason(value.reason))
+    return Fail<SurfaceRejectValue>(CodecError::InvalidValue, error);
+  std::vector<uint8_t> bytes(kReasonValueBytes);
+  wire::StoreU64(bytes, 0, value.surfaceGeneration);
+  wire::StoreU16(bytes, 8, static_cast<uint16_t>(value.reason));
+  if (error)
+    *error = CodecError::None;
+  return bytes;
+}
+
+CodecError DecodeSurfaceReject(std::span<const uint8_t> bytes,
+                               SurfaceRejectValue *value) {
+  if (!value || bytes.size() != kReasonValueBytes)
+    return CodecError::WrongSize;
+  for (size_t index = 10; index < bytes.size(); index++)
+    if (bytes[index] != 0)
+      return CodecError::InvalidValue;
+  SurfaceRejectValue decoded{
+      wire::LoadU64(bytes, 0),
+      static_cast<SurfaceRejectReason>(wire::LoadU16(bytes, 8))};
+  if (decoded.surfaceGeneration == 0 || !ValidRejectReason(decoded.reason))
+    return CodecError::InvalidValue;
+  *value = decoded;
+  return CodecError::None;
+}
+
+std::vector<uint8_t> EncodeRetireRequest(const RetireRequestValue &value,
+                                         CodecError *error) {
+  if (value.surfaceGeneration == 0 || !ValidRetireReason(value.reason))
+    return Fail<RetireRequestValue>(CodecError::InvalidValue, error);
+  std::vector<uint8_t> bytes(kReasonValueBytes);
+  wire::StoreU64(bytes, 0, value.surfaceGeneration);
+  wire::StoreU16(bytes, 8, static_cast<uint16_t>(value.reason));
+  if (error)
+    *error = CodecError::None;
+  return bytes;
+}
+
+CodecError DecodeRetireRequest(std::span<const uint8_t> bytes,
+                               RetireRequestValue *value) {
+  if (!value || bytes.size() != kReasonValueBytes)
+    return CodecError::WrongSize;
+  for (size_t index = 10; index < bytes.size(); index++)
+    if (bytes[index] != 0)
+      return CodecError::InvalidValue;
+  RetireRequestValue decoded{
+      wire::LoadU64(bytes, 0),
+      static_cast<RetireReason>(wire::LoadU16(bytes, 8))};
   if (decoded.surfaceGeneration == 0 || !ValidRetireReason(decoded.reason))
     return CodecError::InvalidValue;
   *value = decoded;

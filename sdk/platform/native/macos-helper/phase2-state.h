@@ -121,11 +121,6 @@ private:
   std::array<Slot, kSlotCount> slots_;
 };
 
-struct RetireRequestValue {
-  uint64_t generation = 0;
-  RetireReason reason = RetireReason::Replaced;
-};
-
 using HelperOutbound =
     std::variant<FrameRelease, RetireRequestValue, RetireValue>;
 

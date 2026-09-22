@@ -1,4 +1,5 @@
 #include "protocol.h"
+#include "phase2-pattern-addon.h"
 
 #include <node_api.h>
 
@@ -509,12 +510,23 @@ napi_value OpenPhase1Transport(napi_env env, napi_callback_info) {
   return object;
 }
 
+napi_value OpenPhase2PatternTransport(napi_env env, napi_callback_info info) {
+  return yore::native::phase2::addon::OpenPatternTransport(
+      env, info, &processTransportClaimed);
+}
+
 }  // namespace
 
 NAPI_MODULE_INIT() {
-  napi_property_descriptor descriptor = {"openPhase1Transport", nullptr, OpenPhase1Transport,
-                                         nullptr, nullptr, nullptr, napi_default, nullptr};
-  if (napi_define_properties(env, exports, 1, &descriptor) != napi_ok) {
+  napi_property_descriptor descriptors[] = {
+      {"openPhase1Transport", nullptr, OpenPhase1Transport, nullptr, nullptr,
+       nullptr, napi_default, nullptr},
+      {"openPhase2PatternTransport", nullptr, OpenPhase2PatternTransport,
+       nullptr, nullptr, nullptr, napi_default, nullptr},
+  };
+  if (napi_define_properties(env, exports,
+                             sizeof(descriptors) / sizeof(descriptors[0]),
+                             descriptors) != napi_ok) {
     Throw(env, "ERR_NATIVE_HELPER_NAPI", "Could not define transport module operation");
     return nullptr;
   }

@@ -1,0 +1,37 @@
+css/boot-session.css
+  s_affc86d429ee98::t_c2579f6d412177 8
+css/tokens.css
+  s_affc86d429ee98::t_c2579f6d412177 5-6,16,20,25,28-29
+sdk/gui/floating-layer.ts
+  s_affc86d429ee98::t_c2579f6d412177 10-12,17-19,25,31-43
+sdk/platform/z-bands.test.ts
+  s_affc86d429ee98::t_f2aae7407c258b 1-65
+js/window-manager/index.ts
+  s_affc86d429ee98::t_c2579f6d412177 29,38-40,56-57
+sdk/platform/renderer/dom-renderer.ts
+  s_affc86d429ee98::t_c2579f6d412177 959
+  s_affc86d429ee98::t_f2aae7407c258b 132
+sdk/platform/vendors/gecko-popup-host.ts
+  s_affc86d429ee98::t_c2579f6d412177 203
+  s_affc86d429ee98::t_f2aae7407c258b 8
+sdk/platform/renderer/window-frame-renderer.ts
+  s_affc86d429ee98::t_c2579f6d412177 47,921
+sdk/platform/z-bands.ts
+  s_affc86d429ee98::t_bfe159f754cd9f 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "09a425aadd2814b7e02657bcb2800b7e7c7ef6ce",
+  "prompts": {},
+  "sessions": {
+    "s_affc86d429ee98": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37861d2e-7c03-4e23-a6e6-adc19875ce40",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

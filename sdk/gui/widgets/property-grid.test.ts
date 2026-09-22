@@ -397,3 +397,19 @@ test("PropertyGrid rows never take the press: a checkbox inside keeps its own cl
   expect(selected.get()).toBe("enabled");
   mounted.dispose();
 });
+
+test("PropertyGrid without bindSelectedKey keeps rows exactly as before (Burst)", () => {
+  const grid = new PropertyGrid().sections([fillSection()]);
+  const rows = grid.childNodes.filter((n) => n.childNodes.length > 1);
+  expect(rows.length).toBe(3);
+  for (const row of rows) {
+    expect(row.state.semantics.selected).toBeUndefined();
+    expect(row.state.interactions.pointer).toBeFalsy();
+    expect(row.childNodes[0]!.state.interactions.press).toBeFalsy();
+  }
+  // Binding later rebuilds the rows with selection tracking.
+  grid.bindSelectedKey(signal<string | null>(null));
+  const tracked = grid.childNodes.filter((n) => n.childNodes.length > 1);
+  expect(tracked[0]!.state.semantics.selected).toBe(false);
+  expect(tracked[0]!.childNodes[0]!.state.interactions.press).toBe(true);
+});

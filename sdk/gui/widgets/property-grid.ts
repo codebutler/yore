@@ -226,8 +226,13 @@ export class PropertyGrid extends Box {
    *  (nothing is focused by a rebuild), so a property stays selected while
    *  the inspected object changes. */
   bindSelectedKey(value: Signal<string | null>): this {
+    // Row selection is opt-in: a grid nobody asked to track (Burst's) keeps
+    // its rows exactly as they were — no highlight, no label-to-editor focus.
+    const rebuild = this.#selectedSource === null;
     this.#selectedSource = value;
-    return this.own(effect(() => this.#selected.set(value.get())));
+    this.own(effect(() => this.#selected.set(value.get())));
+    if (rebuild) untrack(() => this.#rebuild(this.#sections.get()));
+    return this;
   }
 
   #select(key: string | null): void {
@@ -325,6 +330,8 @@ export class PropertyGrid extends Box {
       gap: 8,
     });
     row.labelWidget.opacity(0.8);
+    if (editable) this.#editors.set(spec.key, Array.isArray(control) ? control[0]! : control);
+    if (this.#selectedSource === null) return row;
     const selected = computed(() => this.#selected.get() === spec.key);
     // Selecting on pointer-down, not with onClick: a press handler on the
     // row would make the ROW the renderer's press target for every click
@@ -335,11 +342,12 @@ export class PropertyGrid extends Box {
       .onPointer((sample) => {
         if (sample.phase === "down") this.#select(spec.key);
       });
-    if (editable) {
-      const editor = Array.isArray(control) ? control[0]! : (control as Widget);
-      this.#editors.set(spec.key, editor);
+    const editor = this.#editors.get(spec.key);
+    if (editor) {
       if (isTextControl(editor)) editor.onFocus(() => this.#select(spec.key));
-      row.labelWidget.onClick(() => editor.focus());
+      row.labelWidget.onClick(() => {
+        editor.focus();
+      });
     }
     return row;
   }

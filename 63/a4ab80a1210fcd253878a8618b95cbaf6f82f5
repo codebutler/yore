@@ -1,0 +1,33 @@
+docs/repros/html-canvas-interleaved.html
+  s_985c8f71adb09d::t_322fd9db9a12fb 6,36-43,58-59,105-108,112-113,117
+  s_985c8f71adb09d::t_3de23134db72de 7-14
+  s_5b94b69ae8560d::t_98ad6585dad7d4 1-5,15-35,50-57,60-70,82-97,104,109-111,114-116,118-122
+  s_5b94b69ae8560d::t_ce378b4eac9659 44-49,71-76,98-103
+  s_985c8f71adb09d::t_4cd0f7f4c01159 77-81
+docs/repros/html-canvas-descendant-geometry.html
+  s_985c8f71adb09d::t_de4dc0e681d36f 1-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "63a4ab80a1210fcd253878a8618b95cbaf6f82f5",
+  "prompts": {},
+  "sessions": {
+    "s_5b94b69ae8560d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c1a5-8eb8-77d0-a454-e43682bdd30b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_985c8f71adb09d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1cd62f1-05bc-43c3-96c7-bfc31d114f1b",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

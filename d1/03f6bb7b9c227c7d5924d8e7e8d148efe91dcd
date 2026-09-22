@@ -1,0 +1,19 @@
+docs/wren-workers.md
+  s_c5e0792e8b718f::t_5c94ed9e7f1a9e 71-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d103f6bb7b9c227c7d5924d8e7e8d148efe91dcd",
+  "prompts": {},
+  "sessions": {
+    "s_c5e0792e8b718f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ce316373-7a3e-4a84-8fa5-a12d9091e671",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

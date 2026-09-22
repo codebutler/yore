@@ -1,0 +1,21 @@
+js/apps/brush/view.ts
+  s_46ed28fcc0fcae::t_90d59ec391bc18 2,16,64,89-93
+js/apps/brush/brush-model.ts
+  s_46ed28fcc0fcae::t_0ecddeb3d584c2 27-28,30-31,34,36-43,61-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "882946ea36a4200fdf38c35ee3cd681d001a7583",
+  "prompts": {},
+  "sessions": {
+    "s_46ed28fcc0fcae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "173121d2-f89b-42d1-a209-89cdecd9364a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

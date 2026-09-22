@@ -1,0 +1,19 @@
+blog/2026-09-22-the-checkbox-that-would-not-stay-checked.md
+  s_dedadc9aaa1734::t_6aee982c698cfe 1-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "85af73eb501e2e09d620e752553496f00f92f249",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

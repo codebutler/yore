@@ -1,0 +1,31 @@
+js/apps/calc/skia-renderer.test.ts
+  s_2808cf8ce1e1bb::t_ef02db8f102b90 2,17-23
+scripts/renderer/single-window-policy.test.ts
+  s_aeb04c121a1964::t_65e3b07cf68c46 4,10-16
+sdk/platform/renderer/skia-icons.test.ts
+  s_2808cf8ce1e1bb::t_fd7587ab0d299c 10,16-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6061e4a81dff7de50f35c687663d67195423b204",
+  "prompts": {},
+  "sessions": {
+    "s_2808cf8ce1e1bb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a121995f-62b2-4d49-9740-5a51afb1677e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_aeb04c121a1964": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df89207d-6585-4bc4-9891-2c0e8a9a4ce5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

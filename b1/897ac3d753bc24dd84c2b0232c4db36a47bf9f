@@ -1,0 +1,27 @@
+sdk/platform/platform-imports-gate.test.ts
+  s_2808cf8ce1e1bb::t_e32a1552da220a 1,11-14
+  s_2808cf8ce1e1bb::t_719392ca9436dc 15
+sdk/gui/gui-realization-imports-gate.test.ts
+  s_2808cf8ce1e1bb::t_719392ca9436dc 17
+  s_2808cf8ce1e1bb::t_e32a1552da220a 1,13-16
+scripts/renderer/single-window-policy.test.ts
+  s_2808cf8ce1e1bb::t_968138fa1c1b1c 12-14
+  s_2808cf8ce1e1bb::t_e32a1552da220a 3,11,15
+  s_2808cf8ce1e1bb::t_718593c1c4b93a 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b1897ac3d753bc24dd84c2b0232c4db36a47bf9f",
+  "prompts": {},
+  "sessions": {
+    "s_2808cf8ce1e1bb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a121995f-62b2-4d49-9740-5a51afb1677e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

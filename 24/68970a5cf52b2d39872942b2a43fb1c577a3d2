@@ -1,0 +1,33 @@
+sdk/gui/widgets/slide-object-view.ts
+  s_184eb520f2df8f::t_b554d2a9f670e1 1,10
+sdk/gui/widgets/slide.test.ts
+  s_184eb520f2df8f::t_3116083b84a2d3 13-14,24,31,34,38,41
+sdk/platform/slide-surface.ts
+  s_184eb520f2df8f::t_90805e5be1bcbf 1,3-6,20-21,78-119,149,152-153,166-168,212-213,249,295,321-329,335
+sdk/platform/renderer/slide-content.ts
+  s_184eb520f2df8f::t_b554d2a9f670e1 1-2,15,51,120,133,136-137
+sdk/gui/widgets/slide.ts
+  s_184eb520f2df8f::t_3116083b84a2d3 1-4,76
+sdk/platform/slide-paint.ts
+  s_184eb520f2df8f::t_5705dc020d615e 2-12,47,56,160-161
+sdk/platform/renderer/slide-contract.ts
+  s_184eb520f2df8f::t_b554d2a9f670e1 1,3-6,65
+sdk/platform/slide-object-dom.ts
+  s_184eb520f2df8f::t_b554d2a9f670e1 1,25,42,129-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2468970a5cf52b2d39872942b2a43fb1c577a3d2",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

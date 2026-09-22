@@ -1,0 +1,27 @@
+sdk/gui/widgets/artboard.test.ts
+  s_46ed28fcc0fcae::t_ac6f67ff0d4984 1-139
+sdk/gui/toolkit.ts
+  s_46ed28fcc0fcae::t_ef358776636776 396-402
+sdk/gui/widgets/artboard.ts
+  s_46ed28fcc0fcae::t_0f34a801fdf711 131
+  s_46ed28fcc0fcae::t_ef358776636776 231-233,235-237
+  s_46ed28fcc0fcae::t_4c8953e8ec020b 17,175
+  s_46ed28fcc0fcae::t_0c69d9c0505272 1-16,19-130,132-174,176-230,234,238-248
+  s_46ed28fcc0fcae::t_24292d4bd983f2 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "52b4f8b87af9ecf45fcb3a8ab166032685026ccc",
+  "prompts": {},
+  "sessions": {
+    "s_46ed28fcc0fcae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "173121d2-f89b-42d1-a209-89cdecd9364a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

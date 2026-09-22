@@ -1,0 +1,22 @@
+js/apps/hud-grid/layer.ts
+  s_4294435b3e8b47::t_b99968aeedf88e 1-70
+js/apps/hud-grid/layer.test.ts
+  s_4294435b3e8b47::t_0fd542f2fd28d8 1-25
+  s_4294435b3e8b47::t_4e2dfab899d1d9 26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cf5ee5c448183e52843446f5a6624abdb6458285",
+  "prompts": {},
+  "sessions": {
+    "s_4294435b3e8b47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b67fea76-f61f-47c6-bcc5-f18cc0c52c81",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

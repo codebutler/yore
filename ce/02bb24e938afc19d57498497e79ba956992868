@@ -1,0 +1,36 @@
+sdk/platform/hosted-canvas-clip.test.ts
+  s_985c8f71adb09d::t_bc8de69f8a34bd 7,205-214
+  s_985c8f71adb09d::t_5f57f43fcde9bd 4,8
+  s_985c8f71adb09d::t_cd0dd427828c9c 183-204,215
+sdk/platform/hosted-canvas-clip.ts
+  s_985c8f71adb09d::t_bc8de69f8a34bd 122-132
+  s_985c8f71adb09d::t_5f57f43fcde9bd 2
+  s_985c8f71adb09d::t_cd0dd427828c9c 93-121
+sdk/platform/compositor.ts
+  s_985c8f71adb09d::t_bc8de69f8a34bd 36,894,899
+  s_985c8f71adb09d::t_59bab2a4eabec9 585-588,611-614,865-867
+  s_985c8f71adb09d::t_5f57f43fcde9bd 31,37,119-122,718-719,798-857,859-864,868-879,883-885,887-892,900,902,910-916,919-920,1647
+docs/repros/html-canvas-interleaved.html
+  s_985c8f71adb09d::t_6a93ec2e12125e 14-16,36,63-64,92-99
+.claude/rules/workers.md
+  s_985c8f71adb09d::t_a96d3e231b7a5f 106,112-140
+  s_985c8f71adb09d::t_7432d08a25e276 141
+sdk/platform/compositor.test.ts
+  s_985c8f71adb09d::t_0aa6a28cbc2e18 25-26,32,38-43,48-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ce02bb24e938afc19d57498497e79ba956992868",
+  "prompts": {},
+  "sessions": {
+    "s_985c8f71adb09d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1cd62f1-05bc-43c3-96c7-bfc31d114f1b",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

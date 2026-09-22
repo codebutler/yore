@@ -1,0 +1,23 @@
+sdk/platform/compositor.test.ts
+  s_dde6015b75b9cd::t_e0aa50ee424c9f 56-59
+sdk/platform/compositor.ts
+  s_dde6015b75b9cd::t_6da7d896c32d83 822-828,831,873,910-912,917
+sdk/platform/hosted-canvas-clip.test.ts
+  s_dde6015b75b9cd::t_56e9c484cfd9f9 225-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fc0312a9eca09f7cb84748d3c9c63ba5c5aa5676",
+  "prompts": {},
+  "sessions": {
+    "s_dde6015b75b9cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8702be0c-9b78-4707-b6bf-8995d805a7ef",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

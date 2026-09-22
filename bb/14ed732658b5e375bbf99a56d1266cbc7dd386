@@ -1,0 +1,42 @@
+js/apps/scribe/index.ts
+  s_c5e0792e8b718f::t_3511860104ea0f 282
+js/wren/stdlib.ts
+  s_c5e0792e8b718f::t_3d1f0fd1245280 177-178,194-195
+js/apps/scribe/store.ts
+  s_c5e0792e8b718f::t_3511860104ea0f 307
+  s_c5e0792e8b718f::t_f3542346b9bffd 6,36-40,54-55,61-63,78-80,90-94,98,105-112,116,121,123-127,129,132,134
+  s_c5e0792e8b718f::t_685c34fdb4b628 253
+js/apps/scribe/store.test.ts
+  s_c5e0792e8b718f::t_870942d2ced6c5 62,64-65,67-87,89-94,154,156,158-162,164-178
+  s_c5e0792e8b718f::t_595164f26cb751 63
+js/wren/source-lines.ts
+  s_c5e0792e8b718f::t_ef5728cc2936ac 1-50
+js/wren/index.ts
+  s_c5e0792e8b718f::t_3d1f0fd1245280 5,10-14,16,30-33,36-39,63-66,71,74,81-84
+js/apps/scribe/errors-vm.test.ts
+  s_c5e0792e8b718f::t_95c646d8f63ed6 29-30
+  s_c5e0792e8b718f::t_3208e4eaa30ca7 1-28,31-117
+js/wren/compile-worker.ts
+  s_c5e0792e8b718f::t_48e99266807014 5,22,39-40,55-56,59-61
+js/wren/source-lines.test.ts
+  s_c5e0792e8b718f::t_595164f26cb751 1-36
+js/wren/stdlib.test.ts
+  s_c5e0792e8b718f::t_69e9cda199458a 109-110,112-116
+  s_c5e0792e8b718f::t_870942d2ced6c5 100-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "bb14ed732658b5e375bbf99a56d1266cbc7dd386",
+  "prompts": {},
+  "sessions": {
+    "s_c5e0792e8b718f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ce316373-7a3e-4a84-8fa5-a12d9091e671",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

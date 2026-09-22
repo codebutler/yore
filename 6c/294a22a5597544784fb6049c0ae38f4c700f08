@@ -1,0 +1,33 @@
+js/apps/wrench/controls/checkbox.ts
+  s_c3eb5a8a391159::t_a378c81a50fedb 46
+js/apps/wrench/controls/radio.ts
+  s_c3eb5a8a391159::t_a378c81a50fedb 61-64
+js/apps/wrench/controls/listbox.ts
+  s_c3eb5a8a391159::t_b351f64c47463d 12-18,37-47,67
+js/apps/wrench/controls/hslider.ts
+  s_c3eb5a8a391159::t_a378c81a50fedb 61-64
+js/apps/wrench/controls/textbox.ts
+  s_c3eb5a8a391159::t_a378c81a50fedb 64,71,98
+js/apps/wrench/controls/combobox.ts
+  s_c3eb5a8a391159::t_a378c81a50fedb 41-43
+js/apps/wrench/controls/instance.ts
+  s_c3eb5a8a391159::t_a378c81a50fedb 5-10,19-21,25-28
+js/apps/wrench/controls/instance.test.ts
+  s_c3eb5a8a391159::t_03156de2bb5cf4 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6c294a22a5597544784fb6049c0ae38f4c700f08",
+  "prompts": {},
+  "sessions": {
+    "s_c3eb5a8a391159": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f7cee68-64f4-42a3-aa27-6226ec363792",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

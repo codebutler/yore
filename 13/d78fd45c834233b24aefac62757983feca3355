@@ -1,0 +1,33 @@
+js/cyber-fx/throttle.ts
+  s_f6649e2f69dc96::t_f562fd665f2e84 1-15
+js/cyber-fx/cues.ts
+  s_f6649e2f69dc96::t_f562fd665f2e84 1-29
+js/cyber-fx/sounds.ts
+  s_f6649e2f69dc96::t_3e6d3968100701 5
+  s_f6649e2f69dc96::t_f562fd665f2e84 1-4,6-65
+js/window-actions.ts
+  s_f6649e2f69dc96::t_f562fd665f2e84 46,382
+js/taskbar/start-menu.ts
+  s_f6649e2f69dc96::t_f562fd665f2e84 35,844
+  s_f6649e2f69dc96::t_3e6d3968100701 175-177
+js/cyber-fx/throttle.test.ts
+  s_f6649e2f69dc96::t_ca8a3657c43e86 1-20
+js/cyber-fx/cues.test.ts
+  s_f6649e2f69dc96::t_ca8a3657c43e86 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "13d78fd45c834233b24aefac62757983feca3355",
+  "prompts": {},
+  "sessions": {
+    "s_f6649e2f69dc96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9ea3e371-66e1-45af-aff0-6fd4ed53ad62",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

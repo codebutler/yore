@@ -1,0 +1,25 @@
+css/boot-session.css
+  s_9a55294a2b6c0b::t_c76987e72dbda0 26-62
+js/main.ts
+  s_9a55294a2b6c0b::t_f1996b5a5778ed 41-46,87-89,92,101,110,116,152,165,194
+js/boot-session.ts
+  s_9a55294a2b6c0b::t_f1996b5a5778ed 33,36-38,47,75-80,94-97,101-108,603-616
+sdk/platform/renderer/boot-curtain.ts
+  s_9a55294a2b6c0b::t_c76987e72dbda0 3-5,41-42,47-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0975c53e9991fb03ef0b1ddafb0122b3c12b3598",
+  "prompts": {},
+  "sessions": {
+    "s_9a55294a2b6c0b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eaf3cd2-2a70-47b7-8b13-c8f8f341dd4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

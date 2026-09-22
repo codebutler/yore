@@ -1,0 +1,31 @@
+sdk/platform/renderer/icon-vectors.ts
+  s_46ed28fcc0fcae::t_795307bcd2307e 4041-4057
+sdk/platform/renderer/icon-assets.ts
+  s_46ed28fcc0fcae::t_795307bcd2307e 180
+js/apps/slide/slide-model.test.ts
+  s_46ed28fcc0fcae::t_4a58305af62c9f 26-30
+js/apps/slide/index.ts
+  s_46ed28fcc0fcae::t_ab4b5c4cb988c5 251,375
+js/apps/slide/slide-model.ts
+  s_46ed28fcc0fcae::t_277f8d8a9c9369 30,36-38,41-43,46
+  s_46ed28fcc0fcae::t_39e1c6e4380da2 40
+js/apps/slide/view.ts
+  s_46ed28fcc0fcae::t_795307bcd2307e 98-99
+  s_46ed28fcc0fcae::t_781eea97ab7ea5 2-5,22,84-97,100-127,141,234-239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0f720dad58e832f4eef5557ab94406364fcc520b",
+  "prompts": {},
+  "sessions": {
+    "s_46ed28fcc0fcae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "173121d2-f89b-42d1-a209-89cdecd9364a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

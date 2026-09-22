@@ -1,0 +1,23 @@
+.claude/rules/gui-apps.md
+  s_184eb520f2df8f::t_66ae499caa3904 151-154
+.claude/rules/document-windows.md
+  s_184eb520f2df8f::t_66ae499caa3904 61-62
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_184eb520f2df8f::t_66ae499caa3904 3-6,573-594
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c8ad81f0a898d460560b8dde3040dec30d5cf0a8",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-22-cyber-fx.md
+  s_dde6015b75b9cd::t_bc37833cdf3a37 1-945
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d1b0a95c782166abac12d4df93c7bef4a5bb0709",
+  "prompts": {},
+  "sessions": {
+    "s_dde6015b75b9cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8702be0c-9b78-4707-b6bf-8995d805a7ef",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

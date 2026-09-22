@@ -1,0 +1,25 @@
+js/apps/settings-display/manifest.ts
+  s_f6649e2f69dc96::t_6c8bc5c0469e09 31-33
+js/main.ts
+  s_f6649e2f69dc96::t_3c557891f617d1 29,93,181
+js/cyber-fx/index.ts
+  s_f6649e2f69dc96::t_3c557891f617d1 1-27
+js/apps/settings-display/view.ts
+  s_f6649e2f69dc96::t_3c557891f617d1 32,136-137,142-143,221-249,285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "32e6ce386013dbcf49effe5dc5c5d8bbf0ab3000",
+  "prompts": {},
+  "sessions": {
+    "s_f6649e2f69dc96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9ea3e371-66e1-45af-aff0-6fd4ed53ad62",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

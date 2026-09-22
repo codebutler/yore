@@ -1,0 +1,19 @@
+js/taskbar/start-menu.ts
+  s_1af671dce35739::t_372e99fb743310 49-50,899-909
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b76ebd947d86863ba341b8b29c9f1d1a2d7d4313",
+  "prompts": {},
+  "sessions": {
+    "s_1af671dce35739": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80aa2fc0-a9db-45c6-a15e-066b7416b789",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

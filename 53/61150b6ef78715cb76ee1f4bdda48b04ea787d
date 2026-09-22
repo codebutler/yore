@@ -1,0 +1,27 @@
+js/apps/scribe/index.ts
+  s_2aa868157fd5a3::t_4a381d3467b2f9 41,234,242-244,272-279,281-292,298,306-308
+js/apps/scribe/store.test.ts
+  s_2aa868157fd5a3::t_7fb687582265b1 166-232,318-341
+js/apps/scribe/store.ts
+  s_2aa868157fd5a3::t_391a440ad43e58 53-58,77-83,90-96,147-149,151,156,158-172,178
+js/scripting/dictionary-model.test.ts
+  s_2aa868157fd5a3::t_2de5f55640e630 168-190,392,397
+js/scripting/dictionary-model.ts
+  s_2aa868157fd5a3::t_9588cb4018995c 207-209,272,281-282,284,287-289,299-306,330,337,349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5361150b6ef78715cb76ee1f4bdda48b04ea787d",
+  "prompts": {},
+  "sessions": {
+    "s_2aa868157fd5a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4e1e91-14db-4f1e-b460-bd871a04c217",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

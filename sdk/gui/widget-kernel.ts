@@ -6,6 +6,7 @@
 
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
+import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
 import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract.ts";
 import type {
   PreparedWindowFrameProjection,
@@ -24,6 +25,7 @@ import {
   installInputRouting,
   inputRoutingScopeFor,
   InputRoutingScope,
+  routeTrace,
   type KeyRoutingResult,
   type RootKeyRoute,
 } from "./input-routing-scope.ts";
@@ -131,6 +133,26 @@ export type {
 } from "../platform/renderer/types.ts";
 
 export type WidgetLifecycle = "detached" | "mounted" | "disposed";
+
+/** Keys that neither arm nor disarm the Escape-then-Tab traversal window.
+ *  A bare modifier must stay transparent or a Shift+Tab escape could never be
+ *  typed (Shift's own keydown would cancel the window), and the placeholder
+ *  keys a browser reports for composition or for a key it cannot name are not
+ *  user intent either. */
+const TAB_ESCAPE_TRANSPARENT: ReadonlySet<string> = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "Meta",
+  "AltGraph",
+  "CapsLock",
+  "NumLock",
+  "ScrollLock",
+  "Dead",
+  "Process",
+  "Unidentified",
+]);
+
 export interface WidgetMountOptions {
   readonly semanticGroupScope?: SemanticGroupScope;
 }
@@ -1802,6 +1824,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     }
     if (inputConfig?.keyboardDelivery === "broker") {
       if (!this.environment) throw new Error("Broker keyboard delivery requires a UI environment");
+      inputRoutingScopeFor(this.environment).claimDelivery("broker");
       this.#inputScope = installInputRouting(
         this.environment,
         this.environment.services.keyboard.push,
@@ -1813,6 +1836,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         : this.options.semanticGroupScope
           ? inputRoutingScopeFor(this.semanticGroupScope)
           : new InputRoutingScope();
+      this.#inputScope.claimDelivery("direct");
     }
     const eventSink = (event: WidgetEvent): WidgetEventResponse => {
       return this.#dispatch(event);
@@ -1874,7 +1898,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             : actual?.root === request.owner.root && actual.id === request.owner.id,
         );
       },
-      key: (sample) => this.#inputScope?.dispatch(sample) ?? this.#keyResult(),
+      key: (sample) => {
+        const routed = this.#inputScope?.dispatch(sample) ?? this.#keyResult();
+        keyDbg("direct", { root: this.node.kind, ...routeTrace(sample, routed) });
+        return routed;
+      },
       button: (input) => this.#receiveButton(input),
       beginButtonOperation: () => ++this.#buttonOperations,
       groupNamespace: semanticGroupNamespace(this.semanticGroupScope),
@@ -2141,6 +2169,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
               node.kind === "checkbox" ||
               node.kind === "radio" ||
               node.kind === "slider" ||
+              node.state.control.focusStop === true ||
               legacy.has(node.id))
           )
             candidates.push({
@@ -2798,6 +2827,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   captureRoute = (id: WidgetId): (() => boolean) => this.#captureRoute(id).isCurrent;
 
   focusLost = (id: WidgetId): void => {
+    if (this.#tabEscapeArmed === id) {
+      tabDbg("disarm", { reason: "focus-lost", focused: id });
+      this.#tabEscapeArmed = null;
+    }
     const state = this.#buttonStates.get(id);
     if (state) {
       const cancelled = transitionButton(
@@ -3096,6 +3129,20 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         : { type: "ignored" };
   };
 
+  /** Set by Escape while a control that declares `tabKey: "input"` holds
+   *  focus: the next unmodified Tab traverses instead of reaching the
+   *  control. This is the keyboard escape route that keeps such a control
+   *  from trapping focus. Cleared by that Tab, by any other key, and by a
+   *  focus change. */
+  #tabEscapeArmed: WidgetId | null = null;
+
+  /** Whether the focused control declared that it executes an unmodified Tab
+   *  itself. A chord always belongs to traversal. */
+  #controlConsumesTab(id: WidgetId, input: KeyInput): boolean {
+    if (input.ctrl || input.meta || input.alt) return false;
+    return this.#find(id)?.state.control.tabKey === "input";
+  }
+
   rendererDefault = (
     id: WidgetId,
     input: KeyInput,
@@ -3103,7 +3150,29 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     shortcutConsumed: boolean,
   ): KeyRoutingResult => {
     if (!this.ownsFocus(id)) return this.#keyResult();
+    if (input.kind === "down" && input.key !== "Tab" && !TAB_ESCAPE_TRANSPARENT.has(input.key)) {
+      const armed = input.key === "Escape" && this.#controlConsumesTab(id, input) ? id : null;
+      if (armed !== null || this.#tabEscapeArmed !== null)
+        tabDbg("arm", { key: input.key, focused: id, armed });
+      this.#tabEscapeArmed = armed;
+    }
     if (input.key === "Tab") {
+      tabDbg("broker", {
+        phase: input.kind,
+        armed: this.#tabEscapeArmed,
+        root: this.node.kind,
+        rootId: this.node.id,
+        focused: id,
+        kind: this.#find(id)?.kind ?? null,
+        shift: input.shift,
+        ctrl: input.ctrl,
+        alt: input.alt,
+        meta: input.meta,
+        inText: input.inText,
+        inLocalControl: input.inLocalControl ?? false,
+        appResponse: response.type,
+        tabExecutor: this.renderer.inputConfig.tabExecutor,
+      });
       if (
         input.kind !== "down" ||
         input.composing ||
@@ -3117,6 +3186,12 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         );
       if (this.renderer.inputConfig.tabExecutor === "native-peer")
         return this.#keyResult(response.type !== "ignored", "allow", response);
+      const escaping = this.#tabEscapeArmed === id;
+      this.#tabEscapeArmed = null;
+      if (!escaping && this.#controlConsumesTab(id, input)) {
+        tabDbg("control-input", { focused: id, shift: input.shift });
+        return this.#keyResult(false, "allow", response);
+      }
       return this.#tabDefault(id, input, response);
     }
     const target = this.#find(id);
@@ -3282,6 +3357,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   noFocusDefault = (input: KeyInput, response: WidgetEventResponse): KeyRoutingResult => {
     if (!this.#windowRootInputAvailable()) return this.#keyResult();
+    if (input.key === "Tab")
+      tabDbg("broker-nofocus", { phase: input.kind, shift: input.shift, node: this.node.kind });
     if (input.key !== "Tab" || input.kind !== "down" || input.composing)
       return this.#keyResult(response.type !== "ignored", "allow", response);
     if (this.renderer.inputConfig.tabExecutor === "native-peer")
@@ -3311,6 +3388,14 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         : current - 1
       : (current + 1) % stops.length;
     const requested = stops[next].root.requestFocus(stops[next].id, () => {});
+    tabDbg("traverse", {
+      from: currentId,
+      fromIndex: current,
+      to: stops[next].id,
+      toIndex: next,
+      stops: stops.length,
+      requested,
+    });
     return this.#keyResult(requested, requested ? "suppress" : "allow", response);
   }
 
@@ -3506,6 +3591,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
+    // A press is a new intent: it closes any Escape-armed traversal window,
+    // even when it lands inside the control that armed it and so never
+    // changes focus.
+    if (this.#tabEscapeArmed !== null && event.type === "pointer" && event.phase === "down") {
+      tabDbg("disarm", { reason: "pointer-down", focused: this.#tabEscapeArmed });
+      this.#tabEscapeArmed = null;
+    }
     if (
       updateFromRenderer &&
       target.kind === "slider" &&

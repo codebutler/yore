@@ -555,7 +555,7 @@ function press(renderer: RecordingRenderer, id: WidgetId) {
   });
 }
 
-function key(renderer: RecordingRenderer, id: WidgetId, name: string) {
+function pressKey(renderer: RecordingRenderer, id: WidgetId, name: string) {
   return renderer.emit({
     type: "key",
     id,
@@ -660,7 +660,7 @@ test("a strip tab slides the panel out; outside press and Escape slide it back",
   expect(box.state.paint.visibility).toBe("hidden");
 
   // Keyboard: Enter opens and focuses it; Escape closes and returns focus.
-  key(renderer, tab.id, "Enter");
+  pressKey(renderer, tab.id, "Enter");
   expect(dock.slidOut().get()).toBe("layers");
   expect(renderer.commands.some((c) => c.type === "focus" && c.id === box.id)).toBe(true);
   keyboard.dispatch({
@@ -723,7 +723,7 @@ test("Enter on a hover-opened slide-out keeps it open and focuses it", () => {
   scheduler.advance(300);
   expect(dock.slidOut().get()).toBe("layers");
 
-  key(renderer, tab.id, "Enter");
+  pressKey(renderer, tab.id, "Enter");
   expect(dock.slidOut().get()).toBe("layers");
   expect(renderer.commands.some((c) => c.type === "focus" && c.id === box.id)).toBe(true);
 
@@ -733,7 +733,7 @@ test("Enter on a hover-opened slide-out keeps it open and focuses it", () => {
   expect(dock.slidOut().get()).toBe("layers");
 
   // A second Enter toggles the pinned-open slide-out shut.
-  key(renderer, tab.id, "Enter");
+  pressKey(renderer, tab.id, "Enter");
   expect(dock.slidOut().get()).toBeNull();
 });
 
@@ -809,7 +809,7 @@ test("a slide-out resizes from the keyboard and its size persists", () => {
   const box = slideOut(dock, "Layers");
   const [divider] = findAll(box, (n) => n.state.semantics.role === "separator");
   renderer.commandResults.push(rect(0, 0, 800, 600)); // the stage, measured for the clamp
-  key(renderer, divider!.id, "ArrowLeft"); // right-edge slide-out: left grows it
+  pressKey(renderer, divider!.id, "ArrowLeft"); // right-edge slide-out: left grows it
   expect(dock.value().autoHideSize.layers).toBe(208);
   expect(box.state.layout.width).toEqual({ value: 208, unit: "px" });
   const saved = JSON.parse(values.get("yore-dock.t.fly")!);
@@ -845,7 +845,7 @@ test("an auto-hide resize honors the panel minimum on that edge", () => {
   const [rightDivider] = findAll(rightBox, (n) => n.state.semantics.role === "separator");
   expect(rightDivider!.state.semantics.valueMin).toBe(150);
   right.renderer.commandResults.push(rect(0, 0, 800, 600));
-  key(right.renderer, rightDivider!.id, "End");
+  pressKey(right.renderer, rightDivider!.id, "End");
   expect(right.dock.value().autoHideSize.layers).toBe(150);
 
   const top = mounted({ minWidth: 150, minHeight: 120 });
@@ -855,7 +855,7 @@ test("an auto-hide resize honors the panel minimum on that edge", () => {
   const [topDivider] = findAll(topBox, (n) => n.state.semantics.role === "separator");
   expect(topDivider!.state.semantics.valueMin).toBe(120);
   top.renderer.commandResults.push(rect(0, 0, 800, 600));
-  key(top.renderer, topDivider!.id, "Home");
+  pressKey(top.renderer, topDivider!.id, "Home");
   expect(top.dock.value().autoHideSize.layers).toBe(120);
 });
 

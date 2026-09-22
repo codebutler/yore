@@ -8,11 +8,20 @@
 
 import { mountWindow, type WindowManifest } from "./app-mount.ts";
 import type { DocumentCfg } from "./document-window.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.ts";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  destroyWindowGroup,
+  hideSingleWindow,
+  showSingleWindow,
+  TOPIC_BEFORE_CLOSE,
+} from "./window-actions.ts";
 import { on as busOn, emit as busEmit } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
-import { frontmostWindow } from "./window-manager/index.ts";
-import type { Window } from "../sdk/gui/toolkit.ts";
+import { activateWindow, frontmostWindow } from "./window-manager/index.ts";
+import { floatOwnerFollow } from "./float-owner-follow.ts";
+import type { DockFloatHost, Window } from "../sdk/gui/toolkit.ts";
+import { effect, untrack } from "../sdk/gui/reactive.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
 import { windowAt, windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 import { semanticWindowHandle, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
@@ -502,3 +511,88 @@ export async function mountToolkitWindow<T>(
   if (!appWindow) throw new Error("mounted toolkit window has no semantic identity");
   return { win: appWindow, value };
 }
+
+// ── Floating dock panels (DockLayout D2) ──
+//
+// A DockLayout floats a panel by asking its shell for a tool window;
+// `sdk/gui` cannot mount one itself. This is that shell: a compact utility
+// window (no taskbar button, no minimize or maximize) of the owner's app,
+// OWNED by the DockLayout's window through typed window ownership — so the
+// window manager keeps it stacked above the owner — hidden while the owner is
+// minimized, hidden, or on another desktop, and destroyed when the owner
+// closes. The DockLayout fills the window with the panel's live content and
+// owns everything about its arrangement; this seam knows nothing about which
+// app or panel it is hosting. Wire it with `dock.floatHost(floatDockPanel)`.
+
+const floatTeardown = new WeakMap<Window, () => void>();
+let floatSerial = 0;
+
+export const floatDockPanel: DockFloatHost = {
+  async open(request) {
+    const { owner, rect } = request;
+    const { win } = await mountToolkitWindow(
+      {
+        app: owner.app() ?? "dock",
+        // The frame name must be unique per app; the visible label is the panel's.
+        title: `dock-float:${request.panel}:${++floatSerial}`,
+        label: request.title,
+        utility: true,
+        noMinimize: true,
+        noMaximize: true,
+        noTaskButton: true,
+        minimized: true,
+        isolated: true,
+        width: rect.width,
+        height: rect.height,
+        minWidth: 120,
+        minHeight: 80,
+        onClose: () => request.onClose(),
+      },
+      (tool) => tool,
+    );
+    win.owner(owner);
+    win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
+
+    const ownerHandle = semanticWindowHandle(owner);
+    const focus = request.focus !== false;
+    let first = true;
+    const stopFollowing = effect(() => {
+      const away = owner.suspended.get();
+      untrack(() => {
+        if (win.lifecycle !== "mounted") return;
+        const action = floatOwnerFollow(first, away, focus);
+        if (action === "hide") hideSingleWindow(win);
+        else if (action === "show" || action === "show-and-restore-owner") {
+          showSingleWindow(win);
+          // Restoring a saved float, and coming back with the owner, must not
+          // leave the tool window active. Raising the owner keeps the window
+          // it owns above it.
+          if (action === "show-and-restore-owner" && ownerHandle) activateWindow(ownerHandle);
+        }
+        first = false;
+      });
+    });
+    const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
+      if (!(ownerHandle && windowAt(closing) === ownerHandle)) return;
+      // Owner teardown destroys this window without going through the
+      // DockLayout's float close. Drop the shell first so the close action
+      // cannot dock the panel and persist that.
+      request.onOwnerClose?.();
+      floatDockPanel.close(win);
+    });
+    floatTeardown.set(win, () => {
+      stopFollowing();
+      stopOwnerClose();
+    });
+    return win;
+  },
+  close(win) {
+    const teardown = floatTeardown.get(win);
+    if (!teardown) return;
+    floatTeardown.delete(win);
+    teardown();
+    // A later closeWindow must not run the float's dock-on-close action.
+    semanticWindowHandle(win)?.setCloseAction(null);
+    if (win.lifecycle === "mounted") destroyWindowGroup(win);
+  },
+};

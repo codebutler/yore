@@ -253,3 +253,29 @@ test("copyOutput includes offscreen and queued entries exactly once", async () =
   });
   mounted.dispose();
 });
+
+test("crossing the virtual threshold and clear both dispose the previous output", async () => {
+  const { widget, mounted } = setup();
+  widget.appendEntries({ kind: "stdout", text: "first" });
+  await settle();
+  const output = widget.childNodes[0]!;
+  const first = output.childNodes[0]!;
+  widget.appendEntries(
+    Array.from({ length: 256 }, (_, i) => ({ kind: "stdout" as const, text: `line ${i}` })),
+  );
+  await settle();
+  await settle();
+  expect(first.lifecycle).toBe("disposed");
+  const virtual = output.childNodes[0]!;
+  expect(virtual.lifecycle).not.toBe("disposed");
+
+  widget.clear();
+  expect(virtual.lifecycle).toBe("disposed");
+  expect(output.childNodes).toHaveLength(0);
+
+  widget.appendEntries({ kind: "stdout", text: "after" });
+  await settle();
+  expect(output.childNodes.some((child) => child === virtual)).toBe(false);
+  expect(nodes(widget.snapshot()).some((node) => node.state.content.text === "after")).toBe(true);
+  mounted.dispose();
+});

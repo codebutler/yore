@@ -1,15 +1,15 @@
 // Brush body view — the toolkit window for ONE brush window: the left toolbox
 // (the shared ToolPalette: 8 tools 2-up, 4 size pips in its options slot), the fg/bg swatch stack + 28-color palette, and
 // the yore-statusbar (tool name, coords, collab share-status chip). The center
-// canvas-wrap is an empty `Box` owned by the view. brush-window.ts composes
-// Canvas and Box widgets into it for the artwork, preview, cursors, and resize
-// handles. Everything else about a brush window (drawing, undo, file
+// is the toolkit Artboard; brush-window.ts composes the artwork, preview, and
+// cursor canvases into it and owns the size its resize handles propose. Everything else about a brush window (drawing, undo, file
 // load/save, collab, peer windows, followById) is lifecycle in index.ts over
 // the driver. Zero app CSS: fluent styles + token colors only (dark mode flips
 // for free); the Win95 bevels are inset box-shadows off the accent token, same
 // values the old style.css used.
 
 import {
+  Artboard,
   Box,
   Label,
   StatusBar,
@@ -42,7 +42,7 @@ export interface BrushViewOpts {
 
 export interface BrushViewHandle {
   root: Window;
-  canvasHost: Box;
+  canvasHost: Artboard;
   setActiveTool(tool: string): void;
   setActiveSize(size: number): void;
   setFg(hex: string): void;
@@ -92,19 +92,9 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     onPick: (tool) => opts.onToolPick(tool),
   }).options(sizePips);
 
-  // ── Canvas host (driver-owned) — the sunken Win95 client area ───────────
-  const canvasHost = new Box()
-    .grow()
-    .minW(0)
-    .minH(0)
-    .relative()
-    .scroll()
-    .borderTop(accent(0.55))
-    .borderLeft(accent(0.55))
-    .borderRight(accent(0.15))
-    .borderBottom(accent(0.15))
-    .shadow(accent(0.25), 1, 1, 0, 0, true)
-    .bg(bgWindow());
+  // ── Canvas host: the toolkit Artboard (sunken backdrop, resize handles);
+  // brush-window.ts fills it with the stacked canvases and owns the size ────
+  const canvasHost = new Artboard();
 
   // ── Palette row: fg/bg swatch stack + 28-color grid ─────────────────────
   const swatchStyle = (b: Box) =>

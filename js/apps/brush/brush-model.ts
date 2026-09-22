@@ -14,13 +14,9 @@ export const DEFAULT_H = 320;
 export const SHARE_W = 800;
 export const SHARE_H = 500;
 
-// Canvas resize bounds + the geometry constants the handles/outline align to
-// (matches the 1px inset the base canvas paints at inside the wrap's bevel).
+// Canvas resize bounds (the Artboard's handles clamp to them).
 export const MIN_CANVAS_DIM = 8;
 export const MAX_CANVAS_DIM = 4000;
-export const CANVAS_INSET = 1;
-export const HANDLE_HALF = 4; // half of a 7px handle + 1px border
-export const HANDLE_NEAR_PX = 28; // show a handle when the pointer is this close
 
 export interface ToolSpec {
   id: string;
@@ -73,8 +69,4 @@ export function pathLabel(path: string | null | undefined): string {
   if (!path) return "Brush";
   const base = path.slice(path.lastIndexOf("/") + 1);
   return base.replace(/\.[^.]+$/, "") || "Brush";
-}
-
-export function clampDim(v: number): number {
-  return Math.max(MIN_CANVAS_DIM, Math.min(MAX_CANVAS_DIM, Math.round(v)));
 }

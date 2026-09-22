@@ -190,7 +190,9 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
 // ── REPL output ──────────────────────────────────────────────────────────
 
 function outputLineView(line: OutputLine): Box {
-  const box = new Box().text(line.text);
+  // The desktop reset is `* { user-select: none }`. The line element owns
+  // the text, so the opt-in has to be on the line, not only its scroller.
+  const box = new Box().text(line.text).selectable();
   if (line.kind === "in") box.color(accent(1));
   else if (line.kind === "out") box.color(fg(0.95));
   else if (line.kind === "err") box.color(warn(1));
@@ -262,7 +264,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       .lineHeight(1.5)
       .preWrap()
       .wordBreak("break-word")
-      .color(fg(1)),
+      .color(fg(1))
+      .selectable()
+      .cursor("text"),
   );
   output.own(
     effect(() => {

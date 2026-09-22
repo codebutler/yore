@@ -194,7 +194,9 @@ export function tileVertical<T extends MdiChild>(
 
 /** Move/resize reachability, without shrinking the child's size. Mirrors
  * js/window-manager/index.ts clampToViewport (formerly js/windows.ts): 50px
- * horizontal visibility, top >= area top, 14px visible at the bottom. Margins
+ * horizontal visibility, top >= area top, and 14px visible at the bottom.
+ * That bottom margin is also capped by `titleBarHeight` (and by the child and
+ * area heights) so a shorter title bar still counts as reachable. Margins
  * shrink for tiny children/areas; positive areas retain at least one pixel. */
 export function clampChild(
   area: MdiRect,

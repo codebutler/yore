@@ -12,11 +12,14 @@ export interface DevHooks {
     set(on: boolean): boolean;
   };
   yoreFx: {
-    get(name: "wobbly" | "genie"): boolean;
-    set(name: "wobbly" | "genie", on: boolean): boolean;
+    get(name: "wobbly" | "genie" | "cyber" | "cyberSounds"): boolean;
+    set(name: "wobbly" | "genie" | "cyber" | "cyberSounds", on: boolean): boolean;
     close(): "fade" | "burn" | "dust";
     setClose(style: "fade" | "burn" | "dust"): "fade" | "burn" | "dust";
-    list(): Record<"wobbly" | "genie", boolean> & { close: "fade" | "burn" | "dust" };
+    list(): Record<"wobbly" | "genie" | "cyber" | "cyberSounds", boolean> & {
+      close: "fade" | "burn" | "dust";
+    };
+    cyber(): boolean;
   };
   yoreAccent: {
     get(): string;

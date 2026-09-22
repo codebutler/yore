@@ -10,7 +10,13 @@
 //     yoreFx.set("wobbly", true)    // persists across reloads
 //     yoreFx.get("genie")           // → true
 //     yoreFx.setClose("dust")       // "fade" | "burn" | "dust"
-//     yoreFx.list()                 // → { wobbly, genie, close }
+//     yoreFx.list()                 // → { wobbly, genie, cyber, cyberSounds, close }
+//     yoreFx.cyber()                // → Cyber FX master (yore.fx.cyber)
+//
+// Cyber FX (`yore.fx.cyber`, default off) is the 2advanced-style ambient
+// layer — scanlines, boot readout, transitions, UI sounds. Unlike the
+// Compiz extras most of it works in plain DOM. `yore.fx.cyberSounds`
+// (default on) gates its sound scheme and only counts while the master is on.
 //
 // The desktop cube (virtual-desktop switch) has no toggle — it always plays
 // when the browser supports the permanent hosts (`hostsEnabled()`), same as
@@ -25,12 +31,17 @@ import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 import type { WindowCloseEffect } from "../../sdk/platform/renderer/window-effects-contract.ts";
 
-export type FxName = "wobbly" | "genie";
+export type FxName = "wobbly" | "genie" | "cyber" | "cyberSounds";
 export type CloseEffect = WindowCloseEffect;
 
 const KEY_PREFIX = "yore.fx.";
-const NAMES: FxName[] = ["wobbly", "genie"];
-const DEFAULTS: Record<FxName, boolean> = { wobbly: false, genie: true };
+const NAMES: FxName[] = ["wobbly", "genie", "cyber", "cyberSounds"];
+const DEFAULTS: Record<FxName, boolean> = {
+  wobbly: false,
+  genie: true,
+  cyber: false,
+  cyberSounds: true,
+};
 
 const CLOSE_KEY = "yore.fx.close";
 /** Pre-choice boolean; `"0"` meant the user turned the fire off. */
@@ -55,6 +66,16 @@ export function setFxEnabled(name: FxName, on: boolean): boolean {
   const v = !!on;
   writeLocalStorage(KEY_PREFIX + name, v ? "1" : "0");
   return v;
+}
+
+/** The Cyber FX master switch (scanlines, boot readout, transitions). */
+export function cyberFx(): boolean {
+  return fxEnabled("cyber");
+}
+
+/** UI sounds play only while the master is on. */
+export function cyberSounds(): boolean {
+  return cyberFx() && fxEnabled("cyberSounds");
 }
 
 function isCloseEffect(v: unknown): v is CloseEffect {
@@ -94,4 +115,5 @@ setDevHook("yoreFx", {
   close: closeEffect,
   setClose: setCloseEffect,
   list: fxList,
+  cyber: cyberFx,
 });

@@ -10,8 +10,16 @@ const memStore = new Map<string, string>();
   length: 0,
 } as Storage;
 
-const { fxEnabled, setFxEnabled, fxList, closeEffect, setCloseEffect, CLOSE_EFFECTS } =
-  await import("./prefs.ts");
+const {
+  fxEnabled,
+  setFxEnabled,
+  fxList,
+  closeEffect,
+  setCloseEffect,
+  CLOSE_EFFECTS,
+  cyberFx,
+  cyberSounds,
+} = await import("./prefs.ts");
 
 describe("window-effects/prefs", () => {
   beforeEach(() => memStore.clear());
@@ -84,5 +92,28 @@ describe("window-effects/prefs close effect", () => {
     memStore.set("yore.fx.burn", "1");
     memStore.set("yore.fx.close", "dust");
     expect(closeEffect()).toBe("dust");
+  });
+});
+
+describe("window-effects/prefs cyber", () => {
+  beforeEach(() => memStore.clear());
+
+  test("cyber defaults off, cyberSounds on", () => {
+    expect(cyberFx()).toBe(false);
+    expect(fxEnabled("cyberSounds")).toBe(true);
+  });
+
+  test("cyberSounds requires the master", () => {
+    expect(cyberSounds()).toBe(false);
+    setFxEnabled("cyber", true);
+    expect(cyberSounds()).toBe(true);
+    setFxEnabled("cyberSounds", false);
+    expect(cyberSounds()).toBe(false);
+  });
+
+  test("fxList reports both", () => {
+    const list = fxList();
+    expect(list.cyber).toBe(false);
+    expect(list.cyberSounds).toBe(true);
   });
 });

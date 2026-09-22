@@ -107,7 +107,7 @@ function buildTitlebar(
   title.child(
     new WindowTitleLabel(options.label ?? options.name, options.labelSuffix).minW(0).ellipsis(),
   );
-  if (options.document) title.child(new WindowTitleChevron().flexNone());
+  if (options.document || options.titleMenu) title.child(new WindowTitleChevron().flexNone());
   bar.child(title);
   if (!options.noCollapse && !isPaper) {
     bar.child(

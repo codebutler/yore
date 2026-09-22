@@ -356,7 +356,9 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
 }
 
 /** Title-bar menu for a window that is not a document. Peer windows use this
- *  so a closed dock panel can be shown again without New/Open/Save. */
+ *  so a closed dock panel can be shown again without New/Open/Save. Mount the
+ *  window with `titleMenu: true` — the disclosure chevron is part of the title
+ *  pill, which is built once, and this function only wires the click. */
 export function installAuxiliaryTitleMenu(win: DocWin, items: () => MenuItem[]): () => void {
   const handle = semanticWindowHandle(win);
   if (!handle) return () => {};

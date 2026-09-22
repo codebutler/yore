@@ -140,6 +140,9 @@ export interface WindowFrameOptions {
 
   readonly document?: boolean;
   readonly documentIcon?: string;
+  /** The title opens a menu that is not the document menu. Paints the same
+   *  disclosure chevron. Set at mount: the title pill is built once. */
+  readonly titleMenu?: boolean;
   readonly paper?: boolean;
   readonly mobile?: boolean;
 

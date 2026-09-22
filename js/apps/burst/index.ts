@@ -249,6 +249,7 @@ export function create() {
         width: 760,
         height: 560,
         isolated: true,
+        titleMenu: true,
       },
       (window) =>
         buildBurstView(

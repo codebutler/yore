@@ -1,5 +1,15 @@
 // Renderer-private Slide paint canvases and pointer painting.
-import type { SlideLayer, SlideState, SlidePaintChange } from "./renderer/slide-contract.ts";
+import type { SlideLayer, SlidePaintChange, SlidePaintTool } from "./renderer/slide-contract.ts";
+
+/** What a stroke needs to know; supplied live by the owning surface. */
+export interface SlidePaintState {
+  readonly width: number;
+  readonly height: number;
+  readonly layer: SlideLayer;
+  readonly paintTool: SlidePaintTool;
+  readonly paintColor: string;
+  readonly paintSize: number;
+}
 
 const ERASER = "#ffffff";
 
@@ -34,7 +44,7 @@ export function appendPaint(
 
 export class SlidePaint {
   readonly #card: HTMLDivElement;
-  readonly #state: () => SlideState;
+  readonly #state: () => SlidePaintState;
   readonly #onPaintChange: ((change: SlidePaintChange) => void) | undefined;
   #paintDrawing = false;
   #paintLast = { x: 0, y: 0 };
@@ -43,7 +53,7 @@ export class SlidePaint {
 
   constructor(
     card: HTMLDivElement,
-    state: () => SlideState,
+    state: () => SlidePaintState,
     onPaintChange?: (change: SlidePaintChange) => void,
   ) {
     this.#card = card;
@@ -147,8 +157,8 @@ export class SlidePaint {
   #paintPoint(event: PointerEvent): { x: number; y: number } {
     const rect = this.#card.getBoundingClientRect();
     return {
-      x: clamp(Math.round(event.clientX - rect.left), 0, this.#state().document.width - 1),
-      y: clamp(Math.round(event.clientY - rect.top), 0, this.#state().document.height - 1),
+      x: clamp(Math.round(event.clientX - rect.left), 0, this.#state().width - 1),
+      y: clamp(Math.round(event.clientY - rect.top), 0, this.#state().height - 1),
     };
   }
 

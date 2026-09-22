@@ -1,0 +1,19 @@
+docs/superpowers/verification/2026-09-22-design-surface-s4.md
+  s_184eb520f2df8f::t_67961b8cce5eb4 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0f4f84ce30b11b55bb9431ebcfd7cfe4c015dc3a",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

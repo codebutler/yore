@@ -221,9 +221,12 @@ function signatureFindings(exportName, declaration) {
           findings.add(`${exportName}|${location}|retained|${node.text}`);
         }
         const symbol = checker.getSymbolAtLocation(node);
+        // An imported `Window` is an alias; judge the declaration it names.
+        const target =
+          symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
         const semanticWindow =
           node.text === "Window" &&
-          symbol
+          target
             ?.getDeclarations?.()
             ?.some((candidate) =>
               candidate

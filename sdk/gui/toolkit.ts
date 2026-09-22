@@ -110,6 +110,20 @@ export { LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export { ListDetail, type ListDetailOptions, type ListDetailOpts } from "./widgets/list-detail.ts";
 export { MediaPlayer } from "./widgets/media-player.ts";
 export { Panel } from "./widgets/panel.ts";
+export { ColorPicker } from "./widgets/color-picker.ts";
+export {
+  ColorPickerPanel,
+  COLOR_PICKER_PALETTE,
+  COLOR_PICKER_THEME_TOKENS,
+  COLOR_PICKER_TRIGGER,
+  normalizeColorHex,
+  recentColors,
+  resolveThemeColors,
+  type ColorChange,
+  type ColorPickerPanelOptions,
+  type ColorPickerPhase,
+  type ColorPickerThemeEntry,
+} from "./widgets/color-picker-panel.ts";
 export {
   PropertyGrid,
   type ColorPropertySpec,
@@ -183,7 +197,14 @@ export { IconButton } from "./widgets/icon-button.ts";
 export { StatusBar } from "./widgets/status-bar.ts";
 export { ListRow } from "./widgets/list-row.ts";
 export { SplitView, type SplitViewOptions, type SplitViewOpts } from "./widgets/split-view.ts";
-export { DockLayout, type DockLayoutOptions, type DockPanelSpec } from "./widgets/dock-layout.ts";
+export {
+  DOCK_DEFAULT_MODE,
+  DockLayout,
+  type DockFloatHost,
+  type DockFloatRequest,
+  type DockLayoutOptions,
+  type DockPanelSpec,
+} from "./widgets/dock-layout.ts";
 export {
   DockPanelFrame,
   type DockPanelFrameItem,
@@ -194,7 +215,11 @@ export {
   dockLayout,
   dockSplit,
   dockTabs,
+  floatPanel,
+  pinPanel,
+  type DockFloatRect,
   type DockLayoutValue,
+  type DockSide,
   type DockTree,
 } from "./dock-layout-model.ts";
 export { VirtualList, type VirtualListOptions } from "./widgets/virtual-list.ts";

@@ -756,8 +756,12 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
   } | null>(null);
 
   let appliers: ReadonlyMap<string, PropApplier> = new Map();
-  // Keys whose drag gesture is open — an undo step is already recorded.
-  const editing = new Set<string>();
+  // Keys with a gesture in flight → the value the model held when it started.
+  // Previews write straight into the model, so this is the only copy of the
+  // pre-gesture value left, and it is what both endings need: a commit rewinds
+  // to it before recording (so the one undo step lands on the state the user
+  // started from, not on a preview), and a cancel simply restores it.
+  const editing = new Map<string, PropertyValue>();
 
   function onEdit({ key, value, phase }: PropertyEdit): void {
     const applier = appliers.get(key);
@@ -766,16 +770,29 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
       if (phase === "commit") applier.apply(value);
       return;
     }
-    if (!editing.has(key)) {
-      editing.add(key);
-      cb.beginEdit();
+    if (!editing.has(key)) editing.set(key, values.get()[key]);
+    if (phase === "preview") {
+      applier.apply(value);
+      cb.preview();
+      return;
     }
+    const original = editing.get(key);
+    editing.delete(key);
+    if (original !== undefined) applier.apply(original);
+    if (phase === "cancel") {
+      // The user backed out. The model is where they found it and nothing
+      // reaches the undo stack — an abandoned choice is not an edit.
+      cb.preview();
+      return;
+    }
+    cb.beginEdit();
     applier.apply(value);
     cb.preview();
-    if (phase === "commit") {
-      editing.delete(key);
-      cb.endEdit();
-    }
+    cb.endEdit();
+    // Live commits never call `renderProps`, so the values signal would keep
+    // the pre-gesture colour. The next cancel or undo snapshot must start
+    // from the colour that just committed.
+    values.set({ ...values.get(), [key]: value });
   }
 
   const grid = new PropertyGrid().bindSections(sections).bindValues(values).onEdit(onEdit);

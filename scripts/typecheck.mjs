@@ -65,6 +65,7 @@ const light = [
   ["bun", ["scripts/check-classic-path.mjs"]],
   ["bun", ["scripts/check-widget-docs.mjs"]],
   ["bun", ["scripts/check-icon-contract.mjs"]],
+  ["bun", ["scripts/check-no-native-color-input.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],
   ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],

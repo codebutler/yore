@@ -21,7 +21,12 @@ import {
 import { followById } from "../../follow-by-id.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../gui-app.ts";
+import {
+  floatDockPanel,
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../gui-app.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
@@ -257,6 +262,7 @@ export function create() {
         ),
     );
     const view = value as BurstViewHandle;
+    view.dock.floatHost(floatDockPanel);
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
@@ -363,6 +369,8 @@ export function create() {
         ),
     );
     const mountedWin = win;
+    // Properties and Layers can float in tool windows owned by this one.
+    view.dock.floatHost(floatDockPanel);
     if (!getWindowInstance(mountedWin, burstWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;

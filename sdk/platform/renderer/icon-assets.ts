@@ -8,6 +8,8 @@ export const ICON_ASSETS = {
   "pause-solid": "img/icons/hackernoon/solid/pause-solid.svg",
   stop: "img/icons/yore/stop.svg",
   eject: "img/icons/yore/eject.svg",
+  pin: "img/icons/yore/pin.svg",
+  "pin-sideways": "img/icons/yore/pin-sideways.svg",
   hdd: "img/icons/yore/hdd.svg",
   "snap-left": "img/icons/yore/snap-left.svg",
   "snap-right": "img/icons/yore/snap-right.svg",

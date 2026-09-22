@@ -6,27 +6,39 @@ import {
   DOCK_MIN_PX,
   activatePanel,
   anchorOf,
+  autoHideExtent,
+  autoHideSideOf,
   closePanel,
   dockCenter,
   dockLayout,
   dockPanel,
   dockSplit,
   dockTabs,
+  dockFloating,
   dropRect,
+  clampFloatRect,
+  floatPanel,
+  floatingOf,
   groupsIn,
   guidesAt,
   hitTest,
+  isPanelOpen,
   isPanelVisible,
+  moveFloating,
+  nearestSide,
   nodeAt,
   normalize,
   panelsIn,
   parse,
   pathOfPanel,
+  pinPanel,
   reconcile,
   reorderTab,
+  resizeAutoHide,
   resizeSplit,
   serialize,
   showPanel,
+  unpinPanel,
   violations,
   type DockHitRects,
   type DockLayoutValue,
@@ -358,6 +370,359 @@ describe("reconcile", () => {
     const value = burst();
     expect(reconcile(value, ["props", "layers"], value)).toBe(value);
   });
+
+  test("a new panel the default auto-hides is pinned, not docked", () => {
+    const persisted = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props"])], [1, 240]));
+    const fallback = pinPanel(
+      dockLayout(
+        dockSplit("x", [dockCenter(), dockTabs(["props"]), dockTabs(["output"])], [1, 220, 180]),
+      ),
+      "output",
+      "left",
+    );
+    const next = reconcile(persisted, ["props", "output"], fallback);
+    expect(shape(next)).toEqual({ x: ["C", "props"] });
+    expect(next.autoHide.left).toEqual(["output"]);
+    expect(isPanelVisible(next, "output")).toBe(false);
+    expect(isPanelOpen(next, "output")).toBe(true);
+    expect(next.autoHideSize.output).toBe(DOCK_DEFAULT_PX);
+    expect(next.lastPosition.output).toEqual(fallback.lastPosition.output);
+    expect(shape(unpinPanel(next, "output"))).toEqual(shape(unpinPanel(fallback, "output")));
+
+    const sized = reconcile(
+      persisted,
+      ["props", "output"],
+      resizeAutoHide(fallback, "output", 164),
+    );
+    expect(sized.autoHide.left).toEqual(["output"]);
+    expect(sized.autoHideSize.output).toBe(164);
+
+    const docked = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["output"])], [1, 240]));
+    const stays = reconcile(docked, ["output"], fallback);
+    expect(isPanelVisible(stays, "output")).toBe(true);
+    expect(autoHideSideOf(stays, "output")).toBeNull();
+
+    const closed = closePanel(
+      dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props", "output"])], [1, 240])),
+      "output",
+    );
+    const kept = reconcile(closed, ["props", "output"], fallback);
+    expect(kept.hidden).toEqual(["output"]);
+    expect(autoHideSideOf(kept, "output")).toBeNull();
+  });
+});
+
+describe("auto-hide", () => {
+  test("pinning moves a panel to the edge it sits nearest and remembers its slot", () => {
+    const value = pinPanel(burst(), "layers");
+    expect(shape(value)).toEqual({ x: ["C", "props"] });
+    expect(value.autoHide.right).toEqual(["layers"]);
+    expect(autoHideSideOf(value, "layers")).toBe("right");
+    expect(isPanelVisible(value, "layers")).toBe(false);
+    expect(isPanelOpen(value, "layers")).toBe(true);
+    expect(value.lastPosition.layers).toEqual({
+      kind: "beside",
+      of: ["props"],
+      side: "bottom",
+      share: 0.5,
+    });
+    expect(violations(value)).toEqual([]);
+  });
+
+  test("nearestSide reads the split that separates a panel from the center", () => {
+    const root = dockSplit(
+      "x",
+      [
+        dockTabs(["a"]),
+        dockSplit("y", [dockTabs(["t"]), dockCenter(), dockTabs(["b"])], [90, 1, 90]),
+        dockSplit("y", [dockTabs(["r1"]), dockTabs(["r2"])], [1, 1]),
+      ],
+      [150, 1, 200],
+    );
+    expect(nearestSide(root, "a")).toBe("left");
+    expect(nearestSide(root, "t")).toBe("top");
+    expect(nearestSide(root, "b")).toBe("bottom");
+    expect(nearestSide(root, "r2")).toBe("right");
+    expect(nearestSide(root, "missing")).toBe("right");
+  });
+
+  test("an explicit side wins, and re-pinning moves between strips", () => {
+    let value = pinPanel(burst(), "props", "left");
+    expect(value.autoHide.left).toEqual(["props"]);
+    value = pinPanel(value, "props", "bottom");
+    expect(value.autoHide.left).toEqual([]);
+    expect(value.autoHide.bottom).toEqual(["props"]);
+    expect(pinPanel(value, "props")).toBe(value);
+    expect(pinPanel(value, "nope")).toBe(value);
+  });
+
+  test("unpinning docks the panel back where it was", () => {
+    const start = resizeSplit(burst(), [1], [1, 3]);
+    const back = unpinPanel(pinPanel(start, "props"), "props");
+    expect(shape(back)).toEqual(shape(start));
+    const rail = nodeAt(back.root, [1]) as DockSplit;
+    expect(rail.sizes[0]! / (rail.sizes[0]! + rail.sizes[1]!)).toBeCloseTo(0.25);
+    expect(back.autoHide.right).toEqual([]);
+    expect(back.lastPosition.props).toBeUndefined();
+    expect(unpinPanel(start, "props")).toBe(start);
+  });
+
+  test("a pinned tab returns to its tab group", () => {
+    const tabbed = dockPanel(burst(), "layers", {
+      kind: "group",
+      groupPath: [1, 0],
+      zone: "center",
+    });
+    expect(shape(tabbed)).toEqual({ x: ["C", "props+layers"] });
+    const pinned = pinPanel(tabbed, "props");
+    expect(shape(pinned)).toEqual({ x: ["C", "layers"] });
+    expect(shape(unpinPanel(pinned, "props"))).toEqual({ x: ["C", "props+layers"] });
+  });
+
+  test("pinning everything leaves the center alone; unpinning in any order lands", () => {
+    let value = pinPanel(pinPanel(burst(), "props"), "layers");
+    expect(shape(value)).toBe("C");
+    expect(value.autoHide.right).toEqual(["props", "layers"]);
+    // Reverse order restores exactly: each anchor's neighbour is back first.
+    const reverse = unpinPanel(unpinPanel(value, "layers", burst()), "props", burst());
+    expect(shape(reverse)).toEqual(shape(burst()));
+    // Pin order: props's neighbour is still away, so it falls back to an edge.
+    value = unpinPanel(unpinPanel(value, "props", burst()), "layers", burst());
+    expect(panelsIn(value.root).sort()).toEqual(["layers", "props"]);
+    expect(violations(value)).toEqual([]);
+  });
+
+  test("closing an auto-hidden panel keeps its docked anchor; show re-docks it", () => {
+    const pinned = pinPanel(burst(), "layers");
+    const closed = closePanel(pinned, "layers");
+    expect(closed.autoHide.right).toEqual([]);
+    expect(closed.hidden).toEqual(["layers"]);
+    expect(isPanelOpen(closed, "layers")).toBe(false);
+    expect(shape(showPanel(closed, "layers"))).toEqual(shape(burst()));
+  });
+
+  test("showing an auto-hidden panel changes nothing — it slides out instead", () => {
+    const pinned = pinPanel(burst(), "layers");
+    expect(showPanel(pinned, "layers")).toBe(pinned);
+  });
+
+  test("dragging an auto-hidden panel to a dock target takes it out of its strip", () => {
+    const pinned = pinPanel(burst(), "layers");
+    const docked = dockPanel(pinned, "layers", { kind: "edge", side: "left" });
+    expect(shape(docked)).toEqual({ x: ["layers", "C", "props"] });
+    expect(docked.autoHide.right).toEqual([]);
+    expect(violations(docked)).toEqual([]);
+  });
+
+  test("the slide-out extent clamps, defaults, and outlives an unpin", () => {
+    const pinned = pinPanel(burst(), "layers");
+    expect(autoHideExtent(pinned, "layers")).toBe(DOCK_DEFAULT_PX);
+    const sized = resizeAutoHide(pinned, "layers", 312.4);
+    expect(autoHideExtent(sized, "layers")).toBe(312);
+    expect(autoHideExtent(resizeAutoHide(sized, "layers", 3), "layers")).toBe(DOCK_MIN_PX);
+    expect(resizeAutoHide(sized, "layers", Number.NaN)).toBe(sized);
+    expect(resizeAutoHide(sized, "layers", 312)).toBe(sized);
+    const again = pinPanel(unpinPanel(sized, "layers"), "layers");
+    expect(autoHideExtent(again, "layers")).toBe(312);
+  });
+
+  test("normalize keeps strips disjoint from the tree, each other, and hidden", () => {
+    const value = normalize({
+      ...burst(),
+      hidden: ["x", "y"],
+      autoHide: { left: ["props", "x", "x"], right: ["x", "y"], top: [], bottom: [] },
+    });
+    expect(value.autoHide.left).toEqual(["x"]);
+    expect(value.autoHide.right).toEqual(["y"]);
+    expect(value.hidden).toEqual([]);
+    expect(violations(value)).toEqual([]);
+    const pinned = pinPanel(burst(), "props");
+    expect(normalize(pinned)).toBe(pinned);
+  });
+
+  test("reconcile drops unknown auto-hidden panels and does not re-dock known ones", () => {
+    const pinned = resizeAutoHide(
+      pinPanel(pinPanel(burst(), "layers"), "props", "left"),
+      "gone",
+      300,
+    );
+    const stale = { ...pinned, autoHide: { ...pinned.autoHide, top: ["gone"] } };
+    const value = reconcile(stale, ["props", "layers"], burst());
+    expect(value.autoHide).toEqual({ left: ["props"], right: ["layers"], top: [], bottom: [] });
+    expect(value.autoHideSize).toEqual({});
+    expect(shape(value)).toBe("C");
+  });
+});
+
+describe("floating", () => {
+  const rect = { x: 400, y: 120, width: 220, height: 300 };
+
+  test("floating a docked panel lifts it out and remembers its slot", () => {
+    const value = floatPanel(burst(), "layers", rect);
+    expect(shape(value)).toEqual({ x: ["C", "props"] });
+    expect(value.floating).toEqual([{ panel: "layers", ...rect }]);
+    expect(floatingOf(value, "layers")).toEqual({ panel: "layers", ...rect });
+    expect(isPanelVisible(value, "layers")).toBe(false);
+    expect(isPanelOpen(value, "layers")).toBe(true);
+    expect(value.lastPosition.layers).toEqual({
+      kind: "beside",
+      of: ["props"],
+      side: "bottom",
+      share: 0.5,
+    });
+    expect(violations(value)).toEqual([]);
+  });
+
+  test("docking without a target returns it to where it floated from", () => {
+    const start = resizeSplit(burst(), [1], [1, 3]);
+    const back = dockFloating(floatPanel(start, "props", rect), "props");
+    expect(shape(back)).toEqual(shape(start));
+    const rail = nodeAt(back.root, [1]) as DockSplit;
+    expect(rail.sizes[0]! / (rail.sizes[0]! + rail.sizes[1]!)).toBeCloseTo(0.25);
+    expect(back.floating).toEqual([]);
+    expect(back.lastPosition.props).toBeUndefined();
+  });
+
+  test("docking onto a compass target places it there", () => {
+    const floated = floatPanel(burst(), "layers", rect);
+    const docked = dockFloating(floated, "layers", { kind: "edge", side: "left" });
+    expect(shape(docked)).toEqual({ x: ["layers", "C", "props"] });
+    expect(docked.floating).toEqual([]);
+    const tabbed = dockFloating(floated, "layers", {
+      kind: "group",
+      groupPath: [1],
+      zone: "center",
+    });
+    expect(shape(tabbed)).toEqual({ x: ["C", "props+layers"] });
+    expect(violations(tabbed)).toEqual([]);
+  });
+
+  test("a target that no longer exists falls back to the remembered slot", () => {
+    const floated = floatPanel(burst(), "layers", rect);
+    const docked = dockFloating(floated, "layers", {
+      kind: "group",
+      groupPath: [9, 9],
+      zone: "left",
+    });
+    expect(shape(docked)).toEqual(shape(burst()));
+  });
+
+  test("moving a float keeps its order; re-floating brings it to the front", () => {
+    let value = floatPanel(floatPanel(burst(), "props", rect), "layers", rect);
+    value = moveFloating(value, "props", { x: 10.4, y: 20, width: 50, height: 400 });
+    expect(value.floating.map((entry) => entry.panel)).toEqual(["props", "layers"]);
+    expect(value.floating[0]).toEqual({
+      panel: "props",
+      x: 10,
+      y: 20,
+      width: DOCK_MIN_PX,
+      height: 400,
+    });
+    expect(moveFloating(value, "props", value.floating[0]!)).toBe(value);
+    expect(moveFloating(value, "nope", rect)).toBe(value);
+    expect(moveFloating(value, "props", { ...rect, width: Number.NaN })).toBe(value);
+    value = floatPanel(value, "props", rect);
+    expect(value.floating.map((entry) => entry.panel)).toEqual(["layers", "props"]);
+    expect(violations(value)).toEqual([]);
+  });
+
+  test("closing a float hides it; showing reopens it docked where it floated from", () => {
+    const closed = closePanel(floatPanel(burst(), "layers", rect), "layers");
+    expect(closed.floating).toEqual([]);
+    expect(closed.hidden).toEqual(["layers"]);
+    expect(isPanelOpen(closed, "layers")).toBe(false);
+    expect(shape(showPanel(closed, "layers"))).toEqual(shape(burst()));
+  });
+
+  test("show leaves a float alone; pin and dockPanel take it out of floating", () => {
+    const floated = floatPanel(burst(), "layers", rect);
+    expect(showPanel(floated, "layers")).toBe(floated);
+    const pinned = pinPanel(floated, "layers");
+    expect(pinned.floating).toEqual([]);
+    expect(pinned.autoHide.right).toEqual(["layers"]);
+    expect(shape(unpinPanel(pinned, "layers"))).toEqual(shape(burst()));
+    const redocked = dockPanel(floated, "layers", { kind: "edge", side: "bottom" });
+    expect(redocked.floating).toEqual([]);
+    expect(violations(redocked)).toEqual([]);
+  });
+
+  test("a closed or auto-hidden panel can float directly", () => {
+    const fromHidden = floatPanel(closePanel(burst(), "props"), "props", rect);
+    expect(fromHidden.hidden).toEqual([]);
+    expect(fromHidden.floating.map((entry) => entry.panel)).toEqual(["props"]);
+    expect(shape(dockFloating(fromHidden, "props"))).toEqual(shape(burst()));
+    const fromStrip = floatPanel(pinPanel(burst(), "props"), "props", rect);
+    expect(fromStrip.autoHide.right).toEqual([]);
+    expect(shape(dockFloating(fromStrip, "props"))).toEqual(shape(burst()));
+  });
+
+  test("clampFloatRect keeps a titlebar inside the work area", () => {
+    const area = { width: 800, height: 600 };
+    const rect = { x: 4000, y: 3000, width: 220, height: 320 };
+    expect(clampFloatRect(rect, area)).toEqual({ x: 768, y: 568, width: 220, height: 320 });
+    expect(clampFloatRect({ x: -400, y: -80, width: 220, height: 320 }, area)).toEqual({
+      x: 0,
+      y: 0,
+      width: 220,
+      height: 320,
+    });
+    expect(clampFloatRect(rect, { width: 0, height: 0 })).toEqual(rect);
+    expect(clampFloatRect({ ...rect, width: 0 }, area)).toEqual({ ...rect, width: 0 });
+  });
+
+  test("bad geometry and the center token are refused", () => {
+    const value = burst();
+    expect(floatPanel(value, "props", { ...rect, height: 0 })).toBe(value);
+    expect(floatPanel(value, "props", { ...rect, x: Number.POSITIVE_INFINITY })).toBe(value);
+    expect(floatPanel(value, DOCK_CENTER, rect)).toBe(value);
+  });
+
+  test("normalize resolves a float that is also docked, stripped, or hidden", () => {
+    const value = normalize({
+      ...burst(),
+      hidden: ["x"],
+      autoHide: { left: ["y"], right: [], top: [], bottom: [] },
+      floating: [
+        { panel: "props", ...rect },
+        { panel: "y", ...rect },
+        { panel: "x", ...rect },
+        { panel: "x", ...rect },
+      ],
+    });
+    expect(value.floating).toEqual([{ panel: "x", ...rect }]);
+    expect(value.hidden).toEqual([]);
+    expect(violations(value)).toEqual([]);
+  });
+
+  test("floats persist; old and malformed float entries read safely", () => {
+    const value = floatPanel(burst(), "layers", rect);
+    expect(parse(serialize(value), burst())).toEqual(value);
+    // A D1 blob (no floating key) and a v1 blob load unchanged, float-free.
+    const { floating: _f, ...d1 } = burst();
+    expect(parse(JSON.stringify(d1), dockLayout(dockCenter()))).toEqual(burst());
+    const messy = JSON.stringify({
+      ...burst(),
+      floating: [
+        null,
+        { panel: 3, x: 0, y: 0, width: 100, height: 100 },
+        { panel: "a", x: "0", y: 0, width: 100, height: 100 },
+        { panel: "b", x: 0, y: 0, width: -1, height: 100 },
+        { panel: "c", x: 1, y: 2, width: 10, height: 100 },
+      ],
+    });
+    expect(parse(messy, burst()).floating).toEqual([
+      { panel: "c", x: 1, y: 2, width: DOCK_MIN_PX, height: 100 },
+    ]);
+    expect(parse(JSON.stringify({ ...burst(), floating: "x" }), burst()).floating).toEqual([]);
+  });
+
+  test("reconcile drops floats of unregistered panels and keeps registered ones", () => {
+    const value = { ...floatPanel(burst(), "layers", rect) };
+    const withGhost = { ...value, floating: [...value.floating, { panel: "gone", ...rect }] };
+    const next = reconcile(withGhost, ["props", "layers"], burst());
+    expect(next.floating).toEqual([{ panel: "layers", ...rect }]);
+    expect(panelsIn(next.root)).toEqual(["props"]);
+  });
 });
 
 describe("serialize / parse", () => {
@@ -405,6 +770,56 @@ describe("serialize / parse", () => {
     expect(shape(value)).toEqual({ x: ["C", "a"] });
     expect(value.hidden).toEqual(["b"]);
     expect(Object.keys(value.lastPosition)).toEqual(["c"]);
+  });
+
+  test("auto-hidden panels and slide-out sizes round-trip", () => {
+    const value = resizeAutoHide(pinPanel(burst(), "layers", "bottom"), "layers", 260);
+    expect(parse(serialize(value), burst())).toEqual(value);
+  });
+
+  test("a layout saved before auto-hide existed loads unchanged", () => {
+    // Exactly what the I6 build wrote: reserved empty strips, no autoHideSize.
+    const v1 = {
+      version: 1,
+      root: {
+        kind: "split",
+        axis: "x",
+        children: [
+          { kind: "center" },
+          {
+            kind: "split",
+            axis: "y",
+            children: [
+              { kind: "tabs", panels: ["props"], active: "props" },
+              { kind: "tabs", panels: ["layers"], active: "layers" },
+            ],
+            sizes: [1, 2],
+          },
+        ],
+        sizes: [1, 240],
+      },
+      hidden: [],
+      lastPosition: {},
+      autoHide: { left: [], right: [], top: [], bottom: [] },
+      floating: [],
+    };
+    const value = parse(JSON.stringify(v1), burst());
+    expect(value).toEqual({ ...v1, autoHideSize: {} } as unknown as DockLayoutValue);
+    expect(violations(value)).toEqual([]);
+    // And one with no reserved fields at all.
+    const bare = { version: 1, root: v1.root, hidden: ["x"], lastPosition: {} };
+    expect(parse(JSON.stringify(bare), burst()).hidden).toEqual(["x"]);
+  });
+
+  test("fields a later build adds are ignored, not fatal", () => {
+    const later = {
+      ...JSON.parse(serialize(pinPanel(burst(), "layers"))),
+      namedLayouts: { debug: { root: { kind: "center" } } },
+      autoHide: { left: [], right: ["layers"], top: [], bottom: [], corner: ["zzz"] },
+    };
+    const value = parse(JSON.stringify(later), burst());
+    expect(value.autoHide.right).toEqual(["layers"]);
+    expect(shape(value)).toEqual({ x: ["C", "props"] });
   });
 
   test("a deeply nested blob is rejected rather than overflowing", () => {
@@ -532,7 +947,7 @@ describe("fuzz", () => {
       let value = fallback;
       for (let step = 0; step < 120; step++) {
         const panel = pick(ids);
-        const op = Math.floor(random() * 8);
+        const op = Math.floor(random() * 14);
         if (op === 0) value = dockPanel(value, panel, { kind: "edge", side: pick(sides) });
         else if (op === 1)
           value = dockPanel(value, panel, { kind: "centerEdge", side: pick(sides) });
@@ -559,6 +974,38 @@ describe("fuzz", () => {
               Math.floor(random() * 4),
             );
           }
+        } else if (op === 8) {
+          value = pinPanel(value, panel, random() < 0.5 ? undefined : pick(sides));
+        } else if (op === 9) value = unpinPanel(value, panel, fallback);
+        else if (op === 10) {
+          value = resizeAutoHide(value, panel, random() * 600 - 50);
+        } else if (op === 11) {
+          value = floatPanel(value, panel, {
+            x: random() * 1200 - 100,
+            y: random() * 800 - 100,
+            width: random() * 400 - 20,
+            height: random() * 400 - 20,
+          });
+        } else if (op === 12) {
+          const groups = groupsIn(value.root);
+          const target: DropTarget | null =
+            random() < 0.4
+              ? null
+              : groups.length && random() < 0.5
+                ? {
+                    kind: "group",
+                    groupPath: pick(groups).path,
+                    zone: pick([...sides, "center"] as const),
+                  }
+                : { kind: "edge", side: pick(sides) };
+          value = dockFloating(value, panel, target, fallback);
+        } else if (op === 13) {
+          value = moveFloating(value, panel, {
+            x: random() * 1000,
+            y: random() * 700,
+            width: random() * 500,
+            height: random() * 500,
+          });
         } else {
           const splits: number[][] = [];
           const walk = (node: DockLayoutValue["root"], path: number[]) => {
@@ -582,9 +1029,15 @@ describe("fuzz", () => {
           throw new Error(`seed ${seed} step ${step} op ${op} ${panel}: ${problems.join("; ")}`);
         }
         // Every id is in exactly one place, and nothing is invented.
-        const placed = [...panelsIn(value.root), ...value.hidden].sort();
+        const placed = [
+          ...panelsIn(value.root),
+          ...value.hidden,
+          ...sides.flatMap((side) => value.autoHide[side]),
+          ...value.floating.map((entry) => entry.panel),
+        ].sort();
         expect(placed).toEqual([...new Set(placed)]);
-        for (const id of placed) expect(ids).toContain(id);
+        // …and nothing is lost: every panel is docked, stripped, floating, or closed.
+        expect(placed).toEqual([...ids].sort());
         // The value survives a persistence round trip unchanged.
         expect(parse(serialize(value), fallback)).toEqual(value);
       }

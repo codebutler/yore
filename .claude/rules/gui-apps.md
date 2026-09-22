@@ -236,10 +236,51 @@ unwound into stores — the audit that closed it is the reference for what
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
   widget that fills (`.grow().minH(0)`) and keep its state inside it.
-  `DockPanelFrame` is the titled frame around one dock group — tabs on TOP: a
-  lone panel gets a header band (icon, title, tools, close), several get a
-  `subtle` reorderable tab strip. It replaces hand-rolled panel header bands
-  (Burst's old `sectionHead()`); `DockLayout` builds it for you.
+  **Auto-hide (D1)** comes free with every DockLayout: each header's pushpin
+  pins its panel to the edge strip it sits nearest (`pin(id, side?)` /
+  `unpin(id)` from code); the strip tab slides it out on hover (after a pause,
+  gone when the pointer leaves) or press/Enter (kept until an outside press,
+  Escape, or the tab again), resizable from its inner edge, size persisted,
+  and its sideways pushpin docks it back where it was. `isVisible(id)` and the
+  View rows count an auto-hidden panel as open; `show(id)` slides it out;
+  `slidOut()` is the open one. The slide-out stays laid out while closed, so
+  scroll and half-typed state survive. **Named modes (D1)** are for an app
+  whose arrangement genuinely changes with what the user is doing (Wrench's
+  design vs run): `modes: { run: layout }` beside `defaultLayout`, then
+  `setMode("run")` / `setMode(DOCK_DEFAULT_MODE)` and the `mode()` signal. Each
+  mode keeps its own arrangement, visibility and slide-out sizes
+  (`yore-dock.<key>#<mode>`; the default mode keeps `yore-dock.<key>`), and a
+  switch moves the live content — never rebuilds it. `reset()` resets the
+  current mode. Build a mode's default with the pure model ops
+  (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden).
+  Do not invent a mode to have one: Burst has none (its symbol-edit state
+  wants the same panels). **Floating tool windows (D2)** need one line in the
+  app's `index.ts` — `dock.floatHost(floatDockPanel)` (`js/gui-app.ts`; `sdk/gui`
+  cannot mount a window, so the shell supplies one). Then a panel dragged out
+  past the layout's edge, or floated from its header's right-click menu (Float /
+  Auto Hide / Close — `panelMenuItems(id)`), moves into a utility tool window
+  with the SAME live content re-parented in (the DOM renderer adopts the live
+  subtree across windows, so scroll, caret and half-typed input survive — it
+  is not rebuilt). Dragging the float's titlebar back over the layout shows the
+  compass; a drop docks it there, Escape cancels. The float's × and Escape dock
+  it where it floated from. Commands: `float(id, rect?)`, `dock(id)` (a float or
+  an auto-hidden panel), `isFloating(id)`; `show(id)` raises a float. Float
+  geometry is in the layout value (`floating`, per mode) and persists. The float
+  is OWNED by the layout's `Window` (typed `Window.owner`, never a title match):
+  stacked above it, hidden while it is minimized/hidden/off-desktop, destroyed
+  with it. A float reopened from a saved layout does not take the owner's
+  focus; a float the user just asked for does. Pinning, moving to another
+  edge, or closing a panel while its tool window is still opening wins over
+  that in-flight float. Without a float host there is no Float row and a drag released
+  outside the layout cancels, exactly as before. The drag guides are a
+  body-level surface in the `dockGuide` z-band (`sdk/platform/z-bands.ts` —
+  the ONE desktop z table; `css/tokens.css` mirrors it under test), so they
+  paint over floats. `DockPanelFrame` is the titled frame around one dock
+  group — tabs on TOP: a lone panel gets a header band (icon, title, tools,
+  pushpin, close), several get a `subtle` reorderable tab strip. It replaces
+  hand-rolled panel header bands (Burst's old `sectionHead()`); `DockLayout`
+  builds it for you. A panel body does not scroll for you: content taller
+  than its slot needs its own `.scrollY()` (Burst's Properties/Layers do).
 - Components before hand-rolling: `DesktopIconLabel`, `SelectionMarquee`,
   `PreviewStamp`, and `ScreensaverBackdrop` are system-owned toolkit widgets
   used by the desktop, icon-grid, preview, and screensaver hosts respectively;
@@ -311,16 +352,36 @@ unwound into stores — the audit that closed it is the reference for what
   settings-network's byte-diff), `PropertyGrid` (the two-column name/value
   inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
-  record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
-  out. Shipped row kinds are `number`, `enum` and `color`; the union is
+  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }`
+  edits out. `cancel` carries the value the gesture opened with, so a consumer
+  that has been applying previews can restore it; only editors that can be
+  abandoned (the color popover's Escape or click-away) ever emit it. Shipped
+  row kinds are `number`, `enum` and `color`; the union is
   additive (Wrench's Properties window grows it with text/boolean/readonly/
   font/list plus per-spec category+description). Structure rebuilds only when
   the SECTIONS change, so a values-only push never rebuilds the row being
   dragged. `content`/`tools` are the composition slots for what a row cannot
   express — an align bar, style chips, an "+ Add" select — and the grid OWNS
   and disposes them, so build them fresh per push. Burst's Properties panel is
-  the consumer; roadmap I9's `ColorPicker` replaces the one private color
-  editor inside it), `DataTable` (keeps @tanstack/table-core as a
+  the consumer; its `color` row is a `ColorPicker`),
+  `ColorPicker`/`ColorPickerPanel` (roadmap I9 — the toolkit's replacement for
+  `<input type="color">`, which no longer exists anywhere in the tree and is
+  gate-blocked from returning. `ColorPicker` is the swatch BUTTON: give it the
+  `w`/`h` the native input had and it occupies the same box, opening
+  `ColorPickerPanel` in an anchored `openPopover`. `ColorPickerPanel` is the
+  BODY on its own — an 8×5 palette grid, a Theme row over the palette tokens,
+  a persisted Recent row, and a hex field — so a docked always-on picker
+  (Wrench's Color Palette) needs no trigger. **The value is always a lowercase
+  `#rrggbb`** (`normalizeColorHex` is the only door; no alpha — no caller had
+  any). One `onChange` reports `{ value, phase: "preview" | "commit" |
+  "cancel" }`: preview = paint it, don't record it; commit = the value, close
+  the undo step; cancel (Escape or dismiss-without-picking) = the value the
+  picker OPENED with, so a caller that previewed can put it back. Arrows rove
+  the grid (previewing as they go), Enter commits, Escape cancels, focus
+  returns to the trigger. Theme swatches are PAINTED from their token (so the
+  grid flips with light/dark) but COMMIT the hex resolved at open time —
+  keeping the token itself is a property-model decision above the widget),
+  `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;

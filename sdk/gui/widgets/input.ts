@@ -23,9 +23,8 @@ export class Input extends TextControl {
     return this.control({ inputType: "password" });
   }
 
-  type(
-    value: "text" | "search" | "url" | "color" | "date" | "time" | "number" | "range" | "password",
-  ): this {
+  /** `"color"` is deliberately absent — use the toolkit's `ColorPicker`. */
+  type(value: "text" | "search" | "url" | "date" | "time" | "number" | "range" | "password"): this {
     return this.control({ inputType: value });
   }
 

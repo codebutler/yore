@@ -463,7 +463,14 @@ unwound into stores — the audit that closed it is the reference for what
   A widget whose Tab really is traversal — `TextArea` in a form — leaves the
   default `"traverse"`; declare `"input"` ONLY when the control's own
   executor actually acts on the key, or you build a focus trap with nothing
-  on the other side), `Button.icon(name,label?)` (tinted icon+label action);
+  on the other side. It is also a Tab stop in its own right via
+  `focusStop()` (`ControlState.focusStop`): its focusable content element is
+  private to the renderer, so the widget declares the stop in shared policy
+  and the renderer forwards traversal focus to the native peer, reporting
+  focus back as an ordinary observation on the widget. `TerminalSurface` and
+  `RichTextEditor` declare it too; a new capability widget with a private
+  focusable peer should do the same, and wire its renderer realization's
+  `capabilityFocus`), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**

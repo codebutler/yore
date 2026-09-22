@@ -546,9 +546,15 @@ async function doMountWindow(manifest: WindowManifest) {
 
   const modalHost = manifest.modal ? createModalHost() : null;
   const environment = desktopEnvironment();
+  // Keys reach this window through the desktop environment's broker — the
+  // same single capture-phase route every other root in the environment
+  // uses. A "direct" renderer here would add a second dispatcher (its own
+  // bubble-phase tree listener) into the same routing scope, and every key
+  // the first pass did not consume would be routed twice (#1022: one Tab
+  // advanced two stops). The kernel now rejects that mix at mount.
   const renderer = new rendererModule.DomWidgetRenderer(
     undefined,
-    "direct",
+    "broker",
     environment.services.preferences,
   );
   const mounted = environment.ownMount(

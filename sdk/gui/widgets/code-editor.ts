@@ -32,6 +32,9 @@ export class CodeEditor extends Widget {
     // dedents, and it accepts an open completion. Shared focus policy stands
     // down while this widget holds focus; Escape-then-Tab is the escape route.
     this.tabKey("input");
+    // A Tab stop in its own right: its focusable content element is private
+    // to the renderer, which forwards traversal focus there.
+    this.focusStop();
     this.onCodeEditorChangeEvent((event) => {
       this.#state = { ...this.#state, document: event.document };
     });

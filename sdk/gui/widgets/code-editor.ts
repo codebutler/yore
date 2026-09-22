@@ -28,6 +28,13 @@ export class CodeEditor extends Widget {
     super("code-editor");
     this.content({ codeEditor: this.#state });
     this.layout({ minWidth: { unit: "px", value: 0 }, minHeight: { unit: "px", value: 0 } });
+    // Tab is editing input here, not focus traversal: it indents, Shift+Tab
+    // dedents, and it accepts an open completion. Shared focus policy stands
+    // down while this widget holds focus; Escape-then-Tab is the escape route.
+    this.tabKey("input");
+    // A Tab stop in its own right: its focusable content element is private
+    // to the renderer, which forwards traversal focus there.
+    this.focusStop();
     this.onCodeEditorChangeEvent((event) => {
       this.#state = { ...this.#state, document: event.document };
     });

@@ -51,7 +51,9 @@ type WindowSnapshot = NonNullable<Awaited<ReturnType<typeof captureWindow>>>;
 
 const widgetIds = new WeakMap<WindowHandle, string>();
 const minimizeTargets = new WeakMap<WindowHandle, HTMLElement>();
-const genieSnapshots = new WeakMap<WindowHandle, WindowSnapshot>();
+/** What each minimized window looked like, for the restore to play back
+ *  (it is display:none by then, so there is nothing live to capture). */
+const minimizeSnapshots = new WeakMap<WindowHandle, WindowSnapshot>();
 
 function native(window: WindowHandle): HTMLElement {
   return window._platformElement();
@@ -95,17 +97,92 @@ function flip(
   onComplete: () => void,
 ): void {
   for (const window of windows) window.setFlags({ animating: true });
-  void Promise.all(
-    windows.map((window) =>
-      window.runFrameAnimation({
-        target,
-        direction,
-        durationMs: windowEffectsCompositor.animationDuration(SHRINK_MS),
-      }),
-    ),
-  ).then(() => {
+  const duration = windowEffectsCompositor.animationDuration(SHRINK_MS);
+  const run = windowEffectsCompositor.hostsEnabled()
+    ? scaleOverlay(windows, target, direction, duration)
+    : Promise.all(
+        windows.map((window) =>
+          window.runFrameAnimation({ target, direction, durationMs: duration }),
+        ),
+      );
+  void run.then(() => {
     for (const window of windows) window.setFlags({ animating: false });
     onComplete();
+  });
+}
+
+function setHidden(windows: readonly WindowHandle[], hidden: boolean): void {
+  for (const window of windows) {
+    native(window).style.visibility = hidden ? "hidden" : "";
+    windowEffectsCompositor.skip(window, hidden);
+  }
+}
+
+/**
+ * The plain (non-genie) minimize under the html-in-canvas hosts. The screen
+ * composite draws every host untransformed and resets its CSS transform on
+ * each paint, so `runFrameAnimation`'s transform never shows there — the
+ * window sat still and then vanished. Scale a snapshot overlay instead, the
+ * way `morphResize` does.
+ */
+async function scaleOverlay(
+  windows: readonly WindowHandle[],
+  target: WindowEffectRect,
+  direction: "minimize" | "restore",
+  duration: number,
+): Promise<void> {
+  let shots: (WindowSnapshot | undefined)[];
+  if (direction === "restore") {
+    // Hide before any await: restoreWindow has already un-minimized them.
+    setHidden(windows, true);
+    shots = windows.map((window) => minimizeSnapshots.get(window));
+  } else {
+    shots = await Promise.all(
+      windows.map(async (window) => {
+        const frame = revealRect(window);
+        const shot = frame ? await captureWindow(native(window), { rect: frame }) : null;
+        if (shot) minimizeSnapshots.set(window, shot);
+        return shot ?? undefined;
+      }),
+    );
+    setHidden(windows, true);
+  }
+  await Promise.all(
+    shots.map((shot) => (shot ? scaleSnapshot(shot, target, direction, duration) : null)),
+  );
+  setHidden(windows, false);
+  if (direction === "restore") for (const window of windows) minimizeSnapshots.delete(window);
+}
+
+function scaleSnapshot(
+  snapshot: WindowSnapshot,
+  target: WindowEffectRect,
+  direction: "minimize" | "restore",
+  duration: number,
+): Promise<void> {
+  const from = snapshot.rect;
+  const dx = target.left + target.width / 2 - (from.left + from.width / 2);
+  const dy = target.top + target.height / 2 - (from.top + from.height / 2);
+  const sx = from.width ? target.width / from.width : 0.1;
+  const sy = from.height ? target.height / from.height : 0.1;
+  const shrunk = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+  const canvas = snapshot.canvas;
+  canvas.style.cssText =
+    `position:fixed;left:${from.left}px;top:${from.top}px;` +
+    `width:${from.width}px;height:${from.height}px;` +
+    "transform-origin:center;pointer-events:none;z-index:90000;margin:0;" +
+    `transform:${direction === "minimize" ? "none" : shrunk}`;
+  document.body.append(canvas);
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      canvas.style.transition = `transform ${duration}ms ease`;
+      canvas.style.transform = direction === "minimize" ? shrunk : "none";
+      setTimeout(() => {
+        canvas.remove();
+        canvas.style.cssText = "";
+        resolve();
+      }, duration);
+    });
   });
 }
 
@@ -118,7 +195,7 @@ async function genieMinimize(
   const frame = lead.screenRect();
   const snapshot = await captureWindow(native(lead), { rect: frame });
   if (!snapshot) return false;
-  genieSnapshots.set(lead, snapshot);
+  minimizeSnapshots.set(lead, snapshot);
   const warped = await runGenie(native(lead), target, "minimize", {
     snapshot,
     rect: frame,
@@ -144,7 +221,7 @@ async function genieRestore(
   members: readonly WindowHandle[],
   onComplete: () => void,
 ): Promise<boolean> {
-  const snapshot = genieSnapshots.get(lead);
+  const snapshot = minimizeSnapshots.get(lead);
   if (!snapshot) return false;
   for (const member of members) {
     native(member).style.visibility = "hidden";
@@ -171,7 +248,7 @@ async function genieRestore(
     }
     return false;
   }
-  genieSnapshots.delete(lead);
+  minimizeSnapshots.delete(lead);
   onComplete();
   return true;
 }

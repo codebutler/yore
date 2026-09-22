@@ -188,7 +188,10 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     }
 
     function isVisible() {
-      return !!(conWin && !conWin.frameState().closed && !conWin.frameState().minimized);
+      // frameState() throws once the console window is detached.
+      if (!conWin || conWin.lifecycle !== "mounted") return false;
+      const state = conWin.frameState();
+      return !state.closed && !state.minimized;
     }
 
     // Files routed here by the file-opener (creator = droplet id) and

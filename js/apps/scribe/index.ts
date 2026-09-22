@@ -36,6 +36,7 @@ import {
   type DocumentCfg,
   type DocWin,
 } from "../../document-window.ts";
+import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createVM } from "../../wren/index.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
 import { buildCompletionScope, parseWrenSymbols } from "../../scripting/dictionary-model.ts";
@@ -47,6 +48,7 @@ import {
   pathLabel,
   libraryFrameNames,
   wrenErrorsToDiagnostics,
+  createScribeDiagnostics,
   createWrenErrorPrinter,
   type WrenErrorRecord,
 } from "./store.ts";
@@ -87,7 +89,7 @@ interface ScribeEntry {
   // Class names the completion scope knows, i.e. library code — used to
   // blame a runtime error on the user's frame rather than the stdlib's.
   libraryClasses: ReadonlySet<string>;
-  diagnosed: boolean;
+  diagnostics: ReturnType<typeof createScribeDiagnostics>;
   // Holds a location-less runtime-error message until a stack frame gives it
   // a line — see createWrenErrorPrinter.
   errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
@@ -173,6 +175,7 @@ export function create() {
         /* already gone */
       }
       entry.vm = null;
+      entry.diagnostics.dispose();
       entry.view.destroyEditor();
     });
   }
@@ -217,13 +220,10 @@ export function create() {
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
           onHistoryUp: () => entry?.history.prev() ?? null,
           onHistoryDown: () => entry?.history.next() ?? null,
-          onEditorChange: () => {
+          onEditorChange: (source) => {
             if (!entry) return;
             scheduleSave(entry);
-            // Undo, redo, and Dictionary inserts change the document without
-            // an input/delete user event. Drop gutter marks on every change;
-            // the dirty bit stays on the local-user callback.
-            clearDiagnostics(entry);
+            entry.diagnostics.edit(source);
           },
           onEditorUserEdit: () => {
             if (!entry) return;
@@ -253,7 +253,11 @@ export function create() {
       ready: null,
       runErrors: null,
       libraryClasses: new Set<string>(),
-      diagnosed: false,
+      diagnostics: createScribeDiagnostics({
+        checker: createWrenChecker(loadStdlibSource),
+        publish: (list) => view.setDiagnostics(list),
+        onFailure: (error) => console.warn("[scribe] compile check unavailable:", error),
+      }),
       errorPrinter: createWrenErrorPrinter(),
     };
     created.errorPrinter = createWrenErrorPrinter((lines) => {
@@ -316,27 +320,19 @@ export function create() {
       }));
   }
 
-  /** Drop the gutter marks as soon as the user changes the source they were
-   *  computed from. Cheap enough to call on every keystroke — it no-ops once
-   *  there is nothing marked. */
   /** Release a runtime error whose stack never arrived. */
   function flushErrorPrinter(entry: ScribeEntry): void {
     for (const text of entry.errorPrinter.flush()) entry.view.appendOutput(text, "err");
-  }
-
-  function clearDiagnostics(entry: ScribeEntry): void {
-    if (!entry.diagnosed) return;
-    entry.diagnosed = false;
-    entry.view.setDiagnostics([]);
   }
 
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
-    const loaded = await loadCompletionScope();
-    entry.libraryClasses = loaded.libraryNames;
-    entry.view.setCompletions(loaded.scope);
+    void loadCompletionScope().then((loaded) => {
+      entry.libraryClasses = loaded.libraryNames;
+      entry.view.setCompletions(loaded.scope);
+    });
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {
@@ -416,7 +412,7 @@ export function create() {
     if (!source.trim()) return;
     entry.vmBusy = true;
     entry.view.setVmStatus("Running…", "running");
-    clearDiagnostics(entry);
+    const diagnosticRun = entry.diagnostics.beginRun();
     const errors: WrenErrorRecord[] = [];
     entry.runErrors = errors;
     try {
@@ -437,12 +433,9 @@ export function create() {
       // loaded. A Run started before that fetch returns must still wait.
       const loaded = await loadCompletionScope();
       entry.libraryClasses = loaded.libraryNames;
-      entry.vmBusy = false;
       const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
-      if (diagnostics.length > 0) {
-        entry.diagnosed = true;
-        entry.view.setDiagnostics(diagnostics);
-      }
+      entry.diagnostics.finishRun(diagnosticRun, diagnostics);
+      entry.vmBusy = false;
     }
   }
 

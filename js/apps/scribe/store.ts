@@ -1,7 +1,7 @@
 // Scribe's pure layout/path helpers and Wren error presentation.
 // Dictionary groups and completions live in js/scripting/dictionary-model.ts.
 
-import type { CodeEditorCompletionSymbol, CodeEditorDiagnostic } from "../../../sdk/gui/toolkit.ts";
+import type { CodeEditorDiagnostic } from "../../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.85;
@@ -55,7 +55,10 @@ export interface WrenErrorRecord {
  *  methods that live only on them (`register`, `fire`, `stop`) are ordinary
  *  identifiers, so a trailing `_` cannot recognize `fire()`. */
 export function libraryFrameNames(
-  symbols: readonly CodeEditorCompletionSymbol[],
+  symbols: readonly {
+    readonly name: string;
+    readonly members: readonly { readonly name: string; readonly detail?: string }[];
+  }[],
 ): ReadonlySet<string> {
   const names = new Set<string>();
   for (const symbol of symbols) {
@@ -189,6 +192,72 @@ export function createWrenErrorPrinter(onIdle?: (lines: readonly string[]) => vo
       const out = [pending];
       pending = null;
       return out;
+    },
+  };
+}
+
+/**
+ * Diagnostic ownership: edits invalidate every older result and clear marks.
+ * Run cancels checks and owns marks until the next edit. A run of an older
+ * revision may still print its output, but cannot mark the edited document.
+ * Checks resume on edits, even while an older run is suspended.
+ */
+export function createScribeDiagnostics(opts: {
+  checker: {
+    checkWren(source: string): Promise<{ line: number; message: string }[]>;
+    cancel(): void;
+    dispose(): void;
+  };
+  publish(diagnostics: readonly CodeEditorDiagnostic[]): void;
+  onFailure(error: unknown): void;
+  delay?: number;
+}) {
+  let revision = 0;
+  let disposed = false;
+  let checking = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  function invalidate() {
+    revision++;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (checking) opts.checker.cancel();
+    checking = false;
+    opts.publish([]);
+  }
+  return {
+    edit(source: string) {
+      if (disposed) return;
+      invalidate();
+      const current = revision;
+      timer = setTimeout(() => {
+        timer = null;
+        checking = true;
+        void opts.checker.checkWren(source).then(
+          (diagnostics) => {
+            if (disposed || current !== revision) return;
+            checking = false;
+            opts.publish(diagnostics.map((d) => ({ ...d, severity: "error" })));
+          },
+          (error: unknown) => {
+            if (disposed || current !== revision) return;
+            checking = false;
+            opts.onFailure(error);
+          },
+        );
+      }, opts.delay ?? 350);
+    },
+    beginRun(): number {
+      invalidate();
+      return revision;
+    },
+    finishRun(token: number, diagnostics: readonly CodeEditorDiagnostic[]) {
+      if (!disposed && token === revision) opts.publish(diagnostics);
+    },
+    dispose() {
+      disposed = true;
+      revision++;
+      if (timer !== null) clearTimeout(timer);
+      opts.checker.dispose();
     },
   };
 }

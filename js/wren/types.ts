@@ -10,6 +10,11 @@ export type VMOptions = {
   /** Defaults to main for compatibility. Use worker for untrusted compute. */
   thread?: "main" | "worker";
   stdlib?: boolean;
+  /** Extra Wren source compiled into the bootstrap after the stdlib/host
+   *  classes. Its declarations are visible to every interpret, and errors in
+   *  it are reported under module "stdlib" (see source-lines.ts), never at a
+   *  line of the caller's source. */
+  library?: string;
   write?: (text: string) => void;
   onError?: (type: number, module: string, line: number, message: string) => void;
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */

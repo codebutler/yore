@@ -45,6 +45,7 @@ export async function createTestVM(
   opts: {
     thread?: "main" | "worker";
     stdlib?: boolean;
+    library?: string;
     methods?: Record<string, (arg: string) => unknown>;
     binMethods?: Record<string, (arg: Uint8Array) => unknown>;
   } = {},
@@ -54,6 +55,7 @@ export async function createTestVM(
   const vm = await createVM({
     stdlib: opts.stdlib ?? false,
     thread: opts.thread,
+    ...(opts.library ? { library: opts.library } : {}),
     ...(opts.methods ? { methods: opts.methods } : {}),
     ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
     write: (text) => chunks.push(text),

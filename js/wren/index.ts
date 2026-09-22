@@ -60,7 +60,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     }
   };
   try {
-    const bootstrap = stdlib ? await stdlib.loadStdlibSource() : hostSource();
+    const base = stdlib ? await stdlib.loadStdlibSource() : hostSource();
+    // An embedder's own library (Wrench's generated object model) compiles
+    // with the bootstrap, so its frames are library frames too.
+    const bootstrap = opts.library ? `${base}\n${opts.library}` : base;
     // Caller source compiles after this many blank lines, above every
     // bootstrap line, so error records can say which one a frame is in.
     const bootstrapLines = lineCount(bootstrap);

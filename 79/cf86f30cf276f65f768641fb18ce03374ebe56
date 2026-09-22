@@ -1,0 +1,20 @@
+js/run-dialog.ts
+  s_8ffbdbb5d1efa4::t_79132cba5d18ac 524-531
+  s_8ffbdbb5d1efa4::t_79bc152321b335 519-523
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "79cf86f30cf276f65f768641fb18ce03374ebe56",
+  "prompts": {},
+  "sessions": {
+    "s_8ffbdbb5d1efa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "457f1e2f-649a-4564-8cb1-d086a9a7210d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

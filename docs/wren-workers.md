@@ -68,8 +68,12 @@ methods use it. The added local foreign call is included in the measurements.
 
 `RawHost_` and `__wren.takeError` are bridge internals. Scripts should use
 `Host`. Normal compiler/runtime error events keep their W0 type/module/line
-format. Existing stdlib stack-line offsets are preserved. Newly surfaced host
-errors include the Host wrapper frames and the calling script's original line.
+format, with one relabelling: caller source compiles after as many blank
+lines as the bootstrap occupies, so `createVM` can tell the two apart and
+reports bootstrap frames under module `stdlib` at their original lines, and
+caller frames under `main` at the caller's own lines
+(`js/wren/source-lines.ts`). Newly surfaced host errors include the Host
+wrapper frames and the calling script's original line.
 
 ## Measurements
 

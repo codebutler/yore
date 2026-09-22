@@ -97,9 +97,14 @@ function entryFor(stack: SlideStack, author: SlideDesignView): SlideEntry {
     setBgActive() {},
     setCardLabel() {},
     setLayerChip() {},
+    stageHost: {},
   } as unknown as SlideViewHandle;
   return {
-    win: {} as SlideWin,
+    win: {
+      frame: () => ({ width: 640, height: 400 }),
+      setGeometry() {},
+      sizeToContent() {},
+    } as unknown as SlideWin,
     view,
     driver: null,
     id: null,
@@ -166,4 +171,24 @@ test("duplicating a card commits the open text edit onto the source card", async
   expect(stack.current).toBe(1);
   expect(stack.cards[1].objects[0].id).not.toBe("text");
   expect(stack.cards[1].objects[0].content).toBe("Hello!");
+});
+
+test("play commits the open text edit before the author surface is hidden", async () => {
+  const { entry, driver } = await editingDriver();
+  driver.startPlay();
+  expect(entry.stack!.cards[0].objects[0].content).toBe("Hello!");
+  expect(entry.playState).toBeTruthy();
+  entry.playState?.stop();
+  expect(entry.playState).toBeNull();
+  expect(entry.stack!.cards[0].objects[0].content).toBe("Hello!");
+});
+
+test("a collab replace keeps the remote card after the local edit is finished", async () => {
+  const { entry, driver } = await editingDriver();
+  entry.endText?.();
+  expect(entry.stack!.cards[0].objects[0].content).toBe("Hello!");
+  entry.stack = deck();
+  entry.stack.cards[0].objects[0].content = "Remote";
+  await driver.applyCollab();
+  expect(entry.stack.cards[0].objects[0].content).toBe("Remote");
 });

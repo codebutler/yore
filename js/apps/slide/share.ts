@@ -51,6 +51,8 @@ export interface SlideShareEntry {
   applyCollab?: () => Promise<void> | void;
   /** Commit an in-progress stroke before remote cards replace the stack. */
   endPaint?: () => void;
+  /** Commit in-place text before remote cards replace the stack. */
+  endText?: () => void;
 }
 
 const collab = createYoreLink<SlideShareEntry>({
@@ -73,6 +75,11 @@ const collab = createYoreLink<SlideShareEntry>({
       entry.endPaint?.();
       applyingRemote = true;
       try {
+        // Close the editor while push() is suppressed and the local card is
+        // still current. Doing it earlier publishes the draft over the remote
+        // transaction; doing it after the replace lets dispose write that
+        // draft onto the remote card.
+        entry.endText?.();
         const stack = entry.stack;
         const cards = cloneJson(readUnits(yCards)) as Record<string, ShareUnit>; // { id: card }
         const bgs = cloneJson(readUnits(yBgs)) as Record<string, ShareUnit>; // { id: bg }

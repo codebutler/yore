@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
+import { signal } from "../reactive.ts";
 import { SlideObjectView } from "./slide-object-view.ts";
 import { SlidePaintLayer } from "./slide-paint-layer.ts";
 
@@ -49,4 +50,38 @@ test("SlidePaintLayer exposes layer-free immutable changes", () => {
   expect(seen).toEqual(["data:image/png;base64,AA=="]);
   expect(view.state.content.slidePaintLayer?.paint).toBeUndefined();
   mounted.dispose();
+});
+
+test("SlideObjectView editing is state; only text objects enter it; edits arrive as values", () => {
+  const text = { id: "t", kind: "text" as const, x: 0, y: 0, width: 80, height: 30, text: "Hi" };
+  const editing = signal(false);
+  const edits: string[] = [];
+  const view = new SlideObjectView(text).bindEditing(editing).onTextEdit((edit) => {
+    edits.push(edit.text);
+  });
+  const renderer = new RecordingRenderer();
+  const mounted = view.mount(renderer, "test");
+  expect(view.state.content.slideObject?.editing).toBeUndefined();
+  editing.set(true);
+  expect(view.state.content.slideObject?.editing).toBe(true);
+  renderer.emit({
+    type: "slide-text-edit",
+    id: view.id,
+    edit: { layer: "card", id: "t", text: "Hello", runs: [{ text: "Hello" }] },
+  });
+  expect(edits).toEqual(["Hello"]);
+  editing.set(false);
+  expect(view.state.content.slideObject?.editing).toBeUndefined();
+  mounted.dispose();
+
+  const button = new SlideObjectView({
+    id: "b",
+    kind: "button",
+    x: 0,
+    y: 0,
+    width: 80,
+    height: 30,
+    label: "Go",
+  }).editing(true);
+  expect(button.state.content.slideObject?.editing).toBeUndefined();
 });

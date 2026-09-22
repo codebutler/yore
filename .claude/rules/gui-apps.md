@@ -148,7 +148,12 @@ unwound into stores — the audit that closed it is the reference for what
   selection, marquee, eight-handle resize, grid snapping and immutable
   gesture proposals. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
-  its first content capabilities, behind Slide's `yore.slide.designSurface` flag.
+  its first content capabilities and, since S4, Slide's default author view
+  (`localStorage["yore.slide.designSurface"]="0"` opts back into the old
+  `Slide`-widget author path until S5 deletes it).
+  `SlideObjectView.bindEditing(signal)` edits a text object in place while it
+  is the `interact` item (the artboard un-clips; the item's own presses never
+  dismiss); the result arrives as an `onTextEdit` value.
 
 - **A Window IS its content root — style it in one chain.** `cx.window` is an
   ordinary widget for composition: `window.flexCol().fill().bg(windowColor())

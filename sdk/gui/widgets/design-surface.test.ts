@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { signal } from "../reactive.ts";
+import { Box } from "./box.ts";
 import { Button } from "./button.ts";
+import { Slider } from "./slider.ts";
 import {
   DesignSurface,
   type DesignChange,
@@ -106,6 +108,7 @@ test("selection retains real inert widgets; interact releases exactly one subtre
   s.tool.set({ kind: "interact", id: "b" });
   expect(wrappers.map((node) => node.state.semantics.inert)).toEqual([true, false]);
   expect(s.surface.childNodes[3].state.paint.pointerEvents).toBe("none");
+  expect(s.surface.childNodes[1].state.paint.pointerEvents).toBe("auto");
   s.tool.set({ kind: "pointer" });
   expect(wrappers.map((node) => node.state.semantics.inert)).toEqual([true, true]);
   expect(s.changes).toEqual([]);
@@ -251,4 +254,71 @@ test("topmost selectable content wins regardless of inertness or lock; only nons
   s.pointer("up", 50, 45);
   expect(s.selection.get()).toEqual(["under"]);
   s.mounted.dispose();
+});
+
+test("interact un-clips the artboard and the designated item's own press never dismisses", () => {
+  const s = setup();
+  let dismissed = 0;
+  s.surface.onDismiss(() => dismissed++);
+  expect(s.surface.state.layout.overflowX).toBe("hidden");
+  s.tool.set({ kind: "interact", id: "a" });
+  expect(s.surface.state.layout.overflowX).toBe("visible");
+  const bounds = { left: 0, top: 0, width: 200, height: 150, right: 200, bottom: 150 };
+  const press = (id: number, x: number, y: number) => {
+    s.renderer.commandResults.push({ type: "rect", rect: bounds });
+    s.renderer.emit({
+      type: "pointer",
+      id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: x,
+      clientY: y,
+      pressure: 0.5,
+      bounds,
+      modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+    });
+  };
+  // Inside the item's subtree but OUTSIDE its rectangle (a format bar).
+  const content = s.surface.childNodes[1].childNodes[0].childNodes[0];
+  press(content.id, 30, 80);
+  expect(dismissed).toBe(0);
+  // The artboard itself, outside the item.
+  press(s.surface.id, 150, 120);
+  expect(dismissed).toBe(1);
+  s.tool.set({ kind: "pointer" });
+  expect(s.surface.state.layout.overflowX).toBe("hidden");
+  s.mounted.dispose();
+});
+
+test("a 50-item switch is one renderer batch even with a Slider in the window", () => {
+  // The S3a regression: slider admission flushed once per child mutation,
+  // so replacing 50 children ran 154 flushes. Guard the count, not the clock.
+  const make = (prefix: string) =>
+    Array.from({ length: 50 }, (_, i) => ({
+      id: `${prefix}${i}`,
+      x: (i % 10) * 20,
+      y: Math.floor(i / 10) * 20,
+      width: 18,
+      height: 18,
+    }));
+  const items = signal<readonly DesignItem[]>(make("a"));
+  const surface = new DesignSurface()
+    .bindSize(signal({ width: 200, height: 150 }))
+    .bindSelection(signal<string[]>([]))
+    .bindTool(signal<DesignTool>({ kind: "pointer" }))
+    .bindItems(items, (item) => new Button(item.id));
+  const root = new Box().children([new Slider(1, 1, 40), surface]);
+  const renderer = new RecordingRenderer();
+  const mounted = root.mount(renderer, "test");
+  mounted.flush();
+  const before = renderer.batches.length;
+  items.set(make("b"));
+  mounted.flush();
+  expect(surface.childNodes[1].childNodes.length).toBe(50);
+  expect(renderer.batches.length - before).toBe(1);
+  mounted.dispose();
 });

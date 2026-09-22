@@ -91,7 +91,7 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import { CameraSource } from "../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "../terminal-surface.ts";
 import { DomSheetSurface } from "../sheet-surface.ts";
-import { DomSlidePaintLayer, renderSlideObject } from "./slide-content.ts";
+import { DomSlidePaintLayer, DomSlideObjectView } from "./slide-content.ts";
 import { DomSlideSurface } from "../slide-surface.ts";
 import { VectorCanvasSurface } from "../vector-canvas-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
@@ -183,6 +183,7 @@ interface Attachment {
   sheetSurface: DomSheetSurface | null;
   slideSurface: DomSlideSurface | null;
   slidePaintLayer: DomSlidePaintLayer | null;
+  slideObjectView: DomSlideObjectView | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   assistantCharacter: AssistantCharacterSurface | null;
   canvasSurface: DomCanvasSurface | null;
@@ -2630,7 +2631,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   if ("sheet" in changes && changes.sheet && attachment.sheetSurface) {
     attachment.sheetSurface.update(changes.sheet);
   }
-  if (changes.slideObject) renderSlideObject(attachment.element, changes.slideObject);
+  if (changes.slideObject) attachment.slideObjectView?.update(changes.slideObject);
   if (changes.slidePaintLayer) attachment.slidePaintLayer?.update(changes.slidePaintLayer);
   if ("slide" in changes && changes.slide && attachment.slideSurface) {
     attachment.slideSurface.update(changes.slide);
@@ -3048,6 +3049,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     sheetSurface: null,
     slideSurface: null,
     slidePaintLayer: null,
+    slideObjectView: null,
     vectorCanvasSurface: null,
     assistantCharacter: null,
     canvasSurface: null,
@@ -3161,6 +3163,17 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     });
     attachment.sheetSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "slide-object" && snapshot.state.content.slideObject) {
+    const view = new DomSlideObjectView(
+      attachment.element,
+      snapshot.state.content.slideObject,
+      (edit) => {
+        tree.events({ type: "slide-text-edit", id: attachment.id, edit });
+      },
+    );
+    attachment.slideObjectView = view;
+    attachment.capabilityDisposers.push(() => view.dispose());
   }
   if (snapshot.kind === "slide-paint-layer" && snapshot.state.content.slidePaintLayer) {
     const surface = new DomSlidePaintLayer(

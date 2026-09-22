@@ -380,5 +380,6 @@ export type {
   DesignContextMenu,
 } from "./widgets/design-surface.ts";
 export { SlideObjectView } from "./widgets/slide-object-view.ts";
+export { nudge as nudgeDesignItems } from "./design-surface-geom.ts";
 export { SlidePaintLayer } from "./widgets/slide-paint-layer.ts";
 export type { SlidePaintLayerState, SlidePaintLayerChange } from "./widgets/slide-paint-layer.ts";

@@ -378,6 +378,61 @@ export function createSlideItemsOf(): (
   };
 }
 
+/**
+ * The composed DesignSurface author view is the default (S4). The original
+ * author path stays reachable with `localStorage["yore.slide.designSurface"]="0"`
+ * until S5 deletes it.
+ */
 export function slideDesignSurfaceEnabled(value: string | null): boolean {
-  return value === "1";
+  return value !== "0";
+}
+
+/** The author view's keyboard commands, as values the driver can apply. */
+export type SlideAuthorKeyCommand =
+  | { readonly type: "undo" }
+  | { readonly type: "redo" }
+  | { readonly type: "delete" }
+  | {
+      readonly type: "nudge";
+      readonly dx: number;
+      readonly dy: number;
+      readonly resize: boolean;
+      readonly fine: boolean;
+    };
+
+export interface SlideAuthorKey {
+  readonly key: string;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly inText: boolean;
+  readonly inLocalControl?: boolean;
+}
+
+const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
+/**
+ * Typing always wins: nothing here fires while a text field, an in-place text
+ * edit or a control that owns its own keys (a slider) has the input. Arrows
+ * follow the geometry leaf's nudge rules: one grid step, Shift resizes from
+ * the south-east corner, Ctrl forces one pixel.
+ */
+export function slideAuthorKeyCommand(event: SlideAuthorKey): SlideAuthorKeyCommand | null {
+  if (event.inText || event.inLocalControl || event.alt) return null;
+  const mod = event.ctrl || event.meta;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (mod && key === "z") return { type: event.shift ? "redo" : "undo" };
+  if (mod && key === "y") return { type: "redo" };
+  if (event.meta) return null;
+  if (!mod && (key === "Delete" || key === "Backspace")) return { type: "delete" };
+  const arrow = ARROWS[key];
+  if (arrow)
+    return { type: "nudge", dx: arrow[0], dy: arrow[1], resize: event.shift, fine: event.ctrl };
+  return null;
 }

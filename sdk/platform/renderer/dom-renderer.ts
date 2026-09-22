@@ -134,6 +134,7 @@ import { attachDomTooltip, installDomTooltips } from "./dom-tooltips.ts";
 import { paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
 import { installDomWindowEffects, registerDomWindowEffectIdentity } from "./dom-window-effects.ts";
+import { Z_LAYERS } from "../z-bands.ts";
 import type {
   CheckControlEffect,
   CheckControlResult,
@@ -670,15 +671,26 @@ class DomTree {
   checkProjectionIssuedRevision = 0;
   stopped = false;
 
+  /** Widgets adopted by another tree, keyed to the tree that took them. Their
+   *  native listeners were bound here and still report to this tree, which
+   *  forwards those events to the widget's current tree. */
+  readonly forwarded = new Map<WidgetId, DomTree>();
+  readonly events: WidgetEventSink;
+
   constructor(
     readonly rootId: WidgetId,
     readonly target: EventRouteRoot,
-    readonly events: WidgetEventSink,
+    sink: WidgetEventSink,
     readonly inputs: WidgetHostInputSink,
     readonly keyboardDelivery: RendererInputConfig["keyboardDelivery"],
     readonly styleElement: HTMLStyleElement,
     readonly inputBoundary?: EventRouteRoot,
   ) {
+    this.events = (event) => {
+      const to = "id" in event ? this.forwarded.get(event.id) : undefined;
+      if (!to) return sink(event);
+      return to.stopped ? { type: "ignored" } : to.events(event);
+    };
     this.resizeObserver = new ResizeObserver((entries) => {
       if (this.stopped) return;
       for (const entry of entries) {
@@ -705,6 +717,109 @@ class DomTree {
 }
 
 const mountedTrees = new Set<DomTree>();
+
+// ── Cross-tree adoption ─────────────────────────────────────────────────────
+//
+// Every application window is its own tree. When a widget moves from one
+// window to another (a dock panel floating out into a tool window and back),
+// the kernel releases it from the old tree with `preserve` and the new tree
+// realizes it. Building fresh elements there would lose everything the DOM
+// alone holds — scroll offsets, focus, a caret, a half-typed field, canvas
+// pixels. Instead the new tree ADOPTS the live subtree: the attachments move
+// across and the element is re-parented with `moveBefore` while both ends are
+// connected, so that state survives. A preserved subtree nobody adopts by the
+// next microtask is forgotten as before.
+
+/** Released-with-`preserve` subtrees awaiting adoption, keyed to their tree. */
+const preservedSubtrees = new Map<WidgetId, DomTree>();
+
+function subtreeOf(tree: DomTree, id: WidgetId, out: Attachment[] = []): Attachment[] {
+  const attachment = tree.attachments.get(id);
+  if (!attachment) return out;
+  out.push(attachment);
+  for (const child of attachment.children) subtreeOf(tree, child, out);
+  return out;
+}
+
+/** The other live tree still holding `id`, if its subtree can move. Window
+ *  frames and bodies never move between trees. */
+function adoptionSource(tree: DomTree, id: WidgetId): DomTree | null {
+  const candidates = [preservedSubtrees.get(id), ...mountedTrees];
+  for (const other of candidates) {
+    if (!other || other === tree || other.stopped) continue;
+    const attachment = other.attachments.get(id);
+    if (!attachment) continue;
+    if (other.rootId === id || attachment.windowFrame || attachment.kind === "window-body")
+      return null;
+    return other;
+  }
+  return null;
+}
+
+/** Move `id`'s attachment subtree from `from` into `tree`. The elements stay
+ *  where they are until the caller places the root. */
+function adoptSubtree(tree: DomTree, from: DomTree, id: WidgetId): Attachment {
+  const moved = subtreeOf(from, id);
+  const root = moved[0]!;
+  if (root.parent !== null) {
+    const oldParent = from.attachments.get(root.parent);
+    if (oldParent) oldParent.children = oldParent.children.filter((child) => child !== id);
+    root.parent = null;
+  }
+  for (const attachment of moved) {
+    const element = attachment.element;
+    for (const [pointerId, record] of from.genericPointerCaptures) {
+      if (record.attachment !== attachment) continue;
+      from.genericPointerCaptures.delete(pointerId);
+      if (element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
+    }
+    for (const [pointerId, track] of from.drags)
+      if (track.attachment === attachment) from.drags.delete(pointerId);
+    for (const [pointerId, pending] of from.nativeButtonPointers)
+      if (pending.attachment === attachment) from.nativeButtonPointers.delete(pointerId);
+    for (const [pointerId, pending] of from.nativeCheckPointers)
+      if (pending.attachment === attachment) from.nativeCheckPointers.delete(pointerId);
+    from.suppressedClicks.delete(attachment.id);
+    if (attachment.interactions.resize) {
+      from.resizeObserver.unobserve(element);
+      tree.resizeObserver.observe(element);
+    }
+    if (attachment.contentRoot && from.surfaceRoots.delete(attachment.contentRoot))
+      tree.surfaceRoots.add(attachment.contentRoot);
+    from.attachments.delete(attachment.id);
+    from.elements.delete(element);
+    if (attachment.windowContent) from.elements.delete(attachment.windowContent);
+    tree.attachments.set(attachment.id, attachment);
+    tree.elements.set(element, attachment.id);
+    if (attachment.windowContent) tree.elements.set(attachment.windowContent, attachment.id);
+    // Listeners bound in `from` keep reporting there; send them on.
+    from.forwarded.set(attachment.id, tree);
+    tree.forwarded.delete(attachment.id);
+  }
+  if (preservedSubtrees.get(id) === from) preservedSubtrees.delete(id);
+  return root;
+}
+
+/** Hold a subtree released with `preserve` for one microtask, in case another
+ *  tree adopts it; forget it after that. */
+function preserveSubtree(tree: DomTree, id: WidgetId): void {
+  const attachment = tree.attachments.get(id);
+  if (!attachment || attachment.windowFrame || attachment.kind === "window-body") {
+    forget(tree, id, true);
+    return;
+  }
+  if (attachment.parent !== null) {
+    const parent = tree.attachments.get(attachment.parent);
+    if (parent) parent.children = parent.children.filter((child) => child !== id);
+    attachment.parent = null;
+  }
+  preservedSubtrees.set(id, tree);
+  queueMicrotask(() => {
+    if (preservedSubtrees.get(id) !== tree) return;
+    preservedSubtrees.delete(id);
+    if (!tree.stopped) forget(tree, id, true);
+  });
+}
 
 function nativeCheckObservations(tree: DomTree, source: Attachment): CheckObservation[] {
   const input = nativeControl(source);
@@ -966,7 +1081,7 @@ function ensurePortalRoot(tree: DomTree): HTMLElement {
   root.dataset.yoreRetainedPortal = "";
   root.style.position = "fixed";
   root.style.inset = "0";
-  root.style.zIndex = "110000";
+  root.style.zIndex = String(Z_LAYERS.menu);
   root.style.pointerEvents = "none";
   projectProgressMotion(root, tree.reducedMotion);
   const style = document.createElement("style");
@@ -2988,9 +3103,20 @@ function bindWindowFrameChildren(
   attachment.windowBody = directBodies.length === 1 ? directBodies[0] : null;
 }
 
+/** Drop a pending preserve when `tree` is realizing `id` again. Leaving the
+ *  entry would let its microtask forget the live attachment. */
+export function claimPreservedSubtree<T>(pending: Map<WidgetId, T>, id: WidgetId, tree: T): void {
+  if (pending.get(id) === tree) pending.delete(id);
+}
+
 function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
-  const existing = tree.attachments.get(snapshot.id);
+  let existing = tree.attachments.get(snapshot.id);
+  if (!existing) {
+    const source = adoptionSource(tree, snapshot.id);
+    if (source) existing = adoptSubtree(tree, source, snapshot.id);
+  }
   if (existing) {
+    claimPreservedSubtree(preservedSubtrees, snapshot.id, tree);
     complete(tree, existing, snapshot);
     return existing;
   }
@@ -3731,6 +3857,8 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   tree.elements.delete(attachment.element);
   realizedWidgetIds.delete(attachment.element);
   tree.attachments.delete(id);
+  tree.forwarded.delete(id);
+  for (const other of mountedTrees) if (other.forwarded.size) other.forwarded.delete(id);
 }
 
 function retainedEmbed(embed: EmbedInfo & { readonly double?: boolean }): RichTextEmbedInfo & {
@@ -5774,9 +5902,20 @@ export class DomWidgetRenderer
       if (patch.type !== "children") continue;
       for (const child of patch.children) futureParents.set(child.id, patch.id);
     }
+    // A widget moving to another window keeps its element connected until
+    // that window adopts it (see preserveSubtree), so its old parent must not
+    // detach it here.
     for (const patch of patches) {
+      if (patch.type === "release" && patch.preserve && !futureParents.has(patch.id))
+        futureParents.set(patch.id, patch.id);
+    }
+    for (const patch of patches) {
+      if (patch.type === "release" && patch.preserve) {
+        preserveSubtree(tree, patch.id);
+        continue;
+      }
       if (patch.type === "dispose" || patch.type === "release") {
-        forget(tree, patch.id, patch.type === "release" && patch.preserve);
+        forget(tree, patch.id, false);
         continue;
       }
       const current = attachment(tree, patch.id);

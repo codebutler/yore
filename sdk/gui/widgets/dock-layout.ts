@@ -1,11 +1,12 @@
 // Retained DockLayout widget (Wrench roadmap I6; auto-hide and named modes,
-// I11 D1).
+// I11 D1; floating tool windows, I11 D2).
 
 import {
   readPersistentValue,
   writePersistentValue,
 } from "../../platform/renderer/persistent-storage.ts";
 import type { Rect } from "../../platform/renderer/types.ts";
+import { viewport } from "../../platform/viewport.ts";
 import {
   DOCK_GUIDE_SIZE,
   DOCK_MIN_PX,
@@ -13,15 +14,21 @@ import {
   activatePanel,
   autoHideExtent,
   autoHideSideOf,
+  clampFloatRect,
   closePanel,
+  dockFloating,
   dockPanel,
   dropRect,
+  floatPanel,
+  floatingOf,
   groupsIn,
   guidesAt,
   hasCenter,
   hitTest,
   isPanelOpen,
   isPanelVisible,
+  moveFloating,
+  nearestSide,
   nodeAt,
   parse,
   pathOfPanel,
@@ -33,6 +40,7 @@ import {
   serialize,
   showPanel,
   unpinPanel,
+  type DockFloatRect,
   type DockHitRects,
   type DockLayoutValue,
   type DockPath,
@@ -44,13 +52,16 @@ import {
   type DropTarget,
 } from "../dock-layout-model.ts";
 import type { Dispose } from "../widget-kernel.ts";
-import type { MenuItem } from "../menu.ts";
+import { openContextMenu, type MenuItem } from "../menu.ts";
+import { Z_BANDS } from "../floating-layer.ts";
 import { computed, effect, signal, untrack, type ReadSignal, type Signal } from "../reactive.ts";
 import { createSplitDivider, type SplitDivider } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { DockPanelFrame, type DockPanelGrip } from "./dock-panel-frame.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
+import { Surface } from "./surface.ts";
+import { Window } from "./window.ts";
 import {
   type Widget,
   accentColor,
@@ -89,6 +100,37 @@ export interface DockLayoutOptions {
 
 /** The mode a DockLayout starts in; `defaultLayout` is its default. */
 export const DOCK_DEFAULT_MODE = "default";
+
+/** What a DockLayout asks of its shell to float a panel. */
+export interface DockFloatRequest {
+  /** The window the DockLayout lives in. The tool window stays above it,
+   *  hides while it is minimized or hidden, and closes with it. */
+  readonly owner: Window;
+  readonly panel: string;
+  readonly title: string;
+  readonly icon?: string;
+  /** The tool window's frame, in desktop pixels. */
+  readonly rect: DockFloatRect;
+  /** The tool window's close button was pressed: the DockLayout docks the
+   *  panel back where it floated from, then closes the window. */
+  readonly onClose: () => void;
+  /** False for a float reopened from a saved layout: its first show must
+   *  leave focus with the owner. A float the user just asked for omits this. */
+  readonly focus?: boolean;
+  /** The owner window is closing. Drop the float without docking it, so the
+   *  persisted arrangement stays floating. */
+  readonly onOwnerClose?: () => void;
+}
+
+/** Mounts and closes floating tool windows. `sdk/gui` cannot mount a window,
+ *  so the program shell supplies one — `floatDockPanel` in js/gui-app.ts. */
+export interface DockFloatHost {
+  /** Mount an empty tool window; the DockLayout fills it. */
+  open(request: DockFloatRequest): Promise<Window>;
+  /** Close a tool window the DockLayout no longer needs. Its content has
+   *  already moved out. */
+  close(window: Window): void;
+}
 
 interface PanelEntry {
   readonly spec: DockPanelSpec;
@@ -144,6 +186,42 @@ interface ModeState {
   readonly value: Signal<DockLayoutValue>;
 }
 
+/** A floating panel's tool window. `window` is null while it mounts. */
+interface FloatShell {
+  readonly panel: string;
+  window: Window | null;
+  body: Box | null;
+  toolRow: Box | null;
+  /** The geometry last applied to or reported by the window. */
+  rect: DockFloatRect;
+  /** The layout value this open started against. A later value (close, pin,
+   *  reset, re-dock) means the open must not float the panel when it resolves. */
+  epoch: DockLayoutValue;
+  readonly disposers: Dispose[];
+  closed: boolean;
+}
+
+/** A titlebar drag of a floating tool window, over this layout. */
+interface FloatDragState {
+  readonly panel: string;
+  readonly startX: number;
+  readonly startY: number;
+  rects: DockHitRects;
+  target: DropTarget | null;
+  cancelled: boolean;
+  releaseEscape: (() => void) | null;
+}
+
+/** The drag overlay: guide compass, drop tint, and ghost, on a body-level
+ *  surface in the `dockGuide` band, so it paints over floating tool windows
+ *  too. Coordinates are client pixels. */
+interface GuideOverlay {
+  readonly surface: Surface;
+  readonly tint: Box;
+  readonly ghost: Box;
+  readonly buttons: Map<string, Box>;
+}
+
 interface FlyoutState {
   readonly panel: string;
   /** False while shown by hover alone: leaving it closes it. */
@@ -157,6 +235,8 @@ interface DragState {
   readonly startX: number;
   readonly startY: number;
   readonly strip: Rect | null;
+  /** The dragged group's size — a float torn off here opens at it. */
+  size: { width: number; height: number };
   phase: "armed" | "dragging" | "cancelled";
   rects: DockHitRects | null;
   target: DropTarget | null;
@@ -169,6 +249,12 @@ const HOVER_OPEN_MS = 300;
 const HOVER_CLOSE_MS = 400;
 const SLIDE_MS = 150;
 const STRIP_PX = 22;
+/** Tool-window chrome above the panel body: the compact utility titlebar
+ *  plus the frame's top border. */
+const FLOAT_TITLE_PX = 16;
+const FLOAT_DEFAULT = { width: 240, height: 320 };
+/** How far past the layout's edge a released drag must be to float. */
+const FLOAT_MARGIN = 8;
 const GUIDE_ICON: Record<DockSide | "center", string> = {
   left: "arrow-left",
   right: "arrow-right",
@@ -190,6 +276,41 @@ function toDockRect(rect: Rect): DockRect {
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
+function rectOf(rect: DockFloatRect): DockFloatRect {
+  return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+}
+
+/** Where a panel sits, ignoring siblings that moved. Two docked panels on the
+ *  same edge share a home, so one of them floating does not look like the
+ *  other moved. */
+function panelHome(value: DockLayoutValue, panel: string): string {
+  if (floatingOf(value, panel)) return "floating";
+  const side = autoHideSideOf(value, panel);
+  if (side) return `strip:${side}`;
+  if (isPanelVisible(value, panel)) return `docked:${nearestSide(value.root, panel)}`;
+  return "closed";
+}
+
+/** A float that has not opened yet is abandoned when that panel is pinned,
+ *  unpinned, moved to another edge, or closed. An explicit float of a panel
+ *  that was already closed is the request itself, so it stays pending while
+ *  the panel remains closed. Another panel's float, a tab, or a splitter
+ *  leaves this panel's home alone. Reset and mode switches abandon opening
+ *  floats separately. */
+function pendingFloatSuperseded(
+  start: DockLayoutValue,
+  current: DockLayoutValue,
+  panel: string,
+): boolean {
+  if (floatingOf(current, panel)) return false;
+  if (!isPanelOpen(start, panel)) return isPanelOpen(current, panel);
+  return panelHome(start, panel) !== panelHome(current, panel);
+}
+
+function sameRect(a: DockFloatRect, b: DockFloatRect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
 function targetKey(target: DropTarget): string {
   return target.kind === "group"
     ? `group:${target.groupPath.join(".")}:${target.zone}`
@@ -209,17 +330,24 @@ function targetKey(target: DropTarget): string {
  *  edge. Hovering or pressing the strip tab slides the panel out over the
  *  layout; an outside press or Escape slides it back; its pushpin docks it
  *  where it was. Named modes (`options.modes` + `setMode`) keep one
- *  arrangement each. */
+ *  arrangement each.
+ *
+ *  Floating: once the shell supplies a `floatHost` (js/gui-app.ts's
+ *  `floatDockPanel`), a panel dragged out past the layout's edge — or floated
+ *  from its header menu — moves into its own tool window, the same live
+ *  content re-parented in. Dragging that window's titlebar back over the
+ *  layout brings up the compass; dropping on a guide docks it there. Its close
+ *  button and Escape dock it where it floated from. */
 export class DockLayout extends Box {
   readonly #options: DockLayoutOptions;
   readonly #panels = new Map<string, PanelEntry>();
   readonly #centerSlot: Box;
   readonly #shellHost: Box;
   readonly #park: Box;
-  readonly #guideLayer: Box;
-  readonly #tint: Box;
-  readonly #ghost: Box;
-  readonly #guideButtons = new Map<string, Box>();
+  /** Where a floating panel's live host waits until its tool window exists.
+   *  Not display:none — a parked host would drop scroll, focus, and caret. */
+  readonly #floatHold: Box;
+  #guides: GuideOverlay | null = null;
   readonly #stage: Box;
   readonly #strips: Record<DockSide, Box>;
   readonly #stripTabs = new Map<string, Box>();
@@ -237,6 +365,9 @@ export class DockLayout extends Box {
   #onLayoutChange: ((value: DockLayoutValue) => void) | null = null;
   #drag: DragState | null = null;
   #rendered: DockLayoutValue | null = null;
+  #floatHost: DockFloatHost | null = null;
+  readonly #floats = new Map<string, FloatShell>();
+  #floatDrag: FloatDragState | null = null;
 
   constructor(options: DockLayoutOptions) {
     super();
@@ -273,23 +404,8 @@ export class DockLayout extends Box {
       .children([this.#strips.left, this.#stage, this.#strips.right]);
     this.#centerSlot = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
     this.#park = new Box().hidden();
-    this.#tint = new Box().absolute().bg(accentColor(0.22)).border(accentColor(0.7)).hidden();
-    this.#ghost = new Box()
-      .absolute()
-      .w(120)
-      .h(72)
-      .border(accentColor(0.9), 2, "dashed")
-      .bg(accentColor(0.08))
-      .hidden();
-    this.#guideLayer = new Box()
-      .absolute()
-      .inset(0)
-      .noPointer()
-      .z(20)
-      .ariaHidden()
-      .hidden()
-      .children([this.#tint, this.#ghost]);
-    this.children([this.#strips.top, middle, this.#strips.bottom, this.#park, this.#guideLayer]);
+    this.#floatHold = new Box().absolute().inset(0).visibility("hidden").pointerEvents("none");
+    this.children([this.#strips.top, middle, this.#strips.bottom, this.#park, this.#floatHold]);
 
     // Only the current mode's value is a dependency: building a panel's
     // content must not subscribe the render to whatever signals it reads.
@@ -300,8 +416,12 @@ export class DockLayout extends Box {
       }),
     );
     this.own(() => this.#endDrag());
+    this.own(() => this.#endFloatDrag());
     this.own(() => this.#closeFlyout({ animate: false }));
+    // Floats open once the layout is in a window (they need an owner).
+    this.afterMount(() => this.#syncFloats(this.value()));
     this.own(() => {
+      for (const shell of this.#floats.values()) this.#closeFloat(shell);
       for (const entry of this.#panels.values()) {
         entry.host.dispose();
         for (const tool of entry.tools ?? []) tool.dispose();
@@ -334,6 +454,15 @@ export class DockLayout extends Box {
     return this;
   }
 
+  /** Let panels float in tool windows the shell mounts. Without a host there
+   *  is no Float affordance, and a drag released outside the layout is
+   *  cancelled as before. */
+  floatHost(host: DockFloatHost | null): this {
+    this.#floatHost = host;
+    if (this.lifecycle === "mounted") this.#syncFloats(this.value());
+    return this;
+  }
+
   // ── Commands ──────────────────────────────────────────────────────────────
 
   /** Open a panel: reopen a closed one where it last sat, activate a docked
@@ -341,6 +470,10 @@ export class DockLayout extends Box {
   show(id: string): this {
     if (autoHideSideOf(this.value(), id)) {
       this.#openFlyout(id, "command");
+      return this;
+    }
+    if (floatingOf(this.value(), id)) {
+      this.#floats.get(id)?.window?.activate();
       return this;
     }
     return this.#apply((value) => showPanel(value, id, this.#mode_().defaultLayout));
@@ -369,8 +502,32 @@ export class DockLayout extends Box {
     return this.#apply((value) => unpinPanel(value, id, this.#mode_().defaultLayout));
   }
 
+  /** Float a panel in its own tool window at `rect` (desktop pixels) — by
+   *  default just off where it is docked. Needs a `floatHost`. */
+  float(id: string, rect?: DockFloatRect): this {
+    if (!this.#floatHost || !this.#panels.has(id)) return this;
+    const target = rect ?? this.#defaultFloatRect(id);
+    if (floatingOf(this.value(), id)) {
+      return this.#apply((value) => floatPanel(value, id, target));
+    }
+    this.#beginFloat(id, target);
+    return this;
+  }
+
+  /** Dock a floating or auto-hidden panel back where it came from. */
+  dock(id: string): this {
+    if (autoHideSideOf(this.value(), id)) return this.unpin(id);
+    return this.#apply((value) => dockFloating(value, id, null, this.#mode_().defaultLayout));
+  }
+
+  /** Whether a panel is floating in a tool window. */
+  isFloating(id: string): ReadSignal<boolean> {
+    return computed(() => floatingOf(this.#signal().get(), id) !== null);
+  }
+
   /** Restore the current mode's default arrangement. */
   reset(): this {
+    this.#abandonOpeningFloats();
     const { defaultLayout } = this.#mode_();
     return this.#apply(() => reconcile(defaultLayout, [...this.#panels.keys()], defaultLayout));
   }
@@ -387,6 +544,7 @@ export class DockLayout extends Box {
     if (!this.#modes.has(name)) throw new Error(`unknown dock mode "${name}"`);
     if (name === untrack(() => this.#mode.get())) return this;
     this.#closeFlyout({ animate: false });
+    this.#abandonOpeningFloats();
     this.#mode.set(name);
     return this;
   }
@@ -503,6 +661,19 @@ export class DockLayout extends Box {
         else moves.push(this.#buildPinned(panel, side, autoHideExtent(value, panel)));
       }
     }
+    // Floating panels whose tool window is up move into it. Until that window
+    // exists, stage the live host in the float hold (attached, not
+    // display:none) so a restored float keeps scroll, focus, and caret.
+    for (const entry of value.floating) {
+      const shell = this.#floats.get(entry.panel);
+      const panelEntry = this.#panels.get(entry.panel);
+      if (shell?.body) moves.push(() => this.#placeFloating(shell));
+      else if (panelEntry?.built) {
+        moves.push(() => {
+          if (panelEntry.host.parent !== this.#floatHold) this.#floatHold.child(panelEntry.host);
+        });
+      }
+    }
     if (moves.length) {
       this.flush();
       for (const move of moves) move();
@@ -512,7 +683,10 @@ export class DockLayout extends Box {
     // that held it is disposed.
     for (const entry of this.#panels.values()) {
       const id = entry.spec.id;
-      const held = isPanelVisible(value, id) || (autoHideSideOf(value, id) && this.#pinned.has(id));
+      const held =
+        isPanelVisible(value, id) ||
+        (autoHideSideOf(value, id) && this.#pinned.has(id)) ||
+        floatingOf(value, id) !== null;
       if (entry.built && !held && entry.host.parent !== this.#park) this.#park.child(entry.host);
     }
     const kept = new Set(next.values());
@@ -530,6 +704,7 @@ export class DockLayout extends Box {
       shell.container.dispose();
     }
     this.#syncStrips(value);
+    this.#syncFloats(value);
   }
 
   /** Reuse order: the same node object (an untouched subtree, kept whole);
@@ -651,6 +826,7 @@ export class DockLayout extends Box {
         const path = pathOfPanel(this.value().root, panel);
         if (path) this.#apply((value) => reorderTab(value, path, panel, index));
       })
+      .onMenu((panel, x, y) => this.#openPanelMenu(panel, x, y))
       .onGrip((sample) => this.#onGrip(sample));
     // The panels' content is adopted in the render's second phase.
     return frame;
@@ -955,6 +1131,7 @@ export class DockLayout extends Box {
       .autoHidden()
       .onPin((id) => this.unpin(id))
       .onClose((id) => this.close(id))
+      .onMenu((id, x, y) => this.#openPanelMenu(id, x, y))
       .onGrip((sample) => this.#onGrip(sample));
     const container = new Box()
       .absolute()
@@ -1217,6 +1394,7 @@ export class DockLayout extends Box {
         startX: sample.x,
         startY: sample.y,
         strip,
+        size: FLOAT_DEFAULT,
         phase: "armed",
         rects: null,
         target: null,
@@ -1237,17 +1415,40 @@ export class DockLayout extends Box {
     if (drag.phase === "dragging") this.#trackDrag(drag, sample.x, sample.y);
 
     if (sample.phase === "up") {
-      const target = drag.phase === "dragging" ? drag.target : null;
+      const dragging = drag.phase === "dragging";
+      const target = dragging ? drag.target : null;
+      const floats = dragging && !target && this.#outside(drag.rects, sample.x, sample.y);
       const panel = drag.panel;
+      const size = drag.size;
       this.#endDrag();
       if (target) this.#apply((value) => dockPanel(value, panel, target));
+      else if (floats) {
+        this.float(panel, {
+          x: sample.x - 30,
+          y: sample.y - Math.round(FLOAT_TITLE_PX / 2),
+          width: size.width,
+          height: size.height + FLOAT_TITLE_PX,
+        });
+      }
     }
   }
 
-  #beginDrag(drag: DragState): void {
-    drag.phase = "dragging";
+  /** Released outside the layout, far enough to mean "tear it off". Only
+   *  meaningful with a float host. */
+  #outside(rects: DockHitRects | null, x: number, y: number): boolean {
+    if (!rects || !this.#floatHost) return false;
+    const { left, top, width, height } = rects.bounds;
+    return (
+      x < left - FLOAT_MARGIN ||
+      y < top - FLOAT_MARGIN ||
+      x > left + width + FLOAT_MARGIN ||
+      y > top + height + FLOAT_MARGIN
+    );
+  }
+
+  #measureRects(): DockHitRects {
     const root = this.value().root;
-    drag.rects = {
+    return {
       bounds: toDockRect(this.measure()),
       center: toDockRect(this.#centerSlot.measure()),
       groups: groupsIn(root).flatMap(({ path, group }) => {
@@ -1255,8 +1456,19 @@ export class DockLayout extends Box {
         return shell ? [{ path, rect: toDockRect(shell.widget.measure()) }] : [];
       }),
     };
-    this.#guideLayer.hidden(false);
-    this.#ghost.hidden(false);
+  }
+
+  #beginDrag(drag: DragState): void {
+    drag.phase = "dragging";
+    drag.rects = this.#measureRects();
+    // A panel torn off opens at its group's size.
+    const path = pathOfPanel(this.value().root, drag.panel);
+    const group = path
+      ? drag.rects.groups.find((entry) => entry.path.join(".") === path.join("."))
+      : undefined;
+    if (group && group.rect.width > 0 && group.rect.height > 0)
+      drag.size = { width: group.rect.width, height: group.rect.height };
+    this.#openGuides();
     if (this.environment) {
       drag.releaseEscape = this.environment.services.keyboard.push(
         "dock-drag",
@@ -1265,7 +1477,7 @@ export class DockLayout extends Box {
           if (this.#drag === drag) {
             drag.phase = "cancelled";
             drag.target = null;
-            this.#hideGuides();
+            this.#closeGuides();
           }
           return true;
         },
@@ -1278,16 +1490,61 @@ export class DockLayout extends Box {
     const rects = drag.rects;
     if (!rects) return;
     const ownStrip = drag.strip !== null && inside(drag.strip, x, y, 2);
-    const guides = ownStrip ? [] : guidesAt(rects, x, y);
     drag.target = ownStrip ? null : hitTest(rects, x, y);
-    const originX = rects.bounds.left;
-    const originY = rects.bounds.top;
+    const tearing = !drag.target && this.#outside(rects, x, y);
+    this.#paintGuides(rects, ownStrip ? [] : guidesAt(rects, x, y), drag.target, {
+      x,
+      y,
+      size: tearing ? drag.size : null,
+    });
+  }
 
+  #endDrag(): void {
+    const drag = this.#drag;
+    if (!drag) return;
+    this.#drag = null;
+    drag.releaseEscape?.();
+    this.#closeGuides();
+  }
+
+  // ── Guide overlay ─────────────────────────────────────────────────────────
+
+  #openGuides(): void {
+    if (this.#guides || !this.environment) return;
+    const tint = new Box().absolute().bg(accentColor(0.22)).border(accentColor(0.7)).hidden();
+    const ghost = new Box()
+      .absolute()
+      .w(120)
+      .h(72)
+      .border(accentColor(0.9), 2, "dashed")
+      .bg(accentColor(0.08))
+      .hidden();
+    const surface = new Surface()
+      .fixed()
+      .inset(0)
+      .noPointer()
+      .z(Z_BANDS.dockGuide)
+      .ariaHidden()
+      .children([tint, ghost]);
+    surface.open(this.environment);
+    this.#guides = { surface, tint, ghost, buttons: new Map() };
+  }
+
+  /** Show `guides`, tint `target`'s drop area, and put the ghost by the
+   *  pointer — window-sized when the drop would tear the panel off. */
+  #paintGuides(
+    rects: DockHitRects,
+    guides: readonly { target: DropTarget; rect: DockRect }[],
+    target: DropTarget | null,
+    ghost: { x: number; y: number; size: { width: number; height: number } | null } | null,
+  ): void {
+    const overlay = this.#guides;
+    if (!overlay) return;
     const wanted = new Set<string>();
     for (const guide of guides) {
       const key = targetKey(guide.target);
       wanted.add(key);
-      let button = this.#guideButtons.get(key);
+      let button = overlay.buttons.get(key);
       if (!button) {
         const zone = guide.target.kind === "group" ? guide.target.zone : guide.target.side;
         button = new Box()
@@ -1300,43 +1557,386 @@ export class DockLayout extends Box {
           .border(accentColor(0.8))
           .shadow(accentColor(0.35), 0, 1, 4)
           .child(new Icon(GUIDE_ICON[zone]).w(16).h(16));
-        this.#guideButtons.set(key, button);
-        this.#guideLayer.child(button);
+        overlay.buttons.set(key, button);
+        overlay.surface.child(button);
       }
-      const hot = drag.target !== null && targetKey(drag.target) === key;
+      const hot = target !== null && targetKey(target) === key;
       button
-        .left(guide.rect.left - originX)
-        .top(guide.rect.top - originY)
+        .left(guide.rect.left)
+        .top(guide.rect.top)
         .bg(hot ? accentColor(0.55) : windowColor())
         .hidden(false);
     }
-    for (const [key, button] of this.#guideButtons) if (!wanted.has(key)) button.hidden();
+    for (const [key, button] of overlay.buttons) if (!wanted.has(key)) button.hidden();
 
-    const area = drag.target ? dropRect(rects, drag.target) : null;
+    const area = target ? dropRect(rects, target) : null;
     if (area) {
-      this.#tint
-        .left(area.left - originX)
-        .top(area.top - originY)
-        .w(area.width)
-        .h(area.height)
+      overlay.tint.left(area.left).top(area.top).w(area.width).h(area.height).hidden(false);
+    } else overlay.tint.hidden();
+    if (ghost) {
+      const size = ghost.size ?? { width: 120, height: 72 };
+      overlay.ghost
+        .left(ghost.x + (ghost.size ? -30 : 10))
+        .top(ghost.y + (ghost.size ? -Math.round(FLOAT_TITLE_PX / 2) : 10))
+        .w(size.width)
+        .h(size.height + (ghost.size ? FLOAT_TITLE_PX : 0))
         .hidden(false);
-    } else this.#tint.hidden();
-    this.#ghost.left(x - originX + 10).top(y - originY + 10);
+    } else overlay.ghost.hidden();
   }
 
-  #hideGuides(): void {
-    this.#guideLayer.hidden();
-    this.#tint.hidden();
-    this.#ghost.hidden();
-    for (const button of this.#guideButtons.values()) button.dispose();
-    this.#guideButtons.clear();
+  #closeGuides(): void {
+    const overlay = this.#guides;
+    if (!overlay) return;
+    this.#guides = null;
+    overlay.surface.close();
   }
 
-  #endDrag(): void {
-    const drag = this.#drag;
+  // ── Header menu ───────────────────────────────────────────────────────────
+
+  #openPanelMenu(panel: string, x: number, y: number): void {
+    if (!this.environment) return;
+    openContextMenu(x, y, this.panelMenuItems(panel), this.environment);
+  }
+
+  /** The header menu for one panel: Float (with a float host), Auto Hide or
+   *  Dock, and Close. */
+  panelMenuItems(panel: string): MenuItem[] {
+    const spec = this.#panels.get(panel)?.spec;
+    if (!spec) return [];
+    const value = this.value();
+    const items: MenuItem[] = [];
+    if (this.#floatHost && !floatingOf(value, panel)) {
+      items.push({ label: "Float", iconName: "external-link", action: () => this.float(panel) });
+    }
+    if (autoHideSideOf(value, panel)) {
+      items.push({ label: "Dock", iconName: "pin-sideways", action: () => this.unpin(panel) });
+    } else if (isPanelVisible(value, panel)) {
+      items.push({ label: "Auto Hide", iconName: "pin", action: () => this.pin(panel) });
+    }
+    if (spec.closable !== false) {
+      items.push({ label: "Close", iconName: "close", action: () => this.close(panel) });
+    }
+    return items;
+  }
+
+  // ── Floating tool windows ─────────────────────────────────────────────────
+
+  #ownerWindow(): Window | null {
+    for (let node = this.parent; node; node = node.parent) {
+      if (node instanceof Window) return node;
+    }
+    return null;
+  }
+
+  /** Just below-right of where the panel is docked, or near the owner's middle. */
+  #defaultFloatRect(panel: string): DockFloatRect {
+    const path = pathOfPanel(this.value().root, panel);
+    const node = path ? nodeAt(this.value().root, path) : null;
+    const shell = node ? this.#shells.get(node) : undefined;
+    const pinned = this.#pinned.get(panel);
+    const rect =
+      shell?.kind === "tabs"
+        ? shell.widget.measure()
+        : pinned && this.#openPanel.get() === panel
+          ? pinned.container.measure()
+          : null;
+    if (rect && rect.width > 0 && rect.height > 0) {
+      return {
+        x: rect.left + 24,
+        y: rect.top + 24,
+        width: rect.width,
+        height: rect.height + FLOAT_TITLE_PX,
+      };
+    }
+    const bounds = this.lifecycle === "mounted" ? this.measure() : null;
+    const cx = bounds ? bounds.left + bounds.width / 2 : 200;
+    const cy = bounds ? bounds.top + bounds.height / 2 : 200;
+    return {
+      x: cx - FLOAT_DEFAULT.width / 2,
+      y: cy - FLOAT_DEFAULT.height / 2,
+      ...FLOAT_DEFAULT,
+    };
+  }
+
+  /** Drop tool windows that have not opened yet. Reset and a mode switch
+   *  replace the arrangement; applying the in-flight `floatPanel` afterwards
+   *  would write that float into the replacement. */
+  #abandonOpeningFloats(): void {
+    const opening: FloatShell[] = [];
+    for (const shell of this.#floats.values()) if (!shell.window) opening.push(shell);
+    for (const shell of opening) {
+      shell.closed = true;
+      this.#floats.delete(shell.panel);
+    }
+  }
+
+  /** Float a panel that is not floating yet: open its tool window first, and
+   *  only once it is up move the panel into the value — so the content goes
+   *  straight from its dock frame into the window, never through the park. */
+  #beginFloat(panel: string, rect: DockFloatRect): void {
+    if (this.#floats.has(panel)) return;
+    this.#entry(panel);
+    const epoch = this.value();
+    this.#openFloat(
+      panel,
+      rect,
+      epoch,
+      () => {
+        const shell = this.#floats.get(panel);
+        if (!shell || shell.closed) return;
+        this.#apply((value) => floatPanel(value, panel, rect));
+      },
+      true,
+    );
+  }
+
+  /** Open (or re-open after a reload or mode switch) the tool windows the
+   *  value lists, and close the ones it no longer does. */
+  #syncFloats(value: DockLayoutValue): void {
+    for (const shell of this.#floats.values()) {
+      if (floatingOf(value, shell.panel)) continue;
+      if (shell.window) this.#closeFloat(shell);
+      else if (pendingFloatSuperseded(shell.epoch, value, shell.panel)) {
+        // Pinned, moved, or closed while the window was opening. Another
+        // panel's float, a tab, or a splitter keeps this open alive: the
+        // panel is not in `floating` until this open finishes.
+        shell.closed = true;
+        this.#floats.delete(shell.panel);
+      }
+    }
+    if (!this.#floatHost || this.lifecycle !== "mounted") return;
+    for (const entry of value.floating) {
+      const shell = this.#floats.get(entry.panel);
+      if (!shell) {
+        const clamped = clampFloatRect(rectOf(entry), viewport());
+        if (!sameRect(clamped, entry)) {
+          // Persist the corrected rect, then let the re-render open it once.
+          this.#apply((current) => moveFloating(current, entry.panel, clamped));
+          return;
+        }
+        this.#openFloat(entry.panel, clamped, value, null, false);
+      } else if (shell.window && !sameRect(shell.rect, entry)) {
+        shell.rect = rectOf(entry);
+        shell.window.setGeometry({
+          left: entry.x,
+          top: entry.y,
+          width: entry.width,
+          height: entry.height,
+        });
+      }
+    }
+  }
+
+  #openFloat(
+    panel: string,
+    rect: DockFloatRect,
+    epoch: DockLayoutValue,
+    onReady: (() => void) | null,
+    focus: boolean,
+  ): void {
+    const host = this.#floatHost;
+    const owner = this.#ownerWindow();
+    const spec = this.#panels.get(panel)?.spec;
+    if (!host || !owner || !spec) return;
+    const shell: FloatShell = {
+      panel,
+      window: null,
+      body: null,
+      toolRow: null,
+      rect: rectOf(rect),
+      epoch,
+      disposers: [],
+      closed: false,
+    };
+    this.#floats.set(panel, shell);
+    host
+      .open({
+        owner,
+        panel,
+        title: spec.title,
+        icon: spec.icon,
+        rect: shell.rect,
+        onClose: () => {
+          if (this.#floats.get(panel) === shell) this.dock(panel);
+        },
+        onOwnerClose: () => {
+          if (this.#floats.get(panel) === shell) this.#closeFloat(shell);
+        },
+        focus,
+      })
+      .then(
+        (window) => {
+          if (shell.closed || this.#floats.get(panel) !== shell || this.lifecycle === "disposed") {
+            host.close(window);
+            return;
+          }
+          const current = this.value();
+          if (pendingFloatSuperseded(shell.epoch, current, panel)) {
+            shell.closed = true;
+            if (this.#floats.get(panel) === shell) this.#floats.delete(panel);
+            host.close(window);
+            return;
+          }
+          this.#wireFloat(shell, window);
+          if (onReady && !floatingOf(this.value(), panel)) onReady();
+          else if (floatingOf(this.value(), panel)) this.#placeFloating(shell);
+          else this.#closeFloat(shell);
+        },
+        () => {
+          if (this.#floats.get(panel) === shell) this.#floats.delete(panel);
+        },
+      );
+  }
+
+  /** Build the tool window's content: a slim tool row (the panel's header
+   *  tools) over the body the panel's content lives in. */
+  #wireFloat(shell: FloatShell, window: Window): void {
+    shell.window = window;
+    const body = new Box().relative().grow().minW(0).minH(0);
+    const toolRow = new Box()
+      .flexRow()
+      .justify("end")
+      .flexNone()
+      .padX(4)
+      .padY(1)
+      .gap(1)
+      .bg(foregroundColor(0.03))
+      .borderBottom(foregroundColor(0.1))
+      .hidden();
+    window.flexCol().items("stretch").bg(buttonColor()).minW(0).minH(0).children([toolRow, body]);
+    // The empty frame is live before any content moves in (see #render).
+    window.flush();
+    shell.body = body;
+    shell.toolRow = toolRow;
+    const panel = shell.panel;
+    shell.disposers.push(
+      window.onFrameEvent((event) => {
+        if (event.type === "drag-start") {
+          this.#beginFloatDrag(panel, event.gesture.pointer.x, event.gesture.pointer.y);
+        } else if (event.type === "drag-move") {
+          const drag = this.#floatDrag;
+          if (drag?.panel === panel)
+            this.#trackFloatDrag(
+              drag,
+              drag.startX + event.gesture.delta.x,
+              drag.startY + event.gesture.delta.y,
+            );
+        } else if (event.type === "drag-end") {
+          const drag = this.#floatDrag;
+          if (drag?.panel !== panel) return;
+          const target = drag.cancelled ? null : drag.target;
+          this.#endFloatDrag();
+          if (target) {
+            this.#apply((value) => dockFloating(value, panel, target, this.#mode_().defaultLayout));
+          }
+        } else if (event.type === "geometry-settled") {
+          const rect = {
+            x: event.frame.left,
+            y: event.frame.top,
+            width: event.frame.width,
+            height: event.frame.height,
+          };
+          shell.rect = rectOf(rect);
+          if (floatingOf(this.value(), panel)) {
+            this.#apply((value) => moveFloating(value, panel, rect));
+            shell.rect = rectOf(floatingOf(this.value(), panel) ?? rect);
+          }
+        }
+      }),
+    );
+    window.onKey((event) => {
+      if (event.key !== "Escape" || event.inText) return;
+      this.dock(panel);
+      return true;
+    });
+  }
+
+  /** Move the panel's content and header tools into its tool window. */
+  #placeFloating(shell: FloatShell): void {
+    const body = shell.body;
+    const window = shell.window;
+    if (!body || !window || shell.closed) return;
+    const entry = this.#entry(shell.panel);
+    if (!entry) return;
+    if (entry.host.parent !== body) body.child(entry.host);
+    entry.host.visibility("visible").pointerEvents("auto");
+    const tools = entry.tools ?? [];
+    for (const tool of tools) if (tool.parent !== shell.toolRow) shell.toolRow!.child(tool);
+    shell.toolRow!.hidden(!tools.length);
+    // Adopt now, while the old frame still holds the content live.
+    window.flush();
+  }
+
+  /** Close a tool window whose panel no longer floats. The content has
+   *  already moved on (docked, pinned, or parked) in the render that got here;
+   *  anything still inside is parked first so the window takes nothing with it. */
+  #closeFloat(shell: FloatShell): void {
+    if (shell.closed) return;
+    shell.closed = true;
+    if (this.#floats.get(shell.panel) === shell) this.#floats.delete(shell.panel);
+    if (this.#floatDrag?.panel === shell.panel) this.#endFloatDrag();
+    for (const dispose of shell.disposers.splice(0)) dispose();
+    const window = shell.window;
+    if (!window) return;
+    const entry = this.#panels.get(shell.panel);
+    if (entry && shell.body?.contains(entry.host) && this.lifecycle !== "disposed") {
+      this.#park.child(entry.host);
+    }
+    for (const tool of entry?.tools ?? []) {
+      if (tool.parent === shell.toolRow) shell.toolRow!.remove(tool);
+    }
+    if (window.lifecycle === "mounted") window.onKey(null);
+    if (this.lifecycle !== "disposed") this.flush();
+    this.#floatHost?.close(window);
+  }
+
+  #beginFloatDrag(panel: string, x: number, y: number): void {
+    this.#endFloatDrag();
+    if (this.lifecycle !== "mounted") return;
+    const drag: FloatDragState = {
+      panel,
+      startX: x,
+      startY: y,
+      rects: this.#measureRects(),
+      target: null,
+      cancelled: false,
+      releaseEscape: null,
+    };
+    this.#floatDrag = drag;
+    this.#openGuides();
+    if (this.environment) {
+      drag.releaseEscape = this.environment.services.keyboard.push(
+        "dock-float-drag",
+        (event) => {
+          if (event.kind !== "down" || event.key !== "Escape" || this.#floatDrag !== drag) return;
+          drag.cancelled = true;
+          drag.target = null;
+          this.#closeGuides();
+          return true;
+        },
+        { tier: "transient" },
+      );
+    }
+  }
+
+  /** The compass shows while the pointer is over the layout. */
+  #trackFloatDrag(drag: FloatDragState, x: number, y: number): void {
+    if (drag.cancelled) return;
+    const { bounds } = drag.rects;
+    const over =
+      x >= bounds.left &&
+      x < bounds.left + bounds.width &&
+      y >= bounds.top &&
+      y < bounds.top + bounds.height;
+    drag.target = over ? hitTest(drag.rects, x, y) : null;
+    this.#paintGuides(drag.rects, over ? guidesAt(drag.rects, x, y) : [], drag.target, null);
+  }
+
+  #endFloatDrag(): void {
+    const drag = this.#floatDrag;
     if (!drag) return;
-    this.#drag = null;
+    this.#floatDrag = null;
     drag.releaseEscape?.();
-    this.#hideGuides();
+    this.#closeGuides();
   }
 }

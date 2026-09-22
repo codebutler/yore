@@ -44,13 +44,12 @@ import {
   WINDOW_BODY_HOST_SELECTOR,
   WINDOW_CONTROL_HOST_SELECTOR,
 } from "./host-classes.ts";
+import { Z_LAYERS } from "../z-bands.ts";
 
 export { WINDOW_BODY_HOST_CLASS, WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
 
 const frameMask = (path: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${path}"/></svg>`)}`;
-
-const FRAME_Z_BANDS = { sticky: 50, windowBase: 100, alwaysOnTop: 700 } as const;
 
 /** Native descendants that always own pointer interaction instead of starting
  * a window drag. Document titles deliberately are not in this list: their
@@ -919,7 +918,7 @@ export class DomWindowFrameAttachment {
     element.style.background = `var(--bg-${FRAME_DEFAULTS.paint.background.token})`;
     element.style.boxShadow = `${FRAME_SHADOW.offsetX}px ${FRAME_SHADOW.offsetY}px ${FRAME_SHADOW.blur}px rgb(var(--c-accent) / ${FRAME_SHADOW.color.opacity})`;
     const band = options.alwaysOnTop ? "alwaysOnTop" : "windowBase";
-    element.style.zIndex = String(FRAME_Z_BANDS[band]);
+    element.style.zIndex = String(Z_LAYERS[band]);
     setGeometry(element, {
       left: options.left,
       top: options.top,

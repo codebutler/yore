@@ -22,7 +22,7 @@ import {
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
-import { alertDialog, confirmDialog } from "../../dialog.ts";
+import { confirmDialog, dialogsFor } from "../../dialog.ts";
 import { acquireResourceLock, type ResourceLock } from "../../resource-lock.ts";
 import {
   listVms,
@@ -517,6 +517,11 @@ export function createMachines() {
       // hard-disk overlay is kept — disk ≠ RAM snapshot.
       const hwChanged = JSON.stringify(overrides ?? {}) !== JSON.stringify(vm.overrides ?? {});
       if (hwChanged && (await loadSnapshot(vmId))) {
+        // Screen modal on purpose: this is raised from inside the per-VM
+        // Settings window, which is itself hand-mounted as a sheet on the
+        // manager (`mountWindow({ sheet: managerWin })`). Parenting here would
+        // stack a second sheet on that same manager window — untested, and the
+        // shell has no nested-sheet pattern.
         const ok = await confirmDialog(
           "Changing hardware settings discards this machine's saved state (the hard disk is kept). Continue?",
         );
@@ -530,6 +535,7 @@ export function createMachines() {
     }
 
     async function resetDisk(): Promise<void> {
+      // Screen modal — raised from inside the per-VM Settings sheet (see above).
       const ok = await confirmDialog(
         "Reset this machine's hard disk to the pristine image and discard its saved state? Installed software and files inside the guest will be lost.",
       );
@@ -588,7 +594,7 @@ export function createMachines() {
       // Quota guard: refuse to commit to a multi-GB download that can't fit.
       const shortfall = await quotaShortfall(asset.size - have);
       if (shortfall) {
-        await alertDialog(shortfall);
+        await dialogsFor(findManagerWindow()).alert(shortfall);
         return false;
       }
       if (!(await runImageDownload(asset, have))) return false;
@@ -691,6 +697,7 @@ export function createMachines() {
     );
     const reload = async () => imagesView?.rows.set(await listInstalledImages());
     async function remove(row: InstalledImageRow): Promise<void> {
+      // Screen modal — raised from inside the Disk Images sheet (see above).
       const ok = await confirmDialog(
         `Remove the downloaded image “${row.name}”? A machine that needs it will offer the download again.`,
       );
@@ -720,7 +727,7 @@ export function createMachines() {
     // wedge the VM forever. Same-tab re-entry is already caught by `running`.
     const lock = await acquireResourceLock(vmLockName(vmId));
     if (!lock) {
-      await alertDialog(
+      await dialogsFor(findManagerWindow()).alert(
         `"${vm.name}" is already running in another browser tab.\n\nPower it off there before starting it here.`,
       );
       return;
@@ -1046,7 +1053,7 @@ export function createMachines() {
   async function removeSelected(): Promise<void> {
     const id = view?.selectedId.get();
     if (!id || running.has(id)) return;
-    const ok = await confirmDialog(
+    const ok = await dialogsFor(findManagerWindow()).confirm(
       "Remove this virtual machine, its hard disk, and its saved state from Library/Machines?",
     );
     if (!ok) return;

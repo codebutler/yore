@@ -224,13 +224,24 @@ export class Console extends Box {
     this.#pending = [];
     this.#pendingIndex = 0;
     this.#entries.length = 0;
+    this.#disposeOutput();
     this.#source.set([]);
-    this.#virtual = null;
-    this.#output.replaceChildren([]).block().scrollY();
+    this.#output.block().scrollY();
     this.#stick = true;
     this.#scrollTop = 0;
     if (this.lifecycle === "mounted") this.#output.scrollTo(0, 0);
     return this;
+  }
+
+  /** Drop the current transcript widgets. `replaceChildren` only detaches
+   *  them; a virtual list left alive stays subscribed to `#source`. */
+  #disposeOutput(): void {
+    const virtual = this.#virtual;
+    this.#virtual = null;
+    if (virtual && virtual.lifecycle !== "disposed") virtual.dispose();
+    for (const child of this.#output.childNodes.slice()) {
+      if (child.lifecycle !== "disposed") child.dispose();
+    }
   }
 
   #submit(line: string): void {
@@ -299,6 +310,7 @@ export class Console extends Box {
       if (dropped) this.#entries.splice(0, dropped);
       if (!this.#virtual && this.#entries.length > VIRTUAL_THRESHOLD) {
         const top = this.#scrollTop;
+        const stale = this.#output.childNodes.slice();
         this.#virtual = new VirtualList(
           this.#source,
           { estimateSize: 19.5, measureRows: true },
@@ -310,12 +322,15 @@ export class Console extends Box {
           .onContentHeightChange(() => this.#follow());
         this.#observeScroll(this.#virtual);
         this.#output.replaceChildren([this.#virtual]).flexCol().clip();
+        for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();
         this.#source.set([...this.#entries]);
         if (!this.#stick) this.#virtual.scrollTo(0, top);
       } else if (this.#virtual) this.#source.set([...this.#entries]);
-      else if (dropped)
+      else if (dropped) {
+        const stale = this.#output.childNodes.slice();
         this.#output.replaceChildren(this.#entries.map((entry) => this.#line(entry)));
-      else for (const entry of batch) this.#output.child(this.#line(entry));
+        for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();
+      } else for (const entry of batch) this.#output.child(this.#line(entry));
       if (this.#stick && this.#virtual) this.#virtual.scrollToIndex(this.#entries.length - 1);
       this.#follow();
       if (this.#pendingIndex === this.#pending.length) {

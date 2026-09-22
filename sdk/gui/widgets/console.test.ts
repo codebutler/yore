@@ -376,6 +376,25 @@ test("busy submissions still emit values without entering history", () => {
   mounted.dispose();
 });
 
+test("a busy submit from history keeps the next draft", () => {
+  const { widget, mounted, input, key, value } = setup();
+  widget.setHistory(["saved"]);
+  input("in progress");
+  key("ArrowUp", 0);
+  expect(value()).toBe("saved");
+  widget.recordHistory(false);
+  key("Enter");
+  expect(value()).toBe("");
+  expect(widget.getHistory()).toEqual(["saved"]);
+  widget.recordHistory(true);
+  input("fresh");
+  key("ArrowUp", 5);
+  expect(value()).toBe("saved");
+  key("ArrowDown", 5);
+  expect(value()).toBe("fresh");
+  mounted.dispose();
+});
+
 test("copyOutput includes offscreen and queued entries exactly once", async () => {
   const { widget, renderer, mounted } = setup({ prompt: false });
   const entries = Array.from({ length: 500 }, (_, i) => ({
@@ -390,6 +409,28 @@ test("copyOutput includes offscreen and queued entries exactly once", async () =
     id: widget.id,
     text: entries.map((entry) => entry.text).join("\n"),
   });
+  mounted.dispose();
+});
+
+test("virtualization restores a detached reader by entry, not the old pixel offset", async () => {
+  const { widget, renderer, mounted, output } = setup();
+  renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  widget.appendEntries(
+    Array.from({ length: 256 }, (_, i) => ({ kind: "stdout" as const, text: `line ${i}` })),
+  );
+  await settle();
+  await settle();
+  expect(nodes(widget.snapshot()).some((node) => node.kind === "scroll-view")).toBe(false);
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 7900, width: 400, height: 8000 });
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 2000, width: 400, height: 8000 });
+  renderer.commands.length = 0;
+  widget.appendEntries({ kind: "stdout", text: "line 256" });
+  await settle();
+  const text = nodes(widget.snapshot()).map((node) => node.state.content.text);
+  expect(text).toContain("line 64");
+  expect(text).not.toContain("line 0");
+  const placed = renderer.commands.filter((command) => command.type === "scroll-to");
+  expect(placed.at(-1)).toMatchObject({ top: 64 * 19.5 });
   mounted.dispose();
 });
 

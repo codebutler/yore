@@ -48,6 +48,9 @@ export class Console extends Box {
   #draft = "";
   #stick = true;
   #scrollTop = 0;
+  /** Last scroll sample's content height. Used only to map a detached reader's
+   *  place onto a virtual row when the transcript crosses the threshold. */
+  #scrollExtent = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #followTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -232,6 +235,7 @@ export class Console extends Box {
     this.#stickEpoch = 0;
     this.#pendingFollowEpoch = null;
     this.#scrollTop = 0;
+    this.#scrollExtent = 0;
     if (this.lifecycle === "mounted") this.#output.scrollTo(0, 0);
     return this;
   }
@@ -253,10 +257,10 @@ export class Console extends Box {
       this.#history.push(line);
       for (const handler of this.#historySubscribers) handler(this.getHistory());
     }
-    if (this.#recordHistory) {
-      this.#cursor = this.#history.length;
-      this.#draft = "";
-    }
+    // The prompt was cleared. A busy submit does not record the line, but it
+    // must still leave Up/Down at the empty field or the next draft is dropped.
+    this.#cursor = this.#history.length;
+    this.#draft = "";
     const event = Object.freeze({ line });
     for (const handler of this.#subscribers) handler(event);
   }
@@ -305,6 +309,7 @@ export class Console extends Box {
         if (issued === null || issued === this.#stickEpoch) this.#stick = true;
       } else if (height === contentHeight && top < this.#scrollTop) this.#releaseFollow();
       contentHeight = height;
+      this.#scrollExtent = height;
       this.#scrollTop = top;
     });
   }
@@ -354,7 +359,17 @@ export class Console extends Box {
         this.#output.replaceChildren([this.#virtual]).flexCol().clip();
         for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();
         this.#source.set([...this.#entries]);
-        if (!this.#stick) this.#virtual.scrollTo(0, top);
+        if (!this.#stick) {
+          const count = this.#entries.length;
+          const extent = this.#scrollExtent;
+          // Pixel top from the padded output is not a virtual offset. Wrapped
+          // rows make that number land on the wrong entry, and Widget.scrollTo
+          // would not move the list's window, so the viewport would be empty
+          // spacer. A fraction of the scrolled extent selects the entry.
+          const index =
+            count > 0 && extent > 0 ? Math.min(count - 1, Math.floor((top / extent) * count)) : 0;
+          this.#virtual.scrollToIndex(index);
+        }
       } else if (this.#virtual) this.#source.set([...this.#entries]);
       else if (dropped) {
         const stale = this.#output.childNodes.slice();

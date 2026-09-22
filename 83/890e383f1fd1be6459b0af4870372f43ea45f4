@@ -1,0 +1,37 @@
+blog/feed.xml
+  s_2aa868157fd5a3::t_3df77f63049147 25-59,126-142
+js/apps/calc/skia-renderer.test.ts
+  s_2aa868157fd5a3::t_86b203dbfde661 2,17-23
+js/scripting/dictionary-model.test.ts
+  s_2aa868157fd5a3::t_5efa083cf0cbaf 169-191,401,406
+js/scripting/dictionary-model.ts
+  s_2aa868157fd5a3::t_f4ee68aca0569d 207-209,272,281-282,284,287-289,299-306,330,337,349
+scripts/renderer/single-window-policy.test.ts
+  s_2aa868157fd5a3::t_8d743ed62d0e45 4,10-16,21-26
+sdk/gui/widgets/console.test.ts
+  s_2aa868157fd5a3::t_7619fa493694f5 249-283,289-295,319-344
+sdk/gui/widgets/console.ts
+  s_2aa868157fd5a3::t_d9db82053c3508 50-53,237,239,275,282-286,300,305-306,318-324,340,353-356,382-391
+sdk/gui/widgets/data-table.test.ts
+  s_2aa868157fd5a3::t_403eb7dd0c3444 96-129
+sdk/gui/widgets/data-table.ts
+  s_2aa868157fd5a3::t_af211d86f70723 241-244,248-250
+sdk/platform/renderer/skia-icons.test.ts
+  s_2aa868157fd5a3::t_b59a18f7a8104c 10,16-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "83890e383f1fd1be6459b0af4870372f43ea45f4",
+  "prompts": {},
+  "sessions": {
+    "s_2aa868157fd5a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4e1e91-14db-4f1e-b460-bd871a04c217",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

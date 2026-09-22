@@ -233,6 +233,65 @@ unwound into stores — the audit that closed it is the reference for what
   pre-widget storage key over once. Do not hand-roll a visibility key + a
   write-back effect; nothing stored leaves the app's default alone, so
   adopting it never changes a fresh profile.
+- **Tool palettes use `ToolPalette`; fixed-size artboards use `Artboard`.**
+  Never hand-roll a tool grid, a tool strip of `IconButton`s, a toolbar of
+  selected `ToolButton`s standing in for tools, a canvas host with resize
+  grips, or a padded stage around a fixed-size surface. Brush, Burst and Slide
+  are the consumers; Wrench adopts both next.
+  - **`ToolPalette`** (`sdk/gui/widgets/tool-palette.ts`) — groups of 32×32
+    bevelled icon buttons laid out `columns`-up (default 2), a rule between
+    groups, Brush's face (Win95 bevel, accent 0.1 hover, accent 0.22 active),
+    and an `options(widget, { visible? })` slot under a rule for what belongs
+    to the tools (Brush's size pips, Slide's paint colour and size). Items are
+    `{ id, icon, label, shortcut? }` tools, `{ kind: "action", …, onPress }`
+    commands (Burst's Place image, Slide's Insert Clipart) and `{ kind:
+    "toggle", …, pressed, onToggle }` options (Burst's Snap) — one face for
+    all three. Selection is value-only: pass the active tool as `value`, get
+    picks from `onPick`, write the pick back yourself. A group given as `{
+    items, value, onPick, visible? }` is its OWN selection set — sub-tools
+    that belong to one tool (Slide's paint tools, shown only in Paint).
+    `shortcut` is a HINT in the tooltip ("Pencil (P)"); the key itself stays
+    bound in the app's keymap. Keyboard: ONE tab stop (the active tool),
+    arrows rove focus 2-D across groups (skipping hidden ones), Home/End jump,
+    Enter/Space activate — moving focus never changes the tool (WAI-ARIA
+    toolbar pattern), and the palette consumes those keys so a window-level
+    arrow nudge does not also fire. Glyphs must not repeat anywhere in one
+    palette (sub-groups included). Place it with a margin (`.m(6)`) at the
+    window's left, stretched to the work area's height, as Burst and Slide do.
+  - **`Artboard`** (`sdk/gui/widgets/artboard.ts`) — Brush's sunken,
+    scrollable client area hosting ONE fixed-size surface 1px inside the
+    bevel, top-left. `.surface(widget)` places it (absolutely positioned
+    content resolves against the surface box), `.bindSize(signal<{ width,
+    height }>)` sizes it, `.resizable({ edges?, min?, max?, snap? })` adds
+    right/bottom/corner handles that appear when the pointer comes within 28px,
+    and `.onSurfaceResize(({ width, height, phase }) => …)` reports `preview`
+    (a dashed outline shows the proposal), `commit` (possibly the unchanged
+    size) and `cancel` (the starting size, on a lost pointer). Proposals snap,
+    then clamp. **The widget never resizes itself:** apply a commit by writing
+    the size signal and recording your own undo. It self-grows like
+    `SplitView`. It is a `Box`, so a host whose surface paints the window
+    colour tints the backdrop with `.bg(…)` to keep the edge visible.
+    Slide's centred, non-resizable card on a padded, dimmed stage is a
+    different presentation and does not use it.
+  - **How Wrench adopts both (the F-next agent's checklist).** Toolbox: replace
+    the `ListRow` list with `new ToolPalette({ label: "Toolbox", groups:
+    [[{ id: "pointer", icon: "cursor", label: "Pointer" }, ...CONTROL_TYPES.map(
+    (k) => ({ id: k.type, icon: k.icon, label: k.label }))]], value:
+    computed(() => { const t = store.tool.get(); return t.kind === "pointer" ?
+    "pointer" : t.kind === "create" ? t.token : null; }), onPick: (id) =>
+    id === "pointer" ? store.pointerTool() : store.armCreate(id) }).m(6)` as the
+    Toolbox panel's content (VB6's Toolbox is exactly a 2-up icon grid; keep
+    the icons unique). Designer: replace `formFrame` + the padded `stage` with
+    `new Artboard().surface(surface).bindSize(store.formSize).resizable({ snap:
+    GRID, min: 10 }).onSurfaceResize((c) => { if (c.phase === "commit")
+    store.applyChange({ type: "resizeSurface", width: c.width, height:
+    c.height }); })` (tint its `.bg()` if the form is window-coloured), and
+    delete `.surfaceResizable(true)`. In the same PR delete DesignSurface's
+    bottom-right grip — `surfaceResizable`, the `{ kind: "surface" }`
+    operation and the grip chrome — so the Artboard's handles are the one
+    surface-resize implementation, and move `resizeSurface` from
+    `DesignChange` into Wrench's store API.
+
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,

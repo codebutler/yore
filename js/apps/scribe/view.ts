@@ -27,6 +27,8 @@ import {
   inputColor as bgInput,
   transparentColor as transparent,
   percent,
+  type CodeEditorCompletionScope,
+  type CodeEditorDiagnostic,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -399,6 +401,12 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     },
     destroyEditor() {
       editor.dispose();
+    },
+    setCompletions(scope: CodeEditorCompletionScope) {
+      editor.completions(scope);
+    },
+    setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
+      editor.diagnostics(list);
     },
     setVmStatus(label: string, state: "running" | "error" | null) {
       vmLabel.set(label);

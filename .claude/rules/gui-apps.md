@@ -371,7 +371,33 @@ unwound into stores — the audit that closed it is the reference for what
   lazy-loaded; bracket auto-close and an in-editor find/replace panel — `mod+f`,
   or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
   for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
-  because prose editors read better without one), `Button.icon(name,label?)` (tinted icon+label action);
+  because prose editors read better without one.
+  `.completions({ symbols })` and `.diagnostics([{ line, message, severity }])`
+  are closed-VALUE setters, not callbacks: the app hands over a
+  `CodeEditorCompletionScope` (bare words complete from `symbols`, `<Name>.`
+  from that symbol's `members`) and a list of 1-BASED-line markers, and the
+  renderer does the converting, clamping and drawing — no app parsing runs
+  inside it. An empty diagnostics list clears the marks AND removes the lint
+  gutter, so an editor that never diagnoses stays pixel-identical. Scribe is
+  the reference consumer: its scope comes from the scripting Dictionary plus
+  the Wren stdlib's own parsed source, and Run's errors become gutter marks
+  that clear on the next edit. **Tab is editing input here, not traversal**:
+  the widget declares `tabKey("input")` (a `Widget` method over the closed
+  `ControlState.tabKey` property), so shared focus policy stands down for an
+  unmodified Tab/Shift+Tab while it is focused and CodeMirror indents,
+  dedents, or accepts an open completion. Focus is not trapped — **Escape
+  then Tab** traverses out, and a chord (Ctrl/Alt/Meta+Tab) always traverses.
+  A widget whose Tab really is traversal — `TextArea` in a form — leaves the
+  default `"traverse"`; declare `"input"` ONLY when the control's own
+  executor actually acts on the key, or you build a focus trap with nothing
+  on the other side. It is also a Tab stop in its own right via
+  `focusStop()` (`ControlState.focusStop`): its focusable content element is
+  private to the renderer, so the widget declares the stop in shared policy
+  and the renderer forwards traversal focus to the native peer, reporting
+  focus back as an ordinary observation on the widget. `TerminalSurface` and
+  `RichTextEditor` declare it too; a new capability widget with a private
+  focusable peer should do the same, and wire its renderer realization's
+  `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**

@@ -1,0 +1,45 @@
+js/wren/compile-worker.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 5,22,39-40,55-56,59-61
+js/wren/source-lines.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 1-50
+js/apps/scribe/store.test.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 62-65,67-87,89-94,154,156-159,161-176,178-183
+js/apps/scribe/index.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 282
+js/apps/scribe/errors-vm.test.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 1-117
+js/wren/index.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 5-6,11-15,17,31-34,37-40,64-67,72,75,82-87
+js/wren/library-interpret.test.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 1-29
+js/wren/stdlib.test.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 100-102,109-110,112-116
+js/wren/library-interpret.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 1-16
+js/apps/scribe/store.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 6,36-40,54-55,61-63,78-80,90-94,98-101,108-115,119,124,126-130,132,135,137,253-256,260,314
+js/wren/source-lines.test.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 1-36
+js/wren/stdlib.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 177-178,194-195
+docs/wren-workers.md
+  s_c3eb5a8a391159::t_ec03fa698225fc 71-76
+js/wren/types.ts
+  s_c3eb5a8a391159::t_ec03fa698225fc 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1e5f2e919f4ead9042ab5c41400abcab1323c4d9",
+  "prompts": {},
+  "sessions": {
+    "s_c3eb5a8a391159": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f7cee68-64f4-42a3-aa27-6226ec363792",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

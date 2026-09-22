@@ -630,6 +630,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // resized keeps their size. A window that mounts hidden (minimized /
   // startClosed) has no layout yet, so `sizeBody` cannot converge — wait for
   // the first real size, which lands before the first paint the user sees.
+  let remeasureContent: (() => void) | null = null;
   if (sizePlan.content && !restoredSize) {
     const content = sizePlan.content;
     const applyContentSize = () => {
@@ -642,6 +643,7 @@ async function doMountWindow(manifest: WindowManifest) {
         );
       }
     };
+    remeasureContent = applyContentSize;
     const size = frame.offsetSize();
     if (size.width > 0 && size.height > 0) applyContentSize();
     else {
@@ -943,6 +945,14 @@ async function doMountWindow(manifest: WindowManifest) {
   }
   if (typeof manifest.setup === "function") {
     await manifest.setup(frame, appWindow);
+  }
+  // Toolkit setup styles the body (padding, borders) after the first
+  // measurement. Measure again once that layout is in place. A window that
+  // is still unlaid-out (minimized) keeps the observer registered above,
+  // which fires after setup has already run.
+  if (remeasureContent) {
+    const size = frame.offsetSize();
+    if (size.width > 0 && size.height > 0) remeasureContent();
   }
   return frame;
 }

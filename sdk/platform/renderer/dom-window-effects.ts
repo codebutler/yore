@@ -552,8 +552,11 @@ async function morphResize(window: WindowHandle, apply: () => void): Promise<voi
   canvas.remove();
 }
 
-function wobble(window: WindowHandle, grab: { readonly x: number; readonly y: number } | null) {
-  return beginWobble(native(window), grab);
+function wobble(
+  windows: readonly WindowHandle[],
+  grab: { readonly x: number; readonly y: number } | null,
+) {
+  return beginWobble(windows.map(native), grab);
 }
 
 const domWindowEffects: WindowEffectsHost = {

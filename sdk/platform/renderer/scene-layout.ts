@@ -10,6 +10,7 @@ import {
 } from "./frame-defaults.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
+import { plainClone, plainEqual } from "./plain-equal.ts";
 import {
   ICON_LAYOUT_DEFAULTS,
   resolveWidgetStyle,
@@ -21,6 +22,13 @@ import { windowFramePartPresentation, type WindowFrameOptions } from "./window-f
 export interface SceneLayoutEnvironment {
   readonly metrics: LayoutMetrics;
   readonly typography: TypographyState;
+  /**
+   * Must be a pure function of its arguments for the life of the SceneLayout:
+   * a leaf is re-measured only when its text, resolved typography or lead
+   * change, so a measurer that answered differently for the same inputs
+   * would keep its old answer. (The closure itself may be a fresh one each
+   * flush; only its answers matter.)
+   */
   readonly measureText: (
     text: string,
     style: TypographyState,
@@ -57,10 +65,31 @@ export interface LaidOutNode {
   readonly frameCollapsed: boolean;
 }
 
-/** Retains one private Yoga realization per semantic identity across patches. */
+type MeasureCallback = Parameters<YogaLayoutBox["measure"]>[0] & {};
+
+/**
+ * Retains one private Yoga realization per semantic identity across patches.
+ *
+ * Flushes are incremental: Yoga keeps its own dirty flags and layout cache,
+ * so this only touches a node when its Yoga input actually changed. Child
+ * lists are reattached only when the tree's structure changed, style is
+ * re-applied only when its resolved inputs differ, and a measured leaf is
+ * marked dirty only when what it measures differs. A hover (one flush per
+ * pointer event) then costs a clean `calculate`, not a relayout of every box
+ * and a re-measure of every string.
+ */
 export class SceneLayout {
   readonly #boxes = new Map<WidgetId, YogaLayoutBox>();
   readonly #windowBodyViewports = new Map<WidgetId, YogaLayoutBox>();
+  /** The child list last handed to each box's `children()`. */
+  readonly #attached = new Map<YogaLayoutBox, readonly YogaLayoutBox[]>();
+  /**
+   * Measured leaves: what the leaf measured (compared structurally), plus the
+   * current callback. The Yoga node holds a trampoline into this map, so the
+   * callback always sees this flush's values without rebinding (and
+   * dirtying) the node.
+   */
+  readonly #measures = new Map<WidgetId, { inputs: unknown; callback: MeasureCallback }>();
   #windowBodyViewportRects = new Map<WidgetId, Rect>();
   #output = new Map<WidgetId, LaidOutNode>();
   #disposed = false;
@@ -83,28 +112,6 @@ export class SceneLayout {
 
   flush(scene: RetainedScene, environment: SceneLayoutEnvironment): void {
     if (this.#disposed) throw new Error("Scene layout is disposed");
-    // Detach before destroying old owners, so nodes transferred elsewhere in
-    // the same patch batch retain their native realization.
-    for (const box of this.#boxes.values()) {
-      box.measure(null);
-      box.children([]);
-    }
-    for (const box of this.#windowBodyViewports.values()) {
-      box.measure(null);
-      box.children([]);
-    }
-    for (const [id, box] of this.#boxes) {
-      if (!scene.has(id)) {
-        box.dispose();
-        this.#boxes.delete(id);
-      }
-    }
-    for (const [id, box] of this.#windowBodyViewports) {
-      if (!scene.has(id) || scene.get(id).kind !== "window-body") {
-        box.dispose();
-        this.#windowBodyViewports.delete(id);
-      }
-    }
     const order: WidgetId[] = [];
     scene.walk((node) => {
       order.push(node.id);
@@ -112,11 +119,54 @@ export class SceneLayout {
       if (node.kind === "window-body" && !this.#windowBodyViewports.has(node.id))
         this.#windowBodyViewports.set(node.id, new YogaLayoutBox());
     });
-    const attached = new Set(order);
-    for (const [id, box] of this.#windowBodyViewports) {
-      if (attached.has(id)) continue;
-      box.dispose();
-      this.#windowBodyViewports.delete(id);
+    const attachedIds = new Set(order);
+    const staleBoxes = [...this.#boxes].filter(([id]) => !scene.has(id));
+    const staleViewports = [...this.#windowBodyViewports].filter(
+      ([id]) => !attachedIds.has(id) || scene.get(id).kind !== "window-body",
+    );
+    const stale = new Set(staleViewports.map(([, box]) => box));
+    const viewportOf = (id: WidgetId) => {
+      const viewport = this.#windowBodyViewports.get(id);
+      return viewport && !stale.has(viewport) ? viewport : undefined;
+    };
+    const wanted = new Map<YogaLayoutBox, readonly YogaLayoutBox[]>();
+    for (const id of order) {
+      const node = scene.get(id);
+      wanted.set(
+        this.#boxes.get(id)!,
+        node.children.map((child) => viewportOf(child) ?? this.#boxes.get(child)!),
+      );
+      const viewport = viewportOf(id);
+      if (viewport) wanted.set(viewport, [this.#boxes.get(id)!]);
+    }
+    const sameChildren = (a: readonly YogaLayoutBox[] | undefined, b: readonly YogaLayoutBox[]) =>
+      (a ?? []).length === b.length && b.every((box, index) => a![index] === box);
+    const restructured =
+      staleBoxes.length > 0 ||
+      staleViewports.length > 0 ||
+      [...wanted].some(([box, children]) => !sameChildren(this.#attached.get(box), children));
+    if (restructured) {
+      // Detach before destroying old owners, so nodes transferred elsewhere in
+      // the same patch batch retain their native realization (and a leaf that
+      // gains children sheds its measure function first).
+      for (const box of [...this.#boxes.values(), ...this.#windowBodyViewports.values()]) {
+        box.measure(null);
+        box.children([]);
+      }
+      this.#attached.clear();
+      this.#measures.clear();
+      for (const [id, box] of staleBoxes) {
+        box.dispose();
+        this.#boxes.delete(id);
+      }
+      for (const [id, box] of staleViewports) {
+        box.dispose();
+        this.#windowBodyViewports.delete(id);
+      }
+      for (const [box, children] of wanted) {
+        box.children(children);
+        this.#attached.set(box, children);
+      }
     }
     if (!order.length) {
       this.#output.clear();
@@ -132,17 +182,23 @@ export class SceneLayout {
       );
       if (bodies.length === 1) frameBodies.add(bodies[0]);
     }
-    for (const id of order) {
-      const node = scene.get(id);
-      this.#boxes
-        .get(id)!
-        .children(
-          node.children.map(
-            (child) => this.#windowBodyViewports.get(child) ?? this.#boxes.get(child)!,
-          ),
-        );
-      this.#windowBodyViewports.get(id)?.children([this.#boxes.get(id)!]);
-    }
+    // A leaf is dirtied only when what it measures changed; Yoga re-measures
+    // on its own when only the offered width changes. (Style needs no guard
+    // here: `YogaLayoutBox.update` is a no-op for equal input.)
+    const measureLeaf = (
+      id: WidgetId,
+      box: YogaLayoutBox,
+      inputs: unknown,
+      callback: MeasureCallback,
+    ) => {
+      const current = this.#measures.get(id);
+      const changed = !current || !plainEqual(current.inputs, inputs);
+      // Always take this pass's callback; copy the inputs only when they
+      // changed (a kept copy, since callers may mutate state in place).
+      this.#measures.set(id, { inputs: changed ? plainClone(inputs) : current.inputs, callback });
+      if (!current) box.measure((...args) => this.#measures.get(id)!.callback(...args));
+      if (changed) box.invalidateMeasurement();
+    };
     let previous = this.#output;
     let previousViewports = this.#windowBodyViewportRects;
     // Calculated lengths require a containing block. Recalculate until the
@@ -366,7 +422,9 @@ export class SceneLayout {
             metrics,
           );
         }
-        if (image && !node.children.length) {
+        // Text wins over an image measure (as it always has), so a leaf with
+        // both never flips between two fingerprints within one flush.
+        if (image && !node.children.length && text === null) {
           const minimum = (value: LayoutState["minWidth"], axis: "x" | "y") => {
             if (!value || value.unit === "auto") return 0;
             const result = resolveLayoutLength(value, { ...metrics, fontSize }, axis);
@@ -401,30 +459,34 @@ export class SceneLayout {
             (minimum(resolved.layout.minWidth, "x") - edges("left", "right")) / image.width,
             (minimum(resolved.layout.minHeight, "y") - edges("top", "bottom")) / image.height,
           );
-          box.measure((width, height, constraints) => {
-            const ratio =
-              constraints.widthExact && width !== undefined
-                ? width / image.width
-                : constraints.heightExact && height !== undefined
-                  ? height / image.height
-                  : Math.max(
-                      minimumRatio,
-                      Math.min(
-                        1,
-                        width === undefined ? Infinity : width / image.width,
-                        height === undefined ? Infinity : height / image.height,
-                      ),
-                    );
-            return { width: image.width * ratio, height: image.height * ratio };
-          });
-          box.invalidateMeasurement();
+          measureLeaf(
+            id,
+            box,
+            ["image", image.width, image.height, minimumRatio],
+            (width, height, constraints) => {
+              const ratio =
+                constraints.widthExact && width !== undefined
+                  ? width / image.width
+                  : constraints.heightExact && height !== undefined
+                    ? height / image.height
+                    : Math.max(
+                        minimumRatio,
+                        Math.min(
+                          1,
+                          width === undefined ? Infinity : width / image.width,
+                          height === undefined ? Infinity : height / image.height,
+                        ),
+                      );
+              return { width: image.width * ratio, height: image.height * ratio };
+            },
+          );
         }
         if (text !== null && !node.children.length) {
-          box.measure((width) => {
-            const lead =
-              node.kind === "checkbox" || node.kind === "radio"
-                ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
-                : 0;
+          const lead =
+            node.kind === "checkbox" || node.kind === "radio"
+              ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
+              : 0;
+          measureLeaf(id, box, ["text", text, paint.typography, lead], (width) => {
             const measured = environment.measureText(
               text,
               paint.typography!,
@@ -435,7 +497,12 @@ export class SceneLayout {
               height: Math.max(lead ? CHECK_CONTROL_DEFAULTS.size : 0, measured.height),
             };
           });
+        } else if (!(image && !node.children.length) && this.#measures.delete(id)) {
+          // Was measured, no longer is (its text or image went away). Removing
+          // the function does not dirty the node, so invalidate first or it
+          // keeps its last measured size.
           box.invalidateMeasurement();
+          box.measure(null);
         }
       }
       (this.#windowBodyViewports.get(scene.rootId) ?? this.#boxes.get(scene.rootId)!).calculate();
@@ -634,6 +701,8 @@ export class SceneLayout {
     for (const box of this.#windowBodyViewports.values()) box.dispose();
     this.#boxes.clear();
     this.#windowBodyViewports.clear();
+    this.#attached.clear();
+    this.#measures.clear();
     this.#windowBodyViewportRects.clear();
     this.#output.clear();
     this.#disposed = true;

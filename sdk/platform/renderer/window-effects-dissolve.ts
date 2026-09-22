@@ -41,13 +41,29 @@ const NOISE_SIZE = 128;
 export interface DissolveStyle {
   /** Program label for shader-compile diagnostics. */
   readonly name: string;
-  /** Fragment shader for the window quad (`a_clip`/`a_uv` → `v_uv`). */
-  readonly quadFrag: string;
+  /**
+   * Fragment shader for the window quad (`a_clip`/`a_uv` → `v_uv`). Omit for
+   * a style whose particles ARE the window (see `grid`): nothing draws the
+   * picture but the motes.
+   */
+  readonly quadFrag?: string;
   /** Vertex shader for the `gl.POINTS` particles (`a_seed`); omit with 0 particles. */
   readonly partVert?: string;
   readonly partFrag?: string;
-  /** Particle count (0 for none); each gets a fixed random (u, v, jitter, size) seed. */
+  /**
+   * Particle count (0 for none); each gets a fixed random (u, v, jitter, size)
+   * seed. Ignored when `grid` is set — the grid decides the count.
+   */
   readonly particles: number;
+  /**
+   * Tile the window into square cells, one particle per cell, instead of
+   * scattering random seeds: seed (u, v) is the cell's center, jitter is a
+   * coherent noise sample there (so the front stays ragged, not speckled),
+   * and the shader gets the cell's size as `u_cell` (uv) / `u_cellPx` (css
+   * px). Cells are at least `minPx` wide, grown so no window exceeds
+   * `maxCells` particles.
+   */
+  readonly grid?: { readonly minPx: number; readonly maxCells: number };
   /** `additive` for light (embers); `normal` for opaque matter (dust). */
   readonly particleBlend: "additive" | "normal";
   readonly baseDuration: number;
@@ -123,7 +139,8 @@ function frontUniforms(gl: WebGLRenderingContext, prog: WebGLProgram): FrontUnif
 
 /** A style's two compiled programs and their locations on the shared stage. */
 interface StylePrograms {
-  quad: {
+  /** Null for a style that draws no quad (its particles are the window). */
+  quad: null | {
     prog: WebGLProgram;
     front: FrontUniforms;
     clip: number;
@@ -145,6 +162,9 @@ interface StylePrograms {
     dpr: WebGLUniformLocation;
     /** Only styles whose particles carry the window's pixels sample it. */
     tex: WebGLUniformLocation | null;
+    /** Grid styles only: one cell's size in uv / css px. */
+    cell: WebGLUniformLocation | null;
+    cellPx: WebGLUniformLocation | null;
   };
 }
 
@@ -165,6 +185,23 @@ function noiseCanvas(): OffscreenCanvas {
   const ctx = c.getContext("2d");
   if (!ctx) throw new Error("dissolve noise: 2d context unavailable");
   const img = ctx.createImageData(NOISE_SIZE, NOISE_SIZE);
+  const field = noiseField();
+  for (let y = 0; y < NOISE_SIZE; y++) {
+    for (let x = 0; x < NOISE_SIZE; x++) {
+      const i = (y * NOISE_SIZE + x) * 4;
+      const byte = Math.round(field(x, y) * 255);
+      img.data[i] = byte;
+      img.data[i + 1] = byte;
+      img.data[i + 2] = byte;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/** The noise tile as a function of texel coords (any real x/y; it wraps). */
+export function noiseField(): (x: number, y: number) => number {
   const octave = (cells: number) => {
     const g: number[] = [];
     for (let i = 0; i < cells * cells; i++) g.push(Math.random());
@@ -187,19 +224,7 @@ function noiseCanvas(): OffscreenCanvas {
   };
   const a = octave(6);
   const b = octave(14);
-  for (let y = 0; y < NOISE_SIZE; y++) {
-    for (let x = 0; x < NOISE_SIZE; x++) {
-      const v = Math.min(1, Math.max(0, a(x, y) * 0.65 + b(x, y) * 0.35));
-      const i = (y * NOISE_SIZE + x) * 4;
-      const byte = Math.round(v * 255);
-      img.data[i] = byte;
-      img.data[i + 1] = byte;
-      img.data[i + 2] = byte;
-      img.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return c;
+  return (x, y) => Math.min(1, Math.max(0, a(x, y) * 0.65 + b(x, y) * 0.35));
 }
 
 let _stage: DissolveStage | null = null;
@@ -237,8 +262,11 @@ function programsFor(st: DissolveStage, style: DissolveStyle): StylePrograms {
   const cached = st.programs.get(style);
   if (cached) return cached;
   const { gl } = st;
-  const quadProg = compileProgram(gl, QUAD_VERT, style.quadFrag, `${style.name}-quad`);
-  const hasParticles = style.particles > 0 && !!style.partVert && !!style.partFrag;
+  const quadProg = style.quadFrag
+    ? compileProgram(gl, QUAD_VERT, style.quadFrag, `${style.name}-quad`)
+    : null;
+  const hasParticles =
+    (style.particles > 0 || !!style.grid) && !!style.partVert && !!style.partFrag;
   const partProg = hasParticles
     ? compileProgram(
         gl,
@@ -248,16 +276,18 @@ function programsFor(st: DissolveStage, style: DissolveStyle): StylePrograms {
       )
     : null;
   const built: StylePrograms = {
-    quad: {
-      prog: quadProg,
-      front: frontUniforms(gl, quadProg),
-      clip: gl.getAttribLocation(quadProg, "a_clip"),
-      uv: gl.getAttribLocation(quadProg, "a_uv"),
-      progress: uniform(gl, quadProg, "u_progress"),
-      tex: uniform(gl, quadProg, "u_tex"),
-      noise: gl.getUniformLocation(quadProg, "u_noise"),
-      noiseScale: gl.getUniformLocation(quadProg, "u_noiseScale"),
-    },
+    quad: quadProg
+      ? {
+          prog: quadProg,
+          front: frontUniforms(gl, quadProg),
+          clip: gl.getAttribLocation(quadProg, "a_clip"),
+          uv: gl.getAttribLocation(quadProg, "a_uv"),
+          progress: uniform(gl, quadProg, "u_progress"),
+          tex: uniform(gl, quadProg, "u_tex"),
+          noise: gl.getUniformLocation(quadProg, "u_noise"),
+          noiseScale: gl.getUniformLocation(quadProg, "u_noiseScale"),
+        }
+      : null,
     part: partProg
       ? {
           prog: partProg,
@@ -268,6 +298,8 @@ function programsFor(st: DissolveStage, style: DissolveStyle): StylePrograms {
           progress: uniform(gl, partProg, "u_progress"),
           dpr: uniform(gl, partProg, "u_dpr"),
           tex: gl.getUniformLocation(partProg, "u_tex"),
+          cell: gl.getUniformLocation(partProg, "u_cell"),
+          cellPx: gl.getUniformLocation(partProg, "u_cellPx"),
         }
       : null,
   };
@@ -349,6 +381,10 @@ type DissolveRun = {
   origin: DissolveOrigin | null;
   tex: WebGLTexture;
   seedBuf: WebGLBuffer | null;
+  /** Particles in `seedBuf`. */
+  count: number;
+  /** Grid styles: cell size in css px (x, y); zero otherwise. */
+  cellPx: [number, number];
   start: number;
   duration: number;
   /** Progress runs 1→0 (a reveal) instead of 0→1. */
@@ -362,15 +398,59 @@ let _raf = 0;
 
 // a_seed: (u, v, jitter, size). Everything a particle does is derived from it
 // plus u_progress — no per-frame buffer updates.
-function seedBuffer(gl: WebGLRenderingContext, count: number): WebGLBuffer {
-  const buf = gl.createBuffer() as WebGLBuffer;
+function randomSeeds(count: number): Float32Array {
   const data = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    data[i * 4] = Math.random();
-    data[i * 4 + 1] = Math.random();
-    data[i * 4 + 2] = Math.random();
-    data[i * 4 + 3] = Math.random();
+  for (let i = 0; i < data.length; i++) data[i] = Math.random();
+  return data;
+}
+
+/** Grid dimensions for `rect`: square cells of at least `minPx`, grown until
+ *  the count fits `maxCells`. `floor` (not `round`) so both axes rounding up
+ *  cannot exceed the cap or shrink a cell below `minPx`. */
+export function gridCells(
+  rect: RectLike,
+  grid: { minPx: number; maxCells: number },
+): { cols: number; rows: number } {
+  const area = Math.max(0, rect.width) * Math.max(0, rect.height);
+  const px = Math.max(grid.minPx, Math.sqrt(area / Math.max(1, grid.maxCells)));
+  return {
+    cols: Math.max(1, Math.floor(rect.width / px)),
+    rows: Math.max(1, Math.floor(rect.height / px)),
+  };
+}
+
+/**
+ * One seed per grid cell: (center u, center v, jitter, size). Jitter samples
+ * the same two-octave noise mix the burn quad reads (~one tile per 190 px),
+ * so neighbouring cells ignite together and the front stays ragged.
+ */
+export function gridSeeds(
+  rect: RectLike,
+  cols: number,
+  rows: number,
+  noise: (x: number, y: number) => number = noiseField(),
+): Float32Array {
+  const data = new Float32Array(cols * rows * 4);
+  const sx = (rect.width / 190) * NOISE_SIZE;
+  const sy = (rect.height / 190) * NOISE_SIZE;
+  let i = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const u = (c + 0.5) / cols;
+      const v = (r + 0.5) / rows;
+      data[i++] = u;
+      data[i++] = v;
+      data[i++] =
+        noise(u * sx, v * sy) * 0.6 +
+        noise(u * sx * 3.1 + 0.53 * NOISE_SIZE, v * sy * 3.1 + 0.53 * NOISE_SIZE) * 0.4;
+      data[i++] = Math.random();
+    }
   }
+  return data;
+}
+
+function seedBuffer(gl: WebGLRenderingContext, data: Float32Array): WebGLBuffer {
+  const buf = gl.createBuffer() as WebGLBuffer;
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   return buf;
@@ -397,38 +477,11 @@ function drawRun(
   const { quad, part } = run.programs;
   const { left, top, width, height } = run.rect;
 
-  // 1. the dissolving window
-  gl.useProgram(quad.prog);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  const tilt = run.style.tilt;
-  gl.bindBuffer(gl.ARRAY_BUFFER, st.quadClipBuf);
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    quadCorners(run.rect, vw, vh, tilt ? tilt.degrees * p : 0, tilt?.perspective),
-    gl.DYNAMIC_DRAW,
-  );
-  gl.enableVertexAttribArray(quad.clip);
-  gl.vertexAttribPointer(quad.clip, 4, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, st.quadUvBuf);
-  gl.enableVertexAttribArray(quad.uv);
-  gl.vertexAttribPointer(quad.uv, 2, gl.FLOAT, false, 0, 0);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, run.tex);
-  gl.uniform1i(quad.tex, 0);
-  if (quad.noise) {
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, st.noiseTex);
-    gl.uniform1i(quad.noise, 1);
-    gl.activeTexture(gl.TEXTURE0);
-  }
-  gl.uniform1f(quad.progress, p);
-  setFront(gl, quad.front, run);
-  // ~one noise tile per 190 screen px, so front detail reads the same on a
-  // 200px dialog and a maximized editor.
-  if (quad.noiseScale) gl.uniform2f(quad.noiseScale, width / 190, height / 190);
-  gl.drawArrays(gl.TRIANGLES, 0, 6);
-  gl.disableVertexAttribArray(quad.clip);
-  gl.disableVertexAttribArray(quad.uv);
+
+  // 1. the dissolving window
+  if (quad) drawQuad(st, run, quad, p, vw, vh);
 
   // 2. the particles
   if (!part || !run.seedBuf) return;
@@ -445,11 +498,55 @@ function drawRun(
   gl.uniform2f(part.viewport, vw, vh);
   gl.uniform1f(part.progress, p);
   gl.uniform1f(part.dpr, dpr);
-  // Unit 0 still holds the window texture from the quad pass.
+  // Unit 0 holds the window texture.
   if (part.tex) gl.uniform1i(part.tex, 0);
+  const [cw, ch] = run.cellPx;
+  if (part.cell) gl.uniform2f(part.cell, cw / width, ch / height);
+  if (part.cellPx) gl.uniform2f(part.cellPx, cw, ch);
   setFront(gl, part.front, run);
-  gl.drawArrays(gl.POINTS, 0, run.style.particles);
+  gl.drawArrays(gl.POINTS, 0, run.count);
   gl.disableVertexAttribArray(part.seed);
+}
+
+function drawQuad(
+  st: DissolveStage,
+  run: DissolveRun,
+  quad: NonNullable<StylePrograms["quad"]>,
+  p: number,
+  vw: number,
+  vh: number,
+) {
+  const { gl } = st;
+  const { width, height } = run.rect;
+  gl.useProgram(quad.prog);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const tilt = run.style.tilt;
+  gl.bindBuffer(gl.ARRAY_BUFFER, st.quadClipBuf);
+  gl.bufferData(
+    gl.ARRAY_BUFFER,
+    quadCorners(run.rect, vw, vh, tilt ? tilt.degrees * p : 0, tilt?.perspective),
+    gl.DYNAMIC_DRAW,
+  );
+  gl.enableVertexAttribArray(quad.clip);
+  gl.vertexAttribPointer(quad.clip, 4, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, st.quadUvBuf);
+  gl.enableVertexAttribArray(quad.uv);
+  gl.vertexAttribPointer(quad.uv, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform1i(quad.tex, 0);
+  if (quad.noise) {
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, st.noiseTex);
+    gl.uniform1i(quad.noise, 1);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  gl.uniform1f(quad.progress, p);
+  setFront(gl, quad.front, run);
+  // ~one noise tile per 190 screen px, so front detail reads the same on a
+  // 200px dialog and a maximized editor.
+  if (quad.noiseScale) gl.uniform2f(quad.noiseScale, width / 190, height / 190);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.disableVertexAttribArray(quad.clip);
+  gl.disableVertexAttribArray(quad.uv);
 }
 
 /** One composited frame of every in-flight run, each at its own progress. */
@@ -524,6 +621,16 @@ export function runDissolve(
     return Promise.resolve(false);
   }
 
+  let seeds: Float32Array | null = null;
+  let cellPx: [number, number] = [0, 0];
+  if (programs.part && style.grid) {
+    const { cols, rows } = gridCells(rect, style.grid);
+    seeds = gridSeeds(rect, cols, rows);
+    cellPx = [rect.width / cols, rect.height / rows];
+  } else if (programs.part) {
+    seeds = randomSeeds(style.particles);
+  }
+
   return new Promise<boolean>((resolve) => {
     const run: DissolveRun = {
       style,
@@ -531,7 +638,9 @@ export function runDissolve(
       rect,
       origin: dissolveOrigin(rect, opts.origin),
       tex: textureFromCanvas(st.gl, snapshot),
-      seedBuf: programs.part ? seedBuffer(st.gl, style.particles) : null,
+      seedBuf: seeds ? seedBuffer(st.gl, seeds) : null,
+      count: seeds ? seeds.length / 4 : 0,
+      cellPx,
       start: performance.now(),
       // Policy supplies the scaled duration when the global animation-speed
       // preference is active. Keeping the default here preserves the native

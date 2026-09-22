@@ -1,0 +1,21 @@
+sdk/gui/toolkit.ts
+  s_169081968b01ea::t_4f6eab7c9a21b8 243
+.claude/rules/gui-apps.md
+  s_169081968b01ea::t_4f6eab7c9a21b8 327-329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cde05b2bae1a638e7ca839550ccd4142aadb172b",
+  "prompts": {},
+  "sessions": {
+    "s_169081968b01ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab4965a-500c-4b49-bad8-a1939c579fc4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

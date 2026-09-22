@@ -74,8 +74,21 @@ describe("grid seeds", () => {
       rows: 120,
     });
     const big = gridCells({ left: 0, top: 0, width: 1920, height: 1080 }, grid);
-    expect(big.cols * big.rows).toBeLessThanOrEqual(grid.maxCells * 1.01);
+    expect(big.cols * big.rows).toBeLessThanOrEqual(grid.maxCells);
+    expect(1920 / big.cols).toBeGreaterThanOrEqual(grid.minPx);
+    expect(1080 / big.rows).toBeGreaterThanOrEqual(grid.minPx);
     expect(big.cols / big.rows).toBeCloseTo(1920 / 1080, 1);
+    // round() of both axes would be 316×285 = 90060, over the cap.
+    const tight = gridCells(
+      { left: 0, top: 0, width: 1000, height: 900 },
+      {
+        minPx: 1,
+        maxCells: 90000,
+      },
+    );
+    expect(tight.cols * tight.rows).toBeLessThanOrEqual(90000);
+    expect(1000 / tight.cols).toBeGreaterThanOrEqual(1);
+    expect(900 / tight.rows).toBeGreaterThanOrEqual(1);
   });
 
   test("one seed per cell, centered, tiling the whole window", () => {

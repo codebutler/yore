@@ -405,15 +405,17 @@ function randomSeeds(count: number): Float32Array {
 }
 
 /** Grid dimensions for `rect`: square cells of at least `minPx`, grown until
- *  the count fits `maxCells`. */
+ *  the count fits `maxCells`. `floor` (not `round`) so both axes rounding up
+ *  cannot exceed the cap or shrink a cell below `minPx`. */
 export function gridCells(
   rect: RectLike,
   grid: { minPx: number; maxCells: number },
 ): { cols: number; rows: number } {
-  const px = Math.max(grid.minPx, Math.sqrt((rect.width * rect.height) / grid.maxCells));
+  const area = Math.max(0, rect.width) * Math.max(0, rect.height);
+  const px = Math.max(grid.minPx, Math.sqrt(area / Math.max(1, grid.maxCells)));
   return {
-    cols: Math.max(1, Math.round(rect.width / px)),
-    rows: Math.max(1, Math.round(rect.height / px)),
+    cols: Math.max(1, Math.floor(rect.width / px)),
+    rows: Math.max(1, Math.floor(rect.height / px)),
   };
 }
 

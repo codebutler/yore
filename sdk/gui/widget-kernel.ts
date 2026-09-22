@@ -64,6 +64,7 @@ import type {
   InteractionState,
   LayoutState,
   PaintState,
+  PrintOptions,
   Rect,
   WidgetEvent,
   WidgetEventResponse,
@@ -111,6 +112,7 @@ export type {
   InteractionState,
   LayoutState,
   PaintState,
+  PrintOptions,
   Rect,
   WidgetEvent,
   WidgetEventResponse,
@@ -1447,6 +1449,20 @@ export class WidgetNode {
     return this;
   }
 
+  /** Print this widget and everything under it (roadmap I15).
+   *
+   *  The renderer masks the rest of the desktop and paginates this subtree
+   *  where it already stands, so what prints is what the widget shows —
+   *  including a field's current value and a list that scrolled past its
+   *  window. The live UI is untouched: the masking rules exist only inside
+   *  `@media print`. */
+  print(options: PrintOptions = {}): this {
+    if (!live(this)) return this;
+    if (!this._root) throw new Error("widget is not mounted");
+    this._root.command({ type: "print", id: this.id, options });
+    return this;
+  }
+
   protected invokeRenderer(command: RenderCommand): RenderResult {
     // Void / `this`-returning leftovers (WebView.postMessage, title-label
     // edits, …) no-op. Typed readers must use `invokeRendererResult`.
@@ -2639,7 +2655,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const becameUnavailable =
       (area === "control" && (changes as Partial<ControlState>).enabled === false) ||
       (area === "semantics" &&
-        ((changes as Partial<SemanticsState>).disabled === true ||
+        ((changes as Partial<SemanticsState>).inert === true ||
+          (changes as Partial<SemanticsState>).disabled === true ||
           (changes as Partial<SemanticsState>).hidden === true)) ||
       (area === "layout" && (changes as Partial<LayoutState>).hidden === true) ||
       (area === "paint" && (changes as Partial<PaintState>).visibility === "hidden");
@@ -3051,6 +3068,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         current.lifecycle !== "mounted" ||
         current.state.control.enabled === false ||
         current.state.layout.hidden === true ||
+        current.state.semantics.inert === true ||
         current.state.paint.visibility === "hidden" ||
         projectedHidden
       )

@@ -12,6 +12,7 @@ import type {
   KeyValueSample,
   LayoutState,
   PaintState,
+  PrintOptions,
   Rect,
   RgbColor,
   RenderCommand,
@@ -91,6 +92,10 @@ export interface SkiaTarget {
   >;
   readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
   readonly invalidate?: () => void;
+  /** Presentation hosts print a widget by snapshotting their canvas. Headless
+   *  surfaces omit this; `command({ type: "print" })` then fails specifically
+   *  instead of falling through to the unsupported-command path. */
+  readonly printWidget?: (id: WidgetId, options: PrintOptions) => void;
   readonly scale: number;
   readonly left?: number;
   readonly top?: number;
@@ -1068,7 +1073,10 @@ export class SkiaWidgetRenderer
   }
 
   // A retained node can still exist after release. Input requires an attached,
-  // visible, enabled ancestry, including when a window body is collapsed.
+  // visible, enabled ancestry that is not inert, including when a window body
+  // is collapsed. Inert matches the DOM renderer's HTMLElement.inert: the
+  // subtree is skipped by hit testing (so it cannot cover widgets under it)
+  // and reconciliation drops focus and pointer captures it still holds.
   #eligible(
     tree: SkiaTree,
     id: WidgetId,
@@ -1089,6 +1097,7 @@ export class SkiaWidgetRenderer
       if (
         item.layout.hidden ||
         item.paint.visibility === "hidden" ||
+        node.state.semantics.inert === true ||
         (!presentation && node.state.control.enabled === false) ||
         (point && item.paint.pointerEvents === "none")
       )
@@ -1282,6 +1291,12 @@ export class SkiaWidgetRenderer
         return { type: "none" };
       case "window-frame":
         return { type: "window-frame", result: this.#frame(tree, command.command) };
+      case "print": {
+        const printWidget = tree.target.printWidget;
+        if (!printWidget) throw new Error("Skia print requires a presentation host");
+        printWidget(command.id, command.options);
+        return { type: "none" };
+      }
       default:
         throw new Error(`Skia command ${command.type} is not supported yet`);
     }

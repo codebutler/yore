@@ -106,6 +106,22 @@ import { desktopEnvironment } from "./ui-environment.ts";
 //                   them to the desktop grid. Use for pixel stages whose
 //                   frame includes non-grid chrome dimensions but whose user
 //                   resize remains free-form (unlike aspectBody).
+//   contentWidth, contentHeight — initial size stated as the BODY's content
+//                   box instead of the frame. The window system measures its
+//                   own chrome (titlebar + borders) and sizes the frame so the
+//                   body lands on exactly these numbers, so an app that owns a
+//                   fixed picture (an emulator framebuffer, a designed form's
+//                   client area) never hand-adds a chrome allowance that rots
+//                   when the chrome changes (compact/utility titlebars, mobile,
+//                   a theme). Both axes are required together, and they are
+//                   mutually exclusive with width/height. Never grid-rounded
+//                   (exactness is the point — same reasoning as
+//                   exactInitialSize); persisted geometry and mobile
+//                   auto-maximize still win, and user resize snaps as usual.
+//                   For a fixed-size picture that sits BELOW the body root,
+//                   under bands the app composes itself (a play bar, a
+//                   toolbar + statusbar), use Window.sizeToContent(target, w, h)
+//                   at runtime instead — it measures those bands too.
 //   center        — center the window on the viewport instead of
 //                   cascading from the top-left. Measured after body
 //                   insertion so shrink-to-fit dialogs land centered
@@ -226,6 +242,7 @@ import { hostModal, createModalHost, attachSheet } from "../sdk/platform/rendere
 import { hostsEnabled, wrapWindow } from "../sdk/platform/compositor.ts";
 import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
+import { planInitialWindowSize } from "./window-size-plan.ts";
 import type { DocumentCfg } from "./document-window.ts";
 import { desktopRoot, type WindowHandle } from "../sdk/platform/window.ts";
 
@@ -293,6 +310,8 @@ export interface WindowManifest {
   minHeight?: number | "content";
   width?: number | null;
   height?: number | null;
+  contentWidth?: number | null;
+  contentHeight?: number | null;
   center?: boolean;
   startClosed?: boolean;
   userClosed?: boolean;
@@ -585,19 +604,20 @@ async function doMountWindow(manifest: WindowManifest) {
   // must stay an integer multiple of a fixed frame (TIC-80's 256×144),
   // and grid-rounding the height would reintroduce letterbox slivers.
   // The resize handler preserves the ratio from then on.
-  const snapSize = manifest.aspectBody || manifest.exactInitialSize ? (v: number) => v : snap;
-  if (manifest.width != null || manifest.height != null) {
-    frame.setFrame({
-      ...(manifest.width != null ? { width: snapSize(manifest.width) } : {}),
-      ...(manifest.height != null ? { height: snapSize(manifest.height) } : {}),
-    });
-  }
+  // contentWidth/contentHeight state the BODY's content box instead; the
+  // window system measures its own chrome (see js/window-size-plan.ts), so a
+  // content-sized window is never grid-rounded — the exact content box is the
+  // whole point, and the frame around it is whatever the measured chrome makes
+  // it.
+  const sizePlan = planInitialWindowSize(manifest, snap);
+  if (sizePlan.frame) frame.setFrame(sizePlan.frame);
   // Restore persisted geometry before the cascade/center fallback so the
   // empty-frame guard below sees the saved position and skips its
   // default placement. Size restore is gated on a resizable window —
   // shrink-to-fit dialogs (noResize) should always re-measure their body
   // rather than inherit a stale pixel size.
   const pKey = persistKey(manifest);
+  let restoredSize = false;
   if (pKey && !isMobile()) {
     const saved = loadGeom(pKey);
     if (saved) {
@@ -609,9 +629,42 @@ async function doMountWindow(manifest: WindowManifest) {
         if (Number.isFinite(saved.height)) geom.height = saved.height;
       }
       frame.setFrame(geom);
+      restoredSize = geom.width !== undefined || geom.height !== undefined;
     }
   }
-  if (manifest.width == null && manifest.height == null && !isMobile() && !manifest.noResize) {
+  // Content sizing runs after the persisted restore so a window the user has
+  // resized keeps their size. A window that mounts hidden (minimized /
+  // startClosed) has no layout yet, so `sizeBody` cannot converge — wait for
+  // the first real size, which lands before the first paint the user sees.
+  let remeasureContent: (() => void) | null = null;
+  if (sizePlan.content && !restoredSize) {
+    const content = sizePlan.content;
+    const applyContentSize = () => {
+      // Mobile opens every window maximized onto the working area. A content
+      // measure after that replaces the maximized frame with the body's
+      // intrinsic size (scummvm, wasm4, tic80).
+      if (isMobile()) return;
+      try {
+        appWindow.setBodySize(content.width, content.height);
+      } catch (error) {
+        console.warn(
+          `[mountWindow] "${manifest.app}/${manifest.title}" could not realize a ${content.width}x${content.height} content box`,
+          error,
+        );
+      }
+    };
+    remeasureContent = applyContentSize;
+    const size = frame.offsetSize();
+    if (size.width > 0 && size.height > 0) applyContentSize();
+    else {
+      const stopObserving = frame.observeSize((w, h) => {
+        if (!w || !h) return;
+        stopObserving();
+        applyContentSize();
+      });
+    }
+  }
+  if (sizePlan.defaultFallback && !isMobile() && !manifest.noResize) {
     queueMicrotask(() => {
       const f = appWindow.authoredGeometry();
       if (f.width === null && f.height === null) {
@@ -902,6 +955,14 @@ async function doMountWindow(manifest: WindowManifest) {
   }
   if (typeof manifest.setup === "function") {
     await manifest.setup(frame, appWindow);
+  }
+  // Toolkit setup styles the body (padding, borders) after the first
+  // measurement. Measure again once that layout is in place. A window that
+  // is still unlaid-out (minimized) keeps the observer registered above,
+  // which fires after setup has already run.
+  if (remeasureContent) {
+    const size = frame.offsetSize();
+    if (size.width > 0 && size.height > 0) remeasureContent();
   }
   return frame;
 }

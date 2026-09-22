@@ -28,7 +28,7 @@ import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { openClipartPicker } from "../../clipart.ts";
-import { confirmDialog, customDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { executeLink } from "./link.ts";
 import {
   addBackgroundAfter,
@@ -42,7 +42,13 @@ import {
   serializeStack,
   TRANSITIONS,
 } from "./model.ts";
-import { createSlideItemsOf, mapSlideDocument, slideAuthorKeyCommand } from "./slide-adapter.ts";
+import {
+  createSlideItemsOf,
+  mapSlideDocument,
+  slideAuthorKeyCommand,
+  slideObjectSurfaceId,
+  parseSlideObjectSurfaceId,
+} from "./slide-adapter.ts";
 import type { SlideBackground, SlideCard, SlideLink, SlideObj, SlideStack } from "./slide-types.ts";
 import { SAVE_DEBOUNCE_MS, stripSlideNav, truncate, UNDO_MAX } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
@@ -125,11 +131,20 @@ function layerOf(entry: SlideEntry, layer: SlideLayer): SlideCard | SlideBackgro
   return layer === "background" ? bgForCard(stack, card) : card;
 }
 
+function normalizedObjectId(id: unknown): string {
+  return typeof id === "string" ? id : "object";
+}
+
 function objectOf(
   entry: SlideEntry,
   id: string,
   layer = entry.editLayer === "bg" ? "background" : "card",
 ) {
+  const parsed = parseSlideObjectSurfaceId(id);
+  if (parsed) {
+    const object = layerOf(entry, parsed.layer).objects[parsed.index];
+    if (object && normalizedObjectId(object.id) === parsed.objectId) return object;
+  }
   return layerOf(entry, layer as SlideLayer).objects.find((object) => object.id === id);
 }
 
@@ -180,6 +195,9 @@ function recordBody(stack: SlideStack) {
 export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   const author = entry.view.author;
   const itemsOf = createSlideItemsOf();
+  // Card delete / shape / button editors are all about the deck in THIS
+  // window, so they open as sheets on it.
+  const dlg = dialogsFor(entry.win);
   let tool = "pointer";
   let paintTool = "pencil";
   let paintColor = "#000000";
@@ -211,6 +229,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
   entry.view.paintColorHost.child(paintColorInput);
 
+  function selectCreated(layer: SlideLayer, object: SlideObj): void {
+    const index = layerOf(entry, layer).objects.lastIndexOf(object);
+    if (index < 0) return;
+    author?.selection.set([slideObjectSurfaceId(layer, index, normalizedObjectId(object.id))]);
+  }
+
   function sync(): void {
     const stack = entry.stack;
     if (!stack) return;
@@ -228,7 +252,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         .paintSize(paintSize)
         .selection(selectedId)
         .editable(!entry.playState);
-    if (author) {
+    // Play hides the author root. Rebuilding it on every card change is wasted
+    // work; stop() calls sync() again once that view is visible.
+    if (author && !entry.playState) {
       const layer = entry.editLayer === "bg" ? "background" : "card";
       const items = itemsOf(stack, layer);
       author.update({
@@ -391,7 +417,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, layer).objects.push(object);
       selectedId = object.id;
       setTool("pointer");
-      author?.selection.set([object.id]);
+      selectCreated(layer, object);
     } else if (change.type === "move") {
       for (const id of change.ids) {
         const object = objectOf(entry, id, layer);
@@ -550,7 +576,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, layer).objects.push(object);
       selectedId = object.id;
       setTool("pointer");
-      author?.selection.set([object.id]);
+      selectCreated(layer, object);
       changed();
     } catch (error) {
       console.error("[slide] image insertion failed:", error);
@@ -561,7 +587,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function insertClipart(): void {
     if (entry.playState) return;
     setTool("pointer");
-    void openClipartPicker().then(async (result) => {
+    void openClipartPicker(entry.win).then(async (result) => {
       if (!result || !entry.stack) return;
       const stack = entry.stack;
       const size = await imageDimensions(result.dataUrl);
@@ -574,10 +600,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         h,
         src: result.dataUrl,
       }) as SlideObj;
-      layerOf(entry, entry.editLayer === "bg" ? "background" : "card").objects.push(object);
+      const layer = entry.editLayer === "bg" ? "background" : "card";
+      layerOf(entry, layer).objects.push(object);
       selectedId = object.id;
       setTool("pointer");
-      author?.selection.set([object.id]);
+      selectCreated(layer, object);
       changed();
     });
   }
@@ -658,7 +685,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function deleteCard(): void {
     if (!entry.stack) return;
     if (entry.stack.cards.length <= 1) return;
-    void confirmDialog(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
+    void dlg.confirm(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
       if (!ok) return;
       endPainting();
       modelDeleteCard(entry.stack!, entry.stack!.current);
@@ -726,8 +753,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     fillSelect.onChange(syncFill);
     syncFill();
 
-    if (!(await customDialog({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" })))
-      return;
+    if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" }))) return;
     object.shape = typeSelect.getValue();
     object.stroke = strokeColor.getValue();
     object.strokeWidth = Number(strokeWidth.getValue()) || 1;
@@ -856,7 +882,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     linkSelect.onChange(syncRows);
     syncRows();
 
-    const dialog = customDialog({
+    const dialog = dlg.custom({
       title: "Button",
       body,
       okLabel: "OK",
@@ -882,7 +908,6 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const frame = entry.win.frame();
     const oldSize = { width: frame.width, height: frame.height };
     const stack = entry.stack!;
-    entry.win.setGeometry({ width: stack.width + 16, height: stack.height + 44 });
     const playState = {
       stop: (): void => {
         if (entry.playState !== playState) return;
@@ -896,7 +921,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       },
     };
     entry.playState = playState;
+    // Swap to the play chrome BEFORE sizing: `sync()` hides the authoring
+    // toolbars and shows the play bar synchronously, so the measurement below
+    // sees the layout the card will actually live in. The window system then
+    // measures everything between the frame edge and the stage — its own
+    // titlebar and borders, and the play bar the app stacked above the stage —
+    // so the card lands at exactly stack.width x stack.height.
     sync();
+    entry.win.sizeToContent(entry.view.stageHost, stack.width, stack.height);
     playScriptsPromise = import("./script.ts").then(({ createScriptSession }) => {
       const session = createScriptSession({
         go: (index: number) => gotoCard(index, false),
@@ -964,6 +996,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.goto = (index) => gotoCard(index);
     entry.endPaint = endPainting;
     entry.applyCollab = async () => {
+      abandonTextEdit();
       endPainting();
       selectedId = null;
       author?.selection.set([]);
@@ -1060,6 +1093,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       return host.exportPdf(mapSlideDocument(entry.stack));
     },
     applyCollab: async () => {
+      abandonTextEdit();
       endPainting();
       selectedId = null;
       author?.selection.set([]);

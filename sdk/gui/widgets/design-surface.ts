@@ -65,6 +65,15 @@ const handles: readonly [DesignHandle, number, number][] = [
   ["w", 0, 0.5],
 ];
 
+function handleCursor(
+  handle: DesignHandle,
+): "ns-resize" | "ew-resize" | "nesw-resize" | "nwse-resize" {
+  if (handle === "n" || handle === "s") return "ns-resize";
+  if (handle === "e" || handle === "w") return "ew-resize";
+  if (handle === "ne" || handle === "sw") return "nesw-resize";
+  return "nwse-resize";
+}
+
 export class DesignSurface extends Box {
   #size: DesignSize = { width: 640, height: 400 };
   #grid = 1;
@@ -78,7 +87,7 @@ export class DesignSurface extends Box {
   #gridView = new Canvas().absolute().left(0).top(0).noPointer();
   #itemsView = new Box().absolute().inset(0);
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
-  #capture = new Box().absolute().inset(0).z(2);
+  #capture = new Box().absolute().inset(0).z(2).touchAction("none");
   #gesture: Gesture | null = null;
   #interactPress = false;
   #change: ((change: DesignChange) => void)[] = [];
@@ -278,7 +287,11 @@ export class DesignSurface extends Box {
     // editor's format bar); nothing else can overflow while it has the input.
     this.overflow(interacting ? "visible" : "hidden");
     this.#capture.pointerEvents(interacting ? "none" : "auto");
-    this.#itemsView.pointerEvents(interacting ? "none" : "auto");
+    // The items layer stays hit-testable. Skia treats an ancestor with
+    // `pointerEvents: "none"` as making the whole subtree ineligible, so the
+    // active child cannot opt back in. Inactive children are already `none`,
+    // and the capture layer still wins while it is the pointer target.
+    this.#itemsView.pointerEvents("auto");
     for (const [item, wrapper] of this.#retained) {
       const active = this.#tool.kind === "interact" && this.#tool.id === item.id;
       perfPhase("inert-policy", () =>
@@ -325,13 +338,7 @@ export class DesignSurface extends Box {
               .w(8)
               .h(8)
               .bg(accentColor())
-              .cursor(
-                handle === "n" || handle === "s"
-                  ? "ns-resize"
-                  : handle === "e" || handle === "w"
-                    ? "ew-resize"
-                    : "nwse-resize",
-              )
+              .cursor(handleCursor(handle))
               .noPointer(),
           );
       }

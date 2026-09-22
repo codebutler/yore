@@ -168,6 +168,27 @@ unwound into stores — the audit that closed it is the reference for what
     `onFramePointerEvent()`). If you need pointers anywhere on the window —
     titlebar included, the way Show Desktop's restore guard does — use
     `onFramePointerEvent`; the inherited route stops at the content.
+  - **Never hand-add a chrome allowance to a window size.** `width`/`height`
+    (manifest and `setGeometry`) are FRAME dimensions, so `stack.height + 44`
+    style arithmetic bakes today's titlebar/border metrics into app code and
+    silently rots when they change (compact/utility titlebars, mobile, a
+    theme). State the content size instead and let the window system measure
+    its own chrome:
+    - **At mount:** `contentWidth`/`contentHeight` on `toolkitApp` /
+      `mountToolkitWindow` / `mountWindow` — the BODY's content box, both axes
+      required, mutually exclusive with `width`/`height`, and never
+      grid-rounded (exactness is the point). scummvm/tic80/wasm4 are the
+      reference manifests; persisted geometry and mobile auto-maximize still
+      win over it.
+    - **At runtime:** `window.setBodySize(w, h)` for the whole body, or
+      `window.sizeToContent(target, w, h)` when the fixed-size picture sits
+      BELOW the body root, under bands the app itself composes — a play bar, a
+      toolbar + statusbar. `sizeToContent` measures everything between the
+      frame edge and `target` (chrome AND those bands) and grows the frame by
+      the shortfall. Slide's Play mode and the Machines VM window are the
+      reference callers. It reads layout metrics, not visual boxes, so it is
+      safe against the reveal transform — but it needs the target's final
+      layout, so flip your play/run chrome on FIRST, then size.
 - **Don't re-declare what the defaults already do.** `WindowBody` is a
   border-box column with full width, flexible growth and zero minimum sizes. `Button` IS the OS-standard button: the base.css face (square,
   3px/12px padding), the dialog-chrome `min-width: 72px` (yore-dialog-btn's —
@@ -198,6 +219,27 @@ unwound into stores — the audit that closed it is the reference for what
   fixed panels and had to be redone. A collapsible rail pairs `SplitView` with
   `bindShowA`/`bindShowB` (it hides the pane AND the divider); persist the width
   with `persistKey`.
+- **`SplitView` stays the default for every ordinary app; `DockLayout` is
+  reserved for IDE-class tool apps where rearranging panels is part of the
+  work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,
+  a rail, master/detail, an editor with a console or preview: all `SplitView`.
+  Do not reach for `DockLayout` to build a sidebar. `DockLayout`
+  (`sdk/gui/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
+  value (`sdk/gui/dock-layout-model.ts` — `split | tabs | center`, one fixed
+  center that never docks): declare panels once with `.panel({ id, title,
+  icon?, content, headerTools?, closable?, minWidth? })` and the work area with
+  `.center(widget)`; the user drags a panel by its header to a guide compass
+  (five zones over a group, four around the center, four outer edges), tabs
+  panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
+  `activatePanel`/`reset`, `isVisible(id)` (a signal), and `viewMenuItems()`
+  (ready-made View rows + Reset Layout). `persistKey` stores arrangement,
+  sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
+  lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
+  widget that fills (`.grow().minH(0)`) and keep its state inside it.
+  `DockPanelFrame` is the titled frame around one dock group — tabs on TOP: a
+  lone panel gets a header band (icon, title, tools, close), several get a
+  `subtle` reorderable tab strip. It replaces hand-rolled panel header bands
+  (Burst's old `sectionHead()`); `DockLayout` builds it for you.
 - Components before hand-rolling: `DesktopIconLabel`, `SelectionMarquee`,
   `PreviewStamp`, and `ScreensaverBackdrop` are system-owned toolkit widgets
   used by the desktop, icon-grid, preview, and screensaver hosts respectively;
@@ -262,7 +304,19 @@ unwound into stores — the audit that closed it is the reference for what
   a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
   Grid's implicit column-stretch has no flexbox default, so a caller
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
-  settings-network's byte-diff), `DataTable` (keeps @tanstack/table-core as a
+  settings-network's byte-diff), `PropertyGrid` (the two-column name/value
+  inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
+  "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
+  record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
+  out. Shipped row kinds are `number`, `enum` and `color`; the union is
+  additive (Wrench's Properties window grows it with text/boolean/readonly/
+  font/list plus per-spec category+description). Structure rebuilds only when
+  the SECTIONS change, so a values-only push never rebuilds the row being
+  dragged. `content`/`tools` are the composition slots for what a row cannot
+  express — an align bar, style chips, an "+ Add" select — and the grid OWNS
+  and disposes them, so build them fresh per push. Burst's Properties panel is
+  the consumer; roadmap I9's `ColorPicker` replaces the one private color
+  editor inside it), `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
@@ -319,7 +373,10 @@ unwound into stores — the audit that closed it is the reference for what
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
   `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
-  lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
+  lazy-loaded; bracket auto-close and an in-editor find/replace panel — `mod+f`,
+  or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
+  for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
+  because prose editors read better without one), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**
@@ -411,6 +468,51 @@ unwound into stores — the audit that closed it is the reference for what
   (`container.scrollChildIntoView(idx)`), not via a Map of tile widgets.
 - `cx.new` (entities) and `cx.listener` are available but optional — calc is
   the reference use; don't force them where a plain signal/closure reads better.
+
+## Printing (`Widget.print`, roadmap I15)
+
+Any widget prints itself and everything under it:
+
+```ts
+listWrap.print({ title: "Tasks — All", margin: "normal" });
+```
+
+`PrintOptions` is closed and all-optional — `title` (the browser's page header
+and "Save as PDF" filename, restored afterwards), `orientation`
+(`portrait`/`landscape`), `margin` (`normal`/`narrow`/`none`). Omitting a field
+leaves the browser's own default. Tasks' toolbar and Page's File ▸ Print are
+the two consumers.
+
+- **An app never writes print CSS.** The renderer marks the ancestor chain from
+  the widget up to `<body>`, and the shared sheet
+  (`sdk/platform/print-styles.ts`) hides everything off that chain, un-clamps
+  what is on it, forces `print-color-adjust: exact` (without it Chromium drops
+  `background-color` and every mask-tinted `.px-*` icon disappears), and adds
+  the fragmentation rules (`break-inside: avoid` on rows/list items,
+  `thead` repeats, headings stick to their content). A tall subtree paginates.
+- **Dark mode prints dark-on-white.** The sheet re-points the theme tokens at
+  the LIGHT palette for the current accent, regenerated from
+  `theme-palette.ts` — not a hand-rolled palette. The renderer emits token
+  colours as `rgb(var(--c-fg) / α)`, so this reaches every widget; a widget
+  that hard-codes a literal RGB keeps it.
+- **Nothing is cloned or captured**, so a field's current value, a canvas's
+  pixels and a list scrolled past its window all print as shown — and the live
+  UI is untouched (the rules exist only inside `@media print`; measured at 0
+  differing pixels across an apply/revert cycle, with focus preserved).
+- **Choose the subtree, not the window.** Tasks prints its list, not its
+  toolbar/filter tabs/status bar. An app may still hide one thing inside the
+  printed subtree from a profile sheet it already owns (Page hides its find
+  bar via `.yore-print-target [role="search"]`).
+- **Debugging.** `localStorage["yore.print.hold"] = "1"` makes a print apply
+  its classes and sheets and then stop — no `window.print()`, no revert — until
+  `yorePrint.release()`. Headless Chromium has no print dialog and the revert
+  runs on the next tick, so this is the only way to screenshot or PDF-export
+  the print document, and it is how the "live UI unchanged" check is taken.
+- **Honest gaps.** Virtualized content (`CodeEditor`, `VirtualList`) prints
+  only what it has rendered. Under the flag-gated html-in-canvas compositor
+  windows live inside `layoutsubtree` canvases and print output is unverified.
+  Nested scroll regions *inside* the printed subtree keep their own clipping —
+  only the target and its ancestors are un-clamped.
 
 ## Lifecycle
 

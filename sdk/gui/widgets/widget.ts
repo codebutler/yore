@@ -1348,6 +1348,7 @@ export class Widget extends WidgetNode {
       | "row-resize"
       | "ew-resize"
       | "ns-resize"
+      | "nesw-resize"
       | "nwse-resize",
   ): this {
     return this.paint({ cursor: value });

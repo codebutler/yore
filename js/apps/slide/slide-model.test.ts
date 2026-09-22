@@ -23,9 +23,9 @@ test("truncate collapses whitespace and clips with an ellipsis", () => {
   expect(truncate(12345, 3)).toBe("12…");
 });
 
-test("tool catalogs have unique glyphs within each toolbar", () => {
-  const mainGlyphs = TOOLS.map((t) => t.glyph);
-  expect(new Set(mainGlyphs).size).toBe(mainGlyphs.length);
-  const paintGlyphs = PAINT_TOOLS.map((t) => t.glyph);
-  expect(new Set(paintGlyphs).size).toBe(paintGlyphs.length);
+test("tool catalogs have unique glyphs across the one tool palette", () => {
+  // TOOLS and PAINT_TOOLS render in the same ToolPalette (plus Insert
+  // Clipart), so a glyph may not repeat anywhere in it.
+  const glyphs = [...TOOLS, ...PAINT_TOOLS].map((t) => t.glyph).concat("images");
+  expect(new Set(glyphs).size).toBe(glyphs.length);
 });

@@ -59,6 +59,11 @@ export interface ToolkitWindowOpts {
   exactInitialSize?: boolean;
   width?: number;
   height?: number;
+  /** Initial size stated as the BODY's content box — the window system measures
+   *  its own chrome. Both axes required together; mutually exclusive with
+   *  width/height. See the contentWidth note atop js/app-mount.ts. */
+  contentWidth?: number;
+  contentHeight?: number;
   minWidth?: number | "content";
   minHeight?: number | "content";
   // Tray-resident apps: the × hides the window (keeping services alive) rather
@@ -449,6 +454,9 @@ export interface ToolkitAdHocWindowOpts {
   minHeight?: number | "content";
   width?: number | null;
   height?: number | null;
+  /** Initial size stated as the BODY's content box — see ToolkitWindowOpts. */
+  contentWidth?: number | null;
+  contentHeight?: number | null;
   center?: boolean;
   startClosed?: boolean;
   userClosed?: boolean;

@@ -23,6 +23,41 @@
     <content type="text/markdown" src="2026-09-22-wobbly-resize-lag.md"/>
   </entry>
   <entry>
+    <title>One key, one route</title>
+    <id>2026-09-21-one-key-one-route</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-21-one-key-one-route.md"/>
+    <published>2026-09-21T03:32:00Z</published>
+    <updated>2026-09-21T03:32:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="focus"/>
+    <category term="keyboard"/>
+    <category term="codemirror"/>
+    <category term="accessibility"/>
+    <category term="wrench"/>
+    <summary>Every Tab in a pc app window moved focus two stops, and a code editor was never a Tab stop at all. The first was two keyboard dispatchers feeding one routing scope since a migration squash; the second was a focusable element the shared focus policy could not see. Neither fix is Tab-specific.</summary>
+    <link rel="related" href="d49f473f-7f34-4ff7-a1ae-0a8f8a455af2" title="Session"/>
+    <content type="text/markdown" src="2026-09-21-one-key-one-route.md"/>
+  </entry>
+  <entry>
+    <title>The Tab key that never arrived</title>
+    <id>2026-09-21-the-tab-key-that-never-arrived</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-21-the-tab-key-that-never-arrived.md"/>
+    <published>2026-09-21T02:20:00Z</published>
+    <updated>2026-09-21T02:20:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="focus"/>
+    <category term="codemirror"/>
+    <category term="terminal"/>
+    <category term="accessibility"/>
+    <category term="wrench"/>
+    <summary>Tab had never indented inside a pc code editor. The cause wasn&#39;t a missing keybinding — it was one preventDefault() at window capture, and a CodeMirror guard that reads it as &quot;this event is not mine&quot;. Fixing it generically meant teaching the focus kernel that some controls own Tab.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1022" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_f77f3016-8dd7-4a55-b0c6-14dd020fc674" title="Session"/>
+    <content type="text/markdown" src="2026-09-21-the-tab-key-that-never-arrived.md"/>
+  </entry>
+  <entry>
     <title>A property grid that describes itself</title>
     <id>2026-09-21-a-property-grid-that-describes-itself</id>
     <link rel="alternate" type="text/markdown" href="2026-09-21-a-property-grid-that-describes-itself.md"/>
@@ -71,6 +106,39 @@
     <summary>Giving every toolkit widget a `print()` that paginates whatever it shows — and discovering along the way that the one app that already had a Print button had been printing blank pages for months.</summary>
     <link rel="related" href="https://claude.ai/code/session_wrench-i15-print-subtree" title="Session"/>
     <content type="text/markdown" src="2026-09-20-printing-a-widget-subtree.md"/>
+  </entry>
+  <entry>
+    <title>Four constants, all wrong</title>
+    <id>2026-09-20-four-constants-that-were-all-wrong</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-20-four-constants-that-were-all-wrong.md"/>
+    <published>2026-09-20T18:40:00Z</published>
+    <updated>2026-09-20T18:40:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="windows"/>
+    <category term="toolkit"/>
+    <category term="layout"/>
+    <category term="measurement"/>
+    <category term="yore-window"/>
+    <summary>Yore&#39;s window width/height are frame dimensions, so apps that wanted an exact picture size hand-added a chrome allowance. Measuring the four apps that did this found four different wrong answers — including a window that was neither 480 pixels nor square.</summary>
+    <link rel="related" href="https://claude.ai/code/session_e4ac277b-ee8b-433f-bf4f-0cb9bf678ed8" title="Session"/>
+    <content type="text/markdown" src="2026-09-20-four-constants-that-were-all-wrong.md"/>
+  </entry>
+  <entry>
+    <title>The line Wren never tells you</title>
+    <id>2026-09-20-the-line-wren-never-tells-you</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-20-the-line-wren-never-tells-you.md"/>
+    <published>2026-09-20T04:10:56Z</published>
+    <updated>2026-09-20T04:10:56Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="codemirror"/>
+    <category term="wren"/>
+    <category term="scribe"/>
+    <category term="wrench"/>
+    <summary>Adding completion and diagnostics to the shared CodeEditor widget, and discovering along the way that Wren&#39;s runtime errors carry no line number at all — plus a Tab key that never reaches the editor, on purpose, since long before this change.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1006" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_dfaecf07-20ea-48ba-9c3b-628a187e113a" title="Session"/>
+    <content type="text/markdown" src="2026-09-20-the-line-wren-never-tells-you.md"/>
   </entry>
   <entry>
     <title>Planning Wrench: three wrong answers about where the code lives</title>

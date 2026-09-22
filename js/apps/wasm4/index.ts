@@ -25,10 +25,11 @@ export function create() {
       title: "WASM-4",
       singleton: true,
       // Lock body to 1:1 so the 160×160 canvas fills it uniformly. 3× native
-      // (480×480 body) + yore-window window (borders + titlebar).
+      // (480×480 body), stated as the body itself — the old 484×505 frame
+      // constants made it 482×484, neither 480 nor square.
       aspectBody: "1/1",
-      width: 484,
-      height: 505,
+      contentWidth: 480,
+      contentHeight: 480,
       minWidth: 164,
       minHeight: 185,
     },

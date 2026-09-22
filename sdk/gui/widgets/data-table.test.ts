@@ -93,3 +93,37 @@ test("DataTable leaves context presses unhandled without an adapter", () => {
   ).toEqual({ type: "ignored" });
   mounted.dispose();
 });
+
+test("DataTable opens a row on double-click even when the click handler re-renders", () => {
+  const opened: Row[] = [];
+  const table = new DataTable<Row>()
+    .columns([{ id: "name", header: "Name", accessor: (row) => row.name }])
+    .data(rows);
+  // Filer's selection handler: every click refreshes, rebuilding the rows.
+  table.onRowClick(() => table.refresh()).onRowDblClick((row) => opened.push(row));
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  const press = (clickCount: number) => {
+    const row = table.childNodes[0]?.childNodes[1]?.childNodes[0];
+    expect(row).toBeDefined();
+    renderer.emit({
+      type: "press",
+      id: row!.id,
+      button: 0,
+      clientX: 10,
+      clientY: 40,
+      clickCount,
+      bounds: { left: 0, top: 30, right: 100, bottom: 60, width: 100, height: 30 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  };
+  press(1);
+  expect(opened).toEqual([]);
+  press(2);
+  expect(opened).toEqual([rows[0]]);
+  // Widget.onDoubleClick fires for every clickCount > 1, so a triple-click
+  // opens the row as well.
+  press(3);
+  expect(opened).toEqual([rows[0], rows[0]]);
+  mounted.dispose();
+});

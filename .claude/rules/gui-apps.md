@@ -157,6 +157,27 @@ unwound into stores — the audit that closed it is the reference for what
     `onFramePointerEvent()`). If you need pointers anywhere on the window —
     titlebar included, the way Show Desktop's restore guard does — use
     `onFramePointerEvent`; the inherited route stops at the content.
+  - **Never hand-add a chrome allowance to a window size.** `width`/`height`
+    (manifest and `setGeometry`) are FRAME dimensions, so `stack.height + 44`
+    style arithmetic bakes today's titlebar/border metrics into app code and
+    silently rots when they change (compact/utility titlebars, mobile, a
+    theme). State the content size instead and let the window system measure
+    its own chrome:
+    - **At mount:** `contentWidth`/`contentHeight` on `toolkitApp` /
+      `mountToolkitWindow` / `mountWindow` — the BODY's content box, both axes
+      required, mutually exclusive with `width`/`height`, and never
+      grid-rounded (exactness is the point). scummvm/tic80/wasm4 are the
+      reference manifests; persisted geometry and mobile auto-maximize still
+      win over it.
+    - **At runtime:** `window.setBodySize(w, h)` for the whole body, or
+      `window.sizeToContent(target, w, h)` when the fixed-size picture sits
+      BELOW the body root, under bands the app itself composes — a play bar, a
+      toolbar + statusbar. `sizeToContent` measures everything between the
+      frame edge and `target` (chrome AND those bands) and grows the frame by
+      the shortfall. Slide's Play mode and the Machines VM window are the
+      reference callers. It reads layout metrics, not visual boxes, so it is
+      safe against the reveal transform — but it needs the target's final
+      layout, so flip your play/run chrome on FIRST, then size.
 - **Don't re-declare what the defaults already do.** `WindowBody` is a
   border-box column with full width, flexible growth and zero minimum sizes. `Button` IS the OS-standard button: the base.css face (square,
   3px/12px padding), the dialog-chrome `min-width: 72px` (yore-dialog-btn's —
@@ -341,7 +362,36 @@ unwound into stores — the audit that closed it is the reference for what
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
   `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
-  lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
+  lazy-loaded; bracket auto-close and an in-editor find/replace panel — `mod+f`,
+  or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
+  for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
+  because prose editors read better without one.
+  `.completions({ symbols })` and `.diagnostics([{ line, message, severity }])`
+  are closed-VALUE setters, not callbacks: the app hands over a
+  `CodeEditorCompletionScope` (bare words complete from `symbols`, `<Name>.`
+  from that symbol's `members`) and a list of 1-BASED-line markers, and the
+  renderer does the converting, clamping and drawing — no app parsing runs
+  inside it. An empty diagnostics list clears the marks AND removes the lint
+  gutter, so an editor that never diagnoses stays pixel-identical. Scribe is
+  the reference consumer: its scope comes from the scripting Dictionary plus
+  the Wren stdlib's own parsed source, and Run's errors become gutter marks
+  that clear on the next edit. **Tab is editing input here, not traversal**:
+  the widget declares `tabKey("input")` (a `Widget` method over the closed
+  `ControlState.tabKey` property), so shared focus policy stands down for an
+  unmodified Tab/Shift+Tab while it is focused and CodeMirror indents,
+  dedents, or accepts an open completion. Focus is not trapped — **Escape
+  then Tab** traverses out, and a chord (Ctrl/Alt/Meta+Tab) always traverses.
+  A widget whose Tab really is traversal — `TextArea` in a form — leaves the
+  default `"traverse"`; declare `"input"` ONLY when the control's own
+  executor actually acts on the key, or you build a focus trap with nothing
+  on the other side. It is also a Tab stop in its own right via
+  `focusStop()` (`ControlState.focusStop`): its focusable content element is
+  private to the renderer, so the widget declares the stop in shared policy
+  and the renderer forwards traversal focus to the native peer, reporting
+  focus back as an ordinary observation on the widget. `TerminalSurface` and
+  `RichTextEditor` declare it too; a new capability widget with a private
+  focusable peer should do the same, and wire its renderer realization's
+  `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**

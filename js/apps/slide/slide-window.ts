@@ -296,16 +296,20 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   // Finish an open stroke while `stack.current` still names the card being
   // painted. Card switches, undo, and collab replace that card and then
   // dispose the canvas; a commit from that dispose would stamp the stroke
-  // onto the destination. Switching the tool off paints through the live
-  // layer first, and skips history so an undo restore is not recorded twice.
+  // onto the destination. Switching the tool off deactivates the live layer,
+  // but the patch that commits the stroke is applied only when the surface
+  // flushes — do that before this function returns, and skip history so an
+  // undo restore is not recorded twice.
   let finishingStroke = false;
   function endPainting(): void {
     if (!entry.stack || !author || tool !== "paint" || finishingStroke) return;
     finishingStroke = true;
     const keep = tool;
+    const surface = author.surface;
     tool = "pointer";
     try {
       sync();
+      surface.flush();
     } finally {
       tool = keep;
       finishingStroke = false;

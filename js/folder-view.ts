@@ -131,6 +131,17 @@ function isUnder(path: string, root: string): boolean {
   return root === "/" ? path.startsWith("/") : path.startsWith(root + "/");
 }
 
+// The icon menu renames/versions by inode id, so keep the entry's real id
+// and fall back to its path only when the listing carries none (the menu's
+// own contract). Overwriting it with the path made every Rename ENOENT.
+function menuEntry(entry: FolderEntry) {
+  return {
+    ...entry,
+    id: typeof entry.id === "string" ? entry.id : entry.path,
+    type: entry.type || "file",
+  };
+}
+
 function sortEntries(entries: FolderEntry[]) {
   return entries.slice().sort((a: FolderEntry, b: FolderEntry) => {
     const af = a.type === "folder";
@@ -315,7 +326,7 @@ export function createFolderView(opts: {
       await syncColumns({ path: currentPath, entries, err: listErr, fresh: true });
       return;
     }
-    if (mode === "list") {
+    if (mode === "list" || mode === "columns") {
       body = buildListBody(entries, listErr);
     } else {
       body = buildIconBody(entries, listErr);
@@ -394,15 +405,10 @@ export function createFolderView(opts: {
         configure: (tile) => configureGridTile(entry, tile, grid),
         onOpen: () => onOpen(entry),
         onContext: ({ x, y }) =>
-          openIconMenu(
-            x,
-            y,
-            { ...entry, id: entry.path, type: entry.type || "file" },
-            {
-              onOpen: (en) => onOpen(en as FolderEntry),
-              onRename: (onCommit) => label.beginRename({ onCommit }),
-            },
-          ),
+          openIconMenu(x, y, menuEntry(entry), {
+            onOpen: (en) => onOpen(en as FolderEntry),
+            onRename: (onCommit) => label.beginRename({ onCommit }),
+          }),
       });
     }
 
@@ -584,15 +590,10 @@ export function createFolderView(opts: {
         );
       })
       .onRowContextMenu((entry, _index, event) => {
-        openIconMenu(
-          event.x,
-          event.y,
-          { ...entry, id: entry.path, type: entry.type || "file" },
-          {
-            onOpen: (value) => onOpen(value as FolderEntry),
-            onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
-          },
-        );
+        openIconMenu(event.x, event.y, menuEntry(entry), {
+          onOpen: (value) => onOpen(value as FolderEntry),
+          onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
+        });
       })
       .onEmptyContextMenu((event) => {
         openFolderMenu(event.x, event.y, currentPath, {
@@ -904,15 +905,10 @@ export function createFolderView(opts: {
       return { type: "consume" };
     });
     row.onRightClick((event) => {
-      openIconMenu(
-        event.x,
-        event.y,
-        { ...entry, id: entry.path, type: entry.type || "file" },
-        {
-          onOpen: (value) => onOpen(value as FolderEntry),
-          onRename: (onCommit) => column.labels.get(entry.path)?.beginRename({ onCommit }),
-        },
-      );
+      openIconMenu(event.x, event.y, menuEntry(entry), {
+        onOpen: (value) => onOpen(value as FolderEntry),
+        onRename: (onCommit) => column.labels.get(entry.path)?.beginRename({ onCommit }),
+      });
       return { type: "consume" };
     });
     return row;

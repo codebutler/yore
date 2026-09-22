@@ -1,11 +1,17 @@
 import { expect, test } from "bun:test";
 import {
   buttonRecipeCss,
+  capabilityFocusRequestResult,
   renderCanvasScene,
   scrollbarWidthStyleValue,
   windowControlTag,
   windowFrameTag,
 } from "./dom-renderer.ts";
+
+test("an unready capability focus stays pending instead of rejecting Tab", () => {
+  expect(capabilityFocusRequestResult(false)).toBe("pending");
+  expect(capabilityFocusRequestResult(true)).toBe("confirmed");
+});
 
 test("standard buttons retain the classic keyboard-only focus ring", () => {
   expect(buttonRecipeCss()).toContain(

@@ -46,6 +46,7 @@ import {
   createSlideItemsOf,
   mapSlideDocument,
   slideAuthorKeyCommand,
+  slideModelSelectionId,
   slideObjectSurfaceId,
   parseSlideObjectSurfaceId,
 } from "./slide-adapter.ts";
@@ -209,6 +210,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     run(source: string): unknown;
   }> | null = null;
   let presentationActive = false;
+  // The hidden play host stays in present mode unless sync tells it to leave.
+  let hostPresent = false;
 
   const paintColorInput = new Input({ bare: true })
     .type("color")
@@ -232,12 +235,13 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function sync(): void {
     const stack = entry.stack;
     if (!stack) return;
-    if (!author || entry.playState)
+    const playing = !!entry.playState;
+    if (!author || playing) {
       host
         .document(mapSlideDocument(stack))
         .activeCard(stack.current)
         .layer(entry.editLayer === "bg" ? "background" : "card")
-        .mode(entry.playState ? "present" : "author")
+        .mode(playing ? "present" : "author")
         .tool(tool as "pointer" | "text" | "button" | "image" | "shape" | "paint")
         .paintTool(
           paintTool as "pencil" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "fill",
@@ -245,7 +249,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         .paintColor(paintColor)
         .paintSize(paintSize)
         .selection(selectedId)
-        .editable(!entry.playState);
+        .editable(!playing);
+      hostPresent = playing;
+    } else if (hostPresent) {
+      // Play hid this host while it still had present-mode focus. Arrow keys
+      // on that focus call gotoCard until the host leaves present mode.
+      host.mode("author").editable(false).blur();
+      hostPresent = false;
+    }
     // Play hides the author root. Rebuilding it on every card change is wasted
     // work; stop() calls sync() again once that view is visible.
     if (author && !entry.playState) {
@@ -434,7 +445,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       sync();
     });
     author.onTextEdit((layer, edit) => {
-      if (editingId === edit.id) editingId = null;
+      // editingId is a DesignSurface key; the edit reports the model id.
+      if (editingId && slideModelSelectionId(editingId) === edit.id) editingId = null;
       const object = objectOf(entry, edit.id, layer);
       if (!object || object.kind !== "text") {
         sync();
@@ -454,19 +466,22 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         return true;
       }
       const layer = entry.editLayer === "bg" ? "background" : "card";
-      const selected = new Set(author.selection.get());
       const target = layerOf(entry, layer);
-      const objects = target.objects.filter((object) => selected.has(object.id));
+      // Selection holds DesignSurface keys (layer, index, id), not model ids.
+      const objects = author.selection
+        .get()
+        .map((id) => objectOf(entry, id, layer))
+        .filter((object): object is SlideObj => !!object && target.objects.includes(object));
       if (!objects.length) return;
       event.preventDefault();
       if (command.type === "delete") {
-        target.objects = target.objects.filter((object) => !selected.has(object.id));
+        target.objects = target.objects.filter((object) => !objects.includes(object));
         selectedId = null;
         author.selection.set([]);
       } else {
         const moved = nudgeDesignItems(
-          objects.map((object) => ({
-            id: object.id,
+          objects.map((object, index) => ({
+            id: String(index),
             x: object.x,
             y: object.y,
             width: object.w,
@@ -483,7 +498,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
           },
         );
         for (const rect of moved) {
-          const object = objects.find((candidate) => candidate.id === rect.id);
+          const object = objects[Number(rect.id)];
           if (object)
             Object.assign(object, { x: rect.x, y: rect.y, w: rect.width, h: rect.height });
         }
@@ -498,7 +513,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
     author.surface.own(
       effect(() => {
-        selectedId = author.selection.get()[0] ?? null;
+        selectedId = slideModelSelectionId(author.selection.get()[0] ?? null);
       }),
     );
   }

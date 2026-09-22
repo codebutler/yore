@@ -5,6 +5,7 @@ import {
   parseSlideObjectSurfaceId,
   slideDesignSurfaceEnabled,
   slideAuthorKeyCommand,
+  slideModelSelectionId,
   slideObjectSurfaceId,
   isAllowedImageSource,
   isAllowedShapeColor,
@@ -317,6 +318,26 @@ test("a finished stroke keeps the paint item and publishes the new bitmap", () =
   expect(nextCard?.paint).toBe("data:image/png;base64,BB==");
   expect(nextBackground).toBe(backgroundPaint);
   expect(nextBackground?.paint).toBe("data:image/png;base64,AA==");
+});
+
+test("an out-of-range current keeps paint and objects on the same card", () => {
+  const past: SlideStack = {
+    ...stack,
+    current: 9,
+    cards: [stack.cards[0], { ...stack.cards[1], paint: "data:image/png;base64,CC==" }],
+  };
+  const items = createSlideItemsOf()(past, "card");
+  const cardPaint = items.find((item) => item.kind === "paint" && item.layer === "card");
+  const objects = items.filter((item) => item.kind === "object" && item.layer === "card");
+  expect(cardPaint?.paint).toBe("data:image/png;base64,CC==");
+  expect(objects.map((item) => parseSlideObjectSurfaceId(item.id)?.objectId)).toEqual(["image"]);
+  expect(items.some((item) => item.id.includes(":text"))).toBe(false);
+});
+
+test("play selection is the model id inside a surface key", () => {
+  expect(slideModelSelectionId(slideObjectSurfaceId("card", 0, "text"))).toBe("text");
+  expect(slideModelSelectionId("paint:card:card-one")).toBeNull();
+  expect(slideModelSelectionId(null)).toBeNull();
 });
 
 test("DesignSurface flag is off unless its exact opt-in value is set", () => {

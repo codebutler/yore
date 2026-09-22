@@ -31,6 +31,10 @@ import {
   findPrevious,
   closeBrackets,
   closeBracketsKeymap,
+  autocompletion,
+  completionKeymap,
+  lintGutter,
+  setDiagnostics,
   history,
   historyKeymap,
   defaultKeymap,
@@ -52,6 +56,7 @@ import {
   markdownLanguage,
   htmlLanguage,
 } from "../../vendor/codemirror/codemirror.mjs";
+import { tabDbg } from "./tab-routing-debug.ts";
 // Type-only imports straight from the real (already-vendored, same-version —
 // see vendor/codemirror/SOURCE.md) npm packages: the vendored bundle's
 // codemirror.d.mts type sibling only re-exports the symbols code-editor.ts
@@ -60,8 +65,13 @@ import {
 // erased at build time — no runtime dependency added) beats hand-rolling
 // duck-typed shapes.
 import type { StreamParser, StringStream } from "@codemirror/language";
+import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { MarkdownParser } from "@lezer/markdown";
 import type { Extension } from "@codemirror/state";
+import type {
+  CodeEditorCompletionScope,
+  CodeEditorDiagnostic,
+} from "./renderer/code-editor-contract.ts";
 
 const WREN_KW =
   /^(?:var|if|else|for|while|return|class|static|foreign|construct|import|as|is|in|this|super|break|continue|true|false|null)\b/;
@@ -264,7 +274,142 @@ const baseTheme = EditorView.theme({
   ".cm-searchMatch": { background: "rgb(var(--c-warn) / 0.3)" },
   ".cm-searchMatch.cm-searchMatch-selected": { background: "rgb(var(--c-accent) / 0.45)" },
   ".cm-selectionMatch": { background: "rgb(var(--c-accent) / 0.15)" },
+  // Tooltips (completion popup + lint hover). CodeMirror ships a light
+  // #f6f6f6 face with a hairline border; both out-specify the adopted base
+  // sheet because they're CM's own injected rules on its own DOM.
+  ".cm-tooltip": {
+    background: "var(--bg-window)",
+    color: "rgb(var(--c-fg) / 0.9)",
+    border: "1px solid rgb(var(--c-accent) / 0.4)",
+    borderRadius: "0",
+    fontFamily: "'VT323', monospace",
+    fontSize: "14px",
+    boxShadow: "2px 2px 0 rgb(var(--c-fg) / 0.15)",
+  },
+  ".cm-tooltip.cm-tooltip-arrow:before, .cm-tooltip.cm-tooltip-arrow:after": {
+    borderTopColor: "transparent",
+    borderBottomColor: "transparent",
+  },
+  ".cm-tooltip-autocomplete > ul": {
+    fontFamily: "'VT323', monospace",
+    fontSize: "14px",
+    maxHeight: "14em",
+  },
+  ".cm-tooltip-autocomplete > ul > li": {
+    padding: "2px 8px",
+    color: "rgb(var(--c-fg) / 0.9)",
+    cursor: "var(--cursor-pointer)",
+  },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
+    background: "rgb(var(--c-accent) / 0.25)",
+    color: "rgb(var(--c-fg))",
+  },
+  ".cm-completionLabel": { letterSpacing: "0.03em" },
+  ".cm-completionMatchedText": {
+    textDecoration: "none",
+    fontWeight: "700",
+    color: "rgb(var(--c-accent))",
+  },
+  ".cm-completionDetail": {
+    fontStyle: "normal",
+    marginLeft: "1em",
+    color: "rgb(var(--c-fg) / 0.5)",
+  },
+  // Lint. CM draws its squiggle and gutter dot from inline SVG data URLs with
+  // #d11 / #d70 baked into the markup, and a data URL can't read a CSS
+  // custom property — so replace both with token-driven CSS rather than
+  // trying to recolor them.
+  ".cm-lintRange": { backgroundImage: "none" },
+  ".cm-lintRange-error": { textDecoration: "underline wavy rgb(var(--c-warn))" },
+  ".cm-lintRange-warning": { textDecoration: "underline wavy rgb(var(--c-accent))" },
+  ".cm-lintRange-info": { textDecoration: "underline dotted rgb(var(--c-fg) / 0.6)" },
+  ".cm-lint-marker": {
+    width: "0.7em",
+    height: "0.7em",
+    margin: "0.25em auto",
+    borderRadius: "50%",
+    content: "''",
+    backgroundImage: "none",
+  },
+  ".cm-lint-marker-error": { background: "rgb(var(--c-warn))" },
+  ".cm-lint-marker-warning": { background: "rgb(var(--c-accent))" },
+  ".cm-lint-marker-info": { background: "rgb(var(--c-fg) / 0.5)" },
+  ".cm-tooltip-lint": { padding: "4px 8px" },
+  ".cm-diagnostic": {
+    padding: "2px 0",
+    borderLeft: "3px solid rgb(var(--c-fg) / 0.3)",
+    paddingLeft: "6px",
+    whiteSpace: "pre-wrap",
+  },
+  ".cm-diagnostic-error": { borderLeftColor: "rgb(var(--c-warn))" },
+  ".cm-diagnostic-warning": { borderLeftColor: "rgb(var(--c-accent))" },
+  ".cm-diagnostic-info": { borderLeftColor: "rgb(var(--c-fg) / 0.4)" },
 });
+
+// ── Completion + diagnostics (I1b) ──────────────────────────────────────
+// Both are fed as DATA from the app (see
+// sdk/platform/renderer/code-editor-contract.ts). Nothing here knows what
+// Wren is, or which app is typing.
+
+const COMPLETION_TYPE: Record<string, string> = {
+  object: "namespace",
+  class: "class",
+  function: "function",
+  property: "property",
+  method: "method",
+  event: "event",
+};
+
+/** True when `prefix` (a line's text up to the caret) ends inside a string
+ *  literal or a line comment. Deliberately a per-line scan and not a syntax
+ *  tree walk: `syntaxTree` isn't part of the vendored bundle's export surface
+ *  and re-vendoring for it isn't worth a completion guard. Known gaps:
+ *  block comments and Wren's triple-quoted raw strings spanning lines. */
+function inLiteralOrComment(prefix: string): boolean {
+  let inString = false;
+  for (let i = 0; i < prefix.length; i++) {
+    const ch = prefix[i];
+    if (inString) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') {
+      inString = true;
+    } else if (ch === "/" && prefix[i + 1] === "/") {
+      return true;
+    }
+  }
+  return inString;
+}
+
+function completionOptions(scope: CodeEditorCompletionScope) {
+  return scope.symbols.map((symbol) => ({
+    label: symbol.name,
+    type: COMPLETION_TYPE[symbol.kind],
+    detail: symbol.detail,
+  }));
+}
+
+/** Convert the app's 1-based lines into character ranges against the LIVE
+ *  document, clamping past-the-end lines to the last one — a run's errors
+ *  outlive the source they were produced from. */
+function toCmDiagnostics(state: EditorState, list: readonly CodeEditorDiagnostic[]) {
+  const lineCount = state.doc.lines;
+  return list
+    .map((d) => {
+      const n = Math.min(Math.max(1, Math.floor(d.line) || 1), lineCount);
+      const line = state.doc.line(n);
+      const lead = line.text.length - line.text.trimStart().length;
+      const trail = line.text.trimEnd().length;
+      const hasText = trail > lead;
+      return {
+        from: line.from + (hasText ? lead : 0),
+        to: hasText ? line.from + trail : line.to,
+        severity: d.severity,
+        message: d.message,
+      };
+    })
+    .sort((a, b) => a.from - b.from || a.to - b.to);
+}
 
 // Standalone Wren highlighting — the same StreamLanguage tokenizer used by
 // the <?wren …?> nested mode, exposed as a top-level language for Script
@@ -303,6 +448,20 @@ type LangKey = keyof typeof LANGS;
  *   extensions?: Extension[],
  * }} opts
  */
+/** Where a bare-word completion starts, or null when there is nothing to offer.
+ *  `matchBefore` cannot see an empty prefix, so an explicit trigger (Ctrl-Space)
+ *  with no identifier yet completes at the cursor; a typed prefix completes
+ *  over that word. */
+export function bareWordCompletionFrom(
+  matched: { from: number; to: number } | null,
+  pos: number,
+  explicit: boolean,
+): number | null {
+  if (matched && matched.from !== matched.to) return matched.from;
+  if (!explicit) return null;
+  return pos;
+}
+
 export function createCodeEditor({
   parent,
   doc = "",
@@ -313,6 +472,8 @@ export function createCodeEditor({
   onFocus,
   readOnly = false,
   lineNumbers: showLineNumbers = false,
+  completions = null,
+  diagnostics = [],
   extensions = [],
 }: {
   parent: HTMLElement;
@@ -324,15 +485,77 @@ export function createCodeEditor({
   onFocus?: () => void;
   readOnly?: boolean;
   lineNumbers?: boolean;
+  completions?: CodeEditorCompletionScope | null;
+  diagnostics?: readonly CodeEditorDiagnostic[];
   extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
   const roCompartment = new Compartment();
   const collabCompartment = new Compartment();
   const gutterCompartment = new Compartment();
+  const lintGutterCompartment = new Compartment();
   const gutter = (on: boolean) => (on ? [lineNumbers(), highlightActiveLineGutter()] : []);
+  // The lint gutter reserves a ~1.4em strip even with no markers, so it is
+  // only installed while there ARE markers — an editor that never diagnoses
+  // (Text, Spin) stays pixel-identical.
+  const lintStrip = (on: boolean) => (on ? [lintGutter()] : []);
   // setValue marks the transaction so loading a file doesn't look like typing.
   let suppress = false;
+  let destroyed = false;
+  // The live completion vocabulary. Held in a closure the source reads on
+  // every keystroke, so replacing it never reconfigures the editor.
+  let scope: CodeEditorCompletionScope | null = completions;
+
+  function completionSource(context: CompletionContext): CompletionResult | null {
+    if (!scope || scope.symbols.length === 0) return null;
+    const line = context.state.doc.lineAt(context.pos);
+    if (inLiteralOrComment(line.text.slice(0, context.pos - line.from))) return null;
+
+    const member = context.matchBefore(/[A-Za-z_]\w*\.\w*$/);
+    if (member) {
+      const dot = member.text.lastIndexOf(".");
+      const owner = member.text.slice(0, dot);
+      const symbol = scope.symbols.find((s) => s.name === owner);
+      if (!symbol) return null;
+      return {
+        from: member.from + dot + 1,
+        options: symbol.members.map((m) => ({
+          label: m.name,
+          type: COMPLETION_TYPE[m.kind],
+          detail: m.detail,
+        })),
+        validFor: /^\w*$/,
+      };
+    }
+
+    const word = context.matchBefore(/[A-Za-z_]\w*$/);
+    const from = bareWordCompletionFrom(
+      word ? { from: word.from, to: word.to } : null,
+      context.pos,
+      context.explicit,
+    );
+    if (from === null) return null;
+    return { from, options: completionOptions(scope), validFor: /^\w*$/ };
+  }
+
+  // CodeMirror binds Enter to acceptCompletion for us (completionKeymap at
+  // Prec.highest). Tab is ours: reuse that same command rather than a second
+  // copy of the accept logic, and keep it ahead of indentWithTab — it returns
+  // false with no popup open, so Tab still indents.
+  const acceptCompletion = completionKeymap.find((b) => b.key === "Enter")?.run;
+
+  /** Deferred by a microtask: the usual caller is "clear the marks on the
+   *  next user edit", which arrives from inside CM's own updateListener —
+   *  dispatching there throws "Calls to EditorView.update are not allowed
+   *  while an update is in progress". Reading `view.state` inside the
+   *  microtask also means the clamp runs against the POST-edit document. */
+  function applyDiagnostics(list: readonly CodeEditorDiagnostic[]): void {
+    queueMicrotask(() => {
+      if (destroyed) return;
+      view.dispatch({ effects: lintGutterCompartment.reconfigure(lintStrip(list.length > 0)) });
+      view.dispatch(setDiagnostics(view.state, toCmDiagnostics(view.state, list)));
+    });
+  }
 
   const view = new EditorView({
     parent,
@@ -350,13 +573,35 @@ export function createCodeEditor({
         closeBrackets(),
         indentOnInput(),
         search({ top: true }),
+        // `icons: false` — CM's completion icons are CSS `content` glyph
+        // CHARACTERS, which the project's icon rule forbids; the `type` on
+        // each option still drives the a11y role.
+        autocompletion({ icons: false, override: [completionSource] }),
+        lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),
         gutterCompartment.of(gutter(showLineNumbers)),
         EditorView.lineWrapping,
+        // Tab-routing instrument (see sdk/platform/tab-routing-debug.ts): logs
+        // whether a Tab press survived the window-capture broker and reached
+        // the editor's own DOM at all. An OBSERVER, not a handler: CodeMirror
+        // only consults `domEventHandlers` for events its own keymap left
+        // unhandled, so a handler here is silent for exactly the keys worth
+        // tracing. Observers always run and never consume.
+        EditorView.domEventObservers({
+          keydown: (event) => {
+            if (event.key === "Tab" || event.key === "Escape")
+              tabDbg("cm", {
+                key: event.key,
+                shift: event.shiftKey,
+                defaultPrevented: event.defaultPrevented,
+              });
+          },
+        }),
         keymap.of([
           ...closeBracketsKeymap,
           ...defaultKeymap,
           ...searchKeymap,
           ...historyKeymap,
+          ...(acceptCompletion ? [{ key: "Tab", run: acceptCompletion }] : []),
           indentWithTab,
         ]),
         syntaxHighlighting(highlightStyle),
@@ -386,6 +631,8 @@ export function createCodeEditor({
     }),
   });
 
+  if (diagnostics.length > 0) applyDiagnostics(diagnostics);
+
   return {
     view,
     getValue: () => view.state.doc.toString(),
@@ -399,6 +646,10 @@ export function createCodeEditor({
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
     setLineNumbers: (on: boolean) =>
       view.dispatch({ effects: gutterCompartment.reconfigure(gutter(on)) }),
+    setCompletions: (next: CodeEditorCompletionScope | null) => {
+      scope = next;
+    },
+    setDiagnostics: applyDiagnostics,
     openSearch: () => openSearchPanel(view),
     findNext: () => findNext(view),
     findPrevious: () => findPrevious(view),
@@ -415,6 +666,9 @@ export function createCodeEditor({
     canRedo: () => redoDepth(view.state) > 0,
     undo: () => undo({ state: view.state, dispatch: (tr) => view.dispatch(tr) }),
     redo: () => redo({ state: view.state, dispatch: (tr) => view.dispatch(tr) }),
-    destroy: () => view.destroy(),
+    destroy: () => {
+      destroyed = true;
+      view.destroy();
+    },
   };
 }

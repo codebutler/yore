@@ -76,8 +76,9 @@ export interface FolderViewHandle {
   setEntries: (entries: unknown[] | null) => void;
   /** The rendered entry for `path` (any column / the current listing). */
   getEntry: (path: string) => FolderEntry | undefined;
-  /** The deepest folder whose contents are on screen — the drilled column
-   *  in column mode, else the navigated folder. Save targets use this. */
+  /** The folder a save should land in. In column mode that is the focused
+   *  folder (or a focused file's parent), which is known before the drilled
+   *  column's listing returns. Otherwise the navigated folder. */
   browsedFolder: () => string;
   handleArrowKey: (e: IconGridKeyInput) => boolean;
   destroy: () => void;

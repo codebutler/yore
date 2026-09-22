@@ -220,6 +220,9 @@ test("a follow scroll that arrives after paging up does not resume following", a
     repeat: false,
     composing: false,
   });
+  // PageUp's own movement arrives before the follow's scroll-to-end.
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 200, width: 400, height: 500 });
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 40, width: 400, height: 500 });
   renderer.emit({ type: "scroll", id: output, left: 0, top: 400, width: 400, height: 500 });
   renderer.commands.length = 0;
   widget.appendEntries({ kind: "stdout", text: "two" });

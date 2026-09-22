@@ -286,13 +286,13 @@ export class Console extends Box {
     });
     output.onScrollEvent(({ id, top, height }) => {
       if (id !== output.id || (this.#virtual && output === this.#output)) return;
-      const issued = this.#pendingFollowEpoch;
-      this.#pendingFollowEpoch = null;
-      // A scroll-to-end observation may arrive after the reader has already
-      // paged or wheeled upward. That echo is still near the bottom; it must
-      // not resume following. A later user scroll to the bottom still does.
+      // Only a near-bottom sample can be the follow echo. PageUp's own
+      // movement arrives first; clearing the echo there makes the later
+      // scroll-to-end look like the reader returned to the bottom.
       const nearBottom = height - top - viewportHeight <= 2;
+      const issued = this.#pendingFollowEpoch;
       if (nearBottom) {
+        this.#pendingFollowEpoch = null;
         if (issued === null || issued === this.#stickEpoch) this.#stick = true;
       } else if (height === contentHeight && top < this.#scrollTop) this.#releaseFollow();
       contentHeight = height;

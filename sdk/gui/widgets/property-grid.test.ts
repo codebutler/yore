@@ -128,6 +128,10 @@ test("a clamped number preview does not replace the digits being typed", () => {
   expect(input.getValue()).toBe("1");
   renderer.emit({ type: "input", id: input.id, value: "12" });
   expect(input.getValue()).toBe("12");
+  values.set({ size: 14 });
+  expect(input.getValue()).toBe("12");
+  grid.abandonDraft();
+  expect(input.getValue()).toBe("14");
   mounted.dispose();
 });
 

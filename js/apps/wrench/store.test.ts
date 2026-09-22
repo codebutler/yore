@@ -207,7 +207,9 @@ describe("history", () => {
     store.editProperty({ key: "caption", value: "Hello", phase: "commit" });
     store.editProperty({ key: "left", value: 8, phase: "preview" });
     expect(store.doc.get().controls[0]?.x).toBe(8);
+    expect(store.editorEpoch.get()).toBe(0);
     expect(store.history.undo()).toBe(true);
+    expect(store.editorEpoch.get()).toBe(1);
     expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
     expect(store.doc.get().controls[0]?.x).toBe(40);
     expect(store.history.redo()).toBe(true);

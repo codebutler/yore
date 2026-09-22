@@ -173,6 +173,14 @@ export class PropertyGrid extends Box {
   /** The row currently taking keystrokes. Its values echo must not replace them. */
   #draftKey: string | null = null;
 
+  /** Undo/redo discarded the in-progress digits. The next values push must show
+   *  the restored document, not the preview those keys would commit again. */
+  abandonDraft(): void {
+    if (this.#draftKey === null) return;
+    this.#draftKey = null;
+    this.#values.set({ ...this.#values.get() });
+  }
+
   constructor() {
     super();
     this.flexCol().gap(4).padX(8).padY(6);

@@ -31,6 +31,7 @@ import {
   computed,
   effect,
   signal,
+  untrack,
   buttonColor as bgButton,
   foregroundColor as fg,
   hexColor,
@@ -142,6 +143,14 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       const message = store.editProperty(edit);
       if (message) opts.onRejected(message);
     });
+  grid.own(
+    effect(() => {
+      const epoch = store.editorEpoch.get();
+      untrack(() => {
+        if (epoch > 0) grid.abandonDraft();
+      });
+    }),
+  );
   const gridScroll = new Box().flexCol().grow().minH(0).scrollY().child(grid);
   const descriptionTitle = new Label()
     .weight(700)

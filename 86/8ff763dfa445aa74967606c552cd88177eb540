@@ -1,0 +1,49 @@
+js/apps/wrench/controls/hslider.ts
+  s_c3eb5a8a391159::t_d42cff6bebe475 56,58
+  s_c3eb5a8a391159::t_45c4f0cc6ff340 42
+js/apps/wrench/controls/instance.ts
+  s_c3eb5a8a391159::t_d42cff6bebe475 45-53
+js/apps/wrench/controls/button.ts
+  s_c3eb5a8a391159::t_45c4f0cc6ff340 21,31
+js/apps/wrench/controls/label.ts
+  s_c3eb5a8a391159::t_d42cff6bebe475 5,43-44
+js/apps/wrench/controls/textbox.ts
+  s_c3eb5a8a391159::t_45c4f0cc6ff340 59
+js/apps/wrench/controls/image.ts
+  s_c3eb5a8a391159::t_d42cff6bebe475 75-76
+js/apps/wrench/controls/progressbar.ts
+  s_c3eb5a8a391159::t_d42cff6bebe475 6
+  s_c3eb5a8a391159::t_45c4f0cc6ff340 25,35
+js/apps/wrench/controls/groupbox.ts
+  s_c3eb5a8a391159::t_d42cff6bebe475 12,42
+  s_c3eb5a8a391159::t_45c4f0cc6ff340 26
+js/apps/wrench/controls/combobox.ts
+  s_c3eb5a8a391159::t_45c4f0cc6ff340 24
+  s_c3eb5a8a391159::t_d42cff6bebe475 36
+js/apps/wrench/controls/checkbox.ts
+  s_c3eb5a8a391159::t_45c4f0cc6ff340 29
+  s_c3eb5a8a391159::t_d42cff6bebe475 42
+js/apps/wrench/controls/vslider.ts
+  s_c3eb5a8a391159::t_45c4f0cc6ff340 33
+  s_c3eb5a8a391159::t_d42cff6bebe475 47,49,52-55
+js/apps/wrench/controls/radio.ts
+  s_c3eb5a8a391159::t_d42cff6bebe475 57
+js/apps/wrench/controls/listbox.ts
+  s_c3eb5a8a391159::t_d42cff6bebe475 11,61-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "868ff763dfa445aa74967606c552cd88177eb540",
+  "prompts": {},
+  "sessions": {
+    "s_c3eb5a8a391159": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f7cee68-64f4-42a3-aa27-6226ec363792",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

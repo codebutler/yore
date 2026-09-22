@@ -46,7 +46,8 @@ import {
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
 import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/menu.ts";
-import { mediaConditionMatches } from "../../sdk/platform/preferences.ts";
+import { mediaConditionMatches, prefersReducedMotion } from "../../sdk/platform/preferences.ts";
+import { cyberFx } from "../window-effects/prefs.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
@@ -895,6 +896,17 @@ export async function toggleStartMenu() {
   mainKbOff = wireStartMenuKeyboard(kbItems, closeMenus);
   outsideOff = wireOutside(surface);
   surface.enter(rootSlideTransform(), 180);
+  if (cyberFx() && !prefersReducedMotion()) {
+    // CRT "power-on" blink as the slide lands. The slide transitions
+    // transform only, so these opacity steps are instant, not faded.
+    setTimeout(() => {
+      if (main !== surface) return;
+      surface.opacity(0.35);
+      setTimeout(() => {
+        if (main === surface) surface.opacity(1);
+      }, 45);
+    }, 180);
+  }
 }
 
 export function initStartMenu(trigger: Box): Dispose {

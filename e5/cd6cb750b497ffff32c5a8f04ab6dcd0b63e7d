@@ -1,0 +1,41 @@
+.claude/rules/ci-workflows.md
+  s_2808cf8ce1e1bb::t_0716a34f9f758f 34
+.github/workflows/atlas-data-disc.yml
+  s_2808cf8ce1e1bb::t_eec73280ed1d05 60
+.github/workflows/atlas-hydro-disc.yml
+  s_2808cf8ce1e1bb::t_21008bdded14b1 44
+.github/workflows/atlas-terrain-disc.yml
+  s_2808cf8ce1e1bb::t_0cf30e3b025789 51
+.github/workflows/atlas-vintage-disc.yml
+  s_2808cf8ce1e1bb::t_82435086afdef9 85
+.github/workflows/ci.yml
+  s_2808cf8ce1e1bb::t_213c84fb8a4000 52,83
+.github/workflows/deploy-preview-worker.yml
+  s_2808cf8ce1e1bb::t_ab2590309b5cac 36
+.github/workflows/e2e.yml
+  s_2808cf8ce1e1bb::t_fe72b6a83bbfc2 180,229,265,402
+.github/workflows/gecko-disc.yml
+  s_2808cf8ce1e1bb::t_75632a0096eafb 56
+.github/workflows/linux-persistence-e2e.yml
+  s_2808cf8ce1e1bb::t_c8518f2e6db4b4 46
+.github/workflows/omnia-disc.yml
+  s_2808cf8ce1e1bb::t_cfcba4211ad32a 88
+.github/workflows/rebuild-catalogs.yml
+  s_2808cf8ce1e1bb::t_f4531d51788fee 77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e5cd6cb750b497ffff32c5a8f04ab6dcd0b63e7d",
+  "prompts": {},
+  "sessions": {
+    "s_2808cf8ce1e1bb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a121995f-62b2-4d49-9740-5a51afb1677e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

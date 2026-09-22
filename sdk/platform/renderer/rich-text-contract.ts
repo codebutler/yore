@@ -147,7 +147,6 @@ export type RichTextAction =
   | { readonly type: "set-editable"; readonly editable: boolean }
   | { readonly type: "focus" }
   | { readonly type: "read-host-rect" }
-  | { readonly type: "print" }
   | { readonly type: "export-pdf" };
 
 export type RichTextResult =

@@ -31,6 +31,8 @@ export {
   rectangularSelection,
   crosshairCursor,
   highlightActiveLine,
+  lineNumbers,
+  highlightActiveLineGutter,
   // Used by y-codemirror.next (redirected here as its external @codemirror/view).
   ViewPlugin,
   WidgetType,
@@ -62,3 +64,17 @@ export { tags, Tag } from "@lezer/highlight";
 export { parseMixed } from "@lezer/common";
 export { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 export { html, htmlLanguage } from "@codemirror/lang-html";
+export {
+  search,
+  searchKeymap,
+  openSearchPanel,
+  findNext,
+  findPrevious,
+} from "@codemirror/search";
+export {
+  closeBrackets,
+  closeBracketsKeymap,
+  autocompletion,
+  completionKeymap,
+} from "@codemirror/autocomplete";
+export { linter, lintGutter, setDiagnostics } from "@codemirror/lint";

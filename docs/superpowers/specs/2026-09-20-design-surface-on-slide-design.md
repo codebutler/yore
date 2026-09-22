@@ -579,7 +579,10 @@ the geometry leaf's `nudge` as `nudgeDesignItems`.
    author sheet's `.slide-edit-bg` rules were still in force). Present and
    PDF already rendered both layers at full opacity, and a player that shows
    the document as the audience will see it is the point of Play. This is the
-   only intended pixel difference between S5 and the S4 head.
+   only intended pixel difference between S5 and the S4 head. S5's
+   verification found the same author rules had been dimming the background
+   layer in PDF export too (S1-S4 exported it at 0.55); PDF now matches
+   Present.
 2. **`SlideState` is `{ document, card, mode }`.** `tool`, `paintTool`,
    `paintColor`, `paintSize`, `selectedId`, `editable` and `layer` are gone
    with the events that carried them (`slide-selection-change`,

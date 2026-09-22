@@ -12,7 +12,6 @@ import {
   moveControls,
   nextName,
   documentFromRead,
-  migrateControlType,
   parseForm,
   pathLabel,
   renameControl,
@@ -114,18 +113,6 @@ describe("blankForm / parse / serialize", () => {
     expect(Object.keys(JSON.parse(serializeForm(reordered)).controls[0].props).slice(0, 3)).toEqual(
       ["caption", "enabled", "visible"],
     );
-  });
-
-  test("the pre-rename CommandButton spellings migrate to the Button type", () => {
-    for (const old of ["CommandButton", "commandButton", "command-button"]) {
-      const text = serializeForm(twoControls()).replace('"type": "button"', `"type": "${old}"`);
-      const doc = parseForm(text);
-      expect(doc.controls[0]?.type).toBe("button");
-      // The re-saved file carries the current id.
-      expect(serializeForm(doc)).toContain('"type": "button"');
-    }
-    expect(migrateControlType("label")).toBe("label");
-    expect(migrateControlType("gizmo")).toBe("gizmo");
   });
 
   test("unknown control types are rejected with a readable error", () => {
@@ -328,26 +315,6 @@ describe("z-order, rects, lock", () => {
 });
 
 describe("F3 controls", () => {
-  test("every VB6 class name migrates to a registry type (the F9 .frm table)", () => {
-    const table: Record<string, string> = {
-      CommandButton: "button",
-      Label: "label",
-      TextBox: "textbox",
-      CheckBox: "checkbox",
-      OptionButton: "radio",
-      Frame: "groupbox",
-      ListBox: "listbox",
-      ComboBox: "combobox",
-      HScrollBar: "hslider",
-      Image: "image",
-      ProgressBar: "progressbar",
-    };
-    for (const [vb, type] of Object.entries(table)) {
-      expect(migrateControlType(vb)).toBe(type);
-      expect(() => controlType(migrateControlType(vb))).not.toThrow();
-    }
-  });
-
   test("each type adds with its default name, size and props, and round-trips", () => {
     let doc = blankForm();
     for (const kind of CONTROL_TYPES)

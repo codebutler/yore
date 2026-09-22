@@ -16,7 +16,7 @@ What genuinely works: dock layout with closable panels, MDI document windows,
 draw-to-create + single-select + 8-handle resize on an 8px grid, z-order,
 Center in Form, a Properties window (Alphabetic/Categorized, description pane,
 color/font/enum/bool/string-list editors), a functional Menu Editor dialog,
-Add Procedure, double-click → event stub, VB6-format `.vbp`/`.frm` save/load,
+Add Procedure, double-click → event stub, its own VB6-format project save/load (Wrench has no `.frm` import or export — dropped 2026-09-22),
 Run/End/Restart, a compile check before Run, a VB6-styled runtime error
 dialog, and Make EXE. Its interpreter parses most of VB6 and executes little
 (7 builtin functions; sub parameters are never bound; no `Debug.Print`
@@ -25,7 +25,7 @@ multi-select, nudging, designer clipboard, or designer undo).
 
 So the target is **VB6 as the reference *intends* it**, not the reference as
 built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/missing);
-**Wrench** = phase. **There are no non-goals** (decision, Eric, 2026-09-19): every row is scheduled. Where a VB6 concept has no referent on any modern platform (`Palette`, `PaletteMode`, `NegotiatePosition`) it is **omitted** from Properties and the object model, and kept only as opaque pass-through data so `.frm` import → export stays lossless (decided 2026-09-19).
+**Wrench** = phase. **There are no non-goals** (decision, Eric, 2026-09-19): every row is scheduled. Where a VB6 concept has no referent on any modern platform (`Palette`, `PaletteMode`, `NegotiatePosition`) it is **omitted** from Properties and the object model (decided 2026-09-19).
 
 ## 1. Shell
 
@@ -128,8 +128,8 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 ## 6. Project system
 
 Single-file project: the `.wrench` document grows `forms[]` and `modules[]`, so
-"multiple forms" never collides with one-window-per-inode. (A VB6-style
-`.vbp` + loose `.frm` files would need multi-file windows — dropped, decided 2026-09-19.)
+"multiple forms" never collides with one-window-per-inode. (A project of loose
+files would need multi-file windows — dropped, decided 2026-09-19.)
 
 | Feature | Ref | Wrench |
 |---|---|---|
@@ -144,8 +144,8 @@ Single-file project: the `.wrench` document grows `forms[]` and `modules[]`, so
 | Project templates (Standard EXE + 11 unsupported) | ◐ | F5 samples gallery; no fake entries |
 | Save Changes prompt | ◐ (no dirty tracking) | F1 (document-window machinery) |
 | References / Components / Add-In Manager dialogs | ✘ (decorative) | **F12** — real meanings: **References** = which scriptable-app dictionaries are in scope (drives completion + Object Browser); **Components** = which control packs are in the Toolbox (built-ins + UserControl packs, F15); **Add-In Manager** = Wren scripts that drive the IDE through its own scripting verbs (`wrench.*`), with a load-on-startup flag |
-| VB6 `.frm` **import and export** (design block: nested `Begin … End`, twips ÷ 15, `&H…&` colors incl. system colors → theme tokens, `BeginProperty Font` with fractional sizes, unknown controls → placeholder) | ◐ (own files only; real VB6 files fail to load) | **F9**, pure bun-tested parser. Code is imported as a comment block (VB ≠ Wren) and exported the same way; a `.vbp` is written alongside; geometry × 15 on the way out |
-| `.frx` binary resources | ✘ | **F9** — read Picture/Icon/List blobs by offset on import (pictures land as VFS files beside the project); export writes them back |
+| VB6 `.frm` import and export | ◐ (own files only; real VB6 files fail to load) | dropped (Eric, 2026-09-22) |
+| `.frx` binary resources | ✘ | dropped (Eric, 2026-09-22) |
 
 ## 7. Controls
 
@@ -182,7 +182,7 @@ have a natural Yore meaning.
 - **Text-ish:** Caption/Text, Alignment, AutoSize, WordWrap, BackStyle (transparent/opaque), BorderStyle, UseMnemonic (`&` access keys — F5).
 - **Value-ish:** Value, Min, Max, SmallChange, LargeChange, Interval, List, ListIndex, ListCount, Sorted, Style, Picture, Stretch, Shape, FillStyle, FillColor, BorderColor, BorderWidth.
 - **F17 (fidelity pass):** `Appearance` Flat/3D (a classic-bevel style recipe in the toolkit, per control); `RightToLeft` (a toolkit `direction` modifier); `HelpContextID` / `WhatsThisHelpID` + project `HelpFile` (a Markdown doc; F1 opens the Help app at the anchor through its registry intent; What's This mode = click-for-tooltip); `DragMode`/`DragIcon` + `DragDrop`/`DragOver` events (toolkit `onDrag`); `LinkMode`/`LinkTopic`/`LinkItem` (DDE ≙ `js/bus.ts` topics); `Data*` with F16; `OLEDrag*`/`OLEDrop*` ≙ VFS-entry drag-and-drop from Filer.
-- **Form:** Caption, BackColor, Font (inherited by controls), BorderStyle (none / fixed / sizable / dialog / tool → `noResize`/`utility`/`noTitlebar`), ControlBox/MinButton/MaxButton (→ `noClose`/`noMinimize`/`noMaximize`), StartUpPosition (manual / center owner / center screen), WindowState, ShowInTaskbar (→ `noTaskButton`), Icon, KeyPreview, Moveable. **F17:** `ScaleMode` + `ScaleLeft/Top/Width/Height` (twips, points, pixels, characters, inches, mm, cm, user — a pure bun-tested conversion module; storage stays pixels; the Properties window and code both see scaled units). **F8:** `AutoRedraw` (persistent drawing buffer). **F14:** `MDIChild`. **Omitted (pass-through on import):** `Palette`, `PaletteMode`.
+- **Form:** Caption, BackColor, Font (inherited by controls), BorderStyle (none / fixed / sizable / dialog / tool → `noResize`/`utility`/`noTitlebar`), ControlBox/MinButton/MaxButton (→ `noClose`/`noMinimize`/`noMaximize`), StartUpPosition (manual / center owner / center screen), WindowState, ShowInTaskbar (→ `noTaskButton`), Icon, KeyPreview, Moveable. **F17:** `ScaleMode` + `ScaleLeft/Top/Width/Height` (twips, points, pixels, characters, inches, mm, cm, user — a pure bun-tested conversion module; storage stays pixels; the Properties window and code both see scaled units). **F8:** `AutoRedraw` (persistent drawing buffer). **F14:** `MDIChild`. **Omitted:** `Palette`, `PaletteMode`.
 
 ### Events (with arguments — the reference binds none)
 
@@ -205,7 +205,7 @@ SetFocus · Move(l,t,w,h) · ZOrder · Refresh · list AddItem(text[, index])/Re
 | Immediate window | ✘ (read-only, never written) | **F5**: `System.print` sink + a REPL line evaluated in the run VM (Scribe's REPL is the precedent) |
 | Watches | ✘ | F5: expressions re-evaluated after each handler completes |
 | Locals, Call Stack, Break, Step, breakpoints, Set Next Statement | ✘ | **F18**, on roadmap Track W (a `codebutler/wren` fork adding a line hook + local-name tables; the hook suspends through ASYNCIFY). Full Debug menu: Break, Step Into/Over/Out, Run To Cursor, gutter breakpoints, Set/Show Next Statement, Locals, Call Stack, Quick Watch, data tips |
-| Long loop freezes UI, no DoEvents | ✘ | `DoEvents` in **F5**: a host call that awaits a macrotask (ASYNCIFY already suspends the fiber), so the UI pumps. The freeze itself is fixed by Track W (**W1** worker-hosted VM, **W3** watchdog → "Program not responding: End / Wait") |
+| Long loop freezes UI, no DoEvents | ✘ | `DoEvents` dropped (Eric, 2026-09-22 — no VB-compat shims); `Time.sleep` already yields. The freeze itself is fixed by Track W (**W1** worker-hosted VM, **W3** watchdog → "Program not responding: End / Wait") |
 | Make EXE | ◐ (desktop, needs prebuilt runtime) | **F10** Make App — droplets generalized to host Wrench projects |
 
 ## 9. Menu Editor (F6)
@@ -216,7 +216,7 @@ shortcut, separator via `-`); Menu Editor dialog with the VB6 list + ←→↑�
 indent/reorder, Next/Insert/Delete; live menubar on the design form (click an
 item → its `Click` handler); run time renders a `Toolbar` of `MenuButton`s;
 `Name_Click` events; `checked`/`enabled`/`visible` settable from code;
-`PopupMenu(menu)` via `openContextMenu`. `WindowList` with F14 (lists MDI children). `HelpContextID` with F17. **Omitted (pass-through on import):** `NegotiatePosition`.
+`PopupMenu(menu)` via `openContextMenu`. `WindowList` with F14 (lists MDI children). `HelpContextID` with F17. **Omitted:** `NegotiatePosition`.
 
 ## 10. Library surface for handlers
 
@@ -226,14 +226,14 @@ in (`Fiber.try` for error handling). What needs building is the *library*:
 
 | VB6 | Wrench |
 |---|---|
-| `MsgBox(text, buttons+icon, title)` → vbOK/vbCancel/vbYes/vbNo/vbRetry… | F5: `MsgBox` over `customDialog`, with `Vb.yesNo`, `Vb.question`, … and results `Vb.yes`… (the stdlib's `Dialog.alert/confirm/prompt` stay available) |
+| `MsgBox(text, buttons+icon, title)` | F4: `MsgBox.show(text[, title])`, a plain Wren class shown as a sheet on the run window. F5: buttons/icons/results as plain Wren values over `customDialog` — no `Vb.*` constants (the stdlib's `Dialog.alert/confirm/prompt` stay available) |
 | `InputBox(prompt, title, default)`; cancel distinguishable | F5 (`null` on cancel) |
 | `Debug.Print` | F5 → Immediate window |
 | `App` (title, path), `Screen` (width, height) | F5 |
 | `Clipboard`, file I/O, settings | already in the Wren stdlib (`Clipboard`, `VFS`) |
 | `Beep` | F5 |
-| String/number helpers (`Left`, `Mid`, `InStr`, `Format`, `Val`, `Rnd`…) | **F5** — a `Vb` Wren module (pure Wren over `String`/`Num`/`Random`): Left Right Mid Len InStr InStrRev Replace Trim LTrim RTrim UCase LCase Space String StrReverse Split Join Asc Chr Str Val Format CInt CLng CDbl CStr CBool Int Fix Abs Sgn Sqr Rnd Randomize Now Date Time Timer DateAdd DateDiff IsNumeric IsEmpty. Tested under bun if W0 gets the VM running there, else in-browser |
-| Color constants, key-code constants | F5 (`Vb.red`, `Key.enter`…) |
+| String/number helpers (`Left`, `Mid`, `InStr`, `Format`, `Val`, `Rnd`…) | dropped (Eric, 2026-09-22 — Wren only, no VB-compat shims; Wren's own `String`/`Num`/`Random` stand in). Was: a `Vb` Wren module. |
+| Color constants, key-code constants | key codes F5 (`Key.enter`…); `Vb` colour constants dropped (Eric, 2026-09-22) |
 
 ## 11. Options dialog (F3)
 

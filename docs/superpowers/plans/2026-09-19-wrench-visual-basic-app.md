@@ -79,8 +79,8 @@ front-end stays possible without being designed for now.
   as Wrench work.
 - **The document is the project, in one file.** v1 holds one form; F7 grows
   it to `forms[]` + `modules[]` in the same record, so multi-form never
-  collides with the one-window-per-inode document machinery (a `.vbp` plus
-  loose `.frm` files would).
+  collides with the one-window-per-inode document machinery (a project of
+  loose files would).
 - **Pixels, 10px snap grid** (the desktop's cell size; VB's dotted grid). No
   twips.
 - **Theme-first colors.** `BackColor`/`ForeColor` default to "theme" so a form
@@ -115,9 +115,7 @@ plan. Each item is scheduled below and detailed in the parity checklist.
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
-| `.frx`, VB6 export | **F9** (import *and* export) |
 | Twips / ScaleMode, Flat/3D Appearance, RightToLeft, Help context ids, Drag*/Link* | **F17** fidelity pass |
-| VB string/math library | **F5** (`Vb` Wren module) |
 | Collaboration (YoreLink) | **F19** |
 | Slide handles / Burst panels onto the new widgets | roadmap **I8** (Burst), **I14** (Slide) |
 
@@ -126,8 +124,7 @@ A real BASIC dialect stays rejected (decided 2026-09-19): Wren only.
 Three VB6 properties have no referent on any modern platform — `Palette`,
 `PaletteMode` (256-color hardware palettes) and `NegotiatePosition` (OLE
 in-place menu merging). They are **omitted** from Properties and the object
-model; `.frm` import keeps them as opaque pass-through data so export stays
-lossless.
+model.
 
 **No dead UI** still holds: a menu item, toolbar button, or Options checkbox
 appears in the phase that makes it work, not before.
@@ -195,24 +192,23 @@ interface ControlInstance {
 }
 ```
 
-Wrench type names are plain (override 2 and F3's decisions); the VB6 class
-column is what F9's `.frm` import maps through `migrateControlType`.
+Wrench type names are plain (override 2 and F3's decisions).
 
-| Phase | Wrench type (id · default names) | VB6 class | Toolkit widget | Default event |
-|---|---|---|---|---|
-| F1 | Label (`label` · `Label1`) | Label | `Label` | `Click` |
-| F1 | Button (`button` · `Button1`) | CommandButton | `Button` | `Click` |
-| F3 | TextBox (`textbox` · `Text1`; + MultiLine) | TextBox | `Input` / `TextArea` | `Change` |
-| F3 | GroupBox (`groupbox` · `Group1`) | Frame | `Fieldset` + `Legend` (visual only) | — |
-| F3 | CheckBox (`checkbox` · `Check1`) | CheckBox | `Checkbox` | `Click` |
-| F3 | RadioButton (`radio` · `Radio1`) | OptionButton | `Radio` (one group per form in v1) | `Click` |
-| F3 | ComboBox (`combobox` · `Combo1`) | ComboBox | `Select` | `Change` |
-| F3 | ListBox (`listbox` · `List1`) | ListBox | `SelectList` | `Click` |
-| F3 | HSlider (`hslider` · `HSlider1`) | HScrollBar | `Slider` | `Change` |
-| F3 → later | VSlider (`vslider` · `VSlider1`) | VScrollBar | `Slider` + a vertical orientation (not built — see Decisions log) | `Change` |
-| F3 | Image (`image` · `Image1`) | Image | `Image` (VFS path via `pickPath`) | `Click` |
-| F3 | ProgressBar (`progressbar` · `Progress1`) | ProgressBar (MSComctl) | `Progress` | — |
-| F5 | Timer | Timer | none; design tile is `Icon` in a `Box` | `Timer` |
+| Phase | Wrench type (id · default names) | Toolkit widget | Default event |
+|---|---|---|---|
+| F1 | Label (`label` · `Label1`) | `Label` | `Click` |
+| F1 | Button (`button` · `Button1`) | `Button` | `Click` |
+| F3 | TextBox (`textbox` · `Text1`; + MultiLine) | `Input` / `TextArea` | `Change` |
+| F3 | GroupBox (`groupbox` · `Group1`) | `Fieldset` + `Legend` (visual only) | — |
+| F3 | CheckBox (`checkbox` · `Check1`) | `Checkbox` | `Click` |
+| F3 | RadioButton (`radio` · `Radio1`) | `Radio` (one group per form in v1) | `Click` |
+| F3 | ComboBox (`combobox` · `Combo1`) | `Select` | `Change` |
+| F3 | ListBox (`listbox` · `List1`) | `SelectList` | `Click` |
+| F3 | HSlider (`hslider` · `HSlider1`) | `Slider` | `Change` |
+| F3 → later | VSlider (`vslider` · `VSlider1`) | `Slider` + a vertical orientation (not built — see Decisions log) | `Change` |
+| F3 | Image (`image` · `Image1`) | `Image` (VFS path via `pickPath`) | `Click` |
+| F3 | ProgressBar (`progressbar` · `Progress1`) | `Progress` | — |
+| F5 | Timer | none; design tile is `Icon` in a `Box` | `Timer` |
 
 Common props on every visual control: `name`, `left`/`top`/`width`/`height`
 (aliases of the geometry fields), `enabled`, `visible`, `tabIndex`, `toolTip`
@@ -453,8 +449,9 @@ generation, bun-tested as strings).
    the Properties pane and the object model cannot disagree. Values cross the
    string bridge as JSON. Methods beyond props: `setFocus()`,
    `List.addItem/removeItem/clear`, `Me.close()`, `Me.caption=`.
-   VB-flavored globals are thin Wren aliases over the existing stdlib:
-   `MsgBox(text)` → `Dialog.alert`, `InputBox(prompt)` → `Dialog.prompt`.
+   `MsgBox` and `InputBox` are plain Wren classes over the dialog API
+   (`MsgBox.show(text)`, `InputBox.show(prompt)` — Wren has no free
+   functions), shown as sheets on the run window.
 3. **Compile:** after the prelude, interpret the form's text as-is, then
    `Me = Form1.new()`. `Form` is the prelude's base class (caption, show/hide,
    close, …). A compile error blocks Run (VB6 behavior) and is reported at its
@@ -556,8 +553,8 @@ dialog (End / Continue / Show Code). *Ships: the Outcome above.*
 diagnostics wiring (the `CodeEditor` capabilities themselves land in roadmap
 I1a/I1b on Scribe; the syntax check in I2), bookmarks, Insert File; Timer, CommonDialog; key/mouse/focus events; `default`/
 `cancel` buttons, `&` access keys; list methods, `setFocus`, `move`, `zOrder`;
-tab-order overlay; `MsgBox` with buttons/icons/results, `InputBox`, `App`,
-`Screen`, `Vb`/`Key` constants; **Immediate window** (print sink + REPL into
+tab-order overlay; `MsgBox` with buttons/icons/results (plain Wren values), `InputBox`, `App`,
+`Screen`, `Key` constants; **Immediate window** (print sink + REPL into
 the run VM), **Watches**, **Object Browser** (hoists Scribe's dictionary
 builder to `js/scripting/`); samples gallery.
 
@@ -576,17 +573,7 @@ move/visible/enabled; OptionButtons group per container); PictureBox (container
 + closed drawing scene + `Paint`); Shape; Line; VFS-backed FileList/DirList.
 Needs a vertical `Slider` orientation if not landed in F3.
 
-**F9 — VB6 `.frm` import.** Pure, bun-tested parser for the design block
-(nested `Begin…End`, twips ÷ 15, `&H…&` colors with system colors → theme
-tokens, fractional font sizes, unknown controls → placeholders); original code
-imported as a comment block. Must load real VB6 files — the reference's own
-loader cannot. VB's class names map to Wrench's types through
-`form-model.ts`'s `migrateControlType` alias table (bun-tested): CommandButton
-→ `button`, TextBox → `textbox`, Frame → `groupbox`, CheckBox → `checkbox`,
-OptionButton → `radio`, ComboBox → `combobox`, ListBox → `listbox`,
-HScrollBar → `hslider`, Image → `image`, ProgressBar → `progressbar`, Label →
-`label`. VScrollBar gets `vslider` when that control exists; until then it
-imports as a placeholder.
+**F9 — removed** (2026-09-22; see the Decisions log).
 
 **F10 — Make App.** **Generalize droplets** (decided 2026-09-19): extend
 `js/scripting/droplets.ts` so a droplet is a Wren script *or* a Wrench
@@ -690,7 +677,7 @@ Name **Wrench** · code = one Wren text per form, Full Module default · type
 `wrench` / `.wrench`, pure JSON · Make App generalizes droplets · dock-group
 tabs on top · Toolbox is a closable dock panel (Burst's tool strip stays fixed
 chrome) · `DesignSurface` is proven on **Slide first** · no BASIC dialect ·
-no-referent VB6 properties omitted, pass-through on import · `codebutler/wren`
+no-referent VB6 properties omitted · `codebutler/wren`
 fork approved · multi-file tabbed windows dropped · first step: roadmap **I1**.
 
 ### Overrides (Eric, 2026-09-22, after F1 / #1035)
@@ -708,8 +695,9 @@ These supersede the plan text above where they conflict.
 2. **`CommandButton` is renamed `Button`** — module `controls/button.ts`,
    Toolbox label, icon, default names `Button1`, `Button2`, …. The stored type
    id was already `"button"`; `parseForm` migrates the spelled-out
-   `CommandButton`/`commandButton`/`command-button` names, and F9's `.frm`
-   import maps VB's `CommandButton` to `Button` through the same table.
+   `CommandButton`/`commandButton`/`command-button` names. (That alias
+   table was deleted on 2026-09-22: no saved Wrench file ever stored
+   anything but `"button"`, and `.frm` import is gone.)
 3. **The form canvas frame and the Toolbox are not restyled in F2.** The
    form-inside-the-window with its resize grip should look and behave like
    Brush's canvas, and tool palettes should be consistent across Brush,
@@ -781,3 +769,15 @@ These supersede the plan text above where they conflict.
 - **Form frame and Toolbox** adopt #1043's `Artboard` and `ToolPalette`
   (override 3). DesignSurface's own surface grip is deleted; the form's size
   commits through `store.resizeForm` as one undo step.
+
+### 2026-09-22 — VB6 .frm/.frx import and export dropped entirely (Eric)
+
+- No `.frm`/`.frx` import or export and no `.vbp`. The F9 phase is removed
+  (the other phases keep their numbers). `form-model.ts`'s VB6 class-name
+  alias table (`migrateControlType`) is deleted with it; no saved Wrench file
+  ever stored a type other than the registry ids.
+- **Wren only.** Wrench's code language is Wren, with no VB-language
+  compatibility of any kind: no VB syntax, no VB code import or translation,
+  no VB-compat shims. Struck with it: the `Vb` string/math/constant module,
+  `Vb.*` MsgBox button/result constants, and `DoEvents`. `MsgBox` and
+  `InputBox` stay, as plain Wren classes (`MsgBox.show(text)`).

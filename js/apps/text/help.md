@@ -17,6 +17,12 @@ A plain-text editor — no formatting, just the characters you type.
 - The title menu (click the filename in the title bar) holds Save, rename,
   recent files, and other document actions.
 
+## Keyboard
+
+- `Tab` indents in the editor and `Shift-Tab` dedents.
+- Because `Tab` types into the editor, use **`Escape` then `Tab`** to move
+  focus out of it to the next control.
+
 ## Sharing
 
 - Text documents can be edited together in real time. Open the share panel

@@ -236,6 +236,36 @@ test("a press on a header tool never starts a dock drag", () => {
   expect(dock.value()).toBe(before);
 });
 
+test("activating a tab that was inactive when the frame was built shows its tools", () => {
+  const built = { tools: 0 };
+  const tool = new Box();
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(
+      dockSplit("x", [dockCenter(), dockTabs(["props", "layers"], "props")], [1, 200]),
+    ),
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({
+      id: "layers",
+      title: "Layers",
+      content: () => new Box(),
+      headerTools: () => (built.tools++, [tool]),
+    })
+    .center(new Box());
+  const renderer = new RecordingRenderer();
+  const mounted = dock.mount(renderer, "root");
+  const frame = frames(dock)[0]!;
+  expect(frame.activePanel()).toBe("props");
+  expect(built.tools).toBe(0);
+  expect(within(tool, frame)).toBe(false);
+
+  dock.activatePanel("layers");
+  expect(frames(dock)[0]).toBe(frame);
+  expect(built.tools).toBe(1);
+  expect(within(tool, frame)).toBe(true);
+  mounted.dispose();
+});
+
 test("tabbing two panels shows a tab strip; the inactive pane stays laid out", () => {
   const { dock, props, layers, tool } = fixture();
   const renderer = new RecordingRenderer();

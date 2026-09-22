@@ -353,6 +353,31 @@ export class Widget extends WidgetNode {
     return this.semantics({ capturesInput: value });
   }
 
+  /** Declare who executes an unmodified Tab / Shift+Tab press while this
+   *  control holds focus.
+   *
+   *  `"traverse"` (the default) is the classic form-control behaviour: shared
+   *  focus policy moves focus to the next tab stop. `"input"` says the control
+   *  consumes Tab as text input — it indents, dedents, or accepts a completion
+   *  — so shared policy does not traverse while it is focused, and the
+   *  control's own executor is the only one that acts on the key.
+   *
+   *  Focus is still never trapped: pressing Escape and then Tab traverses out
+   *  of an `"input"` control, and a chord (Ctrl/Alt/Meta + Tab) always
+   *  traverses. */
+  tabKey(mode: "traverse" | "input"): this {
+    return this.control({ tabKey: mode });
+  }
+
+  /** Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in
+   *  document order like any form control. For capability widgets (code and
+   *  rich-text editors, terminals) whose focusable native peer lives inside
+   *  the renderer — the renderer forwards the focus there and reports it back,
+   *  so the widget, not its internals, is the stop. */
+  focusStop(): this {
+    return this.control({ focusStop: true });
+  }
+
   bindTooltip(value: ReadSignal<string>): this {
     return this.own(effect(() => this.tooltip(value.get())));
   }
@@ -1489,6 +1514,16 @@ export class Widget extends WidgetNode {
 
   isHidden(): boolean {
     return this.state.layout.hidden === true;
+  }
+
+  /** Exclude this entire subtree from focus, interaction and accessibility,
+   * without changing its appearance or descendants' own enabled state. */
+  inert(on = true): this {
+    return this.semantics({ inert: on });
+  }
+
+  bindInert(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.inert(value.get())));
   }
 
   tabIndex(value: number): this {

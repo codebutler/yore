@@ -6,6 +6,11 @@ export class TextArea extends TextControl {
   constructor() {
     super("text-area");
     this.wFull().boxBorder();
+    // Deliberately left on the default `tabKey: "traverse"`. A multi-line
+    // field in a form is still a form control: Tab must move to the next
+    // control, not type a tab character, or every settings panel would trap
+    // the keyboard. A caller that really is building a code surface uses
+    // `CodeEditor`, which declares `tabKey: "input"`.
   }
 
   ruledNote(): this {

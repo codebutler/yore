@@ -11,7 +11,7 @@
 // WebView. The guest document and EmulatorJS glue live under
 // sdk/platform/vendors, wholly below the application boundary.
 
-import { alertDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
@@ -100,6 +100,9 @@ export function createRetroDriver(
   parentWindow: Window,
   sink: RetroSink,
 ): RetroDriver {
+  // Bad-ROM / missing-file alerts are about what THIS window was asked to
+  // open, so they open as sheets on it.
+  const dlg = dialogsFor(parentWindow);
   const stage = new Box().relative().fill();
 
   // Build the launch view (no cartridge) inside the stage.
@@ -193,7 +196,7 @@ export function createRetroDriver(
     const name = entry.origName || entry.label || entry.name || "game";
     const system = systemForFilename(entryFilename(entry));
     if (!system) {
-      alertDialog(
+      dlg.alert(
         `“${name}” isn’t a ROM Retro recognises. Supported: ` +
           (Object.values(SYSTEMS) as SystemDef[])
             .map((s) => s.exts.map((e: string) => "." + e).join(" "))
@@ -206,7 +209,7 @@ export function createRetroDriver(
     try {
       buf = await (await readBlob(entry.path)).arrayBuffer();
     } catch (e) {
-      alertDialog(
+      dlg.alert(
         `Couldn’t read “${name}”: ${String((e as { message?: unknown } | null)?.message || e)}`,
         { title: "Retro" },
       );
@@ -260,7 +263,7 @@ export function createRetroDriver(
     }
     if (!entry) {
       saveRecents(loadRecents().filter((p) => p !== path));
-      alertDialog(`“${path}” is gone — removed from Recent ROMs.`, { title: "Retro" });
+      dlg.alert(`“${path}” is gone — removed from Recent ROMs.`, { title: "Retro" });
       return;
     }
     await loadRom(entry);
@@ -335,7 +338,7 @@ export function createRetroDriver(
       {
         label: "About Retro",
         action: () =>
-          alertDialog(
+          dlg.alert(
             "Retro — multi-system console emulator.\n\n" +
               (Object.values(SYSTEMS) as SystemDef[])
                 .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)

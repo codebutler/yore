@@ -11,6 +11,13 @@ import type {
 import { codeEditorCollaborationExtensions } from "./code-editor-collaboration.ts";
 
 type CodeEditorHandle = ReturnType<typeof createCodeEditor>;
+type PendingSearch = "open-search" | "find-next" | "find-previous";
+
+function runSearch(handle: CodeEditorHandle, type: PendingSearch): void {
+  if (type === "open-search") handle.openSearch();
+  else if (type === "find-next") handle.findNext();
+  else handle.findPrevious();
+}
 
 export interface CodeEditorCallbacks {
   readonly onChange: (document: string, userEdit: boolean) => void;
@@ -33,6 +40,7 @@ export class CodeEditorSurface {
   #mounting = false;
   #disposed = false;
   #focusWhenReady = false;
+  #searchWhenReady: PendingSearch[] = [];
 
   constructor(
     private readonly host: HTMLElement,
@@ -58,6 +66,17 @@ export class CodeEditorSurface {
     }
     if (state.language !== previous.language) handle.setLanguage(state.language);
     if (state.readOnly !== previous.readOnly) handle.setReadOnly(state.readOnly);
+    if (state.lineNumbers !== previous.lineNumbers) handle.setLineNumbers(state.lineNumbers);
+    if (state.completions !== previous.completions) handle.setCompletions(state.completions);
+    // Scribe clears diagnostics on every user edit, so the common transition is
+    // empty → empty: skip it rather than dispatch a no-op lint transaction per
+    // keystroke.
+    if (
+      state.diagnostics !== previous.diagnostics &&
+      (state.diagnostics.length > 0 || previous.diagnostics.length > 0)
+    ) {
+      handle.setDiagnostics(state.diagnostics);
+    }
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
         state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
@@ -85,6 +104,12 @@ export class CodeEditorSurface {
         return null;
       case "redo":
         handle?.redo();
+        return null;
+      case "open-search":
+      case "find-next":
+      case "find-previous":
+        if (handle) runSearch(handle, action.type);
+        else this.#searchWhenReady.push(action.type);
         return null;
       case "focus":
         if (handle) handle.focus();
@@ -133,6 +158,7 @@ export class CodeEditorSurface {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#searchWhenReady = [];
     this.#observer.disconnect();
     this.#handle?.destroy();
     this.#handle = null;
@@ -160,6 +186,9 @@ export class CodeEditorSurface {
         doc: state.document,
         language: state.language,
         readOnly: state.readOnly,
+        lineNumbers: state.lineNumbers,
+        completions: state.completions,
+        diagnostics: state.diagnostics,
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);
@@ -180,10 +209,16 @@ export class CodeEditorSurface {
       this.#state = state;
       this.update(latest);
       this.#observer.disconnect();
+      if (this.#disposed) return;
+      // Focus first. Search opens the find field and focuses it; running
+      // that after a queued focus() would put the caret back in the document.
+      // Immediate commands already keep caller order (focus, then Find).
       if (this.#focusWhenReady) {
         this.#focusWhenReady = false;
         handle.focus();
       }
+      const queued = this.#searchWhenReady.splice(0);
+      for (const type of queued) runSearch(handle, type);
     } finally {
       this.#mounting = false;
     }

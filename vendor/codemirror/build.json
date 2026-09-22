@@ -4,6 +4,9 @@
     "@codemirror/view",
     "@codemirror/language",
     "@codemirror/commands",
+    "@codemirror/search",
+    "@codemirror/autocomplete",
+    "@codemirror/lint",
     "@codemirror/lang-markdown",
     "@codemirror/lang-html",
     "@lezer/highlight",
@@ -42,7 +45,21 @@
     "markdown",
     "markdownLanguage",
     "html",
-    "htmlLanguage"
+    "htmlLanguage",
+    "lineNumbers",
+    "highlightActiveLineGutter",
+    "search",
+    "searchKeymap",
+    "openSearchPanel",
+    "findNext",
+    "findPrevious",
+    "closeBrackets",
+    "closeBracketsKeymap",
+    "autocompletion",
+    "completionKeymap",
+    "linter",
+    "lintGutter",
+    "setDiagnostics"
   ],
   "tsNoCheck": true
 }

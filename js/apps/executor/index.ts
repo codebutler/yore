@@ -19,7 +19,7 @@
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { quitApp, maybeQuit, openApp, getProc } from "../../app-registry.ts";
 import { showWindowGroup } from "../../window-actions.ts";
-import { confirmDialog } from "../../dialog.ts";
+import { confirmDialog, dialogsFor } from "../../dialog.ts";
 import { signal } from "../../../sdk/gui/toolkit.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type * as VfsModule from "../../vfs/index.ts";
@@ -109,6 +109,8 @@ async function bringFileToMac(entry: {
     const destDir = diskImage ? MAC_DISKS_DIR : MAC_DIR;
     const movable = vfs.isWritablePath(path) && !vfs.isUserReadOnly(path);
     const displayName = entry.label || entry.name || "this file";
+    // Screen modal on purpose: this runs on an open-file intent that can come
+    // from Filer or the desktop, before Executor has a window of its own.
     const ok = await confirmDialog(
       movable
         ? `Move “${displayName}” into the Mac and open it there?`
@@ -171,12 +173,13 @@ async function bringFileToMac(entry: {
 // if the user cancels a restart confirm).
 async function switchDecorations(
   mode: ExecutorDecorations,
-  opts?: { hasRunningEngine?: boolean },
+  opts?: { hasRunningEngine?: boolean; from?: Window | null },
 ): Promise<ExecutorDecorations> {
   const current = executorDecorations();
   if (mode === current) return mode;
   if (opts?.hasRunningEngine) {
-    const ok = await confirmDialog(
+    // Raised from the hub window's Settings — a sheet on that window.
+    const ok = await dialogsFor(opts.from ?? null).confirm(
       "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
       { title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
     );
@@ -471,7 +474,8 @@ function createManager() {
           onPrefs: (patch: Partial<ExecutorPrefs>) => {
             setExecutorPrefs(patch);
           },
-          onSwitchMode: (mode) => switchDecorations(mode, { hasRunningEngine: instances.size > 0 }),
+          onSwitchMode: (mode) =>
+            switchDecorations(mode, { hasRunningEngine: instances.size > 0, from: window }),
         }),
     );
     onWindowClose(win, () => {
@@ -521,6 +525,7 @@ function createManager() {
       result = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
     } catch (err) {
       console.warn("[executor] openFile move failed:", err);
+      // Same as the placement confirm above — no Executor window to sheet onto.
       const { alertDialog } = await import("../../dialog.ts");
       await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
       return;

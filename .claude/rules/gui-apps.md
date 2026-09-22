@@ -265,7 +265,19 @@ unwound into stores — the audit that closed it is the reference for what
   a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
   Grid's implicit column-stretch has no flexbox default, so a caller
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
-  settings-network's byte-diff), `DataTable` (keeps @tanstack/table-core as a
+  settings-network's byte-diff), `PropertyGrid` (the two-column name/value
+  inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
+  "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
+  record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
+  out. Shipped row kinds are `number`, `enum` and `color`; the union is
+  additive (Wrench's Properties window grows it with text/boolean/readonly/
+  font/list plus per-spec category+description). Structure rebuilds only when
+  the SECTIONS change, so a values-only push never rebuilds the row being
+  dragged. `content`/`tools` are the composition slots for what a row cannot
+  express — an align bar, style chips, an "+ Add" select — and the grid OWNS
+  and disposes them, so build them fresh per push. Burst's Properties panel is
+  the consumer; roadmap I9's `ColorPicker` replaces the one private color
+  editor inside it), `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;

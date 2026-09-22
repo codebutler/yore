@@ -1,0 +1,20 @@
+blog/2026-09-22-one-tool-palette.md
+  s_46ed28fcc0fcae::t_cbf8cc425895ac 1-110,112-178
+  s_46ed28fcc0fcae::t_26e657fb7382b3 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "94206e2032fbe88bbbf25535515266e5413c5b02",
+  "prompts": {},
+  "sessions": {
+    "s_46ed28fcc0fcae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "173121d2-f89b-42d1-a209-89cdecd9364a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

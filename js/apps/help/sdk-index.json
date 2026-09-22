@@ -293,6 +293,7 @@
             "currentPath",
             "openDocumentMenu",
             "installDocumentWindow",
+            "installAuxiliaryTitleMenu",
             "isDraftPath",
             "restoreDrafts",
             "installDocumentClose",

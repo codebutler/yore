@@ -1,0 +1,81 @@
+sdk/platform/renderer/slide-content.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 79-81
+sdk/platform/vendors/gecko-popup-host.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 8,203
+css/tokens.css
+  s_dedadc9aaa1734::t_c94fb00e426c9f 5-6,16,20,25,28-29
+scripts/check-public-toolkit-api.mjs
+  s_dedadc9aaa1734::t_c94fb00e426c9f 224-226,229
+docs/superpowers/verification/2026-09-22-design-surface-s4.md
+  s_dedadc9aaa1734::t_c94fb00e426c9f 1-103
+js/apps/burst/index.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 24-29,265,372-373
+sdk/platform/z-bands.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 1-46
+js/gui-app.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 11-18,21-23,510-585
+js/apps/slide/slide-adapter.test.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 249-251
+js/apps/slide/slide-window.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 296-304,306,318,614,822,860
+js/apps/wrench/form-model.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 418-437
+sdk/gui/floating-layer.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 10-12,17-19,25,31-43
+sdk/gui/widgets/dock-layout.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 2,17,20-21,28,40,52-53,60-61,101-125,180-212,226-227,240-245,267-274,294-301,308,323-325,362,373,375-376,378,411-419,429-432,459-481,616-620,630-633,651,769,1040,1279,1300-1302,1304,1307-1314,1318-1331,1333,1341-1353,1362,1376-1392,1394-1424,1429,1442-1443,1445,1447-1448,1452,1454,1456-1464,1466,1469-1473,1476-1762,1764,1766
+blog/2026-09-22-the-parity-pass.md
+  s_dedadc9aaa1734::t_c94fb00e426c9f 1-97
+sdk/platform/renderer/window-frame-renderer.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 47,921
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_dedadc9aaa1734::t_c94fb00e426c9f 543-569
+css/boot-session.css
+  s_dedadc9aaa1734::t_c94fb00e426c9f 8
+js/window-manager/index.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 29,38-40,56-57,341-347,350,355
+sdk/gui/dock-layout-model.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 21-27,91-92,205-211,213-217,337,351-358,367,373,520-526,580,585-587,589,593,629,636-637,644,660-670,693-777,858,860,872,961-977,991-993,1017,1183-1193
+sdk/platform/z-bands.test.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 1-65
+js/apps/wrench/form-model.test.ts
+  s_dedadc9aaa1734::t_63ea0f0c93028d 11,55-63
+  s_dedadc9aaa1734::t_b968c7267af9bf 64-65
+sdk/platform/renderer/dom-renderer.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 137,674-679,683,689-693,721-823,1084,3100-3104,3846-3847,5891-5893,5895-5902,5904
+.claude/rules/gui-apps.md
+  s_dedadc9aaa1734::t_c94fb00e426c9f 151-153,271-289
+sdk/gui/widgets/dock-panel-frame.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 48-51,70,188-193,298-305
+sdk/gui/toolkit.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 212-213,227,229
+blog/2026-09-22-tool-windows-that-float.md
+  s_dedadc9aaa1734::t_c94fb00e426c9f 1-150
+sdk/gui/dock-layout-model.test.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 17,19-20,26,516-672,895,927-953,981,984-985
+sdk/gui/widgets/design-surface.test.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 4,6,277-304
+  s_dedadc9aaa1734::t_1c0a8c5d766389 305
+js/apps/slide/slide-adapter.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 326-330,332
+sdk/gui/widgets/dock-layout.test.ts
+  s_dedadc9aaa1734::t_c94fb00e426c9f 17-23,758-958
+js/apps/wrench/index.ts
+  s_dedadc9aaa1734::t_4e2f6e1be51618 33-39,86-97,99-102,104,176-183,186,274-277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b4e50dfb15cac0c039bca6a3dfd19c03cb11a67a",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

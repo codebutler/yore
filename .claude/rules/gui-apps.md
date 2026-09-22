@@ -330,7 +330,7 @@ unwound into stores — the audit that closed it is the reference for what
   focus back as an ordinary observation on the widget. `TerminalSurface` and
   `RichTextEditor` declare it too; a new capability widget with a private
   focusable peer should do the same, and wire its renderer realization's
-  `capabilityFocus`), `Button.icon(name,label?)` (tinted icon+label action);
+  `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**

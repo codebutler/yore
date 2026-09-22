@@ -229,6 +229,26 @@ class Win {
     expect(app).not.toContain("if");
     expect(app).not.toContain("return");
     expect(byName.get("Time")!.members.map((m) => m.name)).toEqual(["now", "sleep"]);
+    const win = byName.get("Win")!.members;
+    expect(win).toContainEqual({ name: "title", kind: "property", detail: "title" });
+    expect(win).toContainEqual({ name: "title=", kind: "method", detail: "title=(v)" });
+    expect(win).toContainEqual({ name: "bounds=", kind: "method", detail: "bounds=(v)" });
+    expect(win).toContainEqual({ name: "group=", kind: "method", detail: "group=(v)" });
+  });
+
+  test("reads setter declarations as name=(args)", () => {
+    const symbols = parseWrenSymbols(`
+class Win {
+  title { _ref["label"] }
+  title=(v) { setProp_("title", v) }
+  foreign bounds=(rect)
+}
+`);
+    expect(symbols[0]!.members).toEqual([
+      { name: "title", kind: "property", detail: "title" },
+      { name: "title=", kind: "method", detail: "title=(v)" },
+      { name: "bounds=", kind: "method", detail: "bounds=(rect)" },
+    ]);
   });
 });
 
@@ -361,6 +381,30 @@ describe("createWrenErrorPrinter", () => {
     expect(
       p.push({ type: WREN_ERROR_COMPILE, module: "main", line: 2, message: "Error at ')'." }),
     ).toEqual(["main:2: Error at ')'."]);
+  });
+
+  test("a location-less runtime error prints once the turn goes idle", async () => {
+    const lines: string[][] = [];
+    const p = createWrenErrorPrinter((out) => lines.push([...out]));
+    expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "bus down" })).toEqual(
+      [],
+    );
+    expect(lines).toEqual([]);
+    await Promise.resolve();
+    expect(lines).toEqual([["bus down"]]);
+    expect(p.flush()).toEqual([]);
+  });
+
+  test("a stack frame in the same turn keeps the idle release quiet", async () => {
+    const lines: string[][] = [];
+    const p = createWrenErrorPrinter((out) => lines.push([...out]));
+    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" });
+    expect(
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "(script)" }),
+    ).toEqual(["main:4: boom", "main:4: (script)"]);
+    await Promise.resolve();
+    expect(lines).toEqual([]);
+    expect(p.flush()).toEqual([]);
   });
 
   test("still prints a runtime error that never gets a stack", () => {

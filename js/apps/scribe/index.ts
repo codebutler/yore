@@ -250,6 +250,9 @@ export function create() {
       diagnosed: false,
       errorPrinter: createWrenErrorPrinter(),
     };
+    created.errorPrinter = createWrenErrorPrinter((lines) => {
+      for (const text of lines) created.view.appendOutput(text, "err");
+    });
     entry = created;
     setWindowInstance(mountedWin, scribeWindowInstanceKey, created);
     wireCloseCleanup(mountedWin);

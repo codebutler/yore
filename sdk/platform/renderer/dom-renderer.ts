@@ -1740,6 +1740,13 @@ function nativeControl(attachment: Attachment): HTMLElement {
 /** The deepest focused element, when it lies inside this attachment (through
  *  any shadow roots a capability created) — i.e. whether a forwarded focus
  *  request actually landed in the capability's native peer. */
+/** A capability peer that is not the deep active element yet is still in
+ *  flight (CodeMirror focuses after its lazy mount). Rejecting that request
+ *  lets Tab leave the window before the peer lands. */
+export function capabilityFocusRequestResult(landed: boolean): HostFocusRequestResult {
+  return landed ? "confirmed" : "pending";
+}
+
 function focusedWithin(attachment: Attachment): HTMLElement | null {
   let active: Element | null = attachment.element.ownerDocument.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
@@ -5590,7 +5597,7 @@ export class DomWidgetRenderer
       if (!current) return "rejected";
       if (current.capabilityFocus) {
         current.capabilityFocus();
-        return focusedWithin(current) ? "confirmed" : "rejected";
+        return capabilityFocusRequestResult(focusedWithin(current) !== null);
       }
       const control = nativeControl(current);
       control.focus({

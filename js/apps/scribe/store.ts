@@ -287,19 +287,24 @@ interface ParsedMember {
  *  `name { … }`, a method as `name(a, b) { … }`, a setter as `name=(v) { … }`,
  *  and a foreign method with no body at all. */
 function parseWrenMember(line: string): ParsedMember | null {
-  const m = /^(foreign\s+)?(static\s+)?([A-Za-z_]\w*)\s*(\(([^)]*)\))?\s*(\{|$)/.exec(line.trim());
+  const m = /^(foreign\s+)?(static\s+)?([A-Za-z_]\w*)(=)?\s*(\(([^)]*)\))?\s*(\{|$)/.exec(
+    line.trim(),
+  );
   if (!m) return null;
   const name = m[3]!;
   if (WREN_STATEMENT_KEYWORDS.has(name) || name === "construct") return null;
-  const args = m[5];
+  const setter = Boolean(m[4]);
+  const args = m[6];
   const isStatic = Boolean(m[2]);
-  // A getter has no argument list; a method does (possibly empty).
+  // A getter has no argument list; a method does (possibly empty). A setter
+  // is `name=(v)` — the `=` sits between the name and the argument list.
   if (args === undefined) {
-    if (m[6] !== "{") return null; // a bare identifier statement, not a getter
+    if (setter || m[7] !== "{") return null; // a bare identifier, not a getter
     return { name, kind: "property", isStatic, detail: name };
   }
   const prefix = isStatic ? "static " : "";
-  return { name, kind: "method", isStatic, detail: `${prefix}${name}(${args})` };
+  const spell = setter ? `${name}=` : name;
+  return { name: spell, kind: "method", isStatic, detail: `${prefix}${spell}(${args})` };
 }
 
 /**
@@ -487,19 +492,38 @@ export function wrenErrorsToDiagnostics(
  *
  * Returns a push/flush pair rather than a whole-list function so the caller
  * can keep interleaving these with the script's own `System.print` output.
- * `flush()` releases a runtime error that never got a frame.
+ * `flush()` releases a runtime error that never got a frame. Pass `onIdle`
+ * and that same release runs on its own when the turn ends, so a bare async
+ * failure is not stuck until the next interpret.
  */
-export function createWrenErrorPrinter(): {
+export function createWrenErrorPrinter(onIdle?: (lines: readonly string[]) => void): {
   push(record: WrenErrorRecord): string[];
   flush(): string[];
 } {
   let pending: string | null = null;
+  let idle = false;
   const at = (line: number, message: string) => `main:${line}: ${message}`;
+  const releaseIdle = () => {
+    idle = false;
+    if (!onIdle || pending === null) return;
+    const out = [pending];
+    pending = null;
+    onIdle(out);
+  };
+  // A runtime record often has no location; the line arrives on a following
+  // frame in the same turn. If the turn ends with the message still held —
+  // an async failure that never got a frame — hand it to `onIdle`.
+  const armIdle = () => {
+    if (!onIdle || idle) return;
+    idle = true;
+    queueMicrotask(releaseIdle);
+  };
   return {
     push(record: WrenErrorRecord): string[] {
       if (record.type === WREN_ERROR_RUNTIME) {
         const out = pending ? [pending] : [];
         pending = record.message;
+        armIdle();
         return out;
       }
       if (record.type === WREN_ERROR_STACK_TRACE) {

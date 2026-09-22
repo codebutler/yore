@@ -75,7 +75,10 @@ function setup() {
       modifiers: { ctrl: false, meta: false, shift, alt: false },
     });
   }
-  function key(key: string, mods: Partial<{ meta: boolean; inText: boolean }> = {}) {
+  function key(
+    key: string,
+    mods: Partial<{ meta: boolean; inText: boolean; shift: boolean }> = {},
+  ) {
     return renderer.mounts[0]!.inputs.key({
       kind: "down",
       key,
@@ -83,7 +86,7 @@ function setup() {
       keyCode: 0,
       location: 0,
       repeat: false,
-      shift: false,
+      shift: mods.shift ?? false,
       alt: false,
       ctrl: false,
       meta: mods.meta ?? false,
@@ -202,4 +205,112 @@ test("dispose empties the window and leaves the frame mounted", () => {
   s.view.dispose();
   expect(s.view.root.lifecycle).toBe("mounted");
   expect(s.view.root.childNodes).toHaveLength(0);
+});
+
+// ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
+
+import { Input, Select, TextArea } from "../../../sdk/gui/toolkit.ts";
+
+function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
+  const rows = descendants(s.view.grid).filter(
+    (n) => n.childNodes.length > 1 && n.childNodes[0]?.state.content.text === label,
+  );
+  const row = rows[0];
+  if (!row) return undefined;
+  return descendants(row).find(
+    (n) => n instanceof Input || n instanceof TextArea || n instanceof Select,
+  );
+}
+
+test("the Properties panel shows the form's rows, then a selected control's, with the description strip", () => {
+  const s = setup();
+  const all = texts(s.view.root);
+  expect(all).toContain("Properties");
+  expect(all).toContain("Alphabetic");
+  expect(all).toContain("Categorized");
+  // Form rows (categorized bands) and the object selector's current entry.
+  for (const label of ["Appearance", "Behavior", "Position", "Caption", "Resizable", "BackColor"])
+    expect(all).toContain(label);
+  expect(
+    descendants(s.view.root).some((n) => n instanceof Select && (n as Select).getValue() === ""),
+  ).toBe(true);
+  expect((gridEditor(s, "Width") as Input).getValue()).toBe("480");
+
+  s.store.armCreate("button");
+  s.pointer("down", 40, 60);
+  s.pointer("up", 40, 60);
+  const after = texts(s.view.root);
+  for (const label of [
+    "(Name)",
+    "Caption",
+    "Enabled",
+    "Left",
+    "Top",
+    "ForeColor",
+    "FontBold",
+    "ToolTipText",
+  ])
+    expect(after).toContain(label);
+  expect((gridEditor(s, "(Name)") as Input).getValue()).toBe("Command1");
+  expect((gridEditor(s, "Left") as Input).getValue()).toBe("40");
+  expect(after).toContain("Command1  CommandButton");
+
+  // Selecting a row shows its description; the key sticks across objects.
+  s.store.propertyKey.set("caption");
+  expect(texts(s.view.root)).toContain("The text displayed on the button.");
+  s.store.selection.set([]);
+  expect(s.store.propertyKey.get()).toBe("caption");
+  expect(texts(s.view.root)).toContain("The text in the form's title bar at run time.");
+  s.view.dispose();
+});
+
+test("a grid edit previews live, commits one undo step, and a bad name is rejected", () => {
+  const s = setup();
+  s.store.armCreate("button");
+  s.pointer("down", 40, 60);
+  s.pointer("up", 40, 60);
+  const caption = gridEditor(s, "Caption")!;
+  s.renderer.emit({ type: "input", id: caption.id, value: "G" });
+  s.renderer.emit({ type: "input", id: caption.id, value: "Go" });
+  // The retained Button under the design surface follows the preview.
+  const button = descendants(s.wrappers()[0]!).find((n) => n.kind === "button");
+  expect(button?.state.content.text).toBe("Go");
+  expect(s.store.history.canUndo()).toBe(true); // the create
+  s.renderer.emit({ type: "change", id: caption.id, value: "Go", checked: null });
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Go");
+  s.store.history.undo();
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Command1");
+  expect(button?.state.content.text).toBe("Command1");
+  s.store.history.undo();
+  expect(s.store.doc.get().controls).toHaveLength(0);
+  expect(s.store.history.undo()).toBe(false);
+
+  s.store.history.redo();
+  s.store.selection.set([s.store.doc.get().controls[0]!.id]);
+  const name = gridEditor(s, "(Name)")!;
+  s.renderer.emit({ type: "change", id: name.id, value: "bad name", checked: null });
+  expect(s.store.doc.get().controls[0]?.name).toBe("Command1");
+  expect((name as Input).getValue()).toBe("Command1");
+  s.view.dispose();
+});
+
+test("type-to-edit lands the typed key in Caption; keys in a field never reach the designer", () => {
+  const s = setup();
+  s.store.armCreate("button");
+  s.pointer("down", 40, 60);
+  s.pointer("up", 40, 60);
+  expect(s.key("G").handled).toBe(true);
+  expect(s.store.propertyKey.get()).toBe("caption");
+  expect((gridEditor(s, "Caption") as Input).getValue()).toBe("G");
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("G"); // previewed
+  // With focus in a text field nothing reaches the designer.
+  expect(s.key("Delete", { inText: true }).handled).toBe(false);
+  expect(s.key("a", { meta: true, inText: true }).handled).toBe(false);
+  expect(s.key("z", { meta: true, inText: true }).handled).toBe(false);
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  // Undo/redo chords from the designer.
+  s.renderer.emit({ type: "change", id: gridEditor(s, "Caption")!.id, value: "G", checked: null });
+  expect(s.key("z", { meta: true }).handled).toBe(true);
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Command1");
+  s.view.dispose();
 });

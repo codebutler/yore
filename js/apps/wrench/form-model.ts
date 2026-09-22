@@ -277,7 +277,17 @@ export function setCode(doc: FormDoc, code: string): FormDoc {
 
 // ── Serialization ─────────────────────────────────────────────────────────
 
-const PROP_ORDER = ["caption", "enabled", "visible"] as const;
+const PROP_ORDER = [
+  "caption",
+  "enabled",
+  "visible",
+  "toolTip",
+  "tag",
+  "foreColor",
+  "backColor",
+  "fontSize",
+  "fontBold",
+] as const;
 
 function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};

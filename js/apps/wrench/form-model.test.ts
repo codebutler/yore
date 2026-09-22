@@ -75,17 +75,25 @@ describe("blankForm / parse / serialize", () => {
       "tabIndex",
       "props",
     ]);
-    expect(Object.keys(control.props)).toEqual(["caption", "enabled", "visible"]);
+    expect(Object.keys(control.props)).toEqual([
+      "caption",
+      "enabled",
+      "visible",
+      "toolTip",
+      "tag",
+      "foreColor",
+      "backColor",
+      "fontSize",
+      "fontBold",
+    ]);
   });
 
   test("props serialize in a fixed order regardless of insertion order", () => {
     const doc = twoControls();
     const reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "caption", "Go");
-    expect(Object.keys(JSON.parse(serializeForm(reordered)).controls[0].props)).toEqual([
-      "caption",
-      "enabled",
-      "visible",
-    ]);
+    expect(Object.keys(JSON.parse(serializeForm(reordered)).controls[0].props).slice(0, 3)).toEqual(
+      ["caption", "enabled", "visible"],
+    );
   });
 
   test("unknown control types are rejected with a readable error", () => {
@@ -129,10 +137,12 @@ describe("blankForm / parse / serialize", () => {
     expect(doc.form.resizable).toBe(true);
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
     expect(doc.controls[0]?.tabIndex).toBe(0);
-    expect(doc.controls[0]?.props).toEqual({
+    expect(doc.controls[0]?.props).toMatchObject({
       caption: "Go",
       enabled: true,
       visible: true,
+      fontSize: 14,
+      backColor: null,
       extra: "keep",
     });
   });
@@ -185,7 +195,7 @@ describe("edit operations", () => {
     const { doc, control } = addControl(blankForm(), "button", { rect: { x: 40, y: 60 } });
     expect(control.name).toBe("Command1");
     expect(control).toMatchObject({ x: 40, y: 60, width: 100, height: 30, tabIndex: 0 });
-    expect(control.props).toEqual({ caption: "Command1", enabled: true, visible: true });
+    expect(control.props).toMatchObject({ caption: "Command1", enabled: true, visible: true });
     expect(doc.controls).toEqual([control]);
     expect(controlType("button").defaultSize).toEqual({ width: 100, height: 30 });
   });

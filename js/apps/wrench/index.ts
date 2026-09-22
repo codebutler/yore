@@ -27,6 +27,7 @@ import {
   getWindowInstance,
   setWindowInstance,
 } from "../../window-manager/window-instance.ts";
+import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { createWrenchStore, type WrenchStore } from "./store.ts";
 import { SAVE_DEBOUNCE_MS, blankForm, parseForm, pathLabel, type FormDoc } from "./form-model.ts";
@@ -240,6 +241,30 @@ export function create() {
     entry.unlistenEdit = entry.store.onEdit(() => {
       markDocumentEdited(entry.win);
       scheduleSave(entry);
+    });
+    // Document menu Undo/Redo → the store's model-level history (one step per
+    // designer gesture / property commit).
+    setWindowHistory(entry.win, {
+      canUndo: () => entry.store.history.canUndo(),
+      canRedo: () => entry.store.history.canRedo(),
+      undo: () => void entry.store.history.undo(),
+      redo: () => void entry.store.history.redo(),
+    });
+    // Document menu "Revert to ▸" (VFS version history): reload through the
+    // same parse path as an open, then re-baseline the history.
+    setWindowRevert(entry.win, {
+      enabled: () => isWritablePath(entry.path),
+      flush: () => flushSave(entry),
+      apply: async () => {
+        const body = await readFileBody(entry.id, entry.path);
+        try {
+          entry.store.load(parseForm(body));
+        } catch (err) {
+          await alertDialog(`Wrench can't read that version.\n\n${(err as Error).message}`, {
+            title: "Wrench",
+          });
+        }
+      },
     });
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {

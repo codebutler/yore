@@ -63,6 +63,7 @@ export const ICON_ASSETS = {
   "wrench-button": "img/icons/yore/wrench-button.svg",
   "wrench-radio": "img/icons/yore/wrench-radio.svg",
   "wrench-hslider": "img/icons/yore/wrench-hslider.svg",
+  "wrench-vslider": "img/icons/yore/wrench-vslider.svg",
   "wrench-groupbox": "img/icons/yore/wrench-groupbox.svg",
   "wrench-combobox": "img/icons/yore/wrench-combobox.svg",
   "wrench-progressbar": "img/icons/yore/wrench-progressbar.svg",

@@ -362,6 +362,7 @@ describe("F3 controls", () => {
       "Combo1",
       "List1",
       "HSlider1",
+      "VSlider1",
       "Image1",
       "Progress1",
     ]);
@@ -418,6 +419,7 @@ describe("presentation", () => {
       "combobox",
       "listbox",
       "hslider",
+      "vslider",
       "image",
       "progressbar",
     ]);
@@ -426,6 +428,7 @@ describe("presentation", () => {
       textbox: "Change",
       combobox: "Change",
       hslider: "Change",
+      vslider: "Change",
       groupbox: undefined,
       progressbar: undefined,
     };

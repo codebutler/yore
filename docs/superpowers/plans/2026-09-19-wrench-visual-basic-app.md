@@ -209,7 +209,7 @@ column is what F9's `.frm` import maps through `migrateControlType`.
 | F3 | ComboBox (`combobox` · `Combo1`) | ComboBox | `Select` | `Change` |
 | F3 | ListBox (`listbox` · `List1`) | ListBox | `SelectList` | `Click` |
 | F3 | HSlider (`hslider` · `HSlider1`) | HScrollBar | `Slider` | `Change` |
-| F3 → later | VSlider (`vslider` · `VSlider1`) | VScrollBar | `Slider` + a vertical orientation (not built — see Decisions log) | `Change` |
+| F3 (I13) | VSlider (`vslider` · `VSlider1`) | VScrollBar | `Slider().vertical()` (min at the bottom — see Decisions log) | `Change` |
 | F3 | Image (`image` · `Image1`) | Image | `Image` (VFS path via `pickPath`) | `Click` |
 | F3 | ProgressBar (`progressbar` · `Progress1`) | ProgressBar (MSComctl) | `Progress` | — |
 | F5 | Timer | Timer | none; design tile is `Icon` in a `Box` | `Timer` |
@@ -574,7 +574,7 @@ module. Format migration `version: 1 → 2`.
 `DesignSurface` (nested surfaces; draw-into, drag-into/out-of; children follow
 move/visible/enabled; OptionButtons group per container); PictureBox (container
 + closed drawing scene + `Paint`); Shape; Line; VFS-backed FileList/DirList.
-Needs a vertical `Slider` orientation if not landed in F3.
+The vertical `Slider` orientation it needs landed with VSlider (I13).
 
 **F9 — VB6 `.frm` import.** Pure, bun-tested parser for the design block
 (nested `Begin…End`, twips ÷ 15, `&H…&` colors with system colors → theme
@@ -725,13 +725,13 @@ These supersede the plan text above where they conflict.
   plain type where VB's would mislead (`Radio1`, `Group1`, `HSlider1`,
   `Progress1`). Type ids are lowercase single words (`textbox`, `radio`,
   `groupbox`, …).
-- **VSlider (VScrollBar) is not built.** The toolkit `Slider` has no vertical
-  orientation, and adding one is a renderer contract change (a
+- **VSlider (VScrollBar) was not built in F3.** The toolkit `Slider` had no
+  vertical orientation, and adding one is a renderer contract change (a
   `ControlState` orientation, the DOM range's custom track/thumb CSS, the
   Skia painter's geometry and pointer-fraction math, intrinsic layout) — more
   than the small shared-widget addition F3 allows. Rotating a horizontal
   Slider was rejected. It is the tenth control and lands with the toolkit
-  change (F8 already needs it).
+  change (F8 already needs it). **Closed by I13** (below).
 - **Format is a toolbar**, not a menu (override 1): a second `Toolbar` under
   the main one, plus a Format submenu in the document menu and the designer's
   right-click menu. All three iterate one `FORMAT_COMMANDS` table
@@ -781,3 +781,29 @@ These supersede the plan text above where they conflict.
 - **Form frame and Toolbox** adopt #1043's `Artboard` and `ToolPalette`
   (override 3). DesignSurface's own surface grip is deleted; the form's size
   commits through `store.resizeForm` as one undo step.
+
+### I13 decisions (2026-09-22, vertical `Slider` + VSlider)
+
+- **Orientation is declared state.** `Slider.vertical()` /
+  `.orientation("vertical")` sets `ControlState.orientation` and
+  `aria-orientation` together. Renderers realize a genuinely vertical
+  control — the DOM renderer a native range in vertical writing mode, the
+  Skia renderer transposed track/thumb geometry and pointer fraction — never
+  a rotated horizontal one.
+- **Min is at the bottom** (a fader), and keys are the same in both axes:
+  Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End. There is
+  **no `inverted` flag**: nothing needs top-is-min yet, and a native range
+  with min at the top moves its thumb with the arrow keys (Up decreases),
+  which would split the key contract per orientation. VB6's VScrollBar has
+  Min at the top; Wrench's VSlider deliberately does not follow it. An
+  `inverted` flag comes with a caller that needs top-is-min, with keys that
+  follow it.
+- **No wheel.** The horizontal Slider takes no wheel input in either
+  renderer (Chromium's native range ignores it), so the vertical one does
+  not either.
+- **VSlider** mirrors HSlider: the same Min/Max/Value/SmallChange/LargeChange
+  props (`SLIDER_PROPS`), `Change` default event, `Scroll` on drag, default
+  20 × 120, min 14 × 30, icon `wrench-vslider` (HSlider's transposed).
+  LargeChange is stored but, as on HSlider, not yet wired: the toolkit's
+  Page step is a tenth of the range.
+

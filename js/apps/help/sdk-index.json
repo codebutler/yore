@@ -248,7 +248,8 @@
             "progressDialog",
             "promptDialog",
             "promptDate",
-            "textFieldDialog"
+            "textFieldDialog",
+            "dialogsFor"
           ]
         },
         {

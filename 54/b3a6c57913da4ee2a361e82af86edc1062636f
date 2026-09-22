@@ -1,0 +1,28 @@
+js/apps/wrench/store.ts
+  s_c3eb5a8a391159::t_49caea97531da2 247-250,277-282
+js/apps/wrench/code-model.ts
+  s_c3eb5a8a391159::t_d9d252d35ef3d6 725-795
+  s_c3eb5a8a391159::t_e157790db504dc 796-798
+js/apps/wrench/store.test.ts
+  s_c3eb5a8a391159::t_0cf7742c995119 410-417
+  s_c3eb5a8a391159::t_a023d718cc9f05 465
+js/apps/wrench/code-model.test.ts
+  s_c3eb5a8a391159::t_d9d252d35ef3d6 3-6,249-287
+  s_c3eb5a8a391159::t_ab23743ba6f649 288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "54b3a6c57913da4ee2a361e82af86edc1062636f",
+  "prompts": {},
+  "sessions": {
+    "s_c3eb5a8a391159": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f7cee68-64f4-42a3-aa27-6226ec363792",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

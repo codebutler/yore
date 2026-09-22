@@ -1,0 +1,21 @@
+sdk/gui/widgets/data-table.test.ts
+  s_2808cf8ce1e1bb::t_4471b0e25f8611 96-125
+sdk/gui/widgets/data-table.ts
+  s_2808cf8ce1e1bb::t_44bf37c1bb0348 241-244,248-250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "72969e443f043804662ee26ad6e6df102e719368",
+  "prompts": {},
+  "sessions": {
+    "s_2808cf8ce1e1bb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a121995f-62b2-4d49-9740-5a51afb1677e",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

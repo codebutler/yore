@@ -658,21 +658,28 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     );
   }
 
+  // These actions move `stack.current` before `gotoCard` runs `endEditing`.
+  // Finish the open editor while the current card still owns that text object;
+  // a flush after the move looks the object up on the destination and drops it.
+  function commitBeforeCardChange(): void {
+    endEditing();
+    endPainting();
+  }
   function newCard(): void {
     if (!entry.stack) return;
-    endPainting();
+    commitBeforeCardChange();
     addCardAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function newBackground(): void {
     if (!entry.stack) return;
-    endPainting();
+    commitBeforeCardChange();
     addBackgroundAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function duplicateCard(): void {
     if (!entry.stack) return;
-    endPainting();
+    commitBeforeCardChange();
     modelDuplicateCard(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
@@ -681,7 +688,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (entry.stack.cards.length <= 1) return;
     void dlg.confirm(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
       if (!ok) return;
-      endPainting();
+      commitBeforeCardChange();
       modelDeleteCard(entry.stack!, entry.stack!.current);
       gotoCard(entry.stack!.current);
     });

@@ -856,6 +856,19 @@ test("float moves the live content into a tool window owned by the layout's wind
   expect(dock.viewMenuItems()[1]).toMatchObject({ label: "Layers", current: true });
 });
 
+test("a second float is not cancelled by the first panel leaving the tree", async () => {
+  const { dock, closed } = floating();
+  const propsRect = { x: 40, y: 40, width: 200, height: 180 };
+  dock.float("layers", floatRect);
+  dock.float("props", propsRect);
+  await settle();
+  expect(dock.value().floating).toEqual([
+    { panel: "layers", ...floatRect },
+    { panel: "props", ...propsRect },
+  ]);
+  expect(closed).toEqual([]);
+});
+
 test("the tool window's close button docks the panel where it floated from", async () => {
   const { dock, requests, windows, closed, layers, tool } = floating();
   dock.float("layers", floatRect);

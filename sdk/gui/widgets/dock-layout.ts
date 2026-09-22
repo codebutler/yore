@@ -276,6 +276,12 @@ function rectOf(rect: DockFloatRect): DockFloatRect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }
 
+/** A pending float may still land while the panel is docked, auto-hidden, or
+ *  already floating. A close or removal is the only update that cancels it. */
+function panelCanFloat(value: DockLayoutValue, panel: string): boolean {
+  return isPanelOpen(value, panel);
+}
+
 function sameRect(a: DockFloatRect, b: DockFloatRect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
@@ -1572,7 +1578,8 @@ export class DockLayout extends Box {
     this.#entry(panel);
     const epoch = this.value();
     this.#openFloat(panel, rect, epoch, () => {
-      if (this.value() !== epoch) return;
+      const shell = this.#floats.get(panel);
+      if (!shell || shell.closed) return;
       this.#apply((value) => floatPanel(value, panel, rect));
     });
   }
@@ -1583,9 +1590,10 @@ export class DockLayout extends Box {
     for (const shell of this.#floats.values()) {
       if (floatingOf(value, shell.panel)) continue;
       if (shell.window) this.#closeFloat(shell);
-      else if (shell.epoch !== value) {
-        // The open was superseded before the window existed. Mark it closed
-        // so the pending promise closes the window instead of floating.
+      else if (!panelCanFloat(value, shell.panel)) {
+        // The panel was closed or removed while its window was opening.
+        // An unrelated layout edit keeps the same value identity from mattering:
+        // the panel is not in `floating` until this open finishes.
         shell.closed = true;
         this.#floats.delete(shell.panel);
       }
@@ -1655,15 +1663,14 @@ export class DockLayout extends Box {
             return;
           }
           const current = this.value();
-          if (current !== shell.epoch && !floatingOf(current, panel)) {
+          if (!floatingOf(current, panel) && !panelCanFloat(current, panel)) {
             shell.closed = true;
             if (this.#floats.get(panel) === shell) this.#floats.delete(panel);
             host.close(window);
             return;
           }
           this.#wireFloat(shell, window);
-          if (onReady && this.value() === shell.epoch && !floatingOf(this.value(), panel))
-            onReady();
+          if (onReady && !floatingOf(this.value(), panel)) onReady();
           else if (floatingOf(this.value(), panel)) this.#placeFloating(shell);
           else this.#closeFloat(shell);
         },

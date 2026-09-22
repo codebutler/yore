@@ -12,14 +12,19 @@ function press(id: WidgetId): Extract<WidgetEvent, { type: "press" }> {
   return { type: "press", id, button: 0, clientX: 4, clientY: 4, clickCount: 1, bounds, modifiers };
 }
 
-function key(id: WidgetId, name: string, ctrl = false): Extract<WidgetEvent, { type: "key" }> {
+function key(
+  id: WidgetId,
+  name: string,
+  ctrl = false,
+  repeat = false,
+): Extract<WidgetEvent, { type: "key" }> {
   return {
     type: "key",
     id,
     kind: "down",
     key: name,
     code: name,
-    repeat: false,
+    repeat,
     composing: false,
     modifiers: { ...modifiers, ctrl },
   };
@@ -168,6 +173,14 @@ test("arrows rove focus without picking; Enter and Space activate", () => {
   expect(log).toEqual(["pick:line"]);
   renderer.emit(key(cells[5].id, " "));
   expect(log).toEqual(["pick:line", "place"]);
+
+  // A held Space or Enter is consumed but does not retrigger. Arrow
+  // repeat still roves.
+  expect(renderer.emit(key(cells[5].id, " ", false, true))).toEqual({ type: "consume" });
+  expect(renderer.emit(key(cells[4].id, "Enter", false, true))).toEqual({ type: "consume" });
+  expect(log).toEqual(["pick:line", "place"]);
+  renderer.emit(key(cells[0].id, "ArrowRight", false, true));
+  expect(focused().at(-1)).toBe(cells[1].id);
 });
 
 test("Home/End jump to the ends; edges clamp; chords and other keys pass through", () => {

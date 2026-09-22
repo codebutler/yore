@@ -284,6 +284,18 @@ export function parseSlideObjectSurfaceId(id: string): SlideObjectSurfaceRef | n
   return { layer: match[1] as SlideLayer, index, objectId: match[3] };
 }
 
+/** Bitmap bytes are content. Geometry and id are what keep the canvas mounted. */
+function slideItemIdentity(item: SlideDesignItem): string {
+  if (item.kind !== "paint") return JSON.stringify(item);
+  const { paint: _paint, ...rest } = item;
+  return JSON.stringify(rest);
+}
+
+function writePaint(item: SlideDesignItem & { kind: "paint" }, paint: string | undefined): void {
+  if (item.paint === paint) return;
+  (item as { paint?: string }).paint = paint;
+}
+
 /** One reconciler per editor; mutable model objects need value comparison. */
 export function createSlideItemsOf(): (
   stack: SlideStack,
@@ -298,9 +310,15 @@ export function createSlideItemsOf(): (
     )!;
     const next = new Map<string, { key: string; item: SlideDesignItem }>();
     const retain = (item: SlideDesignItem): SlideDesignItem => {
-      const key = JSON.stringify(item);
+      // The bitmap is content. Including it in the key minted a new object
+      // after every stroke, and DesignSurface (keyed by object reference)
+      // tore down the live canvas to load that bitmap back in.
+      const key = slideItemIdentity(item);
       const old = previous.get(item.id);
       const entry = old?.key === key ? old : { key, item };
+      if (entry === old && item.kind === "paint" && entry.item.kind === "paint") {
+        writePaint(entry.item, item.paint);
+      }
       next.set(item.id, entry);
       return entry.item;
     };

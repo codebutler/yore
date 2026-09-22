@@ -296,6 +296,28 @@ test("author items preserve identity across unchanged mutable-model syncs", () =
   expect(itemsOf(stack, "background")[2].selectable).toBe(false);
 });
 
+test("a finished stroke keeps the paint item and publishes the new bitmap", () => {
+  const base: SlideStack = { ...stack, current: 0 };
+  const itemsOf = createSlideItemsOf();
+  const before = itemsOf(base, "card");
+  const cardPaint = before.find((item) => item.kind === "paint" && item.layer === "card");
+  const backgroundPaint = before.find(
+    (item) => item.kind === "paint" && item.layer === "background",
+  );
+  expect(cardPaint?.paint).toBe("data:image/png;base64,AA==");
+  const stroked: SlideStack = {
+    ...base,
+    cards: [{ ...base.cards[0], paint: "data:image/png;base64,BB==" }, ...base.cards.slice(1)],
+  };
+  const after = itemsOf(stroked, "card");
+  const nextCard = after.find((item) => item.kind === "paint" && item.layer === "card");
+  const nextBackground = after.find((item) => item.kind === "paint" && item.layer === "background");
+  expect(nextCard).toBe(cardPaint);
+  expect(nextCard?.paint).toBe("data:image/png;base64,BB==");
+  expect(nextBackground).toBe(backgroundPaint);
+  expect(nextBackground?.paint).toBe("data:image/png;base64,AA==");
+});
+
 test("DesignSurface flag is off unless its exact opt-in value is set", () => {
   for (const value of [null, "", "0", "true"]) expect(slideDesignSurfaceEnabled(value)).toBe(false);
   expect(slideDesignSurfaceEnabled("1")).toBe(true);

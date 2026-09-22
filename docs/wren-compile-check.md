@@ -79,7 +79,11 @@ Measured locally under Bun: the 65,537-number capacity probe took about 490 ms
 in the checker (including cold worker startup), versus 518 ms in the raw VM.
 Thus this work belongs off-thread regardless of ordinary scripts being fast.
 The browser uses the production service-worker transpilation path for the
-module worker, not W1's unmerged backend.
+module worker, not W1's unmerged backend. The checker is spawned with
+`createModuleWorker`: on GitHub Pages Chromium blocks a top-level module
+worker script that `sw.js` reconstructed (`ERR_BLOCKED_BY_RESPONSE`), and the
+helper's Blob shim is what actually starts. `bun test` and `dev-server.py`
+have no service worker, so they take the direct `Worker` path.
 
 ## Limits
 

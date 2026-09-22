@@ -405,6 +405,16 @@ export function createAppRuntime({
     }
   }
 
+  /** Composition-only capture for a mount that begins outside the factory
+   * context migration. Unknown service ids deliberately have no process
+   * owner; catalog apps receive the exact current record scope before the
+   * mount's first asynchronous boundary. */
+  function captureProcessScope(id: string): AppProcessScope | null {
+    assertLive();
+    if (!APPS[id]) return null;
+    return ensureRecord(id).scope;
+  }
+
   function notifyProcessesChanged() {
     events.processesChanged();
   }
@@ -1601,6 +1611,7 @@ export function createAppRuntime({
     APPS,
     registerDynamicApp,
     unregisterDynamicApp,
+    captureProcessScope,
     getProc,
     registerWindow,
     unregisterWindow,

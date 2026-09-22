@@ -6,11 +6,11 @@
 // place the toolkit meets pc's DOM-bound window machinery; toolkit apps
 // themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
 
-import { mountWindow, type WindowManifest } from "./app-mount.ts";
+import type { WindowManifest } from "./browser-window-mounts.ts";
 import type { DocumentCfg } from "./document-window.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.ts";
 import { on as busOn, emit as busEmit } from "./bus.ts";
-import { appWindows } from "./app-registry.ts";
+import { appWindows, captureProcessScope } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
@@ -19,6 +19,7 @@ import { semanticWindowHandle, semanticWindowForHandle } from "./window-manager/
 import { clearWindowInstances } from "./window-manager/window-instance.ts";
 import { browserPersistentValueStore } from "../sdk/platform/renderer/browser-persistent-storage.ts";
 import { setPersistentValueStore } from "../sdk/platform/renderer/persistent-storage.ts";
+import { createLazyWindowMountBridge } from "./window-mount-bridge.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
 // EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
@@ -28,6 +29,11 @@ import { setPersistentValueStore } from "../sdk/platform/renderer/persistent-sto
 // construct them directly (Phase 2b) — so this bridge imports none of them.
 
 setPersistentValueStore(browserPersistentValueStore());
+
+const mountWindow = createLazyWindowMountBridge(
+  captureProcessScope,
+  () => import("./app-mount.ts"),
+);
 
 export interface ToolkitWindowOpts {
   app: string;

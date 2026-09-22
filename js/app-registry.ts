@@ -23,7 +23,7 @@ export type {
 export const TOPIC_PROCESSES_CHANGED = "yore.processes.changed";
 export const TOPIC_SERVICES_CHANGED = "yore.services.changed";
 
-const legacyRuntime = createAppRuntime({
+export const browserAppRuntime = createAppRuntime({
   catalog: STATIC_APPS,
   events: {
     processesChanged: () => busEmit(TOPIC_PROCESSES_CHANGED),
@@ -77,6 +77,7 @@ export const {
   APPS,
   registerDynamicApp,
   unregisterDynamicApp,
+  captureProcessScope,
   getProc,
   registerWindow,
   unregisterWindow,
@@ -108,4 +109,4 @@ export const {
   appPath,
   creatableFiles,
   iconForType,
-} = legacyRuntime;
+} = browserAppRuntime;

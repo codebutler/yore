@@ -22,7 +22,7 @@ import {
 } from "../../sdk/platform/renderer/window-effects.ts";
 import { fxEnabled } from "../window-effects/prefs.ts";
 import { clearWindowPolicyState } from "./window-policy-state.ts";
-import type { DesktopWindowRegistration } from "./desktop-window-system.ts";
+import type { DesktopWindowRegistration, DesktopWindowSystem } from "./desktop-window-system.ts";
 import { WINDOW_Z } from "./window-system-constants.ts";
 export { TOPIC_WINDOWS_CHANGED, TOPIC_WINDOW_OPENED } from "./window-system-events.ts";
 
@@ -117,12 +117,15 @@ function onChrome(): void {
 
 const flagDisposers = new WeakMap<WindowHandle, () => void>();
 const registrations = new WeakMap<WindowHandle, DesktopWindowRegistration>();
-export function registerWindow(frame: WindowHandle): DesktopWindowRegistration {
+export function registerWindow(
+  frame: WindowHandle,
+  windowSystem: DesktopWindowSystem = desktopWindows,
+): DesktopWindowRegistration {
   const existing = registrations.get(frame);
   if (existing?.current()) return existing;
   const semanticWindow = semanticWindowForHandle(frame);
   if (!semanticWindow) throw new Error("Window handle has no semantic Window");
-  const registration = desktopWindows.register(semanticWindow);
+  const registration = windowSystem.register(semanticWindow);
   registrations.set(frame, registration);
   flagDisposers.set(
     frame,
@@ -247,8 +250,12 @@ function reapplyMaximized(): void {
   }
 }
 
-export function bindWindowFrame(semanticWindow: Window, frame: WindowHandle): void {
-  const registration = registerWindow(frame);
+export function bindWindowFrame(
+  semanticWindow: Window,
+  frame: WindowHandle,
+  windowSystem: DesktopWindowSystem = desktopWindows,
+): void {
+  const registration = registerWindow(frame, windowSystem);
   frame.onDisconnect(() => unregisterRegistration(frame, registration));
   semanticWindow.setDragClamp((left, top) => clampToViewport(frame, left, top));
   semanticWindow.setSnapToGrid(snapEnabled);

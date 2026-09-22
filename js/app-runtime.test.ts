@@ -19,6 +19,11 @@ import type {
   AppProcessScope,
 } from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "./window-close-events.ts";
+import {
+  createLazyWindowMountBridge,
+  type ProcessOwnedWindowMounts,
+  WindowMountOwnershipStaleError,
+} from "./window-mount-bridge.ts";
 
 type Timer = ReturnType<typeof setTimeout>;
 
@@ -289,6 +294,51 @@ describe("application runtime ownership", () => {
     await owned.runtime.dispose();
     firstWindow.environment.dispose();
     secondWindow.environment.dispose();
+  });
+
+  test("mount composition captures only known apps and never reuses a replaced record scope", async () => {
+    const owned = harness({ probe: manifest(async () => ({ create: () => ({}) })) });
+    expect(owned.runtime.captureProcessScope("service-only")).toBeNull();
+
+    const first = owned.runtime.captureProcessScope("probe");
+    expect(first?.current()).toBe(true);
+    owned.runtime.killApp("probe");
+    expect(first?.current()).toBe(false);
+
+    const second = owned.runtime.captureProcessScope("probe");
+    expect(second).not.toBe(first);
+    expect(second?.current()).toBe(true);
+    await owned.runtime.dispose();
+    expect(second?.current()).toBe(false);
+  });
+
+  test("the lazy browser mount bridge cannot attribute an old instance mount to its replacement", async () => {
+    const owned = harness({ probe: manifest(async () => ({ create: () => ({}) })) });
+    const loader = deferred<ProcessOwnedWindowMounts>();
+    const delegated: Array<AppProcessScope | null> = [];
+    const mounted = new Window({ frame: { name: "Mounted" } });
+    const mount = createLazyWindowMountBridge(
+      owned.runtime.captureProcessScope,
+      () => loader.promise,
+    );
+
+    const staleMount = mount({ app: "probe", title: "Probe" });
+    const firstScope = owned.runtime.captureProcessScope("probe");
+    owned.runtime.killApp("probe");
+    const replacementScope = owned.runtime.captureProcessScope("probe");
+    loader.resolve({
+      mountWindowOwned: async (_manifest, scope) => {
+        delegated.push(scope);
+        return mounted;
+      },
+    });
+
+    await expect(staleMount).rejects.toBeInstanceOf(WindowMountOwnershipStaleError);
+    expect(firstScope?.current()).toBe(false);
+    expect(delegated).toEqual([]);
+    expect(await mount({ app: "probe", title: "Probe" })).toBe(mounted);
+    expect(delegated).toEqual([replacementScope]);
+    await owned.runtime.dispose();
   });
 
   test("window ownership rejects when its notification replaces the exact record", async () => {

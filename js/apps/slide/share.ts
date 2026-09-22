@@ -67,9 +67,12 @@ const collab = createYoreLink<SlideShareEntry>({
     let applyQueued = false;
 
     async function applyRemote() {
+      // Commit the open stroke into Yjs before this turn is marked remote.
+      // push() no-ops while applyingRemote is set, and the card replace below
+      // would otherwise drop a stroke that never left the local stack.
+      entry.endPaint?.();
       applyingRemote = true;
       try {
-        entry.endPaint?.();
         const stack = entry.stack;
         const cards = cloneJson(readUnits(yCards)) as Record<string, ShareUnit>; // { id: card }
         const bgs = cloneJson(readUnits(yBgs)) as Record<string, ShareUnit>; // { id: bg }

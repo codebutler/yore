@@ -316,6 +316,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     try {
       sync();
       surface.flush();
+      // The paint handlers skip changed() so undo does not record this twice.
+      // Collab still has to publish the card before a remote replace reads Yjs.
+      if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
     } finally {
       tool = keep;
       finishingStroke = false;

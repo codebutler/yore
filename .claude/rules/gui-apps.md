@@ -379,8 +379,15 @@ unwound into stores — the audit that closed it is the reference for what
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
   record) in, immutable `{ key, value, phase: "preview" | "commit" }` edits
   out. Row kinds: `number`, `enum`, `color` (+ `unset: "Theme"` — a clear
-  affordance that commits `""`), `text`, `multiline`, `boolean`, `readonly`;
-  the union is additive (F3 adds font/list/path). Every spec may carry
+  affordance that commits `""`), `text`, `multiline`, `boolean`, `readonly`,
+  `font` (summary + "…" popover: family `Select` over the spec's `families`,
+  size, Bold/Italic/Underline — the value is ONE `formatPropertyFont` JSON
+  string so a font change is one edit), `list` (item count + "…" popover
+  text area, value = items joined by `\n`) and `path` (a text field plus a
+  "…" that calls the grid's `pickPath(key, current)` handler when one is
+  set). The popover rows preview while open, commit on OK, and report
+  `cancel` with the opening value on Escape/Cancel/click-away — the colour
+  row's gesture. Values stay scalars; the union is additive. Every spec may carry
   `category`/`description`, which the grid ignores — Alphabetic/Categorized
   and a description strip are APP composition over the same specs (Wrench's
   `props.ts`). The grid owns what that composition needs: `bindSelectedKey`

@@ -129,7 +129,10 @@ export {
   type BooleanPropertySpec,
   type ColorPropertySpec,
   type EnumPropertySpec,
+  type FontPropertySpec,
+  type ListPropertySpec,
   type MultilinePropertySpec,
+  type PathPropertySpec,
   type NumberPropertySpec,
   type PropertyEdit,
   type PropertySection,
@@ -139,6 +142,14 @@ export {
   type ReadonlyPropertySpec,
   type TextPropertySpec,
 } from "./widgets/property-grid.ts";
+export {
+  DEFAULT_PROPERTY_FONT,
+  describePropertyFont,
+  describePropertyList,
+  formatPropertyFont,
+  parsePropertyFont,
+  type PropertyFont,
+} from "./property-font.ts";
 export { Paragraph as Para, Paragraph } from "./widgets/paragraph.ts";
 export { SearchField } from "./widgets/search-field.ts";
 export { SectionHeader } from "./widgets/section-header.ts";

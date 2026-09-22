@@ -368,7 +368,10 @@ unwound into stores — the audit that closed it is the reference for what
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
   `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
-  lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
+  lazy-loaded; bracket auto-close and an in-editor find/replace panel — `mod+f`,
+  or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
+  for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
+  because prose editors read better without one), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**

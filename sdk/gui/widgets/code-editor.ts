@@ -16,6 +16,7 @@ export class CodeEditor extends Widget {
     document: "",
     language: null,
     readOnly: false,
+    lineNumbers: false,
     collaboration: null,
   };
 
@@ -57,6 +58,10 @@ export class CodeEditor extends Widget {
 
   readOnly(readOnly: boolean): this {
     return this.#setState({ readOnly });
+  }
+
+  lineNumbers(lineNumbers = true): this {
+    return this.#setState({ lineNumbers });
   }
 
   collaboration(collaboration: CodeEditorCollaborationId | null): this {
@@ -102,6 +107,20 @@ export class CodeEditor extends Widget {
 
   redo(): this {
     return this.#write({ type: "redo" });
+  }
+
+  /** Open the in-editor find/replace panel (also bound to mod+f inside the
+   * editor). For an app's Edit ▸ Find menu item. */
+  openSearch(): this {
+    return this.#write({ type: "open-search" });
+  }
+
+  findNext(): this {
+    return this.#write({ type: "find-next" });
+  }
+
+  findPrevious(): this {
+    return this.#write({ type: "find-previous" });
   }
 
   override focus(): this {

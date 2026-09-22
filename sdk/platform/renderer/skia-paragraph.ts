@@ -16,12 +16,23 @@ export interface ParagraphMetrics {
   readonly lines: number;
 }
 
+/**
+ * Measurements retained per text service. Layout re-measures every text node
+ * on every flush (a hover is a flush), and each miss builds, shapes and lays
+ * out a native paragraph — ~1ms apiece. Metrics are a pure function of
+ * (text, typography, width) for this service's fixed font collection, so the
+ * repeats are free. Bounded so an app that shows ever-changing text (a clock,
+ * a log) can't grow it without limit.
+ */
+const MEASURE_CACHE_LIMIT = 4096;
+
 /** Native shaping and line breaking; no browser font discovery or fallback. */
 export class SkiaParagraphText {
   readonly kit: CanvasKit;
   readonly fonts: NativeFontCollection;
   #disposed = false;
   #paragraphs = 0;
+  readonly #measured = new Map<string, ParagraphMetrics>();
 
   constructor(kit: CanvasKit, fonts: NativeFontCollection) {
     this.kit = kit;
@@ -164,7 +175,25 @@ export class SkiaParagraphText {
   }
 
   measure(value: string, style: TypographyState, width?: number): ParagraphMetrics {
-    return this.#layout(value, style, width, this.kit.BLACK, () => {});
+    if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    // Every TypographyState field is a primitive or a plain value, so JSON is a
+    // faithful key; differing key order only costs a miss, never a wrong hit.
+    const key = `${width ?? ""}\u0000${value}\u0000${JSON.stringify(style)}`;
+    const hit = this.#measured.get(key);
+    if (hit) {
+      // Refresh recency: Map iteration order is the eviction order.
+      this.#measured.delete(key);
+      this.#measured.set(key, hit);
+      return hit;
+    }
+    // Failures throw out of #layout and are never cached, so a style that is
+    // rejected stays rejected on every call.
+    const metrics = this.#layout(value, style, width, this.kit.BLACK, () => {});
+    if (this.#measured.size >= MEASURE_CACHE_LIMIT)
+      this.#measured.delete(this.#measured.keys().next().value as string);
+    // Frozen: every caller that asks for this key shares the one object.
+    this.#measured.set(key, Object.freeze(metrics));
+    return metrics;
   }
 
   draw(
@@ -200,5 +229,6 @@ export class SkiaParagraphText {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#measured.clear();
   }
 }

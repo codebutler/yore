@@ -1,10 +1,7 @@
 // Scribe's pure layout/path helpers and Wren error presentation.
 // Dictionary groups and completions live in js/scripting/dictionary-model.ts.
 
-import type {
-  CodeEditorCompletionSymbol,
-  CodeEditorDiagnostic,
-} from "../../../sdk/gui/toolkit.ts";
+import type { CodeEditorCompletionSymbol, CodeEditorDiagnostic } from "../../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.85;

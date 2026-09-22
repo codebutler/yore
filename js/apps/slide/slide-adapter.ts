@@ -11,10 +11,8 @@ import type {
   SlideLayer,
   SlideMode,
   SlideObject as RenderObject,
-  SlidePaintTool,
   SlideState,
   SlideTextRun,
-  SlideTool,
 } from "../../../sdk/gui/toolkit.ts";
 import type {
   SlideBackground as ModelBackground,
@@ -223,36 +221,14 @@ export function mapSlideDocument(stack: SlideStack): SlideDocument {
   };
 }
 
-export interface SlideStateOptions {
-  readonly layer?: SlideLayer | "bg";
-  readonly mode?: SlideMode;
-  readonly tool?: SlideTool;
-  readonly paintTool?: SlidePaintTool;
-  readonly paintColor?: string;
-  readonly paintSize?: number;
-  readonly selectedId?: string | null;
-  readonly editable?: boolean;
-}
-
-/** Map app state plus transient editor state into the public widget shape. */
-export function mapSlideState(stack: SlideStack, options: SlideStateOptions = {}): SlideState {
+/** Map the app stack into the player's shape. */
+export function mapSlideState(stack: SlideStack, mode: SlideMode = "author"): SlideState {
   const document = mapSlideDocument(stack);
   const card = Math.max(
     0,
     Math.min(Math.floor(finite(stack.current, 0)), document.cards.length - 1),
   );
-  return {
-    document,
-    card,
-    layer: options.layer === "bg" ? "background" : (options.layer ?? "card"),
-    mode: options.mode ?? "author",
-    tool: options.tool ?? "pointer",
-    paintTool: options.paintTool ?? "pencil",
-    paintColor: options.paintColor ?? "#000000",
-    paintSize: Math.max(1, finite(options.paintSize, 1)),
-    selectedId: options.selectedId ?? null,
-    editable: options.editable ?? true,
-  };
+  return { document, card, mode };
 }
 
 // Kept as a type-only reference so this adapter documents that links remain
@@ -376,15 +352,6 @@ export function createSlideItemsOf(): (
     previous = next;
     return items;
   };
-}
-
-/**
- * The composed DesignSurface author view is the default (S4). The original
- * author path stays reachable with `localStorage["yore.slide.designSurface"]="0"`
- * until S5 deletes it.
- */
-export function slideDesignSurfaceEnabled(value: string | null): boolean {
-  return value !== "0";
 }
 
 /** The author view's keyboard commands, as values the driver can apply. */

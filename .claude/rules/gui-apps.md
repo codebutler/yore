@@ -148,9 +148,10 @@ unwound into stores — the audit that closed it is the reference for what
   selection, marquee, eight-handle resize, grid snapping and immutable
   gesture proposals. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
-  its first content capabilities and, since S4, Slide's default author view
-  (`localStorage["yore.slide.designSurface"]="0"` opts back into the old
-  `Slide`-widget author path until S5 deletes it).
+  its first content capabilities and Slide's only author view: the old
+  renderer-owned author path (`DomSlideSurface` selection/drag/edit code and
+  the `yore.slide.designSurface` flag) was deleted in S5. `Slide` is now the
+  player only (in-window Play, Present, PDF); do not put authoring back in it.
   `SlideObjectView.bindEditing(signal)` edits a text object in place while it
   is the `interact` item (the artboard un-clips; the item's own presses never
   dismiss); the result arrives as an `onTextEdit` value.

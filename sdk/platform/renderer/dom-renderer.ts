@@ -3316,44 +3316,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     const state = snapshot.state.content.slide;
     if (!state) throw new Error("slide requires initial state");
     const surface = new DomSlideSurface(attachment.element, state, {
-      onSelectionChange: (change) => {
-        tree.events({
-          type: "slide-selection-change",
-          id: attachment.id,
-          change,
-        });
-      },
-      onObjectChange: (change) => {
-        tree.events({ type: "slide-object-change", id: attachment.id, change });
-      },
-      onImageRequest: (request) => {
-        tree.events({
-          type: "slide-image-request",
-          id: attachment.id,
-          request,
-        });
-      },
-      onObjectEditRequest: (request) => {
-        tree.events({
-          type: "slide-object-edit-request",
-          id: attachment.id,
-          request,
-        });
-      },
-      onTextEdit: (edit) => {
-        tree.events({ type: "slide-text-edit", id: attachment.id, edit });
-      },
-      onPaintChange: (change) => {
-        tree.events({ type: "slide-paint-change", id: attachment.id, change });
-      },
-      onHistory: (action) => {
-        const response = tree.events({
-          type: "slide-history",
-          id: attachment.id,
-          action,
-        });
-        return response.type === "consume" || response.type === "prevent-default";
-      },
       onPlayLink: (link) => {
         tree.events({ type: "slide-play-link", id: attachment.id, link });
       },

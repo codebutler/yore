@@ -1,6 +1,9 @@
 # DesignSurface on Slide — design note (roadmap I14)
 
-**Status:** design only — no production code in this change
+**Status:** S1–S5 landed (S1 #1009, S2 #1004, S3a #1017, S3b #1023, S4 #1039,
+S5 draft). Pending on the S4 preview deploy before S5 merges: the two-browser
+collab check and a few days of the default running without a second sighting
+of the S4 unreproduced overwrite. Read-only peers: #1038.
 **Branch:** `wrench-i14-design-surface-note` (base `wrench-plans`, PR #1000)
 **Decided already, not relitigated here:** Slide's object select / move /
 resize / create move onto a new toolkit widget `DesignSurface`; text runs, the
@@ -567,3 +570,28 @@ the geometry leaf's `nudge` as `nudgeDesignItems`.
 6. **Perf guard.** `design-surface.test.ts` asserts that replacing 50 items
    in a window that also holds a Slider produces exactly one renderer batch
    (151 on the pre-#1020 kernel). No wall-clock assertion.
+
+## S5 decisions
+
+1. **Play dimming dropped.** In-window Play no longer dims either layer
+   (S1 dimmed the background layer at 0.55 when started from card editing and
+   the card layer at 0.35 when started from background editing, because the
+   author sheet's `.slide-edit-bg` rules were still in force). Present and
+   PDF already rendered both layers at full opacity, and a player that shows
+   the document as the audience will see it is the point of Play. This is the
+   only intended pixel difference between S5 and the S4 head. S5's
+   verification found the same author rules had been dimming the background
+   layer in PDF export too (S1-S4 exported it at 0.55); PDF now matches
+   Present.
+2. **`SlideState` is `{ document, card, mode }`.** `tool`, `paintTool`,
+   `paintColor`, `paintSize`, `selectedId`, `editable` and `layer` are gone
+   with the events that carried them (`slide-selection-change`,
+   `slide-object-change`, `slide-image-request`, `slide-object-edit-request`,
+   `slide-paint-change`, `slide-history`). `SlidePaint` takes its own narrow
+   `SlidePaintState` instead of the widget state.
+3. **`objectElement(object, layer)`** has no author mode: the south-east
+   resize handle it used to append was the old path's only mode-specific
+   output. `SlideObjectView` and `SlideObjectViewState` lose their `mode`.
+4. **The opt-out flag is gone.** `slideDesignSurfaceEnabled` and
+   `localStorage["yore.slide.designSurface"]` no longer exist; the author
+   view is unconditional.

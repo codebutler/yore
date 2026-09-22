@@ -69,16 +69,10 @@ import type {
   SlidePaintLayerState,
   SlidePaintLayerChange,
   SlideAction,
-  SlideHistoryAction,
-  SlideImageRequest,
-  SlideObjectChange,
-  SlideObjectEditRequest,
-  SlidePaintChange,
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
   SlideResult,
-  SlideSelectionChange,
   SlideState,
   SlideTextEdit,
 } from "./slide-contract.ts";
@@ -205,24 +199,18 @@ export type {
   SlideBackground,
   SlideCard,
   SlideDocument,
-  SlideHistoryAction,
-  SlideImageRequest,
   SlideLayer,
   SlideMode,
   SlideObject,
-  SlideObjectChange,
-  SlideObjectEditRequest,
   SlidePaintChange,
   SlidePaintTool,
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
   SlideResult,
-  SlideSelectionChange,
   SlideState,
   SlideTextEdit,
   SlideTextRun,
-  SlideTool,
 } from "./slide-contract.ts";
 export type {
   VectorCanvasAction,
@@ -1441,14 +1429,8 @@ export interface InteractionState {
   readonly sheetClear?: boolean;
   readonly sheetFill?: boolean;
   readonly sheetHistory?: boolean;
-  readonly slideSelectionChange?: boolean;
-  readonly slideObjectChange?: boolean;
-  readonly slideImageRequest?: boolean;
-  readonly slideObjectEditRequest?: boolean;
   readonly slideTextEdit?: boolean;
-  readonly slidePaintChange?: boolean;
   readonly slidePaintLayerChange?: boolean;
-  readonly slideHistory?: boolean;
   readonly slidePlayLink?: boolean;
   readonly slidePlayNavigation?: boolean;
   readonly slidePlayStop?: boolean;
@@ -2049,26 +2031,6 @@ export type WidgetEvent =
       readonly action: SheetHistoryAction;
     }
   | {
-      readonly type: "slide-selection-change";
-      readonly id: WidgetId;
-      readonly change: SlideSelectionChange;
-    }
-  | {
-      readonly type: "slide-object-change";
-      readonly id: WidgetId;
-      readonly change: SlideObjectChange;
-    }
-  | {
-      readonly type: "slide-image-request";
-      readonly id: WidgetId;
-      readonly request: SlideImageRequest;
-    }
-  | {
-      readonly type: "slide-object-edit-request";
-      readonly id: WidgetId;
-      readonly request: SlideObjectEditRequest;
-    }
-  | {
       readonly type: "slide-text-edit";
       readonly id: WidgetId;
       readonly edit: SlideTextEdit;
@@ -2077,16 +2039,6 @@ export type WidgetEvent =
       readonly type: "slide-paint-layer-change";
       readonly id: WidgetId;
       readonly change: SlidePaintLayerChange;
-    }
-  | {
-      readonly type: "slide-paint-change";
-      readonly id: WidgetId;
-      readonly change: SlidePaintChange;
-    }
-  | {
-      readonly type: "slide-history";
-      readonly id: WidgetId;
-      readonly action: SlideHistoryAction;
     }
   | {
       readonly type: "slide-play-link";

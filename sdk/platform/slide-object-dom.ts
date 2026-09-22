@@ -1,8 +1,7 @@
-// Renderer-private Slide objects, shared by author, Play, Present, and PDF.
+// Renderer-private Slide objects, shared by the author view, Play, Present and PDF.
 import type {
   SlideObject,
   SlideLayer,
-  SlideMode,
   SlideTextRun,
   SlideTextEdit,
 } from "./renderer/slide-contract.ts";
@@ -24,11 +23,7 @@ ${scope}.slide-obj-shape > svg { display: block; width: 100%; height: 100%; over
 `;
 }
 
-/**
- * In-place text-edit chrome for standalone `SlideObjectView` content. The
- * original author surface carries the same rules in its card sheet; S5
- * deletes that copy.
- */
+/** In-place text-edit chrome for `SlideObjectView` content. */
 export function slideTextEditCss(): string {
   return `
 .slide-text-format {
@@ -45,11 +40,7 @@ export function slideTextEditCss(): string {
 `;
 }
 
-export function objectElement(
-  object: SlideObject,
-  layer: SlideLayer,
-  mode: SlideMode,
-): HTMLElement {
+export function objectElement(object: SlideObject, layer: SlideLayer): HTMLElement {
   const element = document.createElement("div");
   element.className = "slide-obj slide-obj-" + object.kind;
   element.dataset.id = object.id;
@@ -74,11 +65,6 @@ export function objectElement(
     image.style.objectFit = "fill";
     element.append(image);
   } else element.append(shapeSvg(object));
-  if (mode === "author") {
-    const handle = document.createElement("div");
-    handle.className = "slide-resize";
-    element.append(handle);
-  }
   return element;
 }
 
@@ -149,15 +135,10 @@ export class SlideTextEditor {
   constructor(
     formatBar: HTMLDivElement,
     layer: () => SlideLayer,
-    onTextEdit?: (edit: SlideTextEdit) => void,
-    // Card coordinates by default; standalone content places the bar relative
-    // to its own box while keeping the same above/below flip.
-    place: (object: Extract<SlideObject, { kind: "text" }>) => { left: number; top: number } = (
-      object,
-    ) => ({
-      left: object.x,
-      top: object.y >= 28 ? object.y - 28 : object.y + object.height + 4,
-    }),
+    onTextEdit: ((edit: SlideTextEdit) => void) | undefined,
+    // Bar position relative to the edited element's box, keeping the
+    // above/below flip.
+    place: (object: Extract<SlideObject, { kind: "text" }>) => { left: number; top: number },
   ) {
     this.#formatBar = formatBar;
     this.#layer = layer;

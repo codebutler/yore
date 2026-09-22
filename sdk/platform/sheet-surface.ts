@@ -49,11 +49,12 @@ const CONTENT_CSS = `
 .sheet-grid-scroller { width: 100%; height: 100%; overflow: auto; position: relative; }
 .sheet-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; font-size: 12px; color: rgb(var(--c-fg)); background: var(--bg-window); }
 .sheet-grid th, .sheet-grid td { border-right: 1px solid rgb(var(--c-accent) / 0.15); border-bottom: 1px solid rgb(var(--c-accent) / 0.15); padding: 0; min-width: 24px; height: 22px; box-sizing: border-box; overflow: hidden; white-space: nowrap; }
-.sheet-grid thead th { background: rgb(var(--c-accent) / 0.08); color: rgb(var(--c-fg)); font-family: 'VT323', monospace; font-size: 14px; font-weight: 600; text-align: center; position: sticky; top: 0; z-index: 2; border-right: 1px solid rgb(var(--c-accent) / 0.3); border-bottom: 1px solid rgb(var(--c-accent) / 0.3); }
-.sheet-grid tbody th { background: rgb(var(--c-accent) / 0.08); color: rgb(var(--c-fg)); font-family: 'VT323', monospace; font-size: 14px; font-weight: 600; text-align: center; position: sticky; left: 0; z-index: 1; border-right: 1px solid rgb(var(--c-accent) / 0.3); width: 36px; min-width: 36px; }
+.sheet-grid thead th { background: rgb(var(--c-accent) / 0.08); color: rgb(var(--c-fg)); font-family: 'VT323', monospace; font-size: 14px; font-weight: 600; text-align: center; line-height: 1; vertical-align: middle; position: sticky; top: 0; z-index: 2; border-right: 1px solid rgb(var(--c-accent) / 0.3); border-bottom: 1px solid rgb(var(--c-accent) / 0.3); }
+.sheet-grid tbody th { background: rgb(var(--c-accent) / 0.08); color: rgb(var(--c-fg)); font-family: 'VT323', monospace; font-size: 14px; font-weight: 600; text-align: center; line-height: 1; vertical-align: middle; position: sticky; left: 0; z-index: 1; border-right: 1px solid rgb(var(--c-accent) / 0.3); width: 36px; min-width: 36px; }
 .sheet-grid thead th.sheet-corner { left: 0; z-index: 3; width: 36px; min-width: 36px; }
 .sheet-grid td.sheet-cell { cursor: var(--cursor-cell); background: var(--bg-window); }
-.sheet-grid td.sheet-cell .sheet-cell-text { display: block; padding: 2px 6px; min-height: 18px; line-height: 18px; box-sizing: border-box; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+/* 21px fills the 22px row minus its 1px bottom border, so the line box — and the glyphs in it — sit in the middle. */
+.sheet-grid td.sheet-cell .sheet-cell-text { display: block; padding: 0 6px; line-height: 21px; box-sizing: border-box; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .sheet-grid td.sheet-cell.active { outline: 2px solid rgb(var(--c-accent)); outline-offset: -2px; position: relative; z-index: 1; }
 .sheet-grid td.sheet-cell.in-range { background: rgb(var(--c-accent) / 0.12); }
 .sheet-grid td.sheet-cell.in-range.active { background: var(--bg-window); }

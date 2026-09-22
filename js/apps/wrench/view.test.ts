@@ -235,7 +235,9 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   expect(all).toContain("Alphabetic");
   expect(all).toContain("Categorized");
   // Form rows (categorized bands) and the object selector's current entry.
-  for (const label of ["Appearance", "Behavior", "Position", "Caption", "Resizable", "BackColor"])
+  // Alphabetic by default (VB6): one flush list, no bands.
+  expect(all).not.toContain("Appearance");
+  for (const label of ["(Name)", "Caption", "Resizable", "BackColor", "Width", "Height"])
     expect(all).toContain(label);
   expect(
     descendants(s.view.root).some((n) => n instanceof Select && (n as Select).getValue() === ""),

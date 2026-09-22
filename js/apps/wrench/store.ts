@@ -169,7 +169,7 @@ export function createWrenchStore(initial: FormDoc): WrenchStore {
   const items = signal<readonly WrenchDesignItem[]>([]);
   const retained = new Map<string, WrenchDesignItem>();
   const editListeners = new Set<(doc: FormDoc) => void>();
-  const propsView = signal<PropsView>("categorized");
+  const propsView = signal<PropsView>("alphabetic"); // VB6 opens Alphabetic
   const propertyKey = signal<string | null>(null);
 
   function syncItems(next: FormDoc): void {

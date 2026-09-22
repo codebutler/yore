@@ -245,6 +245,9 @@ describe("Properties window signals", () => {
       dragged: false,
     });
     const [a, b] = store.doc.get().controls.map((c) => c.id);
+    // VB6 opens the Properties window Alphabetic.
+    expect(store.propsView.get()).toBe("alphabetic");
+    store.propsView.set("categorized");
     store.selection.set([a!]);
     const first = store.sections.get();
     expect(first.map((s) => s.label)).toEqual([

@@ -89,17 +89,13 @@ test("Ensure aborts the fiber before a bad arg reaches the host", async () => {
   expect(await vm.interpret('Time.sleep("soon")')).toBe(2);
   expect(slept).toEqual([]);
   const errs = vm.errors();
-  // Ensure raises an ArgumentError OBJECT via Fiber.abort, and Wren only
-  // renders a string error value — any other value reports as the literal
-  // "[error object]". So the useful text ("Expected 'Num' argument for
-  // 'ms'") never reaches the embedder: Scribe and droplets print
-  // "main:-1: [error object]" for every stdlib validation failure. Pinned
-  // here as the current contract, not as the desired one.
+  // Fiber.abort only renders a string. Ensure aborts `message`, not the
+  // ArgumentError object, or the embedder would see "[error object]".
   expect(errs[0]).toEqual({
     type: 1,
     module: "",
     line: -1,
-    message: "[error object]",
+    message: "Expected 'Num' argument for 'ms'",
   });
   expect(errs[errs.length - 1]).toEqual({
     type: 2,

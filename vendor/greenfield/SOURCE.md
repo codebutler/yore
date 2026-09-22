@@ -77,7 +77,9 @@ in cb-windows.
 - **Local patch (DOM-windows focus, popups, min size):** `src/Seat.ts`,
   `src/Pointer.ts`, `src/XdgToplevel.ts`, `src/UserShellApi.ts`.
   `deactivateSurfaces()` drops keyboard focus and the activated state when the
-  shell focuses a non-Wayland window (and ends a popup grab). A popup grab's
+  shell focuses a non-Wayland window (and ends a popup grab). It sets
+  `needFocusInit`, matching `notifyKeyboardFocusOut`, so the next key resyncs
+  Caps Lock and Num Lock. A popup grab's
   pointer focus follows the shell's hit-test (`focusLocal`) instead of scene
   `pickView`, which does not match DOM-windows layout — a menu click was landing
   on the parent and dismissing the popup. `surfaceSizeLimitsUpdated` reports the

@@ -20259,6 +20259,9 @@ var Seat = class _Seat {
       this.focusedSurface.loseFocus();
       this.focusedSurface = void 0;
     }
+    // Same as notifyKeyboardFocusOut: the next notifyKey resyncs Caps/Num Lock,
+    // which may have changed while a non-Wayland window owned the keyboard.
+    this.needFocusInit = true;
   }
   dropFocus() {
     if (this.focusedSurface) {

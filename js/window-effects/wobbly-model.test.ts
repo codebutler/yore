@@ -3,10 +3,12 @@ import {
   anchorIndexFor,
   createModel,
   evaluateMesh,
+  evaluateSubMesh,
   GRID,
   isSettled,
   MIDDLE_ANCHOR,
   patchPoint,
+  rangeWithin,
   restPoint,
   setRect,
   snapToRest,
@@ -137,5 +139,38 @@ describe("integration", () => {
     expect(isSettled(m)).toBe(false);
     snapToRest(m);
     expect(isSettled(m)).toBe(true);
+  });
+});
+
+describe("docked clusters share one lattice", () => {
+  // Amp-shaped group: a lead, a pane docked below it, a column docked right.
+  const LEAD: Rect = { left: 100, top: 80, width: 300, height: 120 };
+  const BELOW: Rect = { left: 100, top: 200, width: 300, height: 90 };
+  const RIGHT: Rect = { left: 400, top: 80, width: 180, height: 210 };
+  const UNION: Rect = { left: 100, top: 80, width: 480, height: 210 };
+
+  test("a settled union lattice lands every member on its own rect", () => {
+    const m = createModel(UNION);
+    for (const rect of [LEAD, BELOW, RIGHT]) {
+      const out = evaluateSubMesh(m, rangeWithin(UNION, rect), 4, 4, new Float32Array(50));
+      expect(out[0]).toBeCloseTo(rect.left, 6);
+      expect(out[1]).toBeCloseTo(rect.top, 6);
+      expect(out[48]).toBeCloseTo(rect.left + rect.width, 6);
+      expect(out[49]).toBeCloseTo(rect.top + rect.height, 6);
+    }
+  });
+
+  test("adjacent members share their seam while the lattice wobbles", () => {
+    const m = createModel(UNION, 0);
+    setRect(m, { ...UNION, left: UNION.left + 200 });
+    stepModel(m, 48);
+    expect(isSettled(m)).toBe(false);
+    const lead = evaluateSubMesh(m, rangeWithin(UNION, LEAD), 4, 4, new Float32Array(50));
+    const below = evaluateSubMesh(m, rangeWithin(UNION, BELOW), 4, 4, new Float32Array(50));
+    // Lead's bottom row is Below's top row: same patch, same parameters.
+    for (let c = 0; c <= 4; c++) {
+      expect(below[c * 2]).toBeCloseTo(lead[(20 + c) * 2] as number, 6);
+      expect(below[c * 2 + 1]).toBeCloseTo(lead[(20 + c) * 2 + 1] as number, 6);
+    }
   });
 });

@@ -28,6 +28,7 @@ import {
   Input,
   type RichTextEditor,
   type RichTextFormatCommand,
+  type RichTextRange,
 } from "../../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
@@ -103,6 +104,8 @@ export interface PageDriver {
   formatBlock(tag: string): void;
   fontName(name: string): void;
   fontSize(size: string): void;
+  /** Capture the editor selection before the color popover steals focus. */
+  beginColor(): void;
   setColor(value: string): void;
   openLink(): void;
   insertFancyText(): void;
@@ -185,7 +188,20 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   const formatBlock = (tag: string) => surface.format("formatBlock", "<" + tag + ">");
   const fontName = (name: string) => surface.format("fontName", name);
   const fontSize = (size: string) => surface.format("fontSize", size);
-  const setColor = (value: string) => surface.format("foreColor", value);
+  // The color popover is a focusable body-mounted panel, so opening it moves
+  // focus out of the contenteditable — which is exactly how a browser drops
+  // the selection `foreColor` needs. Save the range as the popover opens and
+  // put it back before the command, the same save/restore the FancyText,
+  // Clipart and Link inserts below already do.
+  let colorRange: RichTextRange | null = null;
+  const beginColor = () => {
+    colorRange = surface.selection();
+  };
+  const setColor = (value: string) => {
+    surface.focus();
+    if (colorRange) surface.select(colorRange);
+    surface.format("foreColor", value);
+  };
 
   function refreshActiveState(): void {
     const { active, block } = surface.formatState(STATE_CMDS);
@@ -491,6 +507,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     formatBlock,
     fontName,
     fontSize,
+    beginColor,
     setColor,
     openLink: () => void openLink(),
     insertFancyText: () => void insertFancyText(),

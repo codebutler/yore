@@ -1239,11 +1239,15 @@ export interface TextSelection {
 export interface ControlState {
   readonly value?: string;
   readonly buttonType?: "button" | "submit" | "reset";
+  /** No `"color"`: the toolkit's own `ColorPicker` replaced the native colour
+   *  input everywhere (roadmap I9), and leaving the value in this union is the
+   *  only thing that could let it back in. Deleting it makes the compiler the
+   *  gate — `scripts/check-no-native-color-input.mjs` covers the raw-text
+   *  routes a type cannot see. */
   readonly inputType?:
     | "text"
     | "search"
     | "url"
-    | "color"
     | "date"
     | "time"
     | "number"

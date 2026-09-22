@@ -279,6 +279,10 @@ export class Console extends Box {
   #observeScroll(output: Box | VirtualList<ConsoleEntry>): void {
     output.onResize(({ id, height }) => {
       if (id !== output.id) return;
+      // After virtualization the padded output box is not the scroller. Its
+      // height is larger than the inner viewport and would make a reader who
+      // scrolled up look like they were still at the bottom.
+      if (this.#virtual && output === this.#output) return;
       this.#viewportHeight = height;
     });
     output.onWheelEvent((event) => {
@@ -311,7 +315,13 @@ export class Console extends Box {
     else if (entry.kind === "error") line.color(transcript ? accentColor() : warningColor());
     else if (entry.kind === "info") line.color(foregroundColor(0.55)).italic();
     else line.color(foregroundColor(transcript ? 0.9 : 0.95));
-    line.onResize(() => this.#follow());
+    let measured = 0;
+    line.onResize(({ id, height }) => {
+      if (id !== line.id || height <= 0 || height === measured) return;
+      measured = height;
+      this.#expectScroll = true;
+      this.#follow();
+    });
     return line;
   }
 
@@ -369,16 +379,17 @@ export class Console extends Box {
     this.#followTimer = setTimeout(() => {
       this.#followTimer = undefined;
       if (!this.#stick) return;
-      // A follow that is already at the bottom and did not grow the transcript
-      // does not move, so it must not arm an epoch. Arming whenever the scroll
-      // position is still unchanged would also drop an in-flight scroll-to-end
-      // whose event has not arrived, and that echo would snap the reader back.
+      // Geometry from the last scroll sample can be stale, so a command issued
+      // after "this will not move" still echoes. Arm and scroll together, or
+      // do neither — an unarmed echo is what snaps a reader back to the bottom.
       const fits = this.#contentHeight > 0 && this.#contentHeight <= this.#viewportHeight + 2;
       const atEnd =
         this.#viewportHeight > 0 &&
         this.#contentHeight - this.#scrollTop - this.#viewportHeight <= 2;
-      if (this.#expectScroll ? !fits : !atEnd) this.#pendingFollowEpoch = this.#stickEpoch;
+      const willScroll = this.#expectScroll ? !fits : !atEnd;
       this.#expectScroll = false;
+      if (!willScroll) return;
+      this.#pendingFollowEpoch = this.#stickEpoch;
       if (this.#virtual) {
         this.#virtual.scrollToIndex(this.#entries.length - 1);
         this.#virtual.scrollToEnd();

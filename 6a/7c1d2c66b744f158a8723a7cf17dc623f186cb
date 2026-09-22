@@ -1,0 +1,19 @@
+blog/2026-09-20-the-canvas-that-ate-the-card.md
+  s_985c8f71adb09d::t_ef7c3b85d05ae6 97-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6a7c1d2c66b744f158a8723a7cf17dc623f186cb",
+  "prompts": {},
+  "sessions": {
+    "s_985c8f71adb09d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1cd62f1-05bc-43c3-96c7-bfc31d114f1b",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

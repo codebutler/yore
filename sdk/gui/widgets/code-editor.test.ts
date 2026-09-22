@@ -57,3 +57,25 @@ test("CodeEditor converts renderer changes into ordinary and user-edit callbacks
   expect(changes).toEqual(["hello"]);
   expect(userEdits).toBe(1);
 });
+
+test("CodeEditor line numbers are opt-in retained state", () => {
+  expect(new CodeEditor().snapshot()).toMatchObject({
+    state: { content: { codeEditor: { lineNumbers: false } } },
+  });
+  expect(new CodeEditor().lineNumbers().snapshot()).toMatchObject({
+    state: { content: { codeEditor: { lineNumbers: true } } },
+  });
+});
+
+test("CodeEditor routes find commands through its renderer", () => {
+  const renderer = new RecordingRenderer();
+  const editor = new CodeEditor();
+  editor.mount(renderer, "scribe");
+
+  editor.openSearch().findNext().findPrevious();
+  expect(renderer.commands).toEqual([
+    { type: "code-editor", id: editor.id, action: { type: "open-search" } },
+    { type: "code-editor", id: editor.id, action: { type: "find-next" } },
+    { type: "code-editor", id: editor.id, action: { type: "find-previous" } },
+  ]);
+});

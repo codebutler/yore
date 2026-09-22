@@ -8,6 +8,7 @@ import {
   deleteControls,
   moveControls,
   nextName,
+  documentFromRead,
   parseForm,
   pathLabel,
   renameControl,
@@ -49,6 +50,17 @@ describe("blankForm / parse / serialize", () => {
   test("an empty body parses to the blank form (the manifest's defaultRecord starts empty)", () => {
     expect(parseForm("")).toEqual(blankForm());
     expect(parseForm("  \n")).toEqual(blankForm());
+  });
+
+  test("a failed read is not a blank project", () => {
+    const failed = documentFromRead({ ok: false, error: new Error("disk gone") });
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) expect(failed.message).toBe("disk gone");
+    const empty = documentFromRead({ ok: true, text: "" });
+    expect(empty.ok).toBe(true);
+    if (empty.ok) expect(empty.doc).toEqual(blankForm());
+    const garbage = documentFromRead({ ok: true, text: "{" });
+    expect(garbage.ok).toBe(false);
   });
 
   test("serialize → parse round-trips byte-identically", () => {

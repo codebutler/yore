@@ -29,7 +29,13 @@ import {
 } from "../../window-manager/window-instance.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { createWrenchStore, type WrenchStore } from "./store.ts";
-import { SAVE_DEBOUNCE_MS, blankForm, parseForm, pathLabel, type FormDoc } from "./form-model.ts";
+import {
+  SAVE_DEBOUNCE_MS,
+  blankForm,
+  documentFromRead,
+  pathLabel,
+  type FormDoc,
+} from "./form-model.ts";
 
 type WinHandle = DocWin;
 
@@ -76,15 +82,10 @@ function isWinVisible(win: WinHandle): boolean {
 // arrived another way — drag-in, terminal — is a generic record whose bytes
 // live in a blob).
 async function readFileBody(id: string, path: string): Promise<string> {
-  try {
-    const rec = await readById(id);
-    if (rec && typeof rec.body === "string") return rec.body;
-    const blob = await vfsReadBlob(path);
-    return blob ? await blob.text() : "";
-  } catch (e) {
-    console.error("[wrench] load failed:", e);
-    return "";
-  }
+  const rec = await readById(id);
+  if (rec && typeof rec.body === "string") return rec.body;
+  const blob = await vfsReadBlob(path);
+  return blob ? await blob.text() : "";
 }
 
 export function create() {
@@ -156,18 +157,24 @@ export function create() {
       .find((e) => e?.id === id);
     let doc: FormDoc = blankForm();
     if (!cached) {
-      const body = await readFileBody(id, startPath);
+      // A failed read must not become a blank Form1. flushSave writes the
+      // in-memory model on close, hide, and pagehide, so opening that blank
+      // would overwrite the project the read could not load.
+      let outcome: { ok: true; text: string } | { ok: false; error: unknown };
       try {
-        doc = parseForm(body);
-      } catch (err) {
-        await alertDialog(
-          `Wrench can't open ${pathLabel(startPath)}.\n\n${(err as Error).message}`,
-          {
-            title: "Wrench",
-          },
-        );
+        outcome = { ok: true, text: await readFileBody(id, startPath) };
+      } catch (error) {
+        console.error("[wrench] load failed:", error);
+        outcome = { ok: false, error };
+      }
+      const loaded = documentFromRead(outcome);
+      if (!loaded.ok) {
+        await alertDialog(`Wrench can't open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
+          title: "Wrench",
+        });
         return;
       }
+      doc = loaded.doc;
     }
     const store = cached?.store ?? createWrenchStore(doc);
 

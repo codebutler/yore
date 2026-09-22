@@ -339,6 +339,19 @@ test("activating an inactive tab shows the tools built with its content", () => 
   expect(within(tool, frame)).toBe(true);
 });
 
+test("a center-first separator reports the fixed child's pixel size", () => {
+  const { dock } = fixture();
+  const values: number[] = [];
+  const walk = (node: WidgetNode) => {
+    if (node.state.semantics.role === "separator" && node.state.semantics.valueNow != null) {
+      values.push(node.state.semantics.valueNow);
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(dock);
+  expect(values).toContain(200);
+});
+
 test("close parks the content, show restores the position, reset restores the default", () => {
   const { dock, layers, built } = fixture();
   const visible = dock.isVisible("layers");

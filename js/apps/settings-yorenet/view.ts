@@ -11,7 +11,6 @@
 import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Box,
   Dot,
   TabbedPane,
   StatusBar,
@@ -116,16 +115,7 @@ function yoreNetSettingsView(
   root.fill().clip().size(16).color(fg(0.9));
   root
     .child(tabs)
-    .child(
-      new Box()
-        .grow()
-        .minH(0)
-        .flexCol()
-        .child(status.widget)
-        .child(sharingTabs.fileSharingWidget)
-        .child(serverTab.widget)
-        .child(sharingTabs.remoteShellWidget),
-    )
+    .child(tabs.panes)
     .child(
       new StatusBar().flexNone().wFull().selectable().child(new Span().bindText(statusBarText)),
     );

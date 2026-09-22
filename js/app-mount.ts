@@ -331,6 +331,11 @@ export interface WindowManifest {
    *  pass the flag. Accepted so those manifests keep type-checking. */
   isolated?: boolean;
   document?: DocumentCfg | null;
+  /** Title click opens a menu that is not the document menu. The frame paints
+   *  the disclosure chevron. The click handler is installed separately
+   *  (`installAuxiliaryTitleMenu`). Must be set at mount: the title pill is
+   *  built once. */
+  titleMenu?: boolean;
   singleton?: boolean;
   instanceKey?: string | number | null;
   rememberGeom?: boolean;
@@ -526,6 +531,7 @@ async function doMountWindow(manifest: WindowManifest) {
       // current VFS path from win.dataset.instanceKey.
       document: !!manifest.document,
       documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
+      titleMenu: manifest.titleMenu,
       // Mobile chrome mode is a program preference INJECTED into the frame
       // (#874 W2 — the frame no longer reads `html.mobile` itself).
       mobile: isMobile(),

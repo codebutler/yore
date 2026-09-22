@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
 import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
+import { signal } from "../reactive.ts";
 import { Box } from "./box.ts";
 import { SplitView } from "./split-view.ts";
 
@@ -81,6 +82,40 @@ test("the divider is a focusable vertical separator between two panes", () => {
   expect(split.paneA.state.layout.width).toEqual({ unit: "px", value: 200 });
 });
 
+test("a split self-grows and resets both automatic minimums", () => {
+  const split = new SplitView(new Box(), new Box());
+  expect(split.state.layout).toMatchObject({
+    grow: 1,
+    shrink: 1,
+    basis: { unit: "px", value: 0 },
+    minWidth: { unit: "px", value: 0 },
+    minHeight: { unit: "px", value: 0 },
+  });
+  // The default is a default, not a lock: a caller still overrides it.
+  expect(split.growAuto().state.layout.basis).toEqual({ unit: "auto" });
+});
+
+test("slotPx sizes the fixed pane to the slot minus this split's own divider", () => {
+  expect(new SplitView(new Box(), new Box(), { slotPx: 210 }).paneA.state.layout.width).toEqual({
+    unit: "px",
+    value: 209,
+  });
+  expect(
+    new SplitView(new Box(), new Box(), { slotPx: 210, dividerPx: 5 }).paneA.state.layout.width,
+  ).toEqual({ unit: "px", value: 205 });
+  // defaultPx is the pane's own size and wins outright.
+  expect(
+    new SplitView(new Box(), new Box(), { slotPx: 210, defaultPx: 168 }).paneA.state.layout.width,
+  ).toEqual({ unit: "px", value: 168 });
+  // A stored width still wins over either default.
+  const values = store();
+  values.set("yore-splitter.t.slot", "300");
+  expect(
+    new SplitView(new Box(), new Box(), { slotPx: 210, persistKey: "t.slot" }).paneA.state.layout
+      .width,
+  ).toEqual({ unit: "px", value: 300 });
+});
+
 test("dragging a fixedPane:b divider resizes pane B, clamps, and persists on release", () => {
   const values = store();
   const split = new SplitView(new Box(), new Box(), {
@@ -143,6 +178,56 @@ test("arrow, shift-arrow, Home and End step a px split and persist", () => {
   press("Home", false, 420);
   expect(values.get("yore-splitter.t.k")).toBe("150");
   expect(renderer.emit(key(split.divider.id, "a"))).not.toEqual({ type: "prevent-default" });
+});
+
+test("a collapsible pane's visibility persists alongside its width", () => {
+  const values = store();
+  const split = () => new SplitView(new Box(), new Box(), { defaultPx: 200, persistKey: "t.rail" });
+
+  // Nothing stored: the app's own default stands, and is written through.
+  const fresh = split().bindShowA(signal(false), { persist: true });
+  expect(fresh.paneA.state.layout.hidden).toBe(true);
+  expect(values.get("yore-splitter.t.rail.showA")).toBe("0");
+
+  // Stored state is read back INTO the caller's signal, not just applied.
+  values.set("yore-splitter.t.rail.showA", "1");
+  const source = signal(false);
+  const restored = split().bindShowA(source, { persist: true });
+  expect(source.get()).toBe(true);
+  expect(restored.paneA.state.layout.hidden).toBe(false);
+  expect(restored.divider.state.layout.hidden).toBe(false);
+
+  // A later toggle writes through.
+  source.set(false);
+  expect(values.get("yore-splitter.t.rail.showA")).toBe("0");
+  expect(restored.divider.state.layout.hidden).toBe(true);
+});
+
+test("a pre-widget storage key is read once when the widget's own key is empty", () => {
+  const values = store();
+  values.set("yore.spin.treeShown", "0");
+  const source = signal(true);
+  new SplitView(new Box(), new Box(), { persistKey: "t.legacy" }).bindShowA(source, {
+    persist: true,
+    legacyKey: "yore.spin.treeShown",
+  });
+  expect(source.get()).toBe(false);
+  expect(values.get("yore-splitter.t.legacy.showA")).toBe("0");
+
+  // Once the widget owns a value, the legacy key no longer speaks.
+  values.set("yore.spin.treeShown", "1");
+  const second = signal(true);
+  new SplitView(new Box(), new Box(), { persistKey: "t.legacy" }).bindShowA(second, {
+    persist: true,
+    legacyKey: "yore.spin.treeShown",
+  });
+  expect(second.get()).toBe(false);
+});
+
+test("visibility is not persisted without a persistKey", () => {
+  const values = store();
+  new SplitView(new Box(), new Box()).bindShowA(signal(false), { persist: true });
+  expect(values.size).toBe(0);
 });
 
 test("a y-axis ratio split drags by height and keeps its raw persistence key", () => {

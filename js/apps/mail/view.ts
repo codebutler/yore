@@ -214,10 +214,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     defaultPx: 200,
     min: 80,
     max: 600,
-  })
-    .grow()
-    .minW(0)
-    .minH(0);
+  });
   const main = new SplitView(foldersSlot, listOverPreview, {
     mode: "px",
     axis: "x",
@@ -225,9 +222,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     defaultPx: 140,
     min: 100,
     max: 360,
-  })
-    .grow()
-    .minH(0);
+  });
 
   // ── statusbar (identity) ─────────────────────────────────────────────────────
   const idValue = new Span()

@@ -1,0 +1,43 @@
+// Wrench's Options — pure, bun-tested. IDE-wide (every Wrench window shares
+// them), persisted by index.ts through the app-state storage seam. Only the
+// options that work today exist: no dead checkboxes (the plan's rule), so the
+// Editor page arrives with the Code tab (F4).
+
+export interface WrenchSettings {
+  /** The designer grid step, px. */
+  readonly gridSize: number;
+  /** Draw the grid's dots on the form. */
+  readonly showGrid: boolean;
+  /** Moves, resizes, placements and nudges land on the grid. */
+  readonly snapToGrid: boolean;
+}
+
+export const SETTINGS_KEY = "yore.wrench.options";
+export const GRID_MIN = 2;
+export const GRID_MAX = 50;
+
+export const DEFAULT_SETTINGS: WrenchSettings = {
+  gridSize: 10,
+  showGrid: true,
+  snapToGrid: true,
+};
+
+/** Whatever was stored (or typed), as usable settings: unknown keys dropped,
+ *  a grid step rounded and clamped to 2–50 px, missing values defaulted. */
+export function normalizeSettings(raw: unknown): WrenchSettings {
+  const record = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  const size = Math.round(Number(record.gridSize));
+  return {
+    gridSize: Number.isFinite(size)
+      ? Math.max(GRID_MIN, Math.min(GRID_MAX, size))
+      : DEFAULT_SETTINGS.gridSize,
+    showGrid: typeof record.showGrid === "boolean" ? record.showGrid : DEFAULT_SETTINGS.showGrid,
+    snapToGrid:
+      typeof record.snapToGrid === "boolean" ? record.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
+  };
+}
+
+/** The step a gesture snaps to: the grid when snapping is on, else 1 px. */
+export function snapStep(settings: WrenchSettings): number {
+  return settings.snapToGrid ? settings.gridSize : 1;
+}

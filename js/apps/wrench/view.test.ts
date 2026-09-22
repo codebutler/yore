@@ -1,20 +1,26 @@
 import { afterEach, expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
+import type { RecordingRenderer, WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
+import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
 import { Window } from "../../../sdk/gui/toolkit.ts";
 import { blankForm } from "./form-model.ts";
 import { createWrenchStore } from "./store.ts";
 import { buildWrenchView } from "./view.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
+import { DEFAULT_SETTINGS } from "./settings.ts";
 
 afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
 
-function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+function recordingWindow(target = "test-window"): { root: Window; renderer: RecordingRenderer } {
+  // Mounted in a recording UI environment: the view's popups (right-click
+  // menu, Color Palette) resolve their environment through the window.
+  const { environment, renderer } = recordingEnvironment();
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
-  const mounted = root.mount(renderer, target);
+  const mounted = environment.mount(root);
   root.own(() => mounted.unmount());
   root.reveal(false);
   root.selectInputLead(true);
-  return root;
+  return { root, renderer };
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -36,12 +42,16 @@ function setup() {
       return true;
     },
   });
-  const renderer = new RecordingRenderer();
+  const { root: window, renderer } = recordingWindow();
   const calls: string[] = [];
   const store = createWrenchStore(blankForm());
-  const view = buildWrenchView(recordingWindow(renderer), store, {
+  const view = buildWrenchView(window, store, {
     onHelp: () => calls.push("help"),
     onRejected: (message) => calls.push(`rejected:${message}`),
+    pickPath: async () => null,
+    onOptions: () => calls.push("options"),
+    settings: signal(DEFAULT_SETTINGS),
+    formatToolbar: signal(true),
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.
@@ -401,5 +411,60 @@ test("toolbar buttons run their commands and track state", () => {
   expect(button("Properties").state.semantics.pressed).toBe(false);
   press("Wrench Help");
   expect(s.calls).toEqual(["help"]);
+  s.view.dispose();
+});
+
+test("edit, z-order and Format toolbars; arrows nudge; the Format menu mirrors the toolbar", () => {
+  const s = setup();
+  const button = (tip: string) =>
+    descendants(s.view.root).find((n) => n.kind === "button" && n.state.content.tooltip === tip)!;
+  const press = (tip: string) =>
+    s.renderer.emit({
+      type: "press",
+      id: button(tip).id,
+      button: 0,
+      clientX: 1,
+      clientY: 1,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  for (const tip of ["Cut", "Copy", "Paste", "Duplicate", "Bring to Front", "Send to Back"])
+    expect(button(tip).state.control.enabled).toBe(false);
+  expect(button("Options").state.control.enabled).not.toBe(false);
+  expect(button("Align Lefts").state.control.enabled).toBe(false);
+  for (const x of [20, 150]) {
+    s.store.armCreate("button");
+    s.pointer("down", x, 20 + x / 10);
+    s.pointer("up", x, 20 + x / 10);
+  }
+  const ids = s.store.doc.get().controls.map((c) => c.id);
+  s.store.selection.set([ids[1]!, ids[0]!]);
+  expect(button("Align Lefts").state.control.enabled).toBe(true);
+  press("Align Lefts");
+  expect(s.store.doc.get().controls.map((c) => c.x)).toEqual([150, 150]);
+  press("Copy");
+  expect(button("Paste").state.control.enabled).toBe(true);
+  press("Paste");
+  expect(s.store.doc.get().controls).toHaveLength(4);
+  press("Lock Controls");
+  expect(button("Lock Controls").state.semantics.pressed).toBe(true);
+  expect(button("Align Tops").state.control.enabled).toBe(false);
+  press("Lock Controls");
+  s.store.selection.set([ids[0]!]);
+  expect(s.key("ArrowRight").handled).toBe(true);
+  expect(s.store.doc.get().controls[0]!.x).toBe(160);
+  expect(s.key("ArrowRight", { inText: true }).handled).toBe(false);
+  expect(s.store.doc.get().controls[0]!.x).toBe(160);
+  const menu = s.view.formatMenuItems();
+  expect(menu.map((item) => item.label ?? "—")).toEqual([
+    "Align",
+    "Make Same Size",
+    "Horizontal Spacing",
+    "Vertical Spacing",
+    "Center in Form",
+    "—",
+    "Lock Controls",
+  ]);
   s.view.dispose();
 });

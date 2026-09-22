@@ -95,9 +95,11 @@ export interface WrenchHistory {
 export interface WrenchClipboard {
   get(): ClipboardPayload | null;
   set(payload: ClipboardPayload): void;
+  /** Bumped on every set, so a Paste button can re-check. */
+  readonly changed: ReadSignal<number>;
 }
 
-export function memoryClipboard(): WrenchClipboard & { readonly changed: ReadSignal<number> } {
+export function memoryClipboard(): WrenchClipboard {
   let payload: ClipboardPayload | null = null;
   const changed = signal(0);
   return {
@@ -114,6 +116,9 @@ export interface WrenchStoreOptions {
   readonly clipboard?: WrenchClipboard;
   /** The designer grid step (Options); read at command time. */
   readonly grid?: () => number;
+  /** Whether nudges move by the grid (Options ▸ Snap to Grid); off, an
+   *  arrow moves one pixel, as Ctrl+arrow always does. */
+  readonly snap?: () => boolean;
 }
 
 export interface WrenchStore {
@@ -172,6 +177,8 @@ export interface WrenchStore {
   /** The selection in the order the user picked it (Format's reference is
    *  the first), filtered to live controls. */
   readonly selectionOrder: ReadSignal<readonly string[]>;
+  /** Changes whenever the shared clipboard does (Paste enablement). */
+  readonly clipboardVersion: ReadSignal<number>;
   copy(): boolean;
   cut(): boolean;
   paste(): boolean;
@@ -259,6 +266,7 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
 export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions = {}): WrenchStore {
   const clipboard = options.clipboard ?? memoryClipboard();
   const gridStep = options.grid ?? (() => GRID);
+  const snapOn = options.snap ?? (() => true);
   const doc = signal<FormDoc>(initial);
   const selection = signal<string[]>([]);
   const tool = signal<DesignTool>({ kind: "pointer" });
@@ -503,6 +511,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     },
 
     selectionOrder,
+    clipboardVersion: clipboard.changed,
     copy() {
       const payload = copyControls(doc.get(), selectedIds.get());
       if (!payload) return false;
@@ -552,7 +561,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const ids = selectionOrder.get();
       if (!ids.length) return false;
       // A held arrow is many steps, like any key repeat in VB6.
-      record(nudgeControls(doc.get(), ids, key, gridStep()));
+      record(nudgeControls(doc.get(), ids, snapOn() ? key : { ...key, ctrl: true }, gridStep()));
       return true;
     },
     selectOnly(id) {

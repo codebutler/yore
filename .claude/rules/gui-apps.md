@@ -393,7 +393,16 @@ unwound into stores — the audit that closed it is the reference for what
   `StatusBar` (the yore-statusbar recipe), `EmptyState` (overlay placeholder),
   `Sidebar` (yore-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
-  signal — beacon/surf/omnia's rails), `Slider`, `Progress` (+ `.chunky()`),
+  signal — beacon/surf/omnia's rails), `Slider` (`onInput` while it moves,
+  `onChangeEvent` once it settles; `.vertical()` / `.orientation(o)` stands it
+  up with min at the BOTTOM — declared `ControlState.orientation` +
+  `aria-orientation`, realized natively in both renderers (DOM: a vertical
+  writing-mode range; Skia: transposed geometry), never by rotating a
+  horizontal one. Keys are axis-independent: Up/Right increase, Down/Left
+  decrease, PageUp/PageDown a tenth of the range, Home/End. No wheel, no
+  `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
+  VSlider is the first vertical consumer),
+  `Progress` (+ `.chunky()`),
   `Select`, `TextArea`, `Link`, `Image`, `Img`, `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
   `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —

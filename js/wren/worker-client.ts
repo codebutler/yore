@@ -13,12 +13,14 @@ export async function createWorkerVM(
   let worker: Worker | null = new Worker(new URL("./vm-worker.ts", import.meta.url), {
     type: "module",
   });
+  let alive = true;
   let nextRequest = 0;
   let death: Error | null = null;
   const pending = new Map<number, { resolve: (n: number) => void; reject: (e: Error) => void }>();
 
   function die(error: Error) {
     if (!worker) return;
+    alive = false;
     death = error;
     worker.terminate();
     worker = null;
@@ -96,6 +98,7 @@ export async function createWorkerVM(
   const vm: WrenVM = {
     id: nextVMId--,
     interpret: (source) => request({ type: "interpret", id: nextRequest++, source }),
+    alive: () => alive,
     dispose: () => die(new Error("wren: VM disposed")),
   };
   try {

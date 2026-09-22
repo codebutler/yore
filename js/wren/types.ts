@@ -2,6 +2,8 @@ export type WrenVM = {
   id: number;
   /** 0 = success, 1 = compile error, 2 = runtime error. */
   interpret(source: string): Promise<number>;
+  /** False after dispose, or after a worker dies on its own. */
+  alive(): boolean;
   /** Worker: terminates immediately. Main: frees after the current host call. */
   dispose(): void;
 };

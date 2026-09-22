@@ -104,6 +104,7 @@ export async function createMainVM(host: VMHost, bootstrap: string): Promise<Wre
   const pending = new Set<(error: Error) => void>();
   const vm: WrenVM = {
     id,
+    alive: () => !h.disposed,
     interpret(source) {
       if (h.disposed) return Promise.reject(new Error("wren: VM disposed"));
       return new Promise<number>((resolve, reject) => {

@@ -47,6 +47,10 @@ export class Console extends Box {
   #draft = "";
   #stick = true;
   #scrollTop = 0;
+  #viewportHeight = 0;
+  #contentHeight = 0;
+  /** Entries or the virtual extent changed, so the next follow can move. */
+  #expectScroll = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #followTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -230,8 +234,9 @@ export class Console extends Box {
     this.#stick = true;
     this.#stickEpoch = 0;
     this.#pendingFollowEpoch = null;
-    this.#pendingFollowTop = 0;
+    this.#expectScroll = false;
     this.#scrollTop = 0;
+    this.#contentHeight = 0;
     if (this.lifecycle === "mounted") this.#output.scrollTo(0, 0);
     return this;
   }
@@ -265,25 +270,16 @@ export class Console extends Box {
    *  before that must not snap them back when its scroll event arrives. */
   #stickEpoch = 0;
   #pendingFollowEpoch: number | null = null;
-  /** Viewport offset when the pending follow was armed. A command that never
-   *  moves delivers no echo, so that epoch must not outlive the detach. */
-  #pendingFollowTop = 0;
 
   #releaseFollow(): void {
-    if (this.#stick) {
-      this.#stickEpoch++;
-      if (this.#pendingFollowEpoch !== null && this.#scrollTop === this.#pendingFollowTop)
-        this.#pendingFollowEpoch = null;
-    }
+    if (this.#stick) this.#stickEpoch++;
     this.#stick = false;
   }
 
   #observeScroll(output: Box | VirtualList<ConsoleEntry>): void {
-    let viewportHeight = 0;
-    let contentHeight = 0;
     output.onResize(({ id, height }) => {
       if (id !== output.id) return;
-      viewportHeight = height;
+      this.#viewportHeight = height;
     });
     output.onWheelEvent((event) => {
       if (event.deltaY < 0) this.#releaseFollow();
@@ -297,13 +293,13 @@ export class Console extends Box {
       // Only a near-bottom sample can be the follow echo. PageUp's own
       // movement arrives first; clearing the echo there makes the later
       // scroll-to-end look like the reader returned to the bottom.
-      const nearBottom = height - top - viewportHeight <= 2;
+      const nearBottom = height - top - this.#viewportHeight <= 2;
       const issued = this.#pendingFollowEpoch;
       if (nearBottom) {
         this.#pendingFollowEpoch = null;
         if (issued === null || issued === this.#stickEpoch) this.#stick = true;
-      } else if (height === contentHeight && top < this.#scrollTop) this.#releaseFollow();
-      contentHeight = height;
+      } else if (height === this.#contentHeight && top < this.#scrollTop) this.#releaseFollow();
+      this.#contentHeight = height;
       this.#scrollTop = top;
     });
   }
@@ -331,6 +327,7 @@ export class Console extends Box {
         limit === undefined
           ? 0
           : Math.max(0, this.#entries.length - Math.max(1, Math.floor(limit)));
+      if (batch.length) this.#expectScroll = true;
       if (dropped) this.#entries.splice(0, dropped);
       if (!this.#virtual && this.#entries.length > VIRTUAL_THRESHOLD) {
         const top = this.#scrollTop;
@@ -343,7 +340,10 @@ export class Console extends Box {
           .grow()
           .minH(0)
           .selectable()
-          .onContentHeightChange(() => this.#follow());
+          .onContentHeightChange(() => {
+            this.#expectScroll = true;
+            this.#follow();
+          });
         this.#observeScroll(this.#virtual);
         this.#output.replaceChildren([this.#virtual]).flexCol().clip();
         for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();
@@ -369,8 +369,16 @@ export class Console extends Box {
     this.#followTimer = setTimeout(() => {
       this.#followTimer = undefined;
       if (!this.#stick) return;
-      this.#pendingFollowEpoch = this.#stickEpoch;
-      this.#pendingFollowTop = this.#scrollTop;
+      // A follow that is already at the bottom and did not grow the transcript
+      // does not move, so it must not arm an epoch. Arming whenever the scroll
+      // position is still unchanged would also drop an in-flight scroll-to-end
+      // whose event has not arrived, and that echo would snap the reader back.
+      const fits = this.#contentHeight > 0 && this.#contentHeight <= this.#viewportHeight + 2;
+      const atEnd =
+        this.#viewportHeight > 0 &&
+        this.#contentHeight - this.#scrollTop - this.#viewportHeight <= 2;
+      if (this.#expectScroll ? !fits : !atEnd) this.#pendingFollowEpoch = this.#stickEpoch;
+      this.#expectScroll = false;
       if (this.#virtual) {
         this.#virtual.scrollToIndex(this.#entries.length - 1);
         this.#virtual.scrollToEnd();

@@ -246,10 +246,49 @@ test("a follow scroll that arrives after paging up does not resume following", a
   mounted.dispose();
 });
 
+test("paging up before a follow echo arrives does not resume following", async () => {
+  const { widget, renderer, mounted, output } = setup();
+  renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
+  widget.appendEntries({ kind: "stdout", text: "one" });
+  await settle();
+  renderer.emit({
+    type: "key",
+    id: output,
+    kind: "down",
+    key: "PageUp",
+    code: "PageUp",
+    modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+    repeat: false,
+    composing: false,
+  });
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 400, width: 400, height: 500 });
+  renderer.commands.length = 0;
+  widget.appendEntries({ kind: "stdout", text: "two" });
+  await settle();
+  expect(
+    renderer.commands.some(
+      (command) => command.type === "scroll-to-end" || command.type === "scroll-into-view",
+    ),
+  ).toBe(false);
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 400, width: 400, height: 500 });
+  widget.appendEntries({ kind: "stdout", text: "three" });
+  await settle();
+  expect(
+    renderer.commands.some(
+      (command) => command.type === "scroll-to-end" || command.type === "scroll-into-view",
+    ),
+  ).toBe(true);
+  mounted.dispose();
+});
+
 test("a follow that does not scroll lets the reader resume at the bottom", async () => {
   const { widget, renderer, mounted, output } = setup();
   renderer.emit({ type: "resize", id: output, width: 400, height: 100 });
   widget.appendEntries({ kind: "stdout", text: "one" });
+  await settle();
+  renderer.emit({ type: "scroll", id: output, left: 0, top: 400, width: 400, height: 500 });
+  const row = nodes(widget.snapshot()).find((node) => node.state.content.text === "one")!;
+  renderer.emit({ type: "resize", id: row.id, width: 400, height: 20 });
   await settle();
   renderer.emit({
     type: "key",

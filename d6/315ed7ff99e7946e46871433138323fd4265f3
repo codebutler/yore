@@ -1,0 +1,39 @@
+js/apps/wrench/form-model.test.ts
+  s_169081968b01ea::t_92d8ad5997c258 195-202
+js/apps/wrench/store.ts
+  s_169081968b01ea::t_92d8ad5997c258 139-140,404-416,428,432-445,467
+js/apps/wrench/store.test.ts
+  s_169081968b01ea::t_92d8ad5997c258 204-219
+js/apps/wrench/props.ts
+  s_169081968b01ea::t_92d8ad5997c258 242,248-257,293,298,368-373
+  s_169081968b01ea::t_e03f19e11a1127 374
+sdk/gui/widgets/property-grid.ts
+  s_169081968b01ea::t_92d8ad5997c258 216-225,471-476,480-486,490
+sdk/gui/widgets/property-grid.test.ts
+  s_169081968b01ea::t_92d8ad5997c258 108-136
+  s_169081968b01ea::t_62e2a7bc032251 107
+js/apps/wrench/view.ts
+  s_169081968b01ea::t_92d8ad5997c258 39,59,183-190,252-253
+  s_169081968b01ea::t_6f7d7b1a0b5c3f 254
+js/apps/wrench/form-model.ts
+  s_169081968b01ea::t_92d8ad5997c258 399-407,503
+js/apps/wrench/props.test.ts
+  s_169081968b01ea::t_92d8ad5997c258 165,170-172,175-177,180-182
+  s_169081968b01ea::t_16f4d518addcb5 166-169,173-174,178-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d6315ed7ff99e7946e46871433138323fd4265f3",
+  "prompts": {},
+  "sessions": {
+    "s_169081968b01ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab4965a-500c-4b49-bad8-a1939c579fc4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

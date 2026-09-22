@@ -43,6 +43,24 @@
     <content type="text/markdown" src="2026-09-22-column-view.md"/>
   </entry>
   <entry>
+    <title>One jelly for the whole cluster</title>
+    <id>2026-09-22-one-jelly-for-the-whole-cluster</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-22-one-jelly-for-the-whole-cluster.md"/>
+    <published>2026-09-22T14:36:29Z</published>
+    <updated>2026-09-22T14:36:29Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="window-effects"/>
+    <category term="wobbly"/>
+    <category term="compositor"/>
+    <category term="webgl"/>
+    <category term="amp"/>
+    <category term="window-manager"/>
+    <summary>With wobbly windows on, dragging Amp jiggled only the main window while its docked Viz and Playlist slid along stiff as boards. The fix was to stop giving each window its own lattice: one spring net now spans the whole cluster, and each window draws its own slice of the patch.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1033" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_41a25d94-9146-4bfe-848e-3f2e46bec974" title="Session"/>
+    <content type="text/markdown" src="2026-09-22-one-jelly-for-the-whole-cluster.md"/>
+  </entry>
+  <entry>
     <title>The guard that held the texture forever</title>
     <id>2026-09-22-wobbly-resize-lag</id>
     <link rel="alternate" type="text/markdown" href="2026-09-22-wobbly-resize-lag.md"/>

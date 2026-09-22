@@ -1193,6 +1193,7 @@
             "nextAlwaysOnTopZ",
             "registerReflowCluster",
             "reflowCluster",
+            "registerDragCompanions",
             "reserveStrut",
             "workingArea",
             "SNAP_REGIONS",

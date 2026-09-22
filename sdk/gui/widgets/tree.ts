@@ -172,6 +172,10 @@ export class Tree extends Widget {
   value(value: string | null): this {
     this.#selected = value;
     this.#render();
+    // A refresh names the open row after expanded(), and that row may sit
+    // under a branch the refresh just closed. Anchor the keyboard there
+    // without reporting a selection.
+    this.#keepSelectionVisible();
     return this;
   }
 
@@ -311,9 +315,11 @@ export class Tree extends Widget {
     this.#reveal(id);
   }
 
-  /** Collapsing an ancestor hides the selected row. Point the selection at
+  /** Collapsing an ancestor hides the selected row. Point the highlight at
    *  the nearest ancestor that is still on screen so the next key moves from
-   *  there instead of from "nothing selected". */
+   *  there instead of from "nothing selected". This is not a user selection:
+   *  `expanded()` runs in the middle of a refresh that then calls `value()`,
+   *  and reporting `onSelect` would navigate (Filer changes folder). */
   #keepSelectionVisible(): void {
     const id = this.#selected;
     if (id === null) return;
@@ -326,7 +332,8 @@ export class Tree extends Widget {
       if (this.#visibleRows.some((row) => row.nodeId === parent.id)) {
         // A visibility repair, not a choice. onSelect would navigate the
         // caller (Filer's refresh calls expanded() and then value()).
-        this.value(parent.id);
+        this.#selected = parent.id;
+        this.#render();
         this.#reveal(parent.id);
         return;
       }

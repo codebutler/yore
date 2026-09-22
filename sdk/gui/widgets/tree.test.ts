@@ -162,11 +162,20 @@ test("collapsing an ancestor keeps the selection on a visible row", () => {
   press("ArrowRight");
   press("ArrowRight");
   expect(selects).toEqual(["a:branch", "a1:leaf"]);
+  // The setter and a refresh that restores the now-hidden id must not report
+  // a selection. Filer navigates on onSelect, and its refresh is
+  // expanded() then value(currentPath).
   tree.expanded([]);
+  tree.value("a1");
   expect(selects).toEqual(["a:branch", "a1:leaf"]);
-  const entered = press("Enter");
-  expect(entered.response).toEqual({ type: "consume" });
-  expect(selects.at(-1)).toBe("a:branch");
+  const selected = tree.childNodes.find((row) => row.state.semantics.selected === true);
+  expect(selected?.state.semantics.label).toBe("A");
+  // Enter on the clamped branch is consumed (it would fall through to the
+  // window if the hidden row were still the selection). It also expands A,
+  // so the next arrow steps into A1 rather than jumping from "nothing".
+  expect(press("Enter").response).toEqual({ type: "consume" });
+  press("ArrowDown");
+  expect(selects).toEqual(["a:branch", "a1:leaf", "a:branch", "a1:leaf"]);
   mounted.dispose();
 });
 

@@ -100,7 +100,7 @@ have no service worker, so they take the direct `Worker` path.
 
 ## Scribe precedence
 
-`createScribeDiagnostics` in `store.ts` owns a revision counter and 350 ms
+`createLiveDiagnostics` in `js/wren/diagnostics.ts` (shared by Scribe and Wrench) owns a revision counter and 350 ms
 debounce. Edits immediately clear marks, invalidate older results, and cancel
 any in-flight compile work. Run cancels the pending debounce/check and owns
 marks for that source revision until the next edit. If the document changes

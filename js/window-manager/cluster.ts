@@ -4,7 +4,7 @@
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { WindowHandle } from "../../sdk/platform/window.ts";
-import { getWindowsInGroup, registerReflowCluster } from "./index.ts";
+import { getWindowsInGroup, registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { applyFrameStateFor, frameStateFor } from "./semantic-window.ts";
 
 const CELL = 10;
@@ -259,6 +259,11 @@ export function reflowCluster(group: string | null | undefined): void {
 }
 registerReflowCluster(reflowCluster);
 
+// The windows each in-flight drag is carrying, dragged window first. Read by
+// the wobbly decoration (bound after this policy) so the group jiggles as one.
+const activeDrags = new WeakMap<WindowHandle, readonly WindowHandle[]>();
+registerDragCompanions((frame) => activeDrags.get(frame) ?? [frame]);
+
 export function bindClusterDrag(semanticWindow: Window, frame: WindowHandle): void {
   let starts: Array<{ frame: WindowHandle; left: number; top: number }> | null = null;
   let head: { left: number; top: number } | null = null;
@@ -272,6 +277,10 @@ export function bindClusterDrag(semanticWindow: Window, frame: WindowHandle): vo
         for (const m of subtree) if (!m.clusterLead()) m.setFlags({ detached: true });
       head = event.gesture.frame;
       starts = subtree.map((m) => ({ frame: m, left: m.frame().left, top: m.frame().top }));
+      activeDrags.set(
+        frame,
+        starts.map((s) => s.frame),
+      );
       for (const s of starts) if (s.frame !== frame) s.frame.setDragVisual("dragging");
     }
     if (event.type === "drag-move" && starts)
@@ -286,6 +295,7 @@ export function bindClusterDrag(semanticWindow: Window, frame: WindowHandle): vo
         delta = { x: event.gesture.frame.left - head.left, y: event.gesture.frame.top - head.top };
       starts = null;
       head = null;
+      activeDrags.delete(frame);
       for (const s of captured) {
         if (s.frame !== frame) {
           s.frame.setFrame({ left: s.left + delta.x, top: s.top + delta.y });

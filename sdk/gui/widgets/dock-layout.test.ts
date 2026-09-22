@@ -94,6 +94,19 @@ function rect(left: number, top: number, width: number, height: number): RenderR
   return { type: "rect", rect: value };
 }
 
+function key(id: WidgetId, name: string, shift = false): Extract<WidgetEvent, { type: "key" }> {
+  return {
+    type: "key",
+    id,
+    kind: "down",
+    key: name,
+    code: name,
+    repeat: false,
+    composing: false,
+    modifiers: { ...modifiers, shift },
+  };
+}
+
 function pointer(
   id: WidgetId,
   phase: "down" | "move" | "up" | "cancel" | "enter" | "leave",
@@ -290,6 +303,112 @@ test("tabbing two panels shows a tab strip; the inactive pane stays laid out", (
   expect(layers.parent!.state.paint.visibility).toBe("hidden");
   expect(within(tool, frame!)).toBe(false);
   expect(tool.lifecycle).not.toBe("disposed");
+});
+
+test("a center-first separator reports the fixed child's pixel size", () => {
+  const { dock } = fixture();
+  const values: number[] = [];
+  const walk = (node: WidgetNode) => {
+    if (node.state.semantics.role === "separator" && node.state.semantics.valueNow != null) {
+      values.push(node.state.semantics.valueNow);
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(dock);
+  expect(values).toContain(200);
+});
+
+function separatorValue(root: WidgetNode, orientation: "vertical" | "horizontal"): number {
+  let value: number | null = null;
+  const walk = (node: WidgetNode) => {
+    if (
+      node.state.semantics.role === "separator" &&
+      node.state.semantics.orientation === orientation
+    ) {
+      value = node.state.semantics.valueNow ?? null;
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(root);
+  if (value === null) throw new Error(`no ${orientation} separator`);
+  return value;
+}
+
+function separatorId(root: WidgetNode, orientation: "vertical" | "horizontal"): WidgetId {
+  let id: WidgetId | null = null;
+  const walk = (node: WidgetNode) => {
+    if (
+      node.state.semantics.role === "separator" &&
+      node.state.semantics.orientation === orientation
+    ) {
+      id = node.id;
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(root);
+  if (!id) throw new Error(`no ${orientation} separator`);
+  return id;
+}
+
+/** Two slot measurements consumed by one divider key. */
+function pressSeparator(
+  renderer: RecordingRenderer,
+  dock: DockLayout,
+  orientation: "vertical" | "horizontal",
+  name: string,
+  first: number,
+  second: number,
+) {
+  renderer.commandResults.push(rect(0, 0, first, 600), rect(first, 0, second, 600));
+  return renderer.emit(key(separatorId(dock, orientation), name));
+}
+
+test("keyboard steps follow the announced fixed size when the center leads", () => {
+  const { dock } = fixture();
+  const renderer = new RecordingRenderer();
+  dock.mount(renderer, "root");
+  expect(separatorValue(dock, "vertical")).toBe(200);
+
+  expect(pressSeparator(renderer, dock, "vertical", "ArrowRight", 600, 200)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(208);
+
+  expect(pressSeparator(renderer, dock, "vertical", "ArrowLeft", 592, 208)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(200);
+
+  expect(pressSeparator(renderer, dock, "vertical", "Home", 600, 200)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(80);
+
+  expect(pressSeparator(renderer, dock, "vertical", "End", 720, 80)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(680);
+});
+
+test("keyboard steps follow a fixed pane that leads the center", () => {
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(dockSplit("x", [dockTabs(["props"]), dockCenter()], [200, 1])),
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .center(new Box());
+  const renderer = new RecordingRenderer();
+  dock.mount(renderer, "root");
+  expect(separatorValue(dock, "vertical")).toBe(200);
+
+  expect(pressSeparator(renderer, dock, "vertical", "ArrowRight", 200, 600)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(208);
+
+  expect(pressSeparator(renderer, dock, "vertical", "ArrowLeft", 208, 592)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(200);
 });
 
 test("close parks the content, show restores the position, reset restores the default", () => {

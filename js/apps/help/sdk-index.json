@@ -166,11 +166,24 @@
           "exports": ["welcomeSuppressed", "saverOptedOut", "saverIdleSuppressed"]
         },
         {
+          "path": "js/boot-readout.ts",
+          "title": "boot-readout",
+          "blurb": "Cyber FX boot readout policy (pure): the phase table startSession reports against, and the legibility floor that hold…",
+          "exports": [
+            "BOOT_PHASES",
+            "phaseIndex",
+            "phaseFraction",
+            "phaseLabel",
+            "bootFloorRemaining"
+          ]
+        },
+        {
           "path": "js/boot-session.ts",
           "title": "boot-session",
           "blurb": "Boot session: the full-screen curtain shown during boot, plus the mobile-resolution warning and the Win2000-style log…",
           "exports": [
             "mountBootCurtain",
+            "reportBootPhase",
             "showLogin",
             "showLogOffDialog",
             "runBootSession",
@@ -280,6 +293,7 @@
             "currentPath",
             "openDocumentMenu",
             "installDocumentWindow",
+            "installAuxiliaryTitleMenu",
             "isDraftPath",
             "restoreDrafts",
             "installDocumentClose",
@@ -370,7 +384,14 @@
           "path": "js/folder-view.ts",
           "title": "folder-view",
           "blurb": "Shared folder-view component.",
-          "exports": ["createFolderView"]
+          "exports": [
+            "columnPlainClick",
+            "columnArrowIndex",
+            "selectionShownInListing",
+            "columnSaveFolder",
+            "columnStripReusable",
+            "createFolderView"
+          ]
         },
         {
           "path": "js/follow-by-id.ts",
@@ -753,6 +774,8 @@
             "TOPIC_BEFORE_MINIMIZE",
             "TOPIC_BEFORE_CLOSE",
             "TOPIC_WINDOW_CLOSED",
+            "TOPIC_WINDOW_RESTORED",
+            "TOPIC_WINDOW_REVEALED",
             "showWindowGroup",
             "playRevealEffect",
             "requestAttention",
@@ -1035,6 +1058,7 @@
           "title": "start-menu",
           "blurb": "",
           "exports": [
+            "TOPIC_START_MENU_OPENED",
             "startMenuOpen",
             "positionQuickLaunchRoot",
             "closeStartMenu",
@@ -1169,6 +1193,7 @@
             "nextAlwaysOnTopZ",
             "registerReflowCluster",
             "reflowCluster",
+            "registerDragCompanions",
             "reserveStrut",
             "workingArea",
             "SNAP_REGIONS",
@@ -3027,6 +3052,36 @@
       ]
     },
     {
+      "id": "js/cyber-fx",
+      "label": "js/cyber-fx",
+      "modules": [
+        {
+          "path": "js/cyber-fx/cues.ts",
+          "title": "cues",
+          "blurb": "Cyber FX UI cues — short synthesized ticks in the 2advanced idiom.",
+          "exports": ["CUES"]
+        },
+        {
+          "path": "js/cyber-fx/index.ts",
+          "title": "index",
+          "blurb": "Cyber FX — the 2advanced-style ambient layer (spec: docs/superpowers/specs/2026-09-22-cyber-fx-design.md).",
+          "exports": ["applyCyberFx", "installCyberFx", "releaseBootOpenCues", "armCyberSounds"]
+        },
+        {
+          "path": "js/cyber-fx/sounds.ts",
+          "title": "sounds",
+          "blurb": "Cyber FX sound scheme: window + Start-menu bus topics → short cues.",
+          "exports": ["playCue", "installCyberSounds"]
+        },
+        {
+          "path": "js/cyber-fx/throttle.ts",
+          "title": "throttle",
+          "blurb": "One pass per key per window — a window cluster closing together fires before-close once per member; the ear should he…",
+          "exports": ["createThrottle", "acceptCue"]
+        }
+      ]
+    },
+    {
       "id": "js/folder-sync",
       "label": "js/folder-sync",
       "modules": [
@@ -4247,6 +4302,8 @@
             "CLOSE_EFFECTS",
             "fxEnabled",
             "setFxEnabled",
+            "cyberFx",
+            "cyberSounds",
             "closeEffect",
             "setCloseEffect",
             "fxList"

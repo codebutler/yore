@@ -1,0 +1,19 @@
+js/window-manager/index.ts
+  s_affc86d429ee98::t_435e1b2fc700ec 341-347,350,355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ab14aab9ca249d6d490e24d64c5ec1699db4e635",
+  "prompts": {},
+  "sessions": {
+    "s_affc86d429ee98": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37861d2e-7c03-4e23-a6e6-adc19875ce40",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

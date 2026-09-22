@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { sliderFixture } from "../../gui/fixtures/slider.ts";
+import { sliderFixture, verticalSliderFixture } from "../../gui/fixtures/slider.ts";
 import { mountView } from "../../gui/view.ts";
 import { Slider } from "../../gui/widgets/slider.ts";
 import { Window } from "../../gui/widgets/window.ts";
@@ -270,9 +270,9 @@ test("focused Slider keeps plain keys local while modified window accelerators s
   }
 });
 
-function fixture() {
-  const { root, sliders } = sliderFixture();
-  const surface = kit.MakeSurface(160, 104)!;
+function fixture(build = sliderFixture, width = 160, height = 104) {
+  const { root, sliders } = build();
+  const surface = kit.MakeSurface(width, height)!;
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
@@ -286,10 +286,10 @@ function fixture() {
     environment: {
       typography: { family: "ui", size: 14 },
       metrics: {
-        viewportWidth: 160,
-        viewportHeight: 104,
-        containingWidth: 160,
-        containingHeight: 104,
+        viewportWidth: width,
+        viewportHeight: height,
+        containingWidth: width,
+        containingHeight: height,
         fontSize: 14,
         characterWidth: 7,
         safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
@@ -1259,5 +1259,138 @@ test("slider intrinsic geometry and value-dependent thumb paint", async () => {
     mounted.dispose();
     text.dispose();
     surface.dispose();
+  }
+});
+
+const verticalFixture = () => fixture(verticalSliderFixture, 104, 140);
+
+test("vertical slider intrinsic geometry is the horizontal box transposed, min at the bottom", async () => {
+  const { sliders, surface, renderer, mounted, text, tree } = verticalFixture();
+  try {
+    renderer.draw(tree);
+    expect(
+      sliders.map((slider) => {
+        const { left, top, width, height } = slider.rect();
+        return { left, top, width, height };
+      }),
+    ).toEqual([0, 26, 52, 78].map((left) => ({ left, top: 4, width: 18, height: 129 })));
+    const snapshot = surface.makeImageSnapshot();
+    try {
+      await Bun.write(join(tmpdir(), "yore-vertical-slider-skia.png"), snapshot.encodeToBytes()!);
+      const pixel = (x: number, y: number) =>
+        Array.from(
+          snapshot.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!,
+        );
+      const white = [255, 255, 255, 255];
+      // Value 0: the 14 × 10 thumb sits on the bottom edge (y 122..132).
+      expect(pixel(3, 127)).not.toEqual(white);
+      expect(pixel(15, 127)).not.toEqual(white);
+      expect(pixel(1, 127)).toEqual(white);
+      expect(pixel(3, 60)).toEqual(white);
+      // Value 100: on the top edge (y 5..15).
+      expect(pixel(55, 10)).not.toEqual(white);
+      expect(pixel(55, 127)).toEqual(white);
+      // Value 50: centred along the travel (y 63.5..73.5).
+      expect(pixel(29, 68)).not.toEqual(white);
+      expect(pixel(29, 20)).toEqual(white);
+      // The track is 4 px wide, centred across the box.
+      expect(pixel(59, 60)).not.toEqual(white);
+      expect(pixel(57, 60)).toEqual(white);
+      // Disabled paints dimmer than the enabled twin.
+      expect(pixel(81, 68)).not.toEqual(pixel(29, 68));
+    } finally {
+      snapshot.delete();
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("vertical slider track press, drag and cancel map bottom to min and top to max", () => {
+  const host = verticalFixture();
+  const slider = host.sliders[0];
+  const events: string[] = [];
+  slider.onInput((value) => events.push(`input:${value}`));
+  slider.onChangeEvent((event) => {
+    events.push(`change:${event.value}`);
+  });
+  try {
+    host.renderer.pointer(host.tree, { type: "down", x: 9, y: 69.5 });
+    expect(slider.state.control.value).toBe("50");
+    host.renderer.pointer(host.tree, { type: "move", x: 300, y: -40 });
+    expect(slider.state.control.value).toBe("100");
+    host.renderer.pointer(host.tree, { type: "move", x: 9, y: 400 });
+    expect(slider.state.control.value).toBe("0");
+    host.renderer.pointer(host.tree, { type: "move", x: 9, y: 10 });
+    host.renderer.pointer(host.tree, { type: "up", x: 9, y: 10 });
+    expect(events).toEqual(["input:50", "input:100", "input:0", "input:100", "change:100"]);
+    expect(host.tree.sliderPointerOperations.size).toBe(0);
+    expect(host.tree.captures.size).toBe(0);
+
+    slider.value(50).flush();
+    events.length = 0;
+    // Pressing the thumb does not jump; movement maps its centre to the pointer.
+    host.renderer.pointer(host.tree, { type: "down", x: 9, y: 66 });
+    expect(events).toEqual([]);
+    expect(host.renderer.pointerCursor(host.tree)).toBe("grabbing");
+    host.renderer.pointer(host.tree, { type: "move", x: 9, y: 60.3 });
+    expect(slider.state.control.value).toBe("58");
+    host.renderer.pointer(host.tree, { type: "cancel", x: 9, y: 60.3 });
+    expect(events).toEqual(["input:58"]);
+    expect(host.tree.captures.size).toBe(0);
+
+    // Across the box is not along it: x never moves the value.
+    host.renderer.pointer(host.tree, { type: "down", x: 1, y: 69.5, pointerId: 7 });
+    host.renderer.pointer(host.tree, { type: "move", x: 17, y: 69.5, pointerId: 7 });
+    host.renderer.pointer(host.tree, { type: "up", x: 17, y: 69.5, pointerId: 7 });
+    expect(slider.state.control.value).toBe("50");
+
+    // Disabled takes no pointer input at all.
+    const disabled = host.sliders[3];
+    host.renderer.pointer(host.tree, { type: "down", x: 87, y: 10, pointerId: 8 });
+    host.renderer.pointer(host.tree, { type: "up", x: 87, y: 10, pointerId: 8 });
+    expect(disabled.state.control.value).toBe("50");
+    expect(host.renderer.pointerCursor(host.tree)).toBe("not-allowed");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("vertical slider keys match horizontal: Up/Right increase, Down/Left decrease", () => {
+  const host = verticalFixture();
+  const slider = host.sliders[1];
+  const events: string[] = [];
+  slider.onChangeEvent((event) => {
+    events.push(event.value);
+  });
+  try {
+    slider.focus();
+    for (const key of [
+      "ArrowUp",
+      "ArrowRight",
+      "ArrowDown",
+      "ArrowLeft",
+      "PageUp",
+      "PageDown",
+      "Home",
+      "ArrowDown",
+      "End",
+      "ArrowUp",
+    ])
+      expect(host.renderer.key(host.tree, key)).toBe(true);
+    expect(events).toEqual(["51", "52", "51", "50", "60", "50", "0", "100"]);
+    slider.control({ enabled: false }).flush();
+    host.renderer.key(host.tree, "Home");
+    expect(slider.state.control.value).toBe("100");
+  } finally {
+    host.dispose();
   }
 });

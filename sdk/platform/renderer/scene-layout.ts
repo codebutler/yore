@@ -1,5 +1,5 @@
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
-import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
+import { SLIDER_DEFAULTS, sliderIntrinsicSize } from "./slider-defaults.ts";
 import { progressDefaults } from "./progress-defaults.ts";
 import { paintTransform, type PaintTransform } from "./paint-transform.ts";
 import {
@@ -196,16 +196,7 @@ export class SceneLayout {
                 }
               : node.kind === "slider"
                 ? {
-                    layout: {
-                      width: { unit: "px" as const, value: SLIDER_DEFAULTS.width },
-                      height: { unit: "px" as const, value: SLIDER_DEFAULTS.height },
-                      margin: {
-                        left: SLIDER_DEFAULTS.margin,
-                        right: SLIDER_DEFAULTS.margin,
-                        top: 0,
-                        bottom: 0,
-                      },
-                    },
+                    layout: sliderLayout(node.state.control.orientation),
                     paint:
                       node.state.control.enabled === false
                         ? {
@@ -638,4 +629,13 @@ export class SceneLayout {
     this.#output.clear();
     this.#disposed = true;
   }
+}
+
+function sliderLayout(orientation: "horizontal" | "vertical" | undefined) {
+  const { width, height, margin } = sliderIntrinsicSize(orientation);
+  return {
+    width: { unit: "px" as const, value: width },
+    height: { unit: "px" as const, value: height },
+    margin,
+  };
 }

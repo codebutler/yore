@@ -844,11 +844,15 @@ export class SkiaPainter {
             }
           }
           if (node.kind === "slider" && !pendingSliders?.has(node.id)) {
-            const { track, thumb } = sliderGeometry(item.contentRect, {
-              min: node.state.control.min!,
-              max: node.state.control.max!,
-              value: Number(node.state.control.value),
-            });
+            const { track, thumb } = sliderGeometry(
+              item.contentRect,
+              {
+                min: node.state.control.min!,
+                max: node.state.control.max!,
+                value: Number(node.state.control.value),
+              },
+              node.state.control.orientation,
+            );
             paint.setAntiAlias(false);
             paint.setColor(this.#color({ token: "input" }, foreground));
             canvas.drawRect(this.#rect(track), paint);

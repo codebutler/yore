@@ -152,7 +152,11 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
     .bindSize(artSize)
     .resizable({ min: MIN_CANVAS_DIM, max: MAX_CANVAS_DIM })
     .onSurfaceResize((change: ArtboardResize) => {
-      if (change.phase === "preview") view.setCoords(`${change.width}, ${change.height}`);
+      // Preview shows the proposed size. Cancel carries the size the drag
+      // started from — the canvas never moved — so the status bar has to
+      // follow it or it keeps the abandoned proposal.
+      if (change.phase === "preview" || change.phase === "cancel")
+        view.setCoords(`${change.width}, ${change.height}`);
       else if (
         change.phase === "commit" &&
         (change.width !== baseEditor.width || change.height !== baseEditor.height)

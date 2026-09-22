@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dissolveOrigin, quadCorners } from "./window-effects-dissolve.ts";
+import { dissolveOrigin, gridCells, gridSeeds, quadCorners } from "./window-effects-dissolve.ts";
 
 const win = { left: 100, top: 50, width: 400, height: 300 };
 
@@ -63,5 +63,27 @@ describe("quadCorners", () => {
     const bl = 20;
     const wl = tilted[bl + 3] as number;
     expect((tilted[bl] as number) / wl).toBeGreaterThan(flat[bl] as number);
+  });
+});
+
+describe("grid seeds", () => {
+  test("small windows get minPx cells; big ones grow cells to fit maxCells", () => {
+    const grid = { minPx: 2.5, maxCells: 90000 };
+    expect(gridCells({ left: 0, top: 0, width: 400, height: 300 }, grid)).toEqual({
+      cols: 160,
+      rows: 120,
+    });
+    const big = gridCells({ left: 0, top: 0, width: 1920, height: 1080 }, grid);
+    expect(big.cols * big.rows).toBeLessThanOrEqual(grid.maxCells * 1.01);
+    expect(big.cols / big.rows).toBeCloseTo(1920 / 1080, 1);
+  });
+
+  test("one seed per cell, centered, tiling the whole window", () => {
+    const seeds = gridSeeds(win, 4, 2, () => 0.5);
+    expect(seeds.length).toBe(4 * 2 * 4);
+    expect([seeds[0], seeds[1]]).toEqual([0.125, 0.25]);
+    const last = seeds.length - 4;
+    expect([seeds[last], seeds[last + 1]]).toEqual([0.875, 0.75]);
+    expect(seeds[2]).toBeCloseTo(0.5); // jitter is the noise mix
   });
 });

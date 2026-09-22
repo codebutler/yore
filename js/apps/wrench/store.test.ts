@@ -44,7 +44,7 @@ describe("createWrenchStore", () => {
     expect(store.doc.get().controls[0]).toMatchObject({ x: 10, y: 20, width: 150, height: 50 });
   });
 
-  test("move/resize/resizeSurface commit through form-model and keep item identity", () => {
+  test("move/resize/resizeForm commit through form-model and keep item identity", () => {
     const store = createWrenchStore(seeded());
     const before = store.items.get()[0]!;
     store.applyChange({ type: "move", ids: ["c_a"], dx: 10, dy: 20 });
@@ -55,7 +55,7 @@ describe("createWrenchStore", () => {
     store.applyChange({ type: "resize", id: "c_a", x: 50, y: 80, width: 120, height: 40 });
     expect(store.items.get()[0]).toBe(before);
     expect(before).toMatchObject({ width: 120, height: 40 });
-    store.applyChange({ type: "resizeSurface", width: 600, height: 400 });
+    store.resizeForm(600, 400);
     expect(store.formSize.get()).toEqual({ width: 600, height: 400 });
     expect(store.status.get()).toBe("Form1 — 600 × 400");
     // Items carry the registry minimum so the widget clamps per control.
@@ -67,7 +67,7 @@ describe("createWrenchStore", () => {
     let edits = 0;
     store.onEdit(() => edits++);
     store.applyChange({ type: "move", ids: ["c_a"], dx: 0, dy: 0 });
-    store.applyChange({ type: "resizeSurface", width: 480, height: 320 });
+    store.resizeForm(480, 320);
     expect(edits).toBe(0);
   });
 
@@ -144,7 +144,7 @@ describe("history", () => {
     const id = store.doc.get().controls[0]!.id;
     store.applyChange({ type: "move", ids: [id], dx: 10, dy: 10 });
     store.applyChange({ type: "resize", id, x: 50, y: 70, width: 120, height: 40 });
-    store.applyChange({ type: "resizeSurface", width: 600, height: 400 });
+    store.resizeForm(600, 400);
     store.selection.set([id]);
     store.deleteSelection();
     expect(edits).toHaveLength(5);

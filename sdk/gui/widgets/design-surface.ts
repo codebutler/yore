@@ -50,8 +50,7 @@ type Gesture = {
     | { kind: "move" }
     | { kind: "resize"; handle: DesignHandle }
     | { kind: "marquee" }
-    | { kind: "create"; token: string }
-    | { kind: "surface" };
+    | { kind: "create"; token: string };
   change?: DesignChange;
 };
 const handles: readonly [DesignHandle, number, number][] = [
@@ -69,7 +68,6 @@ export class DesignSurface extends Box {
   #size: DesignSize = { width: 640, height: 400 };
   #grid = 1;
   #showGrid = false;
-  #surfaceResizable = false;
   #minimum = 10;
   #items: readonly DesignItem[] = [];
   #selection: Signal<string[]> = signal([]);
@@ -149,11 +147,6 @@ export class DesignSurface extends Box {
   showGrid(show: boolean): this {
     this.#showGrid = show;
     this.#paintGrid();
-    return this;
-  }
-  surfaceResizable(enabled: boolean): this {
-    this.#surfaceResizable = enabled;
-    this.#paintChrome();
     return this;
   }
   minItemSize(size: number): this {
@@ -344,10 +337,6 @@ export class DesignSurface extends Box {
           new SelectionMarquee().frame(change.x, change.y, change.width, change.height),
         );
     }
-    if (this.#surfaceResizable)
-      this.#chrome.child(
-        new Box().absolute().right(0).bottom(0).w(10).h(10).bg(accentColor()).noPointer(),
-      );
   }
   #paintGrid(): void {
     const primitives: CanvasPrimitive[] = [];
@@ -395,8 +384,6 @@ export class DesignSurface extends Box {
           : null;
       let operation: Gesture["operation"];
       if (this.#tool.kind === "create") operation = { kind: "create", token: this.#tool.token };
-      else if (this.#surfaceResizable && x >= this.#size.width - 10 && y >= this.#size.height - 10)
-        operation = { kind: "surface" };
       else if (handle) operation = { kind: "resize", handle };
       else {
         const hit = this.#hit(x, y);
@@ -478,13 +465,6 @@ export class DesignSurface extends Box {
         width: rect.width,
         height: rect.height,
       };
-    } else if (operation.kind === "surface") {
-      gesture.change = {
-        type: "resizeSurface",
-        width: Math.max(this.#minimum, snap(this.#size.width + dx, grid)),
-        height: Math.max(this.#minimum, snap(this.#size.height + dy, grid)),
-      };
-      this.w(gesture.change.width).h(gesture.change.height);
     } else if (operation.kind === "create" || operation.kind === "marquee") {
       const x1 = Math.max(0, Math.min(this.#size.width, snap(gesture.origin.x, grid)));
       const y1 = Math.max(0, Math.min(this.#size.height, snap(gesture.origin.y, grid)));

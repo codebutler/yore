@@ -57,6 +57,14 @@ function setup() {
   });
   function pointer(phase: "down" | "move" | "up", x: number, y: number, shift = false) {
     if (phase === "down") renderer.commandResults.push({ type: "rect", rect: bounds() });
+    // The Artboard measures its three resize handles on every hover move to
+    // decide whether to reveal them; answer "far away".
+    if (phase === "move")
+      for (let i = 0; i < 3; i++)
+        renderer.commandResults.push({
+          type: "rect",
+          rect: { left: 5000, top: 5000, width: 7, height: 7, right: 5007, bottom: 5007 },
+        });
     renderer.emit({
       type: "pointer",
       id: capture.id,
@@ -111,7 +119,16 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   for (const tip of ["Undo", "Redo", "Delete", "Toolbox", "Properties", "Wrench Help"])
     expect(tips).toContain(tip);
   expect(descendants(s.view.root).some((n) => n instanceof MenuButton)).toBe(false);
-  for (const row of ["Pointer", "Label", "Button"]) expect(all).toContain(row);
+  // The Toolbox is the shared ToolPalette: icon cells named for each tool.
+  const palette = descendants(s.view.root).find(
+    (n) => n.state.semantics.label === "Toolbox" && n.state.semantics.role === "toolbar",
+  );
+  expect(palette?.state.semantics.role).toBe("toolbar");
+  const cells = descendants(palette!).filter((n) => n.state.semantics.role === "button");
+  expect(cells.map((n) => n.state.semantics.label)).toEqual(
+    expect.arrayContaining(["Pointer", "Label", "Button"]),
+  );
+  expect(cells[0]!.state.semantics.pressed).toBe(true);
   expect(all).toContain("Toolbox");
   expect(all).toContain("Form1 [Design]");
   expect(all).toContain("Form1 — 480 × 320");
@@ -148,7 +165,7 @@ test("click-to-place and draw-to-size land in the model as real retained control
   s.view.dispose();
 });
 
-test("move, resize, and the form grip commit one change each and keep the widget alive", () => {
+test("move, resize, and the form's Artboard handle commit one change each and keep the widget alive", () => {
   const s = setup();
   s.store.armCreate("button");
   s.pointer("down", 40, 60);
@@ -172,11 +189,34 @@ test("move, resize, and the form grip commit one change each and keep the widget
   expect(s.wrappers()[0]).toBe(wrapper);
   expect(wrapper.state.layout.width).toEqual({ unit: "px", value: 140 });
 
-  // The bottom-right grip resizes the form itself.
-  s.pointer("down", 475, 315);
-  s.pointer("move", 528, 384);
-  s.pointer("up", 528, 384);
+  // The Artboard's corner handle resizes the form: live while dragging, one
+  // undo step on release.
+  const corner = descendants(s.view.root).find((n) => n.state.content.tooltip === "Resize")!;
+  const handle = (phase: "down" | "move" | "up", x: number, y: number) =>
+    s.renderer.emit({
+      type: "pointer",
+      id: corner.id,
+      phase,
+      pointerId: 2,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: phase === "up" ? 0 : 1,
+      clientX: x,
+      clientY: y,
+      pressure: 0.5,
+      bounds: { left: x, top: y, width: 7, height: 7, right: x + 7, bottom: y + 7 },
+      modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+    });
+  handle("down", 480, 320);
+  handle("move", 533, 389);
+  expect(s.view.surface.state.layout.width).toEqual({ unit: "px", value: 530 });
+  expect(s.store.formSize.get()).toEqual({ width: 480, height: 320 });
+  handle("up", 533, 389);
   expect(s.store.formSize.get()).toEqual({ width: 530, height: 390 });
+  s.store.history.undo();
+  expect(s.store.formSize.get()).toEqual({ width: 480, height: 320 });
+  s.store.history.redo();
   expect(s.view.surface.state.layout.width).toEqual({ unit: "px", value: 530 });
   s.store.selection.set([]);
   expect(texts(s.view.root)).toContain("Form1 — 530 × 390");

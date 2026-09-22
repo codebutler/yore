@@ -276,24 +276,17 @@ unwound into stores — the audit that closed it is the reference for what
     colour tints the backdrop with `.bg(…)` to keep the edge visible.
     Slide's centred, non-resizable card on a padded, dimmed stage is a
     different presentation and does not use it.
-  - **How Wrench adopts both (the F-next agent's checklist).** Toolbox: replace
-    the `ListRow` list with `new ToolPalette({ label: "Toolbox", groups:
-    [[{ id: "pointer", icon: "cursor", label: "Pointer" }, ...CONTROL_TYPES.map(
-    (k) => ({ id: k.type, icon: k.icon, label: k.label }))]], value:
-    computed(() => { const t = store.tool.get(); return t.kind === "pointer" ?
-    "pointer" : t.kind === "create" ? t.token : null; }), onPick: (id) =>
-    id === "pointer" ? store.pointerTool() : store.armCreate(id) }).m(6)` as the
-    Toolbox panel's content (VB6's Toolbox is exactly a 2-up icon grid; keep
-    the icons unique). Designer: replace `formFrame` + the padded `stage` with
-    `new Artboard().surface(surface).bindSize(store.formSize).resizable({ snap:
-    GRID, min: 10 }).onSurfaceResize((c) => { if (c.phase === "commit")
-    store.applyChange({ type: "resizeSurface", width: c.width, height:
-    c.height }); })` (tint its `.bg()` if the form is window-coloured), and
-    delete `.surfaceResizable(true)`. In the same PR delete DesignSurface's
-    bottom-right grip — `surfaceResizable`, the `{ kind: "surface" }`
-    operation and the grip chrome — so the Artboard's handles are the one
-    surface-resize implementation, and move `resizeSurface` from
-    `DesignChange` into Wrench's store API.
+  - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
+    "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
+    `value` computed from `store.tool`, `onLock`/`locked` for the sticky
+    (double-clicked) tool — and its form sits in an `Artboard`
+    (`.resizable({ snap: GRID, min: FORM_MIN })`, backdrop tinted because the
+    form paints the window colour). A handle `preview` drives a view-local
+    size override so the form follows the drag; `commit` is
+    `store.resizeForm(w, h)` (one undo step); `cancel` drops the override.
+    DesignSurface no longer has a surface grip of its own (`surfaceResizable`
+    and the `resizeSurface` change are gone): the Artboard's handles are the
+    one surface-resize implementation.
 
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the

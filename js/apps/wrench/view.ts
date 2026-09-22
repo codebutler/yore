@@ -8,13 +8,12 @@
 // form-model; file lifecycle lives in index.ts.
 
 import {
+  Artboard,
   Box,
   DesignSurface,
   DockLayout,
   DocumentTabs,
-  Icon,
   Label,
-  ListRow,
   PropertyGrid,
   Segmented,
   Select,
@@ -23,6 +22,7 @@ import {
   StatusBar,
   Toolbar,
   ToolButton,
+  ToolPalette,
   ToolbarSeparator,
   dockCenter,
   dockLayout,
@@ -34,14 +34,14 @@ import {
   buttonColor as bgButton,
   foregroundColor as fg,
   hexColor,
-  rgbColor,
   windowColor as bgWindow,
+  type DesignSize,
   type DocumentTab,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
-import { GRID, controlById } from "./form-model.ts";
+import { FORM_MIN, GRID, controlById } from "./form-model.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
 import type { PropsView } from "./props.ts";
 
@@ -63,7 +63,7 @@ export interface WrenchViewHandle {
 /** Toolbox left, Properties right, VB6-style; both closable and back from
  *  View. Output arrives with F4. */
 const WRENCH_DEFAULT_LAYOUT = dockLayout(
-  dockSplit("x", [dockTabs(["toolbox"]), dockCenter(), dockTabs(["properties"])], [170, 1, 260]),
+  dockSplit("x", [dockTabs(["toolbox"]), dockCenter(), dockTabs(["properties"])], [110, 1, 260]),
 );
 
 function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
@@ -76,43 +76,30 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   cx.action("undo", () => void store.history.undo());
   cx.action("redo", () => void store.history.redo());
 
-  // ── Toolbox: pointer + one row per registry entry ─────────────────────────
-  const toolRow = (icon: string, text: string, selected: () => boolean, pick: () => void) =>
-    new ListRow({
-      leading: new Icon(icon).w(16).h(16).flexNone(),
-      selected: computed(selected),
-      onClick: pick,
-    })
-      .padY(4)
-      .child(new Label(text).size(13).ellipsis());
-  const toolbox = new Box()
-    .flexCol()
+  // ── Toolbox: VB6's 2-up icon grid — the shared ToolPalette (Brush, Burst,
+  // Slide). A double-click keeps a control tool armed (the sticky tool). ─────
+  const toolValue = computed(() => {
+    const tool = store.tool.get();
+    return tool.kind === "create" ? tool.token : "pointer";
+  });
+  const toolbox = new ToolPalette({
+    label: "Toolbox",
+    groups: [
+      [
+        { id: "pointer", icon: "cursor", label: "Pointer" },
+        ...CONTROL_TYPES.map((kind) => ({ id: kind.type, icon: kind.icon, label: kind.label })),
+      ],
+    ],
+    value: toolValue,
+    locked: computed(() => (store.sticky.get() ? toolValue.get() : null)),
+    onPick: (id) => (id === "pointer" ? store.pointerTool() : store.armCreate(id)),
+    onLock: (id) => {
+      if (id !== "pointer") store.lockTool(id);
+    },
+  })
+    .m(6)
     .grow()
-    .minH(0)
-    .scrollY()
-    .padY(4)
-    .ariaLabel("Toolbox")
-    .child(
-      toolRow(
-        "cursor",
-        "Pointer",
-        () => store.tool.get().kind === "pointer",
-        () => store.pointerTool(),
-      ),
-    )
-    .children(
-      CONTROL_TYPES.map((kind) =>
-        toolRow(
-          kind.icon,
-          kind.label,
-          () => {
-            const tool = store.tool.get();
-            return tool.kind === "create" && tool.token === kind.type;
-          },
-          () => store.armCreate(kind.type),
-        ),
-      ),
-    );
+    .minH(0);
 
   // ── Properties: object selector, view toggle, grid, description strip ─────
   const objectSelect = new Select()
@@ -178,12 +165,15 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .children([objectSelect, viewToggle, propertiesSplit]);
 
   // ── Designer: DesignSurface over real, inert control widgets ──────────────
+  // While an Artboard handle drags, the form follows it live; the commit is
+  // one undo step and a cancel puts the stored size back.
+  const resizing = signal<DesignSize | null>(null);
+  const formSize = computed(() => resizing.get() ?? store.formSize.get());
   const surface = new DesignSurface()
     .grid(GRID)
     .showGrid(true)
-    .surfaceResizable(true)
     .minItemSize(10)
-    .bindSize(store.formSize)
+    .bindSize(formSize)
     .bindSelection(store.selection)
     .bindTool(store.tool)
     .bindItems(store.items, (item: WrenchDesignItem) => {
@@ -198,30 +188,27 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       return instance.widget;
     })
     .onChange((change) => store.applyChange(change));
-
-  // The form: a window-colored artboard (or the form's own BackColor) on a
-  // padded, dimmed stage (top-left, like VB6's MDI client), scrollable when
-  // the form outgrows the tab.
-  const formFrame = new Box()
-    .relative()
-    .shrink(0)
-    .border(fg(0.3))
-    .shadow(rgbColor(0, 0, 0, 0.2), 0, 4, 12)
-    .child(surface);
+  // The form paints the window colour (or its own BackColor).
   effect(() => {
     const color = store.doc.get().form.backColor;
-    formFrame.bg(color ? hexColor(color) : bgWindow());
+    surface.bg(color ? hexColor(color) : bgWindow());
   });
-  const stage = new Box()
-    .grow()
-    .minW(0)
-    .minH(0)
-    .overflow("auto")
-    .flexRow()
-    .items("start")
-    .bg(fg(0.06))
-    .p(20)
-    .child(formFrame);
+
+  // The form on Brush's sunken client area, with its right/bottom/corner
+  // handles. The backdrop is tinted so a window-coloured form keeps its edge.
+  const stage = new Artboard()
+    .surface(surface)
+    .bindSize(formSize)
+    .resizable({ snap: GRID, min: FORM_MIN })
+    .onSurfaceResize(({ width, height, phase }) => {
+      if (phase === "preview") {
+        resizing.set({ width, height });
+        return;
+      }
+      resizing.set(null);
+      if (phase === "commit") store.resizeForm(width, height);
+    })
+    .bg(fg(0.08));
 
   // ── Center: the document well (one tab in F1/F2; [Code] arrives with F4) ──
   const designTab: DocumentTab = {
@@ -244,7 +231,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       id: "toolbox",
       title: "Toolbox",
       icon: "toolcase",
-      minWidth: 120,
+      minWidth: 100,
       content: () => toolbox,
     })
     .panel({

@@ -237,8 +237,8 @@ type DesignTool = { kind: "pointer" } | { kind: "create"; token: string };
 type DesignChange =
   | { type: "create"; token: string; x; y; width; height }   // rubber-banded rect
   | { type: "move";   ids: string[]; dx: number; dy: number }
-  | { type: "resize"; id: string; x; y; width; height }
-  | { type: "resizeSurface"; width: number; height: number };
+  | { type: "resize"; id: string; x; y; width; height };
+  // F3: the form's own size belongs to the host's Artboard, not DesignSurface.
 
 new DesignSurface()
   .bindSize(sig) .grid(10) .showGrid(true)
@@ -257,8 +257,8 @@ new DesignSurface()
   on a single selection; rubber-band create with click-without-drag falling
   back to `defaultSize` (supplied by the app via the create token → the app
   answers the `create` change); snap to grid with `alt` to bypass; min-size
-  clamp; surface-edge clamp; a bottom-right grip resizes the artboard itself
-  (the form).
+  clamp; surface-edge clamp. The form itself is resized by the host's
+  `Artboard` handles (F3 — DesignSurface's own grip was removed).
 - Children are inert in design mode because the capture layer sits above them
   (`z`), not because each control is disabled — `enabled: false` must still
   *look* disabled at design time.

@@ -154,8 +154,13 @@ export interface WrenchStore {
   /** The row type-to-edit should land on for the current selection. */
   typeToEditKey(): string | null;
 
-  /** Commit one DesignSurface gesture. A create returns the tool to pointer. */
+  /** Commit one DesignSurface gesture. A create returns the tool to pointer
+   *  unless the tool is sticky. */
   applyChange(change: DesignChange): void;
+  /** The form artboard's resize handles committed a size (one undo step). */
+  resizeForm(width: number, height: number): void;
+  /** Keep the armed Toolbox tool for repeated placements (a double-click). */
+  lockTool(type: string): void;
   /** Arm click-to-place / draw-to-size for a registry type. `sticky` keeps
    *  it armed for repeated placements until Escape or the pointer tool. */
   armCreate(type: string, sticky?: boolean): void;
@@ -468,13 +473,19 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         record(moveControls(current, change.ids, change.dx, change.dy));
       } else if (change.type === "resize") {
         record(resizeControl(current, change.id, change));
-      } else if (change.type === "resizeSurface") {
-        record(setFormProp(setFormProp(current, "width", change.width), "height", change.height));
       }
+    },
+    resizeForm(width, height) {
+      record(setFormProp(setFormProp(doc.get(), "width", width), "height", height));
     },
     armCreate(type, keep = false) {
       controlType(type); // throws on an unknown type
       sticky.set(keep);
+      tool.set({ kind: "create", token: type });
+    },
+    lockTool(type) {
+      controlType(type);
+      sticky.set(true);
       tool.set({ kind: "create", token: type });
     },
     pointerTool() {

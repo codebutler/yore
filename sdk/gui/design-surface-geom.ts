@@ -31,8 +31,7 @@ export type DesignTool =
 export type DesignChange =
   | ({ type: "create"; token: string; dragged: boolean } & DesignRect)
   | { type: "move"; ids: string[]; dx: number; dy: number }
-  | ({ type: "resize"; id: string } & DesignRect)
-  | ({ type: "resizeSurface" } & DesignSize);
+  | ({ type: "resize"; id: string } & DesignRect);
 
 export type DesignHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 

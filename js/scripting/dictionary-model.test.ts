@@ -165,6 +165,29 @@ class BusDispatch_ {
     expect(symbols[0]!.members.map((m) => m.name)).toEqual(["launch"]);
   });
 
+  test("includePrivate keeps private classes for stack-frame names", () => {
+    const symbols = parseWrenSymbols(
+      `
+class App {
+  static invoke_(name, arg) { 1 }
+  static launch(id) { 2 }
+}
+class BusDispatch_ {
+  static register(fn) { 1 }
+  static fire(id, payload) { 2 }
+}
+class FolderActionHandle_ {
+  stop() { 1 }
+}
+`,
+      { includePrivate: true },
+    );
+    const byName = new Map(symbols.map((s) => [s.name, s]));
+    expect(byName.get("App")!.members.map((m) => m.name)).toEqual(["invoke_", "launch"]);
+    expect(byName.get("BusDispatch_")!.members.map((m) => m.name)).toEqual(["register", "fire"]);
+    expect(byName.get("FolderActionHandle_")!.members.map((m) => m.name)).toEqual(["stop"]);
+  });
+
   test("offers instance members only when a class declares no statics", () => {
     const symbols = parseWrenSymbols(`
 class Win {
@@ -366,12 +389,12 @@ describe("manifest dictionary model", () => {
       "launch",
     );
     expect(scope.symbols.find((s) => s.name === "Win")!.members).toContainEqual({
-      name: "title",
+      name: "title=",
       kind: "method",
       detail: "title=(v)",
     });
     expect(scope.symbols.find((s) => s.name === "Win")!.members).toContainEqual({
-      name: "bounds",
+      name: "bounds=",
       kind: "method",
       detail: "bounds=(v)",
     });

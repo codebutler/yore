@@ -48,10 +48,12 @@ export interface WrenErrorRecord {
   readonly message: string;
 }
 
-/** Class names and member names from a completion scope. Unqualified stdlib
- *  frames (`raise()`, `launch(_)`) match the member; a setter spelling is
- *  `name=`. Private helpers are absent here — `isUserFrame` still treats an
- *  unqualified trailing `_` or `=` as library plumbing. */
+/** Class names, member names, and setter spellings (`title=`) from a
+ *  completion scope. Wren's stack often drops the class (`launch(_)`, not
+ *  `App.launch(_)`), so an unqualified member name is a library frame.
+ *  Pass private classes too (`parseWrenSymbols(source, { includePrivate: true })`):
+ *  methods that live only on them (`register`, `fire`, `stop`) are ordinary
+ *  identifiers, so a trailing `_` cannot recognize `fire()`. */
 export function libraryFrameNames(
   symbols: readonly {
     readonly name: string;
@@ -70,18 +72,26 @@ export function libraryFrameNames(
 }
 
 /** A stack frame belongs to the user's source unless it is library code.
- *  `(script)` is the user's top-level frame. A qualified name is library
- *  only when its class is a library class. An unqualified name is library
- *  when it is a known member (`raise()`, `launch(_)`), or private-helper /
- *  setter plumbing (`invoke_()`, `title=(_)`). A user method such as `go()`
- *  is not library just because it has no dot. */
+ *  Wren prints `(script)` for the top-level script. A qualified name is
+ *  library only when its class is a library class — a user method that
+ *  shares a stdlib verb (`Widget.show()`) stays a user frame. A class
+ *  whose name is private (`BusDispatch_`) is library even when the
+ *  completion scope omitted it. An unqualified name is library when it
+ *  is a known member, or when it is private-helper / setter plumbing
+ *  (`invoke_()`, `title=(_)`) that the completion scope never lists. */
 function isUserFrame(frameName: string, libraryNames: ReadonlySet<string>): boolean {
   if (frameName === "(script)" || frameName.startsWith("(script)")) return true;
   const paren = frameName.indexOf("(");
   const head = (paren >= 0 ? frameName.slice(0, paren) : frameName).trim();
   if (!head) return true;
   const dot = head.lastIndexOf(".");
-  if (dot > 0) return !libraryNames.has(head.slice(0, dot));
+  if (dot > 0) {
+    const className = head.slice(0, dot);
+    // A private class (`BusDispatch_`, `FolderActionHandle_`) is stdlib
+    // plumbing even when the completion scope omitted it.
+    if (className.endsWith("_") || className.startsWith("__")) return false;
+    return !libraryNames.has(className);
+  }
   if (libraryNames.has(head)) return false;
   if (head.endsWith("_") || head.includes("=")) return false;
   return true;
@@ -132,19 +142,38 @@ export function wrenErrorsToDiagnostics(
  *
  * Returns a push/flush pair rather than a whole-list function so the caller
  * can keep interleaving these with the script's own `System.print` output.
- * `flush()` releases a runtime error that never got a frame.
+ * `flush()` releases a runtime error that never got a frame. Pass `onIdle`
+ * and that same release runs on its own when the turn ends, so a bare async
+ * failure is not stuck until the next interpret.
  */
-export function createWrenErrorPrinter(): {
+export function createWrenErrorPrinter(onIdle?: (lines: readonly string[]) => void): {
   push(record: WrenErrorRecord): string[];
   flush(): string[];
 } {
   let pending: string | null = null;
+  let idle = false;
   const at = (line: number, message: string) => `main:${line}: ${message}`;
+  const releaseIdle = () => {
+    idle = false;
+    if (!onIdle || pending === null) return;
+    const out = [pending];
+    pending = null;
+    onIdle(out);
+  };
+  // A runtime record often has no location; the line arrives on a following
+  // frame in the same turn. If the turn ends with the message still held —
+  // an async failure that never got a frame — hand it to `onIdle`.
+  const armIdle = () => {
+    if (!onIdle || idle) return;
+    idle = true;
+    queueMicrotask(releaseIdle);
+  };
   return {
     push(record: WrenErrorRecord): string[] {
       if (record.type === WREN_ERROR_RUNTIME) {
         const out = pending ? [pending] : [];
         pending = record.message;
+        armIdle();
         return out;
       }
       if (record.type === WREN_ERROR_STACK_TRACE) {

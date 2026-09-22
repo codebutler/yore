@@ -33,7 +33,14 @@ function setup(options: ConstructorParameters<typeof Console>[0] = {}) {
   };
   return { widget, renderer, mounted, output, prompt, value, input, key };
 }
-const settle = () => Bun.sleep(40);
+/** The batch timer and the follow timer are nested macrotasks. A wall-clock
+ * sleep can expire first when the runner is busy, so the assertion sees no
+ * scroll. Drain those turns instead. */
+const settle = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
 
 test("Console batches immutable appends and renders all output kinds without evaluation", async () => {
   const { widget, mounted } = setup();

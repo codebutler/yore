@@ -176,6 +176,11 @@ const highlightStyle = HighlightStyle.define([
   { tag: tags.variableName, color: "rgb(var(--c-fg))" },
 ]);
 
+// A CodeMirror theme sheet has no stylesheet URL, so a relative mask
+// resolves against the document. PR previews live under a subpath; an
+// absolute URL built from this module keeps the icon on that same origin.
+const closeIconUrl = new URL("../../img/icons/pixelarticons/close.svg", import.meta.url).href;
+
 const baseTheme = EditorView.theme({
   "&": {
     height: "100%",
@@ -219,10 +224,22 @@ const baseTheme = EditorView.theme({
   ".cm-panels.cm-panels-top": { borderBottom: "1px solid rgb(var(--c-accent) / 0.3)" },
   ".cm-panel.cm-search": { padding: "6px 28px 6px 8px" },
   ".cm-panel.cm-search label": { fontSize: "inherit", cursor: "var(--cursor-pointer)" },
+  // CodeMirror paints the panel's close control as a literal "×". Mask that
+  // glyph out and use the same pixelart close icon as the rest of the chrome.
   ".cm-panel.cm-search [name=close]": {
-    color: "rgb(var(--c-fg) / 0.6)",
+    color: "transparent",
+    fontSize: "0",
+    lineHeight: "0",
+    width: "16px",
+    height: "16px",
+    padding: "0",
+    border: "none",
+    overflow: "hidden",
+    backgroundColor: "rgb(var(--c-fg) / 0.6)",
+    backgroundImage: "none",
+    mask: `url("${closeIconUrl}") center / contain no-repeat`,
+    WebkitMask: `url("${closeIconUrl}") center / contain no-repeat`,
     cursor: "var(--cursor-pointer)",
-    fontSize: "18px",
   },
   // CodeMirror gives its panel controls their own light faces (.cm-textfield is
   // white, .cm-button a grey gradient) that out-specify the adopted base

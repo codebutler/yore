@@ -17,8 +17,9 @@ interface PropSpecBase {
   readonly description: string;
 }
 
-/** Drives the Properties pane (F2) AND the generated Wren object (F4). The
- *  union is additive: F3 adds `font`, `list` and `path` editors. */
+/** Drives the Properties pane (F2) AND the generated Wren object (F4). F3
+ *  added `font` (one row over the five `font*` props), `list` (a newline-
+ *  joined string) and `path` (a VFS path, picked with the file picker). */
 export type PropSpec = PropSpecBase &
   (
     | { readonly kind: "text" }
@@ -37,6 +38,12 @@ export type PropSpec = PropSpecBase &
     /** `theme: true` → the value may be null, meaning "follow the theme tokens". */
     | { readonly kind: "color"; readonly theme: boolean }
     | { readonly kind: "readonly" }
+    /** The Font row: reads/writes fontName, fontSize, fontBold, fontItalic
+     *  and fontUnderline as one value. */
+    | { readonly kind: "font" }
+    /** Items one per line, stored as a single newline-joined string. */
+    | { readonly kind: "list" }
+    | { readonly kind: "path" }
   );
 
 export interface EventSpec {
@@ -74,19 +81,30 @@ export interface ControlType {
 
 /** The keys every visual control stores in its `props` record, with their
  *  defaults. `name` and the geometry are fields on the ControlSpec. */
-export function commonDefaults(name: string): Record<string, PropValue> {
+export function commonDefaults(_name: string): Record<string, PropValue> {
   return {
-    caption: name,
     enabled: true,
     visible: true,
     toolTip: "",
     tag: "",
     foreColor: null,
     backColor: null,
+    fontName: "",
     fontSize: 14,
     fontBold: false,
+    fontItalic: false,
+    fontUnderline: false,
   };
 }
+
+/** The keys the Font row stands for, in the order they are stored. */
+export const FONT_KEYS = [
+  "fontName",
+  "fontSize",
+  "fontBold",
+  "fontItalic",
+  "fontUnderline",
+] as const;
 
 /** Common props every visual control carries. Geometry and `name` read and
  *  write ControlSpec fields; the rest live in `props`. The Properties window
@@ -183,19 +201,74 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     description: "Background colour. Theme follows the desktop's light/dark palette.",
   },
   {
-    key: "fontSize",
-    label: "FontSize",
-    kind: "number",
+    key: "font",
+    label: "Font",
+    kind: "font",
     category: "Font",
-    min: 6,
-    max: 96,
-    description: "Text size, in pixels.",
+    description: "The face, size and style (bold, italic, underline) of the control's text.",
   },
+];
+
+// ── Spec builders the control modules share ─────────────────────────────
+
+export function captionSpec(description: string, multiline = false): PropSpec {
+  return {
+    key: "caption",
+    label: "Caption",
+    kind: multiline ? "multiline" : "text",
+    category: "Appearance",
+    description,
+  };
+}
+
+export function numberSpec(
+  key: string,
+  label: string,
+  category: PropCategory,
+  description: string,
+  bounds: { min?: number; max?: number } = {},
+): PropSpec {
+  return { key, label, kind: "number", category, description, ...bounds };
+}
+
+export function booleanSpec(
+  key: string,
+  label: string,
+  category: PropCategory,
+  description: string,
+): PropSpec {
+  return { key, label, kind: "boolean", category, description };
+}
+
+export function alignmentSpec(description: string): PropSpec {
+  return {
+    key: "alignment",
+    label: "Alignment",
+    kind: "enum",
+    category: "Appearance",
+    description,
+    options: [
+      { value: "left", label: "0 - Left Justify" },
+      { value: "right", label: "1 - Right Justify" },
+      { value: "center", label: "2 - Center" },
+    ],
+  };
+}
+
+export const LIST_SPECS: readonly PropSpec[] = [
   {
-    key: "fontBold",
-    label: "FontBold",
-    kind: "boolean",
-    category: "Font",
-    description: "Whether the text is bold.",
+    key: "list",
+    label: "List",
+    kind: "list",
+    category: "Misc",
+    description: "The items the control shows, one per line.",
   },
+  numberSpec(
+    "listIndex",
+    "ListIndex",
+    "Misc",
+    "Which item is selected, counting from 0; -1 selects none.",
+    { min: -1 },
+  ),
+  booleanSpec("sorted", "Sorted", "Behavior", "Whether the items are shown in alphabetical order."),
 ];

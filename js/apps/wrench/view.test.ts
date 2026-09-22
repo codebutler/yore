@@ -295,7 +295,7 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
     "Left",
     "Top",
     "ForeColor",
-    "FontBold",
+    "Font",
     "ToolTipText",
   ])
     expect(after).toContain(label);

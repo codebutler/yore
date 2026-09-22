@@ -96,8 +96,7 @@ describe("valuesFor", () => {
       caption: "Button1",
       enabled: true,
       backColor: "",
-      fontSize: 14,
-      fontBold: false,
+      font: '{"family":"","size":14,"bold":false,"italic":false,"underline":false}',
     });
     expect(mixed.size).toBe(0);
     expect(valuesFor(doc(), []).values).toMatchObject({
@@ -178,4 +177,63 @@ test("typeToEditKey prefers a text-shaped sticky key, then Caption, then the fir
   expect(typeToEditKey(FORM_PROPS, null)).toBe("caption");
   expect(typeToEditKey(FORM_PROPS, "name")).toBe("caption");
   expect(typeToEditKey([], null)).toBeNull();
+});
+
+describe("F3 property kinds", () => {
+  const withKinds = () => {
+    let d = blankForm();
+    d = addControl(d, "listbox", { rect: { x: 0, y: 0 }, id: "l" }).doc;
+    d = addControl(d, "image", { rect: { x: 0, y: 100 }, id: "i" }).doc;
+    d = addControl(d, "radio", { rect: { x: 200, y: 0 }, id: "r1" }).doc;
+    d = addControl(d, "radio", { rect: { x: 200, y: 40 }, id: "r2" }).doc;
+    d = addControl(d, "textbox", { rect: { x: 200, y: 100 }, id: "t" }).doc;
+    return d;
+  };
+
+  test("the Font row edits five stored props as ONE document change", () => {
+    const d = withKinds();
+    const font = '{"family":"code","size":20,"bold":true,"italic":true,"underline":false}';
+    const next = applyPropertyEdit(d, ["l", "t"], "font", font);
+    for (const id of ["l", "t"])
+      expect(controlById(next, id)!.props).toMatchObject({
+        fontName: "code",
+        fontSize: 20,
+        fontBold: true,
+        fontItalic: true,
+        fontUnderline: false,
+      });
+    expect(valuesFor(next, ["l"]).values.font).toBe(font);
+    // Two controls with different fonts show the row blank (MIXED).
+    const mixed = applyPropertyEdit(next, ["l"], "font", '{"family":"","size":9}');
+    expect(valuesFor(mixed, ["l", "t"]).mixed.has("font")).toBe(true);
+  });
+
+  test("list and path rows store their scalar text; the path is trimmed", () => {
+    const d = withKinds();
+    expect(controlById(applyPropertyEdit(d, ["l"], "list", "b\na"), "l")!.props.list).toBe("b\na");
+    expect(
+      controlById(applyPropertyEdit(d, ["i"], "picture", " /Home/cat.png "), "i")!.props.picture,
+    ).toBe("/Home/cat.png");
+    const specs = sectionsFor(specsFor(d, ["i"]), "alphabetic")[0]!.specs!;
+    expect(specs.find((s) => s.key === "picture")?.kind).toBe("path");
+    const fontRow = sectionsFor(specsFor(d, ["l"]), "alphabetic")[0]!.specs!.find(
+      (s) => s.key === "font",
+    );
+    expect(fontRow?.kind === "font" && fontRow.families.length).toBeGreaterThan(3);
+  });
+
+  test("choosing one RadioButton clears the others; clearing leaves them", () => {
+    let d = withKinds();
+    d = applyPropertyEdit(d, ["r1"], "value", true);
+    d = applyPropertyEdit(d, ["r2"], "value", true);
+    expect(controlById(d, "r1")!.props.value).toBe(false);
+    expect(controlById(d, "r2")!.props.value).toBe(true);
+    d = applyPropertyEdit(d, ["r2"], "value", false);
+    expect(controlById(d, "r1")!.props.value).toBe(false);
+  });
+
+  test("type-to-edit lands on a TextBox's Text, never its Name", () => {
+    const d = withKinds();
+    expect(typeToEditKey(specsFor(d, ["t"]), null)).toBe("text");
+  });
 });

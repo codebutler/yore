@@ -5,7 +5,16 @@
 // layer, run mode (F4) places it in a plain window and wires events.
 
 import { label } from "./label.ts";
+import { textbox } from "./textbox.ts";
+import { groupbox } from "./groupbox.ts";
 import { button } from "./button.ts";
+import { checkbox } from "./checkbox.ts";
+import { radio } from "./radio.ts";
+import { combobox } from "./combobox.ts";
+import { listbox } from "./listbox.ts";
+import { hslider } from "./hslider.ts";
+import { image } from "./image.ts";
+import { progressbar } from "./progressbar.ts";
 import type { ControlType } from "./types.ts";
 
 export type {
@@ -17,10 +26,22 @@ export type {
   PropSpec,
   PropValue,
 } from "./types.ts";
-export { COMMON_PROPS, commonDefaults } from "./types.ts";
+export { COMMON_PROPS, FONT_KEYS, commonDefaults } from "./types.ts";
 
-/** Toolbox order (VB6's: Label before the button). */
-export const CONTROL_TYPES: readonly ControlType[] = [label, button];
+/** Toolbox order — VB6's, for the controls Wrench has. */
+export const CONTROL_TYPES: readonly ControlType[] = [
+  label,
+  textbox,
+  groupbox,
+  button,
+  checkbox,
+  radio,
+  combobox,
+  listbox,
+  hslider,
+  image,
+  progressbar,
+];
 
 export function controlType(type: string): ControlType {
   const found = CONTROL_TYPES.find((k) => k.type === type);

@@ -334,14 +334,19 @@ export function applyRects(
 
 const PROP_ORDER = [
   "caption",
+  "text",
+  "value",
   "enabled",
   "visible",
   "toolTip",
   "tag",
   "foreColor",
   "backColor",
+  "fontName",
   "fontSize",
   "fontBold",
+  "fontItalic",
+  "fontUnderline",
 ] as const;
 
 function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string, PropValue> {
@@ -411,6 +416,22 @@ const TYPE_ALIASES: Readonly<Record<string, string>> = {
   commandbutton: "button",
   "command-button": "button",
   command: "button",
+  // VB6's intrinsic control classes → Wrench's plainer names (F3). Keys are
+  // lowercased, so `TextBox` and `textbox` both land here.
+  label: "label",
+  textbox: "textbox",
+  checkbox: "checkbox",
+  optionbutton: "radio",
+  radiobutton: "radio",
+  frame: "groupbox",
+  groupbox: "groupbox",
+  listbox: "listbox",
+  combobox: "combobox",
+  hscrollbar: "hslider",
+  hslider: "hslider",
+  image: "image",
+  progressbar: "progressbar",
+  // VScrollBar → "vslider" once the toolkit Slider can stand vertically.
 };
 
 export function migrateControlType(type: string): string {

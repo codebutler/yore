@@ -100,8 +100,11 @@ describe("blankForm / parse / serialize", () => {
       "tag",
       "foreColor",
       "backColor",
+      "fontName",
       "fontSize",
       "fontBold",
+      "fontItalic",
+      "fontUnderline",
     ]);
   });
 
@@ -316,6 +319,72 @@ describe("z-order, rects, lock", () => {
   });
 });
 
+describe("F3 controls", () => {
+  test("every VB6 class name migrates to a registry type (the F9 .frm table)", () => {
+    const table: Record<string, string> = {
+      CommandButton: "button",
+      Label: "label",
+      TextBox: "textbox",
+      CheckBox: "checkbox",
+      OptionButton: "radio",
+      Frame: "groupbox",
+      ListBox: "listbox",
+      ComboBox: "combobox",
+      HScrollBar: "hslider",
+      Image: "image",
+      ProgressBar: "progressbar",
+    };
+    for (const [vb, type] of Object.entries(table)) {
+      expect(migrateControlType(vb)).toBe(type);
+      expect(() => controlType(migrateControlType(vb))).not.toThrow();
+    }
+  });
+
+  test("each type adds with its default name, size and props, and round-trips", () => {
+    let doc = blankForm();
+    for (const kind of CONTROL_TYPES)
+      doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
+    expect(doc.controls.map((c) => c.name)).toEqual([
+      "Label1",
+      "Text1",
+      "Group1",
+      "Button1",
+      "Check1",
+      "Radio1",
+      "Combo1",
+      "List1",
+      "HSlider1",
+      "Image1",
+      "Progress1",
+    ]);
+    for (const c of doc.controls) {
+      const kind = controlType(c.type);
+      expect([c.width, c.height]).toEqual([kind.defaultSize.width, kind.defaultSize.height]);
+      // Every prop the Properties window can edit has a stored default
+      // (geometry, name and tabIndex live on the spec; Font on its five keys).
+      for (const spec of kind.props) {
+        if (["name", "left", "top", "width", "height", "tabIndex", "font"].includes(spec.key))
+          continue;
+        expect(c.props).toHaveProperty(spec.key);
+      }
+      expect(kind.props.every((p) => p.category && p.description)).toBe(true);
+    }
+    expect(parseForm(serializeForm(doc))).toEqual(doc);
+  });
+
+  test("every control builds a design widget and takes every prop without throwing", () => {
+    for (const kind of CONTROL_TYPES) {
+      const instance = kind.build("design", kind.defaultProps(`${kind.namePrefix}1`));
+      for (const [key, value] of Object.entries(kind.defaultProps("X"))) instance.set(key, value);
+      instance.set("fontName", "code");
+      instance.set("fontItalic", true);
+      instance.set("backColor", "#336699");
+      expect(instance.get("fontName")).toBe("code");
+      instance.dispose();
+    }
+  });
+});
+
 describe("presentation", () => {
   test("selectionLabel narrates the form, one control, or a count", () => {
     const doc = twoControls();
@@ -330,12 +399,33 @@ describe("presentation", () => {
     expect(pathLabel(null)).toBe("Untitled.wrench");
   });
 
-  test("the registry ships exactly Label and Button in Toolbox order", () => {
-    expect(CONTROL_TYPES.map((k) => k.type)).toEqual(["label", "button"]);
+  test("the registry ships the F1 + F3 controls in VB6's Toolbox order", () => {
+    expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
+      "label",
+      "textbox",
+      "groupbox",
+      "button",
+      "checkbox",
+      "radio",
+      "combobox",
+      "listbox",
+      "hslider",
+      "image",
+      "progressbar",
+    ]);
+    // The default (double-click) event is VB6's for each control.
+    const defaults: Record<string, string | undefined> = {
+      textbox: "Change",
+      combobox: "Change",
+      hslider: "Change",
+      groupbox: undefined,
+      progressbar: undefined,
+    };
     for (const kind of CONTROL_TYPES) {
-      expect(kind.events[0]?.name).toBe("Click");
-      expect(kind.props.map((p) => p.key)).toContain("caption");
+      const expected = kind.type in defaults ? defaults[kind.type] : "Click";
+      expect(kind.events[0]?.name).toBe(expected);
       expect(kind.minSize.width).toBeLessThanOrEqual(kind.defaultSize.width);
+      expect(kind.minSize.height).toBeLessThanOrEqual(kind.defaultSize.height);
     }
     expect(() => controlType("gizmo")).toThrow(/Unknown control type/);
   });

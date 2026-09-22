@@ -229,6 +229,25 @@ class Win {
     expect(app).not.toContain("if");
     expect(app).not.toContain("return");
     expect(byName.get("Time")!.members.map((m) => m.name)).toEqual(["now", "sleep"]);
+    const win = byName.get("Win")!.members.map((m) => m.detail);
+    expect(win).toContain("title=(v)");
+    expect(win).toContain("bounds=(v)");
+    expect(win).toContain("group=(v)");
+  });
+
+  test("reads setter declarations separately from the getter of the same name", () => {
+    const symbols = parseWrenSymbols(`
+class Win {
+  title { _ref["title"] }
+  title=(v) { setProp_("title", v) }
+  foreign bounds=(v)
+}
+`);
+    expect(symbols[0]!.members).toEqual([
+      { name: "title", kind: "property", detail: "title" },
+      { name: "title", kind: "method", detail: "title=(v)" },
+      { name: "bounds", kind: "method", detail: "bounds=(v)" },
+    ]);
   });
 });
 

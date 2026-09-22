@@ -287,18 +287,25 @@ interface ParsedMember {
  *  `name { … }`, a method as `name(a, b) { … }`, a setter as `name=(v) { … }`,
  *  and a foreign method with no body at all. */
 function parseWrenMember(line: string): ParsedMember | null {
-  const m = /^(foreign\s+)?(static\s+)?([A-Za-z_]\w*)\s*(\(([^)]*)\))?\s*(\{|$)/.exec(line.trim());
+  const m = /^(foreign\s+)?(static\s+)?([A-Za-z_]\w*)\s*(=)?\s*(\(([^)]*)\))?\s*(\{|$)/.exec(
+    line.trim(),
+  );
   if (!m) return null;
   const name = m[3]!;
   if (WREN_STATEMENT_KEYWORDS.has(name) || name === "construct") return null;
-  const args = m[5];
+  const isSetter = Boolean(m[4]);
+  const args = m[6];
   const isStatic = Boolean(m[2]);
+  const prefix = isStatic ? "static " : "";
+  if (isSetter) {
+    if (args === undefined) return null;
+    return { name, kind: "method", isStatic, detail: `${prefix}${name}=(${args})` };
+  }
   // A getter has no argument list; a method does (possibly empty).
   if (args === undefined) {
-    if (m[6] !== "{") return null; // a bare identifier statement, not a getter
+    if (m[7] !== "{") return null; // a bare identifier statement, not a getter
     return { name, kind: "property", isStatic, detail: name };
   }
-  const prefix = isStatic ? "static " : "";
   return { name, kind: "method", isStatic, detail: `${prefix}${name}(${args})` };
 }
 
@@ -352,8 +359,11 @@ function finishSymbol(
   const seen = new Set<string>();
   const members: CodeEditorCompletionMember[] = [];
   for (const m of chosen) {
-    if (seen.has(m.name)) continue; // Wren overloads by arity; one row is enough
-    seen.add(m.name);
+    // Wren overloads by arity share one row. A setter is a different member
+    // from the getter of the same name (`title` vs `title=(v)`).
+    const key = m.detail.includes("=") ? `${m.name}=` : m.name;
+    if (seen.has(key)) continue;
+    seen.add(key);
     members.push({ name: m.name, kind: m.kind, detail: m.detail });
   }
   const index = symbols.findIndex((s) => s.name === parsed.name);

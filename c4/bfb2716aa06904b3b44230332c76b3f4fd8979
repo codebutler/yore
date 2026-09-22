@@ -1,0 +1,27 @@
+js/apps/scribe/index.ts
+  s_2aa868157fd5a3::t_1561e5ea2bc8fe 48,317-319,419
+js/apps/scribe/store.test.ts
+  s_2aa868157fd5a3::t_dc50e2456d28d6 4-5,7,42-53,88,102,118-134,139-183
+js/apps/scribe/store.ts
+  s_2aa868157fd5a3::t_8a4dc9176d1f4f 4-7,38-40,54-72,74-89,95-99
+sdk/platform/code-editor-vendor.test.ts
+  s_2aa868157fd5a3::t_b9acfdc5b26bf2 1-17
+sdk/platform/code-editor-vendor.ts
+  s_2aa868157fd5a3::t_5f373ceb372676 450-463,531-537
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c4bfb2716aa06904b3b44230332c76b3f4fd8979",
+  "prompts": {},
+  "sessions": {
+    "s_2aa868157fd5a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4e1e91-14db-4f1e-b460-bd871a04c217",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+sdk/gui/widgets/property-grid.ts
+  s_dedadc9aaa1734::t_00e7eae3da1184 229-231,233-235,333-334,345-346
+  s_dedadc9aaa1734::t_7f44e91fb2164e 348-350
+sdk/gui/widgets/property-grid.test.ts
+  s_dedadc9aaa1734::t_741ce3cef56489 400-415
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7abf997a2c73805b4c3a2091743aa6637db29aea",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

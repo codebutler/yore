@@ -1,0 +1,36 @@
+sdk/gui/design-surface-geom.ts
+  s_169081968b01ea::t_43bda83ac8d8b0 34
+js/apps/wrench/store.test.ts
+  s_169081968b01ea::t_4f969c5b766d74 47,58,70,147
+js/apps/wrench/view.ts
+  s_169081968b01ea::t_22d8807fc849fc 66,231
+  s_169081968b01ea::t_63123f0f758723 11,25,38,44,79-99,165-168,173,188,191,193-208
+.claude/rules/gui-apps.md
+  s_169081968b01ea::t_98624647ee7fca 279-289
+js/apps/wrench/view.test.ts
+  s_169081968b01ea::t_9de9a6726117a0 123-125
+  s_169081968b01ea::t_a61868a7e6d074 60-67,122,126-131,168,192-215,217-219
+js/apps/wrench/store.ts
+  s_169081968b01ea::t_def7f83875e452 157-158,160-163,478-480,486-488,490
+  s_169081968b01ea::t_910daa174f71ed 489
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_169081968b01ea::t_04b5abef9317ce 240-241,260-261
+sdk/gui/widgets/design-surface.ts
+  s_169081968b01ea::t_43bda83ac8d8b0 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3f159f925feaf9275b9e8a1ce6b9f72bf8c83523",
+  "prompts": {},
+  "sessions": {
+    "s_169081968b01ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab4965a-500c-4b49-bad8-a1939c579fc4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

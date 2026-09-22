@@ -64,6 +64,17 @@ export class VirtualList<T, K = T> extends ScrollView {
     return low;
   }
 
+  /** Keep the viewport inside the content after rows or the viewport shrink. */
+  #clampScroll(): void {
+    const next = Math.min(
+      this.#scrollTop,
+      Math.max(0, this.#offset(this.#data.length) - this.#viewportHeight),
+    );
+    if (next === this.#scrollTop) return;
+    this.#scrollTop = next;
+    if (this.lifecycle === "mounted") this.scrollTo(0, this.#scrollTop);
+  }
+
   constructor(
     source: ReadSignal<readonly T[]>,
     opts: VirtualListOptions<T, K>,
@@ -92,6 +103,7 @@ export class VirtualList<T, K = T> extends ScrollView {
           this.#rebuildOffsets();
         }
         this.#viewportHeight = Math.max(0, event.height);
+        this.#clampScroll();
         this.#renderWindow();
       });
     this.own(() => {
@@ -106,10 +118,7 @@ export class VirtualList<T, K = T> extends ScrollView {
           for (const key of this.#heights.keys()) if (!keys.has(key)) this.#heights.delete(key);
           this.#rebuildOffsets();
         }
-        this.#scrollTop = Math.min(
-          this.#scrollTop,
-          Math.max(0, this.#offset(this.#data.length) - this.#viewportHeight),
-        );
+        this.#clampScroll();
         this.#renderWindow();
       }),
     );
@@ -186,6 +195,7 @@ export class VirtualList<T, K = T> extends ScrollView {
               this.#resizeTimer = setTimeout(() => {
                 this.#resizeTimer = undefined;
                 this.#rebuildOffsets();
+                this.#clampScroll();
                 this.#renderWindow();
               }, 0);
             });

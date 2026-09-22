@@ -100,14 +100,16 @@ function buildTitlebar(
     title.translate(percent(-50), px(0));
   }
   if (!options.document) title.uppercase();
-  if (options.document) {
-    title.documentTitle();
-    if (options.documentIcon) title.child(new WindowTitleIcon(options.documentIcon).flexNone());
-  }
+  // documentTitle marks the pill so the frame can synthesize a click. Titlebar
+  // pointerdown preventDefaults the native click, and only that marker gets a
+  // replacement — a chevron without it never reaches onTitleClick.
+  if (options.document || options.titleMenu) title.documentTitle();
+  if (options.document && options.documentIcon)
+    title.child(new WindowTitleIcon(options.documentIcon).flexNone());
   title.child(
     new WindowTitleLabel(options.label ?? options.name, options.labelSuffix).minW(0).ellipsis(),
   );
-  if (options.document) title.child(new WindowTitleChevron().flexNone());
+  if (options.document || options.titleMenu) title.child(new WindowTitleChevron().flexNone());
   bar.child(title);
   if (!options.noCollapse && !isPaper) {
     bar.child(

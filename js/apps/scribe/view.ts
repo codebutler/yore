@@ -352,11 +352,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  })
-    .grow()
-    .minW(0)
-    .minH(0)
-    .bg(bgInput());
+  }).bg(bgInput());
 
   const dictPane = dictionaryPaneView((snippet) => {
     editor.insertAtEnd(snippet.text, snippet.cursorOffset);
@@ -371,10 +367,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  })
-    .grow()
-    .minH(0)
-    .bindShowB(dictOpen);
+  }).bindShowB(dictOpen, { persist: true });
 
   const statusBar = new StatusBar()
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))

@@ -111,18 +111,13 @@ export function buildRegistryTab(win: Window): Box {
 
   // .mon-reg-panes — a resizable master/detail split (was a fixed-220px
   // Box pair): `defaultPx: 220` matches the classic rail width on a
-  // fresh/unpersisted profile; `detailBg: "none"` since the classic detail
-  // pane painted no background of its own.
+  // fresh/unpersisted profile.
   const panes = new ListDetail(treeView, detail, {
-    mode: "px",
     min: 160,
     max: 400,
     defaultPx: 220,
     persistKey: "internals.registry.split",
-    detailBg: "none",
-  })
-    .grow()
-    .minH(0);
+  });
 
   const root = new Box().flexCol().fill().minH(0).child(toolbar).child(panes);
 

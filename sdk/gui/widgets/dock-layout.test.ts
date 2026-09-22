@@ -9,6 +9,7 @@ import {
   dockLayout,
   dockSplit,
   dockTabs,
+  floatPanel,
   pinPanel,
   type DockLayoutValue,
   type DockTree,
@@ -22,6 +23,7 @@ import {
 } from "./dock-layout.ts";
 import { Window } from "./window.ts";
 import { DockPanelFrame } from "./dock-panel-frame.ts";
+import { shellViewport } from "../../platform/viewport.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -57,13 +59,13 @@ function store() {
 
 afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
 
-function fixture(options: { persistKey?: string } = {}) {
+function fixture(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
   const built = { props: 0, layers: 0, tools: 0 };
   const props = new Box();
   const layers = new Box();
   const tool = new Box();
   const center = new Box();
-  const dock = new DockLayout({ ...options, defaultLayout: burstDefault() })
+  const dock = new DockLayout({ persistKey: options.persistKey, defaultLayout: burstDefault() })
     .panel({
       id: "props",
       title: "Properties",
@@ -72,6 +74,8 @@ function fixture(options: { persistKey?: string } = {}) {
     .panel({
       id: "layers",
       title: "Layers",
+      minWidth: options.minWidth,
+      minHeight: options.minHeight,
       content: () => (built.layers++, layers),
       headerTools: () => (built.tools++, [tool]),
     })
@@ -240,6 +244,36 @@ test("a press on a header tool never starts a dock drag", () => {
   expect(dock.value()).toBe(before);
 });
 
+test("activating a tab that was inactive when the frame was built shows its tools", () => {
+  const built = { tools: 0 };
+  const tool = new Box();
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(
+      dockSplit("x", [dockCenter(), dockTabs(["props", "layers"], "props")], [1, 200]),
+    ),
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({
+      id: "layers",
+      title: "Layers",
+      content: () => new Box(),
+      headerTools: () => (built.tools++, [tool]),
+    })
+    .center(new Box());
+  const renderer = new RecordingRenderer();
+  const mounted = dock.mount(renderer, "root");
+  const frame = frames(dock)[0]!;
+  expect(frame.activePanel()).toBe("props");
+  expect(built.tools).toBe(0);
+  expect(within(tool, frame)).toBe(false);
+
+  dock.activatePanel("layers");
+  expect(frames(dock)[0]).toBe(frame);
+  expect(built.tools).toBe(1);
+  expect(within(tool, frame)).toBe(true);
+  mounted.dispose();
+});
+
 test("tabbing two panels shows a tab strip; the inactive pane stays laid out", () => {
   const { dock, props, layers, tool } = fixture();
   const renderer = new RecordingRenderer();
@@ -264,6 +298,58 @@ test("tabbing two panels shows a tab strip; the inactive pane stays laid out", (
   expect(layers.parent!.state.paint.visibility).toBe("hidden");
   expect(within(tool, frame!)).toBe(false);
   expect(tool.lifecycle).not.toBe("disposed");
+});
+
+test("activating an inactive tab shows the tools built with its content", () => {
+  const built = { tools: 0 };
+  const tool = new Box();
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(
+      dockSplit("x", [dockCenter(), dockTabs(["props", "layers"])], [1, 200]),
+    ),
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({
+      id: "layers",
+      title: "Layers",
+      content: () => new Box(),
+      headerTools: () => (built.tools++, [tool]),
+    })
+    .center(new Box());
+  const renderer = new RecordingRenderer();
+  dock.mount(renderer, "root");
+  const frame = frames(dock)[0]!;
+  expect(frame.activePanel()).toBe("props");
+  expect(built.tools).toBe(0);
+  expect(within(tool, frame)).toBe(false);
+  const layersTab = findAll(
+    dock,
+    (node) => node.state.semantics.role === "tab" && node.state.semantics.label === "Layers",
+  )[0]!;
+  press(renderer, layersTab.id);
+  expect(frames(dock)[0]).toBe(frame);
+  expect(frame.activePanel()).toBe("layers");
+  expect(built.tools).toBe(1);
+  expect(within(tool, frame)).toBe(true);
+  dock.activatePanel("props");
+  expect(within(tool, frame)).toBe(false);
+  dock.activatePanel("layers");
+  expect(frames(dock)[0]).toBe(frame);
+  expect(built.tools).toBe(1);
+  expect(within(tool, frame)).toBe(true);
+});
+
+test("a center-first separator reports the fixed child's pixel size", () => {
+  const { dock } = fixture();
+  const values: number[] = [];
+  const walk = (node: WidgetNode) => {
+    if (node.state.semantics.role === "separator" && node.state.semantics.valueNow != null) {
+      values.push(node.state.semantics.valueNow);
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(dock);
+  expect(values).toContain(200);
 });
 
 test("close parks the content, show restores the position, reset restores the default", () => {
@@ -455,7 +541,7 @@ function slideOut(dock: DockLayout, title: string): WidgetNode {
   return box;
 }
 
-function mounted(options: { persistKey?: string } = {}) {
+function mounted(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
   const env = recordingEnvironment();
   const parts = fixture(options);
   env.environment.mount(parts.dock);
@@ -626,6 +712,28 @@ test("a slide-out resizes from the keyboard and its size persists", () => {
   expect(again.built.layers).toBe(1);
   expect(again.dock.slidOut().get()).toBe("layers");
   expect(slideOut(again.dock, "Layers").state.layout.width).toEqual({ value: 208, unit: "px" });
+});
+
+test("an auto-hide resize honors the panel minimum on that edge", () => {
+  const right = mounted({ minWidth: 150, minHeight: 120 });
+  right.dock.pin("layers");
+  press(right.renderer, stripTab(right.dock, "Layers").id);
+  const rightBox = slideOut(right.dock, "Layers");
+  const [rightDivider] = findAll(rightBox, (n) => n.state.semantics.role === "separator");
+  expect(rightDivider!.state.semantics.valueMin).toBe(150);
+  right.renderer.commandResults.push(rect(0, 0, 800, 600));
+  key(right.renderer, rightDivider!.id, "End");
+  expect(right.dock.value().autoHideSize.layers).toBe(150);
+
+  const top = mounted({ minWidth: 150, minHeight: 120 });
+  top.dock.pin("layers", "top");
+  press(top.renderer, stripTab(top.dock, "Layers").id);
+  const topBox = slideOut(top.dock, "Layers");
+  const [topDivider] = findAll(topBox, (n) => n.state.semantics.role === "separator");
+  expect(topDivider!.state.semantics.valueMin).toBe(120);
+  top.renderer.commandResults.push(rect(0, 0, 800, 600));
+  key(top.renderer, topDivider!.id, "Home");
+  expect(top.dock.value().autoHideSize.layers).toBe(120);
 });
 
 test("closing an auto-hidden panel parks it; show docks it where it was", () => {
@@ -801,7 +909,13 @@ test("float moves the live content into a tool window owned by the layout's wind
   await settle();
 
   expect(requests).toHaveLength(1);
-  expect(requests[0]).toMatchObject({ owner, panel: "layers", title: "Layers", rect: floatRect });
+  expect(requests[0]).toMatchObject({
+    owner,
+    panel: "layers",
+    title: "Layers",
+    rect: floatRect,
+    focus: true,
+  });
   expect(dock.value().floating).toEqual([{ panel: "layers", ...floatRect }]);
   expect(shape(dock.value().root)).toEqual({ x: ["C", "props"] });
   const [win] = windows;
@@ -813,6 +927,19 @@ test("float moves the live content into a tool window owned by the layout's wind
   expect(dock.isVisible("layers").get()).toBe(true);
   expect(dock.isFloating("layers").get()).toBe(true);
   expect(dock.viewMenuItems()[1]).toMatchObject({ label: "Layers", current: true });
+});
+
+test("a second float is not cancelled by the first panel leaving the tree", async () => {
+  const { dock, closed } = floating();
+  const propsRect = { x: 40, y: 40, width: 200, height: 180 };
+  dock.float("layers", floatRect);
+  dock.float("props", propsRect);
+  await settle();
+  expect(dock.value().floating).toEqual([
+    { panel: "layers", ...floatRect },
+    { panel: "props", ...propsRect },
+  ]);
+  expect(closed).toEqual([]);
 });
 
 test("the tool window's close button docks the panel where it floated from", async () => {
@@ -931,6 +1058,7 @@ test("floats persist and reopen after a remount; Reset docks them again", async 
   const second = floating({ persistKey: "float-test" });
   await settle();
   expect(second.requests.map((request) => request.rect)).toEqual([floatRect]);
+  expect(second.requests[0]!.focus).toBe(false);
   expect(within(second.layers, second.windows[0]!)).toBe(true);
   second.dock.reset();
   expect(second.dock.value().floating).toEqual([]);
@@ -944,6 +1072,187 @@ test("closing the owner's layout closes its tool windows", async () => {
   await settle();
   dock.dispose();
   expect(closed).toEqual([windows[0]!]);
+});
+
+test("switching to a floating arrangement does not park live content", () => {
+  const env = recordingEnvironment();
+  const layers = new Box();
+  const dock = new DockLayout({
+    defaultLayout: burstDefault(),
+    modes: { run: floatPanel(burstDefault(), "layers", floatRect) },
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({ id: "layers", title: "Layers", content: () => layers })
+    .center(new Box());
+  env.environment.mount(new Window({ frame: { name: "hold-owner" } }).child(dock));
+  const host = layers.parent!;
+  dock.setMode("run");
+  expect(dock.value().floating.map((entry) => entry.panel)).toEqual(["layers"]);
+  expect(host.parent).not.toBeNull();
+  expect(host.parent!.isHidden()).toBe(false);
+  expect(host.parent!.state.paint.visibility).toBe("hidden");
+});
+
+test("floating a closed panel opens it in a tool window", async () => {
+  const { dock, closed } = floating();
+  dock.close("layers");
+  expect(dock.value().hidden).toEqual(["layers"]);
+  dock.float("layers", floatRect);
+  await settle();
+  expect(dock.value().floating).toEqual([{ panel: "layers", ...floatRect }]);
+  expect(dock.value().hidden).toEqual([]);
+  expect(closed).toEqual([]);
+});
+
+test("reset while a float window is still opening does not float the panel", async () => {
+  const { dock } = floating();
+  let resolveOpen: (win: Window) => void = () => {};
+  const closed: Window[] = [];
+  dock.floatHost({
+    open: () =>
+      new Promise((resolve) => {
+        resolveOpen = resolve;
+      }),
+    close(win) {
+      closed.push(win);
+    },
+  });
+  dock.float("layers", floatRect);
+  dock.reset();
+  const win = new Window({ frame: { name: "late-reset" } });
+  resolveOpen(win);
+  await settle();
+  expect(dock.value().floating).toEqual([]);
+  expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
+  expect(closed).toEqual([win]);
+});
+
+test("a mode switch while a float window is still opening does not float into the new mode", async () => {
+  const env = recordingEnvironment();
+  const dock = new DockLayout({
+    defaultLayout: burstDefault(),
+    modes: { run: runLayout() },
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .center(new Box());
+  const owner = new Window({ frame: { name: "mode-owner" } }).child(dock);
+  env.environment.mount(owner);
+  let resolveOpen: (win: Window) => void = () => {};
+  const closed: Window[] = [];
+  dock.floatHost({
+    open: () =>
+      new Promise((resolve) => {
+        resolveOpen = resolve;
+      }),
+    close(win) {
+      closed.push(win);
+    },
+  });
+  dock.float("props", floatRect);
+  dock.setMode("run");
+  const win = new Window({ frame: { name: "late-mode" } });
+  resolveOpen(win);
+  await settle();
+  expect(dock.mode().get()).toBe("run");
+  expect(dock.value().floating).toEqual([]);
+  expect(dock.value().autoHide.right).toEqual(["layers"]);
+  expect(closed).toEqual([win]);
+});
+
+test("a pin while a float window is still opening is not undone", async () => {
+  const { dock, layers } = floating();
+  let resolveOpen: (win: Window) => void = () => {};
+  const closed: Window[] = [];
+  dock.floatHost({
+    open: () =>
+      new Promise((resolve) => {
+        resolveOpen = resolve;
+      }),
+    close(win) {
+      closed.push(win);
+    },
+  });
+  dock.float("layers", floatRect);
+  dock.pin("layers");
+  expect(dock.value().autoHide.right).toEqual(["layers"]);
+  const win = new Window({ frame: { name: "late-pin" } });
+  resolveOpen(win);
+  await settle();
+  expect(dock.value().floating).toEqual([]);
+  expect(dock.value().autoHide.right).toEqual(["layers"]);
+  expect(closed).toEqual([win]);
+  expect(within(layers, dock)).toBe(true);
+  expect(within(layers, win)).toBe(false);
+});
+
+test("a close while a float window is still opening is not undone", async () => {
+  const { dock, layers } = floating();
+  let resolveOpen: (win: Window) => void = () => {};
+  const closed: Window[] = [];
+  dock.floatHost({
+    open: () =>
+      new Promise((resolve) => {
+        resolveOpen = resolve;
+      }),
+    close(win) {
+      closed.push(win);
+    },
+  });
+  dock.float("layers", floatRect);
+  expect(dock.value().floating).toEqual([]);
+  dock.close("layers");
+  const win = new Window({ frame: { name: "late-float" } });
+  resolveOpen(win);
+  await settle();
+  expect(dock.value().floating).toEqual([]);
+  expect(dock.value().hidden).toEqual(["layers"]);
+  expect(closed).toEqual([win]);
+  expect(within(layers, dock)).toBe(true);
+  expect(within(layers, win)).toBe(false);
+});
+
+test("owner close drops the tool window without docking the panel", async () => {
+  const values = store();
+  const { dock, requests, windows, closed } = floating({ persistKey: "owner-close" });
+  dock.float("layers", floatRect);
+  await settle();
+  const floatingValue = dock.value();
+  requests[0]!.onOwnerClose?.();
+  expect(dock.value()).toBe(floatingValue);
+  expect(dock.value().floating).toEqual([{ panel: "layers", ...floatRect }]);
+  expect(closed).toEqual([windows[0]!]);
+  requests[0]!.onClose();
+  expect(dock.value()).toBe(floatingValue);
+  expect(JSON.parse(values.get("yore-dock.owner-close")!).floating).toEqual([
+    { panel: "layers", ...floatRect },
+  ]);
+});
+
+test("a restored float outside the viewport is clamped and the correction is saved", async () => {
+  const values = store();
+  const offscreen = { x: 4000, y: 3000, width: 220, height: 320 };
+  const first = floating({ persistKey: "clamp-float" });
+  first.dock.float("layers", offscreen);
+  await settle();
+  const stop = shellViewport.install({
+    read: () => ({ width: 800, height: 600 }),
+    scrollY: () => 0,
+    subscribe: () => () => {},
+  });
+  try {
+    const second = floating({ persistKey: "clamp-float" });
+    await settle();
+    expect(second.requests[0]!.rect).toEqual({ x: 768, y: 568, width: 220, height: 320 });
+    expect(JSON.parse(values.get("yore-dock.clamp-float")!).floating[0]).toMatchObject({
+      x: 768,
+      y: 568,
+      width: 220,
+      height: 320,
+    });
+  } finally {
+    stop();
+  }
 });
 
 test("the header menu offers Float only once a float host is set", () => {

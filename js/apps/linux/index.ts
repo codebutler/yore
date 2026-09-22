@@ -97,6 +97,8 @@ export function create() {
     kernel.flushCachedDiskOnPageHide();
   });
 
+  // Linux has no window of its own — it lives in the tray, and these confirms
+  // are raised from the tray menu, so they stay centered screen modals.
   async function selectMode(mode: LinuxMode) {
     if (mode === selectedMode) return;
     if (kernel.isStarting()) {

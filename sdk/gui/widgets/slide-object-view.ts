@@ -1,8 +1,4 @@
-import type {
-  SlideObject,
-  SlideMode,
-  SlideTextEdit,
-} from "../../platform/renderer/slide-contract.ts";
+import type { SlideObject, SlideTextEdit } from "../../platform/renderer/slide-contract.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
 import { Widget } from "./widget.ts";
 
@@ -11,14 +7,12 @@ export type { SlideTextEdit } from "../../platform/renderer/slide-contract.ts";
 /** Slide content shared with Play/Present. Text objects edit in place. */
 export class SlideObjectView extends Widget {
   readonly #object: SlideObject;
-  readonly #mode: SlideMode;
-  constructor(object: SlideObject, mode: SlideMode = "author") {
+  constructor(object: SlideObject) {
     super("slide-object");
     this.#object =
       object.kind === "text"
         ? { ...object, runs: object.runs?.map((run) => ({ ...run })) }
         : { ...object };
-    this.#mode = mode;
     this.editing(false);
     this.fill();
   }
@@ -31,7 +25,6 @@ export class SlideObjectView extends Widget {
     return this.content({
       slideObject: {
         object: this.#object,
-        mode: this.#mode,
         ...(on && this.#object.kind === "text" ? { editing: true } : {}),
       },
     });

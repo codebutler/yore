@@ -78,6 +78,21 @@ function fixture(observeFocus: (observation: FocusObservation) => void = () => {
   };
 }
 
+test("an inert ancestor is not a pointer target", () => {
+  const host = fixture();
+  try {
+    const parent = host.button.parent;
+    expect(parent).not.toBeNull();
+    host.renderer.apply(host.tree, [
+      { type: "semantics", id: parent!.id, changes: { inert: true } },
+    ]);
+    host.renderer.pointer(host.tree, { type: "down", x: 5, y: 5, pointerId: 3 });
+    expect(host.calls).toEqual([]);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("Button release outside routes one correlated down and up without adapter activation", () => {
   const host = fixture();
   try {

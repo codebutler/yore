@@ -7,7 +7,6 @@
 // header first; this file is only the affordance around it.
 
 import { effect, signal, type ReadSignal } from "../reactive.ts";
-import type { Dispose } from "../../platform/keyboard.ts";
 import {
   COLOR_PICKER_TRIGGER,
   ColorPickerPanel,
@@ -34,7 +33,6 @@ export class ColorPicker extends Button {
   #onOpen: (() => void) | null = null;
   #panel: ColorPickerPanel | null = null;
   #close: (() => void) | null = null;
-  #keys: Dispose | null = null;
   #generation = 0;
 
   constructor(value = "#000000") {
@@ -57,7 +55,14 @@ export class ColorPicker extends Button {
     this.onClick((sample) => {
       void this.toggle(sample.bounds);
     });
-    this.own(() => this.#teardown(this.#generation));
+    this.own(() => {
+      const close = this.#close;
+      // Bump even when the popover is still loading: `#panel` is null until
+      // the import resolves, and a dispose in that window must still drop it.
+      this.#generation += 1;
+      this.#release(false);
+      close?.();
+    });
   }
 
   /** Set the colour the swatch shows. Reports nothing. */
@@ -95,7 +100,7 @@ export class ColorPicker extends Button {
   close(): void {
     const close = this.#close;
     if (!this.#panel) return;
-    this.#teardown(this.#generation);
+    this.#release(true);
     close?.();
   }
 
@@ -116,13 +121,15 @@ export class ColorPicker extends Button {
     if (this.#panel || this.state.control.enabled === false) return;
     const generation = ++this.#generation;
     const environment = this.requireEnvironment();
-    const panel = new ColorPickerPanel({ value: this.#value.get(), environment }).onChange(
-      (change) => {
-        if (change.phase !== "preview") this.value(change.value);
-        this.#onChange?.(change);
-        if (change.phase !== "preview") this.close();
-      },
-    );
+    const panel = new ColorPickerPanel({
+      value: this.#value.get(),
+      environment,
+      transaction: "once",
+    }).onChange((change) => {
+      if (change.phase !== "preview") this.value(change.value);
+      this.#onChange?.(change);
+      if (change.phase !== "preview") this.close();
+    });
     const { openPopover } = await import("./popover.ts");
     if (generation !== this.#generation) {
       panel.dispose();
@@ -148,48 +155,24 @@ export class ColorPicker extends Button {
           // abandons the gesture, so a stray click never silently keeps a
           // previewed colour.
           panel.cancel();
-          this.#teardown(generation);
+          if (generation === this.#generation) this.#release(true);
         },
       },
       environment,
     );
+    if (generation !== this.#generation) {
+      handle.close();
+      return;
+    }
     this.#close = () => handle.close();
-    this.#keys = environment.services.keyboard.push("color-picker", (event) => {
-      if (event.kind !== "down" || this.#panel !== panel) return;
-      // Escape falls through to the popover's own handler, which closes it;
-      // `cancel()` just makes sure the dismissal reports the opening value.
-      if (event.key === "Escape") {
-        panel.cancel();
-        return;
-      }
-      if (event.key === "Enter") {
-        panel.activateFocus();
-        return true;
-      }
-      // While the hex field has focus the arrows belong to the caret.
-      if (event.inText) return;
-      const move = ARROW_MOVES[event.key];
-      if (!move) return;
-      panel.moveFocus(move);
-      return true;
-    });
   }
 
-  #teardown(generation: number): void {
-    if (generation !== this.#generation || !this.#panel) return;
-    this.#generation += 1;
-    this.#keys?.();
-    this.#keys = null;
+  #release(focus: boolean): void {
+    const panel = this.#panel;
     this.#close = null;
     this.#panel = null;
     this.semantics({ expanded: false });
-    this.focus();
+    panel?.dispose();
+    if (focus) this.focus();
   }
 }
-
-const ARROW_MOVES: Record<string, "left" | "right" | "up" | "down" | undefined> = {
-  ArrowLeft: "left",
-  ArrowRight: "right",
-  ArrowUp: "up",
-  ArrowDown: "down",
-};

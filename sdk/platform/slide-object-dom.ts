@@ -1,11 +1,11 @@
-// Renderer-private Slide objects, shared by author, Play, Present, and PDF.
+// Renderer-private Slide objects, shared by the author view, Play, Present and PDF.
 import type {
   SlideObject,
   SlideLayer,
-  SlideMode,
   SlideTextRun,
   SlideTextEdit,
 } from "./renderer/slide-contract.ts";
+import { attachDomTooltip } from "./renderer/dom-tooltips.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -23,11 +23,7 @@ ${scope}.slide-obj-shape > svg { display: block; width: 100%; height: 100%; over
 `;
 }
 
-/**
- * In-place text-edit chrome for standalone `SlideObjectView` content. The
- * original author surface carries the same rules in its card sheet; S5
- * deletes that copy.
- */
+/** In-place text-edit chrome for `SlideObjectView` content. */
 export function slideTextEditCss(): string {
   return `
 .slide-text-format {
@@ -44,11 +40,7 @@ export function slideTextEditCss(): string {
 `;
 }
 
-export function objectElement(
-  object: SlideObject,
-  layer: SlideLayer,
-  mode: SlideMode,
-): HTMLElement {
+export function objectElement(object: SlideObject, layer: SlideLayer): HTMLElement {
   const element = document.createElement("div");
   element.className = "slide-obj slide-obj-" + object.kind;
   element.dataset.id = object.id;
@@ -73,11 +65,6 @@ export function objectElement(
     image.style.objectFit = "fill";
     element.append(image);
   } else element.append(shapeSvg(object));
-  if (mode === "author") {
-    const handle = document.createElement("div");
-    handle.className = "slide-resize";
-    element.append(handle);
-  }
   return element;
 }
 
@@ -119,6 +106,13 @@ function shapeSvg(object: Extract<SlideObject, { kind: "shape" }>): SVGElement {
   return svg;
 }
 
+/** Icon-only format controls name themselves for assistive tech and Yore's
+ *  tooltip layer. Native `title` is omitted so the browser tooltip does not
+ *  paint over the desktop. */
+export function formatButtonName(label: string): { ariaLabel: string; tooltip: string } {
+  return { ariaLabel: label, tooltip: label };
+}
+
 interface EditingText {
   readonly element: HTMLElement;
   readonly id: string;
@@ -136,19 +130,15 @@ export class SlideTextEditor {
   };
   #editing: EditingText | null = null;
   #savedRange: Range | null = null;
+  #tooltipDisposers: (() => void)[] = [];
 
   constructor(
     formatBar: HTMLDivElement,
     layer: () => SlideLayer,
-    onTextEdit?: (edit: SlideTextEdit) => void,
-    // Card coordinates by default; standalone content places the bar relative
-    // to its own box while keeping the same above/below flip.
-    place: (object: Extract<SlideObject, { kind: "text" }>) => { left: number; top: number } = (
-      object,
-    ) => ({
-      left: object.x,
-      top: object.y >= 28 ? object.y - 28 : object.y + object.height + 4,
-    }),
+    onTextEdit: ((edit: SlideTextEdit) => void) | undefined,
+    // Bar position relative to the edited element's box, keeping the
+    // above/below flip.
+    place: (object: Extract<SlideObject, { kind: "text" }>) => { left: number; top: number },
   ) {
     this.#formatBar = formatBar;
     this.#layer = layer;
@@ -187,6 +177,7 @@ export class SlideTextEditor {
   }
 
   stop(): void {
+    this.#clearTooltips();
     const editing = this.#editing;
     if (!editing) return;
     this.#editing = null;
@@ -195,12 +186,20 @@ export class SlideTextEditor {
     this.#formatBar.style.display = "none";
   }
 
+  #clearTooltips(): void {
+    for (const dispose of this.#tooltipDisposers.splice(0)) dispose();
+  }
+
   #showFormatBar(object: Extract<SlideObject, { kind: "text" }>): void {
+    this.#clearTooltips();
     this.#formatBar.replaceChildren();
     const button = (command: string, icon: string, title: string): HTMLButtonElement => {
       const result = document.createElement("button");
       result.type = "button";
-      result.title = title;
+      const name = formatButtonName(title);
+      result.setAttribute("aria-label", name.ariaLabel);
+      const releaseTooltip = attachDomTooltip(result, name.tooltip);
+      if (releaseTooltip) this.#tooltipDisposers.push(releaseTooltip);
       const glyph = document.createElement("span");
       glyph.className = "px-icon " + icon;
       result.append(glyph);

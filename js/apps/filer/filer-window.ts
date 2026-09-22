@@ -101,7 +101,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
   let state: FilerWindowState | null = null;
   let view: ReturnType<typeof buildFilerView> | null = null;
 
-  const tree = createTreeStore({ onChange: () => refreshTree() });
+  const tree = createTreeStore({ onChange: () => refreshTree(), parent: () => win });
 
   // followById tracks the CURRENT folder's inode; rebound on every
   // navigation that lands on a new id (onNavigate's `changed` flag).
@@ -194,7 +194,9 @@ export async function openFiler(path = "/"): Promise<unknown> {
   // `tile._tileOpen()` DOM expando call).
   async function openEntryTile(entry: FilerEntry): Promise<void> {
     if (entry.type === "folder") return nav.navigate(entry.path);
-    openFileEntry(entry);
+    // Pass this folder window so the "Open With" chooser and any can't-open
+    // notice sheet onto it instead of blocking the desktop.
+    openFileEntry(entry, win);
   }
 
   function selectedPath(): string | undefined {
@@ -242,6 +244,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     const findEntries = findOpen ? lastFindResults || [] : null;
     folderView = createFolderView({
       path,
+      parent: win,
       viewMode: v.viewMode.get(),
       multi: true,
       selection: selectedPaths,

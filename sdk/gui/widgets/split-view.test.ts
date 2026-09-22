@@ -139,13 +139,16 @@ test("dragging a fixedPane:b divider resizes pane B, clamps, and persists on rel
   expect(values.get("yore-splitter.t.rail")).toBe("420");
 });
 
-test("a cancelled drag neither applies nor persists", () => {
+test("a cancelled drag restores the size captured at press and does not persist", () => {
   const values = store();
   const split = new SplitView(new Box(), new Box(), { defaultPx: 200, persistKey: "t.c" });
   const renderer = new RecordingRenderer();
   split.mount(renderer, "root");
   renderer.commandResults.push(rect(200));
   renderer.emit(drag(split.divider.id, "start", 0));
+  renderer.commandResults.push(rect(200));
+  expect(renderer.emit(drag(split.divider.id, "move", 80))).toEqual({ type: "prevent-default" });
+  expect(split.paneA.state.layout.width).toEqual({ unit: "px", value: 280 });
   expect(renderer.emit(drag(split.divider.id, "cancel", 80))).toEqual({ type: "consume" });
   expect(split.paneA.state.layout.width).toEqual({ unit: "px", value: 200 });
   expect(values.size).toBe(0);

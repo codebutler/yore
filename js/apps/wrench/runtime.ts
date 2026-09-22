@@ -113,6 +113,7 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
 
   function end(): void {
     if (state === "ended") return;
+    if (state === "running") cb.output({ kind: "info", text: "// Ended" });
     setState("ended");
     unregister();
     for (const id of timers) proc.clearTimeout(id);
@@ -328,6 +329,12 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
     try {
       const rc = await current.interpret(source);
       return { rc, reports: errorReports(records, dispatch) };
+    } catch (error) {
+      // End disposes the VM, which rejects the interpret it interrupted
+      // (a runaway loop, a handler parked in MsgBox). That is the run ending,
+      // not an error.
+      if (over()) return { rc: -1, reports: [] };
+      throw error;
     } finally {
       busy--;
     }
@@ -369,10 +376,20 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
     }
   }
 
+  /** Queue one step behind every earlier one. A step that fails outside Wren
+   *  (the VM worker died) ends the run and says why; the chain never rejects. */
+  function enqueue(step: () => Promise<void>): void {
+    chain = chain.then(step).catch((error: unknown) => {
+      if (over()) return;
+      cb.output({ kind: "error", text: `The run stopped: ${String(error)}` });
+      end();
+    });
+  }
+
   function fire(object: string, event: string): void {
     const method = handlerName(object, event);
     if (!handlers.has(method) || state !== "running") return;
-    chain = chain.then(async () => {
+    enqueue(async () => {
       if (state !== "running") return;
       const { rc, reports } = await interpret(dispatchSource(object, event), true);
       if (rc !== 2) return;
@@ -394,7 +411,7 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
 
   /** Form_Unload (bounded), then end — queued behind any running handler. */
   function requestClose(): void {
-    chain = chain.then(async () => {
+    enqueue(async () => {
       if (state !== "running") return;
       if (handlers.has(handlerName(FORM_OBJECT, "Unload"))) {
         await Promise.race([
@@ -420,7 +437,7 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
   }
 
   // ── Start ───────────────────────────────────────────────────────────────
-  void (async () => {
+  async function start(): Promise<void> {
     setState("starting");
     cb.diagnostics([]);
     cb.output({ kind: "info", text: `// Run ${form.name}` });
@@ -469,12 +486,11 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
     const compiled = await interpret(snapshot.code, false);
     if (over()) return;
     if (compiled.rc === 1) {
-      const errors = compiled.reports.filter((r) => r.kind === "compile");
-      for (const r of errors) report(r, "");
-      cb.diagnostics(
-        errors.filter((r) => r.line !== null).map((r) => ({ line: r.line!, message: r.message })),
-      );
-      const first = errors.find((r) => r.line !== null);
+      // Wren reports a cascade after the first syntax error; VB6 shows the
+      // first, and so does Wrench (the live check marks the rest as you fix).
+      const first = compiled.reports.find((r) => r.kind === "compile");
+      if (first) report(first, "");
+      if (first?.line) cb.diagnostics([{ line: first.line, message: first.message }]);
       end();
       if (first?.line) cb.showCode(first.line);
       return;
@@ -520,7 +536,12 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
       return;
     }
     fire(FORM_OBJECT, "Load");
-  })();
+  }
+  start().catch((error: unknown) => {
+    if (over()) return;
+    cb.output({ kind: "error", text: `The run could not start: ${String(error)}` });
+    end();
+  });
 
   return {
     state: () => state,

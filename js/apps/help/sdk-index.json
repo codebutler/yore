@@ -1413,6 +1413,18 @@
           ]
         },
         {
+          "path": "js/scripting/dictionary-model.ts",
+          "title": "dictionary-model",
+          "blurb": "Shared, headless dictionary groups and editor completion vocabulary.",
+          "exports": [
+            "buildDictionaryGroups",
+            "buildDictionaryTree",
+            "parseWrenSymbols",
+            "buildAppSymbols",
+            "buildCompletionScope"
+          ]
+        },
+        {
           "path": "js/scripting/droplet-manifest.ts",
           "title": "droplet-manifest",
           "blurb": "Pure droplet helpers — naming, id mapping, and handler detection for Wren droplets (a `.wren` file in /Home/Library/S…",
@@ -2451,6 +2463,12 @@
           "title": "bus-bridge",
           "blurb": "Wren↔bus bridge — see docs/cross-app-scripting.md §3-4.",
           "exports": ["createBusBridge"]
+        },
+        {
+          "path": "js/wren/compile-check.ts",
+          "title": "compile-check",
+          "blurb": "Compile-only service: each owner reuses a worker, never the run VM.",
+          "exports": ["createWrenChecker", "checkWren"]
         },
         {
           "path": "js/wren/index.ts",

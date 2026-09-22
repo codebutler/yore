@@ -192,6 +192,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .ariaLabel("Property description")
     .children([descriptionTitle, descriptionBody]);
   const propertiesSplit = new SplitView(gridScroll, description, {
+    axis: "y",
     mode: "px",
     fixedPane: "b",
     defaultPx: 72,

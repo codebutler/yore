@@ -634,6 +634,10 @@ async function doMountWindow(manifest: WindowManifest) {
   if (sizePlan.content && !restoredSize) {
     const content = sizePlan.content;
     const applyContentSize = () => {
+      // Mobile opens every window maximized onto the working area. A content
+      // measure after that replaces the maximized frame with the body's
+      // intrinsic size (scummvm, wasm4, tic80).
+      if (isMobile()) return;
       try {
         appWindow.setBodySize(content.width, content.height);
       } catch (error) {

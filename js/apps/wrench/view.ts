@@ -695,6 +695,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   // ── Run lockout: the designer is read-only while the program runs ────────
   const lockout = new Notice()
     .flexNone()
+    .padX(10)
+    .padY(4)
+    .size(13)
     .text("Running — the form and its code are read-only. End the program to edit.")
     .bindVisible(running);
   stage.bindInert(running);

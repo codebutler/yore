@@ -1,0 +1,37 @@
+js/apps/wrench/form-model.ts
+  s_dedadc9aaa1734::t_ddd9e00dcf3329 206-211,253-257,351-352,394-395
+  s_dedadc9aaa1734::t_e483185ca610ca 1-205,212-252,258-259,261,263-350,353-393,396-424
+  s_dedadc9aaa1734::t_db4d419ea45450 260,262
+js/apps/wrench/controls/command-button.ts
+  s_dedadc9aaa1734::t_ddd9e00dcf3329 5-11
+  s_dedadc9aaa1734::t_739c4d2586d4b2 1-4,12-35,37-41,44,49,51-52,57-63
+  s_dedadc9aaa1734::t_18d8203e18a600 36,42-43,45-48,50,53-56
+js/apps/wrench/controls/types.ts
+  s_dedadc9aaa1734::t_18d8203e18a600 1-83
+js/apps/wrench/controls/label.ts
+  s_dedadc9aaa1734::t_ddd9e00dcf3329 4-10,36-41,48-50
+  s_dedadc9aaa1734::t_18d8203e18a600 35,45-47,52,55-58
+  s_dedadc9aaa1734::t_aafbb753e9fbbf 1-3,11-34,42-44,51,53-54,59-65
+js/apps/wrench/controls/registry.ts
+  s_dedadc9aaa1734::t_b5fb668c00a78b 1-8,20-28
+  s_dedadc9aaa1734::t_18d8203e18a600 9-19
+js/apps/wrench/form-model.test.ts
+  s_dedadc9aaa1734::t_ddd9e00dcf3329 27-30,101-106,114-125,132-137,194-196
+  s_dedadc9aaa1734::t_4c58d0cce036f7 1-26,31-100,107-113,126-131,138-193,197-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4235dfccccec9ec3dca6d3fe66c82f0419da571c",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

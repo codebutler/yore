@@ -109,6 +109,23 @@
     <content type="text/markdown" src="2026-09-21-one-key-one-route.md"/>
   </entry>
   <entry>
+    <title>Panels that slide away</title>
+    <id>2026-09-21-panels-that-slide-away</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-21-panels-that-slide-away.md"/>
+    <published>2026-09-21T03:24:29Z</published>
+    <updated>2026-09-21T03:24:29Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="dock-layout"/>
+    <category term="wrench"/>
+    <category term="burst"/>
+    <category term="testing"/>
+    <summary>DockLayout grew Visual Studio&#39;s auto-hide and one arrangement per mode. The model work was easy. The time went into three other things: a Tab key that skipped the whole panel, a regression that wasn&#39;t one, and a test tool that had never sent a single wheel event.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1026" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-09-21-panels-that-slide-away.md"/>
+  </entry>
+  <entry>
     <title>The last native control</title>
     <id>2026-09-21-the-last-native-control</id>
     <link rel="alternate" type="text/markdown" href="2026-09-21-the-last-native-control.md"/>

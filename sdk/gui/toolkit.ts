@@ -135,6 +135,14 @@ export {
   type PropertyValue,
   type PropertyValues,
 } from "./widgets/property-grid.ts";
+export {
+  ToolPalette,
+  type ToolPaletteAction,
+  type ToolPaletteItem,
+  type ToolPaletteOptions,
+  type ToolPaletteTool,
+  type ToolPaletteToggle,
+} from "./widgets/tool-palette.ts";
 export { Paragraph as Para, Paragraph } from "./widgets/paragraph.ts";
 export { SearchField } from "./widgets/search-field.ts";
 export { SectionHeader } from "./widgets/section-header.ts";

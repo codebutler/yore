@@ -16,20 +16,16 @@ interface TypeSpec {
   readonly type?: string;
   readonly optional?: boolean;
 }
-interface VerbDecl {
-  readonly description?: string;
-  readonly args?: Record<string, TypeSpec | string>;
-}
-interface EventDecl {
-  readonly description?: string;
-  readonly topic?: string;
-  readonly payload?: Record<string, TypeSpec | string>;
-}
+/** Raw manifest fields, the same slice `listDictionaries` normalizes.
+ *  `verbs`/`events` stay `unknown` and `scriptClass` is part of the contract
+ *  so `APPS` (`Record<string, AppManifest>`) is assignable without a cast. */
 export interface AppRegistryEntry {
   readonly label?: string;
-  readonly icon?: string;
-  readonly verbs?: Record<string, VerbDecl>;
-  readonly events?: Record<string, EventDecl>;
+  readonly icon?: string | null;
+  readonly description?: string | null;
+  readonly scriptClass?: string;
+  readonly verbs?: Record<string, unknown>;
+  readonly events?: Record<string, unknown>;
 }
 export type AppsRegistry = Record<string, AppRegistryEntry>;
 
@@ -141,7 +137,9 @@ function standardSuiteGroup(): DictGroup {
 
 /** Build the app-owned dictionary groups (Mail, Buddies, …) — every app that
  *  declares a scriptable surface via its registry `verbs`/`events`. */
-export function buildDictionaryGroups(apps: AppsRegistry): DictGroup[] {
+export function buildDictionaryGroups<T extends AppRegistryEntry>(
+  apps: Record<string, T>,
+): DictGroup[] {
   const dictionaries = listDictionaries(apps) as DictionaryEntry[];
 
   return dictionaries.map((app): DictGroup => {
@@ -188,7 +186,9 @@ export function buildDictionaryGroups(apps: AppsRegistry): DictGroup[] {
 /** The full Dictionary panel model: Standard Suite (always first, always
  *  open) followed by every app's group, alphabetically (listDictionaries
  *  already sorts). */
-export function buildDictionaryTree(apps: AppsRegistry): DictGroup[] {
+export function buildDictionaryTree<T extends AppRegistryEntry>(
+  apps: Record<string, T>,
+): DictGroup[] {
   return [standardSuiteGroup(), ...buildDictionaryGroups(apps)];
 }
 
@@ -267,18 +267,26 @@ interface ParsedMember {
  *  `name { … }`, a method as `name(a, b) { … }`, a setter as `name=(v) { … }`,
  *  and a foreign method with no body at all. */
 function parseWrenMember(line: string): ParsedMember | null {
-  const m = /^(foreign\s+)?(static\s+)?([A-Za-z_]\w*)\s*(\(([^)]*)\))?\s*(\{|$)/.exec(line.trim());
+  const m = /^(foreign\s+)?(static\s+)?([A-Za-z_]\w*)\s*(=)?\s*(\(([^)]*)\))?\s*(\{|$)/.exec(
+    line.trim(),
+  );
   if (!m) return null;
   const name = m[3]!;
   if (WREN_STATEMENT_KEYWORDS.has(name) || name === "construct") return null;
-  const args = m[5];
+  const setter = Boolean(m[4]);
+  const args = m[6];
   const isStatic = Boolean(m[2]);
+  const prefix = isStatic ? "static " : "";
+  // A setter is `name=(v)`, distinct from a call `name(v)`.
+  if (setter) {
+    if (args === undefined) return null;
+    return { name, kind: "method", isStatic, detail: `${prefix}${name}=(${args})` };
+  }
   // A getter has no argument list; a method does (possibly empty).
   if (args === undefined) {
-    if (m[6] !== "{") return null; // a bare identifier statement, not a getter
+    if (m[7] !== "{") return null; // a bare identifier statement, not a getter
     return { name, kind: "property", isStatic, detail: name };
   }
-  const prefix = isStatic ? "static " : "";
   return { name, kind: "method", isStatic, detail: `${prefix}${name}(${args})` };
 }
 
@@ -332,7 +340,14 @@ function finishSymbol(
   const seen = new Set<string>();
   const members: CodeEditorCompletionMember[] = [];
   for (const m of chosen) {
-    if (seen.has(m.name)) continue; // Wren overloads by arity; one row is enough
+    if (seen.has(m.name)) {
+      // A later setter (`bounds=(v)`) is the form a completion should show
+      // when the class also declared the getter.
+      if (!m.detail.includes("=")) continue;
+      const index = members.findIndex((row) => row.name === m.name);
+      if (index >= 0) members[index] = { name: m.name, kind: m.kind, detail: m.detail };
+      continue;
+    }
     seen.add(m.name);
     members.push({ name: m.name, kind: m.kind, detail: m.detail });
   }
@@ -343,9 +358,14 @@ function finishSymbol(
 /** Completion symbols for the scriptable apps, from the same dictionary the
  *  Dictionary panel renders — so a verb's description doubles as its
  *  completion detail. */
-export function buildAppSymbols(apps: AppsRegistry): CodeEditorCompletionSymbol[] {
+export function buildAppSymbols<T extends AppRegistryEntry>(
+  apps: Record<string, T>,
+): CodeEditorCompletionSymbol[] {
   const dictionaries = listDictionaries(apps) as DictionaryEntry[];
-  return dictionaries.map((app): CodeEditorCompletionSymbol => {
+  return dictionaries.flatMap((app): CodeEditorCompletionSymbol[] => {
+    // `synthesizeAppClasses` emits a class only when the manifest has
+    // `verbs`. An events-only app is in the dictionary and not in the stdlib.
+    if (!apps[app.appId]?.verbs) return [];
     const members: CodeEditorCompletionMember[] = [];
     for (const [verb, decl] of Object.entries(app.verbs)) {
       members.push({
@@ -354,13 +374,26 @@ export function buildAppSymbols(apps: AppsRegistry): CodeEditorCompletionSymbol[
         detail: decl.description || renderVerbSignature(app.className, verb, decl),
       });
     }
-    return {
-      name: app.className,
-      kind: "class",
-      detail: app.label,
-      members,
-    };
+    return [
+      {
+        name: app.className,
+        kind: "class",
+        detail: app.label,
+        members,
+      },
+    ];
   });
+}
+
+function mergeMembers(
+  parsed: readonly CodeEditorCompletionMember[],
+  registry: readonly CodeEditorCompletionMember[],
+): CodeEditorCompletionMember[] {
+  const byName = new Map(parsed.map((member) => [member.name, member]));
+  for (const member of registry) byName.set(member.name, member);
+  const order = parsed.map((member) => member.name);
+  for (const member of registry) if (!order.includes(member.name)) order.push(member.name);
+  return order.map((name) => byName.get(name)!);
 }
 
 /**
@@ -372,13 +405,25 @@ export function buildAppSymbols(apps: AppsRegistry): CodeEditorCompletionSymbol[
  * Deliberately NOT included: Wren's own core (`System`, `Fiber`, `List`, …),
  * which has no machine-readable source here, and local variables.
  */
-export function buildCompletionScope(
-  apps: AppsRegistry,
+export function buildCompletionScope<T extends AppRegistryEntry>(
+  apps: Record<string, T>,
   stdlibSource: string,
 ): CodeEditorCompletionScope {
   const fromApps = buildAppSymbols(apps);
-  const appNames = new Set(fromApps.map((s) => s.name));
-  const fromStdlib = parseWrenSymbols(stdlibSource).filter((s) => !appNames.has(s.name));
-  const symbols = [...fromStdlib, ...fromApps].sort((a, b) => a.name.localeCompare(b.name));
+  const used = new Set<CodeEditorCompletionSymbol>();
+  const symbols = parseWrenSymbols(stdlibSource).map((symbol) => {
+    const match = fromApps.find((app) => app.name === symbol.name && !used.has(app));
+    if (!match) return symbol;
+    used.add(match);
+    // Registry verbs carry real descriptions; parsed members keep the
+    // Standard Suite forwarders the synthesizer adds to every app class.
+    return {
+      ...symbol,
+      detail: match.detail ?? symbol.detail,
+      members: mergeMembers(symbol.members, match.members),
+    };
+  });
+  for (const app of fromApps) if (!used.has(app)) symbols.push(app);
+  symbols.sort((a, b) => a.name.localeCompare(b.name));
   return { symbols };
 }

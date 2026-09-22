@@ -38,12 +38,13 @@ import {
 } from "../../document-window.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
-import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
+  libraryFrameNames,
   createScribeDiagnostics,
   createWrenErrorPrinter,
   type ScribeRuntimeState,
@@ -229,6 +230,7 @@ export function create() {
       ready: null,
       runErrors: null,
       libraryClasses: new Set<string>(),
+      loadLibraryNames: async () => libraryFrameNames((await loadCompletionScope()).symbols),
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),
@@ -266,7 +268,7 @@ export function create() {
   let completionScopePromise: Promise<ReturnType<typeof buildCompletionScope>> | null = null;
   function loadCompletionScope(): Promise<ReturnType<typeof buildCompletionScope>> {
     return (completionScopePromise ||= loadStdlibSource()
-      .then((source) => buildCompletionScope(APPS as AppsRegistry, source))
+      .then((source) => buildCompletionScope(APPS, source))
       .catch((e: unknown) => {
         // Completion is a convenience; a failed stdlib fetch must not stop
         // the editor from opening. Retry on the next window.
@@ -281,7 +283,7 @@ export function create() {
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
     void loadCompletionScope().then((scope) => {
-      entry.libraryClasses = new Set(scope.symbols.map((s) => s.name));
+      entry.libraryClasses = libraryFrameNames(scope.symbols);
       entry.view.setCompletions(scope);
     });
 

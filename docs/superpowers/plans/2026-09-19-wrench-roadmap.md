@@ -1,0 +1,113 @@
+# Wrench roadmap — shared infrastructure first, proven on existing apps
+
+**Status:** draft, awaiting review
+**Date:** 2026-09-19
+**Sequencing decision (Eric, 2026-09-19):** build every reusable piece Wrench
+needs as shared infrastructure, land each one by converting an app that
+already exists, and only then start the Wrench app. Wrench becomes assembly of
+parts that have already survived a real consumer and a reference-render diff.
+
+Design detail lives in the three sibling plans; this file is only the order.
+
+- [dock-layout.md](./2026-09-19-dock-layout.md) — `DockLayout`, `DocumentTabs`
+- [wrench-visual-basic-app.md](./2026-09-19-wrench-visual-basic-app.md) — the app
+- [wrench-vb6-parity.md](./2026-09-19-wrench-vb6-parity.md) — scope of record
+
+## Rules for every infrastructure step
+
+- One PR = the shared piece **plus** the existing app(s) converted onto it.
+  Never an infra-only PR with no consumer.
+- The converted app must look and behave the same at rest: reference render
+  from `origin/main` on a second port, screenshots read and compared, before
+  and after uploaded.
+- The hand-rolled code it replaces is **deleted** in the same PR.
+- New toolkit classes are named in `.claude/rules/gui-apps.md` in the same
+  change; public signatures stay DOM-free.
+- Steps are independent unless "needs" says otherwise — they can run in
+  parallel worktrees.
+- **`MdiArea` is app-specific, not an infrastructure step.** No existing app
+  has an MDI surface, so there is no proving consumer to convert in the same
+  PR. The widget lands with Wrench **F14** (its first consumer), and the
+  cascade/tile geometry is a tested leaf in that same PR. It is not a Track I
+  row and it is not an infra-only PR. The "existing-app consumer" rule and
+  the Track I definition of done do not apply to it.
+
+## Track I — infrastructure
+
+| # | Shared piece | Proven on (same PR) | Then adopted by | Needs |
+|---|---|---|---|---|
+| **I1a** (in progress) | **`CodeEditor` defaults** — CodeMirror re-vendor (`@codemirror/search`, `/autocomplete`, `/lint`); find/replace panel in OS chrome, bracket auto-close for every consumer; opt-in `.lineNumbers()`. [PR #1001](https://github.com/codebutler/pc/pull/1001) is open and unmerged, and it leaves I1b as a follow-up. This row is not done until that PR merges. (Indent/outdent already existed via `indentWithTab`.) | **Scribe** (gutter); Text + Spin get find/close-brackets for free | — | — |
+| **I1b** | **`CodeEditor.completions(scope)` + `.diagnostics([...])`** — closed-value setters; diagnostics carry 1-based lines, the renderer converts and clamps. | **Scribe** — completion fed by its Dictionary (`App.`, stdlib classes); Run errors become gutter marks, reusing its existing Wren error parsing | — | I1a |
+| **I2** | **Wren compile-only check** (spike, then helper in `js/wren/`): wrap source in an uncalled `Fn.new { … }` in a scratch VM. If the trick fails, record that and drop the row. | **Scribe** — syntax errors marked as you pause typing | droplets (pre-flight before register) | I1 |
+| **I3** | **`Console` widget** — scrolling output + prompt line + history, the REPL pane as a widget. | **Scribe** REPL pane; **droplets'** console window (`js/scripting/droplets.ts`) | Wrench Immediate window | — |
+| **I4** | **Scripting dictionary builder** hoisted from `js/apps/scribe/store.ts` to `js/scripting/` (pure move + tests). | **Scribe** | Wrench Object Browser | — |
+| **I5** | **`DocumentTabs`** | **Terminal** tab bar (incl. cross-window tab adoption) | Wrench center well | — |
+| **I6** | **`DockLayout` v1** + `DockPanelFrame` (tabs on top) | **Burst** — Properties + Layers panels; tool strip stays fixed. **The only existing app that migrates** (the other panel apps are meant to stay simple and keep `SplitView`) | Wrench | — |
+| **I8** | **`PropertyGrid`** | **Burst** Properties panel — replaces the hand-rolled rows in `panels.ts` (`colorInput`/`numberInput`/`sectionHead`) | Wrench Properties | I6 helps, not required |
+| **I9** | **`ColorPicker`** popover (palette grid + theme tokens + hex). Closes CLAUDE.md's `<input type="color">` known gap. | All four current native-color users: **Burst** (`panels.ts`), **Page**, **Slide**, **Buzz** | Wrench color props + Color Palette panel | — |
+| **I10** | **Body-sized window mount** (content-box `width`/`height`, or a `Window` content-size command) in `js/gui-app.ts` / `app-mount.ts`. | **Slide** Play mode — deletes its `+16` / `+44` magic numbers | Wrench run windows | — |
+| **I11** | **DockLayout D1** (auto-hide, per-mode layouts) and **D2** (floating) | **Burst** | Wrench run-mode layout | I6 |
+| **I12** | **SplitView / TabbedPane / ListDetail housekeeping** (self-grow, slot −1px baked in, **persisted visibility**, `TabbedPane` hosting panes, `ListDetail` defaults). This — not docking — is how the simple panel apps (Scribe, Spin, Viewer, Machines, Internals, Filer, Text…) get their fixes. | the 34 call sites, mechanically | — | — |
+| **I13** | Small toolkit gap found by the parity pass: vertical `Slider` | first caller that needs it (Amp/Groove volume) | Wrench F3 | — |
+| **I15** | **Print a widget subtree** on `sdk/platform/print.ts` | an existing app with something worth printing (Sheet or Calendar) | Wrench F13 | — |
+| **I14** | **`DesignSurface`** — proven on **Slide first** (decided 2026-09-19): Slide's object select / move / resize / create leave the renderer-owned `sdk/platform/slide-surface.ts` and run on the toolkit widget; text runs, the paint layer, and play mode stay where they are. The subtree non-focusable modifier (`SemanticsState.inert`, `Widget.inert`) lands in this same PR, with Slide as its proving consumer. I13 is only the vertical Slider (Wave 3). **Own design note first** (the slide contract bundles all of these), then: geometry leaf + tests → widget + Slide author mode (conversion, parity, and deletion of the replaced author path in one PR) → reference-render parity across card/background layers, paint mode, and Play. | **Slide** | Wrench F1 | — |
+
+`DesignSurface` is the largest Track I item and gates Wrench F1. It can run in
+parallel with everything else in Wave 1.
+
+## Track W — Wren runtime (unblocks the debugger, ends the freeze)
+
+`vendor/wren/` builds straight from upstream commit `99d2f0b`. Anything below
+the embedder shim needs a fork: create **`codebutler/wren`** and make it the
+source of record (same rule as wine-assembly/executor: fixes go to the fork,
+`build.sh` pins an exact fork commit, upstream is never contacted). **Approved 2026-09-19; Eric creates the repo.**
+
+| # | Piece | Proven on |
+|---|---|---|
+| **W0** | Run the Wren wasm under `bun test` (glue is `MODULARIZE`/ES6 with `FILESYSTEM=0` — likely only a loader shim). Unlocks executed tests for every Wren-side library (`Vb`, prelude, stdlib). | the existing `js/wren/stdlib/*.wren` get their first executed tests |
+| **W1** | **Worker-hosted VM, one worker per VM.** `js/wren/` gains a worker backend behind the same `createVM` surface; host calls cross by message, blocking ones through the SAB/`Atomics.wait` pattern the WASI bridge already uses. Each VM owns its worker, so `Atomics.wait` inside a blocking host call waits only that VM. A looping script no longer freezes the desktop, and one VM's modal dialog no longer stalls any other VM. | **Scribe** (an infinite loop stays killable), then droplets, Slide |
+| **W2** | **Debug hook** in the fork: per-line callback behind a flag, compiler-recorded local-name tables, fiber stack walk. Suspends through ASYNCIFY (or blocks the worker under W1). | **Scribe** gets breakpoints, step, locals first |
+| **W3** | **Watchdog** on W2's hook: instruction budget / wall clock → "not responding: End / Wait". | Scribe, droplets |
+
+W0 and W1 stand on their own merits and can start any time; W2 gates Wrench
+F18; W3 rides on W2.
+
+## Suggested order
+
+**Start: I1** (decided 2026-09-19).
+
+Wave 1 (parallel, no dependencies): **I1**, **I5**, **I6**, **I9**, **I10**, **I4**, **I14** (long pole — start its design note early)
+Wave 2: **I2**, **I3**, **I8**, **I12**
+Wave 3: **I11**, **I13**
+
+After Wave 2, Scribe has proven Wrench's code half (completing/diagnosing
+editor, console, object browser — on its existing SplitView layout) and Burst
+has proven its design half's chrome (docked tool panels, property grid, color
+picker). That is the proof.
+
+## Track F — Wrench, after Waves 1–2
+
+F4's Run is also gated on **W1** (one worker per VM). The code tab can be
+built against I1; Run does not interpret on the UI thread.
+
+Phases keep their numbers from the Wrench plan; what changes is how little
+each one has to invent.
+
+| Phase | Builds new | Assembles from Track I |
+|---|---|---|
+| F1 Designer skeleton | app spine, `form-model`, menubar | I14, I6, I5, I10 |
+| F2 Properties | specs per control, model undo, type-to-edit | I8 |
+| F3 Controls + Format | control modules, Format menu, Options | I9, I13 |
+| F4 Code + Run | `prelude`, `runtime`, Object/Procedure dropdowns | I1, I10, W1 |
+| F5 Depth + tools | events/methods, `MsgBox.show`, Watches | I1, I2, I3, I4 |
+| F6 Menus · F7 Projects · F8 Containers + graphics · F9 `.frm` import/export · F10 Make App | as planned | I11 for run-mode layout |
+| F11 Control arrays · F12 Groups/References/Components/Add-Ins · F15 UserControls · F16 Data + OLE · F17 Fidelity · F19 Collaboration | as planned | — |
+| F13 Print | `PrintForm`, `Printer` | I15 |
+| F14 MDI | `MdiArea` (app-specific; this PR is the consumer), MDIForm runtime, IDE option | — |
+| F18 Debugger | Debug menu, Locals, Call Stack | W2 (+W1) |
+
+## Definition of done for Track I
+
+Every row's proving app shipped on the shared piece with a clean
+reference-render comparison; the replaced hand-rolled code is gone; four gates
+green; one blog post per session in the same PR as that session's code.

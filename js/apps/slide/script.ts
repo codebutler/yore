@@ -97,6 +97,9 @@ export function createScriptSession(api: {
     beep: () => beep(),
     wait: (seconds: string) => sleep(Number(seconds) * 1000),
     answer: async (message: string) => {
+      // Screen modal, deliberately: a script's Slide.answer() usually runs
+      // during a presentation, where the deck is a body-mounted full-screen
+      // overlay rather than a window a sheet could attach to.
       const { alertDialog } = await import("../../dialog.ts");
       await alertDialog(String(message));
     },

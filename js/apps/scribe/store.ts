@@ -34,9 +34,9 @@ export function pathLabel(path: string | null | undefined): string {
 // So a compile error maps straight across, while a runtime error has to
 // borrow its line from the stack. Every interpret — stdlib bootstrap, the
 // REPL, and the editor — compiles into the module "main", so the innermost
-// frame of `App.launch(42)` is stdlib code with a stdlib line number: the
-// frame has to be attributed to the user's own source, not to whichever
-// library raised.
+// frames of `App.launch(42)` are unqualified stdlib signatures (`raise()`,
+// `launch(_)`) with stdlib line numbers. The blamed frame has to be the
+// user's own source, not whichever library raised.
 
 export const WREN_ERROR_COMPILE = 0;
 export const WREN_ERROR_RUNTIME = 1;
@@ -50,24 +50,53 @@ export interface WrenErrorRecord {
   readonly message: string;
 }
 
-/** A stack frame belongs to the user's source unless its function name is
- *  qualified by a class the completion scope knows about — those are the
- *  stdlib and synthesized app classes, i.e. library code. Wren names a
- *  top-level frame `(script)`, which is always the user's. */
-function isUserFrame(frameName: string, libraryClasses: ReadonlySet<string>): boolean {
-  const dot = frameName.indexOf(".");
-  if (dot <= 0) return true;
-  return !libraryClasses.has(frameName.slice(0, dot));
+/** Class names and member names from a completion scope. Unqualified stdlib
+ *  frames (`raise()`, `launch(_)`) match the member; a setter spelling is
+ *  `name=`. Private helpers are absent here — `isUserFrame` still treats an
+ *  unqualified trailing `_` or `=` as library plumbing. */
+export function libraryFrameNames(
+  symbols: readonly {
+    readonly name: string;
+    readonly members: readonly { readonly name: string; readonly detail?: string }[];
+  }[],
+): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const symbol of symbols) {
+    names.add(symbol.name);
+    for (const member of symbol.members) {
+      names.add(member.name);
+      if (member.detail?.includes("=(")) names.add(`${member.name}=`);
+    }
+  }
+  return names;
+}
+
+/** A stack frame belongs to the user's source unless it is library code.
+ *  `(script)` is the user's top-level frame. A qualified name is library
+ *  only when its class is a library class. An unqualified name is library
+ *  when it is a known member (`raise()`, `launch(_)`), or private-helper /
+ *  setter plumbing (`invoke_()`, `title=(_)`). A user method such as `go()`
+ *  is not library just because it has no dot. */
+function isUserFrame(frameName: string, libraryNames: ReadonlySet<string>): boolean {
+  if (frameName === "(script)" || frameName.startsWith("(script)")) return true;
+  const paren = frameName.indexOf("(");
+  const head = (paren >= 0 ? frameName.slice(0, paren) : frameName).trim();
+  if (!head) return true;
+  const dot = head.lastIndexOf(".");
+  if (dot > 0) return !libraryNames.has(head.slice(0, dot));
+  if (libraryNames.has(head)) return false;
+  if (head.endsWith("_") || head.includes("=")) return false;
+  return true;
 }
 
 /**
  * Map one Run's error records onto editor diagnostics.
  *
- * `libraryClasses` names the classes whose frames are library code (pass the
- * completion scope's symbol names). A runtime error is attributed to the
- * innermost frame that ISN'T library code, falling back to the outermost
- * frame — never to line 1, which a location-less record would otherwise be
- * clamped to.
+ * `libraryClasses` names the classes and methods whose frames are library
+ * code (pass `libraryFrameNames` of the completion scope). A runtime error is
+ * attributed to the innermost frame that ISN'T library code, falling back to
+ * the outermost frame — never to line 1, which a location-less record would
+ * otherwise be clamped to.
  */
 export function wrenErrorsToDiagnostics(
   records: readonly WrenErrorRecord[],
@@ -226,6 +255,8 @@ export interface ScribeRuntimeState {
   replCounter: number;
   runErrors: WrenErrorRecord[] | null;
   libraryClasses: ReadonlySet<string>;
+  /** Library frame names from the stdlib completion scope, once loaded. */
+  loadLibraryNames(): Promise<ReadonlySet<string>>;
   diagnostics: ReturnType<typeof createScribeDiagnostics>;
   errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
   view: {
@@ -314,10 +345,16 @@ export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
     if (entry.vmEpoch === epoch) {
       flushErrorPrinter(entry);
       entry.runErrors = null;
-      entry.vmBusy = false;
-      entry.view.setVmBusy(false);
-      const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
-      entry.diagnostics.finishRun(diagnosticRun, diagnostics);
+      // Library frames are only recognizable once the stdlib scope has
+      // loaded. A Run started before that fetch returns must still wait.
+      const libraryNames = await entry.loadLibraryNames();
+      if (entry.vmEpoch === epoch) {
+        entry.libraryClasses = libraryNames;
+        const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
+        entry.diagnostics.finishRun(diagnosticRun, diagnostics);
+        entry.vmBusy = false;
+        entry.view.setVmBusy(false);
+      }
     }
   }
 }

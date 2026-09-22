@@ -41,7 +41,6 @@ import {
   type DictGroup,
   type DictItem,
   type Snippet,
-  type AppsRegistry,
 } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 
@@ -135,7 +134,7 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
 }
 
 function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
-  const tree = buildDictionaryTree(APPS as AppsRegistry);
+  const tree = buildDictionaryTree(APPS);
   const list = new Box().grow().minH(0).scrollY().thinScrollbar();
   for (const group of tree) list.child(dictGroupView(group, onInsert));
   if (tree.length <= 1) {

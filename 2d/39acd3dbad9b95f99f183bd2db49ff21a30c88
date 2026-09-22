@@ -1,0 +1,23 @@
+js/apps/wine/wine-worker-shell.ts
+  s_05e56627220643::t_92d7fde4e2ff81 812-814
+js/dialog.ts
+  s_05e56627220643::t_92d7fde4e2ff81 106-115,204-210
+js/window-actions.ts
+  s_05e56627220643::t_92d7fde4e2ff81 158-159,161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2d39acd3dbad9b95f99f183bd2db49ff21a30c88",
+  "prompts": {},
+  "sessions": {
+    "s_05e56627220643": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

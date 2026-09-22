@@ -48,6 +48,8 @@ import {
   createWrenErrorPrinter,
   type ScribeRuntimeState,
   runEditor,
+  stopVM,
+  releaseVM,
   resetVM,
   submitReplLine,
 } from "./store.ts";
@@ -149,12 +151,7 @@ export function create() {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
       }
-      try {
-        entry.vm?.dispose();
-      } catch {
-        /* already gone */
-      }
-      entry.vm = null;
+      releaseVM(entry);
       entry.diagnostics.dispose();
       entry.view.destroyEditor();
     });
@@ -195,6 +192,7 @@ export function create() {
       (window) =>
         buildScribeView(window, {
           onRun: () => entry && runEditor(entry),
+          onStop: () => entry && stopVM(entry),
           onResetVm: () => entry && resetVM(entry),
           onClearOutput: () => entry?.view.clearOutput(),
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
@@ -223,6 +221,7 @@ export function create() {
       creator: (entryStat.creator as string | undefined) || null,
       vm: null,
       vmBusy: false,
+      vmEpoch: 0,
       replBuffer: "",
       replCounter: 0,
       saveTimer: null,

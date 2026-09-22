@@ -706,6 +706,18 @@ test("a slide-out resizes from the keyboard and its size persists", () => {
   expect(slideOut(again.dock, "Layers").state.layout.width).toEqual({ value: 208, unit: "px" });
 });
 
+test("pinning places the slide-out at least as large as the panel minimum", () => {
+  const right = mounted({ minWidth: 240, minHeight: 220 });
+  right.dock.pin("layers");
+  expect(slideOut(right.dock, "Layers").state.layout.width).toEqual({ value: 240, unit: "px" });
+  expect(right.dock.value().autoHideSize.layers).toBe(240);
+
+  const top = mounted({ minWidth: 240, minHeight: 220 });
+  top.dock.pin("layers", "top");
+  expect(slideOut(top.dock, "Layers").state.layout.height).toEqual({ value: 220, unit: "px" });
+  expect(top.dock.value().autoHideSize.layers).toBe(220);
+});
+
 test("an auto-hide resize honors the panel minimum on that edge", () => {
   const right = mounted({ minWidth: 150, minHeight: 120 });
   right.dock.pin("layers");

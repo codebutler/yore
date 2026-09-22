@@ -19,6 +19,13 @@ function texts(snapshot: RenderSnapshot): string[] {
   return found;
 }
 
+function titleIsClickable(snapshot: RenderSnapshot): boolean[] {
+  const found: boolean[] = [];
+  if (snapshot.kind === "window-title") found.push(snapshot.state.content.documentTitle === true);
+  for (const child of snapshot.children) found.push(...titleIsClickable(child));
+  return found;
+}
+
 test("a title menu shows the disclosure chevron without document chrome", () => {
   const withMenu = buildApplicationWindow(
     new Box(),
@@ -28,4 +35,6 @@ test("a title menu shows the disclosure chevron without document chrome", () => 
   const plain = buildApplicationWindow(new Box(), { name: "plain" }, { publishState() {} });
   expect(texts(withMenu.snapshot())).toContain("▾");
   expect(texts(plain.snapshot())).not.toContain("▾");
+  expect(titleIsClickable(withMenu.snapshot())).toEqual([true]);
+  expect(titleIsClickable(plain.snapshot())).toEqual([false]);
 });

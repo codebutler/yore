@@ -20,6 +20,11 @@ export interface WindowEffectsCompositor {
     readonly dy: number;
     readonly rgba: readonly [number, number, number, number];
   } | null;
+  /**
+   * Run `fn` right after each successful paint of the window's host — the one
+   * moment its bitmap is guaranteed current. Returns the unsubscribe.
+   */
+  readonly onHostPainted: (window: WindowHandle, fn: () => void) => () => void;
   readonly animationDuration: (baseMs: number) => number;
 }
 

@@ -1,0 +1,44 @@
+sdk/platform/renderer/icon-assets.ts
+  s_f3691552f57b49::t_3d8be08734e08e 117
+js/apps/filer/view.ts
+  s_f3691552f57b49::t_0e376085682ffb 27,99
+js/file-picker.ts
+  s_f3691552f57b49::t_50b9477d592d63 60,94,96,307,357-358,361
+  s_f3691552f57b49::t_70c4056bf7a8a8 31,469-470,480
+sdk/platform/renderer/icon-vectors.ts
+  s_f3691552f57b49::t_9cb8efd8337243 5981-5984,5987-6009
+  s_f3691552f57b49::t_3dfa352dd7cb28 5985-5986
+js/folder-view.ts
+  s_f3691552f57b49::t_4e4d14a95c9cca 71,1102
+  s_f3691552f57b49::t_70c4056bf7a8a8 579-584,895-900,950-953
+  s_f3691552f57b49::t_ec1b3bca09ef74 2-3,11,22-32,50,53,55,58,77-81,89,99-133,161,175,187-188
+  s_f3691552f57b49::t_226c765cb639eb 615,646-677,679-684,686-825,829-889,892-894,901-949,954-1030,1034,1039,1050,1066,1078,1088,1108-1109
+  s_f3691552f57b49::t_5f5dc56eb65e20 225-253,263,275-280,282-290,306,309-317,327
+  s_f3691552f57b49::t_e04eae44d97917 678,685,1042
+  s_f3691552f57b49::t_4319350447827e 826-828,890
+  s_f3691552f57b49::t_2a10933460120a 891
+img/icons/manifest.json
+  s_f3691552f57b49::t_3d8be08734e08e 2005
+js/apps/filer/filer-window.ts
+  s_f3691552f57b49::t_70c4056bf7a8a8 208-210
+  s_f3691552f57b49::t_0e376085682ffb 206-207,244-248,276
+  s_f3691552f57b49::t_4e4d14a95c9cca 249-275
+img/icons/yore/view-columns.svg
+  s_f3691552f57b49::t_6a4e96785321c9 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "32afd655d124025cf4ce651872d8e0de22141e10",
+  "prompts": {},
+  "sessions": {
+    "s_f3691552f57b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2489e3a8-57c7-4282-bab3-a0689705cea6",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

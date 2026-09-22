@@ -1,5 +1,6 @@
-// CommandButton — VB6's push button, on the toolkit `Button` (the OS-standard
-// face, so design and run paint identically in both themes).
+// Button — the push button (VB6's CommandButton, named for what it is), on
+// the toolkit `Button` (the OS-standard face, so design and run paint
+// identically in both themes).
 
 import { Button, buttonColor, foregroundColor } from "../../../../sdk/gui/toolkit.ts";
 import { applyAppearance } from "./appearance.ts";
@@ -12,11 +13,11 @@ import {
   type PropValue,
 } from "./types.ts";
 
-export const commandButton: ControlType = {
+export const button: ControlType = {
   type: "button",
-  label: "CommandButton",
+  label: "Button",
   icon: "wrench-button",
-  namePrefix: "Command",
+  namePrefix: "Button",
   defaultSize: { width: 100, height: 30 },
   minSize: { width: 20, height: 20 },
   props: [

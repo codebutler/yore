@@ -9,6 +9,7 @@ import {
   moveControls,
   nextName,
   documentFromRead,
+  migrateControlType,
   parseForm,
   pathLabel,
   renameControl,
@@ -108,6 +109,18 @@ describe("blankForm / parse / serialize", () => {
     );
   });
 
+  test("the pre-rename CommandButton spellings migrate to the Button type", () => {
+    for (const old of ["CommandButton", "commandButton", "command-button"]) {
+      const text = serializeForm(twoControls()).replace('"type": "button"', `"type": "${old}"`);
+      const doc = parseForm(text);
+      expect(doc.controls[0]?.type).toBe("button");
+      // The re-saved file carries the current id.
+      expect(serializeForm(doc)).toContain('"type": "button"');
+    }
+    expect(migrateControlType("label")).toBe("label");
+    expect(migrateControlType("gizmo")).toBe("gizmo");
+  });
+
   test("unknown control types are rejected with a readable error", () => {
     const text = serializeForm(twoControls()).replace('"type": "label"', '"type": "gizmo"');
     expect(() => parseForm(text)).toThrow(FormParseError);
@@ -178,10 +191,10 @@ describe("blankForm / parse / serialize", () => {
 describe("naming", () => {
   test("nextName counts per prefix and skips taken ordinals", () => {
     const doc = twoControls();
-    expect(nextName("button", doc.controls)).toBe("Command2");
+    expect(nextName("button", doc.controls)).toBe("Button2");
     expect(nextName("label", doc.controls)).toBe("Label2");
-    const renamed = renameControl(doc, "c_a", "Command3");
-    expect(nextName("button", renamed.controls)).toBe("Command1");
+    const renamed = renameControl(doc, "c_a", "Button3");
+    expect(nextName("button", renamed.controls)).toBe("Button1");
   });
 
   test("validateName enforces the Wren-capitalization rule and uniqueness", () => {
@@ -190,24 +203,24 @@ describe("naming", () => {
     expect(validateName("ok", doc.controls)).toMatch(/capital letter/);
     expect(validateName("1Up", doc.controls)).toMatch(/capital letter/);
     expect(validateName("My Button", doc.controls)).toMatch(/capital letter/);
-    expect(validateName("Command1", doc.controls, "c_b")).toMatch(/already a control/);
-    expect(validateName("Command1", doc.controls, "c_a")).toBeNull();
+    expect(validateName("Button1", doc.controls, "c_b")).toMatch(/already a control/);
+    expect(validateName("Button1", doc.controls, "c_a")).toBeNull();
     expect(validateName("Form1", doc.controls, null, "Form1")).toMatch(/form's name/);
   });
 
   test("renameControl throws the same readable reason", () => {
-    expect(() => renameControl(twoControls(), "c_b", "Command1")).toThrow(/already a control/);
+    expect(() => renameControl(twoControls(), "c_b", "Button1")).toThrow(/already a control/);
     const same = twoControls();
-    expect(renameControl(same, "c_a", "Command1")).toBe(same);
+    expect(renameControl(same, "c_a", "Button1")).toBe(same);
   });
 });
 
 describe("edit operations", () => {
   test("addControl names, sizes, and clamps a click-to-place; the registry's size is the default", () => {
     const { doc, control } = addControl(blankForm(), "button", { rect: { x: 40, y: 60 } });
-    expect(control.name).toBe("Command1");
+    expect(control.name).toBe("Button1");
     expect(control).toMatchObject({ x: 40, y: 60, width: 100, height: 30, tabIndex: 0 });
-    expect(control.props).toMatchObject({ caption: "Command1", enabled: true, visible: true });
+    expect(control.props).toMatchObject({ caption: "Button1", enabled: true, visible: true });
     expect(doc.controls).toEqual([control]);
     expect(controlType("button").defaultSize).toEqual({ width: 100, height: 30 });
   });
@@ -249,7 +262,7 @@ describe("edit operations", () => {
 
   test("setProp / setCode / setFormProp are identity-preserving no-ops when unchanged", () => {
     const doc = twoControls();
-    expect(setProp(doc, "c_a", "caption", "Command1")).toBe(doc);
+    expect(setProp(doc, "c_a", "caption", "Button1")).toBe(doc);
     expect(setProp(doc, "c_a", "caption", "Go").controls[0]?.props.caption).toBe("Go");
     expect(setCode(doc, doc.code)).toBe(doc);
     expect(setCode(doc, "x").code).toBe("x");
@@ -273,7 +286,7 @@ describe("presentation", () => {
   test("selectionLabel narrates the form, one control, or a count", () => {
     const doc = twoControls();
     expect(selectionLabel(doc, [])).toBe("Form1 — 480 × 320");
-    expect(selectionLabel(doc, ["c_a"])).toBe("Command1 — 40, 60 × 100 × 30");
+    expect(selectionLabel(doc, ["c_a"])).toBe("Button1 — 40, 60 × 100 × 30");
     expect(selectionLabel(doc, ["c_a", "c_b"])).toBe("2 controls selected");
     expect(selectionLabel(doc, ["gone"])).toBe("Form1 — 480 × 320");
   });
@@ -283,7 +296,7 @@ describe("presentation", () => {
     expect(pathLabel(null)).toBe("Untitled.wrench");
   });
 
-  test("the registry ships exactly Label and CommandButton in Toolbox order", () => {
+  test("the registry ships exactly Label and Button in Toolbox order", () => {
     expect(CONTROL_TYPES.map((k) => k.type)).toEqual(["label", "button"]);
     for (const kind of CONTROL_TYPES) {
       expect(kind.events[0]?.name).toBe("Click");

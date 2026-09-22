@@ -110,7 +110,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   for (const tip of ["Undo", "Redo", "Delete", "Toolbox", "Properties", "Wrench Help"])
     expect(tips).toContain(tip);
   expect(descendants(s.view.root).some((n) => n instanceof MenuButton)).toBe(false);
-  for (const row of ["Pointer", "Label", "CommandButton"]) expect(all).toContain(row);
+  for (const row of ["Pointer", "Label", "Button"]) expect(all).toContain(row);
   expect(all).toContain("Toolbox");
   expect(all).toContain("Form1 [Design]");
   expect(all).toContain("Form1 — 480 × 320");
@@ -123,18 +123,18 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
 test("click-to-place and draw-to-size land in the model as real retained control widgets", () => {
   const s = setup();
   s.store.armCreate("button");
-  expect(texts(s.view.root)).toContain("Click or drag on the form to place a CommandButton");
+  expect(texts(s.view.root)).toContain("Click or drag on the form to place a Button");
   s.pointer("down", 43, 61);
   s.pointer("up", 43, 61);
   const [button] = s.store.doc.get().controls;
-  expect(button).toMatchObject({ name: "Command1", x: 40, y: 60, width: 100, height: 30 });
+  expect(button).toMatchObject({ name: "Button1", x: 40, y: 60, width: 100, height: 30 });
   expect(s.store.tool.get()).toEqual({ kind: "pointer" });
   expect(s.store.selection.get()).toEqual([button!.id]);
-  expect(texts(s.view.root)).toContain("Command1 — 40, 60 × 100 × 30");
+  expect(texts(s.view.root)).toContain("Button1 — 40, 60 × 100 × 30");
   // The wrapper hosts a real Button widget carrying the caption.
   expect(s.wrappers()).toHaveLength(1);
   const buttonNode = descendants(s.wrappers()[0]!).find((n) => n.kind === "button");
-  expect(buttonNode?.state.content.text).toBe("Command1");
+  expect(buttonNode?.state.content.text).toBe("Button1");
   expect(s.wrappers()[0]!.state.semantics.inert).toBe(true);
 
   s.store.armCreate("label");
@@ -256,9 +256,9 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
     "ToolTipText",
   ])
     expect(after).toContain(label);
-  expect((gridEditor(s, "(Name)") as Input).getValue()).toBe("Command1");
+  expect((gridEditor(s, "(Name)") as Input).getValue()).toBe("Button1");
   expect((gridEditor(s, "Left") as Input).getValue()).toBe("40");
-  expect(after).toContain("Command1  CommandButton");
+  expect(after).toContain("Button1  Button");
 
   // Selecting a row shows its description; the key sticks across objects.
   s.store.propertyKey.set("caption");
@@ -284,8 +284,8 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.renderer.emit({ type: "change", id: caption.id, value: "Go", checked: null });
   expect(s.store.doc.get().controls[0]?.props.caption).toBe("Go");
   s.store.history.undo();
-  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Command1");
-  expect(button?.state.content.text).toBe("Command1");
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Button1");
+  expect(button?.state.content.text).toBe("Button1");
   s.store.history.undo();
   expect(s.store.doc.get().controls).toHaveLength(0);
   expect(s.store.history.undo()).toBe(false);
@@ -294,8 +294,8 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.store.selection.set([s.store.doc.get().controls[0]!.id]);
   const name = gridEditor(s, "(Name)")!;
   s.renderer.emit({ type: "change", id: name.id, value: "bad name", checked: null });
-  expect(s.store.doc.get().controls[0]?.name).toBe("Command1");
-  expect((name as Input).getValue()).toBe("Command1");
+  expect(s.store.doc.get().controls[0]?.name).toBe("Button1");
+  expect((name as Input).getValue()).toBe("Button1");
   s.view.dispose();
 });
 
@@ -316,7 +316,7 @@ test("type-to-edit lands the typed key in Caption; keys in a field never reach t
   // Undo/redo chords from the designer.
   s.renderer.emit({ type: "change", id: gridEditor(s, "Caption")!.id, value: "G", checked: null });
   expect(s.key("z", { meta: true }).handled).toBe(true);
-  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Command1");
+  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Button1");
   s.view.dispose();
 });
 

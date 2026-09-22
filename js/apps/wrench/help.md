@@ -17,15 +17,15 @@ save the whole project as one `.wrench` file.
 - `Delete` (or `Backspace`) removes the selection; `Ctrl/⌘-A` selects every
   control.
 - The status bar reads out the selection's name and geometry
-  (`Command1 — 40, 60 × 100 × 30`) or the form's size.
+  (`Button1 — 40, 60 × 100 × 30`) or the form's size.
 
 ## Controls
 
 - **Label** — static text (`Label1`, `Label2`, …).
-- **CommandButton** — a push button (`Command1`, `Command2`, …).
+- **Button** — a push button (`Button1`, `Button2`, …).
 
 Controls are named automatically. Names start with a capital letter because
-that is how code will reach them later (`Command1_Click`).
+that is how code will reach them later (`Button1_Click`).
 
 ## Toolbar
 

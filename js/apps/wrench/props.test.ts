@@ -88,12 +88,12 @@ describe("valuesFor", () => {
   test("reads spec fields and props, null colours as blank", () => {
     const { values, mixed } = valuesFor(doc(), ["c_a"]);
     expect(values).toMatchObject({
-      name: "Command1",
+      name: "Button1",
       left: 40,
       top: 60,
       width: 100,
       height: 30,
-      caption: "Command1",
+      caption: "Button1",
       enabled: true,
       backColor: "",
       fontSize: 14,
@@ -112,7 +112,7 @@ describe("valuesFor", () => {
     const { values, mixed } = valuesFor(doc(), ["c_a", "c_c"]);
     expect([...mixed].sort()).toEqual(["caption", "left", "tabIndex", "top"]);
     expect(values.enabled).toBe(true);
-    expect(values.caption).toBe("Command1");
+    expect(values.caption).toBe("Button1");
   });
 });
 
@@ -165,7 +165,7 @@ describe("applyPropertyEdit", () => {
 
   test("an unchanged edit keeps the document identity", () => {
     const d = doc();
-    expect(applyPropertyEdit(d, ["c_a"], "caption", "Command1")).toBe(d);
+    expect(applyPropertyEdit(d, ["c_a"], "caption", "Button1")).toBe(d);
     expect(applyPropertyEdit(d, [], "width", 480)).toBe(d);
   });
 });

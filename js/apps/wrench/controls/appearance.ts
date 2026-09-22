@@ -1,6 +1,6 @@
 // The common-prop → widget-style mapping every visual control shares. One
 // place, so ForeColor/BackColor/Font/ToolTip paint the same on a Label as on
-// a CommandButton (and, in F4, the same at run time as at design time).
+// a Button (and, in F4, the same at run time as at design time).
 
 import {
   hexColor,

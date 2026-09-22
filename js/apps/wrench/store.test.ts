@@ -117,7 +117,7 @@ describe("createWrenchStore", () => {
     expect(store.selection.get()).toEqual([]);
     expect(store.tool.get()).toEqual({ kind: "pointer" });
     expect(edits).toBe(0);
-    expect(store.serialize()).toContain('"name": "Command1"');
+    expect(store.serialize()).toContain('"name": "Button1"');
     expect(() => store.armCreate("gizmo")).toThrow(/Unknown control type/);
   });
 });
@@ -193,12 +193,12 @@ describe("history", () => {
     store.editProperty({ key: "caption", value: "Go", phase: "commit" });
     expect(store.doc.get().controls[0]?.props.caption).toBe("Go");
     store.history.undo();
-    expect(store.doc.get().controls[0]?.props.caption).toBe("Command1");
+    expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
     // An unchanged commit records nothing.
     store.history.redo();
     store.editProperty({ key: "caption", value: "Go", phase: "commit" });
     store.history.undo();
-    expect(store.doc.get().controls[0]?.props.caption).toBe("Command1");
+    expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
   });
 
   test("a rejected value returns the message and puts the document back", () => {
@@ -208,11 +208,11 @@ describe("history", () => {
     expect(store.editProperty({ key: "name", value: "go", phase: "commit" })).toMatch(
       /capital letter/,
     );
-    expect(store.doc.get().controls[0]?.name).toBe("Command1");
+    expect(store.doc.get().controls[0]?.name).toBe("Button1");
     expect(store.history.canUndo()).toBe(false);
     expect(store.editProperty({ key: "name", value: "Go", phase: "commit" })).toBeNull();
     expect(store.doc.get().controls[0]?.name).toBe("Go");
-    expect(store.objects.get().map((o) => o.label)).toEqual(["Form1  Form", "Go  CommandButton"]);
+    expect(store.objects.get().map((o) => o.label)).toEqual(["Form1  Form", "Go  Button"]);
     expect(store.status.get()).toBe("Go — 40, 60 × 100 × 30");
   });
 

@@ -79,8 +79,9 @@ import type {
 } from "./types.ts";
 import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
-import { printRichText, richTextOptions } from "./rich-text-recipes.ts";
+import { richTextOptions } from "./rich-text-recipes.ts";
 import { pdfBytesFromTallElement } from "../pdf-raster.ts";
+import { printSubtree } from "../print.ts";
 import { CodeEditorSurface } from "../code-editor.ts";
 import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
@@ -2732,7 +2733,14 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     setAttribute(element, "max", changes.max?.toString());
 }
 
-function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>): void {
+function applySemantics(
+  element: HTMLElement,
+  changes: Partial<SemanticsState>,
+  subtree: HTMLElement,
+): void {
+  // Composite controls put ordinary semantics on their inner native peer;
+  // inert belongs on the wrapper so labels and all descendants are covered.
+  if ("inert" in changes) subtree.inert = changes.inert ?? false;
   if ("capturesInput" in changes) {
     element.toggleAttribute("data-capture-input", changes.capturesInput ?? false);
   }
@@ -2866,7 +2874,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   applyContent(attachment, snapshot.state.content);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
     const { checked: _checked, ...ordinary } = snapshot.state.semantics;
-    applySemantics(nativeControl(attachment), ordinary);
+    applySemantics(nativeControl(attachment), ordinary, attachment.element);
   } else if (attachment.kind === "slider") {
     const {
       valueNow: _valueNow,
@@ -2874,8 +2882,8 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
       valueMax: _valueMax,
       ...ordinary
     } = snapshot.state.semantics;
-    applySemantics(nativeControl(attachment), ordinary);
-  } else applySemantics(nativeControl(attachment), snapshot.state.semantics);
+    applySemantics(nativeControl(attachment), ordinary, attachment.element);
+  } else applySemantics(nativeControl(attachment), snapshot.state.semantics, attachment.element);
   applyInteractions(tree, attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
@@ -3923,9 +3931,6 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "rect", value: surface.hostRect() },
       };
-    case "print":
-      printRichText(profile, surface.contentHost());
-      return { type: "none" };
     case "export-pdf":
       return {
         type: "rich-text",
@@ -5724,7 +5729,7 @@ export class DomWidgetRenderer
             "checked" in patch.changes
           ) {
             const { checked: _checked, ...ordinary } = patch.changes;
-            applySemantics(nativeControl(current), ordinary);
+            applySemantics(nativeControl(current), ordinary, current.element);
           } else if (current.kind === "slider") {
             const {
               valueNow: _valueNow,
@@ -5732,13 +5737,13 @@ export class DomWidgetRenderer
               valueMax: _valueMax,
               ...ordinary
             } = patch.changes;
-            applySemantics(nativeControl(current), ordinary);
+            applySemantics(nativeControl(current), ordinary, current.element);
             if (current.sliderIsolation)
               isolateSlider(current, {
                 disabled: false,
                 tabIndex: "tabIndex" in ordinary || "focusable" in ordinary,
               });
-          } else applySemantics(nativeControl(current), patch.changes);
+          } else applySemantics(nativeControl(current), patch.changes, current.element);
           break;
         case "interactions":
           applyInteractions(tree, current, patch.changes);
@@ -5802,6 +5807,9 @@ export class DomWidgetRenderer
         });
         return { type: "none" };
       }
+      case "print":
+        printSubtree(element, command.options);
+        return { type: "none" };
       case "read-text-selection": {
         const text = textControl(control);
         const start = text?.selectionStart;

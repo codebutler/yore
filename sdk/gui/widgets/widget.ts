@@ -1486,6 +1486,16 @@ export class Widget extends WidgetNode {
     return this.state.layout.hidden === true;
   }
 
+  /** Exclude this entire subtree from focus, interaction and accessibility,
+   * without changing its appearance or descendants' own enabled state. */
+  inert(on = true): this {
+    return this.semantics({ inert: on });
+  }
+
+  bindInert(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.inert(value.get())));
+  }
+
   tabIndex(value: number): this {
     return this.semantics({ tabIndex: value, focusable: value >= 0 });
   }

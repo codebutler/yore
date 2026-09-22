@@ -239,12 +239,22 @@ export class PropertyEditError extends Error {
   override readonly name = "PropertyEditError";
 }
 
-function coerce(spec: PropSpec, value: GridValue): PropValue {
+function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
   switch (spec.kind) {
     case "number": {
       const n = Number(value);
       if (!Number.isFinite(n)) throw new PropertyEditError(`${spec.label} must be a number.`);
       let out = Math.round(n);
+      // A commit lands inside the range. A preview of a not-yet-finished
+      // number (the "1" in "12") must not be rewritten to the floor, or the
+      // grid echoes that floor back into the focused field.
+      if (!clamp) {
+        if (spec.min !== undefined && out < spec.min)
+          throw new PropertyEditError(`${spec.label} is below ${spec.min}.`);
+        if (spec.max !== undefined && out > spec.max)
+          throw new PropertyEditError(`${spec.label} is above ${spec.max}.`);
+        return out;
+      }
       if (spec.min !== undefined) out = Math.max(spec.min, out);
       if (spec.max !== undefined) out = Math.min(spec.max, out);
       return out;
@@ -280,11 +290,12 @@ export function applyPropertyEdit(
   ids: readonly string[],
   key: string,
   value: GridValue,
+  phase: "preview" | "commit" = "commit",
 ): FormDoc {
   const specs = specsFor(doc, ids);
   const spec = specs.find((p) => p.key === key);
   if (!spec) return doc;
-  const next = coerce(spec, value);
+  const next = coerce(spec, value, phase !== "preview");
   const controls = selectedControls(doc, ids);
   if (!controls.length) {
     switch (key) {
@@ -353,6 +364,13 @@ export function applyPropertyEdit(
             if (other.type === "radio" && other.id !== control.id)
               out = setProp(out, other.id, "value", false);
     }
+  }
+  // resizeControl / setFormProp clamp on their own. A preview that would
+  // come back as a different number is not applied, so the field can keep
+  // the digits the user has typed so far.
+  if (phase === "preview") {
+    const echoed = readProp(out, selectedControls(out, ids)[0] ?? null, key);
+    if (echoed !== next) return doc;
   }
   return out;
 }

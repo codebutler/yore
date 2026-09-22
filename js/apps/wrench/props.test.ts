@@ -162,6 +162,24 @@ describe("applyPropertyEdit", () => {
     expect(applyPropertyEdit(d, ["c_a"], "nope", 1)).toBe(d);
   });
 
+  test("a preview keeps a not-yet-finished number instead of clamping it", () => {
+    // F3 folded FontSize into the Font row; MaxLength (min 0) is the
+    // bounded number row a TextBox still has.
+    const d = addControl(doc(), "textbox", { rect: { x: 0, y: 200 }, id: "c_t" }).doc;
+    expect(() => applyPropertyEdit(d, ["c_t"], "maxLength", -1, "preview")).toThrow(
+      PropertyEditError,
+    );
+    expect(
+      controlById(applyPropertyEdit(d, ["c_t"], "maxLength", -1), "c_t")?.props.maxLength,
+    ).toBe(0);
+    expect(applyPropertyEdit(d, ["c_a"], "width", 8, "preview")).toBe(d);
+    expect(controlById(applyPropertyEdit(d, ["c_a"], "width", 8), "c_a")?.width).toBe(20);
+    expect(
+      controlById(applyPropertyEdit(d, ["c_t"], "maxLength", 12, "preview"), "c_t")?.props
+        .maxLength,
+    ).toBe(12);
+  });
+
   test("an unchanged edit keeps the document identity", () => {
     const d = doc();
     expect(applyPropertyEdit(d, ["c_a"], "caption", "Button1")).toBe(d);

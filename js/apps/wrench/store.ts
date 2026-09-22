@@ -136,6 +136,8 @@ export interface WrenchStore {
   /** The status-bar readout. */
   readonly status: ReadSignal<string>;
   readonly history: WrenchHistory;
+  /** Bumped when undo/redo discards an in-progress property draft. */
+  readonly editorEpoch: ReadSignal<number>;
 
   // ── Properties window ────────────────────────────────────────────────
   readonly propsView: Signal<PropsView>;
@@ -399,6 +401,19 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
 
   // Property edit in flight: the document as it was before the first preview.
   let editBase: { key: string; doc: FormDoc } | null = null;
+  // Bumped after undo/redo so a drafted field drops its keystrokes. The grid
+  // skips values echoes while drafting; without this the field would keep the
+  // preview and a later commit would write it back.
+  const editorEpoch = signal(0);
+
+  /** Drop an in-flight property preview without recording a step. */
+  function dropPreview(): void {
+    if (!editBase) return;
+    const base = editBase.doc;
+    editBase = null;
+    commit(base);
+    refresh.set(refresh.get() + 1);
+  }
 
   return {
     doc,
@@ -410,11 +425,24 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     formSize: computed(() => ({ width: doc.get().form.width, height: doc.get().form.height })),
     formName: computed(() => doc.get().form.name),
     status: computed(() => selectionLabel(doc.get(), selection.get())),
+    editorEpoch,
     history: {
       canUndo: () => history.canUndo(),
       canRedo: () => history.canRedo(),
-      undo: () => history.undo(),
-      redo: () => history.redo(),
+      // A preview is not a step. Undo/redo first put the last commit back, so
+      // the live preview is not what lands on the redo stack.
+      undo: () => {
+        dropPreview();
+        const restored = history.undo();
+        editorEpoch.set(editorEpoch.get() + 1);
+        return restored;
+      },
+      redo: () => {
+        dropPreview();
+        const restored = history.redo();
+        editorEpoch.set(editorEpoch.get() + 1);
+        return restored;
+      },
       sync: () => history.sync(),
     },
 
@@ -436,7 +464,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (phase === "preview") {
         editBase ??= { key, doc: doc.get() };
         try {
-          commit(applyPropertyEdit(doc.get(), ids, key, value));
+          commit(applyPropertyEdit(doc.get(), ids, key, value, "preview"));
         } catch {
           // A half-typed value that does not parse yet is not an error.
         }

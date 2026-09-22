@@ -36,6 +36,7 @@ import {
   computed,
   effect,
   signal,
+  untrack,
   buttonColor as bgButton,
   foregroundColor as fg,
   hexColor,
@@ -55,6 +56,7 @@ import {
   type FormatGroup,
 } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
+import { HEX_COLOR } from "./controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { FORM_MIN, controlById } from "./form-model.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
@@ -178,6 +180,14 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       const message = store.editProperty(edit);
       if (message) opts.onRejected(message);
     });
+  grid.own(
+    effect(() => {
+      const epoch = store.editorEpoch.get();
+      untrack(() => {
+        if (epoch > 0) grid.abandonDraft();
+      });
+    }),
+  );
   const gridScroll = new Box().flexCol().grow().minH(0).scrollY().child(grid);
   const descriptionTitle = new Label()
     .weight(700)
@@ -239,7 +249,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   // The form paints the window colour (or its own BackColor).
   effect(() => {
     const color = store.doc.get().form.backColor;
-    surface.bg(color ? hexColor(color) : bgWindow());
+    // A file can carry a colour hexColor refuses. Paint the theme instead of
+    // throwing out of this effect, which would leave the artboard blank.
+    surface.bg(color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow());
   });
 
   // The form on Brush's sunken client area, with its right/bottom/corner

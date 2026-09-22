@@ -396,6 +396,15 @@ function num(value: unknown, what: string): number {
   return value;
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** A missing or non-hex colour is the theme, so paint never sees a bad string. */
+function formBackColor(value: unknown): string | null {
+  if (value == null) return null;
+  const text = str(value, "form.backColor");
+  return HEX_COLOR.test(text) ? text : null;
+}
+
 function str(value: unknown, what: string): string {
   if (typeof value !== "string") throw new FormParseError(`${what} must be a string.`);
   return value;
@@ -491,7 +500,7 @@ export function parseForm(text: string): FormDoc {
     width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
     height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
     resizable: raw.form.resizable === undefined ? blank.resizable : Boolean(raw.form.resizable),
-    backColor: raw.form.backColor == null ? null : str(raw.form.backColor, "form.backColor"),
+    backColor: formBackColor(raw.form.backColor),
     locked: raw.form.locked === true,
   };
   if (!NAME_RE.test(form.name))

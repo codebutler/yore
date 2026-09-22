@@ -333,7 +333,7 @@ function parseMember(
   } else if (t?.text === "(") {
     const close = matching(tokens, after, "(", ")");
     params = [...params, ...paramsBetween(tokens, after + 1, close)];
-    if (kind !== "setter") kind = "method";
+    kind = "method";
     after = close + 1;
   }
   if (isConstruct) kind = "constructor";

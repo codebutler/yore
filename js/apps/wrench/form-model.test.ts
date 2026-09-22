@@ -1,0 +1,273 @@
+import { describe, expect, test } from "bun:test";
+import {
+  FORM_MIN,
+  FormParseError,
+  addControl,
+  blankForm,
+  controlById,
+  deleteControls,
+  moveControls,
+  nextName,
+  parseForm,
+  pathLabel,
+  renameControl,
+  resizeControl,
+  selectionLabel,
+  serializeForm,
+  setCode,
+  setFormProp,
+  setProp,
+  validateName,
+  type FormDoc,
+} from "./form-model.ts";
+import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
+
+function twoControls(): FormDoc {
+  const a = addControl(blankForm(), "button", { rect: { x: 40, y: 60 }, id: "c_a" });
+  const b = addControl(a.doc, "label", {
+    rect: { x: 200, y: 100, width: 80, height: 40 },
+    id: "c_b",
+  });
+  return b.doc;
+}
+
+describe("blankForm / parse / serialize", () => {
+  test("a blank form is Form1 480×320 with the class shell", () => {
+    const doc = blankForm();
+    expect(doc.form).toEqual({
+      name: "Form1",
+      caption: "Form1",
+      width: 480,
+      height: 320,
+      resizable: true,
+      backColor: null,
+    });
+    expect(doc.controls).toEqual([]);
+    expect(doc.code).toBe("class Form1 is Form {\n}\n");
+  });
+
+  test("an empty body parses to the blank form (the manifest's defaultRecord starts empty)", () => {
+    expect(parseForm("")).toEqual(blankForm());
+    expect(parseForm("  \n")).toEqual(blankForm());
+  });
+
+  test("serialize → parse round-trips byte-identically", () => {
+    const doc = twoControls();
+    const text = serializeForm(doc);
+    expect(parseForm(text)).toEqual(doc);
+    expect(serializeForm(parseForm(text))).toBe(text);
+  });
+
+  test("serialization has a stable key order and a trailing newline", () => {
+    const text = serializeForm(twoControls());
+    expect(text.endsWith("}\n")).toBe(true);
+    const keys = Object.keys(JSON.parse(text));
+    expect(keys).toEqual(["version", "form", "controls", "code"]);
+    const control = JSON.parse(text).controls[0];
+    expect(Object.keys(control)).toEqual([
+      "id",
+      "type",
+      "name",
+      "x",
+      "y",
+      "width",
+      "height",
+      "tabIndex",
+      "props",
+    ]);
+    expect(Object.keys(control.props)).toEqual(["caption", "enabled", "visible"]);
+  });
+
+  test("props serialize in a fixed order regardless of insertion order", () => {
+    const doc = twoControls();
+    const reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "caption", "Go");
+    expect(Object.keys(JSON.parse(serializeForm(reordered)).controls[0].props)).toEqual([
+      "caption",
+      "enabled",
+      "visible",
+    ]);
+  });
+
+  test("unknown control types are rejected with a readable error", () => {
+    const text = serializeForm(twoControls()).replace('"type": "label"', '"type": "gizmo"');
+    expect(() => parseForm(text)).toThrow(FormParseError);
+    expect(() => parseForm(text)).toThrow(/Unknown control type "gizmo"/);
+  });
+
+  test("bad JSON, non-objects, and foreign versions are rejected", () => {
+    expect(() => parseForm("{nope")).toThrow(/Not a Wrench project/);
+    expect(() => parseForm("[1]")).toThrow(/not an object/);
+    expect(() => parseForm('{"version": 2, "form": {}}')).toThrow(/version 2/);
+    expect(() => parseForm('{"version": 1, "form": {"name": "form1"}}')).toThrow(
+      /not a valid name/,
+    );
+    expect(() => parseForm('{"version": 1, "form": {}, "controls": {}}')).toThrow(
+      /must be an array/,
+    );
+  });
+
+  test("missing optional fields take defaults; unknown props survive", () => {
+    const doc = parseForm(
+      JSON.stringify({
+        version: 1,
+        form: { width: 300, height: 200 },
+        controls: [
+          {
+            id: "x",
+            type: "button",
+            name: "Go",
+            x: 1,
+            y: 2,
+            width: 50,
+            height: 25,
+            props: { extra: "keep" },
+          },
+        ],
+      }),
+    );
+    expect(doc.form.name).toBe("Form1");
+    expect(doc.form.resizable).toBe(true);
+    expect(doc.code).toBe("class Form1 is Form {\n}\n");
+    expect(doc.controls[0]?.tabIndex).toBe(0);
+    expect(doc.controls[0]?.props).toEqual({
+      caption: "Go",
+      enabled: true,
+      visible: true,
+      extra: "keep",
+    });
+  });
+
+  test("duplicate control ids are rejected; form size floors at FORM_MIN", () => {
+    const dup = JSON.stringify({
+      version: 1,
+      form: {},
+      controls: [
+        { id: "x", type: "button", name: "A", x: 0, y: 0, width: 50, height: 25 },
+        { id: "x", type: "button", name: "B", x: 0, y: 0, width: 50, height: 25 },
+      ],
+    });
+    expect(() => parseForm(dup)).toThrow(/Duplicate control id/);
+    const tiny = parseForm(JSON.stringify({ version: 1, form: { width: 1, height: 1 } }));
+    expect(tiny.form.width).toBe(FORM_MIN.width);
+    expect(tiny.form.height).toBe(FORM_MIN.height);
+  });
+});
+
+describe("naming", () => {
+  test("nextName counts per prefix and skips taken ordinals", () => {
+    const doc = twoControls();
+    expect(nextName("button", doc.controls)).toBe("Command2");
+    expect(nextName("label", doc.controls)).toBe("Label2");
+    const renamed = renameControl(doc, "c_a", "Command3");
+    expect(nextName("button", renamed.controls)).toBe("Command1");
+  });
+
+  test("validateName enforces the Wren-capitalization rule and uniqueness", () => {
+    const doc = twoControls();
+    expect(validateName("Ok_1", doc.controls)).toBeNull();
+    expect(validateName("ok", doc.controls)).toMatch(/capital letter/);
+    expect(validateName("1Up", doc.controls)).toMatch(/capital letter/);
+    expect(validateName("My Button", doc.controls)).toMatch(/capital letter/);
+    expect(validateName("Command1", doc.controls, "c_b")).toMatch(/already a control/);
+    expect(validateName("Command1", doc.controls, "c_a")).toBeNull();
+    expect(validateName("Form1", doc.controls, null, "Form1")).toMatch(/form's name/);
+  });
+
+  test("renameControl throws the same readable reason", () => {
+    expect(() => renameControl(twoControls(), "c_b", "Command1")).toThrow(/already a control/);
+    const same = twoControls();
+    expect(renameControl(same, "c_a", "Command1")).toBe(same);
+  });
+});
+
+describe("edit operations", () => {
+  test("addControl names, sizes, and clamps a click-to-place; the registry's size is the default", () => {
+    const { doc, control } = addControl(blankForm(), "button", { rect: { x: 40, y: 60 } });
+    expect(control.name).toBe("Command1");
+    expect(control).toMatchObject({ x: 40, y: 60, width: 100, height: 30, tabIndex: 0 });
+    expect(control.props).toEqual({ caption: "Command1", enabled: true, visible: true });
+    expect(doc.controls).toEqual([control]);
+    expect(controlType("button").defaultSize).toEqual({ width: 100, height: 30 });
+  });
+
+  test("addControl keeps a draw-to-size rect, clamped to the form and the type's minimum", () => {
+    const drawn = addControl(blankForm(), "label", {
+      rect: { x: 450, y: 300, width: 200, height: 2 },
+    });
+    expect(drawn.control).toMatchObject({ x: 280, y: 300, width: 200, height: 10 });
+    const edge = addControl(blankForm(), "button", { rect: { x: 470, y: 310 } });
+    expect(edge.control).toMatchObject({ x: 380, y: 290, width: 100, height: 30 });
+  });
+
+  test("moveControls keeps untouched controls by reference and clamps to the form", () => {
+    const doc = twoControls();
+    const moved = moveControls(doc, ["c_a"], 10, -100);
+    expect(controlById(moved, "c_a")).toMatchObject({ x: 50, y: 0 });
+    expect(controlById(moved, "c_b")).toBe(controlById(doc, "c_b")!);
+    expect(moveControls(doc, ["c_a"], 0, 0)).toBe(doc);
+    expect(moveControls(doc, ["nope"], 5, 5)).toBe(doc);
+  });
+
+  test("resizeControl clamps to the minimum size and the form; no-op returns the same doc", () => {
+    const doc = twoControls();
+    const resized = resizeControl(doc, "c_a", { x: 40, y: 60, width: 5, height: 5 });
+    expect(controlById(resized, "c_a")).toMatchObject({ width: 20, height: 20 });
+    const wide = resizeControl(doc, "c_a", { x: 400, y: 60, width: 200, height: 30 });
+    expect(controlById(wide, "c_a")).toMatchObject({ x: 280, width: 200 });
+    expect(resizeControl(doc, "c_a", { x: 40, y: 60, width: 100, height: 30 })).toBe(doc);
+  });
+
+  test("deleteControls drops ids and keeps tabIndex dense", () => {
+    const doc = twoControls();
+    const gone = deleteControls(doc, ["c_a"]);
+    expect(gone.controls.map((c) => c.id)).toEqual(["c_b"]);
+    expect(gone.controls[0]?.tabIndex).toBe(0);
+    expect(deleteControls(doc, ["nope"])).toBe(doc);
+  });
+
+  test("setProp / setCode / setFormProp are identity-preserving no-ops when unchanged", () => {
+    const doc = twoControls();
+    expect(setProp(doc, "c_a", "caption", "Command1")).toBe(doc);
+    expect(setProp(doc, "c_a", "caption", "Go").controls[0]?.props.caption).toBe("Go");
+    expect(setCode(doc, doc.code)).toBe(doc);
+    expect(setCode(doc, "x").code).toBe("x");
+    expect(setFormProp(doc, "caption", "Form1")).toBe(doc);
+    expect(setFormProp(doc, "caption", "Hello").form.caption).toBe("Hello");
+  });
+
+  test("shrinking the form floors at FORM_MIN and pulls controls back inside", () => {
+    const doc = twoControls();
+    const small = setFormProp(setFormProp(doc, "width", 150), "height", 10);
+    expect(small.form).toMatchObject({ width: 150, height: FORM_MIN.height });
+    expect(controlById(small, "c_a")).toMatchObject({ x: 40, y: 30, width: 100, height: 30 });
+    expect(controlById(small, "c_b")).toMatchObject({ x: 70, y: 20, width: 80, height: 40 });
+    // Growing never touches a control.
+    const big = setFormProp(doc, "width", 800);
+    expect(controlById(big, "c_a")).toBe(controlById(doc, "c_a")!);
+  });
+});
+
+describe("presentation", () => {
+  test("selectionLabel narrates the form, one control, or a count", () => {
+    const doc = twoControls();
+    expect(selectionLabel(doc, [])).toBe("Form1 — 480 × 320");
+    expect(selectionLabel(doc, ["c_a"])).toBe("Command1 — 40, 60 × 100 × 30");
+    expect(selectionLabel(doc, ["c_a", "c_b"])).toBe("2 controls selected");
+    expect(selectionLabel(doc, ["gone"])).toBe("Form1 — 480 × 320");
+  });
+
+  test("pathLabel is the basename", () => {
+    expect(pathLabel("/Home/Documents/Wrench/Hello.wrench")).toBe("Hello.wrench");
+    expect(pathLabel(null)).toBe("Untitled.wrench");
+  });
+
+  test("the registry ships exactly Label and CommandButton in Toolbox order", () => {
+    expect(CONTROL_TYPES.map((k) => k.type)).toEqual(["label", "button"]);
+    for (const kind of CONTROL_TYPES) {
+      expect(kind.events[0]?.name).toBe("Click");
+      expect(kind.props.map((p) => p.key)).toContain("caption");
+      expect(kind.minSize.width).toBeLessThanOrEqual(kind.defaultSize.width);
+    }
+    expect(() => controlType("gizmo")).toThrow(/Unknown control type/);
+  });
+});

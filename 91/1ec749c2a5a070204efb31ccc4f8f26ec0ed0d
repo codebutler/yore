@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom-window-effects.ts
+  s_942c73737cbd41::t_8e6d4f083ac9b4 116-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "911ec749c2a5a070204efb31ccc4f8f26ec0ed0d",
+  "prompts": {},
+  "sessions": {
+    "s_942c73737cbd41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41a25d94-9146-4bfe-848e-3f2e46bec974",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -87,3 +87,95 @@ test("ordinary sibling reconciliation coalesces without bypassing slider admissi
   expect(added.state.control.value).toBe("80");
   mounted.dispose();
 });
+
+test("orientation is declared control state and announced as aria-orientation", () => {
+  const horizontal = new Slider(20);
+  expect(horizontal.state.control.orientation).toBeUndefined();
+  expect(horizontal.state.semantics.orientation).toBeUndefined();
+
+  const renderer = new RecordingRenderer();
+  const slider = new Slider(20).vertical();
+  expect(slider.state.control.orientation).toBe("vertical");
+  expect(slider.state.semantics.orientation).toBe("vertical");
+  const mounted = slider.mount(renderer, null);
+  try {
+    const snapshot = renderer.mounts.at(-1)!.root;
+    expect(snapshot.state.control.orientation).toBe("vertical");
+    expect(snapshot.state.semantics.orientation).toBe("vertical");
+    slider.vertical(false);
+    mounted.flush();
+    const patches = renderer.batches.at(-1)!;
+    expect(patches).toContainEqual(
+      expect.objectContaining({
+        type: "control",
+        id: slider.id,
+        changes: expect.objectContaining({ orientation: "horizontal" }),
+      }),
+    );
+    expect(patches).toContainEqual(
+      expect.objectContaining({
+        type: "semantics",
+        id: slider.id,
+        changes: expect.objectContaining({ orientation: "horizontal" }),
+      }),
+    );
+    // Standing it up touches neither the range nor the value.
+    expect(slider.state.control).toMatchObject({ value: "20", min: 0, max: 100, step: 1 });
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("a vertical slider's keys mean the same as a horizontal one's", () => {
+  const run = (vertical: boolean) => {
+    const renderer = new RecordingRenderer();
+    const slider = new Slider(50).vertical(vertical);
+    const changes: string[] = [];
+    slider.onChangeEvent((event) => {
+      changes.push(event.value);
+    });
+    const mounted = slider.mount(renderer, null);
+    const inputs = renderer.mounts.at(-1)!.inputs;
+    inputs.observeFocus({ id: slider.id, focused: true });
+    const press = (key: string) => {
+      for (const kind of ["down", "up"] as const)
+        inputs.key({
+          kind,
+          key,
+          code: key,
+          keyCode: 0,
+          location: 0,
+          repeat: false,
+          shift: false,
+          alt: false,
+          ctrl: false,
+          meta: false,
+          inText: false,
+          composing: false,
+          preventDefault() {},
+          consume() {},
+        });
+    };
+    for (const key of [
+      "ArrowUp",
+      "ArrowRight",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowLeft",
+      "PageUp",
+      "PageDown",
+      "PageDown",
+      "End",
+      "Home",
+    ])
+      press(key);
+    slider.control({ enabled: false });
+    mounted.flush();
+    press("End");
+    mounted.dispose();
+    return changes;
+  };
+  const vertical = run(true);
+  expect(vertical).toEqual(["51", "52", "51", "50", "49", "59", "49", "39", "100", "0"]);
+  expect(vertical).toEqual(run(false));
+});

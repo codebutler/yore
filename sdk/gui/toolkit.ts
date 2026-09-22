@@ -393,6 +393,13 @@ export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 
+export {
+  Artboard,
+  type ArtboardEdge,
+  type ArtboardResize,
+  type ArtboardResizeOptions,
+  type ArtboardSize,
+} from "./widgets/artboard.ts";
 export { DesignSurface } from "./widgets/design-surface.ts";
 export type {
   DesignItem,

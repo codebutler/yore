@@ -163,7 +163,7 @@ test("collapsing an ancestor keeps the selection on a visible row", () => {
   press("ArrowRight");
   expect(selects).toEqual(["a:branch", "a1:leaf"]);
   tree.expanded([]);
-  expect(selects).toEqual(["a:branch", "a1:leaf", "a:branch"]);
+  expect(selects).toEqual(["a:branch", "a1:leaf"]);
   const entered = press("Enter");
   expect(entered.response).toEqual({ type: "consume" });
   expect(selects.at(-1)).toBe("a:branch");

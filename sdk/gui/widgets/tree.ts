@@ -324,7 +324,10 @@ export class Tree extends Widget {
       const parent = this.#parentOf(cursor);
       if (!parent) return;
       if (this.#visibleRows.some((row) => row.nodeId === parent.id)) {
-        this.#keyboardSelect(parent.id);
+        // A visibility repair, not a choice. onSelect would navigate the
+        // caller (Filer's refresh calls expanded() and then value()).
+        this.value(parent.id);
+        this.#reveal(parent.id);
         return;
       }
       cursor = parent.id;

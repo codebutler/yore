@@ -1,0 +1,30 @@
+sdk/gui/toolkit.ts
+  s_dedadc9aaa1734::t_69b152253eeaed 129,132,139-140
+.claude/rules/gui-apps.md
+  s_dedadc9aaa1734::t_f9e0a52bbf5f99 361-379
+sdk/gui/widgets/property-grid.ts
+  s_dedadc9aaa1734::t_f8beb944514cf6 20-31,42,45-46,52-53,57,65-88,105-108,111,114-121,138-140,164-167,211-228,236-248,250-256,267-268,270,272-276,278,281-282,286,300-312,318-319,328-329,331,333-336,338-339,343-385,388,391,397-402,417,421-422,425-426,430-437,444,452-455
+  s_dedadc9aaa1734::t_3c75e608404523 39,180-182
+  s_dedadc9aaa1734::t_8b7a629e8b431d 168-171,229-235,249,283,332,337
+  s_dedadc9aaa1734::t_196e4148ac7b54 54,330
+sdk/gui/widgets/property-grid.test.ts
+  s_dedadc9aaa1734::t_dce5c1ba446756 190-288,290-298,303-308,310-316,318-365
+  s_dedadc9aaa1734::t_155cdf5683efe8 299-302,309
+  s_dedadc9aaa1734::t_3c0a841fc4eda1 289,317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0f08511e9a01c30c366cb471c21e38069af9414c",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

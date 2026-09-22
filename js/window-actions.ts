@@ -15,7 +15,7 @@ import { saveClusterOpenState } from "./window-manager/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
-import { closeEffect, fxEnabled } from "./window-effects/prefs.ts";
+import { closeEffect, cyberFx, fxEnabled } from "./window-effects/prefs.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { WindowHandle } from "../sdk/platform/window.ts";
 import {
@@ -43,6 +43,10 @@ const CLOSE_MS = 250;
 export const TOPIC_BEFORE_MINIMIZE = "yore.window.before-minimize";
 export const TOPIC_BEFORE_CLOSE = "yore.window.before-close";
 export const TOPIC_WINDOW_CLOSED = "yore.window.closed";
+export const TOPIC_WINDOW_RESTORED = "yore.window.restored";
+/** Windows that just became visible — a fresh mount or a re-show (the
+ *  arrival `playRevealEffect` animates). Payload: the revealed identities. */
+export const TOPIC_WINDOW_REVEALED = "yore.window.revealed";
 
 type WindowIdentity = WindowHandle | Window;
 
@@ -119,13 +123,15 @@ export function showWindowGroup(
 }
 
 /**
- * The arrival animation — the close fade's tilt in reverse — for windows
- * that just became visible (a fresh mount, or a re-show). Under hosts the
- * effects host plays it from a snapshot; elsewhere the frame's own
- * `.fade-in` transition already draws the same picture, so this is a no-op.
+ * The arrival animation — the close fade's tilt in reverse, or the
+ * interlaced bands while Cyber FX is on — for windows that just became
+ * visible (a fresh mount, or a re-show). Under hosts the effects host plays
+ * it from a snapshot; elsewhere the frame's own `.fade-in` transition
+ * already draws the plain arrival, so this is a no-op.
  * Sheets and genie restores own their own arrival and must not call this.
  */
 export function playRevealEffect(values: readonly WindowIdentity[]): void {
+  if (values.length) busEmit(TOPIC_WINDOW_REVEALED, values);
   if (!values.length || isMobile()) {
     if (values.length) revealDbg("policy-skip", { mobile: isMobile() });
     return;
@@ -136,7 +142,10 @@ export function playRevealEffect(values: readonly WindowIdentity[]): void {
     return;
   }
   revealDbg("policy-play", { n: values.length });
-  void host.reveal(values.map((value) => native(value)));
+  void host.reveal(
+    values.map((value) => native(value)),
+    cyberFx() ? "interlace" : "fade",
+  );
 }
 
 export function requestAttention(value: WindowIdentity): void {
@@ -382,6 +391,7 @@ export function restoreWindow(value: string | WindowIdentity): void {
       ? listWindowHandles().find((candidate) => candidate.minId() === value)
       : native(value);
   if (!win || win.flag("animating")) return;
+  busEmit(TOPIC_WINDOW_RESTORED, win);
   {
     const host = effects();
     const members = clusterMembers(win).filter((member) => !member.flag("userClosed"));

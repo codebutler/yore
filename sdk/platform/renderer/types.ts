@@ -1333,6 +1333,7 @@ export interface SemanticsState {
     | "status"
     | "tab"
     | "tablist"
+    | "tabpanel"
     | "toolbar"
     | "textbox"
     | "tree"

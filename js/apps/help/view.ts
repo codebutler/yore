@@ -94,13 +94,16 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .onToggle((id, isExpanded) => {
       if (isExpanded) expanded.add(id);
       else expanded.delete(id);
-      renderTree();
+      // A toggle keeps the tree's own selection: from the keyboard it is the
+      // branch just opened or closed, and snapping it back to the open
+      // article would lose the user's place mid-walk.
+      renderTree(false);
     });
 
-  function renderTree(): void {
+  function renderTree(showCurrent = true): void {
     tree.nodes(outlineToTreeNodes(outline.nodes, expanded)).expanded(expanded);
     const cur = helpHistory.current();
-    if (cur != null) tree.value(cur);
+    if (showCurrent && cur != null) tree.value(cur);
   }
 
   // help:// links inside the rendered page route back into the tree; http(s)

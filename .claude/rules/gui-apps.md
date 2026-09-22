@@ -146,7 +146,10 @@ unwound into stores — the audit that closed it is the reference for what
 
 - **`DesignSurface`** hosts real inert widgets on a retained artboard, with
   selection, marquee, eight-handle resize, grid snapping and immutable
-  gesture proposals. The app commits document changes; `interact` routes
+  gesture proposals. `grid(step)` + `showGrid(on)` + `snap(on)` are
+  independent (dots can show while gestures land on any pixel; Alt always
+  bypasses snap). It has no surface grip — a host that lets the user resize
+  the artboard puts it in an `Artboard`. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
   its first content capabilities and, since S4, Slide's default author view
   (`localStorage["yore.slide.designSurface"]="0"` opts back into the old

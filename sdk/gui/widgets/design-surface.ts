@@ -68,6 +68,7 @@ export class DesignSurface extends Box {
   #size: DesignSize = { width: 640, height: 400 };
   #grid = 1;
   #showGrid = false;
+  #snap = true;
   #minimum = 10;
   #items: readonly DesignItem[] = [];
   #selection: Signal<string[]> = signal([]);
@@ -142,6 +143,12 @@ export class DesignSurface extends Box {
   grid(step: number): this {
     this.#grid = Number.isFinite(step) ? Math.max(0, step) : 1;
     this.#paintGrid();
+    return this;
+  }
+  /** Whether gestures snap to the grid step (Alt still bypasses it). Off,
+   *  the dots can stay visible while moves and resizes land on any pixel. */
+  snap(enabled: boolean): this {
+    this.#snap = enabled;
     return this;
   }
   showGrid(show: boolean): this {
@@ -435,7 +442,7 @@ export class DesignSurface extends Box {
     const dx = event.clientX - gesture.left - gesture.origin.x;
     const dy = event.clientY - gesture.top - gesture.origin.y;
     gesture.dragged ||= Math.abs(dx) + Math.abs(dy) >= 3;
-    const grid = event.modifiers.alt ? 0 : this.#grid;
+    const grid = event.modifiers.alt || !this.#snap ? 0 : this.#grid;
     const operation = gesture.operation;
     if (operation.kind === "move" && gesture.originals.length) {
       const anchor = gesture.originals[0];

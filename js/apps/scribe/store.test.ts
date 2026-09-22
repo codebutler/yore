@@ -1,16 +1,12 @@
-// store.test.ts — bun-tested leaf logic for Scribe's Dictionary panel model
-// and small pure helpers (headless, no DOM).
+// Scribe layout/path helpers and Wren error presentation (headless, no DOM).
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { parseWrenSymbols } from "../../scripting/dictionary-model.ts";
 import {
-  buildDictionaryTree,
-  buildDictionaryGroups,
-  buildAppSymbols,
-  buildCompletionScope,
-  parseWrenSymbols,
   libraryFrameNames,
   wrenErrorsToDiagnostics,
+  createScribeDiagnostics,
   createWrenErrorPrinter,
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
@@ -19,7 +15,6 @@ import {
   pathLabel,
   SPLIT_MIN,
   SPLIT_MAX,
-  type AppsRegistry,
 } from "./store.ts";
 
 describe("clampSplit", () => {
@@ -45,266 +40,7 @@ describe("pathLabel", () => {
   });
 });
 
-describe("buildDictionaryTree", () => {
-  test("always includes the Standard Suite group, open by default, first", () => {
-    const tree = buildDictionaryTree({});
-    expect(tree.length).toBe(1);
-    expect(tree[0]?.id).toBe("__standard__");
-    expect(tree[0]?.label).toBe("Standard Suite");
-    expect(tree[0]?.defaultOpen).toBe(true);
-    // 1 subhead + 10 verbs + 1 grouphead + 1 folder-action row.
-    expect(tree[0]?.items.length).toBe(13);
-  });
-
-  test("apps with no verbs/events are omitted", () => {
-    const apps: AppsRegistry = { silent: { label: "Silent" } };
-    expect(buildDictionaryGroups(apps)).toEqual([]);
-  });
-
-  test("an app with a verb gets a Verbs section with a snippet", () => {
-    const apps: AppsRegistry = {
-      mail: {
-        label: "Mail",
-        icon: "px-mail",
-        verbs: {
-          compose: { description: "Open a compose window.", args: { to: "string" } },
-        },
-      },
-    };
-    const groups = buildDictionaryGroups(apps);
-    expect(groups.length).toBe(1);
-    const group = groups[0]!;
-    expect(group.id).toBe("mail");
-    expect(group.icon).toBe("mail"); // "px-" prefix stripped
-    expect(group.defaultOpen).toBe(false);
-    const grouphead = group.items.find((i) => i.kind === "grouphead");
-    expect(grouphead).toEqual({ kind: "grouphead", text: "Verbs" });
-    const row = group.items.find((i) => i.kind === "row");
-    expect(row?.kind).toBe("row");
-    if (row?.kind === "row") {
-      expect(row.sig).toBe("Mail.compose({to?})".replace("?", "")); // no optional marker
-      expect(row.snippet.text).toContain("Mail.compose(");
-    }
-  });
-
-  test("an app with an event gets an Events section", () => {
-    const apps: AppsRegistry = {
-      buddies: {
-        label: "Buddies",
-        events: {
-          received: { description: "A message arrived.", payload: { from: "string" } },
-        },
-      },
-    };
-    const groups = buildDictionaryGroups(apps);
-    const group = groups[0]!;
-    const grouphead = group.items.find((i) => i.kind === "grouphead" && i.text === "Events");
-    expect(grouphead).toBeDefined();
-    const row = group.items.find((i) => i.kind === "row");
-    expect(row?.kind).toBe("row");
-    if (row?.kind === "row") {
-      expect(row.sig).toBe('Bus.on("buddies.received")');
-    }
-  });
-
-  test("default icon falls back to px-app", () => {
-    const apps: AppsRegistry = { x: { label: "X", verbs: { go: {} } } };
-    const groups = buildDictionaryGroups(apps);
-    expect(groups[0]?.icon).toBe("app");
-  });
-});
-
-describe("parseWrenSymbols", () => {
-  test("reads static methods and getters out of a class body", () => {
-    const symbols = parseWrenSymbols(`
-class Time {
-  static now { Host.callJSON("time.now", null) }
-  static sleep(ms) {
-    Ensure.num(ms, "ms")
-    return Host.callJSON("time.sleep", ms)
-  }
-}
-`);
-    expect(symbols).toEqual([
-      {
-        name: "Time",
-        kind: "class",
-        members: [
-          { name: "now", kind: "property", detail: "now" },
-          { name: "sleep", kind: "method", detail: "static sleep(ms)" },
-        ],
-      },
-    ]);
-  });
-
-  test("ignores statements inside method bodies", () => {
-    const symbols = parseWrenSymbols(`
-class Bus {
-  static emit(topic, payload) {
-    var r = Host.callJSON("bus.emit", topic)
-    if (r is Map && r.containsKey("__appErr")) {
-      Fiber.abort("nope")
-    }
-    for (x in r) {
-      System.print(x)
-    }
-  }
-}
-`);
-    expect(symbols[0]!.members.map((m) => m.name)).toEqual(["emit"]);
-  });
-
-  test("is not fooled by braces or class keywords inside literals and comments", () => {
-    const symbols = parseWrenSymbols(`
-// class Ghost {
-class Real {
-  static shout(s) { System.print("} class Nope { %(s)") }
-}
-`);
-    expect(symbols.map((s) => s.name)).toEqual(["Real"]);
-    expect(symbols[0]!.members.map((m) => m.name)).toEqual(["shout"]);
-  });
-
-  test("reads foreign declarations that have no body", () => {
-    const symbols = parseWrenSymbols(`
-class Host {
-  foreign static call(name, arg)
-  static callJSON(name, arg) { JSON.parse(Host.call(name, JSON.stringify(arg))) }
-}
-`);
-    expect(symbols[0]!.members.map((m) => m.name)).toEqual(["call", "callJSON"]);
-  });
-
-  test("collapses Wren's arity overloads into one row", () => {
-    const symbols = parseWrenSymbols(`
-class Dialog {
-  static alert(message) { 1 }
-  static alert(message, title) { 2 }
-}
-`);
-    expect(symbols[0]!.members).toEqual([
-      { name: "alert", kind: "method", detail: "static alert(message)" },
-    ]);
-  });
-
-  test("drops private members and private classes", () => {
-    const symbols = parseWrenSymbols(`
-class App {
-  static invoke_(name, arg) { 1 }
-  static launch(id) { 2 }
-}
-class BusDispatch_ {
-  static register(fn) { 1 }
-}
-`);
-    expect(symbols.map((s) => s.name)).toEqual(["App"]);
-    expect(symbols[0]!.members.map((m) => m.name)).toEqual(["launch"]);
-  });
-
-  test("offers instance members only when a class declares no statics", () => {
-    const symbols = parseWrenSymbols(`
-class Win {
-  construct new(ref) { _ref = ref }
-  app { _ref["app"] }
-  label { _ref["label"] }
-}
-`);
-    expect(symbols[0]!.members.map((m) => m.name)).toEqual(["app", "label"]);
-  });
-
-  test("parses the real stdlib sources it ships against", () => {
-    const source = ["app", "bus", "time", "vfs", "json", "host", "runtime"]
-      .map((f) => readFileSync(`js/wren/stdlib/${f}.wren`, "utf8"))
-      .join("\n");
-    const symbols = parseWrenSymbols(source);
-    const byName = new Map(symbols.map((s) => [s.name, s]));
-    for (const cls of ["App", "Bus", "Time", "VFS", "JSON", "Host", "Runtime"]) {
-      expect(byName.has(cls)).toBe(true);
-    }
-    const app = byName.get("App")!.members.map((m) => m.name);
-    expect(app).toContain("launch");
-    expect(app).toContain("quit");
-    expect(app).toContain("tell");
-    expect(app).not.toContain("invoke_");
-    // Statements that live inside method bodies must never become members.
-    expect(app).not.toContain("if");
-    expect(app).not.toContain("return");
-    expect(byName.get("Time")!.members.map((m) => m.name)).toEqual(["now", "sleep"]);
-    const win = byName.get("Win")!.members;
-    expect(win).toContainEqual({ name: "title", kind: "property", detail: "title" });
-    expect(win).toContainEqual({ name: "title=", kind: "method", detail: "title=(v)" });
-    expect(win).toContainEqual({ name: "bounds=", kind: "method", detail: "bounds=(v)" });
-    expect(win).toContainEqual({ name: "group=", kind: "method", detail: "group=(v)" });
-  });
-
-  test("reads setter declarations as name=(args)", () => {
-    const symbols = parseWrenSymbols(`
-class Win {
-  title { _ref["label"] }
-  title=(v) { setProp_("title", v) }
-  foreign bounds=(rect)
-}
-`);
-    expect(symbols[0]!.members).toEqual([
-      { name: "title", kind: "property", detail: "title" },
-      { name: "title=", kind: "method", detail: "title=(v)" },
-      { name: "bounds=", kind: "method", detail: "bounds=(rect)" },
-    ]);
-  });
-
-  test("private setters stay out of completions", () => {
-    const symbols = parseWrenSymbols(`
-class Win {
-  foo_=(v) { 1 }
-  title=(v) { 1 }
-}
-`);
-    expect(symbols[0]!.members.map((member) => member.name)).toEqual(["title="]);
-  });
-});
-
-describe("buildCompletionScope", () => {
-  const apps: AppsRegistry = {
-    mail: {
-      label: "Mail",
-      verbs: { compose: { description: "Open a compose window.", args: { to: "string" } } },
-    },
-  };
-
-  test("gives an app its dictionary verbs with their descriptions", () => {
-    expect(buildAppSymbols(apps)).toEqual([
-      {
-        name: "Mail",
-        kind: "class",
-        detail: "Mail",
-        members: [{ name: "compose", kind: "method", detail: "Open a compose window." }],
-      },
-    ]);
-  });
-
-  test("merges parsed runtime members and lets dictionary entries override", () => {
-    const scope = buildCompletionScope(
-      apps,
-      `
-class Time {
-  static now { 1 }
-}
-class Mail {
-  static launch() { 1 }
-  static compose(args) { 1 }
-  static show() { 1 }
-}
-`,
-    );
-    const mail = scope.symbols.find((s) => s.name === "Mail")!;
-    expect(mail.members).toEqual([
-      { name: "compose", kind: "method", detail: "Open a compose window." },
-      { name: "launch", kind: "method", detail: "static launch()" },
-      { name: "show", kind: "method", detail: "static show()" },
-    ]);
-    expect(scope.symbols.map((s) => s.name)).toEqual(["Mail", "Time"]);
-  });
-
+describe("libraryFrameNames", () => {
   test("library frame names include classes and their members", () => {
     const symbols = parseWrenSymbols(
       ["ensure", "app"].map((f) => readFileSync(`js/wren/stdlib/${f}.wren`, "utf8")).join("\n"),
@@ -338,6 +74,49 @@ describe("wrenErrorsToDiagnostics", () => {
     ).toEqual([{ line: 4, message: "Null does not implement 'x'.", severity: "error" }]);
   });
 
+  test("blames (script) when stdlib frames are unqualified", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "BAD_ARG: id must be a Str" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 470, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 88, message: "argumentError(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 61, message: "launch(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["App", "Host", "raise", "argumentError", "launch"]),
+      ),
+    ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
+  });
+
+  test("blames a user method even when the frame has no class prefix", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 12, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 8, message: "go()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["App", "raise"]),
+      ),
+    ).toEqual([{ line: 8, message: "boom", severity: "error" }]);
+  });
+
+  test("blames a user method ahead of the top-level script frame", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 470, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 8, message: "Form1.click()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 2, message: "(script)" },
+        ],
+        new Set(["App", "raise"]),
+      ),
+    ).toEqual([{ line: 8, message: "boom", severity: "error" }]);
+  });
+
   test("blames the user's frame, not the library frame that raised", () => {
     // App.launch(42) fails inside the stdlib: the innermost frames are App's
     // and Host's own lines, which are meaningless in the user's document.
@@ -349,7 +128,7 @@ describe("wrenErrorsToDiagnostics", () => {
           { type: WREN_ERROR_STACK_TRACE, module: "main", line: 61, message: "App.launch(_)" },
           { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
         ],
-        new Set(["App", "Host"]),
+        new Set(["App", "Host", "Ensure", "raise", "argumentError", "launch"]),
       ),
     ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
   });
@@ -382,6 +161,73 @@ describe("wrenErrorsToDiagnostics", () => {
         new Set(["App", "show", "raise"]),
       ),
     ).toEqual([{ line: 6, message: "boom", severity: "error" }]);
+  });
+
+  test("private stdlib methods are library frames even though completion omits them", () => {
+    const source = ["bus", "folder-action"]
+      .map((f) => readFileSync(`js/wren/stdlib/${f}.wren`, "utf8"))
+      .join("\n");
+    const completion = libraryFrameNames(parseWrenSymbols(source));
+    for (const name of ["BusDispatch_", "register", "fire", "FolderActionHandle_", "stop"]) {
+      expect(completion.has(name)).toBe(false);
+    }
+    const names = libraryFrameNames(parseWrenSymbols(source, { includePrivate: true }));
+    for (const name of ["BusDispatch_", "register", "fire", "FolderActionHandle_", "stop"]) {
+      expect(names.has(name)).toBe(true);
+    }
+    // Wren prints `fire()` / `register(_)` with no class. Those line numbers
+    // belong to the stdlib. A user class that happens to define `register`
+    // stays the blamed frame because the class is not a library class.
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 104, message: "fire(_,_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 78, message: "register(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 53, message: "stop()" },
+          {
+            type: WREN_ERROR_STACK_TRACE,
+            module: "main",
+            line: 104,
+            message: "BusDispatch_.fire(_,_)",
+          },
+          {
+            type: WREN_ERROR_STACK_TRACE,
+            module: "main",
+            line: 53,
+            message: "FolderActionHandle_.stop()",
+          },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 6, message: "Script.register()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "go()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        names,
+      ),
+    ).toEqual([{ line: 6, message: "boom", severity: "error" }]);
+  });
+
+  test("a qualified private class is library even when the name set is empty", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          {
+            type: WREN_ERROR_STACK_TRACE,
+            module: "main",
+            line: 104,
+            message: "BusDispatch_.fire(_,_)",
+          },
+          {
+            type: WREN_ERROR_STACK_TRACE,
+            module: "main",
+            line: 53,
+            message: "FolderActionHandle_.stop()",
+          },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "go()" },
+        ],
+        new Set(),
+      ),
+    ).toEqual([{ line: 4, message: "boom", severity: "error" }]);
   });
 
   test("unqualified private helpers and setters are library even when hidden from completion", () => {
@@ -523,5 +369,117 @@ describe("createWrenErrorPrinter", () => {
     expect(
       p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" }),
     ).toEqual(["main:3: (script)"]);
+  });
+});
+
+describe("compile / run diagnostic ownership", () => {
+  const marked = [{ line: 2, message: "syntax", severity: "error" as const }];
+  const runtime = [{ line: 3, message: "runtime", severity: "error" as const }];
+  function setup() {
+    const jobs: {
+      source: string;
+      resolve(value: typeof marked): void;
+      reject(error: Error): void;
+    }[] = [];
+    let latest: readonly { line: number; message: string; severity: string }[] = [];
+    let cancels = 0;
+    let disposed = false;
+    const failures: unknown[] = [];
+    const model = createScribeDiagnostics({
+      delay: 1,
+      checker: {
+        checkWren: (source) =>
+          new Promise((resolve, reject) => jobs.push({ source, resolve, reject })),
+        cancel: () => {
+          cancels++;
+        },
+        dispose: () => {
+          disposed = true;
+        },
+      },
+      publish: (list) => {
+        latest = list;
+      },
+      onFailure: (error) => failures.push(error),
+    });
+    return {
+      model,
+      jobs,
+      failures,
+      latest: () => latest,
+      cancels: () => cancels,
+      disposed: () => disposed,
+    };
+  }
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  test("debounces, clears on edit, and latest wins out of order", async () => {
+    const s = setup();
+    s.model.edit("first");
+    s.model.edit("second");
+    await pause();
+    expect(s.jobs.map((j) => j.source)).toEqual(["second"]);
+    s.model.edit("third");
+    await pause();
+    s.jobs[1]!.resolve(marked);
+    await Promise.resolve();
+    expect(s.latest()).toEqual(marked);
+    s.jobs[0]!.resolve([]);
+    await Promise.resolve();
+    expect(s.latest()).toEqual(marked);
+    expect(s.cancels()).toBe(1);
+    s.model.edit("fixed");
+    expect(s.latest()).toEqual([]);
+    await pause();
+    s.jobs[2]!.resolve([]);
+    await Promise.resolve();
+    expect(s.latest()).toEqual([]);
+    s.model.dispose();
+  });
+  test("Run cancels the debounce and stale check cannot erase runtime marks", async () => {
+    const s = setup();
+    s.model.edit("old");
+    await pause();
+    s.model.edit("new");
+    const token = s.model.beginRun();
+    s.model.finishRun(token, runtime);
+    s.jobs[0]!.resolve([]);
+    await pause();
+    expect(s.jobs).toHaveLength(1);
+    expect(s.latest()).toEqual(runtime);
+    s.model.dispose();
+  });
+  test("a late Run cannot overwrite diagnostics for a newer edit", async () => {
+    const s = setup();
+    const token = s.model.beginRun();
+    s.model.edit("new");
+    await pause();
+    s.jobs[0]!.resolve(marked);
+    await Promise.resolve();
+    s.model.finishRun(token, runtime);
+    expect(s.latest()).toEqual(marked);
+    const newerRun = s.model.beginRun();
+    expect(s.latest()).toEqual([]);
+    s.model.finishRun(newerRun, []);
+    expect(s.latest()).toEqual([]);
+    s.model.dispose();
+  });
+  test("failed or disposed checks cannot publish a clean result", async () => {
+    const s = setup();
+    s.model.edit("broken worker");
+    await pause();
+    s.jobs[0]!.reject(new Error("failed"));
+    await Promise.resolve();
+    expect(s.failures).toHaveLength(1);
+    s.model.edit("pending");
+    await pause();
+    s.model.dispose();
+    s.jobs[1]!.resolve(marked);
+    await Promise.resolve();
+    expect(s.latest()).toEqual([]);
+    expect(s.disposed()).toBe(true);
+    s.model.edit("after close");
+    await pause();
+    expect(s.jobs).toHaveLength(2);
   });
 });

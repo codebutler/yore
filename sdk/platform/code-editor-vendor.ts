@@ -612,13 +612,20 @@ export function createCodeEditor({
         ...extensions,
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !suppress) {
-            // Local user edit = a transaction with a CM "input" or "delete"
-            // userEvent. Remote applies from y-codemirror's ySync dispatch
-            // carry no userEvent (just a ySyncAnnotation), so they don't
-            // count — that's what keeps the dirty flag clean during collab.
+            // Local user edit = a transaction with a CM "input", "delete",
+            // "undo", or "redo" userEvent. Remote applies from y-codemirror's
+            // ySync dispatch carry no userEvent (just a ySyncAnnotation), so
+            // they don't count — that's what keeps the dirty flag clean
+            // during collab.
             if (
               onUserEdit &&
-              u.transactions.some((tr) => tr.isUserEvent("input") || tr.isUserEvent("delete"))
+              u.transactions.some(
+                (tr) =>
+                  tr.isUserEvent("input") ||
+                  tr.isUserEvent("delete") ||
+                  tr.isUserEvent("undo") ||
+                  tr.isUserEvent("redo"),
+              )
             ) {
               onUserEdit();
             }

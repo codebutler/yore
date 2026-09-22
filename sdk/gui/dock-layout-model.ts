@@ -713,10 +713,16 @@ function adoptDefaultAutoHide(
     value.autoHideSize[panel] === size
       ? value.autoHideSize
       : { ...value.autoHideSize, [panel]: size };
+  // pinPanel records the docked slot in lastPosition. A default-pinned panel
+  // is no longer in the default tree, so unpin/redock can only find that
+  // slot on the default value itself.
+  const anchor = defaultLayout.lastPosition[panel];
+  const lastPosition = anchor ? { ...value.lastPosition, [panel]: anchor } : value.lastPosition;
   return normalize({
     ...value,
     autoHide: { ...value.autoHide, [side]: [...value.autoHide[side], panel] },
     autoHideSize,
+    lastPosition,
   });
 }
 

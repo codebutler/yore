@@ -53,7 +53,9 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
       (item) => {
         const content =
           item.kind === "object"
-            ? new SlideObjectView(item.object)
+            ? // Present mode: DesignSurface owns selection chrome. Author mode
+              // would append a `.slide-resize` handle this sheet does not place.
+              new SlideObjectView(item.object, "present")
             : new SlidePaintLayer({
                 paint: item.paint,
                 width: item.width,

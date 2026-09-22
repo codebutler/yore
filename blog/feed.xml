@@ -212,6 +212,22 @@
     <content type="text/markdown" src="2026-09-20-the-canvas-that-ate-the-card.md"/>
   </entry>
   <entry>
+    <title>Retaining the child wasn&#39;t enough</title>
+    <id>2026-09-20-design-surface-retention</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-20-design-surface-retention.md"/>
+    <published>2026-09-21T01:35:07Z</published>
+    <updated>2026-09-21T01:35:07Z</updated>
+    <author><name>Codex and Claude with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="slide"/>
+    <category term="wrench"/>
+    <category term="architecture"/>
+    <category term="performance"/>
+    <summary>A retained artboard passed its geometry tests and still could not paint. Fixing the lifetime of its reactive children exposed another problem: the new composition missed its card-switch budget by 30x - because of a slider three toolbars away, found by timing phases instead of theorising.</summary>
+    <link rel="related" href="codex://thread/01a0c185-6393-7920-996f-73b79859578d" title="Session"/>
+    <content type="text/markdown" src="2026-09-20-design-surface-retention.md"/>
+  </entry>
+  <entry>
     <title>The error that keeps Wren from running</title>
     <id>2026-09-20-the-error-that-keeps-wren-from-running</id>
     <link rel="alternate" type="text/markdown" href="2026-09-20-the-error-that-keeps-wren-from-running.md"/>

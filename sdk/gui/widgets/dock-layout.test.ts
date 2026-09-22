@@ -1019,6 +1019,73 @@ test("switching to a floating arrangement does not park live content", () => {
   expect(host.parent!.state.paint.visibility).toBe("hidden");
 });
 
+test("floating a closed panel opens it in a tool window", async () => {
+  const { dock, closed } = floating();
+  dock.close("layers");
+  expect(dock.value().hidden).toEqual(["layers"]);
+  dock.float("layers", floatRect);
+  await settle();
+  expect(dock.value().floating).toEqual([{ panel: "layers", ...floatRect }]);
+  expect(dock.value().hidden).toEqual([]);
+  expect(closed).toEqual([]);
+});
+
+test("reset while a float window is still opening does not float the panel", async () => {
+  const { dock } = floating();
+  let resolveOpen: (win: Window) => void = () => {};
+  const closed: Window[] = [];
+  dock.floatHost({
+    open: () =>
+      new Promise((resolve) => {
+        resolveOpen = resolve;
+      }),
+    close(win) {
+      closed.push(win);
+    },
+  });
+  dock.float("layers", floatRect);
+  dock.reset();
+  const win = new Window({ frame: { name: "late-reset" } });
+  resolveOpen(win);
+  await settle();
+  expect(dock.value().floating).toEqual([]);
+  expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
+  expect(closed).toEqual([win]);
+});
+
+test("a mode switch while a float window is still opening does not float into the new mode", async () => {
+  const env = recordingEnvironment();
+  const dock = new DockLayout({
+    defaultLayout: burstDefault(),
+    modes: { run: runLayout() },
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .center(new Box());
+  const owner = new Window({ frame: { name: "mode-owner" } }).child(dock);
+  env.environment.mount(owner);
+  let resolveOpen: (win: Window) => void = () => {};
+  const closed: Window[] = [];
+  dock.floatHost({
+    open: () =>
+      new Promise((resolve) => {
+        resolveOpen = resolve;
+      }),
+    close(win) {
+      closed.push(win);
+    },
+  });
+  dock.float("props", floatRect);
+  dock.setMode("run");
+  const win = new Window({ frame: { name: "late-mode" } });
+  resolveOpen(win);
+  await settle();
+  expect(dock.mode().get()).toBe("run");
+  expect(dock.value().floating).toEqual([]);
+  expect(dock.value().autoHide.right).toEqual(["layers"]);
+  expect(closed).toEqual([win]);
+});
+
 test("a close while a float window is still opening is not undone", async () => {
   const { dock, layers } = floating();
   let resolveOpen: (win: Window) => void = () => {};

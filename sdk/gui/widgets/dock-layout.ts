@@ -276,10 +276,19 @@ function rectOf(rect: DockFloatRect): DockFloatRect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }
 
-/** A pending float may still land while the panel is docked, auto-hidden, or
- *  already floating. A close or removal is the only update that cancels it. */
-function panelCanFloat(value: DockLayoutValue, panel: string): boolean {
-  return isPanelOpen(value, panel);
+/** A float that started while the panel was open is abandoned once that panel
+ *  is closed or removed. An explicit float of a panel that was already closed
+ *  is the request itself, so a still-hidden panel does not cancel it. Reset
+ *  and mode switches abandon opening floats separately: the panel stays open
+ *  in the replacement arrangement. */
+function pendingFloatSuperseded(
+  start: DockLayoutValue,
+  current: DockLayoutValue,
+  panel: string,
+): boolean {
+  if (floatingOf(current, panel)) return false;
+  if (!isPanelOpen(start, panel)) return false;
+  return !isPanelOpen(current, panel);
 }
 
 function sameRect(a: DockFloatRect, b: DockFloatRect): boolean {
@@ -499,6 +508,7 @@ export class DockLayout extends Box {
 
   /** Restore the current mode's default arrangement. */
   reset(): this {
+    this.#abandonOpeningFloats();
     const { defaultLayout } = this.#mode_();
     return this.#apply(() => reconcile(defaultLayout, [...this.#panels.keys()], defaultLayout));
   }
@@ -515,6 +525,7 @@ export class DockLayout extends Box {
     if (!this.#modes.has(name)) throw new Error(`unknown dock mode "${name}"`);
     if (name === untrack(() => this.#mode.get())) return this;
     this.#closeFlyout({ animate: false });
+    this.#abandonOpeningFloats();
     this.#mode.set(name);
     return this;
   }
@@ -1570,6 +1581,18 @@ export class DockLayout extends Box {
     };
   }
 
+  /** Drop tool windows that have not opened yet. Reset and a mode switch
+   *  replace the arrangement; applying the in-flight `floatPanel` afterwards
+   *  would write that float into the replacement. */
+  #abandonOpeningFloats(): void {
+    const opening: FloatShell[] = [];
+    for (const shell of this.#floats.values()) if (!shell.window) opening.push(shell);
+    for (const shell of opening) {
+      shell.closed = true;
+      this.#floats.delete(shell.panel);
+    }
+  }
+
   /** Float a panel that is not floating yet: open its tool window first, and
    *  only once it is up move the panel into the value — so the content goes
    *  straight from its dock frame into the window, never through the park. */
@@ -1590,10 +1613,10 @@ export class DockLayout extends Box {
     for (const shell of this.#floats.values()) {
       if (floatingOf(value, shell.panel)) continue;
       if (shell.window) this.#closeFloat(shell);
-      else if (!panelCanFloat(value, shell.panel)) {
-        // The panel was closed or removed while its window was opening.
-        // An unrelated layout edit keeps the same value identity from mattering:
-        // the panel is not in `floating` until this open finishes.
+      else if (pendingFloatSuperseded(shell.epoch, value, shell.panel)) {
+        // Closed or removed while the window was opening. Another panel's
+        // float, a move, a tab, or a splitter keeps this open alive: the
+        // panel is not in `floating` until this open finishes.
         shell.closed = true;
         this.#floats.delete(shell.panel);
       }
@@ -1663,7 +1686,7 @@ export class DockLayout extends Box {
             return;
           }
           const current = this.value();
-          if (!floatingOf(current, panel) && !panelCanFloat(current, panel)) {
+          if (pendingFloatSuperseded(shell.epoch, current, panel)) {
             shell.closed = true;
             if (this.#floats.get(panel) === shell) this.#floats.delete(panel);
             host.close(window);

@@ -447,6 +447,20 @@ type LangKey = keyof typeof LANGS;
  *   extensions?: Extension[],
  * }} opts
  */
+/** Where a bare-word completion starts, or null when there is nothing to offer.
+ *  `matchBefore` cannot see an empty prefix, so an explicit trigger (Ctrl-Space)
+ *  with no identifier yet completes at the cursor; a typed prefix completes
+ *  over that word. */
+export function bareWordCompletionFrom(
+  matched: { from: number; to: number } | null,
+  pos: number,
+  explicit: boolean,
+): number | null {
+  if (matched && matched.from !== matched.to) return matched.from;
+  if (!explicit) return null;
+  return pos;
+}
+
 export function createCodeEditor({
   parent,
   doc = "",
@@ -514,8 +528,13 @@ export function createCodeEditor({
     }
 
     const word = context.matchBefore(/[A-Za-z_]\w*$/);
-    if (!word || (word.from === word.to && !context.explicit)) return null;
-    return { from: word.from, options: completionOptions(scope), validFor: /^\w*$/ };
+    const from = bareWordCompletionFrom(
+      word ? { from: word.from, to: word.to } : null,
+      context.pos,
+      context.explicit,
+    );
+    if (from === null) return null;
+    return { from, options: completionOptions(scope), validFor: /^\w*$/ };
   }
 
   // CodeMirror binds Enter to acceptCompletion for us (completionKeymap at

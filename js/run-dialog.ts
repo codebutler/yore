@@ -516,21 +516,21 @@ export async function openRunDialog(initialValue = "") {
     // The DOM renderer supplies the universal layered base for this toolkit body.
     body: [bodyBox, btnsBox],
     onClose: () => close(),
+    // Anchor bottom-left, just above the taskbar. setup runs synchronously
+    // inside mountWindow, before the reveal effect reads the window's rect two
+    // frames later. Placing it after mountWindow resolved (behind an await)
+    // could lose that race: the reveal played at the cascade seed, then the
+    // window snapped to the corner.
+    setup: (frame) => {
+      const h = frame.offsetSize().height || 121;
+      frame.setFrame({
+        left: 16,
+        // Preserve main's 56px bottom offset explicitly.
+        top: Math.max(8, viewport().height - h - 56),
+      });
+    },
   });
   activeWin = win;
-  // Anchor bottom-left, just above the taskbar. Under permanent compositor
-  // hosts, left/top live on the host — styling the semantic window is a no-op
-  // (and mountWindow may already have cascaded a top-left seed).
-  {
-    const { windowHandle } = await import("../sdk/platform/window.ts");
-    const frame = windowHandle(win);
-    const h = frame.offsetSize().height || 121;
-    frame.setFrame({
-      left: 16,
-      // Preserve main's 56px bottom offset explicitly.
-      top: Math.max(8, viewport().height - h - 56),
-    });
-  }
   // Run is a normal window for focus purposes: bring it to the front + make it
   // active on open (and it activates on click like any window). Browse opens
   // the picker with an explicit `parent`, so Run no longer needs to stay out of

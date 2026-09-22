@@ -32,9 +32,9 @@ export function pathLabel(path: string | null | undefined): string {
 // So a compile error maps straight across, while a runtime error has to
 // borrow its line from the stack. Every interpret — stdlib bootstrap, the
 // REPL, and the editor — compiles into the module "main", so the innermost
-// frame of `App.launch(42)` is stdlib code with a stdlib line number: the
-// frame has to be attributed to the user's own source, not to whichever
-// library raised.
+// frames of `App.launch(42)` are unqualified stdlib signatures (`raise()`,
+// `launch(_)`) with stdlib line numbers. The blamed frame has to be the
+// user's own source, not whichever library raised.
 
 export const WREN_ERROR_COMPILE = 0;
 export const WREN_ERROR_RUNTIME = 1;
@@ -90,11 +90,11 @@ function isUserFrame(frameName: string, libraryNames: ReadonlySet<string>): bool
 /**
  * Map one Run's error records onto editor diagnostics.
  *
- * `libraryClasses` names the classes whose frames are library code (pass the
- * completion scope's symbol names). A runtime error is attributed to the
- * innermost frame that ISN'T library code, falling back to the outermost
- * frame — never to line 1, which a location-less record would otherwise be
- * clamped to.
+ * `libraryClasses` names the classes and methods whose frames are library
+ * code (pass `libraryFrameNames` of the completion scope). A runtime error is
+ * attributed to the innermost frame that ISN'T library code, falling back to
+ * the outermost frame — never to line 1, which a location-less record would
+ * otherwise be clamped to.
  */
 export function wrenErrorsToDiagnostics(
   records: readonly WrenErrorRecord[],

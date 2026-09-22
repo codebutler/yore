@@ -1,0 +1,840 @@
+// DockLayout's arrangement, as a pure value (Wrench roadmap I6).
+//
+// A dock layout is a tree of `split | tabs | center` plus the closed panels
+// and where each would return to. Every operation is `(value, …) => value`,
+// ends in `normalize`, and keeps the identity of every subtree it did not
+// touch — the widget keys its retained shell on node identity, so an
+// untouched group keeps its live frame across an unrelated re-dock.
+//
+// Size units. A split that holds the center (directly or in a descendant) is
+// a "center split": the child on the center's branch flexes (its size is the
+// constant 1) and every other child is a fixed pixel extent. A split with no
+// center below it is a "weight split": sizes are relative weights. The rule
+// is derived from the tree, never stored, so a panel moving across the two
+// kinds cannot leave a stale unit behind.
+//
+// No widget, renderer, or storage import belongs here: this module loads
+// headless under `bun test`.
+
+export type DockSide = "left" | "right" | "top" | "bottom";
+export type DockAxis = "x" | "y";
+
+export interface DockSplit {
+  readonly kind: "split";
+  readonly axis: DockAxis;
+  readonly children: readonly DockTree[];
+  readonly sizes: readonly number[];
+}
+
+export interface DockTabs {
+  readonly kind: "tabs";
+  readonly panels: readonly string[];
+  readonly active: string;
+}
+
+export interface DockCenter {
+  readonly kind: "center";
+}
+
+export type DockTree = DockSplit | DockTabs | DockCenter;
+
+/** The token that stands for the center well wherever panel ids are listed. */
+export const DOCK_CENTER = "\u0000center";
+
+/** Where a closed panel returns to. */
+export type DockAnchor =
+  | { readonly kind: "tab"; readonly beside: string; readonly index: number }
+  | {
+      readonly kind: "beside";
+      /** Every leaf of the neighbouring subtree (panel ids, or DOCK_CENTER). */
+      readonly of: readonly string[];
+      readonly side: DockSide;
+      /** Pixel extent when the slot was a fixed one. */
+      readonly px?: number;
+      /** Share of the combined extent when the slot was a weight. */
+      readonly share?: number;
+    };
+
+export interface DockFloating {
+  readonly panel: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface DockLayoutValue {
+  readonly version: 1;
+  readonly root: DockTree;
+  readonly hidden: readonly string[];
+  readonly lastPosition: Readonly<Record<string, DockAnchor>>;
+  /** Reserved for auto-hide (D1); always empty in v1. */
+  readonly autoHide: Readonly<Record<DockSide, readonly string[]>>;
+  /** Reserved for floating tool windows (D2); always empty in v1. */
+  readonly floating: readonly DockFloating[];
+}
+
+export type DockPath = readonly number[];
+
+export type DropTarget =
+  | { readonly kind: "edge"; readonly side: DockSide }
+  | { readonly kind: "group"; readonly groupPath: DockPath; readonly zone: DockSide | "center" }
+  | { readonly kind: "centerEdge"; readonly side: DockSide };
+
+export const DOCK_MIN_PX = 80;
+export const DOCK_DEFAULT_PX = 200;
+const MIN_WEIGHT = 0.05;
+
+const EMPTY_AUTO_HIDE: DockLayoutValue["autoHide"] = Object.freeze({
+  left: Object.freeze([]) as readonly string[],
+  right: Object.freeze([]) as readonly string[],
+  top: Object.freeze([]) as readonly string[],
+  bottom: Object.freeze([]) as readonly string[],
+});
+
+// ── Construction helpers ────────────────────────────────────────────────────
+
+export function dockCenter(): DockCenter {
+  return CENTER;
+}
+const CENTER: DockCenter = Object.freeze({ kind: "center" });
+
+export function dockTabs(panels: readonly string[], active?: string): DockTabs {
+  return { kind: "tabs", panels: [...panels], active: active ?? panels[0] ?? "" };
+}
+
+export function dockSplit(
+  axis: DockAxis,
+  children: readonly DockTree[],
+  sizes: readonly number[],
+): DockSplit {
+  return { kind: "split", axis, children: [...children], sizes: [...sizes] };
+}
+
+export function dockLayout(root: DockTree, hidden: readonly string[] = []): DockLayoutValue {
+  return normalize({
+    version: 1,
+    root,
+    hidden: [...hidden],
+    lastPosition: {},
+    autoHide: EMPTY_AUTO_HIDE,
+    floating: [],
+  });
+}
+
+// ── Queries ─────────────────────────────────────────────────────────────────
+
+export function hasCenter(node: DockTree): boolean {
+  if (node.kind === "center") return true;
+  if (node.kind === "tabs") return false;
+  return node.children.some(hasCenter);
+}
+
+/** Panel ids in the tree, in depth-first order. */
+export function panelsIn(node: DockTree): string[] {
+  if (node.kind === "center") return [];
+  if (node.kind === "tabs") return [...node.panels];
+  return node.children.flatMap(panelsIn);
+}
+
+function leavesOf(node: DockTree): string[] {
+  if (node.kind === "center") return [DOCK_CENTER];
+  if (node.kind === "tabs") return [...node.panels];
+  return node.children.flatMap(leavesOf);
+}
+
+export function nodeAt(root: DockTree, path: DockPath): DockTree | null {
+  let node: DockTree = root;
+  for (const index of path) {
+    if (node.kind !== "split") return null;
+    const next = node.children[index];
+    if (!next) return null;
+    node = next;
+  }
+  return node;
+}
+
+export function pathOfPanel(root: DockTree, panel: string): DockPath | null {
+  return findPath(root, (node) => node.kind === "tabs" && node.panels.includes(panel));
+}
+
+export function pathOfCenter(root: DockTree): DockPath | null {
+  return findPath(root, (node) => node.kind === "center");
+}
+
+function findPath(node: DockTree, match: (node: DockTree) => boolean): DockPath | null {
+  if (match(node)) return [];
+  if (node.kind !== "split") return null;
+  for (let index = 0; index < node.children.length; index++) {
+    const found = findPath(node.children[index]!, match);
+    if (found) return [index, ...found];
+  }
+  return null;
+}
+
+export function isPanelVisible(value: DockLayoutValue, panel: string): boolean {
+  return pathOfPanel(value.root, panel) !== null;
+}
+
+/** Every tab group with its path, depth-first. */
+export function groupsIn(root: DockTree): { path: DockPath; group: DockTabs }[] {
+  const out: { path: DockPath; group: DockTabs }[] = [];
+  const walk = (node: DockTree, path: DockPath) => {
+    if (node.kind === "tabs") out.push({ path, group: node });
+    else if (node.kind === "split") node.children.forEach((child, i) => walk(child, [...path, i]));
+  };
+  walk(root, []);
+  return out;
+}
+
+// ── Normalize ───────────────────────────────────────────────────────────────
+
+function sameArray<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+function finitePositive(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/** Normalize one subtree. `seen` de-duplicates panel ids; `center` records
+ *  whether the single center has been kept yet. Returns null for a subtree
+ *  that normalizes away (an empty group, a second center). Returns the SAME
+ *  object when nothing changed. */
+function normalizeTree(
+  node: DockTree,
+  seen: Set<string>,
+  center: { kept: boolean },
+): DockTree | null {
+  if (node.kind === "center") {
+    if (center.kept) return null;
+    center.kept = true;
+    return node;
+  }
+  if (node.kind === "tabs") {
+    const panels = node.panels.filter((panel) => {
+      if (typeof panel !== "string" || !panel || panel === DOCK_CENTER || seen.has(panel))
+        return false;
+      seen.add(panel);
+      return true;
+    });
+    if (!panels.length) return null;
+    const active = panels.includes(node.active) ? node.active : panels[0]!;
+    if (active === node.active && sameArray(panels, node.panels)) return node;
+    return { kind: "tabs", panels, active };
+  }
+
+  const children: DockTree[] = [];
+  const sizes: number[] = [];
+  node.children.forEach((child, index) => {
+    const next = normalizeTree(child, seen, center);
+    if (!next) return;
+    const slot = node.sizes[index];
+    if (next.kind === "split" && next.axis === node.axis) {
+      // Merge a same-axis child into this split. A center split's sizes are
+      // already in this split's units (pixels, and the flexing branch); a
+      // weight split divides the slot it occupied in proportion.
+      if (hasCenter(next)) {
+        children.push(...next.children);
+        sizes.push(...next.sizes);
+      } else {
+        const total = next.sizes.reduce((sum, size) => sum + finitePositive(size, 1), 0);
+        const extent = finitePositive(slot, 1);
+        next.children.forEach((grandchild, i) => {
+          children.push(grandchild);
+          sizes.push((extent * finitePositive(next.sizes[i], 1)) / total);
+        });
+      }
+      return;
+    }
+    children.push(next);
+    sizes.push(finitePositive(slot, 1));
+  });
+
+  if (!children.length) return null;
+  if (children.length === 1) return children[0]!;
+
+  const centered = children.some(hasCenter);
+  const clamped = sizes.map((size, index) => {
+    if (centered) return hasCenter(children[index]!) ? 1 : Math.max(DOCK_MIN_PX, Math.round(size));
+    return Math.max(MIN_WEIGHT, size);
+  });
+  if (sameArray(children, node.children) && sameArray(clamped, node.sizes)) return node;
+  return { kind: "split", axis: node.axis, children, sizes: clamped };
+}
+
+/** Enforce the invariants: exactly one center, no empty groups, no
+ *  single-child splits, no same-axis nested splits, each panel id at most
+ *  once, `hidden` disjoint from the tree, sizes clamped. Returns the same
+ *  value object when it already holds. */
+export function normalize(value: DockLayoutValue): DockLayoutValue {
+  const seen = new Set<string>();
+  const center = { kept: false };
+  let root = normalizeTree(value.root, seen, center) ?? CENTER;
+  if (!center.kept) {
+    // A layout that lost its center gets one back as the flexing first child.
+    root = normalizeTree(
+      { kind: "split", axis: "x", children: [CENTER, root], sizes: [1, DOCK_DEFAULT_PX] },
+      new Set(),
+      { kept: false },
+    )!;
+  }
+  const hiddenSeen = new Set<string>();
+  const hidden = value.hidden.filter((panel) => {
+    if (typeof panel !== "string" || !panel || seen.has(panel) || hiddenSeen.has(panel))
+      return false;
+    hiddenSeen.add(panel);
+    return true;
+  });
+  const sameHidden = sameArray(hidden, value.hidden);
+  if (root === value.root && sameHidden) return value;
+  return { ...value, root, hidden: sameHidden ? value.hidden : hidden };
+}
+
+// ── Tree edits (path-copying) ───────────────────────────────────────────────
+
+function replaceAt(root: DockTree, path: DockPath, next: DockTree | null): DockTree | null {
+  if (!path.length) return next;
+  if (root.kind !== "split") return root;
+  const [index, ...rest] = path;
+  const child = root.children[index!];
+  if (!child) return root;
+  const replaced = replaceAt(child, rest, next);
+  if (replaced === child) return root;
+  const children = root.children.slice();
+  const sizes = root.sizes.slice();
+  if (replaced) children[index!] = replaced;
+  else {
+    children.splice(index!, 1);
+    sizes.splice(index!, 1);
+  }
+  return { kind: "split", axis: root.axis, children, sizes };
+}
+
+function withoutPanel(root: DockTree, panel: string): DockTree {
+  const path = pathOfPanel(root, panel);
+  if (!path) return root;
+  const group = nodeAt(root, path) as DockTabs;
+  const panels = group.panels.filter((id) => id !== panel);
+  const next: DockTabs | null = panels.length
+    ? {
+        kind: "tabs",
+        panels,
+        active:
+          group.active === panel
+            ? panels[Math.min(group.panels.indexOf(panel), panels.length - 1)]!
+            : group.active,
+      }
+    : null;
+  return replaceAt(root, path, next) ?? CENTER;
+}
+
+const SIDE_AXIS: Record<DockSide, DockAxis> = { left: "x", right: "x", top: "y", bottom: "y" };
+const SIDE_BEFORE: Record<DockSide, boolean> = {
+  left: true,
+  top: true,
+  right: false,
+  bottom: false,
+};
+
+/** Replace the subtree at `path` with a split of `[inserted, subtree]` (or the
+ *  reverse). `normalize` then merges it into a same-axis parent. */
+function insertBeside(
+  root: DockTree,
+  path: DockPath,
+  side: DockSide,
+  inserted: DockTree,
+  size: { px?: number; share?: number },
+): DockTree {
+  const target = nodeAt(root, path);
+  if (!target) return root;
+  let insertedSize: number;
+  let targetSize: number;
+  if (hasCenter(target)) {
+    insertedSize = finitePositive(size.px, DOCK_DEFAULT_PX);
+    targetSize = 1;
+  } else {
+    const share = Math.min(0.9, Math.max(0.1, finitePositive(size.share, 0.5)));
+    insertedSize = share;
+    targetSize = 1 - share;
+  }
+  const before = SIDE_BEFORE[side];
+  const split: DockSplit = {
+    kind: "split",
+    axis: SIDE_AXIS[side],
+    children: before ? [inserted, target] : [target, inserted],
+    sizes: before ? [insertedSize, targetSize] : [targetSize, insertedSize],
+  };
+  return replaceAt(root, path, split) ?? root;
+}
+
+/** The smallest subtree containing every listed leaf that still exists. */
+function commonPath(root: DockTree, leaves: readonly string[]): DockPath | null {
+  const paths: DockPath[] = [];
+  for (const leaf of leaves) {
+    const path = leaf === DOCK_CENTER ? pathOfCenter(root) : pathOfPanel(root, leaf);
+    if (path) paths.push(path);
+  }
+  if (!paths.length) return null;
+  const common: number[] = [];
+  for (let depth = 0; ; depth++) {
+    const index = paths[0]![depth];
+    if (index === undefined || paths.some((path) => path[depth] !== index)) break;
+    common.push(index);
+  }
+  return common;
+}
+
+/** Describe where `panel` sits, in terms that survive other panels moving. */
+export function anchorOf(root: DockTree, panel: string): DockAnchor | null {
+  const path = pathOfPanel(root, panel);
+  if (!path) return null;
+  const group = nodeAt(root, path) as DockTabs;
+  if (group.panels.length > 1) {
+    const index = group.panels.indexOf(panel);
+    const beside = group.panels[index === 0 ? 1 : index - 1]!;
+    return { kind: "tab", beside, index };
+  }
+  if (!path.length) return null;
+  const parentPath = path.slice(0, -1);
+  const parent = nodeAt(root, parentPath) as DockSplit;
+  const index = path[path.length - 1]!;
+  const neighbourIndex = index > 0 ? index - 1 : index + 1;
+  const neighbour = parent.children[neighbourIndex]!;
+  const side: DockSide =
+    parent.axis === "x" ? (index > 0 ? "right" : "left") : index > 0 ? "bottom" : "top";
+  const own = parent.sizes[index]!;
+  if (parent.children.some(hasCenter)) {
+    return { kind: "beside", of: leavesOf(neighbour), side, px: own };
+  }
+  const share = own / (own + parent.sizes[neighbourIndex]!);
+  return { kind: "beside", of: leavesOf(neighbour), side, share };
+}
+
+function placeByAnchor(root: DockTree, panel: string, anchor: DockAnchor): DockTree | null {
+  if (anchor.kind === "tab") {
+    const path = pathOfPanel(root, anchor.beside);
+    if (!path) return null;
+    const group = nodeAt(root, path) as DockTabs;
+    const panels = group.panels.slice();
+    panels.splice(Math.max(0, Math.min(anchor.index, panels.length)), 0, panel);
+    return replaceAt(root, path, { kind: "tabs", panels, active: panel });
+  }
+  const path = commonPath(root, anchor.of);
+  if (!path) return null;
+  return insertBeside(root, path, anchor.side, dockTabs([panel]), anchor);
+}
+
+// ── Operations ──────────────────────────────────────────────────────────────
+
+function forget(record: DockLayoutValue["lastPosition"], panel: string) {
+  if (!(panel in record)) return record;
+  const { [panel]: _dropped, ...rest } = record;
+  return rest;
+}
+
+/** Move (or first place) `panel` at `target`. A target naming the panel's own
+ *  lone group is a no-op. */
+export function dockPanel(
+  value: DockLayoutValue,
+  panel: string,
+  target: DropTarget,
+): DockLayoutValue {
+  let reference: string | null = null;
+  if (target.kind === "group") {
+    const group = nodeAt(value.root, target.groupPath);
+    if (!group || group.kind !== "tabs") return value;
+    reference = group.panels.find((id) => id !== panel) ?? null;
+    if (reference === null) return value; // dropped onto its own lone group
+    if (target.zone === "center" && group.panels.includes(panel)) {
+      return activatePanel(value, panel);
+    }
+  }
+
+  let root = withoutPanel(value.root, panel);
+  // Removing the panel can collapse splits, so paths are re-resolved against
+  // the normalized tree rather than trusted from before the removal.
+  root = normalize({ ...value, root }).root;
+  const inserted = dockTabs([panel]);
+
+  if (target.kind === "edge") {
+    root = insertBeside(root, [], target.side, inserted, {});
+  } else if (target.kind === "centerEdge") {
+    root = insertBeside(root, pathOfCenter(root) ?? [], target.side, inserted, {});
+  } else {
+    const path = pathOfPanel(root, reference!);
+    if (!path) return value;
+    if (target.zone === "center") {
+      const group = nodeAt(root, path) as DockTabs;
+      root =
+        replaceAt(root, path, {
+          kind: "tabs",
+          panels: [...group.panels, panel],
+          active: panel,
+        }) ?? root;
+    } else root = insertBeside(root, path, target.zone, inserted, {});
+  }
+
+  return normalize({
+    ...value,
+    root,
+    hidden: value.hidden.filter((id) => id !== panel),
+    lastPosition: forget(value.lastPosition, panel),
+  });
+}
+
+export function closePanel(value: DockLayoutValue, panel: string): DockLayoutValue {
+  const anchor = anchorOf(value.root, panel);
+  if (!pathOfPanel(value.root, panel)) return value;
+  return normalize({
+    ...value,
+    root: withoutPanel(value.root, panel),
+    hidden: [...value.hidden.filter((id) => id !== panel), panel],
+    lastPosition: anchor ? { ...value.lastPosition, [panel]: anchor } : value.lastPosition,
+  });
+}
+
+/** Reopen a closed panel where it last sat; failing that where the default
+ *  layout puts it; failing that on the right edge. A visible panel is just
+ *  activated. */
+export function showPanel(
+  value: DockLayoutValue,
+  panel: string,
+  defaultLayout?: DockLayoutValue,
+): DockLayoutValue {
+  if (pathOfPanel(value.root, panel)) return activatePanel(value, panel);
+  const anchors = [
+    value.lastPosition[panel],
+    defaultLayout ? anchorOf(defaultLayout.root, panel) : null,
+  ];
+  let root: DockTree | null = null;
+  for (const anchor of anchors) {
+    root = anchor ? placeByAnchor(value.root, panel, anchor) : null;
+    if (root) break;
+  }
+  root ??= insertBeside(value.root, [], "right", dockTabs([panel]), {});
+  return normalize({
+    ...value,
+    root,
+    hidden: value.hidden.filter((id) => id !== panel),
+    lastPosition: forget(value.lastPosition, panel),
+  });
+}
+
+export function activatePanel(value: DockLayoutValue, panel: string): DockLayoutValue {
+  const path = pathOfPanel(value.root, panel);
+  if (!path) return value;
+  const group = nodeAt(value.root, path) as DockTabs;
+  if (group.active === panel) return value;
+  const root = replaceAt(value.root, path, { ...group, active: panel }) ?? value.root;
+  return { ...value, root };
+}
+
+export function resizeSplit(
+  value: DockLayoutValue,
+  path: DockPath,
+  sizes: readonly number[],
+): DockLayoutValue {
+  const split = nodeAt(value.root, path);
+  if (!split || split.kind !== "split" || sizes.length !== split.children.length) return value;
+  if (!sizes.every((size) => Number.isFinite(size) && size > 0)) return value;
+  const root = replaceAt(value.root, path, { ...split, sizes: [...sizes] }) ?? value.root;
+  return normalize({ ...value, root });
+}
+
+export function reorderTab(
+  value: DockLayoutValue,
+  groupPath: DockPath,
+  panel: string,
+  index: number,
+): DockLayoutValue {
+  const group = nodeAt(value.root, groupPath);
+  if (!group || group.kind !== "tabs" || !group.panels.includes(panel)) return value;
+  const panels = group.panels.filter((id) => id !== panel);
+  panels.splice(Math.max(0, Math.min(index, panels.length)), 0, panel);
+  if (sameArray(panels, group.panels)) return value;
+  const root = replaceAt(value.root, groupPath, { ...group, panels }) ?? value.root;
+  return { ...value, root };
+}
+
+/** Drop ids that are no longer registered; place newly registered panels
+ *  where the default layout has them (closed if the default closes them). */
+export function reconcile(
+  value: DockLayoutValue,
+  registered: readonly string[],
+  defaultLayout: DockLayoutValue,
+): DockLayoutValue {
+  const known = new Set(registered);
+  let next = value;
+  for (const panel of panelsIn(value.root)) {
+    if (!known.has(panel)) next = { ...next, root: withoutPanel(next.root, panel) };
+  }
+  const hidden = next.hidden.filter((panel) => known.has(panel));
+  const lastPosition = Object.fromEntries(
+    Object.entries(next.lastPosition).filter(([panel]) => known.has(panel)),
+  );
+  if (
+    hidden.length !== next.hidden.length ||
+    Object.keys(lastPosition).length !== Object.keys(next.lastPosition).length
+  ) {
+    next = { ...next, hidden, lastPosition };
+  }
+  next = normalize(next);
+  for (const panel of registered) {
+    if (pathOfPanel(next.root, panel) || next.hidden.includes(panel)) continue;
+    if (defaultLayout.hidden.includes(panel)) {
+      next = { ...next, hidden: [...next.hidden, panel] };
+    } else next = showPanel(next, panel, defaultLayout);
+  }
+  return next;
+}
+
+// ── Serialize / parse ───────────────────────────────────────────────────────
+
+export function serialize(value: DockLayoutValue): string {
+  return JSON.stringify(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isSide(value: unknown): value is DockSide {
+  return value === "left" || value === "right" || value === "top" || value === "bottom";
+}
+
+function parseTree(raw: unknown, depth: number): DockTree {
+  if (!isRecord(raw) || depth > 32) throw new Error("bad node");
+  if (raw.kind === "center") return CENTER;
+  if (raw.kind === "tabs") {
+    if (!Array.isArray(raw.panels) || !raw.panels.every((panel) => typeof panel === "string"))
+      throw new Error("bad tabs");
+    return {
+      kind: "tabs",
+      panels: raw.panels as string[],
+      active: typeof raw.active === "string" ? raw.active : "",
+    };
+  }
+  if (raw.kind === "split") {
+    if (raw.axis !== "x" && raw.axis !== "y") throw new Error("bad axis");
+    if (!Array.isArray(raw.children) || !Array.isArray(raw.sizes)) throw new Error("bad split");
+    if (raw.children.length !== raw.sizes.length) throw new Error("bad sizes");
+    if (!raw.sizes.every((size) => typeof size === "number" && Number.isFinite(size) && size > 0))
+      throw new Error("bad size");
+    return {
+      kind: "split",
+      axis: raw.axis,
+      children: raw.children.map((child) => parseTree(child, depth + 1)),
+      sizes: raw.sizes as number[],
+    };
+  }
+  throw new Error("bad kind");
+}
+
+function parseAnchor(raw: unknown): DockAnchor | null {
+  if (!isRecord(raw)) return null;
+  if (raw.kind === "tab" && typeof raw.beside === "string" && typeof raw.index === "number") {
+    return { kind: "tab", beside: raw.beside, index: raw.index };
+  }
+  if (
+    raw.kind === "beside" &&
+    Array.isArray(raw.of) &&
+    raw.of.every((leaf) => typeof leaf === "string") &&
+    isSide(raw.side)
+  ) {
+    return {
+      kind: "beside",
+      of: raw.of as string[],
+      side: raw.side,
+      ...(typeof raw.px === "number" && Number.isFinite(raw.px) ? { px: raw.px } : {}),
+      ...(typeof raw.share === "number" && Number.isFinite(raw.share) ? { share: raw.share } : {}),
+    };
+  }
+  return null;
+}
+
+/** Read a persisted layout. Anything unreadable — not JSON, another version,
+ *  a malformed tree — yields `fallback`; this never throws. */
+export function parse(text: string | null | undefined, fallback: DockLayoutValue): DockLayoutValue {
+  if (!text) return fallback;
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (!isRecord(raw) || raw.version !== 1) return fallback;
+    const root = parseTree(raw.root, 0);
+    const hidden = Array.isArray(raw.hidden)
+      ? raw.hidden.filter((panel): panel is string => typeof panel === "string")
+      : [];
+    const lastPosition: Record<string, DockAnchor> = {};
+    if (isRecord(raw.lastPosition)) {
+      for (const [panel, anchor] of Object.entries(raw.lastPosition)) {
+        const parsed = parseAnchor(anchor);
+        if (parsed) lastPosition[panel] = parsed;
+      }
+    }
+    return normalize({
+      version: 1,
+      root,
+      hidden,
+      lastPosition,
+      autoHide: EMPTY_AUTO_HIDE,
+      floating: [],
+    });
+  } catch {
+    return fallback;
+  }
+}
+
+// ── Guide geometry + hit testing ────────────────────────────────────────────
+
+export interface DockRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface DockHitRects {
+  /** The whole DockLayout. */
+  readonly bounds: DockRect;
+  /** The center well. */
+  readonly center: DockRect;
+  readonly groups: readonly { readonly path: DockPath; readonly rect: DockRect }[];
+}
+
+export interface DockGuide {
+  readonly target: DropTarget;
+  readonly rect: DockRect;
+}
+
+export const DOCK_GUIDE_SIZE = 28;
+const GUIDE_GAP = 2;
+const EDGE_INSET = 6;
+
+function contains(rect: DockRect, x: number, y: number): boolean {
+  return (
+    x >= rect.left && x < rect.left + rect.width && y >= rect.top && y < rect.top + rect.height
+  );
+}
+
+function square(cx: number, cy: number): DockRect {
+  return {
+    left: Math.round(cx - DOCK_GUIDE_SIZE / 2),
+    top: Math.round(cy - DOCK_GUIDE_SIZE / 2),
+    width: DOCK_GUIDE_SIZE,
+    height: DOCK_GUIDE_SIZE,
+  };
+}
+
+function crossAt(rect: DockRect): Record<DockSide | "center", DockRect> {
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const step = DOCK_GUIDE_SIZE + GUIDE_GAP;
+  return {
+    center: square(cx, cy),
+    left: square(cx - step, cy),
+    right: square(cx + step, cy),
+    top: square(cx, cy - step),
+    bottom: square(cx, cy + step),
+  };
+}
+
+const SIDES: readonly DockSide[] = ["left", "right", "top", "bottom"];
+
+/** The guide buttons to show for a pointer at (x, y): always the four outer
+ *  edges, plus a compass over the hovered group (five zones) or the hovered
+ *  center well (four — nothing tabs into the center). */
+export function guidesAt(rects: DockHitRects, x: number, y: number): DockGuide[] {
+  const { bounds } = rects;
+  const mx = bounds.left + bounds.width / 2;
+  const my = bounds.top + bounds.height / 2;
+  const half = DOCK_GUIDE_SIZE / 2 + EDGE_INSET;
+  const guides: DockGuide[] = [
+    { target: { kind: "edge", side: "left" }, rect: square(bounds.left + half, my) },
+    {
+      target: { kind: "edge", side: "right" },
+      rect: square(bounds.left + bounds.width - half, my),
+    },
+    { target: { kind: "edge", side: "top" }, rect: square(mx, bounds.top + half) },
+    {
+      target: { kind: "edge", side: "bottom" },
+      rect: square(mx, bounds.top + bounds.height - half),
+    },
+  ];
+  const group = rects.groups.find((entry) => contains(entry.rect, x, y));
+  if (group) {
+    const cross = crossAt(group.rect);
+    for (const zone of [...SIDES, "center"] as const) {
+      guides.push({
+        target: { kind: "group", groupPath: group.path, zone },
+        rect: cross[zone],
+      });
+    }
+  } else if (contains(rects.center, x, y)) {
+    const cross = crossAt(rects.center);
+    for (const side of SIDES) {
+      guides.push({ target: { kind: "centerEdge", side }, rect: cross[side] });
+    }
+  }
+  return guides;
+}
+
+/** The drop target under the pointer, or null when it is over no guide.
+ *  Outer-edge guides win where they overlap a compass. */
+export function hitTest(rects: DockHitRects, x: number, y: number): DropTarget | null {
+  return guidesAt(rects, x, y).find((guide) => contains(guide.rect, x, y))?.target ?? null;
+}
+
+function sideStrip(rect: DockRect, side: DockSide, extent: number): DockRect {
+  if (side === "left") return { ...rect, width: extent };
+  if (side === "right") return { ...rect, left: rect.left + rect.width - extent, width: extent };
+  if (side === "top") return { ...rect, height: extent };
+  return { ...rect, top: rect.top + rect.height - extent, height: extent };
+}
+
+/** The area a drop at `target` would occupy — what the widget tints. */
+export function dropRect(rects: DockHitRects, target: DropTarget): DockRect | null {
+  if (target.kind === "group") {
+    const group = rects.groups.find((entry) => sameArray(entry.path, target.groupPath));
+    if (!group) return null;
+    if (target.zone === "center") return group.rect;
+    const along = SIDE_AXIS[target.zone] === "x" ? group.rect.width : group.rect.height;
+    return sideStrip(group.rect, target.zone, along / 2);
+  }
+  const rect = target.kind === "edge" ? rects.bounds : rects.center;
+  const along = SIDE_AXIS[target.side] === "x" ? rect.width : rect.height;
+  return sideStrip(rect, target.side, Math.min(DOCK_DEFAULT_PX, along / 2));
+}
+
+// ── Invariant check (tests + development assertions) ────────────────────────
+
+/** The list of invariant violations in `value`; empty when it is well formed. */
+export function violations(value: DockLayoutValue): string[] {
+  const problems: string[] = [];
+  let centers = 0;
+  const seen = new Set<string>();
+  const walk = (node: DockTree, parentAxis: DockAxis | null) => {
+    if (node.kind === "center") centers++;
+    else if (node.kind === "tabs") {
+      if (!node.panels.length) problems.push("empty tab group");
+      if (!node.panels.includes(node.active)) problems.push(`active ${node.active} not in group`);
+      for (const panel of node.panels) {
+        if (seen.has(panel)) problems.push(`panel ${panel} appears twice`);
+        seen.add(panel);
+      }
+    } else {
+      if (node.children.length < 2) problems.push("split with fewer than two children");
+      if (node.sizes.length !== node.children.length) problems.push("sizes/children mismatch");
+      if (node.axis === parentAxis) problems.push("same-axis nested split");
+      if (!node.sizes.every((size) => Number.isFinite(size) && size > 0))
+        problems.push("non-positive size");
+      for (const child of node.children) walk(child, node.axis);
+    }
+  };
+  walk(value.root, null);
+  if (centers !== 1) problems.push(`${centers} centers`);
+  for (const panel of value.hidden) {
+    if (seen.has(panel)) problems.push(`hidden panel ${panel} is in the tree`);
+  }
+  if (new Set(value.hidden).size !== value.hidden.length) problems.push("duplicate hidden panel");
+  return problems;
+}

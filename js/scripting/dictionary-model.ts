@@ -204,7 +204,9 @@ export function buildDictionaryTree<T extends AppRegistryEntry>(
  *  (Wren convention: a trailing underscore) and the stdlib's internal
  *  dispatch plumbing. */
 function isPrivateWrenName(name: string): boolean {
-  return name.endsWith("_") || name.startsWith("__");
+  // Setters are stored as `foo_=`, so the private mark sits before the `=`.
+  const bare = name.endsWith("=") ? name.slice(0, -1) : name;
+  return bare.endsWith("_") || bare.startsWith("__");
 }
 
 const WREN_STATEMENT_KEYWORDS = new Set([
@@ -267,7 +269,7 @@ interface ParsedMember {
  *  `name { … }`, a method as `name(a, b) { … }`, a setter as `name=(v) { … }`,
  *  and a foreign method with no body at all. */
 function parseWrenMember(line: string): ParsedMember | null {
-  const m = /^(foreign\s+)?(static\s+)?([A-Za-z_]\w*)\s*(=)?\s*(\(([^)]*)\))?\s*(\{|$)/.exec(
+  const m = /^(foreign\s+)?(static\s+)?([A-Za-z_]\w*)(=)?\s*(\(([^)]*)\))?\s*(\{|$)/.exec(
     line.trim(),
   );
   if (!m) return null;
@@ -276,18 +278,15 @@ function parseWrenMember(line: string): ParsedMember | null {
   const setter = Boolean(m[4]);
   const args = m[6];
   const isStatic = Boolean(m[2]);
-  const prefix = isStatic ? "static " : "";
-  // A setter is `name=(v)`, distinct from a call `name(v)`.
-  if (setter) {
-    if (args === undefined) return null;
-    return { name, kind: "method", isStatic, detail: `${prefix}${name}=(${args})` };
-  }
-  // A getter has no argument list; a method does (possibly empty).
+  // A getter has no argument list; a method does (possibly empty). A setter
+  // is `name=(v)` — the `=` sits between the name and the argument list.
   if (args === undefined) {
-    if (m[7] !== "{") return null; // a bare identifier statement, not a getter
+    if (setter || m[7] !== "{") return null; // a bare identifier, not a getter
     return { name, kind: "property", isStatic, detail: name };
   }
-  return { name, kind: "method", isStatic, detail: `${prefix}${name}(${args})` };
+  const prefix = isStatic ? "static " : "";
+  const spell = setter ? `${name}=` : name;
+  return { name: spell, kind: "method", isStatic, detail: `${prefix}${spell}(${args})` };
 }
 
 /**
@@ -347,14 +346,7 @@ function finishSymbol(
   const seen = new Set<string>();
   const members: CodeEditorCompletionMember[] = [];
   for (const m of chosen) {
-    if (seen.has(m.name)) {
-      // A later setter (`bounds=(v)`) is the form a completion should show
-      // when the class also declared the getter.
-      if (!m.detail.includes("=")) continue;
-      const index = members.findIndex((row) => row.name === m.name);
-      if (index >= 0) members[index] = { name: m.name, kind: m.kind, detail: m.detail };
-      continue;
-    }
+    if (seen.has(m.name)) continue; // Wren overloads by arity; one row is enough
     seen.add(m.name);
     members.push({ name: m.name, kind: m.kind, detail: m.detail });
   }

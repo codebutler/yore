@@ -389,12 +389,12 @@ describe("manifest dictionary model", () => {
       "launch",
     );
     expect(scope.symbols.find((s) => s.name === "Win")!.members).toContainEqual({
-      name: "title",
+      name: "title=",
       kind: "method",
       detail: "title=(v)",
     });
     expect(scope.symbols.find((s) => s.name === "Win")!.members).toContainEqual({
-      name: "bounds",
+      name: "bounds=",
       kind: "method",
       detail: "bounds=(v)",
     });

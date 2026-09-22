@@ -302,6 +302,30 @@ describe("createWrenErrorPrinter", () => {
     ).toEqual(["main:2: Error at ')'."]);
   });
 
+  test("a location-less runtime error prints once the turn goes idle", async () => {
+    const lines: string[][] = [];
+    const p = createWrenErrorPrinter((out) => lines.push([...out]));
+    expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "bus down" })).toEqual(
+      [],
+    );
+    expect(lines).toEqual([]);
+    await Promise.resolve();
+    expect(lines).toEqual([["bus down"]]);
+    expect(p.flush()).toEqual([]);
+  });
+
+  test("a stack frame in the same turn keeps the idle release quiet", async () => {
+    const lines: string[][] = [];
+    const p = createWrenErrorPrinter((out) => lines.push([...out]));
+    p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" });
+    expect(
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "(script)" }),
+    ).toEqual(["main:4: boom", "main:4: (script)"]);
+    await Promise.resolve();
+    expect(lines).toEqual([]);
+    expect(p.flush()).toEqual([]);
+  });
+
   test("still prints a runtime error that never gets a stack", () => {
     const p = createWrenErrorPrinter();
     expect(p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" })).toEqual([]);

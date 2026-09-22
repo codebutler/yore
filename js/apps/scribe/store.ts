@@ -139,19 +139,38 @@ export function wrenErrorsToDiagnostics(
  *
  * Returns a push/flush pair rather than a whole-list function so the caller
  * can keep interleaving these with the script's own `System.print` output.
- * `flush()` releases a runtime error that never got a frame.
+ * `flush()` releases a runtime error that never got a frame. Pass `onIdle`
+ * and that same release runs on its own when the turn ends, so a bare async
+ * failure is not stuck until the next interpret.
  */
-export function createWrenErrorPrinter(): {
+export function createWrenErrorPrinter(onIdle?: (lines: readonly string[]) => void): {
   push(record: WrenErrorRecord): string[];
   flush(): string[];
 } {
   let pending: string | null = null;
+  let idle = false;
   const at = (line: number, message: string) => `main:${line}: ${message}`;
+  const releaseIdle = () => {
+    idle = false;
+    if (!onIdle || pending === null) return;
+    const out = [pending];
+    pending = null;
+    onIdle(out);
+  };
+  // A runtime record often has no location; the line arrives on a following
+  // frame in the same turn. If the turn ends with the message still held —
+  // an async failure that never got a frame — hand it to `onIdle`.
+  const armIdle = () => {
+    if (!onIdle || idle) return;
+    idle = true;
+    queueMicrotask(releaseIdle);
+  };
   return {
     push(record: WrenErrorRecord): string[] {
       if (record.type === WREN_ERROR_RUNTIME) {
         const out = pending ? [pending] : [];
         pending = record.message;
+        armIdle();
         return out;
       }
       if (record.type === WREN_ERROR_STACK_TRACE) {

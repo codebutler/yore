@@ -355,6 +355,36 @@ describe("wrenErrorsToDiagnostics", () => {
     ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
   });
 
+  test("a user class keeps its method even when the verb is also a library member", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 9, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 6, message: "Widget.show()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["App", "show", "raise"]),
+      ),
+    ).toEqual([{ line: 6, message: "boom", severity: "error" }]);
+  });
+
+  test("unqualified private helpers and setters are library even when hidden from completion", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 40, message: "invoke_()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 18, message: "setProp_(_,_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 7, message: "title=(_)" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 4, message: "go()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["App", "show"]),
+      ),
+    ).toEqual([{ line: 4, message: "boom", severity: "error" }]);
+  });
+
   test("blames the innermost user method between library frames and the script", () => {
     expect(
       wrenErrorsToDiagnostics(

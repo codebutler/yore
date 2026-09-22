@@ -474,33 +474,42 @@ export interface WrenErrorRecord {
   readonly message: string;
 }
 
-/** Class names and member names from a completion scope. Wren's stack does
- *  not qualify frames (`launch(_)`, not `App.launch(_)`), so both are library
- *  names. */
+/** Class names, member names, and setter spellings (`title=`) from a
+ *  completion scope. Wren's stack often drops the class (`launch(_)`, not
+ *  `App.launch(_)`), so an unqualified member name is a library frame.
+ *  Private helpers are not in the completion scope; `isUserFrame` still
+ *  treats an unqualified trailing `_` or `=` as library plumbing. */
 export function libraryFrameNames(
   symbols: readonly CodeEditorCompletionSymbol[],
 ): ReadonlySet<string> {
   const names = new Set<string>();
   for (const symbol of symbols) {
     names.add(symbol.name);
-    for (const member of symbol.members) names.add(member.name);
+    for (const member of symbol.members) {
+      names.add(member.name);
+      if (member.detail?.includes("=(")) names.add(`${member.name}=`);
+    }
   }
   return names;
 }
 
 /** A stack frame belongs to the user's source unless it is library code.
- *  Wren prints `(script)` for the top-level script and unqualified signatures
- *  (`raise()`, `launch(_)`) for methods — a class prefix is optional. A frame
- *  is library when its class or its method name is in `libraryNames`. */
+ *  Wren prints `(script)` for the top-level script. A qualified name is
+ *  library only when its class is a library class — a user method that
+ *  shares a stdlib verb (`Widget.show()`) stays a user frame. An
+ *  unqualified name is library when it is a known member, or when it is
+ *  private-helper / setter plumbing (`invoke_()`, `title=(_)`) that the
+ *  completion scope never lists. */
 function isUserFrame(frameName: string, libraryNames: ReadonlySet<string>): boolean {
-  if (frameName === "(script)") return true;
+  if (frameName === "(script)" || frameName.startsWith("(script)")) return true;
   const paren = frameName.indexOf("(");
   const head = (paren >= 0 ? frameName.slice(0, paren) : frameName).trim();
   if (!head) return true;
   const dot = head.lastIndexOf(".");
-  if (dot > 0 && libraryNames.has(head.slice(0, dot))) return false;
-  const method = dot >= 0 ? head.slice(dot + 1) : head;
-  return !libraryNames.has(method);
+  if (dot > 0) return !libraryNames.has(head.slice(0, dot));
+  if (libraryNames.has(head)) return false;
+  if (head.endsWith("_") || head.includes("=")) return false;
+  return true;
 }
 
 /**

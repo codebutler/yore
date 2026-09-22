@@ -2,6 +2,7 @@
 // thread; only source, output and host-call values cross the worker boundary.
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { hostSource } from "./host-source.ts";
+import { interpretLibrarySource } from "./library-interpret.ts";
 import { attributeLine, lineCount, withoutShebang } from "./source-lines.ts";
 import type { VMOptions, VMHost, WrenVM } from "./types.ts";
 export type { VMOptions, WrenVM } from "./types.ts";
@@ -79,10 +80,12 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       },
     };
     vmRef.vm = vm;
-    // Stdlib glue (Bus dispatch stubs) is library code: compiled without the
-    // pad, its frames stay in the bootstrap's range and are never blamed on
-    // the user's source.
-    vmRef.interpretLibrary = engine.interpret;
+    // Stdlib glue (Bus dispatch) is library code: compiled without the pad, so
+    // its frames stay in the bootstrap and are never blamed on the user's
+    // source. It runs after Run/REPL have flushed, so settle releases a
+    // library-only error now instead of on the next Run.
+    vmRef.interpretLibrary = (source) =>
+      interpretLibrarySource(engine.interpret, source, () => opts.onLibrarySettled?.());
     return vm;
   } catch (error) {
     cleanup();

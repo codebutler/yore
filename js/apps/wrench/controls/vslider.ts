@@ -5,7 +5,7 @@
 
 import { Slider, transparentColor, foregroundColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
-import { SLIDER_PROPS } from "./hslider.ts";
+import { SLIDER_PROPS, wireSliderEvents } from "./hslider.ts";
 import { controlInstance } from "./instance.ts";
 import { COMMON_PROPS, commonDefaults, type ControlType } from "./types.ts";
 
@@ -49,7 +49,7 @@ export const vslider: ControlType = {
           .opacity(mode === "run" && values.visible === false ? 0 : 1);
         look(values);
       },
-      (fire) => widget.onInput(() => fire("Scroll")),
+      (fire) => wireSliderEvents(widget, fire),
     );
   },
 };

@@ -6,6 +6,14 @@ import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { COMMON_PROPS, commonDefaults, numberSpec, type ControlType } from "./types.ts";
 
+/** Scroll is the provisional stream (a drag, and each key). Change is the
+ *  commit: once when the drag is released, and once after each key. Change
+ *  is the default event, so a `*_Change` handler has to see that commit. */
+export function wireSliderEvents(widget: Slider, fire: (event: string) => void): void {
+  widget.onInput(() => fire("Scroll"));
+  widget.onChangeEvent(() => fire("Change"));
+}
+
 export const SLIDER_PROPS = [
   numberSpec("value", "Value", "Misc", "The current position, between Min and Max."),
   numberSpec("min", "Min", "Behavior", "The value at the start of the track."),
@@ -58,7 +66,7 @@ export const hslider: ControlType = {
           .opacity(mode === "run" && values.visible === false ? 0 : 1);
         look(values);
       },
-      (fire) => widget.onInput(() => fire("Scroll")),
+      (fire) => wireSliderEvents(widget, fire),
     );
   },
 };

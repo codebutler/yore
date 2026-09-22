@@ -38,7 +38,7 @@ import {
 } from "../../document-window.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
-import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
+import { buildCompletionScope, parseWrenSymbols } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
@@ -231,7 +231,7 @@ export function create() {
       ready: null,
       runErrors: null,
       libraryClasses: new Set<string>(),
-      loadLibraryNames: async () => libraryFrameNames((await loadCompletionScope()).symbols),
+      loadLibraryNames: async () => (await loadCompletionScope()).libraryNames,
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),
@@ -239,6 +239,9 @@ export function create() {
       }),
       errorPrinter: createWrenErrorPrinter(),
     };
+    created.errorPrinter = createWrenErrorPrinter((lines) => {
+      for (const text of lines) created.view.appendOutput(text, "error");
+    });
     entry = created;
     setWindowInstance(mountedWin, scribeWindowInstanceKey, created);
     wireCloseCleanup(mountedWin);
@@ -266,16 +269,33 @@ export function create() {
   // The completion vocabulary is the same for every window, and building it
   // means fetching the stdlib sources once — so it's a module-level promise,
   // not per-entry work.
-  let completionScopePromise: Promise<ReturnType<typeof buildCompletionScope>> | null = null;
-  function loadCompletionScope(): Promise<ReturnType<typeof buildCompletionScope>> {
+  let completionScopePromise: Promise<{
+    scope: ReturnType<typeof buildCompletionScope>;
+    libraryNames: ReadonlySet<string>;
+  }> | null = null;
+  function loadCompletionScope(): Promise<{
+    scope: ReturnType<typeof buildCompletionScope>;
+    libraryNames: ReadonlySet<string>;
+  }> {
     return (completionScopePromise ||= loadStdlibSource()
-      .then((source) => buildCompletionScope(APPS, source))
+      .then((source) => {
+        const scope = buildCompletionScope(APPS, source);
+        // Completion drops private classes. Their methods still show up in
+        // stack traces (`fire()`, `register(_)`, `FolderActionHandle_.stop()`).
+        return {
+          scope,
+          libraryNames: libraryFrameNames([
+            ...scope.symbols,
+            ...parseWrenSymbols(source, { includePrivate: true }),
+          ]),
+        };
+      })
       .catch((e: unknown) => {
         // Completion is a convenience; a failed stdlib fetch must not stop
         // the editor from opening. Retry on the next window.
         console.error("[scribe] completion scope unavailable:", e);
         completionScopePromise = null;
-        return { symbols: [] };
+        return { scope: { symbols: [] }, libraryNames: new Set<string>() };
       }));
   }
 
@@ -283,9 +303,9 @@ export function create() {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
-    void loadCompletionScope().then((scope) => {
-      entry.libraryClasses = libraryFrameNames(scope.symbols);
-      entry.view.setCompletions(scope);
+    void loadCompletionScope().then((loaded) => {
+      entry.libraryClasses = loaded.libraryNames;
+      entry.view.setCompletions(loaded.scope);
     });
 
     entry.unfollow = followById(entry.id, {

@@ -50,6 +50,10 @@ export interface SystemToneOptions {
   readonly volume: number;
   readonly waveform: "sine" | "square" | "sawtooth" | "triangle";
   readonly decay: number;
+  /** Seconds from now before the tone starts. */
+  readonly delay?: number;
+  /** Glide exponentially to this frequency over the tone's length. */
+  readonly endFrequency?: number;
 }
 
 /** Realize a short tone on the shared desktop audio graph. */
@@ -62,21 +66,27 @@ export function playSystemTone(options: SystemToneOptions): void {
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
     oscillator.type = options.waveform;
-    oscillator.frequency.value = options.frequency;
     oscillator.connect(gain).connect(master);
+    const t0 = ctx.currentTime + Math.max(0, options.delay ?? 0);
+    oscillator.frequency.setValueAtTime(options.frequency, t0);
+    const glide = (length: number) => {
+      const end = options.endFrequency ?? 0;
+      if (end > 0) oscillator.frequency.exponentialRampToValueAtTime(end, t0 + length);
+    };
     if (options.decay > 0) {
-      const startedAt = ctx.currentTime;
       const attack = 0.004;
-      gain.gain.setValueAtTime(0.0001, startedAt);
-      gain.gain.exponentialRampToValueAtTime(options.volume, startedAt + attack);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startedAt + attack + options.decay);
-      oscillator.start(startedAt);
-      oscillator.stop(startedAt + attack + options.decay + 0.02);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(options.volume, t0 + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + options.decay);
+      glide(attack + options.decay);
+      oscillator.start(t0);
+      oscillator.stop(t0 + attack + options.decay + 0.02);
       return;
     }
-    gain.gain.value = options.volume;
-    oscillator.start();
-    oscillator.stop(ctx.currentTime + options.duration);
+    gain.gain.setValueAtTime(options.volume, t0);
+    glide(options.duration);
+    oscillator.start(t0);
+    oscillator.stop(t0 + options.duration);
   } catch {
     // Audio may be unavailable or blocked until a future user gesture.
   }

@@ -1,0 +1,19 @@
+js/wren/stdlib.test.ts
+  s_6b0d24af61c37c::t_37aee3752123e3 99-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "af71ed9f8911ba149ffacd619f279c2d11add32d",
+  "prompts": {},
+  "sessions": {
+    "s_6b0d24af61c37c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "96818bfb-6701-4508-85fb-149da478e55d",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

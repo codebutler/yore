@@ -1,0 +1,27 @@
+scripts/e2e/wrench-samples-smoke.mjs
+  s_c3eb5a8a391159::t_9092f9e4a3129c 53,140
+  s_c3eb5a8a391159::t_0eb1514e22c922 1-52,54-139,141-159
+js/apps/wrench/samples/hello.wrench
+  s_c3eb5a8a391159::t_8ffc113aec44c8 7,14,16
+  s_c3eb5a8a391159::t_902f7f29cbf3f9 1-6,8-13,15,17-93
+js/apps/wrench/samples/tip-calculator.wrench
+  s_c3eb5a8a391159::t_902f7f29cbf3f9 1-172
+js/apps/wrench/samples.test.ts
+  s_c3eb5a8a391159::t_ade9d5b5cd56ec 1-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1581218e1306505521d40ecc70f86aeb75f3b6f0",
+  "prompts": {},
+  "sessions": {
+    "s_c3eb5a8a391159": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f7cee68-64f4-42a3-aa27-6226ec363792",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

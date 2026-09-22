@@ -26,6 +26,7 @@ import "./anim-speed.ts";
 import { installDesktopHost } from "../sdk/platform/compositor.ts";
 import { init as initWindows } from "./window-manager/index.ts";
 import { initTaskbar } from "./taskbar/index.ts";
+import { armCyberSounds, installCyberFx } from "./cyber-fx/index.ts";
 import { initDesktop } from "./desktop/index.ts";
 import { initDesktopContextMenu } from "./desktop/context-menu.ts";
 import { initWindowShortcuts } from "./window-shortcuts.ts";
@@ -89,6 +90,7 @@ async function startSession() {
   // Taskbar must mount before eager apps so Egg can register its tray
   // icon during boot.
   initTaskbar();
+  installCyberFx();
 
   // Permanent html-in-canvas hosts (desktop + nested window canvases + the
   // taskbar) when the flag is on and the browser supports nesting. The bar
@@ -176,6 +178,7 @@ installFontReadyReveal(() => {
 await runBootSession();
 await startSession();
 revealDesktop();
+armCyberSounds();
 consumeLinkOnBoot();
 
 // PR-preview desktop stamp (Windows-beta build watermark).

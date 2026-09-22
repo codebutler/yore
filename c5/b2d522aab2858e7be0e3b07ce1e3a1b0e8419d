@@ -1,0 +1,23 @@
+sdk/platform/compositor.ts
+  s_85c00c3ea6dd4e::t_842e454f5a0b76 1972
+sdk/platform/renderer/window-effects-contract.ts
+  s_85c00c3ea6dd4e::t_842e454f5a0b76 23-27
+sdk/platform/renderer/window-effects-wobbly.ts
+  s_85c00c3ea6dd4e::t_842e454f5a0b76 9,183-185,226-250,314,365-367,435,437,449
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c5b2d522aab2858e7be0e3b07ce1e3a1b0e8419d",
+  "prompts": {},
+  "sessions": {
+    "s_85c00c3ea6dd4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee932730-8d01-49c1-a0fc-73a01dfdf473",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

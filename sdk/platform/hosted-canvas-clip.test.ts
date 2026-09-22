@@ -222,3 +222,11 @@ test("cssColorPaints skips fully transparent computed colors", () => {
   expect(cssColorPaints("rgba(40, 70, 140, 0.05)")).toBe(true);
   expect(cssColorPaints("rgb(242, 246, 250)")).toBe(true);
 });
+
+test("a canvas at a half-pixel offset stays whole-pixel after its own overflow clip", () => {
+  const box = { x: 40, y: 160.5, w: 640, h: 400 };
+  const blit = clipHostedCanvasBlit(snapBlitRect(box), [snapBlitRect(box)], 640, 400);
+  expect(blit).not.toBeNull();
+  for (const v of [blit!.dx, blit!.dy, blit!.dw, blit!.dh]) expect(Number.isInteger(v)).toBe(true);
+  expect(blit!.sh).toBe(400);
+});

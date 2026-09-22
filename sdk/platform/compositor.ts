@@ -819,9 +819,16 @@ function showInSnapshot(canvas: HTMLCanvasElement) {
   _maskBefore.delete(canvas);
 }
 
+/** Unmask a canvas this host hid, unless it has moved into another hosted
+ *  window: that host owns the mask now and would never re-hide it. */
+function releaseHiddenCanvas(host: HostCanvas, canvas: HTMLCanvasElement) {
+  const other = canvas.isConnected ? hostOfDescendant(canvas) : null;
+  if (!other || other === host) showInSnapshot(canvas);
+}
+
 function releaseSnapshotHidden(host: HostCanvas) {
   if (!host._cbSnapshotHidden) return;
-  for (const canvas of host._cbSnapshotHidden) showInSnapshot(canvas);
+  for (const canvas of host._cbSnapshotHidden) releaseHiddenCanvas(host, canvas);
   host._cbSnapshotHidden = undefined;
 }
 
@@ -863,9 +870,7 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
   const plan = snapshotHidePlan(hidden, canvases);
   for (const canvas of plan.release) {
     hidden.delete(canvas);
-    // Moved into another window: that host owns the mask now.
-    const other = canvas.isConnected ? hostOfDescendant(canvas) : null;
-    if (!other || other === host) showInSnapshot(canvas);
+    releaseHiddenCanvas(host, canvas);
   }
   for (const canvas of plan.hide) {
     hideFromSnapshot(canvas);
@@ -902,12 +907,14 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
     if (!(dest.w > 0) || !(dest.h > 0)) continue;
     const overflow = canvasOverflowClip(canvas, root);
     if (!overflow) continue;
-    const overflowHost: BlitRect = {
+    // Snapped like `dest`: the overflow walk starts from the canvas's own
+    // unsnapped box, and intersecting with that would undo the dest snap.
+    const overflowHost = snapBlitRect({
       x: (overflow.x - origin.left) * dpr,
       y: (overflow.y - origin.top) * dpr,
       w: overflow.w * dpr,
       h: overflow.h * dpr,
-    };
+    });
     const blit = clipHostedCanvasBlit(dest, [overflowHost, hostClip], canvas.width, canvas.height);
     if (!blit) continue;
     if (fresh.has(canvas)) ctx.clearRect(blit.dx, blit.dy, blit.dw, blit.dh);

@@ -53,6 +53,10 @@ test("descendant canvases are hidden from the snapshot, not punched out of it", 
   // The mask is released when a host goes away, so an unhosted canvas paints.
   const tearDown = source.slice(source.indexOf("function tearDownHost"));
   expect(tearDown.indexOf("releaseSnapshotHidden(host)")).toBeGreaterThan(-1);
+  // A canvas that moved into another hosted window keeps that host's mask.
+  const release = source.slice(source.indexOf("function releaseSnapshotHidden"));
+  expect(release.slice(0, release.indexOf("\n}\n"))).toContain("releaseHiddenCanvas(host, canvas)");
+  expect(body).toContain("const overflowHost = snapBlitRect(");
   expect(tearDown.indexOf("releaseSnapshotHidden(host)")).toBeLessThan(
     tearDown.indexOf("host.remove()"),
   );

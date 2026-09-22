@@ -9,15 +9,9 @@ import type {
   CodeEditorState,
 } from "./renderer/code-editor-contract.ts";
 import { codeEditorCollaborationExtensions } from "./code-editor-collaboration.ts";
+import { deliverSearch, runSearch, type PendingSearch } from "./code-editor-search.ts";
 
 type CodeEditorHandle = ReturnType<typeof createCodeEditor>;
-type PendingSearch = "open-search" | "find-next" | "find-previous";
-
-function runSearch(handle: CodeEditorHandle, type: PendingSearch): void {
-  if (type === "open-search") handle.openSearch();
-  else if (type === "find-next") handle.findNext();
-  else handle.findPrevious();
-}
 
 export interface CodeEditorCallbacks {
   readonly onChange: (document: string, userEdit: boolean) => void;
@@ -108,8 +102,7 @@ export class CodeEditorSurface {
       case "open-search":
       case "find-next":
       case "find-previous":
-        if (handle) runSearch(handle, action.type);
-        else this.#searchWhenReady.push(action.type);
+        deliverSearch(handle, action.type, this.#searchWhenReady);
         return null;
       case "focus":
         if (handle) handle.focus();

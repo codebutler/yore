@@ -902,7 +902,16 @@ export class DockLayout extends Box {
       }
     });
     shell.dividers.forEach((divider, index) => {
-      divider.value(Math.round(shell.sizes[index]!), 0, undefined);
+      const before = node.children[index]!;
+      const after = node.children[index + 1]!;
+      // A center-bearing split stores the center child as the sentinel weight
+      // 1 and every other child in pixels. When the center sits before this
+      // divider, the separator's position is the following fixed child's size.
+      const now =
+        centered && hasCenter(before) && !hasCenter(after)
+          ? shell.sizes[index + 1]!
+          : shell.sizes[index]!;
+      divider.value(Math.round(now), 0, undefined);
     });
   }
 
@@ -978,7 +987,17 @@ export class DockLayout extends Box {
       onKey: (key, big) => {
         begin();
         const stride = big ? 80 : 8;
-        move(key === "lower" ? -stride : key === "upper" ? stride : key === "home" ? -1e6 : 1e6);
+        const split = shell.node;
+        const before = split.children[index]!;
+        const after = split.children[index + 1]!;
+        // valueNow is the fixed child after a leading center, while a positive
+        // delta grows the leading child. Flip the key so ArrowRight/End raise
+        // the announced size and ArrowLeft/Home lower it.
+        const reportsFollowing =
+          split.children.some(hasCenter) && hasCenter(before) && !hasCenter(after);
+        const step =
+          key === "lower" ? -stride : key === "upper" ? stride : key === "home" ? -1e6 : 1e6;
+        move(reportsFollowing ? -step : step);
       },
       onCommit: () => {
         const path = this.#pathOf(shell.node);

@@ -180,7 +180,7 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     persistKey: "wine-demos.split",
     defaultPx: 180,
     min: 120,
-  }).grow();
+  });
 
   const root = window;
   root.fill().bg(bgWindow()).child(split).child(statusbar);

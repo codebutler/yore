@@ -253,14 +253,7 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
   );
 
   const root = window;
-  root
-    .fill()
-    .minH(0)
-    .child(tabs)
-    .child(appsPane)
-    .child(compatPane)
-    .child(settingsPane)
-    .child(footer);
+  root.fill().minH(0).child(tabs).child(tabs.panes).child(footer);
   return { root };
 }
 

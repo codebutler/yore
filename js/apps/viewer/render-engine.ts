@@ -667,7 +667,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
   // ── Panels / window ─────────────────────────────────────────────
 
   function toggleSidebar(): void {
-    view.sidebarCollapsed.set(!view.sidebarCollapsed.get());
+    view.sidebarShown.set(!view.sidebarShown.get());
   }
   function onTabChange(val: string): void {
     // Deferred a tick so the pane is visible (unhidden) before focus lands
@@ -675,7 +675,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
     if (val === "search") setTimeout(() => view.focusSearch(), 0);
   }
   function openFind(): void {
-    view.sidebarCollapsed.set(false);
+    view.sidebarShown.set(true);
     view.activeTab.set("search");
   }
 

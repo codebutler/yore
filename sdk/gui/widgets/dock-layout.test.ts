@@ -102,6 +102,19 @@ function rect(left: number, top: number, width: number, height: number): RenderR
   return { type: "rect", rect: value };
 }
 
+function key(id: WidgetId, name: string, shift = false): Extract<WidgetEvent, { type: "key" }> {
+  return {
+    type: "key",
+    id,
+    kind: "down",
+    key: name,
+    code: name,
+    repeat: false,
+    composing: false,
+    modifiers: { ...modifiers, shift },
+  };
+}
+
 function pointer(
   id: WidgetId,
   phase: "down" | "move" | "up" | "cancel" | "enter" | "leave",
@@ -339,6 +352,112 @@ test("activating an inactive tab shows the tools built with its content", () => 
   expect(within(tool, frame)).toBe(true);
 });
 
+test("a center-first separator reports the fixed child's pixel size", () => {
+  const { dock } = fixture();
+  const values: number[] = [];
+  const walk = (node: WidgetNode) => {
+    if (node.state.semantics.role === "separator" && node.state.semantics.valueNow != null) {
+      values.push(node.state.semantics.valueNow);
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(dock);
+  expect(values).toContain(200);
+});
+
+function separatorValue(root: WidgetNode, orientation: "vertical" | "horizontal"): number {
+  let value: number | null = null;
+  const walk = (node: WidgetNode) => {
+    if (
+      node.state.semantics.role === "separator" &&
+      node.state.semantics.orientation === orientation
+    ) {
+      value = node.state.semantics.valueNow ?? null;
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(root);
+  if (value === null) throw new Error(`no ${orientation} separator`);
+  return value;
+}
+
+function separatorId(root: WidgetNode, orientation: "vertical" | "horizontal"): WidgetId {
+  let id: WidgetId | null = null;
+  const walk = (node: WidgetNode) => {
+    if (
+      node.state.semantics.role === "separator" &&
+      node.state.semantics.orientation === orientation
+    ) {
+      id = node.id;
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(root);
+  if (!id) throw new Error(`no ${orientation} separator`);
+  return id;
+}
+
+/** Two slot measurements consumed by one divider key. */
+function pressSeparator(
+  renderer: RecordingRenderer,
+  dock: DockLayout,
+  orientation: "vertical" | "horizontal",
+  name: string,
+  first: number,
+  second: number,
+) {
+  renderer.commandResults.push(rect(0, 0, first, 600), rect(first, 0, second, 600));
+  return renderer.emit(key(separatorId(dock, orientation), name));
+}
+
+test("keyboard steps follow the announced fixed size when the center leads", () => {
+  const { dock } = fixture();
+  const renderer = new RecordingRenderer();
+  dock.mount(renderer, "root");
+  expect(separatorValue(dock, "vertical")).toBe(200);
+
+  expect(pressSeparator(renderer, dock, "vertical", "ArrowRight", 600, 200)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(208);
+
+  expect(pressSeparator(renderer, dock, "vertical", "ArrowLeft", 592, 208)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(200);
+
+  expect(pressSeparator(renderer, dock, "vertical", "Home", 600, 200)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(80);
+
+  expect(pressSeparator(renderer, dock, "vertical", "End", 720, 80)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(680);
+});
+
+test("keyboard steps follow a fixed pane that leads the center", () => {
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(dockSplit("x", [dockTabs(["props"]), dockCenter()], [200, 1])),
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .center(new Box());
+  const renderer = new RecordingRenderer();
+  dock.mount(renderer, "root");
+  expect(separatorValue(dock, "vertical")).toBe(200);
+
+  expect(pressSeparator(renderer, dock, "vertical", "ArrowRight", 200, 600)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(208);
+
+  expect(pressSeparator(renderer, dock, "vertical", "ArrowLeft", 208, 592)).toEqual({
+    type: "prevent-default",
+  });
+  expect(separatorValue(dock, "vertical")).toBe(200);
+});
+
 test("close parks the content, show restores the position, reset restores the default", () => {
   const { dock, layers, built } = fixture();
   const visible = dock.isVisible("layers");
@@ -483,7 +602,7 @@ function press(renderer: RecordingRenderer, id: WidgetId) {
   });
 }
 
-function key(renderer: RecordingRenderer, id: WidgetId, name: string) {
+function pressKey(renderer: RecordingRenderer, id: WidgetId, name: string) {
   return renderer.emit({
     type: "key",
     id,
@@ -588,7 +707,7 @@ test("a strip tab slides the panel out; outside press and Escape slide it back",
   expect(box.state.paint.visibility).toBe("hidden");
 
   // Keyboard: Enter opens and focuses it; Escape closes and returns focus.
-  key(renderer, tab.id, "Enter");
+  pressKey(renderer, tab.id, "Enter");
   expect(dock.slidOut().get()).toBe("layers");
   expect(renderer.commands.some((c) => c.type === "focus" && c.id === box.id)).toBe(true);
   keyboard.dispatch({
@@ -651,7 +770,7 @@ test("Enter on a hover-opened slide-out keeps it open and focuses it", () => {
   scheduler.advance(300);
   expect(dock.slidOut().get()).toBe("layers");
 
-  key(renderer, tab.id, "Enter");
+  pressKey(renderer, tab.id, "Enter");
   expect(dock.slidOut().get()).toBe("layers");
   expect(renderer.commands.some((c) => c.type === "focus" && c.id === box.id)).toBe(true);
 
@@ -661,7 +780,7 @@ test("Enter on a hover-opened slide-out keeps it open and focuses it", () => {
   expect(dock.slidOut().get()).toBe("layers");
 
   // A second Enter toggles the pinned-open slide-out shut.
-  key(renderer, tab.id, "Enter");
+  pressKey(renderer, tab.id, "Enter");
   expect(dock.slidOut().get()).toBeNull();
 });
 
@@ -737,7 +856,7 @@ test("a slide-out resizes from the keyboard and its size persists", () => {
   const box = slideOut(dock, "Layers");
   const [divider] = findAll(box, (n) => n.state.semantics.role === "separator");
   renderer.commandResults.push(rect(0, 0, 800, 600)); // the stage, measured for the clamp
-  key(renderer, divider!.id, "ArrowLeft"); // right-edge slide-out: left grows it
+  pressKey(renderer, divider!.id, "ArrowLeft"); // right-edge slide-out: left grows it
   expect(dock.value().autoHideSize.layers).toBe(208);
   expect(box.state.layout.width).toEqual({ value: 208, unit: "px" });
   const saved = JSON.parse(values.get("yore-dock.t.fly")!);
@@ -773,7 +892,7 @@ test("an auto-hide resize honors the panel minimum on that edge", () => {
   const [rightDivider] = findAll(rightBox, (n) => n.state.semantics.role === "separator");
   expect(rightDivider!.state.semantics.valueMin).toBe(150);
   right.renderer.commandResults.push(rect(0, 0, 800, 600));
-  key(right.renderer, rightDivider!.id, "End");
+  pressKey(right.renderer, rightDivider!.id, "End");
   expect(right.dock.value().autoHideSize.layers).toBe(150);
 
   const top = mounted({ minWidth: 150, minHeight: 120 });
@@ -783,7 +902,7 @@ test("an auto-hide resize honors the panel minimum on that edge", () => {
   const [topDivider] = findAll(topBox, (n) => n.state.semantics.role === "separator");
   expect(topDivider!.state.semantics.valueMin).toBe(120);
   top.renderer.commandResults.push(rect(0, 0, 800, 600));
-  key(top.renderer, topDivider!.id, "Home");
+  pressKey(top.renderer, topDivider!.id, "Home");
   expect(top.dock.value().autoHideSize.layers).toBe(120);
 });
 

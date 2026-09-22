@@ -22,26 +22,46 @@ test("window host paint reblits descendant canvases so buffer alpha is kept", as
   expect(source).toContain("overflowClientBlitRect");
   expect(source).toContain("host.clientLeft");
   expect(source).toContain("host.clientTop");
-  expect(source).toContain("ctx.clearRect(b.dx, b.dy, b.dw, b.dh)");
+  expect(source).toContain("snapBlitRect(");
+  expect(source).toContain("ctx.globalAlpha = b.alpha");
   expect(source).toContain(
     "ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh)",
   );
 });
 
-test("stacked descendant canvases are all punched out before any is blitted", async () => {
+test("descendant canvases are hidden from the snapshot, not punched out of it", async () => {
   const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
   const body = source.slice(
     source.indexOf("function paintDescendantCanvases("),
     source.indexOf("* How opaque this window WANTS to be"),
   );
-  // A per-canvas clear+draw wipes any earlier canvas a later one overlaps
-  // (Brush's transparent preview sits on the exact box of its white paper).
-  // The clear loop must finish before the first drawImage.
+  // Clearing every canvas box erased the DOM interleaved with it (#1017: a
+  // Slide card with empty paint canvases rendered as an empty artboard). Only
+  // a canvas hidden during THIS paint, still mis-drawn in the captured record,
+  // is cleared, and only before any bitmap is drawn.
+  expect(body).toContain("hideFromSnapshot(canvas)");
+  expect(body).toContain("if (fresh.has(canvas)) ctx.clearRect(");
+  // Only a canvas masked by this paint is cleared, not one already masked.
+  expect(body).toContain("if (hideFromSnapshot(canvas)) fresh.add(canvas)");
   const clearAt = body.indexOf("ctx.clearRect(");
   const drawAt = body.indexOf("ctx.drawImage(");
-  expect(clearAt).toBeGreaterThan(-1);
   expect(drawAt).toBeGreaterThan(clearAt);
   expect(body.slice(drawAt)).not.toContain("ctx.clearRect(");
+  // The mask also hides the canvas element's own CSS background (Amp's viz
+  // tint), so it is painted back under the bitmap.
+  const fillAt = body.indexOf("ctx.fillRect(b.dx, b.dy, b.dw, b.dh)");
+  expect(fillAt).toBeGreaterThan(-1);
+  expect(fillAt).toBeLessThan(drawAt);
+  // The mask is released when a host goes away, so an unhosted canvas paints.
+  const tearDown = source.slice(source.indexOf("function tearDownHost"));
+  expect(tearDown.indexOf("releaseSnapshotHidden(host)")).toBeGreaterThan(-1);
+  // A canvas that moved into another hosted window keeps that host's mask.
+  const release = source.slice(source.indexOf("function releaseSnapshotHidden"));
+  expect(release.slice(0, release.indexOf("\n}\n"))).toContain("releaseHiddenCanvas(host, canvas)");
+  expect(body).toContain("const overflowHost = snapBlitRect(");
+  expect(tearDown.indexOf("releaseSnapshotHidden(host)")).toBeLessThan(
+    tearDown.indexOf("host.remove()"),
+  );
 });
 
 test("hosted descendant invalidation is inert without the canvas extension", () => {

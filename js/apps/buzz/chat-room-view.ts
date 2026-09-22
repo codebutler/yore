@@ -381,9 +381,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     defaultPx: 140,
     min: 90,
     persistKey: "buzz-room-members",
-  })
-    .grow()
-    .minH(0);
+  });
 
   // ── header ───────────────────────────────────────────────────────────────
   const topicBtn = new Button()

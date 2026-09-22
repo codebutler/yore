@@ -640,6 +640,18 @@ module. Format migration `version: 1 → 2`.
 move/visible/enabled; OptionButtons group per container); PictureBox (container
 + closed drawing scene + `Paint`); Shape; Line; VFS-backed FileList/DirList.
 Needs a vertical `Slider` orientation if not landed in F3.
+**Layout containers (added 2026-09-22):** `Row` and `Column` controls — working
+names, not VB6's, rename freely — whose children *flow* instead of sitting at
+x/y. Container props: spacing, padding, main/cross alignment. Per-child size
+policy: fixed / fill / grow (weight). Designer: dragging into a box shows an
+insertion line and inserts at that index; dragging within reorders; a flowed
+child's X/Y are disabled and its W/H apply only under `fixed`. Nesting: boxes in
+boxes and in GroupBox/PictureBox (needs this phase's real parenting). Run time
+maps onto the toolkit's existing row/column `Box` layout — no new layout
+engine. `DesignSurface` gains a generic *flow mode* for editing inside a box
+(own commit, Slide unaffected). **Anchors** for absolutely placed children
+(pin to any of the form's four edges) so resizable forms behave without boxes.
+A `Grid` container can follow on the same pattern later.
 
 **F9 — VB6 `.frm` import.** Pure, bun-tested parser for the design block
 (nested `Begin…End`, twips ÷ 15, `&H…&` colors with system colors → theme
@@ -696,6 +708,27 @@ same `ShareStatus` spine as Text.
 
 **Still deferred (small, unscheduled):** editable ComboBox style, Quick Info /
 Parameter Info, Go to Definition.
+
+## Samples
+
+Every sample is a committed `.wrench` project **and** an acceptance fixture:
+`bun test` loads and compiles each one (prelude + form code through the W0
+harness), and a browser smoke runs each and asserts its visible result, so a
+regression breaks a sample loudly. Each phase's PR ships the samples its
+features unlock; F5's New From Template gallery lists them.
+
+| Phase | Samples | Exercises |
+|---|---|---|
+| F4 | Hello, Tip Calculator | Label/TextBox/Button, `MsgBox`, property get/set |
+| F5 | Stopwatch, Reaction Test, Countdown | Timer, key/mouse events, `InputBox` |
+| F7 | Address Book | list form + detail form, `show`/`hide`, VFS persistence |
+| F8 | Analog Clock, Tic-Tac-Toe, a resizable form using Row/Column + anchors | PictureBox drawing, Shape, Line, layout containers |
+| F11 | Minesweeper | control arrays, shared handlers |
+| any | File Renamer, Quick Note | Wren stdlib into VFS and other apps |
+
+**Shipping:** after F10 (Make App), three or four samples (Stopwatch, Analog
+Clock, Minesweeper, Address Book) are made into real Start-menu apps — launch
+straight into run mode, no IDE — proving Wrench builds real apps.
 
 ## Acceptance matrix
 
@@ -754,3 +787,7 @@ tabs on top · Toolbox is a closable dock panel (Burst's tool strip stays fixed
 chrome) · `DesignSurface` is proven on **Slide first** · no BASIC dialect ·
 no-referent VB6 properties omitted, pass-through on import · `codebutler/wren`
 fork approved · multi-file tabbed windows dropped · first step: roadmap **I1**.
+
+2026-09-22: layout containers (`Row`/`Column`, working names) + anchors join
+F8 · a Samples section: every sample is an acceptance fixture; four ship as
+Make App apps after F10.

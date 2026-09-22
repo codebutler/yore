@@ -62,7 +62,13 @@ import type { SelectOption } from "./select-types.ts";
 import { Span } from "./span.ts";
 import { TextArea } from "./text-area.ts";
 import type { TextControl } from "./text-control.ts";
-import { type StyleRefinement, type Widget, accentColor, foregroundColor } from "./widget.ts";
+import {
+  type StyleRefinement,
+  type Widget,
+  accentColor,
+  foregroundColor,
+  windowColor,
+} from "./widget.ts";
 
 /** What a property row reads and writes. */
 export type PropertyValue = string | number | boolean;
@@ -590,10 +596,15 @@ export class PropertyGrid extends Box {
       };
       const ok = new Button("OK").onClick(() => finish("commit"));
       const cancel = new Button("Cancel").onClick(() => finish("cancel"));
+      // The colour picker's popover face, so every editor popover matches.
       const body = new Box()
         .flexCol()
         .gap(8)
         .p(8)
+        .border(accentColor(0.55))
+        .bg(windowColor())
+        .shadow(accentColor(0.2), 2, 2, 0)
+        .semantics({ role: "dialog", label: spec.label })
         .children([
           built.content,
           new Box().flexRow().justify("end").gap(6).children([cancel, ok]),

@@ -224,7 +224,9 @@ export function buildDictionaryTree(apps: AppsRegistry): DictGroup[] {
  *  (Wren convention: a trailing underscore) and the stdlib's internal
  *  dispatch plumbing. */
 function isPrivateWrenName(name: string): boolean {
-  return name.endsWith("_") || name.startsWith("__");
+  // Setters are stored as `foo_=`, so the private mark sits before the `=`.
+  const bare = name.endsWith("=") ? name.slice(0, -1) : name;
+  return bare.endsWith("_") || bare.startsWith("__");
 }
 
 const WREN_STATEMENT_KEYWORDS = new Set([

@@ -250,6 +250,16 @@ class Win {
       { name: "bounds=", kind: "method", detail: "bounds=(rect)" },
     ]);
   });
+
+  test("private setters stay out of completions", () => {
+    const symbols = parseWrenSymbols(`
+class Win {
+  foo_=(v) { 1 }
+  title=(v) { 1 }
+}
+`);
+    expect(symbols[0]!.members.map((member) => member.name)).toEqual(["title="]);
+  });
 });
 
 describe("buildCompletionScope", () => {

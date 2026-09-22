@@ -22,7 +22,8 @@ export const image: ControlType = {
       label: "Picture",
       kind: "path",
       category: "Appearance",
-      description: "The picture to show: a file path, or pick one with the … button.",
+      description:
+        "The picture to show: type a file path, or browse for one with the button beside it.",
     },
     booleanSpec(
       "stretch",

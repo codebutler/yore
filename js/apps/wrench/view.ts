@@ -28,6 +28,7 @@ import {
   ToolPalette,
   ToolbarSeparator,
   ColorPickerPanel,
+  closePanel,
   dockCenter,
   dockLayout,
   dockSplit,
@@ -85,18 +86,22 @@ export interface WrenchViewHandle {
   dispose(): void;
 }
 
-/** Toolbox left, Properties over the Color Palette on the right, VB6-style;
- *  all closable and back from View. Output arrives with F4. */
-const WRENCH_DEFAULT_LAYOUT = dockLayout(
-  dockSplit(
-    "x",
-    [
-      dockTabs(["toolbox"]),
-      dockCenter(),
-      dockSplit("y", [dockTabs(["properties"]), dockTabs(["palette"])], [3, 2]),
-    ],
-    [110, 1, 260],
+/** Toolbox left, Properties right, VB6-style; all closable and back from
+ *  View. The Color Palette starts closed, as VB6's does, and opens under
+ *  Properties. Output arrives with F4. */
+const WRENCH_DEFAULT_LAYOUT = closePanel(
+  dockLayout(
+    dockSplit(
+      "x",
+      [
+        dockTabs(["toolbox"]),
+        dockCenter(),
+        dockSplit("y", [dockTabs(["properties"]), dockTabs(["palette"])], [3, 2]),
+      ],
+      [124, 1, 260],
+    ),
   ),
+  "palette",
 );
 
 const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
@@ -527,7 +532,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     if (tool.kind !== "create") return store.doc.get().form.locked ? "Controls are locked" : "";
     const label = controlType(tool.token).label;
     return store.sticky.get()
-      ? `Placing ${label}s — Esc to stop`
+      ? `Placing ${label} controls — Esc to stop`
       : `Click or drag on the form to place a ${label}`;
   });
   const statusbar = new StatusBar()

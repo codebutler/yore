@@ -1,0 +1,31 @@
+js/apps/wrench/index.ts
+  s_dedadc9aaa1734::t_dfad936c40785d 117-122,231-232
+  s_dedadc9aaa1734::t_0d6cae097fee67 18,210
+js/apps/wrench/view.test.ts
+  s_dedadc9aaa1734::t_0d6cae097fee67 100
+  s_dedadc9aaa1734::t_d750651f69a658 104-111,322-357
+  s_dedadc9aaa1734::t_44c144abc5dacf 112,217
+  s_dedadc9aaa1734::t_dbfa0378327722 358-359
+js/apps/wrench/view.ts
+  s_dedadc9aaa1734::t_dfad936c40785d 1-3,25-26,261-288,322
+js/apps/wrench/store.ts
+  s_dedadc9aaa1734::t_0d6cae097fee67 386-387
+js/apps/wrench/help.md
+  s_dedadc9aaa1734::t_7cd1790fa809fa 30-35,38-41,45-46,50-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7e42635a08806bb76644b4cf1b62aac709dd7907",
+  "prompts": {},
+  "sessions": {
+    "s_dedadc9aaa1734": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1d5fe11-9cf2-43ae-8e77-d2d1fb7e6eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

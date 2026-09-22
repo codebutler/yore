@@ -68,6 +68,13 @@ const collab = createYoreLink<SlideShareEntry>({
     let applyingRemote = false;
     let applyQueued = false;
 
+    function publish() {
+      if (applyingRemote) return;
+      cardsSnap = pushUnits(yCards, cardsSnap, cloneJson(byId(entry.stack.cards)));
+      bgsSnap = pushUnits(yBgs, bgsSnap, cloneJson(byId(entry.stack.backgrounds)));
+      metaSnap = pushUnits(yMeta, metaSnap, cloneJson(metaOf(entry.stack)));
+    }
+
     async function applyRemote() {
       // Commit the open stroke into Yjs before this turn is marked remote.
       // push() no-ops while applyingRemote is set, and the card replace below
@@ -75,11 +82,12 @@ const collab = createYoreLink<SlideShareEntry>({
       entry.endPaint?.();
       applyingRemote = true;
       try {
-        // Close the editor while push() is suppressed and the local card is
-        // still current. Doing it earlier publishes the draft over the remote
-        // transaction; doing it after the replace lets dispose write that
-        // draft onto the remote card.
-        entry.endText?.();
+        // Leave the text editor open until the remote cards are installed.
+        // Closing it first commits the draft onto the card that is about to
+        // be replaced, so the typing disappears even when that object
+        // survived. applyCollab commits it onto the new stack while push()
+        // is still suppressed, so the draft cannot land on the incoming
+        // transaction.
         const stack = entry.stack;
         const cards = cloneJson(readUnits(yCards)) as Record<string, ShareUnit>; // { id: card }
         const bgs = cloneJson(readUnits(yBgs)) as Record<string, ShareUnit>; // { id: bg }
@@ -110,6 +118,9 @@ const collab = createYoreLink<SlideShareEntry>({
       } finally {
         applyingRemote = false;
       }
+      // The snapshot above is the remote cards. This sends only a draft that
+      // applyCollab wrote onto an object that still exists.
+      publish();
     }
 
     // Coalesce the three observers firing within one transaction into a
@@ -134,10 +145,7 @@ const collab = createYoreLink<SlideShareEntry>({
         metaSnap = pushUnits(yMeta, {}, cloneJson(metaOf(entry.stack)));
       },
       push() {
-        if (applyingRemote) return;
-        cardsSnap = pushUnits(yCards, cardsSnap, cloneJson(byId(entry.stack.cards)));
-        bgsSnap = pushUnits(yBgs, bgsSnap, cloneJson(byId(entry.stack.backgrounds)));
-        metaSnap = pushUnits(yMeta, metaSnap, cloneJson(metaOf(entry.stack)));
+        publish();
       },
       observe() {
         yCards.observe(onRemote);

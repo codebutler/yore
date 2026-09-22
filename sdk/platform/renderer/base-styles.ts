@@ -409,6 +409,36 @@ input[type="range"]:disabled {
   opacity: ${SLIDER_DEFAULTS.disabledOpacity};
   cursor: var(--cursor-${SLIDER_DEFAULTS.disabledCursor});
 }
+/* Vertical range — a native vertical control, not a rotated horizontal one:
+   vertical writing mode lays the track out top-to-bottom and direction:rtl
+   puts min at the BOTTOM, so layout, hit testing, keys (Up/Right increase)
+   and the focus ring all follow the real axis. The rules below only
+   transpose the horizontal box, track and thumb above. */
+input[type="range"][data-yore-orientation="vertical"] {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: ${SLIDER_DEFAULTS.height}px;
+  height: ${SLIDER_DEFAULTS.width}px;
+  margin: ${SLIDER_DEFAULTS.margin}px 0;
+}
+input[type="range"][data-yore-orientation="vertical"]::-webkit-slider-runnable-track {
+  width: ${SLIDER_DEFAULTS.trackHeight}px;
+  height: auto;
+}
+input[type="range"][data-yore-orientation="vertical"]::-moz-range-track {
+  width: ${SLIDER_DEFAULTS.trackHeight}px;
+  height: auto;
+}
+input[type="range"][data-yore-orientation="vertical"]::-webkit-slider-thumb {
+  width: ${SLIDER_DEFAULTS.thumbHeight}px;
+  height: ${SLIDER_DEFAULTS.thumbWidth}px;
+  margin-top: 0;
+  margin-left: ${(SLIDER_DEFAULTS.trackHeight - SLIDER_DEFAULTS.thumbHeight) / 2 - 1}px;
+}
+input[type="range"][data-yore-orientation="vertical"]::-moz-range-thumb {
+  width: ${SLIDER_DEFAULTS.thumbHeight}px;
+  height: ${SLIDER_DEFAULTS.thumbWidth}px;
+}
 
 /* Buttons get a sensible default; the yore-window apps that want a
    plain look can use .filter-btn or their own. */

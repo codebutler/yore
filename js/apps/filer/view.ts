@@ -23,8 +23,11 @@ import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
+import type { FolderViewMode } from "../../folder-view.ts";
 
-export type FilerViewMode = "icons" | "list" | "columns";
+// Type-only: erased at runtime, so view.test.ts stays free of folder-view's
+// VFS imports.
+export type FilerViewMode = FolderViewMode;
 
 export interface FilerViewHandle {
   root: Window;

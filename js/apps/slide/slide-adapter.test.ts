@@ -246,9 +246,9 @@ test("author items preserve identity across unchanged mutable-model syncs", () =
   expect(itemsOf(stack, "background")[2].selectable).toBe(false);
 });
 
-test("DesignSurface flag is off unless its exact opt-in value is set", () => {
-  for (const value of [null, "", "0", "true"]) expect(slideDesignSurfaceEnabled(value)).toBe(false);
-  expect(slideDesignSurfaceEnabled("1")).toBe(true);
+test("DesignSurface is the default author view; only the exact opt-out disables it", () => {
+  for (const value of [null, "", "1", "true"]) expect(slideDesignSurfaceEnabled(value)).toBe(true);
+  expect(slideDesignSurfaceEnabled("0")).toBe(false);
 });
 
 describe("author keyboard commands", () => {

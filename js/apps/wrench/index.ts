@@ -30,7 +30,13 @@ import {
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { createWrenchStore, type WrenchStore } from "./store.ts";
-import { SAVE_DEBOUNCE_MS, blankForm, parseForm, pathLabel, type FormDoc } from "./form-model.ts";
+import {
+  SAVE_DEBOUNCE_MS,
+  blankForm,
+  documentFromRead,
+  pathLabel,
+  type FormDoc,
+} from "./form-model.ts";
 
 type WinHandle = DocWin;
 
@@ -77,15 +83,25 @@ function isWinVisible(win: WinHandle): boolean {
 // arrived another way — drag-in, terminal — is a generic record whose bytes
 // live in a blob).
 async function readFileBody(id: string, path: string): Promise<string> {
+  const rec = await readById(id);
+  if (rec && typeof rec.body === "string") return rec.body;
+  const blob = await vfsReadBlob(path);
+  return blob ? await blob.text() : "";
+}
+
+/** Read + parse, never collapsing a failed read into a blank Form1. */
+async function loadDocument(
+  id: string,
+  path: string,
+): Promise<{ ok: true; doc: FormDoc } | { ok: false; message: string }> {
+  let outcome: { ok: true; text: string } | { ok: false; error: unknown };
   try {
-    const rec = await readById(id);
-    if (rec && typeof rec.body === "string") return rec.body;
-    const blob = await vfsReadBlob(path);
-    return blob ? await blob.text() : "";
-  } catch (e) {
-    console.error("[wrench] load failed:", e);
-    return "";
+    outcome = { ok: true, text: await readFileBody(id, path) };
+  } catch (error) {
+    console.error("[wrench] load failed:", error);
+    outcome = { ok: false, error };
   }
+  return documentFromRead(outcome);
 }
 
 export function create() {
@@ -157,18 +173,17 @@ export function create() {
       .find((e) => e?.id === id);
     let doc: FormDoc = blankForm();
     if (!cached) {
-      const body = await readFileBody(id, startPath);
-      try {
-        doc = parseForm(body);
-      } catch (err) {
-        await alertDialog(
-          `Wrench can't open ${pathLabel(startPath)}.\n\n${(err as Error).message}`,
-          {
-            title: "Wrench",
-          },
-        );
+      // A failed read must not become a blank Form1. flushSave writes the
+      // in-memory model on close, hide, and pagehide, so opening that blank
+      // would overwrite the project the read could not load.
+      const loaded = await loadDocument(id, startPath);
+      if (!loaded.ok) {
+        await alertDialog(`Wrench can't open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
+          title: "Wrench",
+        });
         return;
       }
+      doc = loaded.doc;
     }
     const store = cached?.store ?? createWrenchStore(doc);
 
@@ -256,14 +271,12 @@ export function create() {
       enabled: () => isWritablePath(entry.path),
       flush: () => flushSave(entry),
       apply: async () => {
-        const body = await readFileBody(entry.id, entry.path);
-        try {
-          entry.store.load(parseForm(body));
-        } catch (err) {
-          await alertDialog(`Wrench can't read that version.\n\n${(err as Error).message}`, {
+        const loaded = await loadDocument(entry.id, entry.path);
+        if (loaded.ok) entry.store.load(loaded.doc);
+        else
+          await alertDialog(`Wrench can't read that version.\n\n${loaded.message}`, {
             title: "Wrench",
           });
-        }
       },
     });
     entry.unfollow = followById(entry.id, {

@@ -415,6 +415,26 @@ export function parseForm(text: string): FormDoc {
   return { version: FORM_VERSION, form, controls, code };
 }
 
+/**
+ * Turn a VFS read into a document. An empty body is a blank Form1; a thrown
+ * read is not. Callers that treat a failure as `""` will parse a blank project
+ * and then save it back over the real file.
+ */
+export function documentFromRead(
+  outcome: { ok: true; text: string } | { ok: false; error: unknown },
+): { ok: true; doc: FormDoc } | { ok: false; message: string } {
+  if (!outcome.ok) {
+    const message = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
+    return { ok: false, message: message || "The project could not be read." };
+  }
+  try {
+    return { ok: true, doc: parseForm(outcome.text) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, message };
+  }
+}
+
 // ── Presentation helpers (pure) ───────────────────────────────────────────
 
 export function pathLabel(path: string | null | undefined): string {

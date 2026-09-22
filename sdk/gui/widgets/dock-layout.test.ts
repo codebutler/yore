@@ -14,7 +14,13 @@ import {
   type DockTree,
 } from "../dock-layout-model.ts";
 import { Box } from "./box.ts";
-import { DOCK_DEFAULT_MODE, DockLayout } from "./dock-layout.ts";
+import {
+  DOCK_DEFAULT_MODE,
+  DockLayout,
+  type DockFloatHost,
+  type DockFloatRequest,
+} from "./dock-layout.ts";
+import { Window } from "./window.ts";
 import { DockPanelFrame } from "./dock-panel-frame.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -748,4 +754,205 @@ test("switching modes slides an open panel away first", () => {
   dock.setMode(DOCK_DEFAULT_MODE);
   expect(dock.slidOut().get()).toBeNull();
   expect(findAll(dock, (n) => n.state.semantics.role === "group")).toHaveLength(0);
+});
+
+// ── Floating tool windows (D2) ──────────────────────────────────────────────
+
+/** A float host over the recording environment: mounts real Windows, records
+ *  every request and close. */
+function floatHost(env: ReturnType<typeof recordingEnvironment>) {
+  const requests: DockFloatRequest[] = [];
+  const windows: Window[] = [];
+  const closed: Window[] = [];
+  const host: DockFloatHost = {
+    open(request) {
+      requests.push(request);
+      const win = new Window({ frame: { name: `float-${requests.length}` } });
+      env.environment.mount(win);
+      windows.push(win);
+      return Promise.resolve(win);
+    },
+    close(win) {
+      closed.push(win);
+    },
+  };
+  return { host, requests, windows, closed };
+}
+
+function floating(options: { persistKey?: string } = {}) {
+  const env = recordingEnvironment();
+  const parts = fixture(options);
+  const owner = new Window({ frame: { name: "owner" } }).child(parts.dock);
+  env.environment.mount(owner);
+  const floats = floatHost(env);
+  parts.dock.floatHost(floats.host);
+  return { ...env, ...parts, owner, ...floats };
+}
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const floatRect = { x: 900, y: 120, width: 220, height: 320 };
+
+test("float moves the live content into a tool window owned by the layout's window", async () => {
+  const { dock, owner, requests, windows, layers, tool, built } = floating();
+  const layersHost = layers.parent!;
+  dock.float("layers", floatRect);
+  // The window opens first; the panel leaves the tree only once it is up.
+  expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
+  await settle();
+
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ owner, panel: "layers", title: "Layers", rect: floatRect });
+  expect(dock.value().floating).toEqual([{ panel: "layers", ...floatRect }]);
+  expect(shape(dock.value().root)).toEqual({ x: ["C", "props"] });
+  const [win] = windows;
+  expect(within(layers, win!)).toBe(true);
+  expect(layers.parent).toBe(layersHost); // moved, never rebuilt
+  expect(within(tool, win!)).toBe(true);
+  expect(layers.lifecycle).toBe("mounted");
+  expect(built).toEqual({ props: 1, layers: 1, tools: 1 });
+  expect(dock.isVisible("layers").get()).toBe(true);
+  expect(dock.isFloating("layers").get()).toBe(true);
+  expect(dock.viewMenuItems()[1]).toMatchObject({ label: "Layers", current: true });
+});
+
+test("the tool window's close button docks the panel where it floated from", async () => {
+  const { dock, requests, windows, closed, layers, tool } = floating();
+  dock.float("layers", floatRect);
+  await settle();
+  requests[0]!.onClose();
+
+  expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
+  expect(dock.value().floating).toEqual([]);
+  expect(closed).toEqual([windows[0]!]);
+  expect(within(layers, dock) && within(tool, dock)).toBe(true);
+  expect(within(layers, windows[0]!)).toBe(false);
+});
+
+test("moving or resizing the tool window is recorded in the layout value", async () => {
+  const { dock, renderer, windows } = floating();
+  dock.float("props", floatRect);
+  await settle();
+  const frame = { left: 40, top: 60, width: 300, height: 200 };
+  renderer.emit({
+    type: "window-frame",
+    id: windows[0]!.frameId(),
+    event: { type: "geometry-settled", frame },
+  });
+  expect(dock.value().floating).toEqual([
+    { panel: "props", x: 40, y: 60, width: 300, height: 200 },
+  ]);
+});
+
+test("dragging a tool window's titlebar onto a guide docks it there; Escape cancels", async () => {
+  for (const cancel of [false, true]) {
+    const { dock, renderer, windows, closed, keyboard } = floating();
+    dock.float("layers", floatRect);
+    await settle();
+    const id = windows[0]!.frameId();
+    // The float's tree: the guide surface mounts after it once the drag starts.
+    const tree = renderer.mounts.at(-1)!;
+    const frame = { left: 900, top: 120, width: 220, height: 320 };
+    renderer.commandResults.push(
+      rect(0, 0, 800, 600), // the DockLayout
+      rect(0, 0, 600, 600), // the center well
+      rect(600, 0, 200, 600), // props
+    );
+    renderer.emit(
+      {
+        type: "window-frame",
+        id,
+        event: { type: "drag-start", gesture: { pointer: { x: 910, y: 130 }, frame } },
+      },
+      tree,
+    );
+    renderer.emit(
+      {
+        type: "window-frame",
+        id,
+        event: { type: "drag-move", gesture: { frame, delta: { x: -890, y: 170 } } }, // (20, 300)
+      },
+      tree,
+    );
+    if (cancel)
+      keyboard.dispatch({
+        kind: "down",
+        key: "Escape",
+        code: "Escape",
+        keyCode: 27,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault: () => {},
+        consume: () => {},
+      });
+    renderer.emit(
+      { type: "window-frame", id, event: { type: "drag-end", gesture: { frame } } },
+      tree,
+    );
+    if (cancel) {
+      expect(dock.value().floating.map((entry) => entry.panel)).toEqual(["layers"]);
+      expect(closed).toEqual([]);
+    } else {
+      expect(shape(dock.value().root)).toEqual({ x: ["layers", "C", "props"] });
+      expect(dock.value().floating).toEqual([]);
+      expect(closed).toEqual([windows[0]!]);
+    }
+  }
+});
+
+test("a dock drag released outside the layout floats the panel at the pointer", async () => {
+  const { dock, renderer, requests } = floating();
+  const grip = band(frames(dock)[1]!);
+  // The drag opens the guide surface; keep addressing the owner's tree.
+  const tree = renderer.mounts[0]!;
+  renderer.emit(pointer(grip.id, "down", 700, 310), tree);
+  pushDragRects(renderer);
+  renderer.emit(pointer(grip.id, "move", 900, 310), tree);
+  renderer.emit(pointer(grip.id, "up", 1000, 200), tree);
+  await settle();
+  expect(requests).toHaveLength(1);
+  // The group's size, placed so the pointer sits on the new titlebar.
+  expect(requests[0]!.rect).toEqual({ x: 970, y: 192, width: 200, height: 316 });
+  expect(dock.value().floating.map((entry) => entry.panel)).toEqual(["layers"]);
+});
+
+test("floats persist and reopen after a remount; Reset docks them again", async () => {
+  const values = store();
+  const first = floating({ persistKey: "float-test" });
+  first.dock.float("layers", floatRect);
+  await settle();
+  expect(values.get("yore-dock.float-test")).toContain('"floating":[{"panel":"layers"');
+
+  const second = floating({ persistKey: "float-test" });
+  await settle();
+  expect(second.requests.map((request) => request.rect)).toEqual([floatRect]);
+  expect(within(second.layers, second.windows[0]!)).toBe(true);
+  second.dock.reset();
+  expect(second.dock.value().floating).toEqual([]);
+  expect(second.closed).toEqual([second.windows[0]!]);
+  expect(within(second.layers, second.dock)).toBe(true);
+});
+
+test("closing the owner's layout closes its tool windows", async () => {
+  const { dock, windows, closed } = floating();
+  dock.float("props", floatRect);
+  await settle();
+  dock.dispose();
+  expect(closed).toEqual([windows[0]!]);
+});
+
+test("the header menu offers Float only once a float host is set", () => {
+  const { dock } = fixture();
+  expect(dock.panelMenuItems("props").map((item) => item.label)).toEqual(["Auto Hide", "Close"]);
+  dock.floatHost({ open: () => new Promise(() => {}), close: () => {} });
+  expect(dock.panelMenuItems("props").map((item) => item.label)).toEqual([
+    "Float",
+    "Auto Hide",
+    "Close",
+  ]);
 });

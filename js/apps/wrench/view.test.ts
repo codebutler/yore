@@ -446,6 +446,15 @@ test("the Color Palette follows Theme and hides ForeColor on the form", async ()
   s.store.armCreate("button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
+  // A Properties edit, undo, or redo must move the palette. Otherwise the
+  // stale swatch is what the next pick writes back.
+  s.store.editProperty({ key: "backColor", value: "#00ff00", phase: "commit" });
+  await flush();
+  expect(hex()).toBe("#00ff00");
+  expect(s.store.history.undo()).toBe(true);
+  await flush();
+  expect(s.store.doc.get().controls[0]?.props.backColor).toBeNull();
+  expect(hex()).toBe("#f2f6fa");
   const fore = labeled("ForeColor");
   expect(fore).toBeDefined();
   press(fore!);

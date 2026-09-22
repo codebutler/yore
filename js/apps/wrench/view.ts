@@ -327,8 +327,10 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       value: currentColor(),
       environment: environment(),
     }).onChange((change) => {
+      const key = paletteTarget.get();
+      paletteShown = paletteSignature(key, change.value);
       const message = store.editProperty({
-        key: paletteTarget.get(),
+        key,
         value: change.value,
         phase: change.phase,
       });
@@ -348,9 +350,19 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     const keys = paletteKeys.get();
     if (!keys.includes(paletteTarget.get())) paletteTarget.set(keys[0] ?? "backColor");
   });
+  // Remount when the committed colour changes from outside (Properties, undo,
+  // redo). The panel's own onChange updates this first, so a preview does not
+  // rebuild the picker out from under the gesture.
+  let paletteShown = "";
+  const paletteSignature = (key: PaletteTarget, value: string) =>
+    `${store.selectedObject.get()}\0${key}\0${value}`;
   effect(() => {
-    paletteTarget.get();
-    store.selectedObject.get();
+    const key = paletteTarget.get();
+    const raw = store.values.get()[key];
+    const value = typeof raw === "string" ? raw : "";
+    const next = paletteSignature(key, value);
+    if (next === paletteShown) return;
+    paletteShown = next;
     queuePalette();
   });
   const paletteChooser = new Box().flexRow().items("center").gap(6);

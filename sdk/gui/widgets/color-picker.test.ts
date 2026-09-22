@@ -144,8 +144,34 @@ test("commit settles once and records a recent; cancel restores the opening valu
   expect(second.settled).toBe(true);
 });
 
+test("an unmounted panel does not take keys", () => {
+  const { widget, changes, environment } = panel();
+  environment.services.keyboard.dispatch(keySample("Escape"));
+  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  expect(changes).toHaveLength(0);
+  expect(widget.settled).toBe(false);
+});
+
+test("cancel restores the hex field so Enter does not recommit it", () => {
+  const { widget, changes } = panel("#112233");
+  widget.moveFocus("right");
+  widget.cancel();
+  widget.activateFocus();
+  expect(changes.at(-1)).toEqual({ value: "#112233", phase: "commit" });
+});
+
 test("a docked panel commits again and keeps keyboard inside the body", () => {
-  const { widget, changes, environment } = panel("#112233");
+  memoryStore();
+  const { environment, renderer } = recordingEnvironment();
+  const changes: ColorChange[] = [];
+  const widget = new ColorPickerPanel({ value: "#112233", environment }).onChange((change) =>
+    changes.push(change),
+  );
+  environment.mount(widget);
+  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  expect(changes).toHaveLength(0);
+  const swatch = firstKind(widget, "button");
+  renderer.mounts[0]!.inputs.observeFocus({ id: swatch.id, focused: true });
   environment.services.keyboard.dispatch(keySample("ArrowRight"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[0], phase: "preview" });
   environment.services.keyboard.dispatch(keySample("Enter"));
@@ -290,6 +316,21 @@ function primeMeasure(renderer: { commandResults: unknown[] }): void {
     type: "rect",
     rect: { left: 0, top: 0, right: 160, bottom: 180, width: 160, height: 180 },
   });
+}
+
+interface KindNode {
+  readonly kind: string;
+  readonly id: number;
+  readonly childNodes: readonly KindNode[];
+}
+
+function firstKind(node: KindNode, kind: string): KindNode {
+  if (node.kind === kind) return node;
+  for (const child of node.childNodes) {
+    const found = firstKind(child, kind);
+    if (found) return found;
+  }
+  throw new Error(`no ${kind}`);
 }
 
 function keySample(key: string) {

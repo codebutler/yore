@@ -260,6 +260,8 @@ export class ColorPickerPanel extends Box {
   readonly #transaction: "once" | "repeat";
   #onChange: ((change: ColorChange) => void) | null = null;
   #settled = false;
+  /** Descendants currently focused. A docked panel only takes keys while one is. */
+  #focusedInside = 0;
 
   constructor(options: ColorPickerPanelOptions) {
     super();
@@ -335,11 +337,18 @@ export class ColorPickerPanel extends Box {
     this.child(new Box().flexRow().items("center").gap(4).child(preview).child(this.#hex));
 
     this.own(effect(() => preview.bg(hexColor(this.#current.get()))));
-    // The body owns roving keys in both mounts. The popover still closes on
-    // Escape from its own later handler; this one covers a docked panel that
-    // has no popover, and it does not register a second time from the trigger.
+    this.onFocusEvent((event) => {
+      this.#focusedInside = Math.max(0, this.#focusedInside + (event.focused ? 1 : -1));
+    });
+    // Roving keys belong to this body only once it is on screen. A popover
+    // (`once`) owns them for the open gesture. A docked panel (`repeat`)
+    // owns them only while focus is inside it — otherwise Escape, Enter, and
+    // arrows never reach the rest of the environment. The handler is a no-op
+    // until mount, so the popover's import wait does not intercept keys.
     this.own(
       options.environment.services.keyboard.push("color-picker-panel", (event) => {
+        if (this.lifecycle !== "mounted") return;
+        if (this.#transaction !== "once" && this.#focusedInside === 0) return;
         if (event.kind !== "down") return;
         if (event.key === "Escape") {
           this.cancel();
@@ -424,6 +433,9 @@ export class ColorPickerPanel extends Box {
     if (this.#settled) return;
     this.#settled = true;
     this.#current.set(this.#initial);
+    // The field outlives a docked panel. Leave the abandoned hex in it and
+    // the next Enter commits that colour back.
+    this.#hex.value(this.#initial);
     this.#onChange?.({ value: this.#initial, phase: "cancel" });
   }
 

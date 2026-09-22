@@ -567,6 +567,7 @@ export function create() {
       const entry = entryOf(win);
       if (!entry) continue;
       entry.run?.end();
+      entry.diagnostics.dispose();
       flushSave(entry);
       entry.unfollow?.();
       entry.unlistenEdit?.();

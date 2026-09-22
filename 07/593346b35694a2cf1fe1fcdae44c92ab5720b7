@@ -1,0 +1,19 @@
+blog/2026-09-22-the-window-becomes-the-dust.md
+  s_67b11d9abc9053::t_d3b26e3b060857 141-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "07593346b35694a2cf1fe1fcdae44c92ab5720b7",
+  "prompts": {},
+  "sessions": {
+    "s_67b11d9abc9053": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff792ee5-3fa1-48c9-b8c0-173944695217",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

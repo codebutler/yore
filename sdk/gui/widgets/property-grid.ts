@@ -511,11 +511,7 @@ export class PropertyGrid extends Box {
     const input = this.#liveEditor(spec, new Input({ bare: true }).w(NUMBER_WIDTH * 2 - 26));
     const pick = this.#pickPath;
     if (!pick) return input;
-    const browse = new GhostButton("…")
-      .size(12)
-      .padX(6)
-      .padY(1)
-      .minW(0)
+    const browse = moreButton()
       .tooltip("Browse")
       .ariaLabel(`Choose ${spec.label}`)
       .onClick(() => {
@@ -568,13 +564,7 @@ export class PropertyGrid extends Box {
         summary.text(value === undefined ? "" : summarize(String(value)));
       }),
     );
-    const open = new GhostButton("…")
-      .size(12)
-      .padX(6)
-      .padY(1)
-      .minW(0)
-      .tooltip(`Edit ${spec.label}`)
-      .ariaLabel(`Edit ${spec.label}`);
+    const open = moreButton().tooltip(`Edit ${spec.label}`).ariaLabel(`Edit ${spec.label}`);
     let close: (() => void) | null = null;
     open.onClick((sample) => {
       if (close) return;
@@ -645,6 +635,16 @@ export class PropertyGrid extends Box {
     select.onChange((value) => this.#emit(spec.key, value, "commit"));
     return select;
   }
+}
+
+/** The "…" affordance of the font, list and path rows — an icon, never a
+ *  text glyph. */
+function moreButton(): GhostButton {
+  return new GhostButton()
+    .padX(4)
+    .padY(1)
+    .minW(0)
+    .child(new Icon("more-horizontal").w(14).h(14).flexNone());
 }
 
 /** The font row's editor: family, size, and the three style switches. Every

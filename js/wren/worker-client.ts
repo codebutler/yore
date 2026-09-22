@@ -1,3 +1,4 @@
+import { createModuleWorker } from "../make-worker.ts";
 import { errorMessage, type VMHost, type WrenVM } from "./types.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
@@ -10,9 +11,10 @@ export async function createWorkerVM(
   bootstrap: string,
   onDeath: () => void,
 ): Promise<WrenVM> {
-  let worker: Worker | null = new Worker(new URL("./vm-worker.ts", import.meta.url), {
-    type: "module",
-  });
+  // GitHub Pages serves the worker script through sw.js. Chromium blocks that
+  // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
+  // shim in createModuleWorker is the path that actually starts.
+  let worker: Worker | null = createModuleWorker(new URL("./vm-worker.ts", import.meta.url));
   let alive = true;
   let nextRequest = 0;
   let death: Error | null = null;

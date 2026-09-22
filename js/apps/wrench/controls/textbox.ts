@@ -56,7 +56,7 @@ export const textbox: ControlType = {
     locked: false,
     maxLength: 0,
   }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const host = new Box().fill().flexCol();
     let field: Input | TextArea | null = null;
     let multiline: boolean | null = null;
@@ -91,7 +91,6 @@ export const textbox: ControlType = {
           .disabled(values.enabled === false)
           .control({ maxLength: max > 0 ? max : undefined });
         if (input instanceof Input) input.type(values.password === true ? "password" : "text");
-        host.opacity(mode === "run" && values.visible === false ? 0 : 1);
         look!(values);
       },
       (emit) => {

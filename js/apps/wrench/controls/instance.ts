@@ -42,6 +42,15 @@ export function controlInstance(
   };
 }
 
+/** Opacity for a control with NO native disabled look (Label, ListBox,
+ *  GroupBox, ProgressBar): half when disabled. Controls that have one
+ *  (Button, TextBox, sliders…) set no opacity at all — an inline 1 would
+ *  override their disabled style. Run-time Visible is the host's job
+ *  (run-view hides the control), not an opacity. */
+export function dimmed(values: Readonly<Record<string, PropValue>>): number {
+  return values.enabled === false ? 0.5 : 1;
+}
+
 /** A `list` prop's items: one per non-final line, sorted when asked. */
 export function listItems(value: PropValue, sorted: PropValue): string[] {
   const text = typeof value === "string" ? value : "";

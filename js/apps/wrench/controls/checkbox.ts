@@ -26,7 +26,7 @@ export const checkbox: ControlType = {
   events: [{ name: "Click", params: [] }],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), caption: name, value: false }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const widget = new Checkbox("").fill().items("center").overflow("hidden").nowrap();
     const look = appearance(widget, {
       foreground: foregroundColor(),
@@ -39,8 +39,7 @@ export const checkbox: ControlType = {
         widget
           .text(String(values.caption ?? ""))
           .checked(values.value === true)
-          .disabled(values.enabled === false)
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+          .disabled(values.enabled === false);
         look(values);
       },
       (fire) => widget.onChange((checked) => fire("Click", [], { value: checked })),

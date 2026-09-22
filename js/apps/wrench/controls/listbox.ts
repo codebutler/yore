@@ -8,7 +8,7 @@ import {
   type SelectListItem,
 } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
-import { controlInstance, listItems } from "./instance.ts";
+import { controlInstance, listItems, dimmed } from "./instance.ts";
 import {
   COMMON_PROPS,
   LIST_SPECS,
@@ -58,9 +58,8 @@ export const listbox: ControlType = {
         items.set(list.map((label, index) => ({ id: String(index), label })));
         const index = Number(values.listIndex);
         current.set(index >= 0 && index < list.length ? String(index) : null);
-        widget.opacity(
-          mode === "run" && values.visible === false ? 0 : values.enabled === false ? 0.5 : 1,
-        );
+        widget.opacity(dimmed(values));
+        if (mode === "run") widget.inert(values.enabled === false);
         look(values);
       },
       (emit) => {

@@ -18,7 +18,7 @@ export const button: ControlType = {
   events: [{ name: "Click", params: [] }],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), caption: name }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     // A Button's dialog-chrome min-width would fight a 20px-wide control.
     const widget = new Button().fill().minW(0).minH(0).overflow("hidden").nowrap();
     const look = appearance(widget, { foreground: foregroundColor(), background: buttonColor() });
@@ -28,10 +28,7 @@ export const button: ControlType = {
       (values) => {
         // `enabled: false` must still LOOK disabled at design time — the capture
         // layer, not the control state, is what makes design-time children inert.
-        widget
-          .text(String(values.caption ?? ""))
-          .disabled(values.enabled === false)
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+        widget.text(String(values.caption ?? "")).disabled(values.enabled === false);
         look(values);
       },
       (fire) => widget.onClick(() => fire("Click")),

@@ -39,7 +39,7 @@ export const hslider: ControlType = {
     smallChange: 1,
     largeChange: 10,
   }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const widget = new Slider(0, 0, 100, 1).fill().minW(0).m(0);
     const look = appearance(widget, {
       foreground: foregroundColor(),
@@ -53,9 +53,9 @@ export const hslider: ControlType = {
         const max = Number(values.max ?? 100);
         widget
           .control({ min, max, step: Math.max(1, Number(values.smallChange ?? 1)) })
+          .pageStep(Math.max(1, Number(values.largeChange ?? 10)))
           .value(Number(values.value ?? 0))
-          .control({ enabled: values.enabled !== false })
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+          .control({ enabled: values.enabled !== false });
         look(values);
       },
       (fire) => {

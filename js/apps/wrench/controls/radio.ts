@@ -54,8 +54,7 @@ export const radio: ControlType = {
         widget
           .text(String(values.caption ?? ""))
           .checked(values.value === true)
-          .disabled(values.enabled === false)
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+          .disabled(values.enabled === false);
         look(values);
       },
       (fire) =>

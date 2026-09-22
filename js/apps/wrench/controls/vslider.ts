@@ -30,7 +30,7 @@ export const vslider: ControlType = {
     smallChange: 1,
     largeChange: 10,
   }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const widget = new Slider(0, 0, 100, 1).vertical().fill().minH(0).m(0);
     const look = appearance(widget, {
       foreground: foregroundColor(),
@@ -44,12 +44,15 @@ export const vslider: ControlType = {
         const max = Number(values.max ?? 100);
         widget
           .control({ min, max, step: Math.max(1, Number(values.smallChange ?? 1)) })
+          .pageStep(Math.max(1, Number(values.largeChange ?? 10)))
           .value(Number(values.value ?? 0))
-          .control({ enabled: values.enabled !== false })
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+          .control({ enabled: values.enabled !== false });
         look(values);
       },
-      (fire) => widget.onInput(() => fire("Scroll")),
+      (fire) => {
+        widget.onInput((value) => fire("Scroll", [], { value }));
+        widget.onChangeEvent((event) => fire("Change", [], { value: Number(event.value) }));
+      },
     );
   },
 };

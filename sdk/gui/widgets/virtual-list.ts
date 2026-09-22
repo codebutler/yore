@@ -39,6 +39,8 @@ export class VirtualList<T, K = T> extends ScrollView {
   readonly #heights = new Map<K, number>();
   #offsets: number[] = [0];
   #resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Row to keep at the top of the viewport while a width change remeasures. */
+  #pinnedIndex: number | null = null;
 
   #rebuildOffsets(): void {
     this.#offsets = [0];
@@ -81,15 +83,22 @@ export class VirtualList<T, K = T> extends ScrollView {
       .child(this.#spacer)
       .onScrollEvent((event) => {
         if (event.id !== this.id) return;
+        if (event.top !== this.#scrollTop) this.#pinnedIndex = null;
         this.#scrollTop = Math.max(0, event.top);
         this.#renderWindow();
       })
       .onResize((event) => {
         if (event.id !== this.id) return;
         if (this.#measureRows && event.width !== this.#viewportWidth) {
+          const anchor = this.#viewportWidth > 0 ? this.#indexAt(this.#scrollTop) : 0;
           this.#viewportWidth = event.width;
           this.#heights.clear();
           this.#rebuildOffsets();
+          if (anchor > 0) {
+            this.#pinnedIndex = anchor;
+            this.#scrollTop = this.#offset(anchor);
+            this.scrollTo(0, this.#scrollTop);
+          }
         }
         this.#viewportHeight = Math.max(0, event.height);
         this.#renderWindow();
@@ -186,6 +195,13 @@ export class VirtualList<T, K = T> extends ScrollView {
               this.#resizeTimer = setTimeout(() => {
                 this.#resizeTimer = undefined;
                 this.#rebuildOffsets();
+                if (this.#pinnedIndex !== null) {
+                  const top = this.#offset(this.#pinnedIndex);
+                  if (top !== this.#scrollTop) {
+                    this.#scrollTop = top;
+                    this.scrollTo(0, top);
+                  }
+                }
                 this.#renderWindow();
               }, 0);
             });

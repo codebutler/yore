@@ -29,3 +29,22 @@ test("measured virtual rows reserve wrapped height while fixed rows keep their e
   });
   fixed.dispose();
 });
+
+test("a width change keeps the anchored row when measured heights are dropped", () => {
+  const source = signal<readonly string[]>(["a", "b", "c", "d", "e", "f", "g", "h"]);
+  const list = new VirtualList(
+    source,
+    { estimateSize: 20, measureRows: true, overscan: 0 },
+    (value) => new Box().text(value.get()),
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "list");
+  renderer.emit({ type: "resize", id: list.id, width: 300, height: 40 });
+  list.scrollToIndex(4);
+  renderer.commands.length = 0;
+  renderer.emit({ type: "resize", id: list.id, width: 120, height: 40 });
+  const scrolled = renderer.commands.filter((command) => command.type === "scroll-to");
+  expect(scrolled.at(-1)).toMatchObject({ top: 80 });
+  expect(list.visibleRange().start).toBe(4);
+  mounted.dispose();
+});

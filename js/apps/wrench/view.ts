@@ -248,7 +248,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   });
 
   // The form on Brush's sunken client area, with its right/bottom/corner
-  // handles. The backdrop is tinted so a window-coloured form keeps its edge.
+  // handles. Brush's canvas contrasts because it paints white; a form paints
+  // the window colour, so the backdrop gets a workspace tint and the form a
+  // 1px edge (a spread shadow — no layout change), in both themes.
   const stage = new Artboard()
     .surface(surface)
     .bindSize(formSize)
@@ -260,7 +262,8 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       resizing.set(null);
       if (phase === "commit") store.resizeForm(width, height);
     })
-    .bg(fg(0.08));
+    .bg(fg(0.16));
+  surface.shadow(fg(0.45), 0, 0, 0, 1);
   // Options ▸ grid size / show grid / snap reach both the surface and the
   // form's own resize handles.
   effect(() => {

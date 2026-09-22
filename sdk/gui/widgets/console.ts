@@ -47,6 +47,10 @@ export class Console extends Box {
   #draft = "";
   #stick = true;
   #scrollTop = 0;
+  #viewportHeight = 0;
+  #contentHeight = 0;
+  /** Entries or the virtual extent changed, so the next follow can move. */
+  #expectScroll = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #followTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -230,8 +234,9 @@ export class Console extends Box {
     this.#stick = true;
     this.#stickEpoch = 0;
     this.#pendingFollowEpoch = null;
-    this.#pendingFollowTop = 0;
+    this.#expectScroll = false;
     this.#scrollTop = 0;
+    this.#contentHeight = 0;
     if (this.lifecycle === "mounted") this.#output.scrollTo(0, 0);
     return this;
   }
@@ -265,25 +270,20 @@ export class Console extends Box {
    *  before that must not snap them back when its scroll event arrives. */
   #stickEpoch = 0;
   #pendingFollowEpoch: number | null = null;
-  /** Viewport offset when the pending follow was armed. A command that never
-   *  moves delivers no echo, so that epoch must not outlive the detach. */
-  #pendingFollowTop = 0;
 
   #releaseFollow(): void {
-    if (this.#stick) {
-      this.#stickEpoch++;
-      if (this.#pendingFollowEpoch !== null && this.#scrollTop === this.#pendingFollowTop)
-        this.#pendingFollowEpoch = null;
-    }
+    if (this.#stick) this.#stickEpoch++;
     this.#stick = false;
   }
 
   #observeScroll(output: Box | VirtualList<ConsoleEntry>): void {
-    let viewportHeight = 0;
-    let contentHeight = 0;
     output.onResize(({ id, height }) => {
       if (id !== output.id) return;
-      viewportHeight = height;
+      // After virtualization the padded output box is not the scroller. Its
+      // height is larger than the inner viewport and would make a reader who
+      // scrolled up look like they were still at the bottom.
+      if (this.#virtual && output === this.#output) return;
+      this.#viewportHeight = height;
     });
     output.onWheelEvent((event) => {
       if (event.deltaY < 0) this.#releaseFollow();
@@ -297,13 +297,13 @@ export class Console extends Box {
       // Only a near-bottom sample can be the follow echo. PageUp's own
       // movement arrives first; clearing the echo there makes the later
       // scroll-to-end look like the reader returned to the bottom.
-      const nearBottom = height - top - viewportHeight <= 2;
+      const nearBottom = height - top - this.#viewportHeight <= 2;
       const issued = this.#pendingFollowEpoch;
       if (nearBottom) {
         this.#pendingFollowEpoch = null;
         if (issued === null || issued === this.#stickEpoch) this.#stick = true;
-      } else if (height === contentHeight && top < this.#scrollTop) this.#releaseFollow();
-      contentHeight = height;
+      } else if (height === this.#contentHeight && top < this.#scrollTop) this.#releaseFollow();
+      this.#contentHeight = height;
       this.#scrollTop = top;
     });
   }
@@ -315,7 +315,13 @@ export class Console extends Box {
     else if (entry.kind === "error") line.color(transcript ? accentColor() : warningColor());
     else if (entry.kind === "info") line.color(foregroundColor(0.55)).italic();
     else line.color(foregroundColor(transcript ? 0.9 : 0.95));
-    line.onResize(() => this.#follow());
+    let measured = 0;
+    line.onResize(({ id, height }) => {
+      if (id !== line.id || height <= 0 || height === measured) return;
+      measured = height;
+      this.#expectScroll = true;
+      this.#follow();
+    });
     return line;
   }
 
@@ -331,6 +337,7 @@ export class Console extends Box {
         limit === undefined
           ? 0
           : Math.max(0, this.#entries.length - Math.max(1, Math.floor(limit)));
+      if (batch.length) this.#expectScroll = true;
       if (dropped) this.#entries.splice(0, dropped);
       if (!this.#virtual && this.#entries.length > VIRTUAL_THRESHOLD) {
         const top = this.#scrollTop;
@@ -343,7 +350,10 @@ export class Console extends Box {
           .grow()
           .minH(0)
           .selectable()
-          .onContentHeightChange(() => this.#follow());
+          .onContentHeightChange(() => {
+            this.#expectScroll = true;
+            this.#follow();
+          });
         this.#observeScroll(this.#virtual);
         this.#output.replaceChildren([this.#virtual]).flexCol().clip();
         for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();
@@ -369,8 +379,17 @@ export class Console extends Box {
     this.#followTimer = setTimeout(() => {
       this.#followTimer = undefined;
       if (!this.#stick) return;
+      // Geometry from the last scroll sample can be stale, so a command issued
+      // after "this will not move" still echoes. Arm and scroll together, or
+      // do neither — an unarmed echo is what snaps a reader back to the bottom.
+      const fits = this.#contentHeight > 0 && this.#contentHeight <= this.#viewportHeight + 2;
+      const atEnd =
+        this.#viewportHeight > 0 &&
+        this.#contentHeight - this.#scrollTop - this.#viewportHeight <= 2;
+      const willScroll = this.#expectScroll ? !fits : !atEnd;
+      this.#expectScroll = false;
+      if (!willScroll) return;
       this.#pendingFollowEpoch = this.#stickEpoch;
-      this.#pendingFollowTop = this.#scrollTop;
       if (this.#virtual) {
         this.#virtual.scrollToIndex(this.#entries.length - 1);
         this.#virtual.scrollToEnd();

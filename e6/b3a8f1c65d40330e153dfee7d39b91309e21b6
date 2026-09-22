@@ -1,0 +1,23 @@
+sdk/platform/renderer/skia-paragraph.ts
+  s_67b11d9abc9053::t_9b91f549c1bc0d 19-28,35,178-193,196,232
+  s_67b11d9abc9053::t_a708947f19a0d9 194-195
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_67b11d9abc9053::t_43f38af2ac3949 216-223
+  s_67b11d9abc9053::t_d2e94ce78132c0 214-215,224-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e6b3a8f1c65d40330e153dfee7d39b91309e21b6",
+  "prompts": {},
+  "sessions": {
+    "s_67b11d9abc9053": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff792ee5-3fa1-48c9-b8c0-173944695217",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

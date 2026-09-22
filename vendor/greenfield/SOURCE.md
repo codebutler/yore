@@ -74,6 +74,17 @@ in cb-windows.
     `7f4bfd3a`, breaking every clean `build_wasm.sh` with `ERROR: Unknown option:
     "xkb-base"`; 2.45 is the last release that has it — libxml2 beside it was already
     pinned).
+- **Local patch (DOM-windows focus, popups, min size):** `src/Seat.ts`,
+  `src/Pointer.ts`, `src/XdgToplevel.ts`, `src/UserShellApi.ts`.
+  `deactivateSurfaces()` drops keyboard focus and the activated state when the
+  shell focuses a non-Wayland window (and ends a popup grab). A popup grab's
+  pointer focus follows the shell's hit-test (`focusLocal`) instead of scene
+  `pickView`, which does not match DOM-windows layout — a menu click was landing
+  on the parent and dismissing the popup. `surfaceSizeLimitsUpdated` reports the
+  committed `xdg_toplevel` min/max so the shell can stop a resize below it.
+  `activateSurface` flushes, including on a microtask, so the activated configure
+  actually leaves. Transferred into `greenfield.mjs` directly; a clean
+  `tsc → esbuild` rebuild was not run (see the #143 note below).
 - **Local patch (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
   `forwardLocalButton` / `pointerButton` — the DOM-windows-mode button-injection
   entry point (the upstream local-input API had motion+leave but no button), with

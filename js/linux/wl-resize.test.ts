@@ -68,3 +68,30 @@ test("min clamp on a bottom-drag floors the height", () => {
   expect(r.h).toBe(60);
   expect(r.top).toBe(80); // top edge fixed for a bottom drag
 });
+
+test("per-axis min and max clamp a guest's declared size", () => {
+  const shrinking = computeResizeGeometry(
+    START,
+    RESIZE_RIGHT | RESIZE_BOTTOM,
+    -1000,
+    -1000,
+    { w: 280, h: 190 },
+    { w: 300, h: 200 },
+  );
+  expect(shrinking).toEqual({ left: 100, top: 80, w: 280, h: 190 });
+
+  const growing = computeResizeGeometry(
+    START,
+    RESIZE_RIGHT | RESIZE_BOTTOM,
+    1000,
+    1000,
+    { w: 280, h: 190 },
+    { w: 340, h: 220 },
+  );
+  expect(growing).toEqual({ left: 100, top: 80, w: 340, h: 220 });
+});
+
+test("a zero max is unbounded", () => {
+  const r = computeResizeGeometry(START, RESIZE_RIGHT, 500, 0, { w: 100, h: 100 }, { w: 0, h: 0 });
+  expect(r.w).toBe(800);
+});

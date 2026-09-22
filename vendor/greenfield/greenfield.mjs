@@ -13065,6 +13065,13 @@ function createUserShellApi(session) {
       activateSurface(compositorSurface) {
         const surface = lookupSurface(session, compositorSurface);
         surface.role?.desktopSurface?.activate();
+        session.flush();
+        queueMicrotask(() => session.flush());
+      },
+      deactivateSurfaces() {
+        session.globals.seat.deactivate();
+        session.flush();
+        queueMicrotask(() => session.flush());
       },
       requestSurfaceClose(compositorSurface) {
         const surface = lookupSurface(session, compositorSurface);
@@ -19659,18 +19666,23 @@ var Pointer = class _Pointer {
     }
   }
   forwardLocalMotion(view, time, sx, sy) {
-    if (this.focus?.surface !== view.surface) {
+    const scene = view.viewToSceneSpace({ x: sx, y: sy });
+    this.x = scene.x;
+    this.y = scene.y;
+    const entering = this.focus?.surface !== view.surface;
+    if (this.grab.focusLocal) {
+      this.grab.focusLocal(view, sx, sy);
+    } else if (entering) {
       this.setFocus(view, sx, sy);
+    }
+    if (entering || this.focus?.surface !== view.surface) {
       return;
     }
     this.sx = sx;
     this.sy = sy;
     this.motion(time, sx, sy);
     this.sendFrame();
-    const scene = view.viewToSceneSpace({ x: sx, y: sy });
-    this.x = scene.x;
-    this.y = scene.y;
-    if (this.grab !== this.defaultGrab) {
+    if (this.grab !== this.defaultGrab && !this.grab.focusLocal) {
       this.grab.focus();
     }
   }
@@ -19805,6 +19817,13 @@ var PopupGrab = class _PopupGrab {
     const view = this.seat.session.renderer.pickView(this.pointer);
     if (view !== void 0 && view.surface.resource.client === this.client) {
       const { x: sx, y: sy } = view.sceneToViewSpace(this.pointer);
+      this.pointer.setFocus(view, sx, sy);
+    } else {
+      this.pointer.clearFocus();
+    }
+  }
+  focusLocal(view, sx, sy) {
+    if (view.surface.resource.client === this.client) {
       this.pointer.setFocus(view, sx, sy);
     } else {
       this.pointer.clearFocus();
@@ -20225,6 +20244,21 @@ var Seat = class _Seat {
     drag.end();
     this.pointer.endGrab();
     this.keyboard.endGrab();
+  }
+  deactivate() {
+    this.popupGrabEnd();
+    const serial = this.session.display.nextEventSerial();
+    this.keyboard.keys.forEach((key) => {
+      this.updateModifierState(serial, false, key);
+    });
+    this.keyboard.keys = [];
+    this.modifierState = KeyboardModifier.NONE;
+    this.keyboard.setFocus(void 0);
+    if (this.focusedSurface) {
+      this.focusedSurface.surface.resource.removeDestroyListener(this.focusSurfaceDestroyListener);
+      this.focusedSurface.loseFocus();
+      this.focusedSurface = void 0;
+    }
   }
   dropFocus() {
     if (this.focusedSurface) {
@@ -20881,9 +20915,13 @@ var XdgToplevel = class _XdgToplevel {
         return;
       }
     }
+    const limitsChanged = this.current.minSize !== this.next.minSize || this.current.maxSize !== this.next.maxSize;
     this.current.state = { ...this.next.state };
     this.current.minSize = this.next.minSize;
     this.current.maxSize = this.next.maxSize;
+    if (limitsChanged) {
+      this.emitSizeLimits();
+    }
     this.enforceMinSize();
     this.desktopSurface.commit();
     surface.session.renderer.render();
@@ -20948,6 +20986,19 @@ var XdgToplevel = class _XdgToplevel {
     if (this.pending.size.width !== width || this.pending.size.height !== height) {
       this.configureSize({ width, height });
     }
+  }
+  emitSizeLimits() {
+    const { minSize, maxSize } = this.current;
+    const bound = (n) => n > 0 && n < Number.MAX_SAFE_INTEGER ? n : 0;
+    this.session.userShell.events.surfaceSizeLimitsUpdated?.(
+      { id: this.xdgSurface.surface.resource.id, client: { id: this.xdgSurface.surface.resource.client.id } },
+      {
+        minWidth: bound(minSize.width),
+        minHeight: bound(minSize.height),
+        maxWidth: bound(maxSize.width),
+        maxHeight: bound(maxSize.height)
+      }
+    );
   }
   maybeConfigureFixedSize() {
     const min = this.next.minSize;

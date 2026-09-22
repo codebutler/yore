@@ -1,0 +1,79 @@
+.claude/rules/gui-apps.md
+  s_7391956b47517d::t_e1b144de73580a 378-394
+blog/2026-09-21-one-key-one-route.md
+  s_7391956b47517d::t_4783d58d44a407 1-201
+blog/2026-09-21-the-tab-key-that-never-arrived.md
+  s_7391956b47517d::t_453e71e32e0f12 1-223
+blog/feed.xml
+  s_7391956b47517d::t_61dd0535e8cd8a 75-90
+js/app-mount.ts
+  s_7391956b47517d::t_3a0399d9a4a5da 549-554,557
+js/apps/help/sdk-index.json
+  s_7391956b47517d::t_7c759c510b15d6 788-793
+js/apps/scribe/help.md
+  s_7391956b47517d::t_8344d4b7ea5c1b 17-23
+js/apps/scribe/index.ts
+  s_7391956b47517d::t_4af79c3a7b5665 259-261
+js/apps/scribe/store.test.ts
+  s_2aa868157fd5a3::t_6fd8bf5a7aea64 305-328
+js/apps/scribe/store.ts
+  s_2aa868157fd5a3::t_34c91c12c37dcc 142-144,146,151,153-167,173
+js/apps/spin/help.md
+  s_7391956b47517d::t_481e6cce55d10b 23-28
+js/apps/text/help.md
+  s_7391956b47517d::t_dac4159effc9d5 20-25
+js/scripting/dictionary-model.test.ts
+  s_2aa868157fd5a3::t_528750fa450ad2 392,397
+js/scripting/dictionary-model.ts
+  s_2aa868157fd5a3::t_fa7df51c4bc2e3 207-209,272,281-282,284,287-289,349
+sdk/gui/input-routing-scope.ts
+  s_7391956b47517d::t_95e324b609d548 4,49-63,139-149,180
+sdk/gui/widget-kernel.test.ts
+  s_7391956b47517d::t_c8621202fd25af 19,1722-2035
+sdk/gui/widget-kernel.ts
+  s_7391956b47517d::t_bc716e2f870963 9,28,136-155,1827,1839,1901-1905,2172,2830-2833,3132-3145,3153-3158,3160-3175,3189-3194,3360-3361,3391-3398,3594-3600
+sdk/gui/widgets/code-editor.ts
+  s_7391956b47517d::t_b3e29f7de1a4ca 31-37
+sdk/gui/widgets/rich-text-editor.ts
+  s_7391956b47517d::t_d4c5e0e9c0112e 29-32
+sdk/gui/widgets/terminal-surface.ts
+  s_7391956b47517d::t_c7baeef28230ec 30-39
+sdk/gui/widgets/text-area.ts
+  s_7391956b47517d::t_78edf48c8e67d1 9-13
+sdk/gui/widgets/widget.ts
+  s_7391956b47517d::t_75fd1693fda1b6 356-380
+sdk/platform/code-editor-vendor.ts
+  s_7391956b47517d::t_e2ed2f76e78f61 59,583-598
+sdk/platform/renderer/dom-renderer.test.ts
+  s_7391956b47517d::t_ae4a6780741be9 4,11-15
+sdk/platform/renderer/dom-renderer.ts
+  s_7391956b47517d::t_413d7a676fb943 100,190-193,1742-1762,3040,3106,3327,3498,4605-4614,5604-5607,5814-5815,5818-5819
+sdk/platform/renderer/types.ts
+  s_7391956b47517d::t_d746239ac16ccb 1270-1296
+sdk/platform/tab-routing-debug.ts
+  s_7391956b47517d::t_f93cd43f9291df 1-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5207fc87700fcec532132a8b9a6c5384bf3f334e",
+  "prompts": {},
+  "sessions": {
+    "s_2aa868157fd5a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4e1e91-14db-4f1e-b460-bd871a04c217",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7391956b47517d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30530eac-9e27-4c96-8ccd-c1c6be087245",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

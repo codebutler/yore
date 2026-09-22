@@ -1,0 +1,19 @@
+blog/2026-09-22-ten-controls-and-a-font-that-is-five-facts.md
+  s_169081968b01ea::t_9644f6dff24d57 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f74372f74a96ac62a8b12dff41309b17893524b9",
+  "prompts": {},
+  "sessions": {
+    "s_169081968b01ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab4965a-500c-4b49-bad8-a1939c579fc4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

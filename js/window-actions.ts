@@ -43,6 +43,7 @@ const CLOSE_MS = 250;
 export const TOPIC_BEFORE_MINIMIZE = "yore.window.before-minimize";
 export const TOPIC_BEFORE_CLOSE = "yore.window.before-close";
 export const TOPIC_WINDOW_CLOSED = "yore.window.closed";
+export const TOPIC_WINDOW_RESTORED = "yore.window.restored";
 
 type WindowIdentity = WindowHandle | Window;
 
@@ -382,6 +383,7 @@ export function restoreWindow(value: string | WindowIdentity): void {
       ? listWindowHandles().find((candidate) => candidate.minId() === value)
       : native(value);
   if (!win || win.flag("animating")) return;
+  busEmit(TOPIC_WINDOW_RESTORED, win);
   {
     const host = effects();
     const members = clusterMembers(win).filter((member) => !member.flag("userClosed"));

@@ -32,7 +32,7 @@ import { showLogOffDialog } from "../boot-session.ts";
 import { TOPIC_META_TAP } from "../meta-tracker.ts";
 import { isAppInputCaptured, onGlobalKeys } from "../../sdk/platform/input.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { on as busOn } from "../bus.ts";
+import { emit as busEmit, on as busOn } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
 import { getEdge } from "./edge.ts";
 import { workingArea } from "../window-manager/index.ts";
@@ -171,6 +171,9 @@ function wireStartMenuKeyboard(
     unregister?.();
   };
 }
+
+/** Emitted each time the Start menu opens (Cyber FX plays its click on it). */
+export const TOPIC_START_MENU_OPENED = "yore.startmenu.opened";
 
 const openState = signal(false);
 export const startMenuOpen: ReadSignal<boolean> = computed(() => openState.get());
@@ -838,6 +841,7 @@ export async function toggleStartMenu() {
   surface.open(desktopEnvironment());
   main = surface;
   openState.set(true);
+  busEmit(TOPIC_START_MENU_OPENED);
   const placeMainSurface = () => {
     if (mobile) return;
     const r = controlBounds("yore-start-button");

@@ -191,6 +191,10 @@ interface Attachment {
   wasm4Console: Wasm4ConsoleSurface | null;
   flashConsole: FlashConsoleSurface | null;
   pdfViewerSurface: PdfViewerSurface | null;
+  /** Forwards a focus request to a capability's private native peer (an
+   *  editor's content element, a terminal's input). Null for widgets whose
+   *  host element or control element is itself the focusable peer. */
+  capabilityFocus: (() => void) | null;
   autoGrowRows: number | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
@@ -1739,6 +1743,20 @@ function nativeControl(attachment: Attachment): HTMLElement {
   return attachment.controlElement ?? attachment.element;
 }
 
+/** The deepest focused element, when it lies inside this attachment (through
+ *  any shadow roots a capability created) — i.e. whether a forwarded focus
+ *  request actually landed in the capability's native peer. */
+function focusedWithin(attachment: Attachment): HTMLElement | null {
+  let active: Element | null = attachment.element.ownerDocument.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  if (!(active instanceof HTMLElement)) return null;
+  for (let node: Node | null = active; node; ) {
+    if (node === attachment.element) return active;
+    node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null);
+  }
+  return null;
+}
+
 function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
   const style = element.style;
   if ("boxSizing" in changes) setStyle(style, "box-sizing", changes.boxSizing);
@@ -2292,6 +2310,15 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       style,
       "text-overflow",
       typography?.ellipsis === undefined ? undefined : typography.ellipsis ? "ellipsis" : "clip",
+    );
+    setStyle(
+      style,
+      "writing-mode",
+      typography?.vertical === undefined
+        ? undefined
+        : typography.vertical
+          ? "vertical-rl"
+          : "horizontal-tb",
     );
     setStyle(
       style,
@@ -3023,6 +3050,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     wasm4Console: null,
     flashConsole: null,
     pdfViewerSurface: null,
+    capabilityFocus: null,
     autoGrowRows: null,
     capabilityDisposers: [],
     parent: null,
@@ -3088,6 +3116,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
     });
     attachment.codeEditor = surface;
+    attachment.capabilityFocus = () => void surface.command({ type: "focus" });
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "sheet") {
@@ -3330,6 +3359,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       terminalSurfaceLeases.set(attachment.id, { surface, owner: attachment });
     }
     attachment.terminalSurface = surface;
+    attachment.capabilityFocus = () => void surface.command({ type: "focus" });
     attachment.capabilityDisposers.push(() => {
       const current = terminalSurfaceLeases.get(attachment.id);
       if (current?.owner !== attachment) return;
@@ -3500,6 +3530,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     };
     const surface = attachRichText(attachment.element, richTextOptions(profile, allowCustomLink));
     attachment.richText = surface;
+    attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {
         tree.events({ type: "rich-text-input", id: attachment.id, sample });
@@ -5605,6 +5636,10 @@ export class DomWidgetRenderer
     if (request.id !== null) {
       const current = tree.attachments.get(request.id);
       if (!current) return "rejected";
+      if (current.capabilityFocus) {
+        current.capabilityFocus();
+        return focusedWithin(current) ? "confirmed" : "rejected";
+      }
       const control = nativeControl(current);
       control.focus({
         preventScroll: request.preventScroll,
@@ -5818,10 +5853,12 @@ export class DomWidgetRenderer
     const control = nativeControl(current);
     switch (command.type) {
       case "focus":
-        control.focus({ preventScroll: command.preventScroll });
+        if (current.capabilityFocus) current.capabilityFocus();
+        else control.focus({ preventScroll: command.preventScroll });
         return { type: "none" };
       case "blur":
-        control.blur();
+        if (current.capabilityFocus) focusedWithin(current)?.blur();
+        else control.blur();
         return { type: "none" };
       case "activate":
         control.click();

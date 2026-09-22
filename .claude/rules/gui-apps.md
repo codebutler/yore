@@ -248,10 +248,30 @@ unwound into stores — the audit that closed it is the reference for what
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
   widget that fills (`.grow().minH(0)`) and keep its state inside it.
-  `DockPanelFrame` is the titled frame around one dock group — tabs on TOP: a
-  lone panel gets a header band (icon, title, tools, close), several get a
-  `subtle` reorderable tab strip. It replaces hand-rolled panel header bands
-  (Burst's old `sectionHead()`); `DockLayout` builds it for you.
+  **Auto-hide (D1)** comes free with every DockLayout: each header's pushpin
+  pins its panel to the edge strip it sits nearest (`pin(id, side?)` /
+  `unpin(id)` from code); the strip tab slides it out on hover (after a pause,
+  gone when the pointer leaves) or press/Enter (kept until an outside press,
+  Escape, or the tab again), resizable from its inner edge, size persisted,
+  and its sideways pushpin docks it back where it was. `isVisible(id)` and the
+  View rows count an auto-hidden panel as open; `show(id)` slides it out;
+  `slidOut()` is the open one. The slide-out stays laid out while closed, so
+  scroll and half-typed state survive. **Named modes (D1)** are for an app
+  whose arrangement genuinely changes with what the user is doing (Wrench's
+  design vs run): `modes: { run: layout }` beside `defaultLayout`, then
+  `setMode("run")` / `setMode(DOCK_DEFAULT_MODE)` and the `mode()` signal. Each
+  mode keeps its own arrangement, visibility and slide-out sizes
+  (`yore-dock.<key>#<mode>`; the default mode keeps `yore-dock.<key>`), and a
+  switch moves the live content — never rebuilds it. `reset()` resets the
+  current mode. Build a mode's default with the pure model ops
+  (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden).
+  Do not invent a mode to have one: Burst has none (its symbol-edit state
+  wants the same panels). `DockPanelFrame` is the titled frame around one dock
+  group — tabs on TOP: a lone panel gets a header band (icon, title, tools,
+  pushpin, close), several get a `subtle` reorderable tab strip. It replaces
+  hand-rolled panel header bands (Burst's old `sectionHead()`); `DockLayout`
+  builds it for you. A panel body does not scroll for you: content taller
+  than its slot needs its own `.scrollY()` (Burst's Properties/Layers do).
 - Components before hand-rolling: `DesktopIconLabel`, `SelectionMarquee`,
   `PreviewStamp`, and `ScreensaverBackdrop` are system-owned toolkit widgets
   used by the desktop, icon-grid, preview, and screensaver hosts respectively;
@@ -443,7 +463,14 @@ unwound into stores — the audit that closed it is the reference for what
   A widget whose Tab really is traversal — `TextArea` in a form — leaves the
   default `"traverse"`; declare `"input"` ONLY when the control's own
   executor actually acts on the key, or you build a focus trap with nothing
-  on the other side), `Button.icon(name,label?)` (tinted icon+label action);
+  on the other side. It is also a Tab stop in its own right via
+  `focusStop()` (`ControlState.focusStop`): its focusable content element is
+  private to the renderer, so the widget declares the stop in shared policy
+  and the renderer forwards traversal focus to the native peer, reporting
+  focus back as an ordinary observation on the widget. `TerminalSurface` and
+  `RichTextEditor` declare it too; a new capability widget with a private
+  focusable peer should do the same, and wire its renderer realization's
+  `capabilityFocus`), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**

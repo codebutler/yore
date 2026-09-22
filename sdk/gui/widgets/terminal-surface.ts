@@ -34,6 +34,9 @@ export class TerminalSurface extends Widget {
     // Escape-then-Tab is the escape route; the app's own Ctrl+Tab tab-cycle
     // chord is unaffected, since a chord always belongs to traversal.
     this.tabKey("input");
+    // A Tab stop in its own right: its focusable input is private to the
+    // renderer, which forwards traversal focus there.
+    this.focusStop();
   }
 
   #command(action: TerminalSurfaceAction): RenderResult | undefined {

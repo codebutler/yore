@@ -16,6 +16,7 @@ import {
   WidgetNode,
   resetWidgetIdsForTest,
 } from "./widget-kernel.ts";
+import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Grid } from "./widgets/grid.ts";
@@ -1912,6 +1913,124 @@ describe("widget kernel", () => {
     expect(rendererA.commands.filter((c) => c.type === "focus")).toEqual([]);
     mountB.dispose();
     mountA.dispose();
+  });
+
+  // One physical key must reach shared policy exactly once. #972 mounted app
+  // windows with a "direct" renderer into the desktop environment whose
+  // broker already routes every key into the same scope, so a key the broker
+  // pass did not consume was routed a second time by the renderer's own tree
+  // listener (one Tab advanced two stops; every keyup reached widgets twice).
+  const brokerRenderer = () =>
+    new RecordingRenderer({ ...new RecordingRenderer().inputConfig, keyboardDelivery: "broker" });
+  const physicalKey = (key: string, kind: "down" | "up" = "down"): KeyInput => ({
+    kind,
+    key,
+    code: key,
+    keyCode: key === "Tab" ? 9 : 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault() {},
+    consume() {},
+  });
+
+  test("one physical Tab through the environment broker traverses exactly one stop", () => {
+    const { environment, keyboard } = recordingEnvironment();
+    const renderer = brokerRenderer();
+    const first = new WidgetNode("button");
+    const second = new WidgetNode("button");
+    const third = new WidgetNode("button");
+    const root = new WidgetNode("column").append(first).append(second).append(third);
+    const mounted = root.mount(renderer, "window", environment);
+    mounted.selectInputLead(true);
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: true });
+    const before = renderer.commands.length;
+    keyboard.dispatch(physicalKey("Tab"));
+    keyboard.dispatch(physicalKey("Tab", "up"));
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([
+      expect.objectContaining({ type: "focus", id: second.id }),
+    ]);
+    mounted.dispose();
+    environment.dispose();
+  });
+
+  test("a direct-delivery root cannot share a broker-routed environment", () => {
+    const { environment } = recordingEnvironment();
+    const brokered = new WidgetNode("column").mount(brokerRenderer(), "desktop", environment);
+    // A second dispatcher into the same scope would route every key twice.
+    expect(() =>
+      new WidgetNode("column").mount(new RecordingRenderer(), "window", environment),
+    ).toThrow("would dispatch every key a second time");
+    brokered.dispose();
+    environment.dispose();
+  });
+
+  test("a broker root cannot join an environment already delivered directly", () => {
+    const { environment } = recordingEnvironment();
+    const direct = environment.mount(new WidgetNode("column"));
+    expect(() => new WidgetNode("column").mount(brokerRenderer(), "desktop", environment)).toThrow(
+      "would dispatch every key a second time",
+    );
+    direct.dispose();
+    environment.dispose();
+  });
+
+  // A capability widget whose focusable native peer is private to the
+  // renderer (a code editor's content element) declares itself a focus stop
+  // in shared policy; the renderer does not report it as a legacy stop.
+  const focusStopFixture = () => {
+    const renderer = new RecordingRenderer();
+    const before = new WidgetNode("button");
+    const editor = new WidgetNode("code-editor").control({ focusStop: true, tabKey: "input" });
+    const after = new WidgetNode("button");
+    const root = new WidgetNode("column").append(before).append(editor).append(after);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const press = (key: string, shift = false) =>
+      renderer.mounts[0].inputs.key({ ...physicalKey(key), shift, inText: key !== "Tab" });
+    return { renderer, before, editor, after, mounted, press };
+  };
+
+  test("a declared focus stop is reached by Tab and Shift+Tab in document order", () => {
+    const { renderer, before, editor, after, mounted, press } = focusStopFixture();
+    expect(renderer.legacyTabStops()).not.toContain(editor.id);
+    renderer.mounts[0].inputs.observeFocus({ id: before.id, focused: true });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: editor.id });
+    renderer.mounts[0].inputs.observeFocus({ id: after.id, focused: true });
+    press("Tab", true);
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: editor.id });
+    mounted.dispose();
+  });
+
+  test("a focus observation on a declared stop moves logical focus there", () => {
+    // Clicking into the editor is observed, not requested: the next
+    // Escape-then-Tab must leave from the editor to its neighbour.
+    const { renderer, editor, after, mounted, press } = focusStopFixture();
+    renderer.mounts[0].inputs.observeFocus({ id: editor.id, focused: true });
+    press("Escape");
+    press("Tab");
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: after.id });
+    mounted.dispose();
+  });
+
+  test("an undeclared capability widget is not a traversal stop", () => {
+    const renderer = new RecordingRenderer();
+    const before = new WidgetNode("button");
+    const surface = new WidgetNode("code-editor");
+    const after = new WidgetNode("button");
+    const root = new WidgetNode("column").append(before).append(surface).append(after);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    renderer.mounts[0].inputs.observeFocus({ id: before.id, focused: true });
+    renderer.mounts[0].inputs.key(physicalKey("Tab"));
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: after.id });
+    mounted.dispose();
   });
 
   test("shared-scope Tab order is stable across roots and one radio representative", () => {

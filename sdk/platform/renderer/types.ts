@@ -1019,6 +1019,8 @@ export interface TypographyState {
   readonly preWrap?: boolean;
   readonly wordBreak?: "normal" | "break-all" | "break-word";
   readonly tabularNumbers?: boolean;
+  /** Lines run top to bottom (a sideways tab label on a vertical strip). */
+  readonly vertical?: boolean;
   readonly textShadow?: Omit<ShadowState, "spread" | "inset">;
 }
 
@@ -1298,6 +1300,16 @@ export interface ControlState {
    *  kind of widget it is: the kernel reads the declaration and knows nothing
    *  about editors. */
   readonly tabKey?: "traverse" | "input";
+  /** This control is a sequential focus stop in shared traversal.
+   *
+   *  For a capability widget whose focusable native peer (an editor's
+   *  content element, a terminal's input) is created privately below the
+   *  renderer, so the renderer cannot report it as a native tab stop. Shared
+   *  policy admits the declared stop in document order; a focus request for
+   *  it is forwarded by the renderer to the capability's native peer, and the
+   *  peer's focus gained/lost is reported back as an ordinary focus
+   *  observation on this control. */
+  readonly focusStop?: boolean;
 }
 
 export interface SemanticsState {

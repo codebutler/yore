@@ -785,6 +785,12 @@
           "exports": ["initWindowShortcuts", "toggleHelp"]
         },
         {
+          "path": "js/window-size-plan.ts",
+          "title": "window-size-plan",
+          "blurb": "Initial-size policy for mountWindow — which of the manifest's two sizing vocabularies applies, and whether the deskto…",
+          "exports": ["planInitialWindowSize"]
+        },
+        {
           "path": "js/window-snap-prefs.ts",
           "title": "window-snap-prefs",
           "blurb": "Snap-windows-to-grid preference.",

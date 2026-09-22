@@ -324,7 +324,9 @@ unwound into stores — the audit that closed it is the reference for what
   (`yore-dock.<key>#<mode>`; the default mode keeps `yore-dock.<key>`), and a
   switch moves the live content — never rebuilds it. `reset()` resets the
   current mode. Build a mode's default with the pure model ops
-  (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden).
+  (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden,
+  `closePanel(dockLayout(…), "palette")` for one that starts closed but
+  remembers where View puts it back — Wrench's Color Palette).
   Do not invent a mode to have one: Burst has none (its symbol-edit state
   wants the same panels). **Floating tool windows (D2)** need one line in the
   app's `index.ts` — `dock.floatHost(floatDockPanel)` (`js/gui-app.ts`; `sdk/gui`

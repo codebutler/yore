@@ -240,6 +240,7 @@ export {
   type DockPanelGrip,
 } from "./widgets/dock-panel-frame.ts";
 export {
+  closePanel,
   dockCenter,
   dockLayout,
   dockSplit,

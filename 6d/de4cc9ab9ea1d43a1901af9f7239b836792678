@@ -1,0 +1,19 @@
+js/apps/hud-grid/index.ts
+  s_4294435b3e8b47::t_d4690398d5fbc3 7-9,11,22-29,83-94,97-98,103,107-108,143-144,153-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6dde4cc9ab9ea1d43a1901af9f7239b836792678",
+  "prompts": {},
+  "sessions": {
+    "s_4294435b3e8b47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b67fea76-f61f-47c6-bcc5-f18cc0c52c81",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

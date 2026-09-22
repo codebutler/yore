@@ -1068,13 +1068,24 @@ export function createFolderView(opts: {
       if (to !== null) move(column, column.entries[to]?.path);
       return true;
     }
+    const firstLandable = (target: FolderColumn) => {
+      const to = columnArrowIndex(
+        target.entries.map((entry) => ({
+          type: entry.type,
+          selectable: isGridEntrySelectable(entry),
+        })),
+        -1,
+        1,
+      );
+      return to === null ? undefined : target.entries[to]?.path;
+    };
     if (e.key === "ArrowRight") {
       if (!f) {
-        move(column, column.entries[0]?.path);
+        move(column, firstLandable(column));
         return true;
       }
       const drilled = columns[index + 1];
-      if (drilled && drilled.path === f) move(drilled, drilled.entries[0]?.path);
+      if (drilled && drilled.path === f) move(drilled, firstLandable(drilled));
       return true;
     }
     if (e.key === "ArrowLeft") {

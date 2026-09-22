@@ -388,7 +388,10 @@ export class DockLayout extends Box {
         if (candidate.kind !== "tabs" || claimed.has(candidate)) continue;
         if (candidate.node.panels.join("\u0000") !== panels) continue;
         candidate.node = node;
-        if (node.active !== candidate.widget.activePanel()) this.#entry(node.active);
+        if (node.active !== candidate.widget.activePanel()) {
+          const entry = this.#entry(node.active);
+          if (entry) candidate.widget.setItemTools(node.active, entry.tools ?? []);
+        }
         candidate.widget.setActivePanel(node.active);
         this.#syncPanes(candidate.widget, node.panels);
         shell = candidate;
@@ -466,7 +469,8 @@ export class DockLayout extends Box {
     });
     const frame = new DockPanelFrame(items, node.active)
       .onActivate((panel) => {
-        this.#entry(panel);
+        const entry = this.#entry(panel);
+        if (entry) frame.setItemTools(panel, entry.tools ?? []);
         this.#syncPanes(frame, node.panels);
         this.#apply((value) => activatePanel(value, panel));
       })
@@ -611,6 +615,10 @@ export class DockLayout extends Box {
       label: "Resize panels",
       onDragStart: begin,
       onDragMove: move,
+      onDragCancel: () => {
+        shell.sizes = [...startSizes];
+        this.#applySizes(shell, shell.node);
+      },
       onKey: (key, big) => {
         begin();
         const stride = big ? 80 : 8;

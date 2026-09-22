@@ -412,7 +412,7 @@ export function create() {
       // Library frames are only recognizable once the stdlib scope has
       // loaded. A Run started before that fetch returns must still wait.
       const scope = await loadCompletionScope();
-      entry.libraryClasses = new Set(scope.symbols.map((symbol) => symbol.name));
+      entry.libraryClasses = libraryFrameNames(scope.symbols);
       const diagnostics = wrenErrorsToDiagnostics(errors, entry.libraryClasses);
       entry.diagnostics.finishRun(diagnosticRun, diagnostics);
       entry.vmBusy = false;

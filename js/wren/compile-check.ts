@@ -1,5 +1,6 @@
 // Compile-only service: each owner reuses a worker, never the run VM.
 // See docs/wren-compile-check.md for the deliberate-error technique and limits.
+import { createModuleWorker } from "../make-worker.ts";
 export interface WrenDiagnostic {
   line: number;
   message: string;
@@ -49,7 +50,10 @@ export function createWrenChecker(prelude: string | (() => Promise<string>) = ""
   async function checkWren(source: string): Promise<WrenDiagnostic[]> {
     if (disposed) return Promise.reject(new Error("Wren checker disposed"));
     if (!worker) {
-      worker = new Worker(new URL("./compile-worker.ts", import.meta.url), { type: "module" });
+      // GitHub Pages serves the worker script through sw.js. Chromium blocks that
+      // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
+      // shim in createModuleWorker is the path that actually starts.
+      worker = createModuleWorker(new URL("./compile-worker.ts", import.meta.url));
       worker.onmessage = ({ data }: MessageEvent<CheckResponse>) => {
         const job = pending.get(data.id);
         if (!job) return;

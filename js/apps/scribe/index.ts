@@ -45,6 +45,7 @@ import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
   buildCompletionScope,
+  libraryFrameNames,
   wrenErrorsToDiagnostics,
   createWrenErrorPrinter,
   type AppsRegistry,
@@ -217,11 +218,14 @@ export function create() {
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
           onHistoryUp: () => entry?.history.prev() ?? null,
           onHistoryDown: () => entry?.history.next() ?? null,
-          onEditorChange: () => entry && scheduleSave(entry),
+          onEditorChange: () => {
+            if (!entry) return;
+            scheduleSave(entry);
+            clearDiagnostics(entry);
+          },
           onEditorUserEdit: () => {
             if (!entry) return;
             markDocumentEdited(entry.win);
-            clearDiagnostics(entry);
           },
         }),
     );
@@ -308,10 +312,9 @@ export function create() {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
-    void loadCompletionScope().then((scope) => {
-      entry.libraryClasses = new Set(scope.symbols.map((s) => s.name));
-      entry.view.setCompletions(scope);
-    });
+    const scope = await loadCompletionScope();
+    entry.libraryClasses = libraryFrameNames(scope.symbols);
+    entry.view.setCompletions(scope);
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {

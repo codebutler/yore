@@ -79,8 +79,9 @@ import type {
 } from "./types.ts";
 import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
-import { printRichText, richTextOptions } from "./rich-text-recipes.ts";
+import { richTextOptions } from "./rich-text-recipes.ts";
 import { pdfBytesFromTallElement } from "../pdf-raster.ts";
+import { printSubtree } from "../print.ts";
 import { CodeEditorSurface } from "../code-editor.ts";
 import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
@@ -96,6 +97,7 @@ import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/
 import { createPdfPageHost } from "../vendors/pdfjs.ts";
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
+import { tabDbg } from "../tab-routing-debug.ts";
 import { installDomStyles } from "./dom-styles.ts";
 import { layeredBaseSheets } from "./app-styles.ts";
 import { shouldRouteAtRoot } from "./event-routing.ts";
@@ -185,6 +187,10 @@ interface Attachment {
   wasm4Console: Wasm4ConsoleSurface | null;
   flashConsole: FlashConsoleSurface | null;
   pdfViewerSurface: PdfViewerSurface | null;
+  /** Forwards a focus request to a capability's private native peer (an
+   *  editor's content element, a terminal's input). Null for widgets whose
+   *  host element or control element is itself the focusable peer. */
+  capabilityFocus: (() => void) | null;
   autoGrowRows: number | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
@@ -1733,6 +1739,27 @@ function nativeControl(attachment: Attachment): HTMLElement {
   return attachment.controlElement ?? attachment.element;
 }
 
+/** The deepest focused element, when it lies inside this attachment (through
+ *  any shadow roots a capability created) — i.e. whether a forwarded focus
+ *  request actually landed in the capability's native peer. */
+/** A capability peer that is not the deep active element yet is still in
+ *  flight (CodeMirror focuses after its lazy mount). Rejecting that request
+ *  lets Tab leave the window before the peer lands. */
+export function capabilityFocusRequestResult(landed: boolean): HostFocusRequestResult {
+  return landed ? "confirmed" : "pending";
+}
+
+function focusedWithin(attachment: Attachment): HTMLElement | null {
+  let active: Element | null = attachment.element.ownerDocument.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  if (!(active instanceof HTMLElement)) return null;
+  for (let node: Node | null = active; node; ) {
+    if (node === attachment.element) return active;
+    node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null);
+  }
+  return null;
+}
+
 function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
   const style = element.style;
   if ("boxSizing" in changes) setStyle(style, "box-sizing", changes.boxSizing);
@@ -2732,7 +2759,14 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     setAttribute(element, "max", changes.max?.toString());
 }
 
-function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>): void {
+function applySemantics(
+  element: HTMLElement,
+  changes: Partial<SemanticsState>,
+  subtree: HTMLElement,
+): void {
+  // Composite controls put ordinary semantics on their inner native peer;
+  // inert belongs on the wrapper so labels and all descendants are covered.
+  if ("inert" in changes) subtree.inert = changes.inert ?? false;
   if ("capturesInput" in changes) {
     element.toggleAttribute("data-capture-input", changes.capturesInput ?? false);
   }
@@ -2866,7 +2900,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   applyContent(attachment, snapshot.state.content);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
     const { checked: _checked, ...ordinary } = snapshot.state.semantics;
-    applySemantics(nativeControl(attachment), ordinary);
+    applySemantics(nativeControl(attachment), ordinary, attachment.element);
   } else if (attachment.kind === "slider") {
     const {
       valueNow: _valueNow,
@@ -2874,8 +2908,8 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
       valueMax: _valueMax,
       ...ordinary
     } = snapshot.state.semantics;
-    applySemantics(nativeControl(attachment), ordinary);
-  } else applySemantics(nativeControl(attachment), snapshot.state.semantics);
+    applySemantics(nativeControl(attachment), ordinary, attachment.element);
+  } else applySemantics(nativeControl(attachment), snapshot.state.semantics, attachment.element);
   applyInteractions(tree, attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
@@ -3003,6 +3037,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     wasm4Console: null,
     flashConsole: null,
     pdfViewerSurface: null,
+    capabilityFocus: null,
     autoGrowRows: null,
     capabilityDisposers: [],
     parent: null,
@@ -3068,6 +3103,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
     });
     attachment.codeEditor = surface;
+    attachment.capabilityFocus = () => void surface.command({ type: "focus" });
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "sheet") {
@@ -3288,6 +3324,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       terminalSurfaceLeases.set(attachment.id, { surface, owner: attachment });
     }
     attachment.terminalSurface = surface;
+    attachment.capabilityFocus = () => void surface.command({ type: "focus" });
     attachment.capabilityDisposers.push(() => {
       const current = terminalSurfaceLeases.get(attachment.id);
       if (current?.owner !== attachment) return;
@@ -3458,6 +3495,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     };
     const surface = attachRichText(attachment.element, richTextOptions(profile, allowCustomLink));
     attachment.richText = surface;
+    attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {
         tree.events({ type: "rich-text-input", id: attachment.id, sample });
@@ -3923,9 +3961,6 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "rect", value: surface.hostRect() },
       };
-    case "print":
-      printRichText(profile, surface.contentHost());
-      return { type: "none" };
     case "export-pdf":
       return {
         type: "rich-text",
@@ -4567,6 +4602,16 @@ function installEventRouting(
     (nativeEvent: Event): void => {
       const event = nativeEvent as KeyboardEvent;
       const target = eventAttachment(tree, event);
+      if (event.key === "Tab" || event.key === "Escape")
+        tabDbg("dom", {
+          phase: kind,
+          key: event.key,
+          shift: event.shiftKey,
+          attachment: target?.id ?? null,
+          attachmentKind: target?.kind ?? null,
+          defaultPrevented: event.defaultPrevented,
+          delivery: tree.keyboardDelivery,
+        });
       if (!target) return;
       if (tree.keyboardDelivery === "direct") {
         const result = tree.inputs.key({
@@ -5556,6 +5601,10 @@ export class DomWidgetRenderer
     if (request.id !== null) {
       const current = tree.attachments.get(request.id);
       if (!current) return "rejected";
+      if (current.capabilityFocus) {
+        current.capabilityFocus();
+        return capabilityFocusRequestResult(focusedWithin(current) !== null);
+      }
       const control = nativeControl(current);
       control.focus({
         preventScroll: request.preventScroll,
@@ -5724,7 +5773,7 @@ export class DomWidgetRenderer
             "checked" in patch.changes
           ) {
             const { checked: _checked, ...ordinary } = patch.changes;
-            applySemantics(nativeControl(current), ordinary);
+            applySemantics(nativeControl(current), ordinary, current.element);
           } else if (current.kind === "slider") {
             const {
               valueNow: _valueNow,
@@ -5732,13 +5781,13 @@ export class DomWidgetRenderer
               valueMax: _valueMax,
               ...ordinary
             } = patch.changes;
-            applySemantics(nativeControl(current), ordinary);
+            applySemantics(nativeControl(current), ordinary, current.element);
             if (current.sliderIsolation)
               isolateSlider(current, {
                 disabled: false,
                 tabIndex: "tabIndex" in ordinary || "focusable" in ordinary,
               });
-          } else applySemantics(nativeControl(current), patch.changes);
+          } else applySemantics(nativeControl(current), patch.changes, current.element);
           break;
         case "interactions":
           applyInteractions(tree, current, patch.changes);
@@ -5762,10 +5811,12 @@ export class DomWidgetRenderer
     const control = nativeControl(current);
     switch (command.type) {
       case "focus":
-        control.focus({ preventScroll: command.preventScroll });
+        if (current.capabilityFocus) current.capabilityFocus();
+        else control.focus({ preventScroll: command.preventScroll });
         return { type: "none" };
       case "blur":
-        control.blur();
+        if (current.capabilityFocus) focusedWithin(current)?.blur();
+        else control.blur();
         return { type: "none" };
       case "activate":
         control.click();
@@ -5802,6 +5853,9 @@ export class DomWidgetRenderer
         });
         return { type: "none" };
       }
+      case "print":
+        printSubtree(element, command.options);
+        return { type: "none" };
       case "read-text-selection": {
         const text = textControl(control);
         const start = text?.selectionStart;

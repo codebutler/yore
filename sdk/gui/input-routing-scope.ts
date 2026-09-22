@@ -1,6 +1,7 @@
 import type { KeyInput } from "../platform/keyboard.ts";
 import type { WidgetEventResponse } from "../platform/renderer/types.ts";
 import { FocusScope, type FocusOwner } from "./focus-scope.ts";
+import { keyDbg } from "../platform/tab-routing-debug.ts";
 
 export interface RootKeyRoute {
   readonly alive: () => boolean;
@@ -45,6 +46,21 @@ const mergeResponse = (
 export class InputRoutingScope {
   readonly focus = new FocusScope<RootKeyRoute>();
   #lead: RootKeyRoute | null = null;
+  #delivery: "broker" | "direct" | null = null;
+
+  /** Record how physical keys enter this scope. A scope has exactly ONE
+   *  dispatcher: either the environment broker's capture-phase handler, or
+   *  the renderers' own tree listeners — never both. Mixing them routes every
+   *  key the first pass does not consume a second time, so a single Tab ran
+   *  traversal twice and every keyup reached widgets twice (#1022). */
+  claimDelivery(delivery: "broker" | "direct"): void {
+    if (this.#delivery !== null && this.#delivery !== delivery)
+      throw new Error(
+        `Input routing scope already receives keys by ${this.#delivery} delivery; ` +
+          `a ${delivery} root would dispatch every key a second time`,
+      );
+    this.#delivery = delivery;
+  }
 
   selectLead(root: RootKeyRoute, selected = true): void {
     if (selected) {
@@ -120,6 +136,17 @@ export class InputRoutingScope {
   }
 }
 
+/** One `[focus-key]` trace line's detail for a routed key. */
+export function routeTrace(input: KeyInput, routed: KeyRoutingResult): Record<string, unknown> {
+  return {
+    kind: input.kind,
+    key: input.key,
+    handled: routed.handled,
+    response: routed.response.type,
+    nativeDefault: routed.nativeDefault,
+  };
+}
+
 const environmentScopes = new WeakMap<object, InputRoutingScope>();
 const installedScopes = new WeakSet<object>();
 
@@ -150,6 +177,7 @@ export function installInputRouting(
     "semantic-widget-input",
     (input) => {
       const routed = scope.dispatch(input);
+      keyDbg("broker", routeTrace(input, routed));
       if (routed.nativeDefault === "suppress") input.preventDefault();
       if (routed.response.type === "stop-propagation") input.stopPropagation?.();
       if (routed.response.type === "consume") input.consume();

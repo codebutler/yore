@@ -7,6 +7,8 @@ import type { TypographyState } from "./types.ts";
 import { createBrowserUiServices } from "./browser-ui-services.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { SkiaText } from "./skia-text.ts";
+import { printCanvasSnapshot } from "../print.ts";
+import { canvasPrintCrop } from "./canvas-print-crop.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 
 export function requestCanvasPointerStreamCapture(
@@ -225,6 +227,26 @@ export function createCanvasUiEnvironment(
       return browser.services.preferences.read().reducedMotion;
     },
     invalidate,
+    printWidget(id, options) {
+      if (disposed || !tree || tree.stopped || !surface || !presentation)
+        throw new Error("Canvas surface is unavailable");
+      const scale = browser.services.geometry.read().scale;
+      renderer.drawSurface({ kit, surface, scale, palette }, [tree]);
+      presentation.present();
+      const rect = tree.visualRect(id);
+      const crop = canvasPrintCrop(rect, canvas, scale);
+      if (!crop) throw new Error("Widget is outside the canvas");
+      const { sx, sy, sw, sh } = crop;
+      const snapshot = canvas.ownerDocument.createElement("canvas");
+      snapshot.width = sw;
+      snapshot.height = sh;
+      snapshot.style.width = `${Math.max(1, Math.round(crop.cssWidth))}px`;
+      snapshot.style.height = `${Math.max(1, Math.round(crop.cssHeight))}px`;
+      const context = snapshot.getContext("2d");
+      if (!context) throw new Error("Canvas print requires a 2d context");
+      context.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+      printCanvasSnapshot(snapshot, options);
+    },
   };
   const resize = () => {
     if (contextLost || disposed) return;

@@ -1,0 +1,59 @@
+blog/2026-09-19-the-wren-vm-was-already-testable.md
+  s_1be064f89bff0a::t_b5c2475b4433ad 1-162
+blog/2026-09-20-a-stop-button-that-can-stop.md
+  s_1be064f89bff0a::t_3402a57b39f41f 1-121
+docs/wren-workers.md
+  s_1be064f89bff0a::t_ea16a7f265568f 1-149
+js/apps/scribe/help.md
+  s_1be064f89bff0a::t_f0968c7924ad51 19-20
+js/apps/scribe/index.ts
+  s_1be064f89bff0a::t_c622d747c5a416 51-52,154,195,224
+js/apps/scribe/store.ts
+  s_1be064f89bff0a::t_85a76c87068952 212-219,224,244,248-249,252,257,267-275,282,290,293,299-301,305-315,319-326,329,331-342,368,373,376,382-384,388-392
+js/apps/scribe/view.ts
+  s_1be064f89bff0a::t_dc3f07b14990c6 50,182,197,212-221,225,301-303
+js/scripting/dictionary-model.test.ts
+  s_1be064f89bff0a::t_4ff089f2bd01fe 11,181-187,202-205
+js/wren/host-source.ts
+  s_1be064f89bff0a::t_3bfe684c9fc3ff 1-5,7-13,16-32
+js/wren/index.ts
+  s_1be064f89bff0a::t_e23b371d7dd937 1-6,8-36,39-67
+js/wren/main.ts
+  s_1be064f89bff0a::t_9b64d2259d6744 1-146
+js/wren/stdlib.test.ts
+  s_1be064f89bff0a::t_1a276d38bad29a 1-154
+js/wren/stdlib.ts
+  s_1be064f89bff0a::t_8fb8364a8dd2d7 37,166
+js/wren/test-vm.ts
+  s_1be064f89bff0a::t_1a8b40333aa6ad 46,56
+js/wren/types.ts
+  s_1be064f89bff0a::t_2d5d00d3955501 1-29
+js/wren/vm-worker.ts
+  s_1be064f89bff0a::t_83fdcf18a92d56 1-64
+js/wren/vm.test.ts
+  s_1be064f89bff0a::t_50f019dce3cf46 1-395
+js/wren/worker-client.ts
+  s_1be064f89bff0a::t_635005aa0678ba 1-108
+js/wren/worker-protocol.ts
+  s_1be064f89bff0a::t_ad03944ddc9c22 1-28
+js/wren/worker.test.ts
+  s_1be064f89bff0a::t_185b32b2111d48 1-72
+scripts/bench-wren.mjs
+  s_1be064f89bff0a::t_c663fd81674bea 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "09443d520bf316b7ec94312f457fea78b643e8d5",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

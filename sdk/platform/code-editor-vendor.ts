@@ -1,4 +1,4 @@
-// Shared CodeMirror 6 editor for the in-world-web page editors (Weave, and
+// Shared CodeMirror 6 editor for the in-world-web page editors (Spin, and
 // Text). A lean assembly — editing + history + multi-selection + syntax
 // highlighting — themed from our --c-* tokens so it flips with light/dark, and
 // transparent so it sits on the app background. Multi-selection is on because

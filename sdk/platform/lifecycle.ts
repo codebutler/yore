@@ -8,6 +8,8 @@ export interface BrowserFault {
   readonly filename: string;
   readonly line: number;
   readonly column: number;
+  /** Where a worker fault was rethrown on this thread (`file:line:col`), else "". */
+  readonly rethrownAt: string;
 }
 
 /** Whether the current browser page is hidden from the user. */
@@ -43,31 +45,90 @@ export function onUnhandledRejection(fn: (reason: unknown) => void): Dispose {
   return () => window.removeEventListener("unhandledrejection", handler);
 }
 
-/** Observe uncaught browser faults as immutable language-level values. */
-export function onBrowserFault(fn: (fault: BrowserFault) => void): Dispose {
-  if (typeof window === "undefined") return () => {};
-  const handler = (event: ErrorEvent): void => {
-    fn({
+/** The fields of an uncaught-error event that a fault is built from. */
+export interface FaultEventLike {
+  readonly error?: unknown;
+  readonly message: string;
+  readonly filename: string;
+  readonly lineno: number;
+  readonly colno: number;
+}
+
+function isFaultEventLike(value: unknown): value is FaultEventLike {
+  if (typeof value !== "object" || value === null || value instanceof Error) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.message === "string" &&
+    typeof v.filename === "string" &&
+    typeof v.lineno === "number" &&
+    typeof v.colno === "number"
+  );
+}
+
+/**
+ * Normalize an uncaught-error event. A thrown value that is itself an error
+ * event is unwrapped: emscripten's pthread glue rethrows a dead worker's
+ * ErrorEvent (`worker.onerror = (e) => { throw e }`), which otherwise reports
+ * as "Uncaught [object ErrorEvent]" at the rethrow site and hides the worker's
+ * real message and location. The rethrow site is kept in `rethrownAt`.
+ */
+export function faultFromEvent(event: FaultEventLike): BrowserFault {
+  let inner = event;
+  for (let depth = 0; depth < 4 && isFaultEventLike(inner.error); depth++) inner = inner.error;
+  if (inner === event) {
+    return {
       error: event.error instanceof Error ? event.error : null,
       message: event.message,
       filename: event.filename,
       line: event.lineno,
       column: event.colno,
-    });
+      rethrownAt: "",
+    };
+  }
+  return {
+    error: inner.error instanceof Error ? inner.error : null,
+    message: inner.message || "Worker error",
+    filename: inner.filename,
+    line: inner.lineno,
+    column: inner.colno,
+    rethrownAt: event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : "",
   };
+}
+
+/** Observe uncaught browser faults as immutable language-level values. */
+export function onBrowserFault(fn: (fault: BrowserFault) => void): Dispose {
+  if (typeof window === "undefined") return () => {};
+  const handler = (event: ErrorEvent): void => fn(faultFromEvent(event));
   window.addEventListener("error", handler);
   return () => window.removeEventListener("error", handler);
+}
+
+/**
+ * Normalize a rejection reason to an Error. A reason that is itself an error
+ * event (a worker fault forwarded as a rejection) would otherwise stringify to
+ * "[object ErrorEvent]"; report its message and location instead.
+ */
+export function errorFromRejection(reason: unknown): Error {
+  if (reason instanceof Error) return reason;
+  if (isFaultEventLike(reason)) {
+    const fault = faultFromEvent(reason);
+    const where = fault.filename ? `${fault.filename}:${fault.line}:${fault.column}` : "";
+    const via = fault.rethrownAt ? `rethrown at ${fault.rethrownAt}` : "";
+    const detail = [where, via].filter(Boolean).join("; ");
+    const at = detail ? ` (${detail})` : "";
+    const error = new Error(`${fault.error?.message || fault.message}${at}`);
+    error.name = fault.error?.name ?? error.name;
+    error.stack = fault.error?.stack ?? "";
+    return error;
+  }
+  return new Error(String(reason ?? "Unhandled rejection"));
 }
 
 /** Observe unhandled promise failures normalized to Error. */
 export function onUnhandledError(fn: (error: Error) => void): Dispose {
   if (typeof window === "undefined") return () => {};
   const handler = (event: PromiseRejectionEvent): void => {
-    const error =
-      event.reason instanceof Error
-        ? event.reason
-        : new Error(String(event.reason ?? "Unhandled rejection"));
-    fn(error);
+    fn(errorFromRejection(event.reason));
   };
   window.addEventListener("unhandledrejection", handler);
   return () => window.removeEventListener("unhandledrejection", handler);

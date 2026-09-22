@@ -2,13 +2,16 @@
 // expose them as the kernel's wasiRunner (§14 of docs/terminal.md). The kernel
 // resolves a command that isn't a shell intrinsic to here.
 //
-// Two multicall binaries are mounted on /bin, each a "package"
-// `{ argv0, module, applets }`:
-//   - coreutils (uutils) — ls/cat/cp/wc/sort/… (vendor/coreutils/)
-//   - busybox            — grep/sed/awk        (vendor/busybox/, Phase 3)
-// The runner maps an applet name → its package (first package wins on a clash,
-// which today there is none) and rewrites argv to `[<argv0>, <applet>, …]`
-// before running it on the WASI host over the SyncVfs. Module + applet list per
+// Packages mounted on /bin, each `{ argv0, module, applets }`:
+//   - coreutils (uutils) — ls/cat/cp/wc/sort/… (vendor/coreutils/)  [multicall]
+//   - busybox            — grep/sed/awk/vi     (vendor/busybox/)   [multicall]
+//   - file               — file/libmagic       (vendor/file/)      [single]
+//   - curl               — curl + mbedTLS      (vendor/curl-wasi/) [single]
+//   - vim                — Vim 9.2 TUI         (vendor/vim/)       [single]
+// The runner maps an applet name → its package (first package wins on a clash;
+// `vi` is BusyBox, `vim` is this package) and rewrites argv to
+// `[<argv0>, <applet>, …]` for multicall packages. A non-multicall package IS
+// its sole applet, so argv passes through unchanged. Module + applet list per
 // package load once (cached). Each package's `applets.json` is its `/bin` mount
 // list + the source for `type`/`which`/completion.
 
@@ -28,6 +31,8 @@ const FILE_APPLETS = new URL("../../../vendor/file/applets.json", import.meta.ur
 const CURL_WASM = new URL("../../../vendor/curl-wasi/curl.wasm", import.meta.url);
 const CURL_APPLETS = new URL("../../../vendor/curl-wasi/applets.json", import.meta.url);
 const CURL_CACERT = new URL("../../../vendor/curl-wasi/cacert.pem", import.meta.url);
+const VIM_WASM = new URL("../../../vendor/vim/vim.wasm", import.meta.url);
+const VIM_APPLETS = new URL("../../../vendor/vim/applets.json", import.meta.url);
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */
@@ -106,6 +111,12 @@ let curlPromise: Promise<{
   applets: string[];
   multicall: boolean;
 }> | null = null;
+let vimPromise: Promise<{
+  argv0: string;
+  module: WebAssembly.Module;
+  applets: string[];
+  multicall: boolean;
+}> | null = null;
 
 /** uutils coreutils package (the real ls/cat/cp/…). */
 export function loadCoreutils() {
@@ -130,6 +141,17 @@ export function loadFile() {
 export function loadCurl() {
   return (curlPromise ??= loadPackage("curl", CURL_WASM, CURL_APPLETS, false));
 }
+
+/** vim package — real Vim 9.2 TUI (vendor/vim/SOURCE.md). NOT multicall. */
+export function loadVim() {
+  return (vimPromise ??= loadPackage("vim", VIM_WASM, VIM_APPLETS, false));
+}
+
+/** Compiled-in first-run vimrc. Swapfiles need a real /tmp. An explicit
+ * `VIMINIT` in the spawn env wins. `'readonly'` is handled by the guest
+ * `--wrap=stat` (write bit) plus host directory inheriting rights
+ * (`access(W_OK)`), not by this string. */
+const VIM_INIT = "set nocompatible noswapfile";
 
 let caBundlePromise: Promise<Uint8Array> | null = null;
 /** The Mozilla CA bundle bytes (cached), mounted read-only in the curl worker
@@ -241,7 +263,7 @@ export function makeWorkerBinRunner({
         module: pkg.module,
         sab,
         argv: packageArgv(pkg, ctx.argv),
-        env: ctx.env,
+        env: applet === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm", ...ctx.env } : ctx.env,
         cwd: ctx.cwd,
         // stdout tty-ness (#182 item 5): pipeline/capture stages pass
         // ctx.tty === false so isatty(1) is truthful in the applet.
@@ -284,12 +306,21 @@ export function makeBinRunner({
     return runWasi({
       module: pkg.module,
       argv: packageArgv(pkg, ctx.argv),
-      env: ctx.env,
+      env: applet === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm", ...ctx.env } : ctx.env,
       cwd: ctx.cwd,
       syncVfs,
       stdin,
       onStdout: (b) => ctx.stdout.write(b),
       onStderr: (b) => ctx.stderr.write(b),
+      extraImports: {
+        yore: {
+          poll_stdin: () => 0,
+          get_winsize: () => {
+            const w = ctx.winsize?.();
+            return w ? ((w.cols & 0xffff) << 16) | (w.rows & 0xffff) : 0;
+          },
+        },
+      },
     });
   };
 }

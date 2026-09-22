@@ -124,7 +124,7 @@ const MAIN = [
   "tuxracer",
   "viewer",
   "wasm4",
-  "weave",
+  "spin",
 ];
 const ALL = [...MAIN, ...SOLO, ...PACKAGE, ...HEAVY];
 

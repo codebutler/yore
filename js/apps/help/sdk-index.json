@@ -3290,6 +3290,7 @@
             "loadBusybox",
             "loadFile",
             "loadCurl",
+            "loadVim",
             "loadCaBundle",
             "makeWorkerBinRunner",
             "makeBinRunner",

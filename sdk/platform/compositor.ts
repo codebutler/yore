@@ -26,6 +26,13 @@ import type { WindowEffectsCompositor } from "./renderer/window-effects-contract
 import { stackingOrder } from "./renderer/stacking-order.ts";
 import { occludedFlags, type OcclusionEntry } from "./renderer/occlusion.ts";
 import { installFrameClockDebug } from "./frame-clock-debug.ts";
+import {
+  clipHostedCanvasBlit,
+  intersectBlitRect,
+  overflowClientBlitRect,
+  type BlitRect,
+  type CanvasBlit,
+} from "./hosted-canvas-clip.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
 /** On a window kept in layout for a live consumer while off the desktop. The
@@ -734,6 +741,52 @@ function eachDescendantCanvas(root: ParentNode, visit: (canvas: HTMLCanvasElemen
   }
 }
 
+function parentOrHost(el: Element, stop: Element): Element | null {
+  if (el === stop) return null;
+  if (el.parentElement) return el.parentElement;
+  const root = el.getRootNode();
+  return root instanceof ShadowRoot ? root.host : null;
+}
+
+/** Viewport CSS box of an overflow clip: the padding edge minus classic
+ *  scrollbars (`clientLeft`/`clientTop` + `clientWidth`/`clientHeight`, so a
+ *  left-side RTL scrollbar is outside the punch). `overflow: visible` is a
+ *  no-op; axes clip independently so a single-axis scrollport still constrains. */
+function overflowClientRect(el: Element): BlitRect | null {
+  const cs = getComputedStyle(el);
+  const clipX = cs.overflowX !== "visible";
+  const clipY = cs.overflowY !== "visible";
+  if (!clipX && !clipY) return null;
+  const box = el.getBoundingClientRect();
+  const host = el as HTMLElement;
+  return overflowClientBlitRect(
+    { x: box.left, y: box.top, w: box.width, h: box.height },
+    host.offsetWidth,
+    host.offsetHeight,
+    host.clientLeft,
+    host.clientTop,
+    el.clientWidth,
+    el.clientHeight,
+    clipX,
+    clipY,
+  );
+}
+
+function canvasOverflowClip(canvas: HTMLCanvasElement, root: HTMLElement): BlitRect | null {
+  const box = canvas.getBoundingClientRect();
+  let visible: BlitRect | null = { x: box.left, y: box.top, w: box.width, h: box.height };
+  let node: Element | null = canvas;
+  while (visible && (node = parentOrHost(node, root))) {
+    const clip = overflowClientRect(node);
+    if (clip) {
+      visible = intersectBlitRect(visible, clip);
+      if (!visible) return null;
+    }
+    if (node === root) break;
+  }
+  return visible;
+}
+
 function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HTMLElement) {
   const dpr = dprNow();
   const origin = host.getBoundingClientRect();
@@ -742,22 +795,40 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
   // later one overlaps — Brush stacks a transparent preview canvas on the
   // exact box of its white paper, so the paper composited as a hole showing
   // whatever window sat behind it.
-  const blits: { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number }[] = [];
+  //
+  // getBoundingClientRect is the unclipped border box. An overflow:auto
+  // ancestor (Brush's paper wrap) must constrain the punch and the blit or
+  // the paper paints over that wrap's scrollbars and every sibling below it
+  // (palette, statusbar). Clip to each overflow client box, then to the host.
+  const hostClip: BlitRect = { x: 0, y: 0, w: host.width, h: host.height };
+  const blits: Array<{ canvas: HTMLCanvasElement } & CanvasBlit> = [];
   eachDescendantCanvas(root, (canvas) => {
     if (!canvas.width || !canvas.height) return;
     const box = canvas.getBoundingClientRect();
-    const x = (box.left - origin.left) * dpr;
-    const y = (box.top - origin.top) * dpr;
-    const w = box.width * dpr;
-    const h = box.height * dpr;
-    if (w < 1 || h < 1) return;
-    blits.push({ canvas, x, y, w, h });
+    const dest: BlitRect = {
+      x: (box.left - origin.left) * dpr,
+      y: (box.top - origin.top) * dpr,
+      w: box.width * dpr,
+      h: box.height * dpr,
+    };
+    if (!(dest.w > 0) || !(dest.h > 0)) return;
+    const overflow = canvasOverflowClip(canvas, root);
+    if (!overflow) return;
+    const overflowHost: BlitRect = {
+      x: (overflow.x - origin.left) * dpr,
+      y: (overflow.y - origin.top) * dpr,
+      w: overflow.w * dpr,
+      h: overflow.h * dpr,
+    };
+    const blit = clipHostedCanvasBlit(dest, [overflowHost, hostClip], canvas.width, canvas.height);
+    if (!blit) return;
+    blits.push({ canvas, ...blit });
   });
-  for (const b of blits) ctx.clearRect(b.x, b.y, b.w, b.h);
+  for (const b of blits) ctx.clearRect(b.dx, b.dy, b.dw, b.dh);
   for (const b of blits) {
     ctx.save();
     ctx.imageSmoothingEnabled = b.canvas.style.imageRendering !== "pixelated";
-    ctx.drawImage(b.canvas, b.x, b.y, b.w, b.h);
+    ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh);
     ctx.restore();
   }
 }
@@ -1898,5 +1969,6 @@ export const windowEffectsCompositor: WindowEffectsCompositor = {
   skip: (handle, skipped, options) =>
     setWindowHostSkipped(handle._platformElement(), skipped, options),
   shadow: (handle) => windowShadow(handle._platformElement()),
+  onHostPainted: (handle, fn) => onWindowHostPainted(handle._platformElement(), fn),
   animationDuration: (baseMs) => animationDurationProvider(baseMs),
 };

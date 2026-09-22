@@ -409,7 +409,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       banner([
         "Files served at ",
         codeChip("/Home/Library/Web/Public"),
-        ". Read-only here — publish from Weave.",
+        ". Read-only here — publish from Spin.",
       ]),
       new Box()
         .flexRow()
@@ -527,7 +527,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   const header = serviceHeader({
     icon: "globe",
     name: "Web Site",
-    desc: "Peers browse your site in Surf; edit its pages in Weave.",
+    desc: "Peers browse your site in Surf; edit its pages in Spin.",
     on: serving,
     tooltip: "Serving",
     checkboxLabel: "Serving",

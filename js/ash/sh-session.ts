@@ -16,6 +16,7 @@ import {
   loadBusybox,
   loadFile,
   loadCurl,
+  loadVim,
   loadCaBundle,
   makeWorkerBinRunner,
 } from "../kernel/wasi/coreutils.ts";
@@ -143,7 +144,7 @@ function resolveAgainstCwd(cwd: string, p: string) {
 // Applets that take over the screen (raw mode + alt-screen). For these the
 // terminal switches the line discipline to RAW so keystrokes reach the program
 // byte-for-byte, and passes the window size in COLUMNS/LINES (#91 item 3).
-const FULLSCREEN = new Set(["vi"]);
+const FULLSCREEN = new Set(["vi", "vim"]);
 
 // ash builtins surfaced to tab-completion (the spawn bridge handles
 // everything else; these run inside sh.wasm and never reach the host).
@@ -195,7 +196,7 @@ function loadSh() {
   })());
 }
 
-/** Load coreutils+busybox+file+curl packages once; used by the spawn callback. */
+/** Load coreutils+busybox+file+curl+vim packages once; used by the spawn callback. */
 let packagesPromise = null;
 
 function loadPackages() {
@@ -204,6 +205,7 @@ function loadPackages() {
     loadBusybox(),
     loadFile(),
     loadCurl(),
+    loadVim(),
   ]));
 }
 

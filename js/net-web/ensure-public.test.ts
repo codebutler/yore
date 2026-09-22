@@ -1,6 +1,6 @@
 // ensure-public.test.ts — mkdirp must create /Home/Library/Web before Public.
 // VFS mkdir is not recursive; a single mkdir(PUBLIC_ROOT) is what left Serving
-// ENOENT until Weave Publish (which uses its own mkdirp).
+// ENOENT until Spin Publish (which uses its own mkdirp).
 
 import { describe, expect, test, beforeEach } from "bun:test";
 import type { PublicVfs } from "./ensure-public.ts";

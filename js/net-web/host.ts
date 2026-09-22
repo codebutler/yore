@@ -8,7 +8,7 @@
 // • No writes — the web protocol is read-only over the wire.
 //
 // One fixed site per machine. The host serves the DEPLOYED copy at
-// PUBLIC_ROOT (/Home/Library/Web/Public) — Weave's authoring source at
+// PUBLIC_ROOT (/Home/Library/Web/Public) — Spin's authoring source at
 // SITE_ROOT (/Home/Site) is the working tree, and edits don't reach peers
 // until the author hits Publish. Both dirs are seeded at site creation with
 // the same starter, so "never published" isn't a special case here.

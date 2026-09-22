@@ -1,4 +1,4 @@
-// Weave store — the DOM-free data model behind the view: the preview-store
+// Spin store — the DOM-free data model behind the view: the preview-store
 // observer map, site seeding, the page tree walk, publish/mirror, and the
 // page/folder/rename/duplicate/delete/move VFS operations. The view (view.ts)
 // owns ONLY widget construction, tree/editor/dialog orchestration, and the
@@ -32,7 +32,7 @@ import { type TreeNode } from "../../../sdk/gui/toolkit.ts";
 export function starterIndex(hostname: string): string {
   return `# Welcome to ${hostname}
 
-This is the home page of my site. Edit it in Weave — it's plain Markdown.
+This is the home page of my site. Edit it in Spin — it's plain Markdown.
 
 <?wren
 var n = (Store.get("hits") || 0) + 1
@@ -63,7 +63,7 @@ export interface VfsEntry {
 }
 
 // Map that fires a "change" event after every set/delete/clear. Backs
-// Weave's preview store so the Store tab + any future observer refresh
+// Spin's preview store so the Store tab + any future observer refresh
 // without the writer (render.js's storeOverlay path, the Store tab's own
 // handlers) having to know who's watching. Reads pass through unchanged.
 export class EventMap extends Map<string, unknown> {
@@ -105,7 +105,7 @@ export async function ensurePreviewStore(store: EventMap): Promise<void> {
     const real = (await kvSnapshot()) as Record<string, unknown>;
     for (const [k, v] of Object.entries(real)) store.set(k, v);
   } catch (e) {
-    console.warn("[weave] preview store seed failed:", e);
+    console.warn("[spin] preview store seed failed:", e);
   }
 }
 
@@ -125,7 +125,7 @@ async function mkdirp(path: string, leafIcon: string): Promise<void> {
     } catch (e) {
       // EEXIST is fine — anything else is real.
       if (!String((e as Error)?.message || "").includes("EEXIST")) {
-        console.warn("[weave] mkdirp failed at", acc, e);
+        console.warn("[spin] mkdirp failed at", acc, e);
       }
     }
   }
@@ -151,7 +151,7 @@ export async function ensureSite(): Promise<void> {
     try {
       await vfsWrite(indexPath, rec);
     } catch (e) {
-      console.warn("[weave] index seed failed:", e);
+      console.warn("[spin] index seed failed:", e);
     }
   }
   // Seed the deployed copy if it's missing — one-off bootstrap so peers
@@ -166,7 +166,7 @@ export async function ensureSite(): Promise<void> {
       try {
         await vfsWrite(publicIndexPath, payload);
       } catch (e) {
-        console.warn("[weave] public seed failed:", e);
+        console.warn("[spin] public seed failed:", e);
       }
     }
   }
@@ -223,7 +223,7 @@ export async function savePage(path: string, body: string): Promise<boolean> {
     await vfsPatch(path, { body });
     return true;
   } catch (e) {
-    console.warn("[weave] save failed:", e);
+    console.warn("[spin] save failed:", e);
     return false;
   }
 }
@@ -273,7 +273,7 @@ export async function createPage(
   try {
     await vfsWrite(path, { type: "webpage", icon: "px-file-text", title: name, body: starter });
   } catch (e) {
-    console.warn("[weave] new page failed:", e);
+    console.warn("[spin] new page failed:", e);
     return null;
   }
   return { path, name };
@@ -292,7 +292,7 @@ export async function createFolder(dir: string, rawName: string): Promise<string
   try {
     await mkdir(path, { icon: appFolderIcon("px-folder") });
   } catch (e) {
-    console.warn("[weave] new folder failed:", e);
+    console.warn("[spin] new folder failed:", e);
     return null;
   }
   return path;
@@ -334,7 +334,7 @@ export async function renamePath(
   try {
     await vfsRename(path, dst);
   } catch (e) {
-    console.warn("[weave] rename failed:", e);
+    console.warn("[spin] rename failed:", e);
     return { kind: "error" };
   }
   return { kind: "done", from: path, to: dst };
@@ -364,7 +364,7 @@ export async function duplicatePath(
   try {
     await vfsCopy(path, dst);
   } catch (e) {
-    console.warn("[weave] duplicate failed:", e);
+    console.warn("[spin] duplicate failed:", e);
     return null;
   }
   return dst;
@@ -375,7 +375,7 @@ export async function deletePath(path: string): Promise<boolean> {
     await moveToTrash(path);
     return true;
   } catch (e) {
-    console.warn("[weave] delete failed:", e);
+    console.warn("[spin] delete failed:", e);
     return false;
   }
 }
@@ -402,7 +402,7 @@ export async function movePath(
   try {
     await vfsMove(sourceId, dst);
   } catch (e) {
-    console.warn("[weave] move failed:", e);
+    console.warn("[spin] move failed:", e);
     return { kind: "error" };
   }
   return { kind: "done", from: sourceId, to: dst };
@@ -468,7 +468,7 @@ export async function mirrorTree(
       await vfsRemove(dstRoot + rel);
       removed++;
     } catch (e) {
-      console.warn("[weave] publish: remove failed", rel, e);
+      console.warn("[spin] publish: remove failed", rel, e);
     }
   }
   return { written, removed };
@@ -560,7 +560,7 @@ export async function renderPreviewSource(
       onLog: (msg: string) => entries.push({ kind: "log", message: msg }),
     });
   } catch (e) {
-    console.warn("[weave] preview render failed:", e);
+    console.warn("[spin] preview render failed:", e);
   }
   return { html: out, entries };
 }

@@ -1,0 +1,357 @@
+.claude/rules/gui-apps.md
+  s_2aa868157fd5a3::t_b380f934eb2e9e 169-189,220-240,305-317,374-377,470-514
+blog/2026-09-19-the-wren-vm-was-already-testable.md
+  s_2aa868157fd5a3::t_7c83ec2bb490e4 1-162
+blog/2026-09-20-dialogs-become-sheets.md
+  s_2aa868157fd5a3::t_f9ae6a3eb243ad 1-147
+blog/2026-09-20-dock-layout-two-phase-render.md
+  s_2aa868157fd5a3::t_94fb610cc6d6ac 1-162
+blog/2026-09-20-four-constants-that-were-all-wrong.md
+  s_2aa868157fd5a3::t_bb01ee6e16bd35 1-144
+blog/2026-09-20-planning-wrench-a-visual-basic-for-yore.md
+  s_2aa868157fd5a3::t_46aa2a1d99038c 1-179
+blog/2026-09-20-printing-a-widget-subtree.md
+  s_2aa868157fd5a3::t_a2ced752154781 1-155
+blog/2026-09-21-a-property-grid-that-describes-itself.md
+  s_2aa868157fd5a3::t_84c2760ed70bb9 1-138
+blog/2026-09-22-wobbly-resize-lag.md
+  s_2aa868157fd5a3::t_ac7d554efe5ab5 1-113
+blog/feed.xml
+  s_2aa868157fd5a3::t_0dd273f2ba2fc2 8-142
+bun.lock
+  s_2aa868157fd5a3::t_c6c441243d0f54 10,15-16,32,72-73,346-347,386-387
+docs/superpowers/plans/2026-09-19-dock-layout.md
+  s_2aa868157fd5a3::t_2b70d1df896d82 1-278
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_2aa868157fd5a3::t_56296dec53bf43 1-113
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_2aa868157fd5a3::t_db0546d0ffef59 1-250
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_2aa868157fd5a3::t_efc83b9e1ab2fa 1-756
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_2aa868157fd5a3::t_5a3ad3133c44af 136,183-184,249,251,348-356,358,368-369,371,373-383,393-400,402,414,450,461,463
+docs/superpowers/verification/2026-09-20-design-surface-s3a.md
+  s_2aa868157fd5a3::t_74291f7b3048cd 211-216
+js/app-mount.ts
+  s_2aa868157fd5a3::t_b4435acb92f733 109-124,245,313-314,601-607,614,626,629-661,953-960
+js/apps/archiver/extract.ts
+  s_2aa868157fd5a3::t_d8aa5e30b77912 22-23,108-111,116,123-130,132,142,149-153,158,196-197,199,202,212,224,232,235,239,254,289,307
+js/apps/archiver/index.ts
+  s_2aa868157fd5a3::t_2ca7d6fa8b8e51 48
+js/apps/archiver/store.ts
+  s_2aa868157fd5a3::t_5c3ab530fc2db7 21-22,157-161,307,318,335,338,394,407,428,430
+js/apps/atlas/map-canvas.ts
+  s_2aa868157fd5a3::t_9b946b9bb71def 18-19,157-159,663
+js/apps/atlas/view.ts
+  s_2aa868157fd5a3::t_882ab6c5b71901 55
+js/apps/beacon/view.ts
+  s_2aa868157fd5a3::t_9e89a71827298c 94,142-144,282,284,292,428,441,447,460,462,542
+js/apps/burst/burst-window.ts
+  s_2aa868157fd5a3::t_a898e742480e9b 74,180,184-186,406-409,416
+js/apps/burst/index.ts
+  s_2aa868157fd5a3::t_69fbff2ab65f46 116-124,149-150
+js/apps/burst/panels.ts
+  s_2aa868157fd5a3::t_d8f063348d842e 3-4,6-7,9-14,34,36-40,113-118,144-148,150-152,155-161,164-167,170-187,189-244,247-254,328-338,340,342-347,349,351,353-357,359,364-367,376,379,383,386-404,406-407,410,413,420,424,427,434,439,444-453,456,459,462-472,476,480-481,485,490,493-508,510-519,521-530,532-540,544-545,547-548,550-551,554-557,559-564,566-571,576,590,611-612,617,622,629-651,653,656,660-661,663-666,669-671,674-686,688-693,695,750-751,758-781,796-797,800-802,804-814
+js/apps/burst/view.ts
+  s_2aa868157fd5a3::t_92056e3ec6db6d 1-4,13-17,46-57,69-73,154,156-165,168-170,172-184,194,198-201
+js/apps/buzz/chat-room-view.ts
+  s_2aa868157fd5a3::t_0d00e72a03addb 28,64-65,400,404
+js/apps/buzz/index.ts
+  s_2aa868157fd5a3::t_58eb8ae580887a 22,304,321,351-354,358,365,369,372,382-386,388,413,430,433-434,453,479-481,489,496,501
+js/apps/calc/skia-renderer.test.ts
+  s_2aa868157fd5a3::t_3ce126b118d358 6,385-422
+js/apps/calendar/index.ts
+  s_2aa868157fd5a3::t_c3117d804a49c2 11,244-245,248,253
+js/apps/chirp/chirp-window.ts
+  s_2aa868157fd5a3::t_f571447bba2a75 162-165,501-502
+js/apps/chirp/view.ts
+  s_2aa868157fd5a3::t_7bcab11c778c95 43,168-170,458,543,549,704,943,1142,1285,1297
+js/apps/executor/index.ts
+  s_2aa868157fd5a3::t_8c6733622f45d6 22,112-113,176,181-182,477-478,528
+js/apps/filer/filer-window.ts
+  s_2aa868157fd5a3::t_2d61b73247d842 104,197-199,247
+js/apps/flash/flash-window.ts
+  s_2aa868157fd5a3::t_ff6492a206e9ca 5-6,59-66,83,93,123,161
+js/apps/flash/index.ts
+  s_2aa868157fd5a3::t_b30491b806bdea 28-32
+js/apps/help/sdk-index.json
+  s_2aa868157fd5a3::t_4cd4602286807a 251-252,787-792,2447-2452
+js/apps/internals/view-registry.ts
+  s_2aa868157fd5a3::t_74106796703493 23,25,38-42,217,258,265,271,284,293
+js/apps/internals/view.ts
+  s_2aa868157fd5a3::t_fc18048096f5fd 47,58,71
+js/apps/linux/index.ts
+  s_2aa868157fd5a3::t_d8165089fdef1f 100-101
+js/apps/machines/index.ts
+  s_2aa868157fd5a3::t_0eef591333e045 25,520-524,538,597,700,730,1056
+js/apps/machines/screen-host.ts
+  s_2aa868157fd5a3::t_48f628e52048a9 15,52-59,61-67,69-96,98-103,129
+js/apps/mail/index.ts
+  s_2aa868157fd5a3::t_804f18a990a4a1 77-79,107,258,449-451
+js/apps/mail/mail-window.ts
+  s_2aa868157fd5a3::t_998f7c4b6ca8df 7-8,51-55,83,97-101,112
+js/apps/page/driver.ts
+  s_2aa868157fd5a3::t_ae4a12ba78d2ad 22,200,216,259-262,317,419-425
+js/apps/retro/retro-window.ts
+  s_2aa868157fd5a3::t_473bf6f80fd592 14,103-105,199,212,266,341
+js/apps/scribe/view.ts
+  s_2aa868157fd5a3::t_9efd5b9faed918 218
+js/apps/scummvm/index.ts
+  s_2aa868157fd5a3::t_4e007ec2433467 30-33
+js/apps/settings-packages/view.ts
+  s_2aa868157fd5a3::t_32f17840eddaa9 36,58-59,93
+js/apps/settings-sync/view.ts
+  s_2aa868157fd5a3::t_6df804dbe3e3be 19,52-53,81
+js/apps/settings-yorenet/server-view.ts
+  s_2aa868157fd5a3::t_984f90a934d224 42,118-119,350,390
+js/apps/sheet/sheet-images.ts
+  s_2aa868157fd5a3::t_3c47448954e573 10,43-49,189,192,199,202,233,237-243,255,259
+js/apps/sheet/sheet-window.ts
+  s_2aa868157fd5a3::t_884c98cc2ce25d 305,501-502
+js/apps/slide/script.ts
+  s_2aa868157fd5a3::t_6bd75b97ae709c 100-102
+js/apps/slide/slide-adapter.test.ts
+  s_2aa868157fd5a3::t_a386431274300c 5,8,15,222-270,300-321
+js/apps/slide/slide-adapter.ts
+  s_2aa868157fd5a3::t_874ee45646b84e 268-298,313-316,319-321,325-329,331-333,348-352,355,366
+js/apps/slide/slide-design-view.ts
+  s_2aa868157fd5a3::t_29a77bbaf32983 58-60
+js/apps/slide/slide-window.ts
+  s_2aa868157fd5a3::t_89829fbde9ecdc 31,45-51,130-133,139-143,194-196,226-231,249-251,400,558,569,582-583,586,667,735,864,902-907,909
+js/apps/spin/view.ts
+  s_2aa868157fd5a3::t_5ae8ef30f70358 59,98-99,206,243,608,644,665,675,699,731
+js/apps/stickies/index.ts
+  s_2aa868157fd5a3::t_94cc5e82fdae85 40,317-318,504
+js/apps/tama/store.ts
+  s_2aa868157fd5a3::t_b43e772c468fc7 13-14,58-61,73-76,120,124,146
+js/apps/tama/view.ts
+  s_2aa868157fd5a3::t_2f0aeafefa08a8 159
+js/apps/tasks/view.ts
+  s_2aa868157fd5a3::t_cecd7d1f95aa44 110-119,181-198
+js/apps/terminal/index.ts
+  s_2aa868157fd5a3::t_ea852226bdabf2 16,72,149
+js/apps/terminal/remote-picker.ts
+  s_2aa868157fd5a3::t_6d2fc68a643332 19-20,47,146-147
+js/apps/text/view.test.ts
+  s_2aa868157fd5a3::t_a5f39afae54b91 54
+js/apps/tic80/index.ts
+  s_2aa868157fd5a3::t_313be99a060039 36-37,39-40
+js/apps/viewer/render-engine.ts
+  s_2aa868157fd5a3::t_88f09c903d9d77 22,116-117,214,238
+js/apps/wasm4/index.ts
+  s_2aa868157fd5a3::t_fdee8098e3421b 28-29,31-32
+js/apps/wine/engines/boxed/boxed-driver.ts
+  s_2aa868157fd5a3::t_0e1fd2f99c0a50 754-756
+js/apps/wine/index.ts
+  s_2aa868157fd5a3::t_89c654332bdfb5 24,206-208,355-356,404,415,444-448,493,500-505,534-536
+js/apps/wine/wine-worker-shell.ts
+  s_2aa868157fd5a3::t_41ac8ac06250dd 46,811-815,886-887,902-906
+js/apps/wire/view.ts
+  s_2aa868157fd5a3::t_5d515f954c0b01 36,74-75,514,517,535
+js/boot-session.ts
+  s_2aa868157fd5a3::t_cb8a3d2f843c86 382-384
+js/clipart.ts
+  s_2aa868157fd5a3::t_0e2d57f0055d1c 11,84-87,191
+js/desktop/index.ts
+  s_2aa868157fd5a3::t_7c10578cdae61f 279
+js/dialog.ts
+  s_2aa868157fd5a3::t_3c972ac0a5c903 20,96-123,159,199,204-210,485,679,724,776,816-869
+js/doc-export.ts
+  s_2aa868157fd5a3::t_c05dd78a82fa04 25,102-104,130,146,155
+js/document-window.ts
+  s_2aa868157fd5a3::t_1641542628cace 50,409-410,413,418,563-564
+js/fancytext.ts
+  s_2aa868157fd5a3::t_860ed12d0a0d58 4,26-31,88
+js/file-opener.ts
+  s_2aa868157fd5a3::t_803f225cd0d1f4 33,143-146,151,156,193-196,198,201,204-208,216,223-229,238,276,291,300,304,313,317,325-329,331-332
+js/folder-view.ts
+  s_2aa868157fd5a3::t_29235eda598973 34,130-133,300,527
+js/gui-app.ts
+  s_2aa868157fd5a3::t_5a66bd18a3321c 62-66,457-459
+js/icon-menu.ts
+  s_2aa868157fd5a3::t_fae2ef18578d0a 19,174,178-180,231,317,336
+js/open-with-dialog.ts
+  s_2aa868157fd5a3::t_27276a8f47b013 10,74-79,138,144-145,153
+js/places-tree.ts
+  s_2aa868157fd5a3::t_8dff959d209349 31,113-120,353-356
+js/run-dialog.ts
+  s_2aa868157fd5a3::t_c347c52b170acd 519-531
+js/scripting/permissions.ts
+  s_2aa868157fd5a3::t_b5ebdf7712a8ba 131-132
+js/shell-server/p2p-host.ts
+  s_2aa868157fd5a3::t_fb5cd6debf7f79 50-52
+js/url-schemes.ts
+  s_2aa868157fd5a3::t_d252dead7d216e 118-119
+js/version-history.ts
+  s_2aa868157fd5a3::t_771a71409189ed 24,141-147,247
+js/vnet/wan/consent.ts
+  s_2aa868157fd5a3::t_4a1775eb7ca409 78-79
+js/window-actions.ts
+  s_2aa868157fd5a3::t_869ee1787492eb 157-159,161
+js/window-size-plan.test.ts
+  s_2aa868157fd5a3::t_bc6ecf8d3d7935 1-66
+js/window-size-plan.ts
+  s_2aa868157fd5a3::t_2b37a624a92a78 1-75
+js/wren/index.ts
+  s_2aa868157fd5a3::t_f4c15e3fabd8d3 26-30,160-162,165-199,201-212
+js/wren/stdlib.test.ts
+  s_2aa868157fd5a3::t_0cf58a2a2ad1c0 1-145
+js/wren/stdlib.ts
+  s_2aa868157fd5a3::t_6a7c6a0fff7491 294-296
+js/wren/test-vm.ts
+  s_2aa868157fd5a3::t_f7d6d86a5745bd 1-88
+js/wren/vm.test.ts
+  s_2aa868157fd5a3::t_c64e8567aa5219 1-201
+package.json
+  s_2aa868157fd5a3::t_9d90d69231e252 25,30-31,47
+scripts/check-gui-realization-imports.mjs
+  s_2aa868157fd5a3::t_b0699a9e57ab72 7-8,11-16,18-26,29-62,65,68-74
+scripts/check-platform-imports.mjs
+  s_2aa868157fd5a3::t_45894c9ea67d28 41,43-46,48-53,56,58-61,63-153,155-156,158-165
+scripts/migrate-toolkit-class-imports.mjs
+  s_2aa868157fd5a3::t_69ca4b0e573898 972-989,1002-1003,1015,1038-1040,1052-1055,1068,1200-1205,1207,1210-1211,1914
+scripts/migrate-toolkit-class-imports.test.js
+  s_2aa868157fd5a3::t_4ac66b54e4af70 724-731,736
+scripts/render-calc.mjs
+  s_2aa868157fd5a3::t_576c9117d33248 26-55,57-115,117,119-146,149-168,170-171,173-186,188,190-202,204-209,211-298,301-323,328-361
+scripts/renderer/check-calculator.mjs
+  s_2aa868157fd5a3::t_25a3fa89176a2b 5,19-27
+scripts/renderer/single-window-policy.test.ts
+  s_2aa868157fd5a3::t_64e897fe52c78e 2,10-14,17,87,96-101,125,128
+scripts/visual/compare-shell.mjs
+  s_2aa868157fd5a3::t_b40fe65da64e8b 94-98,101
+sdk/gui/design-surface-geom.test.ts
+  s_2aa868157fd5a3::t_7d615da3776cde 45-48
+sdk/gui/design-surface-geom.ts
+  s_2aa868157fd5a3::t_754b07325c4c89 47-49,51-53
+sdk/gui/dock-layout-model.test.ts
+  s_2aa868157fd5a3::t_5933542fe90642 1-593
+sdk/gui/dock-layout-model.ts
+  s_2aa868157fd5a3::t_29281e19a2c177 1-840
+sdk/gui/gui-realization-imports-gate.test.ts
+  s_2aa868157fd5a3::t_9dd15eef1f820f 7,27-33,110-130
+sdk/gui/mdi-area-geom.test.ts
+  s_2aa868157fd5a3::t_1a8e712ee3d5af 1-465
+sdk/gui/mdi-area-geom.ts
+  s_2aa868157fd5a3::t_2c3fd8786be301 1-215
+sdk/gui/split-divider.ts
+  s_2aa868157fd5a3::t_ca9ea05171ae4c 1-117
+sdk/gui/toolkit.ts
+  s_2aa868157fd5a3::t_357462431ee6f2 106-116,179-192,342
+sdk/gui/widget-kernel.ts
+  s_2aa868157fd5a3::t_3584fec48d3bf5 66,114,1439-1452
+sdk/gui/widgets/code-editor.test.ts
+  s_2aa868157fd5a3::t_67dd3bea0f862a 60-81
+sdk/gui/widgets/code-editor.ts
+  s_2aa868157fd5a3::t_9773ef28f4bf3e 19,63-66,112-125
+sdk/gui/widgets/design-surface.test.ts
+  s_2aa868157fd5a3::t_10ee6f73918281 77-94
+sdk/gui/widgets/design-surface.ts
+  s_2aa868157fd5a3::t_ac03e99b9790bc 68-76,90,341
+sdk/gui/widgets/dock-layout.test.ts
+  s_2aa868157fd5a3::t_439ccdaf6797fc 1-415
+sdk/gui/widgets/dock-layout.ts
+  s_2aa868157fd5a3::t_8c33cf5446005f 1-787
+sdk/gui/widgets/dock-panel-frame.ts
+  s_2aa868157fd5a3::t_ae59782fad41a6 1-304
+sdk/gui/widgets/print.test.ts
+  s_2aa868157fd5a3::t_5e7ebecba64eca 1-32
+sdk/gui/widgets/property-grid.test.ts
+  s_2aa868157fd5a3::t_52a5bd4a65305c 1-144
+sdk/gui/widgets/property-grid.ts
+  s_2aa868157fd5a3::t_428b2d2595d452 1-249
+sdk/gui/widgets/split-view.test.ts
+  s_2aa868157fd5a3::t_e6fdfe87e98d9c 1-169
+sdk/gui/widgets/split-view.ts
+  s_2aa868157fd5a3::t_1f6e5ba4545815 3,9,11,29-30,41,45-46,61-79,146-150,157-161,192,202-203,209-210,215,217
+sdk/gui/widgets/widget.ts
+  s_2aa868157fd5a3::t_816d9b4b0c1a56 1351
+sdk/gui/widgets/window.test.ts
+  s_2aa868157fd5a3::t_cd84a8de80fb79 796-883
+sdk/gui/widgets/window.ts
+  s_2aa868157fd5a3::t_8ffa32d7779a6f 34-35,480-481,488-521
+sdk/gui/window-content-fit.test.ts
+  s_2aa868157fd5a3::t_d5f20215363da0 1-81
+sdk/gui/window-content-fit.ts
+  s_2aa868157fd5a3::t_0744c402e73ad3 1-40
+sdk/platform/code-editor-vendor.ts
+  s_2aa868157fd5a3::t_cafd11cdf647e6 25-33,170-174,195-266,315,326,332-333,350,352-353,355-361,400-404
+sdk/platform/code-editor.ts
+  s_2aa868157fd5a3::t_4a6c26fce3e754 14-20,43,69,98-103,151,179,200-203,208-209
+sdk/platform/compositor.ts
+  s_2aa868157fd5a3::t_d4b385a87cf169 1972
+sdk/platform/dev-hooks.ts
+  s_2aa868157fd5a3::t_1b2acf9efb8566 31-35
+sdk/platform/platform-imports-gate.test.ts
+  s_2aa868157fd5a3::t_e5c39e87577794 7,28-34,73-90
+sdk/platform/print-styles.test.ts
+  s_2aa868157fd5a3::t_dc05df628ff4f3 1-106
+sdk/platform/print-styles.ts
+  s_2aa868157fd5a3::t_0b1df6a07727f5 1-211
+sdk/platform/print.ts
+  s_2aa868157fd5a3::t_951bf08746a13c 2,4-7,9-29,31-54,57-65,68-71,73-76,78-93,95-97,109-197
+sdk/platform/renderer/canvas-print-crop.test.ts
+  s_2aa868157fd5a3::t_e896051cf62bde 1-42
+sdk/platform/renderer/canvas-print-crop.ts
+  s_2aa868157fd5a3::t_1684a301e02c4f 1-53
+sdk/platform/renderer/canvas-ui-environment.ts
+  s_2aa868157fd5a3::t_85c8dcd1793249 10-11,230-249
+sdk/platform/renderer/code-editor-contract.ts
+  s_2aa868157fd5a3::t_03dee76974e85d 19-21,41-44
+sdk/platform/renderer/dom-renderer.ts
+  s_2aa868157fd5a3::t_3ee02f18e0e3b3 7,83,85,5850-5852,5869-5870
+sdk/platform/renderer/rich-text-recipes.ts
+  s_2aa868157fd5a3::t_b8ac56b653a8d0 55-59,61-63,68-69
+sdk/platform/renderer/skia-composition.test.ts
+  s_2aa868157fd5a3::t_8740acb8c27b86 127-185
+sdk/platform/renderer/skia-renderer.ts
+  s_2aa868157fd5a3::t_75770b0638feb1 15,95-98,1076-1079,1100,1295-1300
+sdk/platform/renderer/slide-content.ts
+  s_2aa868157fd5a3::t_2f50b5bb78f132 18-48,81-82,86
+sdk/platform/renderer/types.ts
+  s_2aa868157fd5a3::t_75bf0644e00bb7 1118,1486-1496,1520-1524
+sdk/platform/renderer/window-effects-contract.ts
+  s_2aa868157fd5a3::t_51c433150aede5 23-27
+sdk/platform/renderer/window-effects-wobbly.ts
+  s_2aa868157fd5a3::t_9ec70e06a6a29c 9,183-185,226-250,314,365-367,435,437,449
+sdk/platform/text-input.ts
+  s_2aa868157fd5a3::t_4783495e4f0400 37,168,171
+sdk/platform/text-selection.test.ts
+  s_2aa868157fd5a3::t_f5213c26bbbc08 1-31
+sdk/platform/text-selection.ts
+  s_2aa868157fd5a3::t_4c76f18b4976c8 1-11
+sdk/platform/window.test.ts
+  s_2aa868157fd5a3::t_0573b83373a9a4 94-138
+sdk/platform/window.ts
+  s_2aa868157fd5a3::t_bac9650ac2a20c 416-419,426-427
+vendor/codemirror/LICENSE
+  s_2aa868157fd5a3::t_b8e6233eca3644 91-171
+vendor/codemirror/SOURCE.md
+  s_2aa868157fd5a3::t_0e06127e33e098 1,3,13-15
+vendor/codemirror/build.json
+  s_2aa868157fd5a3::t_6316db41e30208 7-9,48-62
+vendor/codemirror/codemirror.d.mts
+  s_2aa868157fd5a3::t_2a1da2c27bc0c9 19-20,49-62
+vendor/codemirror/codemirror.mjs
+  s_2aa868157fd5a3::t_735cb1c8071536 2,5,7-8,11,13-14,17-18,30-31
+vendor/codemirror/entry.mjs
+  s_2aa868157fd5a3::t_5aa55ab9eb9de9 34-35,67-80
+vendor/package.json
+  s_2aa868157fd5a3::t_c441889fe94892 9,14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "139ce8b2c355e3fdb603f91fccd4406b7d5ed410",
+  "prompts": {},
+  "sessions": {
+    "s_2aa868157fd5a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4e1e91-14db-4f1e-b460-bd871a04c217",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

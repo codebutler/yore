@@ -89,6 +89,8 @@ export interface SlideEntry {
   applyCollab?: () => Promise<void>;
   /** Commit an in-progress stroke before the stack underneath it changes. */
   endPaint?: () => void;
+  /** Commit in-place text before the stack underneath it changes. */
+  endText?: () => void;
   updateStatusLabel?: () => void;
   playState: { stop: () => void } | null;
   ready?: Promise<void>;
@@ -905,6 +907,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   function startPlay(): void {
     if (entry.playState) return;
+    // Finish text and paint while sync still updates the author tree. Once
+    // playState is set, sync skips that tree, and a later card change would
+    // dispose the editor onto the destination card.
+    endEditing();
+    endPainting();
     const frame = entry.win.frame();
     const oldSize = { width: frame.width, height: frame.height };
     const stack = entry.stack!;
@@ -980,7 +987,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history = createHistory({
       snapshot: () => serializeStack(entry.stack!),
       restore: (snapshot: string) => {
-        editingId = null;
+        // Commit onto the card being replaced. Nulling the editor after the
+        // swap lets its dispose write the draft onto the restored card.
+        endEditing();
         endPainting();
         entry.stack = parseStack(snapshot);
         sync();
@@ -992,9 +1001,10 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history.sync();
     entry.goto = (index) => gotoCard(index);
     entry.endPaint = endPainting;
+    entry.endText = endEditing;
     entry.applyCollab = async () => {
+      endEditing();
       endPainting();
-      editingId = null;
       selectedId = null;
       author?.selection.set([]);
       sync();
@@ -1088,8 +1098,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       return host.exportPdf(mapSlideDocument(entry.stack));
     },
     applyCollab: async () => {
+      endEditing();
       endPainting();
-      editingId = null;
       selectedId = null;
       author?.selection.set([]);
       sync();

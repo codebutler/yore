@@ -51,6 +51,8 @@ export interface SlideShareEntry {
   applyCollab?: () => Promise<void> | void;
   /** Commit an in-progress stroke before remote cards replace the stack. */
   endPaint?: () => void;
+  /** Commit in-place text before remote cards replace the stack. */
+  endText?: () => void;
 }
 
 const collab = createYoreLink<SlideShareEntry>({
@@ -71,6 +73,7 @@ const collab = createYoreLink<SlideShareEntry>({
       // push() no-ops while applyingRemote is set, and the card replace below
       // would otherwise drop a stroke that never left the local stack.
       entry.endPaint?.();
+      entry.endText?.();
       applyingRemote = true;
       try {
         const stack = entry.stack;

@@ -1,0 +1,25 @@
+js/window-actions.ts
+  s_f6649e2f69dc96::t_8934d9592b9a3b 47-49,133
+js/cyber-fx/sounds.ts
+  s_f6649e2f69dc96::t_b486bcd71cf307 24-25
+  s_f6649e2f69dc96::t_d08bfbd56f1986 5
+  s_f6649e2f69dc96::t_8934d9592b9a3b 10,28-30
+sdk/platform/audio.ts
+  s_f6649e2f69dc96::t_b486bcd71cf307 115-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8d537119a85eaa847ad36b2428e8e76c397c06ff",
+  "prompts": {},
+  "sessions": {
+    "s_f6649e2f69dc96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9ea3e371-66e1-45af-aff0-6fd4ed53ad62",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

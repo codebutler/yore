@@ -184,7 +184,6 @@ export type WobbleHandle = {
  */
 type WobbleMember = {
   win: ReturnType<typeof windowHandle>;
-  el: HTMLElement;
   host: HTMLCanvasElement;
   tex: WebGLTexture;
   /** Unsubscribes the host-paint upload — see `onHostPainted`. */
@@ -230,9 +229,13 @@ function unionRect(members: readonly WobbleMember[]): Rect {
   return { left: l, top: t, width: r - l, height: b - t };
 }
 
-/** Stacking order, lowest first — members draw back to front like the desktop. */
-function zOf(el: HTMLElement) {
-  return Number.parseInt(el.style.zIndex, 10) || 0;
+/**
+ * Stacking order, lowest first — members draw back to front like the desktop.
+ * With hosts on, a window's z-index lives on its host canvas (the desktop
+ * composite sorts hosts by it), not on the window element.
+ */
+function zOf(m: WobbleMember) {
+  return Number.parseInt(m.host.style.zIndex, 10) || 0;
 }
 
 function sameRect(a: Rect, b: Rect) {
@@ -298,7 +301,7 @@ function draw(run: WobbleRun) {
   gl.clear(gl.COLOR_BUFFER_BIT);
 
   const union = run.model.rect;
-  const ordered = [...run.members].sort((a, b) => zOf(a.el) - zOf(b.el));
+  const ordered = [...run.members].sort((a, b) => zOf(a) - zOf(b));
   for (const m of ordered) {
     evaluateSubMesh(run.model, rangeWithin(union, m.rect), MESH, MESH, m.positions);
     for (let i = 0; i < m.positions.length; i += 2) {
@@ -358,17 +361,28 @@ function finish(run: WobbleRun, restore = true, keep: WobbleMember | null = null
   for (const m of run.members) {
     m.unwatchPaint();
     if (st) st.gl.deleteTexture(m.tex);
-    const handBack = keep ? m !== keep || restore : restore;
-    if (handBack) windowEffectsCompositor.skip(m.win, false);
+    if (keep ? m !== keep || restore : restore) handBack(m);
   }
   if (st) releaseStage(st);
   if (_run === run) _run = null;
 }
 
 /**
- * The window left the desktop mid-gesture: disconnected, re-hosted,
- * minimized, or closed. A workspace switch is `offDesktop`, not this — the
- * run keeps that member and hands it back on release.
+ * Clear this run's skip on a member's host. Only the host the run skipped is
+ * ours to clear: a window that was re-hosted mid-gesture had that canvas torn
+ * down with it, and a disconnected window has none left.
+ */
+function handBack(m: WobbleMember) {
+  const compositor = windowEffectsCompositor;
+  if (compositor.windowHost(m.win) === m.host) compositor.skip(m.win, false);
+}
+
+/**
+ * The window stopped being a desktop window mid-gesture: disconnected,
+ * re-hosted, minimized, closed, or switched to another workspace. There is
+ * nothing to draw for it any more. An effect that takes a window over (genie,
+ * burn) calls `cancelWobble` before it skips the host, so by the time a flag
+ * shows up here the host's skip is ours alone and is safe to hand back.
  */
 function memberGone(m: WobbleMember) {
   const compositor = windowEffectsCompositor;
@@ -376,49 +390,17 @@ function memberGone(m: WobbleMember) {
     !m.win.isConnected() ||
     compositor.windowHost(m.win) !== m.host ||
     m.win.flag("minimized") ||
-    m.win.flag("closed")
+    m.win.flag("closed") ||
+    m.win.flag("offDesktop")
   );
 }
 
-interface WobbleSkippedHost {
-  _cbSkipPaint?: boolean;
-  _cbSkipInteractive?: boolean;
-  style: { display: string; visibility: string; pointerEvents: string };
-}
-
-/**
- * Clear a wobble skip. `skip(false)` is the full hand-back (it also asks the
- * desktop to repaint), but it only sees the window's *current* host. A pane
- * that hid, minimized, or moved to a new canvas mid-gesture still carries the
- * skip on the canvas this run captured — `finish` never sees it again, because
- * the member is already off `run.members`.
- */
-export function releaseWobbleSkip(
-  host: WobbleSkippedHost,
-  current: WobbleSkippedHost | null,
-  skip: (skipped: boolean) => void,
-): void {
-  if (current === host) {
-    skip(false);
-    return;
-  }
-  host._cbSkipPaint = false;
-  host._cbSkipInteractive = false;
-  if (host.style.display !== "none") {
-    host.style.visibility = "";
-    host.style.pointerEvents = "auto";
-  }
-}
-
-/** Drop a member from the run and hand the host it skipped back. */
+/** Drop a member from the run and hand its host back to the composite. */
 function dropMember(run: WobbleRun, m: WobbleMember) {
   run.members = run.members.filter((x) => x !== m);
   m.unwatchPaint();
   _stage?.gl.deleteTexture(m.tex);
-  const compositor = windowEffectsCompositor;
-  releaseWobbleSkip(m.host, compositor.windowHost(m.win), (skipped) => {
-    compositor.skip(m.win, skipped);
-  });
+  handBack(m);
 }
 
 function frame(run: WobbleRun, now: number) {
@@ -431,9 +413,9 @@ function frame(run: WobbleRun, now: number) {
   }
   const grabbed = run.members[0];
   if (!grabbed || memberGone(grabbed)) {
-    // The dragged window itself went away — nothing left to wobble. Its
-    // siblings still belong on the desktop.
-    finish(run, false, grabbed ?? null);
+    // The dragged window itself went away — nothing left to wobble. Hand
+    // every host back (see `memberGone` for why that's safe).
+    finish(run);
     return;
   }
   for (const m of run.members.slice(1)) if (memberGone(m)) dropMember(run, m);
@@ -544,7 +526,6 @@ export function beginWobble(
     compositor.skip(handle, true, { hide: false, interactive: true });
     return {
       win: handle,
-      el,
       host,
       // Seeded from the host's warm bitmap; every host paint re-uploads it.
       tex: textureFromCanvas(st.gl, host.width > 0 && host.height > 0 ? host : blankSource()),

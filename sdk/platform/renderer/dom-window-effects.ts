@@ -293,6 +293,9 @@ async function genieMinimize(
     rect: snapshot.rect,
     onPrimed: () => {
       for (const member of members) {
+        // Genie owns these pixels now; a settling wobble must not keep
+        // drawing them, nor hand the host back mid-warp when it finishes.
+        cancelWobble(native(member), false);
         native(member).style.visibility = "hidden";
         windowEffectsCompositor.skip(member, true);
       }

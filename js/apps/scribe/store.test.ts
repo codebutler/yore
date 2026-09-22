@@ -69,9 +69,23 @@ describe("wrenErrorsToDiagnostics", () => {
           { type: WREN_ERROR_STACK_TRACE, module: "main", line: 61, message: "launch(_)" },
           { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
         ],
-        new Set(["App", "Host"]),
+        new Set(["App", "Host", "raise", "argumentError", "launch"]),
       ),
     ).toEqual([{ line: 3, message: "BAD_ARG: id must be a Str", severity: "error" }]);
+  });
+
+  test("blames a user method even when the frame has no class prefix", () => {
+    expect(
+      wrenErrorsToDiagnostics(
+        [
+          { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "boom" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 12, message: "raise()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 8, message: "go()" },
+          { type: WREN_ERROR_STACK_TRACE, module: "main", line: 3, message: "(script)" },
+        ],
+        new Set(["App", "raise"]),
+      ),
+    ).toEqual([{ line: 8, message: "boom", severity: "error" }]);
   });
 
   test("blames the user's frame, not the library frame that raised", () => {

@@ -46,6 +46,7 @@ import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
+  libraryFrameNames,
   wrenErrorsToDiagnostics,
   createScribeDiagnostics,
   createWrenErrorPrinter,
@@ -309,7 +310,7 @@ export function create() {
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
     void loadCompletionScope().then((scope) => {
-      entry.libraryClasses = new Set(scope.symbols.map((s) => s.name));
+      entry.libraryClasses = libraryFrameNames(scope.symbols);
       entry.view.setCompletions(scope);
     });
 

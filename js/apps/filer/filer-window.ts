@@ -205,7 +205,11 @@ export async function openFiler(path = "/"): Promise<unknown> {
   }
   function selectedEntry(): FilerEntry | undefined {
     const p = selectedPath();
-    return p ? lastEntries.find((e) => e.path === p) : undefined;
+    if (!p) return undefined;
+    // Column mode selects below the current folder, outside lastEntries.
+    return (
+      (folderView?.getEntry(p) as FilerEntry | undefined) ?? lastEntries.find((e) => e.path === p)
+    );
   }
 
   // refresh() is async and reachable from the VFS subscription, tree clicks
@@ -239,31 +243,40 @@ export async function openFiler(path = "/"): Promise<unknown> {
     });
     v.pathBarBox.replaceChildren([pathBar]);
 
-    folderView?.destroy();
-    const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();
-    const findEntries = findOpen ? lastFindResults || [] : null;
-    folderView = createFolderView({
-      path,
-      parent: win,
-      viewMode: v.viewMode.get(),
-      multi: true,
-      selection: selectedPaths,
-      entries: findEntries,
-      onOpen: openEntryTile,
-      onSelectionChange: (paths: Set<string>) => {
-        filer.selectedPaths = paths;
-      },
-      onListChange: (entries: unknown[]) => {
-        lastEntries = entries as FilerEntry[];
-        const showingResults = v.findVisible.get() && !!v.findQuery.get().trim();
-        const noun = showingResults ? "match" : "item";
-        v.statusText.set(
-          entries.length + " " + noun + (entries.length === 1 ? "" : noun === "match" ? "es" : "s"),
-        );
-      },
-    });
-    v.bodyHost.clearChildren();
-    folderView.mountInto(v.bodyHost);
+    // Same folder (a VFS change inside it): re-list in place, which keeps a
+    // column view's drill and scroll offsets. A new folder rebuilds.
+    if (folderView && folderView.currentPath() === path) {
+      folderView.refresh();
+    } else {
+      folderView?.destroy();
+      const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();
+      const findEntries = findOpen ? lastFindResults || [] : null;
+      folderView = createFolderView({
+        path,
+        parent: win,
+        viewMode: v.viewMode.get(),
+        multi: true,
+        selection: selectedPaths,
+        entries: findEntries,
+        onOpen: openEntryTile,
+        onSelectionChange: (paths: Set<string>) => {
+          filer.selectedPaths = paths;
+        },
+        onListChange: (entries: unknown[]) => {
+          lastEntries = entries as FilerEntry[];
+          const showingResults = v.findVisible.get() && !!v.findQuery.get().trim();
+          const noun = showingResults ? "match" : "item";
+          v.statusText.set(
+            entries.length +
+              " " +
+              noun +
+              (entries.length === 1 ? "" : noun === "match" ? "es" : "s"),
+          );
+        },
+      });
+      v.bodyHost.clearChildren();
+      folderView.mountInto(v.bodyHost);
+    }
 
     v.root.title(pathLabel(path));
     v.findScopeText.set("in " + pathLabel(path));

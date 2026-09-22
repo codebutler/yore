@@ -12,10 +12,50 @@ export interface CodeEditorSelection {
   readonly col: number;
 }
 
+/** One completable member of a symbol — what an editor offers after
+ *  `<Symbol>.`. Pure data: the renderer never asks the app to compute a
+ *  completion list, so no parsing or app knowledge crosses this seam. */
+export interface CodeEditorCompletionMember {
+  readonly name: string;
+  readonly kind: "property" | "method" | "event";
+  readonly detail?: string;
+}
+
+/** A top-level completable name — what an editor offers on a bare word. */
+export interface CodeEditorCompletionSymbol {
+  readonly name: string;
+  readonly kind: "object" | "class" | "function";
+  readonly detail?: string;
+  readonly members: readonly CodeEditorCompletionMember[];
+}
+
+export interface CodeEditorCompletionScope {
+  readonly symbols: readonly CodeEditorCompletionSymbol[];
+}
+
+/** A marker in the gutter plus an underline on the line's text. `line` is
+ *  1-BASED (Wren's convention, and every compiler's): the renderer converts
+ *  it to character offsets and CLAMPS to the live document, so a diagnostic
+ *  left over from a run against longer source can never address past the
+ *  end. */
+export interface CodeEditorDiagnostic {
+  readonly line: number;
+  readonly message: string;
+  readonly severity: "error" | "warning" | "info";
+}
+
 export interface CodeEditorState {
   readonly document: string;
   readonly language: CodeEditorLanguage;
   readonly readOnly: boolean;
+  /** Show the line-number gutter. Off by default: prose editors (Text, Weave's
+   * Markdown pages) read better without it; code editors opt in. */
+  readonly lineNumbers: boolean;
+  /** Completion vocabulary, or null for no completion at all. */
+  readonly completions: CodeEditorCompletionScope | null;
+  /** Current markers. Empty (the default) shows no lint gutter at all, so an
+   *  editor that never diagnoses is pixel-identical to one without them. */
+  readonly diagnostics: readonly CodeEditorDiagnostic[];
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 
@@ -35,7 +75,10 @@ export type CodeEditorAction =
   | { readonly type: "can-redo" }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
-  | { readonly type: "focus" };
+  | { readonly type: "focus" }
+  | { readonly type: "open-search" }
+  | { readonly type: "find-next" }
+  | { readonly type: "find-previous" };
 
 export type CodeEditorResult =
   | { readonly type: "string"; readonly value: string }

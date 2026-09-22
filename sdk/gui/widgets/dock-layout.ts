@@ -28,6 +28,7 @@ import {
   isPanelOpen,
   isPanelVisible,
   moveFloating,
+  nearestSide,
   nodeAt,
   parse,
   pathOfPanel,
@@ -113,6 +114,9 @@ export interface DockFloatRequest {
   /** The tool window's close button was pressed: the DockLayout docks the
    *  panel back where it floated from, then closes the window. */
   readonly onClose: () => void;
+  /** False for a float reopened from a saved layout: its first show must
+   *  leave focus with the owner. A float the user just asked for omits this. */
+  readonly focus?: boolean;
   /** The owner window is closing. Drop the float without docking it, so the
    *  persisted arrangement stays floating. */
   readonly onOwnerClose?: () => void;
@@ -276,19 +280,31 @@ function rectOf(rect: DockFloatRect): DockFloatRect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }
 
-/** A float that started while the panel was open is abandoned once that panel
- *  is closed or removed. An explicit float of a panel that was already closed
- *  is the request itself, so a still-hidden panel does not cancel it. Reset
- *  and mode switches abandon opening floats separately: the panel stays open
- *  in the replacement arrangement. */
+/** Where a panel sits, ignoring siblings that moved. Two docked panels on the
+ *  same edge share a home, so one of them floating does not look like the
+ *  other moved. */
+function panelHome(value: DockLayoutValue, panel: string): string {
+  if (floatingOf(value, panel)) return "floating";
+  const side = autoHideSideOf(value, panel);
+  if (side) return `strip:${side}`;
+  if (isPanelVisible(value, panel)) return `docked:${nearestSide(value.root, panel)}`;
+  return "closed";
+}
+
+/** A float that has not opened yet is abandoned when that panel is pinned,
+ *  unpinned, moved to another edge, or closed. An explicit float of a panel
+ *  that was already closed is the request itself, so it stays pending while
+ *  the panel remains closed. Another panel's float, a tab, or a splitter
+ *  leaves this panel's home alone. Reset and mode switches abandon opening
+ *  floats separately. */
 function pendingFloatSuperseded(
   start: DockLayoutValue,
   current: DockLayoutValue,
   panel: string,
 ): boolean {
   if (floatingOf(current, panel)) return false;
-  if (!isPanelOpen(start, panel)) return false;
-  return !isPanelOpen(current, panel);
+  if (!isPanelOpen(start, panel)) return isPanelOpen(current, panel);
+  return panelHome(start, panel) !== panelHome(current, panel);
 }
 
 function sameRect(a: DockFloatRect, b: DockFloatRect): boolean {
@@ -1615,11 +1631,17 @@ export class DockLayout extends Box {
     if (this.#floats.has(panel)) return;
     this.#entry(panel);
     const epoch = this.value();
-    this.#openFloat(panel, rect, epoch, () => {
-      const shell = this.#floats.get(panel);
-      if (!shell || shell.closed) return;
-      this.#apply((value) => floatPanel(value, panel, rect));
-    });
+    this.#openFloat(
+      panel,
+      rect,
+      epoch,
+      () => {
+        const shell = this.#floats.get(panel);
+        if (!shell || shell.closed) return;
+        this.#apply((value) => floatPanel(value, panel, rect));
+      },
+      true,
+    );
   }
 
   /** Open (or re-open after a reload or mode switch) the tool windows the
@@ -1629,8 +1651,8 @@ export class DockLayout extends Box {
       if (floatingOf(value, shell.panel)) continue;
       if (shell.window) this.#closeFloat(shell);
       else if (pendingFloatSuperseded(shell.epoch, value, shell.panel)) {
-        // Closed or removed while the window was opening. Another panel's
-        // float, a move, a tab, or a splitter keeps this open alive: the
+        // Pinned, moved, or closed while the window was opening. Another
+        // panel's float, a tab, or a splitter keeps this open alive: the
         // panel is not in `floating` until this open finishes.
         shell.closed = true;
         this.#floats.delete(shell.panel);
@@ -1646,7 +1668,7 @@ export class DockLayout extends Box {
           this.#apply((current) => moveFloating(current, entry.panel, clamped));
           return;
         }
-        this.#openFloat(entry.panel, clamped, value, null);
+        this.#openFloat(entry.panel, clamped, value, null, false);
       } else if (shell.window && !sameRect(shell.rect, entry)) {
         shell.rect = rectOf(entry);
         shell.window.setGeometry({
@@ -1664,6 +1686,7 @@ export class DockLayout extends Box {
     rect: DockFloatRect,
     epoch: DockLayoutValue,
     onReady: (() => void) | null,
+    focus: boolean,
   ): void {
     const host = this.#floatHost;
     const owner = this.#ownerWindow();
@@ -1693,6 +1716,7 @@ export class DockLayout extends Box {
         onOwnerClose: () => {
           if (this.#floats.get(panel) === shell) this.#closeFloat(shell);
         },
+        focus,
       })
       .then(
         (window) => {

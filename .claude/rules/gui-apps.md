@@ -257,7 +257,10 @@ unwound into stores — the audit that closed it is the reference for what
   geometry is in the layout value (`floating`, per mode) and persists. The float
   is OWNED by the layout's `Window` (typed `Window.owner`, never a title match):
   stacked above it, hidden while it is minimized/hidden/off-desktop, destroyed
-  with it. Without a float host there is no Float row and a drag released
+  with it. A float reopened from a saved layout does not take the owner's
+  focus; a float the user just asked for does. Pinning, moving to another
+  edge, or closing a panel while its tool window is still opening wins over
+  that in-flight float. Without a float host there is no Float row and a drag released
   outside the layout cancels, exactly as before. The drag guides are a
   body-level surface in the `dockGuide` z-band (`sdk/platform/z-bands.ts` —
   the ONE desktop z table; `css/tokens.css` mirrors it under test), so they

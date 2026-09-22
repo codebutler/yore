@@ -896,7 +896,13 @@ test("float moves the live content into a tool window owned by the layout's wind
   await settle();
 
   expect(requests).toHaveLength(1);
-  expect(requests[0]).toMatchObject({ owner, panel: "layers", title: "Layers", rect: floatRect });
+  expect(requests[0]).toMatchObject({
+    owner,
+    panel: "layers",
+    title: "Layers",
+    rect: floatRect,
+    focus: true,
+  });
   expect(dock.value().floating).toEqual([{ panel: "layers", ...floatRect }]);
   expect(shape(dock.value().root)).toEqual({ x: ["C", "props"] });
   const [win] = windows;
@@ -1039,6 +1045,7 @@ test("floats persist and reopen after a remount; Reset docks them again", async 
   const second = floating({ persistKey: "float-test" });
   await settle();
   expect(second.requests.map((request) => request.rect)).toEqual([floatRect]);
+  expect(second.requests[0]!.focus).toBe(false);
   expect(within(second.layers, second.windows[0]!)).toBe(true);
   second.dock.reset();
   expect(second.dock.value().floating).toEqual([]);
@@ -1138,6 +1145,32 @@ test("a mode switch while a float window is still opening does not float into th
   expect(dock.value().floating).toEqual([]);
   expect(dock.value().autoHide.right).toEqual(["layers"]);
   expect(closed).toEqual([win]);
+});
+
+test("a pin while a float window is still opening is not undone", async () => {
+  const { dock, layers } = floating();
+  let resolveOpen: (win: Window) => void = () => {};
+  const closed: Window[] = [];
+  dock.floatHost({
+    open: () =>
+      new Promise((resolve) => {
+        resolveOpen = resolve;
+      }),
+    close(win) {
+      closed.push(win);
+    },
+  });
+  dock.float("layers", floatRect);
+  dock.pin("layers");
+  expect(dock.value().autoHide.right).toEqual(["layers"]);
+  const win = new Window({ frame: { name: "late-pin" } });
+  resolveOpen(win);
+  await settle();
+  expect(dock.value().floating).toEqual([]);
+  expect(dock.value().autoHide.right).toEqual(["layers"]);
+  expect(closed).toEqual([win]);
+  expect(within(layers, dock)).toBe(true);
+  expect(within(layers, win)).toBe(false);
 });
 
 test("a close while a float window is still opening is not undone", async () => {

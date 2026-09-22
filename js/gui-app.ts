@@ -19,6 +19,7 @@ import {
 import { on as busOn, emit as busEmit } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { activateWindow, frontmostWindow } from "./window-manager/index.ts";
+import { floatOwnerFollow } from "./float-owner-follow.ts";
 import type { DockFloatHost, Window } from "../sdk/gui/toolkit.ts";
 import { effect, untrack } from "../sdk/gui/reactive.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
@@ -550,18 +551,20 @@ export const floatDockPanel: DockFloatHost = {
     win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
 
     const ownerHandle = semanticWindowHandle(owner);
+    const focus = request.focus !== false;
     let first = true;
     const stopFollowing = effect(() => {
       const away = owner.suspended.get();
       untrack(() => {
         if (win.lifecycle !== "mounted") return;
-        if (away) {
-          if (!first) hideSingleWindow(win);
-        } else {
+        const action = floatOwnerFollow(first, away, focus);
+        if (action === "hide") hideSingleWindow(win);
+        else if (action === "show" || action === "show-and-restore-owner") {
           showSingleWindow(win);
-          // Coming back with its owner must not steal the owner's focus;
-          // raising the owner raises the window it owns above it.
-          if (!first && ownerHandle) activateWindow(ownerHandle);
+          // Restoring a saved float, and coming back with the owner, must not
+          // leave the tool window active. Raising the owner keeps the window
+          // it owns above it.
+          if (action === "show-and-restore-owner" && ownerHandle) activateWindow(ownerHandle);
         }
         first = false;
       });

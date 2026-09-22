@@ -110,6 +110,13 @@ export class MountedSliderController {
     }).value;
   }
 
+  /** A page step the app declared (`Slider.pageStep`). A native range has
+   *  no such setting, so its Page keys run through this policy instead. */
+  declaresPageStep(): boolean {
+    const step = this.hooks.control().pageStep;
+    return step !== undefined && Number.isFinite(step) && step > 0;
+  }
+
   valueForKey(key: string): number | null {
     const control = this.hooks.control();
     const range = sliderState(control);

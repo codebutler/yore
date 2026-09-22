@@ -163,7 +163,7 @@ have a natural Yore meaning.
 | Frame | ◐ (no children) | F3 visual, **F8** container | `Fieldset`+`Legend` |
 | ListBox | ◐ | F3 | `SelectList`; sorted, multiSelect, itemData F5 |
 | ComboBox | ✘ (raises nothing) | F3 | `Select`; editable style deferred (needs a combo widget) |
-| HScrollBar / VScrollBar | ✔ | F3 | `Slider`; **vertical orientation is a toolkit addition** |
+| HScrollBar / VScrollBar | ✔ | F3 / I13 | `Slider`; VSlider is `Slider().vertical()` (I13; min at the bottom, VB6's is at the top) |
 | Timer | ✔ | F5 | non-visual |
 | PictureBox | ✘ (empty box) | **F8** | container + closed `Canvas` scene: `cls/line/circle/pset/print`, `picture` |
 | Image | ✘ | F3 | `Image`, `stretch` |

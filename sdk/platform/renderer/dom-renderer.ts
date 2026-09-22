@@ -2845,6 +2845,15 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     if ("min" in changes) setAttribute(element, "min", changes.min?.toString());
     if ("max" in changes) setAttribute(element, "max", changes.max?.toString());
     if ("step" in changes) setAttribute(element, "step", changes.step?.toString());
+    // A vertical range is laid out natively (vertical writing mode), so
+    // hit testing, keys and the focus ring follow the real axis. The base
+    // sheet keys its transposed track/thumb rules off this private hook.
+    if ("orientation" in changes)
+      setAttribute(
+        element,
+        "data-yore-orientation",
+        changes.orientation === "vertical" ? "vertical" : undefined,
+      );
   }
   if ("value" in changes) {
     const value = changes.value ?? "";

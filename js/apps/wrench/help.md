@@ -124,6 +124,9 @@ puts the panels back. Options apply to every Wrench window.
 - **ListBox** — a list of items (`List1`, …).
 - **HSlider** — a horizontal slider with Min, Max and Value (VB's
   HScrollBar; `HSlider1`, …).
+- **VSlider** — the same slider standing up (VB's VScrollBar; `VSlider1`,
+  …). Min is at the bottom and Max at the top, like a volume fader; the
+  Up and Right arrow keys raise the value.
 - **Image** — a picture from a file (`Image1`, …); **Stretch** fills the
   control instead of fitting inside it.
 - **ProgressBar** — a bar from Min to Max (`Progress1`, …).

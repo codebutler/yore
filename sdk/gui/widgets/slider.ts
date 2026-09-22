@@ -35,6 +35,19 @@ export class Slider extends Widget {
     });
   }
 
+  /** Stand the slider up: the track runs bottom (min) to top (max). The
+   *  declared axis is shared state — renderers realize genuinely vertical
+   *  geometry, hit testing and focus from it — and it is announced as
+   *  `aria-orientation`. Keys mean the same in both axes (Up/Right increase,
+   *  Down/Left decrease, PageUp/PageDown, Home/End). */
+  vertical(on = true): this {
+    return this.orientation(on ? "vertical" : "horizontal");
+  }
+
+  orientation(orientation: "horizontal" | "vertical"): this {
+    return this.control({ orientation }).semantics({ orientation });
+  }
+
   value(value: number): this {
     return this.control({ value: String(value) });
   }

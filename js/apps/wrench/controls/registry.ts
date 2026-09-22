@@ -13,6 +13,7 @@ import { radio } from "./radio.ts";
 import { combobox } from "./combobox.ts";
 import { listbox } from "./listbox.ts";
 import { hslider } from "./hslider.ts";
+import { vslider } from "./vslider.ts";
 import { image } from "./image.ts";
 import { progressbar } from "./progressbar.ts";
 import type { ControlType } from "./types.ts";
@@ -39,6 +40,7 @@ export const CONTROL_TYPES: readonly ControlType[] = [
   combobox,
   listbox,
   hslider,
+  vslider,
   image,
   progressbar,
 ];

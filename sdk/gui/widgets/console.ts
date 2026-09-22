@@ -228,6 +228,9 @@ export class Console extends Box {
     this.#source.set([]);
     this.#output.block().scrollY();
     this.#stick = true;
+    this.#stickEpoch = 0;
+    this.#pendingFollowEpoch = null;
+    this.#pendingFollowTop = 0;
     this.#scrollTop = 0;
     if (this.lifecycle === "mounted") this.#output.scrollTo(0, 0);
     return this;
@@ -258,6 +261,23 @@ export class Console extends Box {
     for (const handler of this.#subscribers) handler(event);
   }
 
+  /** Epoch of the last time the reader left the bottom. A follow issued
+   *  before that must not snap them back when its scroll event arrives. */
+  #stickEpoch = 0;
+  #pendingFollowEpoch: number | null = null;
+  /** Viewport offset when the pending follow was armed. A command that never
+   *  moves delivers no echo, so that epoch must not outlive the detach. */
+  #pendingFollowTop = 0;
+
+  #releaseFollow(): void {
+    if (this.#stick) {
+      this.#stickEpoch++;
+      if (this.#pendingFollowEpoch !== null && this.#scrollTop === this.#pendingFollowTop)
+        this.#pendingFollowEpoch = null;
+    }
+    this.#stick = false;
+  }
+
   #observeScroll(output: Box | VirtualList<ConsoleEntry>): void {
     let viewportHeight = 0;
     let contentHeight = 0;
@@ -266,19 +286,23 @@ export class Console extends Box {
       viewportHeight = height;
     });
     output.onWheelEvent((event) => {
-      if (event.deltaY < 0) this.#stick = false;
+      if (event.deltaY < 0) this.#releaseFollow();
     });
     output.onKeyEvent((event) => {
       if (event.kind === "down" && ["PageUp", "Home", "ArrowUp"].includes(event.key))
-        this.#stick = false;
+        this.#releaseFollow();
     });
     output.onScrollEvent(({ id, top, height }) => {
       if (id !== output.id || (this.#virtual && output === this.#output)) return;
-      // A scroll-to-end observation may arrive after the next append batch
-      // has already increased the extent. Only upward movement detaches
-      // a following reader; a stale programmatic observation must not.
-      if (height - top - viewportHeight <= 2) this.#stick = true;
-      else if (height === contentHeight && top < this.#scrollTop) this.#stick = false;
+      // Only a near-bottom sample can be the follow echo. PageUp's own
+      // movement arrives first; clearing the echo there makes the later
+      // scroll-to-end look like the reader returned to the bottom.
+      const nearBottom = height - top - viewportHeight <= 2;
+      const issued = this.#pendingFollowEpoch;
+      if (nearBottom) {
+        this.#pendingFollowEpoch = null;
+        if (issued === null || issued === this.#stickEpoch) this.#stick = true;
+      } else if (height === contentHeight && top < this.#scrollTop) this.#releaseFollow();
       contentHeight = height;
       this.#scrollTop = top;
     });
@@ -345,6 +369,8 @@ export class Console extends Box {
     this.#followTimer = setTimeout(() => {
       this.#followTimer = undefined;
       if (!this.#stick) return;
+      this.#pendingFollowEpoch = this.#stickEpoch;
+      this.#pendingFollowTop = this.#scrollTop;
       if (this.#virtual) {
         this.#virtual.scrollToIndex(this.#entries.length - 1);
         this.#virtual.scrollToEnd();

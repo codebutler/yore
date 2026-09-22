@@ -22,6 +22,13 @@ left, run it, and try expressions interactively on the right.
 - **Clear** empties the REPL output.
 - **Dictionary** toggles a reference panel of available script API.
 
+## Keyboard
+
+- `Tab` indents in the editor and `Shift-Tab` dedents; with a completion
+  popup open, `Tab` accepts the highlighted suggestion.
+- Because `Tab` types into the editor, use **`Escape` then `Tab`** to move
+  focus out of it to the next control.
+
 ## Files
 
 - Make a new script from the desktop **New** menu, or by launching Scribe from

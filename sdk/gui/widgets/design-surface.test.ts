@@ -88,6 +88,7 @@ test("selection retains real inert widgets; interact releases exactly one subtre
   s.tool.set({ kind: "interact", id: "b" });
   expect(wrappers.map((node) => node.state.semantics.inert)).toEqual([true, false]);
   expect(s.surface.childNodes[3].state.paint.pointerEvents).toBe("none");
+  expect(s.surface.childNodes[1].state.paint.pointerEvents).toBe("auto");
   s.tool.set({ kind: "pointer" });
   expect(wrappers.map((node) => node.state.semantics.inert)).toEqual([true, true]);
   expect(s.changes).toEqual([]);

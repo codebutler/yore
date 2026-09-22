@@ -1090,6 +1090,7 @@ export class SkiaWidgetRenderer
         item.layout.hidden ||
         item.paint.visibility === "hidden" ||
         (!presentation && node.state.control.enabled === false) ||
+        node.state.semantics.inert === true ||
         (point && item.paint.pointerEvents === "none")
       )
         return false;

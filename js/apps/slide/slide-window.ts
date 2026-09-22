@@ -291,11 +291,21 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     scheduleSave();
   }
 
+  // Leave in-place text before the item tree changes. One update both clears
+  // `editing` and retires the wrapper, and the retire drops the content patch
+  // that would have committed. Flush while the wrapper is still mounted.
+  function endEditing(): void {
+    if (!editingId) return;
+    editingId = null;
+    sync();
+    author?.surface.flush();
+  }
+
   function gotoCard(index: number, save = true): void {
     const stack = entry.stack;
     if (!stack) return;
+    endEditing();
     stack.current = Math.max(0, Math.min(Math.floor(index), stack.cards.length - 1));
-    editingId = null;
     selectedId = null;
     author?.selection.set([]);
     sync();
@@ -600,8 +610,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
   function toggleLayer(): void {
     if (entry.playState) return;
+    endEditing();
     entry.editLayer = entry.editLayer === "bg" ? "card" : "bg";
-    editingId = null;
     selectedId = null;
     author?.selection.set([]);
     sync();
@@ -880,6 +890,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history = createHistory({
       snapshot: () => serializeStack(entry.stack!),
       restore: (snapshot: string) => {
+        editingId = null;
         entry.stack = parseStack(snapshot);
         sync();
       },
@@ -890,6 +901,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history.sync();
     entry.goto = (index) => gotoCard(index);
     entry.applyCollab = async () => {
+      editingId = null;
       selectedId = null;
       author?.selection.set([]);
       sync();
@@ -982,6 +994,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       return host.exportPdf(mapSlideDocument(entry.stack));
     },
     applyCollab: async () => {
+      editingId = null;
       selectedId = null;
       author?.selection.set([]);
       sync();

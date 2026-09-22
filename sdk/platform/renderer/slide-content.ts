@@ -76,7 +76,9 @@ export class DomSlideObjectView {
   }
 
   dispose(): void {
-    this.#editor.stop();
+    // Retiring the wrapper (card switch, layer toggle) must keep the text.
+    // `stop()` only hides the editor and drops the pending edit.
+    this.#editor.commit();
     this.#host.replaceChildren();
   }
 }
@@ -172,6 +174,7 @@ export class DomSlidePaintLayer {
     if (reload) this.#load();
   }
   dispose(): void {
+    if (this.#paint.drawing) this.#paint.up();
     this.#disposed = true;
     this.#host.removeEventListener("pointerdown", this.#down);
     this.#host.removeEventListener("pointermove", this.#move);

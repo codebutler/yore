@@ -278,7 +278,11 @@ export class DesignSurface extends Box {
     // editor's format bar); nothing else can overflow while it has the input.
     this.overflow(interacting ? "visible" : "hidden");
     this.#capture.pointerEvents(interacting ? "none" : "auto");
-    this.#itemsView.pointerEvents(interacting ? "none" : "auto");
+    // The items layer stays hit-testable. Skia treats an ancestor with
+    // `pointerEvents: "none"` as making the whole subtree ineligible, so the
+    // active child cannot opt back in. Inactive children are already `none`,
+    // and the capture layer still wins while it is the pointer target.
+    this.#itemsView.pointerEvents("auto");
     for (const [item, wrapper] of this.#retained) {
       const active = this.#tool.kind === "interact" && this.#tool.id === item.id;
       perfPhase("inert-policy", () =>

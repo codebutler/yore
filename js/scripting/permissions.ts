@@ -128,6 +128,8 @@ export function createScriptPermissionGate() {
             .text("“Always” and “Never” are remembered — change them later in Security settings.")
             .dialogNote(),
         );
+      // Screen modal by design: a script's permission request is a system-level
+      // grant, and the script may be running with no window of its own at all.
       // Esc / × resolve false → fall through to dismissal (deny once).
       return await customDialog({
         title: "Script Permission",

@@ -12,6 +12,7 @@ import type {
   KeyValueSample,
   LayoutState,
   PaintState,
+  PrintOptions,
   Rect,
   RgbColor,
   RenderCommand,
@@ -91,6 +92,10 @@ export interface SkiaTarget {
   >;
   readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
   readonly invalidate?: () => void;
+  /** Presentation hosts print a widget by snapshotting their canvas. Headless
+   *  surfaces omit this; `command({ type: "print" })` then fails specifically
+   *  instead of falling through to the unsupported-command path. */
+  readonly printWidget?: (id: WidgetId, options: PrintOptions) => void;
   readonly scale: number;
   readonly left?: number;
   readonly top?: number;
@@ -717,6 +722,27 @@ function stageCheckSnapshot(
   };
 }
 
+function snapshotScrollOffsets(
+  tree: SkiaTree,
+): Map<WidgetId, { readonly left: number; readonly top: number }> {
+  const copy = new Map<WidgetId, { readonly left: number; readonly top: number }>();
+  for (const [id, offset] of tree.scrollOffsets)
+    copy.set(id, { left: offset.left, top: offset.top });
+  return copy;
+}
+
+function scrollOffsetsMoved(
+  before: ReadonlyMap<WidgetId, { readonly left: number; readonly top: number }>,
+  tree: SkiaTree,
+): boolean {
+  if (before.size !== tree.scrollOffsets.size) return true;
+  for (const [id, offset] of before) {
+    const next = tree.scrollOffsets.get(id);
+    if (!next || next.left !== offset.left || next.top !== offset.top) return true;
+  }
+  return false;
+}
+
 export class SkiaWidgetRenderer
   implements
     WidgetRenderer<SkiaTarget, SkiaTree>,
@@ -1068,7 +1094,10 @@ export class SkiaWidgetRenderer
   }
 
   // A retained node can still exist after release. Input requires an attached,
-  // visible, enabled ancestry, including when a window body is collapsed.
+  // visible, enabled ancestry that is not inert, including when a window body
+  // is collapsed. Inert matches the DOM renderer's HTMLElement.inert: the
+  // subtree is skipped by hit testing (so it cannot cover widgets under it)
+  // and reconciliation drops focus and pointer captures it still holds.
   #eligible(
     tree: SkiaTree,
     id: WidgetId,
@@ -1089,6 +1118,7 @@ export class SkiaWidgetRenderer
       if (
         item.layout.hidden ||
         item.paint.visibility === "hidden" ||
+        node.state.semantics.inert === true ||
         (!presentation && node.state.control.enabled === false) ||
         (point && item.paint.pointerEvents === "none")
       )
@@ -1241,20 +1271,26 @@ export class SkiaWidgetRenderer
         return { type: "rect", rect: tree.visualRect(command.id) };
       case "measure-layout":
         return { type: "rect", rect: tree.rect(command.id) };
-      case "scroll-into-view":
+      case "scroll-into-view": {
+        const before = snapshotScrollOffsets(tree);
         tree.scrollIntoView(command.id, command.block);
-        return { type: "none" };
-      case "scroll-to":
+        return { type: "scrolled", moved: scrollOffsetsMoved(before, tree) };
+      }
+      case "scroll-to": {
+        const before = snapshotScrollOffsets(tree);
         tree.scrollTo(command.id, command.left, command.top);
-        return { type: "none" };
-      case "scroll-to-end":
+        return { type: "scrolled", moved: scrollOffsetsMoved(before, tree) };
+      }
+      case "scroll-to-end": {
+        const before = snapshotScrollOffsets(tree);
         tree.flush();
         tree.scrollTo(
           command.id,
           tree.scrollOffsets.get(command.id)?.left ?? 0,
           tree.scrollMetrics(command.id).scrollHeight,
         );
-        return { type: "none" };
+        return { type: "scrolled", moved: scrollOffsetsMoved(before, tree) };
+      }
       case "capture-pointer":
         tree.flush();
         if (!tree.activePointers.has(command.pointerId))
@@ -1282,6 +1318,12 @@ export class SkiaWidgetRenderer
         return { type: "none" };
       case "window-frame":
         return { type: "window-frame", result: this.#frame(tree, command.command) };
+      case "print": {
+        const printWidget = tree.target.printWidget;
+        if (!printWidget) throw new Error("Skia print requires a presentation host");
+        printWidget(command.id, command.options);
+        return { type: "none" };
+      }
       default:
         throw new Error(`Skia command ${command.type} is not supported yet`);
     }

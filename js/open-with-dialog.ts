@@ -7,7 +7,7 @@
 // file-opener.js — an unknown double-click now asks instead of downloading.
 
 import { APPS, type AppManifest } from "./app-registry.ts";
-import { customDialog } from "./dialog.ts";
+import { dialogsFor, type DialogParent } from "./dialog.ts";
 import {
   openEntryWith,
   candidateAppsFor,
@@ -71,7 +71,12 @@ async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name
 // to the top and the first is pre-selected; every other file-capable app
 // follows, alphabetically. OK opens with the selection; "Save to Disk"
 // downloads; Cancel/Escape does nothing.
-export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
+// `parent` is the window the file was opened from (a Filer folder); a desktop
+// double-click has no window and keeps the centered screen modal.
+export async function openWithDialog(
+  entry: FileOpenerEntry,
+  parent: DialogParent = null,
+): Promise<void> {
   if (!entry || entry.path == null) return;
   // Past the guard, `path` is concrete — narrow to the dialog's local shape.
   const withPath = entry as OpenableEntry;
@@ -130,14 +135,14 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
     list.child(row);
   }
 
-  const dialog = customDialog({
+  const dialog = dialogsFor(parent).custom({
     title: "Open With",
     body,
     okLabel: "Open",
     extraButtons: [{ label: "Save to Disk", value: "__save" }],
     windowClass: "yore-open-with",
-    // customDialog defaults to a centered modal — correct here: this is a
-    // system "which app?" prompt, not a sheet about the active window.
+    // Sheets onto the folder window the file was opened from; a desktop or URL
+    // open passes no parent and this stays a centered screen modal.
   });
   acceptDialog = dialog.primary.accept;
   const result = await dialog;
@@ -145,6 +150,6 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
   if (result === "__save") return saveToDisk(withPath);
   const selected = selectedId.get();
   if (result === true && selected) {
-    await openEntryWith(selected, entry);
+    await openEntryWith(selected, entry, parent);
   }
 }

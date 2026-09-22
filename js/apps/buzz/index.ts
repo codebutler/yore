@@ -19,7 +19,7 @@ import {
 import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/lifecycle.ts";
 import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
-import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
+import { dialogsFor } from "../../dialog.ts";
 import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { activityProp } from "../../activity.ts";
@@ -301,7 +301,7 @@ export function create() {
     onOpenJoinChat: () => void openJoinDialog(),
     onOpenPrefs: () => void openPrefsDialog(),
     onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
-    onWarn: (pubkey: string) => void warnAction(pubkey),
+    onWarn: (pubkey: string) => void warnAction(pubkey, buddyWin),
     onAddBuddy: (pubkey: string, name: string) => void store.addBuddy(pubkey, name),
     onRemoveBuddy: (pubkey: string) => void store.removeBuddy(pubkey),
     onBlock: (pubkey: string, name: string) => void store.blockBuddy(pubkey, name),
@@ -318,7 +318,7 @@ export function create() {
         [
           { label: "Send Instant Message", action: () => void openImWindow(target.pubkey) },
           { label: "Get Info", action: () => void openGetinfo(target.pubkey) },
-          { label: "Warn", action: () => void warnAction(target.pubkey) },
+          { label: "Warn", action: () => void warnAction(target.pubkey, buddyWin) },
           isBuddy
             ? { label: "Remove Contact", action: () => void store.removeBuddy(target.pubkey) }
             : { label: "Add Contact", action: () => void store.addBuddy(target.pubkey, name) },
@@ -348,25 +348,28 @@ export function create() {
     await cardsMod.show?.({ focusCardId: card.id });
   }
 
-  async function warnAction(pubkey: string): Promise<void> {
+  // `from` is the window the action was invoked from (the buddy list, or the
+  // IM window whose menu raised it) so the confirm is a sheet on THAT window.
+  async function warnAction(pubkey: string, from: WinHandle | null): Promise<void> {
+    const dlg = dialogsFor(from);
     const rec = getByPubkey(pubkey);
     const name = rec?.screenName || "this user";
     if (
-      !(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+      !(await dlg.confirm(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
         title: "Warn",
         okLabel: "Warn",
       }))
     )
       return;
     const ok = await issueWarn(pubkey);
-    if (!ok) await alertDialog("You've already warned this user recently.");
+    if (!ok) await dlg.alert("You've already warned this user recently.");
     else store.refreshRoster();
   }
 
-  async function blockAction(pubkey: string): Promise<void> {
+  async function blockAction(pubkey: string, from: WinHandle | null): Promise<void> {
     const rec = getByPubkey(pubkey);
     if (
-      !(await confirmDialog(
+      !(await dialogsFor(from).confirm(
         `Block ${rec?.screenName || "this user"}? Their messages will be hidden from your view.`,
         { title: "Block", okLabel: "Block" },
       ))
@@ -376,11 +379,13 @@ export function create() {
   }
 
   // ── IM windows ───────────────────────────────────────────────────────────
-  const imCallbacks = {
-    onWarn: (pubkey: string) => void warnAction(pubkey),
-    onBlock: (pubkey: string) => void blockAction(pubkey),
+  // Per-window callbacks: an IM window's Warn/Block confirms sheet onto that
+  // conversation's own window, not whatever else happens to be focused.
+  const imCallbacksFor = (win: WinHandle) => ({
+    onWarn: (pubkey: string) => void warnAction(pubkey, win),
+    onBlock: (pubkey: string) => void blockAction(pubkey, win),
     onGetInfo: (pubkey: string) => void openGetinfo(pubkey),
-  };
+  });
 
   async function openImWindow(
     pubkey: string,
@@ -405,7 +410,7 @@ export function create() {
         width: 440,
         height: 380,
       },
-      (window) => buildImView(window, { store, pubkey, cb: imCallbacks }),
+      (window) => buildImView(window, { store, pubkey, cb: imCallbacksFor(window) }),
     );
     const winEl = win;
     imWins.set(pubkey, winEl);
@@ -422,11 +427,11 @@ export function create() {
   }
 
   // ── chat-room windows ────────────────────────────────────────────────────
-  const roomCallbacks = {
+  const roomCallbacksFor = (win: WinHandle) => ({
     onOpenIm: (pubkey: string) => void openImWindow(pubkey),
     onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
-    onSendInvite: (pubkey: string) => void sendInvite(pubkey),
-  };
+    onSendInvite: (pubkey: string) => void sendInvite(pubkey, win),
+  });
 
   async function openRoomWindow(slug: string, password: string | null = null): Promise<WinHandle> {
     const existing = roomWins.get(slug);
@@ -445,7 +450,7 @@ export function create() {
         width: 600,
         height: 420,
       },
-      (window) => buildRoomView(window, { store, slug, cb: roomCallbacks }),
+      (window) => buildRoomView(window, { store, slug, cb: roomCallbacksFor(window) }),
     );
     const winEl = win;
     roomWins.set(slug, winEl);
@@ -471,8 +476,9 @@ export function create() {
     if (win) requestAttention(win);
   }
 
-  async function sendInvite(recipientPubkey: string): Promise<void> {
-    const slug = await promptDialog("Invite to which room? (e.g. cool-lounge)", {
+  async function sendInvite(recipientPubkey: string, from: WinHandle | null): Promise<void> {
+    const dlg = dialogsFor(from);
+    const slug = await dlg.prompt("Invite to which room? (e.g. cool-lounge)", {
       title: "Send invite",
       okLabel: "Next",
     });
@@ -480,19 +486,19 @@ export function create() {
     let password: string | null = null;
     if (!isInRoom(slug)) {
       password =
-        (await promptDialog("Room password (if any):", {
+        (await dlg.prompt("Room password (if any):", {
           title: "Send invite",
           okLabel: "Send",
         })) || null;
     }
     const peerId = findPeerByPubkey(recipientPubkey);
     if (!peerId) {
-      await alertDialog("Can't reach that user.");
+      await dlg.alert("Can't reach that user.");
       return;
     }
     const rec = getByPubkey(recipientPubkey) || getRecord(peerId);
     if (!rec?.ecdhPubkey) {
-      await alertDialog("That user is missing encryption key.");
+      await dlg.alert("That user is missing encryption key.");
       return;
     }
     const id = currentIdentity()!;

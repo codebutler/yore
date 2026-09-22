@@ -47,6 +47,28 @@ describe("clipboard", () => {
     expect(pasteName({ name: "Free", type: "label" }, doc.controls, "Form1")).toBe("Free");
   });
 
+  test("a paste the edge would clamp back onto itself cascades up-left instead", () => {
+    // Flush against the default form's bottom-right (button 100×30, form 480×320).
+    const edge = addControl(blankForm(), "button", { rect: { x: 380, y: 290 }, id: "c_edge" }).doc;
+    expect(duplicateControls(edge, ["c_edge"]).doc.controls.at(-1)).toMatchObject({
+      name: "Button2",
+      x: 370,
+      y: 280,
+    });
+    // A payload from a larger form clamps to that same corner. The next paste
+    // of it must not stack on the first.
+    const big = addControl(
+      { ...blankForm(), form: { ...blankForm().form, width: 900, height: 700 } },
+      "button",
+      { rect: { x: 800, y: 600 }, id: "c_far" },
+    ).doc;
+    const payload = copyControls(big, ["c_far"])!;
+    const first = pasteControls(blankForm(), payload);
+    const second = pasteControls(first.doc, payload);
+    expect(first.doc.controls[0]).toMatchObject({ x: 380, y: 290 });
+    expect(second.doc.controls.at(-1)).toMatchObject({ name: "Button2", x: 370, y: 280 });
+  });
+
   test("paste clamps copies from a larger form into this one", () => {
     const big = addControl(
       { ...blankForm(), form: { ...blankForm().form, width: 900, height: 700 } },

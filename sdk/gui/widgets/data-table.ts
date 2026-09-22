@@ -238,13 +238,16 @@ export class DataTable<T = unknown> extends Box {
         .borderBottom(accentColor(0.12))
         .when(index % 2 === 0, (widget) => widget.bg(accentColor(0.04)))
         .hover((style) => style.bg(accentColor(0.1)))
-        .onClick((event) =>
+        // One handler for both: a row-click callback that refreshes (Filer's
+        // selection) rebuilds every row, disposing this one before a separate
+        // double-click listener on it could see the same press.
+        .onClick((event) => {
           this.#onRowClick?.(value.original, index, {
             shift: event.modifiers.shift,
             ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
-          }),
-        )
-        .onDoubleClick(() => this.#onRowDoubleClick?.(value.original, index));
+          });
+          if (event.clickCount > 1) this.#onRowDoubleClick?.(value.original, index);
+        });
       if (this.#onRowContextMenu) {
         row.onContextPress((event) => {
           this.#onRowContextMenu?.(value.original, index, {

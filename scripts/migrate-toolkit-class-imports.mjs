@@ -1574,7 +1574,11 @@ export function migrateWidgetInternalsSources(overrides) {
         after: "",
       });
   }
-  const language = createProjectLanguageService(sources);
+  // Every call reads the same ~180 sdk/gui sources, so the per-case tests
+  // that each build one of these programs share the parsed trees (and the
+  // lib) instead of re-parsing them; overrides are text-versioned, so a
+  // fixture that reuses a path still gets a fresh tree.
+  const language = createProjectLanguageService(sources, { shareLib: true });
   for (const record of declarations) {
     const fileName = resolve(record.path);
     const renameInfo = language.getRenameInfo(fileName, record.name.getStart(), {

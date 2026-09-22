@@ -98,9 +98,10 @@ toolbar.
 The **Color Palette** panel (toolbar button, or **View** in the title menu)
 sets colours with one click: choose **ForeColor** or **BackColor** at the
 top, then pick a swatch, a theme colour or a recent one, or type a hex
-value. It changes the selected controls, or the form's BackColor when
-nothing is selected. **Theme** goes back to the desktop's colours. Every
-pick is one Undo step.
+value. ForeColor is offered only when the selection has one. With nothing
+selected it changes the form's BackColor. **Theme** goes back to the
+desktop's colours, and the palette shows that colour rather than black.
+Every pick is one Undo step.
 
 ## Options
 

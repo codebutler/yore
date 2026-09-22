@@ -174,6 +174,8 @@ export async function loadStdlibSource() {
 // VM's closures exist — see js/wren/index.ts).
 type VmRefLike = {
   vm: { interpret: (src: string) => Promise<number> } | null;
+  /** Interpret stdlib glue as library code (no user-line offset). */
+  interpretLibrary: ((src: string) => Promise<number>) | null;
   disposers: Array<() => void>;
 };
 
@@ -189,8 +191,8 @@ function busMethods(
   }
 
   const bridge = createBusBridge({
-    // vmRef.vm is filled in by createVM before any script can run.
-    vmInterpret: (src) => vmRef.vm!.interpret(src),
+    // Filled in by createVM before any script can run.
+    vmInterpret: (src) => vmRef.interpretLibrary!(src),
     // bus.ts's emit is typed against the union of internal payloads; the
     // bridge's script-facing payloads are sanitized unknowns.
     bus: { on: busOn, emit: busEmit as (topic: string, payload: unknown) => void },
@@ -291,6 +293,9 @@ export function stdlibMethods(opts: { vmRef?: VmRefLike } = {}) {
       return JSON.stringify(null);
     },
 
+    // Script dialogs stay centered screen modals: a Wren script runs from a
+    // droplet, the scripting subsystem or an editor's Run, and the stdlib has
+    // no window to attribute the question to.
     "dialog.alert": async (json: string) => {
       const { message, title } = JSON.parse(json);
       await alertDialog(message, title ? { title } : undefined);

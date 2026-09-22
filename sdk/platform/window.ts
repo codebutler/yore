@@ -413,18 +413,18 @@ export class WindowHandle {
   }
 
   // ── geometry ────────────────────────────────────────────────────────────
-  /** The authored frame in CSS px, falling back to the frame's layout box for
-   *  a dimension that was never authored. The layout coordinates every drag,
-   *  clamp, cascade, and dock computation works in. */
+  /** The authored frame in CSS px. A dimension that was never written inline
+   *  falls back to the layout box (`offsetWidth` / `offsetHeight`), which
+   *  ignores CSS transforms. `getBoundingClientRect` would fold a mid-reveal
+   *  scale into the size `sizeToContent` treats as authored geometry. */
   frame(): FrameRect {
     const box = this.frameEl();
     const style = box.style;
-    const r = box.getBoundingClientRect();
     return {
       left: parseFloat(style.left) || 0,
       top: parseFloat(style.top) || 0,
-      width: parseFloat(style.width) || r.width || 0,
-      height: parseFloat(style.height) || r.height || 0,
+      width: parseFloat(style.width) || box.offsetWidth || 0,
+      height: parseFloat(style.height) || box.offsetHeight || 0,
     };
   }
 

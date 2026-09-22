@@ -28,6 +28,9 @@ import {
   ToolPalette,
   ToolbarSeparator,
   ColorPickerPanel,
+  COLOR_PICKER_THEME_TOKENS,
+  normalizeColorHex,
+  resolveThemeColors,
   closePanel,
   dockCenter,
   dockLayout,
@@ -60,7 +63,7 @@ import { HEX_COLOR } from "./controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { FORM_MIN, controlById } from "./form-model.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
-import type { PropsView } from "./props.ts";
+import { specsFor, type PropsView } from "./props.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
@@ -287,14 +290,35 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   });
 
   // ── Color Palette: one docked ColorPickerPanel over the selection's
-  // ForeColor or BackColor (the form's BackColor with nothing selected). A
-  // panel settles after a commit, so it is rebuilt fresh after each pick. ───
+  // ForeColor or BackColor. The form has no ForeColor, so that choice is
+  // offered only when the selection's specs include it. A panel settles after
+  // a commit, so it is rebuilt fresh after each pick. A blank value is Theme
+  // (the desktop colour that property follows), not black. ───
   type PaletteTarget = "foreColor" | "backColor";
   const paletteTarget = signal<PaletteTarget>("backColor");
   const paletteHost = new Box().flexCol().minH(0);
+  const paletteKeys = computed((): readonly PaletteTarget[] => {
+    const keys = specsFor(store.doc.get(), store.selection.get())
+      .filter(
+        (spec) => spec.kind === "color" && (spec.key === "foreColor" || spec.key === "backColor"),
+      )
+      .map((spec) => spec.key as PaletteTarget);
+    return keys.length ? keys : ["backColor"];
+  });
+  const themeHex = (key: PaletteTarget): string => {
+    const token = key === "foreColor" ? "foreground" : "window";
+    const colors = resolveThemeColors(environment());
+    const index = COLOR_PICKER_THEME_TOKENS.findIndex((entry) => entry.token === token);
+    return index >= 0 ? (colors[index] ?? "#000000") : "#000000";
+  };
   const currentColor = (): string => {
-    const value = store.values.get()[paletteTarget.get()];
-    return typeof value === "string" && value ? value : "#000000";
+    const key = paletteTarget.get();
+    const value = store.values.get()[key];
+    if (typeof value === "string") {
+      const hex = normalizeColorHex(value);
+      if (hex) return hex;
+    }
+    return themeHex(key);
   };
   let paletteQueued = false;
   const mountPalette = () => {
@@ -303,8 +327,10 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       value: currentColor(),
       environment: environment(),
     }).onChange((change) => {
+      const key = paletteTarget.get();
+      paletteShown = paletteSignature(key, change.value);
       const message = store.editProperty({
-        key: paletteTarget.get(),
+        key,
         value: change.value,
         phase: change.phase,
       });
@@ -318,10 +344,41 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     paletteQueued = true;
     queueMicrotask(mountPalette);
   };
+  // The form has no ForeColor. Drop that target before the panel mounts, or
+  // a pick would be a no-op and the swatch would snap back.
   effect(() => {
-    paletteTarget.get();
-    store.selectedObject.get();
+    const keys = paletteKeys.get();
+    if (!keys.includes(paletteTarget.get())) paletteTarget.set(keys[0] ?? "backColor");
+  });
+  // Remount when the committed colour changes from outside (Properties, undo,
+  // redo). The panel's own onChange updates this first, so a preview does not
+  // rebuild the picker out from under the gesture.
+  let paletteShown = "";
+  const paletteSignature = (key: PaletteTarget, value: string) =>
+    `${store.selectedObject.get()}\0${key}\0${value}`;
+  effect(() => {
+    const key = paletteTarget.get();
+    const raw = store.values.get()[key];
+    const value = typeof raw === "string" ? raw : "";
+    const next = paletteSignature(key, value);
+    if (next === paletteShown) return;
+    paletteShown = next;
     queuePalette();
+  });
+  const paletteChooser = new Box().flexRow().items("center").gap(6);
+  const themeButton = new ToolButton()
+    .text("Theme")
+    .tooltip("Back to the theme colour")
+    .onClick(() => {
+      store.editProperty({ key: paletteTarget.get(), value: "", phase: "commit" });
+      queuePalette();
+    });
+  effect(() => {
+    const options = paletteKeys.get().map((value) => ({
+      value,
+      label: value === "foreColor" ? "ForeColor" : "BackColor",
+    }));
+    paletteChooser.replaceChildren([new Segmented(options, paletteTarget), themeButton]);
   });
   const palette = new Box()
     .flexCol()
@@ -331,29 +388,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .minH(0)
     .scrollY()
     .ariaLabel("Color Palette")
-    .children([
-      new Box()
-        .flexRow()
-        .items("center")
-        .gap(6)
-        .children([
-          new Segmented<PaletteTarget>(
-            [
-              { value: "foreColor", label: "ForeColor" },
-              { value: "backColor", label: "BackColor" },
-            ],
-            paletteTarget,
-          ),
-          new ToolButton()
-            .text("Theme")
-            .tooltip("Back to the theme colour")
-            .onClick(() => {
-              store.editProperty({ key: paletteTarget.get(), value: "", phase: "commit" });
-              queuePalette();
-            }),
-        ]),
-      paletteHost,
-    ]);
+    .children([paletteChooser, paletteHost]);
 
   // ── Center: the document well (one tab in F1/F2; [Code] arrives with F4) ──
   const designTab: DocumentTab = {

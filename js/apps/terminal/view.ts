@@ -4,7 +4,7 @@
 // Terminal window's strip shares one drag mime, a tab can be dragged from one
 // Terminal window straight into another's strip. Zero app CSS — fluent widget
 // styles + token colors only. The driver hosts each semantic terminal pane
-// through the well's `content()` seam.
+// through the well's `pane()` seam.
 
 import {
   DocumentTabs,

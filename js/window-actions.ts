@@ -44,6 +44,9 @@ export const TOPIC_BEFORE_MINIMIZE = "yore.window.before-minimize";
 export const TOPIC_BEFORE_CLOSE = "yore.window.before-close";
 export const TOPIC_WINDOW_CLOSED = "yore.window.closed";
 export const TOPIC_WINDOW_RESTORED = "yore.window.restored";
+/** Windows that just became visible — a fresh mount or a re-show (the
+ *  arrival `playRevealEffect` animates). Payload: the revealed identities. */
+export const TOPIC_WINDOW_REVEALED = "yore.window.revealed";
 
 type WindowIdentity = WindowHandle | Window;
 
@@ -127,6 +130,7 @@ export function showWindowGroup(
  * Sheets and genie restores own their own arrival and must not call this.
  */
 export function playRevealEffect(values: readonly WindowIdentity[]): void {
+  if (values.length) busEmit(TOPIC_WINDOW_REVEALED, values);
   if (!values.length || isMobile()) {
     if (values.length) revealDbg("policy-skip", { mobile: isMobile() });
     return;

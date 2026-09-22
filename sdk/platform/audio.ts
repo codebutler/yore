@@ -112,6 +112,25 @@ export function audioState(): "suspended" | "running" | "closed" | "interrupted"
   return audioCtx?.state ?? null;
 }
 
+/**
+ * Whether a sound started now will be heard promptly, never queued: true when
+ * the shared context is running, or when the page holds transient user
+ * activation — then the context is created/resumed on the spot. Outside a
+ * gesture a suspended context would hold scheduled sounds until some later
+ * click and release them all at once, so callers drop the sound instead.
+ */
+export function primeAudioForGesture(): boolean {
+  if (audioCtx?.state === "running") return true;
+  if (!navigator.userActivation?.isActive) return false;
+  try {
+    ensureAudio();
+  } catch {
+    return false;
+  }
+  void audioCtx?.resume().catch(() => {});
+  return true;
+}
+
 /** Resume the shared context through the platform audio capability. */
 export async function resumeAudio(): Promise<void> {
   await audioCtx?.resume();

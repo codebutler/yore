@@ -406,6 +406,7 @@ export function create() {
       apply: async () => {
         const { readById } = await import("../../vfs/index.ts");
         const { parseStack } = await import("./model.ts");
+        entry.driver?.abandonTextEdit();
         const rec = await readById(entry.id!).catch(() => null);
         entry.stack = parseStack(rec?.body || "");
         entry.driver?.gotoCard(entry.stack.current);

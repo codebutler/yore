@@ -175,6 +175,10 @@ export class DomSlidePaintLayer {
     if (reload) this.#load();
   }
   dispose(): void {
+    // Commit a stroke that is still down before the host goes away, and before
+    // the disposed flag suppresses the change. update() does the same when the
+    // layer is reloaded; retiring the capability must not drop the stroke.
+    if (this.#paint.drawing) this.#paint.up();
     this.#disposed = true;
     this.#host.removeEventListener("pointerdown", this.#down);
     this.#host.removeEventListener("pointermove", this.#move);

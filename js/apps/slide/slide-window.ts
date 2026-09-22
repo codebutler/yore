@@ -93,6 +93,10 @@ export interface SlideDriver {
   updateStatusLabel(): void;
   scheduleSave(): void;
   flushSave(): Promise<unknown> | void;
+  /** Drop an open text edit without writing it into the stack. Restore and
+   *  undo call this before replacing the stack, so the editor's commit cannot
+   *  land on the version being restored. */
+  abandonTextEdit(): void;
   newCard(): void;
   newBackground(): void;
   duplicateCard(): void;
@@ -181,6 +185,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   let selectedId: string | null = null;
   // Flagged author view only: the text object being edited in place.
   let editingId: string | null = null;
+  /** While set, an editor commit (leaving interact mode) is discarded. */
+  let suppressTextEdit = false;
   let playScripts: { dispose(): void; run(source: string): unknown } | null = null;
   let playScriptsPromise: Promise<{ dispose(): void; run(source: string): unknown }> | null = null;
   let presentationScripts: { dispose(): void; run(source: string): unknown } | null = null;
@@ -300,6 +306,21 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     author.surface.flush();
   }
 
+  // Leave the edit without applying it. The surface still commits on the way
+  // out; that report is ignored so it cannot be written into a stack the
+  // caller is about to replace.
+  function abandonTextEdit(): void {
+    if (!editingId || !author) return;
+    suppressTextEdit = true;
+    try {
+      editingId = null;
+      sync();
+      author.surface.flush();
+    } finally {
+      suppressTextEdit = false;
+    }
+  }
+
   function gotoCard(index: number, save = true): void {
     endTextEdit();
     const stack = entry.stack;
@@ -378,6 +399,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       sync();
     });
     author.onTextEdit((layer, edit) => {
+      if (suppressTextEdit) return;
       if (editingId === edit.id) editingId = null;
       const object = objectOf(entry, edit.id, layer);
       if (!object || object.kind !== "text") {
@@ -498,6 +520,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, layer).objects.push(object);
       selectedId = object.id;
       setTool("pointer");
+      author?.selection.set([object.id]);
       changed();
     } catch (error) {
       console.error("[slide] image insertion failed:", error);
@@ -524,6 +547,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, entry.editLayer === "bg" ? "background" : "card").objects.push(object);
       selectedId = object.id;
       setTool("pointer");
+      author?.selection.set([object.id]);
       changed();
     });
   }
@@ -891,7 +915,10 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history = createHistory({
       snapshot: () => serializeStack(entry.stack!),
       restore: (snapshot: string) => {
+        abandonTextEdit();
         entry.stack = parseStack(snapshot);
+        selectedId = null;
+        author?.selection.set([]);
         sync();
       },
       equals: (a: string, b: string) => stripSlideNav(a) === stripSlideNav(b),
@@ -918,6 +945,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         else void editButton(request.id, request.layer);
       })
       .onTextEdit((edit) => {
+        if (suppressTextEdit) return;
         const object = objectOf(entry, edit.id, edit.layer);
         if (!object || object.kind !== "text") return;
         applyRuns(object, edit);
@@ -963,6 +991,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     updateStatusLabel,
     scheduleSave,
     flushSave,
+    abandonTextEdit,
     newCard,
     newBackground,
     duplicateCard,

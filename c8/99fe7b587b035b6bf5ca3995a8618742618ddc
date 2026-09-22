@@ -1,0 +1,119 @@
+img/icons/yore/wrench-align-grid.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/yore/wrench-same-size.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+js/apps/wrench/controls/groupbox.ts
+  s_169081968b01ea::t_8bdd6842bc8d70 1-48
+img/icons/yore/wrench-progressbar.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/yore/wrench-size-grid.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/yore/wrench-center-v.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/yore/wrench-hspace-increase.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+js/apps/wrench/controls/hslider.ts
+  s_169081968b01ea::t_8bdd6842bc8d70 1-64
+js/apps/wrench/controls/types.ts
+  s_169081968b01ea::t_66660ced85ca7d 20-22,41-46,84,92,95-96,100,108,204-206,208,210-258,260-264,266-273
+  s_169081968b01ea::t_c96bd043295ce1 101-107
+js/apps/wrench/controls/checkbox.ts
+  s_169081968b01ea::t_c96bd043295ce1 6-12
+  s_169081968b01ea::t_81d03cd158c669 1-5,13-16,18-49
+  s_169081968b01ea::t_78666850106e36 17
+img/icons/yore/wrench-send-back.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/manifest.json
+  s_169081968b01ea::t_78666850106e36 2009-2010,2012-2019,2021-2030
+img/icons/yore/wrench-groupbox.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+js/apps/wrench/controls/listbox.ts
+  s_169081968b01ea::t_78666850106e36 17
+  s_169081968b01ea::t_8bdd6842bc8d70 1-16,18-57
+img/icons/yore/wrench-hspace-decrease.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+js/apps/wrench/props.ts
+  s_169081968b01ea::t_c96bd043295ce1 18-19,136-137,193-201,269-270,334-347,350-354,368-369
+js/apps/wrench/controls/radio.ts
+  s_169081968b01ea::t_c96bd043295ce1 10-16,40-42
+  s_169081968b01ea::t_81d03cd158c669 1-9,17-39,43-65
+js/apps/wrench/controls/textbox.ts
+  s_169081968b01ea::t_c96bd043295ce1 5,43-51,69,75
+  s_169081968b01ea::t_81d03cd158c669 1-4,6-20,22-42,52-68,70-74,76-110
+  s_169081968b01ea::t_78666850106e36 21
+sdk/platform/renderer/icon-assets.ts
+  s_169081968b01ea::t_78666850106e36 64-89
+js/apps/wrench/controls/registry.ts
+  s_169081968b01ea::t_c1136dc70c5254 8-9,11-17,29,31-44
+js/apps/wrench/controls/label.ts
+  s_169081968b01ea::t_e1912214c83e1f 4-5,8-9,23-24,29-31,35-51
+  s_169081968b01ea::t_66660ced85ca7d 28
+js/apps/wrench/controls/combobox.ts
+  s_169081968b01ea::t_8bdd6842bc8d70 1-47
+img/icons/yore/wrench-vspace-increase.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+js/apps/wrench/view.test.ts
+  s_169081968b01ea::t_c8fd56a9c22ea1 298
+js/apps/wrench/controls/image.ts
+  s_169081968b01ea::t_78666850106e36 14
+  s_169081968b01ea::t_8bdd6842bc8d70 1-13,15-83
+img/icons/yore/wrench-hslider.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/yore/wrench-vspace-decrease.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+js/apps/wrench/controls/appearance.ts
+  s_169081968b01ea::t_9babc5a93e79ac 7-8,16-30,41-74,77-92
+js/apps/wrench/props.test.ts
+  s_169081968b01ea::t_c8fd56a9c22ea1 99
+  s_169081968b01ea::t_357d2dc32cd9f2 181-238
+  s_169081968b01ea::t_8fb2b83fb02d3a 239
+img/icons/yore/wrench-combobox.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+js/apps/wrench/controls/button.ts
+  s_169081968b01ea::t_66660ced85ca7d 20
+  s_169081968b01ea::t_e1912214c83e1f 6-8,17,21-39
+img/icons/yore/wrench-same-height.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/yore/wrench-hspace-remove.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/yore/wrench-vspace-remove.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+js/apps/wrench/controls/progressbar.ts
+  s_169081968b01ea::t_c96bd043295ce1 37-39
+  s_169081968b01ea::t_8bdd6842bc8d70 1-36,40-43
+img/icons/yore/wrench-bring-front.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+sdk/platform/renderer/icon-vectors.ts
+  s_169081968b01ea::t_78666850106e36 1368-1384,1419-1435,2292-2308,2389-2405,2549-2577,4058-4086,6282-6315,6333-6468,6486-6655
+js/apps/wrench/form-model.ts
+  s_169081968b01ea::t_c1136dc70c5254 337-338,345,348-349,419-420,422-434
+  s_169081968b01ea::t_e2eae4c8ed737b 421
+js/apps/wrench/form-model.test.ts
+  s_169081968b01ea::t_e2eae4c8ed737b 416-423,425-426,428
+  s_169081968b01ea::t_c8fd56a9c22ea1 103,106-107,322-344,347-387,402-415
+  s_169081968b01ea::t_92febd1effb80b 345-346
+js/apps/wrench/controls/instance.ts
+  s_169081968b01ea::t_9babc5a93e79ac 1-39
+img/icons/yore/wrench-center-h.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/yore/wrench-radio.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+img/icons/yore/wrench-same-width.svg
+  s_169081968b01ea::t_78666850106e36 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c899fe7b587b035b6bf5ca3995a8618742618ddc",
+  "prompts": {},
+  "sessions": {
+    "s_169081968b01ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab4965a-500c-4b49-bad8-a1939c579fc4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

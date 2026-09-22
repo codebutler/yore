@@ -171,12 +171,6 @@ export function columnArrowIndex(
 }
 
 /**
- * Save destination for column view. The drilled column is appended only after
- * its listing returns, so the last rendered column is still the parent during
- * that wait. A focused folder is already the destination; a focused file saves
- * into its parent.
- */
-/**
  * Paths from `selection` that a list or icon view of `listing` can show.
  * A column drill selects entries that are not children of the current folder;
  * leaving columns has to drop those or Quick Look and Enter act on a row the
@@ -190,6 +184,12 @@ export function selectionShownInListing(
   return [...selection].filter((path) => visible.has(path));
 }
 
+/**
+ * Save destination for column view. The drilled column is appended only after
+ * its listing returns, so the last rendered column is still the parent during
+ * that wait. A focused folder is already the destination; a focused file saves
+ * into its parent.
+ */
 export function columnSaveFolder(
   currentPath: string,
   focusPath: string | null,

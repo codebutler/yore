@@ -1394,3 +1394,23 @@ test("vertical slider keys match horizontal: Up/Right increase, Down/Left decrea
     host.dispose();
   }
 });
+
+test("toggling orientation after mount re-lays out and re-maps the pointer", () => {
+  const host = fixture(verticalSliderFixture, 104, 140);
+  const slider = host.sliders[0];
+  try {
+    slider.vertical(false).flush();
+    host.renderer.draw(host.tree);
+    // Horizontal again: 18 tall with inline margins (the 104 px row shrinks
+    // its width below the intrinsic 129).
+    expect(slider.rect()).toMatchObject({ left: 4, top: 0, height: 18 });
+    slider.vertical().flush();
+    host.renderer.draw(host.tree);
+    expect(slider.rect()).toMatchObject({ left: 0, top: 4, width: 18, height: 129 });
+    host.renderer.pointer(host.tree, { type: "down", x: 9, y: 69.5 });
+    host.renderer.pointer(host.tree, { type: "up", x: 9, y: 69.5 });
+    expect(slider.state.control.value).toBe("50");
+  } finally {
+    host.dispose();
+  }
+});

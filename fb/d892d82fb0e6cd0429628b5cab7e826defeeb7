@@ -1,0 +1,26 @@
+js/boot-readout.ts
+  s_9a55294a2b6c0b::t_a21a66aaf2bda5 1-39
+sdk/platform/text-scramble.ts
+  s_9a55294a2b6c0b::t_a21a66aaf2bda5 1-16
+sdk/platform/text-scramble.test.ts
+  s_9a55294a2b6c0b::t_3d5dd17cd5d0d8 1-22
+js/boot-readout.test.ts
+  s_9a55294a2b6c0b::t_a21a66aaf2bda5 2
+  s_9a55294a2b6c0b::t_3d5dd17cd5d0d8 1,3-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fbd892d82fb0e6cd0429628b5cab7e826defeeb7",
+  "prompts": {},
+  "sessions": {
+    "s_9a55294a2b6c0b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eaf3cd2-2a70-47b7-8b13-c8f8f341dd4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

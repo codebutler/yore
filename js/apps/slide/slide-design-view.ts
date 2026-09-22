@@ -13,6 +13,7 @@ import {
   type DesignSize,
   type SlideLayer,
   type SlidePaintTool,
+  type SlideTextEdit,
   type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
 import type { SlideDesignItem } from "./slide-adapter.ts";
@@ -41,6 +42,7 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
   });
   const selection = signal<string[]>([]);
   let paintChanged: (layer: SlideLayer, paint: string) => void = () => {};
+  let textEdited: (layer: SlideLayer, edit: SlideTextEdit) => void = () => {};
   const surface = new DesignSurface()
     .grid(1)
     .showGrid(false)
@@ -56,6 +58,13 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
             ? // Present mode: DesignSurface owns selection chrome. Author mode
               // would append a `.slide-resize` handle this sheet does not place.
               new SlideObjectView(item.object, "present")
+                .bindEditing(
+                  computed(() => {
+                    const tool = state.get().tool;
+                    return tool.kind === "interact" && tool.id === item.id;
+                  }),
+                )
+                .onTextEdit((edit) => textEdited(item.layer, edit))
             : new SlidePaintLayer({
                 paint: item.paint,
                 width: item.width,
@@ -119,6 +128,9 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
       ),
     onPaintChange: (fn: (layer: SlideLayer, paint: string) => void) => {
       paintChanged = fn;
+    },
+    onTextEdit: (fn: (layer: SlideLayer, edit: SlideTextEdit) => void) => {
+      textEdited = fn;
     },
   };
 }

@@ -4,6 +4,7 @@ import {
   createSlideItemsOf,
   parseSlideObjectSurfaceId,
   slideDesignSurfaceEnabled,
+  slideAuthorKeyCommand,
   slideModelSelectionId,
   slideObjectSurfaceId,
   isAllowedImageSource,
@@ -339,7 +340,47 @@ test("play selection is the model id inside a surface key", () => {
   expect(slideModelSelectionId(null)).toBeNull();
 });
 
-test("DesignSurface flag is off unless its exact opt-in value is set", () => {
-  for (const value of [null, "", "0", "true"]) expect(slideDesignSurfaceEnabled(value)).toBe(false);
-  expect(slideDesignSurfaceEnabled("1")).toBe(true);
+test("DesignSurface is the default author view; only the exact opt-out disables it", () => {
+  for (const value of [null, "", "1", "true"]) expect(slideDesignSurfaceEnabled(value)).toBe(true);
+  expect(slideDesignSurfaceEnabled("0")).toBe(false);
+});
+
+describe("author keyboard commands", () => {
+  const key = (key: string, mods: Partial<Parameters<typeof slideAuthorKeyCommand>[0]> = {}) =>
+    slideAuthorKeyCommand({
+      key,
+      ctrl: false,
+      meta: false,
+      alt: false,
+      shift: false,
+      inText: false,
+      ...mods,
+    });
+  test("history chords on either platform modifier", () => {
+    expect(key("z", { ctrl: true })).toEqual({ type: "undo" });
+    expect(key("Z", { meta: true, shift: true })).toEqual({ type: "redo" });
+    expect(key("y", { ctrl: true })).toEqual({ type: "redo" });
+    expect(key("z")).toBeNull();
+  });
+  test("delete and arrows follow the geometry leaf's nudge rules", () => {
+    expect(key("Delete")).toEqual({ type: "delete" });
+    expect(key("Backspace")).toEqual({ type: "delete" });
+    expect(key("ArrowLeft")).toEqual({ type: "nudge", dx: -1, dy: 0, resize: false, fine: false });
+    expect(key("ArrowDown", { shift: true, ctrl: true })).toEqual({
+      type: "nudge",
+      dx: 0,
+      dy: 1,
+      resize: true,
+      fine: true,
+    });
+  });
+  test("typing, local controls and unrelated chords are never taken", () => {
+    expect(key("Backspace", { inText: true })).toBeNull();
+    expect(key("z", { ctrl: true, inText: true })).toBeNull();
+    expect(key("ArrowRight", { inLocalControl: true })).toBeNull();
+    expect(key("ArrowRight", { alt: true })).toBeNull();
+    expect(key("ArrowRight", { meta: true })).toBeNull();
+    expect(key("Delete", { ctrl: true })).toBeNull();
+    expect(key("a")).toBeNull();
+  });
 });

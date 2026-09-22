@@ -2,11 +2,17 @@
 // remains untouched; all four consumers share S1's object and paint code.
 import type {
   SlideObjectViewState,
+  SlideTextEdit,
   SlidePaintLayerState,
   SlidePaintLayerChange,
   SlideState,
 } from "./slide-contract.ts";
-import { objectElement, slideObjectCss } from "../slide-object-dom.ts";
+import {
+  objectElement,
+  slideObjectCss,
+  slideTextEditCss,
+  SlideTextEditor,
+} from "../slide-object-dom.ts";
 import { appendPaint, SlidePaint } from "../slide-paint.ts";
 
 const slideObjectSheets = new WeakMap<Document | ShadowRoot, CSSStyleSheet>();
@@ -21,7 +27,7 @@ function connectedRoot(host: HTMLElement): Document | ShadowRoot | null {
 function adoptSlideObjectCss(root: Document | ShadowRoot): void {
   if (slideObjectSheets.has(root)) return;
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(slideObjectCss());
+  sheet.replaceSync(slideObjectCss() + slideTextEditCss());
   root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
   slideObjectSheets.set(root, sheet);
 }
@@ -40,11 +46,72 @@ function ensureSlideObjectCss(host: HTMLElement): void {
   });
 }
 
-export function renderSlideObject(host: HTMLElement, state: SlideObjectViewState): void {
-  ensureSlideObjectCss(host);
-  const object = objectElement(state.object, "card", state.mode);
-  Object.assign(object.style, { left: "0", top: "0", width: "100%", height: "100%" });
-  host.replaceChildren(object);
+/**
+ * One standalone object. Text objects can be edited in place: the contenteditable
+ * node, its selection and the format bar never leave this class.
+ */
+export class DomSlideObjectView {
+  readonly #host: HTMLElement;
+  readonly #formatBar: HTMLDivElement;
+  readonly #editor: SlideTextEditor;
+  #state: SlideObjectViewState;
+  #element: HTMLElement | null = null;
+  #rendered = "";
+
+  constructor(
+    host: HTMLElement,
+    state: SlideObjectViewState,
+    onTextEdit: (edit: SlideTextEdit) => void,
+  ) {
+    this.#host = host;
+    this.#state = state;
+    this.#formatBar = document.createElement("div");
+    this.#formatBar.className = "slide-text-format";
+    this.#editor = new SlideTextEditor(
+      this.#formatBar,
+      () => "card",
+      onTextEdit,
+      (object) => ({ left: 0, top: object.y >= 28 ? -28 : object.height + 4 }),
+    );
+    this.#render();
+    this.#syncEditing();
+  }
+
+  #render(): void {
+    ensureSlideObjectCss(this.#host);
+    const object = objectElement(this.#state.object, "card", this.#state.mode);
+    Object.assign(object.style, { left: "0", top: "0", width: "100%", height: "100%" });
+    this.#element = object;
+    this.#rendered = JSON.stringify(this.#state.object);
+    this.#host.replaceChildren(object, this.#formatBar);
+  }
+
+  #syncEditing(): void {
+    const object = this.#state.object;
+    const wanted = this.#state.editing === true && object.kind === "text";
+    if (wanted && !this.#editor.active && this.#element && object.kind === "text")
+      this.#editor.begin(this.#element, object);
+    else if (!wanted && this.#editor.active) this.#editor.commit();
+  }
+
+  update(state: SlideObjectViewState): void {
+    this.#state = state;
+    // A live edit owns the node; content echoes wait until it has ended.
+    if (state.editing === true && this.#editor.active) return;
+    this.#syncEditing();
+    if (!this.#editor.active && JSON.stringify(state.object) !== this.#rendered) {
+      this.#render();
+      this.#syncEditing();
+    }
+  }
+
+  dispose(): void {
+    // A retiring view (card switch, remote replacement) still reports an open
+    // edit; dropping the user's typing silently is never the right outcome.
+    this.#editor.commit();
+    this.#editor.stop();
+    this.#host.replaceChildren();
+  }
 }
 
 export class DomSlidePaintLayer {
@@ -138,6 +205,11 @@ export class DomSlidePaintLayer {
     if (reload) this.#load();
   }
   dispose(): void {
+    // The stroke commits onto whatever card is current. Callers that change
+    // the card finish painting first, so this fallback only runs when the
+    // layer itself is going away. update() does the same when the layer is
+    // reloaded; retiring the capability must not drop the stroke.
+    if (this.#paint.drawing) this.#paint.up();
     this.#disposed = true;
     this.#host.removeEventListener("pointerdown", this.#down);
     this.#host.removeEventListener("pointermove", this.#move);

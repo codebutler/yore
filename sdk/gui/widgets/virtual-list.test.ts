@@ -30,7 +30,7 @@ test("measured virtual rows reserve wrapped height while fixed rows keep their e
   fixed.dispose();
 });
 
-test("a width change keeps the anchored row when measured heights are dropped", () => {
+test("a width change keeps the anchored row when measured heights are dropped", async () => {
   const source = signal<readonly string[]>(["a", "b", "c", "d", "e", "f", "g", "h"]);
   const list = new VirtualList(
     source,
@@ -46,5 +46,10 @@ test("a width change keeps the anchored row when measured heights are dropped", 
   const scrolled = renderer.commands.filter((command) => command.type === "scroll-to");
   expect(scrolled.at(-1)).toMatchObject({ top: 80 });
   expect(list.visibleRange().start).toBe(4);
+  list.scrollToIndex(6);
+  const row = list.snapshot().children[0].children[0];
+  renderer.emit({ type: "resize", id: row.id, width: 120, height: 60 });
+  await Bun.sleep(20);
+  expect(list.visibleRange().start).toBe(6);
   mounted.dispose();
 });

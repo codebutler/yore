@@ -126,6 +126,9 @@ export class VirtualList<T, K = T> extends ScrollView {
 
   scrollToIndex(index: number): void {
     if (!this.#data.length) return;
+    // A later measurement must not yank the viewport back to a row pinned
+    // by an earlier width change. Console follow scrolls here.
+    this.#pinnedIndex = null;
     const target = Math.max(0, Math.min(this.#data.length - 1, Math.floor(index)));
     this.#scrollTop = Math.min(
       this.#offset(target),

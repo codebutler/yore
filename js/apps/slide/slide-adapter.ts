@@ -265,6 +265,25 @@ export type SlideDesignItem = DesignItem &
     | { readonly kind: "paint"; readonly layer: SlideLayer; readonly paint?: string }
   );
 
+export interface SlideObjectSurfaceRef {
+  readonly layer: SlideLayer;
+  readonly index: number;
+  readonly objectId: string;
+}
+
+/** DesignSurface identity for one model object. Unique even when persisted ids collide. */
+export function slideObjectSurfaceId(layer: SlideLayer, index: number, objectId: string): string {
+  return `object:${layer}:${index}:${objectId}`;
+}
+
+export function parseSlideObjectSurfaceId(id: string): SlideObjectSurfaceRef | null {
+  const match = /^object:(background|card):(\d+):(.*)$/.exec(id);
+  if (!match) return null;
+  const index = Number(match[2]);
+  if (!Number.isInteger(index)) return null;
+  return { layer: match[1] as SlideLayer, index, objectId: match[3] };
+}
+
 /** One reconciler per editor; mutable model objects need value comparison. */
 export function createSlideItemsOf(): (
   stack: SlideStack,
@@ -285,10 +304,15 @@ export function createSlideItemsOf(): (
       next.set(item.id, entry);
       return entry.item;
     };
+    const cardIndex = Math.max(0, Math.min(stack.current, stack.cards.length - 1));
+    const modelCard = stack.cards[cardIndex] ?? stack.cards[0];
+    const modelBackground =
+      stack.backgrounds.find((candidate) => candidate.id === modelCard?.bgId) ??
+      stack.backgrounds[0];
     const items: SlideDesignItem[] = [];
-    for (const [source, itemLayer] of [
-      [background, "background"],
-      [card, "card"],
+    for (const [model, source, itemLayer] of [
+      [modelBackground, background, "background"],
+      [modelCard, card, "card"],
     ] as const) {
       items.push(
         retain({
@@ -303,10 +327,14 @@ export function createSlideItemsOf(): (
           paint: source.paint,
         }),
       );
-      for (const object of source.objects)
+      // Index into the persisted array, not the filtered render list, so a
+      // duplicate or missing id still points at one model object.
+      model?.objects.forEach((candidate, index) => {
+        const object = mapSlideObject(candidate);
+        if (!object) return;
         items.push(
           retain({
-            id: object.id,
+            id: slideObjectSurfaceId(itemLayer, index, object.id),
             x: object.x,
             y: object.y,
             width: object.width,
@@ -317,6 +345,7 @@ export function createSlideItemsOf(): (
             object,
           }),
         );
+      });
     }
     previous = next;
     return items;

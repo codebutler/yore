@@ -9,12 +9,42 @@ import type {
 import { objectElement, slideObjectCss } from "../slide-object-dom.ts";
 import { appendPaint, SlidePaint } from "../slide-paint.ts";
 
+const slideObjectSheets = new WeakMap<Document | ShadowRoot, CSSStyleSheet>();
+
+function connectedRoot(host: HTMLElement): Document | ShadowRoot | null {
+  const root = host.getRootNode();
+  if (root instanceof ShadowRoot) return root;
+  if (root instanceof Document && host.isConnected) return root;
+  return null;
+}
+
+function adoptSlideObjectCss(root: Document | ShadowRoot): void {
+  if (slideObjectSheets.has(root)) return;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(slideObjectCss());
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+  slideObjectSheets.set(root, sheet);
+}
+
+// One sheet per app root. Object hosts mount before they join that root, so
+// the shared sheet is installed on the next turn once the renderer places them.
+function ensureSlideObjectCss(host: HTMLElement): void {
+  const root = connectedRoot(host);
+  if (root) {
+    adoptSlideObjectCss(root);
+    return;
+  }
+  queueMicrotask(() => {
+    const later = host.isConnected ? connectedRoot(host) : null;
+    if (later) adoptSlideObjectCss(later);
+  });
+}
+
 export function renderSlideObject(host: HTMLElement, state: SlideObjectViewState): void {
-  const sheet = document.createElement("style");
-  sheet.textContent = slideObjectCss();
-  const object = objectElement(state.object, "card", "present");
+  ensureSlideObjectCss(host);
+  const object = objectElement(state.object, "card", state.mode);
   Object.assign(object.style, { left: "0", top: "0", width: "100%", height: "100%" });
-  host.replaceChildren(sheet, object);
+  host.replaceChildren(object);
 }
 
 export class DomSlidePaintLayer {

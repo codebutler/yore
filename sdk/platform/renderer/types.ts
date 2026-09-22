@@ -1115,6 +1115,7 @@ export interface PaintState {
     | "row-resize"
     | "ew-resize"
     | "ns-resize"
+    | "nesw-resize"
     | "nwse-resize"
     | {
         readonly image: string;

@@ -41,7 +41,12 @@ import {
   serializeStack,
   TRANSITIONS,
 } from "./model.ts";
-import { createSlideItemsOf, mapSlideDocument } from "./slide-adapter.ts";
+import {
+  createSlideItemsOf,
+  mapSlideDocument,
+  slideObjectSurfaceId,
+  parseSlideObjectSurfaceId,
+} from "./slide-adapter.ts";
 import type { SlideBackground, SlideCard, SlideLink, SlideObj, SlideStack } from "./slide-types.ts";
 import { SAVE_DEBOUNCE_MS, stripSlideNav, truncate, UNDO_MAX } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
@@ -118,11 +123,20 @@ function layerOf(entry: SlideEntry, layer: SlideLayer): SlideCard | SlideBackgro
   return layer === "background" ? bgForCard(stack, card) : card;
 }
 
+function normalizedObjectId(id: unknown): string {
+  return typeof id === "string" ? id : "object";
+}
+
 function objectOf(
   entry: SlideEntry,
   id: string,
   layer = entry.editLayer === "bg" ? "background" : "card",
 ) {
+  const parsed = parseSlideObjectSurfaceId(id);
+  if (parsed) {
+    const object = layerOf(entry, parsed.layer).objects[parsed.index];
+    if (object && normalizedObjectId(object.id) === parsed.objectId) return object;
+  }
   return layerOf(entry, layer as SlideLayer).objects.find((object) => object.id === id);
 }
 
@@ -200,6 +214,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
   entry.view.paintColorHost.child(paintColorInput);
 
+  function selectCreated(layer: SlideLayer, object: SlideObj): void {
+    const index = layerOf(entry, layer).objects.lastIndexOf(object);
+    if (index < 0) return;
+    author?.selection.set([slideObjectSurfaceId(layer, index, normalizedObjectId(object.id))]);
+  }
+
   function sync(): void {
     const stack = entry.stack;
     if (!stack) return;
@@ -217,7 +237,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         .paintSize(paintSize)
         .selection(selectedId)
         .editable(!entry.playState);
-    if (author) {
+    // Play hides the author root. Rebuilding it on every card change is wasted
+    // work; stop() calls sync() again once that view is visible.
+    if (author && !entry.playState) {
       const layer = entry.editLayer === "bg" ? "background" : "card";
       const items = itemsOf(stack, layer);
       author.update({
@@ -325,7 +347,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, layer).objects.push(object);
       selectedId = object.id;
       setTool("pointer");
-      author?.selection.set([object.id]);
+      selectCreated(layer, object);
     } else if (change.type === "move") {
       for (const id of change.ids) {
         const object = objectOf(entry, id, layer);
@@ -413,6 +435,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, layer).objects.push(object);
       selectedId = object.id;
       setTool("pointer");
+      selectCreated(layer, object);
       changed();
     } catch (error) {
       console.error("[slide] image insertion failed:", error);
@@ -436,9 +459,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         h,
         src: result.dataUrl,
       }) as SlideObj;
-      layerOf(entry, entry.editLayer === "bg" ? "background" : "card").objects.push(object);
+      const layer = entry.editLayer === "bg" ? "background" : "card";
+      layerOf(entry, layer).objects.push(object);
       selectedId = object.id;
       setTool("pointer");
+      selectCreated(layer, object);
       changed();
     });
   }

@@ -2,14 +2,16 @@ import { parseStack } from "./model.ts";
 import { describe, expect, test } from "bun:test";
 import {
   createSlideItemsOf,
+  parseSlideObjectSurfaceId,
   slideDesignSurfaceEnabled,
+  slideObjectSurfaceId,
   isAllowedImageSource,
   isAllowedShapeColor,
   mapSlideDocument,
   mapSlideObject,
   mapSlideState,
 } from "./slide-adapter.ts";
-import type { SlideStack } from "./slide-types.ts";
+import type { SlideObj, SlideStack } from "./slide-types.ts";
 
 const svg = (source: string) =>
   "data:image/svg+xml;base64," + Buffer.from(source, "utf8").toString("base64");
@@ -214,6 +216,55 @@ describe("Slide adapter", () => {
     });
     expect(document.cards[0].objects.map((object) => object.id)).toEqual(["text", "button"]);
   });
+});
+
+test("duplicate and missing object ids keep distinct stable surface keys", () => {
+  const duplicate: SlideStack = {
+    version: 2,
+    width: 100,
+    height: 80,
+    current: 0,
+    backgrounds: [{ id: "bg", objects: [] }],
+    cards: [
+      {
+        id: "c",
+        bgId: "bg",
+        transition: "none",
+        objects: [
+          { kind: "text", x: 0, y: 0, w: 10, h: 10, content: "A" } as SlideObj,
+          { id: "object", kind: "text", x: 0, y: 0, w: 10, h: 10, content: "A" },
+          {
+            id: "bad",
+            kind: "image",
+            x: 0,
+            y: 0,
+            w: 1,
+            h: 1,
+            src: "https://example.com/x.png",
+          },
+          { id: "t", kind: "text", x: 4, y: 4, w: 10, h: 10, content: "B" },
+        ],
+      },
+    ],
+  };
+  const itemsOf = createSlideItemsOf();
+  const first = itemsOf(duplicate, "card").filter((item) => item.kind === "object");
+  const again = itemsOf(duplicate, "card").filter((item) => item.kind === "object");
+  expect(first.map((item) => item.id)).toEqual([
+    slideObjectSurfaceId("card", 0, "object"),
+    slideObjectSurfaceId("card", 1, "object"),
+    slideObjectSurfaceId("card", 3, "t"),
+  ]);
+  expect(new Set(first.map((item) => item.id)).size).toBe(3);
+  expect(first[0]).not.toBe(first[1]);
+  expect(again[0]).toBe(first[0]);
+  expect(again[1]).toBe(first[1]);
+  expect(parseSlideObjectSurfaceId(first[1].id)).toEqual({
+    layer: "card",
+    index: 1,
+    objectId: "object",
+  });
+  expect(parseSlideObjectSurfaceId("t")).toBeNull();
 });
 
 test("author items preserve identity across unchanged mutable-model syncs", () => {

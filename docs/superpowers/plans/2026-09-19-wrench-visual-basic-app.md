@@ -96,9 +96,14 @@ front-end stays possible without being designed for now.
   while a capitalized one resolves as a module variable — which is how `Text1`
   reaches the control object. VB's default names already comply. Shape and
   uniqueness are not sufficient. `createVM({ stdlib: true })` interprets the
-  stdlib into that same module (`js/wren/stdlib.ts`), reserving `Host`, `JSON`,
-  `Ensure`, `Runtime`, `VFS`, `Dialog`, `Clipboard`, `Time`, `App`, `Bus`,
-  `BusDispatch_`, `FolderAction`, and `FolderActionHandle_`. The generated
+  stdlib into that same module (`js/wren/stdlib.ts`), reserving every class
+  that module defines: `Host`, `JSON`, `JSONStringifier`, `JSONParser`,
+  `JSONScanner`, `Token`, `Helper`, `Error`, `ArgumentError`, `Ensure`,
+  `Runtime`, `VFS`, `Dialog`, `Clipboard`, `Time`, `App`, `Win`, `Bus`,
+  `BusDispatch_`, `FolderAction`, and `FolderActionHandle_`. Wren's own core
+  classes are reserved too: `System`, `List`, `Map`, `Object`, `Fiber`,
+  `Num`, `String`, `Bool`, `Null`, `Range`, `Sequence`, `Class`, and `Fn`.
+  The generated
   prelude reserves `Form`, `Control`, `FormObject`, `Me`, `MsgBox`, and
   `InputBox`, plus the form class name (`form.name`; `Form1` on a new
   project). A control named `Dialog` would emit `var Dialog = Control.new(...)`
@@ -402,7 +407,10 @@ impossible, and solved a fragility that a real tokenizer solves better.
   throws, and unbalanced input yields a best-effort outline. Not a regex.
 - `handlersFor(outline, formName, controls)` → which `<Control>_<Event>`
   methods exist: the Procedure dropdown's bold entries **and** the runtime's
-  dispatch table. Methods matching no live control/event are `(General)`.
+  dispatch table. The form's own events are the VB `Form` object, so they
+  are `Form_Load` / `Form_Unload` — not `<form.name>_Load`. A stub named
+  `Form1_Load` is `(General)` and never fires. Methods matching no live
+  control/event are `(General)`.
 - `ensureHandler(source, formName, control, event, params)` → new source +
   caret position; idempotent; re-creates the class shell if it was deleted.
   The shell always includes `construct new() { super() }` (Wren does not
@@ -519,7 +527,10 @@ generation, bun-tested as strings).
    in `MsgBox.show` cannot be re-entered; later events queue, Timer ticks
    coalesce.
 4. **Lifecycle events:** `Form_Load` after mount, `Form_Unload` on close
-   (before VM dispose; dispose chains after the last pending run).
+   (before VM dispose; dispose chains after the last pending run). These
+   names are the `Form` object, the same strings `handlersFor` and
+   `ensureHandler` use. They do not incorporate `form.name`, so a form
+   named `Form1` still runs `Form_Load`, never `Form1_Load`.
 5. **Timers** go through `getProc("wrench").setInterval` so `killApp` /
    `maybeQuit` sweep them even if Stop never runs.
 6. **Errors:** `onError` → Output line with the real source line; the outline

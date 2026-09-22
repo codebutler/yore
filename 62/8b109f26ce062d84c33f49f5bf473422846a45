@@ -1,0 +1,26 @@
+docs/superpowers/verification/2026-09-22-design-surface-s4.md
+  s_184eb520f2df8f::t_cb6f7d7c87f294 1-88
+  s_184eb520f2df8f::t_46663e5b30363c 89-103
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_184eb520f2df8f::t_d2bc37679e8721 543-569
+.claude/rules/gui-apps.md
+  s_184eb520f2df8f::t_d2bc37679e8721 151-153
+blog/2026-09-22-the-parity-pass.md
+  s_184eb520f2df8f::t_d22e8508147cfa 1-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "628b109f26ce062d84c33f49f5bf473422846a45",
+  "prompts": {},
+  "sessions": {
+    "s_184eb520f2df8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8770852b-85a6-4a64-9426-5451c07535d1",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

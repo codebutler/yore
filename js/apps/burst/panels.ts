@@ -12,7 +12,7 @@
 // values record, and the grid reports edits back as `{ key, value, phase }`.
 // This file keeps a per-key applier table alongside, so the grid never holds a
 // getter/setter and every editor still lands on the same undo gesture:
-//   cb.beginEdit() — snapshot for undo at the START of a drag gesture
+//   cb.beginEdit() — snapshot for undo, once, when a live gesture COMMITS
 //   cb.preview()   — re-render the canvas only (no undo, no save)
 //   cb.endEdit()   — mark dirty + schedule save at gesture end
 //   cb.commit(fn)  — discrete change: undo + fn + canvas + save + rebuild
@@ -818,14 +818,20 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
     layers,
     layerTools,
     renderProps(objs, doc) {
-      const described = describeProps(objs, doc, cb);
-      // Drop the previous appliers BEFORE the live rows tear down. A blur or
-      // change from the outgoing editor still calls onEdit, and that commit
-      // must not write into the newly selected object.
-      const gestureOpen = editing.size > 0;
+      // A live preview has not called beginEdit yet — that happens only on
+      // commit — so the model is holding a provisional value and there is no
+      // undo snapshot to roll it back. Put the pre-gesture value back before
+      // describing the next render, or the preview sticks and a save would
+      // persist it. Drop the appliers before the rows tear down: disposing
+      // the open swatch cancels, and that report must not land on the newly
+      // selected object.
+      const previous = appliers;
+      const open = [...editing.entries()];
       appliers = new Map();
       editing.clear();
-      if (gestureOpen) cb.endEdit();
+      for (const [key, original] of open) previous.get(key)?.apply(original);
+      if (open.length) cb.preview();
+      const described = describeProps(objs, doc, cb);
       values.set(described.values);
       sections.set(described.sections);
       appliers = described.appliers;

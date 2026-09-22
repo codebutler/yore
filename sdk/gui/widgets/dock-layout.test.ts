@@ -104,7 +104,7 @@ function rect(left: number, top: number, width: number, height: number): RenderR
 
 function pointer(
   id: WidgetId,
-  phase: "down" | "move" | "up" | "cancel",
+  phase: "down" | "move" | "up" | "cancel" | "enter" | "leave",
   x: number,
   y: number,
 ): Extract<WidgetEvent, { type: "pointer" }> {
@@ -528,8 +528,15 @@ function slideOut(dock: DockLayout, title: string): WidgetNode {
   return box;
 }
 
-function mounted(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
-  const env = recordingEnvironment();
+function mounted(
+  options: {
+    persistKey?: string;
+    minWidth?: number;
+    minHeight?: number;
+    reducedMotion?: boolean;
+  } = {},
+) {
+  const env = recordingEnvironment(320, options.reducedMotion ?? true);
   const parts = fixture(options);
   env.environment.mount(parts.dock);
   return { ...env, ...parts };
@@ -635,6 +642,51 @@ test("hover shows a slide-out after a pause and hides it when the pointer leaves
   expect(dock.slidOut().get()).toBe("layers");
 });
 
+test("Enter on a hover-opened slide-out keeps it open and focuses it", () => {
+  const { dock, renderer, scheduler } = mounted();
+  dock.pin("layers");
+  const tab = stripTab(dock, "Layers");
+  const box = slideOut(dock, "Layers");
+  renderer.emit(pointer(tab.id, "enter", 0, 0));
+  scheduler.advance(300);
+  expect(dock.slidOut().get()).toBe("layers");
+
+  key(renderer, tab.id, "Enter");
+  expect(dock.slidOut().get()).toBe("layers");
+  expect(renderer.commands.some((c) => c.type === "focus" && c.id === box.id)).toBe(true);
+
+  // Pinned open: the pointer leaving no longer dismisses it.
+  renderer.emit(pointer(tab.id, "leave", 0, 0));
+  scheduler.advance(1000);
+  expect(dock.slidOut().get()).toBe("layers");
+
+  // A second Enter toggles the pinned-open slide-out shut.
+  key(renderer, tab.id, "Enter");
+  expect(dock.slidOut().get()).toBeNull();
+});
+
+test("reopening a slide-out during its close animation brings it back on screen", () => {
+  const { environment, dock, renderer, scheduler } = mounted({ reducedMotion: false });
+  dock.pin("layers");
+  const tab = stripTab(dock, "Layers");
+  press(renderer, tab.id);
+  scheduler.advance(16);
+  const box = slideOut(dock, "Layers");
+  expect(box.state.paint.transform?.translateX ?? 0).toBe(0);
+
+  press(renderer, tab.id);
+  expect(dock.slidOut().get()).toBeNull();
+  expect(box.state.paint.transform?.translateX).toBeGreaterThan(0);
+
+  press(renderer, tab.id);
+  scheduler.advance(16);
+  expect(dock.slidOut().get()).toBe("layers");
+  expect(box.state.paint.visibility).toBe("visible");
+  expect(box.state.paint.transform?.translateX ?? 0).toBe(0);
+  expect(box.state.paint.transform?.translateY ?? 0).toBe(0);
+  environment.dispose();
+});
+
 test("the slide-out's pushpin docks the panel where it was, content intact", () => {
   const { dock, renderer, layers, built } = mounted();
   const layersHost = layers.parent!;
@@ -699,6 +751,18 @@ test("a slide-out resizes from the keyboard and its size persists", () => {
   expect(again.built.layers).toBe(1);
   expect(again.dock.slidOut().get()).toBe("layers");
   expect(slideOut(again.dock, "Layers").state.layout.width).toEqual({ value: 208, unit: "px" });
+});
+
+test("pinning places the slide-out at least as large as the panel minimum", () => {
+  const right = mounted({ minWidth: 240, minHeight: 220 });
+  right.dock.pin("layers");
+  expect(slideOut(right.dock, "Layers").state.layout.width).toEqual({ value: 240, unit: "px" });
+  expect(right.dock.value().autoHideSize.layers).toBe(240);
+
+  const top = mounted({ minWidth: 240, minHeight: 220 });
+  top.dock.pin("layers", "top");
+  expect(slideOut(top.dock, "Layers").state.layout.height).toEqual({ value: 220, unit: "px" });
+  expect(top.dock.value().autoHideSize.layers).toBe(220);
 });
 
 test("an auto-hide resize honors the panel minimum on that edge", () => {

@@ -3,6 +3,7 @@ import {
   columnArrowIndex,
   columnPlainClick,
   columnSaveFolder,
+  columnStripReusable,
   selectionShownInListing,
 } from "./folder-view.ts";
 
@@ -47,6 +48,12 @@ test("leaving columns drops a selection the current folder does not show", () =>
   expect(selectionShownInListing(drilled, listing)).toEqual([]);
   const mixed = new Set(["/Home/notes.txt", "/Home/Documents/draft.txt"]);
   expect(selectionShownInListing(mixed, listing)).toEqual(["/Home/notes.txt"]);
+});
+
+test("a column strip stays only while its root column is the current folder", () => {
+  expect(columnStripReusable("/Home", "/Home")).toBe(true);
+  expect(columnStripReusable("/Home", "/Home/Documents")).toBe(false);
+  expect(columnStripReusable(null, "/Home")).toBe(false);
 });
 
 test("a save uses the focused folder before its column has listed", () => {

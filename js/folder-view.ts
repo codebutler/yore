@@ -204,6 +204,16 @@ export function columnSaveFolder(
   return currentPath;
 }
 
+/**
+ * A column strip is reusable only while its root column is still `currentPath`.
+ * Navigation updates the path before the new listing returns. Keeping the
+ * previous strip through that gap leaves the old folder's rows mounted, and an
+ * in-flight drill reconciliation can paint them again after the path changed.
+ */
+export function columnStripReusable(rootColumnPath: string | null, currentPath: string): boolean {
+  return rootColumnPath !== null && rootColumnPath === currentPath;
+}
+
 // The icon menu renames/versions by inode id, so keep the entry's real id
 // and fall back to its path only when the listing carries none (the menu's
 // own contract). Overwriting it with the path made every Rename ENOENT.
@@ -367,8 +377,14 @@ export function createFolderView(opts: {
   }
 
   async function doRender(generation: number) {
-    // A column strip is re-listed in place; every other body is rebuilt.
-    const keepStrip = showingColumns() && columnStrip !== null && body === columnStrip;
+    // A column strip is re-listed in place only while it still shows this
+    // folder. A path change rebuilds it so the previous folder's rows are
+    // gone before the new listing returns.
+    const keepStrip =
+      showingColumns() &&
+      columnStrip !== null &&
+      body === columnStrip &&
+      columnStripReusable(columns[0]?.path ?? null, currentPath);
     if (!keepStrip) {
       iconGrid = null;
       resetColumns();
@@ -868,7 +884,14 @@ export function createFolderView(opts: {
     if (f && focused?.type === "folder" && selectionSet.size <= 1) {
       listings.push(await listColumn(f, listings.length, seed));
     }
-    if (destroyed || generation !== columnGeneration || strip !== columnStrip) return;
+    if (
+      destroyed ||
+      generation !== columnGeneration ||
+      strip !== columnStrip ||
+      !columnStripReusable(chain[0], currentPath)
+    ) {
+      return;
+    }
 
     const previous = columns;
     const next: FolderColumn[] = listings.map((listing, i) => {

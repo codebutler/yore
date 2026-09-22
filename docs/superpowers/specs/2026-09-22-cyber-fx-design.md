@@ -38,7 +38,7 @@ and the blog post.
 | 3 | Interlace arrival, wipe close, Start-menu flicker, reduced-motion in `animDuration` | 1 |
 | 4 | HUD Grid wallpaper | none (standalone wallpaper app) |
 
-## 1. Preferences (PR 1)
+## 1. Preferences
 
 `js/window-effects/prefs.ts` gains two names on the existing `FxName`
 storage pattern (`"1"`/`"0"` in localStorage, default otherwise, read from
@@ -68,7 +68,7 @@ false: the overlay, readout, and sounds work in plain DOM; the GL transitions
 no-op there like every other effect. The close-effect dropdown gains a
 fourth option, "Wipe".
 
-## 2. Ambient CRT overlay (PR 1)
+## 2. Ambient CRT overlay
 
 Realized on a **new body-level overlay**, `#yore-ambience`, outside
 `#yore-screen`. Not `#vignette`: under html-in-canvas hosts `#vignette` is
@@ -101,7 +101,7 @@ sweep: cyber && !prefersReducedMotion() })` at `startSession` and whenever the
 panel flips the pref (the panel calls `applyCyberFx()` from that module).
 Reduced motion keeps the static scanlines and drops the sweep.
 
-## 3. UI sounds (PR 1)
+## 3. UI sounds
 
 New cues in `js/system-sounds.ts`, synthesized with `playSystemTone` from
 `sdk/platform/audio.ts` (the `beep` path), which routes through the master
@@ -123,14 +123,16 @@ A two-tone cue is two calls with a delay. The `open` cue skips a window whose
 frame is flagged minimized at registration (document editors mount
 minimized and show later).
 
-`js/cyber-fx/sounds.ts` is the subscriber, installed from
-`js/cyber-fx/index.ts` in `startSession` right after `initTaskbar()`. It
+`js/cyber-fx/sounds.ts` is the subscriber, armed from `js/cyber-fx/index.ts`
+after `revealDesktop()`, so boot-time window mounts never tick. Cues are
+dropped while the AudioContext is not `running` (a suspended context would
+queue them and play them all at once on the first gesture). It
 subscribes once and reads `cyberSounds()` per event, so flipping the pref
 needs no re-install. A pure throttle (`js/cyber-fx/throttle.ts`, bun-tested)
 allows one cue per kind per 80 ms, so a cluster of windows closing together
 plays once.
 
-## 4. Boot preloader (PR 2)
+## 4. Boot preloader
 
 When `cyberFx()` is on at boot, the curtain shows a loading readout. Off, the
 curtain is unchanged.
@@ -178,7 +180,7 @@ least 1200 ms have passed since the readout appeared before the curtain
 dismisses. Skipped when `navigator.webdriver` is true or reduced motion is
 on. The floor is a `Promise` race, not a busy wait.
 
-## 5. Window transitions (PR 3)
+## 5. Window transitions
 
 Both new looks are `DissolveStyle` entries for the existing GL dissolve
 engine (`sdk/platform/renderer/window-effects-dissolve.ts`): one fragment
@@ -204,9 +206,9 @@ toward the center and fades. Base duration 280 ms. `CLOSE_EFFECTS` gains
 
 **Start-menu flicker.** In `start-menu.ts`, when `cyberFx()` is on and
 reduced motion is off, the surface's enter transition is preceded by a
-two-frame opacity blink (1 → 0.3 → 1 across two `requestAnimationFrame`s)
-before the existing 180 ms slide. Implemented with the toolkit's existing
-`animate`/`play` helpers, not a CSS rule.
+the existing 180 ms slide ends in a power-on blink: opacity 0.35 for 45 ms,
+then 1. The slide transitions transform only, so the opacity steps are
+instant. Toolkit `opacity()` calls, not a CSS rule.
 
 **Reduced motion for the whole suite.** `js/anim-speed.ts`'s `animDuration`
 returns 0 when `prefersReducedMotion()` is true. Every GL effect already
@@ -216,7 +218,7 @@ duration, and 0/0 would leave a run that never finishes. This closes the gap whe
 the preference. `cbAnim`'s scale and Shift slow-mo are unaffected when the
 preference is off.
 
-## 6. HUD Grid wallpaper (PR 4)
+## 6. HUD Grid wallpaper
 
 `js/apps/hud-grid/` — `manifest.ts` (`kind: "wallpaper"`, `icon:
 "px-grid"` or a new yore glyph), `index.ts` (factory `create()` returning

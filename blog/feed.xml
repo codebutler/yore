@@ -23,6 +23,23 @@
     <content type="text/markdown" src="2026-09-22-wobbly-resize-lag.md"/>
   </entry>
   <entry>
+    <title>Whose question is it, anyway?</title>
+    <id>2026-09-20-dialogs-become-sheets</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-20-dialogs-become-sheets.md"/>
+    <published>2026-09-20T01:38:39Z</published>
+    <updated>2026-09-20T01:38:39Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="ui"/>
+    <category term="dialogs"/>
+    <category term="sheets"/>
+    <category term="refactor"/>
+    <category term="windowing"/>
+    <summary>Yore had a sheet mechanism nobody used: 150 dialogs, 12 of them attached to a window. Migrating ~100 of them was less about plumbing a parent through and more about deciding which questions actually belong to a window — and finding the handful of cases where a sheet would have broken the thing that asked.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/999" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d" title="Session"/>
+    <content type="text/markdown" src="2026-09-20-dialogs-become-sheets.md"/>
+  </entry>
+  <entry>
     <title>Weave becomes Spin</title>
     <id>2026-09-19-weave-becomes-spin</id>
     <link rel="alternate" type="text/markdown" href="2026-09-19-weave-becomes-spin.md"/>

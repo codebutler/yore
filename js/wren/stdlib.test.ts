@@ -61,7 +61,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       "[1,]",
       '{"a":1,}',
       '{"a" 1}',
-      '{a: 1}',
+      "{a: 1}",
       "01",
       "-01",
       "1.",

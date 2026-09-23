@@ -557,11 +557,17 @@ export async function openRunDialog(initialValue = "") {
 }
 
 export function initRunDialog() {
-  pushHandler("run-dialog-launcher", (e) => {
-    if (e.key !== "F2") return false;
-    if (e.meta || e.ctrl || e.alt || e.shift) return false;
-    if (isTextInput(e)) return false;
-    openRunDialog();
-    return true;
-  });
+  // A desktop-wide shortcut, so the global tier: a focused widget that owns
+  // F2 (a tree's rename, a sheet's edit-cell) is routed first and wins.
+  pushHandler(
+    "run-dialog-launcher",
+    (e) => {
+      if (e.key !== "F2") return false;
+      if (e.meta || e.ctrl || e.alt || e.shift) return false;
+      if (isTextInput(e)) return false;
+      openRunDialog();
+      return true;
+    },
+    { tier: "global" },
+  );
 }

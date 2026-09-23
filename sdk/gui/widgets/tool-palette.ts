@@ -95,6 +95,8 @@ export interface ToolPaletteGroup {
 /** How a palette with `views` shows its tools. */
 export type ToolPaletteView = "icons" | "list";
 
+/** The toggle's two buttons use the `bulletlist` and `grid-2x2` glyphs, so the
+ *  palette's own items must not. */
 export interface ToolPaletteViews {
   /** The choice is stored under `yore-tool-palette.<persistKey>.view`. */
   readonly persistKey: string;

@@ -4,6 +4,7 @@ import {
   FORM_PROPS,
   PropertyEditError,
   applyPropertyEdit,
+  defaultsFor,
   sectionsFor,
   sectionsSignature,
   specsFor,
@@ -230,5 +231,28 @@ describe("F3 property kinds", () => {
   test("type-to-edit lands on a TextBox's Text, never its Name", () => {
     const d = withKinds();
     expect(typeToEditKey(specsFor(d, ["t"]), null)).toBe("text");
+  });
+});
+
+describe("defaultsFor", () => {
+  test("a fresh control's values are its defaults; placement and (Name) have none", () => {
+    const d = doc();
+    const defaults = defaultsFor(d, ["c_b"]);
+    const { values } = valuesFor(d, ["c_b"]);
+    expect(defaults.caption).toBe(values.caption);
+    expect(defaults.width).toBe(values.width);
+    expect(defaults.font).toBe(values.font);
+    for (const key of ["name", "left", "top", "tabIndex"]) expect(key in defaults).toBe(false);
+    const edited = applyPropertyEdit(d, ["c_b"], "caption", "Input Data");
+    expect(valuesFor(edited, ["c_b"]).values.caption).not.toBe(
+      defaultsFor(edited, ["c_b"]).caption,
+    );
+  });
+
+  test("the form's defaults follow a blank form, with the caption tracking its name", () => {
+    const defaults = defaultsFor(blankForm(), []);
+    expect(defaults).toMatchObject({ caption: "Form1", width: 480, height: 320, resizable: true });
+    expect(defaults.backColor).toBe("");
+    expect("name" in defaults).toBe(false);
   });
 });

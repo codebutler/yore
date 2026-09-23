@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import type { WidgetEvent } from "../../platform/renderer/types.ts";
+import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
 import { signal } from "../reactive.ts";
 import { RecordingRenderer, type WidgetNode } from "../widget-kernel.ts";
 import { recordingEnvironment } from "../test-environment.ts";
@@ -6,29 +8,136 @@ import { Box } from "./box.ts";
 import { ColorPicker } from "./color-picker.ts";
 import { Input } from "./input.ts";
 import { Select } from "./select.ts";
+import { TextArea } from "./text-area.ts";
 import { PropertyGrid, type PropertyEdit, type PropertySection } from "./property-grid.ts";
 
+// ── Helpers ─────────────────────────────────────────────────────────────
+
+const walk = (n: WidgetNode): WidgetNode[] => [n, ...n.childNodes.flatMap(walk)];
+const parentOf = (root: WidgetNode, child: WidgetNode) =>
+  walk(root).find((n) => n.childNodes.includes(child))!;
+
 function labels(node: WidgetNode): string[] {
-  const out: string[] = [];
-  const walk = (widget: WidgetNode) => {
-    const text = widget.state.content.text;
-    if (typeof text === "string" && text) out.push(text);
-    for (const child of widget.childNodes) walk(child);
-  };
-  walk(node);
-  return out;
+  return walk(node)
+    .map((n) => n.state.content.text)
+    .filter((t): t is string => typeof t === "string" && t !== "");
 }
 
-function editors(grid: PropertyGrid): WidgetNode[] {
-  const out: WidgetNode[] = [];
-  const walk = (widget: WidgetNode) => {
-    if (widget instanceof Input || widget instanceof Select || widget instanceof ColorPicker) {
-      out.push(widget);
-    }
-    for (const child of widget.childNodes) walk(child);
+/** The grid row for a property label. */
+function row(grid: PropertyGrid, label: string): WidgetNode | undefined {
+  return walk(grid).find(
+    (n) => n.state.semantics.role === "row" && n.state.semantics.label === label,
+  );
+}
+
+/** The first editor inside a property's row. */
+function editor(grid: PropertyGrid, label: string): WidgetNode | undefined {
+  const r = row(grid, label);
+  return r
+    ? walk(r).find(
+        (n) =>
+          n instanceof Input ||
+          n instanceof TextArea ||
+          n instanceof Select ||
+          n instanceof ColorPicker,
+      )
+    : undefined;
+}
+
+/** The grid's focusable body — its one Tab stop. */
+function body(grid: PropertyGrid): WidgetNode {
+  return walk(grid).find((n) => n.state.semantics.role === "grid")!;
+}
+
+const NO_MODS = { shift: false, alt: false, ctrl: false, meta: false };
+
+function key(renderer: RecordingRenderer, id: string, name: string, extra: object = {}) {
+  return renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    key: name,
+    code: name,
+    modifiers: NO_MODS,
+    repeat: false,
+    composing: false,
+    ...extra,
+  } as Extract<WidgetEvent, { type: "key" }>);
+}
+
+function pointerDown(renderer: RecordingRenderer, id: string) {
+  renderer.emit({
+    type: "pointer",
+    id,
+    phase: "down",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 0,
+    clientY: 0,
+    pressure: 0.5,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: NO_MODS,
+  });
+}
+
+function press(renderer: RecordingRenderer, id: string) {
+  renderer.emit({
+    type: "press",
+    id,
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: NO_MODS,
+  });
+}
+
+function drag(
+  renderer: RecordingRenderer,
+  id: string,
+  phase: "start" | "move" | "end",
+  deltaX: number,
+) {
+  renderer.emit({
+    type: "drag",
+    id,
+    phase,
+    pointerId: 1,
+    pointerType: "mouse",
+    startX: 100,
+    startY: 0,
+    clientX: 100 + deltaX,
+    clientY: 0,
+    deltaX,
+    deltaY: 0,
+    stepX: deltaX,
+    stepY: 0,
+    bounds: { left: 0, top: 0, right: 9, bottom: 20, width: 9, height: 20 },
+    modifiers: NO_MODS,
+  });
+}
+
+function keyDown(k: string) {
+  return {
+    kind: "down" as const,
+    key: k,
+    code: k,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault: () => {},
+    consume: () => {},
   };
-  walk(grid);
-  return out;
 }
 
 const fillSection = (): PropertySection => ({
@@ -49,49 +158,91 @@ const fillSection = (): PropertySection => ({
   ],
 });
 
-test("PropertyGrid renders a caption band, its rows, and the section's own content", () => {
+const controlSection = (): PropertySection => ({
+  id: "control",
+  specs: [
+    { key: "name", label: "(Name)", kind: "text", description: "Identifier." },
+    { key: "caption", label: "Caption", kind: "multiline", description: "Shown text." },
+    { key: "enabled", label: "Enabled", kind: "boolean" },
+    { key: "type", label: "Type", kind: "readonly" },
+    { key: "width", label: "Width", kind: "number", min: 1 },
+    { key: "backColor", label: "BackColor", kind: "color", unset: "Theme" },
+  ],
+});
+
+// ── Structure ───────────────────────────────────────────────────────────
+
+test("a labelled section is a category row over its property rows and content", () => {
   const content = new Box().text("align bar");
   const grid = new PropertyGrid()
     .sections([fillSection(), { id: "arrange", label: "Align", content: [content] }])
     .values({ "fill.type": "linear", "fill.color": "#ff0000", "fill.angle": 90 });
 
-  expect(labels(grid)).toEqual(["Fill", "Type", "Linear", "Color", "Angle", "Align", "align bar"]);
-
-  const [type, color, angle] = editors(grid);
-  expect((type as Select).getValue()).toBe("linear");
-  expect((color as ColorPicker).getValue()).toBe("#ff0000");
-  expect((angle as Input).getValue()).toBe("90");
-  expect((angle as Input).state.control).toMatchObject({ inputType: "number", min: 0, step: 15 });
-  expect(grid.childNodes[grid.childNodes.length - 1]).toBe(content);
-});
-
-test("PropertyGrid distinguishes the band and item header variants", () => {
-  const grid = new PropertyGrid().sections([
-    { id: "fx", label: "Effects" },
-    { id: "fx.0", label: "Drop Shadow", header: "item" },
+  expect(labels(grid)).toEqual([
+    "Fill",
+    "Type",
+    "Linear",
+    "Color",
+    "#ff0000",
+    "Angle",
+    "Align",
+    "align bar",
   ]);
-
-  const [band, item] = grid.childNodes;
-  expect(band.state.paint.typography).toMatchObject({ uppercase: true });
-  expect(band.state.paint.opacity).toBe(0.6);
-  expect(item.state.paint.typography).toMatchObject({ weight: 700 });
-  expect(item.state.paint.opacity).toBeUndefined();
-  expect(labels(item)).toEqual(["Drop Shadow"]);
+  expect((editor(grid, "Type") as Select).getValue()).toBe("linear");
+  expect((editor(grid, "Color") as ColorPicker).getValue()).toBe("#ff0000");
+  const angle = editor(grid, "Angle") as Input;
+  expect(angle.getValue()).toBe("90");
+  expect(angle.state.control).toMatchObject({ inputType: "number", min: 0, step: 15 });
+  expect(walk(grid)).toContain(content);
 });
 
-test("PropertyGrid header tools ride in the caption band", () => {
+test("category tools sit on the category row's right; collapse survives a push", () => {
   const tools = new Box().text("+ Add");
-  const grid = new PropertyGrid().sections([{ id: "fx", label: "Effects", tools: [tools] }]);
+  const sections = signal<readonly PropertySection[]>([
+    { ...fillSection(), tools: [tools] },
+    { id: "stroke", label: "Stroke", specs: [{ key: "w", label: "Width", kind: "number" }] },
+  ]);
+  const grid = new PropertyGrid().bindSections(sections);
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "root");
 
-  expect(grid.childNodes[0].childNodes[1]).toBe(tools);
+  const category = walk(grid).find((n) => n.childNodes.includes(tools))!;
+  expect(category.childNodes.at(-1)).toBe(tools);
+  const toggle = walk(category).find((n) => n.state.semantics.label === "Fill")!;
+  expect(toggle.state.semantics.expanded).toBe(true);
+
+  press(renderer, toggle.id);
+  expect(grid.isCollapsed("fill")).toBe(true);
+  expect(toggle.state.semantics.expanded).toBe(false);
+  expect(parentOf(grid, row(grid, "Type")!).state.layout.hidden).toBe(true);
+
+  // Same category id in the next push → still collapsed.
+  sections.set([{ ...fillSection() }]);
+  expect(parentOf(grid, row(grid, "Type")!).state.layout.hidden).toBe(true);
+  // The keyboard skips rows under a collapsed category.
+  key(renderer, body(grid).id, "ArrowDown");
+  expect(grid.selectedKey()).toBeNull();
+  grid.setCollapsed("fill", false);
+  key(renderer, body(grid).id, "ArrowDown");
+  expect(grid.selectedKey()).toBe("fill.type");
+  mounted.dispose();
 });
+
+test("a section without a label sits flush — no category row", () => {
+  const grid = new PropertyGrid().sections([controlSection()]);
+  expect(labels(grid)[0]).toBe("(Name)");
+  expect(row(grid, "(Name)")).toBeDefined();
+});
+
+// ── Edits ───────────────────────────────────────────────────────────────
 
 test("PropertyGrid previews every keystroke and commits the gesture once", () => {
   const renderer = new RecordingRenderer();
   const edits: PropertyEdit[] = [];
   const grid = new PropertyGrid().sections([fillSection()]).onEdit((edit) => edits.push(edit));
   const mounted = grid.mount(renderer, "root");
-  const [type, , angle] = editors(grid);
+  const type = editor(grid, "Type")!;
+  const angle = editor(grid, "Angle")!;
 
   renderer.emit({ type: "input", id: angle.id, value: "45" });
   renderer.emit({ type: "change", id: angle.id, value: "45", checked: null });
@@ -109,20 +260,14 @@ test("a clamped number preview does not replace the digits being typed", () => {
   const renderer = new RecordingRenderer();
   const values = signal({ size: 14 });
   const grid = new PropertyGrid()
-    .sections([
-      {
-        id: "font",
-        specs: [{ key: "size", label: "FontSize", kind: "number", min: 6, max: 96 }],
-      },
-    ])
+    .sections([{ id: "font", specs: [{ key: "size", label: "FontSize", kind: "number", min: 6 }] }])
     .bindValues(values)
     .onEdit((edit) => {
       if (edit.phase !== "preview" || edit.key !== "size") return;
-      const n = Number(edit.value);
-      values.set({ size: Math.max(6, Math.min(96, Math.round(n))) });
+      values.set({ size: Math.max(6, Math.min(96, Math.round(Number(edit.value)))) });
     });
   const mounted = grid.mount(renderer, "root");
-  const input = editors(grid)[0] as Input;
+  const input = editor(grid, "FontSize") as Input;
   expect(input.getValue()).toBe("14");
   renderer.emit({ type: "input", id: input.id, value: "1" });
   expect(input.getValue()).toBe("1");
@@ -135,7 +280,7 @@ test("a clamped number preview does not replace the digits being typed", () => {
   mounted.dispose();
 });
 
-test("PropertyGrid forwards the color row's preview, commit and cancel phases", async () => {
+test("the color row forwards the picker's preview, commit and cancel phases", async () => {
   const { environment, renderer } = recordingEnvironment();
   const edits: PropertyEdit[] = [];
   const grid = new PropertyGrid()
@@ -143,7 +288,7 @@ test("PropertyGrid forwards the color row's preview, commit and cancel phases", 
     .values({ "fill.color": "#ff0000" })
     .onEdit((edit) => edits.push(edit));
   environment.mount(grid);
-  const color = editors(grid)[1] as ColorPicker;
+  const color = editor(grid, "Color") as ColorPicker;
   expect(color.getValue()).toBe("#ff0000");
 
   renderer.commandResults.push({
@@ -161,101 +306,38 @@ test("PropertyGrid forwards the color row's preview, commit and cancel phases", 
   expect(color.getValue()).toBe("#ff0000");
 });
 
-function keyDown(key: string) {
-  return {
-    kind: "down" as const,
-    key,
-    code: key,
-    keyCode: 0,
-    location: 0,
-    repeat: false,
-    shift: false,
-    alt: false,
-    ctrl: false,
-    meta: false,
-    inText: false,
-    composing: false,
-    preventDefault: () => {},
-    consume: () => {},
-  };
-}
-
-test("PropertyGrid updates a values-only push in place, without rebuilding rows", () => {
+test("a values-only push updates editors in place, without rebuilding rows", () => {
   const values = signal<Record<string, string | number>>({ "fill.angle": 10 });
   const grid = new PropertyGrid().sections([fillSection()]).bindValues(values);
-  const before = editors(grid);
+  const angle = editor(grid, "Angle") as Input;
+  const color = editor(grid, "Color") as ColorPicker;
 
   values.set({ "fill.angle": 25, "fill.color": "#0000ff" });
 
-  expect(editors(grid)).toEqual(before);
-  expect((before[2] as Input).getValue()).toBe("25");
-  expect((before[1] as ColorPicker).getValue()).toBe("#0000ff");
+  expect(editor(grid, "Angle")).toBe(angle);
+  expect(angle.getValue()).toBe("25");
+  expect(color.getValue()).toBe("#0000ff");
+  expect(labels(row(grid, "Color")!)).toContain("#0000ff");
 });
 
-test("PropertyGrid disposes the widgets a replaced section handed it", () => {
+test("the grid disposes the widgets a replaced section handed it", () => {
   const content = new Box().text("chips");
-  const grid = new PropertyGrid().sections([{ id: "styles", label: "Styles", content: [content] }]);
+  const tool = new Box().text("tool");
+  const grid = new PropertyGrid().sections([
+    { id: "styles", label: "Styles", tools: [tool], content: [content] },
+  ]);
 
   grid.sections([{ id: "styles", label: "Styles" }]);
 
   expect(content.lifecycle).toBe("disposed");
+  expect(tool.lifecycle).toBe("disposed");
   expect(labels(grid)).toEqual(["Styles"]);
 });
 
-test("PropertyGrid rebuilds rows when the sections signal changes", () => {
-  const sections = signal<readonly PropertySection[]>([fillSection()]);
-  const grid = new PropertyGrid().bindSections(sections).values({ "stroke.width": 2 });
-
-  sections.set([
-    {
-      id: "stroke",
-      label: "Stroke",
-      specs: [{ key: "stroke.width", label: "Width", kind: "number" }],
-    },
-  ]);
-
-  expect(labels(grid)).toEqual(["Stroke", "Width"]);
-  expect((editors(grid)[0] as Input).getValue()).toBe("2");
-});
-
-// ── Wrench F2 additions: more kinds, MIXED, sticky selection, type-to-edit ──
-
-import { Checkbox } from "./checkbox.ts";
-import { TextArea } from "./text-area.ts";
-
-const controlSection = (): PropertySection => ({
-  id: "control",
-  label: "Control",
-  specs: [
-    { key: "name", label: "(Name)", kind: "text", description: "Identifier." },
-    { key: "caption", label: "Caption", kind: "multiline" },
-    { key: "enabled", label: "Enabled", kind: "boolean" },
-    { key: "type", label: "Type", kind: "readonly" },
-    { key: "width", label: "Width", kind: "number", min: 1 },
-    { key: "backColor", label: "BackColor", kind: "color", unset: "Theme" },
-  ],
-});
-
-function allEditors(grid: PropertyGrid): WidgetNode[] {
-  const out: WidgetNode[] = [];
-  const walk = (widget: WidgetNode) => {
-    if (
-      widget instanceof Input ||
-      widget instanceof TextArea ||
-      widget instanceof Checkbox ||
-      widget instanceof Select ||
-      widget instanceof ColorPicker
-    )
-      out.push(widget);
-    for (const child of widget.childNodes) walk(child);
-  };
-  walk(grid);
-  return out;
-}
-
-test("PropertyGrid renders text, multiline, boolean, readonly and unsettable color rows", () => {
+test("text, multiline, boolean, readonly and unsettable color rows", () => {
   const renderer = new RecordingRenderer();
   const edits: PropertyEdit[] = [];
+  const selected = signal<string | null>(null);
   const grid = new PropertyGrid()
     .sections([controlSection()])
     .values({
@@ -266,87 +348,109 @@ test("PropertyGrid renders text, multiline, boolean, readonly and unsettable col
       width: 100,
       backColor: "",
     })
+    .bindSelectedKey(selected)
     .onEdit((edit) => edits.push(edit));
   const mounted = grid.mount(renderer, "root");
-  const [name, caption, enabled, width, color] = allEditors(grid);
-  expect(name).toBeInstanceOf(Input);
-  expect((name as Input).getValue()).toBe("Command1");
-  expect(caption).toBeInstanceOf(TextArea);
-  expect((caption as TextArea).getValue()).toBe("Go\nNow");
-  expect((enabled as Checkbox).isChecked()).toBe(true);
-  expect(labels(grid)).toContain("CommandButton");
-  expect(labels(grid)).toContain("Theme");
-  expect((color as ColorPicker).state.paint.opacity).toBe(0.35);
+  const name = editor(grid, "(Name)") as Input;
+  const caption = editor(grid, "Caption") as TextArea;
+  const enabled = editor(grid, "Enabled") as Select;
+  const width = editor(grid, "Width") as Input;
+  expect(name.getValue()).toBe("Command1");
+  expect(caption.getValue()).toBe("Go\nNow");
+  expect(enabled.getValue()).toBe("true");
+  expect(labels(row(grid, "Type")!)).toContain("CommandButton");
+  // An unset colour names its unset label and dims its swatch.
+  expect(labels(row(grid, "BackColor")!)).toContain("Theme");
+  expect((editor(grid, "BackColor") as ColorPicker).state.paint.opacity).toBe(0.35);
 
-  renderer.emit({ type: "input", id: name!.id, value: "Go" });
-  renderer.emit({ type: "change", id: name!.id, value: "Go", checked: null });
-  renderer.emit({ type: "change", id: enabled!.id, value: "", checked: false });
+  renderer.emit({ type: "input", id: name.id, value: "Go" });
+  renderer.emit({ type: "change", id: name.id, value: "Go", checked: null });
+  renderer.emit({ type: "change", id: enabled.id, value: "false", checked: null });
   // A blank number never commits (tabbing through an empty row is not an edit).
-  renderer.emit({ type: "change", id: width!.id, value: "", checked: null });
-  const themeButton = grid.childNodes
-    .flatMap((n) => [...n.childNodes])
-    .flatMap((n) => [...n.childNodes])
-    .find((n) => n.state.content.text === "Theme");
-  renderer.emit({
-    type: "press",
-    id: themeButton!.id,
-    button: 0,
-    clientX: 0,
-    clientY: 0,
-    clickCount: 1,
-    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
-    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-  });
+  renderer.emit({ type: "change", id: width.id, value: "", checked: null });
   expect(edits).toEqual([
     { key: "name", value: "Go", phase: "preview" },
     { key: "name", value: "Go", phase: "commit" },
     { key: "enabled", value: false, phase: "commit" },
-    { key: "backColor", value: "", phase: "commit" },
   ]);
   mounted.dispose();
 });
 
-test("PropertyGrid blanks MIXED rows and keeps the selected key across a rebuild", () => {
+test("a set colour offers its unset label on the selected row, which commits empty", () => {
+  const renderer = new RecordingRenderer();
+  const edits: PropertyEdit[] = [];
+  const selected = signal<string | null>(null);
+  const grid = new PropertyGrid()
+    .sections([controlSection()])
+    .values({ backColor: "#336699" })
+    .bindSelectedKey(selected)
+    .onEdit((edit) => edits.push(edit));
+  const mounted = grid.mount(renderer, "root");
+  const clear = walk(row(grid, "BackColor")!).find((n) => n.state.content.text === "Theme")!;
+  expect(clear.state.layout.hidden).toBe(true);
+  selected.set("backColor");
+  expect(clear.state.layout.hidden).toBe(false);
+  press(renderer, clear.id);
+  expect(edits).toEqual([{ key: "backColor", value: "", phase: "commit" }]);
+  mounted.dispose();
+});
+
+test("Escape in a text editor restores its value, reports cancel and returns to the grid", () => {
+  const renderer = new RecordingRenderer();
+  const edits: PropertyEdit[] = [];
+  const grid = new PropertyGrid()
+    .sections([controlSection()])
+    .values({ name: "Command1" })
+    .onEdit((edit) => edits.push(edit));
+  const mounted = grid.mount(renderer, "root");
+  const name = editor(grid, "(Name)") as Input;
+  renderer.emit({ type: "focus", id: name.id, focused: true });
+  renderer.emit({ type: "input", id: name.id, value: "Oops" });
+  key(renderer, name.id, "Escape", { inText: true });
+  expect(name.getValue()).toBe("Command1");
+  expect(edits).toEqual([
+    { key: "name", value: "Oops", phase: "preview" },
+    { key: "name", value: "Command1", phase: "cancel" },
+  ]);
+  expect(renderer.focusRequests.at(-1)?.id).toBe(body(grid).id);
+  // The blur's change event on a restored field is not an edit.
+  renderer.emit({ type: "change", id: name.id, value: "Command1", checked: null });
+  expect(edits).toHaveLength(2);
+  mounted.dispose();
+});
+
+// ── Selection & keyboard ────────────────────────────────────────────────
+
+test("MIXED rows render blank and the selected key survives a rebuild", () => {
   const selected = signal<string | null>(null);
   const sections = signal<readonly PropertySection[]>([controlSection()]);
-  const mixed = signal<ReadonlySet<string>>(new Set(["width", "enabled"]));
   const grid = new PropertyGrid()
     .bindSections(sections)
     .values({ name: "Command1", enabled: true, width: 100 })
-    .bindMixed(mixed)
+    .bindMixed(signal<ReadonlySet<string>>(new Set(["width", "enabled"])))
     .bindSelectedKey(selected);
   const mounted = grid.mount(new RecordingRenderer(), "root");
-  const [name, , enabled, width] = allEditors(grid);
-  expect((width as Input).getValue()).toBe("");
-  expect((enabled as Checkbox).isChecked()).toBe(false);
-  expect((name as Input).getValue()).toBe("Command1");
+  expect((editor(grid, "Width") as Input).getValue()).toBe("");
+  expect((editor(grid, "Enabled") as Select).getValue()).toBe("");
+  expect((editor(grid, "(Name)") as Input).getValue()).toBe("Command1");
 
   expect(grid.focusRow("width")).toBe(true);
   expect(selected.get()).toBe("width");
-  const rows = grid.childNodes.filter((n) => n.childNodes.length > 1);
-  const widthRow = rows.find((n) => n.childNodes[0]?.state.content.text === "Width")!;
-  expect(widthRow.state.semantics.selected).toBe(true);
-  expect(
-    rows.find((n) => n.childNodes[0]?.state.content.text === "(Name)")!.state.semantics.selected,
-  ).toBe(false);
+  const nameCell = (label: string) => row(grid, label)!.childNodes[0]!;
+  expect(nameCell("Width").state.semantics.selected).toBe(true);
+  expect(nameCell("(Name)").state.semantics.selected).toBe(false);
 
-  // Same key in the next object → still selected, still highlighted.
   sections.set([{ ...controlSection(), id: "control2" }]);
   expect(selected.get()).toBe("width");
-  const widthRow2 = grid.childNodes.find((n) => n.childNodes[0]?.state.content.text === "Width")!;
-  expect(widthRow2).not.toBe(widthRow);
-  expect(widthRow2.state.semantics.selected).toBe(true);
+  expect(nameCell("Width").state.semantics.selected).toBe(true);
 
-  // The key vanishes with the object → the selection clears.
-  sections.set([
-    { id: "form", label: "Form", specs: [{ key: "caption", label: "Caption", kind: "text" }] },
-  ]);
+  sections.set([{ id: "form", specs: [{ key: "caption", label: "Caption", kind: "text" }] }]);
   expect(selected.get()).toBeNull();
   expect(grid.focusRow("nope")).toBe(false);
   mounted.dispose();
 });
 
-test("PropertyGrid focusRow with typed text seeds the editor and previews once", () => {
+test("focusRow with typed text seeds the editor and previews once", () => {
   const renderer = new RecordingRenderer();
   const edits: PropertyEdit[] = [];
   const grid = new PropertyGrid()
@@ -355,8 +459,7 @@ test("PropertyGrid focusRow with typed text seeds the editor and previews once",
     .onEdit((edit) => edits.push(edit));
   const mounted = grid.mount(renderer, "root");
   expect(grid.focusRow("name", "G")).toBe(true);
-  const [name] = allEditors(grid);
-  expect((name as Input).getValue()).toBe("G");
+  expect((editor(grid, "(Name)") as Input).getValue()).toBe("G");
   expect(edits).toEqual([{ key: "name", value: "G", phase: "preview" }]);
   expect(grid.selectedKey()).toBe("name");
   // A readonly row has no editor to focus.
@@ -364,62 +467,139 @@ test("PropertyGrid focusRow with typed text seeds the editor and previews once",
   mounted.dispose();
 });
 
-test("PropertyGrid rows never take the press: a checkbox inside keeps its own click", () => {
+test("rows select on pointer-down and never take the press from their controls", () => {
   const selected = signal<string | null>(null);
-  const grid = new PropertyGrid()
-    .sections([controlSection()])
-    .values({ enabled: true })
-    .bindSelectedKey(selected);
+  const grid = new PropertyGrid().sections([controlSection()]).bindSelectedKey(selected);
   const renderer = new RecordingRenderer();
   const mounted = grid.mount(renderer, "root");
-  const enabled = allEditors(grid).find((n) => n instanceof Checkbox)!;
-  const walk = (n: WidgetNode): WidgetNode[] => [n, ...n.childNodes.flatMap(walk)];
-  // No ancestor of the checkbox inside the grid may register a press handler.
+  const enabled = editor(grid, "Enabled")!;
   const ancestors = walk(grid).filter((n) => walk(n).includes(enabled) && n !== enabled);
   expect(ancestors.some((n) => n.state.interactions.press)).toBe(false);
-  // A pointer-down on the row still selects its key.
-  const row = ancestors[ancestors.length - 1]!;
-  renderer.emit({
-    type: "pointer",
-    id: row.id,
-    phase: "down",
-    pointerId: 1,
-    pointerType: "mouse",
-    primary: true,
-    button: 0,
-    buttons: 1,
-    clientX: 0,
-    clientY: 0,
-    pressure: 0.5,
-    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
-    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-  });
+  pointerDown(renderer, row(grid, "Enabled")!.id);
   expect(selected.get()).toBe("enabled");
+  // Selection paints the NAME cell only.
+  expect(row(grid, "Enabled")!.childNodes[0]!.state.semantics.selected).toBe(true);
+  expect(row(grid, "Enabled")!.childNodes[1]!.state.semantics.selected).toBeUndefined();
   mounted.dispose();
 });
 
-test("PropertyGrid without bindSelectedKey keeps rows exactly as before (Burst)", () => {
-  const grid = new PropertyGrid().sections([fillSection()]);
-  const rows = grid.childNodes.filter((n) => n.childNodes.length > 1);
-  expect(rows.length).toBe(3);
-  for (const row of rows) {
-    expect(row.state.semantics.selected).toBeUndefined();
-    expect(row.state.interactions.pointer).toBeFalsy();
-    expect(row.childNodes[0]!.state.interactions.press).toBeFalsy();
-  }
-  // Binding later rebuilds the rows with selection tracking.
-  grid.bindSelectedKey(signal<string | null>(null));
-  const tracked = grid.childNodes.filter((n) => n.childNodes.length > 1);
-  expect(tracked[0]!.state.semantics.selected).toBe(false);
-  expect(tracked[0]!.childNodes[0]!.state.interactions.press).toBe(true);
+test("Up/Down/Home/End move the selected row; arrows in a text field stay there", () => {
+  const renderer = new RecordingRenderer();
+  const grid = new PropertyGrid().sections([controlSection()]);
+  const mounted = grid.mount(renderer, "root");
+  const id = body(grid).id;
+  key(renderer, id, "ArrowDown");
+  expect(grid.selectedKey()).toBe("name");
+  key(renderer, id, "ArrowDown");
+  expect(grid.selectedKey()).toBe("caption");
+  key(renderer, id, "End");
+  expect(grid.selectedKey()).toBe("backColor");
+  key(renderer, id, "ArrowUp");
+  expect(grid.selectedKey()).toBe("width");
+  key(renderer, id, "Home");
+  expect(grid.selectedKey()).toBe("name");
+  // Inside a text field the arrows belong to the caret.
+  key(renderer, editor(grid, "(Name)")!.id, "ArrowDown", { inText: true });
+  expect(grid.selectedKey()).toBe("name");
+  // From a dropdown they move the row and bring focus back to the grid.
+  key(renderer, editor(grid, "Enabled")!.id, "ArrowDown");
+  expect(grid.selectedKey()).toBe("caption");
+  expect(renderer.focusRequests.at(-1)?.id).toBe(id);
+  mounted.dispose();
 });
 
-test("PropertyGrid font/list rows summarise their scalar value; path rows add a picker", async () => {
+test("Enter, F2 and Tab go into the selected value; typing starts a text edit", () => {
+  const renderer = new RecordingRenderer();
+  const edits: PropertyEdit[] = [];
+  const grid = new PropertyGrid()
+    .sections([controlSection()])
+    .values({ name: "Command1", width: 100 })
+    .onEdit((edit) => edits.push(edit));
+  const mounted = grid.mount(renderer, "root");
+  const id = body(grid).id;
+  // Tab with nothing selected lands on the first row's value.
+  key(renderer, id, "Tab");
+  expect(grid.selectedKey()).toBe("name");
+  expect(renderer.focusRequests.at(-1)?.id).toBe(editor(grid, "(Name)")!.id);
+  key(renderer, id, "End");
+  key(renderer, id, "ArrowUp");
+  key(renderer, id, "Enter");
+  expect(renderer.focusRequests.at(-1)?.id).toBe(editor(grid, "Width")!.id);
+  key(renderer, id, "ArrowUp");
+  key(renderer, id, "ArrowUp");
+  key(renderer, id, "F2");
+  expect(renderer.focusRequests.at(-1)?.id).toBe(editor(grid, "Enabled")!.id);
+  key(renderer, id, "ArrowUp");
+  key(renderer, id, "ArrowUp");
+  key(renderer, id, "ArrowUp");
+  key(renderer, id, "Z");
+  expect((editor(grid, "(Name)") as Input).getValue()).toBe("Z");
+  expect(edits).toEqual([{ key: "name", value: "Z", phase: "preview" }]);
+  mounted.dispose();
+});
+
+// ── Bold, divider, description ─────────────────────────────────────────
+
+test("values that differ from their defaults are bold; without defaults nothing is", () => {
+  const grid = new PropertyGrid()
+    .sections([controlSection()])
+    .values({ name: "Command1", caption: "Go", width: 100, enabled: true });
+  const weight = (label: string) => editor(grid, label)!.state.paint.typography?.weight;
+  expect(weight("Caption")).toBe("normal");
+  grid.defaults({ caption: "Command1", width: 100, enabled: true });
+  expect(weight("Caption")).toBe("bold");
+  expect(weight("Width")).toBe("normal");
+  expect(weight("Enabled")).toBe("normal");
+  // No default at all (the identifier) counts as set.
+  expect(weight("(Name)")).toBe("bold");
+});
+
+test("the column divider drags the name width on every row and persists it", () => {
+  const store = new Map<string, string>();
+  setPersistentValueStore({
+    read: (k) => store.get(k) ?? null,
+    write: (k, v) => (store.set(k, v), true),
+  });
+  const renderer = new RecordingRenderer();
+  const grid = new PropertyGrid({ persistKey: "test.grid" }).sections([fillSection()]);
+  const mounted = grid.mount(renderer, "root");
+  expect(grid.nameWidth()).toBe(110);
+  const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
+  drag(renderer, handle.id, "start", 0);
+  drag(renderer, handle.id, "move", 30);
+  expect(grid.nameWidth()).toBe(140);
+  expect(row(grid, "Type")!.childNodes[0]!.state.layout.width).toEqual({ unit: "px", value: 140 });
+  drag(renderer, handle.id, "end", 30);
+  expect(store.get("yore-splitter.test.grid.columns")).toBe("140");
+  mounted.dispose();
+
+  // A second grid under the same key starts at the stored width.
+  expect(new PropertyGrid({ persistKey: "test.grid" }).nameWidth()).toBe(140);
+  expect(new PropertyGrid().setNameWidth(5).nameWidth()).toBe(40);
+});
+
+test("the description pane follows the selection and hides without descriptions", () => {
+  const grid = new PropertyGrid().sections([controlSection()]);
+  const mounted = grid.mount(new RecordingRenderer(), "root");
+  const pane = walk(grid).find((n) => n.state.semantics.label === "Property description")!;
+  expect(pane.state.layout.hidden).toBe(false);
+  grid.focusRow("caption");
+  expect(labels(pane)).toEqual(["Caption", "Shown text."]);
+  grid.focusRow("name");
+  expect(labels(pane)).toEqual(["(Name)", "Identifier."]);
+  grid.sections([fillSection()]);
+  expect(pane.state.layout.hidden).toBe(true);
+  mounted.dispose();
+});
+
+// ── F3 kinds ────────────────────────────────────────────────────────────
+
+test("font/list rows summarise their scalar value; path rows add a picker", async () => {
   const picks: string[] = [];
   const edits: PropertyEdit[] = [];
   const grid = new PropertyGrid()
-    .pickPath(async (key, current) => {
-      picks.push(`${key}:${current}`);
+    .pickPath(async (k, current) => {
+      picks.push(`${k}:${current}`);
       return "/Home/Pictures/cat.png";
     })
     .onEdit((edit) => edits.push(edit))
@@ -446,22 +626,12 @@ test("PropertyGrid font/list rows summarise their scalar value; path rows add a 
   const text = labels(grid);
   expect(text).toContain("Geist Mono, 18px, Bold");
   expect(text).toContain("(2 items)");
-  const [path] = editors(grid);
-  expect((path as Input).getValue()).toBe("/old.png");
-  const browse = findByLabel(grid, "Choose Picture");
+  expect((editor(grid, "Picture") as Input).getValue()).toBe("/old.png");
+  const browse = walk(grid).find((n) => n.state.semantics.label === "Choose Picture");
   expect(browse).toBeDefined();
   const renderer = new RecordingRenderer();
   const mounted = grid.mount(renderer, "root");
-  renderer.emit({
-    type: "press",
-    id: browse!.id,
-    button: 0,
-    clientX: 0,
-    clientY: 0,
-    clickCount: 1,
-    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
-    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-  });
+  press(renderer, browse!.id);
   await Promise.resolve();
   await Promise.resolve();
   expect(picks).toEqual(["picture:/old.png"]);
@@ -473,19 +643,10 @@ test("PropertyGrid font/list rows summarise their scalar value; path rows add a 
   mounted.dispose();
 });
 
-test("PropertyGrid path rows without a picker are a plain field", () => {
+test("path rows without a picker are a plain field", () => {
   const grid = new PropertyGrid()
     .sections([{ id: "all", specs: [{ key: "p", label: "Picture", kind: "path" }] }])
     .values({ p: "/x.png" });
-  expect(findByLabel(grid, "Choose Picture")).toBeUndefined();
-  expect((editors(grid)[0] as Input).getValue()).toBe("/x.png");
+  expect(walk(grid).some((n) => n.state.semantics.label === "Choose Picture")).toBe(false);
+  expect((editor(grid, "Picture") as Input).getValue()).toBe("/x.png");
 });
-
-function findByLabel(node: WidgetNode, label: string): WidgetNode | undefined {
-  if (node.state.semantics.label === label) return node;
-  for (const child of node.childNodes) {
-    const hit = findByLabel(child, label);
-    if (hit) return hit;
-  }
-  return undefined;
-}

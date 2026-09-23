@@ -1,11 +1,30 @@
-// Retained PropertyGrid widget (Wrench roadmap I8).
+// Retained PropertyGrid widget (Wrench roadmap I8) — the classic property grid.
 //
-// A two-column name/value inspector over a typed spec: the caller hands in a
-// reactive list of SECTIONS (each a caption band plus its property rows) and a
+// A dense two-column name/value inspector over a typed spec: the caller hands
+// in a reactive list of SECTIONS (a category and its property rows) and a
 // reactive record of VALUES, and gets back immutable `{ key, value, phase }`
 // edits. No getters/setters cross the boundary — a row is described, never
 // wired, so the same description drives an undo step, a script verb, or a
 // generated object model.
+//
+// The look is the Visual Studio / VB6 Properties window translated into the
+// desktop's tokens, and it is the widget's DEFAULT — no consumer styles a row:
+//   - 20px rows with 1px gridlines, a narrow shaded gutter on the left, and a
+//     name column the user resizes by dragging its divider (persisted per
+//     `persistKey`);
+//   - the selected row's NAME cell filled with the accent, its value untouched;
+//   - values that differ from their defaults (`bindDefaults`) in bold,
+//     read-only values dimmed, colours as a swatch plus their hex;
+//   - a labelled section becomes a full-width shaded CATEGORY row with an
+//     expand/collapse chevron and its `tools` on the right;
+//   - a description pane under a splitter — the selected property's name in
+//     bold and its `description` — whenever any row carries one.
+// Every value cell IS its editor, borderless in the cell: a text field, a
+// number field, a dropdown (enum, and True/False for booleans), a colour
+// swatch that opens `ColorPicker`, and the "…" popovers for font and list
+// rows. The grid is one Tab stop: Up/Down/Home/End/PageUp/PageDown move the
+// selected row, Enter/F2/Tab go into its value, typing starts a text edit,
+// Escape in an editor cancels it and comes back to the grid.
 //
 // The two signals are deliberately separate. Structure rebuilds only when the
 // SECTIONS change; a values-only push updates each editor in place through its
@@ -17,26 +36,22 @@
 // and disposes them when the sections list is replaced. Build them fresh per
 // push — do not pass a long-lived host.
 //
-// Shipped kinds: `number`, `enum`, `color` (Burst) plus `text`, `multiline`,
-// `boolean` and `readonly` (Wrench's Properties window, plan F2) and `font`,
-// `list` and `path` (Wrench F3). The union is additive. A value is always a
-// scalar: a font row's value is `formatPropertyFont`'s string (all five facts
-// in ONE edit, so one undo step), a list row's is its items one per line, and
-// a path row's is the path text. Every spec may carry a `description`; the
-// grid itself is blind to it — a description strip is app composition over the same specs (the app reads the
-// selected key's description). What the grid DOES own for that composition:
-// a bound SELECTED KEY (the row the user is on — it survives a sections
-// rebuild when the key still exists, which is what makes a property "sticky"
-// across object changes), `focusRow(key, typed?)` for type-to-edit, a set of
-// and MIXED keys whose rows render blank (a multi-selection whose values
-// differ).
+// Kinds: `number`, `enum`, `color`, `text`, `multiline`, `boolean`,
+// `readonly`, `font`, `list`, `path`. The union is additive. A value is always
+// a scalar: a font row's value is `formatPropertyFont`'s string (all five
+// facts in ONE edit, so one undo step), a list row's is its items one per
+// line, and a path row's is the path text.
 //
-// The color row is a `ColorPicker` (roadmap I9) — the swatch button whose
-// popover carries the palette, the theme tokens and a hex field. It is the one
-// editor that can also ABANDON a gesture, which is where `phase: "cancel"`
-// comes from: a caller that applied previews puts them back, and records no
-// undo step for a choice the user never made.
+// The colour row is a `ColorPicker` (roadmap I9) and, with the text-shaped
+// editors, one of the editors that can ABANDON a gesture, which is where
+// `phase: "cancel"` comes from: a caller that applied previews puts them back,
+// and records no undo step for a choice the user never made.
 
+import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
+import {
+  readPersistentValue,
+  writePersistentValue,
+} from "../../platform/renderer/persistent-storage.ts";
 import { computed, effect, signal, untrack, type ReadSignal, type Signal } from "../reactive.ts";
 import {
   describePropertyFont,
@@ -46,7 +61,6 @@ import {
   type PropertyFont,
 } from "../property-font.ts";
 import { Button } from "./button.ts";
-import type { WidgetNode } from "../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { ColorPicker } from "./color-picker.ts";
@@ -54,17 +68,21 @@ import { FormRow } from "./form-row.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
-import { SectionHeader } from "./section-header.ts";
+import { Label } from "./label.ts";
 import { Select } from "./select.ts";
 import type { SelectOption } from "./select-types.ts";
 import { Span } from "./span.ts";
+import { SplitView } from "./split-view.ts";
 import { TextArea } from "./text-area.ts";
 import type { TextControl } from "./text-control.ts";
 import {
-  type StyleRefinement,
+  type DragSample,
   type Widget,
   accentColor,
+  buttonColor,
   foregroundColor,
+  inputColor,
+  transparentColor,
   windowColor,
 } from "./widget.ts";
 
@@ -77,7 +95,7 @@ export type PropertyValues = Readonly<Record<string, PropertyValue>>;
 interface PropertySpecBase {
   readonly key: string;
   readonly label: string;
-  /** Shown by a description strip the app composes — the grid does not read it. */
+  /** Shown in the grid's description pane while the row is selected. */
   readonly description?: string;
 }
 
@@ -86,12 +104,12 @@ export interface TextPropertySpec extends PropertySpecBase {
   readonly kind: "text";
 }
 
-/** A multi-line text row — an auto-growing text area. */
+/** A multi-line text row — one line at rest, growing while it is edited. */
 export interface MultilinePropertySpec extends PropertySpecBase {
   readonly kind: "multiline";
 }
 
-/** An on/off row — a checkbox that commits on every toggle. */
+/** An on/off row — a True/False dropdown that commits on every pick. */
 export interface BooleanPropertySpec extends PropertySpecBase {
   readonly kind: "boolean";
 }
@@ -101,7 +119,7 @@ export interface ReadonlyPropertySpec extends PropertySpecBase {
   readonly kind: "readonly";
 }
 
-/** A numeric row — a spinner honouring the spec's bounds. */
+/** A numeric row — a number field honouring the spec's bounds. */
 export interface NumberPropertySpec extends PropertySpecBase {
   readonly kind: "number";
   readonly min?: number;
@@ -109,7 +127,7 @@ export interface NumberPropertySpec extends PropertySpecBase {
   readonly step?: number;
 }
 
-/** A closed choice — rendered as the OS `Select`. */
+/** A closed choice — a dropdown over the options. */
 export interface EnumPropertySpec extends PropertySpecBase {
   readonly kind: "enum";
   readonly options: readonly SelectOption[];
@@ -117,7 +135,7 @@ export interface EnumPropertySpec extends PropertySpecBase {
 
 /** A color row — a swatch the user opens to pick a `#rrggbb`. With `unset`,
  *  the row also offers that label as a way to clear the value: it commits the
- *  empty string, and an empty (or missing) value dims the swatch. Wrench's
+ *  empty string, and an empty (or missing) value shows the label. Wrench's
  *  "theme" colours ride on it — `""` means "follow the theme tokens". */
 export interface ColorPropertySpec extends PropertySpecBase {
   readonly kind: "color";
@@ -158,67 +176,127 @@ export type PropertySpec =
   | ListPropertySpec
   | PathPropertySpec;
 
-/** One caption band and the rows under it. `content` is the composition slot
- *  for the affordances a property row cannot express (an align bar, a row of
- *  style chips, a button) — not a styling escape hatch. */
+/** One category and the rows under it. `content` is the composition slot for
+ *  the affordances a property row cannot express (an align bar, a row of style
+ *  chips, a button) — not a styling escape hatch. */
 export interface PropertySection {
+  /** Stable identity: a collapsed category stays collapsed across pushes. */
   readonly id: string;
-  /** Omitted → the rows sit flush, with no caption. */
+  /** Omitted → the rows sit flush, with no category row. */
   readonly label?: string;
-  /** `band` (default) is the uppercase caption that opens a group; `item`
-   *  is the plain bold header of one repeated entry inside a group. */
-  readonly header?: "band" | "item";
-  /** Trailing header affordances (Burst's Effects "+ Add"). */
+  /** Right-hand affordances on the category row (Burst's "+ Add", an
+   *  effect's move/remove buttons). */
   readonly tools?: readonly Widget[];
   readonly specs?: readonly PropertySpec[];
-  /** Extra content below the rows. */
+  /** Extra content below the rows, inside the category. */
   readonly content?: readonly Widget[];
 }
 
 /** `preview` fires continuously while a value is being dragged or typed;
  *  `commit` fires once when the gesture ends (blur, Enter, a picked option);
- *  `cancel` fires when an editor that can be dismissed was (the color popover's
- *  Escape or click-away) and carries the value the gesture STARTED with, so a
- *  caller that has been applying previews can restore it. Only editors that can
- *  be abandoned ever emit it — a number field never does. */
+ *  `cancel` fires when an editor that can be abandoned was (Escape in a text
+ *  field, the colour or "…" popover dismissed) and carries the value the
+ *  gesture STARTED with, so a caller that has been applying previews can
+ *  restore it. */
 export interface PropertyEdit {
   readonly key: string;
   readonly value: PropertyValue;
   readonly phase: "preview" | "commit" | "cancel";
 }
 
-const COLOR_WIDTH = 44;
-const COLOR_HEIGHT = 22;
+export interface PropertyGridOptions {
+  /** Persists the name column's width (`yore-splitter.<key>.columns`) and the
+   *  description pane's height (`yore-splitter.<key>.description`). */
+  readonly persistKey?: string;
+}
+
+const ROW_HEIGHT = 20;
+const GUTTER = 12;
+const NAME_WIDTH = 110;
+const NAME_MIN = 40;
+const VALUE_MIN = 48;
+const SWATCH_WIDTH = 20;
+const SWATCH_HEIGHT = 12;
 const NUMBER_WIDTH = 64;
 const SELECT_MIN_WIDTH = 92;
+const BOOLEAN_OPTIONS: readonly SelectOption[] = [
+  { value: "true", label: "True" },
+  { value: "false", label: "False" },
+];
+
+/** The gutter and category shading — a wash over the grid's field colour, so
+ *  it flips with the theme. */
+const shade = () => foregroundColor(0.07);
+const gridline = () => foregroundColor(0.12);
+
+interface RowEntry {
+  readonly key: string;
+  readonly section: string;
+  readonly row: Box;
+  readonly spec: PropertySpec;
+}
 
 export class PropertyGrid extends Box {
   readonly #sections: Signal<readonly PropertySection[]> = signal<readonly PropertySection[]>([]);
   readonly #values: Signal<PropertyValues> = signal<PropertyValues>({});
-  readonly #built: WidgetNode[] = [];
+  readonly #defaults: Signal<PropertyValues | null> = signal<PropertyValues | null>(null);
   readonly #mixed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
+  readonly #collapsed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
+  readonly #selected: Signal<string | null> = signal<string | null>(null);
+  readonly #nameWidth: Signal<number>;
+  readonly #rowList: Signal<readonly RowEntry[]> = signal<readonly RowEntry[]>([]);
+  readonly #persistKey: string | undefined;
+  /** The scrolling, focusable body — the grid's one Tab stop. */
+  readonly #body: Box;
+  readonly #rows: Box;
+  readonly #built: Widget[] = [];
   /** Row editors by key, for focusRow — rebuilt with the sections. */
   readonly #editors = new Map<string, Widget>();
-  /** Rows read this one; a bound external signal is mirrored both ways so
-   *  binding after the rows were built still reaches them. */
-  readonly #selected: Signal<string | null> = signal<string | null>(null);
   #selectedSource: Signal<string | null> | null = null;
   #onEdit: ((edit: PropertyEdit) => void) | null = null;
   #pickPath: ((key: string, current: string) => Promise<string | null>) | null = null;
   /** The row currently taking keystrokes. Its values echo must not replace them. */
   #draftKey: string | null = null;
 
-  /** Undo/redo discarded the in-progress digits. The next values push must show
-   *  the restored document, not the preview those keys would commit again. */
-  abandonDraft(): void {
-    if (this.#draftKey === null) return;
-    this.#draftKey = null;
-    this.#values.set({ ...this.#values.get() });
-  }
-
-  constructor() {
+  constructor(opts: PropertyGridOptions = {}) {
     super();
-    this.flexCol().gap(4).padX(8).padY(6);
+    this.#persistKey = opts.persistKey;
+    const stored = this.#persistKey
+      ? Number.parseFloat(readPersistentValue(`yore-splitter.${this.#persistKey}.columns`) ?? "")
+      : Number.NaN;
+    this.#nameWidth = signal(Number.isFinite(stored) ? Math.max(NAME_MIN, stored) : NAME_WIDTH);
+
+    this.#rows = new Box().flexCol().relative().minW(0).bg(inputColor()).noSelect();
+    this.#body = new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .minW(0)
+      .scrollY()
+      .thinScrollbar()
+      .bg(inputColor())
+      .semantics({ role: "grid", focusable: true, label: "Properties" })
+      .focusStop()
+      .focusStyle((style) => style.outline(accentColor(0.45), 1, -1, "dashed"))
+      .onKeyEvent((event) => this.#onKey(event))
+      .child(this.#rows);
+
+    const description = this.#descriptionPane();
+    const hasDescriptions = computed(() =>
+      this.#sections.get().some((s) => s.specs?.some((spec) => spec.description !== undefined)),
+    );
+    const split = new SplitView(this.#body, description, {
+      axis: "y",
+      mode: "px",
+      fixedPane: "b",
+      defaultPx: 64,
+      min: 36,
+      max: 220,
+      dividerColor: foregroundColor(0.2),
+      persistKey: this.#persistKey ? `${this.#persistKey}.description` : undefined,
+    }).bindShowB(hasDescriptions);
+
+    this.flexCol().grow().minH(0).minW(0).size(14).child(split);
     this.own(
       effect(() => {
         const sections = this.#sections.get();
@@ -228,6 +306,14 @@ export class PropertyGrid extends Box {
       }),
     );
     this.own(() => this.#disposeBuilt());
+  }
+
+  /** Undo/redo discarded the in-progress digits. The next values push must show
+   *  the restored document, not the preview those keys would commit again. */
+  abandonDraft(): void {
+    if (this.#draftKey === null) return;
+    this.#draftKey = null;
+    this.#values.set({ ...this.#values.get() });
   }
 
   sections(list: readonly PropertySection[]): this {
@@ -246,6 +332,18 @@ export class PropertyGrid extends Box {
 
   bindValues(values: ReadSignal<PropertyValues>): this {
     return this.own(effect(() => this.values(values.get())));
+  }
+
+  /** Each key's default. A row whose value differs is drawn in bold (a key
+   *  with no default counts as set, as `(Name)` does in VB6). Without
+   *  defaults nothing is bold. */
+  defaults(values: PropertyValues | null): this {
+    this.#defaults.set(values);
+    return this;
+  }
+
+  bindDefaults(values: ReadSignal<PropertyValues | null>): this {
+    return this.own(effect(() => this.defaults(values.get())));
   }
 
   onEdit(handler: (edit: PropertyEdit) => void): this {
@@ -273,28 +371,43 @@ export class PropertyGrid extends Box {
     return this.own(effect(() => this.mixed(keys.get())));
   }
 
-  /** The row the user is on. The grid writes it when a row's editor takes
-   *  focus or its label is pressed; the caller may write it too. A sections
-   *  rebuild keeps the highlight on the same key when that key still exists
-   *  (nothing is focused by a rebuild), so a property stays selected while
-   *  the inspected object changes. */
+  /** The row the user is on, mirrored both ways. A sections rebuild keeps the
+   *  selection on the same key when that key still exists (nothing is focused
+   *  by a rebuild), so a property stays selected while the inspected object
+   *  changes — the "sticky" property. */
   bindSelectedKey(value: Signal<string | null>): this {
-    // Row selection is opt-in: a grid nobody asked to track (Burst's) keeps
-    // its rows exactly as they were — no highlight, no label-to-editor focus.
-    const rebuild = this.#selectedSource === null;
     this.#selectedSource = value;
-    this.own(effect(() => this.#selected.set(value.get())));
-    if (rebuild) untrack(() => this.#rebuild(this.#sections.get()));
-    return this;
-  }
-
-  #select(key: string | null): void {
-    this.#selected.set(key);
-    this.#selectedSource?.set(key);
+    return this.own(effect(() => this.#selected.set(value.get())));
   }
 
   selectedKey(): string | null {
     return this.#selected.get();
+  }
+
+  /** Whether a category is collapsed. */
+  isCollapsed(sectionId: string): boolean {
+    return this.#collapsed.get().has(sectionId);
+  }
+
+  /** Collapse or expand a category. */
+  setCollapsed(sectionId: string, collapsed: boolean): this {
+    const next = new Set(this.#collapsed.get());
+    if (collapsed) next.add(sectionId);
+    else next.delete(sectionId);
+    this.#collapsed.set(next);
+    return this;
+  }
+
+  /** The name column's width, in px. */
+  nameWidth(): number {
+    return this.#nameWidth.get();
+  }
+
+  /** Set the name column's width (clamped) and persist it. */
+  setNameWidth(width: number): this {
+    this.#applyNameWidth(width);
+    this.#persistNameWidth();
+    return this;
   }
 
   /** Focus a row's editor. With `typed`, a text-shaped editor (text, multiline,
@@ -305,11 +418,17 @@ export class PropertyGrid extends Box {
     const editor = this.#editors.get(key);
     if (!editor) return false;
     this.#select(key);
+    this.#reveal(key);
     if (typed !== undefined && isTextControl(editor)) {
       editor.editValue(typed, typed.length, typed.length);
     }
     editor.focus();
     return true;
+  }
+
+  #select(key: string | null): void {
+    this.#selected.set(key);
+    this.#selectedSource?.set(key);
   }
 
   #emit(key: string, value: PropertyValue, phase: PropertyEdit["phase"]): void {
@@ -320,91 +439,291 @@ export class PropertyGrid extends Box {
     while (this.#built.length) this.#built.pop()?.dispose();
   }
 
+  // ── Structure ─────────────────────────────────────────────────────────
+
   #rebuild(sections: readonly PropertySection[]): void {
     this.#disposeBuilt();
     this.#editors.clear();
-    const live = new Set<string>();
+    const rows: RowEntry[] = [];
     for (const section of sections) {
-      if (section.label !== undefined || section.tools?.length) {
-        this.#built.push(this.#header(section));
-      }
+      const open = computed(() => !this.#collapsed.get().has(section.id));
+      const items = new Box().flexCol().bindVisible(open);
       for (const spec of section.specs ?? []) {
-        live.add(spec.key);
-        this.#built.push(this.#row(spec));
+        const row = this.#row(spec);
+        rows.push({ key: spec.key, section: section.id, row, spec });
+        items.child(row);
       }
-      for (const widget of section.content ?? []) this.#built.push(widget);
+      for (const widget of section.content ?? []) items.child(contentRow(widget));
+      const group = new Box().flexCol();
+      if (section.label !== undefined || section.tools?.length) {
+        group.child(this.#category(section, open));
+      }
+      this.#built.push(group.child(items));
     }
-    this.replaceChildren(this.#built);
+    this.#rows.replaceChildren(this.#built);
+    this.#rowList.set(rows);
     // A selected key that left with the old sections is not carried over.
     const selected = this.#selected.get();
-    if (selected !== null && !live.has(selected)) this.#select(null);
+    if (selected !== null && !rows.some((r) => r.key === selected)) this.#select(null);
   }
 
-  #header(section: PropertySection): Box {
-    const label = section.label ?? "";
-    const box = new Box().flexRow().items("center").justify("between");
-    if (section.header === "item") {
-      box.mT(4).weight(700).child(new Span(label));
-    } else {
-      box
-        .mT(6)
-        .padT(4)
-        .borderTop(foregroundColor(0.12))
-        .uppercase()
-        .opacity(0.6)
-        .child(new SectionHeader(label).letterSpacing(0.04));
-    }
-    for (const tool of section.tools ?? []) box.child(tool);
-    return box;
-  }
-
-  #row(spec: PropertySpec): FormRow {
-    const control = this.#editor(spec);
-    const editable = spec.kind !== "readonly";
-    const row = new FormRow(spec.label, control, {
-      labelWidth: "auto",
-      labelAlign: "left",
-      justify: "between",
-      align: "center",
-      gap: 8,
-    });
-    row.labelWidget.opacity(0.8);
-    if (editable) this.#editors.set(spec.key, Array.isArray(control) ? control[0]! : control);
-    if (this.#selectedSource === null) return row;
-    const selected = computed(() => this.#selected.get() === spec.key);
-    // Selecting on pointer-down, not with onClick: a press handler on the
-    // row would make the ROW the renderer's press target for every click
-    // inside it, and a checkbox (which has no press handler of its own)
-    // would never see its toggle.
-    row
-      .selected(selected, (style: StyleRefinement) => style.bg(accentColor(0.12)))
-      .onPointer((sample) => {
-        if (sample.phase === "down") this.#select(spec.key);
+  #category(section: PropertySection, open: ReadSignal<boolean>): Box {
+    const chevron = new Icon("chevron-down").w(12).h(12).flexNone().opacity(0.7);
+    chevron.own(effect(() => chevron.name(open.get() ? "chevron-down" : "chevron-right")));
+    const toggle = new GhostButton()
+      .flexRow()
+      .items("center")
+      .gap(2)
+      .grow()
+      .minW(0)
+      .h(ROW_HEIGHT)
+      .padL(0)
+      .padR(4)
+      .padY(0)
+      .justify("start")
+      .noBorder()
+      .bg(transparentColor())
+      .hover((s) => s.bg(transparentColor()))
+      .active((s) => s.bg(transparentColor()))
+      .focusStyle((s) => s.outline(accentColor(0.45), 1, -1, "dashed"))
+      .ariaLabel(section.label ?? "")
+      .children([chevron, new Span(section.label ?? "").weight(700).ellipsis().minW(0)])
+      .onClick(() => {
+        this.setCollapsed(section.id, open.get());
       });
-    const editor = this.#editors.get(spec.key);
-    if (editor) {
-      if (isTextControl(editor)) editor.onFocus(() => this.#select(spec.key));
-      row.labelWidget.onClick(() => {
-        editor.focus();
-      });
-    }
+    toggle.own(effect(() => toggle.semantics({ expanded: open.get() })));
+    const row = new Box()
+      .flexRow()
+      .items("center")
+      .minH(ROW_HEIGHT)
+      .padR(2)
+      .gap(2)
+      .bg(shade())
+      .borderBottom(gridline())
+      .child(toggle);
+    for (const tool of section.tools ?? []) row.child(tool.flexNone());
     return row;
   }
+
+  #row(spec: PropertySpec): Box {
+    const key = spec.key;
+    const selected = computed(() => this.#selected.get() === key);
+    const name = new Box()
+      .flexRow()
+      .items("center")
+      .flexNone()
+      .relative()
+      .bindWidth(this.#nameWidth)
+      .minH(ROW_HEIGHT)
+      .padX(4)
+      .boxBorder()
+      .bg(inputColor())
+      .borderRight(gridline())
+      .borderBottom(gridline())
+      .semantics({ role: "gridcell" })
+      .selectedSolid(selected)
+      .children([new Span(spec.label).ellipsis().minW(0), this.#columnHandle()]);
+    const control = this.#editor(spec);
+    const value = new Box()
+      .flexRow()
+      .items("center")
+      .grow()
+      .minW(0)
+      .minH(ROW_HEIGHT)
+      .boxBorder()
+      .bg(inputColor())
+      .borderBottom(gridline())
+      .semantics({ role: "gridcell" })
+      .children(Array.isArray(control) ? control : [control]);
+    if (spec.kind !== "readonly") {
+      this.#editors.set(key, Array.isArray(control) ? control[0]! : control);
+    }
+    // Selecting on pointer-down, never with onClick: a press handler on the
+    // row would make the ROW the renderer's press target for every click
+    // inside it, starving the value cell's own controls.
+    return new Box()
+      .flexRow()
+      .items("stretch")
+      .padL(GUTTER)
+      .bg(shade())
+      .semantics({ role: "row", label: spec.label })
+      .children([name, value])
+      .onPointer((sample) => {
+        if (sample.phase === "down") this.#select(key);
+      })
+      .onFocusEvent((event) => {
+        if (event.focused) this.#select(key);
+      });
+  }
+
+  /** The draggable line between the name and value columns, repeated on every
+   *  row so it can be grabbed anywhere down the grid (VS's behaviour). */
+  #columnHandle(): Box {
+    let start = 0;
+    const line = new Box()
+      .absolute()
+      .top(0)
+      .bottom(0)
+      .left(4)
+      .w(1)
+      .noPointer()
+      .bg(transparentColor())
+      .parentHover((s) => s.bg(accentColor(0.6)));
+    return new Box()
+      .absolute()
+      .top(0)
+      .bottom(0)
+      .right(-5)
+      .w(9)
+      .z(1)
+      .touchAction("none")
+      .cursor("col-resize")
+      .child(line)
+      .onDrag((event: DragSample) => {
+        if (event.phase === "start") {
+          start = this.#nameWidth.get();
+          return { type: "prevent-default" };
+        }
+        if (event.phase === "cancel") {
+          this.#applyNameWidth(start);
+          return { type: "consume" };
+        }
+        this.#applyNameWidth(start + event.deltaX);
+        if (event.phase === "move") return { type: "prevent-default" };
+        this.#persistNameWidth();
+        return { type: "consume" };
+      });
+  }
+
+  #applyNameWidth(width: number): void {
+    const total = measured(this.#rows).width;
+    const max = total > 0 ? Math.max(NAME_MIN, total - GUTTER - VALUE_MIN) : Infinity;
+    this.#nameWidth.set(Math.round(Math.min(max, Math.max(NAME_MIN, width))));
+  }
+
+  #persistNameWidth(): void {
+    if (!this.#persistKey) return;
+    writePersistentValue(
+      `yore-splitter.${this.#persistKey}.columns`,
+      String(this.#nameWidth.get()),
+    );
+  }
+
+  #descriptionPane(): Box {
+    const spec = computed(() => {
+      const key = this.#selected.get();
+      return this.#rowList.get().find((r) => r.key === key)?.spec ?? null;
+    });
+    return new Box()
+      .flexCol()
+      .gap(2)
+      .padX(6)
+      .padY(4)
+      .minH(0)
+      .overflow("auto")
+      .bg(buttonColor())
+      .ariaLabel("Property description")
+      .children([
+        new Label().weight(700).bindText(computed(() => spec.get()?.label ?? "")),
+        new Label()
+          .size(13)
+          .color(foregroundColor(0.75))
+          .lineHeight(1.3)
+          .bindText(computed(() => spec.get()?.description ?? "")),
+      ]);
+  }
+
+  // ── Keyboard ──────────────────────────────────────────────────────────
+
+  /** Rows the keyboard can reach: those whose category is open. */
+  #visibleRows(): RowEntry[] {
+    const collapsed = this.#collapsed.get();
+    return this.#rowList.get().filter((r) => !collapsed.has(r.section));
+  }
+
+  #reveal(key: string): void {
+    const entry = this.#rowList.get().find((r) => r.key === key);
+    if (entry && this.isCollapsed(entry.section)) this.setCollapsed(entry.section, false);
+    if (entry?.row.lifecycle === "mounted") entry.row.scrollIntoView();
+  }
+
+  /** Go into the value: text-shaped editors select their text. */
+  #edit(key: string): boolean {
+    const editor = this.#editors.get(key);
+    if (!editor) return false;
+    this.#reveal(key);
+    editor.focus();
+    if (isTextControl(editor)) {
+      const text = editor.getValue();
+      editor.setSelectionRange(0, text.length);
+    }
+    return true;
+  }
+
+  #onKey(event: Extract<WidgetEvent, { type: "key" }>): WidgetEventResponse | void {
+    if (event.kind !== "down" || event.composing) return;
+    const { shift, alt, ctrl, meta } = event.modifiers;
+    const plain = !shift && !alt && !ctrl && !meta;
+    const fromGrid = event.id === this.#body.id;
+    const selected = this.#selected.get();
+
+    // From inside an editor: Escape comes back to the grid (text editors have
+    // already put their value back); arrows move rows unless typing owns them.
+    if (!fromGrid) {
+      if (event.key === "Escape" && plain) {
+        this.#body.focus();
+        return { type: "consume" };
+      }
+      if (event.inText) return;
+    }
+    if (plain && NAV_KEYS.has(event.key)) {
+      const rows = this.#visibleRows();
+      const index = rows.findIndex((r) => r.key === selected);
+      const page = Math.max(1, Math.floor(measured(this.#body).height / ROW_HEIGHT));
+      const next = rows[navigate(event.key, index, rows.length, page)];
+      if (!next) return { type: "consume" };
+      this.#select(next.key);
+      if (next.row.lifecycle === "mounted") next.row.scrollIntoView();
+      if (!fromGrid) this.#body.focus();
+      return { type: "consume" };
+    }
+    if (!fromGrid) return;
+    const first = this.#visibleRows()[0]?.key ?? null;
+    if ((event.key === "Enter" || event.key === "F2") && plain && selected !== null) {
+      return this.#edit(selected) ? { type: "consume" } : undefined;
+    }
+    if (event.key === "Tab" && plain) {
+      const target = selected ?? first;
+      if (target === null) return;
+      this.#select(target);
+      return this.#edit(target) ? { type: "consume" } : undefined;
+    }
+    // Typing on a selected text-shaped row starts editing it with that key.
+    if (selected !== null && event.key.length === 1 && !alt && !ctrl && !meta) {
+      const entry = this.#rowList.get().find((r) => r.key === selected);
+      if (entry && TEXTUAL.has(entry.spec.kind)) {
+        this.focusRow(selected, event.key);
+        return { type: "consume" };
+      }
+    }
+  }
+
+  // ── Editors ───────────────────────────────────────────────────────────
 
   #editor(spec: PropertySpec): Widget | readonly Widget[] {
     switch (spec.kind) {
       case "enum":
-        return this.#enumEditor(spec);
+        return this.#choiceEditor(spec, spec.options, (v) => v);
+      case "boolean":
+        return this.#choiceEditor(spec, BOOLEAN_OPTIONS, (v) => v === "true");
       case "color":
         return this.#colorEditor(spec);
       case "text":
-        return this.#liveEditor(spec, new Input({ bare: true }).w(NUMBER_WIDTH * 2));
+        return this.#liveEditor(spec, cellField(new Input({ bare: true })));
       case "multiline":
-        return this.#liveEditor(spec, new TextArea().autoGrow(4).w(NUMBER_WIDTH * 2));
-      case "boolean":
-        return this.#booleanEditor(spec);
+        return this.#multilineEditor(spec);
       case "readonly":
-        return this.#readonlyRow(spec);
+        return this.#readonlyValue(spec);
       case "font":
         return this.#fontEditor(spec);
       case "list":
@@ -422,15 +741,42 @@ export class PropertyGrid extends Box {
     return this.#values.get()[key];
   }
 
-  #booleanEditor(spec: BooleanPropertySpec): Checkbox {
-    const box = new Checkbox();
-    box.own(effect(() => box.checked(this.#shown(spec.key) === true)));
-    box.onChange((checked) => this.#emit(spec.key, checked, "commit"));
-    return box;
+  /** Whether the row's value differs from its default (VS's "this is set"). */
+  #isSet(key: string): ReadSignal<boolean> {
+    return computed(() => {
+      const defaults = this.#defaults.get();
+      const value = this.#shown(key);
+      if (!defaults || value === undefined) return false;
+      return !(key in defaults && defaults[key] === value);
+    });
   }
 
-  #readonlyRow(spec: ReadonlyPropertySpec): Span {
-    const span = new Span().opacity(0.7).ellipsis();
+  /** A set value is bold at full strength; a default one is regular and a
+   *  step dimmer. The desktop's pixel face has no bold cut and the browser's
+   *  synthesized one is sub-pixel at this size, so the bold is drawn the way
+   *  bitmap UIs drew it: the glyphs doubled one pixel to the right. */
+  #emphasis<T extends Widget>(widget: T, key: string): T {
+    const set = this.#isSet(key);
+    widget.own(
+      effect(() => widget.textShadow(set.get() ? foregroundColor() : transparentColor(), 1, 0, 0)),
+    );
+    return widget
+      .bindWeight(computed(() => (set.get() ? "bold" : "normal")))
+      .bindForeground(
+        computed(() =>
+          set.get() || this.#defaults.get() === null ? foregroundColor() : foregroundColor(0.78),
+        ),
+      );
+  }
+
+  #readonlyValue(spec: ReadonlyPropertySpec): Span {
+    const span = new Span()
+      .grow()
+      .minW(0)
+      .padX(4)
+      .ellipsis()
+      .bindWeight(computed(() => (this.#isSet(spec.key).get() ? "bold" : "normal")))
+      .color(foregroundColor(0.5));
     span.own(
       effect(() => {
         const value = this.#shown(spec.key);
@@ -440,9 +786,13 @@ export class PropertyGrid extends Box {
     return span;
   }
 
-  /** The live-preview gesture both text-shaped editors share: every keystroke
-   *  or drag previews, the change event commits the step. */
+  /** The live-preview gesture every text-shaped editor shares: each keystroke
+   *  previews, the change event commits, and Escape puts back the value the
+   *  field had when it took focus and reports `cancel` if anything previewed. */
   #liveEditor<T extends TextControl>(spec: PropertySpec, input: T): T {
+    let start = "";
+    let previewed = false;
+    this.#emphasis(input, spec.key);
     input.own(
       effect(() => {
         const value = this.#shown(spec.key);
@@ -455,36 +805,98 @@ export class PropertyGrid extends Box {
       }),
     );
     const coerce = (raw: string): PropertyValue => (spec.kind === "number" ? Number(raw) : raw);
+    input.onFocus(() => {
+      start = input.getValue();
+      previewed = false;
+    });
     input.onInput((raw) => {
       this.#draftKey = spec.key;
+      previewed = true;
       this.#emit(spec.key, coerce(raw), "preview");
     });
     input.onBlur(() => {
       if (this.#draftKey === spec.key) this.#draftKey = null;
     });
+    input.onEscape(() => {
+      const wasPreviewed = previewed;
+      previewed = false;
+      if (this.#draftKey === spec.key) this.#draftKey = null;
+      input.value(start);
+      if (wasPreviewed) this.#emit(spec.key, coerce(start), "cancel");
+      this.#body.focus();
+    });
     // A blank number is not a value: tabbing through a MIXED or empty row
-    // must not commit 0.
+    // must not commit 0. Nor is a field left as it was found — the change
+    // event a restored (Escaped) field raises on blur is not an edit.
     input.onCommit((raw) => {
       if (this.#draftKey === spec.key) this.#draftKey = null;
       if (spec.kind === "number" && raw.trim() === "") return;
+      if (!previewed && raw === start) return;
+      previewed = false;
       this.#emit(spec.key, coerce(raw), "commit");
+      // Escape now returns to what the document took (possibly clamped).
+      start = input.getValue();
     });
     return input;
   }
 
   #numberEditor(spec: NumberPropertySpec): Input {
-    const input = new Input({ bare: true })
+    const input = cellField(new Input({ bare: true }))
       .type("number")
-      .numericBounds({ min: spec.min, max: spec.max, step: spec.step })
-      .w(NUMBER_WIDTH);
+      .numericBounds({ min: spec.min, max: spec.max, step: spec.step });
     return this.#liveEditor(spec, input);
   }
 
-  /** A swatch that opens the toolkit's own picker. Unlike the text-shaped
-   *  editors it does not go through `#liveEditor`: its value never round-trips
-   *  as free text, and it has a third phase the others cannot produce. */
-  #colorEditor(spec: ColorPropertySpec): ColorPicker | readonly Widget[] {
-    const picker = new ColorPicker().w(COLOR_WIDTH).h(COLOR_HEIGHT);
+  /** One line at rest; grows to four while it has focus. */
+  #multilineEditor(spec: MultilinePropertySpec): TextArea {
+    const area = cellField(new TextArea()).rows(1).autoGrow(1).resizable("none").padY(1);
+    area.onFocus(() => area.autoGrow(4));
+    area.onBlur(() => area.autoGrow(1));
+    return this.#liveEditor(spec, area);
+  }
+
+  #choiceEditor(
+    spec: EnumPropertySpec | BooleanPropertySpec,
+    options: readonly SelectOption[],
+    parse: (value: string) => PropertyValue,
+  ): Select {
+    const select = new Select(options)
+      .subtleCaret()
+      .bindCaretVisible(computed(() => this.#selected.get() === spec.key))
+      .grow()
+      .minW(0)
+      .h(ROW_HEIGHT - 1)
+      .padL(4)
+      .padY(0)
+      .lineHeight(`${ROW_HEIGHT - 1}px`)
+      .noBorder()
+      .bg(transparentColor())
+      .hover((s) => s.bg(accentColor(0.05)))
+      .noOutline();
+    this.#emphasis(select, spec.key);
+    select.own(
+      effect(() => {
+        const value = this.#shown(spec.key);
+        select.value(value === undefined ? "" : String(value));
+      }),
+    );
+    select.onChange((value) => this.#emit(spec.key, parse(value), "commit"));
+    return select;
+  }
+
+  /** A swatch and the colour's hex (or the spec's unset label). The swatch,
+   *  or the text, opens the toolkit's picker. */
+  #colorEditor(spec: ColorPropertySpec): readonly Widget[] {
+    const picker = new ColorPicker().w(SWATCH_WIDTH).h(SWATCH_HEIGHT).flexNone().mL(4);
+    const text = new Span()
+      .grow()
+      .minW(0)
+      .padX(4)
+      .ellipsis()
+      .cursor("pointer")
+      .onClick((sample) => {
+        void picker.toggle(sample.bounds);
+      });
     picker.own(
       effect(() => {
         const value = this.#shown(spec.key);
@@ -492,23 +904,35 @@ export class PropertyGrid extends Box {
         // Only re-seed the swatch while the popover is closed; a values push
         // mid-gesture is this row's own preview coming back around.
         if (!picker.isOpen()) picker.value(unset ? "#000000" : String(value));
-        if (spec.unset !== undefined) picker.opacity(unset ? 0.35 : 1);
+        picker.opacity(unset && spec.unset !== undefined ? 0.35 : 1);
+        text.text(value === undefined ? "" : unset ? (spec.unset ?? "") : String(value));
       }),
     );
+    this.#emphasis(text, spec.key);
     picker.onChange((change) => this.#emit(spec.key, change.value, change.phase));
-    if (spec.unset === undefined) return picker;
+    if (spec.unset === undefined) return [picker, text];
+    // The way back to "unset", offered on the row the user is on.
     const clear = new GhostButton(spec.unset)
       .size(12)
       .padX(6)
-      .padY(1)
+      .padY(0)
+      .h(ROW_HEIGHT - 2)
       .minW(0)
+      .flexNone()
+      .tooltip(`Use ${spec.unset}`)
+      .bindVisible(
+        computed(() => {
+          const value = this.#shown(spec.key);
+          return this.#selected.get() === spec.key && value !== undefined && value !== "";
+        }),
+      )
       .onClick(() => this.#emit(spec.key, "", "commit"));
-    return [new Box().flexRow().items("center").gap(4).children([picker, clear])];
+    return [picker, text, clear];
   }
 
   /** A path is free text (type it, or clear it) plus the caller's picker. */
   #pathEditor(spec: PathPropertySpec): Input | readonly Widget[] {
-    const input = this.#liveEditor(spec, new Input({ bare: true }).w(NUMBER_WIDTH * 2 - 26));
+    const input = this.#liveEditor(spec, cellField(new Input({ bare: true })));
     const pick = this.#pickPath;
     if (!pick) return input;
     const browse = moreButton()
@@ -519,7 +943,7 @@ export class PropertyGrid extends Box {
           if (path !== null) this.#emit(spec.key, path, "commit");
         });
       });
-    return [new Box().flexRow().items("center").gap(4).children([input, browse])];
+    return [input, browse];
   }
 
   #fontEditor(spec: FontPropertySpec): readonly Widget[] {
@@ -557,7 +981,7 @@ export class PropertyGrid extends Box {
       preview: (value: string) => void,
     ) => { content: Widget; value: () => string; focus: () => void },
   ): readonly Widget[] {
-    const summary = new Span().opacity(0.85).ellipsis().minW(0).grow();
+    const summary = this.#emphasis(new Span().padX(4).ellipsis().minW(0).grow(), spec.key);
     summary.own(
       effect(() => {
         const value = this.#shown(spec.key);
@@ -621,29 +1045,81 @@ export class PropertyGrid extends Box {
         built.focus();
       });
     });
-    return [new Box().flexRow().items("center").gap(4).minW(0).children([summary, open])];
+    return [summary, open];
   }
+}
 
-  #enumEditor(spec: EnumPropertySpec): Select {
-    const select = new Select(spec.options).minW(SELECT_MIN_WIDTH);
-    select.own(
-      effect(() => {
-        const value = this.#shown(spec.key);
-        select.value(value === undefined ? "" : String(value));
-      }),
-    );
-    select.onChange((value) => this.#emit(spec.key, value, "commit"));
-    return select;
+const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+const TEXTUAL = new Set<PropertySpec["kind"]>(["text", "multiline", "number", "path"]);
+
+function navigate(key: string, current: number, count: number, page: number): number {
+  if (count <= 0) return -1;
+  const last = count - 1;
+  if (current < 0) return key === "ArrowUp" || key === "End" || key === "PageUp" ? last : 0;
+  switch (key) {
+    case "ArrowUp":
+      return Math.max(0, current - 1);
+    case "ArrowDown":
+      return Math.min(last, current + 1);
+    case "Home":
+      return 0;
+    case "End":
+      return last;
+    case "PageUp":
+      return Math.max(0, current - page);
+    default:
+      return Math.min(last, current + page);
   }
+}
+
+/** A text-shaped editor that IS the value cell: borderless, transparent, the
+ *  grid's type size, no focus ring (the selected row already says where you
+ *  are). */
+function cellField<T extends TextControl>(field: T): T {
+  return field
+    .grow()
+    .minW(0)
+    .h(ROW_HEIGHT - 1)
+    .padX(4)
+    .padY(0)
+    .size(14)
+    .noBorder()
+    .rounded(0)
+    .bg(transparentColor())
+    .noOutline()
+    .focusStyle((s) => s.bg(accentColor(0.04)));
+}
+
+/** A category's extra content, laid in the value area with the gutter beside it. */
+function contentRow(widget: Widget): Box {
+  return new Box()
+    .flexRow()
+    .padL(GUTTER)
+    .bg(shade())
+    .child(
+      new Box()
+        .flexCol()
+        .grow()
+        .minW(0)
+        .padX(6)
+        .padT(2)
+        .padB(6)
+        .bg(inputColor())
+        .borderBottom(gridline())
+        .child(widget),
+    );
 }
 
 /** The "…" affordance of the font, list and path rows — an icon, never a
  *  text glyph. */
 function moreButton(): GhostButton {
   return new GhostButton()
+    .flexNone()
+    .h(ROW_HEIGHT - 2)
     .padX(4)
-    .padY(1)
+    .padY(0)
     .minW(0)
+    .mR(1)
     .child(new Icon("more-horizontal").w(14).h(14).flexNone());
 }
 
@@ -693,6 +1169,17 @@ function fontPanel(
         ]),
     ]);
   return { content, value: () => formatPropertyFont(font), focus: () => family.focus() };
+}
+
+/** A widget's box, or an empty one when it is unmounted or the renderer
+ *  reports no geometry (the headless recording renderer). */
+function measured(widget: Widget): { width: number; height: number } {
+  if (widget.lifecycle !== "mounted") return { width: 0, height: 0 };
+  try {
+    return widget.measure();
+  } catch {
+    return { width: 0, height: 0 };
+  }
 }
 
 function isTextControl(widget: Widget): widget is TextControl {

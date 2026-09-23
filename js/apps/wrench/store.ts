@@ -58,6 +58,7 @@ import {
 } from "./form-model.ts";
 import {
   applyPropertyEdit,
+  defaultsFor,
   sectionsFor,
   sectionsSignature,
   specsFor,
@@ -144,6 +145,9 @@ export interface WrenchStore {
   readonly sections: ReadSignal<readonly PropertySection[]>;
   readonly values: ReadSignal<PropertyValues>;
   readonly mixed: ReadSignal<ReadonlySet<string>>;
+  /** Each row's value on a fresh object of the selection's type; the grid
+   *  bolds what differs. */
+  readonly defaults: ReadSignal<PropertyValues>;
   /** The grid's selected row; kept across object changes (sticky). */
   readonly propertyKey: Signal<string | null>;
   /** The selected row's spec (label + description), if any. */
@@ -445,6 +449,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     sections,
     values: computed(() => gridState.get().values),
     mixed: computed(() => gridState.get().mixed),
+    defaults: computed(() => defaultsFor(doc.get(), selectedIds.get())),
     propertyKey,
     propertySpec,
     objects,

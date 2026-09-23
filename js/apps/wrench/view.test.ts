@@ -268,10 +268,9 @@ test("dispose empties the window and leaves the frame mounted", () => {
 import { Input, MenuButton, Select, TextArea } from "../../../sdk/gui/toolkit.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
-  const rows = descendants(s.view.grid).filter(
-    (n) => n.childNodes.length > 1 && n.childNodes[0]?.state.content.text === label,
+  const row = descendants(s.view.grid).find(
+    (n) => n.state.semantics.role === "row" && n.state.semantics.label === label,
   );
-  const row = rows[0];
   if (!row) return undefined;
   return descendants(row).find(
     (n) => n instanceof Input || n instanceof TextArea || n instanceof Select,

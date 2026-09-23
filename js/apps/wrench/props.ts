@@ -19,6 +19,7 @@ import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property
 import { FONT_FAMILIES, HEX_COLOR } from "./controls/appearance.ts";
 import { controlType, type PropSpec, type PropValue } from "./controls/registry.ts";
 import {
+  DEFAULT_FORM_SIZE,
   renameControl,
   resizeControl,
   setFormProp,
@@ -199,6 +200,47 @@ export function valuesFor(
     if (targets.slice(1).some((t) => readProp(doc, t, spec.key) !== first)) mixed.add(spec.key);
   }
   return { values, mixed };
+}
+
+/** Keys VB6 always shows as set (bold): the identifier and the placement a
+ *  designer always writes. They get no default. */
+const ALWAYS_SET = new Set(["name", "left", "top", "tabIndex"]);
+
+/** What each row reads on a freshly created object of the selection's (first)
+ *  type — the grid bolds every value that differs. A control's defaults can
+ *  depend on its name (a Label's Caption starts as its name), so they are
+ *  computed per object, never baked into the sections. */
+export function defaultsFor(doc: FormDoc, ids: readonly string[]): GridValues {
+  const specs = specsFor(doc, ids);
+  const control = selectedControls(doc, ids)[0];
+  const out: Record<string, GridValue> = {};
+  if (!control) {
+    const form = doc.form;
+    const fresh: FormDoc = {
+      ...doc,
+      form: {
+        ...form,
+        caption: form.name,
+        width: DEFAULT_FORM_SIZE.width,
+        height: DEFAULT_FORM_SIZE.height,
+        resizable: true,
+        backColor: null,
+      },
+    };
+    for (const spec of specs)
+      if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(fresh, null, spec.key));
+    return out;
+  }
+  const kind = controlType(control.type);
+  const fresh: ControlSpec = {
+    ...control,
+    width: kind.defaultSize.width,
+    height: kind.defaultSize.height,
+    props: kind.defaultProps(control.name),
+  };
+  for (const spec of specs)
+    if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(doc, fresh, spec.key));
+  return out;
 }
 
 export class PropertyEditError extends Error {

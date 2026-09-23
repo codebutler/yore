@@ -144,6 +144,7 @@ export function commonDefaults(_name: string): Record<string, PropValue> {
     visible: true,
     toolTip: "",
     tag: "",
+    group: "",
     foreColor: null,
     backColor: null,
     fontName: "",
@@ -151,6 +152,8 @@ export function commonDefaults(_name: string): Record<string, PropValue> {
     fontBold: false,
     fontItalic: false,
     fontUnderline: false,
+    draggable: false,
+    allowDrop: false,
   };
 }
 
@@ -162,6 +165,16 @@ export const FONT_KEYS = [
   "fontItalic",
   "fontUnderline",
 ] as const;
+
+/** Group: the name of a set of controls code reaches as one list —
+ *  `Me.group("digits")`, in Tab order. Not stored until it is set. */
+export const GROUP_SPEC: PropSpec = {
+  key: "group",
+  label: "Group",
+  kind: "text",
+  description:
+    'A set this control belongs to. Me.group("digits") lists every control whose Group is digits, in Tab order — a keypad or a board as one list. Blank is no group.',
+};
 
 /** Common props every visual control carries. Geometry and `name` read and
  *  write ControlSpec fields; the rest live in `props`. The Properties window
@@ -231,6 +244,7 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     kind: "text",
     description: "Any text you want to keep with the control; code can read it.",
   },
+  GROUP_SPEC,
   {
     key: "foreColor",
     label: "ForeColor",
@@ -251,7 +265,30 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     kind: "font",
     description: "The face, size and style (bold, italic, underline) of the control's text.",
   },
+  ...dragSpecs(),
 ];
+
+/** Drag and drop (F17). A drag carries data from a `draggable` control to
+ *  one whose `allowDrop` is on; Filer's files drop on the same targets.
+ *  Row, Column, Shape and Line pick these by key like the rest. */
+function dragSpecs(): PropSpec[] {
+  return [
+    {
+      key: "draggable",
+      label: "Draggable",
+      kind: "boolean",
+      description:
+        "Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.",
+    },
+    {
+      key: "allowDrop",
+      label: "AllowDrop",
+      kind: "boolean",
+      description:
+        "Whether things can be dropped on the control at run time: dragged controls (DragOver, then Drop) and files from Filer (Drop, with e.paths).",
+    },
+  ];
+}
 
 // ── Events every visual control can raise (F5) ──────────────────────────
 // VB6's arguments, plain-named: `shift` is a bitmask (Modifiers.shift 1,
@@ -282,6 +319,40 @@ export const KEY_EVENTS: readonly EventSpec[] = [
   },
 ];
 
+/** The drag and drop events of a control or the form (F17). Each handler
+ *  gets one DragEvent `e`. */
+export function dragEvents(what: "control" | "form"): EventSpec[] {
+  const target: EventSpec[] = [
+    {
+      name: "DragOver",
+      params: ["e"],
+      description: `A drag is over the ${what} (AllowDrop). e.state is "enter", "over" or "leave"; call e.accept() to take the drop here.`,
+    },
+    {
+      name: "Drop",
+      params: ["e"],
+      description: `Something was dropped on the ${what} (AllowDrop): e.data is what the drag carried (the dragged control, unless its DragStart set other data), or e.paths the files from Filer; e.x and e.y say where.`,
+    },
+  ];
+  // A form is never dragged itself.
+  if (what === "form") return target;
+  return [
+    {
+      name: "DragStart",
+      params: ["e"],
+      description:
+        "The user started dragging the control (Draggable). Set e.data to what the drag carries; e.preventDefault() stops it.",
+    },
+    ...target,
+    {
+      name: "DragEnd",
+      params: ["e"],
+      description:
+        "A drag of the control ended. e.dropped says whether something took it, e.target what (the control or form it was dropped on).",
+    },
+  ];
+}
+
 export const MOUSE_EVENTS: readonly EventSpec[] = [
   {
     name: "MouseDown",
@@ -298,6 +369,7 @@ export const MOUSE_EVENTS: readonly EventSpec[] = [
     params: ["button", "shift", "x", "y"],
     description: "The pointer moved over the control; `button` holds the buttons down.",
   },
+  ...dragEvents("control"),
 ];
 
 /** The focus, key and mouse events of a control that takes the focus. */

@@ -20,7 +20,28 @@ function press(renderer: RecordingRenderer, id: string, clickCount: number): voi
   });
 }
 
-test("ListBox emits Click on a row and DblClick on the second press", () => {
+/** The button going down on a row: a ListBox picks the row then (F17). */
+function down(renderer: RecordingRenderer, id: string): void {
+  renderer.emit({
+    type: "pointer",
+    id,
+    phase: "down",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 4,
+    clientY: 4,
+    movementX: 0,
+    movementY: 0,
+    pressure: 0.5,
+    bounds,
+    modifiers,
+  });
+}
+
+test("ListBox emits Click as a row is pressed and DblClick on the second press", () => {
   const instance = listbox.build("run", {
     ...listbox.defaultProps("List1"),
     list: "Apple\nPear",
@@ -33,7 +54,10 @@ test("ListBox emits Click on a row and DblClick on the second press", () => {
   try {
     const row = instance.widget.childNodes[0];
     expect(row).toBeDefined();
+    down(renderer, row!.id);
+    expect(events).toEqual(["Click"]);
     press(renderer, row!.id, 1);
+    down(renderer, row!.id);
     press(renderer, row!.id, 2);
     expect(events).toEqual(["Click", "Click", "DblClick"]);
     expect(instance.get("listIndex")).toBe(0);

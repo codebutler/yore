@@ -6,6 +6,7 @@ import {
   bootSource,
   closeFormSource,
   completionSymbols,
+  controlArg,
   dispatchSource,
   eventObjects,
   preludeSource,
@@ -84,6 +85,23 @@ describe("prelude source", () => {
     expect(dispatchSource("f_1", "Button1_Click")).toBe(
       'WrenchHost_.dispatch_("f_1", "Button1_Click", [])',
     );
+    // F17: lists and maps become Wren lists and maps; a drag event is a map
+    // the dispatcher turns into a DragEvent.
+    expect(
+      dispatchSource("f_1", "List2_Drop", [
+        {
+          drag_: "drop",
+          serial: 1,
+          source: controlArg("c_1"),
+          target: controlArg("c_2"),
+          x: 3,
+          y: 4,
+          paths: ["/a", "/b"],
+        },
+      ]),
+    ).toBe(
+      'WrenchHost_.dispatch_("f_1", "List2_Drop", [{"drag_": "drop", "serial": 1, "source": {"control_": "c_1"}, "target": {"control_": "c_2"}, "x": 3, "y": 4, "paths": ["/a", "/b"]}])',
+    );
     expect(startSource({ form: "f_2" })).toBe('WrenchForms_.byId_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");
     expect(closeFormSource("f_2")).toBe('WrenchForms_.byId_("f_2").close()');
@@ -91,15 +109,17 @@ describe("prelude source", () => {
 
   test("completion scope: Me, controls with members, VB dialogs", () => {
     const symbols = completionSymbols(CONTROLS, [], FORMS);
-    expect(symbols.map((s) => s.name).slice(0, 19)).toEqual([
+    expect(symbols.map((s) => s.name).slice(0, 21)).toEqual([
       "Me",
       "Forms",
       "Button1",
       "Text1",
       "Label1",
       "List1",
+      "Menu",
       "MsgBox",
       "InputBox",
+      "Event",
       "Program",
       "Printer",
       "Screen",
@@ -109,8 +129,8 @@ describe("prelude source", () => {
       "Mouse",
       "Color",
       "Align",
+      "DragEvent",
       "Form_Load",
-      "Form_Unload",
     ]);
     // Handlers complete as bare words, with their arguments in the detail.
     expect(symbols.find((s) => s.name === "Text1_KeyDown")?.detail).toBe(
@@ -244,13 +264,16 @@ describe("F5: arguments, raise-on-set, library classes (real VM)", () => {
           const [id, key] = JSON.parse(json) as [string, string];
           return JSON.stringify(store[`${id}/${key}`] ?? null);
         },
-        // The host answers a Text assignment with the Change handler to raise.
+        // The host answers a Text assignment with the route to raise:
+        // [form, kind, handler, sender].
         "wrench.set": (json) => {
           const [id, key, value] = JSON.parse(json) as [string, string, unknown];
           const changed = store[`${id}/${key}`] !== value;
           store[`${id}/${key}`] = value;
           return JSON.stringify(
-            id === "c_txt" && key === "text" && changed ? "Text1_Change" : null,
+            id === "c_txt" && key === "text" && changed
+              ? ["f_1", "method", "Text1_Change", null, null]
+              : null,
           );
         },
       },

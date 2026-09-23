@@ -56,6 +56,7 @@ function setup() {
   const view = buildWrenchView(window, project, {
     onHelp: () => calls.push("help"),
     onRejected: (message) => calls.push(`rejected:${message}`),
+    promptHandlerName: async () => null,
     pickPath: async () => null,
     onOptions: () => calls.push("options"),
     settings: signal(DEFAULT_SETTINGS),

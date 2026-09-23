@@ -12,12 +12,14 @@
 //   Keys, Modifiers,   the numbers KeyDown/KeyUp and the Mouse* events pass
 //   Mouse
 //   Color, Align       values for colour and Alignment properties
+//   DragEvent          what the drag and drop handlers receive (e)
 
 import {
   CONTROL_TYPES,
   FONT_KEYS,
   VISUAL_METHODS,
   controlType,
+  dragEvents,
   type EventSpec,
   type MethodSpec,
   type PropSpec,
@@ -39,7 +41,7 @@ export interface ModelMember {
   readonly isStatic?: boolean;
 }
 
-export type ModelGroup = "form" | "control" | "component" | "library";
+export type ModelGroup = "form" | "control" | "component" | "menu" | "library";
 
 export interface ModelClass {
   readonly name: string;
@@ -120,6 +122,13 @@ export const FORM_RUNTIME_PROPS: readonly RuntimeProp[] = [
     readOnly: false,
     description: "Whether the form's window is showing. Setting it shows or hides the form.",
   },
+  {
+    key: "allowDrop",
+    kind: "boolean",
+    readOnly: false,
+    description:
+      "Whether things can be dropped on the form: dragged controls and files from Filer (Form_Drop).",
+  },
 ];
 
 /** The form's lifecycle — written by hand in the prelude (it runs Form_Load
@@ -149,12 +158,144 @@ export const FORM_METHODS: readonly MethodSpec[] = [
       "Unloads the form: Form_Unload runs, then its window closes. When no form is left loaded the program ends.",
   },
   {
+    name: "add",
+    params: ["control"],
+    description:
+      "Puts a control made at run time (Button.new()) on the form, at its Left/Top. A GroupBox, PictureBox, Row or Column has add(control) too.",
+  },
+  {
+    name: "group",
+    params: ["name"],
+    description:
+      'Every control on the form whose Group is name, in Tab order, as a List: for (key in Me.group("digits")) …',
+  },
+  {
+    name: "controls",
+    params: [],
+    getter: true,
+    description: "Every control on the form, in Tab order (run-time ones included), as a List.",
+  },
+  {
     name: "printForm",
     params: [],
     description:
       "Prints the form's client area as it looks now — typed text, moved controls and all — using Print Setup's page.",
   },
+  {
+    name: "popup",
+    params: ["menu"],
+    description:
+      "Pops up a menu at the mouse: a Menu (its items) or a List of Menus. A click runs the item's Click as the next event; popup itself returns at once.",
+  },
+  {
+    name: "popup",
+    params: ["menu", "x", "y"],
+    description: "Pops up a menu at x, y in the form's client area (pixels).",
+  },
 ];
+
+// ── Menus (F6) ────────────────────────────────────────────────────────────
+
+/** A menu item's properties as code reads and sets them. */
+export const MENU_RUNTIME_PROPS: readonly RuntimeProp[] = [
+  {
+    key: "name",
+    kind: "string",
+    readOnly: true,
+    description: "The item's name (null if made in code).",
+  },
+  { key: "text", kind: "string", readOnly: false, description: "What the menu shows." },
+  {
+    key: "checked",
+    kind: "boolean",
+    readOnly: false,
+    description: "Whether the item shows a check mark.",
+  },
+  {
+    key: "enabled",
+    kind: "boolean",
+    readOnly: false,
+    description:
+      "Whether the item can be clicked (a disabled item is greyed, its shortcut ignored).",
+  },
+  {
+    key: "visible",
+    kind: "boolean",
+    readOnly: false,
+    description: "Whether the item is in the menu. popup still shows a hidden item's own items.",
+  },
+  {
+    key: "shortcut",
+    kind: "string",
+    readOnly: false,
+    description: 'The key that clicks it while the form is focused: "Ctrl+S", "F5"; null for none.',
+  },
+  { key: "tag", kind: "string", readOnly: false, description: "Free text for your code." },
+];
+
+export const MENU_METHODS: readonly MethodSpec[] = [
+  {
+    name: "items",
+    params: [],
+    getter: true,
+    description: "The item's own items (its submenu), as a List of Menus.",
+  },
+  {
+    name: "add",
+    params: ["item"],
+    description: "Adds a Menu at the end of this item's submenu and returns it.",
+  },
+  {
+    name: "add",
+    params: ["item", "index"],
+    description: "Adds a Menu at index in this item's submenu and returns it.",
+  },
+  { name: "remove", params: ["item"], description: "Takes a Menu out of this item's submenu." },
+  { name: "clear", params: [], description: "Empties this item's submenu." },
+  {
+    name: "onClick",
+    params: ["fn"],
+    description:
+      "Handles Click with a function instead of a named handler: `Item.onClick {|event| … }` (event.sender is the item). null goes back to the named one.",
+  },
+];
+
+export const MENU_EVENTS: readonly EventSpec[] = [
+  {
+    name: "Click",
+    params: ["event"],
+    description:
+      "The user picked the item (or pressed its shortcut). event.sender is the item, so one handler can serve several.",
+  },
+];
+
+export function menuClass(name?: string): ModelClass {
+  const owner = name ?? "FileOpen";
+  return {
+    name: name ?? "Menu",
+    group: "menu",
+    description: name
+      ? `A menu item of the form's titlebar menu. Its Click handler is ${owner}_Click(event) — event.sender is the item — or the method named in its Handler property.`
+      : "A menu item: one from the Menu Editor (a variable by its name, like a control), or one made in code with Menu.new(text) — Menu.new(text) {|event| … } handles its Click. Add made items to a submenu, or pass them to popup.",
+    members: [
+      ...(name
+        ? []
+        : [
+            {
+              name: "new",
+              kind: "method" as const,
+              signature: "new(text)",
+              description:
+                'A new item made in code (Menu.new("Open") {|event| … } handles its Click).',
+              isStatic: true,
+            },
+          ]),
+      ...MENU_RUNTIME_PROPS.map(propMember),
+      ...MENU_METHODS.map(methodMember),
+      ...MENU_EVENTS.map((e) => eventMember(owner, e)),
+    ],
+  };
+}
 
 /** The form's own events, in VB6's order (Load is the default). Key events
  *  reach the form for every key pressed in its window, whichever control has
@@ -200,6 +341,7 @@ export const FORM_EVENTS: readonly EventSpec[] = [
     params: ["button", "shift", "x", "y"],
     description: "The pointer moved over the form.",
   },
+  ...dragEvents("form"),
 ];
 
 // ── Library classes ───────────────────────────────────────────────────────
@@ -336,6 +478,85 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
         description: "The same, with the field starting on `default`.",
       },
     ]),
+  },
+  {
+    name: "Event",
+    group: "library",
+    description:
+      "What a shared handler, an on<Event> closure or a menu item's Click handler receives: digitClick(e) { display.text = display.text + e.sender.caption }, FileOpen_Click(e), Item.onClick {|e| … }. e.sender is the control or menu item. A control's default handler (Button1_Click) keeps its own arguments.",
+    members: [
+      {
+        name: "sender",
+        kind: "property",
+        signature: "sender",
+        readOnly: true,
+        description: "The control the event happened to.",
+      },
+      {
+        name: "type",
+        kind: "property",
+        signature: "type",
+        readOnly: true,
+        description: 'The event\'s name: "Click", "KeyDown", "MouseMove" …',
+      },
+      {
+        name: "x",
+        kind: "property",
+        signature: "x",
+        readOnly: true,
+        description: "Mouse events: pixels from the control's left edge (null otherwise).",
+      },
+      {
+        name: "y",
+        kind: "property",
+        signature: "y",
+        readOnly: true,
+        description: "Mouse events: pixels from the control's top edge (null otherwise).",
+      },
+      {
+        name: "button",
+        kind: "property",
+        signature: "button",
+        readOnly: true,
+        description: "Mouse events: Mouse.left, Mouse.right or Mouse.middle (null otherwise).",
+      },
+      {
+        name: "key",
+        kind: "property",
+        signature: "key",
+        readOnly: true,
+        description:
+          'Key events: the key\'s name ("Enter", "a", "ArrowUp"); KeyPress: the character it types.',
+      },
+      {
+        name: "keyCode",
+        kind: "property",
+        signature: "keyCode",
+        readOnly: true,
+        description: "KeyDown/KeyUp: the key's number (Keys.enter, Keys.a …).",
+      },
+      {
+        name: "shift",
+        kind: "property",
+        signature: "shift",
+        readOnly: true,
+        description: "Key and mouse events: whether Shift was held.",
+      },
+      {
+        name: "ctrl",
+        kind: "property",
+        signature: "ctrl",
+        readOnly: true,
+        description: "Key and mouse events: whether Ctrl was held.",
+      },
+      {
+        name: "alt",
+        kind: "property",
+        signature: "alt",
+        readOnly: true,
+        description: "Key and mouse events: whether Alt was held.",
+      },
+    ],
   },
   {
     name: "Program",
@@ -554,15 +775,108 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
       constant("center", '"center"', "Centred."),
     ],
   },
+  {
+    name: "DragEvent",
+    group: "library",
+    description:
+      "The one event object every drag and drop handler receives — an Event (sender, type) with the drag's own members. `Fruit_DragStart(e) { e.data = Fruit.item(Fruit.listIndex) }`, `Basket_DragOver(e) { e.accept() }`, `Basket_Drop(e) { Basket.addItem(e.data) }`; a shared handler or `Basket.onDrop {|e| … }` gets the same object.",
+    members: [
+      {
+        name: "sender",
+        kind: "property",
+        signature: "sender",
+        readOnly: true,
+        description:
+          "The control (or form) the event is raised on: the dragged control in DragStart and DragEnd, the target in DragOver and Drop.",
+      },
+      {
+        name: "type",
+        kind: "property",
+        signature: "type",
+        readOnly: true,
+        description: 'Which event this is: "DragStart", "DragOver", "Drop" or "DragEnd".',
+      },
+      {
+        name: "data",
+        kind: "property",
+        signature: "data",
+        description:
+          "What the drag carries: the dragged control, unless DragStart set something else (any value). For files from Filer, their paths.",
+      },
+      {
+        name: "paths",
+        kind: "property",
+        signature: "paths",
+        readOnly: true,
+        description: "Files from Filer: the list of their full paths. Null for a control's drag.",
+      },
+      {
+        name: "x",
+        kind: "property",
+        signature: "x",
+        readOnly: true,
+        description: "Where the pointer is, in pixels from the left of the sender.",
+      },
+      {
+        name: "y",
+        kind: "property",
+        signature: "y",
+        readOnly: true,
+        description: "Where the pointer is, in pixels from the top of the sender.",
+      },
+      {
+        name: "state",
+        kind: "property",
+        signature: "state",
+        readOnly: true,
+        description:
+          'DragOver: "enter" as the drag arrives, "over" as it moves, "leave" as it goes.',
+      },
+      {
+        name: "accept",
+        kind: "method",
+        signature: "accept()",
+        description:
+          "DragOver: take the drop here (the outline lights up). A target with a DragOver handler takes nothing it does not accept; one with none takes whatever AllowDrop lets in.",
+      },
+      {
+        name: "preventDefault",
+        kind: "method",
+        signature: "preventDefault()",
+        description:
+          "DragStart: do not drag after all. DragOver: the same as accept(), as in a browser.",
+      },
+      {
+        name: "dropped",
+        kind: "property",
+        signature: "dropped",
+        readOnly: true,
+        description: "DragEnd: whether a Drop handler took the drag.",
+      },
+      {
+        name: "target",
+        kind: "property",
+        signature: "target",
+        readOnly: true,
+        description: "DragEnd: the control or form it was dropped on (null when nothing took it).",
+      },
+    ],
+  },
 ];
 
 /** Every class name the prelude declares (reserved for control names). */
 export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "Control",
+  // Every control object by id (a shared handler's sender).
+  "WrenchControls_",
   "Form",
   // The project's forms by name (`Forms.Detail.show()`), and their registry.
   "Forms",
   "WrenchForms_",
+  "WrenchControls_",
+  "WrenchDrag_",
+  "Menu",
+  "WrenchMenus_",
   ...LIBRARY_CLASSES.map((c) => c.name),
   ...CONTROL_TYPES.map((t) => t.label),
 ];
@@ -612,6 +926,46 @@ export function formClass(): ModelClass {
   };
 }
 
+/** What every control object has beyond its type's properties: run-time
+ *  construction, event handlers as values, and removal. */
+function runtimeMembers(type: string): ModelMember[] {
+  const kind = controlType(type);
+  return [
+    {
+      name: "new",
+      kind: "method",
+      signature: `${kind.label}.new()`,
+      isStatic: true,
+      description: `Makes a ${kind.label} at run time, with its default properties. Set them, give it handlers, then Me.add(it).`,
+    },
+    ...kind.events.map(
+      (e): ModelMember => ({
+        name: `on${e.name}`,
+        kind: "method",
+        signature: `on${e.name}(handler)`,
+        description: `Handles ${e.name}: a function gets one Event — b.on${e.name} {|e| … e.sender … } — and a String names a method of the form, called the same way. null goes back to the designer's handler. It hears the user only, never code setting a property.`,
+      }),
+    ),
+    ...(kind.container
+      ? [
+          {
+            name: "add",
+            kind: "method" as const,
+            signature: "add(control)",
+            description: "Puts a control made at run time inside this one, at its Left/Top.",
+          },
+        ]
+      : []),
+    {
+      name: "remove",
+      kind: "method",
+      signature: "remove()",
+      description:
+        "Takes the control off its form. It keeps its properties and handlers and can be added again.",
+    },
+  ];
+}
+
 export function controlClass(type: string, name?: string): ModelClass {
   const kind = controlType(type);
   const owner = name ?? kind.namePrefix + "1";
@@ -624,6 +978,7 @@ export function controlClass(type: string, name?: string): ModelClass {
     members: [
       ...runtimeProps(kind.props).map(propMember),
       ...controlMethods(type).map(methodMember),
+      ...runtimeMembers(type),
       ...kind.events.map((e) => eventMember(owner, e)),
     ],
   };
@@ -632,7 +987,12 @@ export function controlClass(type: string, name?: string): ModelClass {
 /** Form, every control type, then the library — the Object Browser's
  *  "Wrench" library, and the prelude's classes in declaration order. */
 export function wrenchClasses(): ModelClass[] {
-  return [formClass(), ...CONTROL_TYPES.map((t) => controlClass(t.type)), ...LIBRARY_CLASSES];
+  return [
+    formClass(),
+    ...CONTROL_TYPES.map((t) => controlClass(t.type)),
+    menuClass(),
+    ...LIBRARY_CLASSES,
+  ];
 }
 
 // ── Object Browser libraries ──────────────────────────────────────────────
@@ -681,6 +1041,8 @@ export function browserLibraries(
     readonly forms: readonly {
       readonly name: string;
       readonly controls: readonly { readonly name: string; readonly type: string }[];
+      /** The form's named menu items, any depth. */
+      readonly menus?: readonly { readonly name: string }[];
     }[];
   },
   scope: readonly ScopeSymbol[],
@@ -708,7 +1070,10 @@ export function browserLibraries(
           })),
         },
         ...project.forms
-          .flatMap((f) => f.controls.map((c) => controlClass(c.type, c.name)))
+          .flatMap((f) => [
+            ...f.controls.map((c) => controlClass(c.type, c.name)),
+            ...(f.menus ?? []).map((m) => menuClass(m.name)),
+          ])
           .sort(byName),
       ],
     },

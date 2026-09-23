@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, type FormDoc } from "../../wrench-runtime/form-model.ts";
+import { addControl, blankForm, setCode, type FormDoc } from "../../wrench-runtime/form-model.ts";
 import { createWrenchStore, memoryClipboard } from "./store.ts";
 
 function seeded(): FormDoc {
@@ -263,7 +263,8 @@ describe("Properties window signals", () => {
     const [a, b] = store.doc.get().controls.map((c) => c.id);
     store.selection.set([a!]);
     const first = store.sections.get();
-    expect(first).toHaveLength(1);
+    // Properties, then Events.
+    expect(first).toHaveLength(2);
     expect(first[0]?.specs?.[0]?.label).toBe("(Name)");
     store.selection.set([b!]);
     expect(store.sections.get()).toBe(first); // same type → same sections object
@@ -275,8 +276,8 @@ describe("Properties window signals", () => {
     expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
     store.selectObject("*multi");
     expect(store.selection.get()).toHaveLength(2);
-    // (Name) dropped for multi; Anchor is the first row alphabetically (F8).
-    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("Anchor");
+    // (Name) dropped for multi; AllowDrop is the first row alphabetically (F17).
+    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("AllowDrop");
     store.selectObject(a!);
     expect(store.selection.get()).toEqual([a]);
     expect(store.selectedObject.get()).toBe(a);
@@ -757,6 +758,23 @@ describe("named history steps", () => {
     expect(store.history.timeline().position).toBe(2);
   });
 
+  test("drag and drop settings are named steps (F17)", () => {
+    const store = createWrenchStore(blankForm());
+    store.applyChange({ type: "create", token: "listbox", x: 10, y: 10, dragged: false });
+    store.selection.set([store.doc.get().controls[0]!.id]);
+    store.editProperty({ key: "draggable", value: true, phase: "commit" });
+    store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
+    store.selection.set([]);
+    store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
+    expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
+      "Add List1",
+      "Draggable → True",
+      "AllowDrop → True",
+      "AllowDrop → True",
+    ]);
+    expect(store.doc.get().form.allowDrop).toBe(true);
+  });
+
   test("restore takes a document as the recorded step, without clearing", () => {
     const store = createWrenchStore(blankForm());
     store.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
@@ -769,5 +787,98 @@ describe("named history steps", () => {
     ]);
     store.history.undo();
     expect(store.doc.get().controls).toHaveLength(1);
+  });
+
+  test("menu edits are named History steps; undo and redo them", () => {
+    const store = createWrenchStore(blankForm());
+    const file = store.addMenu(null, 0)!;
+    store.setMenuProp(file, "text", "File");
+    const open = store.addMenu(file, 0)!;
+    store.setMenuProp(open, "text", "Open");
+    store.setMenuProp(open, "shortcut", "ctrl+o");
+    store.setMenuProp(open, "checked", true);
+    const sep = store.addMenu(file, 1, true)!;
+    store.stepMenu(sep, "up");
+    store.deleteMenus([sep]);
+    expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
+      "Add menu item NewItem",
+      "NewItem Text → File",
+      "Add menu item FileNewItem",
+      "FileNewItem Text → Open",
+      "FileOpen Shortcut → Ctrl+O",
+      "FileOpen Checked → true",
+      "Add separator",
+      "Move up separator",
+      "Delete separator",
+    ]);
+    expect(store.doc.get().menus.map((m) => m.name)).toEqual(["File", "FileOpen"]);
+    store.history.undo(); // the delete
+    expect(store.doc.get().menus.map((m) => m.separator)).toEqual([false, true, false]);
+    store.history.undo(); // the move up
+    expect(store.doc.get().menus.map((m) => m.separator)).toEqual([false, false, true]);
+    store.history.redo();
+    store.history.redo();
+    expect(store.doc.get().menus).toHaveLength(2);
+    // A refused value is a message, not a step.
+    expect(store.setMenuProp(open, "shortcut", "Q")).toMatch(/Ctrl or Alt/);
+    expect(store.history.timeline().steps).toHaveLength(9);
+  });
+
+  test("renaming a menu item renames its handler; a control can't take its name", () => {
+    let doc = blankForm();
+    doc = { ...doc, code: "class Form1 is Form {\n  Item_Click(event) {\n  }\n}\n" };
+    const store = createWrenchStore(doc);
+    const id = store.addMenu(null, 0)!;
+    store.setMenuProp(id, "name", "Item");
+    store.setMenuProp(id, "name", "Quit");
+    expect(store.doc.get().code).toContain("Quit_Click(event)");
+    store.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
+    const button = store.doc.get().controls[0]!.id;
+    expect(store.renameObject(button, "Quit")).toMatch(/menu item/);
+    // Its handler is found or created with the event parameter.
+    expect(store.ensureMenuHandler(id)).not.toBeNull();
+    expect(store.doc.get().code.match(/Quit_Click/g)).toHaveLength(1);
+  });
+});
+
+describe("shared handlers in the designer (F11)", () => {
+  function two() {
+    let doc = blankForm();
+    doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
+    return addControl(doc, "label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
+  }
+
+  test("New handler… hands every selected control's event to a new method(e), one step", () => {
+    const store = createWrenchStore(two());
+    store.selection.set(["b1", "l1"]);
+    const out = store.newHandler("Click", "keyClick");
+    expect("caret" in out).toBe(true);
+    expect(store.doc.get().controls.map((c) => c.handlers)).toEqual([
+      { Click: "keyClick" },
+      { Click: "keyClick" },
+    ]);
+    expect(store.doc.get().code).toContain("keyClick(e) {");
+    expect(store.values.get()["on:Click"]).toBe("keyClick");
+    expect(store.newHandler("Click", "not ok")).toEqual({
+      error: "not ok is not a method name: letters, digits and underscores.",
+    });
+    // Undo takes the assignment back; the stub stays (code is the editor's).
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
+  });
+
+  test("double-click on a control with a shared Click opens that method", () => {
+    const store = createWrenchStore(
+      setCode(two(), "class Form1 is Form {\n  shared(e) {\n    System.print(e)\n  }\n}\n"),
+    );
+    store.selection.set(["l1"]);
+    // Only a method the form has is offered.
+    expect(store.editProperty({ key: "on:Click", value: "nope", phase: "commit" })).toContain(
+      "no option",
+    );
+    expect(store.editProperty({ key: "on:Click", value: "shared", phase: "commit" })).toBeNull();
+    const caret = store.ensureHandler("Label1", "Click");
+    expect(caret?.line).toBe(3);
+    expect(store.doc.get().code).not.toContain("Label1_Click");
   });
 });

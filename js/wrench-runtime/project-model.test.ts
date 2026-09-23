@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, serializeForm, setCode } from "./form-model.ts";
+import { addControl, blankForm, serializeForm, setCode, setHandler } from "./form-model.ts";
 import {
   STARTUP_MAIN,
   addForm,
@@ -49,7 +49,7 @@ describe("blank project / parse / serialize", () => {
     expect(serializeProject(parseProject(text))).toBe(text);
     const json = JSON.parse(text);
     expect(Object.keys(json)).toEqual(["version", "project", "forms", "modules"]);
-    expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "code"]);
+    expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "menus", "code"]);
     expect(Object.keys(json.modules[0])).toEqual(["id", "name", "code"]);
   });
 
@@ -249,5 +249,16 @@ describe("version 4: containers", () => {
     // Saved back as version 4 and read again unchanged.
     const again = parseProject(serializeProject(p));
     expect(again.forms[0]!.doc.controls[1]).toMatchObject({ parent: "g", x: 10, y: 30 });
+  });
+});
+
+describe("shared handlers in the file", () => {
+  test("a control's handlers round-trip; a control with none writes none", () => {
+    const p = twoForms();
+    const q = replaceForm(p, "f_1", setHandler(p.forms[0]!.doc, ["c_a"], "Click", "digitClick"));
+    const text = serializeProject(q);
+    expect(JSON.parse(text).forms[0].controls[0].handlers).toEqual({ Click: "digitClick" });
+    expect(parseProject(text)).toEqual(q);
+    expect(serializeProject(p)).not.toContain('"handlers"');
   });
 });

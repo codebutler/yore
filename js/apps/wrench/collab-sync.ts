@@ -27,6 +27,7 @@ import {
   ORIGIN_REPAIR,
   OWN_ORIGINS,
   codeText,
+  formScope,
   formTypes,
   readProject,
   repairMerge,
@@ -75,7 +76,7 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
       if (undo.has(id)) continue;
       const t = formTypes(ydoc, id);
       if (!t) continue;
-      const um = new Y.UndoManager([t.spec, t.controls, t.order, t.code], {
+      const um = new Y.UndoManager(formScope(t), {
         trackedOrigins: new Set([ORIGIN_EDIT]),
         // Every designer commit is its own step, as without a session.
         captureTimeout: 0,

@@ -35,7 +35,7 @@ export type {
   PropValue,
   SetEvent,
 } from "./types.ts";
-export { COMMON_PROPS, FONT_KEYS, VISUAL_METHODS, commonDefaults } from "./types.ts";
+export { COMMON_PROPS, FONT_KEYS, VISUAL_METHODS, commonDefaults, dragEvents } from "./types.ts";
 
 /** Toolbox order — VB6's, for the controls Wrench has. */
 export const CONTROL_TYPES: readonly ControlType[] = [

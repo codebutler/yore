@@ -107,5 +107,6 @@
       }
     }
   ],
+  "menus": [],
   "code": "// A Timer ticks ten times a second while it is enabled. Enter is Start/Stop\n// (the Default button), Escape is Reset (the Cancel button), and Alt+S / Alt+R\n// are the access keys the & in each caption makes.\nclass Form1 is Form {\n  Form_Load() {\n    _tenths = 0\n  }\n\n  StartButton_Click() {\n    Tick.enabled = !Tick.enabled\n    StartButton.caption = Tick.enabled ? \"&Stop\" : \"&Start\"\n  }\n\n  ResetButton_Click() {\n    _tenths = 0\n    showTime()\n  }\n\n  Tick_Timer() {\n    _tenths = _tenths + 1\n    showTime()\n  }\n\n  showTime() {\n    Display.caption = \"%((_tenths / 10).floor).%(_tenths % 10)\"\n  }\n}\n"
 }

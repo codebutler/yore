@@ -53,6 +53,9 @@ export interface WindowFrameLook {
   readonly maximize?: boolean;
   /** The roll-up button at the titlebar's right. */
   readonly collapse?: boolean;
+  /** The title carries a menu chevron (the window has a titlebar menu). A
+   *  press on the title is then reported by `onTitlePress`. */
+  readonly titleMenu?: boolean;
 }
 
 /** The frame flags a look stands for — pass them to a window's mount so the
@@ -98,7 +101,13 @@ export function windowFrameFlags(look: Omit<WindowFrameLook, "title">): WindowFr
 
 function frameOptions(look: WindowFrameLook): WindowFrameOptions {
   // noActivate: the preview's titlebar is not a drag handle (no grab cursor).
-  return { name: look.title, label: look.title, noActivate: true, ...windowFrameFlags(look) };
+  return {
+    name: look.title,
+    label: look.title,
+    noActivate: true,
+    ...(look.titleMenu ? { titleMenu: true } : {}),
+    ...windowFrameFlags(look),
+  };
 }
 
 export function windowFrameInsets(look: Omit<WindowFrameLook, "title">): WindowFrameInsets {
@@ -128,6 +137,7 @@ export class WindowFramePreview extends Box {
   #label: WindowTitleLabel | null = null;
   #structure = "";
   #onTitlebarPress: ((sample: PressSample) => void) | null = null;
+  #onTitlePress: ((sample: PressSample) => void) | null = null;
 
   /** The frame's metrics for the current look (see `windowFrameInsets`). */
   readonly insets: ReadSignal<WindowFrameInsets> = this.#insets;
@@ -171,8 +181,21 @@ export class WindowFramePreview extends Box {
     return this;
   }
 
+  /** A press on the title itself while the look has a `titleMenu` — where a
+   *  real window opens its titlebar menu. The sample's bounds are the
+   *  title's, so a designer can anchor its own picture of that menu under
+   *  it. `onTitlebarPress` still hears the same press. */
+  onTitlePress(handler: (sample: PressSample) => void): this {
+    this.#onTitlePress = handler;
+    return this;
+  }
+
   #rebuild(look: WindowFrameLook): void {
-    const structure = JSON.stringify({ ...windowFrameFlags(look), active: look.active !== false });
+    const structure = JSON.stringify({
+      ...windowFrameFlags(look),
+      active: look.active !== false,
+      titleMenu: look.titleMenu === true,
+    });
     if (structure === this.#structure) {
       this.#label?.setLabel(look.title);
       return;
@@ -190,6 +213,8 @@ export class WindowFramePreview extends Box {
         // Caption buttons are pictures: presses fall through to the titlebar.
         if (CONTROL_KINDS.has(part.kind)) part.noPointer();
         if (look.active === false && part.kind === "window-title") part.paint(FRAME_INACTIVE_PAINT);
+        if (look.titleMenu && part.kind === "window-title")
+          part.cursor("pointer").onClick((sample) => this.#onTitlePress?.(sample));
       }
       if (look.active === false) titlebar.paint(FRAME_INACTIVE_PAINT);
       titlebar.onClick((sample) => this.#onTitlebarPress?.(sample));

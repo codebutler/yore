@@ -136,11 +136,11 @@ is scheduled below and detailed in the parity checklist.
 | Wren off the main thread; loop watchdog | Track **W1** (gates F4 Run; one worker per VM), **W3** |
 | MDI child windows | dropped (Eric, 2026-09-22) — forms are ordinary desktop windows |
 | Multiple projects in a group; References / Components / Add-Ins | **F12** |
-| Control arrays | **F11** |
+| Control arrays | **F11** — replaced (shared handlers, groups, controls made in code), not ported |
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
-| Drag and drop (`Drag*` + Filer file drops) | **F17**. Appearance, RightToLeft, help files, ScaleMode/twips, and `Link*` dropped 2026-09-23 |
+| Drag and drop (`Draggable`/`AllowDrop`, data-carrying drags, Filer file drops) | **F17** — the modern shape, not VB6's `DragMode`/`Drag` (2026-09-23). Appearance, RightToLeft, help files, ScaleMode/twips, and `Link*` dropped 2026-09-23 |
 | Collaboration (YoreLink) | **F19** |
 | Slide handles / Burst panels onto the new widgets | roadmap **I8** (Burst), **I14** (Slide) |
 
@@ -370,8 +370,8 @@ new PropertyGrid()
   modes (`modes:` / `setMode()`; `bindLayout` was removed by #1026).
 - **No menubar** (override, 2026-09-22 — Decisions log). The titlebar document
   menu is the IDE's only menu; every other command is a direct `ToolButton`
-  with an SVG icon and a tooltip. F6's menubars are the *user's form's*
-  menus (Menu Editor, run-time menubar), not the IDE's.
+  with an SVG icon and a tooltip. F6's menus are the *user's form's*
+  menus — and they are titlebar menus too, not menubars (F6 decisions).
 - Toolbox: pointer + one `ListRow` per registry entry. Click arms the create
   tool (sticky with a double-click, VB-style); `Escape` returns to pointer.
 - Code tab header: **Object** and **Procedure** `Select`s — the signature VB
@@ -617,8 +617,13 @@ decisions); **Immediate window** (print sink + REPL into
 the run VM), **Watches**, **Object Browser** (hoists Scribe's dictionary
 builder to `js/scripting/`); samples gallery.
 
-**F6 — Menus.** `menus[]` on the form; Menu Editor dialog; live design-time
-menubar; run-time menubar; `Name_Click`; `PopupMenu`.
+**F6 — Menus.** `menus[]` on the form (a flat list with `parent` ids, like
+controls); a Menu Editor panel (`Tree` + `PropertyGrid`); the form's menu is
+its **titlebar menu** — pc has no menubars (Eric, 2026-09-23) — drawn by the
+designer's `WindowFramePreview` as the title chevron and opened there, and
+by the run window's own titlebar; `Name_Click(event)` / a shared Handler /
+an `onClick` closure, each given an `Event` whose `sender` is the item;
+`popup(menu or list, x, y)`; shortcuts. See F6 decisions.
 
 **F7 — Projects.** `forms[]` + `modules[]` in the one document; Project
 Explorer panel; Add/Remove Form and Module; startup object (form or
@@ -656,9 +661,12 @@ without a cross-app import. The samples are **not** pre-installed as apps
 (2026-09-23, Eric): Make App is for the user's own projects; the samples stay
 in Wrench's New From Template gallery.
 
-**F11 — Control arrays.** `Index`; array-aware naming, copy/paste prompt,
-handler signature, `load`/`unload` at run time; Properties + Object dropdown
-show `Command1(0)`.
+**F11 — Shared handlers, groups and controls made in code** (replaces VB6
+control arrays — see the F11 decisions). Any controls, of any types, share a
+handler picked in the Properties window's Events rows; it gets one `Event`
+(`e.sender` …). A `Group` property makes `this.group("digits")` a List.
+`Button.new()` / `this.add(b)` / `b.remove()` and `b.onClick {|e| … }` make
+and wire controls at run time.
 
 **F12 — Project groups + References / Components / Add-Ins.** `projects[]`;
 References scopes completion and the Object Browser; Components manages
@@ -678,7 +686,24 @@ surfaced through Components.
 **F16 — Data + OLE.** Data control and bound controls over VFS table sources;
 OLE container over Quick Look renderers.
 
-**F17 — Drag and drop (trimmed 2026-09-23).** Only what the system already has an API for: `DragMode`/`DragIcon` + `DragDrop`/`DragOver` events on the kernel's drag events, and VFS file drops onto controls and forms from Filer on the kernel's `file-drop` event. **Dropped** (no system API): Flat/3D `Appearance`, `RightToLeft`, `HelpFile`/`HelpContextID`/What's This, ScaleMode/twips, `Link*` DDE.
+**F17 — Drag and drop (trimmed 2026-09-23; modern shape, not VB6's).** Only what
+the system already has an API for, in today's shape rather than VB6's:
+`Draggable` and `AllowDrop` properties (AllowDrop on the form too). Every
+handler receives one `DragEvent` — `sender`, `data`, `x`/`y`, `state`,
+`accept()`/`preventDefault()`, `paths` — the event-object shape the M-phase
+runtime modernization gives every event. A drag carries **data**: the
+dragged control, unless `DragStart(e)` sets `e.data`. The target (innermost
+AllowDrop control under the pointer, else the form) gets `DragOver(e)` with
+`e.state` enter/over/leave and takes the drop with `e.accept()`; then
+`Drop(e)`; `DragEnd(e)` tells the source `dropped`/`target`. Filer's files
+arrive through the same `Drop(e)` as `e.paths`. Events fire for user
+actions only. Built on the kernel's pointer events (see the Decisions log
+for why not its captured `drag`) and its `file-drop` event, which now
+carries the drop point. **Not built** (VB6 shapes a modern API does
+better): `DragMode`, `DragIcon`, the `Drag` method,
+`DragDrop(Source, X, Y)`. **Dropped** (no system API): Flat/3D
+`Appearance`, `RightToLeft`, `HelpFile`/`HelpContextID`/What's This,
+ScaleMode/twips, `Link*` DDE.
 
 **F18 — Debugger.** Needs Track W2. Debug menu, gutter breakpoints, stepping,
 Locals, Call Stack, Quick Watch, data tips; Break (Ctrl+Break) and the runtime
@@ -725,7 +750,7 @@ features unlock; F5's New From Template gallery lists them.
 | F5 | Stopwatch, Reaction Test, Countdown | Timer, key/mouse events, `InputBox` |
 | F7 | Address Book | list form + detail form, `show`/`hide`, VFS persistence |
 | F8 | Analog Clock, Tic-Tac-Toe, a resizable form using Row/Column + anchors | PictureBox drawing, Shape, Line, layout containers |
-| F11 | Minesweeper | control arrays, shared handlers |
+| F11 | Minesweeper | controls made in code, closures, a shared handler, a Group |
 | any | File Renamer, Quick Note | Wren stdlib into VFS and other apps |
 
 **Shipping (changed 2026-09-23, Eric):** the samples are not pre-installed as
@@ -1502,8 +1527,154 @@ resizable demo.
   carets, per-peer code undo, the typing fix across peers and rejoin after
   a host restart are left to the PR preview deploy.
 
+### F11 decisions (2026-09-23, Wrench F11 — the plan was overridden)
+
+- **Principle (Eric, 2026-09-23): don't build something for VB6 nostalgia
+  when there is a clearly better way.** VB6 control arrays were that case:
+  `Index`, `Name(3)` labels, template-cloning `Load`/`Unload` (a hidden copy
+  of the lowest member) and the "create a control array?" paste prompt were
+  built first, then deleted unmerged. What they were for — a keypad, a
+  board — is covered by three plainer things below.
+- **No backwards compatibility (Eric, 2026-09-23).** Wrench is new: no
+  format bump and no migration for F11's fields. The file just gained them.
+- **Shared handlers.** `ControlSpec.handlers` maps an event to a method of
+  the form (written only when set; F19's Y.Doc stores it one key per event,
+  `handlers:Click`, so two peers setting different events merge). The
+  Properties window shows an **Events** category under the properties: one
+  enum row per event the selection shares, offering `(default)` (the
+  control's own `Name_Event`), every instance method of the form, and **New
+  handler…** (a name prompt; writes `name(e) { }` and opens it). Picking with
+  several controls selected — any types — assigns them all in one History
+  step (`Click → digitClick`). Double-click and the Code tab open the
+  assigned method instead of writing a `Name_Event` stub.
+- **One event object (the M-phase shape).** A shared handler and an
+  `on<Event>` closure get ONE argument, an `Event`: `sender`, `type`, and
+  for mouse/key events `x`, `y`, `button`, `key`, `keyCode`, `shift`, `ctrl`,
+  `alt` (booleans read from the Modifiers bits; `key` is the key's name for
+  KeyDown/KeyUp, which the host now passes after `keyCode, shift`). Absent
+  fields are null. Default `Name_Event(args…)` handlers are unchanged (M1
+  migrates them). `preventDefault()` waits for the M-phases: nothing could
+  act on it yet, so it is not shipped dead.
+- **User input only.** A shared handler or closure never runs because code
+  set a property; only the default handler keeps VB6's raise-on-set.
+- **Routing is host-side.** For each event the runtime picks a closure
+  (`on<Event>` with a function), else a method handed the event (designer or
+  `on<Event>("name")`), else `Name_Event`; the prelude's `WrenchHost_.run_`
+  only calls it. The boot class's `raise_` table now lists every instance
+  method of the form (any method can be a handler), not just `Name_Event`s.
+- **Groups are a property**, not a special syntax: `group` (text, stored in
+  `props`) and `this.group(name)` → a Wren List in Tab order;
+  `this.controls` lists all. Controls made in code take part.
+- **Controls made in code are ordinary objects.** `Button.new()` asks the
+  host for a control with its type's defaults, on no form (visible, not
+  hidden like VB6's Load); `this.add(b)` / `Container.add(b)` places it at
+  its rect; `b.remove()` takes it off (it keeps its values and handlers and
+  can be added again). It has no name, so no default handler. Controls made
+  in code go with their form when it unloads. `Tag` needed nothing new:
+  closures carry data (Wren maps cannot key by object, so a closure over an
+  index is the idiom — Minesweeper's squares).
+- **New code uses `this`**, not `Me`, and the Event's `sender` rather than
+  VB6 argument lists; existing APIs (`caption`, `Me`, default handler
+  arguments) are left for M1.
+- **One Event class with F6 (merged together).** F6 declared the subset of
+  `Event` menus need; it was deleted in the merge, and a menu item's Click
+  now gets this class (`e.sender` is the item). F17's `DragEvent is Event`.
+  Menu clicks keep F6's own route (`menuClick_`: the item's closure, else its
+  Handler, else `<Name>_Click`), which builds the same Event; drag events
+  ride the shared-handler and closure routes unchanged.
+- **Sample: Minesweeper** — the board is 81/144/225 `Button.new()` squares
+  grown or shrunk per level, each with `onClick`/`onMouseDown` closures
+  (right-click or Shift flags); three designer buttons share `levelClick(e)`
+  and are Group `levels`. A bun fixture and the browser smoke.
+
+### F6 decisions (2026-09-23, Wrench F6 Menus — the plan was silent or overridden)
+
+- **Titlebar menu, not a menubar** (Eric). pc apps put their commands in the
+  window's titlebar menu, and so do apps made with Wrench: a form with menu
+  items mounts its run window with `titleMenu: true` and
+  `installAuxiliaryTitleMenu` (document-window.ts), the same API Burst's peer
+  windows use. There is no menubar strip inside the form. The designer's
+  `WindowFramePreview` grew `titleMenu` (the chevron) and `onTitlePress`
+  (the title's bounds), so the designed form shows it has a menu the way the
+  real frame will; pressing its title opens a picture of the menu, and
+  picking an item opens its Click handler, as double-clicking a control
+  does. Hidden and disabled items are there too, marked, because a pick
+  opens code rather than running it.
+- **No VB6 nostalgia** (Eric's principle). Replaced on purpose:
+  - VB6's Menu Editor dialog (a flat caption list indented with "…" and
+    ←→↑↓ buttons) → a **Menu Editor dock panel**: a `Tree` (drag to reorder
+    or into a submenu, F2 to retype) over a `PropertyGrid`, with Add Item,
+    Add Separator, Delete, Move Up/Down, Outdent/Indent and View Code
+    buttons. It edits live — every change is one named History step — so
+    there is no OK/Cancel; Undo is the cancel. A panel, not a modal dialog,
+    because a modal would block the IDE's own undo while it is open.
+    Reached from its toolbar button, View in the document menu, a
+    document-menu row, and the Outline's Menu branch.
+  - A separator is `separator: true`, not a `-` caption. Booleans are real
+    booleans (`checked`, `enabled`, `visible`).
+  - `Caption` → **`text`** (the M-phase modern shape; Eric, 2026-09-23).
+  - VB6's `PopupMenu` only popped a top-level menu that existed (usually
+    hidden) → **`this.popup(menu)`, `popup(menu, x, y)`** take any `Menu`
+    (its items) or a `List` of Menus, including items made in code with
+    `Menu.new(text)`. With no position it opens where the pointer last was
+    over the form. It returns at once; the pick runs as the next event (VB6
+    ran the Click before PopupMenu returned).
+  - Shared handlers: VB6 shared one handler through a menu control array
+    (`mnuRecent_Click(Index)`). Here a handler gets an **`Event`** whose
+    `sender` is the item, and several items share one through the
+    **Handler** property (a method name; blank = `<Name>_Click`). Items can
+    also take a closure: `Item.onClick {|event| … }` or
+    `Menu.new(text) {|event| … }`; a closure wins over the named handler.
+    `Event` is F11's shape (`Event.new_(sender, type, args)`, `sender`,
+    `type`; a closure gets one Event): F6 declares the subset menus need, so
+    whichever of F6/F11 merges second keeps F11's fuller class and drops
+    the other declaration (prelude `class Event`, object-model `Event`).
+  - Code-made items: `Menu.new(text)`, `item.add(child[, index])`,
+    `remove`, `clear`, `items` — the "recent files" case VB6 did with
+    control arrays and `Load mnuRecent(n)`.
+  - Shortcuts are text (`Ctrl+S`, `Ctrl+Shift+Z`, `Alt+X`, `F5`),
+    validated and normalized, instead of VB6's fixed list. Ctrl means Ctrl
+    or ⌘. A bare letter is refused (it would steal typing); a function key
+    may stand alone. A shortcut clicks an enabled, visible item in an
+    enabled, visible submenu of the focused form's titlebar menu, and the
+    key goes no further. The browser keeps a few chords for itself
+    (Ctrl+N/T/W), so the sample avoids them.
+  - VB6 fired a menu title's Click when it dropped down (programs used it to
+    refresh checks). An item with a submenu has no Click here: the menu is
+    built from live state each time it opens, so code sets checks and
+    enabled when its state changes.
+  - `&` access keys are not parsed in menu text: pc menus already jump by
+    first letter. `NegotiatePosition`, `WindowList`, `HelpContextID` stay
+    omitted.
+- **Names** are project-wide like controls'. A new item's name follows its
+  text — "Open" under File is `FileOpen` — until the user renames it; a
+  separator has no name and is no object in code. Renaming an item renames
+  its `_Click` handlers (the store's `followNames`), in a session too.
+- **The file and the shared document hold a flat list with `parent` ids**,
+  like controls: in the Y.Doc, one `Y.Map` per item (one key per field) and
+  a `menuOrder` array, so two peers editing different items — or one
+  reordering a submenu while the other checks an item elsewhere — both
+  stick. A parent that is gone, a separator or a cycle puts the item at the
+  top level (a peer deleted the submenu another peer added to). The host
+  keeps names unique across controls and menu items; the rename repair and
+  each form's undo scope cover the menu types. No version bump and no
+  migration (Wrench is new — no backwards compatibility); the samples carry
+  `menus` directly.
+- **Menu engine:** `MenuItem.shortcut` (dim right-aligned text) is the one
+  generic addition; checked (`current`), disabled, separators and submenus
+  already existed.
+- **Run time:** `run-menus.ts` holds every item's live state; the titlebar
+  menu and each popup are built from it when they open, so a property code
+  sets shows next time. A form's items go back to how the Menu Editor left
+  them when it unloads. A menu click always enters the VM
+  (`WrenchHost_.menuClick_`): a closure has no handler name the host could
+  check. While a modal form is up, another form's titlebar menu and
+  shortcuts are empty/ignored; a click inside the modal form goes through
+  its message loop.
+
 2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
 2026-09-23: F17 trimmed to what has a system API (Eric) — drag and drop (kernel drag events) + Filer file drops (kernel `file-drop`); Appearance, RightToLeft, help files, ScaleMode and `Link*` dropped.
+2026-09-23: F17 takes the modern shape, not VB6's (Eric: no VB6 nostalgia where a clearly better way exists; then the approved M-phase modernization fixed the event shape). VB6's `DragMode`/`DragIcon`/`Drag` method and `DragDrop(Source, X, Y)` were built first and deleted. Instead: `Draggable` + `AllowDrop` (WinForms/WPF/HTML's opt-ins — a target that never asked for drops is transparent to them, so a Label over the form no longer swallows a drop); one `DragEvent` per handler with `sender` (the control the event is on, so one helper serves several controls), `data`, `x`/`y`, `state`, `accept()`/`preventDefault()` and `paths`; a drag that carries **data** — the dragged control by default (what VB6's `Source` gave), or what `DragStart` sets; `DragOver` accepts with `e.accept()` as a browser's dragover does with `preventDefault()` (both work; in `DragStart`, `preventDefault()` cancels, also as in a browser); `Drop`; and `DragEnd` with `dropped`/`target` so "move" is the source's own business. A target with no `DragOver` handler takes whatever its AllowDrop lets in — requiring a handler just to say yes would make `Drop`-only code silently do nothing. Filer's files come through the same `Drop` as `e.paths`. Kept from VB6 only where it is the better design: one `DragOver` with a `state` (enter/over/leave) rather than three events, since every handler we wrote switched on it anyway. Where the data lives: on the Wren side (`WrenchDrag_`, keyed by a per-drag serial), so it can be any Wren value — a JSON bridge would have limited it to scalars — and the host always offers the `Drop` on release while the Wren side (which runs the queued `DragOver` first) skips it when nothing accepted, so a fast release can't lose an accepted drop. Acceptance is still reported to the host (one call per `DragOver`) only to light the outline. A file drag has no `DragOver`: the kernel's `file-drop-over` answer is synchronous and the program runs in a worker, so `AllowDrop` alone decides. Mechanism: `Draggable` rides the kernel's bubbled pointer events, not its `drag` event — `drag` pointer-captures the control's host at pointerdown, and capture retargets the click (measured in Chromium: the capturing host got the click, the ListBox row under it never did), so a draggable ListBox or Button would stop clicking. A press drags only after moving 4px (a click stays a click). The kernel's `file-drop` event gained the drop point (`onDrop(paths, point)`), generically, for `e.x`/`e.y`. `SelectList` gained opt-in `selectOnPress` (Wrench's ListBox uses it) so a drag carries the row it started on — desktop list boxes, and VB6's ListBox Click, pick on the press.
 2026-09-23: samples are not pre-installed as apps (Eric) — no first-boot seed, nothing in the Start menu or on the Desktop; they stay in New From Template. Make App is for the user's projects.
 
 ### F10 decisions (2026-09-23, Wrench F10 Make App — the plan was silent or overridden)

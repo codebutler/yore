@@ -12,6 +12,10 @@
 //                  controls: Y.Map   control id → Y.Map (one key per field;
 //                                    props as "props:<key>")
 //                  order:    Y.Array control ids, the z-order
+//                  menus:    Y.Map   menu item id → Y.Map (one key per
+//                                    field; `parent` names its submenu's
+//                                    owner, as a control's names its container)
+//                  menuOrder: Y.Array menu item ids, siblings' order
 //                  code:     Y.Text  the form's Wren module }
 //   moduleOrder Y.Array  module ids
 //   modules     Y.Map    module id → Y.Map { name, code: Y.Text }
@@ -37,9 +41,11 @@ import {
 import { renameFormClass } from "../../wrench-runtime/code-model.ts";
 import {
   absoluteRect,
+  menuRecord,
   parseFormRecord,
   type ControlSpec,
   type FormDoc,
+  type MenuItemSpec,
 } from "../../wrench-runtime/form-model.ts";
 import {
   PROJECT_VERSION,
@@ -102,6 +108,9 @@ export interface FormTypes {
   readonly controls: Y.Map<Field>;
   readonly order: Y.Array<string>;
   readonly code: Y.Text;
+  /** The titlebar menu (F6). */
+  readonly menus: Y.Map<Field>;
+  readonly menuOrder: Y.Array<string>;
 }
 
 export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
@@ -111,11 +120,15 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
   const controls = fy.get("controls");
   const order = fy.get("order");
   const code = fy.get("code");
+  const menus = fy.get("menus");
+  const menuOrder = fy.get("menuOrder");
   if (
     !(spec instanceof Y.Map) ||
     !(controls instanceof Y.Map) ||
     !(order instanceof Y.Array) ||
-    !(code instanceof Y.Text)
+    !(code instanceof Y.Text) ||
+    !(menus instanceof Y.Map) ||
+    !(menuOrder instanceof Y.Array)
   )
     return null;
   return {
@@ -123,7 +136,14 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
     controls: controls as Y.Map<Field>,
     order: order as Y.Array<string>,
     code,
+    menus: menus as Y.Map<Field>,
+    menuOrder: menuOrder as Y.Array<string>,
   };
+}
+
+/** Every type a form's undo manager watches. */
+export function formScope(t: FormTypes): ConstructorParameters<typeof Y.UndoManager>[0] {
+  return [t.spec, t.controls, t.order, t.code, t.menus, t.menuOrder];
 }
 
 /** A form's or module's code text (the code editor binds to it). */
@@ -255,8 +275,15 @@ function newForm(forms: Y.Map<Field>, id: string): Field {
   fy.set("spec", new Y.Map());
   fy.set("controls", new Y.Map());
   fy.set("order", new Y.Array<string>());
+  fy.set("menus", new Y.Map());
+  fy.set("menuOrder", new Y.Array<string>());
   fy.set("code", new Y.Text());
   return fy;
+}
+
+/** A menu item as it is stored: its file record (parent included). */
+function menuFields(m: MenuItemSpec): object {
+  return menuRecord(m);
 }
 
 function writeForm(
@@ -287,6 +314,26 @@ function writeForm(
         next.controls.map((c) => c.id),
       );
   }
+  if (!prev || prev.menus !== next.menus) {
+    const { menus, menuOrder } = t;
+    const before = new Map((prev?.menus ?? []).map((m) => [m.id, m]));
+    for (const m of next.menus) {
+      const was = before.get(m.id);
+      let my = menus.get(m.id);
+      if (!my) {
+        my = new Y.Map<unknown>();
+        menus.set(m.id, my);
+        writeRecord(my, undefined, menuFields(m));
+      } else if (was !== m) writeRecord(my, was ? menuFields(was) : undefined, menuFields(m));
+      before.delete(m.id);
+    }
+    for (const gone of before.keys()) menus.delete(gone);
+    if (!prev || !sameIds(prev.menus, next.menus))
+      writeOrder(
+        menuOrder,
+        next.menus.map((m) => m.id),
+      );
+  }
   if (!prev || prev.code !== next.code) writeCode(t.code, next.code, tight);
 }
 
@@ -296,7 +343,10 @@ export function writeOrigin(prev: ProjectDoc | null, next: ProjectDoc): string {
   const before = new Map(prev.forms.map((f) => [f.id, f.doc]));
   const structural = next.forms.some((f) => {
     const was = before.get(f.id);
-    return was !== undefined && (was.form !== f.doc.form || was.controls !== f.doc.controls);
+    return (
+      was !== undefined &&
+      (was.form !== f.doc.form || was.controls !== f.doc.controls || was.menus !== f.doc.menus)
+    );
   });
   if (structural) return ORIGIN_EDIT;
   const project =
@@ -390,10 +440,13 @@ function readForm(ydoc: Y.Doc, id: string): FormDoc | null {
   const t = formTypes(ydoc, id);
   if (!t) return null;
   const ids = orderedIds(t.order, [...t.controls.keys()]);
+  const menus = t.menus;
+  const menuIds = orderedIds(t.menuOrder, [...menus.keys()]);
   return parseFormRecord(
     {
       form: unflatten(t.spec),
       controls: ids.map((cid) => readControl(cid, t.controls.get(cid)!)),
+      menus: menuIds.map((mid) => readControl(mid, menus.get(mid)!)),
       code: t.code.toString(),
     },
     `forms[${id}].`,
@@ -463,10 +516,10 @@ export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc
     if (!was) return f;
     const pairs: Array<[string, string]> = [];
     if (was.form.name !== f.doc.form.name) pairs.push([was.form.name, f.doc.form.name]);
-    const names = new Map(was.controls.map((c) => [c.id, c.name]));
-    for (const c of f.doc.controls) {
+    const names = new Map([...was.controls, ...was.menus].map((c) => [c.id, c.name]));
+    for (const c of [...f.doc.controls, ...f.doc.menus]) {
       const old = names.get(c.id);
-      if (old !== undefined && old !== c.name) pairs.push([old, c.name]);
+      if (old && old !== c.name) pairs.push([old, c.name]);
     }
     if (!pairs.length) return f;
     const code = renames(pairs, f.doc.code);
@@ -563,13 +616,15 @@ export function rescueOrphans(before: ProjectDoc, after: ProjectDoc): ProjectDoc
  * `Button3_…`, and nothing says which is whose.
  */
 export function uniqueNames(p: ProjectDoc): ProjectDoc {
-  type Owner = { kind: "form" | "control" | "module"; id: string; form?: string };
+  type Owner = { kind: "form" | "control" | "menu" | "module"; id: string; form?: string };
   const byName = new Map<string, Owner[]>();
   const add = (name: string, owner: Owner) =>
     byName.set(name, [...(byName.get(name) ?? []), owner]);
   for (const f of p.forms) {
     add(f.doc.form.name, { kind: "form", id: f.id });
     for (const c of f.doc.controls) add(c.name, { kind: "control", id: c.id, form: f.id });
+    for (const m of f.doc.menus)
+      if (!m.separator) add(m.name, { kind: "menu", id: m.id, form: f.id });
   }
   for (const m of p.modules) add(m.name, { kind: "module", id: m.id });
   const clashes = [...byName.entries()].filter(([, owners]) => owners.length > 1);
@@ -594,7 +649,14 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
         const name = renamed.get(c.id);
         return name ? { ...c, name, props: renameCaption(c, name) } : c;
       });
-      const changed = formName !== undefined || controls.some((c, i) => c !== f.doc.controls[i]);
+      const menus = f.doc.menus.map((m) => {
+        const name = renamed.get(m.id);
+        return name ? { ...m, name } : m;
+      });
+      const changed =
+        formName !== undefined ||
+        controls.some((c, i) => c !== f.doc.controls[i]) ||
+        menus.some((m, i) => m !== f.doc.menus[i]);
       if (!changed) return f;
       return {
         id: f.id,
@@ -602,6 +664,7 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
           ...f.doc,
           form: formName ? { ...f.doc.form, name: formName } : f.doc.form,
           controls,
+          menus,
           code: formName ? renameFormClass(f.doc.code, f.doc.form.name, formName) : f.doc.code,
         },
       };

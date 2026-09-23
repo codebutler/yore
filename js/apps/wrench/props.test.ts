@@ -3,10 +3,12 @@ import {
   addControl,
   blankForm,
   controlById,
+  setCode,
   type FormDoc,
 } from "../../wrench-runtime/form-model.ts";
 import {
   FORM_PROPS,
+  NEW_HANDLER,
   PropertyEditError,
   applyPropertyEdit,
   defaultsFor,
@@ -51,10 +53,11 @@ describe("specsFor / sections", () => {
     expect(sectionsSignature(d, [])).toBe("form");
   });
 
-  test("one flush alphabetical list with (Name) pinned first", () => {
+  test("one flush alphabetical list with (Name) pinned first, then the Events", () => {
     const specs = specsFor(doc(), ["c_b"]);
     const sections = sectionsFor(specs);
-    expect(sections).toHaveLength(1);
+    // The properties, then an Events category (F11).
+    expect(sections.map((s) => s.label)).toEqual([undefined, "Events"]);
     const [flat] = sections;
     expect(flat?.label).toBeUndefined();
     expect(flat?.specs?.[0]?.label).toBe("(Name)");
@@ -285,5 +288,52 @@ describe("form start position (F7)", () => {
     expect(() => applyPropertyEdit(d, [], "name", "Form2", "commit", undefined, elsewhere)).toThrow(
       /already the form Form2 in this project/,
     );
+  });
+});
+
+describe("Events rows (F11)", () => {
+  function form(): FormDoc {
+    let d = blankForm();
+    d = addControl(d, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
+    d = addControl(d, "label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
+    return setCode(
+      d,
+      "class Form1 is Form {\n  digitClick(e) {\n  }\n  Button1_Click() {\n  }\n}\n",
+    );
+  }
+
+  test("one row per shared event, offering the form's methods and New handler…", () => {
+    const events = sectionsFor(specsFor(form(), ["b1", "l1"]))[1]!;
+    expect(events.label).toBe("Events");
+    // A Button and a Label share Click, DblClick …; a Button's first event leads.
+    expect(events.specs![0]).toMatchObject({ key: "on:Click", label: "Click", kind: "enum" });
+    const options = (events.specs![0] as { options: { value: string; label: string }[] }).options;
+    expect(options.map((o) => o.label)).toEqual([
+      "(default)",
+      "Button1_Click",
+      "digitClick",
+      "New handler…",
+    ]);
+  });
+
+  test("picking a method hands every selected control's event to it; blank is the default", () => {
+    const d = form();
+    const next = applyPropertyEdit(d, ["b1", "l1"], "on:Click", "digitClick");
+    expect(next.controls.map((c) => c.handlers)).toEqual([
+      { Click: "digitClick" },
+      { Click: "digitClick" },
+    ]);
+    expect(valuesFor(next, ["b1", "l1"]).values["on:Click"]).toBe("digitClick");
+    const back = applyPropertyEdit(next, ["l1"], "on:Click", "");
+    expect(back.controls[1]!.handlers).toBeUndefined();
+    expect(valuesFor(back, ["b1", "l1"]).mixed.has("on:Click")).toBe(true);
+    expect(() => applyPropertyEdit(d, ["b1"], "on:Click", NEW_HANDLER)).toThrow("Name the new");
+    // The default reads blank, so a picked handler shows bold.
+    expect(defaultsFor(next, ["b1"])["on:Click"]).toBe("");
+  });
+
+  test("Group is an ordinary text row", () => {
+    const next = applyPropertyEdit(form(), ["b1", "l1"], "group", "digits");
+    expect(next.controls.map((c) => c.props.group)).toEqual(["digits", "digits"]);
   });
 });

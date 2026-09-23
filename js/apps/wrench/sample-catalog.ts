@@ -76,7 +76,21 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "resizable-notes.wrench",
     title: "Resizable Notes",
     description:
-      "Resize the window: a Row toolbar stretches, anchored notes grow, a Column keeps to the right edge, and Form_Resize reports the size.",
+      "Resize the window: a Row toolbar stretches, anchored notes grow, a Column keeps to the right edge, Form_Resize reports the size, and the title's menu (File, View) and a right-click Edit menu drive it.",
     icon: "expand",
+  },
+  {
+    file: "minesweeper.wrench",
+    title: "Minesweeper",
+    description:
+      "The board is made at run time — Button.new() per square, each with its own onClick closure; three level buttons share one handler and form a Group.",
+    icon: "flag",
+  },
+  {
+    file: "drag-and-drop.wrench",
+    title: "Drag and Drop",
+    description:
+      "Drag fruit between two lists (DragOver lights the target), drag a note across the form, and drop files from Filer to list their paths.",
+    icon: "square-dashed-cursor",
   },
 ];

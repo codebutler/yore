@@ -93,13 +93,28 @@ import {
   setCode as withCode,
   setTabIndex as setTabIndexIn,
   setFormProp,
+  setHandler,
   shareForm,
   type ControlSpec,
   type DesignFlag,
   type FormDoc,
+  type MenuItemSpec,
   type OutlineEntry,
   type ProjectNames,
 } from "../../wrench-runtime/form-model.ts";
+import {
+  addMenuItem,
+  deleteMenuItems,
+  findMenu,
+  menuById,
+  moveMenuItem,
+  namedMenus,
+  setMenuProp as setMenuPropIn,
+  stepMenuItem,
+  stepTarget,
+  type MenuPropKey,
+  type MenuStep,
+} from "../../wrench-runtime/menu-model.ts";
 import { flexOf, flowedSizeKeys } from "../../wrench-runtime/layout.ts";
 import {
   applyPropertyEdit,
@@ -112,6 +127,8 @@ import {
 } from "./props.ts";
 
 export const UNDO_MAX = 100;
+/** A shared handler's one parameter: the Event (`digitClick(e)`). */
+export const SHARED_PARAM = "e";
 const PREVIEW: EditInfo = { preview: true };
 /** The Object selector's value while several controls are selected. */
 export const MULTI_OBJECT = "*multi";
@@ -302,6 +319,10 @@ export interface WrenchStore {
   /** Find or insert `<Object>_<Event>()`; the caret for its body, or null
    *  while the document is read-only. */
   ensureHandler(object: string, event: string): Caret | null;
+  /** Events row ▸ New handler…: hand `event` of every selected control to a
+   *  new method `name(e)` (one step), and write its stub. The caret for its
+   *  body, or the message to show when refused. */
+  newHandler(event: string, name: string): { caret: Caret } | { error: string };
   /** Tab-order view: give a control the next place in the Tab order (one
    *  undo step). */
   setTabIndex(id: string, index: number): boolean;
@@ -323,6 +344,26 @@ export interface WrenchStore {
    *  Either way the old steps are dropped: they would restore documents
    *  from before the switch. */
   useSharedHistory(history: SharedHistory | null): void;
+
+  // ── Menus (F6; each edit one named History step) ─────────────────────
+  /** The form's titlebar menu, top-level items first. */
+  readonly menus: ReadSignal<readonly MenuItemSpec[]>;
+  /** Add an item (or a separator) at `index` among `parent`'s children
+   *  (null = the top level). Returns the new item's id, or null when the
+   *  form is read-only. */
+  addMenu(parent: string | null, index: number, separator?: boolean): string | null;
+  /** Delete items with their submenus. */
+  deleteMenus(ids: readonly string[]): boolean;
+  /** Move an item (and its submenu) to `index` among `parent`'s children. */
+  moveMenu(id: string, parent: string | null, index: number): boolean;
+  /** Move Up / Move Down / Indent / Outdent. */
+  stepMenu(id: string, step: MenuStep): boolean;
+  canStepMenu(id: string, step: MenuStep): boolean;
+  /** Set one property of an item; the message to show when it is refused. */
+  setMenuProp(id: string, key: MenuPropKey, value: string | boolean | null): string | null;
+  /** Find or insert the method that handles the item's Click — its Handler
+   *  when set, else `<Name>_Click(event)`; the caret for its body. */
+  ensureMenuHandler(id: string): Caret | null;
 
   /** Fires after every mutation with the new document. `info` says what kind:
    *  a Properties preview (not a step, not yet committed), or a document
@@ -495,12 +536,16 @@ export function propertyStepName(spec: PropSpec | undefined, value: unknown): st
 export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
   if (next === prev || next.code !== prev.code) return next;
   let code = next.code;
-  const before = new Map(prev.controls.map((c) => [c.id, c.name]));
-  for (const control of next.controls) {
-    const old = before.get(control.id);
-    if (old !== undefined && old !== control.name)
-      code = renameHandlers(code, prev.form.name, old, control.name);
-  }
+  const renamed = (before: readonly { id: string; name: string }[], after: typeof before) => {
+    const old = new Map(before.map((o) => [o.id, o.name]));
+    for (const o of after) {
+      const was = old.get(o.id);
+      if (was !== undefined && was !== o.name)
+        code = renameHandlers(code, prev.form.name, was, o.name);
+    }
+  };
+  renamed(prev.controls, next.controls);
+  if (prev.menus !== next.menus) renamed(namedMenus(prev.menus), namedMenus(next.menus));
   if (prev.form.name !== next.form.name)
     code = renameFormClass(code, prev.form.name, next.form.name);
   return code === next.code ? next : { ...next, code };
@@ -511,7 +556,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const gridStep = options.grid ?? (() => GRID);
   const snapOn = options.snap ?? (() => true);
   const reservedNames = options.reservedNames;
-  const elsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
+  /** Names the rest of the project uses — what a menu item checks against
+   *  (menu-model adds the form's own items and controls itself). */
+  const projectElsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
+  /** …plus this form's menu items: what a control's name checks against. */
+  const elsewhere = (): ProjectNames => {
+    const out = new Map(projectElsewhere());
+    const d = doc.get();
+    for (const m of namedMenus(d.menus)) out.set(m.name, `a menu item on ${d.form.name}`);
+    return out;
+  };
   const taken = (): ReadonlySet<string> => new Set(elsewhere().keys());
   const doc = signal<FormDoc>(initial);
   const selection = signal<string[]>([]);
@@ -646,6 +700,17 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     if (ids.length === 1) return controlIn(d, ids[0]!)?.name ?? "control";
     return `${ids.length} controls`;
   }
+
+  /** Record a menu edit as one named step; false when nothing changed. */
+  function recordMenu(next: FormDoc, label: string): boolean {
+    if (next === doc.get() || running.get() || readOnly.get()) return false;
+    record(next, label);
+    return true;
+  }
+  const menuName = (id: string) => {
+    const item = menuById(doc.get(), id);
+    return !item ? "" : item.separator ? "separator" : item.name;
+  };
 
   const selected = computed(() => {
     const ids = selection.get();
@@ -1091,14 +1156,22 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       history.sync();
     },
     code: computed(() => doc.get().code),
-    eventObjects: computed(() => eventObjects(doc.get().controls)),
+    eventObjects: computed(() => eventObjects(doc.get().controls, doc.get().menus)),
     setCode(code) {
       commit(withCode(doc.get(), code));
     },
     ensureHandler(object, event) {
       if (readOnly.get()) return null;
       const d = doc.get();
-      const target = eventObjects(d.controls).find((o) => o.name === object);
+      // A control whose event is handed to a shared handler opens THAT
+      // method (inserting it when it is not written yet).
+      const shared = d.controls.find((c) => c.name === object)?.handlers?.[event];
+      if (shared) {
+        const edit = ensureMember(d.code, d.form.name, "method", shared, [SHARED_PARAM]);
+        commit(withCode(d, edit.source));
+        return edit.caret;
+      }
+      const target = eventObjects(d.controls, d.menus).find((o) => o.name === object);
       const params = target?.params?.[event] ?? [];
       const edit = ensureHandlerIn(d.code, d.form.name, object, event, params);
       commit(withCode(d, edit.source));
@@ -1109,6 +1182,23 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (next === doc.get()) return false;
       record(next, `Tab Order ${namesOf([id])} → ${index}`);
       return true;
+    },
+    newHandler(event, name) {
+      if (readOnly.get() || running.get())
+        return { error: "The program is running. End it to edit the form." };
+      dropPreview();
+      let next: FormDoc;
+      try {
+        next = setHandler(doc.get(), selectedIds.get(), event, name);
+      } catch (err) {
+        return { error: (err as Error).message };
+      }
+      record(next, `${event} → ${name}`);
+      // The stub is code (outside the model's undo, like a double-click's).
+      const d = doc.get();
+      const edit = ensureMember(d.code, d.form.name, "method", name, [SHARED_PARAM]);
+      commit(withCode(d, edit.source));
+      return { caret: edit.caret };
     },
     addProcedure(kind, name, params = []) {
       if (readOnly.get()) return null;
@@ -1155,6 +1245,72 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       editBase = null;
       if (next === doc.get()) return;
       publish(next, {});
+    },
+
+    menus: computed(() => doc.get().menus),
+    addMenu(parent, index, separator = false) {
+      if (running.get()) return null;
+      const added = addMenuItem(doc.get(), {
+        parent,
+        index,
+        separator,
+        reserved: reservedNames,
+        elsewhere: projectElsewhere(),
+      });
+      const label = separator ? "Add separator" : `Add menu item ${added.item.name}`;
+      return recordMenu(added.doc, label) ? added.item.id : null;
+    },
+    deleteMenus(ids) {
+      const names = ids.map(menuName).filter(Boolean);
+      return recordMenu(
+        deleteMenuItems(doc.get(), ids),
+        names.length === 1 ? `Delete ${names[0]}` : `Delete ${names.length} menu items`,
+      );
+    },
+    moveMenu(id, parent, index) {
+      return recordMenu(moveMenuItem(doc.get(), id, parent, index), `Move ${menuName(id)}`);
+    },
+    stepMenu(id, step) {
+      const verb = { up: "Move up", down: "Move down", indent: "Indent", outdent: "Outdent" }[step];
+      return recordMenu(stepMenuItem(doc.get(), id, step), `${verb} ${menuName(id)}`);
+    },
+    canStepMenu: (id, step) => stepTarget(doc.get(), id, step) !== null,
+    setMenuProp(id, key, value) {
+      if (running.get()) return "The program is running. End it to edit the form.";
+      if (readOnly.get()) return "This copy is read only until the host is back.";
+      const item = menuById(doc.get(), id);
+      if (!item) return null;
+      let next: FormDoc;
+      try {
+        next = setMenuPropIn(doc.get(), id, key, value, {
+          reserved: reservedNames,
+          elsewhere: projectElsewhere(),
+        });
+      } catch (err) {
+        return (err as Error).message;
+      }
+      // As stored (a shortcut normalized), not as typed.
+      const stored = menuById(next, id)?.[key] ?? value;
+      const shown = stored === "" || stored === null ? "(none)" : String(stored);
+      recordMenu(
+        next,
+        key === "name"
+          ? `Rename ${item.name} → ${shown}`
+          : `${item.name} ${key[0]!.toUpperCase()}${key.slice(1)} → ${shown}`,
+      );
+      return null;
+    },
+    ensureMenuHandler(id) {
+      // A peer with no verified host may not write a handler stub.
+      if (readOnly.get()) return null;
+      const d = doc.get();
+      const item = findMenu(d.menus, id)?.item;
+      if (!item || item.separator) return null;
+      const edit = item.handler
+        ? ensureMember(d.code, d.form.name, "method", item.handler, ["event"])
+        : ensureHandlerIn(d.code, d.form.name, item.name, "Click", ["event"]);
+      commit(withCode(d, edit.source));
+      return edit.caret;
     },
     snapshot: () => doc.get(),
     serialize: () => serializeForm(doc.get()),

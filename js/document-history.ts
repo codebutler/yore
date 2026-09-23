@@ -236,10 +236,16 @@ async function openFloat(owner: Window): Promise<Window | null> {
   const rect = historyFloatRect(owner.frame(), workingArea());
   let panel: HistoryPanel | null = null;
   let tool: Window | null = null;
-  const close = () => {
-    if (floats.get(owner) && tool) floats.delete(owner);
+  let stopFollowing: (() => void) | null = null;
+  const release = () => {
+    stopFollowing?.();
+    stopFollowing = null;
     panel?.dispose();
     panel = null;
+  };
+  const close = () => {
+    if (floats.get(owner) && tool) floats.delete(owner);
+    release();
     if (tool) floatDockPanel.close(tool);
   };
   tool = await floatDockPanel.open({
@@ -251,11 +257,41 @@ async function openFloat(owner: Window): Promise<Window | null> {
     onClose: close,
     onOwnerClose: () => {
       floats.delete(owner);
-      panel?.dispose();
-      panel = null;
+      release();
     },
   });
   panel = buildDocumentHistoryPanel(owner);
   tool.flexCol().child(panel.grow().minH(0));
+  stopFollowing = followOwner(owner, tool);
   return tool;
+}
+
+// The History float travels with its document: live while the owner's
+// titlebar is dragged, and by the settled delta for any other move.
+type FrameRect = ReturnType<Window["frame"]>;
+
+function followOwner(owner: Window, tool: Window): () => void {
+  let ownerAt = owner.frame();
+  let dragBase: { owner: FrameRect; tool: FrameRect } | null = null;
+  const moveTool = (left: number, top: number) => {
+    if (tool.lifecycle === "mounted") tool.setGeometry({ left, top });
+  };
+  return owner.onFrameEvent((event) => {
+    if (tool.lifecycle !== "mounted") return;
+    if (event.type === "drag-start") {
+      dragBase = { owner: ownerAt, tool: tool.frame() };
+    } else if (event.type === "drag-move" && dragBase) {
+      moveTool(
+        dragBase.tool.left + event.gesture.delta.x,
+        dragBase.tool.top + event.gesture.delta.y,
+      );
+    } else if (event.type === "geometry-settled") {
+      const base = dragBase ?? { owner: ownerAt, tool: tool.frame() };
+      dragBase = null;
+      const dx = event.frame.left - base.owner.left;
+      const dy = event.frame.top - base.owner.top;
+      if (dx || dy) moveTool(base.tool.left + dx, base.tool.top + dy);
+      ownerAt = event.frame;
+    }
+  });
 }

@@ -38,4 +38,17 @@ left, run it, and try expressions interactively on the right.
 
 - The status bar shows the VM state and your cursor's line and column.
 - Scripts can drive other apps through their scriptable verbs — see the
-  Scripting Reference for what each app exposes.
+  [Scripting Reference](help://scripting-ref) for what each app exposes.
+
+## Learning Wren
+
+The [Wren section](help://wren) of Help covers the language and everything a
+script can reach:
+
+- [Language Guide](help://wren:guide:syntax) — syntax, classes, functions,
+  fibers, errors, one topic per page. Every example runs in Scribe.
+- [Core Library](help://wren:core:Num) — `Num`, `String`, `List`, `Map`,
+  `Fiber`, `System` and the rest of the built-in classes.
+- [Desktop Library](help://wren:desktop:VFS) — files, dialogs, the
+  clipboard, other apps and system events (`VFS`, `Dialog`, `App`, `Bus`, …),
+  loaded in every script.

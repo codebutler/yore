@@ -491,6 +491,13 @@ form and controls, Wrench's classes (every control type, `Form`, `MsgBox`,
 to see its properties, methods and events with a description; double-click
 one to type it into the code.
 
+The same classes are in Help: the
+[Wrench Object Model](help://wren:model:wrench) has a page for the form,
+each control and each library class, events with their arguments. New to
+Wren itself? Start with the [Wren section](help://wren) — its
+[Language Guide](help://wren:guide:syntax) covers classes, methods, strings
+and the rest of the language your handlers are written in.
+
 ## Drawing
 
 A PictureBox draws what code tells it to, VB6-style:

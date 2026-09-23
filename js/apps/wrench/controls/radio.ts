@@ -7,8 +7,10 @@
 import { Radio, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
+import { captionText } from "./mnemonic.ts";
 import {
   COMMON_PROPS,
+  INPUT_EVENTS,
   booleanSpec,
   captionSpec,
   commonDefaults,
@@ -24,14 +26,21 @@ export const radio: ControlType = {
   minSize: { width: 16, height: 16 },
   props: [
     ...COMMON_PROPS,
-    captionSpec("The text beside the button."),
-    booleanSpec(
-      "value",
-      "Value",
-      "Whether this option is the chosen one. Choosing it clears the others on the form.",
-    ),
+    captionSpec("The text beside the button. An & before a letter makes it the access key."),
+    {
+      ...booleanSpec(
+        "value",
+        "Value",
+        "Whether this option is the chosen one. Choosing it clears the others on the form.",
+      ),
+      exclusive: true,
+    },
   ],
-  events: [{ name: "Click", params: [] }],
+  events: [
+    { name: "Click", params: [], description: "This option was chosen (by the user or by code)." },
+    ...INPUT_EVENTS,
+  ],
+  firesOnSet: [{ prop: "value", event: "Click", when: true }],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), caption: name, value: false }),
   build: (mode, props) => {
@@ -47,20 +56,31 @@ export const radio: ControlType = {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
+    let enabled = true;
     return controlInstance(
       widget,
       props,
       (values) => {
         widget
-          .text(String(values.caption ?? ""))
+          .text(captionText(String(values.caption ?? "")))
           .checked(values.value === true)
           .disabled(values.enabled === false);
+        enabled = values.enabled !== false;
         look(values);
       },
-      (fire) =>
+      (fire) => {
         widget.onChange((checked) => {
           if (checked) fire("Click", [], { value: true });
-        }),
+        });
+        return {
+          activate: () => {
+            if (!enabled) return;
+            widget.focus();
+            widget.checked(true);
+            fire("Click", [], { value: true });
+          },
+        };
+      },
     );
   },
 };

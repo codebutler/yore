@@ -4,7 +4,13 @@
 import { Progress, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
-import { COMMON_PROPS, commonDefaults, numberSpec, type ControlType } from "./types.ts";
+import {
+  COMMON_PROPS,
+  MOUSE_EVENTS,
+  commonDefaults,
+  numberSpec,
+  type ControlType,
+} from "./types.ts";
 
 export const progressbar: ControlType = {
   type: "progressbar",
@@ -19,7 +25,10 @@ export const progressbar: ControlType = {
     numberSpec("min", "Min", "The value of an empty bar."),
     numberSpec("max", "Max", "The value of a full bar."),
   ],
-  events: [],
+  events: [
+    { name: "Click", params: [], description: "The user clicked the bar." },
+    ...MOUSE_EVENTS,
+  ],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), value: 50, min: 0, max: 100 }),
   build: (_mode, props) => {
@@ -28,12 +37,17 @@ export const progressbar: ControlType = {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
-    return controlInstance(widget, props, (values) => {
+    return controlInstance(
+      widget,
+      props,
+      (values) => {
       const min = Number(values.min ?? 0);
       const max = Number(values.max ?? 100);
       const value = Number(values.value ?? 0);
       widget.fraction(max > min ? (value - min) / (max - min) : 0).opacity(dimmed(values));
       look(values);
-    });
+      },
+      (fire) => void widget.onClick(() => fire("Click")),
+    );
   },
 };

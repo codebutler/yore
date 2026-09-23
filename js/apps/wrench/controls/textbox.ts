@@ -7,6 +7,7 @@ import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import {
   COMMON_PROPS,
+  INPUT_EVENTS,
   alignmentSpec,
   booleanSpec,
   commonDefaults,
@@ -43,9 +44,16 @@ export const textbox: ControlType = {
     }),
   ],
   events: [
-    { name: "Change", params: [] },
-    { name: "Click", params: [] },
+    {
+      name: "Change",
+      params: [],
+      description: "The text changed (typed by the user, or set in code).",
+    },
+    { name: "Click", params: [], description: "The user clicked in the box." },
+    { name: "DblClick", params: [], description: "The user double-clicked in the box." },
+    ...INPUT_EVENTS,
   ],
+  firesOnSet: [{ prop: "text", event: "Change" }],
   visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
@@ -70,6 +78,7 @@ export const textbox: ControlType = {
       next.w("100%").boxBorder().border(foregroundColor(0.35)).padX(4);
       next.onInput((value) => fire?.("Change", { text: value }));
       next.onClick(() => fire?.("Click"));
+      next.onDoubleClick(() => fire?.("DblClick"));
       look = appearance(next, { foreground: foregroundColor(), background: inputColor() });
       host.replaceChildren([next]);
       field = next;
@@ -95,6 +104,7 @@ export const textbox: ControlType = {
       },
       (emit) => {
         fire = (event, changes) => emit(event, [], changes);
+        return { focusTarget: () => field };
       },
     );
   },

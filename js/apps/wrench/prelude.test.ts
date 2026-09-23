@@ -58,7 +58,7 @@ describe("prelude source", () => {
 
   test("completion scope: Me, controls with members, VB dialogs", () => {
     const symbols = completionSymbols(CONTROLS);
-    expect(symbols.map((s) => s.name)).toEqual([
+    expect(symbols.map((s) => s.name).slice(0, 16)).toEqual([
       "Me",
       "Button1",
       "Text1",
@@ -66,7 +66,24 @@ describe("prelude source", () => {
       "List1",
       "MsgBox",
       "InputBox",
+      "Program",
+      "Screen",
+      "Keys",
+      "Modifiers",
+      "Mouse",
+      "Color",
+      "Align",
+      "Form_Load",
+      "Form_Unload",
     ]);
+    // Handlers complete as bare words, with their arguments in the detail.
+    expect(symbols.find((s) => s.name === "Text1_KeyDown")?.detail).toBe(
+      "Text1_KeyDown(keyCode, shift)",
+    );
+    // Members carry their descriptions (the editor shows them as info).
+    expect(symbols.find((s) => s.name === "Keys")!.members.find((m) => m.name === "enter")).toEqual(
+      expect.objectContaining({ detail: "= 13" }),
+    );
     const text1 = symbols.find((s) => s.name === "Text1")!;
     expect(text1.detail).toBe("TextBox");
     expect(text1.members.map((m) => m.name)).toContain("text");
@@ -74,7 +91,8 @@ describe("prelude source", () => {
     expect(symbols.find((s) => s.name === "List1")!.members.map((m) => m.name)).toContain(
       "addItem",
     );
-    expect(eventObjects(CONTROLS)[0]).toEqual({ name: "Form", events: ["Load", "Unload"] });
+    expect(eventObjects(CONTROLS)[0]!.events.slice(0, 2)).toEqual(["Load", "Unload"]);
+    expect(eventObjects(CONTROLS)[2]!.params?.KeyDown).toEqual(["keyCode", "shift"]);
   });
 });
 
@@ -127,7 +145,10 @@ describe("prelude executed on the real VM", () => {
     expect(await vm.interpret(dispatchSource("Button1", "Click"))).toBe(0);
     expect(vm.errors()).toEqual([]);
     expect(store["c_lbl/caption"]).toBe("Hello, World");
-    expect(calls).toContainEqual(["msgbox", { prompt: "Hello, World", title: "" }]);
+    expect(calls).toContainEqual([
+      "msgbox",
+      { prompt: "Hello, World", title: "", buttons: "ok", icon: "" },
+    ]);
     expect(calls).toContainEqual(["c_lst", "addItem", ["x"]]);
     // Form fields persist on the one Me instance across events.
     expect(vm.output()).toBe("3\nForm1\n1\n3\nForm1\n2\n");

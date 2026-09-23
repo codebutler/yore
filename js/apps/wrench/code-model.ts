@@ -485,6 +485,9 @@ export const FORM_OBJECT = "Form";
 export interface EventObject {
   readonly name: string;
   readonly events: readonly string[];
+  /** Each event's argument names (`KeyDown` → keyCode, shift); a new stub
+   *  declares them. Absent means none. */
+  readonly params?: Readonly<Record<string, readonly string[]>>;
 }
 
 export function handlerName(object: string, event: string): string {
@@ -500,8 +503,10 @@ export interface Handler {
 /** The `<Object>_<Event>` methods that exist on the form's class for LIVE
  *  objects and events — the Procedure dropdown's marked entries and the
  *  runtime's dispatch table (keyed by method name). Methods matching nothing
- *  are ordinary (General) procedures. Only zero-parameter instance methods
- *  count, since every F4 event carries no arguments. */
+ *  are ordinary (General) procedures. Any instance method with the name
+ *  counts, whatever its arity: the runtime passes an event's first N
+ *  arguments to a handler that declares N (and null for any it declares
+ *  beyond the event's), so `Button1_MouseDown()` still fires. */
 export function handlersFor(
   o: Outline,
   formName: string,
@@ -514,7 +519,7 @@ export function handlersFor(
     for (const event of object.events) {
       const name = handlerName(object.name, event);
       const member = cls.members.find(
-        (m) => m.kind === "method" && m.name === name && m.params.length === 0,
+        (m) => m.kind === "method" && m.name === name,
       );
       if (member && !out.has(name)) out.set(name, { object: object.name, event, member });
     }

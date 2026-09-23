@@ -11,6 +11,8 @@ import { appearance } from "./appearance.ts";
 import { controlInstance, listItems, dimmed } from "./instance.ts";
 import {
   COMMON_PROPS,
+  INPUT_EVENTS,
+  LIST_METHODS,
   LIST_SPECS,
   commonDefaults,
   type ControlType,
@@ -26,9 +28,16 @@ export const listbox: ControlType = {
   minSize: { width: 30, height: 24 },
   props: [...COMMON_PROPS, ...LIST_SPECS],
   events: [
-    { name: "Click", params: [] },
-    { name: "DblClick", params: [] },
+    {
+      name: "Click",
+      params: [],
+      description: "An item was picked (by the user, or by setting ListIndex in code).",
+    },
+    { name: "DblClick", params: [], description: "The user double-clicked an item." },
+    ...INPUT_EVENTS,
   ],
+  methods: LIST_METHODS,
+  firesOnSet: [{ prop: "listIndex", event: "Click" }],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), list: "", listIndex: -1, sorted: false }),
   build: (mode, props) => {

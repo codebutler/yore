@@ -107,6 +107,8 @@ describe("blankForm / parse / serialize", () => {
       "fontBold",
       "fontItalic",
       "fontUnderline",
+      "cancel",
+      "default",
     ]);
   });
 
@@ -355,6 +357,8 @@ describe("F3 controls", () => {
       "VSlider1",
       "Image1",
       "Progress1",
+      "Timer1",
+      "CommonDialog1",
     ]);
     for (const c of doc.controls) {
       const kind = controlType(c.type);
@@ -412,6 +416,8 @@ describe("presentation", () => {
       "vslider",
       "image",
       "progressbar",
+      "timer",
+      "commondialog",
     ]);
     // The default (double-click) event is VB6's for each control.
     const defaults: Record<string, string | undefined> = {
@@ -419,8 +425,8 @@ describe("presentation", () => {
       combobox: "Change",
       hslider: "Change",
       vslider: "Change",
-      groupbox: undefined,
-      progressbar: undefined,
+      timer: "Timer",
+      commondialog: undefined,
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

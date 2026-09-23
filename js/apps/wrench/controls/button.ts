@@ -5,7 +5,15 @@
 import { Button, buttonColor, foregroundColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
-import { COMMON_PROPS, captionSpec, commonDefaults, type ControlType } from "./types.ts";
+import { paintCaption } from "./mnemonic.ts";
+import {
+  COMMON_PROPS,
+  INPUT_EVENTS,
+  booleanSpec,
+  captionSpec,
+  commonDefaults,
+  type ControlType,
+} from "./types.ts";
 
 export const button: ControlType = {
   type: "button",
@@ -14,24 +22,58 @@ export const button: ControlType = {
   namePrefix: "Button",
   defaultSize: { width: 100, height: 30 },
   minSize: { width: 20, height: 20 },
-  props: [...COMMON_PROPS, captionSpec("The text displayed on the button.")],
-  events: [{ name: "Click", params: [] }],
+  props: [
+    ...COMMON_PROPS,
+    captionSpec("The text displayed on the button. An & before a letter makes it the access key."),
+    {
+      ...booleanSpec(
+        "default",
+        "Default",
+        "Whether Enter clicks this button at run time (unless another button has the focus). One per form.",
+      ),
+      exclusive: true,
+    },
+    {
+      ...booleanSpec(
+        "cancel",
+        "Cancel",
+        "Whether Escape clicks this button at run time. One per form.",
+      ),
+      exclusive: true,
+    },
+  ],
+  events: [
+    { name: "Click", params: [], description: "The button was clicked (or its key was pressed)." },
+    ...INPUT_EVENTS,
+  ],
   visual: true,
-  defaultProps: (name) => ({ ...commonDefaults(name), caption: name }),
+  defaultProps: (name) => ({ ...commonDefaults(name), caption: name, default: false, cancel: false }),
   build: (_mode, props) => {
     // A Button's dialog-chrome min-width would fight a 20px-wide control.
     const widget = new Button().fill().minW(0).minH(0).overflow("hidden").nowrap();
     const look = appearance(widget, { foreground: foregroundColor(), background: buttonColor() });
+    let caption: string | null = null;
     return controlInstance(
       widget,
       props,
       (values) => {
         // `enabled: false` must still LOOK disabled at design time — the capture
         // layer, not the control state, is what makes design-time children inert.
-        widget.text(String(values.caption ?? "")).disabled(values.enabled === false);
+        const next = String(values.caption ?? "");
+        if (next !== caption) paintCaption(widget, (caption = next));
+        widget.disabled(values.enabled === false);
         look(values);
       },
-      (fire) => widget.onClick(() => fire("Click")),
+      (fire) => {
+        widget.onClick(() => fire("Click"));
+        return {
+          activate: () => {
+            if (widget.isDisabled()) return;
+            widget.focus();
+            fire("Click");
+          },
+        };
+      },
     );
   },
 };

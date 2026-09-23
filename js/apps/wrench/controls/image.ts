@@ -6,7 +6,13 @@
 import { Box, Image, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
-import { COMMON_PROPS, booleanSpec, commonDefaults, type ControlType } from "./types.ts";
+import {
+  COMMON_PROPS,
+  MOUSE_EVENTS,
+  booleanSpec,
+  commonDefaults,
+  type ControlType,
+} from "./types.ts";
 
 export const image: ControlType = {
   type: "image",
@@ -31,8 +37,9 @@ export const image: ControlType = {
     ),
   ],
   events: [
-    { name: "Click", params: [] },
-    { name: "DblClick", params: [] },
+    { name: "Click", params: [], description: "The user clicked the picture." },
+    { name: "DblClick", params: [], description: "The user double-clicked the picture." },
+    ...MOUSE_EVENTS,
   ],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), picture: "", stretch: false }),

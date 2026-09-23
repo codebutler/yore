@@ -64,15 +64,14 @@ describe("blankForm / parse / serialize", () => {
       text: "Form1",
       width: 480,
       height: 320,
-      borderStyle: "sizable",
-      controlBox: true,
-      minButton: true,
-      maxButton: true,
+      resizable: true,
+      titlebar: true,
+      closable: true,
+      minimizable: true,
+      maximizable: true,
       backColor: null,
       locked: false,
       startPosition: "center",
-      left: 0,
-      top: 0,
       allowDrop: false,
     });
     expect(doc.controls).toEqual([]);
@@ -163,8 +162,8 @@ describe("blankForm / parse / serialize", () => {
       }),
     );
     expect(doc.form.name).toBe("Form1");
-    expect(doc.form.borderStyle).toBe("sizable");
-    expect(doc.form.controlBox).toBe(true);
+    expect(doc.form.resizable).toBe(true);
+    expect(doc.form.titlebar).toBe(true);
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
     expect(doc.controls[0]?.tabIndex).toBe(0);
     expect(doc.controls[0]?.props).toMatchObject({
@@ -195,15 +194,17 @@ describe("blankForm / parse / serialize", () => {
     expect(painted.form.backColor).toBe("#112233");
   });
 
-  test("a bad border style falls back to sizable; the buttons default on", () => {
+  test("the window switches default on; a bad start position is Center", () => {
     const load = (form: object) => parseForm(JSON.stringify({ form })).form;
-    expect(load({ borderStyle: "dialog" }).borderStyle).toBe("dialog");
-    expect(load({ borderStyle: "wobbly" }).borderStyle).toBe("sizable");
-    expect(load({ controlBox: false, maxButton: false })).toMatchObject({
-      controlBox: false,
-      minButton: true,
-      maxButton: false,
+    expect(load({ resizable: false, maximizable: false })).toMatchObject({
+      resizable: false,
+      titlebar: true,
+      closable: true,
+      minimizable: true,
+      maximizable: false,
     });
+    expect(load({ startPosition: "remember" }).startPosition).toBe("remember");
+    expect(load({ startPosition: "manual" }).startPosition).toBe("center");
   });
 });
 

@@ -53,8 +53,26 @@ import {
 import { findClass, outline } from "../../wrench-runtime/code-model.ts";
 
 /** The form's own rows: the Form descriptor's design rows (its Wren
- *  props, and the design-only ones — BorderStyle, StartUpPosition…). */
+ *  props, and the design-only ones — the window switches, StartUpPosition). */
 export const FORM_PROPS: readonly PropSpec[] = propSpecs(Form);
+
+/** The window switches that do nothing without a titlebar. */
+const TITLED_SWITCHES = new Set(["resizable", "closable", "minimizable", "maximizable"]);
+
+/** The form's rows as its switches leave them: without a titlebar the other
+ *  window switches are read-only (they do nothing), and Maximizable is while
+ *  the form cannot be resized. */
+function formSpecs(doc: FormDoc): readonly PropSpec[] {
+  const { titlebar, resizable } = doc.form;
+  if (titlebar && resizable) return FORM_PROPS;
+  return FORM_PROPS.map((spec) =>
+    !titlebar && TITLED_SWITCHES.has(spec.key)
+      ? readOnly(spec, "Turn Titlebar on to change it.")
+      : !resizable && spec.key === "maximizable"
+        ? readOnly(spec, "Turn Resizable on to change it.")
+        : spec,
+  );
+}
 
 function selectedControls(doc: FormDoc, ids: readonly string[]): ControlSpec[] {
   return doc.controls.filter((c) => ids.includes(c.id));
@@ -108,7 +126,7 @@ function readOnly(spec: PropSpec, why: string): PropSpec {
  *  minus `(Name)`, which cannot mean anything for two controls at once. */
 export function specsFor(doc: FormDoc, ids: readonly string[]): readonly PropSpec[] {
   const controls = selectedControls(doc, ids);
-  if (!controls.length) return FORM_PROPS;
+  if (!controls.length) return formSpecs(doc);
   const types = [...new Set(controls.map((c) => c.type))];
   let specs = controlType(types[0]!).props;
   for (const type of types.slice(1)) {
@@ -199,7 +217,8 @@ function eventSpecs(doc: FormDoc, controls: readonly ControlSpec[]): PropSpec[] 
 /** Changes exactly when `sectionsFor` would produce a different list. */
 export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string {
   const controls = selectedControls(doc, ids);
-  if (!controls.length) return "form";
+  // The form's window switches decide which of its rows are read-only.
+  if (!controls.length) return `form|${doc.form.titlebar}|${doc.form.resizable}`;
   // The Events rows offer the form's methods.
   const choices = handlerChoices(doc).join(",");
   const types = [...new Set(controls.map((c) => c.type))].sort();
@@ -426,13 +445,6 @@ export function applyPropertyEdit(
   const controls = selectedControls(doc, ids);
   if (!controls.length) {
     if (key === "name") return renameForm(doc, String(next), reserved, elsewhere);
-    // A position only means something under Manual (VB6 switches it too).
-    if (key === "left" || key === "top")
-      return setFormProp(
-        setFormProp(doc, key, Math.max(0, Math.round(Number(next)))),
-        "startPosition",
-        "manual",
-      );
     // Every other form row is the FormSpec field of the same name; `coerce`
     // has checked the value against its row (an enum's options, a colour).
     return setFormProp(doc, key as FormPropKey, next as never);

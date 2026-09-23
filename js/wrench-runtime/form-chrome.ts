@@ -1,6 +1,6 @@
 // The form's window chrome — pure, bun-tested. One mapping from the form's
-// VB6 frame properties to the toolkit's closed frame description, read by
-// the designer (the WindowFramePreview around the form) and the run window's
+// window switches to the toolkit's closed frame description, read by the
+// designer (the WindowFramePreview around the form) and the run window's
 // mount, so the two frames cannot disagree.
 
 import {
@@ -10,21 +10,27 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { FormSpec } from "./form-model.ts";
 
-type FormChrome = Pick<FormSpec, "text" | "borderStyle" | "controlBox" | "minButton" | "maxButton">;
+type FormChrome = Pick<
+  FormSpec,
+  "text" | "resizable" | "titlebar" | "closable" | "minimizable" | "maximizable"
+>;
 
-/** ControlBox off takes every titlebar button away, as in VB6; MinButton and
- *  MaxButton then pick among what the border allows. A form with menu items
- *  (`hasMenu`) shows the titlebar menu's chevron: pc puts an app's menu in
- *  its titlebar, never in a menubar. */
+/** Each switch does what it says. Without a titlebar there is no frame to
+ *  put buttons or resize edges on, so the others do nothing; only a
+ *  resizable window can be maximized. The roll-up button goes with the
+ *  titlebar (no switch of its own). A form with menu items (`hasMenu`) shows
+ *  the titlebar menu's chevron: pc puts an app's menu in its titlebar,
+ *  never in a menubar. */
 export function formFrameLook(form: FormChrome, hasMenu = false): WindowFrameLook {
+  const titled = form.titlebar;
   return {
     ...(hasMenu ? { titleMenu: true } : {}),
     title: form.text,
-    border: form.borderStyle,
-    close: form.controlBox,
-    minimize: form.controlBox && form.minButton,
-    maximize: form.controlBox && form.maxButton,
-    collapse: form.controlBox,
+    border: !titled ? "none" : form.resizable ? "sizable" : "fixed",
+    close: titled && form.closable,
+    minimize: titled && form.minimizable,
+    maximize: titled && form.resizable && form.maximizable,
+    collapse: titled,
   };
 }
 

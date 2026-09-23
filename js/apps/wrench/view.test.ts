@@ -346,8 +346,10 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   for (const label of [
     "(Name)",
     "Text",
-    "BorderStyle",
-    "ControlBox",
+    "Resizable",
+    "Titlebar",
+    "Closable",
+    "StartUpPosition",
     "BackColor",
     "Width",
     "Height",

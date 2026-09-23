@@ -6,8 +6,9 @@
 // user-facing + code-facing identifier. Array order is z-order.
 //
 //   { "form": { "name": "Form1", "text": "Form1", "width": 480, "height": 320,
-//               "borderStyle": "sizable", "controlBox": true, "minButton": true,
-//               "maxButton": true, "backColor": null, "locked": false },
+//               "resizable": true, "titlebar": true, "closable": true,
+//               "minimizable": true, "maximizable": true, "backColor": null,
+//               "locked": false, "startPosition": "center", "allowDrop": false },
 //     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
 //                     "tabIndex", "locked"?, "hidden"?, "parent"?, "handlers"?,
 //                     "props": { … } } ],
@@ -43,26 +44,11 @@ export const CONTROL_NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
 
 export type PropValue = string | number | boolean | null;
 
-/** VB6's form BorderStyle: 0 None, 1 Fixed Single, 2 Sizable, 3 Fixed
- *  Dialog, 4 Fixed ToolWindow. */
-export type FormBorderStyle = "none" | "fixed" | "sizable" | "dialog" | "tool";
-export const FORM_BORDER_STYLES: readonly FormBorderStyle[] = [
-  "none",
-  "fixed",
-  "sizable",
-  "dialog",
-  "tool",
-];
-
-export function isFormBorderStyle(value: unknown): value is FormBorderStyle {
-  return FORM_BORDER_STYLES.includes(value as FormBorderStyle);
-}
-
-/** Where the run window opens (VB6 StartUpPosition): "center" the screen,
- *  "manual" at the form's Left/Top (Form Layout's drag), or the desktop's
- *  own "default" cascade. */
-export type FormStartPosition = "manual" | "center" | "default";
-export const FORM_START_POSITIONS: readonly FormStartPosition[] = ["manual", "center", "default"];
+/** Where the run window opens: "center" of the screen every time, or
+ *  "remember" — centred the first time, then where the user last left it
+ *  (the window system's geometry persistence, keyed per project and form). */
+export type FormStartPosition = "center" | "remember";
+export const FORM_START_POSITIONS: readonly FormStartPosition[] = ["center", "remember"];
 
 export function isFormStartPosition(value: unknown): value is FormStartPosition {
   return FORM_START_POSITIONS.includes(value as FormStartPosition);
@@ -75,22 +61,20 @@ export interface FormSpec {
   /** Client area, px. */
   readonly width: number;
   readonly height: number;
-  /** The run window's frame; the designer draws the same frame around the form. */
-  readonly borderStyle: FormBorderStyle;
-  /** Whether the titlebar has its buttons at all (VB6 ControlBox). */
-  readonly controlBox: boolean;
-  readonly minButton: boolean;
-  readonly maxButton: boolean;
+  /** The run window's frame switches (form-chrome.ts maps them; the designer
+   *  draws the same frame around the form). Without a titlebar the others do
+   *  nothing, and only a resizable window can be maximized. */
+  readonly resizable: boolean;
+  readonly titlebar: boolean;
+  readonly closable: boolean;
+  readonly minimizable: boolean;
+  readonly maximizable: boolean;
   /** null = theme. */
   readonly backColor: string | null;
   /** Format ▸ Lock Controls: the designer will not move or resize controls. */
   readonly locked: boolean;
-  /** Where the run window opens; Left/Top apply when it is "manual". */
+  /** Where the run window opens. */
   readonly startPosition: FormStartPosition;
-  /** The run window's frame position on the desktop, px (StartUpPosition
-   *  manual; Form Layout writes them). */
-  readonly left: number;
-  readonly top: number;
   /** Dragged controls and Filer's files can be dropped on the running form (F17). */
   readonly allowDrop: boolean;
 }
@@ -186,15 +170,14 @@ export function blankForm(): FormDoc {
       text: "Form1",
       width: DEFAULT_FORM_SIZE.width,
       height: DEFAULT_FORM_SIZE.height,
-      borderStyle: "sizable",
-      controlBox: true,
-      minButton: true,
-      maxButton: true,
+      resizable: true,
+      titlebar: true,
+      closable: true,
+      minimizable: true,
+      maximizable: true,
       backColor: null,
       locked: false,
       startPosition: "center",
-      left: 0,
-      top: 0,
       allowDrop: false,
     },
     controls: [],
@@ -967,15 +950,14 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
       text: doc.form.text,
       width: doc.form.width,
       height: doc.form.height,
-      borderStyle: doc.form.borderStyle,
-      controlBox: doc.form.controlBox,
-      minButton: doc.form.minButton,
-      maxButton: doc.form.maxButton,
+      resizable: doc.form.resizable,
+      titlebar: doc.form.titlebar,
+      closable: doc.form.closable,
+      minimizable: doc.form.minimizable,
+      maximizable: doc.form.maximizable,
       backColor: doc.form.backColor,
       locked: doc.form.locked,
       startPosition: doc.form.startPosition,
-      left: doc.form.left,
-      top: doc.form.top,
       allowDrop: doc.form.allowDrop,
     },
     controls: doc.controls.map((c) => ({
@@ -1177,17 +1159,16 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
     text: str(raw.form.text ?? blank.text, "form.text"),
     width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
     height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
-    borderStyle: isFormBorderStyle(raw.form.borderStyle) ? raw.form.borderStyle : blank.borderStyle,
-    controlBox: raw.form.controlBox !== false,
-    minButton: raw.form.minButton !== false,
-    maxButton: raw.form.maxButton !== false,
+    resizable: raw.form.resizable !== false,
+    titlebar: raw.form.titlebar !== false,
+    closable: raw.form.closable !== false,
+    minimizable: raw.form.minimizable !== false,
+    maximizable: raw.form.maximizable !== false,
     backColor: formBackColor(raw.form.backColor),
     locked: raw.form.locked === true,
     startPosition: isFormStartPosition(raw.form.startPosition)
       ? raw.form.startPosition
       : blank.startPosition,
-    left: typeof raw.form.left === "number" && Number.isFinite(raw.form.left) ? raw.form.left : 0,
-    top: typeof raw.form.top === "number" && Number.isFinite(raw.form.top) ? raw.form.top : 0,
     allowDrop: raw.form.allowDrop === true,
   };
   if (!CLASS_NAME_RE.test(form.name))

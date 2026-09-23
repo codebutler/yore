@@ -284,9 +284,9 @@ export function control<D extends ClassDesc>(
 
 /** The Alignment options (Label, TextBox). */
 export const ALIGNMENT = [
-  ["left", "0 - Left Justify"],
-  ["right", "1 - Right Justify"],
-  ["center", "2 - Center"],
+  ["left", "Left"],
+  ["right", "Right"],
+  ["center", "Center"],
 ] as const;
 
 /** The stored keys a new control starts as its name (a Label's Text): the

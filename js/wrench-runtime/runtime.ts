@@ -102,6 +102,7 @@ import { Label } from "../../sdk/gui/toolkit.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { getProc } from "../app-registry.ts";
 import { mountToolkitWindow } from "../gui-app.ts";
+import { loadGeom, saveGeom } from "../window-geom-store.ts";
 import { installAuxiliaryTitleMenu } from "../document-window.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { createRunMenus, menuHosts, menuMethod, type RunMenu } from "./run-menus.ts";
@@ -300,6 +301,10 @@ export interface RunInfo {
   readonly title: string;
   /** Program.path — the folder it is saved in. */
   readonly path: string;
+  /** What a form with StartUpPosition "remember" keys its last place by,
+   *  with its form id: the project (the IDE: its file's inode), or the made
+   *  app's id. */
+  readonly placeKey: string;
   /** Print Setup: the page PrintForm and the Printer start from. */
   readonly page?: PageSetup;
   /** Step Into from design: stop at the startup object's first line. */
@@ -596,7 +601,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     const owner = modal && ownerId ? forms.get(ownerId) : undefined;
     const sheet = owner && owner !== f && owner.win ? owner.win : null;
-    const manual = f.form.startPosition === "manual" || f.lastFrame !== null;
+    // Remember position: where the user last left this form's window (the
+    // window system's geometry store), else centred like Center.
+    const placeKey = `wrench-run:${info.placeKey}:${f.id}`;
+    const remembered = f.form.startPosition === "remember" ? loadGeom(placeKey) : null;
+    const placed = f.lastFrame ?? remembered;
     dbg("show", f.form.name, { modal, sheet: !!sheet });
     const view = f.view!;
     const { win } = await mountToolkitWindow(
@@ -613,9 +622,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         ...(sheet
           ? { sheet }
           : {
-              // Mounted hidden, so a Manual form never flashes at the cascade.
+              // Mounted hidden, so a placed form never flashes at the cascade.
               minimized: true,
-              ...(f.form.startPosition === "center" && !manual ? { center: true } : {}),
+              ...(placed ? {} : { center: true }),
             }),
         onClose: () => onRunWindowClose(f),
       },
@@ -632,10 +641,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // A modal form elsewhere blocks this one's menu too.
         activeModalBlocks(f) ? [] : runMenus.rows(runMenus.top(f.id), (item) => clickMenu(f, item)),
       );
-    if (!sheet && manual) {
-      const at = f.lastFrame ?? { left: f.form.left, top: f.form.top };
-      win.setGeometry({ left: at.left, top: at.top });
+    if (!sheet && placed) {
+      // A resizable form's remembered size comes back too.
+      const size =
+        remembered && !f.lastFrame && f.form.titlebar && f.form.resizable
+          ? { width: remembered.width, height: remembered.height }
+          : {};
+      win.setGeometry({ left: placed.left, top: placed.top, ...size });
     }
+    if (!sheet && f.form.startPosition === "remember")
+      win.onGeometryChange((frame) => saveGeom(placeKey, frame));
     showWindowGroup(win);
     if (modal) {
       f.modal = true;

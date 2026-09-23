@@ -799,41 +799,7 @@ export function renameHandlers(source: string, formName: string, from: string, t
   return out;
 }
 
-// ── Procedure View ────────────────────────────────────────────────────────
-
-export interface LineRange {
-  readonly startLine: number;
-  readonly endLine: number;
-}
-
-function splitLines(source: string): string[] {
-  return source.split("\n");
-}
-
-/** The text of whole lines `startLine..endLine` (Procedure View's buffer). */
-export function sliceProcedure(source: string, range: LineRange): string {
-  return splitLines(source)
-    .slice(range.startLine - 1, range.endLine)
-    .join("\n");
-}
-
-/** Replace lines `startLine..endLine` with `text`; returns the new source and
- *  the range the text now occupies. */
-export function spliceProcedure(
-  source: string,
-  range: LineRange,
-  text: string,
-): { source: string; range: LineRange } {
-  const lines = splitLines(source);
-  const replacement = splitLines(text);
-  lines.splice(range.startLine - 1, range.endLine - range.startLine + 1, ...replacement);
-  return {
-    source: lines.join("\n"),
-    range: { startLine: range.startLine, endLine: range.startLine + replacement.length - 1 },
-  };
-}
-
-/** Full Module View's procedure separators: above every member after the
+/** The Code tab's procedure separators: above every member after the
  *  first in its class (VB6 draws a rule above each procedure). A procedure's
  *  own `//` comment lines directly above it sit under its rule. */
 export function separatorLines(o: Outline, source = ""): number[] {

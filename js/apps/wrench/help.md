@@ -490,8 +490,14 @@ file.
   or `Main.run()` — a module that declares `class Main` with a
   `static run()` runs that instead, and shows forms itself.
 - A form's **StartUpPosition** (in Properties) says where its window opens:
-  **Center Screen** (the default) centres it, **Manual** puts it at its
-  **Left** and **Top**, and **Windows Default** lets the desktop place it.
+  **Center** (the default) centres it every time; **Remember position**
+  centres it the first time, then opens it wherever the user last left it
+  (and at the size they left it, when it is resizable).
+- A form's window is set by five switches in Properties, each doing what it
+  says: **Titlebar**, **Resizable**, **Closable**, **Minimizable** and
+  **Maximizable**. Without a titlebar the others do nothing (their rows are
+  read-only), and only a resizable form can be maximized. The designer draws
+  the same frame the running window gets.
 
 ### Forms and modules in code
 

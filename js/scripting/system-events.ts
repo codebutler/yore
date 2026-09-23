@@ -14,10 +14,11 @@
 // — not implemented here, but the data shape is forward-compatible.
 
 import { on as busOn, emit as busEmit } from "../bus.ts";
-import { subscribe as vfsSubscribe } from "../vfs/index.ts";
+import { subscribe as vfsSubscribe, TRASH } from "../vfs/index.ts";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../window-actions.ts";
 import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.ts";
 import { listOwnedTopics } from "./dictionary.ts";
+import { vfsScriptEvents, type VfsChange } from "./vfs-script-events.ts";
 import { windowAt } from "../../sdk/platform/window.ts";
 import { TOPIC_WINDOW_OPENED } from "../window-manager/index.ts";
 
@@ -50,7 +51,7 @@ export const PUBLIC_TOPICS = {
     payload: { path: "string", id: "string" },
   },
   "vfs.itemRemoved": {
-    description: "A file or folder was moved to Trash or otherwise removed.",
+    description: "A file or folder was moved to the Trash or deleted.",
     payload: { path: "string", id: "string" },
   },
 };
@@ -96,7 +97,7 @@ function snapshotWindow(winRaw: unknown) {
 // event (sometimes absent)". Local structural seam.
 const subscribeVfs = vfsSubscribe as unknown as (
   prefix: string,
-  fn: (evt: { path?: string; id?: unknown; kind?: string } | null | undefined) => void,
+  fn: (evt: VfsChange | null | undefined) => void,
 ) => () => void;
 
 let installed = false;
@@ -135,26 +136,14 @@ export function installScriptingBridges() {
     }),
   );
 
-  // vfs.* — bridge the existing path-prefix subscribe API. `kind: 'remove'`
-  // distinguishes deletes; otherwise the event is an add or change. Since
-  // VFS doesn't carry "is this an add or update" today we fold both into
-  // itemChanged for now, with an extra hint: writes against an existing
-  // path arrive as `vfs.itemChanged`; the `vfs.itemAdded` fires when a
-  // path's first write completes (heuristic: id wasn't seen before).
+  // vfs.* — bridge the existing path-prefix subscribe API. The mapping
+  // (first-seen id → itemAdded, Trash moves → itemRemoved / itemAdded, …)
+  // lives in vfs-script-events.ts.
   const seenIds = new Set<unknown>();
   unsubs.push(
     subscribeVfs("/", (evt) => {
-      const { path, id, kind } = evt || {};
-      if (kind === "remove") {
-        if (id != null) seenIds.delete(id);
-        busEmit("vfs.itemRemoved", { path, id: id == null ? null : String(id) });
-        return;
-      }
-      if (id != null && !seenIds.has(id)) {
-        seenIds.add(id);
-        busEmit("vfs.itemAdded", { path, id: String(id) });
-      } else {
-        busEmit("vfs.itemChanged", { path, id: id == null ? null : String(id) });
+      for (const { topic, payload } of vfsScriptEvents(evt, seenIds, TRASH)) {
+        busEmit(topic, payload);
       }
     }),
   );

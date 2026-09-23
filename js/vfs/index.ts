@@ -1181,7 +1181,7 @@ export async function resolveAlias(path: string, limit = 8) {
 // works. Naming under /Home/Trash uses the original basename; if a
 // collision occurs we suffix " (N)".
 
-const TRASH = "/Home/Trash";
+export const TRASH = "/Home/Trash";
 
 export async function uniqueName(parent: string, base: string) {
   let candidate = base;

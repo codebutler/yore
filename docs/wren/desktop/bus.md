@@ -39,10 +39,15 @@ events for as long as it runs just subscribes and returns.
   The desktop decides "new" by whether it has seen that item since it
   started, so the first save of an older file can also arrive here.
 - `vfs.itemChanged` — a file was saved, changed, renamed or moved. Payload:
-  `path`, `id`. A move (including to the Trash) sends two of these, one for
-  the old path and one for the new.
-- `vfs.itemRemoved` — a file or folder was deleted for good, for example by
-  emptying the Trash. Payload: `path`, `id`.
+  `path`, `id`. A rename or move sends two of these, one for the old path and
+  one for the new.
+- `vfs.itemRemoved` — a file or folder was moved to the Trash or deleted.
+  Payload: `path`, `id`. Moving to the Trash sends one, with the path the
+  item left; emptying the Trash later sends another for each item, with its
+  path inside `/Home/Trash`.
+
+Putting an item back from the Trash sends `vfs.itemAdded` with the path it
+was restored to.
 
 Some apps publish events of their own, such as `mail.received` or
 `buzz.text`; the [Scripting Reference](help://scripting-ref) lists them with

@@ -1,0 +1,23 @@
+js/wrench-runtime/object-model.ts
+  s_6d184295ada91e::t_f637bcb35cc7ea 53-56,60-62
+js/wrench-runtime/model/events.ts
+  s_6d184295ada91e::t_ff795aeffaa510 56,68-70,73-80
+js/wrench-runtime/prelude.ts
+  s_6d184295ada91e::t_ff795aeffaa510 389
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f967884f6046c448c2cb3aac6154a6f0453a8563",
+  "prompts": {},
+  "sessions": {
+    "s_6d184295ada91e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3bfc7b6b-a916-438d-916c-f16dd4142d15",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

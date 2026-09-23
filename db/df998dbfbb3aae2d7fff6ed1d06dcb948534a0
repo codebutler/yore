@@ -1,0 +1,21 @@
+js/apps/burst/burst-window.ts
+  s_0ddf682fb934a3::t_63501c53e88d8f 386
+js/apps/burst/view.ts
+  s_0ddf682fb934a3::t_63501c53e88d8f 94-95,166,219-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "dbdf998dbfbb3aae2d7fff6ed1d06dcb948534a0",
+  "prompts": {},
+  "sessions": {
+    "s_0ddf682fb934a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd459c75-dcea-4485-b1bc-bf5052cb9704",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

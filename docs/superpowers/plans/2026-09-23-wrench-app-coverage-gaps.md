@@ -28,9 +28,9 @@ services the Wren stdlib does not reach (network, identity, audio, prefs), and
 call and appends to an immutable op list (`controls/drawing.ts:143-147`), so
 anything that animates is out.
 
-Twelve gaps, mostly cheap exposures of things that exist, would move ~55 of
-the 62 blocked apps to "feasible". The remaining 18 engine-class apps are out
-of reach in principle: their value is a vendored wasm engine, a WASI kernel, a
+Most of the gaps are cheap exposures of things that already exist; § Leverage
+order gives the counts per step. The remaining 18 engine-class apps are out of
+reach in principle: their value is a vendored wasm engine, a WASI kernel, a
 WebGL worker, a webcam pipeline or an in-browser LLM that a Wren VM cannot
 host.
 
@@ -191,12 +191,12 @@ applies to them too).
 | **L3** | **File-type ownership for a made app.** `registerDynamicApp`'s manifest has no `opens` / `openExts` / `openMimes` / `secondaryOpens` / `creates` (`app-registry.ts:477-483`), so a made app can never be a default opener, appear in "Open With ▸", or in the desktop "New" submenu. `openFile(entry)` itself already routes to droplets (`droplets.ts` `Main.onOpen`). | 25 | lifecycle | cheap (pass the fields through; the registry already reads them) | S | new — F10 as planned covers `openFile` only |
 | **L2** | **URL-scheme handler.** No `scheme`/`schemes` field and no `openUrl` in the dynamic module shape (`app-registry.ts:485-491`), so a made app cannot be a target of `js/url-schemes.ts` (Startup aliases, `tips:startup`, `stickies:new`, `<app>:join?s=…` invites, the toy games' wallpaper twins). | 23 | lifecycle | cheap | S | new |
 | **L6** | **Visual kinds (wallpaper / saver / game).** These are `start/stop/isActive` modules on the shared grid canvas (`registerLayer` in `js/canvas-grid.ts`, `js/desktop-obstacles.ts` for window rects, global keys via `js/keyboard.ts` `pushHandler`, mutual exclusion in `VISUAL_KINDS`, `app-registry.ts:513`). `registerDynamicApp` accepts a `kind` string but the module shape is windowed-only, and a Wrench project is a form. Needs: a project kind "layer" whose one surface is a full-desktop drawing target (C6) with obstacle rects and Escape-to-stop, registered into the saver pool / wallpaper picker. | 20 | app kind | expensive (new kind through `mountToolkitWindow`-less lifecycle) | M | new |
+| **C2** | **Resizable panes: SplitView / ListDetail / Sidebar.** Every rail/master-detail app. `Row`/`Column` (F8) flow but do not divide, persist or collapse. | 20 | control | cheap | S | new |
 | **S3** | **Identity.** `js/identity.ts` (`current()`, screen name, profile, prefs, Nostr keypair, BIP-340 signing) has no stdlib class. Every social/collab app reads it; `settings-security` edits it. | 17 | service | cheap (read side); signing needs `callBin` | S | new |
 | **C3** | **Tabs / TabbedPane / Segmented / DocumentTabs.** Fixed option strips and dynamic document tabs. | 15 | control | cheap | S | new |
 | **L4** | **Scripting verbs.** A made app cannot declare `verbs`/`scripting` (`app-registry.ts:477`), so it is never an `App.tell` target for Butler, droplets or other Wrench programs. F12 plans `wrench.*` verbs for the IDE, not for made apps. Needs: a per-project verb table (`verb → Wren method on the startup object`) surfaced through the same manifest field. | 14 | lifecycle | cheap (dispatcher exists, `js/wren/app-dispatch.ts`) | S | new — F12 is IDE-only |
 | **S2** | **YoreNet fabric.** `ensureOnline()`, `getTrystero().joinRoom`, `installPresenceProtocol`, relays, plus the hoisted protocols (`js/mail/api.ts` YorePost, `js/buddies/` rooms/presence, `js/nostr/`). The stdlib has `Bus` and `App` only; `FUTURE.md` defers network deliberately. | 13 | service | expensive (a room/presence value API with the raise/quit safety rules) | L | new |
 | **L5** | **Tray-resident / background apps.** `hideOnClose`, `taskbar/tray.ts` `add/update/remove/flashActivity`, background services that outlive the window (`maybeQuit` keeps the record while a tray icon exists). A made app closes and quits. | 13 | lifecycle | cheap (`Tray` stdlib class + `hideOnClose` passthrough) | S | new |
-| **C2** | **Resizable panes: SplitView / ListDetail / Sidebar.** Every rail/master-detail app. `Row`/`Column` (F8) flow but do not divide, persist or collapse. | 20 | control | cheap | S | new |
 | **C5** | **DataTable** (sort, resize, reorder, persist, row events). | 9 | control | cheap (closed `columns`/`data` API) | M | new |
 | **S4** | **Audio / MIDI / TTS.** Only `Program.beep`. Apps need the shared `AudioContext` mechanisms (`sdk/platform/audio.ts`: PCM player, mix bus, DAC tone bus, worklet loaders), `midi-fluidsynth.js`, `js/tts/` voices. | 9 non-engine (amp, butler, chopper, glider, groove, internals, settings-speech, tetris, text) | service | cheap for tone/PCM/TTS values; expensive for worklet-class synthesis | M | new |
 | **S6** | **System preferences services.** Appearance (accent, fx, snap), screensaver pool + lock + preview (`js/screensaver-orchestrator.ts`), default TTS voice, security (identity), sync, YoreNet prefs, the virtual TCP/IP stack, Add/Remove. Each settings panel writes system state through a `js/` module Wren cannot reach. | 9 | service | mixed: one `Prefs` value class is cheap; each subsystem's write API is its own seam | M | new |
@@ -211,9 +211,9 @@ applies to them too).
 | **C7** | **Virtualized lists / IconGrid** (`VirtualList`, `IconGrid`, `contentVisibility` hydration). ListBox is not virtual. | 4 | control | cheap | S | new |
 | **C9** | **CodeEditor** (completion scope, diagnostics, search, bookmarks, breakpoints). | 4 | control | medium (large value surface) | M | new |
 | **C13** | **Console** widget as a control (output entries, prompt, history). The IDE's Output pane and droplets' console are not on a form. | 4 | control | cheap | S | new |
-| **S10** | **Clipboard beyond text** (images, files). `Clipboard.read/write` are strings. | 4 | service | cheap via `callBin` | S | new |
 | **S9** | **VFS depth.** Version history (`listVersions`…), mounts/eject, Neighbors shares, Quick Look, `readURL` object URLs, xattrs. `VFS` has read/write/list/stat/mkdir/trash only. | 5 | service | cheap (pass-through) | S | new |
 | **S7** | **Disc packages.** `ensureDisc`/`ensureApp` and a `packages` manifest field for a made app. | 5 non-engine | packaging | cheap | S | new |
+| **S10** | **Clipboard beyond text** (images, files). `Clipboard.read/write` are strings. | 4 | service | cheap via `callBin` | S | new |
 | **C11** | **Media players** (Audio/Video/MediaPlayer) as controls. | 3 | control | cheap | S | new |
 | **C12** | **CardTable** as a control (piles, drag rules, animations, snapshot). | 2 | control | cheap | S | new |
 | **C14** | **LcdDevice / AssistantCharacter.** | 2 | control | cheap but niche | S | new |

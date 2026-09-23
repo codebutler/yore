@@ -63,6 +63,8 @@ export interface CodeView {
   canRedo(): boolean;
   undo(): void;
   redo(): void;
+  /** Type text at the caret (the Object Browser's double-click). */
+  insert(text: string): void;
 }
 
 export interface CodeViewOpts {
@@ -72,6 +74,8 @@ export interface CodeViewOpts {
   readonly window: Window;
   /** The Code tab should become the active tab. */
   readonly onShow: () => void;
+  /** Insert File: pick a file and read its text; null when cancelled. */
+  readonly pickText: () => Promise<string | null>;
 }
 
 export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView {
@@ -161,6 +165,29 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
       .ariaLabel(tip)
       .bindActive(computed(() => mode.get() === value))
       .onClick(() => setMode(value));
+  const readOnly = store.running;
+  const bookmarkButton = (icon: string, tip: string, run: () => void) =>
+    new ToolButton()
+      .icon(icon)
+      .tooltip(tip)
+      .ariaLabel(tip)
+      .onClick(() => {
+        run();
+        editor.focus();
+      });
+  const insertFile = new ToolButton()
+    .icon("file-text")
+    .tooltip("Insert File…")
+    .ariaLabel("Insert File")
+    .bindDisabled(readOnly)
+    .onClick(() => void insertFromFile());
+  async function insertFromFile(): Promise<void> {
+    const text = await opts.pickText();
+    if (text === null || store.running.get()) return;
+    opts.onShow();
+    editor.focus();
+    editor.insertAtCursor(text);
+  }
   const addProcedure = new ToolButton()
     .icon("plus")
     .tooltip("Add Procedure…")
@@ -177,6 +204,12 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
       modeButton("module", "article", "Full Module View"),
       new ToolbarSeparator(),
       addProcedure,
+      insertFile,
+      new ToolbarSeparator(),
+      bookmarkButton("bookmark", "Toggle Bookmark", () => editor.toggleBookmark()),
+      bookmarkButton("chevron-down", "Next Bookmark", () => editor.nextBookmark()),
+      bookmarkButton("chevron-up", "Previous Bookmark", () => editor.previousBookmark()),
+      bookmarkButton("close", "Clear All Bookmarks", () => editor.clearBookmarks()),
     ]);
 
   // ── Text ⇄ store ────────────────────────────────────────────────────────
@@ -248,10 +281,17 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
     editor.readOnly(store.running.get());
   });
 
-  // Completion: the form's objects + the Wren stdlib and scriptable apps.
+  // Completion: Me (with the form's own methods), the controls, Wrench's
+  // library classes, handler names, then the Wren stdlib and scriptable apps.
+  const ownMembers = computed(
+    () => tree.get().classes.find((c) => c.name === formName.get())?.members ?? [],
+  );
   effect(() => {
     editor.completions({
-      symbols: [...completionSymbols(store.doc.get().controls), ...opts.libraryScope.get()],
+      symbols: [
+        ...completionSymbols(store.doc.get().controls, ownMembers.get()),
+        ...opts.libraryScope.get(),
+      ],
     });
   });
 
@@ -372,5 +412,11 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
     canRedo: () => editor.canRedo(),
     undo: () => void editor.undo(),
     redo: () => void editor.redo(),
+    insert(text) {
+      if (store.running.get()) return;
+      opts.onShow();
+      editor.focus();
+      editor.insertAtCursor(text);
+    },
   };
 }

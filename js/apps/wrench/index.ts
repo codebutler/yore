@@ -22,12 +22,14 @@ import { frontmostAppWindow, mountToolkitInstanceWindow, onAppWindowClose } from
 import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../document-window.ts";
 import { alertDialog, customDialog } from "../../dialog.ts";
 import { storage } from "../../app-state.ts";
-import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
 import { APPS } from "../../app-registry.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
 import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { scriptClassFor } from "../../scripting/dictionary.ts";
+import { browserLibraries } from "./object-model.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { preludeSource } from "./prelude.ts";
 import { startRun, type RunHandle, type RunState } from "./runtime.ts";
@@ -143,6 +145,15 @@ export function create() {
   function loadStdlib(): Promise<string> {
     return (stdlibSource ||= import("../../wren/stdlib.ts").then((m) => m.loadStdlibSource()));
   }
+  // The scripting system's per-app classes (Text, Mail…): a control may not
+  // take one's name, and the Object Browser files them under Apps.
+  const appClasses: ReadonlySet<string> = new Set(
+    Object.keys(APPS).flatMap((id) => {
+      if (!(APPS as AppsRegistry)[id]?.verbs) return [];
+      const name = scriptClassFor(APPS as AppsRegistry, id);
+      return name ? [name] : [];
+    }),
+  );
   let scopeLoading = false;
   function loadLibraryScope(): void {
     if (scopeLoading) return;
@@ -212,6 +223,12 @@ export function create() {
         ],
       },
       { label: "Options…", action: () => void openOptions(win) },
+      { separator: true },
+      {
+        label: "New From Template…",
+        iconName: "blocks",
+        action: () => void newFromTemplate(win),
+      },
     ],
   };
 
@@ -291,6 +308,7 @@ export function create() {
       cached?.store ??
       createWrenchStore(doc, {
         clipboard,
+        reservedNames: appClasses,
         grid: () => settings.get().gridSize,
         snap: () => settings.get().snapToGrid,
       });
@@ -321,6 +339,7 @@ export function create() {
             () => winRef,
             () => entryRef,
             runState,
+            store,
           ),
         ),
     );
@@ -363,10 +382,29 @@ export function create() {
     winOf: () => WinHandle | null,
     entryOf: () => WrenchEntry | null,
     runState: Signal<"idle" | RunState>,
+    store: WrenchStore,
   ): WrenchViewOpts {
     return {
       runState,
       libraryScope,
+      browserLibraries: computed(() =>
+        browserLibraries(
+          { formName: store.formName.get(), controls: store.doc.get().controls },
+          libraryScope.get(),
+          appClasses,
+        ),
+      ),
+      onImmediate: (line) => {
+        const entry = entryOf();
+        if (!entry) return;
+        if (entry.run) entry.run.evaluate(line);
+        else entry.view.print({ kind: "info", text: "Start the program (F5) to run code in it." });
+      },
+      onWatchesChanged: () => {
+        const entry = entryOf();
+        if (entry) refreshWatches(entry);
+      },
+      pickText: () => pickTextFile(winOf()),
       onRun: () => {
         const entry = entryOf();
         if (entry) run(entry);
@@ -391,6 +429,53 @@ export function create() {
   function setFormatToolbar(on: boolean): void {
     formatToolbar.set(on);
     storage.setBool(FORMAT_TOOLBAR_KEY, on);
+  }
+
+  /** Insert File: a text file's contents, or null when cancelled/unreadable. */
+  async function pickTextFile(parent: WinHandle | null): Promise<string | null> {
+    const { pickPath } = await import("../../file-picker.ts");
+    const path = await pickPath({
+      title: "Insert File",
+      mode: "file",
+      startPath: "/Home/Documents",
+      okLabel: "Insert",
+      parent,
+    });
+    if (!path) return null;
+    try {
+      const blob = await vfsReadBlob(path);
+      return blob ? await blob.text() : null;
+    } catch (error) {
+      await alertDialog(`Wrench can't read ${pathLabel(path)}.\n\n${String(error)}`, {
+        title: "Insert File",
+        parent,
+      });
+      return null;
+    }
+  }
+
+  /** New From Template: pick a sample, open it as a new untitled project. */
+  async function newFromTemplate(parent: WinHandle | null): Promise<void> {
+    const { SAMPLES } = await import("./sample-catalog.ts");
+    const { templateDialogBody } = await import("./template-view.ts");
+    const dialog = templateDialogBody(SAMPLES);
+    const ok = await customDialog({
+      title: "New From Template",
+      body: dialog.body,
+      okLabel: "Open",
+      cancelLabel: "Cancel",
+      parent,
+    });
+    const sample = dialog.value();
+    if (ok !== true || !sample) return;
+    const text = await (await fetch(new URL(`./samples/${sample.file}`, import.meta.url))).text();
+    bindLifecycleListeners();
+    const { createDraft } = await import("../../document-window.ts");
+    const target = await createDraft({
+      ...wrenchDocumentCfg,
+      draftBody: { ...WRENCH_RECORD, body: text },
+    });
+    await show(target);
   }
 
   async function pickPicture(current: string, parent: WinHandle | null): Promise<string | null> {
@@ -485,13 +570,26 @@ export function create() {
       if (running) showWindowGroup(running);
       return;
     }
+    // Output (the run log) and the Immediate window (System.print) share the
+    // bottom group; the Immediate window is in front while the program runs,
+    // and an error brings Output forward.
     entry.view.dock.show("output");
+    entry.view.dock.show("immediate");
     entry.view.clearOutput();
     const token = entry.diagnostics.beginRun();
     entry.store.running.set(true);
     let handle: RunHandle | null = null;
-    handle = startRun(entry.store.snapshot(), {
-      output: (line) => entry.view.output(line),
+    const folder = entry.path.slice(0, entry.path.lastIndexOf("/")) || "/";
+    const title = pathLabel(entry.path).replace(/\.wrench$/i, "");
+    handle = startRun(
+      entry.store.snapshot(),
+      {
+      output: (line) => {
+        entry.view.output(line);
+        if (line.kind === "error") entry.view.dock.show("output").activatePanel("output");
+      },
+      print: (line) => entry.view.print(line),
+      settled: () => refreshWatches(entry),
       state: (state) => {
         entry.runState.set(state);
         if (state !== "ended") return;
@@ -504,9 +602,31 @@ export function create() {
           list.map((d) => ({ ...d, severity: "error" as const })),
         ),
       showCode: (line) => entry.view.showCode(line),
-    });
+      },
+      { title, path: folder },
+    );
     // A run that ended before startRun returned (no class to run) is over.
     if (handle.state() !== "ended") entry.run = handle;
+  }
+
+  /** Watches: re-read every expression in the running program. One pass at
+   *  a time; a pass requested while one runs is folded into the next. */
+  const watching = new WeakMap<WrenchEntry, "busy" | "again">();
+  function refreshWatches(entry: WrenchEntry): void {
+    const run = entry.run;
+    const exprs = entry.view.watchExpressions();
+    if (!run || !exprs.length) return;
+    if (watching.has(entry)) {
+      watching.set(entry, "again");
+      return;
+    }
+    watching.set(entry, "busy");
+    void run.watch(exprs).then((values) => {
+      if (entry.run === run) entry.view.setWatchValues(values);
+      const again = watching.get(entry) === "again";
+      watching.delete(entry);
+      if (again) refreshWatches(entry);
+    });
   }
 
   async function restart(entry: WrenchEntry): Promise<void> {

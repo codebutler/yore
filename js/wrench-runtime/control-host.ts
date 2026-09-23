@@ -139,9 +139,13 @@ function sharedProps(
         b.setFileDrop(value);
       },
     },
-    // The Tab order is the designer's; code setting it is kept, not applied.
+    // The Tab order is the designer's; code setting it is kept (and read
+    // back), not applied.
     tabIndex: {
-      get: () => b.tabIndex(),
+      get: () => {
+        const set = i.get("tabIndex");
+        return typeof set === "number" ? set : b.tabIndex();
+      },
       set: (value) => i.set("tabIndex", value),
     },
     font: {

@@ -288,3 +288,11 @@ export const ALIGNMENT = [
   ["right", "1 - Right Justify"],
   ["center", "2 - Center"],
 ] as const;
+
+/** The stored keys a new control starts as its name (a Label's Text): the
+ *  design props whose default is `NAME`. */
+export function nameKeys(desc: ClassDesc): string[] {
+  return designProps(desc)
+    .filter(([key, p]) => !SPEC_FIELDS.has(key) && p.design.default === NAME)
+    .map(([key]) => key);
+}

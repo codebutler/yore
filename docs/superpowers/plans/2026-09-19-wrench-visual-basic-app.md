@@ -959,3 +959,22 @@ F8 · a Samples section: every sample is an acceptance fixture; four ship as
 Make App apps after F10.
 2026-09-22: Edit and Continue: a fork method-swap API; edit-while-running
 after F4, break-mode editing with F18.
+
+### Outline panel decisions (2026-09-22)
+
+- **Order is the stack, bottom first, topmost last** — the model's array
+  order, so a row's index is its z-position and a drag is `placeInStack`
+  (the op `bringToFront`/`sendToBack` now share). VB6 had no outline to copy.
+- **Lock and eye are per control, design-time only** (`ControlSpec.locked` /
+  `hidden`, written only when true, so older projects are byte-identical).
+  F3's Lock Controls stays form-wide and is the form row's lock; a control is
+  locked when either is set. Hidden ≠ the run-time `Visible` property:
+  `DesignItem.hidden` keeps it off the surface (no draw, hit, marquee or
+  gesture) while the Outline can still select it for Properties. Select All
+  skips hidden controls; a paste drops both flags.
+- **Nesting** comes from `outlineTree(controls, parentOf)`; F8 passes its
+  parent accessor. Today every control is a child of the form row.
+- **Single-select**: the toolkit `Tree` has no multi-select; a designer
+  multi-selection highlights no row.
+- **Keys**: the Outline owns its plain keys (arrows walk, F2 renames, Delete
+  deletes the selected control); undo/redo chords still reach the designer.

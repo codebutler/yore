@@ -148,7 +148,9 @@ unwound into stores — the audit that closed it is the reference for what
   selection, marquee, eight-handle resize, grid snapping and immutable
   gesture proposals. `grid(step)` + `showGrid(on)` + `snap(on)` are
   independent (dots can show while gestures land on any pixel; Alt always
-  bypasses snap). It has no surface grip — a host that lets the user resize
+  bypasses snap). A `hidden` item is not drawn, hit, swept by the marquee,
+  given chrome or moved by a gesture, yet stays in the selection another view
+  (an outline) put it in. It has no surface grip — a host that lets the user resize
   the artboard puts it in an `Artboard`. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
   its first content capabilities and Slide's only author view: the old
@@ -403,7 +405,18 @@ unwound into stores — the audit that closed it is the reference for what
   Right expands or enters the first child, Left collapses or climbs to the
   parent, Enter does what a click does; an `onKeys` callback that calls
   `preventDefault` still wins, and a consumed arrow never reaches
-  `Window.onKey`),
+  `Window.onKey`; a row click focuses the tree. `onRename(fn)` turns on
+  inline rename — F2 on the selected row, a double-click, or
+  `beginRename(id)` — and reports a changed, trimmed name as a REQUEST (the
+  row keeps the node's label until `nodes()` changes it, so a refused name
+  needs no undo); `renamable: false` opts a node out. `TreeNode.toggles` are
+  closed on/off row buttons (`{ id, icon, offIcon?, label, on }` →
+  `onRowToggle(id, toggle, on)`, which never selects the row); `muted` dims a
+  row. `sortable(accept)` + `onReorder({ id, parent, index })` drags a row
+  between its siblings (an insertion line; the lower half of an open branch
+  lands as its first child) — distinct from `dnd()`/`onMove`, which drops
+  INTO a branch. Driving `nodes()`/`value()` from an app `effect` is fine:
+  rows build under their own root. Wrench's Outline is the consumer),
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`,

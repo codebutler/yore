@@ -1,0 +1,35 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_8b3de3bc9292e2::t_15453e9c48dbde 2493
+  s_8b3de3bc9292e2::t_e00bd6bd07507c 2322-2325,2669-2670
+  s_8b3de3bc9292e2::t_8b05f4356cca23 2654-2658,2660-2664
+  s_8b3de3bc9292e2::t_f3c789992f393b 175-176,179-189,2314-2321,2326-2340,2347-2351,2362-2372,2375-2376,2379-2386,2388-2394,2396-2416,2419-2421
+  s_8b3de3bc9292e2::t_a1de5ef8c5f773 153-174,177-178
+  s_8b3de3bc9292e2::t_ca8fb7c0c93d12 2303-2312,2352-2361,2373-2374,2387,2395,2417-2418
+  s_8b3de3bc9292e2::t_9d8b81da31dabb 2530,2532-2537,2542,2653,2659,2665-2668,2671-2672,2674-2677
+  s_8b3de3bc9292e2::t_d934f6b3d7c099 2341-2346
+  s_8b3de3bc9292e2::t_21e16fcc1f0f90 2427-2443,2446-2467,2472-2476,2481-2485,2494-2507
+sdk/platform/renderer/skia-host-input-cancellation.test.ts
+  s_8b3de3bc9292e2::t_3f7c182e5bc880 749,880-881
+  s_8b3de3bc9292e2::t_b9c9fa89ab3d3f 882,885,888-890,921-922,926
+  s_8b3de3bc9292e2::t_d934f6b3d7c099 923-925,958-968
+  s_8b3de3bc9292e2::t_9e2c1c5971a12a 941-942
+  s_8b3de3bc9292e2::t_d34e3b1cf3a999 71-126,747-748,750-815,883-884,886-887,891-920,927-932,934-940,943-957,969-979
+  s_8b3de3bc9292e2::t_a661c95c3b504c 879,933
+  s_8b3de3bc9292e2::t_c3fa286b142a07 816-878
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "30f2ed6fdd351e1c97d30a8b6f765f972f151029",
+  "prompts": {},
+  "sessions": {
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

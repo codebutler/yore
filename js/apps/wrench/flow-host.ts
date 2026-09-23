@@ -7,15 +7,18 @@ import { Box } from "../../../sdk/gui/toolkit.ts";
 import type { PropValue } from "./controls/types.ts";
 import { flexOf, type FlowProps } from "./layout.ts";
 
-/** The box a Row/Column's controls flow in, filling it. */
-export function flowLayer(flow: FlowProps): Box {
-  const layer = new Box().absolute().inset(0).boxBorder();
-  (flow.direction === "row" ? layer.flexRow() : layer.flexCol())
+/** Put `flow` onto a box (a new layer, or one already on screen). */
+export function applyFlow(layer: Box, flow: FlowProps): Box {
+  return (flow.direction === "row" ? layer.flexRow() : layer.flexCol())
     .items(flow.align)
     .justify(flow.justify)
     .gap(flow.gap)
     .p(flow.padding);
-  return layer;
+}
+
+/** The box a Row/Column's controls flow in, filling it. */
+export function flowLayer(flow: FlowProps): Box {
+  return applyFlow(new Box().absolute().inset(0).boxBorder(), flow);
 }
 
 /** A flowed control's host: in the flow, sized by its Sizing. */

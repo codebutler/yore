@@ -43,8 +43,8 @@ import {
   type Rect,
   type Size,
 } from "./form-model.ts";
-import { anchoredRect, parseAnchor, type FlowProps } from "./layout.ts";
-import { flowHost, flowLayer } from "./flow-host.ts";
+import { anchoredRect, flowOf, parseAnchor, type FlowProps } from "./layout.ts";
+import { applyFlow, flowHost, flowLayer } from "./flow-host.ts";
 import type { PrinterDoc } from "./print-model.ts";
 import { printerPages } from "./print-view.ts";
 
@@ -85,6 +85,10 @@ export interface RunView {
   /** Take the content out of its window, keeping it alive (a hide). */
   detach(): void;
   setRect(id: string, rect: Rect): void;
+  /** Spacing, Padding, Justify or Align changed: the flow box and its children follow. */
+  setFlow(id: string): void;
+  /** Copy a flowed control's laid-out rectangle into `rect` (a no-op until it is on screen). */
+  syncFlow(id?: string): void;
   setVisible(id: string, visible: boolean): void;
   /** Enabled changed: a container's contents follow it (inert when off). */
   setEnabled(id: string, enabled: boolean): void;
@@ -310,8 +314,40 @@ export function buildRunView(doc: FormDoc): RunView {
     if (w <= 0 || h <= 0) return;
     form.w(w).h(h);
     reanchor(null, { width: w, height: h });
+    // The flow boxes have the new size once this flushes; Form_Resize reads
+    // the rectangles the toolkit just laid out, not the design-time ones.
+    adoptFlow();
     for (const fn of formResized) fn(w, h);
   });
+  /** A flowed control's live rectangle: where the toolkit put its host, in
+   *  its container's frame. Until the form is on screen there is nothing to
+   *  measure, and the stored rectangle stands. */
+  function adoptFlow(only?: string): void {
+    for (const [id, control] of controls) {
+      if (only !== undefined && id !== only) continue;
+      const up = parents.get(id) ?? null;
+      if (up === null || !flows.has(up)) continue;
+      const host = hosts.get(id);
+      const frame = hosts.get(up);
+      if (!host || !frame || host.lifecycle !== "mounted" || frame.lifecycle !== "mounted")
+        continue;
+      let at: { left: number; top: number; width: number; height: number };
+      let from: { left: number; top: number };
+      try {
+        at = host.measure();
+        from = frame.measure();
+      } catch {
+        continue;
+      }
+      if (at.width <= 0 && at.height <= 0) continue;
+      control.rect = {
+        x: Math.round(at.left - from.left),
+        y: Math.round(at.top - from.top),
+        width: Math.max(1, Math.round(at.width)),
+        height: Math.max(1, Math.round(at.height)),
+      };
+    }
+  }
   return {
     controls,
     form,
@@ -335,10 +371,35 @@ export function buildRunView(doc: FormDoc): RunView {
       const up = parents.get(id) ?? null;
       const flow = up === null ? undefined : flows.get(up);
       // In a Row/Column only the size can change; the flow places it.
-      if (host && flow) flowHost(host, rect, control.spec.props, flow);
-      else host?.left(rect.x).top(rect.y).w(rect.width).h(rect.height);
+      if (host && flow) {
+        flowHost(host, rect, control.spec.props, flow);
+        adoptFlow(id);
+      } else host?.left(rect.x).top(rect.y).w(rect.width).h(rect.height);
       // Moved by code: its new resting place, for its anchors.
       bases.set(id, { rect, parent: sizes.get(up) ?? bases.get(id)!.parent });
+    },
+    setFlow(id) {
+      const control = controls.get(id);
+      const layer = layers.get(id);
+      const direction = control ? controlType(control.spec.type).flow : undefined;
+      if (!control || !layer || !direction) return;
+      const flow = flowOf(direction, {
+        spacing: control.instance.get("spacing"),
+        padding: control.instance.get("padding"),
+        justify: control.instance.get("justify"),
+        align: control.instance.get("align"),
+      });
+      flows.set(id, flow);
+      applyFlow(layer, flow);
+      for (const [childId, child] of controls) {
+        if ((parents.get(childId) ?? null) !== id) continue;
+        const host = hosts.get(childId);
+        if (host) flowHost(host, child.rect, child.spec.props, flow);
+      }
+      adoptFlow();
+    },
+    syncFlow(id) {
+      adoptFlow(id);
     },
     setVisible(id, visible) {
       const control = controls.get(id);

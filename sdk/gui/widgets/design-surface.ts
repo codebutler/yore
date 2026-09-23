@@ -367,6 +367,15 @@ export class DesignSurface extends Box {
    *  view numbering the items). While it is set, it receives every press;
    *  the caller maps positions to items itself. `null` removes it (the
    *  widget is disposed). */
+  /** Items as laid out. A child of a flow container carries the rectangle
+   *  its container measured, in that container's frame; every other item is
+   *  unchanged. An overlay that hit-tests or positions against the artboard
+   *  (tab order) uses this — a flowed child's stored x/y is not where it sits. */
+  placed(): readonly DesignItem[] {
+    this.#viewCache = null;
+    return this.#view();
+  }
+
   overlay(widget: Widget | null): this {
     if (this.#overlay === widget) return this;
     this.#overlay?.dispose();
@@ -405,6 +414,8 @@ export class DesignSurface extends Box {
       if (!box || !parent || box.lifecycle !== "mounted") continue;
       const at = box.measure();
       const from = parent.measure();
+      // Not laid out yet: keep the stored rectangle rather than a 0×0.
+      if (at.width <= 0 && at.height <= 0) continue;
       place.set(item.id, {
         x: at.left - from.left,
         y: at.top - from.top,

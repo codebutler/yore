@@ -603,6 +603,25 @@ describe("flow containers", () => {
     s.mounted.dispose();
   });
 
+  test("placed() reports a flowed child where it was measured", () => {
+    const s = flowSetup();
+    const placed = s.surface.placed();
+    expect(placed.find((item) => item.id === "a")).toMatchObject({
+      x: 5,
+      y: 5,
+      width: 40,
+      height: 30,
+    });
+    expect(placed.find((item) => item.id === "b")).toMatchObject({
+      x: 55,
+      y: 5,
+      width: 100,
+      height: 30,
+    });
+    expect(placed.find((item) => item.id === "row")).toMatchObject({ x: 20, y: 20 });
+    s.mounted.dispose();
+  });
+
   test("a click hits a flowed child where it was laid out", () => {
     const s = flowSetup();
     s.pointer("down", 120, 35);

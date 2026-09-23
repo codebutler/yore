@@ -9,11 +9,28 @@
 
 namespace yore::native::phase2::helper {
 
+enum class StaleFrameFixturePhase {
+  None,
+  BeforeCopy,
+  AfterCopy,
+  BeforeInstall,
+};
+
+enum class DifferingGeometryFixture {
+  None,
+  BeforeInstallThenBeforeCopy,
+};
+
 struct PatternSdlSurfaceOptions {
   std::string title = "Yore SDL Shared Surface Probe";
   bool forceLockRequiredCopy = false;
   bool injectCloseWhilePreparePending = false;
   bool injectQuitWhileInstallPending = false;
+  bool injectSurfaceQueryFailure = false;
+  bool supersedeFirstResizeRequest = false;
+  StaleFrameFixturePhase staleFrameFixture = StaleFrameFixturePhase::None;
+  DifferingGeometryFixture differingGeometryFixture =
+      DifferingGeometryFixture::None;
 };
 
 /** Candidate SDL3 presentation adapter for the existing private helper seam.
@@ -37,8 +54,10 @@ public:
   uint64_t ownedBytes() const;
   uint64_t peakOwnedBytes() const;
   uint64_t ownedLimitBytes() const;
+  uint64_t geometryConsistencyCorrections() const;
   bool exercisedLockRequiredCopy() const;
   bool injectedStopEvent() const;
+  uint64_t differingGeometryFixtureChanges() const;
 
 private:
   PatternSdlSurface();

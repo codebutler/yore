@@ -223,7 +223,7 @@ const evidence = {
     "Unsigned local feasibility bundle; no signing, notarization, updater, or clean-machine claim.",
     "Direct executable launch only; LaunchServices and Finder remain untested.",
     "Includes the bounded production Calculator/CanvasKit child; it is not the normal desktop bootstrap.",
-    "No input, IME, accessibility, full desktop, or application-registry claim.",
+    "Includes a private synthetic raw-input gate; no physical input, renderer delivery, IME, accessibility, full desktop, or application-registry claim.",
   ],
 };
 assert.deepEqual(evidence.hashes, evidence.expectedHashes);

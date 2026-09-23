@@ -6,7 +6,9 @@
 
 namespace yore::native::phase2::helper {
 
-struct PatternOptions : BgraSurfaceSessionOptions {};
+struct PatternOptions : BgraSurfaceSessionOptions {
+  bool disableResizeTargetRetry = false;
+};
 using PatternResult = BgraSurfaceSessionResult;
 
 PatternResult RunPatternSupervisor(const PatternOptions &options,

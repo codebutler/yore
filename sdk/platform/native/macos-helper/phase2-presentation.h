@@ -1,5 +1,6 @@
 #pragma once
 
+#include "native-input-integration.h"
 #include "phase2-codec.h"
 
 #include <array>
@@ -24,6 +25,19 @@ struct SurfaceGeometry {
   uint32_t pixelHeight = 0;
 };
 
+struct SurfaceIdentity {
+  uint64_t generation = 0;
+  uint64_t geometryRevision = 0;
+  bool operator==(const SurfaceIdentity &) const = default;
+};
+
+enum class FrameDiscardPhase {
+  BeforeCopy,
+  AfterCopy,
+  Prepared,
+  BeforeInstall,
+};
+
 enum class MainCommandKind {
   PrepareFrame,
   InstallPrepared,
@@ -38,22 +52,28 @@ struct MainCommand {
   MainCommandKind kind = MainCommandKind::ClearImages;
   uint64_t token = 0;
   FrameCommit commit;
+  SurfaceIdentity identity;
   std::shared_ptr<PatternPool> pool;
   double width = 0;
   double height = 0;
   std::string path;
   bool injectPreparationFailure = false;
   bool injectInstallationFailure = false;
+  bool consumerReleaseRequiredOnDiscard = false;
 };
 
 enum class SurfaceEventKind {
   Geometry,
+  ResizeCommandAccepted,
+  ResizeGeometryObserved,
   FramePrepared,
+  FrameDiscarded,
   FramePreparationFailed,
   FrameInstalled,
   FrameInstallationFailed,
   ConsumerReleased,
   ViewCaptured,
+  InputFixtureInjected,
   ImagesCleared,
   Fatal,
 };
@@ -69,15 +89,32 @@ struct SurfaceEvent {
   SurfaceEventKind kind = SurfaceEventKind::Fatal;
   uint64_t token = 0;
   FrameCommit commit;
+  SurfaceIdentity identity;
   SurfaceGeometry geometry;
+  FrameDiscardPhase discardPhase = FrameDiscardPhase::BeforeCopy;
   uint64_t displayTicks = 0;
+  uint64_t resizeObservationPolls = 0;
+  uint32_t resizeStableObservations = 0;
+  bool resizeRequestSuperseded = false;
   uint64_t presentationNanoseconds = 0;
   uint32_t bitmapWidth = 0;
   uint32_t bitmapHeight = 0;
+  uint32_t ignoredEmulatedMouseEvents = 0;
+  uint32_t ignoredBackgroundActivations = 0;
+  uint32_t legitimateButtonEvents = 0;
   std::array<uint8_t, 4> topLeftRgba{};
   std::array<uint8_t, 4> bottomLeftRgba{};
+  bool multiButtonHeld = false;
+  bool firstUpPreservedRemainingButton = false;
+  bool finalUpReachedReleaseBoundary = false;
+  bool fixtureCaptureConfirmed = false;
+  bool fixtureCaptureRefused = false;
+  bool fixtureFinalButtonsReleased = false;
+  bool fixtureFinalCaptureReleased = false;
   bool previousImageRetained = false;
   bool sharedReadComplete = false;
+  bool consumerReleaseRequired = false;
+  bool ownedCopyDiscarded = false;
   std::string detail;
 };
 
@@ -92,6 +129,11 @@ public:
   bool PeekMainKind(MainCommandKind *kind) const;
   bool QueueSupervisor(SurfaceEvent value);
   bool TakeSupervisor(SurfaceEvent *value);
+  bool QueueInput(input::integration::RawValue value);
+  bool TakeInput(input::integration::RawValue *value);
+  bool inputOverflowed() const;
+  bool RequestInputFixture();
+  bool TakeInputFixtureRequest();
   void RequestStop(PresentationStopReason reason);
   bool StopRequested(PresentationStopReason *reason) const;
   void MarkStopping();
@@ -109,8 +151,10 @@ private:
   mutable std::mutex mutex_;
   Ring<MainCommand> main_;
   Ring<SurfaceEvent> supervisor_;
+  input::integration::NativeInputIngress input_;
   bool stopping_ = false;
   bool overflowed_ = false;
+  bool inputFixtureRequested_ = false;
   PresentationStopReason stopReason_ = PresentationStopReason::None;
 };
 

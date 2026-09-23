@@ -1,8 +1,10 @@
 #include "phase2-pattern-helper.h"
 
 #include "helper-process.h"
-#include "phase2-presentation.h"
+#include "native-input-integration.h"
+#include "native-input-state.h"
 #include "phase2-pattern.h"
+#include "phase2-presentation.h"
 #include "phase2-state.h"
 #include "transport-core.h"
 
@@ -38,21 +40,37 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
+uint64_t MonotonicNanoseconds() {
+  return static_cast<uint64_t>(
+      std::chrono::duration_cast<std::chrono::nanoseconds>(
+          Clock::now().time_since_epoch())
+          .count());
+}
+
 constexpr uint16_t kHello = 1;
 constexpr uint16_t kHelloAck = 2;
 constexpr uint16_t kHeartbeat = 3;
 constexpr uint16_t kShutdownRequest = 4;
 constexpr uint16_t kShutdownAck = 5;
-constexpr uint64_t kFirstGeneration = 1;
-constexpr uint64_t kSecondGeneration = 2;
-
 struct HelperPool {
   std::shared_ptr<PatternPool> pool;
+  SurfaceGeometry geometry;
   bool offerQueued = false;
   bool accepted = false;
+  bool retireIntent = false;
+  bool retireRequested = false;
+  RetireReason retireReason = RetireReason::Replaced;
   uint64_t verifiedFrames = 0;
   uint64_t installedFrames = 0;
   std::deque<FrameCommit> ready;
+};
+
+struct InFlightPresentation {
+  uint64_t token = 0;
+  FrameCommit commit;
+  SurfaceIdentity identity;
+  bool consumerHeld = true;
+  bool prepared = false;
 };
 
 uint64_t RandomNonzeroU64() {
@@ -86,12 +104,13 @@ std::string JsonEscape(const std::string &value) {
 
 SurfaceOffer MakeOffer(uint64_t generation, const SurfaceGeometry &geometry) {
   SlotLayout layout;
-  CodecError computed = ComputeSlotLayout(
-      geometry.pixelWidth, geometry.pixelHeight,
-      static_cast<uint32_t>(getpagesize()), &layout);
+  CodecError computed =
+      ComputeSlotLayout(geometry.pixelWidth, geometry.pixelHeight,
+                        static_cast<uint32_t>(getpagesize()), &layout);
   if (computed != CodecError::None)
     return {};
   return {generation,
+          geometry.revision,
           std::bit_cast<uint64_t>(geometry.logicalWidth),
           std::bit_cast<uint64_t>(geometry.logicalHeight),
           std::bit_cast<uint64_t>(geometry.scale),
@@ -155,8 +174,7 @@ const char *StopReasonName(PresentationStopReason reason) {
 
 BgraSurfaceSessionResult
 RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
-                      const std::string &bunPath,
-                      const std::string &scriptPath,
+                      const std::string &bunPath, const std::string &scriptPath,
                       const std::string &addonPath) {
   const auto startedAt = Clock::now();
   BgraSurfaceSessionResult result;
@@ -168,6 +186,7 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       !options.fixture.resizeAfterFirstGeneration ||
       options.fixture.resizedLogicalWidth == 0 ||
       options.fixture.resizedLogicalHeight == 0 ||
+      options.fixture.resizeTargetRetryLimit > 4 ||
       !options.fixture.captureAfterSecondGeneration ||
       !options.fixture.shutdownAfterCapture ||
       (options.fixture.invalidateAfterLiveIdle !=
@@ -180,7 +199,10 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   if (!process::LaunchChild(
           bunPath, scriptPath, addonPath, options.childEvidence,
           options.childTerminalHoldMilliseconds,
-          "YORE_NATIVE_HELPER_PHASE2_PATTERN", &child, &result.detail))
+          options.nativeInputFixture
+              ? "YORE_NATIVE_HELPER_PHASE2_INPUT"
+              : "YORE_NATIVE_HELPER_PHASE2_PATTERN",
+          &child, &result.detail))
     return result;
   result.childPid = child.pid;
 
@@ -191,18 +213,29 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   uint64_t lastInboundSequence = 0;
   wire::BoundedWriteQueue writes(wire::Phase2PatternPolicy());
   wire::ExactSocketReader reader(wire::Phase2PatternPolicy());
+  input::HostInputCoordinator hostInput(session);
   HelperSurfaceState surfaces;
   std::map<uint64_t, std::unique_ptr<HelperPool>> pools;
+  MonotonicGenerationSource generationSource;
+  LatestRevisionQueue geometryRevisions;
+  std::optional<SurfaceGeometry> pendingGeometry;
+  std::optional<SurfaceGeometry> latestGeometry;
+  std::optional<uint64_t> initialGeneration;
+  std::optional<uint64_t> fixtureGeneration;
+  std::optional<uint64_t> presentedGeneration;
   std::set<uint64_t> retireReady;
   uint64_t mappedBytes = 0;
   uint64_t stagingMappedBytes = 0;
   bool fatal = false;
   bool childReaped = false;
   bool eof = false;
-  std::optional<FrameCommit> presentationInFlight;
-  uint64_t presentationToken = 0;
+  std::optional<InFlightPresentation> presentationInFlight;
   uint64_t nextPresentationToken = 1;
-  bool resizeRequested = false;
+  uint64_t nextResizeRequestToken = 1;
+  std::optional<uint64_t> activeResizeRequestToken;
+  bool resizeTargetReached = false;
+  bool resizeRetryCancelled = false;
+  bool resizeRetryNeeded = false;
   bool resizedGeometryReceived = false;
   bool resizeFailureInjected = false;
   bool installationFailureInjected = false;
@@ -214,6 +247,8 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   bool rejectedCapturePending = false;
   bool liveIdleBeginQueued = false;
   bool liveIdleInvalidationQueued = false;
+  bool inputFixtureRequested = false;
+  bool inputFixtureFinished = false;
   uint64_t liveIdlePresentedFramesStart = 0;
   uint64_t liveIdleVerifiedFramesStart = 0;
   std::optional<Clock::time_point> liveIdleStartedAt;
@@ -243,6 +278,78 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     return true;
   };
 
+  auto acceptRawInput = [&](const input::integration::RawValue &raw) {
+    input::StateError accepted = input::StateError::InvalidValue;
+    switch (raw.kind) {
+    case input::integration::RawKind::Geometry:
+      accepted =
+          hostInput.ObserveGeometry(raw.geometry, raw.timestampNanoseconds);
+      break;
+    case input::integration::RawKind::Pointer:
+      accepted =
+          hostInput.ObservePointer(raw.pointer, raw.timestampNanoseconds);
+      break;
+    case input::integration::RawKind::Wheel:
+      accepted = hostInput.ObserveWheel(raw.wheel, raw.timestampNanoseconds);
+      break;
+    case input::integration::RawKind::Key:
+      accepted = hostInput.ObserveKey(raw.key, raw.timestampNanoseconds);
+      break;
+    case input::integration::RawKind::Focus:
+      accepted = hostInput.ObserveFocus(raw.focused, raw.timestampNanoseconds);
+      break;
+    case input::integration::RawKind::Capture:
+      accepted = hostInput.ObserveCapture(
+          raw.capture.pointerId, raw.capture.state, raw.timestampNanoseconds);
+      break;
+    case input::integration::RawKind::Loss:
+      accepted = hostInput.ForceLoss(raw.loss, raw.timestampNanoseconds);
+      break;
+    }
+    if (accepted == input::StateError::None ||
+        accepted == input::StateError::Suppressed ||
+        accepted == input::StateError::QueueFull ||
+        accepted == input::StateError::PressedStateChanged)
+      return true;
+    fail("native-input-state", input::StateErrorName(accepted));
+    return false;
+  };
+
+  auto queueInputBatch = [&]() {
+    if (!result.helloAck)
+      return;
+    input::InputBatch batch;
+    input::StateError peeked = hostInput.PeekBatch(
+        &batch, input::kMaximumInputBatchEntries,
+        input::integration::kMaximumEncodedBatchBytes);
+    if (peeked == input::StateError::Suppressed)
+      return;
+    if (peeked != input::StateError::None) {
+      fail("native-input-state", input::StateErrorName(peeked));
+      return;
+    }
+    std::array<uint8_t, input::integration::kTransportBatchPayloadBytes>
+        payload{};
+    input::CodecError encoded =
+        input::integration::EncodeTransportBatch(batch, &payload);
+    if (encoded != input::CodecError::None) {
+      fail("native-input-codec", input::CodecErrorName(encoded));
+      return;
+    }
+    wire::Error queued = TryEnqueue(
+        &writes, session, transportGeneration, &nextSequence,
+        input::integration::kInputBatchMessageKind, payload);
+    if (queued == wire::Error::QueueLimit)
+      return;
+    if (queued != wire::Error::None) {
+      fail("native-input-transport", wire::ErrorName(queued));
+      return;
+    }
+    input::StateError confirmed = hostInput.ConfirmBatchSent(batch.count);
+    if (confirmed != input::StateError::None)
+      fail("native-input-state", input::StateErrorName(confirmed));
+  };
+
   std::array<uint8_t, 24> hello{};
   std::copy(nonce.begin(), nonce.end(), hello.begin());
   wire::StoreU32(hello, 16, static_cast<uint32_t>(getpid()));
@@ -254,26 +361,32 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
               static_cast<unsigned long long>(transportGeneration));
   std::fflush(stdout);
 
-  auto createPool = [&](uint64_t generation,
-                        const SurfaceGeometry &geometry) {
-    if (pools.contains(generation) || pools.size() >= 2)
-      return false;
+  auto createPool = [&](const SurfaceGeometry &geometry)
+      -> std::optional<uint64_t> {
+    if (pools.size() >= 2)
+      return std::nullopt;
+    std::optional<uint64_t> generationValue = generationSource.Take();
+    if (!generationValue) {
+      fail("generation-exhausted", "Surface generation counter exhausted");
+      return std::nullopt;
+    }
+    const uint64_t generation = *generationValue;
     SurfaceOffer offer = MakeOffer(generation, geometry);
     CodecError validOffer = ValidateSurfaceOffer(offer);
     if (validOffer != CodecError::None) {
       fail("mapping-error", CodecErrorName(validOffer));
-      return false;
+      return std::nullopt;
     }
     if (offer.layout.mappingBytes > kMaximumMappedBytes / kSlotCount) {
       fail("mapping-cap", "Surface pool arithmetic exceeds mapped byte cap");
-      return false;
+      return std::nullopt;
     }
     uint64_t poolBytes = offer.layout.mappingBytes * kSlotCount;
     if (mappedBytes > kMaximumMappedBytes ||
         stagingMappedBytes > kMaximumMappedBytes - mappedBytes ||
         poolBytes > kMaximumMappedBytes - mappedBytes - stagingMappedBytes) {
       fail("mapping-cap", "Mapped byte cap exceeded before allocation");
-      return false;
+      return std::nullopt;
     }
     stagingMappedBytes += poolBytes;
     struct StagingReservation {
@@ -287,7 +400,7 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       pool = std::make_shared<PatternPool>();
     } catch (const std::bad_alloc &) {
       fail("mapping-cap", "Could not allocate staged surface pool");
-      return false;
+      return std::nullopt;
     }
     std::string ioError;
     CodecError created =
@@ -295,28 +408,36 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     if (created != CodecError::None) {
       fail("mapping-error",
            ioError.empty() ? CodecErrorName(created) : ioError);
-      return false;
+      return std::nullopt;
     }
     if (pool->mappedBytes() != poolBytes) {
       fail("mapping-cap", "Created pool differs from reserved byte count");
-      return false;
+      return std::nullopt;
     }
     StateError offered = surfaces.Offer(generation);
     if (offered != StateError::None) {
       fail("state-error", StateErrorName(offered));
-      return false;
+      return std::nullopt;
     }
     try {
       auto value = std::make_unique<HelperPool>();
       value->pool = std::move(pool);
+      value->geometry = geometry;
       pools.emplace(generation, std::move(value));
     } catch (const std::bad_alloc &) {
       fail("mapping-cap", "Could not retain helper pool");
-      return false;
+      return std::nullopt;
     }
     mappedBytes += poolBytes;
     result.peakMappedBytes = std::max(result.peakMappedBytes, mappedBytes);
-    return true;
+    StateError confirmed = geometryRevisions.Confirm(geometry.revision);
+    if (confirmed != StateError::None) {
+      fail("geometry-state", StateErrorName(confirmed));
+      return std::nullopt;
+    }
+    if (pendingGeometry && pendingGeometry->revision == geometry.revision)
+      pendingGeometry.reset();
+    return generation;
   };
 
   auto queueOffers = [&]() {
@@ -415,8 +536,8 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       else if (queued != StateError::ReleasesRemain &&
                queued != StateError::ConsumersRemain &&
                queued != StateError::QueueFull) {
-        fail("state-error", std::string("queue-retire:") +
-                                StateErrorName(queued));
+        fail("state-error",
+             std::string("queue-retire:") + StateErrorName(queued));
         return;
       }
     }
@@ -425,13 +546,115 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   };
 
   auto requestRetire = [&](uint64_t generation, RetireReason reason) {
-    StateError requested = surfaces.RequestRetire(generation, reason);
-    if (requested != StateError::None) {
-      fail("state-error", std::string("request-retire:") +
-                              StateErrorName(requested));
+    auto found = pools.find(generation);
+    if (found == pools.end()) {
+      fail("state-error", "request-retire:unknown-generation");
       return false;
     }
+    if (found->second->retireRequested)
+      return true;
+    found->second->retireIntent = true;
+    found->second->retireReason = reason;
+    StateError requested = surfaces.RequestRetire(generation, reason);
+    if (requested == StateError::QueueFull)
+      return true;
+    if (requested != StateError::None) {
+      fail("state-error",
+           std::string("request-retire:") + StateErrorName(requested));
+      return false;
+    }
+    found->second->retireIntent = false;
+    found->second->retireRequested = true;
     return true;
+  };
+
+  auto retryRetireIntents = [&]() {
+    for (auto &[generation, value] : pools) {
+      if (!value->retireIntent || value->retireRequested)
+        continue;
+      StateError requested =
+          surfaces.RequestRetire(generation, value->retireReason);
+      if (requested == StateError::QueueFull)
+        return;
+      if (requested != StateError::None) {
+        fail("state-error", std::string("retry-retire:") +
+                                StateErrorName(requested));
+        return;
+      }
+      value->retireIntent = false;
+      value->retireRequested = true;
+    }
+  };
+
+  auto ensureLatestPool = [&]() {
+    if (!pendingGeometry || fatal || resizeRetryCancelled)
+      return;
+    const uint64_t revision = pendingGeometry->revision;
+    for (const auto &[generation, value] : pools) {
+      (void)generation;
+      if (value->geometry.revision == revision && !value->retireIntent &&
+          !value->retireRequested)
+        return;
+    }
+
+    for (auto iterator = pools.begin(); iterator != pools.end();) {
+      HelperPool &value = *iterator->second;
+      if (value.geometry.revision == revision || value.offerQueued) {
+        ++iterator;
+        continue;
+      }
+      const uint64_t bytes = value.pool->mappedBytes();
+      StateError cancelled = surfaces.RejectOffer(iterator->first);
+      if (cancelled != StateError::None) {
+        fail("state-error", std::string("cancel-unpublished-offer:") +
+                                StateErrorName(cancelled));
+        return;
+      }
+      mappedBytes -= bytes;
+      iterator = pools.erase(iterator);
+    }
+
+    if (pools.size() >= 2) {
+      for (auto &[generation, value] : pools) {
+        if (value->geometry.revision == revision || value->retireRequested ||
+            value->retireIntent)
+          continue;
+        if (presentedGeneration && *presentedGeneration == generation)
+          continue;
+        requestRetire(generation, RetireReason::PendingCancelled);
+      }
+      return;
+    }
+
+    std::optional<uint64_t> created = createPool(*pendingGeometry);
+    if (!created || fatal)
+      return;
+    if (!initialGeneration)
+      initialGeneration = *created;
+    else
+      fixtureGeneration = *created;
+  };
+
+  auto supersedeStaleReady = [&]() {
+    if (!latestGeometry)
+      return;
+    for (auto &[generation, value] : pools) {
+      (void)generation;
+      if (value->geometry.revision == latestGeometry->revision)
+        continue;
+      while (!value->ready.empty()) {
+        FrameCommit commit = value->ready.front();
+        StateError superseded = surfaces.SupersedeReady(commit);
+        if (superseded != StateError::None &&
+            superseded != StateError::QueueFull) {
+          fail("state-error", std::string("supersede-ready:") +
+                                  StateErrorName(superseded));
+          return;
+        }
+        result.supersededFrames++;
+        value->ready.pop_front();
+      }
+    }
   };
 
   auto processCommit = [&](const FrameCommit &commit) {
@@ -453,14 +676,37 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       fail("checksum-error", CodecErrorName(verified));
       return;
     }
+    // Once RequestRetire has been admitted, ReceiveCommit owns the complete
+    // crossing-frame transaction: it accepts the sequence and queues exactly
+    // one stale release. A local retire intent has not crossed that ownership
+    // boundary, so its crossing commit still arrives Ready and must take the
+    // explicit supersede path below.
+    const bool retirementOwnsCrossingRelease = found->second->retireRequested;
     StateError received = surfaces.ReceiveCommit(commit);
     if (received != StateError::None) {
-      fail("state-error", std::string("receive-commit:") +
-                              StateErrorName(received));
+      fail("state-error",
+           std::string("receive-commit:") + StateErrorName(received));
       return;
     }
     found->second->verifiedFrames++;
     result.verifiedFrames++;
+    if (found->second->retireRequested || found->second->retireIntent ||
+        !latestGeometry || found->second->geometry.revision !=
+                               latestGeometry->revision) {
+      if (retirementOwnsCrossingRelease) {
+        result.supersededFrames++;
+        return;
+      }
+      StateError superseded = surfaces.SupersedeReady(commit);
+      if (superseded != StateError::None &&
+          superseded != StateError::QueueFull) {
+        fail("state-error", std::string("supersede-commit:") +
+                                StateErrorName(superseded));
+      } else {
+        result.supersededFrames++;
+      }
+      return;
+    }
     found->second->ready.push_back(commit);
   };
 
@@ -483,8 +729,7 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
         return;
       }
       result.helloAck = true;
-      if (initialGeometry)
-        createPool(kFirstGeneration, *initialGeometry);
+      ensureLatestPool();
       return;
     }
     if (header.kind == kHeartbeat) {
@@ -497,14 +742,32 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       result.heartbeats++;
       return;
     }
+    if (header.kind == input::integration::kInputCommandMessageKind) {
+      input::CoordinatorCommand command;
+      input::CodecError decoded =
+          input::DecodeCoordinatorCommand(inbound.envelope.payload, &command);
+      input::StateError accepted =
+          decoded == input::CodecError::None
+              ? hostInput.ReceiveCommand(command, MonotonicNanoseconds())
+              : input::StateError::InvalidValue;
+      if (accepted != input::StateError::None)
+        fail("native-input-command",
+             decoded == input::CodecError::None
+                 ? input::StateErrorName(accepted)
+                 : input::CodecErrorName(decoded));
+      return;
+    }
     if (header.kind == static_cast<uint16_t>(MessageKind::SurfaceAccept)) {
       uint64_t generation = 0;
       CodecError decoded =
           DecodeGeneration(inbound.envelope.payload, &generation);
       auto found = pools.find(generation);
-      if (decoded != CodecError::None || found == pools.end() ||
-          found->second->accepted ||
-          surfaces.AcceptOffer(generation) != StateError::None) {
+      StateError accepted =
+          decoded == CodecError::None && found != pools.end() &&
+                  !found->second->accepted
+              ? surfaces.AcceptOffer(generation)
+              : StateError::InvalidTransition;
+      if (accepted != StateError::None && accepted != StateError::StaleFrame) {
         fail("state-error", "Invalid surface acceptance");
         return;
       }
@@ -517,10 +780,15 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
         return;
       }
       found->second->accepted = true;
-      if (generation == kSecondGeneration &&
-          surfaces.mappedGenerations() == 2 &&
-          !requestRetire(kFirstGeneration, RetireReason::Replaced))
-        return;
+      if (accepted == StateError::None && latestGeometry &&
+          found->second->geometry.revision == latestGeometry->revision) {
+        for (auto &[olderGeneration, older] : pools) {
+          if (olderGeneration == generation || older->retireRequested ||
+              older->retireIntent)
+            continue;
+          requestRetire(olderGeneration, RetireReason::Replaced);
+        }
+      }
       return;
     }
     if (header.kind == static_cast<uint16_t>(MessageKind::SurfaceReject)) {
@@ -529,22 +797,44 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
           DecodeSurfaceReject(inbound.envelope.payload, &rejected);
       auto found = pools.find(rejected.surfaceGeneration);
       if (decoded != CodecError::None || found == pools.end() ||
-          found->second->accepted ||
-          surfaces.RejectOffer(rejected.surfaceGeneration) !=
-              StateError::None) {
+          found->second->accepted) {
         fail("surface-rejected", decoded == CodecError::None
                                      ? "Invalid offered surface rejection"
                                      : CodecErrorName(decoded));
         return;
       }
-      mappedBytes -= found->second->pool->mappedBytes();
-      pools.erase(found);
       result.surfaceRejections++;
-      if (rejected.surfaceGeneration == kFirstGeneration)
+      if (found->second->retireRequested || found->second->retireIntent) {
+        found->second->accepted = true;
+        return;
+      }
+      if (surfaces.RejectOffer(rejected.surfaceGeneration) !=
+          StateError::None) {
+        fail("surface-rejected", "Invalid offered surface rejection state");
+        return;
+      }
+      mappedBytes -= found->second->pool->mappedBytes();
+      const bool rejectedInitial =
+          initialGeneration && rejected.surfaceGeneration == *initialGeneration;
+      pools.erase(found);
+      if (rejectedInitial)
         fail("surface-rejected", "Initial surface allocation was rejected");
       else {
+        resizeRetryCancelled = true;
+        resizeRetryNeeded = false;
+        resizeTargetReached = false;
+        pendingGeometry.reset();
+        for (auto &[generation, value] : pools) {
+          if ((presentedGeneration && generation == *presentedGeneration) ||
+              value->retireRequested || value->retireIntent)
+            continue;
+          requestRetire(generation, RetireReason::PendingCancelled);
+        }
+        result.resizeCoordinationClearedAfterOfferRejection =
+            !activeResizeRequestToken && !pendingGeometry;
         replacementRejected = true;
-        rejectedCapturePending = true;
+        rejectedCapturePending =
+            result.resizeCoordinationClearedAfterOfferRejection;
       }
       return;
     }
@@ -586,18 +876,10 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       }
       mappedBytes -= found->second->pool->mappedBytes();
       pools.erase(found);
-      const uint64_t shutdownGeneration =
-          replacementRejected ? kFirstGeneration : kSecondGeneration;
-      const uint64_t expectedFrames = replacementRejected
-                                          ? options.fixture.framesPerGeneration
-                                          : 2 * options.fixture.framesPerGeneration +
-                                                (options.fixture
-                                                         .invalidateAfterLiveIdle
-                                                     ? 1
-                                                     : 0);
-      if (generation == shutdownGeneration && pools.empty() &&
-          options.fixture.shutdownAfterCapture &&
-          result.verifiedFrames == expectedFrames) {
+      ensureLatestPool();
+      if (pools.empty() && options.fixture.shutdownAfterCapture &&
+          result.capturedView && secondRetireRequested &&
+          !result.shutdownRequested) {
         std::array<uint8_t, 4> payload{};
         wire::StoreU32(payload, 0, 1);
         if (queueControl(kShutdownRequest, payload))
@@ -624,37 +906,74 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     return false;
   };
 
+  auto requestResize = [&]() {
+    if (activeResizeRequestToken || resizeTargetReached ||
+        resizeRetryCancelled)
+      return true;
+    const uint64_t maximumAttempts =
+        1ULL + options.fixture.resizeTargetRetryLimit;
+    if (result.resizeRequestAttempts >= maximumAttempts) {
+      fail("resize-target-retries-exhausted",
+           "Fixture resize target remained superseded after bounded retries");
+      return false;
+    }
+    if (nextResizeRequestToken == 0) {
+      fail("resize-request-exhausted", "Resize request token exhausted");
+      return false;
+    }
+    MainCommand resize;
+    resize.kind = MainCommandKind::ResizeWindow;
+    resize.token = nextResizeRequestToken++;
+    resize.width = options.fixture.resizedLogicalWidth;
+    resize.height = options.fixture.resizedLogicalHeight;
+    const uint64_t requestToken = resize.token;
+    if (!queueMain(std::move(resize), "Could not queue native resize"))
+      return false;
+    activeResizeRequestToken = requestToken;
+    resizeRetryNeeded = false;
+    result.resizeRequestAttempts++;
+    result.resizeCommandQueued = true;
+    return true;
+  };
+
   auto schedulePresentation = [&]() {
     if (presentationInFlight || fatal)
       return;
     for (auto &[generation, value] : pools) {
-      if (!value->accepted || value->ready.empty())
+      if (!value->accepted || value->retireIntent || value->retireRequested ||
+          value->ready.empty() || !latestGeometry ||
+          value->geometry.revision != latestGeometry->revision)
         continue;
       FrameCommit commit = value->ready.front();
       value->ready.pop_front();
       StateError retained = surfaces.RetainConsumer(commit);
       if (retained != StateError::None) {
-        fail("state-error", std::string("retain-consumer:") +
-                                StateErrorName(retained));
+        fail("state-error",
+             std::string("retain-consumer:") + StateErrorName(retained));
         return;
       }
       MainCommand command;
       command.kind = MainCommandKind::PrepareFrame;
       command.token = nextPresentationToken++;
       command.commit = commit;
+      command.identity = {generation, value->geometry.revision};
       command.pool = value->pool;
+      const bool replacementTarget =
+          initialGeometry &&
+          value->geometry.revision != initialGeometry->revision &&
+          value->geometry.logicalWidth ==
+              options.fixture.resizedLogicalWidth &&
+          value->geometry.logicalHeight ==
+              options.fixture.resizedLogicalHeight;
       command.injectPreparationFailure =
-          generation == kSecondGeneration &&
+          replacementTarget &&
           options.injectResizePreparationFailure && !resizeFailureInjected;
-      if (command.injectPreparationFailure)
-        resizeFailureInjected = true;
-      inFlightInstallationFailure =
-          generation == kSecondGeneration &&
-          options.injectInstallationFailure && !installationFailureInjected;
-      if (inFlightInstallationFailure)
-        installationFailureInjected = true;
-      presentationToken = command.token;
-      presentationInFlight = commit;
+      inFlightInstallationFailure = replacementTarget &&
+                                    options.injectInstallationFailure &&
+                                    !installationFailureInjected;
+      command.consumerReleaseRequiredOnDiscard = true;
+      presentationInFlight = InFlightPresentation{
+          command.token, commit, command.identity, true, false};
       if (!queueMain(std::move(command), "Could not queue frame preparation")) {
         surfaces.DropConsumer(commit);
         presentationInFlight.reset();
@@ -671,31 +990,126 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
         return;
     }
     if (dropped != StateError::None)
-      fail("state-error", std::string("drop-consumer:") +
-                              StateErrorName(dropped));
+      fail("state-error",
+           std::string("drop-consumer:") + StateErrorName(dropped));
+  };
+
+  auto matchesInFlight = [&](const SurfaceEvent &event) {
+    return presentationInFlight &&
+           event.token == presentationInFlight->token &&
+           event.commit.surfaceGeneration ==
+               presentationInFlight->commit.surfaceGeneration &&
+           event.commit.frameSequence ==
+               presentationInFlight->commit.frameSequence &&
+           event.identity == presentationInFlight->identity;
+  };
+
+  auto dropInFlightConsumer = [&]() {
+    if (!presentationInFlight || !presentationInFlight->consumerHeld)
+      return;
+    dropConsumer(presentationInFlight->commit);
+    presentationInFlight->consumerHeld = false;
   };
 
   auto handleSurfaceEvent = [&](SurfaceEvent event) {
     result.displayTicks = std::max(result.displayTicks, event.displayTicks);
+    result.resizeObservationPolls =
+        std::max(result.resizeObservationPolls, event.resizeObservationPolls);
+    result.resizeStableObservations = std::max(
+        result.resizeStableObservations,
+        static_cast<uint64_t>(event.resizeStableObservations));
+    if (event.kind == SurfaceEventKind::ResizeCommandAccepted) {
+      if (!activeResizeRequestToken ||
+          event.token != *activeResizeRequestToken) {
+        fail("resize-request-state", "Mismatched resize acceptance identity");
+        return;
+      }
+      result.resizeCommandAccepted = true;
+      return;
+    }
+    if (event.kind == SurfaceEventKind::ResizeGeometryObserved) {
+      if (!activeResizeRequestToken ||
+          event.token != *activeResizeRequestToken) {
+        fail("resize-request-state", "Mismatched resize settlement identity");
+        return;
+      }
+      activeResizeRequestToken.reset();
+      result.resizeGeometryObserved = true;
+      result.resizeObservationPolls = event.resizeObservationPolls;
+      result.resizeStableObservations = event.resizeStableObservations;
+      if (resizeRetryCancelled) {
+        result.resizeCoordinationClearedAfterOfferRejection =
+            !pendingGeometry;
+        rejectedCapturePending =
+            result.resizeCoordinationClearedAfterOfferRejection;
+        return;
+      }
+      if (event.resizeRequestSuperseded) {
+        result.resizeRequestsSuperseded++;
+        resizeRetryNeeded = true;
+      } else if (event.geometry.logicalWidth ==
+                     options.fixture.resizedLogicalWidth &&
+                 event.geometry.logicalHeight ==
+                     options.fixture.resizedLogicalHeight) {
+        resizeTargetReached = true;
+      } else {
+        fail("resize-request-state",
+             "Resize reached acknowledgement did not match its exact target");
+      }
+      return;
+    }
+    if (event.kind == SurfaceEventKind::InputFixtureInjected) {
+      result.nativeInputFixtureInjected = true;
+      result.ignoredEmulatedMouseEvents = event.ignoredEmulatedMouseEvents;
+      result.ignoredBackgroundActivations =
+          event.ignoredBackgroundActivations;
+      result.legitimateButtonEvents = event.legitimateButtonEvents;
+      result.multiButtonHeld = event.multiButtonHeld;
+      result.firstUpPreservedRemainingButton =
+          event.firstUpPreservedRemainingButton;
+      result.finalUpReachedReleaseBoundary =
+          event.finalUpReachedReleaseBoundary;
+      result.fixtureCaptureConfirmed = event.fixtureCaptureConfirmed;
+      result.fixtureCaptureRefused = event.fixtureCaptureRefused;
+      result.fixtureFinalButtonsReleased = event.fixtureFinalButtonsReleased;
+      result.fixtureFinalCaptureReleased = event.fixtureFinalCaptureReleased;
+      inputFixtureFinished = true;
+      return;
+    }
     if (event.kind == SurfaceEventKind::Geometry) {
       result.geometryChanges++;
+      StateError observed = geometryRevisions.Observe(event.geometry.revision);
+      if (observed != StateError::None) {
+        fail("geometry-state", StateErrorName(observed));
+        return;
+      }
+      latestGeometry = event.geometry;
+      if (!resizeRetryCancelled)
+        pendingGeometry = event.geometry;
+      if (!resizeRetryCancelled && resizeTargetReached &&
+          options.fixture.resizeTargetRetryLimit > 0 &&
+          (event.geometry.logicalWidth !=
+               options.fixture.resizedLogicalWidth ||
+           event.geometry.logicalHeight !=
+               options.fixture.resizedLogicalHeight)) {
+        resizeTargetReached = false;
+        resizeRetryNeeded = true;
+      }
+      supersedeStaleReady();
+      if (fatal)
+        return;
       if (!initialGeometry) {
         initialGeometry = event.geometry;
         result.initialScale = event.geometry.scale;
         result.initialLogicalWidth = event.geometry.logicalWidth;
-        if (result.helloAck && pools.empty())
-          createPool(kFirstGeneration, event.geometry);
-      } else if (resizeRequested && !resizedGeometry) {
+      } else {
         resizedGeometry = event.geometry;
         resizedGeometryReceived = true;
         result.resizedScale = event.geometry.scale;
         result.resizedLogicalWidth = event.geometry.logicalWidth;
-        if (!createPool(kSecondGeneration, event.geometry)) {
-          if (!fatal)
-            fail("presentation-state",
-                 "Could not create resized generation");
-        }
       }
+      if (result.helloAck)
+        ensureLatestPool();
       return;
     }
     if (event.kind == SurfaceEventKind::ConsumerReleased) {
@@ -710,27 +1124,22 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       return;
     }
     if (event.kind == SurfaceEventKind::FramePreparationFailed) {
-      if (!presentationInFlight || event.token != presentationToken ||
-          event.commit.surfaceGeneration !=
-              presentationInFlight->surfaceGeneration ||
-          event.commit.frameSequence != presentationInFlight->frameSequence) {
+      if (!matchesInFlight(event)) {
         fail("presentation-state", "Mismatched failed frame preparation");
         return;
       }
       result.preparationFailures++;
-      if (event.commit.surfaceGeneration == kSecondGeneration)
-        result.oldImageRetainedAfterResizeFailure =
-            event.previousImageRetained;
-      dropConsumer(event.commit);
+      if (event.detail == "injected-resize-sdl-copy-preparation-failure") {
+        resizeFailureInjected = true;
+        result.oldImageRetainedAfterResizeFailure = event.previousImageRetained;
+      }
+      dropInFlightConsumer();
       presentationInFlight.reset();
       inFlightInstallationFailure = false;
       return;
     }
     if (event.kind == SurfaceEventKind::FramePrepared) {
-      if (!presentationInFlight || event.token != presentationToken ||
-          event.commit.surfaceGeneration !=
-              presentationInFlight->surfaceGeneration ||
-          event.commit.frameSequence != presentationInFlight->frameSequence) {
+      if (!matchesInFlight(event)) {
         fail("presentation-state", "Mismatched prepared frame");
         return;
       }
@@ -741,7 +1150,7 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
                "Copied presentation prepared before shared reads completed");
           return;
         }
-        dropConsumer(event.commit);
+        dropInFlightConsumer();
         if (fatal)
           return;
         result.sharedReadCompletions++;
@@ -763,38 +1172,84 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
           discard.kind = MainCommandKind::DiscardPrepared;
           discard.token = event.token;
           queueMain(std::move(discard), "Could not discard rejected image");
-          fail("state-error", std::string("install-current:") +
-                                  StateErrorName(installed));
+          fail("state-error",
+               std::string("install-current:") + StateErrorName(installed));
           return;
         }
       }
+      presentationInFlight->prepared = true;
       MainCommand install;
       install.kind = MainCommandKind::InstallPrepared;
       install.token = event.token;
+      install.commit = event.commit;
+      install.identity = event.identity;
+      install.consumerReleaseRequiredOnDiscard =
+          presentationInFlight->consumerHeld;
       install.injectInstallationFailure = inFlightInstallationFailure;
-      if (!queueMain(std::move(install), "Could not queue prepared image install"))
+      if (!queueMain(std::move(install),
+                     "Could not queue prepared image install"))
         return;
       return;
     }
+    if (event.kind == SurfaceEventKind::FrameDiscarded) {
+      if (!matchesInFlight(event)) {
+        fail("presentation-state", "Mismatched stale frame discard");
+        return;
+      }
+      if (event.consumerReleaseRequired) {
+        if (!presentationInFlight->consumerHeld) {
+          fail("presentation-state", "Stale frame requested duplicate release");
+          return;
+        }
+        dropInFlightConsumer();
+      } else if (presentationInFlight->consumerHeld) {
+        fail("presentation-state", "Stale frame omitted consumer release");
+        return;
+      }
+      const bool copyMustBeDiscarded =
+          event.discardPhase != FrameDiscardPhase::BeforeCopy;
+      if (copyMustBeDiscarded != event.ownedCopyDiscarded) {
+        fail("presentation-state", "Stale owned-copy discard mismatch");
+        return;
+      }
+      if (event.sharedReadComplete)
+        result.sharedReadCompletions++;
+      result.staleFrameDiscards++;
+      switch (event.discardPhase) {
+      case FrameDiscardPhase::BeforeCopy:
+        result.staleBeforeCopyDiscards++;
+        break;
+      case FrameDiscardPhase::AfterCopy:
+        result.staleAfterCopyDiscards++;
+        break;
+      case FrameDiscardPhase::Prepared:
+        result.stalePreparedDiscards++;
+        break;
+      case FrameDiscardPhase::BeforeInstall:
+        result.staleBeforeInstallDiscards++;
+        break;
+      }
+      presentationInFlight.reset();
+      inFlightInstallationFailure = false;
+      return;
+    }
     if (event.kind == SurfaceEventKind::FrameInstallationFailed) {
-      if (!presentationInFlight || event.token != presentationToken ||
-          event.commit.surfaceGeneration !=
-              presentationInFlight->surfaceGeneration ||
-          event.commit.frameSequence != presentationInFlight->frameSequence) {
+      if (!matchesInFlight(event)) {
         fail("presentation-state", "Mismatched failed frame installation");
         return;
       }
       result.installationFailures++;
-      result.maximumPresentationNanoseconds =
-          std::max(result.maximumPresentationNanoseconds,
-                   event.presentationNanoseconds);
+      if (event.detail == "injected-sdl-update-failure-after-copy")
+        installationFailureInjected = true;
+      result.maximumPresentationNanoseconds = std::max(
+          result.maximumPresentationNanoseconds, event.presentationNanoseconds);
       presentationInFlight.reset();
       inFlightInstallationFailure = false;
       fail("presentation-update-failure", event.detail);
       return;
     }
     if (event.kind == SurfaceEventKind::FrameInstalled) {
-      if (!presentationInFlight || event.token != presentationToken) {
+      if (!matchesInFlight(event)) {
         fail("presentation-state", "Mismatched installed frame");
         return;
       }
@@ -805,25 +1260,39 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       }
       found->second->installedFrames++;
       result.framesPresented++;
-      result.maximumPresentationNanoseconds =
-          std::max(result.maximumPresentationNanoseconds,
-                   event.presentationNanoseconds);
+      result.maximumPresentationNanoseconds = std::max(
+          result.maximumPresentationNanoseconds, event.presentationNanoseconds);
+      presentedGeneration = event.commit.surfaceGeneration;
       presentationInFlight.reset();
       inFlightInstallationFailure = false;
-      if (event.commit.surfaceGeneration == kFirstGeneration &&
+      const bool presentsInitialSize =
+          initialGeometry &&
+          found->second->geometry.logicalWidth ==
+              initialGeometry->logicalWidth &&
+          found->second->geometry.logicalHeight ==
+              initialGeometry->logicalHeight;
+      if (presentsInitialSize &&
           found->second->installedFrames ==
               options.fixture.framesPerGeneration &&
           found->second->verifiedFrames ==
               options.fixture.framesPerGeneration &&
-          options.fixture.resizeAfterFirstGeneration && !resizeRequested) {
-        MainCommand resize;
-        resize.kind = MainCommandKind::ResizeWindow;
-        resize.width = options.fixture.resizedLogicalWidth;
-        resize.height = options.fixture.resizedLogicalHeight;
-        if (queueMain(std::move(resize), "Could not queue native resize"))
-          resizeRequested = true;
-      }
-      if (event.commit.surfaceGeneration == kSecondGeneration &&
+          options.fixture.resizeAfterFirstGeneration &&
+          result.resizeRequestAttempts == 0 &&
+          !options.nativeInputFixture)
+        requestResize();
+      const bool presentsResizedSize =
+          resizedGeometryReceived &&
+          (options.fixture.captureLatestReplacementGeometry
+               ? latestGeometry && found->second->geometry.revision ==
+                                       latestGeometry->revision &&
+                     (!initialGeometry || found->second->geometry.revision !=
+                                              initialGeometry->revision)
+               : found->second->geometry.logicalWidth ==
+                         options.fixture.resizedLogicalWidth &&
+                     found->second->geometry.logicalHeight ==
+                         options.fixture.resizedLogicalHeight);
+      if (presentsResizedSize && fixtureGeneration &&
+          event.commit.surfaceGeneration == *fixtureGeneration &&
           options.fixture.captureAfterSecondGeneration && !captureRequested) {
         if (options.fixture.invalidateAfterLiveIdle &&
             found->second->installedFrames ==
@@ -835,14 +1304,14 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
           std::vector<uint8_t> payload;
           try {
             payload = EncodeFixtureControl(
-                {kSecondGeneration, FixtureControlAction::BeginLiveIdle},
+                {*fixtureGeneration, FixtureControlAction::BeginLiveIdle},
                 &codec);
           } catch (const std::bad_alloc &) {
             codec = CodecError::CapacityExceeded;
           }
           if (codec != CodecError::None ||
-              !queueControl(
-                  static_cast<uint16_t>(MessageKind::FixtureControl), payload)) {
+              !queueControl(static_cast<uint16_t>(MessageKind::FixtureControl),
+                            payload)) {
             if (codec != CodecError::None)
               fail("codec-error", CodecErrorName(codec));
             return;
@@ -857,8 +1326,7 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
               (options.fixture.invalidateAfterLiveIdle ? 1 : 0);
           if (found->second->installedFrames ==
                   expectedSecondGenerationFrames &&
-              found->second->verifiedFrames ==
-                  expectedSecondGenerationFrames &&
+              found->second->verifiedFrames == expectedSecondGenerationFrames &&
               found->second->ready.empty() &&
               (!options.fixture.invalidateAfterLiveIdle ||
                liveIdleInvalidationQueued)) {
@@ -899,7 +1367,8 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       if (queueMain(std::move(clear), "Could not queue image teardown"))
         clearRequested = true;
       const uint64_t shutdownGeneration =
-          replacementRejected ? kFirstGeneration : kSecondGeneration;
+          presentedGeneration.value_or(fixtureGeneration.value_or(
+              initialGeneration.value_or(0)));
       if (options.fixture.shutdownAfterCapture && !secondRetireRequested &&
           requestRetire(shutdownGeneration, RetireReason::Shutdown))
         secondRetireRequested = true;
@@ -910,8 +1379,10 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       if (secondRetireRequested &&
           options.presentationOwnership ==
               PresentationOwnership::RetainedSharedMapping) {
+        const uint64_t teardownGeneration =
+            presentedGeneration.value_or(fixtureGeneration.value_or(0));
         StateError begun =
-            surfaces.BeginConsumerTeardown(kSecondGeneration);
+            surfaces.BeginConsumerTeardown(teardownGeneration);
         if (begun != StateError::None && begun != StateError::QueueFull)
           fail("teardown-state", StateErrorName(begun));
       }
@@ -931,16 +1402,54 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       fail("presentation-closed", result.stopReason);
       break;
     }
-    SurfaceEvent surfaceEvent;
+    if (options.presentation->inputOverflowed()) {
+      fail("native-input-ingress-overflow",
+           "SDL input overflowed before coordinator admission");
+      break;
+    }
+    input::integration::RawValue rawInput;
     for (size_t count = 0;
-         count < PatternPresentationBridge::kCapacity &&
-         options.presentation->TakeSupervisor(&surfaceEvent);
+         count < 64 && options.presentation->TakeInput(&rawInput); count++) {
+      if (!acceptRawInput(rawInput))
+        break;
+      rawInput = {};
+    }
+    if (fatal)
+      break;
+    auto firstPool = initialGeneration ? pools.find(*initialGeneration)
+                                       : pools.end();
+    bool firstGenerationPresented =
+        firstPool != pools.end() &&
+        firstPool->second->installedFrames ==
+            options.fixture.framesPerGeneration &&
+        firstPool->second->verifiedFrames ==
+            options.fixture.framesPerGeneration;
+    if (options.nativeInputFixture && firstGenerationPresented &&
+        hostInput.live() && !inputFixtureRequested) {
+      if (options.presentation->RequestInputFixture())
+        inputFixtureRequested = true;
+      else
+        fail("presentation-queue",
+             "Could not queue synthetic native input fixture");
+    }
+    SurfaceEvent surfaceEvent;
+    for (size_t count = 0; count < PatternPresentationBridge::kCapacity &&
+                           options.presentation->TakeSupervisor(&surfaceEvent);
          count++) {
       handleSurfaceEvent(std::move(surfaceEvent));
       surfaceEvent = {};
     }
     if (options.presentation->overflowed())
       fail("presentation-queue", "Native presentation queue overflowed");
+    if (!fatal && options.nativeInputFixture && inputFixtureFinished &&
+        hostInput.live() && options.fixture.resizeAfterFirstGeneration &&
+        result.resizeRequestAttempts == 0)
+      requestResize();
+    if (!fatal && !resizeRetryCancelled && !resizeTargetReached &&
+        !activeResizeRequestToken && resizeRetryNeeded &&
+        result.resizeRequestAttempts <=
+            options.fixture.resizeTargetRetryLimit)
+      requestResize();
     if (rejectedCapturePending && !captureRequested) {
       MainCommand capture;
       capture.kind = MainCommandKind::CaptureView;
@@ -972,7 +1481,9 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
         std::vector<uint8_t> payload;
         try {
           payload = EncodeFixtureControl(
-              {kSecondGeneration, FixtureControlAction::Invalidate}, &codec);
+              {fixtureGeneration.value_or(0),
+               FixtureControlAction::Invalidate},
+              &codec);
         } catch (const std::bad_alloc &) {
           codec = CodecError::CapacityExceeded;
         }
@@ -995,6 +1506,8 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
         fail("state-error", StateErrorName(pending));
     }
     queueOffers();
+    queueInputBatch();
+    retryRetireIntents();
     drainSurfaceOutbound();
     queueReadyRetires();
     drainSurfaceOutbound();
@@ -1107,28 +1620,25 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
           .count());
   bool exitedNormally =
       WIFEXITED(result.childStatus) && WEXITSTATUS(result.childStatus) == 0;
-  const uint64_t expectedFrames =
-      (replacementRejected ? 1 : 2) * options.fixture.framesPerGeneration +
-      (!replacementRejected && options.fixture.invalidateAfterLiveIdle ? 1
-                                                                       : 0);
-  const uint64_t expectedPresentedFrames =
-      expectedFrames - (options.injectResizePreparationFailure ? 1 : 0);
   bool expectedPreparationEvidence =
       options.injectResizePreparationFailure
           ? result.preparationFailures == 1 &&
-                result.oldImageRetainedAfterResizeFailure &&
-                result.framesPresented == expectedPresentedFrames
-          : result.preparationFailures == 0 &&
-                result.framesPresented == expectedPresentedFrames;
+                result.oldImageRetainedAfterResizeFailure
+          : result.preparationFailures == 0;
+  const uint64_t accountedFrames =
+      result.framesPresented + result.preparationFailures +
+      result.supersededFrames + result.staleFrameDiscards;
   uint64_t expectedProviderReleases =
       options.presentationOwnership ==
               PresentationOwnership::RetainedSharedMapping
-          ? expectedPresentedFrames
+          ? result.framesPresented
           : 0;
   uint64_t expectedSharedReadCompletions =
       options.presentationOwnership ==
               PresentationOwnership::CopiedBeforePrepared
-          ? expectedPresentedFrames
+          ? result.framesPresented + result.staleAfterCopyDiscards +
+                result.stalePreparedDiscards +
+                result.staleBeforeInstallDiscards
           : 0;
   bool expectedLiveIdleEvidence =
       replacementRejected || !options.fixture.invalidateAfterLiveIdle ||
@@ -1139,23 +1649,29 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
        result.liveIdlePresentationGrowth == 0 &&
        result.fixtureInvalidationsSent == 1 &&
        result.postIdlePresentations == 1);
-  if (!fatal && result.helloAck &&
-      result.verifiedFrames == expectedFrames &&
+  const bool expectedLifecycleCounts =
+      replacementRejected
+          ? result.surfaceRetirements + result.surfaceRejections ==
+                result.surfaceOffers
+          : result.surfaceRetirements == result.surfaceOffers;
+  if (!fatal && result.helloAck && result.verifiedFrames == accountedFrames &&
       result.checksumMismatches == 0 &&
-      result.frameReleases == expectedFrames &&
-      result.surfaceOffers == 2 &&
+      result.frameReleases == result.verifiedFrames &&
+      result.surfaceOffers >= 2 && expectedLifecycleCounts &&
       result.surfaceRejections == (replacementRejected ? 1u : 0u) &&
-      result.surfaceRetirements == (replacementRejected ? 1u : 2u) &&
       expectedPreparationEvidence &&
       result.providerReleases == expectedProviderReleases &&
       result.sharedReadCompletions == expectedSharedReadCompletions &&
-      result.installationFailures == 0 &&
-      expectedLiveIdleEvidence &&
+      result.installationFailures == 0 && expectedLiveIdleEvidence &&
+      (!options.nativeInputFixture || result.nativeInputFixtureInjected) &&
       result.displayTicks > 0 && result.geometryChanges >= 2 &&
       result.initialScale > 0 && result.resizedScale > 0 &&
-      result.initialLogicalWidth != result.resizedLogicalWidth &&
+      (replacementRejected ||
+       result.initialLogicalWidth != result.resizedLogicalWidth) &&
       resizedGeometryReceived && result.capturedView && result.imagesCleared &&
-      (!replacementRejected || result.oldImageRetainedAfterOfferRejection) &&
+      (!replacementRejected ||
+       (result.oldImageRetainedAfterOfferRejection &&
+        result.resizeCoordinationClearedAfterOfferRejection)) &&
       result.bitmapWidth > 0 && result.bitmapHeight > 0 &&
       result.shutdownRequested && result.shutdownAck && result.cleanEof &&
       exitedNormally) {
@@ -1180,6 +1696,8 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
   session.fixture.resizeAfterFirstGeneration = true;
   session.fixture.resizedLogicalWidth = 400;
   session.fixture.resizedLogicalHeight = 240;
+  session.fixture.resizeTargetRetryLimit =
+      options.disableResizeTargetRetry ? 0 : 2;
   session.fixture.captureAfterSecondGeneration = true;
   session.fixture.shutdownAfterCapture = true;
   PatternResult result =
@@ -1190,97 +1708,145 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
 }
 
 void PrintPatternResult(const PatternResult &result) {
-  std::printf("PHASE2_RESULT {\"schema\":1,\"classification\":\"%s\","
-              "\"detail\":\"%s\",\"helperPid\":%d,\"childPid\":%d,"
-              "\"verifiedFrames\":%llu,\"checksumMismatches\":%llu,"
-              "\"frameReleases\":%llu,\"surfaceOffers\":%llu,"
-              "\"surfaceRejections\":%llu,"
-              "\"surfaceRetirements\":%llu,\"heartbeats\":%llu,"
-              "\"lastHeartbeat\":%llu,\"peakMappedBytes\":%llu,"
-              "\"framesPresented\":%llu,\"providerReleases\":%llu,"
-              "\"displayTicks\":%llu,\"geometryChanges\":%llu,"
-              "\"preparationFailures\":%llu,"
-              "\"installationFailures\":%llu,"
-              "\"sharedReadCompletions\":%llu,"
-              "\"liveIdleWindowMilliseconds\":%llu,"
-              "\"liveIdleCommitGrowth\":%llu,"
-              "\"liveIdlePresentationGrowth\":%llu,"
-              "\"fixtureInvalidationsSent\":%llu,"
-              "\"postIdlePresentations\":%llu,"
-              "\"maximumPresentationNanoseconds\":%llu,"
-              "\"adapterOwnedBytes\":%llu,"
-              "\"peakAdapterOwnedBytes\":%llu,"
-              "\"adapterOwnedLimitBytes\":%llu,"
-              "\"bitmapWidth\":%llu,\"bitmapHeight\":%llu,"
-              "\"initialScale\":%.6f,"
-              "\"resizedScale\":%.6f,\"initialLogicalWidth\":%.6f,"
-              "\"resizedLogicalWidth\":%.6f,"
-              "\"oldImageRetainedAfterResizeFailure\":%s,"
-              "\"oldImageRetainedAfterOfferRejection\":%s,"
-              "\"capturedView\":%s,\"imagesCleared\":%s,"
-              "\"occludedNoDraw\":%s,"
-              "\"topLeftRgba\":[%u,%u,%u,%u],"
-              "\"bottomLeftRgba\":[%u,%u,%u,%u],\"viewPngPath\":\"%s\","
-              "\"elapsedMilliseconds\":%llu,\"helloAck\":%s,"
-              "\"shutdownRequested\":%s,\"shutdownAck\":%s,"
-              "\"cleanEof\":%s,\"childStatus\":%d,"
-              "\"lockRequiredCopyExercised\":%s,"
-              "\"stopEventInjected\":%s,\"stopRequested\":%s,"
-              "\"stopReason\":\"%s\"}\n",
-              JsonEscape(result.classification).c_str(),
-              JsonEscape(result.detail).c_str(), getpid(), result.childPid,
-              static_cast<unsigned long long>(result.verifiedFrames),
-              static_cast<unsigned long long>(result.checksumMismatches),
-              static_cast<unsigned long long>(result.frameReleases),
-              static_cast<unsigned long long>(result.surfaceOffers),
-              static_cast<unsigned long long>(result.surfaceRejections),
-              static_cast<unsigned long long>(result.surfaceRetirements),
-              static_cast<unsigned long long>(result.heartbeats),
-              static_cast<unsigned long long>(result.lastHeartbeat),
-              static_cast<unsigned long long>(result.peakMappedBytes),
-              static_cast<unsigned long long>(result.framesPresented),
-              static_cast<unsigned long long>(result.providerReleases),
-              static_cast<unsigned long long>(result.displayTicks),
-              static_cast<unsigned long long>(result.geometryChanges),
-              static_cast<unsigned long long>(result.preparationFailures),
-              static_cast<unsigned long long>(result.installationFailures),
-              static_cast<unsigned long long>(result.sharedReadCompletions),
-              static_cast<unsigned long long>(
-                  result.liveIdleWindowMilliseconds),
-              static_cast<unsigned long long>(result.liveIdleCommitGrowth),
-              static_cast<unsigned long long>(
-                  result.liveIdlePresentationGrowth),
-              static_cast<unsigned long long>(
-                  result.fixtureInvalidationsSent),
-              static_cast<unsigned long long>(result.postIdlePresentations),
-              static_cast<unsigned long long>(
-                  result.maximumPresentationNanoseconds),
-              static_cast<unsigned long long>(result.adapterOwnedBytes),
-              static_cast<unsigned long long>(result.peakAdapterOwnedBytes),
-              static_cast<unsigned long long>(result.adapterOwnedLimitBytes),
-              static_cast<unsigned long long>(result.bitmapWidth),
-              static_cast<unsigned long long>(result.bitmapHeight),
-              result.initialScale, result.resizedScale,
-              result.initialLogicalWidth, result.resizedLogicalWidth,
-              result.oldImageRetainedAfterResizeFailure ? "true" : "false",
-              result.oldImageRetainedAfterOfferRejection ? "true" : "false",
-              result.capturedView ? "true" : "false",
-              result.imagesCleared ? "true" : "false",
-              result.occludedNoDraw ? "true" : "false",
-              result.topLeftRgba[0], result.topLeftRgba[1],
-              result.topLeftRgba[2], result.topLeftRgba[3],
-              result.bottomLeftRgba[0], result.bottomLeftRgba[1],
-              result.bottomLeftRgba[2], result.bottomLeftRgba[3],
-              JsonEscape(result.viewPngPath).c_str(),
-              static_cast<unsigned long long>(result.elapsedMilliseconds),
-              result.helloAck ? "true" : "false",
-              result.shutdownRequested ? "true" : "false",
-              result.shutdownAck ? "true" : "false",
-              result.cleanEof ? "true" : "false", result.childStatus,
-              result.lockRequiredCopyExercised ? "true" : "false",
-              result.stopEventInjected ? "true" : "false",
-              result.stopRequested ? "true" : "false",
-              JsonEscape(result.stopReason).c_str());
+  std::printf(
+      "PHASE2_RESULT {\"schema\":1,\"classification\":\"%s\","
+      "\"detail\":\"%s\",\"helperPid\":%d,\"childPid\":%d,"
+      "\"verifiedFrames\":%llu,\"checksumMismatches\":%llu,"
+      "\"frameReleases\":%llu,\"surfaceOffers\":%llu,"
+      "\"surfaceRejections\":%llu,"
+      "\"surfaceRetirements\":%llu,\"heartbeats\":%llu,"
+      "\"lastHeartbeat\":%llu,\"peakMappedBytes\":%llu,"
+      "\"framesPresented\":%llu,\"providerReleases\":%llu,"
+      "\"displayTicks\":%llu,\"geometryChanges\":%llu,"
+      "\"geometryConsistencyCorrections\":%llu,"
+      "\"resizeObservationPolls\":%llu,"
+      "\"resizeStableObservations\":%llu,"
+      "\"resizeRequestAttempts\":%llu,"
+      "\"resizeRequestsSuperseded\":%llu,"
+      "\"differingGeometryFixtureChanges\":%llu,"
+      "\"preparationFailures\":%llu,"
+      "\"installationFailures\":%llu,"
+      "\"sharedReadCompletions\":%llu,"
+      "\"supersededFrames\":%llu,"
+      "\"staleFrameDiscards\":%llu,"
+      "\"staleBeforeCopyDiscards\":%llu,"
+      "\"staleAfterCopyDiscards\":%llu,"
+      "\"stalePreparedDiscards\":%llu,"
+      "\"staleBeforeInstallDiscards\":%llu,"
+      "\"liveIdleWindowMilliseconds\":%llu,"
+      "\"liveIdleCommitGrowth\":%llu,"
+      "\"liveIdlePresentationGrowth\":%llu,"
+      "\"fixtureInvalidationsSent\":%llu,"
+      "\"postIdlePresentations\":%llu,"
+      "\"maximumPresentationNanoseconds\":%llu,"
+      "\"adapterOwnedBytes\":%llu,"
+      "\"peakAdapterOwnedBytes\":%llu,"
+      "\"adapterOwnedLimitBytes\":%llu,"
+      "\"bitmapWidth\":%llu,\"bitmapHeight\":%llu,"
+      "\"initialScale\":%.6f,"
+      "\"resizedScale\":%.6f,\"initialLogicalWidth\":%.6f,"
+      "\"resizedLogicalWidth\":%.6f,"
+      "\"oldImageRetainedAfterResizeFailure\":%s,"
+      "\"oldImageRetainedAfterOfferRejection\":%s,"
+      "\"capturedView\":%s,\"imagesCleared\":%s,"
+      "\"occludedNoDraw\":%s,"
+      "\"topLeftRgba\":[%u,%u,%u,%u],"
+      "\"bottomLeftRgba\":[%u,%u,%u,%u],\"viewPngPath\":\"%s\","
+      "\"elapsedMilliseconds\":%llu,\"helloAck\":%s,"
+      "\"shutdownRequested\":%s,\"shutdownAck\":%s,"
+      "\"cleanEof\":%s,\"childStatus\":%d,"
+      "\"lockRequiredCopyExercised\":%s,"
+      "\"stopEventInjected\":%s,\"nativeInputFixtureInjected\":%s,"
+      "\"ignoredEmulatedMouseEvents\":%llu,"
+      "\"ignoredBackgroundActivations\":%llu,"
+      "\"legitimateButtonEvents\":%llu,"
+      "\"multiButtonHeld\":%s,"
+      "\"firstUpPreservedRemainingButton\":%s,"
+      "\"finalUpReachedReleaseBoundary\":%s,"
+      "\"fixtureCaptureConfirmed\":%s,\"fixtureCaptureRefused\":%s,"
+      "\"fixtureFinalButtonsReleased\":%s,"
+      "\"fixtureFinalCaptureReleased\":%s,"
+      "\"resizeCommandQueued\":%s,\"resizeCommandAccepted\":%s,"
+      "\"resizeGeometryObserved\":%s,"
+      "\"resizeCoordinationClearedAfterOfferRejection\":%s,"
+      "\"stopRequested\":%s,"
+      "\"stopReason\":\"%s\"}\n",
+      JsonEscape(result.classification).c_str(),
+      JsonEscape(result.detail).c_str(), getpid(), result.childPid,
+      static_cast<unsigned long long>(result.verifiedFrames),
+      static_cast<unsigned long long>(result.checksumMismatches),
+      static_cast<unsigned long long>(result.frameReleases),
+      static_cast<unsigned long long>(result.surfaceOffers),
+      static_cast<unsigned long long>(result.surfaceRejections),
+      static_cast<unsigned long long>(result.surfaceRetirements),
+      static_cast<unsigned long long>(result.heartbeats),
+      static_cast<unsigned long long>(result.lastHeartbeat),
+      static_cast<unsigned long long>(result.peakMappedBytes),
+      static_cast<unsigned long long>(result.framesPresented),
+      static_cast<unsigned long long>(result.providerReleases),
+      static_cast<unsigned long long>(result.displayTicks),
+      static_cast<unsigned long long>(result.geometryChanges),
+      static_cast<unsigned long long>(result.geometryConsistencyCorrections),
+      static_cast<unsigned long long>(result.resizeObservationPolls),
+      static_cast<unsigned long long>(result.resizeStableObservations),
+      static_cast<unsigned long long>(result.resizeRequestAttempts),
+      static_cast<unsigned long long>(result.resizeRequestsSuperseded),
+      static_cast<unsigned long long>(
+          result.differingGeometryFixtureChanges),
+      static_cast<unsigned long long>(result.preparationFailures),
+      static_cast<unsigned long long>(result.installationFailures),
+      static_cast<unsigned long long>(result.sharedReadCompletions),
+      static_cast<unsigned long long>(result.supersededFrames),
+      static_cast<unsigned long long>(result.staleFrameDiscards),
+      static_cast<unsigned long long>(result.staleBeforeCopyDiscards),
+      static_cast<unsigned long long>(result.staleAfterCopyDiscards),
+      static_cast<unsigned long long>(result.stalePreparedDiscards),
+      static_cast<unsigned long long>(result.staleBeforeInstallDiscards),
+      static_cast<unsigned long long>(result.liveIdleWindowMilliseconds),
+      static_cast<unsigned long long>(result.liveIdleCommitGrowth),
+      static_cast<unsigned long long>(result.liveIdlePresentationGrowth),
+      static_cast<unsigned long long>(result.fixtureInvalidationsSent),
+      static_cast<unsigned long long>(result.postIdlePresentations),
+      static_cast<unsigned long long>(result.maximumPresentationNanoseconds),
+      static_cast<unsigned long long>(result.adapterOwnedBytes),
+      static_cast<unsigned long long>(result.peakAdapterOwnedBytes),
+      static_cast<unsigned long long>(result.adapterOwnedLimitBytes),
+      static_cast<unsigned long long>(result.bitmapWidth),
+      static_cast<unsigned long long>(result.bitmapHeight), result.initialScale,
+      result.resizedScale, result.initialLogicalWidth,
+      result.resizedLogicalWidth,
+      result.oldImageRetainedAfterResizeFailure ? "true" : "false",
+      result.oldImageRetainedAfterOfferRejection ? "true" : "false",
+      result.capturedView ? "true" : "false",
+      result.imagesCleared ? "true" : "false",
+      result.occludedNoDraw ? "true" : "false", result.topLeftRgba[0],
+      result.topLeftRgba[1], result.topLeftRgba[2], result.topLeftRgba[3],
+      result.bottomLeftRgba[0], result.bottomLeftRgba[1],
+      result.bottomLeftRgba[2], result.bottomLeftRgba[3],
+      JsonEscape(result.viewPngPath).c_str(),
+      static_cast<unsigned long long>(result.elapsedMilliseconds),
+      result.helloAck ? "true" : "false",
+      result.shutdownRequested ? "true" : "false",
+      result.shutdownAck ? "true" : "false", result.cleanEof ? "true" : "false",
+      result.childStatus, result.lockRequiredCopyExercised ? "true" : "false",
+      result.stopEventInjected ? "true" : "false",
+      result.nativeInputFixtureInjected ? "true" : "false",
+      static_cast<unsigned long long>(result.ignoredEmulatedMouseEvents),
+      static_cast<unsigned long long>(result.ignoredBackgroundActivations),
+      static_cast<unsigned long long>(result.legitimateButtonEvents),
+      result.multiButtonHeld ? "true" : "false",
+      result.firstUpPreservedRemainingButton ? "true" : "false",
+      result.finalUpReachedReleaseBoundary ? "true" : "false",
+      result.fixtureCaptureConfirmed ? "true" : "false",
+      result.fixtureCaptureRefused ? "true" : "false",
+      result.fixtureFinalButtonsReleased ? "true" : "false",
+      result.fixtureFinalCaptureReleased ? "true" : "false",
+      result.resizeCommandQueued ? "true" : "false",
+      result.resizeCommandAccepted ? "true" : "false",
+      result.resizeGeometryObserved ? "true" : "false",
+      result.resizeCoordinationClearedAfterOfferRejection ? "true" : "false",
+      result.stopRequested ? "true" : "false",
+      JsonEscape(result.stopReason).c_str());
   std::fflush(stdout);
 }
 

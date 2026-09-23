@@ -25,6 +25,7 @@ assert.ok(
 
 const startedAt = performance.now();
 const commitFault = process.env.YORE_NATIVE_PATTERN_COMMIT_FAULT ?? "";
+const nativeInputFixture = process.env.YORE_NATIVE_HELPER_PHASE2_INPUT === "1";
 assert.ok(
   commitFault === "" ||
     commitFault === "result-allocation-once" ||
@@ -39,6 +40,7 @@ let helloReceived = false;
 let helloAckSent = false;
 let backpressureAttempts = 0;
 let retryAccepted = 0;
+let retryCanceledOnRetire = 0;
 let acceptedFrames = 0;
 let releases = 0;
 let retireRequests = 0;
@@ -51,6 +53,28 @@ let commitFaultCode = null;
 let validationRejects = 0;
 let nonzeroByteOffsetFrames = 0;
 let maximumCopyNanoseconds = 0n;
+let latestObservedRevision = 0n;
+let activationRetryAt = 0;
+let setupFailureObserved = false;
+let inputActivationCount = 0;
+let inputResyncCount = 0;
+let inputLiveCount = 0;
+let inputBatchCount = 0;
+let pointerObservations = 0;
+let wheelObservations = 0;
+let keyObservations = 0;
+let focusObservations = 0;
+let captureObservations = 0;
+let captureConfirmed = 0;
+let captureRefused = 0;
+let captureReleased = 0;
+let captureLost = 0;
+let lossObservations = 0;
+let separatedPhysicalAndLayoutKey = false;
+let lateRetiringActivationRejected = false;
+let supersededActivationRejected = false;
+let staleResyncRejected = 0;
+const activatedRevisions = new Set();
 
 async function writeEvidence(classification, extra = {}) {
   let rawStatus = null;
@@ -73,6 +97,7 @@ async function writeEvidence(classification, extra = {}) {
     acceptedFrames,
     backpressureAttempts,
     retryAccepted,
+    retryCanceledOnRetire,
     releases,
     retireRequests,
     retirements,
@@ -85,6 +110,29 @@ async function writeEvidence(classification, extra = {}) {
     validationRejects,
     nonzeroByteOffsetFrames,
     maximumCopyNanoseconds: maximumCopyNanoseconds.toString(),
+    nativeInputFixture,
+    input: {
+      latestObservedRevision: latestObservedRevision.toString(),
+      setupFailureObserved,
+      inputActivationCount,
+      inputResyncCount,
+      inputLiveCount,
+      inputBatchCount,
+      pointerObservations,
+      wheelObservations,
+      keyObservations,
+      focusObservations,
+      captureObservations,
+      captureConfirmed,
+      captureRefused,
+      captureReleased,
+      captureLost,
+      lossObservations,
+      separatedPhysicalAndLayoutKey,
+      lateRetiringActivationRejected,
+      supersededActivationRejected,
+      staleResyncRejected,
+    },
     finalStatus: status,
     checksums,
     ...extra,
@@ -280,10 +328,104 @@ function retryFrame(surface) {
   surface.retry = null;
 }
 
+function expectInputActivationRejected(revision, generation) {
+  assert.throws(
+    () => transport.activateInputGeometry(revision, generation),
+    (error) => error?.code === "ERR_NATIVE_INPUT_ARGUMENT",
+  );
+}
+
+function tryActivateLatestGeometry() {
+  if (!nativeInputFixture || latestObservedRevision === 0n) return;
+  const surface = [...surfaces.values()].at(-1);
+  if (
+    !surface ||
+    surface.retired ||
+    surface.geometryRevision !== latestObservedRevision ||
+    activatedRevisions.has(latestObservedRevision)
+  )
+    return;
+  if (!setupFailureObserved) {
+    try {
+      throw new Error("injected-subscriber-setup-failure");
+    } catch (error) {
+      assert.match(String(error), /injected-subscriber-setup-failure/);
+      const status = transport.status();
+      assert.equal(status.inputLive, false);
+      assert.equal(status.inputRecovering, true);
+      setupFailureObserved = true;
+      activationRetryAt = performance.now() + 20;
+      return;
+    }
+  }
+  if (performance.now() < activationRetryAt) return;
+  const result = transport.activateInputGeometry(latestObservedRevision, surface.generation);
+  if (!result.accepted) {
+    assert.equal(result.reason, "backpressured");
+    return;
+  }
+  activatedRevisions.add(latestObservedRevision);
+  inputActivationCount++;
+}
+
+function handleNativeInputBatch(event) {
+  inputBatchCount++;
+  assert.ok(Array.isArray(event.observations));
+  const resyncSnapshots = [];
+  for (const observation of event.observations) {
+    if (observation.kind === 1) {
+      latestObservedRevision = observation.revision;
+    } else if (observation.kind === 2) {
+      assert.ok(activatedRevisions.has(observation.revision));
+    } else if (observation.kind === 3) {
+      pointerObservations++;
+      if (observation.capture === 2) captureConfirmed++;
+      else if (observation.capture === 3) captureRefused++;
+      else if (observation.capture === 4) captureReleased++;
+      else if (observation.capture === 5) captureLost++;
+    } else if (observation.kind === 4) {
+      wheelObservations++;
+    } else if (observation.kind === 5) {
+      keyObservations++;
+      if (observation.scancode !== observation.keycode) separatedPhysicalAndLayoutKey = true;
+    } else if (observation.kind === 6) {
+      focusObservations++;
+    } else if (observation.kind === 7) {
+      captureObservations++;
+      if (observation.capture === 2) captureConfirmed++;
+      else if (observation.capture === 3) captureRefused++;
+      else if (observation.capture === 4) captureReleased++;
+      else if (observation.capture === 5) captureLost++;
+    } else if (observation.kind === 8) {
+      lossObservations++;
+    } else if (observation.kind === 9) {
+      resyncSnapshots.push(observation);
+    } else if (observation.kind === 10) {
+      inputLiveCount++;
+    } else {
+      throw new Error(`Unexpected native input observation kind ${observation.kind}`);
+    }
+  }
+  for (const snapshot of resyncSnapshots) {
+    if (snapshot.revision !== latestObservedRevision) {
+      assert.throws(
+        () => transport.acknowledgeInputResync(snapshot.token),
+        (error) => error?.code === "ERR_NATIVE_INPUT_ARGUMENT",
+      );
+      staleResyncRejected++;
+      continue;
+    }
+    const acknowledged = transport.acknowledgeInputResync(snapshot.token);
+    assert.equal(acknowledged.accepted, true);
+    inputResyncCount++;
+  }
+}
+
 try {
   const require = createRequire(import.meta.url);
   const addon = require(options.addon);
   transport = addon.openPhase2PatternTransport();
+  if (nativeInputFixture) transport.enableNativeInputObservations();
   const deadline = startedAt + 8000;
   let nextHeartbeatAt = Number.POSITIVE_INFINITY;
   let done = false;
@@ -309,7 +451,13 @@ try {
           height: event.height,
           rowBytes: event.rowBytes,
           scale: event.scale,
+          geometryRevision: event.geometryRevision,
         });
+        if (nativeInputFixture && surfaces.size === 2) {
+          const previous = [...surfaces.values()][0];
+          expectInputActivationRejected(previous.geometryRevision, previous.generation);
+          supersededActivationRejected = true;
+        }
         const status = transport.status();
         peakMappedBytes =
           status.mappedBytes > peakMappedBytes ? status.mappedBytes : peakMappedBytes;
@@ -332,7 +480,16 @@ try {
         retryFrame(surface);
       } else if (event.type === "retire-request") {
         retireRequests++;
-        assert.ok(surfaces.has(event.generation));
+        const surface = surfaces.get(event.generation);
+        assert.ok(surface);
+        if (surface.retry) {
+          surface.retry = null;
+          retryCanceledOnRetire++;
+        }
+        if (nativeInputFixture) {
+          expectInputActivationRejected(surface.geometryRevision, surface.generation);
+          lateRetiringActivationRejected = true;
+        }
       } else if (event.type === "surface-retire") {
         retirements++;
         const surface = surfaces.get(event.generation);
@@ -344,12 +501,29 @@ try {
         const status = transport.status();
         assert.equal(status.mappedGenerations, 0);
         assert.equal(status.mappedBytes, 0n);
-        assert.equal(acceptedFrames, 8);
-        assert.equal(backpressureAttempts, 2);
-        assert.equal(retryAccepted, 2);
-        assert.equal(releases, 8);
-        assert.equal(retireRequests, 2);
-        assert.equal(retirements, 2);
+        assert.ok(surfaces.size >= 2);
+        assert.equal(acceptedFrames, releases);
+        assert.equal(backpressureAttempts, surfaces.size);
+        assert.equal(retryAccepted + retryCanceledOnRetire, backpressureAttempts);
+        assert.equal(retireRequests, surfaces.size);
+        assert.equal(retirements, surfaces.size);
+        assert.ok([...surfaces.values()].every((surface) => surface.retired));
+        if (nativeInputFixture) {
+          assert.equal(setupFailureObserved, true);
+          assert.ok(inputActivationCount >= 1);
+          assert.ok(inputResyncCount >= 1);
+          assert.ok(inputLiveCount >= 1);
+          assert.ok(pointerObservations >= 5);
+          assert.ok(wheelObservations >= 1);
+          assert.ok(keyObservations >= 2);
+          assert.ok(focusObservations >= 2);
+          assert.ok(lossObservations >= 1);
+          assert.equal(separatedPhysicalAndLayoutKey, true);
+          assert.equal(lateRetiringActivationRejected, true);
+          assert.equal(supersededActivationRejected, true);
+          assert.ok(captureConfirmed + captureRefused >= 1);
+          assert.ok(captureRefused >= 1 || captureReleased + captureLost >= 1);
+        }
         transport.sendShutdownAck(heartbeat);
         await writeEvidence("graceful-pattern-shutdown", {
           shutdownReason: event.reason,
@@ -367,10 +541,13 @@ try {
         await writeEvidence("parent-eof", { cleanupMode: "explicit-dispose-after-eof" });
         transport.dispose();
         done = true;
+      } else if (event.type === "native-input-batch" && nativeInputFixture) {
+        handleNativeInputBatch(event);
       } else {
         throw new Error(`Unexpected pattern event ${event.type}`);
       }
     }
+    tryActivateLatestGeometry();
     if (!done && helloAckSent && performance.now() >= nextHeartbeatAt) {
       heartbeat++;
       transport.sendHeartbeat(heartbeat, BigInt(Math.round(performance.now() * 1_000_000)));

@@ -129,7 +129,7 @@ const evidence = {
   exclusions: [
     "No AppKit window or view",
     "No CanvasKit or production renderer",
-    "No input, IME, accessibility, media, or public GUI API",
+    "This pattern/map test does not execute the separately probed private raw-input path; no physical input, renderer delivery, IME, accessibility, media, or public GUI claim",
   ],
   toolchain: phase1Build.toolchain,
 };

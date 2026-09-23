@@ -1,6 +1,7 @@
 #include "phase2-state.h"
 
 #include <algorithm>
+#include <limits>
 #include <new>
 #include <utility>
 
@@ -36,8 +37,37 @@ const char *StateErrorName(StateError error) {
     return "releases-remain";
   case StateError::NonmonotonicGeneration:
     return "nonmonotonic-generation";
+  case StateError::GenerationExhausted:
+    return "generation-exhausted";
+  case StateError::NonmonotonicRevision:
+    return "nonmonotonic-revision";
+  case StateError::RevisionMismatch:
+    return "revision-mismatch";
   }
   return "unknown";
+}
+
+std::optional<uint64_t> MonotonicGenerationSource::Take() {
+  if (next_ == 0)
+    return std::nullopt;
+  const uint64_t value = next_;
+  next_ = value == std::numeric_limits<uint64_t>::max() ? 0 : value + 1;
+  return value;
+}
+
+StateError LatestRevisionQueue::Observe(uint64_t revision) {
+  if (revision == 0 || revision <= highWater_)
+    return StateError::NonmonotonicRevision;
+  highWater_ = revision;
+  pending_ = revision;
+  return StateError::None;
+}
+
+StateError LatestRevisionQueue::Confirm(uint64_t revision) {
+  if (!pending_ || *pending_ != revision)
+    return StateError::RevisionMismatch;
+  pending_.reset();
+  return StateError::None;
 }
 
 bool BoundedCommitQueue::TryEnqueue(FrameCommit value) {
@@ -292,6 +322,9 @@ StateError HelperSurfaceState::AcceptOffer(uint64_t generation) {
   Generation *value = Find(generation);
   if (!value)
     return StateError::UnknownGeneration;
+  if (value->state == GenerationState::RetireRequestQueued ||
+      value->state == GenerationState::RetireRequested)
+    return StateError::StaleFrame;
   if (value->state != GenerationState::Offered)
     return StateError::InvalidTransition;
   value->state = GenerationState::Pending;
@@ -523,7 +556,8 @@ StateError HelperSurfaceState::RequestRetire(uint64_t generationValue,
   Generation *generation = Find(generationValue);
   if (!generation)
     return StateError::UnknownGeneration;
-  if (generation->state != GenerationState::Pending &&
+  if (generation->state != GenerationState::Offered &&
+      generation->state != GenerationState::Pending &&
       generation->state != GenerationState::Current)
     return StateError::InvalidTransition;
   if (outbound_.size() >= outboundCapacity_)

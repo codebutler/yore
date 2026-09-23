@@ -20,7 +20,7 @@ namespace {
 
 constexpr uint32_t kSlotMagic = 0x58495059; // "YPIX" in little-endian bytes.
 constexpr uint16_t kSlotHeaderVersion = 1;
-constexpr size_t kSurfaceOfferBytes = 80;
+constexpr size_t kSurfaceOfferBytes = 88;
 constexpr size_t kFrameCommitBytes = 24;
 constexpr size_t kFrameReleaseBytes = 24;
 constexpr size_t kRetireValueBytes = 24;
@@ -184,17 +184,18 @@ std::vector<uint8_t> EncodeSurfaceOffer(const SurfaceOffer &value,
     return Fail<SurfaceOffer>(valid, error);
   std::vector<uint8_t> bytes(kSurfaceOfferBytes);
   wire::StoreU64(bytes, 0, value.surfaceGeneration);
-  wire::StoreU64(bytes, 8, value.logicalWidthBits);
-  wire::StoreU64(bytes, 16, value.logicalHeightBits);
-  wire::StoreU64(bytes, 24, value.scaleBits);
-  wire::StoreU32(bytes, 32, value.layout.width);
-  wire::StoreU32(bytes, 36, value.layout.height);
-  wire::StoreU32(bytes, 40, value.layout.rowBytes);
-  wire::StoreU32(bytes, 44, value.layout.pageBytes);
-  wire::StoreU64(bytes, 48, value.layout.pixelOffset);
-  wire::StoreU64(bytes, 56, value.layout.pixelBytes);
-  wire::StoreU64(bytes, 64, value.layout.mappingBytes);
-  wire::StoreU16(bytes, 72, value.descriptorCount);
+  wire::StoreU64(bytes, 8, value.geometryRevision);
+  wire::StoreU64(bytes, 16, value.logicalWidthBits);
+  wire::StoreU64(bytes, 24, value.logicalHeightBits);
+  wire::StoreU64(bytes, 32, value.scaleBits);
+  wire::StoreU32(bytes, 40, value.layout.width);
+  wire::StoreU32(bytes, 44, value.layout.height);
+  wire::StoreU32(bytes, 48, value.layout.rowBytes);
+  wire::StoreU32(bytes, 52, value.layout.pageBytes);
+  wire::StoreU64(bytes, 56, value.layout.pixelOffset);
+  wire::StoreU64(bytes, 64, value.layout.pixelBytes);
+  wire::StoreU64(bytes, 72, value.layout.mappingBytes);
+  wire::StoreU16(bytes, 80, value.descriptorCount);
   if (error)
     *error = CodecError::None;
   return bytes;
@@ -207,9 +208,10 @@ CodecError ValidateSurfaceOffer(const SurfaceOffer &value) {
   double logicalWidth = std::bit_cast<double>(value.logicalWidthBits);
   double logicalHeight = std::bit_cast<double>(value.logicalHeightBits);
   double scale = std::bit_cast<double>(value.scaleBits);
-  if (value.surfaceGeneration == 0 || !std::isfinite(logicalWidth) ||
-      logicalWidth <= 0 || !std::isfinite(logicalHeight) ||
-      logicalHeight <= 0 || !std::isfinite(scale) || scale <= 0 || scale > 4 ||
+  if (value.surfaceGeneration == 0 || value.geometryRevision == 0 ||
+      !std::isfinite(logicalWidth) || logicalWidth <= 0 ||
+      !std::isfinite(logicalHeight) || logicalHeight <= 0 ||
+      !std::isfinite(scale) || scale <= 0 || scale > 4 ||
       value.descriptorCount != kSlotCount)
     return CodecError::InvalidValue;
   return CodecError::None;
@@ -219,22 +221,23 @@ CodecError DecodeSurfaceOffer(std::span<const uint8_t> bytes,
                               SurfaceOffer *value) {
   if (!value || bytes.size() != kSurfaceOfferBytes)
     return CodecError::WrongSize;
-  for (size_t index = 74; index < bytes.size(); index++)
+  for (size_t index = 82; index < bytes.size(); index++)
     if (bytes[index] != 0)
       return CodecError::InvalidValue;
   SurfaceOffer decoded;
   decoded.surfaceGeneration = wire::LoadU64(bytes, 0);
-  decoded.logicalWidthBits = wire::LoadU64(bytes, 8);
-  decoded.logicalHeightBits = wire::LoadU64(bytes, 16);
-  decoded.scaleBits = wire::LoadU64(bytes, 24);
-  decoded.layout.width = wire::LoadU32(bytes, 32);
-  decoded.layout.height = wire::LoadU32(bytes, 36);
-  decoded.layout.rowBytes = wire::LoadU32(bytes, 40);
-  decoded.layout.pageBytes = wire::LoadU32(bytes, 44);
-  decoded.layout.pixelOffset = wire::LoadU64(bytes, 48);
-  decoded.layout.pixelBytes = wire::LoadU64(bytes, 56);
-  decoded.layout.mappingBytes = wire::LoadU64(bytes, 64);
-  decoded.descriptorCount = wire::LoadU16(bytes, 72);
+  decoded.geometryRevision = wire::LoadU64(bytes, 8);
+  decoded.logicalWidthBits = wire::LoadU64(bytes, 16);
+  decoded.logicalHeightBits = wire::LoadU64(bytes, 24);
+  decoded.scaleBits = wire::LoadU64(bytes, 32);
+  decoded.layout.width = wire::LoadU32(bytes, 40);
+  decoded.layout.height = wire::LoadU32(bytes, 44);
+  decoded.layout.rowBytes = wire::LoadU32(bytes, 48);
+  decoded.layout.pageBytes = wire::LoadU32(bytes, 52);
+  decoded.layout.pixelOffset = wire::LoadU64(bytes, 56);
+  decoded.layout.pixelBytes = wire::LoadU64(bytes, 64);
+  decoded.layout.mappingBytes = wire::LoadU64(bytes, 72);
+  decoded.descriptorCount = wire::LoadU16(bytes, 80);
   CodecError valid = ValidateSurfaceOffer(decoded);
   if (valid != CodecError::None)
     return valid;
@@ -244,8 +247,7 @@ CodecError DecodeSurfaceOffer(std::span<const uint8_t> bytes,
 
 std::vector<uint8_t> EncodeFixtureControl(const FixtureControlValue &value,
                                           CodecError *error) {
-  if (value.surfaceGeneration == 0 ||
-      !ValidFixtureControlAction(value.action))
+  if (value.surfaceGeneration == 0 || !ValidFixtureControlAction(value.action))
     return Fail<FixtureControlValue>(CodecError::InvalidValue, error);
   std::vector<uint8_t> bytes(kReasonValueBytes);
   wire::StoreU64(bytes, 0, value.surfaceGeneration);

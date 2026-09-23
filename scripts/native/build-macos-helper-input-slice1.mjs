@@ -54,6 +54,7 @@ const common = [
 const sourceFiles = [
   "transport-core.cc",
   "native-input-codec.cc",
+  "native-input-integration.cc",
   "native-input-state.cc",
   "native-input-sdl.cc",
   "native-input-test.cc",
@@ -61,6 +62,7 @@ const sourceFiles = [
 const headers = [
   "transport-core.h",
   "native-input-codec.h",
+  "native-input-integration.h",
   "native-input-state.h",
   "native-input-sdl.h",
 ];
@@ -169,7 +171,7 @@ const evidence = {
     arch: process.arch,
   },
   excluded: [
-    "No SDL event-loop or transport wiring.",
+    "This executable remains a pure deterministic state/codec test; packaged SDL helper probes carry the separate runtime transport evidence.",
     "No text, editing-session, IME, clipboard, drag/drop, or accessibility schema.",
     "No renderer, UiEnvironment, window policy, vendor, public GUI, descriptor, or native-handle change.",
     "No physical input, live drag, normal registry desktop, or full desktop claim.",

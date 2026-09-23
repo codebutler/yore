@@ -70,7 +70,6 @@ public:
   const std::optional<GeometryIdentity> &activeGeometry() const {
     return activeGeometry_;
   }
-
 private:
   struct Queue {
     std::array<InputEvent, kMaximumInputBatchEntries> values;
@@ -130,9 +129,11 @@ public:
   explicit BunInputCoordinator(uint64_t session, uint64_t initialEpoch = 1);
 
   StateError AcceptBatch(const InputBatch &batch);
-  StateError AcknowledgeGeometryPublished(uint64_t surfaceGeneration,
+  StateError AcknowledgeGeometryPublished(uint64_t expectedRevision,
+                                          uint64_t surfaceGeneration,
                                           CoordinatorCommand *command);
-  StateError AcknowledgeResyncApplied(CoordinatorCommand *command);
+  StateError AcknowledgeResyncApplied(uint64_t expectedToken,
+                                      CoordinatorCommand *command);
   /** Confirms that the exact command returned above was accepted by the
    * bounded outbound transport. Until confirmation, the same command is
    * returned for retry without advancing protocol state. */
@@ -153,8 +154,12 @@ public:
   }
   uint64_t epoch() const { return epoch_; }
   uint64_t lastSequence() const { return lastSequence_; }
+  uint64_t latestSnapshotToken() const { return latestSnapshotToken_; }
   const std::optional<GeometryIdentity> &activeGeometry() const {
     return activeGeometry_;
+  }
+  const std::optional<GeometryIdentity> &latestObservedGeometry() const {
+    return latestObserved_;
   }
 
 private:

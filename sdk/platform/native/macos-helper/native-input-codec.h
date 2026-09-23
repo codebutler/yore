@@ -13,6 +13,7 @@ namespace yore::native::input {
 constexpr uint16_t kInputCodecVersion = 1;
 constexpr uint16_t kInputRecordBytes = 192;
 constexpr uint16_t kInputBatchHeaderBytes = 24;
+constexpr uint32_t kCoordinatorCommandBytes = 96;
 constexpr size_t kMaximumInputBatchEntries = 64;
 constexpr size_t kMaximumInputBatchBytes = 16 * 1024;
 constexpr uint32_t kMaximumNativeScancode = 511;

@@ -126,6 +126,7 @@ struct PatternAppKitSurface::Impl {
   struct PendingImage {
     CGImageRef image = nullptr;
     FrameCommit commit;
+    SurfaceIdentity identity;
     std::shared_ptr<PatternPool> pool;
   };
 
@@ -195,6 +196,7 @@ struct PatternAppKitSurface::Impl {
     SurfaceEvent event;
     event.token = command.token;
     event.commit = command.commit;
+    event.identity = command.identity;
     event.displayTicks = DisplayTicks();
     event.previousImageRetained = view.presentedImage != nullptr;
     if (command.injectPreparationFailure) {
@@ -256,7 +258,8 @@ struct PatternAppKitSurface::Impl {
     }
     try {
       pending.emplace(command.token,
-                      PendingImage{image, command.commit, command.pool});
+                      PendingImage{image, command.commit, command.identity,
+                                   command.pool});
     } catch (const std::bad_alloc &) {
       CGImageRelease(image);
       event.kind = SurfaceEventKind::FramePreparationFailed;
@@ -274,8 +277,8 @@ struct PatternAppKitSurface::Impl {
     }
   }
 
-  void Install(uint64_t token) {
-    auto found = pending.find(token);
+  void Install(const MainCommand &command) {
+    auto found = pending.find(command.token);
     if (found == pending.end()) {
       QueueFatal("Unknown prepared-frame install token");
       return;
@@ -289,19 +292,32 @@ struct PatternAppKitSurface::Impl {
     hasCurrent = true;
     SurfaceEvent event;
     event.kind = SurfaceEventKind::FrameInstalled;
-    event.token = token;
+    event.token = command.token;
     event.commit = currentCommit;
+    event.identity = value.identity;
     event.displayTicks = DisplayTicks();
     bridge->QueueSupervisor(std::move(event));
   }
 
-  void Discard(uint64_t token) {
-    auto found = pending.find(token);
+  void Discard(const MainCommand &command) {
+    auto found = pending.find(command.token);
     if (found == pending.end())
       return;
-    CGImageRef image = found->second.image;
+    PendingImage value = std::move(found->second);
     pending.erase(found);
-    CGImageRelease(image);
+    CGImageRelease(value.image);
+    SurfaceEvent event;
+    event.kind = SurfaceEventKind::FrameDiscarded;
+    event.token = command.token;
+    event.commit = value.commit;
+    event.identity = value.identity;
+    event.discardPhase = FrameDiscardPhase::Prepared;
+    event.displayTicks = DisplayTicks();
+    event.sharedReadComplete = false;
+    event.consumerReleaseRequired =
+        command.consumerReleaseRequiredOnDiscard;
+    event.ownedCopyDiscarded = true;
+    bridge->QueueSupervisor(std::move(event));
   }
 
   void ClearImages() {
@@ -481,10 +497,10 @@ void PatternAppKitSurface::DrainCommands() {
       impl_->Prepare(command);
       break;
     case MainCommandKind::InstallPrepared:
-      impl_->Install(command.token);
+      impl_->Install(command);
       break;
     case MainCommandKind::DiscardPrepared:
-      impl_->Discard(command.token);
+      impl_->Discard(command);
       break;
     case MainCommandKind::ResizeWindow:
       [impl_->window setContentSize:NSMakeSize(command.width, command.height)];

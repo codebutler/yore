@@ -55,6 +55,62 @@ function parseTagged(lines, tag) {
   return line ? JSON.parse(line.slice(tag.length + 1)) : null;
 }
 
+function exactTruncatedFrameStack(value) {
+  if (typeof value !== "string") return false;
+  const lines = value.split("\n");
+  return (
+    lines[0] === "Error: truncated-frame" &&
+    lines.slice(1).every((line) => /^    at [^\n]+$/.test(line))
+  );
+}
+
+function classifyHelperCrashEvidence(value, childPid) {
+  if (!value || value.pid !== childPid) return null;
+  if (value.classification === "parent-eof") return "clean-eof";
+  if (
+    value.classification === "child-error" &&
+    value.errorCode === "ERR_NATIVE_PATTERN_WRITE_CLOSED" &&
+    exactTruncatedFrameStack(value.terminalWaitError)
+  )
+    return "truncated-inflight-frame";
+  return null;
+}
+
+const helperCrashClassifierAssertions = 6;
+const sanitizedTruncatedEvidence = Object.freeze({
+  pid: 4242,
+  classification: "child-error",
+  errorCode: "ERR_NATIVE_PATTERN_WRITE_CLOSED",
+  terminalWaitError: "Error: truncated-frame\n    at poll (unknown)\n    at fixture.mjs:1:1",
+});
+assert.equal(
+  classifyHelperCrashEvidence(sanitizedTruncatedEvidence, 4242),
+  "truncated-inflight-frame",
+);
+assert.equal(
+  classifyHelperCrashEvidence({ pid: 4242, classification: "parent-eof" }, 4242),
+  "clean-eof",
+);
+assert.equal(classifyHelperCrashEvidence(sanitizedTruncatedEvidence, 4243), null);
+assert.equal(
+  classifyHelperCrashEvidence(
+    { ...sanitizedTruncatedEvidence, errorCode: "ERR_NATIVE_PATTERN_PROTOCOL" },
+    4242,
+  ),
+  null,
+);
+assert.equal(
+  classifyHelperCrashEvidence(
+    {
+      ...sanitizedTruncatedEvidence,
+      terminalWaitError: "Error: truncated-frame\nError: unrelated failure",
+    },
+    4242,
+  ),
+  null,
+);
+assert.equal(classifyHelperCrashEvidence({ pid: 4242, classification: "handshake" }, 4242), null);
+
 async function bounded(scenario, promise, stage, cleanup = false) {
   const deadline = cleanup ? scenario.lifetimeDeadline : scenario.stageDeadline;
   const remaining = Math.max(0, deadline - performance.now());
@@ -195,7 +251,34 @@ async function cleanup(scenario) {
 }
 
 async function finish(scenario) {
-  const exitCode = await bounded(scenario, scenario.exitPromise, "helper exit");
+  let exitCode;
+  try {
+    exitCode = await bounded(scenario, scenario.exitPromise, "helper exit");
+  } catch (error) {
+    let childEvidence = null;
+    try {
+      childEvidence = JSON.parse(await readFile(scenario.evidence, "utf8"));
+    } catch {}
+    await writeFile(
+      resolve(outputDirectory, `${scenario.name}-handoff.json`),
+      `${JSON.stringify(
+        {
+          schema: 1,
+          name: scenario.name,
+          incomplete: true,
+          error: String(error?.stack ?? error),
+          helperAlive: processAlive(scenario.helperPid),
+          childAlive: scenario.childPid ? processAlive(scenario.childPid) : null,
+          childEvidence,
+          stdout: scenario.stdout.lines,
+          stderr: scenario.stderr.lines,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    throw error;
+  }
   await bounded(
     scenario,
     Promise.all([scenario.stdout.completed, scenario.stderr.completed]),
@@ -206,7 +289,35 @@ async function finish(scenario) {
   const child = JSON.parse(
     await bounded(scenario, readFile(scenario.evidence, "utf8"), "evidence"),
   );
-  return { exitCode, result, child, stderr: scenario.stderr.lines };
+  const finished = {
+    exitCode,
+    result,
+    child,
+    stdout: scenario.stdout.lines,
+    stderr: scenario.stderr.lines,
+  };
+  await persistHandoff(scenario.name, finished);
+  return finished;
+}
+
+async function persistHandoff(name, finished) {
+  await writeFile(
+    resolve(outputDirectory, `${name}-handoff.json`),
+    `${JSON.stringify(
+      {
+        schema: 1,
+        name,
+        exitCode: finished.exitCode,
+        helperResult: finished.result,
+        childEvidence: finished.child,
+        helperCrashTermination: finished.helperCrashTermination,
+        stdout: finished.stdout,
+        stderr: finished.stderr,
+      },
+      null,
+      2,
+    )}\n`,
+  );
 }
 
 async function slotFiles() {
@@ -222,24 +333,188 @@ const results = {
   childCrash: null,
   helperCrash: null,
   updateFailure: null,
+  surfaceQueryFailure: null,
   earlyClosePendingPrepare: null,
   earlyQuitPendingInstall: null,
+  nativeInputFixture: null,
+  geometrySupersession: {},
+  resizeRequestSupersession: null,
 };
 try {
+  if (backend === "sdl") {
+    const scenario = await launch("resize-request-supersession", [
+      "--phase2-supersede-first-resize-request",
+    ]);
+    try {
+      const finished = await finish(scenario);
+      assert.equal(finished.exitCode, 0);
+      assert.equal(finished.result.classification, "graceful-pattern-shutdown");
+      assert.ok(
+        finished.result.resizeRequestAttempts >= 2 && finished.result.resizeRequestAttempts <= 3,
+      );
+      assert.ok(
+        finished.result.resizeRequestsSuperseded >= 1 &&
+          finished.result.resizeRequestsSuperseded < finished.result.resizeRequestAttempts,
+      );
+      assert.equal(finished.result.resizeCommandAccepted, true);
+      assert.equal(finished.result.resizeGeometryObserved, true);
+      assert.equal(finished.result.resizedLogicalWidth, 400);
+      assert.equal(finished.result.geometryConsistencyCorrections, 0);
+      assert.ok(finished.result.geometryChanges >= 3 && finished.result.geometryChanges <= 5);
+      assert.equal(finished.result.surfaceRetirements, finished.result.surfaceOffers);
+      assert.equal(finished.child.finalStatus.mappedGenerations, 0);
+      results.resizeRequestSupersession = finished;
+    } finally {
+      await cleanup(scenario);
+    }
+  }
+
+  if (backend === "sdl") {
+    const scenario = await launch("differing-size-supersession", [
+      "--phase2-inject-differing-resize-supersession",
+    ]);
+    try {
+      const finished = await finish(scenario);
+      assert.equal(finished.exitCode, 0);
+      assert.equal(finished.result.classification, "graceful-pattern-shutdown");
+      assert.equal(finished.result.resizeRequestAttempts, 1);
+      assert.equal(finished.result.resizeRequestsSuperseded, 0);
+      assert.equal(finished.result.differingGeometryFixtureChanges, 2);
+      assert.equal(finished.result.geometryConsistencyCorrections, 0);
+      assert.equal(finished.result.initialLogicalWidth, 320);
+      assert.equal(finished.result.resizedLogicalWidth, 464);
+      assert.notEqual(finished.result.resizedLogicalWidth, 400);
+      assert.ok(finished.result.staleBeforeInstallDiscards >= 1);
+      assert.ok(finished.result.staleBeforeCopyDiscards >= 1);
+      assert.ok(finished.result.surfaceOffers >= 4);
+      assert.equal(finished.result.surfaceRetirements, finished.result.surfaceOffers);
+      assert.ok(finished.result.peakMappedBytes <= 96 * 1024 * 1024);
+      assert.equal(finished.result.frameReleases, finished.result.verifiedFrames);
+      assert.equal(finished.child.finalStatus.mappedGenerations, 0);
+      assert.equal(finished.child.finalStatus.mappedBytes, "0");
+      assert.ok(
+        finished.stderr.some((line) =>
+          line.includes("source=differing-fixture-before-install logical=448.000x272.000"),
+        ),
+      );
+      assert.ok(
+        finished.stderr.some((line) =>
+          line.includes("source=differing-fixture-repeated-change logical=464.000x280.000"),
+        ),
+      );
+      results.geometrySupersession["differing-size"] = finished;
+    } finally {
+      await cleanup(scenario);
+    }
+  }
+
+  if (backend === "sdl") {
+    const scenario = await launch("native-input-fixture", ["--phase2-native-input-fixture"]);
+    try {
+      const finished = await finish(scenario);
+      assert.equal(finished.exitCode, 0);
+      assert.equal(finished.result.classification, "graceful-pattern-shutdown");
+      assert.equal(finished.result.nativeInputFixtureInjected, true);
+      assert.equal(finished.result.resizeCommandQueued, true);
+      assert.equal(finished.result.resizeCommandAccepted, true);
+      assert.equal(finished.result.resizeGeometryObserved, true);
+      assert.ok(finished.result.resizeObservationPolls >= 1);
+      assert.ok(finished.result.resizeStableObservations >= 1);
+      assert.equal(finished.result.ignoredEmulatedMouseEvents, 4);
+      assert.equal(finished.result.ignoredBackgroundActivations, 3);
+      assert.equal(finished.result.legitimateButtonEvents, 4);
+      assert.equal(finished.result.multiButtonHeld, true);
+      assert.equal(finished.result.firstUpPreservedRemainingButton, true);
+      assert.equal(finished.result.finalUpReachedReleaseBoundary, true);
+      assert.equal(finished.result.fixtureFinalButtonsReleased, true);
+      assert.equal(finished.result.fixtureFinalCaptureReleased, true);
+      assert.ok(finished.result.fixtureCaptureConfirmed || finished.result.fixtureCaptureRefused);
+      assert.equal(finished.child.nativeInputFixture, true);
+      assert.equal(finished.child.input.setupFailureObserved, true);
+      assert.ok(finished.child.input.inputActivationCount >= 1);
+      assert.ok(finished.child.input.inputResyncCount >= 1);
+      assert.ok(finished.child.input.inputLiveCount >= 1);
+      assert.equal(finished.child.input.pointerObservations, 6);
+      assert.equal(finished.child.input.wheelObservations, 1);
+      assert.equal(finished.child.input.keyObservations, 2);
+      assert.ok(finished.child.input.focusObservations >= 2);
+      assert.ok(finished.child.input.lossObservations >= 1);
+      assert.equal(finished.child.input.separatedPhysicalAndLayoutKey, true);
+      assert.equal(finished.child.input.lateRetiringActivationRejected, true);
+      assert.equal(finished.child.input.supersededActivationRejected, true);
+      results.nativeInputFixture = finished;
+    } finally {
+      await cleanup(scenario);
+    }
+  }
+
+  if (backend === "sdl") {
+    for (const fixture of [
+      {
+        name: "stale-before-copy",
+        argument: "--phase2-inject-stale-before-copy",
+        counter: "staleBeforeCopyDiscards",
+      },
+      {
+        name: "stale-after-copy",
+        argument: "--phase2-inject-stale-after-copy",
+        counter: "staleAfterCopyDiscards",
+      },
+      {
+        name: "stale-before-install",
+        argument: "--phase2-inject-stale-before-install",
+        counter: "staleBeforeInstallDiscards",
+      },
+    ]) {
+      const scenario = await launch(fixture.name, [fixture.argument]);
+      try {
+        const finished = await finish(scenario);
+        assert.equal(finished.exitCode, 0);
+        assert.equal(finished.result.classification, "graceful-pattern-shutdown");
+        assert.equal(finished.result.staleFrameDiscards, 1);
+        assert.equal(finished.result[fixture.counter], 1);
+        assert.ok(finished.result.geometryChanges >= 3);
+        assert.ok(finished.result.surfaceOffers >= 3);
+        assert.equal(finished.result.surfaceRetirements, finished.result.surfaceOffers);
+        assert.equal(finished.result.frameReleases, finished.result.verifiedFrames);
+        assert.equal(finished.result.checksumMismatches, 0);
+        assert.equal(finished.child.acceptedFrames, finished.child.releases);
+        assert.equal(finished.child.retireRequests, finished.child.surfaceOffers);
+        assert.equal(finished.child.retirements, finished.child.surfaceOffers);
+        assert.equal(finished.child.finalStatus.mappedGenerations, 0);
+        assert.equal(finished.child.finalStatus.mappedBytes, "0");
+        results.geometrySupersession[fixture.name] = finished;
+      } finally {
+        await cleanup(scenario);
+      }
+    }
+  }
+
   for (let iteration = 0; iteration < 3; iteration++) {
     const scenario = await launch(`normal-${iteration}`);
     try {
       const finished = await finish(scenario);
       assert.equal(finished.exitCode, 0);
       assert.equal(finished.result.classification, "graceful-pattern-shutdown");
-      assert.equal(finished.result.verifiedFrames, 8);
+      assert.ok(finished.result.verifiedFrames >= 8);
       assert.equal(finished.result.checksumMismatches, 0);
-      assert.equal(finished.result.frameReleases, 8);
-      assert.equal(finished.result.surfaceOffers, 2);
-      assert.equal(finished.result.surfaceRetirements, 2);
+      assert.equal(finished.result.frameReleases, finished.result.verifiedFrames);
+      assert.ok(finished.result.surfaceOffers >= 2);
+      assert.equal(finished.result.surfaceRetirements, finished.result.surfaceOffers);
+      assert.equal(
+        finished.result.verifiedFrames,
+        finished.result.framesPresented +
+          finished.result.supersededFrames +
+          finished.result.staleFrameDiscards,
+      );
+      assert.equal(finished.result.resizeCommandQueued, true);
+      assert.equal(finished.result.resizeCommandAccepted, true);
+      assert.equal(finished.result.resizeGeometryObserved, true);
+      assert.ok(finished.result.resizeObservationPolls >= 1);
+      assert.ok(finished.result.resizeStableObservations >= 1);
       if (backend === "sdl") {
         assert.equal(finished.result.providerReleases, 0);
-        assert.equal(finished.result.sharedReadCompletions, 8);
+        assert.equal(finished.result.sharedReadCompletions, finished.result.framesPresented);
         assert.equal(finished.result.installationFailures, 0);
         assert.equal(finished.result.adapterOwnedBytes, 0);
         assert.ok(finished.result.peakAdapterOwnedBytes > 0);
@@ -251,11 +526,36 @@ try {
         assert.equal(finished.result.providerReleases, 8);
         assert.equal(finished.result.sharedReadCompletions, 0);
       }
-      assert.equal(finished.child.backpressureAttempts, 2);
-      assert.equal(finished.child.retryAccepted, 2);
+      assert.equal(finished.child.backpressureAttempts, finished.result.surfaceOffers);
+      assert.equal(
+        finished.child.retryAccepted + finished.child.retryCanceledOnRetire,
+        finished.child.backpressureAttempts,
+      );
       assert.equal(finished.child.finalStatus.mappedGenerations, 0);
       assert.equal(finished.child.finalStatus.mappedBytes, "0");
       results.normal.push(finished);
+    } finally {
+      await cleanup(scenario);
+    }
+  }
+
+  if (backend === "sdl") {
+    const scenario = await launch("surface-query-failure", [
+      "--phase2-inject-surface-query-failure",
+    ]);
+    try {
+      const finished = await finish(scenario);
+      assert.equal(finished.exitCode, 1);
+      assert.equal(finished.result.classification, "presentation-update-failure");
+      assert.equal(finished.result.detail, "injected-sdl-window-surface-query-failure");
+      assert.equal(finished.result.installationFailures, 1);
+      assert.equal(finished.result.staleFrameDiscards, 0);
+      assert.equal(finished.result.framesPresented, 0);
+      assert.equal(finished.result.sharedReadCompletions, 1);
+      assert.equal(finished.result.adapterOwnedBytes, 0);
+      assert.ok(finished.result.peakAdapterOwnedBytes > 0);
+      assert.ok(finished.result.peakAdapterOwnedBytes <= finished.result.adapterOwnedLimitBytes);
+      results.surfaceQueryFailure = finished;
     } finally {
       await cleanup(scenario);
     }
@@ -270,8 +570,14 @@ try {
       assert.equal(finished.result.detail, "injected-sdl-update-failure-after-copy");
       assert.equal(finished.result.installationFailures, 1);
       assert.equal(finished.result.providerReleases, 0);
-      assert.equal(finished.result.sharedReadCompletions, 5);
-      assert.equal(finished.result.frameReleases, 5);
+      assert.equal(
+        finished.result.sharedReadCompletions,
+        finished.result.framesPresented + finished.result.installationFailures,
+      );
+      assert.ok(
+        finished.result.frameReleases >= finished.result.sharedReadCompletions &&
+          finished.result.frameReleases <= finished.result.verifiedFrames,
+      );
       assert.equal(finished.result.framesPresented, 4);
       assert.equal(finished.result.adapterOwnedBytes, 0);
       assert.ok(finished.result.peakAdapterOwnedBytes <= finished.result.adapterOwnedLimitBytes);
@@ -333,9 +639,9 @@ try {
       const finished = await finish(scenario);
       assert.equal(finished.exitCode, 0);
       assert.equal(finished.result.classification, "graceful-pattern-shutdown");
-      assert.equal(finished.result.verifiedFrames, 8);
+      assert.ok(finished.result.verifiedFrames >= 8);
       assert.equal(finished.result.checksumMismatches, 0);
-      assert.equal(finished.child.acceptedFrames, 8);
+      assert.equal(finished.child.acceptedFrames, finished.result.verifiedFrames);
       assert.equal(finished.child.commitFaultObserved, true);
       assert.equal(finished.child.commitFaultCode, "ERR_NATIVE_PATTERN_INJECTED_RESULT");
       assert.equal(finished.child.finalStatus.mappedGenerations, 0);
@@ -435,19 +741,20 @@ try {
       );
       scenario.processHandle.kill(9);
       const exitCode = await bounded(scenario, scenario.exitPromise, "helper crash exit");
-      assert.notEqual(exitCode, 0);
       const child = await waitFor(
         scenario,
         async () => {
           try {
             const value = JSON.parse(await readFile(scenario.evidence, "utf8"));
-            return value.classification === "parent-eof" ? value : null;
+            return value.pid === scenario.childPid && value.classification !== "handshake"
+              ? value
+              : null;
           } catch (error) {
             if (error.code === "ENOENT") return null;
             throw error;
           }
         },
-        "child parent EOF evidence",
+        "child terminal evidence",
       );
       await observeGone(scenario, [scenario.helperPid, scenario.childPid]);
       await bounded(
@@ -455,7 +762,28 @@ try {
         Promise.all([scenario.stdout.completed, scenario.stderr.completed]),
         "helper crash pipe EOF",
       );
-      results.helperCrash = { exitCode, child, stderr: scenario.stderr.lines };
+      const finished = {
+        exitCode,
+        result: null,
+        child,
+        stdout: scenario.stdout.lines,
+        stderr: scenario.stderr.lines,
+      };
+      await persistHandoff(scenario.name, finished);
+      assert.notEqual(exitCode, 0);
+      const helperCrashTermination = classifyHelperCrashEvidence(child, scenario.childPid);
+      assert.ok(
+        helperCrashTermination,
+        `Unexpected helper-crash child evidence: ${JSON.stringify(child)}`,
+      );
+      finished.helperCrashTermination = helperCrashTermination;
+      await persistHandoff(scenario.name, finished);
+      results.helperCrash = {
+        exitCode,
+        child,
+        termination: helperCrashTermination,
+        stderr: scenario.stderr.lines,
+      };
       scenario.cleaned = true;
       activeScenarios.delete(scenario);
     } finally {
@@ -476,6 +804,7 @@ const evidence = {
     scenarioLifetimeMilliseconds: lifetimeMilliseconds,
     stageMilliseconds,
     ownership: "spawn-handle-helper-and-validated-direct-child-only",
+    helperCrashClassifierAssertions,
   },
   runs: {
     normal: results.normal.map(({ exitCode, result, child }) => ({ exitCode, result, child })),
@@ -485,8 +814,12 @@ const evidence = {
     childCrash: results.childCrash,
     helperCrash: results.helperCrash,
     updateFailure: results.updateFailure,
+    surfaceQueryFailure: results.surfaceQueryFailure,
     earlyClosePendingPrepare: results.earlyClosePendingPrepare,
     earlyQuitPendingInstall: results.earlyQuitPendingInstall,
+    nativeInputFixture: results.nativeInputFixture,
+    geometrySupersession: results.geometrySupersession,
+    resizeRequestSupersession: results.resizeRequestSupersession,
   },
   cleanup: {
     activeScenarios: activeScenarios.size,

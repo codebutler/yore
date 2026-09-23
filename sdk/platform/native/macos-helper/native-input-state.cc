@@ -773,13 +773,17 @@ StateError BunInputCoordinator::AcceptBatch(const InputBatch &batch) {
 }
 
 StateError
-BunInputCoordinator::AcknowledgeGeometryPublished(uint64_t surfaceGeneration,
+BunInputCoordinator::AcknowledgeGeometryPublished(uint64_t expectedRevision,
+                                                  uint64_t surfaceGeneration,
                                                   CoordinatorCommand *command) {
   if (terminal_)
     return StateError::Terminal;
-  if (!command || !recovering_ || !latestObserved_ || surfaceGeneration == 0 ||
+  if (!command || !recovering_ || !latestObserved_ || expectedRevision == 0 ||
+      latestObserved_->revision != expectedRevision || surfaceGeneration == 0 ||
       activationCommandRevision_ == latestObserved_->revision)
-    return StateError::InvalidTransition;
+    return latestObserved_ && latestObserved_->revision != expectedRevision
+               ? StateError::StaleGeometry
+               : StateError::InvalidTransition;
   if (pendingCommand_) {
     if (pendingCommand_->kind != CommandKind::ActivateGeometry ||
         pendingCommand_->geometry.revision != latestObserved_->revision ||
@@ -796,11 +800,13 @@ BunInputCoordinator::AcknowledgeGeometryPublished(uint64_t surfaceGeneration,
 }
 
 StateError
-BunInputCoordinator::AcknowledgeResyncApplied(CoordinatorCommand *command) {
+BunInputCoordinator::AcknowledgeResyncApplied(uint64_t expectedToken,
+                                               CoordinatorCommand *command) {
   if (terminal_)
     return StateError::Terminal;
   if (!command || !recovering_ || !activeGeometry_ ||
-      latestSnapshotToken_ == 0 || globalCancellationPending_ ||
+      expectedToken == 0 || latestSnapshotToken_ != expectedToken ||
+      globalCancellationPending_ ||
       acknowledgedSnapshotToken_ == latestSnapshotToken_)
     return StateError::InvalidTransition;
   if (pendingCommand_) {

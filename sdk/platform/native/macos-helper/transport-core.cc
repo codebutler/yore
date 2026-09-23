@@ -1,5 +1,7 @@
 #include "transport-core.h"
 
+#include "native-input-integration.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
@@ -44,14 +46,14 @@ constexpr std::array<MessageRule, 5> kPhase2Slice1Rules{{
 // low message kinds preserve the reviewed launch/heartbeat/shutdown contract
 // under protocol version 2; the high kinds are the complete two-generation
 // pattern-pool exchange. There is no runtime registration path.
-constexpr std::array<MessageRule, 16> kPhase2PatternRules{{
+constexpr std::array<MessageRule, 18> kPhase2PatternRules{{
     {1, 24, 0, 0},        // Hello
     {2, 16, 0, 0},        // HelloAck
     {3, 16, 0, 0},        // Heartbeat
     {4, 4, 0, 0},         // ShutdownRequest
     {5, 8, 0, 0},         // ShutdownAck
     {6, 4, 0, 0},         // ProtocolError
-    {0x100, 80, 3, 0xf2}, // SurfaceOffer
+    {0x100, 88, 3, 0xf2}, // SurfaceOffer with geometry revision
     {0x101, 8, 0, 0},     // SurfaceAccept
     {0x102, 16, 0, 0},    // SurfaceReject
     {0x103, 24, 0, 0},    // FrameCommit
@@ -61,6 +63,11 @@ constexpr std::array<MessageRule, 16> kPhase2PatternRules{{
     {0x107, 24, 0, 0},    // SurfaceRetire
     {0x108, 8, 0, 0},     // SurfaceReleased
     {0x109, 16, 0, 0},    // FixtureControl
+    {input::integration::kInputBatchMessageKind,
+     static_cast<uint32_t>(input::integration::kTransportBatchPayloadBytes), 0,
+     0},
+    {input::integration::kInputCommandMessageKind,
+     input::kCoordinatorCommandBytes, 0, 0},
 }};
 
 ssize_t DefaultSendBytes(int descriptor, const void *bytes, size_t byteCount,
@@ -188,8 +195,9 @@ const Policy &Phase2Slice1Policy() {
 }
 
 const Policy &Phase2PatternPolicy() {
-  static const Policy policy(2, 256, 16 * 1024, 64, 64 * 1024, 6,
-                             kPhase2PatternRules);
+  static const Policy policy(
+      2, static_cast<uint32_t>(input::integration::kTransportBatchPayloadBytes),
+      16 * 1024, 64, 64 * 1024, 6, kPhase2PatternRules);
   return policy;
 }
 

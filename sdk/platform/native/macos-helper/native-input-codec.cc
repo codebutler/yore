@@ -15,7 +15,6 @@ namespace {
 
 constexpr uint32_t kBatchMagic = 0x504e4959;   // "YINP"
 constexpr uint32_t kCommandMagic = 0x434e4959; // "YINC"
-constexpr uint32_t kCommandBytes = 96;
 constexpr double kMaximumCoordinateMagnitude = 16.0 * 1024 * 1024;
 constexpr uint32_t kMaximumPixelDimension = 16 * 1024;
 
@@ -276,7 +275,7 @@ void EncodeCommand(const CoordinatorCommand &value, std::span<uint8_t> output) {
   wire::StoreU32(output, 0, kCommandMagic);
   wire::StoreU16(output, 4, kInputCodecVersion);
   wire::StoreU16(output, 6, static_cast<uint16_t>(value.kind));
-  wire::StoreU32(output, 8, kCommandBytes);
+  wire::StoreU32(output, 8, kCoordinatorCommandBytes);
   wire::StoreU64(output, 16, value.session);
   wire::StoreU64(output, 24, value.epoch);
   wire::StoreU64(output, 32, value.resyncToken);
@@ -521,7 +520,7 @@ CodecError EncodeCoordinatorCommand(const CoordinatorCommand &value,
   if (valid != CodecError::None)
     return valid;
   try {
-    bytes->assign(kCommandBytes, 0);
+    bytes->assign(kCoordinatorCommandBytes, 0);
   } catch (const std::bad_alloc &) {
     return CodecError::AllocationFailed;
   }
@@ -531,11 +530,12 @@ CodecError EncodeCoordinatorCommand(const CoordinatorCommand &value,
 
 CodecError DecodeCoordinatorCommand(std::span<const uint8_t> bytes,
                                     CoordinatorCommand *value) {
-  if (!value || bytes.size() != kCommandBytes)
+  if (!value || bytes.size() != kCoordinatorCommandBytes)
     return CodecError::WrongSize;
   if (wire::LoadU32(bytes, 0) != kCommandMagic ||
       wire::LoadU16(bytes, 4) != kInputCodecVersion ||
-      wire::LoadU32(bytes, 8) != kCommandBytes || wire::LoadU32(bytes, 12) != 0)
+      wire::LoadU32(bytes, 8) != kCoordinatorCommandBytes ||
+      wire::LoadU32(bytes, 12) != 0)
     return CodecError::InvalidValue;
   CoordinatorCommand decoded;
   decoded.kind = static_cast<CommandKind>(wire::LoadU16(bytes, 6));
@@ -546,7 +546,7 @@ CodecError DecodeCoordinatorCommand(std::span<const uint8_t> bytes,
   CodecError valid = ValidateCommand(decoded);
   if (valid != CodecError::None)
     return valid;
-  std::array<uint8_t, kCommandBytes> canonical{};
+  std::array<uint8_t, kCoordinatorCommandBytes> canonical{};
   EncodeCommand(decoded, canonical);
   if (!std::equal(bytes.begin(), bytes.end(), canonical.begin()))
     return CodecError::InvalidValue;

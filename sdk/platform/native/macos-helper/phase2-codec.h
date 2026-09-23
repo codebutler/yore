@@ -96,6 +96,7 @@ CodecError ComputeSlotLayout(uint32_t width, uint32_t height,
 
 struct SurfaceOffer {
   uint64_t surfaceGeneration = 0;
+  uint64_t geometryRevision = 0;
   uint64_t logicalWidthBits = 0;
   uint64_t logicalHeightBits = 0;
   uint64_t scaleBits = 0;

@@ -170,6 +170,26 @@ try {
   const child = JSON.parse(await bounded(readFile(childEvidence, "utf8"), "child evidence"));
   const capture = await bounded(readFile(capturePath), "native surface capture");
   const slotsAfter = await slotFiles();
+  await bounded(
+    writeFile(
+      resolve(outputDirectory, `${suffix}-handoff.json`),
+      `${JSON.stringify(
+        {
+          schema: 1,
+          exitCode,
+          result,
+          child,
+          stdout: stdout.lines,
+          stderr: stderr.lines,
+          slotsBefore,
+          slotsAfter,
+        },
+        null,
+        2,
+      )}\n`,
+    ),
+    "failure-preserving handoff",
+  );
 
   assert.equal(exitCode, 0);
   assert.equal(
@@ -178,14 +198,26 @@ try {
       ? "graceful-bgra-resize-rejected-shutdown"
       : "graceful-bgra-session-shutdown",
   );
-  assert.equal(result.verifiedFrames, injectAllocationFailure ? 1 : 3);
+  assert.ok(result.verifiedFrames >= (injectAllocationFailure ? 1 : 3));
   assert.equal(result.checksumMismatches, 0);
-  assert.equal(result.frameReleases, injectAllocationFailure ? 1 : 3);
-  assert.equal(result.surfaceOffers, 2);
+  assert.equal(result.frameReleases, result.verifiedFrames);
+  assert.ok(result.surfaceOffers >= 2);
   assert.equal(result.surfaceRejections, injectAllocationFailure ? 1 : 0);
-  assert.equal(result.surfaceRetirements, injectAllocationFailure ? 1 : 2);
-  assert.equal(result.framesPresented, injectAllocationFailure ? 1 : 3);
-  assert.equal(result.sharedReadCompletions, injectAllocationFailure ? 1 : 3);
+  assert.equal(result.surfaceRetirements + result.surfaceRejections, result.surfaceOffers);
+  assert.equal(
+    result.verifiedFrames,
+    result.framesPresented +
+      result.preparationFailures +
+      result.supersededFrames +
+      result.staleFrameDiscards,
+  );
+  assert.equal(
+    result.sharedReadCompletions,
+    result.framesPresented +
+      result.staleAfterCopyDiscards +
+      result.stalePreparedDiscards +
+      result.staleBeforeInstallDiscards,
+  );
   assert.equal(result.liveIdleWindowMilliseconds >= 250, !injectAllocationFailure);
   assert.equal(result.liveIdleCommitGrowth, 0);
   assert.equal(result.liveIdlePresentationGrowth, 0);
@@ -194,6 +226,7 @@ try {
   assert.equal(result.adapterOwnedBytes, 0);
   assert.equal(result.capturedView, true);
   assert.equal(result.oldImageRetainedAfterOfferRejection, injectAllocationFailure);
+  assert.equal(result.resizeCoordinationClearedAfterOfferRejection, injectAllocationFailure);
   if (injectAllocationFailure) {
     assert.equal(result.topLeftRgba[3], 255);
     assert.equal(result.bottomLeftRgba[3], 255);
@@ -208,12 +241,15 @@ try {
   assert.equal(child.calculator.buttonCount, 19);
   assert.deepEqual(child.calculator.fontRoles, ["ui", "mono", "display"]);
   assert.equal(child.canvasKit.version, "0.42.0");
-  assert.equal(child.session.acceptedFrames, injectAllocationFailure ? 1 : 3);
-  assert.equal(child.session.renderAttempts, injectAllocationFailure ? 1 : 3);
-  assert.equal(child.session.resizeActivations, injectAllocationFailure ? 0 : 1);
+  assert.equal(child.session.acceptedFrames, result.verifiedFrames);
+  assert.equal(child.session.renderAttempts, child.session.acceptedFrames);
+  assert.ok(child.session.resizeActivations >= (injectAllocationFailure ? 0 : 1));
   assert.equal(child.session.surfaceRejections, injectAllocationFailure ? 1 : 0);
   assert.equal(child.session.allocationFailureInjected, injectAllocationFailure);
-  assert.equal(child.session.retirements, injectAllocationFailure ? 1 : 2);
+  assert.equal(
+    child.session.retirements + child.session.surfaceRejections,
+    child.session.surfaceOffers,
+  );
   assert.ok(child.session.heartbeat >= 5);
   assert.ok(child.session.schedulerAdvanceCalls >= 5);
   assert.ok(child.session.schedulerAdvancedMilliseconds >= (injectAllocationFailure ? 0 : 200));

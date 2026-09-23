@@ -58,6 +58,36 @@ bool PatternPresentationBridge::TakeSupervisor(SurfaceEvent *value) {
   return true;
 }
 
+bool PatternPresentationBridge::QueueInput(
+    input::integration::RawValue value) {
+  return input_.TryPush(value);
+}
+
+bool PatternPresentationBridge::TakeInput(
+    input::integration::RawValue *value) {
+  return input_.TryPop(value);
+}
+
+bool PatternPresentationBridge::inputOverflowed() const {
+  return input_.overflowed();
+}
+
+bool PatternPresentationBridge::RequestInputFixture() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (stopping_ || inputFixtureRequested_)
+    return false;
+  inputFixtureRequested_ = true;
+  return true;
+}
+
+bool PatternPresentationBridge::TakeInputFixtureRequest() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!inputFixtureRequested_)
+    return false;
+  inputFixtureRequested_ = false;
+  return true;
+}
+
 void PatternPresentationBridge::RequestStop(PresentationStopReason reason) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (stopReason_ != PresentationStopReason::None ||

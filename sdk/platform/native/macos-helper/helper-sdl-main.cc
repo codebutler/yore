@@ -30,6 +30,12 @@ struct Options {
   bool injectCloseWhilePreparePending = false;
   bool injectQuitWhileInstallPending = false;
   bool occludedNoDraw = false;
+  bool nativeInputFixture = false;
+  bool injectSurfaceQueryFailure = false;
+  bool injectDifferingResizeSupersession = false;
+  bool supersedeFirstResizeRequest = false;
+  yore::native::phase2::helper::StaleFrameFixturePhase staleFrameFixture =
+      yore::native::phase2::helper::StaleFrameFixturePhase::None;
 };
 
 bool ParseUnsigned(const char *text, uint64_t *value) {
@@ -77,6 +83,39 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
       options->injectQuitWhileInstallPending = true;
     } else if (argument == "--phase2-occluded-no-draw") {
       options->occludedNoDraw = true;
+    } else if (argument == "--phase2-native-input-fixture") {
+      options->nativeInputFixture = true;
+    } else if (argument == "--phase2-inject-surface-query-failure") {
+      options->injectSurfaceQueryFailure = true;
+    } else if (argument ==
+               "--phase2-inject-differing-resize-supersession") {
+      options->injectDifferingResizeSupersession = true;
+    } else if (argument == "--phase2-supersede-first-resize-request") {
+      options->supersedeFirstResizeRequest = true;
+    } else if (argument == "--phase2-inject-stale-before-copy") {
+      if (options->staleFrameFixture != yore::native::phase2::helper::
+                                             StaleFrameFixturePhase::None) {
+        *error = "Only one stale-frame fixture phase may be selected";
+        return false;
+      }
+      options->staleFrameFixture =
+          yore::native::phase2::helper::StaleFrameFixturePhase::BeforeCopy;
+    } else if (argument == "--phase2-inject-stale-after-copy") {
+      if (options->staleFrameFixture != yore::native::phase2::helper::
+                                             StaleFrameFixturePhase::None) {
+        *error = "Only one stale-frame fixture phase may be selected";
+        return false;
+      }
+      options->staleFrameFixture =
+          yore::native::phase2::helper::StaleFrameFixturePhase::AfterCopy;
+    } else if (argument == "--phase2-inject-stale-before-install") {
+      if (options->staleFrameFixture != yore::native::phase2::helper::
+                                             StaleFrameFixturePhase::None) {
+        *error = "Only one stale-frame fixture phase may be selected";
+        return false;
+      }
+      options->staleFrameFixture =
+          yore::native::phase2::helper::StaleFrameFixturePhase::BeforeInstall;
     } else {
       *error = "unknown or incomplete option: " + argument;
       return false;
@@ -131,6 +170,10 @@ void Finish(AppState *state) {
     state->result.adapterOwnedBytes = state->surface->ownedBytes();
     state->result.peakAdapterOwnedBytes = state->surface->peakOwnedBytes();
     state->result.adapterOwnedLimitBytes = state->surface->ownedLimitBytes();
+    state->result.geometryConsistencyCorrections =
+        state->surface->geometryConsistencyCorrections();
+    state->result.differingGeometryFixtureChanges =
+        state->surface->differingGeometryFixtureChanges();
     state->result.lockRequiredCopyExercised =
         state->surface->exercisedLockRequiredCopy();
     state->result.stopEventInjected = state->surface->injectedStopEvent();
@@ -203,6 +246,14 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
       state->options.injectCloseWhilePreparePending;
   surfaceOptions.injectQuitWhileInstallPending =
       state->options.injectQuitWhileInstallPending;
+  surfaceOptions.injectSurfaceQueryFailure =
+      state->options.injectSurfaceQueryFailure;
+  surfaceOptions.supersedeFirstResizeRequest =
+      state->options.supersedeFirstResizeRequest;
+  surfaceOptions.staleFrameFixture = state->options.staleFrameFixture;
+  if (state->options.injectDifferingResizeSupersession)
+    surfaceOptions.differingGeometryFixture = yore::native::phase2::helper::
+        DifferingGeometryFixture::BeforeInstallThenBeforeCopy;
   state->surface = yore::native::phase2::helper::PatternSdlSurface::Create(
       state->presentation, surfaceOptions, &error);
   if (!state->surface) {
@@ -225,10 +276,15 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
           raw->options.injectResizePreparationFailure;
       options.injectInstallationFailure = raw->options.injectUpdateFailure;
       options.occludedNoDraw = raw->options.occludedNoDraw;
+      options.nativeInputFixture = raw->options.nativeInputFixture;
       if (raw->options.phase2Pattern) {
         yore::native::phase2::helper::PatternOptions pattern;
         static_cast<yore::native::phase2::helper::BgraSurfaceSessionOptions &>(
             pattern) = options;
+        pattern.disableResizeTargetRetry =
+            raw->options.injectDifferingResizeSupersession;
+        pattern.fixture.captureLatestReplacementGeometry =
+            raw->options.injectDifferingResizeSupersession;
         raw->result = yore::native::phase2::helper::RunPatternSupervisor(
             pattern, bunPath, scriptPath, addonPath);
       } else {
@@ -237,6 +293,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
         options.fixture.resizeAfterFirstGeneration = true;
         options.fixture.resizedLogicalWidth = 384;
         options.fixture.resizedLogicalHeight = 544;
+        options.fixture.resizeTargetRetryLimit = 2;
         options.fixture.captureAfterSecondGeneration = true;
         options.fixture.shutdownAfterCapture = true;
         options.fixture.liveIdleObservationMilliseconds = 250;

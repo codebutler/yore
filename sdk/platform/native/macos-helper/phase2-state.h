@@ -27,9 +27,39 @@ enum class StateError {
   ConsumersRemain,
   ReleasesRemain,
   NonmonotonicGeneration,
+  GenerationExhausted,
+  NonmonotonicRevision,
+  RevisionMismatch,
 };
 
 const char *StateErrorName(StateError error);
+
+/** Monotonic private wire-generation source. Zero is reserved and marks
+ * exhaustion after UINT64_MAX has been issued; wraparound is never allowed. */
+class MonotonicGenerationSource {
+public:
+  explicit MonotonicGenerationSource(uint64_t first = 1) : next_(first) {}
+  std::optional<uint64_t> Take();
+  bool exhausted() const { return next_ == 0; }
+
+private:
+  uint64_t next_ = 1;
+};
+
+/** Single-value coalescing mailbox for geometry revisions. This is the actual
+ * supervisor policy primitive: newer observations replace older pending work,
+ * while confirmation must name the exact latest revision. */
+class LatestRevisionQueue {
+public:
+  StateError Observe(uint64_t revision);
+  StateError Confirm(uint64_t revision);
+  std::optional<uint64_t> pending() const { return pending_; }
+  uint64_t highWater() const { return highWater_; }
+
+private:
+  uint64_t highWater_ = 0;
+  std::optional<uint64_t> pending_;
+};
 
 struct CopyLease {
   uint64_t token = 0;

@@ -1,4 +1,5 @@
 #include "native-input-codec.h"
+#include "native-input-integration.h"
 #include "native-input-sdl.h"
 #include "native-input-state.h"
 
@@ -123,7 +124,7 @@ void ActivateAndResync(input::HostInputCoordinator *host,
          input::StateError::None);
   Transfer(host, bun);
   input::CoordinatorCommand activation;
-  EXPECT(bun->AcknowledgeGeometryPublished(generation, &activation) ==
+  EXPECT(bun->AcknowledgeGeometryPublished(revision, generation, &activation) ==
          input::StateError::None);
   input::CoordinatorCommand decodedActivation;
   RoundTripCommand(activation, &decodedActivation);
@@ -134,7 +135,11 @@ void ActivateAndResync(input::HostInputCoordinator *host,
   EXPECT(!host->live());
   Transfer(host, bun);
   input::CoordinatorCommand resync;
-  EXPECT(bun->AcknowledgeResyncApplied(&resync) == input::StateError::None);
+  EXPECT(bun->AcknowledgeResyncApplied(bun->latestSnapshotToken() + 1,
+                                       &resync) ==
+         input::StateError::InvalidTransition);
+  EXPECT(bun->AcknowledgeResyncApplied(bun->latestSnapshotToken(), &resync) ==
+         input::StateError::None);
   input::CoordinatorCommand decodedResync;
   RoundTripCommand(resync, &decodedResync);
   EXPECT(bun->ConfirmCommandQueued(decodedResync) == input::StateError::None);
@@ -265,6 +270,74 @@ void TestCodecBoundsAndCanonicalEncoding() {
          input::CodecError::InvalidValue);
 }
 
+void TestIngressAndTransportEnvelope() {
+  input::integration::NativeInputIngress ingress;
+  input::integration::RawValue raw;
+  raw.kind = input::integration::RawKind::Focus;
+  for (size_t index = 0;
+       index < input::integration::NativeInputIngress::kCapacity; index++) {
+    raw.timestampNanoseconds = index + 1;
+    raw.focused = index % 2 == 0;
+    EXPECT(ingress.TryPush(raw));
+  }
+  EXPECT(ingress.size() == input::integration::NativeInputIngress::kCapacity);
+  EXPECT(input::integration::NativeInputIngress::kMaximumBytes ==
+         input::integration::NativeInputIngress::kCapacity *
+             sizeof(input::integration::RawValue));
+  EXPECT(!ingress.TryPush(raw));
+  EXPECT(ingress.overflowed());
+  for (size_t index = 0;
+       index < input::integration::NativeInputIngress::kCapacity; index++) {
+    input::integration::RawValue observed;
+    EXPECT(ingress.TryPop(&observed));
+    EXPECT(observed.timestampNanoseconds == index + 1);
+    EXPECT(observed.focused == (index % 2 == 0));
+  }
+  EXPECT(ingress.size() == 0);
+  EXPECT(!ingress.TryPush(raw));
+
+  input::InputBatch batch;
+  batch.session = 91;
+  batch.count = 1;
+  batch.events[0].kind = input::EventKind::GeometryObserved;
+  batch.events[0].epoch = 1;
+  batch.events[0].firstSequence = batch.events[0].lastSequence = 1;
+  batch.events[0].geometry = Geometry(1);
+  std::array<uint8_t, input::integration::kTransportBatchPayloadBytes> payload;
+  EXPECT(input::integration::EncodeTransportBatch(batch, &payload) ==
+         input::CodecError::None);
+  input::InputBatch decoded;
+  EXPECT(input::integration::DecodeTransportBatch(payload, &decoded) ==
+         input::CodecError::None);
+  EXPECT(decoded.session == batch.session && decoded.count == 1);
+  EXPECT(decoded.events[0].geometry.revision == 1);
+
+  const size_t encodedBytes = yore::native::transport::LoadU32(payload, 0);
+  EXPECT(encodedBytes <= input::integration::kMaximumEncodedBatchBytes);
+  payload[4 + encodedBytes] = 1;
+  EXPECT(input::integration::DecodeTransportBatch(payload, &decoded) ==
+         input::CodecError::InvalidValue);
+  payload[4 + encodedBytes] = 0;
+
+  yore::native::transport::Header header{
+      yore::native::transport::Phase2PatternPolicy().version(),
+      input::integration::kInputBatchMessageKind,
+      0,
+      static_cast<uint32_t>(payload.size()),
+      1,
+      1,
+      1,
+  };
+  yore::native::transport::Error transportError =
+      yore::native::transport::Error::IoError;
+  std::vector<uint8_t> envelope = yore::native::transport::EncodeEnvelope(
+      yore::native::transport::Phase2PatternPolicy(), header, payload,
+      &transportError);
+  EXPECT(transportError == yore::native::transport::Error::None);
+  EXPECT(envelope.size() ==
+         yore::native::transport::kHeaderBytes + payload.size());
+}
+
 void TestActivationBarrierAndCoalescing() {
   input::HostInputCoordinator host(101);
   input::BunInputCoordinator bun(101);
@@ -381,10 +454,11 @@ void TestBoundedLossAndExplicitResync() {
          input::PressedStatePolicy::AllReleased);
   Transfer(&host, &bun);
   input::CoordinatorCommand command;
-  EXPECT(bun.AcknowledgeResyncApplied(&command) ==
+  EXPECT(bun.AcknowledgeResyncApplied(bun.latestSnapshotToken(), &command) ==
          input::StateError::InvalidTransition);
   bun.ConfirmGlobalCancellationApplied();
-  EXPECT(bun.AcknowledgeResyncApplied(&command) == input::StateError::None);
+  EXPECT(bun.AcknowledgeResyncApplied(bun.latestSnapshotToken(), &command) ==
+         input::StateError::None);
   EXPECT(bun.ConfirmCommandQueued(command) == input::StateError::None);
   EXPECT(host.ReceiveCommand(command, 20) == input::StateError::None);
   EXPECT(host.live());
@@ -410,7 +484,7 @@ void TestGeometryReactivationAndStaleRejection() {
                                   0, Geometry(1, 32)};
   EXPECT(host.ReceiveCommand(stale, 22) == input::StateError::StaleGeometry);
   input::CoordinatorCommand activation;
-  EXPECT(bun.AcknowledgeGeometryPublished(32, &activation) ==
+  EXPECT(bun.AcknowledgeGeometryPublished(2, 32, &activation) ==
          input::StateError::None);
   EXPECT(bun.ConfirmCommandQueued(activation) == input::StateError::None);
   EXPECT(host.ReceiveCommand(activation, 23) == input::StateError::None);
@@ -419,14 +493,15 @@ void TestGeometryReactivationAndStaleRejection() {
   EXPECT(host.ObserveGeometry(Geometry(3), 24) == input::StateError::None);
   Transfer(&host, &bun);
   input::CoordinatorCommand resync;
-  EXPECT(bun.AcknowledgeResyncApplied(&resync) ==
+  EXPECT(bun.AcknowledgeResyncApplied(bun.latestSnapshotToken(), &resync) ==
          input::StateError::InvalidTransition);
-  EXPECT(bun.AcknowledgeGeometryPublished(33, &activation) ==
+  EXPECT(bun.AcknowledgeGeometryPublished(3, 33, &activation) ==
          input::StateError::None);
   EXPECT(bun.ConfirmCommandQueued(activation) == input::StateError::None);
   EXPECT(host.ReceiveCommand(activation, 25) == input::StateError::None);
   Transfer(&host, &bun);
-  EXPECT(bun.AcknowledgeResyncApplied(&resync) == input::StateError::None);
+  EXPECT(bun.AcknowledgeResyncApplied(bun.latestSnapshotToken(), &resync) ==
+         input::StateError::None);
   EXPECT(bun.ConfirmCommandQueued(resync) == input::StateError::None);
   EXPECT(host.ReceiveCommand(resync, 26) == input::StateError::None);
   Transfer(&host, &bun);
@@ -461,7 +536,8 @@ void TestPressedStateGatesResync() {
   Transfer(&host, &bun);
   bun.ConfirmGlobalCancellationApplied();
   input::CoordinatorCommand command;
-  EXPECT(bun.AcknowledgeResyncApplied(&command) == input::StateError::None);
+  EXPECT(bun.AcknowledgeResyncApplied(bun.latestSnapshotToken(), &command) ==
+         input::StateError::None);
   EXPECT(bun.ConfirmCommandQueued(command) == input::StateError::None);
   EXPECT(host.ReceiveCommand(command, 13) == input::StateError::None);
   Transfer(&host, &bun);
@@ -497,14 +573,14 @@ void TestCommandRetryAndCancellation() {
 
   input::CoordinatorCommand activationOne;
   input::CoordinatorCommand activationRetry;
-  EXPECT(bun.AcknowledgeGeometryPublished(51, &activationOne) ==
+  EXPECT(bun.AcknowledgeGeometryPublished(1, 51, &activationOne) ==
          input::StateError::None);
   // A nonblocking outbound queue rejection leaves the command owned here;
   // retry returns the exact same bytes and cannot silently advance state.
-  EXPECT(bun.AcknowledgeGeometryPublished(51, &activationRetry) ==
+  EXPECT(bun.AcknowledgeGeometryPublished(1, 51, &activationRetry) ==
          input::StateError::None);
   EXPECT(SameEncodedCommand(activationOne, activationRetry));
-  EXPECT(bun.AcknowledgeGeometryPublished(52, &activationRetry) ==
+  EXPECT(bun.AcknowledgeGeometryPublished(1, 52, &activationRetry) ==
          input::StateError::InvalidTransition);
 
   // A newer observed geometry cancels the unsent activation. Confirming the
@@ -513,7 +589,9 @@ void TestCommandRetryAndCancellation() {
   Transfer(&host, &bun);
   EXPECT(bun.ConfirmCommandQueued(activationOne) ==
          input::StateError::InvalidTransition);
-  EXPECT(bun.AcknowledgeGeometryPublished(52, &activationRetry) ==
+  EXPECT(bun.AcknowledgeGeometryPublished(1, 52, &activationRetry) ==
+         input::StateError::StaleGeometry);
+  EXPECT(bun.AcknowledgeGeometryPublished(2, 52, &activationRetry) ==
          input::StateError::None);
   EXPECT(bun.ConfirmCommandQueued(activationRetry) == input::StateError::None);
   EXPECT(host.ReceiveCommand(activationRetry, 4) == input::StateError::None);
@@ -521,8 +599,11 @@ void TestCommandRetryAndCancellation() {
 
   input::CoordinatorCommand resyncOne;
   input::CoordinatorCommand resyncRetry;
-  EXPECT(bun.AcknowledgeResyncApplied(&resyncOne) == input::StateError::None);
-  EXPECT(bun.AcknowledgeResyncApplied(&resyncRetry) == input::StateError::None);
+  EXPECT(bun.AcknowledgeResyncApplied(bun.latestSnapshotToken(), &resyncOne) ==
+         input::StateError::None);
+  EXPECT(bun.AcknowledgeResyncApplied(bun.latestSnapshotToken(),
+                                      &resyncRetry) ==
+         input::StateError::None);
   EXPECT(SameEncodedCommand(resyncOne, resyncRetry));
 
   // A physical-state change invalidates the helper snapshot. Once its newer
@@ -534,7 +615,9 @@ void TestCommandRetryAndCancellation() {
   Transfer(&host, &bun);
   EXPECT(bun.ConfirmCommandQueued(resyncOne) ==
          input::StateError::InvalidTransition);
-  EXPECT(bun.AcknowledgeResyncApplied(&resyncRetry) == input::StateError::None);
+  EXPECT(bun.AcknowledgeResyncApplied(bun.latestSnapshotToken(),
+                                      &resyncRetry) ==
+         input::StateError::None);
   EXPECT(!SameEncodedCommand(resyncOne, resyncRetry));
   EXPECT(bun.ConfirmCommandQueued(resyncRetry) == input::StateError::None);
   EXPECT(host.ReceiveCommand(resyncRetry, 7) == input::StateError::None);
@@ -548,12 +631,13 @@ void TestUnfocusedSynchronizedStateSuppressesInput() {
   EXPECT(host.ObserveGeometry(Geometry(1), 1) == input::StateError::None);
   Transfer(&host, &bun);
   input::CoordinatorCommand command;
-  EXPECT(bun.AcknowledgeGeometryPublished(71, &command) ==
+  EXPECT(bun.AcknowledgeGeometryPublished(1, 71, &command) ==
          input::StateError::None);
   EXPECT(bun.ConfirmCommandQueued(command) == input::StateError::None);
   EXPECT(host.ReceiveCommand(command, 2) == input::StateError::None);
   Transfer(&host, &bun);
-  EXPECT(bun.AcknowledgeResyncApplied(&command) == input::StateError::None);
+  EXPECT(bun.AcknowledgeResyncApplied(bun.latestSnapshotToken(), &command) ==
+         input::StateError::None);
   EXPECT(bun.ConfirmCommandQueued(command) == input::StateError::None);
   EXPECT(host.ReceiveCommand(command, 3) == input::StateError::None);
   Transfer(&host, &bun);
@@ -626,6 +710,35 @@ void TestExhaustionAndReceiverPoisoning() {
   EXPECT(bun.AcceptBatch(batch) == input::StateError::Terminal);
 }
 
+void TestGeometryActivationAdmission() {
+  input::integration::GeometryActivationCandidate candidate{
+      7, 7, 7, 3, 3, true, true, true};
+  EXPECT(input::integration::CanActivateGeometry(candidate));
+
+  candidate.observationsEnabled = false;
+  EXPECT(!input::integration::CanActivateGeometry(candidate));
+  candidate.observationsEnabled = true;
+
+  // Retirement keeps a mapping alive temporarily but closes activation.
+  candidate.producerActive = false;
+  EXPECT(!input::integration::CanActivateGeometry(candidate));
+  candidate.producerActive = true;
+
+  // A newer equal-size geometry is still a distinct identity. Width/height
+  // are absent by design; revision and generation alone reject the old one.
+  candidate.highestOfferedGeneration = 4;
+  EXPECT(!input::integration::CanActivateGeometry(candidate));
+  candidate.surfaceGeneration = 4;
+  candidate.offerRevision = 8;
+  candidate.observedRevision = 8;
+  EXPECT(!input::integration::CanActivateGeometry(candidate));
+  candidate.expectedRevision = 8;
+  EXPECT(input::integration::CanActivateGeometry(candidate));
+
+  candidate.surfaceAccepted = false;
+  EXPECT(!input::integration::CanActivateGeometry(candidate));
+}
+
 } // namespace
 
 int main() {
@@ -635,6 +748,8 @@ int main() {
   TestCodecBoundsAndCanonicalEncoding();
   currentTest = "activation-coalescing";
   TestActivationBarrierAndCoalescing();
+  currentTest = "ingress-transport-envelope";
+  TestIngressAndTransportEnvelope();
   currentTest = "loss-resync";
   TestBoundedLossAndExplicitResync();
   currentTest = "geometry-reactivation";
@@ -649,8 +764,16 @@ int main() {
   TestUnfocusedSynchronizedStateSuppressesInput();
   currentTest = "exhaustion";
   TestExhaustionAndReceiverPoisoning();
+  currentTest = "geometry-activation-admission";
+  TestGeometryActivationAdmission();
   std::printf("{\"status\":\"pass\",\"assertions\":%zu,"
-              "\"classification\":\"private-native-input-codec-state\"}\n",
+              "\"classification\":\"private-native-input-codec-state\","
+              "\"evidence\":[\"synthetic-coordinator-transaction\","
+              "\"pre-coordinator-ingress-overflow-terminal\","
+              "\"immutable-batch-queue-retry\","
+              "\"late-geometry-command-cancellation\","
+              "\"equal-size-new-revision-rejects-old-activation\","
+              "\"retiring-generation-rejects-activation\"]}\n",
               assertions);
   return 0;
 }

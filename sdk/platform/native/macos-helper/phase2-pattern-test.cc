@@ -18,8 +18,8 @@ namespace wire = yore::native::transport;
 namespace yore::native::phase2 {
 
 struct PatternPoolTestAccess {
-  static std::array<int, kSlotCount> OriginalDescriptors(
-      const PatternPool &pool) {
+  static std::array<int, kSlotCount>
+  OriginalDescriptors(const PatternPool &pool) {
     std::array<int, kSlotCount> result{};
     for (size_t index = 0; index < kSlotCount; index++)
       result[index] = pool.descriptors_[index].get();
@@ -61,6 +61,7 @@ phase2::SurfaceOffer MakeOffer(uint64_t generation, uint32_t width,
                                    static_cast<uint32_t>(getpagesize()),
                                    &layout) == phase2::CodecError::None);
   return {generation,
+          generation,
           std::bit_cast<uint64_t>(static_cast<double>(width) / scale),
           std::bit_cast<uint64_t>(static_cast<double>(height) / scale),
           std::bit_cast<uint64_t>(scale),

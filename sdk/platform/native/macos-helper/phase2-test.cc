@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include <array>
+#include <limits>
 #include <span>
 #include <string>
 #include <variant>
@@ -42,6 +43,7 @@ phase2::SurfaceOffer MakeOffer(uint64_t generation = 1) {
                                    static_cast<uint32_t>(getpagesize()),
                                    &layout) == phase2::CodecError::None);
   return {generation,
+          generation,
           std::bit_cast<uint64_t>(384.0),
           std::bit_cast<uint64_t>(544.0),
           std::bit_cast<uint64_t>(2.0),
@@ -92,7 +94,7 @@ void TestCodecsAndLayout() {
   phase2::CodecError error = phase2::CodecError::IoError;
   std::vector<uint8_t> encoded = phase2::EncodeSurfaceOffer(offer, &error);
   EXPECT(error == phase2::CodecError::None);
-  EXPECT(encoded.size() == 80);
+  EXPECT(encoded.size() == 88);
   EXPECT(encoded[0] == 7 && encoded[1] == 0);
   phase2::SurfaceOffer decoded;
   EXPECT(phase2::DecodeSurfaceOffer(encoded, &decoded) ==
@@ -110,11 +112,11 @@ void TestCodecsAndLayout() {
   encoded = phase2::EncodeSurfaceOffer(offer, &error);
   EXPECT(phase2::DecodeSurfaceOffer(std::span<const uint8_t>(encoded).first(10),
                                     &decoded) == phase2::CodecError::WrongSize);
-  encoded[79] = 1;
+  encoded[87] = 1;
   EXPECT(phase2::DecodeSurfaceOffer(encoded, &decoded) ==
          phase2::CodecError::InvalidValue);
-  encoded[79] = 0;
-  yore::native::transport::StoreU64(encoded, 24,
+  encoded[87] = 0;
+  yore::native::transport::StoreU64(encoded, 32,
                                     std::bit_cast<uint64_t>(__builtin_nan("")));
   EXPECT(phase2::DecodeSurfaceOffer(encoded, &decoded) ==
          phase2::CodecError::InvalidValue);
@@ -418,6 +420,141 @@ void TestPendingCancellationAndTeardown() {
   EXPECT(helper.ReceiveSurfaceReleased(12) == phase2::StateError::None);
 }
 
+void TestGeometrySupersessionOwnership() {
+  phase2::LatestRevisionQueue revisions;
+  EXPECT(revisions.Observe(1) == phase2::StateError::None);
+  for (uint64_t revision = 2; revision <= 128; revision++)
+    EXPECT(revisions.Observe(revision) == phase2::StateError::None);
+  EXPECT(revisions.pending() == 128);
+  EXPECT(revisions.Confirm(127) == phase2::StateError::RevisionMismatch);
+  EXPECT(revisions.pending() == 128);
+  EXPECT(revisions.Confirm(128) == phase2::StateError::None);
+  EXPECT(!revisions.pending().has_value());
+  EXPECT(revisions.Observe(128) ==
+         phase2::StateError::NonmonotonicRevision);
+  EXPECT(revisions.Observe(127) ==
+         phase2::StateError::NonmonotonicRevision);
+
+  phase2::MonotonicGenerationSource generations;
+  EXPECT(generations.Take() == 1);
+  EXPECT(generations.Take() == 2);
+  EXPECT(generations.Take() == 3);
+  phase2::MonotonicGenerationSource lastGeneration(
+      std::numeric_limits<uint64_t>::max());
+  EXPECT(lastGeneration.Take() == std::numeric_limits<uint64_t>::max());
+  EXPECT(lastGeneration.exhausted());
+  EXPECT(!lastGeneration.Take().has_value());
+
+  // A producer copy that crossed a retirement request is still published and
+  // released through the ordered handshake; it is never silently abandoned.
+  phase2::ProducerGeneration crossedProducer(2);
+  auto crossedLease = crossedProducer.BeginCopy();
+  EXPECT(crossedLease.has_value());
+  EXPECT(crossedProducer.RequestRetire(
+             phase2::RetireReason::PendingCancelled) ==
+         phase2::StateError::None);
+  phase2::BoundedCommitQueue crossedCommits(1);
+  bool accepted = false;
+  EXPECT(crossedProducer.Publish(*crossedLease, 1, &crossedCommits,
+                                 &accepted) == phase2::StateError::None);
+  EXPECT(accepted);
+  EXPECT(ConfirmCommitEnqueued(&crossedCommits).surfaceGeneration == 2);
+  phase2::BoundedProducerLifecycleQueue crossedLifecycle(2);
+  EXPECT(crossedProducer.QueueRetireReady(crossedCommits,
+                                          &crossedLifecycle) ==
+         phase2::StateError::None);
+  phase2::RetireValue crossedReady =
+      std::get<phase2::RetireValue>(*crossedLifecycle.Front());
+  EXPECT(crossedReady.lastAcceptedFrameSequence == 1);
+  EXPECT(crossedProducer.ConfirmLifecycleEnqueued(&crossedLifecycle) ==
+         phase2::StateError::None);
+  EXPECT(crossedProducer.ReceiveSurfaceRetire(crossedReady) ==
+         phase2::StateError::ReleasesRemain);
+  EXPECT(crossedProducer.ReceiveRelease(
+             {2, 1, crossedLease->slot, phase2::ReleaseDisposition::Stale}) ==
+         phase2::StateError::None);
+  EXPECT(crossedProducer.ReceiveSurfaceRetire(crossedReady) ==
+         phase2::StateError::None);
+
+  // A descriptor offer rejected while its helper-side retirement crosses the
+  // stream keeps a producer tombstone until the same ordered lifecycle has
+  // completed, even though it never accepted a frame or retained a mapping.
+  phase2::ProducerGeneration crossedReject(3);
+  EXPECT(crossedReject.RequestRetire(
+             phase2::RetireReason::PendingCancelled) ==
+         phase2::StateError::None);
+  phase2::BoundedCommitQueue noRejectedCommits(1);
+  phase2::BoundedProducerLifecycleQueue rejectedLifecycle(1);
+  EXPECT(crossedReject.QueueRetireReady(noRejectedCommits,
+                                         &rejectedLifecycle) ==
+         phase2::StateError::None);
+  phase2::RetireValue rejectedReady =
+      std::get<phase2::RetireValue>(*rejectedLifecycle.Front());
+  EXPECT(rejectedReady.lastAcceptedFrameSequence == 0);
+  EXPECT(crossedReject.ConfirmLifecycleEnqueued(&rejectedLifecycle) ==
+         phase2::StateError::None);
+  EXPECT(crossedReject.ReceiveSurfaceRetire(rejectedReady) ==
+         phase2::StateError::None);
+  EXPECT(crossedReject.QueueSurfaceReleasedAfterUnmap(&rejectedLifecycle) ==
+         phase2::StateError::None);
+  EXPECT(crossedReject.ConfirmLifecycleEnqueued(&rejectedLifecycle) ==
+         phase2::StateError::None);
+  EXPECT(crossedReject.released());
+
+  // G1 remains a zero-shared-consumer visual fallback while a published but
+  // not-yet-accepted G2 is cancelled. G3 cannot be admitted until G2's normal
+  // retire/release handshake has fully removed its mapping.
+  phase2::HelperSurfaceState helper;
+  EXPECT(helper.Offer(1) == phase2::StateError::None);
+  EXPECT(helper.AcceptOffer(1) == phase2::StateError::None);
+  phase2::FrameCommit fallback{1, 1, 0};
+  EXPECT(helper.ReceiveCommit(fallback) == phase2::StateError::None);
+  EXPECT(helper.RetainConsumer(fallback) == phase2::StateError::None);
+  EXPECT(helper.InstallCurrent(fallback) == phase2::StateError::None);
+  EXPECT(helper.DropConsumer(fallback) == phase2::StateError::None);
+
+  EXPECT(helper.Offer(2) == phase2::StateError::None);
+  EXPECT(helper.RequestRetire(2, phase2::RetireReason::PendingCancelled) ==
+         phase2::StateError::None);
+  EXPECT(helper.AcceptOffer(2) == phase2::StateError::StaleFrame);
+  phase2::HelperOutbound outbound = ConfirmHelperOutbound(&helper);
+  EXPECT(std::holds_alternative<phase2::RetireRequestValue>(outbound));
+  EXPECT(helper.ReceiveCommit({2, 1, 0}) == phase2::StateError::None);
+  EXPECT(helper.Offer(3) == phase2::StateError::GenerationLimit);
+  EXPECT(helper.ReceiveRetireReady(
+             {2, 1, phase2::RetireReason::PendingCancelled}) ==
+         phase2::StateError::None);
+  EXPECT(helper.QueueSurfaceRetire(2) == phase2::StateError::None);
+  outbound = ConfirmHelperOutbound(&helper);
+  ExpectRelease(outbound, 2, 1, phase2::ReleaseDisposition::Stale);
+  EXPECT(helper.ReceiveSurfaceReleased(2) ==
+         phase2::StateError::InvalidTransition);
+  outbound = ConfirmHelperOutbound(&helper);
+  EXPECT(std::holds_alternative<phase2::RetireValue>(outbound));
+  EXPECT(helper.ReceiveSurfaceReleased(2) == phase2::StateError::None);
+  EXPECT(helper.mappedGenerations() == 1);
+  EXPECT(helper.Offer(3) == phase2::StateError::None);
+  EXPECT(helper.AcceptOffer(3) == phase2::StateError::None);
+
+  // Queue admission is transactional: a full lifecycle queue does not mark
+  // the second generation retiring, and retry after drain succeeds once.
+  phase2::HelperSurfaceState backpressured(1);
+  EXPECT(backpressured.Offer(10) == phase2::StateError::None);
+  EXPECT(backpressured.AcceptOffer(10) == phase2::StateError::None);
+  EXPECT(backpressured.Offer(11) == phase2::StateError::None);
+  EXPECT(backpressured.AcceptOffer(11) == phase2::StateError::None);
+  EXPECT(backpressured.RequestRetire(
+             10, phase2::RetireReason::Replaced) ==
+         phase2::StateError::None);
+  EXPECT(backpressured.RequestRetire(
+             11, phase2::RetireReason::PendingCancelled) ==
+         phase2::StateError::QueueFull);
+  ConfirmHelperOutbound(&backpressured);
+  EXPECT(backpressured.RequestRetire(
+             11, phase2::RetireReason::PendingCancelled) ==
+         phase2::StateError::None);
+}
+
 void TestHelperQueueAtomicity() {
   phase2::HelperSurfaceState helper(1);
   EXPECT(helper.Offer(41) == phase2::StateError::None);
@@ -686,6 +823,7 @@ int main() {
   TestProducerTransaction();
   TestConsumerAndRetirementLifetime();
   TestPendingCancellationAndTeardown();
+  TestGeometrySupersessionOwnership();
   TestHelperQueueAtomicity();
   TestConsumerDropBackpressure();
   TestZeroConsumerCurrentReplacement();
@@ -699,6 +837,9 @@ int main() {
       "\"irreversible-consumer-drop\",\"release-backpressure-retry\","
       "\"downstream-enqueue-confirmation\",\"retire-ordering\","
       "\"generation-cap\",\"generation-highwater\","
+      "\"generation-exhaustion\",\"geometry-storm-coalescing\","
+       "\"g1-g2-g3-supersession\",\"crossing-accept-retire\","
+       "\"crossing-reject-retire\","
       "\"bounded-slot-reuse\",\"pending-cancel\","
       "\"teardown-without-draw\",\"real-stream-scm-rights\","
       "\"descriptor-cloexec\",\"descriptor-failure-close\","

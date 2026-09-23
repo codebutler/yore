@@ -1,5 +1,7 @@
 #include "phase2-pattern-addon.h"
 
+#include "native-input-integration.h"
+#include "native-input-state.h"
 #include "phase2-pattern.h"
 #include "phase2-state.h"
 #include "protocol.h"
@@ -58,6 +60,13 @@ struct ProducerPool {
   bool surfaceReleasedPending = false;
 };
 
+struct RejectedProducer {
+  explicit RejectedProducer(uint64_t generation) : producer(generation) {}
+  ProducerGeneration producer;
+  bool retireReadyPending = false;
+  bool surfaceReleasedPending = false;
+};
+
 struct PatternTransportState {
   int descriptor = -1;
   bool disposed = false;
@@ -79,6 +88,7 @@ struct PatternTransportState {
   uint64_t fixtureIdleGeneration = 0;
   bool fixtureIdleBegun = false;
   bool fixtureInvalidationDelivered = false;
+  bool inputObservationsEnabled = false;
   uint64_t mappedBytes = 0;
   std::array<uint8_t, 16> nonce{};
   wire::ExactSocketReader reader{wire::Phase2PatternPolicy()};
@@ -86,6 +96,8 @@ struct PatternTransportState {
   BoundedCommitQueue commits{kCommitQueueCapacity};
   BoundedProducerLifecycleQueue lifecycle{kLifecycleQueueCapacity};
   std::map<uint64_t, std::unique_ptr<ProducerPool>> pools;
+  std::map<uint64_t, std::unique_ptr<RejectedProducer>> rejectedPools;
+  std::unique_ptr<input::BunInputCoordinator> inputCoordinator;
 };
 
 void Throw(napi_env env, const char *code, const std::string &message) {
@@ -154,8 +166,8 @@ bool ReadUint32(napi_env env, napi_value value, uint32_t *result) {
   napi_valuetype type = napi_undefined;
   double number = 0;
   if (!result || napi_typeof(env, value, &type) != napi_ok ||
-      type != napi_number || napi_get_value_double(env, value, &number) !=
-                                 napi_ok ||
+      type != napi_number ||
+      napi_get_value_double(env, value, &number) != napi_ok ||
       !std::isfinite(number) || std::floor(number) != number || number < 0 ||
       number > UINT32_MAX)
     return false;
@@ -188,8 +200,9 @@ bool ReadExclusiveUint8Array(napi_env env, napi_value value,
   if (napi_is_arraybuffer(env, backing, &arrayBuffer) != napi_ok ||
       !arrayBuffer ||
       napi_is_detached_arraybuffer(env, backing, &detached) != napi_ok ||
-      detached || napi_get_arraybuffer_info(env, backing, &backingData,
-                                             &backingLength) != napi_ok ||
+      detached ||
+      napi_get_arraybuffer_info(env, backing, &backingData, &backingLength) !=
+          napi_ok ||
       byteOffset > backingLength || elementCount > backingLength - byteOffset)
     return false;
   if (!backingData)
@@ -231,6 +244,8 @@ void CloseState(PatternTransportState *state) {
     return;
   state->disposed = true;
   state->pools.clear();
+  state->rejectedPools.clear();
+  state->inputCoordinator.reset();
   state->mappedBytes = 0;
   if (state->descriptor >= 0)
     close(state->descriptor);
@@ -357,7 +372,33 @@ bool DrainPending(napi_env env, PatternTransportState *state) {
     (void)generation;
   }
 
+  for (auto &[generation, value] : state->rejectedPools) {
+    if (!value->retireReadyPending)
+      continue;
+    StateError queued =
+        value->producer.QueueRetireReady(state->commits, &state->lifecycle);
+    if (queued == StateError::None)
+      value->retireReadyPending = false;
+    else if (queued != StateError::QueueFull)
+      return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
+                    StateErrorName(queued)) != nullptr;
+    (void)generation;
+  }
+
   for (auto &[generation, value] : state->pools) {
+    if (!value->surfaceReleasedPending)
+      continue;
+    StateError queued =
+        value->producer.QueueSurfaceReleasedAfterUnmap(&state->lifecycle);
+    if (queued == StateError::None)
+      value->surfaceReleasedPending = false;
+    else if (queued != StateError::QueueFull)
+      return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
+                    StateErrorName(queued)) != nullptr;
+    (void)generation;
+  }
+
+  for (auto &[generation, value] : state->rejectedPools) {
     if (!value->surfaceReleasedPending)
       continue;
     StateError queued =
@@ -405,13 +446,22 @@ bool DrainPending(napi_env env, PatternTransportState *state) {
       return Poison(env, state, "ERR_NATIVE_PATTERN_PROTOCOL",
                     wire::ErrorName(queued)) != nullptr;
     auto found = state->pools.find(generation);
-    if (found == state->pools.end() ||
-        found->second->producer.ConfirmLifecycleEnqueued(&state->lifecycle) !=
+    auto rejected = state->rejectedPools.find(generation);
+    ProducerGeneration *producer =
+        found != state->pools.end()
+            ? &found->second->producer
+            : (rejected != state->rejectedPools.end()
+                   ? &rejected->second->producer
+                   : nullptr);
+    if (!producer ||
+        producer->ConfirmLifecycleEnqueued(&state->lifecycle) !=
             StateError::None)
       return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
                     "Could not confirm queued lifecycle value") != nullptr;
-    if (found->second->producer.released())
+    if (found != state->pools.end() && producer->released())
       state->pools.erase(found);
+    else if (rejected != state->rejectedPools.end() && producer->released())
+      state->rejectedPools.erase(rejected);
   }
   return FlushOrPoison(env, state);
 }
@@ -425,8 +475,124 @@ bool AppendEvent(napi_env env, napi_value events, uint32_t *index,
                "Could not append event");
 }
 
+bool EmitGeometry(napi_env env, napi_value value,
+                  const input::GeometryIdentity &geometry) {
+  return SetBigInt(env, value, "revision", geometry.revision) &&
+         SetBigInt(env, value, "surfaceGeneration",
+                   geometry.surfaceGeneration) &&
+         SetNumber(env, value, "logicalWidth", geometry.logicalWidth) &&
+         SetNumber(env, value, "logicalHeight", geometry.logicalHeight) &&
+         SetNumber(env, value, "scale", geometry.scale) &&
+         SetNumber(env, value, "pixelWidth", geometry.pixelWidth) &&
+         SetNumber(env, value, "pixelHeight", geometry.pixelHeight);
+}
+
+bool EmitInputValue(napi_env env, napi_value value,
+                    const input::InputEvent &event) {
+  if (!SetNumber(env, value, "kind", static_cast<uint16_t>(event.kind)) ||
+      !SetBigInt(env, value, "epoch", event.epoch) ||
+      !SetBigInt(env, value, "firstSequence", event.firstSequence) ||
+      !SetBigInt(env, value, "lastSequence", event.lastSequence) ||
+      !SetBigInt(env, value, "timestampNanoseconds",
+                 event.timestampNanoseconds))
+    return false;
+  switch (event.kind) {
+  case input::EventKind::GeometryObserved:
+  case input::EventKind::GeometryActivated:
+    return EmitGeometry(env, value, event.geometry);
+  case input::EventKind::Pointer:
+    return SetBigInt(env, value, "pointerId", event.pointer.pointerId) &&
+           SetNumber(env, value, "phase",
+                     static_cast<uint16_t>(event.pointer.phase)) &&
+           SetNumber(env, value, "pointerType",
+                     static_cast<uint16_t>(event.pointer.pointerType)) &&
+           SetNumber(env, value, "button", event.pointer.button) &&
+           SetNumber(env, value, "capture",
+                     static_cast<uint16_t>(event.pointer.capture)) &&
+           SetNumber(env, value, "buttons", event.pointer.buttons) &&
+           SetNumber(env, value, "modifiers", event.pointer.modifiers) &&
+           SetNumber(env, value, "x", event.pointer.x) &&
+           SetNumber(env, value, "y", event.pointer.y) &&
+           SetNumber(env, value, "deltaX", event.pointer.deltaX) &&
+           SetNumber(env, value, "deltaY", event.pointer.deltaY) &&
+           SetNumber(env, value, "pressure", event.pointer.pressure) &&
+           SetBool(env, value, "primary", event.pointer.primary) &&
+           SetNumber(env, value, "sampleCount", event.pointer.sampleCount);
+  case input::EventKind::Wheel:
+    return SetNumber(env, value, "x", event.wheel.x) &&
+           SetNumber(env, value, "y", event.wheel.y) &&
+           SetNumber(env, value, "deltaX", event.wheel.deltaX) &&
+           SetNumber(env, value, "deltaY", event.wheel.deltaY) &&
+           SetNumber(env, value, "unit",
+                     static_cast<uint16_t>(event.wheel.unit)) &&
+           SetNumber(env, value, "modifiers", event.wheel.modifiers) &&
+           SetNumber(env, value, "sampleCount", event.wheel.sampleCount);
+  case input::EventKind::Key:
+    return SetNumber(env, value, "phase",
+                     static_cast<uint16_t>(event.key.phase)) &&
+           SetNumber(env, value, "location",
+                     static_cast<uint16_t>(event.key.location)) &&
+           SetNumber(env, value, "scancode", event.key.scancode) &&
+           SetNumber(env, value, "keycode", event.key.keycode) &&
+           SetNumber(env, value, "raw", event.key.raw) &&
+           SetNumber(env, value, "modifiers", event.key.modifiers) &&
+           SetBool(env, value, "repeat", event.key.repeat);
+  case input::EventKind::Focus:
+    return SetBool(env, value, "focused", event.focus.focused);
+  case input::EventKind::PointerCapture:
+    return SetBigInt(env, value, "pointerId", event.capture.pointerId) &&
+           SetNumber(env, value, "capture",
+                     static_cast<uint16_t>(event.capture.state));
+  case input::EventKind::InputLoss:
+    return SetNumber(env, value, "reason",
+                     static_cast<uint16_t>(event.loss.reason)) &&
+           SetBigInt(env, value, "previousEpoch", event.loss.previousEpoch);
+  case input::EventKind::ResyncSnapshot:
+    return SetBigInt(env, value, "token", event.resync.token) &&
+           SetBool(env, value, "focused", event.resync.focused) &&
+           SetBool(env, value, "keyboardReleased",
+                   event.resync.keyboardReleased) &&
+           SetNumber(env, value, "pointerButtons",
+                     event.resync.pointerButtons) &&
+           SetNumber(env, value, "pressedStatePolicy",
+                     static_cast<uint16_t>(event.resync.policy)) &&
+           EmitGeometry(env, value, event.geometry);
+  case input::EventKind::ResyncComplete:
+    return SetBigInt(env, value, "token", event.resync.token) &&
+           EmitGeometry(env, value, event.geometry);
+  }
+  return false;
+}
+
+bool BuildInputBatchEvent(napi_env env, const input::InputBatch &batch,
+                          napi_value *event) {
+  napi_value observations;
+  if (!Check(env, napi_create_object(env, event),
+             "Could not allocate native input event") ||
+      !SetString(env, *event, "type", "native-input-batch") ||
+      !SetBigInt(env, *event, "session", batch.session) ||
+      !Check(env, napi_create_array_with_length(env, batch.count,
+                                                &observations),
+             "Could not allocate native input observations"))
+    return false;
+  for (uint32_t index = 0; index < batch.count; index++) {
+    napi_value observation;
+    if (!Check(env, napi_create_object(env, &observation),
+               "Could not allocate native input observation") ||
+        !EmitInputValue(env, observation, batch.events[index]) ||
+        !Check(env, napi_set_element(env, observations, index, observation),
+               "Could not append native input observation"))
+      return false;
+  }
+  return Check(env,
+               napi_set_named_property(env, *event, "observations",
+                                       observations),
+               "Could not attach native input observations");
+}
+
 bool EmitOffer(napi_env env, napi_value event, const SurfaceOffer &offer) {
   return SetBigInt(env, event, "generation", offer.surfaceGeneration) &&
+         SetBigInt(env, event, "geometryRevision", offer.geometryRevision) &&
          SetNumber(env, event, "width", offer.layout.width) &&
          SetNumber(env, event, "height", offer.layout.height) &&
          SetNumber(env, event, "rowBytes", offer.layout.rowBytes) &&
@@ -454,6 +620,20 @@ bool QueueReject(napi_env env, PatternTransportState *state,
   return true;
 }
 
+bool RetainRejectedProducer(napi_env env, PatternTransportState *state,
+                            uint64_t generation) {
+  try {
+    auto value = std::make_unique<RejectedProducer>(generation);
+    if (!state->rejectedPools.emplace(generation, std::move(value)).second)
+      return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
+                    "Duplicate rejected surface generation") != nullptr;
+  } catch (const std::bad_alloc &) {
+    return Poison(env, state, "ERR_NATIVE_PATTERN_CAPACITY",
+                  "Could not retain rejected surface lifecycle") != nullptr;
+  }
+  return true;
+}
+
 bool HandleEnvelope(napi_env env, PatternTransportState *state,
                     wire::InboundEnvelope inbound, napi_value events,
                     uint32_t *eventIndex) {
@@ -468,12 +648,18 @@ bool HandleEnvelope(napi_env env, PatternTransportState *state,
         !inbound.descriptors.empty())
       return Poison(env, state, "ERR_NATIVE_PATTERN_PROTOCOL",
                     "Invalid initial helper hello") != nullptr;
+    std::unique_ptr<input::BunInputCoordinator> inputCoordinator(
+        new (std::nothrow) input::BunInputCoordinator(header.session));
+    if (!inputCoordinator || inputCoordinator->terminal())
+      return Poison(env, state, "ERR_NATIVE_PATTERN_CAPACITY",
+                    "Could not create native input coordinator") != nullptr;
     state->session = header.session;
     state->transportGeneration = header.generation;
     state->lastInboundSequence = header.sequence;
     state->helperPid = wire::LoadU32(inbound.envelope.payload, 16);
     std::copy_n(inbound.envelope.payload.begin(), state->nonce.size(),
                 state->nonce.begin());
+    state->inputCoordinator = std::move(inputCoordinator);
     state->helloReceived = true;
     napi_value event;
     return AppendEvent(env, events, eventIndex, "hello", &event) &&
@@ -502,6 +688,8 @@ bool HandleEnvelope(napi_env env, PatternTransportState *state,
     uint64_t poolBytes = offer.layout.mappingBytes * kSlotCount;
     if (state->pools.size() >= 2 ||
         poolBytes > kMaximumMappedBytes - state->mappedBytes) {
+      if (!RetainRejectedProducer(env, state, offer.surfaceGeneration))
+        return false;
       if (!QueueReject(env, state, offer.surfaceGeneration,
                        SurfaceRejectReason::CapacityExceeded))
         return false;
@@ -520,6 +708,8 @@ bool HandleEnvelope(napi_env env, PatternTransportState *state,
       SurfaceRejectReason reason = adopted == CodecError::AtomicUnsupported
                                        ? SurfaceRejectReason::AtomicUnsupported
                                        : SurfaceRejectReason::MappingFailed;
+      if (!RetainRejectedProducer(env, state, offer.surfaceGeneration))
+        return false;
       if (!QueueReject(env, state, offer.surfaceGeneration, reason))
         return false;
       if (!AppendEvent(env, events, eventIndex, "surface-rejected", &event) ||
@@ -544,6 +734,39 @@ bool HandleEnvelope(napi_env env, PatternTransportState *state,
   if (!inbound.descriptors.empty())
     return Poison(env, state, "ERR_NATIVE_PATTERN_PROTOCOL",
                   "Unexpected descriptors on pattern value") != nullptr;
+
+  if (header.kind == input::integration::kInputBatchMessageKind) {
+    input::InputBatch batch;
+    input::CodecError decoded =
+        input::integration::DecodeTransportBatch(inbound.envelope.payload,
+                                                 &batch);
+    if (decoded != input::CodecError::None || !state->inputCoordinator)
+      return Poison(env, state, "ERR_NATIVE_INPUT_CODEC",
+                    decoded == input::CodecError::None
+                        ? "Native input coordinator is unavailable"
+                        : input::CodecErrorName(decoded)) != nullptr;
+    napi_value inputEvent = nullptr;
+    if (state->inputObservationsEnabled &&
+        !BuildInputBatchEvent(env, batch, &inputEvent)) {
+      // The frame has already left the socket reader. Fail closed before the
+      // coordinator accepts it; replay cannot be made unambiguous.
+      CloseState(state);
+      return false;
+    }
+    input::StateError accepted = state->inputCoordinator->AcceptBatch(batch);
+    if (accepted != input::StateError::None)
+      return Poison(env, state, "ERR_NATIVE_INPUT_STATE",
+                    input::StateErrorName(accepted)) != nullptr;
+    if (state->inputObservationsEnabled &&
+        !Check(env, napi_set_element(env, events, (*eventIndex)++, inputEvent),
+               "Could not append accepted native input batch")) {
+      // Acceptance advanced the coordinator. Closing prevents JavaScript
+      // from retrying or continuing with an observation it did not receive.
+      CloseState(state);
+      return false;
+    }
+    return true;
+  }
 
   if (header.kind == static_cast<uint16_t>(MessageKind::FrameRelease)) {
     FrameRelease release;
@@ -599,14 +822,23 @@ bool HandleEnvelope(napi_env env, PatternTransportState *state,
     CodecError decoded =
         DecodeRetireRequest(inbound.envelope.payload, &request);
     auto found = state->pools.find(request.surfaceGeneration);
-    if (decoded != CodecError::None || found == state->pools.end() ||
-        found->second->producer.RequestRetire(request.reason) !=
-            StateError::None)
+    auto rejected = state->rejectedPools.find(request.surfaceGeneration);
+    ProducerGeneration *producer =
+        found != state->pools.end()
+            ? &found->second->producer
+            : (rejected != state->rejectedPools.end()
+                   ? &rejected->second->producer
+                   : nullptr);
+    if (decoded != CodecError::None || !producer ||
+        producer->RequestRetire(request.reason) != StateError::None)
       return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
                     decoded == CodecError::None
                         ? "Invalid retire request"
                         : CodecErrorName(decoded)) != nullptr;
-    found->second->retireReadyPending = true;
+    if (found != state->pools.end())
+      found->second->retireReadyPending = true;
+    else
+      rejected->second->retireReadyPending = true;
     return AppendEvent(env, events, eventIndex, "retire-request", &event) &&
            SetBigInt(env, event, "generation", request.surfaceGeneration) &&
            SetNumber(env, event, "reason",
@@ -616,17 +848,29 @@ bool HandleEnvelope(napi_env env, PatternTransportState *state,
     RetireValue retire;
     CodecError decoded = DecodeRetireValue(inbound.envelope.payload, &retire);
     auto found = state->pools.find(retire.surfaceGeneration);
-    if (decoded != CodecError::None || found == state->pools.end() ||
-        found->second->producer.ReceiveSurfaceRetire(retire) !=
-            StateError::None)
+    auto rejected = state->rejectedPools.find(retire.surfaceGeneration);
+    ProducerGeneration *producer =
+        found != state->pools.end()
+            ? &found->second->producer
+            : (rejected != state->rejectedPools.end()
+                   ? &rejected->second->producer
+                   : nullptr);
+    if (decoded != CodecError::None || !producer ||
+        producer->ReceiveSurfaceRetire(retire) != StateError::None)
       return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
                     decoded == CodecError::None
                         ? "Invalid surface retire"
                         : CodecErrorName(decoded)) != nullptr;
-    uint64_t releasedBytes = found->second->pool.mappedBytes();
-    found->second->pool.Reset();
-    state->mappedBytes -= releasedBytes;
-    found->second->surfaceReleasedPending = true;
+    if (found != state->pools.end()) {
+      uint64_t releasedBytes = found->second->pool.mappedBytes();
+      found->second->pool.Reset();
+      state->mappedBytes -= releasedBytes;
+      found->second->surfaceReleasedPending = true;
+    } else {
+      rejected->second->surfaceReleasedPending = true;
+    }
+    if (rejected != state->rejectedPools.end())
+      return true;
     return AppendEvent(env, events, eventIndex, "surface-retire", &event) &&
            SetBigInt(env, event, "generation", retire.surfaceGeneration);
   }
@@ -687,6 +931,7 @@ napi_value Poll(napi_env env, napi_callback_info info) {
     if (received == wire::ReceiveResult::CleanEof) {
       state->eof = true;
       state->pools.clear();
+      state->rejectedPools.clear();
       state->mappedBytes = 0;
       close(state->descriptor);
       state->descriptor = -1;
@@ -834,9 +1079,12 @@ napi_value RejectSurface(napi_env env, napi_callback_info info) {
   if (!Check(env, napi_create_object(env, &result),
              "Could not allocate rejection result"))
     return nullptr;
+  if (!RetainRejectedProducer(env, state, generation))
+    return nullptr;
   wire::Error queued = TryEnqueue(
       state, static_cast<uint16_t>(MessageKind::SurfaceReject), payload);
   if (queued == wire::Error::QueueLimit) {
+    state->rejectedPools.erase(generation);
     if (!SetBool(env, result, "rejected", false) ||
         !SetString(env, result, "reason", "backpressured"))
       return nullptr;
@@ -845,6 +1093,14 @@ napi_value RejectSurface(napi_env env, napi_callback_info info) {
   if (queued != wire::Error::None)
     return Poison(env, state, "ERR_NATIVE_PATTERN_PROTOCOL",
                   wire::ErrorName(queued));
+  auto rejected = state->rejectedPools.find(generation);
+  if (rejected == state->rejectedPools.end())
+    return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
+                  "Rejected surface lifecycle disappeared");
+  rejected->second->producer = std::move(found->second->producer);
+  rejected->second->retireReadyPending = found->second->retireReadyPending;
+  rejected->second->surfaceReleasedPending =
+      found->second->surfaceReleasedPending;
   state->mappedBytes -= found->second->pool.mappedBytes();
   state->pools.erase(found);
   if (!FlushOrPoison(env, state))
@@ -957,8 +1213,7 @@ napi_value CommitBgraFrame(napi_env env, napi_callback_info info) {
   }
   if (!DrainPending(env, state))
     return nullptr;
-  if (state->commitFault ==
-          CommitFaultMode::ResponsePropertyAfterPublish &&
+  if (state->commitFault == CommitFaultMode::ResponsePropertyAfterPublish &&
       !state->commitFaultConsumed) {
     state->commitFaultConsumed = true;
     CloseState(state);
@@ -1000,6 +1255,164 @@ napi_value SendShutdownAck(napi_env env, napi_callback_info info) {
   return FlushOrPoison(env, state) ? Undefined(env) : nullptr;
 }
 
+napi_value EnableNativeInputObservations(napi_env env,
+                                         napi_callback_info info) {
+  PatternTransportState *state = Unwrap(env, info);
+  if (!state)
+    return nullptr;
+  if (state->helloReceived || state->inputObservationsEnabled) {
+    Throw(env, "ERR_NATIVE_INPUT_STATE",
+          "Native input observations must be enabled once before polling");
+    return nullptr;
+  }
+  state->inputObservationsEnabled = true;
+  return Undefined(env);
+}
+
+napi_value ActivateInputGeometry(napi_env env, napi_callback_info info) {
+  napi_value arguments[2];
+  size_t count = 0;
+  PatternTransportState *state = Unwrap(env, info, 2, arguments, &count);
+  if (!state)
+    return nullptr;
+  uint64_t expectedRevision = 0;
+  uint64_t surfaceGeneration = 0;
+  auto pool = state->pools.end();
+  if (count != 2 || !ReadBigInt(env, arguments[0], &expectedRevision) ||
+      !ReadBigInt(env, arguments[1], &surfaceGeneration) ||
+      (pool = state->pools.find(surfaceGeneration)) == state->pools.end() ||
+      !state->inputCoordinator ||
+      !state->inputCoordinator->latestObservedGeometry() ||
+      !input::integration::CanActivateGeometry(
+          {expectedRevision,
+           state->inputCoordinator->latestObservedGeometry()->revision,
+           pool->second->pool.offer().geometryRevision,
+           surfaceGeneration,
+           state->highestSurfaceGeneration,
+           state->inputObservationsEnabled,
+           pool->second->accepted,
+           pool->second->producer.acceptsCopies()})) {
+    Throw(env, "ERR_NATIVE_INPUT_ARGUMENT",
+          "Input geometry must match the delivered, accepted, active current "
+          "surface offer");
+    return nullptr;
+  }
+  // Allocate the response before changing coordinator ownership. Once the
+  // command enters the bounded write queue, a response failure poisons the
+  // session rather than making an ambiguous retry possible.
+  napi_value result;
+  if (!Check(env, napi_create_object(env, &result),
+             "Could not allocate input activation result"))
+    return nullptr;
+  input::CoordinatorCommand command;
+  input::StateError acknowledged =
+      state->inputCoordinator->AcknowledgeGeometryPublished(
+          expectedRevision, surfaceGeneration, &command);
+  if (acknowledged != input::StateError::None) {
+    Throw(env, "ERR_NATIVE_INPUT_STATE", input::StateErrorName(acknowledged));
+    return nullptr;
+  }
+  std::vector<uint8_t> payload;
+  input::CodecError encoded = input::CodecError::AllocationFailed;
+  try {
+    encoded = input::EncodeCoordinatorCommand(command, &payload);
+  } catch (const std::bad_alloc &) {
+    encoded = input::CodecError::AllocationFailed;
+  }
+  if (encoded != input::CodecError::None)
+    return Poison(env, state, "ERR_NATIVE_INPUT_CODEC",
+                  input::CodecErrorName(encoded));
+  wire::Error queued = TryEnqueue(
+      state, input::integration::kInputCommandMessageKind, payload);
+  if (queued == wire::Error::QueueLimit) {
+    if (!SetBool(env, result, "accepted", false) ||
+        !SetString(env, result, "reason", "backpressured"))
+      return nullptr;
+    return result;
+  }
+  if (queued != wire::Error::None)
+    return Poison(env, state, "ERR_NATIVE_INPUT_TRANSPORT",
+                  wire::ErrorName(queued));
+  input::StateError confirmed =
+      state->inputCoordinator->ConfirmCommandQueued(command);
+  if (confirmed != input::StateError::None)
+    return Poison(env, state, "ERR_NATIVE_INPUT_STATE",
+                  input::StateErrorName(confirmed));
+  if (!FlushOrPoison(env, state))
+    return nullptr;
+  if (!SetBool(env, result, "accepted", true)) {
+    CloseState(state);
+    return nullptr;
+  }
+  return result;
+}
+
+napi_value AcknowledgeInputResync(napi_env env, napi_callback_info info) {
+  napi_value argument;
+  size_t count = 0;
+  PatternTransportState *state = Unwrap(env, info, 1, &argument, &count);
+  if (!state)
+    return nullptr;
+  uint64_t expectedToken = 0;
+  if (count != 1 || !ReadBigInt(env, argument, &expectedToken) ||
+      expectedToken == 0 || !state->inputObservationsEnabled ||
+      !state->inputCoordinator ||
+      state->inputCoordinator->latestSnapshotToken() != expectedToken) {
+    Throw(env, "ERR_NATIVE_INPUT_ARGUMENT",
+          "Resync acknowledgement must match the delivered current token");
+    return nullptr;
+  }
+  napi_value result;
+  if (!Check(env, napi_create_object(env, &result),
+             "Could not allocate input resync result"))
+    return nullptr;
+  // Calling this private operation is the consumer's assertion that it has
+  // applied cancellation for the delivered snapshot. The shared renderer
+  // cancellation seam is intentionally not implemented by this slice.
+  state->inputCoordinator->ConfirmGlobalCancellationApplied();
+  input::CoordinatorCommand command;
+  input::StateError acknowledged =
+      state->inputCoordinator->AcknowledgeResyncApplied(expectedToken,
+                                                        &command);
+  if (acknowledged != input::StateError::None) {
+    Throw(env, "ERR_NATIVE_INPUT_STATE", input::StateErrorName(acknowledged));
+    return nullptr;
+  }
+  std::vector<uint8_t> payload;
+  input::CodecError encoded = input::CodecError::AllocationFailed;
+  try {
+    encoded = input::EncodeCoordinatorCommand(command, &payload);
+  } catch (const std::bad_alloc &) {
+    encoded = input::CodecError::AllocationFailed;
+  }
+  if (encoded != input::CodecError::None)
+    return Poison(env, state, "ERR_NATIVE_INPUT_CODEC",
+                  input::CodecErrorName(encoded));
+  wire::Error queued = TryEnqueue(
+      state, input::integration::kInputCommandMessageKind, payload);
+  if (queued == wire::Error::QueueLimit) {
+    if (!SetBool(env, result, "accepted", false) ||
+        !SetString(env, result, "reason", "backpressured"))
+      return nullptr;
+    return result;
+  }
+  if (queued != wire::Error::None)
+    return Poison(env, state, "ERR_NATIVE_INPUT_TRANSPORT",
+                  wire::ErrorName(queued));
+  input::StateError confirmed =
+      state->inputCoordinator->ConfirmCommandQueued(command);
+  if (confirmed != input::StateError::None)
+    return Poison(env, state, "ERR_NATIVE_INPUT_STATE",
+                  input::StateErrorName(confirmed));
+  if (!FlushOrPoison(env, state))
+    return nullptr;
+  if (!SetBool(env, result, "accepted", true)) {
+    CloseState(state);
+    return nullptr;
+  }
+  return result;
+}
+
 napi_value Status(napi_env env, napi_callback_info info) {
   PatternTransportState *state = Unwrap(env, info);
   if (!state)
@@ -1012,6 +1425,11 @@ napi_value Status(napi_env env, napi_callback_info info) {
       !SetNumber(env, result, "queuedFrames", state->writes.queuedFrames()) ||
       !SetNumber(env, result, "pendingCommits", state->commits.size()) ||
       !SetNumber(env, result, "pendingLifecycle", state->lifecycle.size()) ||
+      !SetBool(env, result, "inputRecovering",
+               state->inputCoordinator &&
+                   state->inputCoordinator->recovering()) ||
+      !SetBool(env, result, "inputLive",
+               state->inputCoordinator && state->inputCoordinator->live()) ||
       !SetBool(env, result, "eof", state->eof))
     return nullptr;
   return result;
@@ -1062,7 +1480,9 @@ napi_value OpenPatternTransport(napi_env env, napi_callback_info,
     return nullptr;
   }
   const char *marker = std::getenv("YORE_NATIVE_HELPER_PHASE2_PATTERN");
-  if (!marker || std::strcmp(marker, "1") != 0) {
+  const char *inputMarker = std::getenv("YORE_NATIVE_HELPER_PHASE2_INPUT");
+  if ((!marker || std::strcmp(marker, "1") != 0) &&
+      (!inputMarker || std::strcmp(inputMarker, "1") != 0)) {
     Throw(env, "ERR_NATIVE_PATTERN_LAUNCH",
           "Pattern helper launch marker is unavailable");
     return nullptr;
@@ -1133,6 +1553,13 @@ napi_value OpenPatternTransport(napi_env env, napi_callback_info,
        napi_default, nullptr},
       {"commitBgraFrame", nullptr, CommitBgraFrame, nullptr, nullptr, nullptr,
        napi_default, nullptr},
+      {"enableNativeInputObservations", nullptr,
+       EnableNativeInputObservations, nullptr, nullptr, nullptr, napi_default,
+       nullptr},
+      {"activateInputGeometry", nullptr, ActivateInputGeometry, nullptr,
+       nullptr, nullptr, napi_default, nullptr},
+      {"acknowledgeInputResync", nullptr, AcknowledgeInputResync, nullptr,
+       nullptr, nullptr, napi_default, nullptr},
       {"sendShutdownAck", nullptr, SendShutdownAck, nullptr, nullptr, nullptr,
        napi_default, nullptr},
       {"status", nullptr, Status, nullptr, nullptr, nullptr, napi_default,

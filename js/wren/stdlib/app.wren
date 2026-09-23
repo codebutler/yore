@@ -1,31 +1,34 @@
-// Cross-app automation — see docs/cross-app-scripting.md.
+// Cross-app automation — see docs/cross-app-scripting.md; the user-facing
+// reference is Help ▸ Wren ▸ Desktop Library ▸ App (docs/wren/desktop/app.md).
 //
 //   App.list()              → [{ id, label, kind, category, icon, isRunning }, …]
 //   App.exists(id)          → Bool
 //   App.isRunning(id)       → Bool
-//   App.launch(id)          → null      (windowed: show; visual: start)
-//   App.activate(id)        → null      (launch + bring window to front)
+//   App.launch(id)          → null      (windowed: show; wallpaper/saver/game: start)
+//   App.activate(id)        → null      (launch + bring a window to front)
 //   App.quit(id)            → null      (graceful — runs close prompts)
 //   App.kill(id)            → null      (forceful)
-//   App.show(id)            → null      (windowed only)
-//   App.hide(id)            → null      (windowed only)
-//   App.isVisible(id)       → Bool      (windowed only)
-//   App.windows(id)         → [{ id, app, label, group, minimized,
-//                                focused, bounds: [x, y, w, h] }, …]
+//   App.show(id)            → null      (windowed only; others: KIND_MISMATCH)
+//   App.hide(id)            → null      (windowed only; others: KIND_MISMATCH)
+//   App.isVisible(id)       → Bool      (a wallpaper/saver/game: while it runs)
+//   App.windows(id)         → [Win, …]  (a wallpaper/saver/game has none: [])
 //   App.windowCount(id)     → Num
 //
-//   App.tell(id, verb)              — call any verb declared by the app
-//   App.tell(id, verb, args)        OR any Standard Suite verb above
-//   App.tell(id, verb, args, opts)  — opts: {"timeout": ms} races the verb
-//                                     against a timer; aborts the fiber
-//                                     with TIMEOUT on expiry. No JS-side
-//                                     cancellation — the call still runs
-//                                     to completion; the fiber wakes early.
+//   App.tell(id, verb)              — call a verb the app declares in its
+//   App.tell(id, verb, args)          manifest (args validated against the
+//   App.tell(id, verb, args, opts)    declaration), any Standard Suite verb
+//                                     above, or an undeclared method on the
+//                                     app's instance (intent methods like
+//                                     Mail.openCompose).
+//     opts: {"timeout": ms}  races the verb against a timer; aborts the
+//                            fiber with TIMEOUT on expiry. No JS-side
+//                            cancellation — the call still runs to
+//                            completion; the fiber wakes early.
+//           {"window": id-or-title}  raise that window first so the verb
+//                            acts on it (not for Standard Suite verbs).
 //
-// `App.tell` calls the named method on the app's instance (back-compat
-// with existing intent methods like Mail.openCompose, Buzz.openIm).
-// PR C adds manifest-declared verb dictionaries; until then, any callable
-// on the instance is reachable.
+// Mutating calls ask the user for permission the first time (Always /
+// Once / Never); read-only queries never ask.
 //
 // Errors abort the fiber via Fiber.abort with the JS-side error code
 // embedded in the message ("UNKNOWN_APP: no app \"x\""). Wrap with

@@ -1,0 +1,41 @@
+js/scripting/droplets.ts
+  s_63604a0230c420::t_e1f6ed5a8cb163 40,593
+  s_63604a0230c420::t_9127994865cbf7 1-10,12,62-66,71,84,87,291-314,320-328,334,363-364,370,375,379
+  s_63604a0230c420::t_440db0159074a3 36-39,455-543,547-592,594-595
+  s_63604a0230c420::t_a4353f915148d7 544-546
+js/apps/wrench/project-model.ts
+  s_63604a0230c420::t_556a3ee2fbd616 51-52,88,225-226,308,396
+js/apps/wrench/collab-model.ts
+  s_63604a0230c420::t_556a3ee2fbd616 8,321,428
+js/apps/wrench/project-store.test.ts
+  s_63604a0230c420::t_f59e9e1a6dc08e 92
+js/apps/wrench/project-model.test.ts
+  s_63604a0230c420::t_00bab8b54c7fa0 108-115
+js/apps/wrench/made-app.ts
+  s_63604a0230c420::t_bef788977ee883 1-23,30-150,154-164,182
+  s_63604a0230c420::t_35141a0701146b 24-26,165-181
+  s_63604a0230c420::t_f9c1de8e5d6738 27-29,151-153
+js/scripting/droplet-manifest.ts
+  s_63604a0230c420::t_67149b8361538d 2-6,16-19,22-35,52-55,66,73-141,145-171
+  s_63604a0230c420::t_b6166f6616eff1 172
+js/scripting/droplet-manifest.test.ts
+  s_63604a0230c420::t_ce854b68254764 11-17,25-28,116-199
+js/apps/wrench/made-app.test.ts
+  s_63604a0230c420::t_1a84e7118f3f2b 1-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7d232dcdb6a27b60d66557c169e0ac1d25701e3f",
+  "prompts": {},
+  "sessions": {
+    "s_63604a0230c420": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "964d5704-a9d8-43dc-9694-c84e7b2c0188",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

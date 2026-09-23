@@ -881,8 +881,7 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
       startPosition: doc.form.startPosition,
       left: doc.form.left,
       top: doc.form.top,
-      // Written only when on, so a project that never used it is unchanged.
-      ...(doc.form.allowDrop ? { allowDrop: true } : {}),
+      allowDrop: doc.form.allowDrop,
     },
     controls: doc.controls.map((c) => ({
       id: c.id,

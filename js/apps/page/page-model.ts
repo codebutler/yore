@@ -59,3 +59,62 @@ export function isAllowedClipartSrc(src: string | null | undefined): boolean {
   if (src.startsWith("img/clipart/") || src.startsWith("/img/clipart/")) return true;
   return /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(src);
 }
+
+// ── History panel step names ──
+
+// The editor's `input` events name what the user did (Input Events inputType).
+// Typing — letters, Enter, IME — is one kind so a burst of it stays one step.
+const INPUT_LABELS: readonly (readonly [RegExp, string])[] = [
+  [/^insert(Text|CompositionText|ReplacementText|Paragraph|LineBreak)$/, "Typing"],
+  [/^insertFromPaste/, "Paste"],
+  [/^insertFromDrop$/, "Drop"],
+  [/^deleteByCut$/, "Cut"],
+  [/^delete/, "Delete"],
+  [/^insertOrderedList$/, "Numbered list"],
+  [/^insertUnorderedList$/, "Bulleted list"],
+  [/^insertLink$/, "Link"],
+  [/^formatBold$/, "Bold"],
+  [/^formatItalic$/, "Italic"],
+  [/^formatUnderline$/, "Underline"],
+  [/^formatStrikeThrough$/, "Strikethrough"],
+  [/^formatSuperscript$/, "Superscript"],
+  [/^formatSubscript$/, "Subscript"],
+  [/^formatJustify(Left|Center|Right|Full)$/, "Align"],
+  [/^formatIndent$/, "Indent"],
+  [/^formatOutdent$/, "Outdent"],
+  [/^formatFontName$/, "Font"],
+  [/^formatFontColor$/, "Text color"],
+  [/^format/, "Format"],
+];
+
+/** Step name for an editor input event, or null (undo/redo, unknown). */
+export function pageInputLabel(inputType: string): string | null {
+  if (inputType.startsWith("history")) return null;
+  for (const [pattern, label] of INPUT_LABELS) if (pattern.test(inputType)) return label;
+  return null;
+}
+
+const FORMAT_LABELS: Record<string, string> = {
+  bold: "Bold",
+  italic: "Italic",
+  underline: "Underline",
+  strikeThrough: "Strikethrough",
+  subscript: "Subscript",
+  superscript: "Superscript",
+  justifyLeft: "Align Left",
+  justifyCenter: "Align Center",
+  justifyRight: "Align Right",
+  insertUnorderedList: "Bulleted list",
+  insertOrderedList: "Numbered list",
+  outdent: "Outdent",
+  indent: "Indent",
+  formatBlock: "Paragraph style",
+  fontName: "Font",
+  fontSize: "Font size",
+  foreColor: "Text color",
+};
+
+/** Step name for a toolbar formatting command. */
+export function pageFormatLabel(command: string): string {
+  return FORMAT_LABELS[command] ?? "Format";
+}

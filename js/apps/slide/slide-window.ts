@@ -18,7 +18,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { SlideTextEdit, SlideLayer } from "../../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { createHistory } from "../../undo-history.ts";
+import { createHistory, type HistoryLabel } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
@@ -47,7 +47,14 @@ import {
   parseSlideObjectSurfaceId,
 } from "./slide-adapter.ts";
 import type { SlideBackground, SlideCard, SlideLink, SlideObj, SlideStack } from "./slide-types.ts";
-import { SAVE_DEBOUNCE_MS, stripSlideNav, truncate, UNDO_MAX } from "./slide-model.ts";
+import {
+  SAVE_DEBOUNCE_MS,
+  slideObjectName,
+  slideObjectsName,
+  stripSlideNav,
+  truncate,
+  UNDO_MAX,
+} from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
@@ -369,9 +376,15 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
   }
 
-  function changed(): void {
+  // `label` names the history step this change records (the History panel).
+  function changed(label?: HistoryLabel): void {
     sync();
+    if (label) entry.history?.labelNext(label);
     scheduleSave();
+  }
+  // Name the step a card change is about to record through gotoCard's save.
+  function labelNext(label: HistoryLabel): void {
+    entry.history?.labelNext(label);
   }
 
   // Finish an open stroke while `stack.current` still names the card being
@@ -449,6 +462,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function applyDesignChange(change: DesignChange): void {
     if (!entry.stack || entry.playState || !authorEditable) return;
     const layer = entry.editLayer === "bg" ? "background" : "card";
+    let label: string;
     if (change.type === "create") {
       if (change.token === "image") {
         void insertImage(layer, change.x, change.y);
@@ -465,7 +479,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, layer).objects.push(object);
       setTool("pointer");
       selectCreated(layer, object);
+      label = `New ${slideObjectName(object)}`;
     } else if (change.type === "move") {
+      const moved = change.ids
+        .map((id) => objectOf(entry, id, layer))
+        .filter((object): object is SlideObj => !!object);
+      label = `Move ${slideObjectsName(moved)}`;
       for (const id of change.ids) {
         const object = objectOf(entry, id, layer);
         if (object) {
@@ -477,8 +496,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       const object = objectOf(entry, change.id, layer);
       if (!object) return;
       Object.assign(object, { x: change.x, y: change.y, w: change.width, h: change.height });
+      label = `Resize ${slideObjectName(object)}`;
     } else return;
-    changed();
+    changed(label);
   }
 
   {
@@ -510,7 +530,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         return;
       }
       applyRuns(object, { ...edit, layer });
-      changed();
+      changed("Edit Text");
     });
     entry.view.root.onKey((event) => {
       if (!entry.stack || entry.playState || presentationActive || editingId || !authorEditable)
@@ -532,6 +552,13 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         .filter((object): object is SlideObj => !!object && target.objects.includes(object));
       if (!objects.length) return;
       event.preventDefault();
+      const name = slideObjectsName(objects);
+      const label =
+        command.type === "delete"
+          ? `Delete ${name}`
+          : command.resize
+            ? `Resize ${name}`
+            : `Nudge ${name}`;
       if (command.type === "delete") {
         target.objects = target.objects.filter((object) => !objects.includes(object));
         author.selection.set([]);
@@ -560,14 +587,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
             Object.assign(object, { x: rect.x, y: rect.y, w: rect.width, h: rect.height });
         }
       }
-      changed();
+      changed(label);
       return true;
     });
     author.onPaintChange((layer, paint) => {
       if (!authorEditable) return;
       layerOf(entry, layer).paint = paint;
       if (finishingStroke) return;
-      changed();
+      changed({ label: "Paint stroke", icon: "paint-brush" });
     });
     // Stack Info ▸ Resize, on the Artboard's handles. The dashed outline is
     // the preview; the status bar reads the proposed size out while a drag
@@ -580,7 +607,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       if (change.phase !== "commit" || !authorEditable || !entry.stack || entry.playState) return;
       endTextEdit();
       endPainting();
-      if (resizeStack(entry.stack, change.width, change.height)) changed();
+      if (resizeStack(entry.stack, change.width, change.height)) changed("Resize Card");
     });
   }
 
@@ -612,7 +639,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, layer).objects.push(object);
       setTool("pointer");
       selectCreated(layer, object);
-      changed();
+      changed("Insert Image");
     } catch (error) {
       console.error("[slide] image insertion failed:", error);
       setTool("pointer");
@@ -639,7 +666,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, layer).objects.push(object);
       setTool("pointer");
       selectCreated(layer, object);
-      changed();
+      changed("Insert Clipart");
     });
   }
 
@@ -655,11 +682,13 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
           goto: (index) => gotoCard(index),
           assignBackground: (bgId) => {
             assignBg(stack, stack.current, bgId);
+            labelNext("Assign Background");
             gotoCard(stack.current);
           },
           setTransition: (id) => {
             if (!currentCard) return;
             currentCard.transition = id;
+            labelNext("Set Transition");
             scheduleSave();
           },
         }),
@@ -679,18 +708,21 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (!entry.stack || !authorEditable) return;
     commitBeforeCardChange();
     addCardAfter(entry.stack, entry.stack.current);
+    labelNext("New Card");
     gotoCard(entry.stack.current);
   }
   function newBackground(): void {
     if (!entry.stack || !authorEditable) return;
     commitBeforeCardChange();
     addBackgroundAfter(entry.stack, entry.stack.current);
+    labelNext("New Background");
     gotoCard(entry.stack.current);
   }
   function duplicateCard(): void {
     if (!entry.stack || !authorEditable) return;
     commitBeforeCardChange();
     modelDuplicateCard(entry.stack, entry.stack.current);
+    labelNext("Duplicate Card");
     gotoCard(entry.stack.current);
   }
   function deleteCard(): void {
@@ -700,6 +732,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       if (!ok || !authorEditable) return;
       commitBeforeCardChange();
       modelDeleteCard(entry.stack!, entry.stack!.current);
+      labelNext("Delete Card");
       gotoCard(entry.stack!.current);
     });
   }
@@ -767,7 +800,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     object.stroke = strokeColor.getValue();
     object.strokeWidth = Number(strokeWidth.getValue()) || 1;
     object.fill = fillSelect.getValue() === "solid" ? fillColor.getValue() : "none";
-    changed();
+    changed("Edit Shape");
   }
 
   function linkKey(link: SlideLink | null | undefined): string {
@@ -810,7 +843,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       else if (draft.linkKey === "file") object.link = { kind: "file", path: draft.path };
       else if (draft.linkKey === "script") object.link = { kind: "script", src: draft.script };
       else object.link = parseLinkKey(draft.linkKey);
-      changed();
+      changed(`Edit ${slideObjectName(object)}`);
       return;
     }
   }

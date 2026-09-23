@@ -4,6 +4,7 @@
 
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { HistoryLabel, HistoryTimeline } from "../../sdk/gui/history-timeline.ts";
 import { nativeWindowHandle } from "./semantic-window.ts";
 
 type WindowIdentity = WindowHandle | Window;
@@ -13,6 +14,17 @@ export interface WindowHistory {
   undo: () => void;
   canRedo: () => boolean;
   redo: () => void;
+  // ── Labeled history (the History panel) ──
+  // A history with `timeline` gets the document window's History panel for
+  // free. createHistory() supplies all four; Text adapts its editor's own.
+  /** The steps, the applied count, and whether history is usable now. */
+  timeline?: () => HistoryTimeline;
+  /** Apply exactly `position` steps. */
+  jumpTo?: (position: number) => void;
+  /** Hear any change to the timeline. Returns the unsubscribe. */
+  subscribe?: (listener: () => void) => () => void;
+  /** Record one step BEFORE a mutation the shared chrome makes (Restore). */
+  record?: (label?: HistoryLabel) => void;
 }
 
 export interface WindowRevert {
@@ -32,6 +44,9 @@ interface WindowPolicyState {
 }
 
 const policyByWindow = new WeakMap<WindowHandle, WindowPolicyState>();
+// History consumers (the History panel) follow the window's history as the
+// app swaps it — Burst installs a scratch history while editing a symbol.
+const historyListeners = new WeakMap<WindowHandle, Set<() => void>>();
 
 function stateFor(handle: WindowHandle): WindowPolicyState {
   let state = policyByWindow.get(handle);
@@ -49,7 +64,22 @@ function stateFor(handle: WindowHandle): WindowPolicyState {
 }
 
 export function setWindowHistory(handle: WindowIdentity, history: WindowHistory | null): void {
-  stateFor(nativeWindowHandle(handle)).history = history;
+  const native = nativeWindowHandle(handle);
+  const state = stateFor(native);
+  if (state.history === history) return;
+  state.history = history;
+  for (const listener of Array.from(historyListeners.get(native) ?? [])) listener();
+}
+
+/** Hear the window's history being installed, swapped, or removed. */
+export function onWindowHistoryChange(handle: WindowIdentity, listener: () => void): () => void {
+  const native = nativeWindowHandle(handle);
+  let set = historyListeners.get(native);
+  if (!set) historyListeners.set(native, (set = new Set()));
+  set.add(listener);
+  return () => {
+    set.delete(listener);
+  };
 }
 
 export function getWindowHistory(handle: WindowIdentity): WindowHistory | null {

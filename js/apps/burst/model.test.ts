@@ -1,5 +1,8 @@
 import { test, expect } from "bun:test";
 import {
+  objectStepName,
+  objectsStepName,
+  reorderStepName,
   newDoc,
   allocId,
   allObjects,
@@ -389,4 +392,15 @@ test("reorder moves an object within its layer", () => {
   reorder(doc, a.id, "back");
   expect(doc.layers[0].objects[0]).toBe(a);
   expect(doc.layers[0].objects[1]).toBe(b);
+});
+
+test("history step names for objects and z-order", () => {
+  expect(objectStepName({ kind: "rect" })).toBe("Rectangle");
+  expect(objectStepName({ kind: "rect", name: "Logo" })).toBe("Logo");
+  expect(objectStepName({ kind: "bitmap" })).toBe("Image");
+  expect(objectStepName({ kind: "mystery" })).toBe("Object");
+  expect(objectsStepName([{ kind: "ellipse" }])).toBe("Ellipse");
+  expect(objectsStepName([{ kind: "ellipse" }, { kind: "text" }])).toBe("2 objects");
+  expect(reorderStepName("front")).toBe("Bring to Front");
+  expect(reorderStepName("down")).toBe("Send Backward");
 });

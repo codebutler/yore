@@ -1,5 +1,13 @@
 import { test, expect } from "bun:test";
-import { pathLabel, stripSlideNav, truncate, TOOLS, PAINT_TOOLS } from "./slide-model.ts";
+import {
+  pathLabel,
+  slideObjectName,
+  slideObjectsName,
+  stripSlideNav,
+  truncate,
+  TOOLS,
+  PAINT_TOOLS,
+} from "./slide-model.ts";
 import { newStack, parseStack, resizeStack, serializeStack } from "./model.ts";
 
 test("pathLabel returns basename, falls back to Slide", () => {
@@ -45,4 +53,14 @@ test("resizeStack changes only the size; objects keep their coordinates", () => 
     width: 320,
     height: 240,
   });
+});
+
+test("history step names for card objects", () => {
+  expect(slideObjectName({ kind: "button", label: "Next" })).toBe("Button “Next”");
+  expect(slideObjectName({ kind: "button", label: "" })).toBe("Button");
+  expect(slideObjectName({ kind: "button", label: "Button" })).toBe("Button");
+  expect(slideObjectName({ kind: "shape" })).toBe("Shape");
+  expect(slideObjectName({ kind: "mystery" })).toBe("Object");
+  expect(slideObjectsName([{ kind: "text" }])).toBe("Text");
+  expect(slideObjectsName([{ kind: "text" }, { kind: "image" }])).toBe("2 objects");
 });

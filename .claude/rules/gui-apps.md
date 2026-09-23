@@ -377,7 +377,8 @@ unwound into stores — the audit that closed it is the reference for what
   `activatePanel`/`reset`, `isVisible(id)` (a signal), and `viewMenuItems()`
   (ready-made View rows + Reset Layout). `persistKey` stores arrangement,
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
-  lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
+  lazily (in its own reactive root, so its computeds and effects outlive the
+  render pass that built it), and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
   widget that fills (`.grow().minH(0)`) and keep its state inside it.
   A default layout may close a whole tab group (`closePanel` each member):
   reopening any member puts it where the group was, and its closed tab-mates
@@ -548,6 +549,11 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
+  `HistoryPanel` (the Photoshop-style history of a document's edits — ONE
+  chronological list: saved versions from before the session, the start, then
+  the steps; a `HistoryTimeline` value in, jump / select / restore requests out. Document apps never build it: they supply
+  labeled history and `js/document-history.ts` mounts it — see "Document
+  history" below),
   `Console` (typed immutable output entries — an entry with a `link` value is
   clickable and reported through `onLinkActivate` (Wrench's Output errors jump
   to their line) — batched appends, virtualised long
@@ -1027,7 +1033,9 @@ appropriate semantic editor capability for its body.
   to ▸". Both gate `enabled` on `!isSharing(entry) && isWritablePath(path)` — a
   whole-doc restore during a live session would clobber peers. `_revert.apply`
   reloads through the SAME sanitize/load path as a normal open, then
-  re-baselines history.
+  re-baselines the commit() funnel with `sync()` — never `clear()`: the shared
+  chrome has already recorded the restore as one named, undoable step (see
+  "Document history" below).
 - **`followById(inode, { onPath, onGone })`** keeps the label + save target in
   sync across Filer/menu/peer renames; `onGone` hides the window. Peer windows
   (no file) skip it.
@@ -1048,6 +1056,92 @@ appropriate semantic editor capability for its body.
   `RichTextEditor`; Brush/Burst use closed graphics capabilities; Sheet/Slide
   use their domain widgets. Native editor/canvas/vendor state stays in the
   renderer implementation, never an app `-window.ts` DOM driver.
+
+## Document history (the shared History panel)
+
+**Document apps supply LABELED history and get the History panel for free.**
+There is one panel (`HistoryPanel`, `sdk/gui/widgets/history-panel.ts`) and one
+host (`js/document-history.ts`); an app never builds history UI of its own.
+
+The panel is one list, oldest at the top: the file's saved versions from
+before the history's `startedAt` (a save glyph + timestamp each; versions saved
+since are autosaves of the steps below, so they are not repeated), the start
+row ("Open", or the `clear()` reason), then the steps — the current one
+selected, undone ones dimmed. Picking a step jumps (click or arrows); picking a
+version shows its preview (image, line diff, or a note) and Restore under the
+list.
+
+- **Name every step.** `createHistory()` (`js/undo-history.ts`) takes a label on
+  `record(label)` / `commit(label)` — a string or `{ label, icon }` — and the
+  label travels with the step through undo/redo. `labelNext(label)` names the
+  next step a `commit()` funnel records when the funnel sits far from the code
+  that knows what changed (Slide's `changed(label)`, Page's formatting). An
+  unlabeled step shows as "Edit", so a caller that passes nothing is unchanged.
+  Coalescing stays per app; a `commit()` with a DIFFERENT label ends a
+  `coalesceMs` burst, so "Typing" and "Bold" are separate steps. Name the
+  object and the change: "Move Rectangle 1", "Fill Color → #4a90d9", "Edit B3",
+  "Pencil stroke". Icons are the tool's own glyph where the app has one.
+- **`clear(reason)` says why the steps start over** (Brush's "Resize canvas",
+  Burst's symbol-edit scratch history). The panel shows the reason where the
+  steps begin plus "Earlier steps were cleared." `sync()` is not a reset.
+- **An editor with its own undo stack** (Text's CodeMirror) adapts it with
+  `editorHistory(editor, enabled)` — `CodeEditor.history()` names CodeMirror's
+  events from their userEvents; the app calls `changed()` from its change funnel.
+- **Install it with `setWindowHistory(win, history)`.** A history with
+  `timeline()` gets the panel. `setWindowHistory` is observable: an app that
+  swaps histories (Burst's symbol edit, a per-tab history) just calls it again
+  and the panel follows.
+- **Placement is decided once, in the framework.** The titlebar document menu
+  gets "History" automatically; an app with a toolbar adds ONE button — a
+  `ToolButton` with the `clock` glyph and tooltip "History" that calls
+  `showDocumentHistory(win)` (`js/document-window.ts`), passed into the view
+  as an `onHistory` callback. That opens the panel in a floating tool window
+  (D2's `floatDockPanel`) OWNED by the document window: above it, hidden while
+  it is minimized, closed with it, and moved with it. An app that already has
+  dock panels (Burst; Wrench next) declares a `DockLayout` panel
+  `{ id: "history", title: "History", icon: "clock", content: () =>
+  opts.historyPanel(window) }` — index.ts supplies `buildDocumentHistoryPanel`
+  — starts it CLOSED in its default layout (`closePanel(…, "history")`, so the
+  rest render is unchanged), and calls `setDocumentHistoryHost(win, () =>
+  dock.show("history"))` so the document menu shows the dock panel instead.
+- **Restore is one undoable step.** The panel's Restore and the menu's Revert
+  to ▸ both run `restoreDocumentVersion`: flush → `restoreVersionById` →
+  `history.record("Restore <time>")` → `_revert.apply()`. So `apply` must not
+  record its own step and must not `clear()` the history (Brush's reload only
+  clears when the canvas size really changes).
+- `localStorage["yore.history.panelDebug"]="1"` traces the panel (`[history-panel]`).
+
+**Wrench adoption (queued behind F8's model/undo changes — do not start before
+it lands):**
+
+1. `store.ts`: `record(next, label?)` → `history.record(label)`; give every
+   call site a name — "Add <Name>", "Move <Name>" / "Move N controls",
+   "Resize <Name>", "Resize Form", "Delete …", "Nudge …", "Align …", and
+   Properties edits as "<Property> → <value>" (Burst's `propertyStepName` in
+   `js/apps/burst/panels.ts` is the recipe). Keep UNDO_MAX and the "a Run
+   refuses the commit" guard as they are.
+2. `view.ts`: replace the switching `history` facade with the window history
+   itself — an effect that calls `setWindowHistory(win, …)` with the active
+   Code tab's `editorHistory(codeView.editor, …)` or `store.history` whenever
+   the active tab changes. The panel follows the swap, so Code tabs show
+   Typing/Paste steps and the designer shows model steps.
+3. Dock: declare the `history` panel (above), add it to
+   `WRENCH_DEFAULT_LAYOUT` as a tab-mate of Properties and include it in the
+   `closePanel` reduce so it starts closed; `index.ts` passes
+   `historyPanel: (w) => buildDocumentHistoryPanel(w)` and calls
+   `setDocumentHistoryHost(win, () => view.dock.show("history"))` next to
+   `floatHost(floatDockPanel)`.
+4. Revert: `_revert.apply` currently ends in `store.load(project)`, which
+   clears the history — the Restore step the chrome just recorded would be
+   wiped. Add a store method that commits the loaded project WITHOUT clearing
+   (the step is already recorded) and use it from `apply`; keep `load` for
+   opens. `record()` leaves a flag that the next REAL `commit()` absorbs; a
+   `record()`-only store like Wrench's never commits, so the flag is inert
+   there — the only rule is that nothing after the chrome's `record()` may
+   `clear()`.
+5. Tests: labels on the store's record sites (pure), and an agent-browser run
+   of design edits + code edits → History → jump, restore, dock/float/Reset
+   Layout.
 
 ## Verification (not optional)
 

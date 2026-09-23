@@ -1,0 +1,92 @@
+js/apps/help/wren-ref.ts
+  s_fc97920f8ef980::t_dd398b12122dae 9-11,618-622,624
+js/wren/bindings/lint.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-159
+js/wren/bindings/define.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-292
+js/wren/bindings/emit-wren.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-431
+js/wren/bindings/index.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-39
+js/wren/bindings/model.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-69
+js/wren/stdlib/services.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-9
+docs/superpowers/plans/2026-09-23-wren-bindings-generation.md
+  s_fc97920f8ef980::t_dd398b12122dae 1-654
+js/apps/help/wren-ref.test.ts
+  s_fc97920f8ef980::t_dd398b12122dae 10-11,44,224-228
+js/wren/bindings/types.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-215
+js/wren/stdlib/clipboard.host.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-18
+js/scripting/dictionary.ts
+  s_fc97920f8ef980::t_dd398b12122dae 46-61,182,186-187,189-204,212,214,224-232,257-260,267-273
+  s_fc97920f8ef980::t_2d654021737dae 274
+scripts/build-wren-signatures.mjs
+  s_fc97920f8ef980::t_dd398b12122dae 1-28
+js/wren/bindings/bindings.test.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-167
+js/wren/stdlib.test.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1,12-14,195,205-212
+scripts/typecheck.mjs
+  s_fc97920f8ef980::t_dd398b12122dae 59
+.claude/rules/wren.md
+  s_fc97920f8ef980::t_dd398b12122dae 62-134
+js/apps/help/wren-examples.test.ts
+  s_fc97920f8ef980::t_dd398b12122dae 22-25,160-177,180,183-208,211-221
+docs/wren/SIGNATURES.md
+  s_fc97920f8ef980::t_dd398b12122dae 1-27
+blog/2026-09-23-generating-wren-bindings.md
+  s_fc97920f8ef980::t_dd398b12122dae 1-115
+js/scripting/dictionary-model.test.ts
+  s_fc97920f8ef980::t_dd398b12122dae 12-13,209,212-213
+js/wren/stdlib/clipboard.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-14
+js/apps/help/wren-store.ts
+  s_fc97920f8ef980::t_dd398b12122dae 14-15,202
+js/wren/bindings/dispatch.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-328
+js/apps/scribe/errors-vm.test.ts
+  s_fc97920f8ef980::t_dd398b12122dae 7-9,26-27,31-37,83-89
+js/wren/stdlib/vfs.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-54
+js/wren/stdlib-files.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-5
+js/wren/stdlib.ts
+  s_fc97920f8ef980::t_dd398b12122dae 11-13,29-31,53-58,144-147,159-163,248-250,290-300
+js/wren/index.ts
+  s_fc97920f8ef980::t_dd398b12122dae 79,82,86
+js/wren/bindings/impl.typecheck.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-121
+js/wrench-runtime/test-run.ts
+  s_fc97920f8ef980::t_a2e36d7d65c6ee 10-12,407-421
+js/wren/bindings/roundtrip.test.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-545
+js/wren/bindings/signatures.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-166
+scripts/report-wren-binding-coverage.mjs
+  s_fc97920f8ef980::t_dd398b12122dae 1-140
+js/scripting/dictionary-model.ts
+  s_fc97920f8ef980::t_dd398b12122dae 5-6,414-417,420-422,430
+js/wren/stdlib/vfs.host.ts
+  s_fc97920f8ef980::t_dd398b12122dae 1-64
+blog/2026-09-23-one-descriptor-per-binding.md
+  s_fc97920f8ef980::t_dd398b12122dae 1-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "599b2c29c8260aa647833b6cbaa1f21bd18fdd98",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

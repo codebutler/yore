@@ -101,7 +101,7 @@ each one has to invent.
 | F16 Reactive data binding (code + bindings, no Data control) + Document view (replaces OLE) | as planned | — |
 | **M1** Runtime language API (§ Modernization), incl. M1.0 delete format migration, Bill Splitter sample | stdlib `Dialog`/`Date` additions | — |
 | **M2** Per-form control names | — | — |
-| **M3** Designer (M3a parallel-safe, M3b after M1) | `CodeEditor.foldRanges` (CodeMirror re-vendor) + design-time hover | I1 |
+| **M3** Designer (M3a parallel-safe beside M1, M3b folded into M1 or after M2) | `CodeEditor.foldRanges` (CodeMirror re-vendor) + design-time hover | I1 |
 | F13 Print | `PrintForm`, `Printer` | I15 |
 | F14 MDI | **dropped** (Eric, 2026-09-22) | — |
 | F18 Debugger | Debug menu, Locals, Call Stack | W2 (+W1) |
@@ -127,10 +127,13 @@ migration, no shims; old APIs are deleted and samples/help/tests rewritten).
    moved files; otherwise hold F10 until M2 has merged. Never run F10
    concurrently with M1 or M2.
 3. **M1** after F6, F11 and F17 land (and F10, per step 2).
-4. **M3a** may run beside M1. **M3b** after M1.
+4. **M3a** may run beside M1.
 5. **M2** after M1 (it rewrites the same prelude/runtime, and needs M1.8's
    `this`).
-6. **F12, F15, F16** after M2 (imports, components and bindings build on
+6. **M3b** folded into M1's PR, or after M2 (it shares `props.ts`,
+   `form-model.ts`, `project-model.ts`, `runtime.ts` and `code-model.ts` with
+   both).
+7. **F12, F15, F16** after M2 (imports, components and bindings build on
    per-form names and the M1 API).
 
 ### Files each phase touches (for scheduling)
@@ -141,5 +144,5 @@ Paths are under `js/apps/wrench/` unless given in full.
 |---|---|---|
 | **M1** | `prelude.ts`, `object-model.ts`, `runtime.ts`, `run-bridge.ts`, `run-dialogs.ts`, `run-view.ts`, `test-run.ts`, `code-model.ts` (handler diagnostic), `form-model.ts` + `project-model.ts` (M1.0 deletes the upgrade paths; `items`/`text` shapes), `props.ts` (form `text`, list rows, `visual` check), `store.ts` (`visual` check only), `print-model.ts`, `print-view.ts`, `controls/{types,registry,button,label,checkbox,radio,groupbox,textbox,listbox,combobox,filelists,hslider,vslider,picturebox}.ts`; **deletes** `controls/{timer,common-dialog,component}.ts`; `samples/*.wrench` (all rewritten; Tip Calculator → Bill Splitter), `sample-catalog.ts`, `samples.test.ts`, the model/prelude/runtime tests, `help.md`; shared: `js/wren/stdlib/{dialog,time}.wren`, `js/wren/stdlib.ts`, Help ▸ Wren reference pages + `js/apps/help/wren-examples.test.ts`, `scripts/e2e/wrench-samples-smoke.mjs`; possibly a small `Input`/`TextArea` command in `sdk/gui` for M1.7's re-applied keys | F10 (moves prelude/runtime/run-view/registry) |
 | **M2** | `prelude.ts`, `object-model.ts` (completion per form), `form-model.ts` (`NAME_RE`, `nextName`, reserved set), `project-model.ts`, `project-store.ts`, `store.ts`, `props.ts` (name validation), `runtime.ts`, `code-model.ts` (stub names), `project-properties-view.ts`, samples, `help.md`, F19's collaboration files (#1084: per-form name check) | M1 (all of it — run after), F10 |
-| **M3a** | `view.ts` (Form Layout, Color Palette, Object Browser panels + toolbar), `code-view.ts` (Procedure View UI), `store.ts` (`debugKey` only), `object-browser.ts` (deleted), `options-view.ts`, `settings.ts`, `sdk/gui/widgets/code-editor.ts` + `sdk/platform/code-editor.ts` (`foldRanges`, design-time hover), `vendor/codemirror/`, `help.md`, `.claude/rules/gui-apps.md` | M1 only in `store.ts` and `help.md`, different regions — safe in parallel |
-| **M3b** | `props.ts` (enum labels, window switches, StartUpPosition), `form-model.ts`, `project-model.ts`, `form-chrome.ts`, `runtime.ts` (Remember position at mount), `controls/{types,flowboxes,picturebox,shapes}.ts` (enum labels), `code-model.ts` (delete `sliceProcedure`/`spliceProcedure`) | M1 (same files — run after, or fold into M1) |
+| **M3a** | `view.ts` (Form Layout, Color Palette, Object Browser panels + toolbar), `code-view.ts` (Procedure View UI), `store.ts` (`debugKey` only), `object-browser.ts` (deleted), `options-view.ts`, `settings.ts`, `sdk/gui/widgets/code-editor.ts` + `sdk/platform/code-editor.ts` (`foldRanges`, design-time hover), `vendor/codemirror/`, `help.md`, `.claude/rules/gui-apps.md` | M1 and M2 only in `store.ts` (`debugKey` vs. their regions) and `help.md` — safe in parallel |
+| **M3b** | `props.ts` (enum labels, window switches, StartUpPosition), `form-model.ts`, `project-model.ts`, `form-chrome.ts`, `runtime.ts` (Remember position at mount), `controls/{types,flowboxes,picturebox,shapes}.ts` (enum labels), `code-model.ts` (delete `sliceProcedure`/`spliceProcedure`) | M1 and M2 (same model files) — fold into M1, or run after M2 |

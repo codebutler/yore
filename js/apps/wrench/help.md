@@ -131,6 +131,10 @@ draws them in.
   change its properties. **Select All** skips hidden controls.
 - Lock, eye, rename and restack are each one undo step, and they are saved
   with the project. The Outline is read-only while the program runs.
+- **In front of a Code tab** the Outline lists that file's classes and their
+  methods instead. Click one (or walk them with the arrow keys) to put the
+  caret on it; double-click or Enter to go there. The row the caret is in is
+  the highlighted one, and this list works while the program runs too.
 
 ## Properties
 
@@ -206,16 +210,6 @@ menu) arranges the selection. Alignment and Make Same Size follow the
 **View ▸ Format Toolbar** in the title menu hides or shows the Format
 toolbar.
 
-## Color Palette
-
-The **Color Palette** panel (toolbar button, or **View** in the title menu)
-sets colours with one click: choose **ForeColor** or **BackColor** at the
-top, then pick a swatch, a theme colour or a recent one, or type a hex
-value. ForeColor is offered only when the selection has one. With nothing
-selected it changes the form's BackColor. **Theme** goes back to the
-desktop's colours, and the palette shows that colour rather than black.
-Every pick is one Undo step.
-
 ## Options
 
 **Options** (the gear on the toolbar, or the title menu) sets the grid size,
@@ -273,7 +267,7 @@ Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
 **Quick Watch**, then **View Code** (F7) and **View
 Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
 **History**, **Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
-**Toolbox**, **Outline**, **Properties** and **Color Palette** panel toggles, **Print…**
+**Toolbox**, **Outline** and **Properties** panel toggles, **Print…**
 (Ctrl/⌘+P), **Options** and **Help** — hover a button for its name. The Format toolbar sits under it.
 Start, End and Restart are also in the title menu, and every debugger
 command is in its **Debug** submenu.
@@ -311,8 +305,19 @@ class Form1 is Form {
   follow the caret; choosing an event jumps to its handler (creating it). A
   mark shows which events already have one. **(General)** lists every other
   method.
-- **Full Module View** shows the whole text, with a rule above each
-  procedure. **Procedure View** shows one procedure at a time.
+- The code shows with a rule above each procedure. Every class and method
+  **folds**: click the arrow beside its first line (or Ctrl+Shift+[ and
+  Ctrl+Shift+], ⌘+Option+[ and ] on a Mac) to hide its body and show `{…}`. **Collapse All** folds every method,
+  leaving the list of them readable; **Expand All** opens everything again.
+- **Hover** over a name to see what it is: one of your own methods shows how
+  it is called, the `//` comment lines above it and where it is declared;
+  a control, `Me`, a Wrench class or a library call shows its description,
+  with **Open in Help** for Wrench's own classes. While the program is
+  stopped, a hover shows the value instead (see Debugging).
+- **Go to Definition** (F12, or right-click a name) jumps to one of your own
+  methods or classes — `refresh_()`, `Me.total`, `Contacts.load()` in a
+  module, `Forms.Card`. It opens that file's Code tab. The right-click menu
+  also has **Open in Help**, **Toggle Breakpoint** and **Toggle Bookmark**.
 - **Add Procedure** (the + button) adds a method, getter, setter or static
   method to the form's class.
 - Controls are objects named after them: `Text1.text`, `Label1.caption`,
@@ -441,8 +446,7 @@ file.
 - Each form has a **Design** tab and a **Code** tab, and each module a Code
   tab. Close any tab; the Project panel opens it again. F7 shows the code of
   what is in front, Shift+F7 the active form's designer. The Toolbox,
-  Properties, Outline and Color Palette work on the form you last had in
-  front.
+  Properties and Outline work on the form you last had in front.
 - **Renaming** a form renames its class line; renaming a module renames its
   class (`class Module1` becomes `class Store`). A project is compiled as one
   piece of Wren, so every form, control and module name is used once in the
@@ -455,12 +459,9 @@ file.
   Object**: the form that opens first (the play mark in the Project panel),
   or `Main.run()` — a module that declares `class Main` with a
   `static run()` runs that instead, and shows forms itself.
-- **Form Layout** is a picture of the desktop with each form where its window
-  opens. Drag one to put its window there: that sets the form's
-  **StartUpPosition** to Manual with those **Left** and **Top** (also in
-  Properties). **Center Screen** (the default) centres it; **Windows
-  Default** lets the desktop place it, so the picture can only guess and
-  draws it dimmed at the top left.
+- A form's **StartUpPosition** (in Properties) says where its window opens:
+  **Center Screen** (the default) centres it, **Manual** puts it at its
+  **Left** and **Top**, and **Windows Default** lets the desktop place it.
 
 ### Forms and modules in code
 
@@ -625,6 +626,10 @@ right-click.
   Over** (Shift+F8) runs the line's calls without stopping in them. **Step
   Out** (Ctrl+Shift+F8) runs to the end of the procedure and stops in its
   caller. **Run To Cursor** (Ctrl+F8) runs until the line the caret is on.
+  The Visual Studio keys work as well: **F10** Step Over, **F11** Step Into
+  and **Shift+F11** Step Out — unless the desktop or the browser takes them
+  first (F11 is often full screen, and macOS may use F10/F11), so the F8
+  keys are the ones to rely on.
 - **Set Next Statement** (Ctrl+F9) moves the stopped procedure to the
   caret's line: the next line to run can be earlier (run it again) or later
   (skip what is between). It stays in the same procedure, and it can't move
@@ -783,15 +788,13 @@ design time and are not shown when the program runs.
   rest, as VB6 does. The running form starts with the focus on the first
   control that can take it.
 
-## Object Browser
+## Where to look things up
 
-The **Object Browser** panel lists everything code can use: this project's
-form and controls, Wrench's classes (every control type, `Form`, `MsgBox`,
-`Keys`…), the Wren library, and the other apps you can script. Pick a class
-to see its properties, methods and events with a description; double-click
-one to type it into the code.
+Typing `Text1.` lists what code can use there, with a line of help, and
+hovering a name in the code describes it (see Code). The Outline lists
+your own classes and methods.
 
-The same classes are in Help: the
+Every class is in Help too: the
 [Wrench Object Model](help://wren:model:wrench) has a page for the form,
 each control and each library class, events with their arguments. New to
 Wren itself? Start with the [Wren section](help://wren) — its
@@ -867,8 +870,7 @@ board is Buttons made in code with `Button.new()`, each with its own
 ## Panels
 
 - The **Project Explorer**, **Toolbox**, **Outline**, **Properties**,
-  **Color Palette**, **Form Layout**, **Immediate**, **Watches** and
-  **Object Browser** toolbar buttons show or
+  **Immediate** and **Watches** toolbar buttons show or
   hide those panels (**Locals** and **Call Stack** are in View in the title
   menu, and open by themselves the first time the program stops); drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
   in the title menu restores the default arrangement. The arrangement is
@@ -924,5 +926,3 @@ is saved.
   - *Typing in the same procedure* — both people's typing is kept, letter
     by letter. Check the result: the live compile check marks anything
     that no longer makes sense.
-- Procedure View is off while you share: the shared text is the whole
-  module.

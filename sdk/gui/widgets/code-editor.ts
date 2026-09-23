@@ -7,6 +7,7 @@ import type {
   CodeEditorCompletionScope,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
+  CodeEditorFoldRange,
   CodeEditorHistory,
   CodeEditorHover,
   CodeEditorLanguage,
@@ -29,6 +30,7 @@ export class CodeEditor extends Widget {
     executionLine: null,
     dataTips: false,
     dataTip: null,
+    foldRanges: null,
     collaboration: null,
   };
 
@@ -130,9 +132,31 @@ export class CodeEditor extends Widget {
   }
 
   /** The tip for the last hover: shown under the expression while the
-   *  pointer stays on it. A tip for another place is ignored; null hides. */
+   *  pointer stays on it. A tip for another place is ignored; null hides.
+   *  `detail` adds a paragraph under `text`; `link` adds a link at its foot
+   *  that reports `onDataTipLink`. */
   dataTip(tip: CodeEditorDataTip | null): this {
     return this.#setState({ dataTip: tip });
+  }
+
+  /** The regions a fold gutter offers to fold (1-based lines; the `from`
+   *  line stays visible), or null for no fold gutter at all. Data only: the
+   *  app decides what a region is (Wrench: its classes and members). Folds
+   *  already made follow the text; a region that no longer exists unfolds. */
+  foldRanges(ranges: readonly CodeEditorFoldRange[] | null): this {
+    return this.#setState({ foldRanges: ranges });
+  }
+
+  /** Fold every innermost region `foldRanges` offers (one that holds no
+   *  other): members fold and the classes around them stay open, so the
+   *  text reads as its outline. */
+  foldAll(): this {
+    return this.#write({ type: "fold-all" });
+  }
+
+  /** Unfold everything. */
+  unfoldAll(): this {
+    return this.#write({ type: "unfold-all" });
   }
 
   /** The selected text when it is on one line, else the expression at the
@@ -301,5 +325,12 @@ export class CodeEditor extends Widget {
    *  (null). Answer with `dataTip`. */
   onHoverExpression(handler: (hover: CodeEditorHover | null) => void): this {
     return this.onCodeEditorHoverEvent((event) => handler(event.hover));
+  }
+
+  /** The link of the data tip shown for this place was clicked. */
+  onDataTipLink(handler: (at: CodeEditorSelection) => void): this {
+    return this.onCodeEditorDataTipLinkEvent((event) =>
+      handler({ line: event.line, col: event.col }),
+    );
   }
 }

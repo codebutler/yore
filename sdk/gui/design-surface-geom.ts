@@ -24,6 +24,12 @@ export interface DesignItem extends DesignRect {
   /** Not drawn, not hit and never edited on the surface, yet it may stay
    *  in the selection: another view (an outline) can still select it. */
   hidden?: boolean;
+  /** The container item this one sits in. Its x/y are then relative to that
+   *  item's top-left, it is drawn inside it (clipped to it), and it moves and
+   *  hides with it. A missing, unknown or cyclic parent means the surface. */
+  parent?: string;
+  /** Items can be drawn into this one and dropped onto it (a frame). */
+  container?: boolean;
 }
 
 export type DesignTool =
@@ -31,9 +37,14 @@ export type DesignTool =
   | { kind: "create"; token: string }
   | { kind: "interact"; id: string };
 
+/** Geometry is in the frame of the item's parent (the surface when it has
+ *  none). A `create` or `move` that carries `parent` lands in that container
+ *  (`null` = the surface): a create's rect and a move's dx/dy are then in the
+ *  NEW parent's frame (new x = old x + dx). Without `parent`, nothing changes
+ *  container — the shape a flat surface (Slide) always receives. */
 export type DesignChange =
-  | ({ type: "create"; token: string; dragged: boolean } & DesignRect)
-  | { type: "move"; ids: string[]; dx: number; dy: number }
+  | ({ type: "create"; token: string; dragged: boolean; parent?: string | null } & DesignRect)
+  | { type: "move"; ids: string[]; dx: number; dy: number; parent?: string | null }
   | ({ type: "resize"; id: string } & DesignRect);
 
 export type DesignHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -404,5 +415,120 @@ export function centerInSurface<T extends DesignItem>(
   const dy = axis === "horizontal" ? 0 : surface.y + (surface.height - box.height) / 2 - box.y;
   return items.map((item) =>
     editable(item) ? changed(item, { ...item, x: item.x + dx, y: item.y + dy }) : item,
+  );
+}
+
+// ── Nesting ──────────────────────────────────────────────────────────────
+// Items name their container with `parent`; their x/y are in its frame. The
+// helpers below resolve that tree once per call: an unknown, self or cyclic
+// parent is the surface, so every item has exactly one place.
+
+/** Each item's effective parent id (null = the surface). */
+export function parentsOf(items: readonly DesignItem[]): Map<string, string | null> {
+  const ids = new Set(items.map((item) => item.id));
+  const parent = new Map<string, string | null>();
+  for (const item of items) {
+    const up = item.parent;
+    parent.set(item.id, up !== undefined && up !== item.id && ids.has(up) ? up : null);
+  }
+  for (const item of items) {
+    const seen = new Set<string>([item.id]);
+    let cursor = parent.get(item.id) ?? null;
+    while (cursor !== null) {
+      if (seen.has(cursor)) {
+        parent.set(item.id, null);
+        break;
+      }
+      seen.add(cursor);
+      cursor = parent.get(cursor) ?? null;
+    }
+  }
+  return parent;
+}
+
+/** Whether `id` is `ancestor` or sits (at any depth) inside it. */
+export function isWithin(
+  parents: ReadonlyMap<string, string | null>,
+  id: string,
+  ancestor: string,
+): boolean {
+  for (let cursor: string | null = id; cursor !== null; cursor = parents.get(cursor) ?? null)
+    if (cursor === ancestor) return true;
+  return false;
+}
+
+/** The item's rectangle in surface coordinates. `rectOf` supplies each
+ *  item's own (parent-relative) rect — a gesture's preview, say. */
+export function absoluteRect<T extends DesignItem>(
+  items: readonly T[],
+  id: string,
+  rectOf: (item: T) => DesignRect = (item) => item,
+  parents: ReadonlyMap<string, string | null> = parentsOf(items),
+): DesignRect | null {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const item = byId.get(id);
+  if (!item) return null;
+  const own = rectOf(item);
+  let x = own.x,
+    y = own.y;
+  for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
+    const rect = rectOf(byId.get(up)!);
+    x += rect.x;
+    y += rect.y;
+  }
+  return { x, y, width: own.width, height: own.height };
+}
+
+function inside(rect: DesignRect, x: number, y: number): boolean {
+  return x >= rect.x && y >= rect.y && x <= rect.x + rect.width && y <= rect.y + rect.height;
+}
+
+/** The innermost, topmost item under the surface point that `accept` takes.
+ *  Children are above their container and clipped to it, so a point outside
+ *  a container never reaches its children; a hidden item hides its subtree.
+ *  `enter` decides whether a container's children are searched at all. */
+export function hitItem<T extends DesignItem>(
+  items: readonly T[],
+  x: number,
+  y: number,
+  accept: (item: T) => boolean = onSurface,
+  enter: (item: T) => boolean = () => true,
+): T | undefined {
+  const parents = parentsOf(items);
+  const search = (container: string | null, ox: number, oy: number): T | undefined => {
+    const level = items.filter((item) => parents.get(item.id) === container);
+    for (let i = level.length - 1; i >= 0; i--) {
+      const item = level[i]!;
+      if (item.hidden) continue;
+      const rect = { x: ox + item.x, y: oy + item.y, width: item.width, height: item.height };
+      if (!inside(rect, x, y)) continue;
+      const inner = enter(item) ? search(item.id, rect.x, rect.y) : undefined;
+      if (inner) return inner;
+      if (accept(item)) return item;
+    }
+    return undefined;
+  };
+  return search(null, 0, 0);
+}
+
+/** The container an item dropped (or drawn) at the surface point lands in:
+ *  the innermost visible container under it that is neither moving nor
+ *  inside something that is. Null is the surface. */
+export function dropTarget<T extends DesignItem>(
+  items: readonly T[],
+  x: number,
+  y: number,
+  moving: ReadonlySet<string> = new Set(),
+): T | null {
+  const parents = parentsOf(items);
+  const moved = (item: T) => [...moving].some((id) => isWithin(parents, item.id, id));
+  return (
+    hitItem(
+      items,
+      x,
+      y,
+      (item) => item.container === true && !moved(item),
+      (item) => !moved(item),
+    ) ?? null
   );
 }

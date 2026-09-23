@@ -1,6 +1,11 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   snap,
+  absoluteRect,
+  dropTarget,
+  hitItem,
+  isWithin,
+  parentsOf,
   hitHandle,
   applyResize,
   marqueeHits,
@@ -358,4 +363,67 @@ test("single-axis sizing does not normalize the untouched dimension", () => {
     b = item("b", { width: 2, height: 3, minWidth: 10, minHeight: 10 });
   expect(sameWidth([a, b])[1]).toEqual({ ...b, width: 40 });
   expect(sameHeight([a, b])[1]).toEqual({ ...b, height: 20 });
+});
+
+describe("nesting", () => {
+  const frame = { id: "frame", x: 100, y: 50, width: 200, height: 150, container: true };
+  const inner = {
+    id: "inner",
+    x: 20,
+    y: 30,
+    width: 100,
+    height: 80,
+    container: true,
+    parent: "frame",
+  };
+  const button = { id: "button", x: 10, y: 10, width: 40, height: 20, parent: "inner" };
+  const loose = { id: "loose", x: 0, y: 0, width: 50, height: 50 };
+  const items = [loose, frame, inner, button];
+
+  test("parentsOf lifts unknown, self and cyclic parents to the surface", () => {
+    const parents = parentsOf([
+      { id: "a", x: 0, y: 0, width: 1, height: 1, parent: "b" },
+      { id: "b", x: 0, y: 0, width: 1, height: 1, parent: "a" },
+      { id: "c", x: 0, y: 0, width: 1, height: 1, parent: "c" },
+      { id: "d", x: 0, y: 0, width: 1, height: 1, parent: "gone" },
+      { id: "e", x: 0, y: 0, width: 1, height: 1, parent: "d" },
+    ]);
+    expect(parents.get("a")).toBeNull();
+    expect(parents.get("b")).toBe("a");
+    expect(parents.get("c")).toBeNull();
+    expect(parents.get("d")).toBeNull();
+    expect(parents.get("e")).toBe("d");
+    expect(isWithin(parents, "b", "a")).toBe(true);
+    expect(isWithin(parents, "a", "b")).toBe(false);
+  });
+
+  test("absoluteRect sums the parent chain", () => {
+    expect(absoluteRect(items, "button")).toEqual({ x: 130, y: 90, width: 40, height: 20 });
+    expect(absoluteRect(items, "frame")).toEqual({ x: 100, y: 50, width: 200, height: 150 });
+    expect(absoluteRect(items, "nope")).toBeNull();
+    // A preview moves a container: its children follow.
+    expect(
+      absoluteRect(items, "button", (item) => (item.id === "frame" ? { ...item, x: 0 } : item)),
+    ).toEqual({ x: 30, y: 90, width: 40, height: 20 });
+  });
+
+  test("hitItem finds the innermost topmost item; children are clipped to their container", () => {
+    expect(hitItem(items, 135, 95)?.id).toBe("button");
+    expect(hitItem(items, 125, 140)?.id).toBe("inner");
+    expect(hitItem(items, 290, 60)?.id).toBe("frame");
+    expect(hitItem(items, 10, 10)?.id).toBe("loose");
+    // A child hanging outside its container is not reachable there.
+    const hanging = { ...button, id: "hang", x: 90, parent: "inner" };
+    expect(hitItem([...items, hanging], 225, 95)?.id).toBe("frame");
+    // A hidden container hides its subtree.
+    expect(hitItem([loose, { ...frame, hidden: true }, inner, button], 135, 95)).toBeUndefined();
+  });
+
+  test("dropTarget is the innermost container not moving and not inside a moving one", () => {
+    expect(dropTarget(items, 135, 95)?.id).toBe("inner");
+    expect(dropTarget(items, 290, 60)?.id).toBe("frame");
+    expect(dropTarget(items, 10, 10)).toBeNull();
+    expect(dropTarget(items, 135, 95, new Set(["inner"]))?.id).toBe("frame");
+    expect(dropTarget(items, 135, 95, new Set(["frame"]))).toBeNull();
+  });
 });

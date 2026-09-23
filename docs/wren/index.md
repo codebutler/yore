@@ -10,7 +10,10 @@ a script pause and resume. You write Wren in three places:
 - **Wrench** — a form designer. You draw a window, then write the Wren that
   runs when its buttons are clicked. See [Wrench help](help://app:wrench) and
   the [Wrench Object Model](help://wren:model:wrench).
-- **Droplets** — small Wren apps that live on the desktop.
+- **Droplets** — small Wren apps that live on the desktop. A Wren script
+  becomes one with Scribe's **Save as Droplet**; a Wrench project becomes one
+  with Wrench's **Make App**, and then opens its forms straight from the Start
+  menu with no Wrench window.
 
 Here is a whole script:
 

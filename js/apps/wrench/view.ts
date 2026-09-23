@@ -1705,16 +1705,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       commandButton("play", "Start", "run")
         .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
         .bindDisabled(computed(() => running.get() && !paused.get())),
-      // End▾: End, and Restart beside it.
-      new ToolButton()
-        .icon("stop")
-        .tooltip("End")
-        .ariaLabel("End")
-        .menu(() => [
-          menuRow("End", "end", { icon: "stop" }),
-          menuRow("Restart", "restart", { icon: "reload" }),
-        ])
-        .bindDisabled(computed(() => !running.get())),
+      // End is one click; Restart lives in the titlebar menu and Shift+F5.
+      commandButton("stop", "End", "end").bindDisabled(computed(() => !running.get())),
       // The debugger's buttons exist only while a program runs.
       new ToolbarSeparator().bindVisible(running),
       commandButton("pause", "Break", "debug-break").bindVisible(running).bindDisabled(paused),

@@ -1,0 +1,65 @@
+js/apps/wrench/form-model.ts
+  s_6f9d603e8b561e::t_79f35bab140c61 91-92,157,884-885,1023
+js/apps/wrench/run-view.ts
+  s_6f9d603e8b561e::t_36f90c1b7003d2 26,62-63,77-93,98-107,130-143,193-197,228-229,234-246,294,311,365-385,389-411,538-612,614-616
+  s_6f9d603e8b561e::t_cf2c94d40dbe01 386-388
+js/apps/wrench/props.ts
+  s_6f9d603e8b561e::t_79f35bab140c61 125-130,499
+  s_6f9d603e8b561e::t_1bf42d854f370d 324-325
+  s_6f9d603e8b561e::t_aa9206f827c1f1 124
+js/apps/wrench/drag-session.ts
+  s_6f9d603e8b561e::t_159ebc1b66a417 1-74
+js/apps/wrench/drag-session.test.ts
+  s_6f9d603e8b561e::t_ff8d4f9bfec476 1-75
+js/apps/wrench/controls/types.ts
+  s_6f9d603e8b561e::t_378a1a75591972 154-156,257,260-292,322-323,325-343,439-450
+  s_6f9d603e8b561e::t_c6cff46a66735b 324,360
+sdk/gui/widget-kernel.test.ts
+  s_6f9d603e8b561e::t_e0aa72ba92cd6d 887
+  s_6f9d603e8b561e::t_cf2c94d40dbe01 913-916
+  s_6f9d603e8b561e::t_45f8031a7a5c8b 909-912,918,975,983,992-996
+js/apps/wrench/form-model.test.ts
+  s_6f9d603e8b561e::t_c6786d32f5c2bd 69,128,131-132
+js/apps/wrench/test-run.ts
+  s_6f9d603e8b561e::t_ff8d4f9bfec476 166-167
+js/apps/wrench/object-model.ts
+  s_6f9d603e8b561e::t_0f7aa100e0056f 15,22,108-111,128-134,215,570-581,583
+  s_6f9d603e8b561e::t_5deeb3e6356ba9 593
+  s_6f9d603e8b561e::t_2fc1bc948152b7 582
+js/apps/wrench/runtime.ts
+  s_6f9d603e8b561e::t_59a73fcb9531e5 26-35,93,285-308,311-313,369,375-379,424,529-533,656-657,700-702,732-733,809-811,1211-1219,1231-1233,1241,1260,1265-1272,1287-1291,1313,1316-1319,1321-1322,1341-1343,1346-1347,1355-1375,1377-1384,1386,1388-1397,1399-1401,1407-1412,1421-1429,1434-1437,1443-1444,1456,1552-1556,1562
+  s_6f9d603e8b561e::t_cf2c94d40dbe01 135-143,1314-1315,1320,1323-1340,1344-1345,1348-1354,1376,1385,1387,1398,1402-1406,1413-1420,1430-1433,1438-1442,1445-1455
+  s_6f9d603e8b561e::t_ea44665ecaecc4 1457
+js/apps/wrench/prelude.test.ts
+  s_6f9d603e8b561e::t_7fe9c748b0b9bb 9,88-94
+  s_6f9d603e8b561e::t_c6786d32f5c2bd 102,120
+js/apps/wrench/controls/registry.ts
+  s_6f9d603e8b561e::t_0f7aa100e0056f 38
+js/apps/wrench/object-model.test.ts
+  s_6f9d603e8b561e::t_c6786d32f5c2bd 52
+js/apps/wrench/drag-drop.test.ts
+  s_6f9d603e8b561e::t_6910f36065e16d 1-114
+js/apps/wrench/controls/flowboxes.ts
+  s_6f9d603e8b561e::t_378a1a75591972 30-32
+  s_6f9d603e8b561e::t_c6cff46a66735b 97-99
+js/apps/wrench/prelude.ts
+  s_6f9d603e8b561e::t_5deeb3e6356ba9 15,26,107-116,121-123,292-294,329-340,348,441
+js/apps/wrench/store.test.ts
+  s_6f9d603e8b561e::t_c6786d32f5c2bd 278-279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e913037874df5620336fa534f22ac72741ba8ba4",
+  "prompts": {},
+  "sessions": {
+    "s_6f9d603e8b561e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c65054ca-a022-45b2-b177-1502195780e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

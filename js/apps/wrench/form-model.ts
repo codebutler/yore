@@ -1141,3 +1141,39 @@ export function selectionLabel(doc: FormDoc, selection: readonly string[]): stri
   if (selected.length > 1) return `${selected.length} controls selected`;
   return `${doc.form.name} — ${doc.form.width} × ${doc.form.height}`;
 }
+
+// ── Structural sharing ──────────────────────────────────────────────────────
+// A document read back from somewhere else (a collaboration peer) is all
+// fresh objects. The stores key retained UI on identity (a control's
+// designer wrapper, a Properties push), so such a read is folded into the
+// current document keeping every object whose content did not change.
+
+export function sameRecord(a: object, b: object): boolean {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  const rb = b as Record<string, unknown>;
+  const ra = a as Record<string, unknown>;
+  return ka.every((k) => Object.prototype.hasOwnProperty.call(rb, k) && ra[k] === rb[k]);
+}
+
+function sameControl(a: ControlSpec, b: ControlSpec): boolean {
+  const { props: pa, ...ra } = a;
+  const { props: pb, ...rb } = b;
+  return sameRecord(ra, rb) && sameRecord(pa, pb);
+}
+
+export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
+  const form = sameRecord(prev.form, next.form) ? prev.form : next.form;
+  const before = new Map(prev.controls.map((c) => [c.id, c]));
+  const list = next.controls.map((c) => {
+    const was = before.get(c.id);
+    return was && sameControl(was, c) ? was : c;
+  });
+  const controls =
+    list.length === prev.controls.length && list.every((c, i) => c === prev.controls[i])
+      ? prev.controls
+      : list;
+  if (form === prev.form && controls === prev.controls && next.code === prev.code) return prev;
+  return { ...next, form, controls };
+}

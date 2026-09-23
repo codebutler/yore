@@ -105,3 +105,70 @@ describe("adjustCaretAcrossDelta", () => {
     expect(adjustCaretAcrossDelta(2, 6, [{ retain: 4 }, { insert: "ab" }])).toEqual([2, 8]);
   });
 });
+
+import { tokenSplices, applyTokenSplices } from "./text-diff.ts";
+
+function spliced(prev, splices) {
+  let s = prev;
+  const t = {
+    delete(at, n) {
+      s = s.slice(0, at) + s.slice(at + n);
+    },
+    insert(at, text) {
+      s = s.slice(0, at) + text + s.slice(at);
+    },
+  };
+  applyTokenSplices(t, splices);
+  return s;
+}
+
+describe("tokenSplices", () => {
+  test("identical → no splices", () => {
+    expect(tokenSplices("a b", "a b")).toEqual([]);
+  });
+
+  test("a rename replaces whole identifiers only, leaving the text between alone", () => {
+    const prev = "Button1_Click() {\n  x = 1\n  y = 2\n}\nButton1_GotFocus() {\n}\n";
+    const next = prev.replaceAll("Button1_", "OK_");
+    const splices = tokenSplices(prev, next);
+    expect(splices).toEqual([
+      { at: 0, del: "Button1_Click".length, ins: "OK_Click" },
+      { at: prev.indexOf("Button1_GotFocus"), del: "Button1_GotFocus".length, ins: "OK_GotFocus" },
+    ]);
+    expect(spliced(prev, splices)).toBe(next);
+  });
+
+  test("insertions and deletions round-trip", () => {
+    const cases = [
+      ["", "class A {\n}\n"],
+      ["class A {\n}\n", ""],
+      ["a(b, c)", "a(b, d, c)"],
+      ["x = 1\ny = 2\nz = 3\n", "y = 2\nz = 4\nw = 5\n"],
+      ["foo bar baz", "baz bar foo"],
+    ];
+    for (const [prev, next] of cases) expect(spliced(prev, tokenSplices(prev, next))).toBe(next);
+  });
+
+  test("too many edits falls back to one splice that still round-trips", () => {
+    const prev = Array.from({ length: 50 }, (_, i) => `a${i}`).join(" ");
+    const next = Array.from({ length: 50 }, (_, i) => `b${i}`).join(" ");
+    const splices = tokenSplices(prev, next, 3);
+    expect(splices.length).toBe(1);
+    expect(spliced(prev, splices)).toBe(next);
+  });
+});
+
+test("tokenSplices round-trips random edits", () => {
+  let seed = 7;
+  const rand = (n) => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed % n;
+  };
+  const words = ["a", "bb", "Foo_1", " ", "\n", "(", ")", ".", "x"];
+  const gen = () => Array.from({ length: rand(30) }, () => words[rand(words.length)]).join("");
+  for (let i = 0; i < 500; i++) {
+    const prev = gen();
+    const next = gen();
+    expect(spliced(prev, tokenSplices(prev, next))).toBe(next);
+  }
+});

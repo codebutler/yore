@@ -4,7 +4,8 @@ import type { RunPause } from "./runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
-import { Window } from "../../../sdk/gui/toolkit.ts";
+import { Box, Window } from "../../../sdk/gui/toolkit.ts";
+import type { CodeHistory } from "./code-view.ts";
 import { blankProject } from "./project-model.ts";
 import { createProjectStore } from "./project-store.ts";
 import { buildWrenchView } from "./view.ts";
@@ -46,6 +47,7 @@ function setup() {
   });
   const { root: window, renderer } = recordingWindow();
   const calls: string[] = [];
+  const installed: CodeHistory[] = [];
   const runState = signal<"idle" | "starting" | "running" | "ended">("idle");
   const pause = signal<RunPause | null>(null);
   const appliedCode = signal<ReadonlyMap<string, string> | null>(null);
@@ -73,6 +75,10 @@ function setup() {
     onProjectProperties: () => calls.push("project-properties"),
     onRemove: (unit) => calls.push(`remove:${unit}`),
     screenSize: () => ({ width: 1280, height: 800 }),
+    historyPanel: () => new Box(),
+    onHistory: () => calls.push("history"),
+    onWindowHistory: (history) => installed.push(history),
+    onShareStatusClick: () => calls.push("share-status"),
     breakpoints: createBreakpointStore(),
     pause,
     debug: {
@@ -157,6 +163,7 @@ function setup() {
     runState,
     appliedCode,
     pause,
+    installed,
   };
 }
 
@@ -592,19 +599,28 @@ test("document undo follows the Code tab instead of the form history", () => {
   s.pointer("down", 20, 30);
   s.pointer("up", 20, 30);
   expect(s.store.doc.get().controls).toHaveLength(1);
-  expect(s.view.history.canUndo()).toBe(true);
-  s.view.history.undo();
+  expect(s.view.history.get()).toBe(s.store.history);
+  expect(
+    s.view.history
+      .get()
+      .timeline()
+      .steps.map((step) => step.label),
+  ).toEqual(["Add Button1"]);
+  expect(s.view.history.get().canUndo()).toBe(true);
+  s.view.history.get().undo();
   expect(s.store.doc.get().controls).toHaveLength(0);
-  s.view.history.redo();
+  s.view.history.get().redo();
   expect(s.store.doc.get().controls).toHaveLength(1);
 
   s.key("F7");
+  // The window's history followed the tab (setWindowHistory gets the swap).
+  expect(s.installed.at(-1)).not.toBe(s.store.history);
   s.renderer.commandResults.push({
     type: "code-editor",
     result: { type: "boolean", value: true },
   });
-  expect(s.view.history.canUndo()).toBe(true);
-  s.view.history.undo();
+  expect(s.view.history.get().canUndo()).toBe(true);
+  s.view.history.get().undo();
   expect(s.store.doc.get().controls).toHaveLength(1);
   expect(
     s.renderer.commands.some(

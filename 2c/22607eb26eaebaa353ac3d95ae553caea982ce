@@ -1,0 +1,33 @@
+docs/wren/core/num.md
+  s_6f5ca6f3bfb8a4::t_63a350bfd4e342 157-161,164-168,195-198,203-204,210-212,216,387-389
+docs/wren/core/class.md
+  s_6f5ca6f3bfb8a4::t_8aa5b62ae4fdd3 82-98
+vendor/wren-docs/SOURCE.md
+  s_6f5ca6f3bfb8a4::t_33d28a4b9872ed 7
+vendor/wren-docs/doc/modules/core/num.markdown
+  s_6f5ca6f3bfb8a4::t_821956b1f176fc 240-252,278-281,287-289
+vendor/wren-docs/fetch.sh
+  s_6f5ca6f3bfb8a4::t_8e00e3606684ef 22
+vendor/wren-docs/src/wren_core.c
+  s_6f5ca6f3bfb8a4::t_b2c23d0567e79a 668-684,690-703,710-711,758
+vendor/wren/SOURCE.md
+  s_6f5ca6f3bfb8a4::t_c1d5251a008152 6,12-13,19,30
+vendor/wren/build.sh
+  s_6f5ca6f3bfb8a4::t_12fa3072143e01 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2c22607eb26eaebaa353ac3d95ae553caea982ce",
+  "prompts": {},
+  "sessions": {
+    "s_6f5ca6f3bfb8a4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0a75cfdb-3878-4ed9-a292-bd964cd5fcc0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

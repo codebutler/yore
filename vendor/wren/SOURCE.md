@@ -3,27 +3,28 @@
 The source of record is the codebutler/wren fork. VM changes go there first
 (see `.claude/rules/wren.md`); never patch the VM here or contact wren-lang/wren.
 
-Built by `vendor/wren/build.sh` on 2026-09-23T02:13:55Z.
+Built by `vendor/wren/build.sh` on 2026-09-23T02:34:36Z.
 
 **Do not hand-edit `wren.mjs` / `wren.wasm` — re-run `vendor/wren/build.sh`.**
 The embedder shim `wren_host.c` IS source — edit it, then rebuild.
 
 - Fork:     https://github.com/codebutler/wren.git
-- Commit:   4282ced0292ebde6328907f45ae12af0bfd68313
-- Ref:      4282ced0292ebde6328907f45ae12af0bfd68313
-- Builder:  emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.9 (4e4223852a0835923411059a3929907d7df1232e)
+- Commit:   31bdac68e9d6d1fe977244e3508e075b944d6f70
+- Ref:      31bdac68e9d6d1fe977244e3508e075b944d6f70
+- Builder:  emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.9-git
 
 Artifacts:
-- wren_host.c  — embedder shim (foreign-function bridge + debugger surface for js/wren/)
-- wren.mjs     (20051 bytes) — Emscripten ES6 glue
-- wren.wasm    (301137 bytes) — VM + shim
+- wren_host.c  — embedder shim (foreign-function bridge + debugger and watchdog surface for js/wren/)
+- wren.mjs     (20261 bytes) — Emscripten ES6 glue
+- wren.wasm    (306720 bytes) — VM + shim
 - LICENSE      — Wren (MIT), from the fork
 
 Build flags of note: MODULARIZE + EXPORT_ES6 (default factory `createWrenModule`),
 ASYNCIFY (blocking `answer`/`wait`), FILESYSTEM=0, ALLOW_MEMORY_GROWTH.
-The `wren_debug_*` exports drive the fork's line hook (js/wren/debug-engine.ts).
+The `wren_debug_*` exports drive the fork's line hook (js/wren/debug-engine.ts);
+`wren_watchdog_enable` installs its interrupt hook (js/wren/watchdog.ts).
 
 Reproduce:
 ```
-WREN_REF=4282ced0292ebde6328907f45ae12af0bfd68313 vendor/wren/build.sh
+WREN_REF=31bdac68e9d6d1fe977244e3508e075b944d6f70 vendor/wren/build.sh
 ```

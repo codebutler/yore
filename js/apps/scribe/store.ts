@@ -1,7 +1,13 @@
 // Scribe's pure layout/path helpers and Wren error presentation.
 // Dictionary groups and completions live in js/scripting/dictionary-model.ts.
 
-import type { createVM, WrenDebugAction, WrenDebugPause } from "../../wren/index.ts";
+import type {
+  createVM,
+  WrenDebugAction,
+  WrenDebugPause,
+  WrenWatchdogOptions,
+} from "../../wren/index.ts";
+import { WATCHDOG_MESSAGE } from "../../wren/debug-protocol.ts";
 import { needsMore, buildInterpretSource } from "../../wren/repl.ts";
 import { USER_MODULE } from "../../wren/source-lines.ts";
 import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
@@ -231,6 +237,11 @@ export interface ScribeRuntimeState {
   /** Editor lines with a breakpoint. Survive Stop and Reset VM. */
   breakpoints: number[];
   debugState: ScribeDebugState;
+  /** Reports a run that stops responding (roadmap W3); the lifecycle supplies
+   *  the End / Wait sheet. Absent in headless tests. */
+  watchdog?: WrenWatchdogOptions;
+  /** Set when the watchdog's End aborted the interpret now finishing. */
+  watchdogEnded?: boolean;
   diagnostics: ReturnType<typeof createScribeDiagnostics>;
   errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
   view: {
@@ -327,6 +338,34 @@ export function dropDeadVM<T extends { alive(): boolean }>(vm: T | null): T | nu
   return vm && vm.alive() ? vm : null;
 }
 
+// A stopped VM's late report must not raise a sheet over its successor.
+function guardedWatchdog(
+  entry: ScribeRuntimeState,
+  epoch: number,
+  watchdog: WrenWatchdogOptions,
+): WrenWatchdogOptions {
+  return {
+    ...watchdog,
+    onNotResponding(control) {
+      if (entry.vmEpoch !== epoch) return;
+      entry.view.setVmStatus("Not responding", "error");
+      watchdog.onNotResponding(control);
+    },
+    onResponding() {
+      watchdog.onResponding?.();
+      if (entry.vmEpoch !== epoch || !entry.vmBusy) return;
+      entry.view.setVmStatus(entry.debugState === "paused" ? "Paused" : "Running…", "running");
+    },
+  };
+}
+
+/** The status after an interpret: an End is not an error in the script. */
+function finishedStatus(entry: ScribeRuntimeState, result: number, failed: string): void {
+  if (entry.watchdogEnded) entry.view.setVmStatus("Ended (not responding)", null);
+  else entry.view.setVmStatus(result === 0 ? "VM ready" : failed, result === 0 ? null : "error");
+  entry.watchdogEnded = false;
+}
+
 async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenVM> {
   entry.vm = dropDeadVM(entry.vm);
   if (entry.vm) return entry.vm;
@@ -343,6 +382,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
         entry.view.setVmStatus(`Paused at line ${pause.line}`, "running");
       },
     },
+    ...(entry.watchdog ? { watchdog: guardedWatchdog(entry, epoch, entry.watchdog) } : {}),
     write: (s: string) => {
       if (entry.vmEpoch !== epoch) return;
       const trimmed = s.replace(/\n$/, "");
@@ -359,6 +399,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
       for (const text of entry.errorPrinter.push({ type, module, line, message })) {
         entry.view.appendOutput(text, "error");
       }
+      if (message === WATCHDOG_MESSAGE) entry.watchdogEnded = true;
       // Only an editor Run has a buffer open — see ScribeRuntimeState.runErrors.
       entry.runErrors?.push({ type, module, line, message });
     },
@@ -392,10 +433,7 @@ export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
     setDebugState(entry, "running");
     const result = await vm.interpret(source, { debug: true });
     if (entry.vmEpoch !== epoch) return;
-    entry.view.setVmStatus(
-      result === 0 ? "VM ready" : "Run finished with errors",
-      result === 0 ? null : "error",
-    );
+    finishedStatus(entry, result, "Run finished with errors");
   } catch (e) {
     if (entry.vmEpoch !== epoch) return;
     entry.vm?.dispose();
@@ -426,6 +464,7 @@ export function releaseVM(entry: ScribeRuntimeState): void {
   entry.vm = null;
   entry.vmBusy = false;
   entry.runErrors = null;
+  entry.watchdogEnded = false;
   entry.errorPrinter.flush();
   entry.replBuffer = "";
   entry.replCounter = 0;
@@ -479,10 +518,7 @@ export async function submitReplLine(entry: ScribeRuntimeState, line: string): P
     const toRun = buildInterpretSource(source, entry.replCounter++);
     const result = await vm.interpret(toRun);
     if (entry.vmEpoch !== epoch) return;
-    entry.view.setVmStatus(
-      result === 0 ? "VM ready" : "Last statement failed",
-      result === 0 ? null : "error",
-    );
+    finishedStatus(entry, result, "Last statement failed");
   } catch (e) {
     if (entry.vmEpoch !== epoch) return;
     entry.vm?.dispose();

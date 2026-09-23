@@ -38,6 +38,7 @@ import {
 } from "../../document-window.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
+import { notRespondingSheet } from "../../wren/not-responding.ts";
 import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
@@ -243,6 +244,12 @@ export function create() {
       runErrors: null,
       breakpoints: [],
       debugState: "idle",
+      // A runaway script gets a Not Responding sheet on this window (W3).
+      watchdog: notRespondingSheet({
+        parent: () => mountedWin,
+        title: "Scribe",
+        name: () => pathLabel(entry?.path ?? entryStat.path),
+      }),
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),

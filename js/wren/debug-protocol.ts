@@ -1,18 +1,24 @@
-// The shared-memory control block between a debugged VM's worker and its
-// client (Wrench W2). Leaf module: no wasm, no DOM.
+// The shared-memory control block between a worker VM and its client: the
+// debugger (Wrench W2) and the watchdog (W3). Leaf module: no wasm, no DOM.
 //
 // A stopped VM blocks its worker thread inside the line hook
-// (`Atomics.wait`), so it cannot receive messages. Everything the client
-// sends while the program runs or is stopped therefore goes through this
-// block: resume commands, pause requests and breakpoint edits. The worker
-// sends each stop to the client as an ordinary message.
+// (`Atomics.wait`), and a runaway one never returns to its event loop, so
+// neither can receive messages. Everything the client sends while the
+// program runs or is stopped therefore goes through this block: resume
+// commands, pause requests, breakpoint edits and the watchdog's End. The
+// worker sends each stop to the client as an ordinary message.
 
 /** Int32 word indices. */
 export const RESUME = 0; // 0 while stopped; the client stores a RESUME_CODES value
 export const PAUSE = 1; // 1 = stop at the next line of the caller's source
 export const VERSION = 2; // bumped after every breakpoint edit
-export const COUNT = 3; // number of breakpoint lines that follow
-export const LINES = 4; // first breakpoint line (user numbering)
+export const ABORT = 3; // 1 = abort the running interpret (watchdog End)
+export const COUNT = 4; // number of breakpoint lines that follow
+export const LINES = 5; // first breakpoint line (user numbering)
+
+/** The runtime error an End raises. Must match WATCHDOG_MESSAGE in
+ *  vendor/wren/wren_host.c. */
+export const WATCHDOG_MESSAGE = "Ended: the script was not responding.";
 
 export const MAX_BREAKPOINTS = 4096;
 export const CONTROL_BYTES = (LINES + MAX_BREAKPOINTS) * Int32Array.BYTES_PER_ELEMENT;

@@ -1,7 +1,7 @@
 // In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
 import createWrenModule from "../../vendor/wren/wren.mjs";
 import { createDebugEngine, type DebugEngine, type DebugExports } from "./debug-engine.ts";
-import type { RawDebugPause } from "./debug-protocol.ts";
+import { ABORT, type RawDebugPause } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
 import { errorMessage, type InterpretOptions, type VMHost, type WrenVM } from "./types.ts";
 
@@ -17,6 +17,7 @@ type WrenModule = DebugExports & {
     args: unknown[],
     opts?: { async?: boolean },
   ) => unknown;
+  _wren_watchdog_enable: (id: number) => void;
   _malloc: (bytes: number) => number;
   _free: (ptr: number) => void;
   lengthBytesUTF8: (str: string) => number;
@@ -32,7 +33,13 @@ function loadModule(): Promise<WrenModule> {
 const hosts = new Map<number, Host>();
 const noop = () => {};
 
-type Host = VMHost & { error: string; disposed: boolean; debug: DebugEngine | null };
+type Host = VMHost & {
+  error: string;
+  disposed: boolean;
+  debug: DebugEngine | null;
+  /** The control block's words, when the VM has a watchdog. */
+  watchdog: Int32Array | null;
+};
 
 /** Debugging needs a thread that may block: worker VMs only. */
 export type EngineDebug = {
@@ -41,6 +48,10 @@ export type EngineDebug = {
   offset: number;
   report(pause: RawDebugPause): void;
 };
+
+/** A watchdog also needs a thread that may be ended from outside: worker
+ *  VMs only. The page sets ABORT; the VM's interrupt hook polls it. */
+export type EngineWatchdog = { control: SharedArrayBuffer };
 
 // Rejections MUST NOT escape EM_ASYNC_JS: handleSleep never resumes them.
 // Return to Wren normally, then Host's wrapper consumes the local error and
@@ -77,6 +88,12 @@ export type EngineDebug = {
   },
   debugPause(id: number, reason: number, line: number) {
     return hosts.get(id)?.debug?.stop(reason, line) ?? 1;
+  },
+  // The interrupt hook's call, every few thousand loop iterations and calls.
+  // Only VMs with a watchdog install that hook.
+  watchdogPoll(id: number) {
+    const words = hosts.get(id)?.watchdog;
+    return words ? Atomics.load(words, ABORT) : 0;
   },
   async callBin(id: number, name: string, bytes: Uint8Array) {
     const h = hosts.get(id)!;
@@ -116,11 +133,12 @@ export async function createMainVM(
   host: VMHost,
   bootstrap: string,
   debug?: EngineDebug,
+  watchdog?: EngineWatchdog,
 ): Promise<WrenVM> {
   const Module = await loadModule();
   const id = await enqueue(() => Module.ccall("wren_vm_new", "number", [], []) as number);
   if (id < 0) throw new Error("wren: VM table full");
-  const h: Host = { ...host, error: "", disposed: false, debug: null };
+  const h: Host = { ...host, error: "", disposed: false, debug: null, watchdog: null };
   hosts.set(id, h);
   const pending = new Set<(error: Error) => void>();
   const vm: WrenVM = {
@@ -133,6 +151,9 @@ export async function createMainVM(
         pending.add(reject);
         void enqueue(async () => {
           if (h.disposed) throw new Error("wren: VM disposed");
+          // An End belongs to the interpret it was aimed at. One that arrived
+          // as that interpret finished must not end this one.
+          if (h.watchdog) Atomics.store(h.watchdog, ABORT, 0);
           if (!opts?.debug) return interpret(Module, id, source);
           if (opts.debugOffset !== undefined) h.debug?.setOffset(opts.debugOffset);
           h.debug?.arm(true);
@@ -163,6 +184,10 @@ export async function createMainVM(
     if (await vm.interpret(bootstrap)) throw new Error("wren: bootstrap failed");
     // Enabled after the bootstrap, so its declarations are not the caller's.
     if (debug) h.debug = createDebugEngine(Module, id, debug.control, debug.offset, debug.report);
+    if (watchdog) {
+      h.watchdog = new Int32Array(watchdog.control);
+      Module._wren_watchdog_enable(id);
+    }
     return vm;
   } catch (error) {
     vm.dispose();

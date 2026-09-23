@@ -21,7 +21,11 @@ export type {
   WrenDebugPause,
   WrenDebugVariable,
   WrenVM,
+  WrenWatchdog,
+  WrenWatchdogControl,
+  WrenWatchdogOptions,
 } from "./types.ts";
+export { WATCHDOG_MESSAGE } from "./debug-protocol.ts";
 
 /** A worker stop in the caller's numbering: user lines for its own source,
  *  bootstrap frames under "stdlib", Wren's built-in classes under "core". */
@@ -43,6 +47,9 @@ export function attributePause(raw: RawDebugPause, offset: number): WrenDebugPau
 export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   if (opts.debug && opts.thread !== "worker") {
     throw new Error('wren: debugging needs thread: "worker"');
+  }
+  if (opts.watchdog && opts.thread !== "worker") {
+    throw new Error('wren: a watchdog needs thread: "worker"');
   }
   const vmRef: {
     vm: WrenVM | null;
@@ -114,6 +121,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
               // `offset` moves with each interpret; read it when the stop arrives.
               onPause: (raw) => debug.onPause(attributePause(raw, offset)),
             },
+            opts.watchdog,
           )
         : await (await import("./main.ts")).createMainVM(host, bootstrap);
     offset = bootstrapLines;
@@ -138,6 +146,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         cleanup();
       },
       ...(engine.debugger ? { debugger: engine.debugger } : {}),
+      ...(engine.watchdog ? { watchdog: engine.watchdog } : {}),
     };
     vmRef.vm = vm;
     // Stdlib glue (Bus dispatch) is library code: compiled without the pad, so

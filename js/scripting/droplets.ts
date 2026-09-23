@@ -41,7 +41,8 @@ import {
 import { mountToolkitWindow } from "../gui-app.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../../sdk/gui/toolkit.ts";
-import { createVM } from "../wren/index.ts";
+import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "../wren/index.ts";
+import { notRespondingSheet } from "../wren/not-responding.ts";
 import {
   DROPLETS_DIR,
   dropletStem,
@@ -95,11 +96,12 @@ function inodeRegisteredAs(inode: unknown) {
 function makeDropletModule(id: string, stem: string, inode: unknown) {
   function create() {
     const proc = getProc(id);
-    let vm: {
-      id: number;
-      interpret: (source: string) => Promise<number>;
-      dispose: () => void;
-    } | null = null;
+    let vm: WrenVM | null = null;
+    // Set by onQuit: a VM still running Main.onQuit() (or stuck before it).
+    let quitting: WrenVM | null = null;
+    // An End aborted the interpret now finishing (roadmap W3).
+    let ended = false;
+    let idleBusy = false;
     let runPromise: Promise<number> | null = null;
     let handlers: ReturnType<typeof detectHandlers> | null = null;
     let conWin: Window | null = null;
@@ -146,32 +148,59 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         const source = rec?.body || "";
         handlers = detectHandlers(source);
         append(`// running ${stem}.wren`, "info");
+        // A worker VM, so a runaway script cannot freeze the desktop, and the
+        // watchdog can offer End / Wait on the console window.
+        const sheet = notRespondingSheet({
+          parent: () => conWin,
+          title: stem,
+          name: () => `${stem}.wren`,
+        });
         vm = await createVM({
+          thread: "worker",
           stdlib: true,
+          watchdog: {
+            ...sheet,
+            onNotResponding(control) {
+              // Nobody is left to ask: the droplet is quitting.
+              if (quitting) quitting.dispose();
+              else sheet.onNotResponding(control);
+            },
+          },
           write: (s: string) => {
             const trimmed = s.replace(/\n$/, "");
             if (trimmed) append(trimmed, "stdout");
           },
           onError: (_type: number, module: string, line: number, message: string) => {
-            append(`${module || "main"}:${line}: ${message}`, "error");
+            if (message === WATCHDOG_MESSAGE) ended = true;
+            // A runtime error's own record has no line; its frames follow.
+            append(line < 0 ? message : `${module || "main"}:${line}: ${message}`, "error");
           },
         });
         const result = await vm.interpret(source);
-        if (result !== 0) append("// script failed to load", "error");
+        if (result !== 0) append(`// script ${outcome("failed to load")}`, "error");
         if (result === 0 && handlers.onIdle) {
           proc.setInterval(() => {
-            vm?.interpret("Main.onIdle()");
+            // One at a time: a slow or stuck onIdle must not queue up more.
+            if (!vm || idleBusy) return;
+            idleBusy = true;
+            void dispatch("Main.onIdle()").finally(() => (idleBusy = false));
           }, IDLE_MS);
         }
         return result;
       })());
     }
 
+    function outcome(failed: string) {
+      const text = ended ? "ended (not responding)" : failed;
+      ended = false;
+      return text;
+    }
+
     async function dispatch(call: string) {
       if (!vm) return;
       try {
         const result = await vm.interpret(call);
-        if (result !== 0) append(`// ${call} failed`, "error");
+        if (result !== 0) append(`// ${call} ${outcome("failed")}`, "error");
       } catch (e) {
         append(`// ${call} threw: ${(e as { message?: unknown } | null)?.message || e}`, "error");
       }
@@ -218,6 +247,14 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       vm = null;
       runPromise = null;
       if (!v) return;
+      // A hung script never reaches Main.onQuit(); its worker must not spin
+      // on after the droplet is gone. The watchdog disposes it if it hangs
+      // from here on.
+      quitting = v;
+      if (v.watchdog?.notResponding()) {
+        v.dispose();
+        return;
+      }
       const done = handlers?.onQuit ? v.interpret("Main.onQuit()") : Promise.resolve();
       done
         .catch(() => {})

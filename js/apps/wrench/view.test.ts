@@ -1,12 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { createBreakpointStore } from "./debug-model.ts";
-import type { RunPause } from "./runtime.ts";
+import type { RunPause } from "../../wrench-runtime/runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
 import { Box, Window } from "../../../sdk/gui/toolkit.ts";
 import type { CodeHistory } from "./code-view.ts";
-import { blankProject } from "./project-model.ts";
+import { blankProject } from "../../wrench-runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
 import { buildWrenchView } from "./view.ts";
 import { signal } from "../../../sdk/gui/reactive.ts";
@@ -185,7 +185,13 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     (n) => n.state.semantics.label === "Toolbox" && n.state.semantics.role === "toolbar",
   );
   expect(palette?.state.semantics.role).toBe("toolbar");
-  const cells = descendants(palette!).filter((n) => n.state.semantics.role === "button");
+  // Its list/icons toggle leads; the tool cells follow.
+  const buttons = descendants(palette!).filter((n) => n.state.semantics.role === "button");
+  expect(buttons.slice(0, 2).map((n) => n.state.content.tooltip)).toEqual([
+    "List view",
+    "Icon view",
+  ]);
+  const cells = buttons.slice(2);
   expect(cells.map((n) => n.state.semantics.label)).toEqual(
     expect.arrayContaining(["Pointer", "Label", "Button"]),
   );

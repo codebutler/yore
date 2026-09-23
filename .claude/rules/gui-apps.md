@@ -303,6 +303,15 @@ unwound into stores — the audit that closed it is the reference for what
     `dockTabs(["tools"])` at 88px — the 2-up grid plus the `.m(6)` margins), so
     it closes, re-docks, auto-hides and floats like the other panels and a
     layout stored before it existed reconciles it into that default spot.
+    A docked palette also passes **`views: { persistKey }`**: a list/icons
+    `ViewToggle` at its top (stored under `yore-tool-palette.<key>.view`,
+    icons by default), icon view filling the panel with an auto-fill grid of
+    32px tiles (columns follow the width — `columns` is ignored — and so do
+    Up/Down), list view one row per tool with its name. The toggle takes the
+    `bulletlist` and `grid-2x2` glyphs, so the palette's items must not
+    (Burst's Snap moved to `wrench-align-grid` for this). The toggle's two
+    buttons are ordinary Tab stops ahead of the tools' one roving stop. A
+    fixed palette leaves `views` out and stays the N-up grid it was.
   - **`Artboard`** (`sdk/gui/widgets/artboard.ts`) — Brush's sunken,
     scrollable client area hosting ONE fixed-size surface 1px inside the
     bevel, top-left. `.surface(widget)` places it (absolutely positioned

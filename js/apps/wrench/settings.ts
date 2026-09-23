@@ -4,7 +4,12 @@
 // Editor page arrives with the Code tab (F4). Print Setup's page choices
 // (F13) are stored here too: VB6's Print Setup was IDE-wide as well.
 
-import { DEFAULT_PAGE_SETUP, isMargin, isOrientation, type PageSetup } from "./print-model.ts";
+import {
+  DEFAULT_PAGE_SETUP,
+  isMargin,
+  isOrientation,
+  type PageSetup,
+} from "../../wrench-runtime/print-model.ts";
 
 export interface WrenchSettings {
   /** The designer grid step, px. */

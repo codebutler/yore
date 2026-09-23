@@ -89,10 +89,16 @@ import {
   type FormatGroup,
 } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
-import { HEX_COLOR } from "./controls/appearance.ts";
-import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
-import { FORM_MIN, GRID, controlById, type FormDoc, type OutlineEntry } from "./form-model.ts";
-import { formFrameLook } from "./form-chrome.ts";
+import { HEX_COLOR } from "../../wrench-runtime/controls/appearance.ts";
+import { CONTROL_TYPES, controlType } from "../../wrench-runtime/controls/registry.ts";
+import {
+  FORM_MIN,
+  GRID,
+  controlById,
+  type FormDoc,
+  type OutlineEntry,
+} from "../../wrench-runtime/form-model.ts";
+import { formFrameLook } from "../../wrench-runtime/form-chrome.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
 import { specsFor } from "./props.ts";
 import {
@@ -102,10 +108,10 @@ import {
   type CodeSource,
   type CodeView,
 } from "./code-view.ts";
-import { FORM_OBJECT, outline as outlineOf } from "./code-model.ts";
-import { completionSymbols } from "./prelude.ts";
+import { FORM_OBJECT, outline as outlineOf } from "../../wrench-runtime/code-model.ts";
+import { completionSymbols } from "../../wrench-runtime/prelude.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
-import type { RunOutput, RunPause, RunState } from "./runtime.ts";
+import type { RunOutput, RunPause, RunState } from "../../wrench-runtime/runtime.ts";
 import type {
   WrenDebugAction,
   WrenDebugVariable,
@@ -115,11 +121,11 @@ import type {
 import { firstUserFrame, type BreakpointMap, type BreakpointStore } from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
 import { buildObjectBrowser } from "./object-browser.ts";
-import type { PrintWhat } from "./print-model.ts";
-import { printJob } from "./print-view.ts";
-import { tabOrder } from "./form-model.ts";
+import type { PrintWhat } from "../../wrench-runtime/print-model.ts";
+import { printJob } from "../../wrench-runtime/print-view.ts";
+import { tabOrder } from "../../wrench-runtime/form-model.ts";
 import { absoluteRect, hitItem } from "../../../sdk/gui/design-surface-geom.ts";
-import type { BrowserLibrary } from "./object-model.ts";
+import type { BrowserLibrary } from "../../wrench-runtime/object-model.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
@@ -161,6 +167,8 @@ export interface WrenchViewOpts {
   projectTitle: ReadSignal<string>;
   /** Project Properties (the sheet lives in index.ts). */
   onProjectProperties: () => void;
+  /** Make App (F10; the dialog lives in index.ts). */
+  onMakeApp: () => void;
   /** Remove a form or module (index.ts asks first). */
   onRemove: (unit: string) => void;
   /** The desktop's size, for Form Layout's picture of it. */
@@ -467,8 +475,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   for (const command of FORMAT_COMMANDS)
     cx.action(`format-${command.id}`, () => void store.format(command.id));
 
-  // ── Toolbox: VB6's 2-up icon grid — the shared ToolPalette (Brush, Burst,
-  // Slide). A double-click keeps a control tool armed (the sticky tool). ─────
+  // ── Toolbox: the shared ToolPalette (Brush, Burst, Slide) with its list/icons
+  // views — icon view fills the panel's width. A double-click keeps a control
+  // tool armed (the sticky tool). ────────────────────────────────────────────
   const toolValue = computed(() => {
     const tool = store.tool.get();
     return tool.kind === "create" ? tool.token : "pointer";
@@ -487,6 +496,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     onLock: (id) => {
       if (id !== "pointer") store.lockTool(id);
     },
+    views: { persistKey: "wrench.toolbox" },
   })
     .m(6)
     // Grows to the slot, but never below its tools: the panel scrolls.
@@ -1650,6 +1660,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     tool("zap", "Apply Code Changes", () => cx.dispatch("apply-code")).bindDisabled(
       computed(() => !codePending.get()),
     ),
+    // Make App (F10): the project becomes a Start-menu app that runs with no IDE.
+    tool("app", "Make App…", () => opts.onMakeApp()).bindDisabled(running),
     new ToolbarSeparator(),
     // The debugger: Break, the three steps, a breakpoint on the caret's line
     // and Quick Watch. Continue is the Start button in break mode.

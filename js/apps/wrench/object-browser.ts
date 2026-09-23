@@ -21,7 +21,7 @@ import {
   type SelectListItem,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
-import type { BrowserLibrary, ModelClass } from "./object-model.ts";
+import type { BrowserLibrary, ModelClass } from "../../wrench-runtime/object-model.ts";
 
 const GROUP_ICON: Readonly<Record<ModelClass["group"], string>> = {
   form: "frame",

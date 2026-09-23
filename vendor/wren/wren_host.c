@@ -215,28 +215,43 @@ static bool g_watchdog_on[MAX_VMS];
 // Must match WATCHDOG_MESSAGE in js/wren/debug-protocol.ts.
 #define WATCHDOG_MESSAGE "Ended: the script was not responding."
 
-static void watchdogInterrupt(WrenVM* vm) {
+// The debugger's half of the interrupt hook, and whether it needs one (below).
+static void debugInterrupt(WrenVM* vm, int id);
+static bool debugWantsInterrupt(int id);
+
+// One interrupt hook per VM serves both the watchdog and the debugger.
+static void vmInterrupt(WrenVM* vm) {
   int id = (int)(intptr_t)wrenGetUserData(vm);
-  if (!host_watchdog_poll(id)) {
-    if (g_ending[id]) wrenSetInterruptHook(vm, watchdogInterrupt, WATCHDOG_INTERVAL);
+  if (g_watchdog_on[id]) {
+    if (host_watchdog_poll(id)) {
+      // Check at every loop iteration and call until the interpret is over.
+      if (!g_ending[id]) wrenSetInterruptHook(vm, vmInterrupt, 1);
+      g_ending[id] = true;
+      wrenEnsureSlots(vm, 1);
+      wrenSetSlotString(vm, 0, WATCHDOG_MESSAGE);
+      wrenAbortFiber(vm, 0);
+      return;
+    }
+    if (g_ending[id]) wrenSetInterruptHook(vm, vmInterrupt, WATCHDOG_INTERVAL);
     g_ending[id] = false;
-    return;
   }
-  // Check at every loop iteration and call until the interpret is over.
-  if (!g_ending[id]) wrenSetInterruptHook(vm, watchdogInterrupt, 1);
-  g_ending[id] = true;
-  wrenEnsureSlots(vm, 1);
-  wrenSetSlotString(vm, 0, WATCHDOG_MESSAGE);
-  wrenAbortFiber(vm, 0);
+  debugInterrupt(vm, id);
 }
 
-// Called once per VM that has a watchdog. VMs without one never call out.
+// Installs the interrupt hook when the watchdog or an armed debugger needs it.
+// VMs with neither never call out.
+static void install_interrupt(int id) {
+  bool on = g_watchdog_on[id] || debugWantsInterrupt(id);
+  wrenSetInterruptHook(g_vms[id], on ? vmInterrupt : NULL, WATCHDOG_INTERVAL);
+}
+
+// Called once per VM that has a watchdog.
 EMSCRIPTEN_KEEPALIVE
 void wren_watchdog_enable(int id) {
   if (id < 0 || id >= MAX_VMS || g_vms[id] == NULL) return;
   g_ending[id] = false;
   g_watchdog_on[id] = true;
-  wrenSetInterruptHook(g_vms[id], watchdogInterrupt, WATCHDOG_INTERVAL);
+  install_interrupt(id);
 }
 
 // ── Debugging (js/wren/debug-engine.ts) ───────────────────────────────────
@@ -269,6 +284,9 @@ typedef struct {
   int stepDepth;        // frame count when the step started
   bool pauseRequested;
   bool stopOnErrors;    // stop on runtime errors nothing catches
+  bool armed;           // inside an interpret the caller asked to debug
+  bool lineHook;        // the line hook is installed
+  int breakpointCount;
   int poll;             // lines until the next host_debug_poll
   char error[512];      // the message of an error stop
   WrenHandle* results[64]; // evaluation results a debugger may expand
@@ -290,12 +308,53 @@ static void debug_reset(int id) {
   memset(&g_debug[id], 0, sizeof(Debug));
 }
 
+static void debugLineHook(WrenVM* vm, const char* module, int line);
+
+// The line hook costs a program 60-90% on loops and calls, so an armed
+// interpret runs without it until something needs it: a breakpoint, a step, a
+// Break, a stop on an error. Installing or removing it mid-run moves the fork's
+// interpreter between its plain and hooked loops at the current instruction.
+static void set_line_hook(int id, bool on) {
+  Debug* d = &g_debug[id];
+  if (d->lineHook == on) return;
+  d->lineHook = on;
+  wrenSetLineHook(g_vms[id], on ? debugLineHook : NULL);
+}
+
+// Nothing to stop for: no breakpoint, no step, no Break pending.
+static bool debug_idle(Debug* d) {
+  return !d->pauseRequested && d->step == 0 && d->breakpointCount == 0;
+}
+
+static bool debugWantsInterrupt(int id) {
+  return id >= 0 && id < MAX_VMS && g_debug[id].enabled && g_debug[id].armed;
+}
+
+// While an armed interpret runs unhooked, the interrupt hook (every
+// WATCHDOG_INTERVAL loop iterations and calls) looks for a Break or a new
+// breakpoint, and installs the line hook when one arrives.
+static void debugInterrupt(WrenVM* vm, int id) {
+  (void)vm;
+  if (!debugWantsInterrupt(id)) return;
+  Debug* d = &g_debug[id];
+  if (d->lineHook) return;
+  if (host_debug_poll(id)) d->pauseRequested = true;
+  if (debug_idle(d)) return;
+  d->poll = POLL_LINES;
+  set_line_hook(id, true);
+}
+
 static void debugLineHook(WrenVM* vm, const char* module, int line) {
   int id = (int)(intptr_t)wrenGetUserData(vm);
   Debug* d = &g_debug[id];
   if (--d->poll <= 0) {
     d->poll = POLL_LINES;
     if (host_debug_poll(id)) d->pauseRequested = true;
+    // The last breakpoint went, or a Continue left nothing to stop for.
+    if (debug_idle(d)) {
+      set_line_hook(id, false);
+      return;
+    }
   }
   if (module == NULL || strcmp(module, "main") != 0 || line <= d->offset) return;
   int userLine = line - d->offset;
@@ -320,6 +379,7 @@ static void debugLineHook(WrenVM* vm, const char* module, int line) {
   d->step = action == RESUME_CONTINUE ? 0 : action;
   d->stepDepth = wrenGetStackFrameCount(vm);
   d->poll = POLL_LINES;
+  if (debug_idle(d)) set_line_hook(id, false);
 }
 
 static bool debug_vm(int id) {
@@ -354,6 +414,8 @@ static void debugErrorHook(WrenVM* vm, const char* message) {
   d->step = action == RESUME_CONTINUE ? 0 : action;
   d->stepDepth = wrenGetStackFrameCount(vm);
   d->poll = POLL_LINES;
+  // Debug, then a step: the step needs the line hook.
+  set_line_hook(id, !debug_idle(d));
 }
 
 // Called once, after the bootstrap: everything declared from here on is the
@@ -377,8 +439,10 @@ void wren_debug_set_offset(int id, int offset) {
   g_debug[id].offset = offset;
 }
 
-// Arms the hook around one interpret. Unarmed interprets (REPL lines, library
-// dispatch) run with no hook installed at all.
+// Arms the debugger around one interpret. Unarmed interprets (REPL lines,
+// library dispatch) run with no hook installed at all. An armed one stops on
+// errors, and installs the line hook only while there is something to stop
+// for (set_line_hook).
 EMSCRIPTEN_KEEPALIVE
 void wren_debug_arm(int id, int armed) {
   if (!debug_vm(id)) return;
@@ -386,8 +450,10 @@ void wren_debug_arm(int id, int armed) {
   d->step = 0;
   d->pauseRequested = false;
   d->poll = 0; // poll before the first line, so a pause lands on it
-  wrenSetLineHook(g_vms[id], armed ? debugLineHook : NULL);
+  d->armed = armed != 0;
+  set_line_hook(id, d->armed && d->breakpointCount > 0);
   wrenSetErrorHook(g_vms[id], armed && d->stopOnErrors ? debugErrorHook : NULL);
+  install_interrupt(id);
 }
 
 // Whether a runtime error nothing catches stops the program (at its line,
@@ -401,6 +467,7 @@ EMSCRIPTEN_KEEPALIVE
 void wren_debug_clear_breakpoints(int id) {
   if (!debug_vm(id) || g_debug[id].breakpoints == NULL) return;
   memset(g_debug[id].breakpoints, 0, (size_t)g_debug[id].breakpointCap);
+  g_debug[id].breakpointCount = 0;
 }
 
 EMSCRIPTEN_KEEPALIVE
@@ -416,6 +483,7 @@ void wren_debug_add_breakpoint(int id, int userLine) {
     d->breakpoints = grown;
     d->breakpointCap = cap;
   }
+  if (!d->breakpoints[userLine]) d->breakpointCount++;
   d->breakpoints[userLine] = 1;
 }
 
@@ -626,7 +694,7 @@ static void nested_begin(int id) {
 
 static void nested_end(int id) {
   g_nested--;
-  wrenSetInterruptHook(g_vms[id], g_watchdog_on[id] ? watchdogInterrupt : NULL, WATCHDOG_INTERVAL);
+  install_interrupt(id);
 }
 
 EMSCRIPTEN_KEEPALIVE

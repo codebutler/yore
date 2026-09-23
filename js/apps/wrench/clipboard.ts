@@ -7,7 +7,7 @@
 // clipboard for all its windows). A container is copied with everything
 // inside it; a paste lands in the selected container, or on the form.
 
-import { controlType } from "./controls/registry.ts";
+import { controlType } from "../../wrench-runtime/controls/registry.ts";
 import {
   GRID,
   applyRects,
@@ -17,7 +17,7 @@ import {
   withDescendants,
   type ControlSpec,
   type FormDoc,
-} from "./form-model.ts";
+} from "../../wrench-runtime/form-model.ts";
 
 export interface ClipboardPayload {
   readonly kind: "wrench-controls";

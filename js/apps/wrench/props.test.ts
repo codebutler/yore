@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, controlById, type FormDoc } from "./form-model.ts";
+import {
+  addControl,
+  blankForm,
+  controlById,
+  type FormDoc,
+} from "../../wrench-runtime/form-model.ts";
 import {
   FORM_PROPS,
   PropertyEditError,

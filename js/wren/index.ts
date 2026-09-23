@@ -3,11 +3,47 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { hostSource } from "./host-source.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
-import { attributeLine, lineCount, withoutShebang } from "./source-lines.ts";
-import type { VMOptions, VMHost, WrenVM } from "./types.ts";
-export type { VMOptions, WrenVM } from "./types.ts";
+import type { RawDebugPause } from "./debug-protocol.ts";
+import {
+  CORE_MODULE,
+  USER_MODULE,
+  attributeLine,
+  lineCount,
+  withoutShebang,
+} from "./source-lines.ts";
+import type { VMOptions, VMHost, WrenDebugPause, WrenVM } from "./types.ts";
+export type {
+  InterpretOptions,
+  VMOptions,
+  WrenDebugAction,
+  WrenDebugFrame,
+  WrenDebugger,
+  WrenDebugPause,
+  WrenDebugVariable,
+  WrenVM,
+} from "./types.ts";
+
+/** A worker stop in the caller's numbering: user lines for its own source,
+ *  bootstrap frames under "stdlib", Wren's built-in classes under "core". */
+export function attributePause(raw: RawDebugPause, offset: number): WrenDebugPause {
+  return {
+    reason: raw.reason,
+    line: attributeLine(USER_MODULE, raw.line, offset).line,
+    frames: raw.frames.map((frame) => {
+      const at =
+        frame.module === ""
+          ? { module: CORE_MODULE, line: frame.line }
+          : attributeLine(frame.module, frame.line, offset);
+      return { ...frame, ...at, library: at.module !== USER_MODULE };
+    }),
+    globals: raw.globals,
+  };
+}
 
 export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
+  if (opts.debug && opts.thread !== "worker") {
+    throw new Error('wren: debugging needs thread: "worker"');
+  }
   const vmRef: {
     vm: WrenVM | null;
     interpretLibrary: ((source: string) => Promise<number>) | null;
@@ -68,19 +104,32 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // bootstrap line, so error records can say which one a frame is in.
     const bootstrapLines = lineCount(bootstrap);
     const pad = "\n".repeat(bootstrapLines);
+    const debug = opts.debug;
     const engine =
       opts.thread === "worker"
-        ? await (await import("./worker-client.ts")).createWorkerVM(host, bootstrap, cleanup)
+        ? await (
+            await import("./worker-client.ts")
+          ).createWorkerVM(
+            host,
+            bootstrap,
+            cleanup,
+            debug && {
+              offset: bootstrapLines,
+              onPause: (raw) => debug.onPause(attributePause(raw, bootstrapLines)),
+            },
+          )
         : await (await import("./main.ts")).createMainVM(host, bootstrap);
     offset = bootstrapLines;
     const vm: WrenVM = {
       id: engine.id,
-      interpret: (source) => engine.interpret(pad + withoutShebang(String(source ?? ""))),
+      interpret: (source, interpretOpts) =>
+        engine.interpret(pad + withoutShebang(String(source ?? "")), interpretOpts),
       alive: () => engine.alive(),
       dispose() {
         engine.dispose();
         cleanup();
       },
+      ...(engine.debugger ? { debugger: engine.debugger } : {}),
     };
     vmRef.vm = vm;
     // Stdlib glue (Bus dispatch) is library code: compiled without the pad, so

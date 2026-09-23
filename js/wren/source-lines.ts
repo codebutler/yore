@@ -19,6 +19,8 @@
 export const USER_MODULE = "main";
 /** Module label createVM gives frames inside the stdlib/host bootstrap. */
 export const LIBRARY_MODULE = "stdlib";
+/** Module label for Wren's built-in classes, which the VM leaves unnamed. */
+export const CORE_MODULE = "core";
 
 /** Lines `text` occupies when compiled (a trailing newline opens one more). */
 export function lineCount(text: string): number {

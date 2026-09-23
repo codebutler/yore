@@ -25,8 +25,12 @@ against the retained main backend, not a claim about SAB performance.
 sends only bootstrap source to the worker. `vm-worker.ts` imports the leaf
 `main.ts` engine; it does not import the DOM/VFS/registry graph. Each VM's
 worker is created on demand by `createVM`, which Scribe calls on its first Run
-or REPL submission. Workers are explicitly `type: "module"`, with relative
-`.ts` specifiers throughout the graph for the production service worker.
+or REPL submission. Workers are module workers, spawned through
+`createModuleWorker` (the same Blob shim as the compile checker). On GitHub
+Pages Chromium blocks a top-level module worker script that `sw.js`
+reconstructed (`ERR_BLOCKED_BY_RESPONSE`); `bun test` and `dev-server.py`
+have no service worker, so they take the direct `Worker` path. Relative
+`.ts` specifiers run throughout the graph for the production service worker.
 
 ## Transport and lifetime
 
@@ -151,3 +155,6 @@ Follow-ups/limits:
   added. Scripts flooding `System.print` can still overload host output/UI work.
 - Stop discards variables/classes and bus subscriptions in that VM. It leaves
   the editor document and other windows' VMs intact.
+
+Debugging worker VMs (breakpoints, stepping, locals; Wrench W2) is described in
+`docs/wren-debugger.md`.

@@ -1,4 +1,19 @@
-import { errorMessage, type VMHost, type WrenVM } from "./types.ts";
+import { createModuleWorker } from "../make-worker.ts";
+import {
+  CONTROL_BYTES,
+  RESUME,
+  RESUME_CODES,
+  writeBreakpoints,
+  PAUSE,
+  type RawDebugPause,
+} from "./debug-protocol.ts";
+import { errorMessage, type VMHost, type WrenDebugger, type WrenVM } from "./types.ts";
+
+export type ClientDebug = {
+  /** Bootstrap line count (source-lines.ts). */
+  offset: number;
+  onPause(pause: RawDebugPause): void;
+};
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
 // Main-backend IDs are nonnegative C table slots. Worker IDs occupy a
@@ -9,18 +24,25 @@ export async function createWorkerVM(
   host: VMHost,
   bootstrap: string,
   onDeath: () => void,
+  debug?: ClientDebug,
 ): Promise<WrenVM> {
-  let worker: Worker | null = new Worker(new URL("./vm-worker.ts", import.meta.url), {
-    type: "module",
-  });
+  // GitHub Pages serves the worker script through sw.js. Chromium blocks that
+  // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
+  // shim in createModuleWorker is the path that actually starts.
+  let worker: Worker | null = createModuleWorker(new URL("./vm-worker.ts", import.meta.url));
   let alive = true;
   let nextRequest = 0;
   let death: Error | null = null;
   const pending = new Map<number, { resolve: (n: number) => void; reject: (e: Error) => void }>();
+  // Stops block the worker, so the debugger talks to it through shared memory.
+  const control = debug ? new SharedArrayBuffer(CONTROL_BYTES) : null;
+  const words = control ? new Int32Array(control) : null;
+  let paused = false;
 
   function die(error: Error) {
     if (!worker) return;
     alive = false;
+    paused = false;
     death = error;
     worker.terminate();
     worker = null;
@@ -77,6 +99,10 @@ export async function createWorkerVM(
         case "callBin":
           void call(data);
           break;
+        case "paused":
+          paused = true;
+          debug?.onPause(data.pause);
+          break;
         case "result": {
           const job = pending.get(data.id);
           pending.delete(data.id);
@@ -95,14 +121,37 @@ export async function createWorkerVM(
   };
   worker.onmessageerror = () => die(new Error("wren: worker message could not be decoded"));
 
+  const debuggerControl: WrenDebugger | undefined = words
+    ? {
+        setBreakpoints: (lines) => writeBreakpoints(words, lines),
+        pause: () => Atomics.store(words, PAUSE, 1),
+        resume(action) {
+          if (!paused || !worker) return;
+          paused = false;
+          Atomics.store(words, RESUME, RESUME_CODES[action]);
+          Atomics.notify(words, RESUME);
+        },
+        isPaused: () => paused,
+      }
+    : undefined;
+
   const vm: WrenVM = {
     id: nextVMId--,
-    interpret: (source) => request({ type: "interpret", id: nextRequest++, source }),
+    interpret: (source, opts) => {
+      if (opts?.debug && !control) return Promise.reject(new Error("wren: VM has no debugger"));
+      return request({ type: "interpret", id: nextRequest++, source, debug: opts?.debug });
+    },
     alive: () => alive,
     dispose: () => die(new Error("wren: VM disposed")),
+    ...(debuggerControl ? { debugger: debuggerControl } : {}),
   };
   try {
-    await request({ type: "init", id: nextRequest++, bootstrap });
+    await request({
+      type: "init",
+      id: nextRequest++,
+      bootstrap,
+      ...(control && debug ? { debug: { control, offset: debug.offset } } : {}),
+    });
     return vm;
   } catch (error) {
     vm.dispose();

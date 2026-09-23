@@ -1402,6 +1402,7 @@ export interface InteractionState {
   readonly codeEditorChange?: boolean;
   readonly codeEditorSelection?: boolean;
   readonly codeEditorFocus?: boolean;
+  readonly codeEditorBreakpoint?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
@@ -1855,6 +1856,7 @@ export type WidgetEvent =
       readonly selection: CodeEditorSelection;
     }
   | { readonly type: "code-editor-focus"; readonly id: WidgetId }
+  | { readonly type: "code-editor-breakpoint"; readonly id: WidgetId; readonly line: number }
   | {
       readonly type: "web-view-navigation";
       readonly id: WidgetId;

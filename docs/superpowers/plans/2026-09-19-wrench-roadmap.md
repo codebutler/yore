@@ -57,16 +57,16 @@ parallel with everything else in Wave 1.
 
 ## Track W — Wren runtime (unblocks the debugger, ends the freeze)
 
-`vendor/wren/` builds straight from upstream commit `99d2f0b`. Anything below
-the embedder shim needs a fork: create **`codebutler/wren`** and make it the
-source of record (same rule as wine-assembly/executor: fixes go to the fork,
-`build.sh` pins an exact fork commit, upstream is never contacted). **Approved 2026-09-19; Eric creates the repo.**
+`vendor/wren/` builds from **`codebutler/wren`**, the source of record (same
+rule as wine-assembly/executor: fixes go to the fork, `build.sh` pins an exact
+fork commit, upstream is never contacted — `.claude/rules/wren.md`). W2 is the
+first fork change (codebutler/wren#1).
 
 | # | Piece | Proven on |
 |---|---|---|
 | **W0** | Run the Wren wasm under `bun test` (glue is `MODULARIZE`/ES6 with `FILESYSTEM=0` — likely only a loader shim). Unlocks executed tests for every Wren-side library (prelude, stdlib). | the existing `js/wren/stdlib/*.wren` get their first executed tests |
 | **W1** | **Worker-hosted VM, one worker per VM.** `js/wren/` gains a worker backend behind the same `createVM` surface; host calls cross by message, blocking ones through the SAB/`Atomics.wait` pattern the WASI bridge already uses. Each VM owns its worker, so `Atomics.wait` inside a blocking host call waits only that VM. A looping script no longer freezes the desktop, and one VM's modal dialog no longer stalls any other VM. | **Scribe** (an infinite loop stays killable), then droplets, Slide |
-| **W2** | **Debug hook** in the fork: per-line callback behind a flag, compiler-recorded local-name tables, fiber stack walk. Suspends through ASYNCIFY (or blocks the worker under W1). | **Scribe** gets breakpoints, step, locals first |
+| **W2** (PR open) | **Debug hook** in the fork: per-line callback (`wrenSetLineHook`; the interpreter loop is compiled twice, so no hook = the old loop), compiler-recorded local-name tables, fiber stack walk. A stop blocks the worker on `Atomics.wait` (W1); no ASYNCIFY needed. See `docs/wren-debugger.md`. | **Scribe** gets breakpoints, step, locals first |
 | **W3** | **Watchdog** on W2's hook: instruction budget / wall clock → "not responding: End / Wait". | Scribe, droplets |
 
 W0 and W1 stand on their own merits and can start any time; W2 gates Wrench

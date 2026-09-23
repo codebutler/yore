@@ -155,3 +155,34 @@ test("CodeEditor setSelection routes a closed caret command", () => {
     { type: "code-editor", id: editor.id, action: { type: "set-selection", line: 12, col: 5 } },
   ]);
 });
+
+test("CodeEditor has no breakpoint gutter or execution line by default", () => {
+  expect(new CodeEditor().snapshot()).toMatchObject({
+    state: { content: { codeEditor: { breakpoints: null, executionLine: null } } },
+  });
+});
+
+test("CodeEditor breakpoints and execution line are closed retained values", () => {
+  const editor = new CodeEditor().breakpoints([3, 7]).executionLine(3);
+  expect(editor.snapshot()).toMatchObject({
+    state: { content: { codeEditor: { breakpoints: [3, 7], executionLine: 3 } } },
+  });
+  expect(editor.breakpoints(null).executionLine(null).snapshot()).toMatchObject({
+    state: { content: { codeEditor: { breakpoints: null, executionLine: null } } },
+  });
+});
+
+test("CodeEditor reports gutter clicks without changing its breakpoints", () => {
+  const renderer = new RecordingRenderer();
+  const editor = new CodeEditor().breakpoints([2]);
+  const toggled: number[] = [];
+  editor.onToggleBreakpoint((line) => toggled.push(line));
+  editor.mount(renderer, "scribe");
+
+  renderer.emit({ type: "code-editor-breakpoint", id: editor.id, line: 5 });
+
+  expect(toggled).toEqual([5]);
+  expect(editor.snapshot()).toMatchObject({
+    state: { content: { codeEditor: { breakpoints: [2] } } },
+  });
+});

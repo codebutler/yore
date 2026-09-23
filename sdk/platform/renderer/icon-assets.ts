@@ -221,6 +221,8 @@ export const ICON_ASSETS = {
   sparkles: "img/icons/pixelarticons/sparkles.svg",
   undo: "img/icons/pixelarticons/undo.svg",
   redo: "img/icons/pixelarticons/redo.svg",
+  "arrow-bar-down": "img/icons/pixelarticons/arrow-bar-down.svg",
+  "arrow-bar-up": "img/icons/pixelarticons/arrow-bar-up.svg",
   forward: "img/icons/pixelarticons/forward.svg",
   delete: "img/icons/pixelarticons/delete.svg",
   copy: "img/icons/pixelarticons/copy.svg",

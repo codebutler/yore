@@ -48,12 +48,14 @@ import {
   type WrenchStoreOptions,
 } from "./store.ts";
 
-/** A tab in the document well: a form's designer, or a form's or module's
- *  code. The id is `design:<formId>` or `code:<unitId>`. */
+/** A tab in the document well: a form's designer, a form's or module's
+ *  code, or the read-only declaration of a class with no user source (the
+ *  Wren language service's). The id is `design:<formId>`, `code:<unitId>` or
+ *  `decl:<ClassName>`. */
 export interface ProjectTab {
   readonly id: string;
-  readonly kind: "design" | "code";
-  /** The form or module it shows. */
+  readonly kind: "design" | "code" | "decl";
+  /** The form or module it shows; a declaration's class name. */
   readonly unit: string;
 }
 
@@ -63,10 +65,13 @@ export function designTabId(formId: string): string {
 export function codeTabId(unitId: string): string {
   return `code:${unitId}`;
 }
+export function declTabId(className: string): string {
+  return `decl:${className}`;
+}
 export function parseTabId(id: string): ProjectTab | null {
   const at = id.indexOf(":");
   const kind = id.slice(0, at);
-  if (kind !== "design" && kind !== "code") return null;
+  if (kind !== "design" && kind !== "code" && kind !== "decl") return null;
   return { id, kind, unit: id.slice(at + 1) };
 }
 
@@ -94,6 +99,8 @@ export interface ProjectStore {
   /** Open (or bring forward) a form's designer / a form's or module's code. */
   openDesign(formId: string): void;
   openCode(unitId: string): void;
+  /** A class's read-only declaration tab. */
+  openDeclaration(className: string): void;
   closeTab(tabId: string): void;
   /** Keep the tabs' order as the user dragged it. */
   reorderTabs(ids: readonly string[]): void;
@@ -307,6 +314,8 @@ export function createProjectStore(
     activeTab,
     openDesign: (formId) => open({ id: designTabId(formId), kind: "design", unit: formId }),
     openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
+    openDeclaration: (className) =>
+      open({ id: declTabId(className), kind: "decl", unit: className }),
     closeTab(tabId) {
       const left = tabs.get().filter((t) => t.id !== tabId);
       if (left.length === tabs.get().length) return;

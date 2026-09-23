@@ -5,7 +5,6 @@ import {
   bootClassSource,
   bootSource,
   closeFormSource,
-  completionSymbols,
   controlArg,
   eventObjects,
   eventSource,
@@ -134,27 +133,7 @@ describe("prelude source", () => {
     expect(closeFormSource("f_2")).toBe('WrenchForms_.byId_("f_2").close()');
   });
 
-  test("completion scope: this, controls with members, the library", () => {
-    const symbols = completionSymbols(CONTROLS, [], FORMS);
-    const names = symbols.map((s) => s.name);
-    expect(names.slice(0, 6)).toEqual(["this", "Forms", "Button1", "Text1", "Label1", "List1"]);
-    for (const gone of ["Me", "Keys", "Modifiers", "Mouse"]) expect(names).not.toContain(gone);
-    for (const kept of ["Event", "KeyEvent", "MouseEvent", "DragEvent", "Color", "Align"])
-      expect(names).toContain(kept);
-    // Handlers complete as bare words; a key or mouse handler takes the Event.
-    expect(symbols.find((s) => s.name === "Text1_KeyDown")?.detail).toBe("Text1_KeyDown(e)");
-    expect(symbols.find((s) => s.name === "Button1_Click")?.detail).toBe("Button1_Click()");
-    expect(symbols.find((s) => s.name === "Forms")!.members.map((m) => m.name)).toEqual(["Form1"]);
-    const text1 = symbols.find((s) => s.name === "Text1")!;
-    expect(text1.detail).toBe("TextBox");
-    expect(text1.members.map((m) => m.name)).toContain("text");
-    expect(text1.members.map((m) => m.name)).toContain("onKeyDown");
-    const list1 = symbols.find((s) => s.name === "List1")!.members.map((m) => m.name);
-    expect(list1).toEqual(expect.arrayContaining(["items", "selectedIndex", "selected"]));
-    expect(list1).not.toContain("addItem");
-    expect(symbols.find((s) => s.name === "this")!.members.map((m) => m.name)).toEqual(
-      expect.arrayContaining(["showDialog", "close", "onResize"]),
-    );
+  test("event objects: the form first, then each control with its events", () => {
     expect(eventObjects(CONTROLS)[0]!.events.slice(0, 2)).toEqual(["Load", "Unload"]);
     expect(eventObjects(CONTROLS)[2]!.params?.KeyDown).toEqual(["e"]);
     expect(eventObjects(CONTROLS)[2]!.events).not.toContain("KeyPress");

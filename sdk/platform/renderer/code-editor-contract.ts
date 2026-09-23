@@ -34,6 +34,9 @@ export interface CodeEditorCompletionMember {
   readonly detail?: string;
   /** Documentation shown beside the list while this row is highlighted. */
   readonly info?: string;
+  /** The scope `types` entry whose members follow `<chain>.<name>.` —
+   *  `Forms.Card.` offers Card's members. None: the chain stops here. */
+  readonly type?: string;
 }
 
 /** A top-level completable name — what an editor offers on a bare word. */
@@ -44,10 +47,22 @@ export interface CodeEditorCompletionSymbol {
   /** Documentation shown beside the list while this row is highlighted. */
   readonly info?: string;
   readonly members: readonly CodeEditorCompletionMember[];
+  /** A `types` entry whose members `<name>.` offers instead of `members`. */
+  readonly type?: string;
+  /** Only visible on these 1-based lines (a local, a parameter, `this` in
+   *  one class). A scoped symbol shadows an unscoped one of its name. */
+  readonly lines?: { readonly from: number; readonly to: number };
+}
+
+/** Members shared by every name of one class, so a scope names them once. */
+export interface CodeEditorCompletionType {
+  readonly name: string;
+  readonly members: readonly CodeEditorCompletionMember[];
 }
 
 export interface CodeEditorCompletionScope {
   readonly symbols: readonly CodeEditorCompletionSymbol[];
+  readonly types?: readonly CodeEditorCompletionType[];
 }
 
 /** A marker in the gutter plus an underline on the line's text. `line` is

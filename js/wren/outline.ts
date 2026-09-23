@@ -6,7 +6,9 @@
 // class and its members. It never throws: half-typed code yields a
 // best-effort outline (an unclosed body runs to the end of its class or file).
 // On top of it: what a CodeEditor folds and rules off, how a member reads as
-// written, and the rows of a code Outline tree.
+// written, and the rows of a code Outline tree. Wrench's code model
+// (js/wrench-runtime/code-model.ts) and the Wren language service
+// (js/wren/language/) read their source through it too.
 //
 // Line numbers are 1-BASED throughout (Wren's error lines, CodeEditor's
 // diagnostics, folds and selections).
@@ -197,6 +199,10 @@ export interface OutlineMember {
   readonly name: string;
   readonly kind: MemberKind;
   readonly foreign: boolean;
+  /** Declared `static` (its `kind` is then "static" whatever its shape). */
+  readonly isStatic: boolean;
+  /** Written with a parameter list: a method or setter, not a getter. */
+  readonly parens: boolean;
   readonly params: readonly string[];
   /** `name(_,_)`-style identity: overloads by arity are distinct members. */
   readonly signature: string;
@@ -310,6 +316,7 @@ function parseMember(
   let name: string;
   let kind: MemberKind;
   let params: string[] = [];
+  let parens = false;
   let after = at + 1;
   if (nameTok.kind === "punct" && nameTok.text === "[") {
     // Subscript operator: `[index]` or `[index]=(value)`.
@@ -330,11 +337,13 @@ function parseMember(
     params = [...params, ...paramsBetween(tokens, after + 2, close)];
     name += "=";
     kind = "setter";
+    parens = true;
     after = close + 1;
   } else if (t?.text === "(") {
     const close = matching(tokens, after, "(", ")");
     params = [...params, ...paramsBetween(tokens, after + 1, close)];
     kind = "method";
+    parens = true;
     after = close + 1;
   }
   if (isConstruct) kind = "constructor";
@@ -350,6 +359,8 @@ function parseMember(
     name,
     kind,
     foreign,
+    isStatic,
+    parens,
     params,
     signature,
     startLine: first.line,

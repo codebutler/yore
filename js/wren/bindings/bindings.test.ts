@@ -56,7 +56,7 @@ describe("descriptor lint", () => {
 
 describe("droplet compatibility", () => {
   // The canonical signatures the hand-written vfs.wren and clipboard.wren
-  // declared before they were generated (parsed with Help's wren-ref.ts at
+  // declared before they were generated (parsed with js/wren/reference.ts at
   // 50e2d27ec). Users' Scribe droplets call these; the generated classes must
   // keep every one. Removing a line here is a breaking change to user
   // scripts and needs a migration story, not a test edit.

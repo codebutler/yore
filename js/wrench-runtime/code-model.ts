@@ -1,20 +1,16 @@
 // Wrench code model — pure, bun-tested, no DOM/VFS at load.
 //
 // One Wren text per form. Everything the Code tab and the runtime need to know
-// about that text comes from `outline()`: a small Wren TOKENIZER (not a regex —
-// strings with `%( )` interpolation, raw `"""` strings, line comments and
-// NESTED block comments all hide braces) and a brace walk over its tokens that
-// finds each class and its members. It never throws: half-typed code yields a
-// best-effort outline (an unclosed body runs to the end of its class or file).
+// about that text comes from `outline()` (the shared Wren outline,
+// js/wren/outline.ts, which every editor that shows Wren reads): each class
+// and its members. This file adds what Wrench makes of it — handlers,
+// procedures, the dropdowns.
 //
 // Line numbers are 1-BASED throughout (Wren's error lines, CodeEditor's
 // diagnostics and selections). Handlers are instance methods named
 // `<Object>_<Event>` on the form's class; `Form_Load` names the form itself,
 // as in VB6 — never `Form1_Load`.
 
-// The Wren outline (tokenizer, classes and members, folds and separators)
-// is shared by every editor that shows Wren: js/wren/outline.ts. This file
-// adds what Wrench makes of it — handlers, procedures, the dropdowns.
 import { findClass, memberAt, outline, type Outline, type OutlineMember } from "../wren/outline.ts";
 
 export {

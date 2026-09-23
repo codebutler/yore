@@ -377,6 +377,26 @@ export function exclusivePeers(
   );
 }
 
+/** Controls that just arrived in a container (a drop, a paste) keep the
+ *  container's set of exclusive options intact: an arriving RadioButton
+ *  whose Value is True lets go when one already there holds it. */
+export function settleExclusive(doc: FormDoc, arrived: readonly string[]): FormDoc {
+  let out = doc;
+  const moved = new Set(arrived);
+  for (const id of arrived) {
+    const control = controlById(out, id);
+    if (!control) continue;
+    for (const spec of controlType(control.type).props) {
+      if (spec.exclusive !== "container" || control.props[spec.key] !== true) continue;
+      const held = exclusivePeers(out, control, "container").some(
+        (peer) => !moved.has(peer.id) && peer.props[spec.key] === true,
+      );
+      if (held) out = setProp(out, id, spec.key, false);
+    }
+  }
+  return out;
+}
+
 /** The size a control is clamped to: its container's, or the form's. */
 export function frameSize(doc: FormDoc, parent: string | null): Size {
   const container = parent === null ? undefined : controlById(doc, parent);
@@ -441,7 +461,7 @@ export function reparentControls(
   });
   if (!changed) return doc;
   // Land on top of the new container's other children.
-  return bringToFront({ ...doc, controls }, ids);
+  return settleExclusive(bringToFront({ ...doc, controls }, ids), ids);
 }
 
 function sameRect(a: Rect, b: Rect): boolean {

@@ -13,6 +13,7 @@ import {
   applyRects,
   newControlId,
   nextName,
+  settleExclusive,
   withDescendants,
   type ControlSpec,
   type FormDoc,
@@ -149,7 +150,10 @@ export function pasteControls(
     });
   }
   // Clamp each copy into THIS form (the payload may come from a larger one).
-  const next = applyRects({ ...doc, controls: [...doc.controls, ...pasted] }, pasted);
+  const next = settleExclusive(
+    applyRects({ ...doc, controls: [...doc.controls, ...pasted] }, pasted),
+    pasted.map((c) => c.id),
+  );
   // Select the outermost copies (their children come along with them).
   return {
     doc: next,

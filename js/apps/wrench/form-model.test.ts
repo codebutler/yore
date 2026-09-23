@@ -675,3 +675,19 @@ describe("containers (F8)", () => {
     expect(adoptIntoFrames(adopted)).toBe(adopted);
   });
 });
+
+test("a RadioButton dropped into a set that has a choice lets go of its own", () => {
+  let doc = addControl(blankForm(), "groupbox", {
+    rect: { x: 0, y: 0, width: 200, height: 150 },
+    id: "g",
+  }).doc;
+  doc = addControl(doc, "radio", { rect: { x: 10, y: 20 }, id: "in", parent: "g" }).doc;
+  doc = addControl(doc, "radio", { rect: { x: 300, y: 20 }, id: "out" }).doc;
+  doc = setProp(setProp(doc, "in", "value", true), "out", "value", true);
+  const moved = reparentControls(doc, ["out"], "g", -290, 40);
+  expect(controlById(moved, "out")!.props.value).toBe(false);
+  expect(controlById(moved, "in")!.props.value).toBe(true);
+  // Into a container with no choice yet, it keeps it.
+  const alone = reparentControls(setProp(doc, "in", "value", false), ["out"], "g", -290, 40);
+  expect(controlById(alone, "out")!.props.value).toBe(true);
+});

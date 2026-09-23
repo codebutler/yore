@@ -54,6 +54,7 @@ import {
   resetVM,
   submitReplLine,
   toggleBreakpoint,
+  moveBreakpoints,
   debugResume,
   debugPause,
 } from "./store.ts";
@@ -210,6 +211,7 @@ export function create() {
             markDocumentEdited(entry.win);
           },
           onToggleBreakpoint: (line) => entry && toggleBreakpoint(entry, line),
+          onBreakpointsMoved: (lines) => entry && moveBreakpoints(entry, lines),
           onDebugResume: (action) => entry && debugResume(entry, action),
           onDebugPause: () => entry && debugPause(entry),
         }),

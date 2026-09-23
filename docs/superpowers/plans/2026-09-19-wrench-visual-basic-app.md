@@ -1273,9 +1273,10 @@ after F4, break-mode editing with F18.
 - **Runtime errors stop at the failing line** (fork error hook,
   `stopOnErrors`): the sheet is **End / Debug / Continue**. Debug is break
   mode at the line with the stack intact; Continue lets the error end the
-  handler and the program keeps running (F4's Continue); the old Show Code
-  button is gone (Debug does more). Set Next Statement from an error stop
-  discards the error.
+  handler and the program keeps running (F4's Continue); Debug replaces
+  Show Code. An error with none of the project's own code on the stack (only
+  the prelude's) cannot stop anywhere useful and keeps F4's End / Continue /
+  Show Code sheet. Set Next Statement from an error stop discards the error.
 - **Break with nothing running** says so in Output ("the program is waiting
   for an event") instead of a VB6-style idle break mode.
 - **Locals and Call Stack** are dock panels in the bottom group, closed by

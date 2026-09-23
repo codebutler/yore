@@ -82,6 +82,7 @@ import {
 } from "./form-model.ts";
 import {
   applyPropertyEdit,
+  defaultsFor,
   sectionsFor,
   sectionsSignature,
   specsFor,
@@ -168,6 +169,9 @@ export interface WrenchStore {
   readonly sections: ReadSignal<readonly PropertySection[]>;
   readonly values: ReadSignal<PropertyValues>;
   readonly mixed: ReadSignal<ReadonlySet<string>>;
+  /** Each row's value on a fresh object of the selection's type; the grid
+   *  bolds what differs. */
+  readonly defaults: ReadSignal<PropertyValues>;
   /** The grid's selected row; kept across object changes (sticky). */
   readonly propertyKey: Signal<string | null>;
   /** The selected row's spec (label + description), if any. */
@@ -290,10 +294,9 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
 
 /** Typing always wins: nothing here fires while a text field has the input —
  *  that is what keeps Delete, ⌘A and undo from reaching the designer while a
- *  property field is being edited. A control that owns its own keys (the
- *  Outline tree, the Toolbox) keeps its plain keys, but modifier chords
- *  (undo, copy, z-order) still reach the designer, as the toolkit keymap's
- *  chords do. */
+ *  property field is being edited. A control that owns only some keys (the
+ *  Properties grid's row navigation) still passes the project's undo and redo
+ *  through, as the toolkit keymap passes every chord; the rest wait. */
 export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   // VB6's function keys work from anywhere, the code editor included:
   // F5 Start, Shift+F5 Restart, F7 View Code, Shift+F7 View Object.
@@ -306,6 +309,7 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (mod && key === "z") return { type: event.shift ? "redo" : "undo" };
   if (mod && key === "y") return { type: "redo" };
+  if (event.inLocalControl) return null;
   if (mod && key === "a" && !event.shift) return { type: "select-all" };
   if (mod && !event.shift) {
     if (key === "c") return { type: "copy" };
@@ -316,7 +320,6 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
     if (key === "j") return { type: "bring-front" };
     if (key === "k") return { type: "send-back" };
   }
-  if (event.inLocalControl) return null;
   const arrow = ARROWS[event.key];
   // Arrows: grid step; Ctrl/⌘ 1 px; Shift resizes (VB6's designer keys).
   if (arrow) return { type: "nudge", ...arrow, ctrl: mod, shift: event.shift };
@@ -533,6 +536,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     sections,
     values: computed(() => gridState.get().values),
     mixed: computed(() => gridState.get().mixed),
+    defaults: computed(() => defaultsFor(doc.get(), selectedIds.get())),
     propertyKey,
     propertySpec,
     objects,

@@ -103,13 +103,13 @@ export class VectorCanvasSurface {
     this.#state = state;
     this.#style = document.createElement("style");
     this.#style.textContent = `
-      .vector-canvas-scroll { position:relative; flex:1; min-width:0; min-height:0; overflow:auto; display:flex; align-items:center; justify-content:center; padding:16px; background:rgb(var(--c-fg) / .06); }
-      .vector-canvas-scroll[data-appearance="plain"] { overflow:visible; padding:0; background:transparent; align-items:stretch; justify-content:stretch; }
+      .vector-canvas-scroll { position:relative; flex:1; min-width:0; min-height:0; display:flex; align-items:flex-start; justify-content:flex-start; }
+      .vector-canvas-scroll[data-appearance="plain"] { align-items:stretch; justify-content:stretch; }
       .vector-canvas-stage { position:relative; flex:none; background-color:#fff;
         background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),
           linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);
-        background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; box-shadow:0 1px 6px rgb(0 0 0 / .25); }
-      .vector-canvas-stage[data-appearance="plain"] { background:transparent; box-shadow:none; }
+        background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; }
+      .vector-canvas-stage[data-appearance="plain"] { background:transparent; }
       .vector-canvas-stage > svg { display:block; shape-rendering:geometricPrecision; outline:none; }
       .vector-canvas-stage[data-appearance="plain"] > svg { shape-rendering:auto; }
       .vector-canvas-stage > svg + svg { position:absolute; inset:0; touch-action:none; }

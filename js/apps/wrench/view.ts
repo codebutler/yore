@@ -26,7 +26,6 @@ import {
   Segmented,
   Select,
   Spacer,
-  SplitView,
   StatusBar,
   Toolbar,
   ToolButton,
@@ -47,7 +46,6 @@ import {
   effect,
   signal,
   untrack,
-  buttonColor as bgButton,
   foregroundColor as fg,
   hexColor,
   windowColor as bgWindow,
@@ -119,6 +117,14 @@ export interface WrenchViewHandle {
   setDiagnostics(list: readonly CodeEditorDiagnostic[]): void;
   /** Show Code: the Code tab at a line. */
   showCode(line: number): void;
+  /** Undo for the titlebar document menu. The Code tab uses the editor's
+   *  history; the designer uses the model's. */
+  history: {
+    canUndo(): boolean;
+    canRedo(): boolean;
+    undo(): void;
+    redo(): void;
+  };
   /** The Format submenu — shared by the designer's right-click menu and the
    *  titlebar document menu. */
   formatMenuItems(): MenuItem[];
@@ -166,10 +172,13 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   cx.action("select-all", () => store.selectAll());
   cx.action("pointer", () => store.pointerTool());
   // Focus decides which undo a command drives: in the Code tab, the code
-  // editor's own history; in the designer, the model's.
+  // editor's own history; in the designer, the model's. The document menu
+  // reads the same object (wired in index.ts); it must not call the model
+  // history directly or a Code-tab Undo rewinds a hidden design change.
   const codeActive = () => activeTab.get() === "code";
-  cx.action("undo", () => (codeActive() ? code.undo() : void store.history.undo()));
-  cx.action("redo", () => (codeActive() ? code.redo() : void store.history.redo()));
+  let history!: WrenchViewHandle["history"];
+  cx.action("undo", () => history.undo());
+  cx.action("redo", () => history.redo());
   cx.action("cut", () => void store.cut());
   cx.action("copy", () => void store.copy());
   cx.action("paste", () => void store.paste());
@@ -213,7 +222,8 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .grow()
     .minH(0);
 
-  // ── Properties: object selector, view toggle, grid, description strip ─────
+  // ── Properties: the object list over the grid (which owns its own
+  // description pane and column splitter) ────────────────────────────────
   const objectSelect = new Select()
     .bindOptions(store.objects)
     .bindValue(store.selectedObject)
@@ -221,10 +231,11 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .flexNone()
     .marginX(6)
     .marginY(6);
-  const grid = new PropertyGrid()
+  const grid = new PropertyGrid({ persistKey: "wrench.properties" })
     .pickPath((key, current) => opts.pickPath(key, current))
     .bindSections(store.sections)
     .bindValues(store.values)
+    .bindDefaults(store.defaults)
     .bindMixed(store.mixed)
     .bindSelectedKey(store.propertyKey)
     .onEdit((edit) => {
@@ -239,41 +250,16 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       });
     }),
   );
-  const gridScroll = new Box().flexCol().grow().minH(0).scrollY().child(grid);
-  const descriptionTitle = new Label()
-    .weight(700)
-    .size(13)
-    .bindText(computed(() => store.propertySpec.get()?.label ?? ""));
-  const descriptionBody = new Label()
-    .size(12)
-    .color(fg(0.75))
-    .lineHeight(1.3)
-    .bindText(computed(() => store.propertySpec.get()?.description ?? ""));
-  const description = new Box()
-    .flexCol()
-    .gap(2)
-    .padX(8)
-    .padY(6)
-    .minH(0)
-    .overflow("auto")
-    .bg(bgButton())
-    .ariaLabel("Property description")
-    .children([descriptionTitle, descriptionBody]);
-  const propertiesSplit = new SplitView(gridScroll, description, {
-    axis: "y",
-    mode: "px",
-    fixedPane: "b",
-    defaultPx: 72,
-    min: 40,
-    max: 200,
-    persistKey: "wrench.properties.description",
-  });
+  // Read-only while the program runs, like the designer and the code: inert
+  // (no focus, no pointer, no edits) and dimmed so it reads as locked.
   const properties = new Box()
     .flexCol()
     .grow()
     .minH(0)
     .ariaLabel("Properties")
-    .children([objectSelect, propertiesSplit]);
+    .bindInert(running)
+    .bindOpacity(computed(() => (running.get() ? 0.5 : 1)))
+    .children([objectSelect, grid]);
 
   // ── Outline: the form and its controls as a tree ─────────────────────────
   // Each level lists its controls in stack order — bottom first, the
@@ -579,6 +565,12 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     codeOpen.set(true);
     activeTab.set("code");
   }
+  history = {
+    canUndo: () => (codeActive() ? code.canUndo() : store.history.canUndo()),
+    canRedo: () => (codeActive() ? code.canRedo() : store.history.canRedo()),
+    undo: () => (codeActive() ? code.undo() : void store.history.undo()),
+    redo: () => (codeActive() ? code.redo() : void store.history.redo()),
+  };
   const tabs = new DocumentTabs()
     .grow()
     .minH(0)
@@ -874,6 +866,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     showCode(line: number) {
       code.reveal({ line, col: 1 });
     },
+    history,
   };
 }
 

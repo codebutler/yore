@@ -20,6 +20,10 @@ export interface SelectListItem<T = string> {
 
 export interface SelectListOptions<T> {
   readonly onChange?: (id: T) => void;
+  /** The second press of a double-click. Reported from the same click as
+   *  `onChange`, so a selection refresh cannot dispose the row before a
+   *  separate double-click listener sees it. */
+  readonly onDblClick?: (id: T) => void;
   readonly empty?: string;
 }
 
@@ -28,7 +32,12 @@ class SelectListRow<T> extends Box {
   readonly #label = new Span().ellipsis();
   #leading: WidgetNode | null = null;
 
-  constructor(item: SelectListItem<T>, current: ReadSignal<T | null>, onChange?: (id: T) => void) {
+  constructor(
+    item: SelectListItem<T>,
+    current: ReadSignal<T | null>,
+    onChange?: (id: T) => void,
+    onDblClick?: (id: T) => void,
+  ) {
     super();
     this.#item = signal(item);
     const selected = computed(() => current.get() === this.#item.get().id);
@@ -43,7 +52,11 @@ class SelectListRow<T> extends Box {
       .selected(selected, (style) => style.bg(accentColor(0.28)).color(foregroundColor()))
       .semantics({ role: "option", selected: selected.get() })
       .child(this.#label)
-      .onClick(() => onChange?.(this.#item.get().id));
+      .onClick((sample) => {
+        const id = this.#item.get().id;
+        onChange?.(id);
+        if (sample.clickCount > 1) onDblClick?.(id);
+      });
     this.own(effect(() => this.semantics({ selected: selected.get() })));
     this.own(
       effect(() => {
@@ -136,7 +149,7 @@ export class SelectList<T = string> extends Widget {
               let disposeScope!: () => void;
               ownerRoot((dispose) => {
                 disposeScope = dispose;
-                row = new SelectListRow(item, current, options.onChange);
+                row = new SelectListRow(item, current, options.onChange, options.onDblClick);
               });
               return {
                 node: row,

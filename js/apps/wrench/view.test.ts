@@ -274,10 +274,9 @@ test("dispose empties the window and leaves the frame mounted", () => {
 import { Input, MenuButton, Select, TextArea } from "../../../sdk/gui/toolkit.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
-  const rows = descendants(s.view.grid).filter(
-    (n) => n.childNodes.length > 1 && n.childNodes[0]?.state.content.text === label,
+  const row = descendants(s.view.grid).find(
+    (n) => n.state.semantics.role === "row" && n.state.semantics.label === label,
   );
-  const row = rows[0];
   if (!row) return undefined;
   return descendants(row).find(
     (n) => n instanceof Input || n instanceof TextArea || n instanceof Select,
@@ -547,6 +546,34 @@ test("edit, z-order and Format toolbars; arrows nudge; the Format menu mirrors t
   s.view.dispose();
 });
 
+test("document undo follows the Code tab instead of the form history", () => {
+  const s = setup();
+  s.store.armCreate("button");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  expect(s.view.history.canUndo()).toBe(true);
+  s.view.history.undo();
+  expect(s.store.doc.get().controls).toHaveLength(0);
+  s.view.history.redo();
+  expect(s.store.doc.get().controls).toHaveLength(1);
+
+  s.key("F7");
+  s.renderer.commandResults.push({
+    type: "code-editor",
+    result: { type: "boolean", value: true },
+  });
+  expect(s.view.history.canUndo()).toBe(true);
+  s.view.history.undo();
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  expect(
+    s.renderer.commands.some(
+      (command) => command.type === "code-editor" && command.action.type === "undo",
+    ),
+  ).toBe(true);
+  s.view.dispose();
+});
+
 test("Run, End and Restart lead the first toolbar; a live Run locks the designer", () => {
   const s = setup();
   const buttons = descendants(s.view.root).filter((n) => n.kind === "button");
@@ -563,4 +590,20 @@ test("Run, End and Restart lead the first toolbar; a live Run locks the designer
   expect(texts(s.view.root).some((t) => t.startsWith("Running — the form"))).toBe(true);
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
+});
+
+test("the Properties panel goes inert and dim while the program runs, and back on End", () => {
+  const s = setup();
+  const panel = descendants(s.view.root).find(
+    (n) => n.state.semantics.label === "Properties" && n.childNodes.includes(s.view.grid),
+  )!;
+  expect(panel.state.semantics.inert).not.toBe(true);
+  expect(panel.state.paint.opacity).toBe(1);
+  s.runState.set("running");
+  expect(panel.state.semantics.inert).toBe(true);
+  expect(panel.state.paint.opacity).toBe(0.5);
+  s.runState.set("ended");
+  expect(panel.state.semantics.inert).not.toBe(true);
+  expect(panel.state.paint.opacity).toBe(1);
+  s.view.dispose();
 });

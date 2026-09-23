@@ -441,14 +441,9 @@ export function create() {
       scheduleSave(entry);
       entry.diagnostics.edit(doc.code);
     });
-    // Document menu Undo/Redo → the store's model-level history (one step per
-    // designer gesture / property commit).
-    setWindowHistory(entry.win, {
-      canUndo: () => entry.store.history.canUndo(),
-      canRedo: () => entry.store.history.canRedo(),
-      undo: () => void entry.store.history.undo(),
-      redo: () => void entry.store.history.redo(),
-    });
+    // Document menu Undo/Redo. The Code tab owns the editor's history; the
+    // designer owns the model's. The view picks, so the menu matches the toolbar.
+    setWindowHistory(entry.win, entry.view.history);
     // Document menu "Revert to ▸" (VFS version history): reload through the
     // same parse path as an open, then re-baseline the history.
     setWindowRevert(entry.win, {

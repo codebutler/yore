@@ -1331,6 +1331,7 @@ export interface SemanticsState {
     | "progressbar"
     | "radio"
     | "radiogroup"
+    | "row"
     | "search"
     | "separator"
     | "slider"

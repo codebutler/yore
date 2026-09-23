@@ -84,6 +84,8 @@ export interface SlideEntry {
   applyCollab?: () => Promise<void>;
   /** Commit an in-progress stroke before the stack underneath it changes. */
   endPaint?: () => void;
+  /** Commit in-place text before the stack underneath it changes. */
+  endText?: () => void;
   updateStatusLabel?: () => void;
   playState: { stop: () => void } | null;
   ready?: Promise<void>;
@@ -108,6 +110,8 @@ export interface SlideDriver {
   prev(): void;
   next(): void;
   setTool(tool: string): void;
+  /** Peer authoring follows the YoreLink session. Hosts stay editable. */
+  setAuthorEditable(editable: boolean): void;
   toggleLayer(): void;
   insertClipart(): void;
   setPaintTool(tool: string): void;
@@ -167,6 +171,10 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   // window, so they open as sheets on it.
   const dlg = dialogsFor(entry.win);
   let tool = "pointer";
+  // Peers start read-only. y-session's connecting / disconnected states have
+  // no verified host; authoring turns on only from setAuthorEditable(true).
+  let authorEditable = !entry.isPeer;
+  entry.view.setAuthoringEnabled(authorEditable);
   let paintTool = "pencil";
   let paintColor = "#000000";
   let paintSize = 1;
@@ -185,9 +193,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   let presentationActive = false;
   // The hidden play host stays in present mode unless sync tells it to leave.
 
-  // The paint brush colour. Only a COMMIT changes the brush — previewing a
-  // hovered swatch would mean the colour the user backed out of was briefly
-  // the one a stray stroke used.
+  // Only a commit changes the brush. Previewing a hovered swatch would make
+  // the colour the user backed out of the one a stray stroke used.
   const paintColorInput = new ColorPicker(paintColor)
     .w(28)
     .h(22)
@@ -222,13 +229,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     // work; stop() calls sync() again once that view is visible.
     if (!entry.playState) {
       const layer = entry.editLayer === "bg" ? "background" : "card";
-      const items = itemsOf(stack, layer);
+      const items = itemsOf(stack, layer, { locked: !authorEditable });
       author.update({
         size: { width: stack.width, height: stack.height },
         items,
         layer,
-        tool:
-          editingId && tool === "pointer" && items.some((item) => item.id === editingId)
+        tool: !authorEditable
+          ? { kind: "pointer" }
+          : editingId && tool === "pointer" && items.some((item) => item.id === editingId)
             ? { kind: "interact", id: editingId }
             : tool === "paint"
               ? {
@@ -255,7 +263,20 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.view.setPaintActive(tool === "paint");
     entry.view.setPlayActive(!!entry.playState);
     entry.view.setBgActive(entry.editLayer === "bg");
+    entry.view.setAuthoringEnabled(authorEditable && !entry.playState);
     updateStatusLabel();
+  }
+
+  function setAuthorEditable(editable: boolean): void {
+    if (authorEditable === editable) return;
+    authorEditable = editable;
+    if (!editable) {
+      // Drop an open edit instead of publishing it into a read-only session.
+      tool = "pointer";
+      author.selection.set([]);
+      abandonTextEdit();
+    }
+    sync();
   }
 
   function updateStatusLabel(): void {
@@ -353,6 +374,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   function setTool(next: string): void {
+    if (!authorEditable) return;
     if (!["pointer", "text", "button", "image", "shape", "paint"].includes(next)) return;
     endTextEdit();
     tool = next;
@@ -363,7 +385,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   function applyDesignChange(change: DesignChange): void {
-    if (!entry.stack || entry.playState) return;
+    if (!entry.stack || entry.playState || !authorEditable) return;
     const layer = entry.editLayer === "bg" ? "background" : "card";
     if (change.type === "create") {
       if (change.token === "image") {
@@ -399,7 +421,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   {
     author.surface.onChange(applyDesignChange).onActivate((id) => {
-      if (!id) return;
+      if (!authorEditable || !id) return;
       const layer = entry.editLayer === "bg" ? "background" : "card";
       const object = objectOf(entry, id, layer);
       if (object?.kind === "shape") void editShape(id, layer);
@@ -417,7 +439,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       sync();
     });
     author.onTextEdit((layer, edit) => {
-      if (suppressTextEdit) return;
+      if (suppressTextEdit || !authorEditable) return;
       // editingId is a DesignSurface key; the edit reports the model id.
       if (editingId && slideModelSelectionId(editingId) === edit.id) editingId = null;
       const object = objectOf(entry, edit.id, layer);
@@ -429,7 +451,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       changed();
     });
     entry.view.root.onKey((event) => {
-      if (!entry.stack || entry.playState || presentationActive || editingId) return;
+      if (!entry.stack || entry.playState || presentationActive || editingId || !authorEditable)
+        return;
       const command = slideAuthorKeyCommand(event);
       if (!command) return;
       if (command.type === "undo" || command.type === "redo") {
@@ -479,6 +502,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       return true;
     });
     author.onPaintChange((layer, paint) => {
+      if (!authorEditable) return;
       layerOf(entry, layer).paint = paint;
       if (finishingStroke) return;
       changed();
@@ -486,13 +510,15 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   async function insertImage(layer: SlideLayer, x: number, y: number): Promise<void> {
+    if (!authorEditable) return;
     const path = await pickPath({ mode: "open", accept: ["image"] });
-    if (!path) {
+    if (!authorEditable || !path) {
       setTool("pointer");
       return;
     }
     try {
       const blob = await readBlob(path);
+      if (!authorEditable || !entry.stack) return;
       const bytes = new Uint8Array(await blob.arrayBuffer());
       let binary = "";
       for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -519,10 +545,10 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   function insertClipart(): void {
-    if (entry.playState) return;
+    if (!authorEditable || entry.playState) return;
     setTool("pointer");
     void openClipartPicker(entry.win).then(async (result) => {
-      if (!result || !entry.stack) return;
+      if (!authorEditable || !result || !entry.stack) return;
       const stack = entry.stack;
       const size = await imageDimensions(result.dataUrl);
       const w = Math.min(size.w, stack.width);
@@ -605,28 +631,28 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     endPainting();
   }
   function newCard(): void {
-    if (!entry.stack) return;
+    if (!entry.stack || !authorEditable) return;
     commitBeforeCardChange();
     addCardAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function newBackground(): void {
-    if (!entry.stack) return;
+    if (!entry.stack || !authorEditable) return;
     commitBeforeCardChange();
     addBackgroundAfter(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function duplicateCard(): void {
-    if (!entry.stack) return;
+    if (!entry.stack || !authorEditable) return;
     commitBeforeCardChange();
     modelDuplicateCard(entry.stack, entry.stack.current);
     gotoCard(entry.stack.current);
   }
   function deleteCard(): void {
-    if (!entry.stack) return;
+    if (!entry.stack || !authorEditable) return;
     if (entry.stack.cards.length <= 1) return;
     void dlg.confirm(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
-      if (!ok) return;
+      if (!ok || !authorEditable) return;
       commitBeforeCardChange();
       modelDeleteCard(entry.stack!, entry.stack!.current);
       gotoCard(entry.stack!.current);
@@ -641,6 +667,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   async function editShape(id: string, layer: SlideLayer): Promise<void> {
+    if (!authorEditable) return;
     const object = objectOf(entry, id, layer);
     if (!object || object.kind !== "shape") return;
     const body = new Box();
@@ -690,6 +717,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     syncFill();
 
     if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" }))) return;
+    if (!authorEditable) return;
     object.shape = typeSelect.getValue();
     object.stroke = strokeColor.getValue();
     object.strokeWidth = Number(strokeWidth.getValue()) || 1;
@@ -711,6 +739,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   async function editButton(id: string, layer: SlideLayer): Promise<void> {
+    if (!authorEditable) return;
     const object = objectOf(entry, id, layer);
     if (!object || object.kind !== "button") return;
     let draft = {
@@ -730,6 +759,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         continue;
       }
       draft = result.draft;
+      if (!authorEditable) return;
       object.label = draft.label;
       if (draft.linkKey === "url") object.link = { kind: "url", url: draft.url };
       else if (draft.linkKey === "file") object.link = { kind: "file", path: draft.path };
@@ -840,7 +870,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   function startPlay(): void {
     if (entry.playState) return;
+    // Finish text and paint while sync still updates the author tree. Once
+    // playState is set, sync skips that tree, and a later card change would
+    // dispose the editor onto the destination card.
     endTextEdit();
+    endPainting();
     const frame = entry.win.frame();
     const oldSize = { width: frame.width, height: frame.height };
     const stack = entry.stack!;
@@ -917,10 +951,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history = createHistory({
       snapshot: () => serializeStack(entry.stack!),
       restore: (snapshot: string) => {
+        // Drop the draft. Committing here would record a history step in the
+        // middle of undo, and a bare clear after the swap lets dispose write
+        // the draft onto the restored card. Leave the selection: the surface
+        // drops keys that the restored card no longer has, and a move or
+        // resize of an object that is still there should stay selected.
         abandonTextEdit();
         endPainting();
         entry.stack = parseStack(snapshot);
-        author.selection.set([]);
         sync();
       },
       equals: (a: string, b: string) => stripSlideNav(a) === stripSlideNav(b),
@@ -930,8 +968,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.history.sync();
     entry.goto = (index) => gotoCard(index);
     entry.endPaint = endPainting;
+    // Commit onto the stack that is current when this runs. Collab calls it
+    // from applyCollab, after the remote cards are installed.
+    entry.endText = endTextEdit;
     entry.applyCollab = async () => {
-      abandonTextEdit();
+      endTextEdit();
       endPainting();
       author.selection.set([]);
       sync();
@@ -978,6 +1019,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     prev: () => gotoCard((entry.stack?.current ?? 0) - 1),
     next: () => gotoCard((entry.stack?.current ?? 0) + 1),
     setTool,
+    setAuthorEditable,
     toggleLayer,
     insertClipart,
     setPaintTool: (value) => {
@@ -1001,7 +1043,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       return host.exportPdf(mapSlideDocument(entry.stack));
     },
     applyCollab: async () => {
-      abandonTextEdit();
+      endTextEdit();
       endPainting();
       author.selection.set([]);
       sync();

@@ -169,6 +169,12 @@ export interface BurstDriver {
   toggleSnap(): void;
   placeImage(): void;
   exitSymbolEdit(): void;
+  /** An Artboard handle drag proposing a new document size. */
+  resizeDoc(change: {
+    width: number;
+    height: number;
+    phase: "preview" | "commit" | "cancel";
+  }): void;
   flushSave(): void;
   getHistory(): ReturnType<typeof createHistory> | null;
   revertApply(): Promise<void>;
@@ -230,6 +236,21 @@ export function createBurstDriver(
     },
     exitSymbolEdit() {
       exitSymbolEdit(entry);
+    },
+    resizeDoc({ width, height, phase }) {
+      // The outline previews; the status bar reads the proposal out (Brush's
+      // habit). A commit is one undo step, anchored top-left: objects keep
+      // their document coordinates, so nothing on the canvas moves.
+      if (phase !== "commit") {
+        entry.view.setCoords(phase === "preview" ? `${width} × ${height}` : "");
+        return;
+      }
+      entry.view.setCoords("");
+      if (entry.readOnly || (width === entry.doc.width && height === entry.doc.height)) return;
+      panelCallbacks(entry).commitDoc((doc) => {
+        doc.width = width;
+        doc.height = height;
+      });
     },
     flushSave() {
       return flushSave(entry);
@@ -361,6 +382,8 @@ function renderAll(entry: BurstEntry): void {
 }
 
 function renderCanvasOnly(entry: BurstEntry): void {
+  entry.view.setDocSize(entry.doc.width, entry.doc.height);
+  entry.view.setDocResizable(!entry.readOnly);
   const surface = createVectorSurface();
   renderDoc(surface, entry.doc);
   if (entry.pen) {

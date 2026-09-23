@@ -274,6 +274,51 @@ function popoverId(renderer: { mounts: Array<{ root: { id: number } }> }) {
   return renderer.mounts[renderer.mounts.length - 1].root.id;
 }
 
+test("closing the swatch cancels a live preview before the panel is torn down", async () => {
+  memoryStore();
+  const { environment, renderer } = recordingEnvironment();
+  const changes: ColorChange[] = [];
+  let openDuringCancel = false;
+  const trigger = new ColorPicker("#123456").onChange((change) => {
+    changes.push(change);
+    if (change.phase === "cancel") openDuringCancel = trigger.isOpen();
+  });
+  environment.mount(trigger);
+  primeMeasure(renderer);
+  await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
+  environment.services.keyboard.dispatch(keySample("ArrowDown"));
+  expect(changes.at(-1)?.phase).toBe("preview");
+
+  trigger.close();
+  expect(changes.at(-1)).toEqual({ value: "#123456", phase: "cancel" });
+  // The report has to land while the panel is still the open gesture. Tearing
+  // it down first drops the cancel on a disposed body.
+  expect(openDuringCancel).toBe(true);
+  expect(trigger.getValue()).toBe("#123456");
+  expect(trigger.isOpen()).toBe(false);
+});
+
+test("disposing an open trigger cancels a live preview", async () => {
+  memoryStore();
+  const { environment, renderer } = recordingEnvironment();
+  const changes: ColorChange[] = [];
+  let openDuringCancel = false;
+  const trigger = new ColorPicker("#123456").onChange((change) => {
+    changes.push(change);
+    if (change.phase === "cancel") openDuringCancel = trigger.isOpen();
+  });
+  environment.mount(trigger);
+  primeMeasure(renderer);
+  await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
+  environment.services.keyboard.dispatch(keySample("ArrowDown"));
+  expect(changes.at(-1)?.phase).toBe("preview");
+
+  trigger.dispose();
+  expect(changes.at(-1)).toEqual({ value: "#123456", phase: "cancel" });
+  expect(openDuringCancel).toBe(true);
+  expect(trigger.isOpen()).toBe(false);
+});
+
 test("Escape cancels the trigger's gesture back to the value it opened with", async () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();

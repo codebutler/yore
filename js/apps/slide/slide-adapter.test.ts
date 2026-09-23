@@ -277,6 +277,42 @@ test("author items preserve identity across unchanged mutable-model syncs", () =
   expect(itemsOf(stack, "background")[2].selectable).toBe(false);
 });
 
+test("locking a read-only peer freezes objects without remounting the paint layer", () => {
+  const stack = parseStack(
+    JSON.stringify({
+      version: 2,
+      width: 640,
+      height: 400,
+      backgrounds: [{ id: "bg", objects: [] }],
+      cards: [
+        {
+          id: "c",
+          bgId: "bg",
+          paint: "data:image/png;base64,AA==",
+          objects: [{ id: "t", kind: "text", x: 20, y: 20, w: 100, h: 30, content: "Hello" }],
+        },
+      ],
+      current: 0,
+    }),
+  );
+  const itemsOf = createSlideItemsOf();
+  const open = itemsOf(stack, "card");
+  const locked = itemsOf(stack, "card", { locked: true });
+  const again = itemsOf(stack, "card", { locked: true });
+  const object = (items: readonly { kind: string; locked?: boolean }[]) =>
+    items.find((item) => item.kind === "object");
+  const paint = (items: readonly { kind: string; layer?: string }[]) =>
+    items.find((item) => item.kind === "paint" && item.layer === "card");
+  expect(object(open)?.locked).toBeUndefined();
+  expect(object(locked)?.locked).toBe(true);
+  expect(object(locked)).not.toBe(object(open));
+  expect(object(again)).toBe(object(locked));
+  expect(paint(locked)).toBe(paint(open));
+  const unlocked = itemsOf(stack, "card");
+  expect(object(unlocked)?.locked).toBeUndefined();
+  expect(paint(unlocked)).toBe(paint(open));
+});
+
 test("a finished stroke keeps the paint item and publishes the new bitmap", () => {
   const base: SlideStack = { ...stack, current: 0 };
   const itemsOf = createSlideItemsOf();

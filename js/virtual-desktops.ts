@@ -278,6 +278,9 @@ export function createDesktopBuzz(): Box {
         }
         openContextMenu(event.x, event.y, items, desktopEnvironment());
       });
+      // The switcher sits in the taskbar. Leaving this click to bubble lets
+      // the bar's menu replace the desktop list.
+      return { type: "consume" };
     });
   renderedBuzz = root;
   buzzActive = active;

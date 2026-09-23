@@ -80,6 +80,42 @@ test("navigation keys move the selection through onChange and reveal the row", (
   mounted.dispose();
 });
 
+test("a double-click reports onDblClick from the same press as onChange", () => {
+  const items = signal<readonly SelectListItem[]>([{ id: "a", label: "A" }]);
+  const current = signal<string | null>(null);
+  const changes: string[] = [];
+  const doubles: string[] = [];
+  const list = new SelectList(items, current, {
+    onChange: (id) => {
+      changes.push(id);
+      current.set(id);
+    },
+    onDblClick: (id) => doubles.push(id),
+  });
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "window");
+  const row = list.childNodes[0];
+  expect(row).toBeDefined();
+  const press = (clickCount: number) =>
+    renderer.emit({
+      type: "press",
+      id: row!.id,
+      button: 0,
+      clientX: 4,
+      clientY: 4,
+      clickCount,
+      bounds: { left: 0, top: 0, right: 40, bottom: 16, width: 40, height: 16 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  press(1);
+  expect(changes).toEqual(["a"]);
+  expect(doubles).toEqual([]);
+  press(2);
+  expect(changes).toEqual(["a", "a"]);
+  expect(doubles).toEqual(["a"]);
+  mounted.dispose();
+});
+
 test("PageDown pages by the rows that fit in the scrolling viewport", () => {
   const { list, mounted, inputs, press, changes, renderer } = fixture();
   list.scrollY();

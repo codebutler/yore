@@ -34,6 +34,9 @@ export class ColorPicker extends Button {
   #panel: ColorPickerPanel | null = null;
   #close: (() => void) | null = null;
   #generation = 0;
+  /** Set while teardown is in progress so a cancel report cannot re-enter it,
+   *  and so the popover's dismiss does not cancel a panel already disposed. */
+  #closing = false;
 
   constructor(value = "#000000") {
     super("ghost-button");
@@ -56,12 +59,10 @@ export class ColorPicker extends Button {
       void this.toggle(sample.bounds);
     });
     this.own(() => {
-      const close = this.#close;
       // Bump even when the popover is still loading: `#panel` is null until
       // the import resolves, and a dispose in that window must still drop it.
       this.#generation += 1;
-      this.#release(false);
-      close?.();
+      this.#finish(false);
     });
   }
 
@@ -98,10 +99,7 @@ export class ColorPicker extends Button {
   }
 
   close(): void {
-    const close = this.#close;
-    if (!this.#panel) return;
-    this.#release(true);
-    close?.();
+    this.#finish(true);
   }
 
   async toggle(anchor?: {
@@ -150,11 +148,12 @@ export class ColorPicker extends Button {
         // `openMenu` above the dialog host.
         band: "menu",
         onDismiss: () => {
-          // Escape and an outside press both land here. A panel that already
-          // reported a commit (or its own Escape) is settled; anything else
-          // abandons the gesture, so a stray click never silently keeps a
-          // previewed colour.
-          panel.cancel();
+          // Escape and an outside press both land here. `#finish` cancels
+          // before it closes the popover, and that close re-enters here —
+          // the panel is already settled, so dismissing must not cancel a
+          // second time, and must not dispose the panel before the report.
+          if (this.#closing) return;
+          if (!panel.settled) panel.cancel();
           if (generation === this.#generation) this.#release(true);
         },
       },
@@ -165,6 +164,23 @@ export class ColorPicker extends Button {
       return;
     }
     this.#close = () => handle.close();
+  }
+
+  /** Settle an open gesture, then drop the popover. Cancel has to run while
+   *  the panel is still alive: disposing it first makes `cancel` write the
+   *  opening colour into a disposed hex field, which throws before `onChange`,
+   *  so a caller that painted previews never hears that the gesture died. */
+  #finish(focus: boolean): void {
+    if (this.#closing || (!this.#panel && !this.#close)) return;
+    this.#closing = true;
+    try {
+      if (this.#panel && !this.#panel.settled) this.#panel.cancel();
+      const close = this.#close;
+      this.#release(focus);
+      close?.();
+    } finally {
+      this.#closing = false;
+    }
   }
 
   #release(focus: boolean): void {

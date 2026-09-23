@@ -454,24 +454,21 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "ArrowUp", inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "c", meta: true, inText: true })).toBeNull();
   });
-  test("typing wins: nothing fires from a text field; a local control keeps its plain keys", () => {
+  test("a local control that owns only some keys still passes undo and redo", () => {
+    expect(wrenchKeyCommand({ ...base, key: "z", ctrl: true, inLocalControl: true })).toEqual({
+      type: "undo",
+    });
+    expect(wrenchKeyCommand({ ...base, key: "y", meta: true, inLocalControl: true })).toEqual({
+      type: "redo",
+    });
+  });
+  test("typing wins: nothing fires from a text field or a local control", () => {
     expect(wrenchKeyCommand({ ...base, key: "Delete", inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "z", meta: true, inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "Delete", inLocalControl: true })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "ArrowUp", inLocalControl: true })).toBeNull();
-    expect(
-      wrenchKeyCommand({ ...base, key: "ArrowUp", ctrl: true, inLocalControl: true }),
-    ).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "G", inLocalControl: true })).toBeNull();
-    // Chords still reach the designer from the Outline tree or the Toolbox.
-    expect(wrenchKeyCommand({ ...base, key: "z", meta: true, inLocalControl: true })).toEqual({
-      type: "undo",
-    });
-    expect(wrenchKeyCommand({ ...base, key: "j", ctrl: true, inLocalControl: true })).toEqual({
-      type: "bring-front",
-    });
+    expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "F9" })).toBeNull();

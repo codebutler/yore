@@ -30,7 +30,11 @@ describe("source-lines", () => {
   });
 
   test("withoutShebang comments out only a leading shebang", () => {
-    expect(withoutShebang("#!wren\nx")).toBe("//wren\nx");
-    expect(withoutShebang("x\n#!no")).toBe("x\n#!no");
+    expect(withoutShebang("#!/usr/bin/wren\nx")).toBe("///usr/bin/wren\nx");
+    expect(withoutShebang("x\n#!/no")).toBe("x\n#!/no");
+    // A line-1 `#!name` is a runtime attribute, as in the VM, not a shebang.
+    expect(withoutShebang('#!tags(color = "red")\nclass A {}')).toBe(
+      '#!tags(color = "red")\nclass A {}',
+    );
   });
 });

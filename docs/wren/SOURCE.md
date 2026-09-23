@@ -27,8 +27,8 @@ the same VM Scribe gives you. So:
   JSON library's `Token`, `Helper`, `HEX_CHARS`), or a scriptable app's class
   (`Text`, `Clock`, `Calc`, `Mail`, `Tasks`, `Wrench`, … — the full list is
   `Meta.getModuleVariables("main")` in Scribe).
-- Don't start a block with `#!`: a first line beginning `#!` is read as a
-  shebang and dropped.
+- Don't start a block with `#!/`: a first line beginning `#!/` is read as a
+  shebang and dropped. (A line-1 `#!name` runtime attribute is fine.)
 - `//> text` states expected output. If a block has any, its printed lines
   must equal them exactly, in order. Put it at the end of the printing line
   (`System.print(1 + 2) //> 3`), or on its own line after it for multi-line

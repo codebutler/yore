@@ -309,8 +309,9 @@ unwound into stores — the audit that closed it is the reference for what
     32px tiles (columns follow the width — `columns` is ignored — and so do
     Up/Down), list view one row per tool with its name. The toggle takes the
     `bulletlist` and `grid-2x2` glyphs, so the palette's items must not
-    (Burst's Snap moved to `wrench-align-grid` for this). A fixed palette
-    leaves `views` out and stays the N-up grid it was.
+    (Burst's Snap moved to `wrench-align-grid` for this). The toggle's two
+    buttons are ordinary Tab stops ahead of the tools' one roving stop. A
+    fixed palette leaves `views` out and stays the N-up grid it was.
   - **`Artboard`** (`sdk/gui/widgets/artboard.ts`) — Brush's sunken,
     scrollable client area hosting ONE fixed-size surface 1px inside the
     bevel, top-left. `.surface(widget)` places it (absolutely positioned

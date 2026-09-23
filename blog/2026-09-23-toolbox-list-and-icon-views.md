@@ -14,13 +14,13 @@ summary: >
 
 Wrench's Toolbox was a two-column grid of 32px buttons, fixed at 76px wide.
 Drag its dock panel to 350px and you got the same two columns with a lot of
-empty panel beside them. Fourteen tools (Timer and CommonDialog pushed it
-there) meant scrolling a short slot to reach the bottom row, even when the
-space to show them all was right there. And an icon-only grid is hard to learn:
+empty panel beside them. With twenty-two tools (twenty-one controls plus the
+Pointer), you had to scroll a short slot to reach the bottom rows, even when the
+panel had room to show them all. And an icon-only grid is hard to learn:
 the `PictureBox` and `Image` glyphs don't say which is which.
 
-The request was two views and a toggle: an icon view that fills the space and
-adds columns as needed, and a list view with names.
+The job was a toggle between two views: an icon grid whose column count
+follows the panel's width, and a list that shows each tool's name.
 
 **Before:** ![Wrench's Toolbox before the change: a fixed two-column grid in a wider panel](assets/toolbox-list-icon-views/wrench-before.png)
 
@@ -91,8 +91,8 @@ restyles it when the view changes: the 32×32 bevel becomes a 24px flat row with
 the name shown. Focus, the roving tab stop and the pressed state all belong to
 that one widget, so they survive a switch. The row follows `ListRow`'s shape
 (a leading icon, a hover wash, a selected wash) at toolbox density rather than
-`ListRow`'s 6px vertical padding, which would have made fourteen tools about
-480px tall.
+`ListRow`'s 6px vertical padding, which would have made twenty-two tools about
+750px tall.
 
 ![List view: one row per tool with its name; a Button drawn from it](assets/toolbox-list-icon-views/wrench-list-draw.png)
 

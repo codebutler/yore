@@ -1,0 +1,27 @@
+js/wren/stdlib.ts
+  s_07008e7ed7db11::t_ebc03916cff03f 53
+js/scripting/object-model-doc.ts
+  s_07008e7ed7db11::t_00af85ea8f78f8 1-26
+js/apps/wrench/manifest.ts
+  s_07008e7ed7db11::t_6d6d0562bb4139 22-25
+js/app-registry.ts
+  s_07008e7ed7db11::t_6d6d0562bb4139 119-124,226,239
+js/wren/stdlib-files.ts
+  s_07008e7ed7db11::t_ebc03916cff03f 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "01a8e1fddd560dd445008acb1a5ad16a8f1b15ae",
+  "prompts": {},
+  "sessions": {
+    "s_07008e7ed7db11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5bad972a-716d-4aad-935f-2d1ebe24f74b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

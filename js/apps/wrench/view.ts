@@ -1062,17 +1062,33 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             { separator: true },
           ]
         : []),
-      { label: "Add Form", iconName: "window-frame", action: () => cx.dispatch("add-form") },
-      { label: "Add Module", iconName: "file-text", action: () => cx.dispatch("add-module") },
+      {
+        label: "Add Form",
+        iconName: "window-frame",
+        disabled: running.get(),
+        action: () => cx.dispatch("add-form"),
+      },
+      {
+        label: "Add Module",
+        iconName: "file-text",
+        disabled: running.get(),
+        action: () => cx.dispatch("add-module"),
+      },
       ...(unit
         ? [
             { separator: true },
             {
               label: "Rename",
               iconName: "pencil",
+              disabled: running.get(),
               action: () => void explorerTree.beginRename(unit),
             },
-            { label: `Remove ${name}`, iconName: "delete", action: () => opts.onRemove(unit) },
+            {
+              label: `Remove ${name}`,
+              iconName: "delete",
+              disabled: running.get(),
+              action: () => opts.onRemove(unit),
+            },
             ...(form
               ? [
                   {
@@ -1087,7 +1103,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ]
         : []),
       { separator: true },
-      { label: "Project Properties…", iconName: "settings-cog", action: opts.onProjectProperties },
+      {
+        label: "Project Properties…",
+        iconName: "settings-cog",
+        disabled: running.get(),
+        action: opts.onProjectProperties,
+      },
     ];
   }
   const explorerTool = (icon: string, tip: string, run: () => void) =>
@@ -1108,12 +1129,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           if (isForm(unit)) project.openDesign(unit!);
         }).bindDisabled(computed(() => !isForm(pickedUnit()))),
         new ToolbarSeparator(),
-        explorerTool("window-frame", "Add Form", () => cx.dispatch("add-form")),
-        explorerTool("file-text", "Add Module", () => cx.dispatch("add-module")),
+        // The project's shape is locked while it runs; its code is not.
+        explorerTool("window-frame", "Add Form", () => cx.dispatch("add-form")).bindDisabled(
+          running,
+        ),
+        explorerTool("file-text", "Add Module", () => cx.dispatch("add-module")).bindDisabled(
+          running,
+        ),
         explorerTool("delete", "Remove", () => {
           const unit = pickedUnit();
           if (unit) opts.onRemove(unit);
-        }).bindDisabled(computed(() => !isUnit(pickedUnit()))),
+        }).bindDisabled(computed(() => running.get() || !isUnit(pickedUnit()))),
       ]),
       explorerTree,
     ]);
@@ -1516,7 +1542,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindVisible(running);
   toolbox.bindInert(running);
   outline.bindInert(running);
-  explorerPanel.bindInert(running);
   layoutPanel.bindInert(running);
   const runBadge = new Label()
     .bindText(

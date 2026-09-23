@@ -136,10 +136,88 @@ Wren code (no `toString`): numbers like Wren's own, strings quoted and cut at
   the innermost frame's ip within its function, only between statements),
   Quick Watch / data tips (evaluate an expression in a stopped frame — needs a
   fork API to compile against a frame's locals), and field/map expansion.
-- **Edit and Continue** (replace a class's method bodies from a freshly
-  compiled class) looks straightforward on these structures: method bodies are
-  closures in the class's method table, and each `ObjFn` carries its own line
-  and variable tables, so a replaced method simply brings its debug info with
-  it. Frames already running the old closure keep it until they return. The
-  real constraints are elsewhere: field layout must not change, and a changed
-  method signature is a new symbol, not a replacement.
+- **Edit and Continue, mode 1 (edit while running)** is done; see below.
+  Mode 2 (edit in break mode) is F18's.
+
+## Edit and Continue
+
+### The fork's API (codebutler/wren#3)
+
+```c
+WrenReplaceResult wrenReplaceMethods(WrenVM* vm, const char* module,
+                                     const char* target, const char* source,
+                                     const char** detail);
+```
+
+It copies every method `source` defines (instance and static) into `target`,
+a class of the same module, and adds the ones `source` adds. The design held
+up: a method body is a closure in the class's method table and each `ObjFn`
+carries its own line and variable tables, so a replaced method brings its
+debug info with it, and a frame already running the old closure keeps it
+until it returns. Three things were less obvious:
+
+- **Subclasses copy.** Wren copies a superclass's method entries into a
+  subclass when the subclass is created, so a swap walks the heap and
+  updates every subclass whose entry is still the old one (an override
+  stays). Wrench needs this: `Me` is an instance of the boot subclass
+  `Form1__Run_`, not of `Form1`. The walk may allocate, so it collects first;
+  every class left on the heap list is then reachable for the whole walk.
+- **Fields are numbered by first use.** A count check would let a reordered
+  or renamed field read another field's slot. The compiler now records each
+  class's own field names (a `FIELD_NAMES` instruction after the class body,
+  emitted only for classes with fields), and the swap compares them by name,
+  in order. The same table is what F18 needs to show instance fields.
+- **Static fields are upvalues** of the methods that use them. The new
+  closures are pointed at the old upvalues of the same name, so `__count`
+  keeps its value.
+
+It refuses, changing nothing, with `SUPERCLASS_CHANGED`, `FIELDS_CHANGED`,
+`METHOD_REMOVED` (a changed arity is a different signature), `NOT_FOUND` or
+`UNSUPPORTED`; `detail` names the field or signature.
+
+### js/wren
+
+- `WrenVM.hotSwap(source, className, { library? })` renames the class
+  declaration in `source` to a temporary name, compiles it into the running
+  program, then calls `wrenReplaceMethods` (engine `replaceMethods`, a
+  worker request queued like an interpret). It waits for earlier interprets
+  and returns `ok`, `compile-error` (with the line) or `restart-required`
+  (with the reason and detail); its error records are returned, not sent to
+  `onError`.
+- **Line ranges.** W2 gives every interpret its own line range and treats
+  earlier ones as library code. A swap is the running program's own code, so
+  it compiles in that program's range and a swapped method reports the
+  caller's lines exactly as the original did. Embedder glue that must not
+  take a range of its own — an event dispatch, a boot line, a Watch — is
+  interpreted with `{ library: true }`; without it, every error in a method
+  from an earlier interpret lost its line.
+- Covered by executed tests (`js/wren/hot-swap.test.ts`), including a swap
+  queued behind a spinning handler that the watchdog's End frees.
+
+### Wrench
+
+`js/apps/wrench/edit-continue.ts` plans an apply (the form's class alone,
+padded to its own lines; edits outside it, or a renamed class, need a
+restart). `RunHandle.applyCode` joins the run's dispatch chain, so it waits
+for the running handler, coalesces, reads the latest code when it runs, and
+refreshes the handler table; when the set of handlers changes it re-swaps the
+boot class so its `raise_` table (events raised by property assignments)
+lists the new ones. Triggers: a typing pause (800 ms, silent unless it needs
+a restart) and the Apply Code Changes button (reports compile errors, asks
+Restart / Keep Editing).
+
+### For mode 2 (F18, edit in break mode)
+
+- Paused at a breakpoint, the stopped worker blocks in `Atomics.wait`, so a
+  swap cannot be a queued worker request: it has to travel through the
+  debugger's shared control block (a "replace" command the line hook
+  services, compiling and swapping on the paused thread) or run from inside
+  the hook.
+- The frame on the stack keeps its old closure (already true); Continue
+  finishes the old body. "Edit the current line and re-run it" needs Set Next
+  Statement, which is a separate fork API.
+- The debug engine keeps one offset per armed interpret; a swapped method
+  compiled into the program's range already reports the right lines, but
+  breakpoints set on the edited method must be re-armed against the new
+  closure's line table (they are per line, so nothing to remap if lines did
+  not move; lines that moved need breakpoints that follow edits).

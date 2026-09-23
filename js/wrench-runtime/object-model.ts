@@ -50,10 +50,16 @@ export function formClass(): ModelClass {
 export function controlClass(type: string, name?: string): ModelClass {
   const kind = controlType(type);
   const owner = name ?? kind.namePrefix + "1";
+  // `Text1_<Event>` would read as a tag in Help's markdown: name two.
+  const handlers = eventSpecs(kind.desc)
+    .slice(0, 2)
+    .map((e) => `${owner}_${e.name}`);
   return bindingObjectModel(kind.desc, {
     group: "control",
     ...(name ? { name } : {}),
-    description: `${kind.desc.description} Handlers are named ${owner}_<Event> for a control named ${owner}.`,
+    description: handlers.length
+      ? `${kind.desc.description} Its handlers are named for it and the event (${handlers.join(", ")} for a control named ${owner}).`
+      : kind.desc.description,
     events: handlerRows(kind.desc, owner),
   });
 }

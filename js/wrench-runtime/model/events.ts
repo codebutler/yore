@@ -53,7 +53,7 @@ export const Event = defineValue("Event", {
       "KeyDown: the key's default does not happen — the character is not typed, Enter does not press the Default button, a menu shortcut does not run. MouseDown: the click this press makes does not run. Other events have no default.",
       {
         wren: `
-          if (_defaultPrevented == true) return
+          if (_defaultPrevented) return
           _defaultPrevented = true
           var serial = toMap_["serial"]
           if (serial != null) WrenchHost_.prevent_(serial, type)
@@ -65,12 +65,19 @@ export const Event = defineValue("Event", {
     // The right class for what the host sent.
     static of_(m) {
       var type = m["type"]
-      if (type == "KeyDown" || type == "KeyUp") return KeyEvent.fromMap_(m)
-      if (type == "MouseDown" || type == "MouseUp" || type == "MouseMove") return MouseEvent.fromMap_(m)
-      return Event.fromMap_(m)
+      if (type == "KeyDown" || type == "KeyUp") return KeyEvent.fromMap_(m).bind_()
+      if (type == "MouseDown" || type == "MouseUp" || type == "MouseMove") return MouseEvent.fromMap_(m).bind_()
+      return Event.fromMap_(m).bind_()
     }
     // An event code raises itself (a form's Unload, a menu item's Click).
-    static on_(sender, type) { Event.fromMap_({"type": type, "sender": Refs_.ref(sender)}) }
+    static on_(sender, type) { Event.fromMap_({"type": type, "sender": Refs_.ref(sender)}).bind_() }
+    // Its sender as the object, and its state, in fields: what the
+    // debugger's Locals shows of an event.
+    bind_() {
+      _sender = sender
+      _defaultPrevented = false
+      return this
+    }
   `,
 });
 

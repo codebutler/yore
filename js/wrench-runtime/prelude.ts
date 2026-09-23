@@ -386,7 +386,7 @@ class WrenchDrag_ {
     }
     var kind = m["drag_"]
     var on = kind == "start" || kind == "end" ? m["source"] : m["target"]
-    var e = DragEvent.fromMap_({"type": types_[kind], "sender": on, "x": m["x"], "y": m["y"], "state": m["state"], "paths": m["paths"]})
+    var e = DragEvent.fromMap_({"type": types_[kind], "sender": on, "x": m["x"], "y": m["y"], "state": m["state"], "paths": m["paths"]}).bind_()
     e.data = m["paths"] != null ? m["paths"] : __data
     if (kind == "end") {
       e.dropped_ = __dropped

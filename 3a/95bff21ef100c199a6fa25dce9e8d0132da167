@@ -1,0 +1,26 @@
+js/scripting/droplet-manifest.test.ts
+  s_63604a0230c420::t_b5a31cbe8a2967 18,145-154
+  s_63604a0230c420::t_d1f250391f0b34 155-157
+js/scripting/droplets.ts
+  s_63604a0230c420::t_b5a31cbe8a2967 37,65,365,554,556
+scripts/build-help-index.mjs
+  s_63604a0230c420::t_b5a31cbe8a2967 59-61
+js/scripting/droplet-manifest.ts
+  s_63604a0230c420::t_b5a31cbe8a2967 84-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3a95bff21ef100c199a6fa25dce9e8d0132da167",
+  "prompts": {},
+  "sessions": {
+    "s_63604a0230c420": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "964d5704-a9d8-43dc-9694-c84e7b2c0188",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

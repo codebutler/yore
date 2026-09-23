@@ -483,6 +483,23 @@ test("rows select on pointer-down and never take the press from their controls",
   mounted.dispose();
 });
 
+test("the selected name cell is solid accent while the grid has focus, a wash without", () => {
+  const renderer = new RecordingRenderer();
+  const grid = new PropertyGrid().sections([controlSection()]);
+  const mounted = grid.mount(renderer, "root");
+  grid.focusRow("width");
+  const cell = row(grid, "Width")!.childNodes[0]!;
+  expect(cell.state.paint.background).toEqual({ token: "foreground", opacity: 0.16 });
+  renderer.emit({ type: "focus", id: editor(grid, "Width")!.id, focused: true });
+  expect(cell.state.paint.background).toEqual({ token: "accent", opacity: 0.85 });
+  expect(cell.state.paint.foreground).toEqual({ token: "window" });
+  renderer.emit({ type: "focus", id: editor(grid, "Width")!.id, focused: false });
+  expect(cell.state.paint.background).toEqual({ token: "foreground", opacity: 0.16 });
+  // The value cell never takes the selection colour.
+  expect(row(grid, "Width")!.childNodes[1]!.state.paint.background).toEqual({ token: "input" });
+  mounted.dispose();
+});
+
 test("Up/Down/Home/End move the selected row; arrows in a text field stay there", () => {
   const renderer = new RecordingRenderer();
   const grid = new PropertyGrid().sections([controlSection()]);

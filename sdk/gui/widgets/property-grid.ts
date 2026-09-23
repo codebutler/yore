@@ -243,6 +243,8 @@ export class PropertyGrid extends Box {
   readonly #mixed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   readonly #collapsed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   readonly #selected: Signal<string | null> = signal<string | null>(null);
+  /** Focus is somewhere in the grid (its body or a value editor). */
+  readonly #focused: Signal<boolean> = signal(false);
   readonly #nameWidth: Signal<number>;
   readonly #rowList: Signal<readonly RowEntry[]> = signal<readonly RowEntry[]>([]);
   readonly #persistKey: string | undefined;
@@ -277,7 +279,12 @@ export class PropertyGrid extends Box {
       .bg(inputColor())
       .semantics({ role: "grid", focusable: true, label: "Properties" })
       .focusStop()
-      .focusStyle((style) => style.outline(accentColor(0.45), 1, -1, "dashed"))
+      // No ring: the selected row's name cell is the focus indicator — solid
+      // accent while the grid has focus, a quiet wash when it does not.
+      .noOutline()
+      .onFocusEvent((event) => {
+        this.#focused.set(event.focused);
+      })
       .onKeyEvent((event) => this.#onKey(event))
       .child(this.#rows);
 
@@ -521,8 +528,20 @@ export class PropertyGrid extends Box {
       .borderRight(gridline())
       .borderBottom(gridline())
       .semantics({ role: "gridcell" })
-      .selectedSolid(selected)
+      .bindBackground(
+        computed(() =>
+          !selected.get()
+            ? inputColor()
+            : this.#focused.get()
+              ? accentColor(0.85)
+              : foregroundColor(0.16),
+        ),
+      )
+      .bindForeground(
+        computed(() => (selected.get() && this.#focused.get() ? windowColor() : foregroundColor())),
+      )
       .children([new Span(spec.label).ellipsis().minW(0), this.#columnHandle()]);
+    name.own(effect(() => name.semantics({ selected: selected.get() })));
     const control = this.#editor(spec);
     const value = new Box()
       .flexRow()

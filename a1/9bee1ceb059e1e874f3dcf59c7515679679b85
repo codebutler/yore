@@ -1,0 +1,39 @@
+sdk/platform/renderer/icon-vectors.ts
+  s_4272a416155556::t_9605d8cc643bc2 5917
+  s_4272a416155556::t_a291c319a369f2 5913-5916,5918-5929
+img/icons/manifest.json
+  s_4272a416155556::t_a291c319a369f2 1989
+sdk/gui/widgets/toolbar.test.ts
+  s_4272a416155556::t_bcf63c7d8e70be 185-190,192-200
+  s_4272a416155556::t_dfb34b4df0cbcc 16,23,191
+img/icons/yore/overflow.svg
+  s_4272a416155556::t_a291c319a369f2 1,3
+  s_4272a416155556::t_9605d8cc643bc2 2
+sdk/platform/renderer/base-styles.ts
+  s_4272a416155556::t_3a15ef579051a9 1172-1173,1175-1176
+sdk/gui/widgets/toolbar.ts
+  s_4272a416155556::t_3a70b886bcb8d5 70-71
+  s_4272a416155556::t_8cb7b0df156726 15,24-28,109-110
+  s_4272a416155556::t_76a404d83146ac 38-41,50,57-58,94-107
+  s_4272a416155556::t_5b28a00d5aa414 29,72,74,108,111,132,153-157,186
+sdk/platform/renderer/icon-assets.ts
+  s_4272a416155556::t_a291c319a369f2 15-16
+sdk/platform/renderer/scene-layout.ts
+  s_4272a416155556::t_724c0162474b50 272-276,283-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a19bee1ceb059e1e874f3dcf59c7515679679b85",
+  "prompts": {},
+  "sessions": {
+    "s_4272a416155556": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a728005c-3638-4f4c-a87f-88ee820bbb8a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

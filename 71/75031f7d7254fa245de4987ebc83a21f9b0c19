@@ -1,0 +1,56 @@
+sdk/platform/input.ts
+  s_8b3de3bc9292e2::t_a5fd7afd8d0039 12,43-46,54-72,84,95-98
+  s_8b3de3bc9292e2::t_90665512851dc4 99
+sdk/platform/keyboard.ts
+  s_8b3de3bc9292e2::t_42f18e71933bd1 30-33
+  s_8b3de3bc9292e2::t_6c2a26017d10ff 56-66
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_8b3de3bc9292e2::t_ef1d69dc9707af 3-5,10-41,43-49,51,54-56,63-155,182-193
+  s_8b3de3bc9292e2::t_e400bd95021daa 6-9
+  s_8b3de3bc9292e2::t_5b47209dea8f58 1-2
+  s_8b3de3bc9292e2::t_c414861cf62be3 50,52-53,57-62
+  s_8b3de3bc9292e2::t_6c2a26017d10ff 42,156-181
+sdk/platform/renderer/browser-ui-services.ts
+  s_8b3de3bc9292e2::t_1ff093d3df8629 4,12,93,123-133,135-140,143-145
+sdk/platform/renderer/canvas-ui-environment.ts
+  s_8b3de3bc9292e2::t_c414861cf62be3 361-371,380-388,390-393,395,397-405
+  s_8b3de3bc9292e2::t_6fedf0a29c8358 8,31,85,93-103,105-113
+  s_8b3de3bc9292e2::t_1ae834572fc3ce 86-92
+sdk/platform/renderer/dom-ui-environment.ts
+  s_8b3de3bc9292e2::t_1ae834572fc3ce 26-45
+  s_8b3de3bc9292e2::t_e400bd95021daa 2-3,13-16,20-25,47-70,74-75
+sdk/platform/ui-keyboard.ts
+  s_8b3de3bc9292e2::t_42f18e71933bd1 10,47,199-202,230,288,314,363
+  s_8b3de3bc9292e2::t_6c2a26017d10ff 17,127
+  s_8b3de3bc9292e2::t_1ae834572fc3ce 350-353
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_8b3de3bc9292e2::t_e1e2368aa6602b 174-181
+  s_8b3de3bc9292e2::t_75514b7d0a3eff 244
+  s_8b3de3bc9292e2::t_fe8b9219dab47c 15,24,277-278
+  s_8b3de3bc9292e2::t_e36493fc445e97 218-243,245-249
+  s_8b3de3bc9292e2::t_9236ca7be6e762 2-9,11,13-14,16,19-23,25-30,32-69,79-98,100-147,150-173,182-217,250-276,279-287
+  s_8b3de3bc9292e2::t_d2ec041915e65f 10,12,17-18,70-78
+  s_8b3de3bc9292e2::t_0e3f22d30d45d3 31
+sdk/platform/renderer/dom-bootstrap.ts
+  s_8b3de3bc9292e2::t_098baf11ec1110 18,21,25-30,40,61,64
+  s_8b3de3bc9292e2::t_7ee5b845255a63 10,22,24,31-38,60
+  s_8b3de3bc9292e2::t_e46248aae4baf8 62-63
+sdk/platform/ui-environment.ts
+  s_8b3de3bc9292e2::t_42f18e71933bd1 2,37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7175031f7d7254fa245de4987ebc83a21f9b0c19",
+  "prompts": {},
+  "sessions": {
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

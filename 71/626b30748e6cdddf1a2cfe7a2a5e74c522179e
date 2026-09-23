@@ -1,0 +1,19 @@
+js/apps/slide/help.md
+  s_d284ab869b432b::t_6219fc34c212f8 18-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "71626b30748e6cdddf1a2cfe7a2a5e74c522179e",
+  "prompts": {},
+  "sessions": {
+    "s_d284ab869b432b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f409fe4d-0ec1-4f62-be18-4337c43e26ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

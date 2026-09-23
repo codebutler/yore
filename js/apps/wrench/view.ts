@@ -89,14 +89,17 @@ import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./sto
 import { NEW_HANDLER, eventOfKey } from "./props.ts";
 import {
   buildCodeView,
-  buildDeclarationView,
   type CodeCollaboration,
   type CodeHistory,
   type CodeSource,
   type CodeView,
-  type DeclarationView,
 } from "./code-view.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
+import {
+  buildDeclarationView,
+  declarationCaret,
+  type DeclarationView,
+} from "../../wren/language/declaration-view.ts";
 import type { WrenLibrary } from "../../wren/language/library.ts";
 import type { Definition, HelpRef } from "../../wren/language/types.ts";
 import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
@@ -1020,13 +1023,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       case "declaration": {
         const view = openDeclaration(definition.className);
         const decl = language.declaration(definition.className);
-        const line = definition.member
-          ? decl?.lineOf(definition.member, definition.isStatic)
-          : null;
-        // The member's name on its line, else the class line.
-        const text = decl?.source.split("\n")[(line ?? 1) - 1] ?? "";
-        const col = definition.member ? Math.max(1, text.indexOf(definition.member) + 1) : 1;
-        view?.reveal({ line: line ?? classLine(decl?.source ?? ""), col });
+        if (decl) view?.reveal(declarationCaret(decl, definition));
         return;
       }
       case "provider": {
@@ -1040,8 +1037,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       }
     }
   }
-  const classLine = (source: string) =>
-    Math.max(1, source.split("\n").findIndex((l) => l.startsWith("class ")) + 1);
   /** Declaration tabs, by class name. */
   const declViews = new Map<string, DeclarationView>();
   function buildDeclaration(className: string): Widget {

@@ -31,7 +31,6 @@ import {
   inputColor as bgInput,
   transparentColor as transparent,
   percent,
-  type CodeEditorCompletionScope,
   type CodeEditorDiagnostic,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -59,7 +58,12 @@ import {
   type Snippet,
 } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import type { MenuItem } from "../../../sdk/gui/menu.ts";
+import { createWrenLanguageService } from "../../wren/language/service.ts";
+import { wireCodeLanguage } from "../../wren/language/editor.ts";
+import { goToDefinition } from "../../wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../wren/language/desktop.ts";
+import type { HelpRef } from "../../wren/language/types.ts";
 import { bookmarkCommands, findMenuItems, foldCommands } from "../../code-editor-commands.ts";
 import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
 import { codeOutlineTree } from "../../wren/code-outline-view.ts";
@@ -212,6 +216,8 @@ function debugButton(icon: string, tip: string, onClick: () => void): ToolButton
 
 // ── Debugger pane: Call Stack over Locals ────────────────────────────────
 
+/** The language service's id for the one script a Scribe window edits. */
+const SCRIPT_UNIT = "script";
 const OUTLINE_MIN_PX = 120;
 const OUTLINE_DEFAULT_PX = 180;
 const DEBUG_MIN_PX = 220;
@@ -335,37 +341,42 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     editor.separators(separatorLines(tree, source.get()));
   });
 
-  // F9 toggles the caret line's breakpoint (VB6 and Visual Studio's key).
-  editor.onKeyStroke((key) => {
-    if (key.kind !== "down" || key.key !== "F9") return;
-    if (key.ctrl || key.alt || key.meta || key.shift) return;
-    opts.onToggleBreakpoint(caretLine.get());
-    return { type: "consume" };
+  // Code intelligence: hover docs with Open in Help, completion, and Go to
+  // Definition (F12, right-click) from the shared Wren language service. The
+  // program is this one script; `import "random" for Random` names library
+  // classes the service already knows. A stopped program's values win over
+  // docs while hovering (data tips in the selected frame).
+  const language = createWrenLanguageService({
+    library: () => wrenLibrary().get(),
+    provider: { units: () => [{ id: SCRIPT_UNIT, source: source.get(), label: "this script" }] },
   });
-
-  // Data tips while the program is stopped: the value in the selected frame.
-  effect(() => void editor.dataTips(debugState.get() === "paused"));
-  let hoverSerial = 0;
-  editor.onHoverExpression((hover) => {
-    const serial = ++hoverSerial;
-    if (!hover) {
-      editor.dataTip(null);
-      return;
-    }
-    void opts.dataTip(hover.expression, selectedFrame.get()).then((text) => {
-      if (serial !== hoverSerial || text === null) return;
-      editor.dataTip({ line: hover.line, col: hover.col, text });
-    });
-  });
-
+  const navigation = {
+    app: "scribe",
+    service: language,
+    goTo: (place: { line: number; col: number }) => {
+      editor.setSelection({ line: place.line, col: place.col });
+      editor.focus();
+    },
+    openHelp: (help: HelpRef) => void openWrenHelp(help, "scribe"),
+  };
   // The editor has already moved the caret to the pressed place.
   const commandItem = (c: { icon: string; label: string; run(): void }): MenuItem => ({
     label: c.label,
     iconName: c.icon,
     action: () => c.run(),
   });
-  editor.onRightClick((sample) => {
-    const items: MenuItem[] = [
+  const code = wireCodeLanguage(editor, {
+    service: language,
+    unit: SCRIPT_UNIT,
+    window: cx.window,
+    goTo: (definition) => void goToDefinition(definition, navigation),
+    openHelp: navigation.openHelp,
+    values: {
+      paused: computed(() => debugState.get() === "paused"),
+      tip: (expression) => opts.dataTip(expression, selectedFrame.get()),
+    },
+    moreMenuItems: () => [
+      { separator: true },
       {
         label: "Toggle Breakpoint",
         iconName: "circle",
@@ -378,8 +389,17 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       ...foldCommands(editor).map(commandItem),
       { separator: true },
       ...findMenuItems(() => editor),
-    ];
-    openContextMenu(sample.x, sample.y, items, cx.window.requireEnvironment());
+    ],
+  });
+
+  // F9 toggles the caret line's breakpoint and F12 goes to the definition of
+  // what the caret is on (VB6 and Visual Studio's keys).
+  editor.onKeyStroke((key) => {
+    if (key.kind !== "down" || key.ctrl || key.alt || key.meta || key.shift) return;
+    if (key.key === "F9") opts.onToggleBreakpoint(caretLine.get());
+    else if (key.key === "F12") code.goToDefinition();
+    else return;
+    return { type: "consume" };
   });
 
   cx.action("run", () => opts.onRun());
@@ -599,9 +619,6 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     },
     destroyEditor() {
       editor.dispose();
-    },
-    setCompletions(scope: CodeEditorCompletionScope) {
-      editor.completions(scope);
     },
     setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
       editor.diagnostics(list);

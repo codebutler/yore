@@ -39,7 +39,6 @@ import {
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
 import { notRespondingSheet } from "../../wren/not-responding.ts";
-import { loadScriptCompletionScope } from "../../scripting/completion-scope.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { findMenuItems } from "../../code-editor-commands.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
@@ -301,7 +300,6 @@ export function create() {
     entry.history = editorHistory(entry.view.editor, () => true);
     setWindowHistory(entry.win, entry.history);
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
-    void loadScriptCompletionScope().then((scope) => entry.view.setCompletions(scope));
 
     entry.unfollow = followById(entry.id, {
       onPath: (newPath) => {

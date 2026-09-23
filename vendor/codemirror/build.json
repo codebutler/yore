@@ -72,7 +72,8 @@
     "foldAll",
     "unfoldAll",
     "foldedRanges",
-    "foldEffect"
+    "foldEffect",
+    "tooltips"
   ],
   "tsNoCheck": true
 }

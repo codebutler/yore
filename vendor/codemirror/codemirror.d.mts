@@ -23,6 +23,7 @@ export {
   ViewPlugin,
   WidgetType,
   Decoration,
+  tooltips,
 } from "@codemirror/view";
 export {
   history,

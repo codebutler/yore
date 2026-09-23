@@ -14,6 +14,7 @@ import {
   Slide,
   CodeEditor,
   Label,
+  signal,
   foregroundColor as fg,
   type DesignChange,
   nudgeDesignItems,
@@ -28,7 +29,12 @@ import { openClipartPicker } from "../../clipart.ts";
 import { dialogsFor } from "../../dialog.ts";
 import { executeLink } from "./link.ts";
 import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
-import { loadScriptCompletionScope } from "../../scripting/completion-scope.ts";
+import { createWrenLanguageService } from "../../wren/language/service.ts";
+import { wireCodeLanguage } from "../../wren/language/editor.ts";
+import { goToDefinition } from "../../wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../wren/language/desktop.ts";
+import type { HelpRef } from "../../wren/language/types.ts";
+import { SCRIPT_UNIT, slideScriptProvider } from "./script-language.ts";
 import {
   addBackgroundAfter,
   addCardAfter,
@@ -972,12 +978,41 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       .lineNumbers()
       .doc(draft.script)
       .onChange((source) => {
+        scriptSource.set(source);
         const tree = outline(source);
         scriptInput.foldRanges(foldRegions(tree)).separators(separatorLines(tree, source));
       });
-    const initialTree = outline(draft.script);
-    scriptInput.foldRanges(foldRegions(initialTree));
-    void loadScriptCompletionScope().then((scope) => scriptInput.completions(scope));
+    const scriptSource = signal(draft.script);
+    scriptInput.foldRanges(foldRegions(outline(draft.script)));
+    // Hover docs, completion and Go to Definition (F12, right-click) from the
+    // shared Wren language service, over what a button script can name
+    // (script-language.ts). A library class opens in a declaration window.
+    const language = createWrenLanguageService({
+      library: () => wrenLibrary().get(),
+      provider: slideScriptProvider(() => scriptSource.get()),
+    });
+    const navigation = {
+      app: "slide",
+      service: language,
+      goTo: (place: { line: number; col: number }) => {
+        scriptInput.setSelection({ line: place.line, col: place.col });
+        scriptInput.focus();
+      },
+      openHelp: (help: HelpRef) => void openWrenHelp(help, "slide"),
+    };
+    const code = wireCodeLanguage(scriptInput, {
+      service: language,
+      unit: SCRIPT_UNIT,
+      window: entry.win,
+      goTo: (definition) => void goToDefinition(definition, navigation),
+      openHelp: navigation.openHelp,
+    });
+    scriptInput.onKeyStroke((key) => {
+      if (key.kind !== "down" || key.key !== "F12") return;
+      if (key.ctrl || key.alt || key.meta || key.shift) return;
+      code.goToDefinition();
+      return { type: "consume" };
+    });
     scriptRow.child(
       // A fixed box: a long line scrolls inside it instead of widening the
       // dialog (the editor's content width would otherwise size the sheet).

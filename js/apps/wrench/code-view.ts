@@ -17,8 +17,6 @@ import {
   Box,
   CodeEditor,
   FormRow,
-  GhostButton,
-  Notice,
   Input,
   Label,
   Segmented,
@@ -33,7 +31,6 @@ import {
   untrack,
   inputColor as bgInput,
   foregroundColor as fg,
-  accentColor as accent,
   type CodeEditorDiagnostic,
   type ReadSignal,
   type Window,
@@ -55,7 +52,7 @@ import {
 import { foldRegions } from "./code-nav.ts";
 import { wireCodeLanguage } from "../../wren/language/editor.ts";
 import type { WrenLanguageService } from "../../wren/language/service.ts";
-import type { Declaration, Definition, HelpRef } from "../../wren/language/types.ts";
+import type { Definition, HelpRef } from "../../wren/language/types.ts";
 import { NAME_RE } from "../../wrench-runtime/form-model.ts";
 import { bookmarkCommands, foldCommands } from "../../code-editor-commands.ts";
 import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
@@ -462,90 +459,6 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     },
     caretLine: () => caretLine.get(),
     expression: () => editor.expressionAtCaret(),
-    goToDefinition: () => language.goToDefinition(),
-  };
-}
-
-// ── Declaration tabs ──────────────────────────────────────────────────────
-
-export interface DeclarationView {
-  readonly pane: Box;
-  readonly editor: CodeEditor;
-  /** Put the caret at `caret`; `focus: false` leaves the keyboard where it
-   *  is (the code Outline's arrow keys). */
-  reveal(caret: Caret, focus?: boolean): void;
-  /** The caret's line (the code Outline follows it). */
-  caretLine(): number;
-  goToDefinition(): boolean;
-}
-
-export interface DeclarationViewOpts {
-  readonly language: WrenLanguageService;
-  readonly window: Window;
-  readonly goTo: (definition: Definition) => void;
-  readonly openHelp: (help: HelpRef) => void;
-}
-
-/** A class with no user source (a core, desktop, app or object-model class)
- *  as read-only Wren: its members' declarations with their documentation as
- *  comments ("metadata as source"). Hover, F12 and Open in Help work in it
- *  as in any Code tab. */
-export function buildDeclarationView(
-  decl: Declaration,
-  opts: DeclarationViewOpts,
-): DeclarationView {
-  const editor = new CodeEditor().grow().minH(0).language("wren").lineNumbers().readOnly(true);
-  editor.setValue(decl.source);
-  // Like a Code tab: members fold, rules separate them, the Outline follows
-  // the caret.
-  const tree = outline(decl.source);
-  editor.foldRanges(foldRegions(tree)).separators(separatorLines(tree, decl.source));
-  const caretLine = signal(1);
-  editor.onSelectionChange(({ line }) => caretLine.set(line));
-  const language = wireCodeLanguage(editor, {
-    service: opts.language,
-    unit: decl.unit,
-    window: opts.window,
-    goTo: opts.goTo,
-    openHelp: opts.openHelp,
-  });
-  const help = decl.help;
-  const band = new Notice()
-    .flexNone()
-    .flexRow()
-    .gap(8)
-    .padX(10)
-    .padY(4)
-    .children([
-      new Label(`${decl.className} — read-only declaration, generated from its reference.`)
-        .size(13)
-        .color(fg(0.7)),
-      new Spacer(),
-      ...(help
-        ? [
-            new GhostButton("Open in Help")
-              .color(accent())
-              .ariaLabel(`Open ${decl.className} in Help`)
-              .onClick(() => opts.openHelp(help)),
-          ]
-        : []),
-    ]);
-  const pane = new Box()
-    .flexCol()
-    .grow()
-    .minH(0)
-    .bg(bgInput())
-    .ariaLabel(`${decl.className} declaration`)
-    .children([band, new Box().flexCol().grow().minH(0).clip().child(editor)]);
-  return {
-    pane,
-    editor,
-    reveal(caret, focus = true) {
-      editor.setSelection(caret);
-      caretLine.set(caret.line);
-      if (focus) editor.focus();
-    },
-    caretLine: () => caretLine.get(),
     goToDefinition: () => language.goToDefinition(),
   };
 }

@@ -66,6 +66,7 @@ import {
   markdownLanguage,
   htmlLanguage,
   json,
+  tooltips,
 } from "../../vendor/codemirror/codemirror.mjs";
 import { tabDbg } from "./tab-routing-debug.ts";
 import { MONO_FONT_STACK } from "./font-assets.ts";
@@ -1094,6 +1095,12 @@ export function createCodeEditor({
         // CHARACTERS, which the project's icon rule forbids; the `type` on
         // each option still drives the a11y role.
         autocompletion({ icons: false, override: [completionSource] }),
+        // Popups (completion, its info panel, lint) stay inside the editor's
+        // own box. CodeMirror otherwise treats the whole viewport as free
+        // space, opens a completion list below a line near the bottom, and
+        // the pane hosting the editor (a split, a dialog field) clips it to
+        // nothing. Told the editor's rect, it flips above or shrinks.
+        tooltips({ tooltipSpace: (view) => view.dom.getBoundingClientRect() }),
         breakpointCompartment.of(breakpointGutter()),
         executionCompartment.of([]),
         lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),

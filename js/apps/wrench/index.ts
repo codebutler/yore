@@ -19,7 +19,6 @@ import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { loadAppModule } from "../../app-registry.ts";
 import {
   frontmostAppWindow,
   mountToolkitInstanceWindow,
@@ -47,7 +46,7 @@ import { APPS } from "../../app-registry.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
 import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
-import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
+import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../wren/language/desktop.ts";
 import type { HelpRef } from "../../wren/language/types.ts";
 import { scriptClassFor } from "../../scripting/dictionary.ts";
 import { handlerWarnings, preludeForms, preludeSource } from "../../wrench-runtime/prelude.ts";
@@ -265,9 +264,10 @@ export function create() {
   let printWhat: PrintWhat = DEFAULT_PRINT_WHAT;
   const formatToolbar = signal(storage.getBool(FORMAT_TOOLBAR_KEY, true));
   // The Wren library (core, desktop library, scriptable apps) the language
-  // service's hover, completion and declarations read, and the stdlib
-  // source the compile checks declare. Loaded once, on demand.
-  const library = signal<WrenLibrary | null>(null);
+  // service's hover, completion and declarations read — shared with every
+  // Wren editor (js/wren/language/desktop.ts) — and the stdlib source the
+  // compile checks declare. Loaded once, on demand.
+  const library = wrenLibraryState;
   let stdlibSource: Promise<string> | null = null;
   function loadStdlib(): Promise<string> {
     return (stdlibSource ||= import("../../wren/stdlib.ts").then((m) => m.loadStdlibSource()));
@@ -281,24 +281,7 @@ export function create() {
       return name ? [name] : [];
     }),
   );
-  /** A file of the site, by its root-relative path (the library's sources). */
-  async function fetchSiteText(path: string): Promise<string> {
-    const response = await fetch(new URL(`../../../${path}`, import.meta.url));
-    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-    return response.text();
-  }
-  let libraryLoading = false;
-  function loadLibrary(): void {
-    if (libraryLoading) return;
-    libraryLoading = true;
-    void loadWrenLibrary(fetchSiteText, APPS as AppsRegistry)
-      .then((next) => library.set(next))
-      .catch((error: unknown) => {
-        // Code intelligence is a convenience: a failed fetch must not stop the IDE.
-        console.error("[wrench] Wren library unavailable:", error);
-        libraryLoading = false;
-      });
-  }
+  const loadLibrary = (): void => void wrenLibrary();
 
   const wrenchDocumentCfg: DocumentCfg = {
     type: "wrench",
@@ -1015,13 +998,10 @@ export function create() {
   /** Wrench's help page, or Help's page for a class, read in Wrench's object
    *  model first (Help decides which page that is). */
   async function openHelp(page?: HelpRef): Promise<void> {
-    const help = (await loadAppModule("help")) as {
-      show?: (opts: { app?: string; wrenClass?: string; objectModel?: string }) => Promise<void>;
-    } | null;
-    await help?.show?.(
-      page
-        ? { wrenClass: page.wrenClass, objectModel: page.objectModel ?? "wrench" }
-        : { app: "wrench" },
+    // Wrench's own classes are documented under its object model.
+    await openWrenHelp(
+      page ? { ...page, objectModel: page.objectModel ?? "wrench" } : null,
+      "wrench",
     );
   }
 

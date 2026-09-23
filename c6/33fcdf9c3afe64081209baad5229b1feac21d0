@@ -1,0 +1,24 @@
+js/apps/help/wren-store.test.ts
+  s_07008e7ed7db11::t_b2a811c61c2891 163-165
+  s_07008e7ed7db11::t_506c92940adf1e 170,172-173,175,177
+  s_07008e7ed7db11::t_692696f907d807 6,150-162,166-169,171,174,176
+  s_07008e7ed7db11::t_9ecc766c78dd1d 178
+docs/wren/SOURCE.md
+  s_07008e7ed7db11::t_b2a811c61c2891 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c633fcdf9c3afe64081209baad5229b1feac21d0",
+  "prompts": {},
+  "sessions": {
+    "s_07008e7ed7db11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5bad972a-716d-4aad-935f-2d1ebe24f74b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

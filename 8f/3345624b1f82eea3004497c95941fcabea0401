@@ -1,0 +1,27 @@
+vendor/codemirror/SOURCE.md
+  s_949749a676fd98::t_fcc58c20c4a874 3
+vendor/codemirror/build.json
+  s_949749a676fd98::t_d0eb53a011862e 64-71
+vendor/codemirror/codemirror.d.mts
+  s_949749a676fd98::t_4528c5970a8873 46-52
+vendor/codemirror/codemirror.mjs
+  s_949749a676fd98::t_e93d28e3b4937b 11,31
+vendor/codemirror/entry.mjs
+  s_949749a676fd98::t_06cd5023ff5df0 65-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8f3345624b1f82eea3004497c95941fcabea0401",
+  "prompts": {},
+  "sessions": {
+    "s_949749a676fd98": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "466ecdf9-2600-4791-9bd4-3599ccf69455",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

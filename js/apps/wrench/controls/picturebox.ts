@@ -3,6 +3,12 @@
 // graphics methods into them). Controls drawn into it are its children. At
 // run time Paint fires once it is first laid out, whenever it is resized,
 // and on `refresh()`; what was drawn stays until `cls()`.
+//
+// Drawing is double-buffered: each graphics call arrives as its own host
+// call from the program's worker, so committing the canvas per call showed a
+// cleared face building up line by line (a clock flickered every second).
+// The scene is committed once the calls pause (a handler returned, or
+// slept), and at least every MAX_LATENCY_MS while a long loop draws.
 
 import {
   Box,
@@ -22,6 +28,9 @@ import {
   numberSpec,
   type ControlType,
 } from "./types.ts";
+
+const PAUSE_MS = 16;
+const MAX_LATENCY_MS = 100;
 
 export const picturebox: ControlType = {
   type: "picturebox",
@@ -91,6 +100,24 @@ export const picturebox: ControlType = {
     let shown = "";
     let paintEvent: (() => void) | null = null;
     const redraw = () => canvas.scene(drawingScene(drawing), size.width, size.height);
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    let since = 0;
+    const commit = () => {
+      if (pending !== null) clearTimeout(pending);
+      pending = null;
+      since = 0;
+      if (widget.lifecycle !== "disposed") redraw();
+    };
+    const schedule = () => {
+      const now = Date.now();
+      since ||= now;
+      if (pending !== null) clearTimeout(pending);
+      pending = now - since >= MAX_LATENCY_MS ? null : setTimeout(commit, PAUSE_MS);
+      if (pending === null) commit();
+    };
+    widget.own(() => {
+      if (pending !== null) clearTimeout(pending);
+    });
     canvas.onResize(({ width, height }) => {
       const next = {
         width: Math.max(1, Math.round(width)),
@@ -121,7 +148,10 @@ export const picturebox: ControlType = {
       widget,
       props,
       (values) => {
-        resolve(typeof values.picture === "string" ? values.picture : "");
+        const path = typeof values.picture === "string" ? values.picture : "";
+        resolve(path);
+        // An empty <img> still draws a frame.
+        picture.hidden(!path);
         picture.fit(values.stretch === true ? "fill" : "contain");
         widget.border(foregroundColor(values.borderStyle === "none" ? 0 : 0.5), 1);
         widget.opacity(dimmed(values));
@@ -143,7 +173,7 @@ export const picturebox: ControlType = {
               return {};
             }
             drawing = drawCall(drawing, name, args, penOf(values));
-            redraw();
+            schedule();
             return { changes: { currentX: drawing.currentX, currentY: drawing.currentY } };
           },
         };

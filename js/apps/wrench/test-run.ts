@@ -133,6 +133,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         const form = forms.get(id);
         if (form)
           return key === "caption" ? captions.get(id) : key === "name" ? form.doc.form.name : null;
+        // Geometry lives on the spec, as the runtime's live rect does.
+        const spec = owner.get(id)?.control;
+        if (spec && (key === "left" || key === "top" || key === "width" || key === "height"))
+          return { left: spec.x, top: spec.y, width: spec.width, height: spec.height }[key];
         return values.get(id)?.[key] ?? null;
       }),
       "wrench.set": json((id: string, key: string, raw: unknown) => {

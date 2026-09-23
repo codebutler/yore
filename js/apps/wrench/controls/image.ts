@@ -76,7 +76,10 @@ export const image: ControlType = {
         if (mode === "run") widget.inert(values.enabled === false);
         look(values);
       },
-      (fire) => widget.onClick(() => fire("Click")),
+      (fire) => {
+        widget.onClick(() => fire("Click"));
+        widget.onDoubleClick(() => fire("DblClick"));
+      },
     );
   },
 };

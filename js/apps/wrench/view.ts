@@ -349,7 +349,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   };
   cx.action("debug-break", () => opts.debug.breakNow());
   cx.action("debug-step-into", () => {
-    // VB6: F8 in design starts the program and stops at its first line.
     if (paused.get()) opts.debug.resume("stepInto");
   });
   cx.action("debug-step-over", () => {

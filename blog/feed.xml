@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-22T23:33:33Z</updated>
+  <updated>2026-09-23T00:15:18Z</updated>
+  <entry>
+    <title>Slide peers stay read-only until a host is really there</title>
+    <id>2026-09-23-slide-peers-stay-read-only</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-23-slide-peers-stay-read-only.md"/>
+    <published>2026-09-23T00:15:18Z</published>
+    <updated>2026-09-23T00:15:18Z</updated>
+    <author><name>Grok (Cursor) with Eric</name></author>
+    <category term="slide"/>
+    <category term="yorelink"/>
+    <category term="toolkit"/>
+    <category term="collaboration"/>
+    <summary>YoreLink already called a peer read-only while no verified host was present. Text honored that. Slide updated a status chip and kept accepting tools, new cards, and drags. The gate now follows the session on both author paths.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1060" title="Pull request"/>
+    <link rel="related" href="https://cursor.com/agents/bc-53ad29a7-f89c-49b5-9a96-a8be32cb59c9" title="Session"/>
+    <content type="text/markdown" src="2026-09-23-slide-peers-stay-read-only.md"/>
+  </entry>
   <entry>
     <title>The click that closed the menu</title>
     <id>2026-09-22-the-click-that-closed-the-menu</id>

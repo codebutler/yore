@@ -1,0 +1,219 @@
+scripts/native/package-macos-helper-phase2-sdl.mjs
+  s_4ec2b61f0aedd5::t_1d547855868774 286-288
+  s_4ec2b61f0aedd5::t_a4e82dc2939ba0 285,289
+scripts/native/native-desktop-catalog-child.ts
+  s_4ec2b61f0aedd5::t_4899442d37c459 130,972,983-984
+  s_4ec2b61f0aedd5::t_3a7520d9954dd5 36,89-100,128-129,134-137,309-311,384-388,404-407,409-415,424-426,429,431-444
+  s_4ec2b61f0aedd5::t_53543fe59d87a0 456,463-467,484-493,495-527
+  s_4ec2b61f0aedd5::t_ed5dd470d7731c 649,659,734,743-752,971,973-978,982
+  s_4ec2b61f0aedd5::t_39187680954bac 471-472,567-569
+  s_4ec2b61f0aedd5::t_d56baf2c0b8ec0 5,494
+  s_4ec2b61f0aedd5::t_42f158d15b3d32 427-428,430
+  s_4ec2b61f0aedd5::t_79a8753c2e6eaf 730-733
+  s_4ec2b61f0aedd5::t_6e4136c8bc2e74 445-446,528-529,985-986
+sdk/platform/native/macos-helper/desktop-catalog-input-sdl.cc
+  s_4ec2b61f0aedd5::t_126ce1370b3962 1-18,20-123,131-184
+  s_4ec2b61f0aedd5::t_95ae90f5250aa8 19
+  s_4ec2b61f0aedd5::t_2f3c881be3a021 124-130
+sdk/platform/native/macos-helper/phase2-surface-session.h
+  s_4ec2b61f0aedd5::t_8a1497520f963c 48,120
+  s_4ec2b61f0aedd5::t_ac5a92295ee67e 121-123
+sdk/platform/native/macos-helper/phase2-pattern-addon.cc
+  s_4ec2b61f0aedd5::t_91524d164a9ba5 61,876-878,881-886,1236,1364-1449,1671-1673
+  s_4ec2b61f0aedd5::t_cd5ef7bd0d40af 879-880
+  s_4ec2b61f0aedd5::t_a12ccb9cbb28eb 3,74-79,101,104-106,300,310
+  s_4ec2b61f0aedd5::t_38ab5d56ba85bc 1593-1596,1598-1599,1630-1631
+  s_4ec2b61f0aedd5::t_3d447f23991a0b 35,112
+sdk/platform/native/macos-helper/helper-process.cc
+  s_4ec2b61f0aedd5::t_38ab5d56ba85bc 85
+  s_4ec2b61f0aedd5::t_65ebace0aea610 81-84
+scripts/native/build-macos-helper-phase1.mjs
+  s_4ec2b61f0aedd5::t_ce94f819fb04c4 103,122,205-206
+  s_4ec2b61f0aedd5::t_6ef0583089f2f2 203-204
+  s_4ec2b61f0aedd5::t_4e5ea884e5f2fe 121
+sdk/platform/native/macos-helper/phase2-presentation.cc
+  s_4ec2b61f0aedd5::t_8a1497520f963c 75,80,84,86,88,90
+sdk/platform/native/macos-helper/desktop-catalog-checkpoint-test.cc
+  s_4ec2b61f0aedd5::t_b937409885a5f2 277-278
+  s_4ec2b61f0aedd5::t_cbebbf6267ccc3 3,324-352,366
+  s_4ec2b61f0aedd5::t_e183ded0ccd844 49
+  s_4ec2b61f0aedd5::t_dbacb386947eee 138,157-158,169,179,191,202,209-210,225,254,308-310,313-317
+  s_4ec2b61f0aedd5::t_b6b98a3e3a6221 1-2,4-48,50,63-118,128-129,132-137,139-156,159-168,170-178,180-190,192-201,203-208,211-224,226-236,247-253,255-259,304-307,311-312,318-323,353-362,365,367-371
+  s_4ec2b61f0aedd5::t_f189e0b6796469 57-62
+  s_4ec2b61f0aedd5::t_62c7e12592819b 130-131
+  s_4ec2b61f0aedd5::t_b97a6f66020cf4 51-56
+  s_4ec2b61f0aedd5::t_5235383f4b65a5 119-122
+  s_4ec2b61f0aedd5::t_4a3e7e2fb284ac 123-127
+  s_4ec2b61f0aedd5::t_9f57488bde1af2 237-246,260-276,279-303,363-364
+scripts/native/native-desktop-catalog-child.test.ts
+  s_4ec2b61f0aedd5::t_d1521beb7fc457 21,489-530
+  s_4ec2b61f0aedd5::t_4899442d37c459 57,127,565-567
+  s_4ec2b61f0aedd5::t_cd12957a88c8d7 104
+  s_4ec2b61f0aedd5::t_95ae90f5250aa8 19-20,22,191-192,197,211-212,289-293,460-474,477-488,531-532
+  s_4ec2b61f0aedd5::t_ebc3814eb0fa5d 475-476
+  s_4ec2b61f0aedd5::t_2dfaff42a7c587 16,25,64,107-126,128,188-190,296
+  s_4ec2b61f0aedd5::t_39d9f2d299511b 533,535-564,568-573
+  s_430deec5eaf7d1::t_970de921c1d586 18,534
+sdk/platform/native/macos-helper/phase2-appkit-surface.mm
+  s_4ec2b61f0aedd5::t_f572badb30c18f 512-515
+sdk/platform/native/macos-helper/desktop-catalog-input-sdl.h
+  s_4ec2b61f0aedd5::t_126ce1370b3962 1-25
+sdk/platform/native/macos-helper/desktop-catalog-input-fixture.cc
+  s_4ec2b61f0aedd5::t_486721bcad143c 1-18,23-26,29-33,35-44,47-51,53-114,116-121,123-134,136-150
+  s_4ec2b61f0aedd5::t_2f3c881be3a021 19-22
+  s_4ec2b61f0aedd5::t_179eb06bbdd5cd 28,34,52,115,122,135
+  s_4ec2b61f0aedd5::t_ebce4707dd2089 27,45-46
+scripts/native/helper-phase2-desktop-child.ts
+  s_4ec2b61f0aedd5::t_beda89c4697974 363
+  s_4ec2b61f0aedd5::t_1d547855868774 402
+  s_4ec2b61f0aedd5::t_13c3ada7f568ec 26-27,29,31-33,95,153-154,318-328,339-350,395-401,403-406
+  s_4ec2b61f0aedd5::t_4899442d37c459 262
+  s_4ec2b61f0aedd5::t_53a71178d0765e 28,30,45-51,260-261,263
+  s_8b899638b3d1d9::t_7c43ca7b8a46b6 25
+sdk/platform/native/native-desktop-value-adapter.ts
+  s_4ec2b61f0aedd5::t_852f2e42b6a178 552
+scripts/native/native-desktop-package-record.mjs
+  s_4ec2b61f0aedd5::t_c00f3e5b7aa11c 13-16,90-97,134-136,154-156
+  s_4ec2b61f0aedd5::t_77059ec637adfb 1-2,4-9,11-12,17-56,67,75-89,98-111,113-121,123-125,128,130-133,137,149-153,157-160,167-175
+  s_4ec2b61f0aedd5::t_874c70aad4a6c9 3,112,161-166
+  s_4ec2b61f0aedd5::t_17c877be0e6dc6 10,57-66,68-74,122,126-127,129,138-148
+sdk/platform/native/macos-helper/transport-core.cc
+  s_4ec2b61f0aedd5::t_44c19a99a47b10 72-77
+  s_4ec2b61f0aedd5::t_f189e0b6796469 3,50,207-215
+scripts/native/native-desktop-package-record.test.mjs
+  s_4ec2b61f0aedd5::t_c00f3e5b7aa11c 84-86,120
+  s_4ec2b61f0aedd5::t_1d547855868774 23,46,48-49,51
+  s_4ec2b61f0aedd5::t_77059ec637adfb 1-11,13-15,18-19,24-32,34-36,43-44,54-74,76-83,87-119,121-137,139-149,151-152,166-167
+  s_4ec2b61f0aedd5::t_90cb6643a3f295 75,138,150,153-165
+  s_4ec2b61f0aedd5::t_de4d54a8bd92a4 12,16-17,20-22,33,37-42,45,47,50,52-53
+sdk/platform/native/macos-helper/phase2-sdl-surface.h
+  s_4ec2b61f0aedd5::t_8a1497520f963c 33
+sdk/platform/native/macos-helper/phase2-sdl-surface.cc
+  s_4ec2b61f0aedd5::t_fdf69495c71cb3 3,196,1380-1387,1399-1428,1434-1439,1715-1732
+  s_4ec2b61f0aedd5::t_12895d148e3d09 1099,1101-1102,1104-1107,1112-1117,1313-1314
+  s_4ec2b61f0aedd5::t_a7a34ed62213af 1429-1433
+  s_4ec2b61f0aedd5::t_cbebbf6267ccc3 1108-1111
+  s_8b3de3bc9292e2::t_2fb47c08ee2478 1315
+sdk/platform/native/macos-helper/desktop-catalog-checkpoint.cc
+  s_4ec2b61f0aedd5::t_9f57488bde1af2 264,284-286,298-300,319-320,331-345
+  s_4ec2b61f0aedd5::t_b937409885a5f2 259
+  s_4ec2b61f0aedd5::t_ba9da133ed404e 1-128,131-135,137,140-152,162-177,179-191,193-237,253-258,260-263,265-276,279-281,283,287-295,297,301-306,308-318,321-330,346-352,359-361
+  s_4ec2b61f0aedd5::t_62c7e12592819b 129-130,138-139
+  s_4ec2b61f0aedd5::t_5235383f4b65a5 136,178,192
+  s_4ec2b61f0aedd5::t_4a3e7e2fb284ac 153-161,277-278
+  s_4ec2b61f0aedd5::t_3b40c05771e00b 238-252,282,296,307,353-358
+sdk/platform/native/macos-helper/phase2-pattern-helper.cc
+  s_4ec2b61f0aedd5::t_ebce4707dd2089 299,361-363,365,1164
+  s_4ec2b61f0aedd5::t_d3947e2bd0aabe 1007-1039
+  s_4ec2b61f0aedd5::t_12af711731d67f 747-764
+  s_4ec2b61f0aedd5::t_0ceb0c6ccad2c7 1527-1548
+  s_4ec2b61f0aedd5::t_a42fcea2c10faa 4,239-243,260,1145-1157,1163,1169-1175,1205-1230,1279-1294,1315-1316,1325-1326,1568-1569,1571,1585-1587,1766,1769,2002-2004
+  s_4ec2b61f0aedd5::t_c22644b54400de 2098,2173-2174
+  s_4ec2b61f0aedd5::t_011657a2587ffe 1767-1768
+  s_4ec2b61f0aedd5::t_53f61d93d653f3 1158-1162,1165-1168,1176-1204
+  s_4ec2b61f0aedd5::t_25819ed4ee4ff8 1295-1314
+  s_4ec2b61f0aedd5::t_641a00287ec692 218-221
+  s_4ec2b61f0aedd5::t_8f6da61ff6d024 1770-1778
+  s_4ec2b61f0aedd5::t_8899b66da65d0b 3,154-155,159,169,253-258,320-322,392,516-517,556-558
+  s_4ec2b61f0aedd5::t_059f0695eb1ed5 913-938
+  s_4ec2b61f0aedd5::t_fcbb2a9a349abf 1637-1667
+  s_4ec2b61f0aedd5::t_a7a34ed62213af 1317-1324
+  s_4ec2b61f0aedd5::t_cd24aec7e0f5df 57-87
+  s_4ec2b61f0aedd5::t_d21b79225b01c4 261-263
+scripts/native/build-macos-helper-phase2-sdl.mjs
+  s_4ec2b61f0aedd5::t_ce94f819fb04c4 74
+  s_4ec2b61f0aedd5::t_c00f3e5b7aa11c 48,100
+  s_4ec2b61f0aedd5::t_29b82d423d858c 72-73,90-97,161-165,211-213
+  s_4ec2b61f0aedd5::t_5321eb5fbffa94 49,101-112,166-168,214-217,219
+  s_4ec2b61f0aedd5::t_7a14be7369f71e 218
+  s_4ec2b61f0aedd5::t_7cfce173befeff 98-99
+sdk/platform/native/macos-helper/desktop-catalog-checkpoint.h
+  s_4ec2b61f0aedd5::t_e183ded0ccd844 11-14
+  s_4ec2b61f0aedd5::t_62c7e12592819b 96-97
+  s_4ec2b61f0aedd5::t_9f57488bde1af2 133-140,156-158
+  s_4ec2b61f0aedd5::t_3b40c05771e00b 115-116,143,147-150
+  s_4ec2b61f0aedd5::t_ba9da133ed404e 1-10,15-94,98-114,117-124,126-132,141-142,144-146,151-155,159-163
+  s_4ec2b61f0aedd5::t_179eb06bbdd5cd 125
+  s_4ec2b61f0aedd5::t_5235383f4b65a5 95
+scripts/native/probe-macos-helper-phase2-desktop.mjs
+  s_4ec2b61f0aedd5::t_d8201a97d9ffe4 19,131,141,335-337,341,359-385,422-424,435-438,443
+  s_4ec2b61f0aedd5::t_8f474d8c09a34e 24
+  s_4ec2b61f0aedd5::t_77059ec637adfb 4,7-8,13-18,20-23,454-455
+  s_4ec2b61f0aedd5::t_a7a34ed62213af 338-340
+  s_4ec2b61f0aedd5::t_1d547855868774 132-140,142-147
+sdk/platform/native/macos-helper/helper-sdl-main.cc
+  s_4ec2b61f0aedd5::t_8a1497520f963c 35,92-93,142-149,270-271,308-309
+sdk/platform/native/macos-helper/desktop-catalog-input-fixture.h
+  s_4ec2b61f0aedd5::t_ebce4707dd2089 32
+  s_4ec2b61f0aedd5::t_126ce1370b3962 25
+  s_4ec2b61f0aedd5::t_179eb06bbdd5cd 34-36
+  s_4ec2b61f0aedd5::t_486721bcad143c 1-24,26-31,33,37-71
+scripts/native/native-desktop-input-acceptance.ts
+  s_4ec2b61f0aedd5::t_c780e43e70035e 65-102,108
+  s_4ec2b61f0aedd5::t_95ae90f5250aa8 29
+  s_4ec2b61f0aedd5::t_09a3351c83b616 140,142
+  s_4ec2b61f0aedd5::t_9f61358b957fe1 1-28,30-64,103-107,109-128,130-131,133-139,143-171
+  s_4ec2b61f0aedd5::t_b27ee063bc2af5 129,132,141
+sdk/platform/native/macos-helper/phase2-presentation.h
+  s_4ec2b61f0aedd5::t_cbebbf6267ccc3 66-68,82
+  s_4ec2b61f0aedd5::t_f1bd202c137173 69-81
+  s_4ec2b61f0aedd5::t_8a1497520f963c 154-157,179
+  s_4ec2b61f0aedd5::t_5dd19ac4c37ff2 47,94
+scripts/native/native-desktop-input-acceptance.test.ts
+  s_4ec2b61f0aedd5::t_b27ee063bc2af5 47,57-58
+  s_4ec2b61f0aedd5::t_6547cadc2f4e9d 1-8,10,12-46,59-65,67-78,84-106,130-146,148-149
+  s_4ec2b61f0aedd5::t_1d547855868774 48-56,79-83,147
+  s_4ec2b61f0aedd5::t_0b25a4e6e281d9 9,11,107-112,114-129
+  s_4ec2b61f0aedd5::t_95ae90f5250aa8 66,113
+sdk/platform/native/macos-helper/desktop-catalog-input-fixture-test.cc
+  s_4ec2b61f0aedd5::t_486721bcad143c 1-38,40-48,51-56,58-71,75-80,82-115
+  s_4ec2b61f0aedd5::t_0398f430029cf8 49
+  s_4ec2b61f0aedd5::t_228a0c2155b632 39
+  s_4ec2b61f0aedd5::t_179eb06bbdd5cd 50,57,81
+  s_4ec2b61f0aedd5::t_6e53059e7f3122 72-74
+scripts/native/native-desktop-value-adapter.test.ts
+  s_4ec2b61f0aedd5::t_852f2e42b6a178 260,268,279-298,480-490
+  s_430deec5eaf7d1::t_cdc00418a2f4c0 491-493
+sdk/platform/native/macos-helper/transport-core.h
+  s_4ec2b61f0aedd5::t_f189e0b6796469 84,98-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1483b897df99a5945ba6bd2325f53e1a7bac59cf",
+  "prompts": {},
+  "sessions": {
+    "s_430deec5eaf7d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "859db5f8-ebfd-422d-8c0c-7aa5fc4028a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8b899638b3d1d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a47b76d-cd00-4907-bfa0-60ffcb555ea1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

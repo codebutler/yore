@@ -13,6 +13,12 @@
 //           touches the VM. Otherwise the one-line dispatch joins a promise
 //           chain, so a handler parked in MsgBox is never re-entered and later
 //           events wait their turn.
+//   edits   Edit and Continue: `applyCode` joins the same chain, so it waits
+//           for the running handler to return, then swaps the edited form
+//           class's method bodies into the live VM (edit-continue.ts plans
+//           it, WrenVM.hotSwap does it). Me keeps its fields; the next event
+//           runs the new code. Edits outside the class, and field or
+//           signature changes, need a restart.
 //   errors  → Output (the real line, clickable) and the End / Continue /
 //           Show Code sheet. The failing handler has already aborted.
 //   end     End / Restart / the designer closing: dispose the VM immediately
@@ -47,6 +53,7 @@ import {
 } from "./prelude.ts";
 import { coerceRuntimeValue, errorReports, listCall, type ErrorReport } from "./run-bridge.ts";
 import { buildRunView, type RunControl, type RunView } from "./run-view.ts";
+import { planSwap, restartReason } from "./edit-continue.ts";
 import type { FormDoc, FormSpec } from "./form-model.ts";
 
 export type RunState = "starting" | "running" | "ended";
@@ -65,7 +72,22 @@ export interface RunCallbacks {
   diagnostics(list: readonly { line: number; message: string }[]): void;
   /** Show Code: put the editor on this line. */
   showCode(line: number): void;
+  /** The form's code as the editor has it now (Edit and Continue reads it
+   *  when a queued apply finally runs). */
+  code(): string;
 }
+
+/** What one Edit and Continue apply did. */
+export type ApplyResult =
+  | { readonly status: "applied" }
+  /** The program already runs this code. */
+  | { readonly status: "unchanged" }
+  /** The run is starting or has ended; nothing was applied. */
+  | { readonly status: "not-running" }
+  /** Nothing was swapped; the old code keeps running. */
+  | { readonly status: "compile-error"; readonly line: number | null; readonly message: string }
+  /** `reason` completes "This edit …". Nothing was swapped. */
+  | { readonly status: "restart-required"; readonly reason: string };
 
 export interface RunHandle {
   readonly state: () => RunState;
@@ -75,6 +97,12 @@ export interface RunHandle {
   end(): void;
   /** Resolves when the run has ended, however it ended. */
   readonly ended: Promise<void>;
+  /** Edit and Continue: apply the editor's code to the running program once
+   *  no handler is running. Calls while one is queued share it (it reads the
+   *  latest code when it runs). */
+  applyCode(): Promise<ApplyResult>;
+  /** The code the program is running (the snapshot, then each applied edit). */
+  readonly appliedCode: () => string;
 }
 
 let runSerial = 0;
@@ -99,9 +127,14 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
     resolveEnded = resolve;
   });
   const form: { -readonly [K in keyof FormSpec]: FormSpec[K] } = { ...snapshot.form };
-  const handlers = new Set(
-    handlersFor(outline(snapshot.code), form.name, eventObjects(snapshot.controls)).keys(),
-  );
+  const handlerSet = (code: string) =>
+    new Set(handlersFor(outline(code), form.name, eventObjects(snapshot.controls)).keys());
+  let handlers = handlerSet(snapshot.code);
+  // The code the VM runs; Edit and Continue moves it forward.
+  let live = snapshot.code;
+  // The handler the chain is running, for "changes wait for …".
+  let runningHandler: string | null = null;
+  let applying: Promise<ApplyResult> | null = null;
   const unregister = proc.registerTeardown(() => end());
 
   /** Read through a call: an await may have ended the run meanwhile. */
@@ -374,7 +407,8 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
     });
     if (choice === true) end();
     else if (choice === "show") {
-      end();
+      // The program keeps running: fix the line and the next event runs the
+      // fix (Edit and Continue).
       if (r.line !== null) cb.showCode(r.line);
     }
   }
@@ -394,10 +428,15 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
     if (!handlers.has(method) || state !== "running") return;
     enqueue(async () => {
       if (state !== "running") return;
-      const { rc, reports } = await interpret(dispatchSource(object, event), true);
-      if (rc !== 2) return;
-      const runtime = reports.find((r) => r.kind === "runtime");
-      if (runtime) await runtimeError(runtime, ` in ${method}`);
+      runningHandler = method;
+      try {
+        const { rc, reports } = await interpret(dispatchSource(object, event), true);
+        if (rc !== 2) return;
+        const runtime = reports.find((r) => r.kind === "runtime");
+        if (runtime) await runtimeError(runtime, ` in ${method}`);
+      } finally {
+        runningHandler = null;
+      }
     });
   }
 
@@ -437,6 +476,55 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
       if (busy > 0) end();
       else requestClose();
     }
+  }
+
+  // ── Edit and Continue ────────────────────────────────────────────────────
+  function applyCode(): Promise<ApplyResult> {
+    if (state === "ended") return Promise.resolve({ status: "not-running" });
+    if (applying) return applying;
+    if (runningHandler)
+      cb.output({ kind: "info", text: `// Changes apply when ${runningHandler} returns` });
+    const queued = new Promise<ApplyResult>((resolve) => {
+      enqueue(async () => {
+        applying = null;
+        try {
+          resolve(await applyNow());
+        } catch (error) {
+          resolve({ status: "not-running" });
+          throw error;
+        }
+      });
+    });
+    applying = queued;
+    return queued;
+  }
+
+  async function applyNow(): Promise<ApplyResult> {
+    const current = vm;
+    if (state !== "running" || !current) return { status: "not-running" };
+    const code = cb.code();
+    const plan = planSwap(live, code, form.name);
+    if (plan.kind === "unchanged") return { status: "unchanged" };
+    if (plan.kind === "restart") return { status: "restart-required", reason: plan.reason };
+    busy++;
+    let result;
+    try {
+      result = await current.hotSwap(plan.source, form.name);
+    } catch (error) {
+      // End disposed the VM mid-swap.
+      if (over()) return { status: "not-running" };
+      throw error;
+    } finally {
+      busy--;
+    }
+    if (over()) return { status: "not-running" };
+    if (result.status === "compile-error") return result;
+    if (result.status === "restart-required")
+      return { status: "restart-required", reason: restartReason(result, form.name) };
+    live = code;
+    handlers = handlerSet(code);
+    cb.output({ kind: "info", text: `// Applied changes to ${form.name}` });
+    return { status: "applied" };
   }
 
   // ── Start ───────────────────────────────────────────────────────────────
@@ -551,5 +639,7 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
     window: () => win,
     end,
     ended,
+    applyCode,
+    appliedCode: () => live,
   };
 }

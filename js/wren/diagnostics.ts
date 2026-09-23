@@ -177,6 +177,11 @@ export function createLiveDiagnostics(opts: {
     finishRun(token: number, diagnostics: readonly CodeEditorDiagnostic[]) {
       if (!disposed && token === revision) opts.publish(diagnostics);
     },
+    /** The current edit revision: a token for marks that belong to the text
+     *  as it is now (a live program running exactly this text). */
+    revision(): number {
+      return revision;
+    },
     dispose() {
       disposed = true;
       revision++;

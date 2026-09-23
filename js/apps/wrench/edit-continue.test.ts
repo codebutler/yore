@@ -1,0 +1,166 @@
+import { describe, expect, test } from "bun:test";
+import { createVM } from "../../wren/index.ts";
+import { CONTROL_TYPES } from "./controls/registry.ts";
+import { planSwap, restartReason } from "./edit-continue.ts";
+import { bootSource, dispatchSource, preludeSource } from "./prelude.ts";
+
+const LIVE = `// Hello
+class Form1 is Form {
+  Button1_Click() {
+    MsgBox.show("hi")
+  }
+}
+var Greeting = "hi"
+`;
+
+describe("planSwap", () => {
+  test("unchanged text needs nothing", () => {
+    expect(planSwap(LIVE, LIVE, "Form1")).toEqual({ kind: "unchanged" });
+  });
+
+  test("a handler edit swaps the class alone, at its own lines", () => {
+    const code = LIVE.replace('"hi")', '"hello")');
+    const plan = planSwap(LIVE, code, "Form1");
+    expect(plan.kind).toBe("swap");
+    if (plan.kind !== "swap") return;
+    const lines = plan.source.split("\n");
+    expect(lines[0]).toBe("");
+    expect(lines[1]).toBe("class Form1 is Form {");
+    expect(lines[3]).toBe('    MsgBox.show("hello")');
+    expect(plan.source).not.toContain("Greeting");
+  });
+
+  test("comment and blank-line edits outside the class still swap", () => {
+    const code = `// Hello, edited\n\n${LIVE.slice(LIVE.indexOf("class")).replace("\nvar", "\n\n// note\nvar")}`;
+    expect(planSwap(LIVE, code, "Form1").kind).toBe("swap");
+  });
+
+  test("code outside the class needs a restart", () => {
+    const code = LIVE.replace('var Greeting = "hi"', 'var Greeting = "hello"');
+    expect(planSwap(LIVE, code, "Form1")).toEqual({
+      kind: "restart",
+      reason: "changes code outside class Form1",
+    });
+  });
+
+  test("a renamed class needs a restart", () => {
+    expect(planSwap(LIVE, LIVE.replace("class Form1", "class Form2"), "Form1")).toEqual({
+      kind: "restart",
+      reason: "removes or renames class Form1",
+    });
+  });
+
+  test("an unclosed class body is compiled, so the real error is reported", () => {
+    const code = LIVE.replace('MsgBox.show("hi")\n  }', 'MsgBox.show("hi")');
+    const plan = planSwap(LIVE, code, "Form1");
+    expect(plan.kind).toBe("swap");
+  });
+});
+
+describe("restartReason", () => {
+  test("reads as the rest of 'This edit …'", () => {
+    expect(
+      restartReason(
+        { status: "restart-required", reason: "fields-changed", detail: "_count" },
+        "Form1",
+      ),
+    ).toBe("adds, removes or reorders a field of Form1 (_count)");
+    expect(
+      restartReason(
+        { status: "restart-required", reason: "method-removed", detail: "Button1_Click()" },
+        "Form1",
+      ),
+    ).toBe("removes Button1_Click() or changes its parameters");
+    expect(
+      restartReason(
+        { status: "restart-required", reason: "superclass-changed", detail: null },
+        "Form1",
+      ),
+    ).toBe("changes what Form1 inherits from");
+  });
+});
+
+// ── Executed: a real form on the real VM (stdlib + generated prelude) ──────
+
+describe("Edit and Continue on the real VM", () => {
+  const TYPES = CONTROL_TYPES.map((t) => t.type);
+  const CONTROLS = [{ id: "c_btn", name: "Button1", type: "button" }];
+  const FORM = `class Form1 is Form {
+  Button1_Click() {
+    _clicks = (_clicks || 0) + 1
+    System.print("hello %(_clicks)")
+  }
+}
+var Greeting = "hi"
+`;
+
+  async function running() {
+    const out: string[] = [];
+    const errors: string[] = [];
+    const vm = await createVM({
+      thread: "worker",
+      stdlib: true,
+      library: preludeSource(CONTROLS, TYPES),
+      write: (text) => out.push(text),
+      onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
+    });
+    expect(await vm.interpret(FORM)).toBe(0);
+    expect(await vm.interpret(bootSource("Form1", false), { library: true })).toBe(0);
+    const click = async () => {
+      out.length = 0;
+      const rc = await vm.interpret(dispatchSource("Button1", "Click"), { library: true });
+      return { rc, text: out.join("") };
+    };
+    return { vm, click, errors };
+  }
+
+  test("an edited handler runs next event, and Me keeps its fields", async () => {
+    const { vm, click } = await running();
+    try {
+      expect((await click()).text).toBe("hello 1\n");
+      const code = FORM.replace('"hello %(_clicks)"', '"goodbye %(_clicks)"');
+      const plan = planSwap(FORM, code, "Form1");
+      if (plan.kind !== "swap") throw new Error(plan.kind);
+      expect(await vm.hotSwap(plan.source, "Form1")).toEqual({ status: "ok" });
+      expect((await click()).text).toBe("goodbye 2\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a runtime error in the edited handler names its form line", async () => {
+    const { vm, click, errors } = await running();
+    try {
+      const code = FORM.replace('System.print("hello %(_clicks)")', 'Fiber.abort("nope")');
+      const plan = planSwap(FORM, code, "Form1");
+      if (plan.kind !== "swap") throw new Error(plan.kind);
+      expect(await vm.hotSwap(plan.source, "Form1")).toEqual({ status: "ok" });
+      expect((await click()).rc).toBe(2);
+      expect(errors.filter((e) => e.startsWith("2 main:"))).toEqual(["2 main:4 Button1_Click()"]);
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a new field needs a restart; a compile error keeps the old handler", async () => {
+    const { vm, click } = await running();
+    try {
+      const field = FORM.replace("_clicks = (_clicks || 0) + 1", "_count = 1");
+      const plan = planSwap(FORM, field, "Form1");
+      if (plan.kind !== "swap") throw new Error(plan.kind);
+      const refused = await vm.hotSwap(plan.source, "Form1");
+      expect(refused).toMatchObject({ status: "restart-required", reason: "fields-changed" });
+      const broken = FORM.replace('"hello %(_clicks)")', '"hello %(_clicks)"');
+      const brokenPlan = planSwap(FORM, broken, "Form1");
+      if (brokenPlan.kind !== "swap") throw new Error(brokenPlan.kind);
+      expect(await vm.hotSwap(brokenPlan.source, "Form1")).toMatchObject({
+        status: "compile-error",
+        // Wren reports the missing ")" where it meets the handler's "}".
+        line: 5,
+      });
+      expect((await click()).text).toBe("hello 1\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+});

@@ -45,6 +45,7 @@ function setup() {
   const { root: window, renderer } = recordingWindow();
   const calls: string[] = [];
   const runState = signal<"idle" | "starting" | "running" | "ended">("idle");
+  const appliedCode = signal<string | null>(null);
   const store = createWrenchStore(blankForm());
   const view = buildWrenchView(window, store, {
     onHelp: () => calls.push("help"),
@@ -54,6 +55,8 @@ function setup() {
     settings: signal(DEFAULT_SETTINGS),
     formatToolbar: signal(true),
     runState,
+    appliedCode,
+    onApplyCode: () => calls.push("apply"),
     onRun: () => calls.push("run"),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
@@ -119,7 +122,7 @@ function setup() {
     });
   }
   const wrappers = () => view.surface.childNodes[1]!.childNodes;
-  return { renderer, store, view, calls, pointer, key, wrappers, runState };
+  return { renderer, store, view, calls, pointer, key, wrappers, runState, appliedCode };
 }
 
 test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the design tab, and the status readout", () => {
@@ -590,6 +593,35 @@ test("Run, End and Restart lead the first toolbar; a live Run locks the designer
   expect(texts(s.view.root).some((t) => t.startsWith("Running — the form"))).toBe(true);
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
+});
+
+test("Apply Code Changes lights up only for an unapplied code edit while running", () => {
+  const s = setup();
+  const button = () =>
+    descendants(s.view.root).find((n) => n.state.content.tooltip === "Apply Code Changes")!;
+  expect(button().state.control.enabled).toBe(false);
+  s.store.running.set(true);
+  s.runState.set("running");
+  s.appliedCode.set(s.store.code.get());
+  expect(button().state.control.enabled).toBe(false);
+  // Code stays editable while running; the form does not.
+  s.store.setCode(`${s.store.code.get()}\n// edited`);
+  expect(s.store.code.get()).toEndWith("// edited");
+  expect(button().state.control.enabled).not.toBe(false);
+  s.renderer.emit({
+    type: "press",
+    id: button().id,
+    button: 0,
+    clientX: 1,
+    clientY: 1,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(s.calls).toContain("apply");
+  s.appliedCode.set(s.store.code.get());
+  expect(button().state.control.enabled).toBe(false);
+  s.view.dispose();
 });
 
 test("the Properties panel goes inert and dim while the program runs, and back on End", () => {

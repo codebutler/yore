@@ -518,17 +518,20 @@ describe("code (F4)", () => {
     expect(store.code.get()).toStartWith("class Main is Form {");
   });
 
-  test("a live Run makes the document read-only", () => {
+  test("a live Run locks the form but not its code (Edit and Continue)", () => {
     const store = withButton();
     store.running.set(true);
     const before = store.doc.get();
     expect(store.editProperty({ key: "caption", value: "X", phase: "commit" })).toMatch(/running/);
     store.deleteSelection();
-    store.setCode("// nope");
-    expect(store.ensureHandler("Button1", "Click")).toBeNull();
     expect(store.doc.get()).toBe(before);
-    store.running.set(false);
-    store.setCode("// yes");
-    expect(store.code.get()).toBe("// yes");
+    store.setCode("// live");
+    expect(store.code.get()).toBe("// live");
+    expect(store.doc.get().form).toBe(before.form);
+    expect(store.doc.get().controls).toBe(before.controls);
+    store.setCode(before.code);
+    expect(store.ensureHandler("Button1", "Click")).not.toBeNull();
+    expect(store.code.get()).toContain("Button1_Click()");
+    expect(store.doc.get().controls).toBe(before.controls);
   });
 });

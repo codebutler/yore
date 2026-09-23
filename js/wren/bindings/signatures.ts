@@ -208,7 +208,9 @@ export function bindingSignatures(desc: AnyDesc): BindingSignature[] {
 }
 
 function fieldSignatures(desc: ValueDesc): BindingSignature[] {
-  return Object.entries(desc.fields).map(([name, f]) => ({
+  // An internal field (`pages_`) crosses the wire and is no public member.
+  const fields = Object.entries(desc.fields).filter(([name]) => !name.endsWith("_"));
+  return fields.map(([name, f]) => ({
     signature: name,
     display: name,
     kind: "getter" as const,
@@ -260,7 +262,7 @@ export function signaturesMarkdown(descs: readonly AnyDesc[]): string {
     for (const s of bindingSignatures(desc)) {
       const wire = s.wire
         ? ` → \`${s.wire}\``
-        : s.kind === "getter" && desc.kind === "value" && s.signature in desc.fields
+        : s.kind === "getter" && desc.kind === "value" && Object.hasOwn(desc.fields, s.signature)
           ? ""
           : " (Wren)";
       const said = s.description ? ` ${s.description}` : "";

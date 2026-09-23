@@ -75,6 +75,24 @@ describe("droplet compatibility", () => {
     Clipboard: ["static read()", "static write(_)"],
     // dialog.wren at 599b2c29c: its title argument is now `options` (a
     // String is still the title), so every old call still binds.
+    // font.wren at 765089071, before Font became a descriptor.
+    Font: [
+      "static new(_,_)",
+      "static new(_,_,_,_,_)",
+      "name",
+      "size",
+      "bold",
+      "italic",
+      "underline",
+      "withName(_)",
+      "withSize(_)",
+      "withBold(_)",
+      "withItalic(_)",
+      "withUnderline(_)",
+      "==(_)",
+      "!=(_)",
+      "toString",
+    ],
     Dialog: [
       "static alert(_)",
       "static alert(_,_)",

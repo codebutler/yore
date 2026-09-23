@@ -320,7 +320,13 @@ function methodLines(
     out.push(`  // ${owner}.${name}(${ps.join(", ")})`);
     const head = `${prefix}${name}(${ps.join(", ")})`;
     if (arity < names.length) {
-      const full = names.map((n, i) => (i < arity ? n : "null")).join(", ");
+      // A host member sends null (the dispatcher applies a default); a VM
+      // member gets its default here.
+      const missing = (n: string) => {
+        const d = m.params[n]!.default;
+        return m.where === "vm" && d !== undefined ? literal(d as ConstDesc["value"]) : "null";
+      };
+      const full = names.map((n, i) => (i < arity ? n : missing(n))).join(", ");
       out.push(...block(head, [`return ${name}(${full})`], "  "));
     } else if (m.where === "vm") {
       out.push(...block(head, vmBody(m.params, m.wren!), "  "));
@@ -477,7 +483,7 @@ function valueSource(v: ValueDesc): string {
       v.constructors,
       (c) =>
         `setMap_({${Object.keys(v.allFields)
-          .map((f) => `${wrenString(f)}: ${f in c.params ? f : "null"}`)
+          .map((f) => `${wrenString(f)}: ${Object.hasOwn(c.params, f) ? f : "null"}`)
           .join(", ")}})`,
     ),
   );
@@ -493,7 +499,7 @@ function valueSource(v: ValueDesc): string {
     lines.push(...propLines(v.name, name, p, `${v.wire}.${name}`, [], false));
   for (const [name, m] of Object.entries(v.methods))
     lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, [], false));
-  if (!v.extends && !("toString" in v.props))
+  if (!v.extends && !Object.hasOwn(v.props, "toString"))
     lines.push(`  toString { "%(type.name)%(JSON.stringify(toMap_))" }`);
   lines.push(...fragment(v.wren), "}");
   return lines.join("\n");

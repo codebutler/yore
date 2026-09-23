@@ -13,7 +13,7 @@
 //                    js/wren/bindings/ and docs/wren/SIGNATURES.md.
 //   Dialog         — alert/confirm/prompt/show, openFile/saveFile,
 //                    pickColor/pickFont (generated: stdlib/dialog.ts)
-//   Font           — an immutable font value (font.wren)
+//   Font           — an immutable font value (generated: stdlib/font.ts)
 //   Timer          — every/after a block (generated: stdlib/timer.ts)
 //   Date           — Date.now(), the local date in one call (stdlib/date.ts)
 //   Time           — now (epoch ms), sleep (suspends the fiber)

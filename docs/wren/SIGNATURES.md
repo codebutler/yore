@@ -81,6 +81,39 @@ One moment in local time: year, month (1–12), day, weekday (0 = Sunday), hour,
 - `millisecond` — `millisecond: int`.
 - `epoch` — `epoch: num`.
 
+## Font (value)
+
+A font as one immutable value: face, size in pixels, and three styles.
+
+- `static new(_,_)` (Wren) — `new(name: string, size: num)`. A Font in face name at size pixels, no styles.
+- `static new(_,_,_,_,_)` (Wren) — `new(name: string, size: num, bold: bool, italic: bool, underline: bool)`. A Font with every part given.
+- `name` — `name: string`. The face: "" for the default, or one of the desktop's faces.
+- `size` — `size: num`. The size in pixels.
+- `bold` — `bold: bool`. true when the text is bold.
+- `italic` — `italic: bool`. true when the text is italic.
+- `underline` — `underline: bool`. true when the text is underlined.
+- `toString` (Wren) — `toString: string (read-only)`. The face, the size and the styles that are on.
+- `withName(_)` (Wren) — `withName(name: string) → Font`. A copy in face name.
+- `withSize(_)` (Wren) — `withSize(size: num) → Font`. A copy at size pixels.
+- `withBold(_)` (Wren) — `withBold(bold: bool) → Font`. A copy, bold or not.
+- `withItalic(_)` (Wren) — `withItalic(italic: bool) → Font`. A copy, italic or not.
+- `withUnderline(_)` (Wren) — `withUnderline(underline: bool) → Font`. A copy, underlined or not.
+- `==(_)` (Wren) — `==(other: any) → bool`. Whether other is a Font with the same face, size and styles.
+- `!=(_)` (Wren) — `!=(other: any) → bool`. Whether == is not.
+
+## PrintDocument (value)
+
+A document to print, built in code with no printing in between: var doc = PrintDocument.new(), doc.font = Font.new("serif", 18), doc.line("Invoice"), doc.pageBreak(), then Printer.print(doc). Each line keeps the Font set when it was added.
+
+- `static new()` (Wren) — `new()`. An empty document: one page, the default 14-pixel Font.
+- `font` (Wren) — `font: Font`. The Font the next lines are added in.
+- `font=(_)` (Wren) — `font=(value: Font)`. The Font the next lines are added in.
+- `pageCount` (Wren) — `pageCount: int (read-only)`. How many pages the document has so far.
+- `toString` (Wren) — `toString: string (read-only)`. The document, as text: how many pages it has.
+- `line()` (Wren) — `line()`. Adds one line (any value, as text; a "\n" inside starts another line). line() adds a blank line.
+- `line(_)` (Wren) — `line(text: any? = "")`. Adds one line (any value, as text; a "\n" inside starts another line). line() adds a blank line.
+- `pageBreak()` (Wren) — `pageBreak()`. Starts the next page.
+
 ## Printer (service)
 
 Prints a PrintDocument on the page Print Setup chose, unless the options say otherwise.

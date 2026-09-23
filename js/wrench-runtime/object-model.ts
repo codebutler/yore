@@ -22,9 +22,9 @@ import {
   type MethodSpec,
   type PropSpec,
 } from "./controls/registry.ts";
-import type { ServiceDesc } from "../wren/bindings/define.ts";
-import { bindingSignatures } from "../wren/bindings/signatures.ts";
-import { Printer } from "./model/printer.ts";
+import type { ServiceDesc, ValueDesc } from "../wren/bindings/define.ts";
+import { bindingObjectModel } from "../wren/bindings/model.ts";
+import { PrintDocument, Printer } from "./model/printer.ts";
 
 export type ModelMemberKind = "property" | "method" | "event" | "constant";
 
@@ -370,19 +370,8 @@ export const FORM_EVENTS: readonly EventSpec[] = [
 /** A generated class (model/printer.ts) as the object model's ModelClass,
  *  from its descriptor's signatures, so Help and completion read the same
  *  members the generated Wren has. */
-function descriptorClass(desc: ServiceDesc): ModelClass {
-  return {
-    name: desc.name,
-    group: "library",
-    description: desc.description,
-    members: bindingSignatures(desc).map((sig) => ({
-      name: sig.display.replace(/\(.*$/, ""),
-      kind: sig.kind === "method" ? "method" : "property",
-      signature: sig.display,
-      description: sig.description,
-      ...(sig.isStatic ? { isStatic: true } : {}),
-    })),
-  };
+function descriptorClass(desc: ServiceDesc | ValueDesc): ModelClass {
+  return bindingObjectModel(desc, { group: "library" });
 }
 
 const statics = (members: readonly Omit<ModelMember, "isStatic">[]): ModelMember[] =>
@@ -603,47 +592,7 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
     ]),
   },
   descriptorClass(Printer),
-  {
-    name: "PrintDocument",
-    group: "library",
-    description:
-      'A document to print, built in code with no printing in between: var doc = PrintDocument.new(), doc.font = Font.new("serif", 18), doc.line("Invoice"), doc.pageBreak(), then Printer.print(doc). Each line keeps the Font set when it was added.',
-    members: [
-      {
-        name: "new",
-        kind: "method",
-        signature: "new()",
-        isStatic: true,
-        description: "An empty document: one page, the default 14-pixel Font.",
-      },
-      {
-        name: "font",
-        kind: "property",
-        signature: "font",
-        description: "The Font the next lines are added in.",
-      },
-      {
-        name: "line",
-        kind: "method",
-        signature: "line(text)",
-        description: 'Adds one line (any value, as text; a "\\n" inside starts another line).',
-      },
-      { name: "line", kind: "method", signature: "line()", description: "Adds a blank line." },
-      {
-        name: "pageBreak",
-        kind: "method",
-        signature: "pageBreak()",
-        description: "Starts the next page.",
-      },
-      {
-        name: "pageCount",
-        kind: "property",
-        signature: "pageCount",
-        readOnly: true,
-        description: "How many pages the document has so far.",
-      },
-    ],
-  },
+  descriptorClass(PrintDocument),
   {
     name: "Screen",
     group: "library",

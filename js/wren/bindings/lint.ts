@@ -194,16 +194,19 @@ export function lintDescriptor(desc: AnyDesc): string[] {
   if (desc.kind === "value") {
     checkCtors(desc.constructors);
     for (const [field, ty] of Object.entries(desc.fields)) {
-      memberName(field);
+      // A field whose name ends in _ is internal: on the wire, never documented.
+      memberName(field, field.endsWith("_"));
       checkType(at(field), ty, false);
     }
     for (const [member, m] of Object.entries(desc.statics)) {
       memberName(member);
-      if (member in desc.fields) out.push(`${at(member)}: a static shares a field's name.`);
+      if (Object.hasOwn(desc.fields, member))
+        out.push(`${at(member)}: a static shares a field's name.`);
       checkMethod(member, m);
     }
     for (const [member, p] of Object.entries(desc.props)) {
-      if (member in desc.fields) out.push(`${at(member)}: a property shares a field's name.`);
+      if (Object.hasOwn(desc.fields, member))
+        out.push(`${at(member)}: a property shares a field's name.`);
       if (p.where !== "vm") out.push(`${at(member)}: a value's properties are VM members.`);
       checkProp(member, p);
     }

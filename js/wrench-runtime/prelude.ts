@@ -295,33 +295,6 @@ class Screen {
 }
 `;
 
-/** PrintDocument (M1.13): built in Wren with no host calls — lines, each
- *  with the Font set when it was added, on pages — and printed in one call
- *  by the generated Printer (model/printer.ts). Hand Wren over the bindings'
- *  `toMap_`: a value descriptor has no constructor or methods yet. */
-const PRINT_DOCUMENT_SOURCE = `class PrintDocument {
-  construct new() {
-    _pages = [[]]
-    _font = Font.new("", 14)
-  }
-  font { _font }
-  font=(value) {
-    Ensure.type(value, Font, "font")
-    _font = value
-    return value
-  }
-  line() { line("") }
-  // Any value, as text; a "\\n" inside starts another line.
-  line(text) {
-    var font = _font.toMap_
-    for (part in text.toString.split("\\n")) _pages[-1].add({"text": part, "font": font})
-  }
-  pageBreak() { _pages.add([]) }
-  pageCount { _pages.count }
-  toMap_ { {"pages": _pages} }
-  toString { "PrintDocument (%(_pages.count) pages)" }
-}`;
-
 const COLOR_SOURCE = `class Color {
 ${library("Color")
   .members.filter((m) => m.kind === "constant")
@@ -963,7 +936,6 @@ export function preludeSource(
     formSource(),
     formsClass(forms),
     PROGRAM_SOURCE,
-    PRINT_DOCUMENT_SOURCE,
     emitWren(WRENCH_BINDINGS),
     COLOR_SOURCE,
     constantClass(library("Align")),

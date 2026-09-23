@@ -24,6 +24,7 @@ import {
   Input,
   ListRow,
   Notice,
+  ShareStatus,
   DesignSurface,
   DockLayout,
   DocumentTabs,
@@ -69,9 +70,11 @@ import {
   type Signal,
   type TreeNode,
   type Widget,
+  type ShareStatusInfo,
   type PrintOptions,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
+import { onCleanup } from "../../../sdk/gui/reactive.ts";
 import { root as reactiveRoot } from "../../../sdk/gui/reactive.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -88,7 +91,13 @@ import { FORM_MIN, GRID, controlById, type FormDoc, type OutlineEntry } from "./
 import { formFrameLook } from "./form-chrome.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
 import { specsFor } from "./props.ts";
-import { buildCodeView, type CodeSource, type CodeView } from "./code-view.ts";
+import {
+  buildCodeView,
+  type CodeCollaboration,
+  type CodeHistory,
+  type CodeSource,
+  type CodeView,
+} from "./code-view.ts";
 import { FORM_OBJECT, outline as outlineOf } from "./code-model.ts";
 import { completionSymbols } from "./prelude.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
@@ -143,6 +152,15 @@ export interface WrenchViewOpts {
   onRemove: (unit: string) => void;
   /** The desktop's size, for Form Layout's picture of it. */
   screenSize: () => DesignSize;
+  /** The History dock panel's content (js/document-history.ts builds it). */
+  historyPanel: (window: Window) => Widget;
+  /** The History toolbar button (showDocumentHistory). */
+  onHistory: () => void;
+  /** The window's history changed (a tab switch, a session starting):
+   *  index.ts installs it with setWindowHistory. */
+  onWindowHistory: (history: CodeHistory) => void;
+  /** The YoreLink chip in the status bar was clicked. */
+  onShareStatusClick: () => void;
 }
 
 export interface WrenchViewHandle {
@@ -167,14 +185,18 @@ export interface WrenchViewHandle {
   setDiagnostics(byUnit: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>): void;
   /** Show Code: that form's or module's Code tab at a line. */
   showCode(unit: string, line: number): void;
-  /** Undo for the titlebar document menu. The Code tab uses the editor's
-   *  history; the designer uses the model's. */
-  history: {
-    canUndo(): boolean;
-    canRedo(): boolean;
-    undo(): void;
-    redo(): void;
-  };
+  /** The window's history now: the Code tab's editor history in front, the
+   *  active form's model history otherwise (reported via onWindowHistory). */
+  history: ReadSignal<CodeHistory>;
+  /** A YoreLink session binds every Code tab — open now or opened later —
+   *  to its shared text; null unbinds them. */
+  setCodeCollaboration(
+    provider: ((unit: string) => Promise<CodeCollaboration | null>) | null,
+  ): void;
+  setShareStatus(info: ShareStatusInfo): void;
+  clearShareStatus(): void;
+  /** A line above the designer (a peer's "Connecting to host…"); null hides it. */
+  setBanner(text: string | null): void;
   /** The Format submenu — shared by the designer's right-click menu and the
    *  titlebar document menu. */
   formatMenuItems(): MenuItem[];
@@ -187,7 +209,14 @@ export interface WrenchViewHandle {
  *  Properties. The bottom group — Output, Immediate, Watches, Object
  *  Browser — starts closed under the document well; the first Run opens
  *  Output and Immediate. */
-const WRENCH_DEFAULT_LAYOUT = ["palette", "output", "immediate", "watches", "browser"].reduce(
+const WRENCH_DEFAULT_LAYOUT = [
+  "palette",
+  "history",
+  "output",
+  "immediate",
+  "watches",
+  "browser",
+].reduce(
   (layout, panel) => closePanel(layout, panel),
   dockLayout(
     dockSplit(
@@ -204,7 +233,7 @@ const WRENCH_DEFAULT_LAYOUT = ["palette", "output", "immediate", "watches", "bro
           "y",
           [
             dockTabs(["explorer"]),
-            dockTabs(["properties"]),
+            dockTabs(["properties", "history"]),
             dockTabs(["palette"]),
             dockTabs(["layout"]),
           ],
@@ -230,6 +259,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const state = opts.runState.get();
     return state === "starting" || state === "running";
   });
+  // The designer takes no edits while the program runs, nor while this copy
+  // is a YoreLink peer with no verified host.
+  const locked = computed(() => running.get() || project.readOnly.get());
 
   // The designer's Tab Order view (a mode: clicks number the controls).
   const tabOrderMode = signal(false);
@@ -246,9 +278,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // reads the same object (wired in index.ts); it must not call the model
   // history directly or a Code-tab Undo rewinds a hidden design change.
   const codeActive = () => parseTabId(project.activeTab.get() ?? "")?.kind === "code";
-  let history!: WrenchViewHandle["history"];
-  cx.action("undo", () => history.undo());
-  cx.action("redo", () => history.redo());
+  let history!: ReadSignal<CodeHistory>;
+  cx.action("undo", () => untrack(() => history.get()).undo());
+  cx.action("redo", () => untrack(() => history.get()).redo());
   cx.action("cut", () => void store.cut());
   cx.action("copy", () => void store.copy());
   cx.action("paste", () => void store.paste());
@@ -352,8 +384,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .grow()
     .minH(0)
     .ariaLabel("Properties")
-    .bindInert(running)
-    .bindOpacity(computed(() => (running.get() ? 0.5 : 1)))
+    .bindInert(locked)
+    .bindOpacity(computed(() => (locked.get() ? 0.5 : 1)))
     .children([objectSelect, grid]);
 
   // ── Outline: the form and its controls as a tree ─────────────────────────
@@ -646,8 +678,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const event = control ? controlType(control.type).events[0] : undefined;
       if (control && event) showHandler(formId, control.name, event.name);
     });
-    // Read-only while the program runs.
-    stage.bindInert(running);
+    // Read-only while the program runs (or a peer has no host).
+    stage.bindInert(locked);
     designers.set(formId, surface);
     stage.own(() => {
       if (designers.get(formId) === surface) designers.delete(formId);
@@ -761,6 +793,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // first time its tab shows (under its own reactive root: DocumentTabs calls
   // the factory from inside its own effect) and disposed when it closes. ───
   const codeViews = new Map<string, CodeView>();
+  /** Bumped when a Code tab is built or disposed (the map is not reactive). */
+  const codeViewsChanged = signal(0);
+  let collaborate: ((unit: string) => Promise<CodeCollaboration | null>) | null = null;
   /** Each unit's marks (live checks, a Run's errors), kept while its Code
    *  tab is closed so it shows them when it opens. */
   const unitDiagnostics = signal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>(new Map());
@@ -779,6 +814,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       className: form.formName,
       eventObjects: form.eventObjects,
       running: form.running,
+      readOnly: form.readOnly,
       completion: computed(() => {
         const own =
           outlineOf(form.code.get()).classes.find((c) => c.name === form.formName.get())?.members ??
@@ -797,6 +833,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       className: moduleName(id),
       eventObjects: { get: () => [] },
       running: project.running,
+      readOnly: project.readOnly,
       completion: computed(() => completionSymbols([], [], projectForms.get(), null)),
       procedureKind: "static",
       setCode: (code) => project.setModuleCode(id, code),
@@ -814,10 +851,24 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
     codeViews.set(unit, code);
+    codeViewsChanged.set(codeViewsChanged.get() + 1);
     code.pane.own(() => {
       if (codeViews.get(unit) === code) codeViews.delete(unit);
+      codeViewsChanged.set(codeViewsChanged.get() + 1);
     });
+    if (collaborate) void bindShared(unit, code, collaborate);
     return code;
+  }
+  /** Bind a Code tab to its shared text, unless the session changed (or the
+   *  tab closed) while the registration was being built. */
+  async function bindShared(
+    unit: string,
+    code: CodeView,
+    provider: (unit: string) => Promise<CodeCollaboration | null>,
+  ): Promise<void> {
+    const shared = await provider(unit);
+    if (shared && collaborate === provider && codeViews.get(unit) === code)
+      code.bindCollaboration(shared);
   }
   /** The unit's Code tab, open and in front, with its editor. */
   function openCode(unit: string): CodeView | null {
@@ -830,26 +881,24 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const activeTabInfo = computed(() => parseTabId(project.activeTab.get() ?? ""));
   /** The unit the well is showing (a form or module id), if any. */
   const activeUnit = () => activeTabInfo.get()?.unit ?? null;
-  history = {
-    canUndo: () => {
-      const unit = codeActive() ? activeUnit() : null;
-      return unit ? (codeViews.get(unit)?.canUndo() ?? false) : store.history.canUndo();
-    },
-    canRedo: () => {
-      const unit = codeActive() ? activeUnit() : null;
-      return unit ? (codeViews.get(unit)?.canRedo() ?? false) : store.history.canRedo();
-    },
-    undo: () => {
-      const unit = codeActive() ? activeUnit() : null;
-      if (unit) codeViews.get(unit)?.undo();
-      else store.history.undo();
-    },
-    redo: () => {
-      const unit = codeActive() ? activeUnit() : null;
-      if (unit) codeViews.get(unit)?.redo();
-      else store.history.redo();
-    },
-  };
+  // The window's history: the Code tab in front has its editor's (named
+  // typing steps, or the session's per-peer undo); otherwise the active
+  // form's model history. The document menu, the History panel and the
+  // toolbar all read this one object — never the model's directly, or a
+  // Code-tab Undo would rewind a hidden design change.
+  history = computed<CodeHistory>(() => {
+    const tab = activeTabInfo.get();
+    codeViewsChanged.get();
+    const view = tab?.kind === "code" ? codeViews.get(tab.unit) : undefined;
+    return view ? view.history.get() : project.active.get().history;
+  });
+  effect(() => opts.onWindowHistory(history.get()));
+  // Undo/Redo enablement follows the history's own change reports.
+  const historyTick = signal(0);
+  effect(() => {
+    const unsubscribe = history.get().subscribe(() => historyTick.set(historyTick.get() + 1));
+    onCleanup(unsubscribe);
+  });
 
   // One DocumentTab object per tab id, so the strip retains its rows.
   const tabObjects = new Map<string, DocumentTab>();
@@ -1374,6 +1423,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       content: () => browser.root.grow().minH(0),
     })
     .panel({
+      id: "history",
+      title: "History",
+      icon: "clock",
+      minWidth: 200,
+      content: () => opts.historyPanel(window),
+    })
+    .panel({
       id: "palette",
       title: "Color Palette",
       icon: "colors-swatch",
@@ -1413,11 +1469,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     new ToolbarSeparator(),
     // In the Code tab these drive the code editor's own history.
     tool("undo", "Undo", () => cx.dispatch("undo")).bindDisabled(
-      computed(() => (store.doc.get(), !codeActive() && !store.history.canUndo())),
+      // The Code tab's editor answers only on request (a renderer round
+      // trip), so there the buttons stay live, as before.
+      computed(
+        () => (historyTick.get(), store.doc.get(), !codeActive() && !history.get().canUndo()),
+      ),
     ),
     tool("redo", "Redo", () => cx.dispatch("redo")).bindDisabled(
-      computed(() => (store.doc.get(), !codeActive() && !store.history.canRedo())),
+      computed(
+        () => (historyTick.get(), store.doc.get(), !codeActive() && !history.get().canRedo()),
+      ),
     ),
+    tool("clock", "History", () => opts.onHistory()),
     new ToolbarSeparator(),
     tool("cut", "Cut", () => cx.dispatch("cut")).bindDisabled(noSelection),
     tool("copy", "Copy", () => cx.dispatch("copy")).bindDisabled(noSelection),
@@ -1590,9 +1653,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "Running — the forms are locked until the program ends. Code edits apply to the running program.",
     )
     .bindVisible(running);
-  toolbox.bindInert(running);
-  outline.bindInert(running);
-  layoutPanel.bindInert(running);
+  toolbox.bindInert(locked);
+  outline.bindInert(locked);
+  layoutPanel.bindInert(locked);
   const runBadge = new Label()
     .bindText(
       computed(() => {
@@ -1604,10 +1667,29 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .mL(12);
 
   statusbar.child(runBadge);
+  const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
+  statusbar.child(shareStatus);
+  // A YoreLink peer's session line ("Connecting to host…"), as Text shows it.
+  const bannerText = signal<string | null>(null);
+  const banner = new Notice()
+    .flexNone()
+    .padX(10)
+    .padY(4)
+    .size(13)
+    .bindText(computed(() => bannerText.get() ?? ""))
+    .bindHidden(computed(() => bannerText.get() === null));
   window.flexCol().fill().bg(bgWindow()).color(fg());
   // Print…'s pages are composed here and never show.
   const printHost = new PrintHost();
-  const root = window.children([toolbar, formatToolbar, lockout, dock, statusbar, printHost]);
+  const root = window.children([
+    toolbar,
+    formatToolbar,
+    banner,
+    lockout,
+    dock,
+    statusbar,
+    printHost,
+  ]);
   function showCodeAt(unit: string, line: number): void {
     openCode(unit)?.reveal({ line, col: 1 });
   }
@@ -1659,6 +1741,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     },
     showCode: showCodeAt,
     history,
+    setCodeCollaboration(provider: ((unit: string) => Promise<CodeCollaboration | null>) | null) {
+      collaborate = provider;
+      for (const [unit, code] of codeViews) {
+        if (provider) void bindShared(unit, code, provider);
+        else code.bindCollaboration(null);
+      }
+    },
+    setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
+    clearShareStatus: () => shareStatus.clear(),
+    setBanner: (text: string | null) => bannerText.set(text),
   };
 }
 

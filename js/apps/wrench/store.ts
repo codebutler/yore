@@ -587,7 +587,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   // The History panel subscribes once; the engine under it may change.
   const historyListeners = new Set<() => void>();
   const notifyHistory = () => {
-    for (const fn of [...historyListeners]) fn();
+    for (const fn of historyListeners) fn();
   };
   history.subscribe(() => {
     if (!shared) notifyHistory();

@@ -77,12 +77,7 @@ import { HEX_COLOR } from "./controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { FORM_MIN, GRID, controlById, type OutlineEntry } from "./form-model.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import {
-  MULTI_OBJECT,
-  wrenchKeyCommand,
-  type WrenchDesignItem,
-  type WrenchStore,
-} from "./store.ts";
+import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
 import { specsFor } from "./props.ts";
 import { buildCodeView, type CodeView } from "./code-view.ts";
 import { FORM_OBJECT } from "./code-model.ts";
@@ -299,8 +294,11 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   // Each level lists its controls in stack order — bottom first, the
   // topmost LAST — so a row's position is its z-order, and a drag between
   // rows is `placeInStack` at that index. Selection is the store's, shown
-  // here and written back; a multi-selection highlights no row (the Tree is
-  // single-select). Rename, reorder and the per-row lock/eye all go through
+  // here and written back: the tree is multi-select, mirroring the
+  // designer's selection both ways (an empty selection is the form row).
+  // Dragging a selected row moves the selection as one block — the Tree's
+  // `ids` in stack order and its `index` among the rest, which is exactly
+  // `placeInStack`. Rename, reorder and the per-row lock/eye all go through
   // store methods that are one undo step each.
   const controlNode = (entry: OutlineEntry): TreeNode => {
     const c = entry.control;
@@ -340,12 +338,17 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       children: store.outline.get().map(controlNode),
     },
   ]);
+  // The store names the form "".
+  const storeId = (id: string) => (id === OUTLINE_FORM ? "" : id);
   const outlineTree = new Tree()
     .expanded([OUTLINE_FORM])
+    .multiSelect()
     .grow()
     .minH(0)
     .ariaLabel("Outline")
-    .onSelect((id) => store.selectObject(id === OUTLINE_FORM ? "" : id))
+    .onSelectionChange(({ values, focus }) =>
+      store.selectOutline(values.map(storeId), storeId(focus)),
+    )
     .onRename((id, name) => {
       const message = store.renameObject(id === OUTLINE_FORM ? "" : id, name);
       if (message) opts.onRejected(message);
@@ -355,8 +358,8 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       else if (toggle === "locked" || toggle === "hidden") store.setDesignFlag(id, toggle, on);
     })
     // Controls reorder among themselves; nothing lands beside the form.
-    .sortable((move) => move.parent === OUTLINE_FORM && move.id !== OUTLINE_FORM)
-    .onReorder((move) => void store.placeInStack(move.id, move.index))
+    .sortable((move) => move.parent === OUTLINE_FORM && !move.ids.includes(OUTLINE_FORM))
+    .onReorder((move) => void store.placeInStack(move.ids, move.index))
     // The tree owns its plain keys; Delete here means the selected control.
     .onKeys((key, preventDefault) => {
       if ((key === "Delete" || key === "Backspace") && store.selected.get().length) {
@@ -386,12 +389,8 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   outlineTree.own(
     effect(() => {
       const nodes = outlineNodes.get();
-      const object = store.selectedObject.get();
-      untrack(() =>
-        outlineTree
-          .nodes(nodes)
-          .value(object === MULTI_OBJECT ? null : object === "" ? OUTLINE_FORM : object),
-      );
+      const selection = store.selectionOrder.get();
+      untrack(() => outlineTree.nodes(nodes).values(selection.length ? selection : [OUTLINE_FORM]));
     }),
   );
   const outline = new Box().flexCol().grow().minH(0).child(outlineTree);

@@ -232,8 +232,13 @@ export interface WrenchStore {
    *  the same validation, handler/class rename in code, and one undo step.
    *  Returns the message to show when the name is refused. */
   renameObject(id: string, name: string): string | null;
-  /** Move one control to `index` among the others (0 = bottom); one step. */
-  placeInStack(id: string, index: number): boolean;
+  /** Apply the Outline's multi-selection. The form ("") is never selected
+   *  together with controls: when `focus` (the row the gesture acted on) is
+   *  the form it is selected alone, otherwise it drops out of `ids`. */
+  selectOutline(ids: readonly string[], focus: string): void;
+  /** Move controls, as one block keeping their relative order, to `index`
+   *  among the others (0 = bottom); one step. */
+  placeInStack(ids: readonly string[], index: number): boolean;
   /** The Outline's per-control lock / eye; one step. */
   setDesignFlag(id: string, flag: DesignFlag, on: boolean): boolean;
   /** Replace the document wholesale (open, revert); clears the selection and
@@ -719,8 +724,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(next);
       return null;
     },
-    placeInStack(id, index) {
-      const next = placeInStack(doc.get(), [id], index);
+    selectOutline(ids, focus) {
+      if (focus === "") {
+        selection.set([]);
+        return;
+      }
+      const live = new Set(doc.get().controls.map((c) => c.id));
+      selection.set(ids.filter((id) => live.has(id)));
+    },
+    placeInStack(ids, index) {
+      const next = placeInStack(doc.get(), ids, index);
       if (next === doc.get() || running.get()) return false;
       record(next);
       return true;

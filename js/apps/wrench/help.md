@@ -41,16 +41,23 @@ on it, each with its type's icon. Controls are listed in stacking order:
 the **bottom** control first and the **topmost last**, the order the form
 draws them in.
 
-- Click a row to select that control (or the form); selecting on the form
-  highlights its row. With several controls selected no row is highlighted.
-- The arrow keys, `Home` and `End` walk the rows. `Delete` deletes the
-  selected control, and `Ctrl/⌘-Z` still undoes.
+- Click a row to select that control (or the form). The Outline and the
+  form share one selection: select on either and the other follows.
+- `Ctrl/⌘`-click adds or removes a control; `Shift`-click selects every row
+  from the last one you clicked. The form is never selected together with
+  controls — clicking its row selects the form alone, and a `Shift` range
+  that crosses it selects just the controls.
+- The arrow keys, `Home` and `End` walk the rows; hold `Shift` to extend
+  the selection, or `Ctrl/⌘` to move without selecting and then `Space` to
+  add or remove the row you are on. `Delete` deletes the selected controls,
+  and `Ctrl/⌘-Z` still undoes.
 - **Rename** with `F2` or a double-click on a row, then `Enter` (or click
   away) to keep it or `Escape` to cancel. Renaming goes through the same
   rules as **(Name)** in Properties: a refused name says why, and the
   control's event handlers in code are renamed with it.
 - **Drag a row** up or down to restack that control; a line shows where it
-  will land.
+  will land. Dragging one of several selected rows restacks them all
+  together, keeping their order.
 - Each control's **lock** keeps the designer from moving or resizing just
   that control; the form row's lock is **Lock Controls** (all of them).
 - Each control's **eye** hides it in the designer only: it is not drawn on

@@ -1,0 +1,19 @@
+blog/2026-09-23-one-resolver-for-wren.md
+  s_5da00582324b6e::t_4fedb1e2b1c943 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "bb0a61e52b72ab3b2bff91b0819e3b41d67b5a1f",
+  "prompts": {},
+  "sessions": {
+    "s_5da00582324b6e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ced13643-58e6-4911-b5a1-6eff1b66734b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -3,18 +3,59 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type {
   DesktopInputAdmission,
   DesktopInputFrameReceipt,
+  DesktopKeyboardIngress,
+  DesktopKeySample,
   DesktopInputRootReceipt,
   DesktopInputRootSnapshot,
   DesktopInputRoots,
   DesktopPointerSample,
   DesktopWheelSample,
 } from "../../sdk/platform/desktop-input-routing.ts";
+import { DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE } from "../../sdk/platform/desktop-input-routing.ts";
+import type { KeyInput } from "../../sdk/platform/keyboard.ts";
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
+import { UiKeyboard } from "../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
 import { DesktopInputRouter } from "./desktop-input-router.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 
 const admitted: DesktopInputAdmission = { current: () => true };
+const modifiers = Object.freeze({ shift: false, alt: false, ctrl: false, meta: false });
+
+function keySample(
+  code: string,
+  kind: DesktopKeySample["kind"] = "down",
+  repeat = false,
+): DesktopKeySample {
+  return {
+    kind,
+    key: code === "Space" ? " " : code,
+    code,
+    keyCode: code === "Space" ? 32 : code.charCodeAt(code.length - 1) || 0,
+    location: 0,
+    repeat,
+    composing: false,
+    modifiers,
+  };
+}
+
+function keyInput(sample: DesktopKeySample): KeyInput {
+  return {
+    ...sample,
+    ...sample.modifiers,
+    inText: false,
+    preventDefault() {},
+    stopPropagation() {},
+    consume() {},
+  };
+}
+
+function uiKeyboardIngress(keyboard: UiKeyboard): DesktopKeyboardIngress {
+  return {
+    dispatch: (sample) => keyboard.dispatch(keyInput(sample)),
+    captureCancellation: () => keyboard.captureCancellation(),
+  };
+}
 
 interface FakeRoot {
   readonly receipt: DesktopInputRootReceipt;
@@ -190,7 +231,7 @@ function rect(left: number, top: number, width: number, height: number): Rect {
   return { left, top, width, height, right: left + width, bottom: top + height };
 }
 
-function fixture() {
+function fixture(keyboard: DesktopKeyboardIngress = DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE) {
   const scheduler = new ManualUiScheduler();
   const roots = new FakeInputRoots();
   const system = new DesktopWindowSystem(scheduler, {
@@ -199,7 +240,7 @@ function fixture() {
     windowClosing: () => {},
     windowClosed: () => {},
   });
-  const router = new DesktopInputRouter(roots, system);
+  const router = new DesktopInputRouter(roots, system, keyboard);
   const add = (id: number, app: string, bounds: Rect) => {
     const root = roots.add(id as WidgetId, bounds);
     const semantic = fakeWindow(id as WidgetId, app);
@@ -215,6 +256,215 @@ function fixture() {
 }
 
 describe("DesktopInputRouter", () => {
+  test("key validates admission and delegates exactly once without router sequence state", () => {
+    const result = Object.freeze({ nativeDefault: "suppress", propagation: "stop" } as const);
+    const samples: DesktopKeySample[] = [];
+    const keyboard: DesktopKeyboardIngress = {
+      dispatch: (sample) => {
+        samples.push(sample);
+        return result;
+      },
+      captureCancellation: () => ({ finish() {} }),
+    };
+    const host = fixture(keyboard);
+    const sample = keySample("KeyA");
+
+    expect(host.router.key(sample, admitted)).toBe(result);
+    expect(host.router.key(keySample("KeyB"), { current: () => false })).toBeNull();
+    expect(() => host.router.key({ ...sample, location: 4 }, admitted)).toThrow("location");
+    expect(samples).toEqual([sample]);
+
+    host.dispose();
+    expect(() => host.router.key(sample, admitted)).toThrow("disposed");
+    expect(samples).toEqual([sample]);
+  });
+
+  test("key rejects stale outer admission after disposal, recovery, or a reentrant replacement", () => {
+    const samples: DesktopKeySample[] = [];
+    const keyboard: DesktopKeyboardIngress = {
+      dispatch: (sample) => {
+        samples.push(sample);
+        return { nativeDefault: "allow", propagation: "continue" };
+      },
+      captureCancellation: () => ({ finish() {} }),
+    };
+
+    const disposed = fixture(keyboard);
+    let disposalReads = 0;
+    expect(
+      disposed.router.key(keySample("KeyA"), {
+        current: () => {
+          disposalReads++;
+          disposed.dispose();
+          return true;
+        },
+      }),
+    ).toBeNull();
+    expect(disposalReads).toBe(1);
+
+    const recovered = fixture(keyboard);
+    let recoveryReads = 0;
+    expect(
+      recovered.router.key(keySample("KeyB"), {
+        current: () => {
+          recoveryReads++;
+          recovered.router.recoverGeometry(() => {});
+          return true;
+        },
+      }),
+    ).toBeNull();
+    expect(recoveryReads).toBe(1);
+    recovered.dispose();
+
+    const replaced = fixture(keyboard);
+    let replacementReads = 0;
+    expect(
+      replaced.router.key(keySample("KeyC"), {
+        current: () => {
+          replacementReads++;
+          expect(replaced.router.key(keySample("KeyC"), admitted)).not.toBeNull();
+          return true;
+        },
+      }),
+    ).toBeNull();
+    expect(replacementReads).toBe(1);
+    expect(samples.map(({ code }) => code)).toEqual(["KeyC"]);
+    replaced.dispose();
+  });
+
+  test("pointer-only compositions reject keyboard ingress explicitly", () => {
+    const host = fixture();
+    expect(() => host.router.key(keySample("KeyA"), admitted)).toThrow(
+      "Desktop keyboard ingress is unavailable",
+    );
+    host.dispose();
+  });
+
+  test("recovery fail-closes renderer callback routes and preserves finisher replacements", () => {
+    const keyboard = new UiKeyboard();
+    const host = fixture(uiKeyboardIngress(keyboard));
+    host.add(1, "window", rect(0, 0, 100, 100));
+    const order: string[] = [];
+    const cancellations: string[] = [];
+    const off = keyboard.pushRoute("desktop-test", (identity) => ({
+      deliver: () => {},
+      cancel: () => {
+        cancellations.push(identity.code);
+        order.push(`key:${identity.code}`);
+        if (identity.code === "KeyA") keyboard.dispatch(keyInput(keySample("KeyC")));
+        if (identity.code === "KeyB") keyboard.dispatch(keyInput(keySample("KeyE")));
+      },
+    }));
+
+    host.router.key(keySample("KeyA"), admitted);
+    host.roots.onSessionCancel = () => {
+      order.push("roots");
+      keyboard.dispatch(keyInput(keySample("KeyB")));
+    };
+
+    let acceptedDuringPublication: ReturnType<DesktopInputRouter["key"]> | undefined;
+    expect(
+      host.router.recoverGeometry(() => {
+        acceptedDuringPublication = host.router.key(keySample("KeyD"), admitted);
+        order.push("publish");
+        return "published";
+      }),
+    ).toBe("published");
+    expect(order).toEqual(["roots", "key:KeyA", "key:KeyB", "publish"]);
+    expect(acceptedDuringPublication).toBeNull();
+    expect(host.router.key(keySample("KeyD"), admitted)).not.toBeNull();
+    expect(cancellations).toEqual(["KeyA", "KeyB"]);
+    expect(keyboard.activeSequenceCount).toBe(3);
+    expect(host.roots.sessionCancellations).toHaveLength(1);
+
+    host.roots.onSessionCancel = undefined;
+    for (const code of ["KeyC", "KeyD", "KeyE"]) keyboard.dispatch(keyInput(keySample(code, "up")));
+    expect(keyboard.activeSequenceCount).toBe(0);
+    off();
+    host.dispose();
+    keyboard.dispose();
+  });
+
+  test("failed recovery aggregates renderer and broker cleanup and remains blocked", () => {
+    let dispatches = 0;
+    let failKeyboard = true;
+    let captures = 0;
+    const keyboard: DesktopKeyboardIngress = {
+      dispatch: () => {
+        dispatches++;
+        return { nativeDefault: "allow", propagation: "continue" };
+      },
+      captureCancellation: () => {
+        const fail = captures++ === 0;
+        return {
+          finish: () => {
+            if (fail && failKeyboard) throw new Error("keyboard cleanup failed");
+          },
+        };
+      },
+    };
+    const host = fixture(keyboard);
+    host.add(1, "window", rect(0, 0, 100, 100));
+    host.roots.onSessionCancel = () => {
+      throw new Error("renderer cleanup failed");
+    };
+    let published = 0;
+
+    try {
+      host.router.recoverGeometry(() => published++);
+      throw new Error("expected recovery failure");
+    } catch (error) {
+      expect(error).toBeInstanceOf(AggregateError);
+      expect((error as AggregateError).errors.map(String)).toEqual([
+        "Error: renderer cleanup failed",
+        "Error: keyboard cleanup failed",
+      ]);
+    }
+    expect(published).toBe(0);
+    expect(host.router.key(keySample("KeyA"), admitted)).toBeNull();
+    expect(dispatches).toBe(0);
+
+    failKeyboard = false;
+    host.roots.onSessionCancel = undefined;
+    host.dispose();
+  });
+
+  test("broker capture failure still attempts renderer cancellation and aggregates failures", () => {
+    let failCapture = true;
+    let captures = 0;
+    const keyboard: DesktopKeyboardIngress = {
+      dispatch: () => ({ nativeDefault: "allow", propagation: "continue" }),
+      captureCancellation: () => {
+        if (failCapture && captures++ === 0) throw new Error("broker capture failed");
+        return { finish() {} };
+      },
+    };
+    const host = fixture(keyboard);
+    host.add(1, "window", rect(0, 0, 100, 100));
+    host.roots.onSessionCancel = () => {
+      throw new Error("renderer cleanup failed");
+    };
+    let published = 0;
+
+    try {
+      host.router.recoverGeometry(() => published++);
+      throw new Error("expected recovery failure");
+    } catch (error) {
+      expect(error).toBeInstanceOf(AggregateError);
+      expect((error as AggregateError).errors.map(String)).toEqual([
+        "Error: broker capture failed",
+        "Error: renderer cleanup failed",
+      ]);
+    }
+    expect(host.roots.sessionCancellations).toHaveLength(1);
+    expect(published).toBe(0);
+    expect(host.router.key(keySample("KeyA"), admitted)).toBeNull();
+
+    failCapture = false;
+    host.roots.onSessionCancel = undefined;
+    host.dispose();
+  });
+
   test("restarts reentrant measurement and routes pointer/wheel in host snapshot order", () => {
     const host = fixture();
     const lower = host.add(1, "lower", rect(0, 0, 100, 100));

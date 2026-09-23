@@ -1,4 +1,5 @@
 import type { Dispose, WidgetId } from "../gui/widget-kernel.ts";
+import type { KeyDispatchResult } from "./keyboard.ts";
 import type { EventModifiers, Rect } from "./renderer/types.ts";
 
 /** @internal Renderer hook invoked before the mounted input coordinator stops. */
@@ -38,6 +39,43 @@ export interface DesktopWheelSample {
   readonly modifiers?: EventModifiers;
 }
 
+/** One transport-admitted keyboard observation. Protocol identifiers and
+ * numeric native mappings remain private to the transport adapter. */
+export interface DesktopKeySample {
+  readonly kind: "down" | "up";
+  readonly key: string;
+  readonly code: string;
+  readonly keyCode: number;
+  readonly location: number;
+  readonly repeat: boolean;
+  readonly composing: boolean;
+  readonly modifiers: EventModifiers;
+}
+
+/** Exact callback-free cancellation receipt for broker sequences live when
+ * capture began. `finish` may invoke only those captured routes. */
+export interface DesktopKeyboardCancellation {
+  finish(): void;
+}
+
+/** Composition-owned keyboard authority injected into shared desktop input.
+ * The router deliberately owns no key sequence map. */
+export interface DesktopKeyboardIngress {
+  dispatch(sample: DesktopKeySample): KeyDispatchResult;
+  captureCancellation(): DesktopKeyboardCancellation;
+}
+
+/** Explicit bridge for pointer-only compositions. Key delivery fails instead
+ * of pretending that an unavailable keyboard authority accepted the sample. */
+export const DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE: DesktopKeyboardIngress = Object.freeze({
+  dispatch(): never {
+    throw new Error("Desktop keyboard ingress is unavailable");
+  },
+  captureCancellation(): DesktopKeyboardCancellation {
+    return Object.freeze({ finish() {} });
+  },
+});
+
 /** Exact measurement of one root generation. */
 export interface DesktopInputFrameReceipt {
   readonly rect: Rect;
@@ -66,6 +104,8 @@ export interface DesktopInputRootSnapshot {
 
 /** Renderer realization required by shared pointer/wheel routing. */
 export interface DesktopInputRoots {
+  /** Callback-free capture of current root identities/order. Implementations
+   * must not measure/layout, deliver input, or invoke application callbacks. */
   snapshot(): DesktopInputRootSnapshot;
   /** Cancel one exact physical pointer without clearing unrelated focus/input. */
   cancelPointer(root: DesktopInputRootReceipt, pointerId: number): void;

@@ -1,11 +1,14 @@
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type {
   DesktopInputAdmission,
+  DesktopKeyboardIngress,
+  DesktopKeySample,
   DesktopInputRootReceipt,
   DesktopInputRoots,
   DesktopPointerSample,
   DesktopWheelSample,
 } from "../../sdk/platform/desktop-input-routing.ts";
+import type { KeyDispatchResult } from "../../sdk/platform/keyboard.ts";
 import type { DesktopWindowRegistration } from "./desktop-window-system.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 
@@ -57,6 +60,29 @@ function validateWheel(sample: DesktopWheelSample): void {
     throw new Error("Desktop line wheel input requires a positive finite line step");
 }
 
+function validateKey(sample: DesktopKeySample): void {
+  if (sample.kind !== "down" && sample.kind !== "up")
+    throw new Error("Desktop key kind must be down or up");
+  if (typeof sample.key !== "string" || typeof sample.code !== "string")
+    throw new Error("Desktop key and code must be strings");
+  if (!sample.key && !sample.code) throw new Error("Desktop key requires a key or code identity");
+  if (!Number.isSafeInteger(sample.keyCode) || sample.keyCode < 0)
+    throw new Error("Desktop keyCode must be a non-negative safe integer");
+  if (!Number.isSafeInteger(sample.location) || sample.location < 0 || sample.location > 3)
+    throw new Error("Desktop key location must be an integer from 0 through 3");
+  if (typeof sample.repeat !== "boolean" || typeof sample.composing !== "boolean")
+    throw new Error("Desktop key repeat and composing values must be boolean");
+  if (sample.kind === "up" && sample.repeat)
+    throw new Error("Desktop key-up cannot be a repeat sample");
+  if (
+    !sample.modifiers ||
+    !["shift", "alt", "ctrl", "meta"].every(
+      (name) => typeof sample.modifiers[name as keyof typeof sample.modifiers] === "boolean",
+    )
+  )
+    throw new Error("Desktop key modifiers must be boolean");
+}
+
 function buttonMask(button: number | undefined): number {
   return button === 2 ? 2 : button === 1 ? 4 : 1;
 }
@@ -87,22 +113,30 @@ function throwFailures(failures: unknown[], message: string): void {
   if (failures.length > 1) throw new AggregateError(failures, message);
 }
 
-/** Shared semantic pointer/wheel routing for one desktop composition.
+/** Shared semantic pointer/wheel/key routing for one desktop composition.
  * Transport admission is supplied per event and never becomes stream state. */
 export class DesktopInputRouter {
   readonly #roots: DesktopInputRoots;
   readonly #windows: DesktopWindowSystem;
+  readonly #keyboard: DesktopKeyboardIngress;
   readonly #pointerRoutes = new Map<number, PointerRoute>();
   readonly #hoverRoutes = new Map<number, HoverRoute>();
   readonly #pointerOperations = new Map<number, object>();
   readonly #releaseRetirement: () => void;
+  #keyAdmissionOperation: object | null = null;
+  #stateRevision = 0;
   #blocked = false;
   #recovering = false;
   #disposed = false;
 
-  constructor(roots: DesktopInputRoots, windows: DesktopWindowSystem) {
+  constructor(
+    roots: DesktopInputRoots,
+    windows: DesktopWindowSystem,
+    keyboard: DesktopKeyboardIngress,
+  ) {
     this.#roots = roots;
     this.#windows = windows;
+    this.#keyboard = keyboard;
     this.#releaseRetirement = roots.onRootRetiring((root) => this.#retireRoot(root));
   }
 
@@ -138,6 +172,29 @@ export class DesktopInputRouter {
     return hit.target.root.wheel(sample);
   }
 
+  key(sample: DesktopKeySample, admission: DesktopInputAdmission): KeyDispatchResult | null {
+    this.#assertLive();
+    validateKey(sample);
+    if (this.#blocked) return null;
+    const operation = {};
+    const revision = this.#stateRevision;
+    this.#keyAdmissionOperation = operation;
+    try {
+      if (!admission.current()) return null;
+      if (
+        this.#disposed ||
+        this.#blocked ||
+        this.#recovering ||
+        this.#stateRevision !== revision ||
+        this.#keyAdmissionOperation !== operation
+      )
+        return null;
+      return this.#keyboard.dispatch(sample);
+    } finally {
+      if (this.#keyAdmissionOperation === operation) this.#keyAdmissionOperation = null;
+    }
+  }
+
   /** Physical capture loss for one pointer. No hit test or fabricated sample. */
   cancelPointer(id: number): void {
     this.#assertLive();
@@ -171,15 +228,27 @@ export class DesktopInputRouter {
   recoverGeometry<T>(publishGeometry: () => T): T {
     this.#assertLive();
     if (this.#recovering) throw new Error("Desktop input recovery is already in progress");
+    this.#stateRevision++;
+    this.#keyAdmissionOperation = null;
     this.#recovering = true;
     this.#blocked = true;
     this.#pointerOperations.clear();
-    let snapshot: ReturnType<DesktopInputRoots["snapshot"]>;
+    const failures: unknown[] = [];
+    let keyboardCancellation: ReturnType<DesktopKeyboardIngress["captureCancellation"]> | null =
+      null;
+    try {
+      // This detaches entry-time broker routes without callbacks. The roots
+      // contract makes snapshot callback-free so neither authority can acquire
+      // mismatched replacement state between these two exact captures.
+      keyboardCancellation = this.#keyboard.captureCancellation();
+    } catch (error) {
+      failures.push(error);
+    }
+    let snapshot: ReturnType<DesktopInputRoots["snapshot"]> | null = null;
     try {
       snapshot = this.#roots.snapshot();
     } catch (error) {
-      this.#recovering = false;
-      throw error;
+      failures.push(error);
     }
     const pointerRoutes = [...this.#pointerRoutes];
     const hoverRoutes = [...this.#hoverRoutes];
@@ -187,12 +256,43 @@ export class DesktopInputRouter {
       if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
     for (const [id, route] of hoverRoutes)
       if (this.#hoverRoutes.get(id) === route) this.#hoverRoutes.delete(id);
+    if (snapshot)
+      try {
+        this.#roots.cancelSession(snapshot.roots);
+      } catch (error) {
+        failures.push(error);
+      }
+    let rendererCallbackCancellation: ReturnType<
+      DesktopKeyboardIngress["captureCancellation"]
+    > | null = null;
     try {
-      this.#roots.cancelSession(snapshot.roots);
+      // Renderer cancellation may invoke application focus/input callbacks.
+      // Detach sequences admitted there before retiring the old broker routes:
+      // a same-widget down can otherwise reuse an old semantic operation and
+      // leave a live broker route after that old operation is retired.
+      rendererCallbackCancellation = this.#keyboard.captureCancellation();
     } catch (error) {
+      failures.push(error);
+    }
+    if (keyboardCancellation)
+      try {
+        // Renderer cleanup runs first so focus/held-key callbacks cannot reach
+        // an entry-time sequence. Replacements acquired by this finisher are
+        // newer than both callback-free captures and remain live.
+        keyboardCancellation.finish();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (rendererCallbackCancellation)
+      try {
+        rendererCallbackCancellation.finish();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (failures.length) {
       // Fail closed: publication and therefore transport acknowledgement do not run.
       this.#recovering = false;
-      throw error;
+      throwFailures(failures, "Desktop input recovery failed");
     }
     if (this.#disposed) {
       this.#recovering = false;
@@ -214,9 +314,18 @@ export class DesktopInputRouter {
 
   dispose(): void {
     if (this.#disposed) return;
+    this.#stateRevision++;
+    this.#keyAdmissionOperation = null;
     this.#disposed = true;
     this.#blocked = true;
     const failures: unknown[] = [];
+    let keyboardCancellation: ReturnType<DesktopKeyboardIngress["captureCancellation"]> | null =
+      null;
+    try {
+      keyboardCancellation = this.#keyboard.captureCancellation();
+    } catch (error) {
+      failures.push(error);
+    }
     try {
       this.#releaseRetirement();
     } catch (error) {
@@ -234,6 +343,12 @@ export class DesktopInputRouter {
     if (snapshot)
       try {
         this.#roots.cancelSession(snapshot.roots);
+      } catch (error) {
+        failures.push(error);
+      }
+    if (keyboardCancellation)
+      try {
+        keyboardCancellation.finish();
       } catch (error) {
         failures.push(error);
       }

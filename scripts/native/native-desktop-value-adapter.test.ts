@@ -4,12 +4,13 @@ import { fileURLToPath } from "node:url";
 import initCanvasKit from "../../vendor/canvaskit/canvaskit.cjs";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { Dispose, WidgetId } from "../../sdk/gui/widget-kernel.ts";
-import type {
-  DesktopInputAdmission,
-  DesktopInputRootReceipt,
-  DesktopInputRoots,
-  DesktopPointerSample,
-  DesktopWheelSample,
+import {
+  DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE,
+  type DesktopInputAdmission,
+  type DesktopInputRootReceipt,
+  type DesktopInputRoots,
+  type DesktopPointerSample,
+  type DesktopWheelSample,
 } from "../../sdk/platform/desktop-input-routing.ts";
 import type { SkiaDesktopFrameReceipt } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
 import { createSkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
@@ -208,7 +209,7 @@ function fixture(owned: Dispose[] = []) {
     windowClosed: () => {},
   });
   windows.register(window);
-  const router = new DesktopInputRouter(roots, windows);
+  const router = new DesktopInputRouter(roots, windows, DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE);
   const transport = new Transport();
   const adapter = new NativeDesktopValueAdapter({
     transport,

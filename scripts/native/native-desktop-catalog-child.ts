@@ -2,7 +2,10 @@ import type { CanvasKit, Surface } from "../../vendor/canvaskit/canvaskit.cjs";
 import type { Dispose } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { DesktopInputFrameReceipt } from "../../sdk/platform/desktop-input-routing.ts";
+import {
+  DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE,
+  type DesktopInputFrameReceipt,
+} from "../../sdk/platform/desktop-input-routing.ts";
 import type { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import {
   createSkiaDesktopEnvironment,
@@ -828,7 +831,11 @@ export class NativeDesktopCatalogChild {
           throw new Error("Native desktop catalog composition has no development host");
         },
       });
-      router = new DesktopInputRouter(host.inputRoots, windows);
+      router = new DesktopInputRouter(
+        host.inputRoots,
+        windows,
+        DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE,
+      );
       adapter = new NativeDesktopValueAdapter({
         transport: this.#options.transport,
         router,

@@ -649,3 +649,46 @@ test("the Properties panel goes inert and dim while the program runs, and back o
   expect(panel.state.paint.opacity).toBe(1);
   s.view.dispose();
 });
+
+test("F10, F11 and Shift+F11 step beside VB's F8 keys", () => {
+  const s = setup();
+  s.runState.set("running");
+  s.pause.set({ reason: "pause", unit: "f_1", line: 2, frames: [], globals: [] });
+  s.key("F10");
+  s.key("F11");
+  s.key("F11", { shift: true });
+  expect(s.calls.filter((c) => c.startsWith("resume:"))).toEqual([
+    "resume:stepOver",
+    "resume:stepInto",
+    "resume:stepOut",
+  ]);
+  s.view.dispose();
+});
+
+test("the Form Layout, Color Palette and Object Browser panels are gone", () => {
+  const s = setup();
+  const labels = s.view.dock.viewMenuItems().map((item) => ("label" in item ? item.label : ""));
+  for (const gone of ["Form Layout", "Color Palette", "Object Browser"])
+    expect(labels).not.toContain(gone);
+  expect(labels).toContain("Outline");
+  const tips = descendants(s.view.root)
+    .filter((n) => n.kind === "button")
+    .map((n) => n.state.content.tooltip);
+  for (const gone of ["Form Layout", "Color Palette", "Object Browser"])
+    expect(tips).not.toContain(gone);
+  s.view.dispose();
+});
+
+test("in front of a Code tab the Outline lists the file's classes and members", () => {
+  const s = setup();
+  s.store.setCode("class Form1 is Form {\n  total(a, b) {\n    return a + b\n  }\n}\n");
+  const codeOutline = () =>
+    descendants(s.view.root).find((n) => n.state.semantics.label === "Code Outline")!;
+  const shown = (n: WidgetNode | undefined): boolean =>
+    !!n && n.state.layout.hidden !== true && (!n.parent || shown(n.parent));
+  expect(shown(codeOutline())).toBe(false);
+  s.key("F7");
+  expect(shown(codeOutline())).toBe(true);
+  expect(texts(codeOutline())).toEqual(expect.arrayContaining(["Form1", "total(a, b)"]));
+  s.view.dispose();
+});

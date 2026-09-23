@@ -91,7 +91,7 @@ describe("hover docs", () => {
 
   test("a control's member is answered from the object model, with its Help page", () => {
     const doc = hoverDoc("Label1.caption", "f1", units, symbols)!;
-    expect(doc.text).toBe("caption");
+    expect(doc.text).toBe("Label.caption");
     expect(doc.detail).toBeTruthy();
     expect(doc.help).toBe("wren:model:wrench:Label");
     const control = hoverDoc("Label1", "f1", units, symbols)!;
@@ -113,7 +113,7 @@ describe("hover docs", () => {
         members: [{ name: "print", kind: "method", detail: "print(object)", info: "Prints it." }],
       },
     ]);
-    expect(doc).toEqual({ text: "print(object)", detail: "Prints it." });
+    expect(doc).toEqual({ text: "System.print(object)", detail: "Prints it." });
   });
 
   test("unknown names say nothing", () => {

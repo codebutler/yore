@@ -95,7 +95,7 @@ import {
   type CodeView,
 } from "./code-view.ts";
 import { FORM_OBJECT, outline as outlineOf } from "./code-model.ts";
-import type { CodeUnit } from "./code-nav.ts";
+import { memberHead, type CodeUnit } from "./code-nav.ts";
 import { completionSymbols } from "./prelude.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
 import type { RunOutput, RunPause, RunState } from "./runtime.ts";
@@ -954,7 +954,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           rows.set(id, m.startLine);
           return {
             id,
-            label: m.kind === "static" ? `static ${m.signature}` : m.signature,
+            label: memberHead(source, m),
             icon: m.kind === "getter" || m.kind === "setter" ? "settings-cog" : "zap",
           };
         }),

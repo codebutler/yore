@@ -387,7 +387,7 @@ unwound into stores — the audit that closed it is the reference for what
   A default layout may close a whole tab group (`closePanel` each member):
   reopening any member puts it where the group was, and its closed tab-mates
   join it as tabs when they reopen (Wrench's Output / Immediate / Watches /
-  Object Browser group). In a split that holds the center, a non-center
+  Locals / Call Stack group). In a split that holds the center, a non-center
   child's size is PIXELS (`[1, 200]`), not a weight.
   **Auto-hide (D1)** comes free with every DockLayout: each header's pushpin
   pins its panel to the edge strip it sits nearest (`pin(id, side?)` /
@@ -406,8 +406,8 @@ unwound into stores — the audit that closed it is the reference for what
   switch moves the live content — never rebuilds it. `reset()` resets the
   current mode. Build a mode's default with the pure model ops
   (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden,
-  `closePanel(dockLayout(…), "palette")` for one that starts closed but
-  remembers where View puts it back — Wrench's Color Palette).
+  `closePanel(dockLayout(…), "history")` for one that starts closed but
+  remembers where View puts it back — Wrench's History).
   Do not invent a mode to have one: Burst has none (its symbol-edit state
   wants the same panels). **Floating tool windows (D2)** need one line in the
   app's `index.ts` — `dock.floatHost(floatDockPanel)` (`js/gui-app.ts`; `sdk/gui`
@@ -637,7 +637,8 @@ unwound into stores — the audit that closed it is the reference for what
   `ColorPickerPanel` in an anchored `openPopover`. `ColorPickerPanel` is the
   BODY on its own — an 8×5 palette grid, a Theme row over the palette tokens,
   a persisted Recent row, and a hex field — so a docked always-on picker
-  (Wrench's Color Palette) needs no trigger. **The value is always a lowercase
+  needs no trigger (Wrench's Color Palette was one, until M3 removed it as
+  a second copy of the Properties editor). **The value is always a lowercase
   `#rrggbb`** (`normalizeColorHex` is the only door; no alpha — no caller had
   any). One `onChange` reports `{ value, phase: "preview" | "commit" |
   "cancel" }`: preview = paint it, don't record it; commit = the value, close
@@ -731,7 +732,7 @@ unwound into stores — the audit that closed it is the reference for what
   (the vendored CodeMirror bundle exports no gutter API). Scribe is
   the reference consumer: its scope comes from the scripting Dictionary plus
   the Wren stdlib's own parsed source, and Run's errors become gutter marks
-  that clear on the next edit. `.breakpoints(lines | null)` + `.executionLine(line | null)` are the debugger's closed values the same way: `null` breakpoints (the default) means no breakpoint gutter at all, so other editors stay pixel-identical; a gutter click reports `.onToggleBreakpoint(line)` and the app owns the set (Scribe is the first consumer). Marks **follow the text**: an edit maps each marked line (a line inserted above moves it down; deleting a marked line drops it) and `.onBreakpointsMoved(lines)` reports the whole new set — store it, or the next push moves them back. **Data tips**: `.dataTips(true)` makes the editor report the expression the pointer rests on (`.onHoverExpression(({ expression, line, col }) | null)`, a dotted chain up to the hovered word; keywords, literals and comments excluded) and `.dataTip({ line, col, text } | null)` shows the app's answer under it — a tip for any other place is ignored. `.expressionAtCaret()` is the one-line selection or that same expression at the caret (Quick Watch). Wrench's debugger (F18) is the consumer. **Tab is editing input here, not traversal**:
+  that clear on the next edit. `.breakpoints(lines | null)` + `.executionLine(line | null)` are the debugger's closed values the same way: `null` breakpoints (the default) means no breakpoint gutter at all, so other editors stay pixel-identical; a gutter click reports `.onToggleBreakpoint(line)` and the app owns the set (Scribe is the first consumer). Marks **follow the text**: an edit maps each marked line (a line inserted above moves it down; deleting a marked line drops it) and `.onBreakpointsMoved(lines)` reports the whole new set — store it, or the next push moves them back. **Data tips**: `.dataTips(true)` makes the editor report the expression the pointer rests on (`.onHoverExpression(({ expression, line, col }) | null)`, a dotted chain up to the hovered word; keywords, literals and comments excluded) and `.dataTip({ line, col, text } | null)` shows the app's answer under it — a tip for any other place is ignored. `.expressionAtCaret()` is the one-line selection or that same expression at the caret (Quick Watch). Wrench's debugger (F18) is the consumer. A tip may also carry `detail` (a documentation paragraph under `text`) and `link` (a label; a click reports `.onDataTipLink(({ line, col }))`) — Wrench answers design-time hovers with docs this way, `Open in Help` included, so the same channel serves values and documentation. A right-click outside the selection moves the caret to the pressed place first, so an app's `onRightClick` menu reads `.expressionAtCaret()` for what was clicked (Wrench's Go to Definition row). **Folding**: `.foldRanges([{ from, to }] | null)` is a closed value of 1-based line regions (the `from` line stays visible; a last line that is only a closing bracket stays too, `foo() {…}`); `null` (the default) means no fold gutter at all. The gutter's chevrons and the `{…}` stand-in are drawn, not glyph characters. `.foldAll()` folds every INNERMOST region (members fold, their class stays open, so the text reads as its outline) and `.unfoldAll()` opens everything. Wrench feeds it its outline's classes and members; Scribe can adopt it the same way. **Tab is editing input here, not traversal**:
   the widget declares `tabKey("input")` (a `Widget` method over the closed
   `ControlState.tabKey` property), so shared focus policy stands down for an
   unmodified Tab/Shift+Tab while it is focused and CodeMirror indents,

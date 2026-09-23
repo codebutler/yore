@@ -124,17 +124,19 @@ export function definitionOf(
  *  Help has a page for under the Wrench object model. */
 const WRENCH_CLASSES: ReadonlySet<string> = new Set(wrenchClasses().map((c) => c.name));
 
-/** The Help page for a completion symbol, when Wrench's object model has
- *  one: `Me` is a Form, a control is its type, a library class is itself. */
+/** The Wrench class a completion symbol is, when it is one: `Me` is a Form,
+ *  a control is its type, a library class is itself. */
+function wrenchClassOf(symbol: CodeEditorCompletionSymbol): string | null {
+  if (symbol.name === "Me") return "Form";
+  if (WRENCH_CLASSES.has(symbol.name)) return symbol.name;
+  if (symbol.kind === "object" && symbol.detail && WRENCH_CLASSES.has(symbol.detail))
+    return symbol.detail;
+  return null;
+}
+
+/** Its page in Help's Wrench object model. */
 function helpFor(symbol: CodeEditorCompletionSymbol): string | undefined {
-  const cls =
-    symbol.name === "Me"
-      ? "Form"
-      : WRENCH_CLASSES.has(symbol.name)
-        ? symbol.name
-        : symbol.kind === "object" && symbol.detail && WRENCH_CLASSES.has(symbol.detail)
-          ? symbol.detail
-          : null;
+  const cls = wrenchClassOf(symbol);
   return cls ? `wren:model:wrench:${cls}` : undefined;
 }
 
@@ -150,11 +152,13 @@ function leadingComment(source: string, line: number): string {
   return out.join("\n");
 }
 
-function userDoc(unit: CodeUnit, cls: OutlineClass, m: OutlineMember | null): HoverDoc {
-  if (!m) return { text: `class ${cls.name}`, detail: `Declared in ${unit.className}.` };
+/** A member as the user wrote its header: `total(bill, tip)`, a getter's
+ *  bare name (`static helper`), a setter's `name=(value)`. The outline's
+ *  own signature cannot tell a static getter from a method. */
+export function memberHead(source: string, m: OutlineMember): string {
   // A getter has no parameter list after its name (`static helper { … }`);
   // the setter's name already ends in `=`.
-  const header = unit.source.slice(m.start).split("\n")[0] ?? "";
+  const header = source.slice(m.start).split("\n")[0] ?? "";
   const at = header.indexOf(m.name);
   const takesList =
     at >= 0 &&
@@ -164,7 +168,12 @@ function userDoc(unit: CodeUnit, cls: OutlineClass, m: OutlineMember | null): Ho
       .startsWith("(");
   const getter = m.kind === "getter" || (m.kind !== "setter" && !takesList);
   const head = getter ? m.name : `${m.name}(${m.params.join(", ")})`;
-  const text = m.kind === "static" ? `static ${head}` : head;
+  return m.kind === "static" ? `static ${head}` : head;
+}
+
+function userDoc(unit: CodeUnit, cls: OutlineClass, m: OutlineMember | null): HoverDoc {
+  if (!m) return { text: `class ${cls.name}`, detail: `Declared in ${unit.className}.` };
+  const text = memberHead(unit.source, m);
   const comment = leadingComment(unit.source, m.startLine);
   const where = `Declared in ${cls.name}, line ${m.startLine}.`;
   return { text, detail: comment ? `${comment}\n${where}` : where };
@@ -209,8 +218,10 @@ export function hoverDoc(
   const member = owner?.members.find((m) => m.name === second);
   if (!owner || !member) return null;
   const help = helpFor(owner);
+  // Headed by the class it belongs to: `Label.caption`, `Me` → `Form.…`.
+  const cls = wrenchClassOf(owner) ?? owner.name;
   return {
-    text: member.detail ?? member.name,
+    text: `${cls}.${member.detail ?? member.name}`,
     ...(member.info ? { detail: member.info } : {}),
     ...(help ? { help } : {}),
   };

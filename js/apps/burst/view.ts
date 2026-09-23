@@ -91,6 +91,8 @@ export interface BurstViewHandle {
   setEditBanner(name: string | null): void;
   /** The document's size — places the artboard and its handles. */
   setDocSize(width: number, height: number): void;
+  /** A read-only (peer) window shows no resize handles. */
+  setDocResizable(on: boolean): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
 }
@@ -161,11 +163,11 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   // (a spread shadow — no layout change): a white page on the light theme's
   // window colour would otherwise have no visible border.
   canvas.shadow(fg(0.35), 0, 0, 0, 1);
+  let resizable = false;
   const artboard = new Artboard()
     .bg(fg(0.06))
     .surface(canvas)
     .bindSize(docSize)
-    .resizable({ min: opts.docMin, max: opts.docMax })
     .onSurfaceResize((change) => opts.onDocResize(change));
 
   // flexRow() sets align-items:center — force stretch so the toolbox and the
@@ -214,6 +216,11 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     setStatus: (text) => statusText.set(text),
     setCoords: (text) => coordsText.set(text),
     setEditBanner: (name) => editName.set(name ? `Editing symbol: ${name}` : ""),
+    setDocResizable: (on) => {
+      if (on === resizable) return;
+      resizable = on;
+      artboard.resizable(on ? { min: opts.docMin, max: opts.docMax } : false);
+    },
     setDocSize: (width, height) => {
       const current = docSize.get();
       if (current.width !== width || current.height !== height) docSize.set({ width, height });

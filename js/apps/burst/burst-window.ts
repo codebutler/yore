@@ -383,6 +383,7 @@ function renderAll(entry: BurstEntry): void {
 
 function renderCanvasOnly(entry: BurstEntry): void {
   entry.view.setDocSize(entry.doc.width, entry.doc.height);
+  entry.view.setDocResizable(!entry.readOnly);
   const surface = createVectorSurface();
   renderDoc(surface, entry.doc);
   if (entry.pen) {

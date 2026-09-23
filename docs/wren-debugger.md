@@ -103,6 +103,11 @@ Wren code (no `toString`): numbers like Wren's own, strings quoted and cut at
 - **Breakpoints stay on their line number when lines are inserted above
   them.** The editor reports clicks and the app owns the set; nothing maps
   breakpoints through edits yet.
+- A breakpoint on a line that compiles to no bytecode (blank, a comment, a
+  lone `{`) never fires; there is no snapping to the next executable line.
+- Slots a hook or foreign method gets from `wrenEnsureSlots` are not cleared
+  by the VM, so `wren_host.c` nulls them before anything that can allocate.
+  Clearing them in the fork's `wrenEnsureSlots` is the general fix.
 - Only editor Runs are debugged. Code defined by a Run and later called from
   the REPL or a Bus handler does not stop.
 - Map entries, instance fields and nested list items beyond one level are not

@@ -428,7 +428,11 @@ const char* wren_debug_variable(int id, int frame, int index) {
   if (!debug_vm(id)) return NULL;
   WrenVM* vm = g_vms[id];
   // Slot 0 holds the variable; list display borrows the slots after it.
+  // Fresh slots sit above the running frame's stack top and may still hold
+  // dead values; clear them before the module lookup below can allocate and
+  // let the GC trace them.
   wrenEnsureSlots(vm, 3);
+  for (int slot = 0; slot < 3; slot++) wrenSetSlotNull(vm, slot);
   const char* name = frame >= 0
       ? wrenGetFrameVariable(vm, frame, index, 0)
       : wrenGetModuleVariableAt(vm, "main", g_debug[id].globalsFrom + index, 0);

@@ -1,0 +1,25 @@
+js/apps/wrench/help.md
+  s_3a3a8db01bf44e::t_18222bf9564312 164-171,323,328-329,360-419
+  s_3a3a8db01bf44e::t_7012f9ee29573c 708-711
+  s_3a3a8db01bf44e::t_26040cf61d376a 778
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_3a3a8db01bf44e::t_bdaa054f45a7b7 84
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_3a3a8db01bf44e::t_0b2850d4e08f98 139,657-662,729,1503-1556
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "30ce2a0fcc66f427e1f6017b6a78aabd0814dbb6",
+  "prompts": {},
+  "sessions": {
+    "s_3a3a8db01bf44e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be5f6b54-d93c-4a0d-af2d-0f6b62e2508a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

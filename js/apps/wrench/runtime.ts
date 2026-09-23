@@ -1017,13 +1017,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
         const [left, top, width, height] = args.map((a) => (a === null ? null : Number(a)));
         for (const n of [left, top, width, height])
           if (n !== undefined && n !== null && !Number.isFinite(n))
-            throw new Error(`${c.spec.name}.move takes numbers.`);
-        owner?.view?.setRect(id, {
+            throw new Error(`${nameOf(c)}.move takes numbers.`);
+        const rect = {
           x: Math.round(left ?? c.rect.x),
           y: Math.round(top ?? c.rect.y),
           width: Math.max(1, Math.round(width ?? c.rect.width)),
           height: Math.max(1, Math.round(height ?? c.rect.height)),
-        });
+        };
+        // A control made with new() and not added yet keeps it for its add.
+        if (owner?.view?.controls.get(id)) owner.view.setRect(id, rect);
+        else c.rect = rect;
         return null;
       }
       case "zOrder": {

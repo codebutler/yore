@@ -25,6 +25,7 @@ struct Options {
   uint64_t childTerminalHoldMilliseconds = 0;
   bool phase2Pattern = false;
   bool phase2Calc = false;
+  bool phase2Desktop = false;
   bool injectResizePreparationFailure = false;
   bool injectUpdateFailure = false;
   bool injectCloseWhilePreparePending = false;
@@ -70,6 +71,8 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
       options->phase2Pattern = true;
     } else if (argument == "--phase2-calc") {
       options->phase2Calc = true;
+    } else if (argument == "--phase2-desktop") {
+      options->phase2Desktop = true;
     } else if (argument == "--phase2-view-png" && index + 1 < argc) {
       options->capturePath = argv[++index];
     } else if (argument ==
@@ -121,8 +124,12 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
       return false;
     }
   }
-  if (options->phase2Pattern == options->phase2Calc) {
-    *error = "Exactly one of --phase2-pattern or --phase2-calc is required";
+  const unsigned selectedModes = static_cast<unsigned>(options->phase2Pattern) +
+                                 static_cast<unsigned>(options->phase2Calc) +
+                                 static_cast<unsigned>(options->phase2Desktop);
+  if (selectedModes != 1) {
+    *error = "Exactly one of --phase2-pattern, --phase2-calc, or "
+             "--phase2-desktop is required";
     return false;
   }
   if (options->childEvidence.empty()) {
@@ -222,8 +229,10 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   std::string bunPath = (resources / "runtime" / "bun").string();
   std::string scriptPath =
       (resources / "runtime" /
-       (state->options.phase2Calc ? "helper-phase2-calc-child.mjs"
-                                 : "helper-phase2-pattern-child.mjs"))
+       (state->options.phase2Desktop
+            ? "helper-phase2-desktop-child.mjs"
+            : (state->options.phase2Calc ? "helper-phase2-calc-child.mjs"
+                                         : "helper-phase2-pattern-child.mjs")))
           .string();
   std::string addonPath =
       (resources / "native" / "macos-helper-transport.node").string();
@@ -241,6 +250,12 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   yore::native::phase2::helper::PatternSdlSurfaceOptions surfaceOptions;
   if (state->options.phase2Calc)
     surfaceOptions.title = "Yore Calculator — Native SDL Gate";
+  else if (state->options.phase2Desktop)
+    surfaceOptions.title = "Yore Desktop — Native SDL Gate";
+  if (state->options.phase2Desktop) {
+    surfaceOptions.initialLogicalWidth = 960;
+    surfaceOptions.initialLogicalHeight = 640;
+  }
   surfaceOptions.forceLockRequiredCopy = true;
   surfaceOptions.injectCloseWhilePreparePending =
       state->options.injectCloseWhilePreparePending;
@@ -291,13 +306,17 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
         options.fixture.verifyDeterministicPattern = false;
         options.fixture.framesPerGeneration = 1;
         options.fixture.resizeAfterFirstGeneration = true;
-        options.fixture.resizedLogicalWidth = 384;
-        options.fixture.resizedLogicalHeight = 544;
+        options.fixture.resizedLogicalWidth =
+            raw->options.phase2Desktop ? 1024 : 384;
+        options.fixture.resizedLogicalHeight =
+            raw->options.phase2Desktop ? 720 : 544;
         options.fixture.resizeTargetRetryLimit = 2;
         options.fixture.captureAfterSecondGeneration = true;
         options.fixture.shutdownAfterCapture = true;
-        options.fixture.liveIdleObservationMilliseconds = 250;
-        options.fixture.invalidateAfterLiveIdle = true;
+        if (raw->options.phase2Calc) {
+          options.fixture.liveIdleObservationMilliseconds = 250;
+          options.fixture.invalidateAfterLiveIdle = true;
+        }
         raw->result = yore::native::phase2::helper::RunBgraSurfaceSession(
             options, bunPath, scriptPath, addonPath);
       }

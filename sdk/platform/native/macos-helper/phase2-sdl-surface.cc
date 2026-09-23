@@ -1332,8 +1332,13 @@ PatternSdlSurface::Create(std::shared_ptr<PatternPresentationBridge> bridge,
   if (options.forceLockRequiredCopy &&
       !surface->impl_->VerifyLockRequiredCopy(error))
     return nullptr;
+  if (options.initialLogicalWidth <= 0 || options.initialLogicalHeight <= 0) {
+    *error = "SDL initial logical dimensions must be positive";
+    return nullptr;
+  }
   surface->impl_->window = SDL_CreateWindow(
-      options.title.c_str(), 320, 200,
+      options.title.c_str(), options.initialLogicalWidth,
+      options.initialLogicalHeight,
       SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
   if (!surface->impl_->window) {
     *error = std::string("Could not create SDL pattern window: ") +

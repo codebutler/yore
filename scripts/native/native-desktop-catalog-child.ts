@@ -967,12 +967,10 @@ export class NativeDesktopCatalogChild {
       this.#terminalGenerations.has(offer.generation)
     )
       return false;
-    return (
-      this.#latestEnqueuedGeometry === null ||
-      (this.#latestEnqueuedGeometry.revision === offer.geometryRevision &&
-        (this.#latestEnqueuedGeometry.generation === 0n ||
-          this.#latestEnqueuedGeometry.generation === offer.generation))
-    );
+    const geometry = this.#latestEnqueuedGeometry;
+    if (!geometry || geometry.revision < offer.geometryRevision) return true;
+    if (geometry.revision > offer.geometryRevision) return false;
+    return geometry.generation === 0n || geometry.generation === offer.generation;
   }
 
   #clearGenerationLookahead(generation: bigint): void {

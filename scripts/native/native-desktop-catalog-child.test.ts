@@ -488,6 +488,36 @@ describe("native desktop catalog child composition", () => {
     expect(fixture.counts().released).toBe(fixture.counts().allocated);
   });
 
+  test("retains an offered generation until its newer geometry arrives in a later poll", async () => {
+    const fixture = await harness();
+    fixture.child.enqueue([offer(1n, 10n), inputBatch({ kind: 1, ...geometryValue(10n, 0n) })]);
+    await fixture.child.drain();
+    expect(fixture.transport.accepts).toEqual([1n]);
+    expect(fixture.transport.activations).toEqual([[10n, 1n]]);
+
+    fixture.child.enqueue([offer(2n, 11n, 680)]);
+    await fixture.child.drain();
+    expect(fixture.child.failure).toBeUndefined();
+    expect(fixture.transport.accepts).toEqual([1n, 2n]);
+    expect(fixture.transport.rejects).toEqual([]);
+    expect(fixture.transport.activations).toEqual([[10n, 1n]]);
+
+    fixture.child.enqueue([inputBatch({ kind: 1, ...geometryValue(11n, 0n, 680) })]);
+    await fixture.child.drain();
+    expect(fixture.transport.activations).toEqual([
+      [10n, 1n],
+      [11n, 2n],
+    ]);
+    expect(fixture.child.evidence).toMatchObject({
+      windows: 2,
+      roots: 2,
+      retainedInputBatches: 0,
+      failed: false,
+    });
+    await fixture.child.dispose();
+    expect(fixture.counts().released).toBe(fixture.counts().allocated);
+  });
+
   test("unwinds exact owners and drains crossing retire/reject after setup failure", async () => {
     const fontsGate = deferred<void>();
     const fontsEntered = deferred<void>();

@@ -171,9 +171,11 @@ void EncodeRecord(const InputEvent &value, std::span<uint8_t> output) {
     wire::StoreU16(output, 98, static_cast<uint16_t>(value.resync.policy));
     wire::StoreU32(output, 100, value.resync.pointerButtons);
     break;
+  case EventKind::ResyncComplete:
+    wire::StoreU64(output, 88, value.resync.token);
+    break;
   case EventKind::GeometryObserved:
   case EventKind::GeometryActivated:
-  case EventKind::ResyncComplete:
     break;
   }
 }
@@ -254,9 +256,11 @@ CodecError DecodeRecord(std::span<const uint8_t> input, InputEvent *value) {
         static_cast<PressedStatePolicy>(wire::LoadU16(input, 98));
     decoded.resync.pointerButtons = wire::LoadU32(input, 100);
     break;
+  case EventKind::ResyncComplete:
+    decoded.resync.token = wire::LoadU64(input, 88);
+    break;
   case EventKind::GeometryObserved:
   case EventKind::GeometryActivated:
-  case EventKind::ResyncComplete:
     break;
   }
   CodecError valid = ValidateInputEvent(decoded);
@@ -357,8 +361,11 @@ CodecError ValidateInputEvent(const InputEvent &value) {
                ? ValidateGeometry(value.geometry, false)
                : CodecError::InvalidValue;
   case EventKind::GeometryActivated:
-  case EventKind::ResyncComplete:
     return requireSingle() == CodecError::None
+               ? ValidateGeometry(value.geometry, true)
+               : CodecError::InvalidValue;
+  case EventKind::ResyncComplete:
+    return requireSingle() == CodecError::None && value.resync.token != 0
                ? ValidateGeometry(value.geometry, true)
                : CodecError::InvalidValue;
   case EventKind::Pointer: {

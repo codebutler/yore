@@ -343,6 +343,7 @@ StateError HostInputCoordinator::Pump(uint64_t timestampNanoseconds) {
     event.kind = EventKind::ResyncComplete;
     event.timestampNanoseconds = timestampNanoseconds;
     event.geometry = *activeGeometry_;
+    event.resync.token = pendingResyncCompleteToken_;
     StateError queued = QueueOrdinary(event);
     if (queued == StateError::None) {
       pendingResyncCompleteToken_ = 0;

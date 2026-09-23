@@ -145,6 +145,18 @@ void ActivateAndResync(input::HostInputCoordinator *host,
   EXPECT(bun->ConfirmCommandQueued(decodedResync) == input::StateError::None);
   EXPECT(host->ReceiveCommand(decodedResync, revision * 100 + 2) ==
          input::StateError::None);
+  input::InputBatch completion = Peek(host);
+  EXPECT(completion.count == 1);
+  EXPECT(completion.events[0].kind == input::EventKind::ResyncComplete);
+  EXPECT(completion.events[0].resync.token == decodedResync.resyncToken);
+  std::vector<uint8_t> completionBytes;
+  EXPECT(input::EncodeInputBatch(completion, &completionBytes) ==
+         input::CodecError::None);
+  input::InputBatch decodedCompletion;
+  EXPECT(input::DecodeInputBatch(completionBytes, &decodedCompletion) ==
+         input::CodecError::None);
+  EXPECT(decodedCompletion.events[0].resync.token ==
+         decodedResync.resyncToken);
   Transfer(host, bun);
   EXPECT(host->live());
   EXPECT(bun->live());

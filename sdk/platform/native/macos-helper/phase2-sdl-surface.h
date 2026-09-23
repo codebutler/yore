@@ -23,6 +23,8 @@ enum class DifferingGeometryFixture {
 
 struct PatternSdlSurfaceOptions {
   std::string title = "Yore SDL Shared Surface Probe";
+  int initialLogicalWidth = 320;
+  int initialLogicalHeight = 200;
   bool forceLockRequiredCopy = false;
   bool injectCloseWhilePreparePending = false;
   bool injectQuitWhileInstallPending = false;

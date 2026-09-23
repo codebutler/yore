@@ -182,7 +182,13 @@ export async function createWorkerVM(
     interpret: (source, opts) => {
       if (opts?.debug && !debug) return Promise.reject(new Error("wren: VM has no debugger"));
       const id = nextRequest++;
-      const done = request({ type: "interpret", id, source, debug: opts?.debug });
+      const done = request({
+        type: "interpret",
+        id,
+        source,
+        debug: opts?.debug,
+        ...(opts?.debugOffset !== undefined ? { debugOffset: opts.debugOffset } : {}),
+      });
       if (clock && worker) {
         timed.add(id);
         clock.interpretStarted();

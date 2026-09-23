@@ -70,10 +70,15 @@ Scribe Run; REPL lines and library dispatch never install the hook.
 
 ## Stops, pause and stepping
 
-A stop happens only on lines of the caller's own source (module `main`, past the
-bootstrap's line count — `source-lines.ts`). Stdlib and core lines run through,
-so Step Into from a line that calls library code lands on the next user line,
-including user callbacks the library invokes.
+A stop happens only on lines of the interpret being debugged. Every caller
+interpret is compiled into module `main` after a pad of blank lines, and that
+pad only grows (`source-lines.ts`), so each interpret owns a line range above
+everything compiled before it. The hook's offset is that pad: stdlib, core, and
+closures from an earlier Run or REPL submission sit at or below it and run
+through, the same way library code does. Step Into from a line that calls any
+of them lands on the next line of *this* interpret, including user callbacks
+this interpret itself compiled. Pause waits for one of those lines too, so a
+loop inside an older closure is not interrupted until it returns.
 
 A stop blocks the worker thread in `Atomics.wait`. A blocked (or looping)
 worker cannot receive messages, so everything the client sends goes through a
@@ -109,7 +114,9 @@ Wren code (no `toString`): numbers like Wren's own, strings quoted and cut at
   by the VM, so `wren_host.c` nulls them before anything that can allocate.
   Clearing them in the fork's `wrenEnsureSlots` is the general fix.
 - Only editor Runs are debugged. Code defined by a Run and later called from
-  the REPL or a Bus handler does not stop.
+  the REPL or a Bus handler does not stop. The reverse is also true: a Run
+  does not stop inside closures an earlier interpret left in the VM, and a
+  breakpoint cannot land on them by sharing a line number with the editor.
 - Map entries, instance fields and nested list items beyond one level are not
   expandable. The VM API has no field-name table (fields are compiled to
   indices) and no map iteration by index; both are small fork additions.

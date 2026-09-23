@@ -249,6 +249,110 @@ System.print(seen)
   });
 });
 
+describe("earlier interprets", () => {
+  test("a closure from an undebugged interpret is not this run's source", async () => {
+    const stops: WrenDebugPause[] = [];
+    const waiting: Array<(pause: WrenDebugPause) => void> = [];
+    const chunks: string[] = [];
+    const vm = await createVM({
+      thread: "worker",
+      write: (text) => chunks.push(text),
+      debug: {
+        onPause(pause) {
+          const waiter = waiting.shift();
+          if (waiter) waiter(pause);
+          else stops.push(pause);
+        },
+      },
+    });
+    const next = () => {
+      const stop = stops.shift();
+      return stop
+        ? Promise.resolve(stop)
+        : new Promise<WrenDebugPause>((resolve) => waiting.push(resolve));
+    };
+    try {
+      // Line 2 is the closure body. A later two-line program also has a line 2.
+      expect(await vm.interpret('var f = Fn.new {\n  System.print("old")\n}\n')).toBe(0);
+      vm.debugger!.setBreakpoints([2]);
+      const done = vm.interpret('f.call()\nSystem.print("new")\n', { debug: true });
+      const stop = await next();
+      expect(stop.line).toBe(2);
+      expect(stop.reason).toBe("breakpoint");
+      expect(stop.frames[0]).toMatchObject({
+        function: "(script)",
+        module: "main",
+        line: 2,
+        library: false,
+      });
+      // The old closure ran to completion; its body was not this breakpoint.
+      expect(chunks.join("")).toBe("old\n");
+      vm.debugger!.resume("continue");
+      expect(await done).toBe(0);
+      expect(chunks.join("")).toBe("old\nnew\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("step into an earlier closure lands on the next line of this run", async () => {
+    const stops: WrenDebugPause[] = [];
+    const waiting: Array<(pause: WrenDebugPause) => void> = [];
+    const vm = await createVM({
+      thread: "worker",
+      debug: {
+        onPause(pause) {
+          const waiter = waiting.shift();
+          if (waiter) waiter(pause);
+          else stops.push(pause);
+        },
+      },
+    });
+    const next = () => {
+      const stop = stops.shift();
+      return stop
+        ? Promise.resolve(stop)
+        : new Promise<WrenDebugPause>((resolve) => waiting.push(resolve));
+    };
+    try {
+      expect(await vm.interpret("var f = Fn.new {\n  return 1\n}\n")).toBe(0);
+      vm.debugger!.setBreakpoints([1]);
+      const done = vm.interpret("var n = f.call()\nSystem.print(n)\n", { debug: true });
+      expect((await next()).line).toBe(1);
+      vm.debugger!.resume("stepInto");
+      const into = await next();
+      expect(into.reason).toBe("step");
+      expect(into.line).toBe(2);
+      expect(into.frames[0]).toMatchObject({
+        function: "(script)",
+        module: "main",
+        line: 2,
+        library: false,
+      });
+      vm.debugger!.resume("continue");
+      expect(await done).toBe(0);
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("an error in a later interpret keeps that interpret's line numbers", async () => {
+    const errors: string[] = [];
+    const vm = await createVM({
+      thread: "worker",
+      onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
+      debug: { onPause: () => {} },
+    });
+    try {
+      expect(await vm.interpret("var kept = 1\n")).toBe(0);
+      expect(await vm.interpret('Fiber.abort("boom")', { debug: true })).toBe(2);
+      expect(errors).toEqual(["1 :-1 boom", "2 main:1 (script)"]);
+    } finally {
+      vm.dispose();
+    }
+  });
+});
+
 describe("pause and stop", () => {
   test("pause stops a runaway loop; dispose ends the stopped program", async () => {
     const started = Promise.withResolvers<void>();

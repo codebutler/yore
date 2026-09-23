@@ -12,7 +12,7 @@ export type Request =
       debug?: { offset: number };
       watchdog?: boolean;
     }
-  | { type: "interpret"; id: number; source: string; debug?: boolean }
+  | { type: "interpret"; id: number; source: string; debug?: boolean; debugOffset?: number }
   | { type: "reply"; id: number; result: string | Uint8Array }
   | { type: "reply"; id: number; error: string };
 

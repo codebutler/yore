@@ -104,10 +104,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   };
   try {
     const bootstrap = stdlib ? await stdlib.loadStdlibSource() : hostSource();
-    // Caller source compiles after this many blank lines, above every
-    // bootstrap line, so error records can say which one a frame is in.
+    // The first caller interpret starts just past the bootstrap. Later ones
+    // start above that, so a frame's line says which interpret compiled it.
     const bootstrapLines = lineCount(bootstrap);
-    const pad = "\n".repeat(bootstrapLines);
     const debug = opts.debug;
     const engine =
       opts.thread === "worker"
@@ -119,16 +118,28 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             cleanup,
             debug && {
               offset: bootstrapLines,
-              onPause: (raw) => debug.onPause(attributePause(raw, bootstrapLines)),
+              // `offset` moves with each interpret; read it when the stop arrives.
+              onPause: (raw) => debug.onPause(attributePause(raw, offset)),
             },
             opts.watchdog,
           )
         : await (await import("./main.ts")).createMainVM(host, bootstrap);
     offset = bootstrapLines;
+    // Each caller interpret takes the next free line range above everything
+    // already compiled into "main". See source-lines.ts.
+    let nextPad = bootstrapLines;
     const vm: WrenVM = {
       id: engine.id,
-      interpret: (source, interpretOpts) =>
-        engine.interpret(pad + withoutShebang(String(source ?? "")), interpretOpts),
+      interpret: (source, interpretOpts) => {
+        const text = withoutShebang(String(source ?? ""));
+        const padStart = nextPad;
+        nextPad += lineCount(text);
+        offset = padStart;
+        return engine.interpret("\n".repeat(padStart) + text, {
+          ...interpretOpts,
+          ...(interpretOpts?.debug ? { debugOffset: padStart } : {}),
+        });
+      },
       alive: () => engine.alive(),
       dispose() {
         engine.dispose();

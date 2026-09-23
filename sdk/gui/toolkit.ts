@@ -287,6 +287,7 @@ export {
   type ContextPressSample,
   type DragSample,
   type HoverSample,
+  type KeyStrokeSample,
   type PointerPressSample,
   type PressSample,
 } from "./widgets/widget.ts";

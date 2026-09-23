@@ -337,10 +337,6 @@ export class Canvas extends Widget {
     return this.onCanvasPointerLockEvent((event) => handler(event.locked));
   }
 
-  onFocusChange(handler: (focused: boolean) => void): this {
-    return this.onFocusEvent((event) => handler(event.focused));
-  }
-
   dpr(): number {
     return this.clientBox().dpr;
   }

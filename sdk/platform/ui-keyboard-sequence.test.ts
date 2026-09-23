@@ -764,3 +764,477 @@ test("identity and delivered samples are immutable and completed routes stay bou
   expect(keyboard.activeSequenceCount).toBe(0);
   keyboard.cancelSequences();
 });
+
+test("explicit lanes capture complete local tiers before desktop with monotonic suppression", () => {
+  const keyboard = new UiKeyboard();
+  const local = keyboard.createLane("local");
+  const desktop = keyboard.createLane("desktop");
+  const calls: string[] = [];
+  const register = (
+    lane: typeof local,
+    name: string,
+    tier: "transient" | "semantic" | "global",
+    action: (event: KeyInput) => void = () => {},
+  ) =>
+    lane.registrations.push(
+      name,
+      (event) => {
+        calls.push(`${name}:${event.kind}:${event.repeat}`);
+        action(event);
+      },
+      { tier },
+    );
+  register(local, "local-global", "global");
+  register(local, "local-semantic", "semantic");
+  register(local, "local-transient", "transient", (event) => event.preventDefault());
+  register(desktop, "desktop-global", "global");
+  register(desktop, "desktop-semantic", "semantic", (event) => event.stopPropagation?.());
+  register(desktop, "desktop-transient", "transient");
+
+  expect(keyboard.dispatch(key("down"), { lanes: [local, desktop] })).toEqual({
+    nativeDefault: "suppress",
+    propagation: "stop",
+  });
+  expect(keyboard.dispatch(repeat())).toEqual({
+    nativeDefault: "suppress",
+    propagation: "stop",
+  });
+  expect(keyboard.dispatch(key("up"))).toEqual({
+    nativeDefault: "suppress",
+    propagation: "stop",
+  });
+  expect(calls).toEqual(
+    Array.from({ length: 3 }, (_, index) => {
+      const phase = index === 0 ? "down:false" : index === 1 ? "down:true" : "up:false";
+      return [
+        `local-transient:${phase}`,
+        `local-semantic:${phase}`,
+        `local-global:${phase}`,
+        `desktop-transient:${phase}`,
+        `desktop-semantic:${phase}`,
+      ];
+    }).flat(),
+  );
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("explicit plans reject empty foreign retired and duplicate lanes before sequence effects", () => {
+  const keyboard = new UiKeyboard();
+  const other = new UiKeyboard();
+  const local = keyboard.createLane("local");
+  const foreign = other.createLane("foreign");
+  let factories = 0;
+  local.registrations.pushRoute("owner", () => {
+    factories++;
+    return route(() => {});
+  });
+
+  expect(() => keyboard.dispatch(key("down"), { lanes: [] })).toThrow("cannot be empty");
+  expect(() => keyboard.dispatch(key("down"), { lanes: [foreign] })).toThrow(
+    "belongs to another keyboard",
+  );
+  expect(() => keyboard.dispatch(key("down"), { lanes: [local, local] })).toThrow("duplicate lane");
+  expect(factories).toBe(0);
+  expect(keyboard.activeSequenceCount).toBe(0);
+
+  local.retire();
+  expect(() => keyboard.dispatch(key("down"), { lanes: [local] })).toThrow("lane is retired");
+  expect(factories).toBe(0);
+  expect(keyboard.activeSequenceCount).toBe(0);
+  other.dispose();
+  keyboard.dispose();
+});
+
+test("selection misuse on repeat or up leaves the existing sequence untouched", () => {
+  const keyboard = new UiKeyboard();
+  const lane = keyboard.createLane("owner");
+  const calls: string[] = [];
+  lane.registrations.pushRoute("owner", () =>
+    route((event) => void calls.push(`${event.kind}:${event.repeat}`)),
+  );
+  keyboard.dispatch(key("down"), { lanes: [lane] });
+
+  expect(() => keyboard.dispatch(repeat(), { lanes: [lane] })).toThrow(
+    "only valid for a non-repeat key down",
+  );
+  expect(() => keyboard.dispatch(key("up"), { lanes: [lane] })).toThrow(
+    "only valid for a non-repeat key down",
+  );
+  expect(keyboard.activeSequenceCount).toBe(1);
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+  expect(calls).toEqual(["down:false", "down:true", "up:false"]);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("lane retirement cancels only local records and stale disposers cannot affect peers", () => {
+  const keyboard = new UiKeyboard();
+  const local = keyboard.createLane("local");
+  const desktop = keyboard.createLane("desktop");
+  const calls: string[] = [];
+  const removeLocal = local.registrations.pushRoute("local", () =>
+    route(
+      (event) => void calls.push(`local:${event.kind}:${event.repeat}`),
+      (reason) => calls.push(`local:cancel:${reason}`),
+    ),
+  );
+  desktop.registrations.pushRoute("desktop", () =>
+    route(
+      (event) => void calls.push(`desktop:${event.kind}:${event.repeat}`),
+      (reason) => calls.push(`desktop:cancel:${reason}`),
+    ),
+  );
+
+  keyboard.dispatch(key("down"), { lanes: [local, desktop] });
+  local.retire();
+  removeLocal();
+  local.retire();
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+
+  expect(calls).toEqual([
+    "local:down:false",
+    "desktop:down:false",
+    "local:cancel:registration-disposed",
+    "desktop:down:true",
+    "desktop:up:false",
+  ]);
+  expect(local.current()).toBe(false);
+  expect(desktop.current()).toBe(true);
+  expect(() => local.registrations.push("late", () => {})).toThrow("lane is retired");
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("registration disposal preserves captured peer records and removes an empty sequence", () => {
+  const keyboard = new UiKeyboard();
+  const lane = keyboard.createLane("shared");
+  const calls: string[] = [];
+  lane.registrations.pushRoute("peer", () =>
+    route((event) => void calls.push(`peer:${event.kind}:${event.repeat}`)),
+  );
+  const removeOwner = lane.registrations.pushRoute("owner", () =>
+    route(
+      (event) => void calls.push(`owner:${event.kind}:${event.repeat}`),
+      (reason) => calls.push(`owner:cancel:${reason}`),
+    ),
+  );
+  keyboard.dispatch(key("down"), { lanes: [lane] });
+  removeOwner();
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+  expect(calls).toEqual([
+    "owner:down:false",
+    "peer:down:false",
+    "owner:cancel:registration-disposed",
+    "peer:down:true",
+    "peer:up:false",
+  ]);
+
+  const empty = keyboard.createLane("empty");
+  keyboard.dispatch(key("down", "KeyE"), { lanes: [empty] });
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("factory and initial-down lane retirement cancel the orphan and stop lower discovery", () => {
+  for (const phase of ["factory", "down"] as const) {
+    const keyboard = new UiKeyboard();
+    const local = keyboard.createLane(`local-${phase}`);
+    const desktop = keyboard.createLane(`desktop-${phase}`);
+    const calls: string[] = [];
+    local.registrations.pushRoute("lower-local", () => {
+      calls.push("lower-local:factory");
+      return route(() => calls.push("lower-local:deliver"));
+    });
+    local.registrations.pushRoute("retiring-local", () => {
+      if (phase === "factory") local.retire();
+      return route(
+        () => {
+          calls.push("owner:down");
+          if (phase === "down") local.retire();
+        },
+        (reason) => calls.push(`owner:cancel:${reason}`),
+      );
+    });
+    desktop.registrations.pushRoute("desktop", () => {
+      calls.push("desktop:factory");
+      return route(() => calls.push("desktop:deliver"));
+    });
+
+    keyboard.dispatch(key("down"), { lanes: [local, desktop] });
+    expect(calls).toEqual(
+      phase === "factory"
+        ? ["owner:cancel:registration-disposed"]
+        : ["owner:down", "owner:cancel:registration-disposed"],
+    );
+    expect(keyboard.activeSequenceCount).toBe(0);
+  }
+});
+
+test("registration disposal in factory down repeat and up preserves only already captured peers", () => {
+  for (const phase of ["factory", "down", "repeat", "up"] as const) {
+    const keyboard = new UiKeyboard();
+    const lane = keyboard.createLane(`registration-${phase}`);
+    const calls: string[] = [];
+    lane.registrations.pushRoute("peer", () => {
+      calls.push("peer:factory");
+      return route((event) => void calls.push(`peer:${event.kind}:${event.repeat}`));
+    });
+    let remove = () => {};
+    remove = lane.registrations.pushRoute("owner", () => {
+      if (phase === "factory") remove();
+      return route(
+        (event) => {
+          calls.push(`owner:${event.kind}:${event.repeat}`);
+          if (
+            (phase === "down" && event.kind === "down" && !event.repeat) ||
+            (phase === "repeat" && event.repeat) ||
+            (phase === "up" && event.kind === "up")
+          )
+            remove();
+        },
+        (reason) => calls.push(`owner:cancel:${reason}`),
+      );
+    });
+
+    keyboard.dispatch(key("down"), { lanes: [lane] });
+    if (phase === "repeat") keyboard.dispatch(repeat());
+    if (phase === "up" || phase === "repeat") keyboard.dispatch(key("up"));
+
+    expect(calls).toEqual(
+      phase === "factory"
+        ? ["owner:cancel:registration-disposed"]
+        : phase === "down"
+          ? ["owner:down:false", "owner:cancel:registration-disposed"]
+          : phase === "repeat"
+            ? [
+                "owner:down:false",
+                "peer:factory",
+                "peer:down:false",
+                "owner:down:true",
+                "owner:cancel:registration-disposed",
+                "peer:down:true",
+                "peer:up:false",
+              ]
+            : [
+                "owner:down:false",
+                "peer:factory",
+                "peer:down:false",
+                "owner:up:false",
+                "owner:cancel:registration-disposed",
+                "peer:up:false",
+              ],
+    );
+    expect(keyboard.activeSequenceCount).toBe(0);
+  }
+});
+
+test("repeat and terminal lane retirement preserve already captured desktop ownership", () => {
+  for (const phase of ["repeat", "up"] as const) {
+    const keyboard = new UiKeyboard();
+    const local = keyboard.createLane(`local-${phase}`);
+    const desktop = keyboard.createLane(`desktop-${phase}`);
+    const calls: string[] = [];
+    local.registrations.pushRoute("local", () =>
+      route(
+        (event) => {
+          calls.push(`local:${event.kind}:${event.repeat}`);
+          if ((phase === "repeat" && event.repeat) || (phase === "up" && event.kind === "up"))
+            local.retire();
+        },
+        (reason) => calls.push(`local:cancel:${reason}`),
+      ),
+    );
+    desktop.registrations.pushRoute("desktop", () =>
+      route((event) => void calls.push(`desktop:${event.kind}:${event.repeat}`)),
+    );
+    keyboard.dispatch(key("down"), { lanes: [local, desktop] });
+    if (phase === "repeat") keyboard.dispatch(repeat());
+    keyboard.dispatch(key("up"));
+
+    expect(calls).toEqual(
+      phase === "repeat"
+        ? [
+            "local:down:false",
+            "desktop:down:false",
+            "local:down:true",
+            "local:cancel:registration-disposed",
+            "desktop:down:true",
+            "desktop:up:false",
+          ]
+        : [
+            "local:down:false",
+            "desktop:down:false",
+            "local:up:false",
+            "local:cancel:registration-disposed",
+            "desktop:up:false",
+          ],
+    );
+    expect(keyboard.activeSequenceCount).toBe(0);
+  }
+});
+
+test("registration retirement detaches all old records before callbacks and preserves peer delivery", () => {
+  const keyboard = new UiKeyboard();
+  const lane = keyboard.createLane("retired-registration");
+  const peer = keyboard.createLane("peer");
+  const calls: string[] = [];
+  let remove = () => {};
+  remove = lane.registrations.pushRoute("owner", (identity) =>
+    route(
+      (event) => void calls.push(`owner:${identity.code}:${event.kind}:${event.repeat}`),
+      () => {
+        calls.push(`cancel:${identity.code}`);
+        if (identity.code === "KeyA") {
+          keyboard.dispatch(repeat("KeyB"));
+          keyboard.dispatch(key("up", "KeyB"));
+        }
+      },
+    ),
+  );
+  peer.registrations.pushRoute("peer", (identity) =>
+    route((event) => void calls.push(`peer:${identity.code}:${event.kind}:${event.repeat}`)),
+  );
+  keyboard.dispatch(key("down", "KeyA"), { lanes: [lane, peer] });
+  keyboard.dispatch(key("down", "KeyB"), { lanes: [lane, peer] });
+  remove();
+
+  expect(calls).toEqual([
+    "owner:KeyA:down:false",
+    "peer:KeyA:down:false",
+    "owner:KeyB:down:false",
+    "peer:KeyB:down:false",
+    "cancel:KeyA",
+    "peer:KeyB:down:true",
+    "peer:KeyB:up:false",
+    "cancel:KeyB",
+  ]);
+  keyboard.dispatch(key("up", "KeyA"));
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("lane retirement detaches every sequence before callbacks and keeps peer lanes routable", () => {
+  const keyboard = new UiKeyboard();
+  const local = keyboard.createLane("local");
+  const desktop = keyboard.createLane("desktop");
+  const calls: string[] = [];
+  local.registrations.pushRoute("local", (identity) =>
+    route(
+      (event) => void calls.push(`local:${identity.code}:${event.kind}:${event.repeat}`),
+      () => {
+        calls.push(`cancel:${identity.code}`);
+        if (identity.code === "KeyA") {
+          keyboard.dispatch(repeat("KeyB"));
+          keyboard.dispatch(key("up", "KeyB"));
+        }
+      },
+    ),
+  );
+  desktop.registrations.pushRoute("desktop", (identity) =>
+    route((event) => void calls.push(`desktop:${identity.code}:${event.kind}:${event.repeat}`)),
+  );
+  keyboard.dispatch(key("down", "KeyA"), { lanes: [local, desktop] });
+  keyboard.dispatch(key("down", "KeyB"), { lanes: [local, desktop] });
+  local.retire();
+
+  expect(calls).toEqual([
+    "local:KeyA:down:false",
+    "desktop:KeyA:down:false",
+    "local:KeyB:down:false",
+    "desktop:KeyB:down:false",
+    "cancel:KeyA",
+    "desktop:KeyB:down:true",
+    "desktop:KeyB:up:false",
+    "cancel:KeyB",
+  ]);
+  keyboard.dispatch(key("up", "KeyA"));
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("throwing lane cancellation preserves a callback-created replacement in another lane", () => {
+  const keyboard = new UiKeyboard();
+  const local = keyboard.createLane("local");
+  const desktop = keyboard.createLane("desktop");
+  const failure = new Error("local cleanup failed");
+  const calls: string[] = [];
+  local.registrations.pushRoute("local", () =>
+    route(
+      (event) => void calls.push(`local:${event.kind}`),
+      () => {
+        calls.push("local:cancel");
+        keyboard.dispatch(key("down"), { lanes: [desktop] });
+        throw failure;
+      },
+    ),
+  );
+  desktop.registrations.pushRoute("desktop", () =>
+    route((event) => void calls.push(`desktop:${event.kind}:${event.repeat}`)),
+  );
+  keyboard.dispatch(key("down"), { lanes: [local, desktop] });
+
+  let thrown: unknown;
+  try {
+    local.retire();
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown).toBeInstanceOf(AggregateError);
+  expect((thrown as AggregateError).errors).toEqual([failure]);
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+  expect(calls).toEqual([
+    "local:down",
+    "desktop:down:false",
+    "local:cancel",
+    "desktop:down:false",
+    "desktop:down:true",
+    "desktop:up:false",
+  ]);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("provisional lane retirement and nested terminal delivery clean one orphan without leaks", () => {
+  const keyboard = new UiKeyboard();
+  const lane = keyboard.createLane("provisional");
+  const calls: string[] = [];
+  lane.registrations.pushRoute("owner", () => {
+    lane.retire();
+    keyboard.dispatch(key("up"));
+    return route(
+      () => calls.push("delivered"),
+      (reason) => calls.push(`cancel:${reason}`),
+    );
+  });
+
+  keyboard.dispatch(key("down"), { lanes: [lane] });
+  expect(calls).toEqual(["cancel:registration-disposed"]);
+  expect(keyboard.activeSequenceCount).toBe(0);
+  keyboard.cancelSequences();
+});
+
+test("separate keyboards keep lane locations registration and teardown isolated", () => {
+  const first = new UiKeyboard();
+  const second = new UiKeyboard();
+  const firstLane = first.createLane("first");
+  const secondLane = second.createLane("second");
+  const calls: string[] = [];
+  firstLane.registrations.pushRoute("first", (identity) =>
+    route((event) => void calls.push(`first:${identity.location}:${event.kind}`)),
+  );
+  secondLane.registrations.pushRoute("second", (identity) =>
+    route((event) => void calls.push(`second:${identity.location}:${event.kind}`)),
+  );
+  first.dispatch(key("down", "ShiftLeft", { key: "Shift", location: 1 }), {
+    lanes: [firstLane],
+  });
+  second.dispatch(key("down", "ShiftLeft", { key: "Shift", location: 2 }), {
+    lanes: [secondLane],
+  });
+  first.dispose();
+  second.dispatch(key("up", "ShiftLeft", { key: "Shift", location: 2 }));
+
+  expect(calls).toEqual(["first:1:down", "second:2:down", "second:2:up"]);
+  expect(firstLane.current()).toBe(false);
+  expect(secondLane.current()).toBe(true);
+  expect(second.activeSequenceCount).toBe(0);
+  second.dispose();
+});

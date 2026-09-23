@@ -78,6 +78,25 @@ export type RouteAwareKeyboardBroker = (
   options?: KeyboardRegistrationOptions,
 ) => Dispose;
 
+/** Registration-only view of one keyboard routing lane. Sequence ingress stays
+ * with the owning UiKeyboard. */
+export interface KeyboardRegistrationPort {
+  readonly push: KeyboardBroker;
+  readonly pushRoute: RouteAwareKeyboardBroker;
+}
+
+/** Exact registration lane owned by one UiKeyboard instance. */
+export interface KeyboardRegistrationLane {
+  readonly registrations: KeyboardRegistrationPort;
+  current(): boolean;
+  retire(): void;
+}
+
+/** Ordered registration lanes consulted only by an initial non-repeat down. */
+export interface KeyDispatchInitialPlan {
+  readonly lanes: readonly KeyboardRegistrationLane[];
+}
+
 interface PendingHandler {
   readonly name: string;
   readonly handler: KeyHandler;

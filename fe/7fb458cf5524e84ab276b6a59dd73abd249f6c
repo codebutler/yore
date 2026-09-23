@@ -1,0 +1,19 @@
+blog/2026-09-23-no-wrap-and-a-real-script-editor.md
+  s_7ad20ac49a08d3::t_4e7b2d1295d8cd 59-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fe7fb458cf5524e84ab276b6a59dd73abd249f6c",
+  "prompts": {},
+  "sessions": {
+    "s_7ad20ac49a08d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70273246-4ef3-4fa8-8eb0-4214ec79c2b8",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

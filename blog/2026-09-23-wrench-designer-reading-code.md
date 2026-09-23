@@ -28,10 +28,10 @@ still the best one. This session was M3a, the half of the designer work that
 could run alongside the runtime rewrite: take the four panels out and put the
 modern tools in their place.
 
-**Before** — Procedure View's two buttons, a Form Layout panel, and a toolbar
-that no longer fits its window:
+**Before** — Procedure View's two buttons, the Outline showing controls in a
+Code tab, and a Form Layout panel:
 
-![Wrench's Code tab before: Procedure View buttons above the code, the Outline listing controls, a Form Layout panel on the right, and the toolbar cut off at the right edge](assets/wrench-designer-reading-code/before-code.png)
+![Wrench's Code tab before: Procedure View buttons above the code, the Outline listing controls, and a Form Layout panel on the right](assets/wrench-designer-reading-code/before-code.png)
 
 **After** — fold arrows in the gutter, Collapse All and Expand All in the
 header, and an Outline that lists the file's methods:
@@ -108,8 +108,8 @@ There was one ordering trap. My first draft built the code outline next to the
 form outline, about four hundred lines before the `activeTabInfo` computed it
 reads. An `effect` runs as soon as it's created, so that would have been a
 temporal-dead-zone `ReferenceError` at startup. TypeScript doesn't catch reads
-inside closures; it was caught on a re-read before the first browser run. The block moved
-below its dependency.
+inside closures; it was caught on a re-read before the first browser run.
+The block moved below its dependency.
 
 The Outline also shows static getters properly. Wrench's outline parser
 records `static path { … }` with the signature `path()`, so the Outline said
@@ -217,6 +217,6 @@ And the dark theme, since every colour here comes from tokens:
 - **Deleting a panel means deleting its data source as well.** The Object
   Browser's builder would have sat in the tree as dead code with a passing
   test.
-- **Take the before screenshot from the old revision.** The reference render
-  showed that the old toolbar no longer fit its window, which nobody had
-  noticed until the new one fit.
+- **Verify every new piece with a screenshot in hand.** Both real bugs here,
+  the file-swallowing Collapse All and the unclickable link, passed their
+  unit tests. Each one was obvious in the first screenshot that exercised it.

@@ -202,6 +202,7 @@ function bindingReturn(type: WrenType | undefined): TypeRef | undefined {
   if (!type) return undefined;
   switch (type.type) {
     case "string":
+    case "text":
     case "path":
     case "color":
     case "enum":
@@ -225,36 +226,40 @@ function bindingReturn(type: WrenType | undefined): TypeRef | undefined {
   }
 }
 
-function methodDesc(desc: AnyDesc, name: string): MethodDesc | undefined {
-  if (desc.kind === "service" || desc.kind === "class") return desc.methods[name];
-  if (desc.kind === "value") return desc.statics[name];
-  return undefined;
+type ClassyDesc = Exclude<AnyDesc, { kind: "topic" }>;
+
+function methodDesc(desc: ClassyDesc, name: string, isStatic: boolean): MethodDesc | undefined {
+  if (desc.kind === "value" && isStatic) return desc.statics[name];
+  return desc.methods[name];
 }
 
-function bindingPropType(desc: AnyDesc, name: string): WrenType | undefined {
-  if (desc.kind === "class") return desc.props[name]?.type;
-  if (desc.kind === "value") return desc.fields[name];
-  return undefined;
+function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
+  if (desc.kind === "value" && desc.fields[name]) return desc.fields[name];
+  return desc.props[name]?.type;
 }
 
-/** A descriptor-generated class (VFS, Timer): members with their typed
- *  signatures, descriptions and return classes. */
+/** A descriptor-generated class (VFS, Timer — and an app's object model,
+ *  Wrench's controls): members with their typed signatures, descriptions
+ *  and return classes. */
 export function bindingLangClass(
-  desc: Exclude<AnyDesc, { kind: "topic" }>,
+  desc: ClassyDesc,
   doc: ClassDoc | null,
+  origin: LangClass["origin"] = "desktop",
 ): LangClass {
   const members = bindingSignatures(desc).map((s): LangMember => {
     const name = memberName(s.display);
-    const returns =
-      s.kind === "method"
-        ? bindingReturn(methodDesc(desc, name)?.returns)
-        : s.kind === "getter"
-          ? bindingReturn(bindingPropType(desc, name))
-          : undefined;
+    const returns: TypeRef | undefined =
+      s.kind === "constructor"
+        ? { className: desc.name }
+        : s.kind === "method"
+          ? bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
+          : s.kind === "getter"
+            ? bindingReturn(bindingPropType(desc, name))
+            : undefined;
     const description = s.description || docSummary(doc?.members.get(s.signature)?.body);
     return {
       name,
-      kind: s.kind,
+      kind: s.kind === "operator" ? "method" : s.kind,
       isStatic: s.isStatic,
       display: s.display,
       typed: s.typed,
@@ -266,7 +271,7 @@ export function bindingLangClass(
   const superclass = desc.kind !== "service" && desc.extends ? desc.extends.name : "Object";
   return {
     name: desc.name,
-    origin: "desktop",
+    origin,
     superclass,
     description: desc.description,
     members,

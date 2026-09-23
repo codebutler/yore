@@ -23,17 +23,15 @@ import { column, row } from "./flowboxes.ts";
 import type { ControlType } from "./types.ts";
 
 export type {
+  AnyControlInstance,
   BuildContext,
-  CallResult,
-  ControlInstance,
   ControlMode,
   ControlType,
   EventSpec,
-  MethodSpec,
   PropSpec,
   PropValue,
 } from "./types.ts";
-export { COMMON_PROPS, FONT_KEYS, VISUAL_METHODS, commonDefaults, dragEvents } from "./types.ts";
+export { FONT_KEYS } from "./types.ts";
 
 /** Toolbox order — VB6's, for the controls Wrench has. */
 export const CONTROL_TYPES: readonly ControlType[] = [

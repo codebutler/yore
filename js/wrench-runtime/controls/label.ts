@@ -1,60 +1,66 @@
 // Label — VB6's static text control, on the toolkit `Label`.
 
-import { Label, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
+import {
+  Label as LabelWidget,
+  foregroundColor,
+  transparentColor,
+} from "../../../sdk/gui/toolkit.ts";
+import { NAME, defineClass } from "../../wren/bindings/define.ts";
+import {
+  MOUSE_EVENTS,
+  VisualControl,
+  boolProp,
+  enumProp,
+  made,
+  textProp,
+  wrenchEvent,
+} from "../model/control.ts";
+import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
 import { paintCaption } from "./mnemonic.ts";
-import {
-  COMMON_PROPS,
-  MOUSE_EVENTS,
-  alignmentSpec,
-  booleanSpec,
-  textSpec,
-  commonDefaults,
-  type ControlType,
-} from "./types.ts";
+import { ALIGNMENT, control } from "./types.ts";
 
-export const label: ControlType = {
+export const Label = defineClass("Label", {
+  description: "Text the user reads: a caption, a result, an access key for the next control.",
+  extends: VisualControl,
+  constructors: { new: made("label", "Label") },
+  props: {
+    text: textProp(
+      "Text",
+      "The text displayed in the label. Line breaks are kept. An & before a letter makes it an access key that moves the focus to the next control in Tab order.",
+      { multiline: true, default: NAME },
+    ),
+    alignment: enumProp("Alignment", "How the text is aligned inside the label.", ALIGNMENT),
+    useMnemonic: boolProp(
+      "UseMnemonic",
+      "Whether an & in the text marks an access key. Off shows every & as written.",
+      true,
+    ),
+  },
+  events: {
+    Click: wrenchEvent(Event, "The user clicked the label."),
+    DblClick: wrenchEvent(Event, "The user double-clicked the label."),
+    ...MOUSE_EVENTS,
+  },
+});
+
+export const label = control(Label, {
   type: "label",
-  label: "Label",
   icon: "wrench-label",
   namePrefix: "Label",
   defaultSize: { width: 100, height: 20 },
   minSize: { width: 10, height: 10 },
-  props: [
-    ...COMMON_PROPS,
-    textSpec(
-      "The text displayed in the label. Line breaks are kept. An & before a letter makes it an access key that moves the focus to the next control in Tab order.",
-      true,
-    ),
-    alignmentSpec("How the text is aligned inside the label."),
-    booleanSpec(
-      "useMnemonic",
-      "UseMnemonic",
-      "Whether an & in the text marks an access key. Off shows every & as written.",
-    ),
-  ],
   mnemonic: true,
-  events: [
-    { name: "Click", params: [], description: "The user clicked the label." },
-    { name: "DblClick", params: [], description: "The user double-clicked the label." },
-    ...MOUSE_EVENTS,
-  ],
   accessKeyFocusesNext: true,
-  defaultProps: (name) => ({
-    ...commonDefaults(name),
-    text: name,
-    alignment: "left",
-    useMnemonic: true,
-  }),
   build: (mode, props) => {
-    const widget = new Label().fill().overflow("hidden").preWrap().lineHeight(1.2);
+    const widget = new LabelWidget().fill().overflow("hidden").preWrap().lineHeight(1.2);
     const look = appearance(widget, {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
     let shown: string | null = null;
-    return controlInstance(
+    return controlInstance<typeof Label>(
       widget,
       props,
       (values) => {
@@ -79,4 +85,4 @@ export const label: ControlType = {
       },
     );
   },
-};
+});

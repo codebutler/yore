@@ -39,6 +39,8 @@ import {
   tokenSplices,
 } from "../../yorelink/text-diff.ts";
 import { renameFormClass } from "../../wrench-runtime/code-model.ts";
+import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
+import { nameKeys } from "../../wrench-runtime/controls/types.ts";
 import {
   absoluteRect,
   menuRecord,
@@ -676,11 +678,12 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
   };
 }
 
-/** A new control's text is its name (Button3); follow the rename while
- *  it still is. */
+/** A new control's text is its name (Button3) — every prop its descriptor
+ *  starts as the name; follow the rename while it still is. */
 function renameText(c: ControlSpec, name: string): ControlSpec["props"] {
   const props = { ...c.props };
-  if (props.text === c.name) props.text = name;
+  const kind = CONTROL_TYPES.find((t) => t.type === c.type);
+  for (const key of kind ? nameKeys(kind.desc) : []) if (props[key] === c.name) props[key] = name;
   return props;
 }
 

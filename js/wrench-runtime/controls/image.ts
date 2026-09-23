@@ -3,47 +3,55 @@
 // module — which form-model's tests load — never touches storage at load).
 // An empty Image shows a dashed outline at design time, as VB6's does.
 
-import { Box, Image, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Image as ImageWidget,
+  foregroundColor,
+  transparentColor,
+} from "../../../sdk/gui/toolkit.ts";
+import { defineClass } from "../../wren/bindings/define.ts";
+import {
+  MOUSE_EVENTS,
+  VisualControl,
+  boolProp,
+  made,
+  pathProp,
+  wrenchEvent,
+} from "../model/control.ts";
+import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
-import {
-  COMMON_PROPS,
-  MOUSE_EVENTS,
-  booleanSpec,
-  commonDefaults,
-  type ControlType,
-} from "./types.ts";
+import { control } from "./types.ts";
 
-export const image: ControlType = {
+export const Image = defineClass("Image", {
+  description: "A picture from a file, fitted into the control or stretched to fill it.",
+  extends: VisualControl,
+  constructors: { new: made("image", "Image") },
+  props: {
+    picture: pathProp(
+      "Picture",
+      "The picture to show: type a file path, or browse for one with the button beside it.",
+    ),
+    stretch: boolProp(
+      "Stretch",
+      "Whether the picture is stretched to fill the control, or fitted inside it.",
+    ),
+  },
+  events: {
+    Click: wrenchEvent(Event, "The user clicked the picture."),
+    DblClick: wrenchEvent(Event, "The user double-clicked the picture."),
+    ...MOUSE_EVENTS,
+  },
+});
+
+export const image = control(Image, {
   type: "image",
-  label: "Image",
   icon: "image",
   namePrefix: "Image",
   defaultSize: { width: 100, height: 100 },
   minSize: { width: 10, height: 10 },
-  props: [
-    ...COMMON_PROPS,
-    {
-      key: "picture",
-      label: "Picture",
-      kind: "path",
-      description:
-        "The picture to show: type a file path, or browse for one with the button beside it.",
-    },
-    booleanSpec(
-      "stretch",
-      "Stretch",
-      "Whether the picture is stretched to fill the control, or fitted inside it.",
-    ),
-  ],
-  events: [
-    { name: "Click", params: [], description: "The user clicked the picture." },
-    { name: "DblClick", params: [], description: "The user double-clicked the picture." },
-    ...MOUSE_EVENTS,
-  ],
-  defaultProps: (name) => ({ ...commonDefaults(name), picture: "", stretch: false }),
   build: (mode, props) => {
-    const picture = new Image().fill();
+    const picture = new ImageWidget().fill();
     const widget = new Box().fill().relative().child(picture);
     const look = appearance(widget, {
       foreground: foregroundColor(),
@@ -68,7 +76,7 @@ export const image: ControlType = {
           if (at === generation) picture.source(null);
         });
     };
-    return controlInstance(
+    return controlInstance<typeof Image>(
       widget,
       props,
       (values) => {
@@ -88,4 +96,4 @@ export const image: ControlType = {
       },
     );
   },
-};
+});

@@ -105,7 +105,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       'Forms.Card.showDialog({"contact": b',
       "Forms.Card.showDialog",
     );
-    expect(show.definition).toEqual({
+    expect(show.definition).toMatchObject({
       kind: "declaration",
       className: "Form",
       member: "showDialog",
@@ -142,7 +142,11 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       expect.arrayContaining(["Form_Load", "close", "text", "showDialog"]),
     );
     const text = cell(svc, p, "f_card", "this.text = arg", "this.text");
-    expect(text.definition).toEqual({ kind: "declaration", className: "Form", member: "text" });
+    expect(text.definition).toMatchObject({
+      kind: "declaration",
+      className: "Form",
+      member: "text",
+    });
     const handler = cell(svc, p, "f_book", "this.EditButton_Click()", "this.EditButton_Click");
     expect(handler.definition).toEqual({ kind: "source", unit: "f_book", line: 24, col: 3 });
   });

@@ -17,20 +17,11 @@ import {
   type TypeRef,
 } from "../../wren/language/types.ts";
 import { handlerName } from "../../wrench-runtime/code-model.ts";
-import {
-  FORM_RUNTIME_PROPS,
-  MENU_RUNTIME_PROPS,
-  controlClass,
-  menuClass,
-  runtimeProps,
-  wrenchClasses,
-  type ModelClass,
-  type ModelMember,
-  type RuntimeProp,
-  type RuntimePropKind,
-} from "../../wrench-runtime/object-model.ts";
+import { controlClass, menuClass, wrenchClasses } from "../../wrench-runtime/object-model.ts";
+import { WRENCH_DESCRIPTORS } from "../../wrench-runtime/model/index.ts";
+import { bindingLangClass } from "../../wren/language/library.ts";
 import { eventObjects, menuObjects } from "../../wrench-runtime/prelude.ts";
-import { CONTROL_TYPES, controlType } from "../../wrench-runtime/controls/registry.ts";
+import { controlType } from "../../wrench-runtime/controls/registry.ts";
 import type { ProjectDoc } from "../../wrench-runtime/project-model.ts";
 
 /** Help documents Wrench's classes under this object model. */
@@ -46,77 +37,20 @@ export function parseControlRef(ref: string): { formId: string; controlId: strin
   return m ? { formId: m[1]!, controlId: m[2]! } : null;
 }
 
-/** The Wren class a run-time property reads as. */
-const PROP_CLASS: Record<RuntimePropKind, string> = {
-  string: "String",
-  number: "Num",
-  boolean: "Bool",
-  color: "String",
-  font: "Font",
-};
-
-/** Each Wrench class's property types, by property name. */
-function propTypes(): Map<string, Map<string, string>> {
-  const types = (props: readonly RuntimeProp[]) =>
-    new Map(props.map((p) => [p.key, PROP_CLASS[p.kind]]));
-  return new Map([
-    ["Form", types(FORM_RUNTIME_PROPS)],
-    ["Menu", types(MENU_RUNTIME_PROPS)],
-    ...CONTROL_TYPES.map((t) => [t.label, types(runtimeProps(t.props))] as const),
-  ]);
-}
-
-function modelMember(cls: string, m: ModelMember, types?: ReadonlyMap<string, string>): LangMember {
-  const name = m.kind === "event" ? m.signature.replace(/\(.*$/, "") : m.name;
-  // `Button.new()` makes a Button.
-  const constructs = m.isStatic && m.name === "new";
-  const returns = constructs ? cls : m.kind === "property" ? types?.get(m.name) : undefined;
-  return {
-    name,
-    kind: constructs
-      ? "constructor"
-      : m.kind === "property"
-        ? "getter"
-        : m.kind === "event"
-          ? "event"
-          : m.kind === "constant"
-            ? "constant"
-            : "method",
-    isStatic: Boolean(m.isStatic || m.kind === "constant"),
-    display: m.kind === "constant" ? `${m.name} = ${m.value}` : m.signature,
-    ...(m.readOnly ? { typed: `${m.signature} (read-only)` } : {}),
-    ...(m.description ? { description: m.description } : {}),
-    ...(returns ? { returns: { className: returns } } : {}),
-    definition: { kind: "declaration", className: cls, member: name },
-  };
-}
-
-/** Where the model's classes inherit (the prelude declares `KeyEvent is
- *  Event`, …); everything else is an Object. */
-const MODEL_SUPERCLASS: Readonly<Record<string, string>> = {
-  KeyEvent: "Event",
-  MouseEvent: "Event",
-  DragEvent: "Event",
-};
-
-function modelClass(cls: ModelClass, types?: ReadonlyMap<string, string>): LangClass {
-  return {
-    name: cls.name,
-    origin: "model",
-    superclass: MODEL_SUPERCLASS[cls.name] ?? "Object",
-    description: cls.description,
-    members: cls.members.map((m) => modelMember(cls.name, m, types)),
-    help: { wrenClass: cls.name, objectModel: WRENCH_OBJECT_MODEL },
-    definition: { kind: "declaration", className: cls.name },
-    library: "Wrench object model",
-  };
-}
-
-/** Wrench's run-time classes: `Form`, every control type, `Menu` and the
- *  library. */
+/** Wrench's run-time classes, from the binding descriptors the prelude
+ *  emits and the runtime dispatches (model/*.ts, each control's class):
+ *  Form, Control and every control type, Menu, the Event family and the
+ *  library. Inheritance, typed properties and constructors come with them.
+ *  Help documents the ones a program names (not Control's bases). */
 export function wrenchLangClasses(): LangClass[] {
-  const types = propTypes();
-  return wrenchClasses().map((cls) => modelClass(cls, types.get(cls.name)));
+  const documented = new Set(wrenchClasses().map((c) => c.name));
+  return WRENCH_DESCRIPTORS.map((desc) => ({
+    ...bindingLangClass(desc, null, "model"),
+    ...(documented.has(desc.name)
+      ? { help: { wrenClass: desc.name, objectModel: WRENCH_OBJECT_MODEL } }
+      : { help: undefined }),
+    library: "Wrench object model",
+  }));
 }
 
 /** `Forms`: each form of the project by its class name. */
@@ -207,7 +141,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
             name: m.name,
             type: { className: "Menu" },
             detail: `${m.name}: Menu`,
-            description: `${menuClass(m.name).description} On ${f.doc.form.name}.`,
+            description: `${menuClass().description} On ${f.doc.form.name}.`,
             definition: { kind: "provider", ref: controlRef(f.id, m.id) },
           });
         }

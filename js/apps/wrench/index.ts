@@ -50,7 +50,6 @@ import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
 import type { HelpRef } from "../../wren/language/types.ts";
 import { scriptClassFor } from "../../scripting/dictionary.ts";
-import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
 import { handlerWarnings, preludeForms, preludeSource } from "../../wrench-runtime/prelude.ts";
 import {
   startRun,
@@ -644,9 +643,8 @@ export function create() {
         // `Printer` resolve as they will at run time. It re-validates
         // whenever the controls change.
         checker: createWrenChecker(async () => {
-          const types = CONTROL_TYPES.map((t) => t.type);
           const forms = preludeForms(store.snapshot().forms);
-          return `${await loadStdlib()}\n${preludeSource(forms, types)}`;
+          return `${await loadStdlib()}\n${preludeSource(forms)}`;
         }),
         publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
         // A handler-shaped method nothing calls (M1.1): a warning at its line.

@@ -79,4 +79,11 @@ export const SAMPLES: readonly SampleEntry[] = [
       "Resize the window: a Row toolbar stretches, anchored notes grow, a Column keeps to the right edge, and Form_Resize reports the size.",
     icon: "expand",
   },
+  {
+    file: "drag-and-drop.wrench",
+    title: "Drag and Drop",
+    description:
+      "Drag fruit between two lists (DragOver lights the target), drag a note across the form, and drop files from Filer to list their paths.",
+    icon: "square-dashed-cursor",
+  },
 ];

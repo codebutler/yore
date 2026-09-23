@@ -218,6 +218,7 @@ export const ICON_ASSETS = {
   "keyboard-music": "img/icons/pixelarticons/keyboard-music.svg",
   square: "img/icons/pixelarticons/square.svg",
   "square-cursor": "img/icons/pixelarticons/square-cursor.svg",
+  "square-dashed-cursor": "img/icons/pixelarticons/square-dashed-cursor.svg",
   moon: "img/icons/pixelarticons/moon.svg",
   power: "img/icons/pixelarticons/power.svg",
   modem: "img/icons/pixelarticons/modem.svg",

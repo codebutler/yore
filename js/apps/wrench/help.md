@@ -454,6 +454,43 @@ class Book is Form {
 - Closing a form's window runs its `Form_Unload`; **End** closes every
   window at once; closing the designer ends its run.
 
+## Drag and drop
+
+A control can be dragged onto another control or the form, as in VB6.
+
+- **DragMode** says how a drag starts. **Manual** (the default): the control
+  drags only when code calls its `drag()` method, usually in its MouseDown:
+  `List1_MouseDown(button, shift, x, y) { List1.drag() }`. **Automatic**:
+  pressing the control starts a drag at once, and the control raises no
+  Click or Mouse events of its own (a plain click on it is a drop on
+  itself).
+- While it drags, a dashed outline of the control follows the pointer — or
+  its **DragIcon**, a picture path, drawn 32×32 under the pointer.
+- The control under the pointer hears `DragOver(source, x, y, state)`:
+  `state` is `Drag.enter` as the drag arrives, `Drag.over` as it moves and
+  `Drag.leave` as it goes. Letting go raises `DragDrop(source, x, y)` on the
+  control (or the form) under the pointer. `source` is the dragged control's
+  object — `source.name`, `source is ListBox`, `source.item(source.listIndex)`
+  — and `x`/`y` are pixels from the target's top-left. The form's own
+  `Form_DragDrop` / `Form_DragOver` hear drops on its background; a Shape or
+  Line lets a drop through to what is under it.
+- `drag(Drag.end)` drops it where the pointer is now; `drag(Drag.cancel)`
+  stops without a drop (what it was over hears `Drag.leave`). `drag()`
+  called when no mouse button is down makes a drag that follows the pointer
+  until the next click.
+- Mouse events stop while a drag runs, and a drag stays on its own form: a
+  control on another form is not a target.
+
+**Files from Filer.** Turn on **AcceptFiles** (a form property, and one on
+each control) and files dragged from Filer can be dropped there while the
+program runs: `FilesDropped(paths, x, y)` gets the list of their full paths.
+A control whose AcceptFiles is on takes the drops that land on it; drops
+anywhere else go to the form, if it accepts them. Files dragged in from
+outside the browser are not accepted (they have no path here yet).
+
+The **Drag and Drop** sample shows all three: two lists that trade fruit, a
+note to drag around the form, and a list of dropped files.
+
 ## Timer and CommonDialog
 
 Two Toolbox items are components: they sit on the form as a small tile at
@@ -574,7 +611,9 @@ contact, and the contacts saved in Documents so they are there next run),
 it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
 nine Labels are the cells, a Shape frames the result) and **Resizable
 Notes** (resize the window: a Row toolbar stretches, the anchored notes
-grow, a Column keeps to the right edge, and Form_Resize reports the size).
+grow, a Column keeps to the right edge, and Form_Resize reports the size)
+and **Drag and Drop** (drag fruit between two lists, drag a note across the
+form, drop files from Filer to list their paths).
 
 ## Panels
 

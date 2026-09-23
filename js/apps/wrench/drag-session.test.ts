@@ -69,7 +69,7 @@ test("the ghost keeps the grab point; a DragIcon centres on the pointer", () => 
     left: 190,
     top: 145,
   });
-  expect(
-    ghostOrigin({ x: 200, y: 150 }, { x: 10, y: 5 }, { width: 32, height: 32 }, true),
-  ).toEqual({ left: 184, top: 134 });
+  expect(ghostOrigin({ x: 200, y: 150 }, { x: 10, y: 5 }, { width: 32, height: 32 }, true)).toEqual(
+    { left: 184, top: 134 },
+  );
 });

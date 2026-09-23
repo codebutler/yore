@@ -1,0 +1,114 @@
+js/wren/vm-worker.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 66-67,69,71-72
+sdk/platform/code-editor.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 7,23-24,90-91,106-107,230-235
+js/wren/main.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 3-9,52-53,56-59,102-108,230-239
+js/wren/types.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 1-16,30-31,71,75-83,160-161,163-165,179-205,224-227
+js/apps/scribe/index.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 57,214
+js/apps/wrench/help.md
+  s_6f9d603e8b561e::t_e12e6995c54a86 256-258,263-264,437-441,443-444,462-511
+  s_6f9d603e8b561e::t_8dfde9a62c3c8f 678-679,691
+sdk/gui/widgets/code-editor.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 8,11,30-31,49-53,112-115,126-146,294-304
+sdk/gui/toolkit.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 352,356
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_6f9d603e8b561e::t_e12e6995c54a86 130-131,137,143,670,679,1251-1309,1438-1439
+blog/2026-09-23-wrench-debugger.md
+  s_6f9d603e8b561e::t_e12e6995c54a86 1-196
+js/wren/debug-engine.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 1-3,9-13,16,19,21,23-26,30-31,33,35-36,49-60,63,66-72,80,82-84,90-117,122,124-125,129-131,133,143-151,156-158,174-260,281-299,303-328
+js/apps/wrench/debug-view.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 1-234
+js/apps/wrench/view.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 15-18,99-107,137-138,159-176,212-215,225-233,242-245,306-307,309-312,343-440,926,942-961,975,980,1480-1492,1553-1566,1593-1595,1604-1624,1766-1767,1811-1816,1826,1880-1881
+sdk/platform/code-editor-vendor.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 82,85,87,380-394,494-551,650-652,670-672,773-849,940-953,956,994-997,1000,1100-1105,1151
+js/wren/index.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 29,31-33,48,140,164-172,195-199,210-213,218-220
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_6f9d603e8b561e::t_e12e6995c54a86 98,100
+js/apps/wrench/runtime.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 56-65,90-99,208-259,269-270,298-304,495-498,1203,1212-1216,1255-1260,1698,1701,1707-1710,1715,1727-1757,1771,1788-1799,1860-1861,1896-2064,2127,2141,2185-2187,2222
+js/apps/wrench/code-view.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 10-12,73-91,110-113,307-309,354-408,506-507
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_6f9d603e8b561e::t_e12e6995c54a86 28,53,185-186,220
+js/apps/scribe/view.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 70-71,304
+js/apps/text/view.test.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 61-62
+js/apps/wrench/view.test.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 2-3,50,64,76-86,148-160,635-654
+  s_6f9d603e8b561e::t_0715a369574e50 655-656
+js/wren/worker-client.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 4,6,9,11-12,14-15,20,32,60,62-64,87,152-158,172-224,231-273,321-322
+.claude/rules/gui-apps.md
+  s_6f9d603e8b561e::t_e12e6995c54a86 382-386,734
+js/wren/debug-stopped.test.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 1-403
+js/apps/wrench/store.test.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 419-434,500
+js/apps/wrench/index.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 37-44,97-100,327-328,442-443,471-472,496-497,536-537,539,571-613,617,625,627,831-834,836,891,922-925,929,951-956,959-962,977
+sdk/gui/widgets/dock-layout.test.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 1440-1468
+sdk/platform/renderer/code-editor-contract.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 64-81,106-110,117-119
+sdk/platform/renderer/types.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 19,172,176,1416-1417,1874-1885
+js/apps/wrench/debug-model.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 1-190
+js/apps/scribe/store.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 315-321
+js/wren/worker-protocol.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 3,12-14,29-31
+js/apps/wrench/debug-model.test.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 1-121
+sdk/platform/renderer/dom-renderer.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 3284-3289
+js/apps/wrench/store.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 319,324-357,379-380
+sdk/gui/widgets/dock-layout.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 376-381,429-434,437-439
+sdk/platform/code-editor-vendor.test.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 18-68
+sdk/gui/widget-kernel.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 369-370,700-712
+  s_6f9d603e8b561e::t_9704415a5df501 713
+docs/wren-debugger.md
+  s_6f9d603e8b561e::t_e12e6995c54a86 1,4-7,16,32-42,82-83,111-161,171-185,190-200,216-218,287-297
+js/wren/debug-protocol.ts
+  s_6f9d603e8b561e::t_e12e6995c54a86 10-16,23-25,42-44,46,53,62-76,79-146,160-161
+vendor/wren-docs/SOURCE.md
+  s_6f9d603e8b561e::t_7e7f43b1ba0ef6 7
+vendor/wren-docs/fetch.sh
+  s_6f9d603e8b561e::t_401a6af2877e97 22
+vendor/wren/SOURCE.md
+  s_6f9d603e8b561e::t_c6868c5502b772 6,12-13,18-19,24-28,34
+vendor/wren/build.sh
+  s_6f9d603e8b561e::t_4e4d89fe8a952e 27,72,130-134
+vendor/wren/wren.mjs
+  s_6f9d603e8b561e::t_41631140af2b10 2
+vendor/wren/wren_host.c
+  s_6f9d603e8b561e::t_71ac4844039158 69-89,95,111-112,214,238,259,271,273-275,279-286,288,329-358,390-397,552-563,565,572,574-575,603-784
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d88998f452a5b49d0a98d39ed9716ef68aab6d33",
+  "prompts": {},
+  "sessions": {
+    "s_6f9d603e8b561e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c65054ca-a022-45b2-b177-1502195780e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

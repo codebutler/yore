@@ -31,7 +31,7 @@ export const DEFAULT_PAGE_SETUP: PageSetup = { orientation: "portrait", margin: 
 
 export const ORIENTATIONS: readonly PageOrientation[] = ["portrait", "landscape"];
 export const MARGINS: readonly { readonly value: PageMargin; readonly label: string }[] = [
-  { value: "normal", label: "Normal (¾ inch)" },
+  { value: "normal", label: "Normal (0.75 inch)" },
   { value: "narrow", label: "Narrow (0.4 inch)" },
   { value: "none", label: "None" },
 ];

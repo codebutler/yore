@@ -207,5 +207,50 @@ assert.equal(
 );
 results.push("countdown: InputBox → Timer counts down → MsgBox Yes/No");
 
+// Print Demo: printing is HELD (yore.print.hold) so the browser's print dialog
+// never opens under automation; the held print document is inspected, then
+// released.
+evaluate(() => {
+  localStorage["yore.print.hold"] = "1";
+  return true;
+});
+await start("print-demo.wrench");
+function printedText() {
+  // What a held print shows: the text under the print target.
+  const texts = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if (child.classList?.contains("yore-print-target")) texts.push(child.textContent);
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(document);
+  return texts.join("\n");
+}
+await click("Print List");
+assert.equal(
+  evaluate(() => window.yorePrint?.held() === true),
+  true,
+  "the Printer job is held",
+);
+const listing = evaluate(printedText);
+assert.match(listing, /Shopping List/, `the Printer document: ${listing}`);
+assert.match(listing, /Page 2: the list as typed/, "newPage() starts page 2");
+evaluate(() => window.yorePrint.release());
+await click("Print Form");
+assert.equal(
+  evaluate(() => window.yorePrint?.held() === true),
+  true,
+  "printForm is held",
+);
+assert.match(evaluate(printedText), /Print the form|Sent the form/, "printForm prints the form");
+evaluate(() => {
+  window.yorePrint.release();
+  delete localStorage["yore.print.hold"];
+  return true;
+});
+results.push("print-demo: Printer.endDoc prints two pages, Me.printForm prints the form (held)");
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

@@ -44,4 +44,11 @@ export const SAMPLES: readonly SampleEntry[] = [
       "InputBox asks for seconds, a Timer counts down, and a MsgBox with an icon says time's up.",
     icon: "bomb",
   },
+  {
+    file: "print-demo.wrench",
+    title: "Print Demo",
+    description:
+      "Me.printForm() prints the form as it looks; the Printer object prints the list as a two-page document.",
+    icon: "printer",
+  },
 ];

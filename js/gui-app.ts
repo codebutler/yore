@@ -445,6 +445,7 @@ export interface ToolkitAdHocWindowOpts {
   noClose?: boolean;
   noMinimize?: boolean;
   noMaximize?: boolean;
+  noCollapse?: boolean;
   noTitlebar?: boolean;
   dragAnywhere?: boolean;
   noActivate?: boolean;

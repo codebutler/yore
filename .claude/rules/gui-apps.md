@@ -835,11 +835,17 @@ the two consumers.
   `background-color` and every mask-tinted `.px-*` icon disappears), and adds
   the fragmentation rules (`break-inside: avoid` on rows/list items,
   `thead` repeats, headings stick to their content). A tall subtree paginates.
-- **Dark mode prints dark-on-white.** The sheet re-points the theme tokens at
-  the LIGHT palette for the current accent, regenerated from
-  `theme-palette.ts` — not a hand-rolled palette. The renderer emits token
-  colours as `rgb(var(--c-fg) / α)`, so this reaches every widget; a widget
-  that hard-codes a literal RGB keeps it.
+- **Everything prints black on white, whatever the theme.** The sheet
+  re-points the THEME tokens at ink and paper — foreground and accent (text,
+  borders, rules, selection washes) black, window/button/input surfaces
+  white, `color-scheme: light` so `light-dark()` pairs pick their light
+  side; the status tokens (danger, warning, success, share) keep their
+  light-theme inks. The renderer emits token colours as
+  `rgb(var(--c-fg) / α)`, so this reaches every widget. A colour the program
+  chose itself — a literal `hexColor`, a Wrench form's BackColor/ForeColor, a
+  swatch — prints as chosen, and so do images and canvas pixels. Pick a
+  theme token when you mean "the theme's colour", a literal when you mean
+  that colour on paper too.
 - **Nothing is cloned or captured**, so a field's current value, a canvas's
   pixels and a list scrolled past its window all print as shown — and the live
   UI is untouched (the rules exist only inside `@media print`; measured at 0

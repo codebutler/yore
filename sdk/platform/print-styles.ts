@@ -20,17 +20,21 @@
 // plain stylesheet rule.
 //
 // CLAUDE.md's one sanctioned hard-coded-colour exception is a print
-// stylesheet. Rather than hand-rolling one, `lightPaletteCss` regenerates the
-// LIGHT theme tokens from `theme-palette.ts` (the same source the shipped
-// `css/theme-colors.css` is generated from) and pins them for the duration of
-// the print, so a desktop in dark mode still prints dark-on-white without any
-// app knowing about it. Inline colours the renderer emits are
-// `rgb(var(--c-fg) / α)` expressions (see `color()` in dom-renderer.ts), so
-// re-pointing the variables is enough; a widget that hard-codes a literal RGB
-// keeps that literal.
+// stylesheet, and it says what that sheet does: black on white. So for the
+// duration of a print `printPaletteCss` re-points the THEME tokens — every
+// accent, light or dark desktop — at ink and paper: foreground and accent
+// (text, borders, rules, selection washes) black, the window/button/input
+// surfaces white. The renderer emits theme colours as `rgb(var(--c-fg) / α)`
+// expressions (see `color()` in dom-renderer.ts), so re-pointing the
+// variables reaches every widget. What the program chose itself is left
+// alone: a literal colour (a Wrench form's BackColor/ForeColor, a colour
+// swatch, a chart series), an image and a canvas's pixels print as they are.
+// The status tokens (warning, success, danger, share) keep their light-theme
+// inks — they carry meaning, and are already dark-on-white. `color-scheme`
+// is pinned to light so `light-dark()` pairs pick their light side too.
 
 import type { PrintOptions } from "./renderer/types.ts";
-import { ACCENT_IDS, themePalette, themeSurfaces, type AccentId } from "./theme-palette.ts";
+import { THEME_PALETTES } from "./theme-palette.ts";
 
 /** On every ancestor of the printed subtree, up to and including `<body>`. */
 export const PRINT_PATH_CLASS = "yore-print-path";
@@ -61,42 +65,31 @@ export function printPageCss(setup: PrintOptions): string {
 }
 
 const triplet = (value: readonly number[]): string => value.join(" ");
-const hex = (value: readonly number[]): string =>
-  `#${value.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 
-function accentVars(accent: AccentId): string {
-  const palette = themePalette("light", accent);
-  const surfaces = themeSurfaces("light", accent);
-  return [
-    `--c-accent: ${triplet(palette.accent.rgb)}`,
-    `--c-fg: ${triplet(palette.foreground.rgb)}`,
-    `--c-bg: ${triplet(palette.background.rgb)}`,
-    `--c-warn: ${triplet(palette.warning.rgb)}`,
-    `--c-share: ${triplet(palette.share.rgb)}`,
-    `--c-success: ${triplet(palette.success.rgb)}`,
-    `--c-danger: ${triplet(palette.danger.rgb)}`,
-    `--bg-window: ${hex(surfaces.window)}`,
-    `--bg-button: ${hex(surfaces.button)}`,
-    `--bg-input: ${hex(surfaces.input)}`,
-    `--bg-scroll-track: ${hex(surfaces.scrollTrack)}`,
-  ]
-    .map((line) => `  ${line};`)
-    .join("\n");
-}
-
-/** Light-theme token overrides for every accent, scoped to the printing root.
+/** Ink-and-paper token overrides, scoped to the printing root.
  *
  *  Specificity matters: the dark-mode block in `css/theme-colors.css` is
  *  `:root[data-accent="x"]` (0-2-0) inside `@media (prefers-color-scheme:
- *  dark)`, so the per-accent override here is written `html.<class>[data-accent]`
- *  (0-2-1) and the default `html.<class>` (0-1-1) — both win without
- *  `!important`. */
-export function lightPaletteCss(docClass: string): string {
-  const base = `html.${docClass} {\n${accentVars("blue")}\n}`;
-  const perAccent = ACCENT_IDS.filter((id) => id !== "blue").map(
-    (id) => `html.${docClass}[data-accent="${id}"] {\n${accentVars(id)}\n}`,
-  );
-  return [base, ...perAccent].join("\n");
+ *  dark)`, and `color-scheme: light dark` sits on `:root` (0-1-0). The
+ *  `html.<class>[data-accent]` selector (0-2-1) and plain `html.<class>`
+ *  (0-1-1) both win without `!important`. */
+export function printPaletteCss(docClass: string): string {
+  const status = THEME_PALETTES.light.colors;
+  const vars = [
+    "color-scheme: light",
+    "--c-fg: 0 0 0",
+    "--c-accent: 0 0 0",
+    "--c-bg: 255 255 255",
+    "--bg-window: #fff",
+    "--bg-button: #fff",
+    "--bg-input: #fff",
+    "--bg-scroll-track: #fff",
+    `--c-warn: ${triplet(status.warning)}`,
+    `--c-share: ${triplet(status.share)}`,
+    `--c-success: ${triplet(status.success)}`,
+    `--c-danger: ${triplet(status.danger)}`,
+  ];
+  return `html.${docClass}, html.${docClass}[data-accent] {\n${vars.map((line) => `  ${line};`).join("\n")}\n}`;
 }
 
 // Everything the path must forget so a clipped, absolutely-positioned,
@@ -164,7 +157,7 @@ function fragmentationCss(prefix: string): string {
   ).join("\n");
 }
 
-/** The document-level sheet: light tokens, the sibling mask, and `@page`.
+/** The document-level sheet: ink-and-paper tokens, the sibling mask, and `@page`.
  *  Injected into `<head>` once per `PRINT_STYLE_ID`; the `@page` block is the
  *  only part that varies per call, so it is appended separately. */
 export function printSubtreeDocumentCss(): string {
@@ -172,7 +165,7 @@ export function printSubtreeDocumentCss(): string {
   const path = PRINT_PATH_CLASS;
   const target = PRINT_TARGET_CLASS;
   return `@media print {
-${lightPaletteCss(doc)}
+${printPaletteCss(doc)}
 html.${doc}, html.${doc} body {
   background: #fff !important;
   overflow: visible !important;

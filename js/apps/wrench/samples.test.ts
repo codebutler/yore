@@ -329,7 +329,8 @@ describe("Drag and Drop", () => {
     const byName = (name: string) => doc.controls.find((c) => c.name === name)!;
     for (const name of ["Fruit", "Basket", "Sticker"])
       expect(byName(name).props.draggable).toBe(true);
-    for (const name of ["Fruit", "Basket", "Files"]) expect(byName(name).props.allowDrop).toBe(true);
+    for (const name of ["Fruit", "Basket", "Files"])
+      expect(byName(name).props.allowDrop).toBe(true);
     const sample = await run(doc);
     const ref = (name: string) => ({ control_: byName(name).id });
     const at = (name: string) => (name === "Form" ? { form_: "f_1" } : ref(name));

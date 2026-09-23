@@ -21,7 +21,12 @@ const fixture = () => {
   };
   let throwInput = false;
   let inputCallback = () => {};
-  const control: ControlState = { value: "50", min: 0, max: 100, step: 1 };
+  const control: { -readonly [K in keyof ControlState]: ControlState[K] } = {
+    value: "50",
+    min: 0,
+    max: 100,
+    step: 1,
+  };
   const controller = new MountedSliderController(1, {
     current: () => true,
     eligible: () => true,
@@ -64,6 +69,7 @@ const fixture = () => {
     input,
     hooks,
     controller,
+    control,
     setTarget: (value: MountedSliderController) => {
       targetController = value;
     },
@@ -188,4 +194,24 @@ test("reentrant native preparation preserves a newer same-key correlation", () =
   expect(() => input.key(1, arrow(), { type: "ignored" }, false, hooks)).toThrow("prepare failed");
   expect(input.pendingKeyCount).toBe(1);
   expect(input.endKey(1, "ArrowRight")).toBe(newer);
+});
+
+test("a declared page step runs Page keys through shared policy even on a native peer", () => {
+  const { input, hooks, control } = fixture();
+  hooks.keyExecutor = () => "native-peer";
+  const prepared: string[] = [];
+  hooks.prepareKey = (_id, _operation, key, phase) => void prepared.push(`${key}:${phase}`);
+  const page = (kind: "down" | "up") => ({ ...arrow(), key: "PageUp", code: "PageUp", kind });
+  // Without one, the native range pages itself.
+  input.key(1, page("down"), { type: "ignored" }, false, hooks);
+  input.key(1, page("up"), { type: "ignored" }, false, hooks);
+  expect(prepared).toEqual(["PageUp:down", "PageUp:up"]);
+  expect(control.value).toBe("50");
+  prepared.length = 0;
+  control.pageStep = 25;
+  const down = input.key(1, page("down"), { type: "ignored" }, false, hooks);
+  expect(down?.nativeDefault).toBe("suppress");
+  expect(control.value).toBe("75");
+  input.key(1, page("up"), { type: "ignored" }, false, hooks);
+  expect(prepared).toEqual([]);
 });

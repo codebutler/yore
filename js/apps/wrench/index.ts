@@ -22,7 +22,15 @@ import { frontmostAppWindow, mountToolkitInstanceWindow, onAppWindowClose } from
 import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../document-window.ts";
 import { alertDialog, customDialog } from "../../dialog.ts";
 import { storage } from "../../app-state.ts";
-import { signal } from "../../../sdk/gui/reactive.ts";
+import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
+import { APPS } from "../../app-registry.ts";
+import { createWrenChecker } from "../../wren/compile-check.ts";
+import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
+import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { CONTROL_TYPES } from "./controls/registry.ts";
+import { preludeSource } from "./prelude.ts";
+import { startRun, type RunHandle, type RunState } from "./runtime.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
@@ -52,6 +60,11 @@ interface WrenchEntry {
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   unlistenEdit: (() => void) | null;
+  /** This designer's one Run, while it lives. */
+  run: RunHandle | null;
+  runState: Signal<"idle" | RunState>;
+  /** Live compile checks while typing; a Run's marks between edits. */
+  diagnostics: ReturnType<typeof createLiveDiagnostics>;
 }
 
 const wrenchWindowInstanceKey = createWindowInstanceKey<WrenchEntry>("wrench");
@@ -123,6 +136,27 @@ export function create() {
   const clipboard = memoryClipboard();
   const settings = signal<WrenchSettings>(readSettings());
   const formatToolbar = signal(storage.getBool(FORMAT_TOOLBAR_KEY, true));
+  // The Wren stdlib + scriptable apps, for the code editor's completion (and
+  // the stdlib source the compile checks declare). Loaded once, on demand.
+  const libraryScope = signal<readonly CodeEditorCompletionSymbol[]>([]);
+  let stdlibSource: Promise<string> | null = null;
+  function loadStdlib(): Promise<string> {
+    return (stdlibSource ||= import("../../wren/stdlib.ts").then((m) => m.loadStdlibSource()));
+  }
+  let scopeLoading = false;
+  function loadLibraryScope(): void {
+    if (scopeLoading) return;
+    scopeLoading = true;
+    void loadStdlib()
+      .then((source) =>
+        libraryScope.set(buildCompletionScope(APPS as AppsRegistry, source).symbols),
+      )
+      .catch((error: unknown) => {
+        // Completion is a convenience: a failed fetch must not stop the IDE.
+        console.error("[wrench] completion scope unavailable:", error);
+        scopeLoading = false;
+      });
+  }
 
   const wrenchDocumentCfg: DocumentCfg = {
     type: "wrench",
@@ -136,6 +170,32 @@ export function create() {
     // The titlebar document menu is Wrench's only menu: panel visibility and
     // Reset Layout ride in it the way they do in Burst.
     extraMenuItems: (win: WinHandle) => [
+      { separator: true },
+      // VB6's Run menu, as rows of the one document menu.
+      {
+        label: "Start",
+        iconName: "play",
+        disabled: isRunning(entryOf(win)),
+        action: () => {
+          const entry = entryOf(win);
+          if (entry) run(entry);
+        },
+      },
+      {
+        label: "End",
+        iconName: "stop",
+        disabled: !isRunning(entryOf(win)),
+        action: () => entryOf(win)?.run?.end(),
+      },
+      {
+        label: "Restart",
+        iconName: "reload",
+        disabled: !isRunning(entryOf(win)),
+        action: () => {
+          const entry = entryOf(win);
+          if (entry) void restart(entry);
+        },
+      },
       { separator: true },
       { label: "Format", items: () => entryOf(win)?.view.formatMenuItems() ?? [] },
       {
@@ -167,6 +227,9 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("wrench", (win) => {
       const entry = entryOf(win);
       if (!entry || win?.app() !== "wrench") return;
+      // Closing the designer stops its run.
+      entry.run?.end();
+      entry.diagnostics.dispose();
       flushSave(entry);
       entry.unfollow?.();
       entry.unfollow = null;
@@ -232,6 +295,9 @@ export function create() {
         snap: () => settings.get().snapToGrid,
       });
     let winRef: WinHandle | null = null;
+    let entryRef: WrenchEntry | null = null;
+    const runState = cached?.runState ?? signal<"idle" | RunState>("idle");
+    loadLibraryScope();
 
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -251,7 +317,11 @@ export function create() {
         buildWrenchView(
           window,
           store,
-          viewOpts(() => winRef),
+          viewOpts(
+            () => winRef,
+            () => entryRef,
+            runState,
+          ),
         ),
     );
     winRef = win;
@@ -267,15 +337,45 @@ export function create() {
         saveTimer: null,
         unfollow: null,
         unlistenEdit: null,
+        run: null,
+        runState,
+        diagnostics: createLiveDiagnostics({
+          // The checker declares the stdlib and this form's generated object
+          // model, so `is Form`, `Text1` and `MsgBox` resolve as they will at
+          // run time. It re-validates whenever the controls change.
+          checker: createWrenChecker(async () => {
+            const types = CONTROL_TYPES.map((t) => t.type);
+            return `${await loadStdlib()}\n${preludeSource(store.doc.get().controls, types)}`;
+          }),
+          publish: (list) => view.setDiagnostics(list),
+          onFailure: (error) => console.warn("[wrench] compile check failed:", error),
+        }),
       };
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
+      entryRef = entry;
+      entry.diagnostics.edit(store.code.get());
       wireOwnerWindow(entry);
     }
     showWindowGroup(win);
   }
 
-  function viewOpts(winOf: () => WinHandle | null): WrenchViewOpts {
+  function viewOpts(
+    winOf: () => WinHandle | null,
+    entryOf: () => WrenchEntry | null,
+    runState: Signal<"idle" | RunState>,
+  ): WrenchViewOpts {
     return {
+      runState,
+      libraryScope,
+      onRun: () => {
+        const entry = entryOf();
+        if (entry) run(entry);
+      },
+      onEnd: () => entryOf()?.run?.end(),
+      onRestart: () => {
+        const entry = entryOf();
+        if (entry) void restart(entry);
+      },
       onHelp: () => void openHelp(),
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       pickPath: (_key, current) => pickPicture(current, winOf()),
@@ -336,9 +436,10 @@ export function create() {
   function wireOwnerWindow(entry: WrenchEntry): void {
     // The dirty flag drives the close prompt and the draft-promotion rules;
     // markDocumentEdited is idempotent, so every user edit may report.
-    entry.unlistenEdit = entry.store.onEdit(() => {
+    entry.unlistenEdit = entry.store.onEdit((doc) => {
       markDocumentEdited(entry.win);
       scheduleSave(entry);
+      entry.diagnostics.edit(doc.code);
     });
     // Document menu Undo/Redo → the store's model-level history (one step per
     // designer gesture / property commit).
@@ -369,11 +470,57 @@ export function create() {
         entry.win.title(pathLabel(newPath));
       },
       onGone: () => {
+        entry.run?.end();
         hideWindowGroup(entry.win);
         entry.unfollow?.();
         entry.unfollow = null;
       },
     });
+  }
+
+  // ── Run / End / Restart ────────────────────────────────────────────────
+  function isRunning(entry: WrenchEntry | undefined): boolean {
+    return entry?.run !== null && entry?.run !== undefined;
+  }
+
+  /** Start (F5). One run per designer window: a second Start raises it. */
+  function run(entry: WrenchEntry): void {
+    if (entry.run) {
+      const running = entry.run.window();
+      if (running) showWindowGroup(running);
+      return;
+    }
+    entry.view.dock.show("output");
+    entry.view.clearOutput();
+    const token = entry.diagnostics.beginRun();
+    entry.store.running.set(true);
+    let handle: RunHandle | null = null;
+    handle = startRun(entry.store.snapshot(), {
+      output: (line) => entry.view.output(line),
+      state: (state) => {
+        entry.runState.set(state);
+        if (state !== "ended") return;
+        entry.store.running.set(false);
+        if (entry.run === handle) entry.run = null;
+      },
+      diagnostics: (list) =>
+        entry.diagnostics.finishRun(
+          token,
+          list.map((d) => ({ ...d, severity: "error" as const })),
+        ),
+      showCode: (line) => entry.view.showCode(line),
+    });
+    // A run that ended before startRun returned (no class to run) is over.
+    if (handle.state() !== "ended") entry.run = handle;
+  }
+
+  async function restart(entry: WrenchEntry): Promise<void> {
+    const current = entry.run;
+    if (current) {
+      current.end();
+      await current.ended;
+    }
+    run(entry);
   }
 
   // ── Save ───────────────────────────────────────────────────────────────
@@ -419,6 +566,8 @@ export function create() {
     for (const win of liveWindows()) {
       const entry = entryOf(win);
       if (!entry) continue;
+      entry.run?.end();
+      entry.diagnostics.dispose();
       flushSave(entry);
       entry.unfollow?.();
       entry.unlistenEdit?.();

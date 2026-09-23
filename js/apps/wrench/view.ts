@@ -4,7 +4,10 @@
 // Color Palette (right) panels around a DocumentTabs center holding the
 // `Form1 [Design]` tab (a DesignSurface hosting REAL retained control widgets
 // under its capture layer, on an Artboard), and a status bar reading out the
-// selection's name + geometry. Format and edit commands come from one table
+// selection's name + geometry. F4 adds the `Form1 [Code]` tab (code-view.ts),
+// the Output panel (a Console), and Run / End / Restart on the first toolbar
+// row; while a Run is live the designer is read-only and says so.
+// Format and edit commands come from one table
 // (format.ts) whether they are reached from a toolbar, the designer's
 // right-click menu, or the document menu.
 // UI-only: every gesture and grid edit is a value event the store commits to
@@ -13,6 +16,8 @@
 import {
   Artboard,
   Box,
+  Console,
+  Notice,
   DesignSurface,
   DockLayout,
   DocumentTabs,
@@ -45,6 +50,8 @@ import {
   foregroundColor as fg,
   hexColor,
   windowColor as bgWindow,
+  type CodeEditorCompletionSymbol,
+  type CodeEditorDiagnostic,
   type DesignSize,
   type DocumentTab,
   type ReadSignal,
@@ -66,6 +73,9 @@ import { FORM_MIN, GRID, controlById } from "./form-model.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
 import { specsFor } from "./props.ts";
+import { buildCodeView, type CodeView } from "./code-view.ts";
+import { FORM_OBJECT } from "./code-model.ts";
+import type { RunOutput, RunState } from "./runtime.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
@@ -79,6 +89,13 @@ export interface WrenchViewOpts {
   settings: ReadSignal<WrenchSettings>;
   /** Whether the Format toolbar is shown (persisted by index.ts). */
   formatToolbar: Signal<boolean>;
+  /** This window's Run: "idle" before the first, then the runtime's states. */
+  runState: ReadSignal<"idle" | RunState>;
+  onRun: () => void;
+  onEnd: () => void;
+  onRestart: () => void;
+  /** Stdlib + scriptable-app completion symbols, loaded once. */
+  libraryScope: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
 }
 
 export interface WrenchViewHandle {
@@ -87,6 +104,14 @@ export interface WrenchViewHandle {
   surface: DesignSurface;
   tabs: DocumentTabs;
   grid: PropertyGrid;
+  code: CodeView;
+  /** Output panel: one line (errors carry their clickable source line). */
+  output(entry: RunOutput): void;
+  clearOutput(): void;
+  /** Editor marks (live compile checks, a Run's errors). */
+  setDiagnostics(list: readonly CodeEditorDiagnostic[]): void;
+  /** Show Code: the Code tab at a line. */
+  showCode(line: number): void;
   /** The Format submenu — shared by the designer's right-click menu and the
    *  titlebar document menu. */
   formatMenuItems(): MenuItem[];
@@ -95,33 +120,46 @@ export interface WrenchViewHandle {
 
 /** Toolbox left, Properties right, VB6-style; all closable and back from
  *  View. The Color Palette starts closed, as VB6's does, and opens under
- *  Properties. Output arrives with F4. */
+ *  Properties. Output sits under the document well and starts closed; the
+ *  first Run opens it. */
 const WRENCH_DEFAULT_LAYOUT = closePanel(
-  dockLayout(
-    dockSplit(
-      "x",
-      [
-        dockTabs(["toolbox"]),
-        dockCenter(),
-        dockSplit("y", [dockTabs(["properties"]), dockTabs(["palette"])], [3, 2]),
-      ],
-      [124, 1, 260],
+  closePanel(
+    dockLayout(
+      dockSplit(
+        "x",
+        [
+          dockTabs(["toolbox"]),
+          dockSplit("y", [dockCenter(), dockTabs(["output"])], [3, 1]),
+          dockSplit("y", [dockTabs(["properties"]), dockTabs(["palette"])], [3, 2]),
+        ],
+        [124, 1, 260],
+      ),
     ),
+    "palette",
   ),
-  "palette",
+  "output",
 );
 
 const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
 
 function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   const window = cx.window;
+  // The document well's active tab: "design" or "code".
+  const activeTab = signal<string | null>("design");
+  const running = computed(() => {
+    const state = opts.runState.get();
+    return state === "starting" || state === "running";
+  });
 
   // ── Actions (menus, keys and scripting all dispatch these) ───────────────
   cx.action("delete", () => store.deleteSelection());
   cx.action("select-all", () => store.selectAll());
   cx.action("pointer", () => store.pointerTool());
-  cx.action("undo", () => void store.history.undo());
-  cx.action("redo", () => void store.history.redo());
+  // Focus decides which undo a command drives: in the Code tab, the code
+  // editor's own history; in the designer, the model's.
+  const codeActive = () => activeTab.get() === "code";
+  cx.action("undo", () => (codeActive() ? code.undo() : void store.history.undo()));
+  cx.action("redo", () => (codeActive() ? code.redo() : void store.history.redo()));
   cx.action("cut", () => void store.cut());
   cx.action("copy", () => void store.copy());
   cx.action("paste", () => void store.paste());
@@ -129,6 +167,14 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   cx.action("bring-front", () => void store.bringToFront());
   cx.action("send-back", () => void store.sendToBack());
   cx.action("options", () => opts.onOptions());
+  cx.action("run", () => {
+    if (opts.runState.get() === "running") return;
+    opts.onRun();
+  });
+  cx.action("end", () => opts.onEnd());
+  cx.action("restart", () => opts.onRestart());
+  cx.action("view-code", () => openCode());
+  cx.action("view-object", () => activeTab.set("design"));
   for (const command of FORMAT_COMMANDS)
     cx.action(`format-${command.id}`, () => void store.format(command.id));
 
@@ -403,14 +449,57 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     icon: "wrench",
     closable: false,
   };
-  const tabList = computed<readonly DocumentTab[]>(() => [designTab]);
-  const activeTab = signal<string | null>("design");
+  const codeTab: DocumentTab = {
+    id: "code",
+    title: computed(() => `${store.formName.get()} [Code]`),
+    icon: "script",
+    closable: true,
+  };
+  const codeOpen = signal(false);
+  const tabList = computed<readonly DocumentTab[]>(() =>
+    codeOpen.get() ? [designTab, codeTab] : [designTab],
+  );
+  const code = buildCodeView(store, {
+    libraryScope: opts.libraryScope,
+    window,
+    onShow: () => openCode(),
+  });
+  function openCode(): void {
+    codeOpen.set(true);
+    activeTab.set("code");
+  }
   const tabs = new DocumentTabs()
     .grow()
     .minH(0)
     .bindTabs(tabList)
     .bindActive(activeTab)
-    .pane(() => stage);
+    .pane((tab) => (tab.id === "code" ? code.pane : stage))
+    .onClose((id) => {
+      if (id !== "code") return;
+      codeOpen.set(false);
+      activeTab.set("design");
+    });
+
+  // Double-click a control (or the form) → its default event's handler,
+  // created when missing (VB6). The form's default event is Load.
+  surface.onActivate((id) => {
+    if (id === null) {
+      code.showHandler(FORM_OBJECT, "Load");
+      return;
+    }
+    const control = controlById(store.doc.get(), id);
+    const event = control ? controlType(control.type).events[0] : undefined;
+    if (control && event) code.showHandler(control.name, event.name);
+  });
+
+  // ── Output: System.print, compile and runtime errors (click → the line) ──
+  const output = new Console({ prompt: false })
+    .grow()
+    .minH(0)
+    .onLinkActivate((entry) => {
+      const line = Number(entry.link);
+      if (line > 0) code.reveal({ line, col: 1 });
+    });
 
   const dock = new DockLayout({ persistKey: "wrench.dock", defaultLayout: WRENCH_DEFAULT_LAYOUT })
     .panel({
@@ -426,6 +515,13 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       icon: "settings-cog",
       minWidth: 200,
       content: () => properties,
+    })
+    .panel({
+      id: "output",
+      title: "Output",
+      icon: "terminal",
+      minWidth: 200,
+      content: () => output,
     })
     .panel({
       id: "palette",
@@ -444,44 +540,55 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   const tool = (icon: string, tip: string, run: () => void) =>
     new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
   const noSelection = computed(() => store.selected.get().length === 0);
-  const toolbar = new Toolbar()
-    .flexNone()
-    .children([
-      tool("undo", "Undo", () => cx.dispatch("undo")).bindDisabled(
-        computed(() => (store.doc.get(), !store.history.canUndo())),
-      ),
-      tool("redo", "Redo", () => cx.dispatch("redo")).bindDisabled(
-        computed(() => (store.doc.get(), !store.history.canRedo())),
-      ),
-      new ToolbarSeparator(),
-      tool("cut", "Cut", () => cx.dispatch("cut")).bindDisabled(noSelection),
-      tool("copy", "Copy", () => cx.dispatch("copy")).bindDisabled(noSelection),
-      tool("clipboard", "Paste", () => cx.dispatch("paste")).bindDisabled(
-        computed(() => (store.clipboardVersion.get(), !store.canPaste())),
-      ),
-      tool("section-copy", "Duplicate", () => cx.dispatch("duplicate")).bindDisabled(noSelection),
-      tool("delete", "Delete", () => cx.dispatch("delete")).bindDisabled(noSelection),
-      new ToolbarSeparator(),
-      tool("wrench-bring-front", "Bring to Front", () => cx.dispatch("bring-front")).bindDisabled(
-        noSelection,
-      ),
-      tool("wrench-send-back", "Send to Back", () => cx.dispatch("send-back")).bindDisabled(
-        noSelection,
-      ),
-      new ToolbarSeparator(),
-      tool("toolcase", "Toolbox", () => dock.toggle("toolbox")).bindActive(
-        dock.isVisible("toolbox"),
-      ),
-      tool("settings-cog", "Properties", () => dock.toggle("properties")).bindActive(
-        dock.isVisible("properties"),
-      ),
-      tool("colors-swatch", "Color Palette", () => dock.toggle("palette")).bindActive(
-        dock.isVisible("palette"),
-      ),
-      new ToolbarSeparator(),
-      tool("gear", "Options", () => cx.dispatch("options")),
-      tool("book", "Wrench Help", opts.onHelp),
-    ]);
+  const toolbar = new Toolbar().flexNone().children([
+    // Run first (VB6's Standard toolbar puts Start/End/Restart up front).
+    tool("play", "Start (F5)", () => cx.dispatch("run")).bindDisabled(running),
+    tool("stop", "End", () => cx.dispatch("end")).bindDisabled(computed(() => !running.get())),
+    tool("reload", "Restart (Shift+F5)", () => cx.dispatch("restart")).bindDisabled(
+      computed(() => !running.get()),
+    ),
+    new ToolbarSeparator(),
+    tool("script", "View Code (F7)", () => cx.dispatch("view-code")).bindActive(
+      computed(() => activeTab.get() === "code"),
+    ),
+    tool("wrench", "View Object (Shift+F7)", () => cx.dispatch("view-object")).bindActive(
+      computed(() => activeTab.get() === "design"),
+    ),
+    new ToolbarSeparator(),
+    // In the Code tab these drive the code editor's own history.
+    tool("undo", "Undo", () => cx.dispatch("undo")).bindDisabled(
+      computed(() => (store.doc.get(), !codeActive() && !store.history.canUndo())),
+    ),
+    tool("redo", "Redo", () => cx.dispatch("redo")).bindDisabled(
+      computed(() => (store.doc.get(), !codeActive() && !store.history.canRedo())),
+    ),
+    new ToolbarSeparator(),
+    tool("cut", "Cut", () => cx.dispatch("cut")).bindDisabled(noSelection),
+    tool("copy", "Copy", () => cx.dispatch("copy")).bindDisabled(noSelection),
+    tool("clipboard", "Paste", () => cx.dispatch("paste")).bindDisabled(
+      computed(() => (store.clipboardVersion.get(), !store.canPaste())),
+    ),
+    tool("section-copy", "Duplicate", () => cx.dispatch("duplicate")).bindDisabled(noSelection),
+    tool("delete", "Delete", () => cx.dispatch("delete")).bindDisabled(noSelection),
+    new ToolbarSeparator(),
+    tool("wrench-bring-front", "Bring to Front", () => cx.dispatch("bring-front")).bindDisabled(
+      noSelection,
+    ),
+    tool("wrench-send-back", "Send to Back", () => cx.dispatch("send-back")).bindDisabled(
+      noSelection,
+    ),
+    new ToolbarSeparator(),
+    tool("toolcase", "Toolbox", () => dock.toggle("toolbox")).bindActive(dock.isVisible("toolbox")),
+    tool("settings-cog", "Properties", () => dock.toggle("properties")).bindActive(
+      dock.isVisible("properties"),
+    ),
+    tool("colors-swatch", "Color Palette", () => dock.toggle("palette")).bindActive(
+      dock.isVisible("palette"),
+    ),
+    new ToolbarSeparator(),
+    tool("gear", "Options", () => cx.dispatch("options")),
+    tool("book", "Wrench Help", opts.onHelp),
+  ]);
 
   // The Format toolbar: every Format command, grouped as the menus group them.
   const formatButton = (command: FormatCommand) => {
@@ -559,6 +666,10 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   window.onKey((event) => {
     const command = wrenchKeyCommand(event);
     if (!command) return;
+    // The designer's keys belong to the designer; in the Code tab only the
+    // IDE-wide ones (Run, views, undo) apply.
+    const global = ["run", "restart", "view-code", "view-object", "undo", "redo"];
+    if (codeActive() && !global.includes(command.type)) return;
     if (command.type === "type") {
       if (!store.selected.get().length && store.selectedObject.get() !== "") return;
       const key = store.typeToEditKey();
@@ -594,9 +705,54 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .child(new Spacer())
     .child(new Label().bindText(hint).color(fg(0.6)).ellipsis());
 
+  // ── Run lockout: the designer is read-only while the program runs ────────
+  const lockout = new Notice()
+    .flexNone()
+    .padX(10)
+    .padY(4)
+    .size(13)
+    .text("Running — the form and its code are read-only. End the program to edit.")
+    .bindVisible(running);
+  stage.bindInert(running);
+  toolbox.bindInert(running);
+  const runBadge = new Label()
+    .bindText(
+      computed(() => {
+        const state = opts.runState.get();
+        return state === "running" ? "Running" : state === "starting" ? "Starting…" : "Design";
+      }),
+    )
+    .color(fg(0.6))
+    .mL(12);
+
+  statusbar.child(runBadge);
   window.flexCol().fill().bg(bgWindow()).color(fg());
-  const root = window.children([toolbar, formatToolbar, dock, statusbar]);
-  return { root, dock, surface, tabs, grid, formatMenuItems };
+  const root = window.children([toolbar, formatToolbar, lockout, dock, statusbar]);
+  return {
+    root,
+    dock,
+    surface,
+    tabs,
+    grid,
+    code,
+    formatMenuItems,
+    output(entry: RunOutput) {
+      output.appendEntries({
+        kind: entry.kind,
+        text: entry.text,
+        ...(entry.line !== undefined ? { link: String(entry.line) } : {}),
+      });
+    },
+    clearOutput() {
+      output.clear();
+    },
+    setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
+      code.setDiagnostics(list);
+    },
+    showCode(line: number) {
+      code.reveal({ line, col: 1 });
+    },
+  };
 }
 
 export function buildWrenchView(

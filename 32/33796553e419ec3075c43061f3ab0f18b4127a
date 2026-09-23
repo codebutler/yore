@@ -1,0 +1,25 @@
+img/icons/manifest.json
+  s_933b3a080cf777::t_f5f02373eda578 2022
+img/icons/yore/wrench-question.svg
+  s_933b3a080cf777::t_f5f02373eda578 1-3
+sdk/platform/renderer/icon-assets.ts
+  s_933b3a080cf777::t_f5f02373eda578 56-59
+sdk/platform/renderer/icon-vectors.ts
+  s_933b3a080cf777::t_f5f02373eda578 4167-4183,4878-4894,6532-6548
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3233796553e419ec3075c43061f3ab0f18b4127a",
+  "prompts": {},
+  "sessions": {
+    "s_933b3a080cf777": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88eeb02b-3be1-446c-abbd-5e3412e6d6bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

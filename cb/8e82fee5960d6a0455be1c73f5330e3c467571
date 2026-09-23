@@ -1,0 +1,105 @@
+sdk/gui/widgets/window-frame-preview.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 1-207
+js/apps/wrench/code-view.ts
+  s_0ddf682fb934a3::t_69be40f4592291 1-376
+blog/2026-09-23-the-form-wears-its-window.md
+  s_0ddf682fb934a3::t_69be40f4592291 1-186
+js/apps/wrench/form-chrome.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 1-44
+sdk/platform/renderer/dom-renderer.ts
+  s_0ddf682fb934a3::t_69be40f4592291 110,3147
+sdk/gui/internal/window-frame/application-window.ts
+  s_0ddf682fb934a3::t_69be40f4592291 40,48-77,83,90,100
+js/apps/wrench/runtime.ts
+  s_0ddf682fb934a3::t_69be40f4592291 31,117,333-338,380-389,393,415,441,490-494,514-515,540-545
+js/apps/wrench/view.ts
+  s_0ddf682fb934a3::t_69be40f4592291 7-10,19-20,34,51-52,70-71,74-76,90-96,105-112,121-122,124-134,136,138,145-150,156-160,168-175,269-282,284-285,287,423-441,447-473,490-496,514-562,640-643,679-699,701-726
+js/apps/wrench/prelude.ts
+  s_0ddf682fb934a3::t_69be40f4592291 127
+js/apps/wrench/code-model.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 3-6,128-134,254-292
+  s_0ddf682fb934a3::t_b15c44ca5b0010 293
+blog/2026-09-23-wrench-code-and-run.md
+  s_0ddf682fb934a3::t_69be40f4592291 1-214
+js/apps/wrench/controls/hslider.ts
+  s_0ddf682fb934a3::t_69be40f4592291 7-25,79
+js/apps/wrench/index.ts
+  s_0ddf682fb934a3::t_69be40f4592291 25-33,63-67,139-159,173-198,230-232,298-300,320-324,340-352,355-356,362-366,368-378,439,442,473,481-525,569-570
+js/apps/wrench/samples/hello.wrench
+  s_0ddf682fb934a3::t_69be40f4592291 1-96
+js/apps/wrench/store.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 410-417,474,478-533
+  s_0ddf682fb934a3::t_29f9834bf35d87 534
+sdk/gui/mounted-slider-controller.ts
+  s_0ddf682fb934a3::t_69be40f4592291 113-119
+sdk/gui/mounted-slider-input.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 24-29,72,198-216
+  s_0ddf682fb934a3::t_1264646e9e0e07 217
+js/gui-app.ts
+  s_0ddf682fb934a3::t_69be40f4592291 448
+scripts/e2e/wrench-samples-smoke.mjs
+  s_0ddf682fb934a3::t_69be40f4592291 1-159
+sdk/gui/mounted-slider-input.ts
+  s_0ddf682fb934a3::t_69be40f4592291 323-329,332,344,355,385,397
+sdk/platform/renderer/window-frame-renderer.ts
+  s_0ddf682fb934a3::t_69be40f4592291 775-777
+js/apps/wrench/form-model.ts
+  s_0ddf682fb934a3::t_69be40f4592291 7,9-10,21-24,40-54,61-66,116-119,142-193,203,210-217,457-460,551-552,563-571
+js/apps/wrench/props.test.ts
+  s_0ddf682fb934a3::t_9b22fd0444a1fa 259
+  s_0ddf682fb934a3::t_69be40f4592291 83-84,121-124,139-141
+sdk/gui/toolkit.ts
+  s_0ddf682fb934a3::t_69be40f4592291 407,413-422
+js/apps/wrench/help.md
+  s_0ddf682fb934a3::t_69be40f4592291 138-205,227-228
+js/apps/wrench/code-model.ts
+  s_0ddf682fb934a3::t_69be40f4592291 718-722,724-729,732-805
+js/apps/wrench/props.ts
+  s_0ddf682fb934a3::t_b85ff43beacfe7 22,254-255,259
+  s_0ddf682fb934a3::t_69be40f4592291 23,25,39-41,64-86,88-94,181-188,341-342,349-354,428-429
+js/apps/wrench/store.ts
+  s_0ddf682fb934a3::t_69be40f4592291 21-27,38-47,72,222-235,251-254,283-288,315-331,344,381-383,395-396,528-531,679-698
+js/apps/wrench/view.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 47,56-60,122,294-302,548-564
+  s_0ddf682fb934a3::t_105dba60adc82d 565
+js/apps/wrench/form-model.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 46-49,130,159-160,195-212
+  s_0ddf682fb934a3::t_75b168927a3998 213
+sdk/gui/widgets/window-frame-preview.ts
+  s_0ddf682fb934a3::t_69be40f4592291 1-208
+js/apps/wrench/samples.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 1-120
+sdk/gui/widgets/artboard.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 140-179
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_0ddf682fb934a3::t_69be40f4592291 121-125,457-460,463-481,484-485,488-530,624,852-902
+js/apps/wrench/controls/slider-events.test.ts
+  s_0ddf682fb934a3::t_69be40f4592291 1-44
+js/apps/wrench/samples/tip-calculator.wrench
+  s_0ddf682fb934a3::t_69be40f4592291 1-175
+js/apps/wrench/controls/vslider.ts
+  s_0ddf682fb934a3::t_69be40f4592291 8,52
+js/apps/wrench/form-chrome.ts
+  s_0ddf682fb934a3::t_69be40f4592291 1-34
+.claude/rules/gui-apps.md
+  s_0ddf682fb934a3::t_7785095fce15e0 287-292
+  s_0ddf682fb934a3::t_69be40f4592291 311-329
+sdk/gui/widgets/artboard.ts
+  s_0ddf682fb934a3::t_69be40f4592291 34-44,57,92-93,142-144,160-189,228-229,233,269-270,286-287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cb8e82fee5960d6a0455be1c73f5330e3c467571",
+  "prompts": {},
+  "sessions": {
+    "s_0ddf682fb934a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd459c75-dcea-4485-b1bc-bf5052cb9704",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,71 @@
+js/wren/worker-client.ts
+  s_5ab373b32ac62a::t_ce68a67393d683 15
+  s_5ab373b32ac62a::t_43163d6c9a864e 3,11-14,16-20,37,48-50,53-63,69,95-96,106,112,136,142,165,173-184,188-190,192,197-201,211,218-220
+js/wren/worker-protocol.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 10-13
+js/wren/watchdog.test.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 1-334
+docs/wren-debugger.md
+  s_5ab373b32ac62a::t_43163d6c9a864e 36,130-133
+js/apps/scribe/index.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 41,247-253
+  s_5ab373b32ac62a::t_f6942209ea629d 48-49
+js/apps/scribe/store.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 4-10,240-245,341-368,385,402,436,467,521
+  s_5ab373b32ac62a::t_f6942209ea629d 1,12-13,31-212,222
+js/wren/debug-protocol.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 1-2,5-9,15-21
+js/wren/not-responding.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 1-54
+js/wren/types.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 82-111,166-168
+  s_5ab373b32ac62a::t_433e7b92b2699b 57
+blog/2026-09-23-ending-a-loop-that-wont-listen.md
+  s_5ab373b32ac62a::t_43163d6c9a864e 1-162
+js/wren/index.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 32-34,36,59-61,138,209
+docs/wren-watchdog.md
+  s_5ab373b32ac62a::t_43163d6c9a864e 1-138
+scripts/bench-wren-hook.mjs
+  s_5ab373b32ac62a::t_43163d6c9a864e 1-2,4,6,37-40,68,77,83,104,121-123
+js/wren/main.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 4,20,36-42,52-55,92-97,136,141,154-156,214-217
+js/dialog.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 188-190,269,408-411,413
+js/scripting/droplets.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 44-45,99-104,151-157,159,161-168,174-176,180,183-186,193-198,203,250-257
+.claude/rules/wren.md
+  s_5ab373b32ac62a::t_43163d6c9a864e 35-37
+docs/wren-workers.md
+  s_5ab373b32ac62a::t_43163d6c9a864e 5-6,147-149,155-158
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_5ab373b32ac62a::t_43163d6c9a864e 70
+js/wren/vm-worker.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 65-71
+js/wren/watchdog.ts
+  s_5ab373b32ac62a::t_43163d6c9a864e 1-122
+vendor/wren/SOURCE.md
+  s_5ab373b32ac62a::t_cc1598eb07aaea 6,12-13,17-19,25-26,30
+vendor/wren/build.sh
+  s_5ab373b32ac62a::t_6be9396a8bebfa 27,88,123,131-132
+vendor/wren/wren.mjs
+  s_5ab373b32ac62a::t_06f6d1e86558c4 2
+vendor/wren/wren_host.c
+  s_5ab373b32ac62a::t_feea8192f8efec 10-11,176-217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "86b62b46d6c8b97c0fbdf1ac1976a8e5ccbb3b1b",
+  "prompts": {},
+  "sessions": {
+    "s_5ab373b32ac62a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3600633b-e072-4225-b20a-a5ab4fa973ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

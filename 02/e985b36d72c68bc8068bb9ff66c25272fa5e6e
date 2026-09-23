@@ -1,0 +1,23 @@
+docs/wren-debugger.md
+  s_8f6b4017387f28::t_59e6bc6cfbea5a 106-110
+vendor/wren/SOURCE.md
+  s_8f6b4017387f28::t_f75b512ad696fe 6,19
+vendor/wren/wren_host.c
+  s_8f6b4017387f28::t_aab1f81d2d9b98 431-433,435
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "02e985b36d72c68bc8068bb9ff66c25272fa5e6e",
+  "prompts": {},
+  "sessions": {
+    "s_8f6b4017387f28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f22482e8-c6a5-4e2e-9bab-85aa6befe929",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

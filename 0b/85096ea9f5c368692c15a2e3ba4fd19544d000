@@ -1,0 +1,19 @@
+blog/2026-09-23-the-card-that-moved-under-the-pointer.md
+  s_d284ab869b432b::t_f52d6aac1a8105 1-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0b85096ea9f5c368692c15a2e3ba4fd19544d000",
+  "prompts": {},
+  "sessions": {
+    "s_d284ab869b432b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f409fe4d-0ec1-4f62-be18-4337c43e26ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

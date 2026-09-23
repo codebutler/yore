@@ -1,0 +1,38 @@
+js/apps/wrench/form-chrome.ts
+  s_a89d1c6048c03c::t_91275d3db9abc4 1-34
+js/apps/wrench/props.ts
+  s_a89d1c6048c03c::t_e71c94e558efb0 80-81
+  s_a89d1c6048c03c::t_91275d3db9abc4 22,63-79,82-91,93,180-187,312-317
+js/apps/wrench/form-chrome.test.ts
+  s_a89d1c6048c03c::t_91275d3db9abc4 1-44
+js/apps/wrench/view.test.ts
+  s_a89d1c6048c03c::t_e71c94e558efb0 289-297
+js/apps/wrench/props.test.ts
+  s_a89d1c6048c03c::t_58990e06eb409b 82-83,120-123
+js/apps/wrench/view.ts
+  s_a89d1c6048c03c::t_3133eedff997db 30,66,252-261,264-265,268,270
+  s_a89d1c6048c03c::t_12408651a69361 65,262-263,267
+js/apps/wrench/form-model.ts
+  s_a89d1c6048c03c::t_4ac6a706e1a60f 9-10,37-51,58-63,113-116,441-444,546-554
+js/apps/wrench/form-model.test.ts
+  s_a89d1c6048c03c::t_58990e06eb409b 46-49,159-160
+  s_a89d1c6048c03c::t_e71c94e558efb0 207-209
+  s_a89d1c6048c03c::t_34b0741375781d 195-206,210-211
+  s_a89d1c6048c03c::t_acb7ccf596df03 212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5c2055d3363a1bd40acf6865befc23f92c626f30",
+  "prompts": {},
+  "sessions": {
+    "s_a89d1c6048c03c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "528346e1-9731-4958-87bf-85e8d7ab38ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

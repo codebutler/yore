@@ -1,0 +1,23 @@
+js/apps/wrench/index.ts
+  s_5ab373b32ac62a::t_1e7c1ff593b3fa 544
+js/wren/hot-swap.test.ts
+  s_5ab373b32ac62a::t_39b64a8d916fd9 264-309
+js/apps/wrench/runtime.ts
+  s_5ab373b32ac62a::t_1e7c1ff593b3fa 24-27,45-46,84-85,397-398,400-403,577-583
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "677cc39824509162641ea4f7777bd5a30eb93460",
+  "prompts": {},
+  "sessions": {
+    "s_5ab373b32ac62a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3600633b-e072-4225-b20a-a5ab4fa973ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

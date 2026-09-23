@@ -1,0 +1,44 @@
+js/apps/wrench/runtime.ts
+  s_de473d1657bdc8::t_89ed9473d466a7 87-98,137-138,207-208,239-245,385-388,582-608
+js/apps/wrench/object-model.ts
+  s_de473d1657bdc8::t_81a04249800b4b 346
+  s_de473d1657bdc8::t_89ed9473d466a7 125-130,342-345,347-422,424
+  s_de473d1657bdc8::t_9e93505a1b5445 423
+js/apps/wrench/prelude.test.ts
+  s_de473d1657bdc8::t_6300d919538628 14-22,285-363
+  s_de473d1657bdc8::t_34838ae5886496 70,79
+  s_de473d1657bdc8::t_f64fbbd4fa596c 364
+js/apps/wrench/run-view.ts
+  s_de473d1657bdc8::t_89ed9473d466a7 16,22,28-29,71-74,175-182,212-221
+js/apps/wrench/prelude.ts
+  s_de473d1657bdc8::t_9c17ebfc4048c1 196-199
+  s_de473d1657bdc8::t_89ed9473d466a7 19,50,186-195,200-202,259
+js/apps/wrench/object-model.test.ts
+  s_de473d1657bdc8::t_81a04249800b4b 35
+js/apps/wrench/print-view.ts
+  s_79e06ae780ade5::t_3eda1d0d4654e8 1-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "02097fb176dbae3b9cd02e3b8bb81f6a35e04d8b",
+  "prompts": {},
+  "sessions": {
+    "s_79e06ae780ade5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43aab052-0955-4418-a424-f86c246ce536",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_de473d1657bdc8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "799a9d2b-73cf-48c4-b073-03709226e3bf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

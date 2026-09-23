@@ -1,0 +1,19 @@
+blog/2026-09-23-the-snapshot-that-remembered-the-last-click.md
+  s_72aba8692bd927::t_b64323f95e1ce0 1-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5bbdbd00147621d3bef74895990873c7c5a96516",
+  "prompts": {},
+  "sessions": {
+    "s_72aba8692bd927": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "313a2ee3-145f-4798-8535-cecd2df93644",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+sdk/platform/renderer/icon-vectors.ts
+  s_74f4064c64e9dc::t_57febd0ca76147 4861-4877
+js/apps/wrench/view.ts
+  s_74f4064c64e9dc::t_c8ab4695f3fc53 138,357
+  s_74f4064c64e9dc::t_63f996fe7aa9ff 340-346
+  s_74f4064c64e9dc::t_0652560bc76162 3-4,35,60,74,76-81,128-131,142,150-152,278-339,347-356,358-378,623-629,700-702,839
+sdk/platform/renderer/icon-assets.ts
+  s_74f4064c64e9dc::t_c8ab4695f3fc53 122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0864f61fbb7f11a47f4b940a9415b3c6d47b0719",
+  "prompts": {},
+  "sessions": {
+    "s_74f4064c64e9dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d44846c-b786-4e3c-9c99-a0c70056a6bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

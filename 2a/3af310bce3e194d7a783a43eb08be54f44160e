@@ -1,0 +1,36 @@
+js/folder-view.ts
+  s_fdd4109405cf3b::t_4a08d80c64bc56 325-329,436,722-725
+  s_fdd4109405cf3b::t_a6bb5edbe0553d 85-86,281-283,332,1282
+  s_fdd4109405cf3b::t_e2bdb4868958ca 330-331,402,443-448
+  s_fdd4109405cf3b::t_70bf69a876255a 721
+sdk/gui/widgets/data-table.test.ts
+  s_fdd4109405cf3b::t_bf1201179e0477 383-393,397-398
+  s_fdd4109405cf3b::t_4371f7039d8672 2-3,131-133,138-271,273-382,394-396,399-400
+  s_fdd4109405cf3b::t_17445bc185dae4 134-137,272
+sdk/gui/widgets/data-table.ts
+  s_fdd4109405cf3b::t_f7277895bb06e8 464-468,470-476
+  s_fdd4109405cf3b::t_baf1a41b3c6865 4-9,67-71,88-92,94-98,107-127,176-191,283-284,294,308-310,317-318,335,355,366-376,382-400,403-428,430-437,440-463,469,477-484
+  s_fdd4109405cf3b::t_5490600e0da3a8 93,285,401,485-491
+  s_fdd4109405cf3b::t_17445bc185dae4 402,438-439
+  s_fdd4109405cf3b::t_8975f109c78a37 311-312,377-381,429
+js/apps/filer/filer-window.ts
+  s_fdd4109405cf3b::t_a6bb5edbe0553d 251-252,261
+.claude/rules/gui-apps.md
+  s_fdd4109405cf3b::t_3734d2d38576a6 421-436
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2a3af310bce3e194d7a783a43eb08be54f44160e",
+  "prompts": {},
+  "sessions": {
+    "s_fdd4109405cf3b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76bdca05-3a64-4693-b780-80b727928f75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

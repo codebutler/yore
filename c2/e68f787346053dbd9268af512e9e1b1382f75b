@@ -1,0 +1,19 @@
+blog/2026-09-23-the-form-wears-its-window.md
+  s_a89d1c6048c03c::t_e3a2d7491cc901 1-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c2e68f787346053dbd9268af512e9e1b1382f75b",
+  "prompts": {},
+  "sessions": {
+    "s_a89d1c6048c03c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "528346e1-9731-4958-87bf-85e8d7ab38ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

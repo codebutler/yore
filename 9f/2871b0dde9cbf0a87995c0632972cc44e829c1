@@ -1,0 +1,21 @@
+.claude/rules/gui-apps.md
+  s_72aba8692bd927::t_3b21bd815870e4 417-441
+js/apps/wrench/help.md
+  s_72aba8692bd927::t_6a967d3be03091 44-53,59-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9f2871b0dde9cbf0a87995c0632972cc44e829c1",
+  "prompts": {},
+  "sessions": {
+    "s_72aba8692bd927": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "313a2ee3-145f-4798-8535-cecd2df93644",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

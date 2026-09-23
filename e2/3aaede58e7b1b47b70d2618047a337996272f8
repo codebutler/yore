@@ -1,0 +1,25 @@
+scripts/bench-wren-hook.mjs
+  s_8f6b4017387f28::t_e8899263ad70ed 49
+docs/wren-debugger.md
+  s_8f6b4017387f28::t_26a45a29677477 1-133
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_8f6b4017387f28::t_61b8b0288843d0 60-63,69
+docs/wren-workers.md
+  s_8f6b4017387f28::t_5f8e5ff0015052 158-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e23aaede58e7b1b47b70d2618047a337996272f8",
+  "prompts": {},
+  "sessions": {
+    "s_8f6b4017387f28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f22482e8-c6a5-4e2e-9bab-85aa6befe929",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

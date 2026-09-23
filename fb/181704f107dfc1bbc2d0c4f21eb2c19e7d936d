@@ -1,0 +1,34 @@
+sdk/gui/widgets/tree.ts
+  s_72aba8692bd927::t_63b9312885ba88 425
+  s_72aba8692bd927::t_e9bdad32191e9b 10,51-54,57,62-80,92,97,101,118-119,139-142,144,147,259-266,268-276,278-283
+  s_72aba8692bd927::t_fc2c37bd73f009 802,904,915,925,934-948,955,967-968,970-978
+  s_72aba8692bd927::t_7a8ffea4f732b1 304-305,307-315,319,330,363,365-369,400-424,426-456,581,583,588-594,606,609,634-635,640-642,664-755,762-765,798-801
+  s_72aba8692bd927::t_35a34d03129007 803
+sdk/gui/widgets/tree.test.ts
+  s_72aba8692bd927::t_09e30e1152e13d 393-429,447-449,451-452,454-465,694-695
+  s_72aba8692bd927::t_63b9312885ba88 430-446,466-468,686-688,691-693
+  s_72aba8692bd927::t_75ee5c9477152d 504,668,671
+  s_72aba8692bd927::t_4289965354a42c 450,453,469-503,505-667,669-670,672-685,689-690
+sdk/platform/renderer/types.ts
+  s_72aba8692bd927::t_66e2c57b5a6b97 1362-1363
+sdk/gui/list-navigation.ts
+  s_72aba8692bd927::t_452f9270f6c2a3 21-22
+sdk/platform/renderer/dom-renderer.ts
+  s_72aba8692bd927::t_66e2c57b5a6b97 2939-2940
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fb181704f107dfc1bbc2d0c4f21eb2c19e7d936d",
+  "prompts": {},
+  "sessions": {
+    "s_72aba8692bd927": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "313a2ee3-145f-4798-8535-cecd2df93644",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+js/apps/scribe/store.test.ts
+  s_8f6b4017387f28::t_391b294b6d2a1e 13-18,23,318-323,330-334
+  s_8f6b4017387f28::t_593e979b705598 316-317,324-329,335-423
+js/apps/scribe/view.ts
+  s_8f6b4017387f28::t_5d26ba0ace869b 36,244-248,344-346
+  s_8f6b4017387f28::t_afa3d2079578b2 23-24,41-52,69-71,194-213,215-232,237-243,249-251,253-280,289-293,300-301,309-313,326,343,347-367,377-395,402,468-485
+  s_8f6b4017387f28::t_3260b36b1fa86e 214,233-236,252
+  s_8f6b4017387f28::t_4fbb683a19b309 40
+sdk/platform/renderer/icon-vectors.ts
+  s_8f6b4017387f28::t_010175c45722a9 1436-1469
+js/apps/scribe/store.ts
+  s_8f6b4017387f28::t_a93eafc9b1af64 4,219-223,231-233,242-245,248-298,300-319,338-345,391-393,412-413,432-433
+  s_8f6b4017387f28::t_475523c8aff4fd 299
+js/apps/scribe/index.ts
+  s_8f6b4017387f28::t_5d26ba0ace869b 55-57,211-213,244-245
+sdk/platform/renderer/icon-assets.ts
+  s_8f6b4017387f28::t_010175c45722a9 190-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "da1ffad67c86159e91d315f45529d2db87858e6c",
+  "prompts": {},
+  "sessions": {
+    "s_8f6b4017387f28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f22482e8-c6a5-4e2e-9bab-85aa6befe929",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

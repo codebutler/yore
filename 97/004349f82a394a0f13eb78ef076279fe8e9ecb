@@ -1,0 +1,372 @@
+js/apps/burst/panels.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-112
+sdk/gui/widgets/design-surface.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 361-399
+js/folder-view.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-64
+js/window-actions.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 18,46-49,126-130,134,145-148,394
+sdk/platform/renderer/dialog-host.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 15,306-320
+js/apps/burst/index.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 47,182-184
+css/yore-ambience.css
+  s_933b3a080cf777::t_fb574671d5f4eb 1-40
+js/taskbar/tray.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-78
+blog/2026-09-22-cyber-fx.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-195
+sdk/platform/renderer/scene-layout.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 12,524-592
+  s_933b3a080cf777::t_4dc8448600c938 593-594
+docs/superpowers/specs/2026-09-22-cyber-fx-design.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-260
+sdk/platform/renderer/scene-layout.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 13,25-31,68-80,84-92,122-169,185-201,416-418,453-473,476-480,491-494,496,695-696
+js/apps/burst/burst-window.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 172-177,240-254,385-386
+blog/2026-09-23-slide-peers-stay-read-only.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-61
+js/apps/burst/panels.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 10,15,55-56,178-180,182,390-391,394-395,591-596,618,687,820,828-836,839-841
+.claude/rules/document-windows.md
+  s_933b3a080cf777::t_fb574671d5f4eb 61
+js/apps/burst/view.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-5,7-9,14,33,53-61,65-70,80-84,101-104,115,117,119,142-145,168,175-184,187-192,201,227-235
+js/apps/filer/filer-window.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 208-212,246-279
+js/cyber-fx/cues.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-18
+js/wren/stdlib/ensure.wren
+  s_933b3a080cf777::t_fb574671d5f4eb 9-12
+scripts/typecheck.mjs
+  s_933b3a080cf777::t_fb574671d5f4eb 12,83-87
+sdk/platform/compositor.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 31-32,37-38,120-123,586-589,612-615,719-720,799-868,870-889,893-895,897-903,905,910-911,913-916,921,923-933,936-941,1668
+sdk/platform/dev-hooks.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 15-22
+sdk/platform/renderer/dom-renderer.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 6070-6076
+sdk/platform/renderer/skia-paragraph.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 19-28,35,204-222,268
+blog/2026-09-22-column-view.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-130
+img/icons/yore/view-columns.svg
+  s_933b3a080cf777::t_fb574671d5f4eb 1-4
+js/apps/sheet/view.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 110-111,117-118,120,146-147,149,159
+sdk/platform/renderer/screen-ambience.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-31
+js/apps/slide/view.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-97
+sdk/gui/widgets/property-grid.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1,3-4,10-28,39-43,45-48,50-54,71,75,79,82,84-85,98,107,112,122,130,138,179-181,183,185,187-188,191,197-200,207-219,222-237,242,244-254,263,265-306,318-325,344-355,381-384,387-404,408-410,413-417,428,436-440,449-450,454,456-457,459-466,468,470-471,474,477-544,546-560,562-569,571-574,576-613,615-726,730-731,735-737,741,743,745,763-770,773-798,808-810,812-814,827-830,833,839-846,848-849,853-854,856-857,863,865,869-918,926-927,930,932-933,937-938,940-947,949,954,965,1003,1067,1069,1071-1090,1094-1131,1136-1137,1139,1141,1193-1202
+  s_933b3a080cf777::t_8c5dcff5fa52da 1203
+js/apps/hud-grid/help.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-12
+sdk/platform/renderer/vector-canvas-contract.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 185-188
+js/apps/hud-grid/layer.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-70
+sdk/platform/renderer/window-effects-dust.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 3-11,13-20,29,31-34,36-40,45,50,56-58,62,75-82,87-89,91,94,97-106,108-109,118-120
+sdk/gui/widgets/tree.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 5,7,193-409
+js/boot-session.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 33,36-38,47,75-80,94-97,101-108,603-616
+js/apps/wrench/store.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 457-464,471,535-619
+  s_933b3a080cf777::t_9dbc83c136978d 620
+sdk/gui/design-surface-geom.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 2-3,24-26,58-62,64,124-130,205-206,215
+sdk/gui/widgets/artboard.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 141-160
+blog/2026-09-22-the-click-that-closed-the-menu.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-53
+sdk/platform/renderer/types.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1334
+blog/2026-09-22-the-window-becomes-the-dust.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-170
+js/taskbar/tray.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 185-191
+js/apps/settings-display/view.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 32,41-42,47,137-138,143-144,222-250,286
+sdk/platform/hosted-canvas-clip.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 2,93-140
+js/apps/slide/slide-adapter.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 285,288-289,347-349
+sdk/platform/renderer/boot-curtain.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 3-5,41-42,47-145
+js/apps/hud-grid/layer.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-27
+sdk/platform/renderer/window-effects-contract.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 43-44,46-52,87-92,94-97,100-106,109
+js/anim-speed.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 20,53-55,57
+blog/feed.xml
+  s_933b3a080cf777::t_fb574671d5f4eb 8-128,145-159,177-226,245-261,279-344
+sdk/platform/text-scramble.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-16
+js/cyber-fx/index.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-38
+img/icons/manifest.json
+  s_933b3a080cf777::t_fb574671d5f4eb 2007
+sdk/gui/widgets/property-grid.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 2-3,11,14-19,21-65,68-139,161-175,181-196,199-203,205-207,209-228,231-234,237-238,244-245,263,267,270,283,291,309,312-313,317-320,323,325-328,333,337,340,351,354-368,370,379-424,430,433-435,439-442,445,447,453,462,470,472,475,478,480-590,592-595,598-609,612-614,618-619,646-647,651,663,667-668
+js/apps/slide/slide-model.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 3,33-47
+  s_933b3a080cf777::t_b5a2ba907b3a0c 48
+sdk/platform/renderer/dom-window-effects.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 20,25-26,34-35,59-61,105-113,119-285,292-297,301,304-306,327,333,351,360,421-424,518-526,529,573-579,581
+sdk/platform/renderer/plain-equal.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-33
+sdk/platform/renderer/window-frame-renderer.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 824-825,828-834,848-854,1189,1191,1193-1203,1214,1232-1235,1239
+js/apps/wrench/props.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 7,241-262
+  s_933b3a080cf777::t_07c2f66fce16fb 263
+js/apps/slide/slide-model.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 16-21
+js/window-manager/cluster.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 7,262-266,280-283,298
+sdk/platform/renderer/window-effects-wipe.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-51
+sdk/platform/renderer/window-effects-wobbly.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 39,43,179-185,194-203,217-240,265,275-276,278,280,303-339,341,347,351-353,355,361-364,366,370-405,410,414-418,421,431-434,444,472-477,480-483,486,491-512,519-537,539-540,542,553-554,557,587-591,593-596,599-600,605
+sdk/platform/compositor.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 25-26,32,38-45,50-64
+sdk/platform/renderer/icon-vectors.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 4895-4911,6215-6243
+blog/2026-09-22-one-jelly-for-the-whole-cluster.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-125
+sdk/platform/audio.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 53-56,70-75,78-83,86-89,115-131
+  s_933b3a080cf777::t_444ba66696eccb 132-133
+sdk/platform/vendors/wayland/resize.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 17-18,27-28,35-36,48-54
+sdk/platform/text-scramble.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-22
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_933b3a080cf777::t_fb574671d5f4eb 633-644,698-738,792-794,1063-1087
+sdk/gui/widgets/select.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 78-84
+sdk/platform/renderer/icon-assets.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 126,154
+js/apps/slide/slide-window.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 37,88-89,114-115,168-227,235-238,257-258,293,298-300,320,328,332-343,439,450,486,504,516-517,567,572-584,588,590,596,623,626,654-665,679,685,691,697,700,715,765,787,807,918-920,922,999-1003,1016-1018,1020,1067,1091
+docs/repros/html-canvas-descendant-geometry.html
+  s_933b3a080cf777::t_fb574671d5f4eb 1-78
+js/window-effects/wobbly-model.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 6,11,144-175
+  s_933b3a080cf777::t_f51fff841d25fc 176
+.claude/rules/gui-apps.md
+  s_933b3a080cf777::t_fb574671d5f4eb 161-163,282-289,298,308-317,429-440,529-572,574-577
+js/anim-speed.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-26
+js/cyber-fx/sounds.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-43
+js/apps/slide/slide-adapter.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 280-315
+docs/superpowers/plans/2026-09-22-cyber-fx.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-989
+js/app-registry.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 331,443
+js/apps/wrench/format.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 2,105-119
+  s_933b3a080cf777::t_03a161364c7cd9 120-121
+sdk/gui/widgets/color-picker.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 277-321
+js/apps/slide/index.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 38,46-47,233-236,243-244,258,272-275,386
+js/window-effects/prefs.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 12-19,26-28,35,39-45,50,72-81,92,97-98,120
+sdk/platform/renderer/plain-equal.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-45
+sdk/platform/renderer/window-effects-dissolve.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 44-49,53-56,58-66,142-143,165-167,188-204,227,265-269,279-290,301-302,384-387,401,403-447,449-453,480-482,484-520,624-633,641-643
+js/cyber-fx/cues.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-29
+blog/2026-09-23-the-card-that-moved-under-the-pointer.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-142
+js/wren/stdlib.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 96-97,102,107-111
+js/apps/burst/model.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 43-49
+js/apps/wrench/props.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 22,242-275
+  s_933b3a080cf777::t_963a95f95d082f 276-277
+js/apps/wrench/view.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 281-282,600-614
+  s_933b3a080cf777::t_a8af921c8dd4ff 615
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 214-258
+js/apps/scribe/errors-vm.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 49
+sdk/platform/window.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 677-702
+js/apps/slide/share.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 54-55,71-77,85-90,121-123,148
+sdk/platform/renderer/window-effects-reveal.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 3-10,55-92
+docs/repros/html-canvas-interleaved.html
+  s_933b3a080cf777::t_fb574671d5f4eb 1-133
+js/apps/slide/help.md
+  s_933b3a080cf777::t_fb574671d5f4eb 18-33
+blog/2026-09-23-the-outline-that-could-not-be-clicked.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-103
+sdk/platform/hosted-canvas-clip.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 4-5,8-9,184-232
+js/window-effects/prefs.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 13-22,64,91-103,110-131
+  s_933b3a080cf777::t_f02bec2257a28a 132
+js/folder-view.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 2-3,11,22-32,51,54,56,59,72,78-83,91,101-227,255,269,285-286,323-351,361,373-378,380-394,410,413-422,431,501-505,679-684,687-691,711,742-1157,1161,1166,1168-1185,1187,1195,1211,1223,1233,1247,1253-1254
+js/apps/wrench/clipboard.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 116-118
+sdk/gui/widgets/dock-layout.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 360-362,990-1000,1092-1095,1177-1179,1185,1187,1193-1194,1208-1209,1334-1339,1353,1356,1365-1376
+js/apps/help/sdk-index.json
+  s_933b3a080cf777::t_fb574671d5f4eb 168-179,186,296,383-388,393-400,450-451,784-785,1068,1203,1422-1433,2474-2479,3079-3108,4330-4331
+sdk/gui/widgets/tree.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 10,13,15-35,43-55,68,77-78,91,93-94,110-118,121-122,125,127,148-155,159,162-231,233-246,256,265-267,290-291,297-299,369-422,434-437,454-460,464-468,472-478,635,663-737
+  s_933b3a080cf777::t_8c1c3ee7882957 738
+js/apps/wrench/form-model.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 12,83-88,419-422,427-428,434,439-499,583-585,647-648
+js/window-manager/index.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 69-76,477-479,481,483
+js/apps/wrench/help.md
+  s_933b3a080cf777::t_5a60e31759fd25 326-328
+  s_933b3a080cf777::t_fb574671d5f4eb 37-62,168
+sdk/platform/renderer/yoga-layout.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 18,164-173,181-205
+blog/2026-09-23-a-property-grid-that-looks-like-one.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-226
+sdk/platform/sheet-surface.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 52-53,56-57
+sdk/platform/renderer/yoga-layout.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 396-429
+sdk/platform/renderer/window-effects-wobbly-model.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 241-276,278,281
+js/apps/slide/collab-gate.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-16
+js/main.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 29,41-46,87-89,92,101,103,110,116,152,165,186-188,196-197
+sdk/gui/widgets/dock-layout.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 105-117,120,368-460,605,650-658,710,764-808,859,875-886,895,905
+js/linux/wl-resize.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 71-97
+sdk/gui/widgets/artboard.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 190-192,194,246-254
+  s_933b3a080cf777::t_53049a350bfa4c 255-256
+js/apps/slide/slide-design-view.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-2,4,10,14,23,35-36,39-41,51,56-57,62-69,116-122,124-131,152-153
+  s_933b3a080cf777::t_dd377da97b51f7 154
+js/boot-readout.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-20
+js/apps/settings-display/manifest.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 31-33
+js/virtual-desktops.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 281-283
+sdk/platform/renderer/window-effects-crt-math.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-33
+js/run-dialog.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 560-573
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 23,63
+scripts/render-calc.mjs
+  s_933b3a080cf777::t_fb574671d5f4eb 35-41
+js/apps/slide/collab-gate.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-18
+.claude/rules/workers.md
+  s_933b3a080cf777::t_fb574671d5f4eb 106,112-140
+  s_933b3a080cf777::t_79d40c95eedd73 141
+js/apps/slide/slide-window.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 3-8,10-16,87,112-115,118-122,190-450
+js/apps/filer/view.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 26,28-30,102
+scripts/renderer/single-window-policy.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 2,4,15-20
+js/cyber-fx/throttle.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-31
+sdk/platform/renderer/window-effects-interlace.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-53
+sdk/platform/vector-canvas-surface.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 106-107,111-112
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_933b3a080cf777::t_fb574671d5f4eb 45
+sdk/platform/renderer/window-effects-dissolve.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 2,68-101
+  s_933b3a080cf777::t_a1fcb7a339c6a3 102
+sdk/gui/widgets/color-picker.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 37-39,65,102,151-156,169-183
+  s_933b3a080cf777::t_a6b2c1f46ebc30 184-185
+js/apps/wrench/form-model.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 28-32,468-538
+blog/2026-09-20-the-canvas-that-ate-the-card.md
+  s_933b3a080cf777::t_fb574671d5f4eb 1-186
+sdk/platform/renderer/sheet-layout.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 2-10
+js/apps/hud-grid/index.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-162
+js/apps/wrench/format.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 38,194,201-203,208-209
+js/apps/slide/model.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 173-184
+js/file-picker.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 31,60,94,96,307,357-358,361,467-468,478
+sdk/gui/widgets/design-surface.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 9,289,311-314,334-336,406-409,414-416,452
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_933b3a080cf777::t_fb574671d5f4eb 83
+js/apps/hud-grid/manifest.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-7
+js/apps/wrench/view.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 3-4,38,64,78,80-85,181-183,258-259,267,271,286-287,293-396,764-770,865-867,1013
+  s_933b3a080cf777::t_5231f31d272af5 156-160,167,176
+js/boot-readout.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-39
+sdk/platform/vendors/wayland/compositor.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 46,175-182,358,361,422-423,447-448,595-636,732-734,741-743,760-810,860-863,1003-1009,1421-1432
+  s_933b3a080cf777::t_86daa761448ce9 1433
+sdk/platform/renderer/window-effects-crt-math.test.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-17
+css/main.css
+  s_933b3a080cf777::t_fb574671d5f4eb 37
+js/apps/slide/view.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 69-70,73-78,89-104,149-154,158-162,176-179,245-250,257,270,288,291-295
+js/apps/wrench/store.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 67,69-71,80,82,86,176-178,227-238,302-306,316,321,391-392,401-402,435-436,551,641-648,708-733
+css/boot-session.css
+  s_933b3a080cf777::t_fb574671d5f4eb 26-68
+js/cyber-fx/throttle.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 1-31
+js/taskbar/start-menu.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 35,49-50,176-178,845,899-909
+js/taskbar/task-buttons.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 246-248
+sdk/platform/renderer/sheet-layout.ts
+  s_933b3a080cf777::t_fb574671d5f4eb 26-37
+  s_933b3a080cf777::t_9a86f54d1d0b7b 25
+vendor/greenfield/SOURCE.md
+  s_933b3a080cf777::t_07e1b4d168203a 77-95
+vendor/greenfield/greenfield.d.mts
+  s_933b3a080cf777::t_5f54a03bf6cbde 62-67,86-90
+vendor/greenfield/greenfield.mjs
+  s_933b3a080cf777::t_74cec41fd9875b 13068-13074,19669-19675,19677-19678,19685,19825-19831,20248-20265,20921,20925-20927,20993-21005
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "97004349f82a394a0f13eb78ef076279fe8e9ecb",
+  "prompts": {},
+  "sessions": {
+    "s_933b3a080cf777": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88eeb02b-3be1-446c-abbd-5e3412e6d6bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

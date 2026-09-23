@@ -1,0 +1,25 @@
+sdk/gui/mounted-slider-controller.ts
+  s_c3eb5a8a391159::t_fac9c02396a301 113-119
+sdk/gui/mounted-slider-input.ts
+  s_c3eb5a8a391159::t_07b06434371f18 329
+  s_c3eb5a8a391159::t_fac9c02396a301 323-328,332,344,355,385,397
+sdk/gui/mounted-slider-input.test.ts
+  s_c3eb5a8a391159::t_910b4dcaafd093 24-29,72,198-216
+  s_c3eb5a8a391159::t_f19067772f5026 217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1025ab280404284dae6d1fec63b74bdf4de99751",
+  "prompts": {},
+  "sessions": {
+    "s_c3eb5a8a391159": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f7cee68-64f4-42a3-aa27-6226ec363792",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

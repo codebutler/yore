@@ -1,0 +1,41 @@
+js/apps/wrench/clipboard.ts
+  s_74f4064c64e9dc::t_dc59cc6a5d1f46 116-118
+js/apps/wrench/store.test.ts
+  s_74f4064c64e9dc::t_63f996fe7aa9ff 457,463,467-474
+  s_74f4064c64e9dc::t_4fd0374a336338 464-466,549-553
+  s_74f4064c64e9dc::t_6bc20fb6bf9890 538-548,554-622
+  s_74f4064c64e9dc::t_4459ecb852b0f6 623
+js/apps/wrench/form-model.test.ts
+  s_74f4064c64e9dc::t_35381eea240458 30
+  s_74f4064c64e9dc::t_cfe8f30a896bb3 472
+  s_74f4064c64e9dc::t_33797b958a3ff6 26-29,438-471,473-497,504-507
+  s_74f4064c64e9dc::t_4fd0374a336338 498-503
+  s_74f4064c64e9dc::t_a6a2d606a81413 508
+js/apps/wrench/form-model.ts
+  s_74f4064c64e9dc::t_134f24c68d5f62 12,79-84,363-366,371-372,378,383-392,395-443,527-529,591-592
+  s_74f4064c64e9dc::t_dc59cc6a5d1f46 393-394
+js/apps/wrench/store.ts
+  s_74f4064c64e9dc::t_60fa760360434b 695-696,699
+  s_74f4064c64e9dc::t_4fd0374a336338 627-632
+  s_74f4064c64e9dc::t_63f996fe7aa9ff 291-296,304,319
+  s_74f4064c64e9dc::t_b3cdfd8b06be55 67,69-71,79,81,219-230,376-377,386-387,420-421,625-626,692-694,697-698,700-717
+js/apps/wrench/format.ts
+  s_74f4064c64e9dc::t_befb013bbe9bbb 38
+  s_74f4064c64e9dc::t_dc59cc6a5d1f46 194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3a9b327bb17eb9d443fddfe0e229a0b820ba4f11",
+  "prompts": {},
+  "sessions": {
+    "s_74f4064c64e9dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d44846c-b786-4e3c-9c99-a0c70056a6bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

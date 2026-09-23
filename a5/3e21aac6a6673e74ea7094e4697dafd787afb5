@@ -1,0 +1,30 @@
+sdk/platform/renderer/code-editor-contract.ts
+  s_933b3a080cf777::t_38a79af074fb01 90-96,104
+  s_933b3a080cf777::t_385777b7e16b39 22-23,31-32
+sdk/gui/widgets/code-editor.ts
+  s_933b3a080cf777::t_38a79af074fb01 144-169
+sdk/platform/code-editor-vendor.ts
+  s_933b3a080cf777::t_38a79af074fb01 28,73,542-575,651,746-758,760-765
+  s_933b3a080cf777::t_385777b7e16b39 407,594
+  s_933b3a080cf777::t_0640956b20b7e7 321-327,334-339
+  s_933b3a080cf777::t_6ca5df22465c10 759
+  s_933b3a080cf777::t_14ed6a1d0481e0 576
+sdk/platform/code-editor.ts
+  s_933b3a080cf777::t_38a79af074fb01 109-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a53e21aac6a6673e74ea7094e4697dafd787afb5",
+  "prompts": {},
+  "sessions": {
+    "s_933b3a080cf777": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88eeb02b-3be1-446c-abbd-5e3412e6d6bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

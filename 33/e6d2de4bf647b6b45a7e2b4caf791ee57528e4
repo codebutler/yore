@@ -1,0 +1,23 @@
+.claude/rules/document-windows.md
+  s_d284ab869b432b::t_6f0727eab03eb9 61
+.claude/rules/gui-apps.md
+  s_d284ab869b432b::t_10bf93c6bd0439 281-285
+js/apps/slide/index.ts
+  s_d284ab869b432b::t_be555e9cb3148a 258,386
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "33e6d2de4bf647b6b45a7e2b4caf791ee57528e4",
+  "prompts": {},
+  "sessions": {
+    "s_d284ab869b432b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f409fe4d-0ec1-4f62-be18-4337c43e26ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

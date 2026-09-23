@@ -1,0 +1,19 @@
+blog/2026-09-23-ending-a-loop-that-wont-listen.md
+  s_09ca5be4d1f36e::t_509d145573f50e 1-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c2f74e1625cf6a84d5e7b4b2cf79545454f82ac3",
+  "prompts": {},
+  "sessions": {
+    "s_09ca5be4d1f36e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5e0311a-1c9e-4552-8356-07fa6df6653d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

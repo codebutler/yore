@@ -1,0 +1,62 @@
+sdk/platform/native/macos-helper/helper-sdl-main.cc
+  s_4ec2b61f0aedd5::t_61bea00049de63 28,74-75,127-132,232-235,253-254,316-319
+  s_4ec2b61f0aedd5::t_011e206188b82c 255-258,309-312
+sdk/platform/native/macos-helper/native-input-test.cc
+  s_4ec2b61f0aedd5::t_4ccaa0e403f6a8 148-151
+  s_4ec2b61f0aedd5::t_3aab7c52cb678c 152-159
+sdk/platform/native/macos-helper/phase2-sdl-surface.cc
+  s_4ec2b61f0aedd5::t_011e206188b82c 1335-1338,1340-1341
+sdk/platform/native/macos-helper/phase2-sdl-surface.h
+  s_4ec2b61f0aedd5::t_011e206188b82c 26-27
+scripts/native/native-desktop-entry-ownership.test.ts
+  s_4ec2b61f0aedd5::t_011e206188b82c 1-117
+scripts/native/native-desktop-catalog-child.test.ts
+  s_4ec2b61f0aedd5::t_8a2a4e1fb56181 491-492,494-520
+  s_4ec2b61f0aedd5::t_95f918ad79852c 493
+scripts/native/native-desktop-catalog-child.ts
+  s_4ec2b61f0aedd5::t_8a2a4e1fb56181 970-973
+sdk/platform/native/macos-helper/native-input-state.cc
+  s_4ec2b61f0aedd5::t_4ccaa0e403f6a8 346
+sdk/platform/native/macos-helper/native-input-codec.cc
+  s_4ec2b61f0aedd5::t_3aab7c52cb678c 174-176,259-261,367-368
+  s_4ec2b61f0aedd5::t_25203d2f833e65 369-370
+scripts/native/probe-macos-helper-phase2-desktop.mjs
+  s_4ec2b61f0aedd5::t_003e2d00c5776a 8-11,430-436
+  s_4ec2b61f0aedd5::t_bfbfc92c03dad3 321-334
+  s_4ec2b61f0aedd5::t_e379b95fbe7e39 23,209,241,299-301,409
+  s_4ec2b61f0aedd5::t_e833b79843b700 368-371
+  s_4ec2b61f0aedd5::t_bd2e9202e2d0be 1-7,12-22,24-208,210-240,242-298,302-320,335-367,372-408,410-429,437-489
+scripts/native/package-macos-helper-phase2-sdl.mjs
+  s_4ec2b61f0aedd5::t_0e19798b55617a 240,262
+  s_4ec2b61f0aedd5::t_486d07bdc0256c 280
+  s_4ec2b61f0aedd5::t_29c430ffad89b6 109-113,117,119,285
+  s_4ec2b61f0aedd5::t_ea438265a09651 279,281,309,311-312,314-317
+  s_4ec2b61f0aedd5::t_2ff9821fd9ee80 118
+  s_4ec2b61f0aedd5::t_efc13bdeb578c7 131-133
+  s_4ec2b61f0aedd5::t_348644e079c1b4 12,23-24,26,28-29,32-33,93-108,114-116,120-130,149,163-166,209-216,276-278,282-284,286-287,296-303,307-308,310,313,321-340
+scripts/native/helper-phase2-desktop-child.ts
+  s_4ec2b61f0aedd5::t_348644e079c1b4 132
+  s_4ec2b61f0aedd5::t_61bea00049de63 1-24,30-79,90-131,133,135-146,150-179,182-194,196-205,211-215,233-238,240-268,271-280,282-316,318-334,336-366,368-370,372-383
+  s_4ec2b61f0aedd5::t_29c430ffad89b6 147-149,180-181,371
+  s_4ec2b61f0aedd5::t_aaa4ff2b4438d0 80-89,269-270
+  s_4ec2b61f0aedd5::t_011e206188b82c 25-29,134,206-210,216-232,239,317,335,367,384
+  s_4ec2b61f0aedd5::t_efc13bdeb578c7 195,281
+scripts/native/native-desktop-entry-ownership.ts
+  s_4ec2b61f0aedd5::t_011e206188b82c 1-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "dfceb7d845b75cfe8abc915cefcdbff2869ffebf",
+  "prompts": {},
+  "sessions": {
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

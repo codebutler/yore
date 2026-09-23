@@ -25,12 +25,6 @@ Design detail lives in the three sibling plans; this file is only the order.
   change; public signatures stay DOM-free.
 - Steps are independent unless "needs" says otherwise — they can run in
   parallel worktrees.
-- **`MdiArea` is app-specific, not an infrastructure step.** No existing app
-  has an MDI surface, so there is no proving consumer to convert in the same
-  PR. The widget lands with Wrench **F14** (its first consumer), and the
-  cascade/tile geometry is a tested leaf in that same PR. It is not a Track I
-  row and it is not an infra-only PR. The "existing-app consumer" rule and
-  the Track I definition of done do not apply to it.
 
 ## Track I — infrastructure
 
@@ -103,7 +97,7 @@ each one has to invent.
 | F6 Menus · F7 Projects · F8 Containers + graphics · F10 Make App (F9 removed) | as planned | I11 for run-mode layout |
 | F11 Control arrays · F12 Groups/References/Components/Add-Ins · F15 UserControls · F16 Data + OLE · F17 Fidelity · F19 Collaboration | as planned | — |
 | F13 Print | `PrintForm`, `Printer` | I15 |
-| F14 MDI | `MdiArea` (app-specific; this PR is the consumer), MDIForm runtime, IDE option | — |
+| F14 MDI | **dropped** (Eric, 2026-09-22) | — |
 | F18 Debugger | Debug menu, Locals, Call Stack | W2 (+W1) |
 
 ## Definition of done for Track I

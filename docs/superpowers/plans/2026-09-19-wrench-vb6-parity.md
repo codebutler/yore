@@ -50,7 +50,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Re-dock by drag with guides, tab panels together | ✘ (Dock lib could; disabled) | D0 |
 | Float / auto-hide | ✘ (forced off) | D2 / D1 |
 | Layout persistence | ✘ | D0 |
-| Documents as MDI child windows; Cascade / Tile / Window list | ✔ | Tabs are the default (decision 2026-09-19). **F14** adds VB6's Options ▸ Advanced SDI/MDI choice as Tabbed / MDI: a toolkit `MdiArea` (child frames in a pane: drag, resize, min/max/restore, Cascade, Tile H/V, Arrange Icons, working window list) |
+| Documents as MDI child windows; Cascade / Tile / Window list | ✔ | Tabs only. MDI **dropped** (Eric, 2026-09-22): no MDI IDE mode, no `MDIForm`/`MDIChild` at run time. |
 | Window ▸ Split (two views of one module) | ✘ | dock-layout **D4** (split document groups) |
 
 ## 3. Designer
@@ -217,7 +217,7 @@ shortcut, separator via `-`); Menu Editor dialog with the VB6 list + ←→↑�
 indent/reorder, Next/Insert/Delete; live menubar on the design form (click an
 item → its `Click` handler); run time renders a `Toolbar` of `MenuButton`s;
 `Name_Click` events; `checked`/`enabled`/`visible` settable from code;
-`PopupMenu(menu)` via `openContextMenu`. `WindowList` with F14 (lists MDI children). `HelpContextID` with F17. **Omitted:** `NegotiatePosition`.
+`PopupMenu(menu)` via `openContextMenu`. `WindowList` dropped with MDI. `HelpContextID` with F17. **Omitted:** `NegotiatePosition`.
 
 ## 10. Library surface for handlers
 

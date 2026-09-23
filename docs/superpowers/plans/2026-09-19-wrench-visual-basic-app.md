@@ -133,7 +133,7 @@ plan. Each item is scheduled below and detailed in the parity checklist.
 |---|---|
 | Debugger (Break, Step, breakpoints, Locals, Call Stack) | **F18**, on Track **W2** (forked Wren VM with a debug hook) |
 | Wren off the main thread; loop watchdog | Track **W1** (gates F4 Run; one worker per VM), **W3** |
-| MDI child windows | **F14** (`MdiArea` in that PR — app-specific, no prior consumer; Tabbed/MDI option) |
+| MDI child windows | dropped (Eric, 2026-09-22) — forms are ordinary desktop windows |
 | Multiple projects in a group; References / Components / Add-Ins | **F12** |
 | Control arrays | **F11** |
 | Print | **F13** |
@@ -666,12 +666,7 @@ loads Wren add-ins against them.
 `sdk/platform/print.ts` (roadmap I15, proven on an existing app first);
 File ▸ Print / Print Setup; `PrintForm`; `Printer` object.
 
-**F14 — MDI.** `MdiArea` is app-specific (roadmap exception: no existing app
-has an MDI surface, so the widget lands in this PR with F14 as its consumer,
-not as a Track I row). Options ▸ Tabbed / MDI for the IDE's document area;
-MDIForm + `MDIChild` forms at run time; Window menu (Cascade, Tile, Arrange
-Icons, window list); menu `WindowList`. Cascade/tile geometry is a tested
-leaf in the same PR.
+**F14 — removed** (2026-09-22; see the Decisions log).
 
 **F15 — UserControls.** UserControl designer on `DesignSurface`; exposed
 properties/events/methods; packs under `/Home/Library/<App>/Controls/`,
@@ -1253,3 +1248,4 @@ after F4, break-mode editing with F18.
   Contacts (JSON in `/Home/Documents/Address Book.json` through the stdlib's
   `VFS`); a bun fixture over the in-memory harness (`test-run.ts`, which now
   models forms, the modal loop and VFS) and in the browser smoke.
+2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.

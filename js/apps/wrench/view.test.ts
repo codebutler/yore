@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createBreakpointStore } from "./debug-model.ts";
+import type { RunPause } from "./runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
@@ -46,6 +47,7 @@ function setup() {
   const { root: window, renderer } = recordingWindow();
   const calls: string[] = [];
   const runState = signal<"idle" | "starting" | "running" | "ended">("idle");
+  const pause = signal<RunPause | null>(null);
   const appliedCode = signal<ReadonlyMap<string, string> | null>(null);
   const project = createProjectStore(blankProject());
   const store = project.storeOf("f_1")!;
@@ -59,7 +61,7 @@ function setup() {
     runState,
     appliedCode,
     onApplyCode: () => calls.push("apply"),
-    onRun: () => calls.push("run"),
+    onRun: (mode) => calls.push(mode ? `run:${mode}` : "run"),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
     libraryScope: signal([]),
@@ -72,9 +74,9 @@ function setup() {
     onRemove: (unit) => calls.push(`remove:${unit}`),
     screenSize: () => ({ width: 1280, height: 800 }),
     breakpoints: createBreakpointStore(),
-    pause: signal(null),
+    pause,
     debug: {
-      resume: () => {},
+      resume: (action) => calls.push(`resume:${action}`),
       breakNow: () => {},
       runToCursor: () => {},
       setNextStatement: () => {},
@@ -143,7 +145,19 @@ function setup() {
     });
   }
   const wrappers = () => view.surface()!.childNodes[1]!.childNodes;
-  return { renderer, project, store, view, calls, pointer, key, wrappers, runState, appliedCode };
+  return {
+    renderer,
+    project,
+    store,
+    view,
+    calls,
+    pointer,
+    key,
+    wrappers,
+    runState,
+    appliedCode,
+    pause,
+  };
 }
 
 test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the design tab, and the status readout", () => {
@@ -616,6 +630,28 @@ test("Run, End and Restart lead the first toolbar; a live Run locks the designer
   expect(texts(s.view.root).some((t) => t.startsWith("Running — the form"))).toBe(true);
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
+});
+
+test("F8 in design starts stopped at the first line; in break mode it steps in", () => {
+  const s = setup();
+  const button = () =>
+    descendants(s.view.root).find((n) => n.state.content.tooltip === "Step Into (F8)")!;
+  expect(button().state.control.enabled).not.toBe(false);
+  s.key("F8");
+  expect(s.calls).toContain("run:step-into");
+  s.runState.set("running");
+  expect(button().state.control.enabled).toBe(false);
+  s.pause.set({
+    reason: "pause",
+    unit: "f_1",
+    line: 2,
+    frames: [],
+    globals: [],
+  });
+  expect(button().state.control.enabled).not.toBe(false);
+  s.key("F8");
+  expect(s.calls).toContain("resume:stepInto");
+  s.view.dispose();
 });
 
 test("Apply Code Changes lights up only for an unapplied code edit while running", () => {

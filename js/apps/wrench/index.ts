@@ -622,9 +622,9 @@ export function create() {
         if (entry) refreshWatches(entry);
       },
       pickText: () => pickTextFile(winOf()),
-      onRun: () => {
+      onRun: (mode) => {
         const entry = entryOf();
-        if (entry) run(entry);
+        if (entry) run(entry, mode === "step-into");
       },
       onEnd: () => entryOf()?.run?.end(),
       onRestart: () => {
@@ -888,7 +888,7 @@ export function create() {
 
   /** Start (F5). One run per designer window: a second Start raises its
    *  windows. */
-  function run(entry: WrenchEntry): void {
+  function run(entry: WrenchEntry, breakAtFirstLine = false): void {
     if (entry.run) {
       for (const running of entry.run.windows()) showWindowGroup(running);
       return;
@@ -948,7 +948,12 @@ export function create() {
         code: (unit) => unitCode(entry, unit),
         projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },
-      { title, path: folder, page: settings.get().page },
+      {
+        title,
+        path: folder,
+        page: settings.get().page,
+        ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
+      },
     );
     // A run that ended before startRun returned (no class to run) is over.
     if (handle.state() !== "ended") {

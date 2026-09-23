@@ -134,7 +134,8 @@ export interface WrenchViewOpts {
   appliedCode: ReadSignal<ReadonlyMap<string, string> | null>;
   /** Apply Code Changes: Edit and Continue now, not after the typing pause. */
   onApplyCode: () => void;
-  onRun: () => void;
+  /** Start. `"step-into"` starts stopped at the first line (F8 in design). */
+  onRun: (mode?: "step-into") => void;
   onEnd: () => void;
   onRestart: () => void;
   /** Stdlib + scriptable-app completion symbols, loaded once. */
@@ -352,6 +353,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("debug-step-into", () => {
     // VB6: F8 in design starts the program and stops at its first line.
     if (paused.get()) opts.debug.resume("stepInto");
+    else if (!running.get()) opts.onRun("step-into");
   });
   cx.action("debug-step-over", () => {
     if (paused.get()) opts.debug.resume("stepOver");
@@ -422,7 +424,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       row(stopped ? "Continue (F5)" : "Start (F5)", "run", running.get() && !stopped, "play"),
       row("Break (Ctrl+Break)", "debug-break", !running.get() || stopped, "pause"),
       { separator: true },
-      row("Step Into (F8)", "debug-step-into", !stopped, "arrow-bar-down"),
+      row("Step Into (F8)", "debug-step-into", running.get() && !stopped, "arrow-bar-down"),
       row("Step Over (Shift+F8)", "debug-step-over", !stopped, "forward"),
       row("Step Out (Ctrl+Shift+F8)", "debug-step-out", !stopped, "arrow-bar-up"),
       row("Run To Cursor (Ctrl+F8)", "debug-run-to-cursor", !running.get() || !inCode),
@@ -1606,7 +1608,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       computed(() => !running.get() || paused.get()),
     ),
     tool("arrow-bar-down", "Step Into (F8)", () => cx.dispatch("debug-step-into")).bindDisabled(
-      computed(() => !paused.get()),
+      computed(() => running.get() && !paused.get()),
     ),
     tool("forward", "Step Over (Shift+F8)", () => cx.dispatch("debug-step-over")).bindDisabled(
       computed(() => !paused.get()),

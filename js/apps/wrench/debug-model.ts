@@ -175,11 +175,16 @@ export function localsNodes(
 ): TreeNode[] {
   const vars = pause.frames.find((f) => f.index === frame)?.variables ?? [];
   const nodes = vars.map((v, i) => valueNode(frameKey(frame, i), v, loaded));
-  if (pause.globals.length)
+  // Edit and Continue compiles each swap as `Name__SwapN`. Those classes are
+  // the debugger's, not the project's globals.
+  const globals = pause.globals
+    .map((v, i) => ({ v, i }))
+    .filter(({ v }) => !/__Swap\d+$/.test(v.name));
+  if (globals.length)
     nodes.push({
       id: GLOBALS_NODE,
       label: "Globals",
-      children: pause.globals.map((v, i) => valueNode(globalKey(i), v, loaded)),
+      children: globals.map(({ v, i }) => valueNode(globalKey(i), v, loaded)),
     });
   return nodes;
 }

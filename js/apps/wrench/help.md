@@ -475,7 +475,8 @@ class Book is Form {
   program at its next line — the way out of a runaway loop. If nothing is
   running (the program is waiting for an event), Output says so.
 - **Stepping.** **Step Into** (F8) runs one line and stops, following a
-  call into its procedure — into another form or a module too. **Step
+  call into its procedure — into another form or a module too. From design
+  mode it starts the program and stops at its first line. **Step**
   Over** (Shift+F8) runs the line's calls without stopping in them. **Step
   Out** (Ctrl+Shift+F8) runs to the end of the procedure and stops in its
   caller. **Run To Cursor** (Ctrl+F8) runs until the line the caret is on.
@@ -485,7 +486,8 @@ class Book is Form {
   into a loop or a `{}` block you are not in. After a run-time error it
   also clears the error: fix the line (below), set it as next, Continue.
 - **Locals** shows the stopped procedure's variables — `this` is the form —
-  then the project's own **Globals**. Lists, maps and objects expand: an
+  then the project's own **Globals** (not the temporary classes an edit
+  while running compiles). Lists, maps and objects expand: an
   object shows its `_fields`. **Call Stack** lists the calls that led here
   (the prelude's and Wren's own code show as one `[Library code]` row);
   pick one to see its line and its variables in Locals.

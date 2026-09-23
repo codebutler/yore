@@ -60,7 +60,11 @@ const PAUSE: RunPause = {
     },
     { index: 3, function: "(script)", unit: "m1", line: 2, library: false, variables: [] },
   ],
-  globals: [{ name: "Contacts", type: "Class", value: "Contacts", children: 0 }],
+  globals: [
+    { name: "Form1__Swap1", type: "Class", value: "Form1__Swap1", children: 0 },
+    { name: "Contacts", type: "Class", value: "Contacts", children: 0 },
+    { name: "Form1__Swap2", type: "Class", value: "Form1__Swap2", children: 0 },
+  ],
 };
 
 const names: Record<string, string> = { f1: "Form1", m1: "Contacts" };
@@ -84,6 +88,11 @@ test("locals: the frame's variables, expandable, then Globals", () => {
   expect(collapsed[0]!.children?.map((c) => c.label)).toEqual(["…"]);
   expect(collapsed[1]!.children).toBeUndefined();
   expect(collapsed[2]!.id).toBe(GLOBALS_NODE);
+  // Swap classes are the debugger's temporaries, and the remaining global
+  // keeps the index the VM handed it.
+  expect(collapsed[2]!.children?.map((c) => [c.id, c.label])).toEqual([
+    [globalKey(1), "Contacts = Contacts"],
+  ]);
 
   const loaded = new Map([
     [

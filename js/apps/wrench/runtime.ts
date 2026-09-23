@@ -246,6 +246,8 @@ export interface RunInfo {
   readonly path: string;
   /** Print Setup: the page PrintForm and the Printer start from. */
   readonly page?: PageSetup;
+  /** Step Into from design: stop at the startup object's first line. */
+  readonly breakAtFirstLine?: boolean;
 }
 
 /** What one Edit and Continue apply did. */
@@ -1938,6 +1940,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       return;
     }
     setState("running");
+    // Step Into from design: the next line of the user's own code stops.
+    // That is the startup object's first line (Form_Load, or Main.run()).
+    if (info?.breakAtFirstLine) vm.debugger?.pause();
     // The startup object runs as the first step: the startup form's show()
     // (Form_Load, then its window), or Main.run(). A program that has no
     // form loaded once it returns has ended.

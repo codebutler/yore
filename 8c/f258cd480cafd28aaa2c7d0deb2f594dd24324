@@ -1,0 +1,31 @@
+js/apps/wrench/project-store.ts
+  s_bf77d26a8947d5::t_baa0547b736b45 126,128-132,433-434,441-442,541
+  s_bf77d26a8947d5::t_459d37b49a05de 257-289,409,435-440,484-487
+js/yorelink/y-history.ts
+  s_bf77d26a8947d5::t_a7a11cc4156270 7-8,17-23,26-28,30-32,37,43,46,52-61,77,98,123
+js/apps/wrench/store.ts
+  s_bf77d26a8947d5::t_3d1c79c66ce7c5 715-728,1035,1041-1042,1073,1105-1106,1108-1109,1112-1114
+  s_bf77d26a8947d5::t_baa0547b736b45 290-293,441-457
+  s_bf77d26a8947d5::t_9b51ff44252ef8 45-46,130-133,141-146,346,351-353,587-599,602-603,607-612,624,626,783-789,811,839,851
+  s_bf77d26a8947d5::t_44120ee5068310 937,943
+  s_bf77d26a8947d5::t_d7ea9601f6eee1 856-859,869,889,916,928,932,949,957-960,990-991,1031-1034,1115-1120
+js/apps/wrench/store.test.ts
+  s_bf77d26a8947d5::t_8310dfdc6532f3 712-725,727-734,736-757
+  s_bf77d26a8947d5::t_e6a50e1ebba865 726,735
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8cf258cd480cafd28aaa2c7d0deb2f594dd24324",
+  "prompts": {},
+  "sessions": {
+    "s_bf77d26a8947d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fa46133-c82d-462c-b81b-bf958f06b59a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

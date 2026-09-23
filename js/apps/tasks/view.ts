@@ -24,6 +24,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+import { installAuxiliaryTitleMenu } from "../../document-window.ts";
 
 import {
   getAllSync,
@@ -178,24 +179,20 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .child(new Icon("plus").w(14).h(14))
     .bindDisabled(computed(() => draft.get().trim() === ""))
     .onClick(cx.listener(() => cx.dispatch("add-task")));
-  const printBtn = new Button()
-    .h(26)
-    .minW(30)
-    .padX(6)
-    .padY(0)
-    .ariaLabel("Print task list")
-    .tooltip("Print task list (Ctrl/⌘+P)")
-    .child(new Icon("printer").w(14).h(14))
-    .bindDisabled(computed(() => visible.get().length === 0))
-    .onClick(cx.listener(() => cx.dispatch("print-list")));
-  const toolbar = new Box()
-    .flexRow()
-    .gap(6)
-    .p(6)
-    .child(addInput.grow())
-    .child(addBtn)
-    .child(printBtn);
+  const toolbar = new Box().flexRow().gap(6).p(6).child(addInput.grow()).child(addBtn);
+  // Print is not a toolbar button (gui-apps.md's toolbar rule): it lives in
+  // the titlebar menu and on Ctrl/⌘+P.
   cx.bindKeys({ "mod+p": "print-list" });
+  onCleanup(
+    installAuxiliaryTitleMenu(cx.window, () => [
+      {
+        label: "Print…",
+        shortcut: "Ctrl+P",
+        disabled: visible.get().length === 0,
+        action: () => void cx.dispatch("print-list"),
+      },
+    ]),
+  );
 
   const filterBar = new Segmented(
     FILTERS.map(({ id, label }) => ({ value: id, label })),

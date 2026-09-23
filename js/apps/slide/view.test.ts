@@ -22,7 +22,6 @@ function opts(): SlideViewOpts {
     onBgToggle() {},
     onNewCard() {},
     onNewBg() {},
-    onDupCard() {},
     onDeleteCard() {},
     onPlay() {},
     onPresent() {},
@@ -71,7 +70,7 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   // The ToolPalette (tools, Insert Clipart, paint options) goes inert as a
   // whole; the toolbar's card commands are disabled buttons.
   expect(palette(nodes)?.state.semantics.inert).toBe(true);
-  for (const tip of ["New Card", "New Background", "Duplicate Card", "Delete Card"]) {
+  for (const tip of ["New Card", "New Background", "Delete Card"]) {
     expect(byTip(nodes, tip)?.state.control.enabled).toBe(false);
   }
   for (const tip of ["Pointer", "Text", "Insert Clipart", "Pencil"]) {

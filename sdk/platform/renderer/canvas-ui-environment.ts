@@ -56,7 +56,10 @@ export function createCanvasUiEnvironment(
     else canvas.style.removeProperty("cursor");
   };
   const syncPointerCursor = () => {
-    const value = !disposed && tree && !tree.stopped ? renderer.pointerCursor(tree) : null;
+    const value =
+      !disposed && tree && !tree.stopped && tree.scene.has(tree.scene.rootId)
+        ? renderer.pointerCursor(tree)
+        : null;
     const serialized = value == null ? null : (cssCursor(value) ?? null);
     if (serialized === realizedCursor) return;
     realizedCursor = serialized;
@@ -126,17 +129,11 @@ export function createCanvasUiEnvironment(
     });
   };
   const renderer = new (class extends SkiaWidgetRenderer {
-    override readonly inputConfig = {
-      keyboardDelivery: "broker" as const,
-      tabExecutor: "shared" as const,
-      buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" } as const,
-      checkExecutor: {
-        checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
-        radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
-      } as const,
-      sliderExecutor: { pointer: "shared", key: "shared" } as const,
-      legacyKeyDefault: "renderer" as const,
-    };
+    override mount(...args: Parameters<SkiaWidgetRenderer["mount"]>): SkiaTree {
+      const mounted = super.mount(...args);
+      tree = mounted;
+      return mounted;
+    }
     override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): void {
       super.apply(...args);
       invalidate();
@@ -185,7 +182,7 @@ export function createCanvasUiEnvironment(
       if (tree === args[0]) tree = null;
       invalidate();
     }
-  })();
+  })("broker");
   const target: SkiaTarget = {
     kit,
     text,
@@ -413,7 +410,6 @@ export function createCanvasUiEnvironment(
         );
       const mount = root.mount(renderer, target, owner);
       root.setInputRouteLead(true);
-      tree = renderer.tree(root.id);
       invalidate();
       return mount;
     },

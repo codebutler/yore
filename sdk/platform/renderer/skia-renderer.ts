@@ -767,18 +767,22 @@ export class SkiaWidgetRenderer
     SliderRendererContract<SkiaTree>,
     WindowFrameRendererContract<SkiaTree>
 {
-  readonly inputConfig: RendererInputConfig = {
-    keyboardDelivery: "direct",
-    tabExecutor: "shared",
-    buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
-    checkExecutor: {
-      checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
-      radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
-    },
-    sliderExecutor: { pointer: "shared", key: "shared" },
-    legacyKeyDefault: "renderer",
-  };
+  readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+
+  constructor(keyboardDelivery: "direct" | "broker" = "direct") {
+    this.inputConfig = {
+      keyboardDelivery,
+      tabExecutor: "shared",
+      buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+      checkExecutor: {
+        checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+        radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
+      },
+      sliderExecutor: { pointer: "shared", key: "shared" },
+      legacyKeyDefault: "renderer",
+    };
+  }
 
   [RENDERER_SNAPSHOT_ADMISSION](request: RendererSnapshotAdmission<SkiaTarget, SkiaTree>): void {
     requireSkiaSnapshots(
@@ -2851,6 +2855,7 @@ export class SkiaWidgetRenderer
   }
 
   key(tree: SkiaTree, key: string, keys: EventModifiers = modifiers): boolean {
+    this.#requireDirectKeyboardDelivery();
     return this.keySample(tree, {
       kind: "down",
       key,
@@ -2862,6 +2867,7 @@ export class SkiaWidgetRenderer
   }
 
   keySample(tree: SkiaTree, sample: SkiaKeySample): boolean {
+    this.#requireDirectKeyboardDelivery();
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const result = tree.inputs.key({
       kind: sample.kind,
@@ -2884,6 +2890,11 @@ export class SkiaWidgetRenderer
       consume: () => {},
     });
     return result.handled || result.nativeDefault === "suppress";
+  }
+
+  #requireDirectKeyboardDelivery(): void {
+    if (this.inputConfig.keyboardDelivery !== "direct")
+      throw new Error("Broker Skia keyboard input must be delivered through UiKeyboard");
   }
 
   keyDefault(tree: SkiaTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult {

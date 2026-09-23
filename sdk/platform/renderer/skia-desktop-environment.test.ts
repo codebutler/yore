@@ -5,7 +5,10 @@ import { createSemanticGroupScope } from "../../gui/semantic-group-scope.ts";
 import { recordingEnvironment } from "../../gui/test-environment.ts";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { Box } from "../../gui/widgets/box.ts";
+import { Button } from "../../gui/widgets/button.ts";
 import { Progress } from "../../gui/widgets/progress.ts";
+import { Window } from "../../gui/widgets/window.ts";
+import type { KeyInput, KeyboardRegistrationPort } from "../keyboard.ts";
 import { UiKeyboard } from "../ui-keyboard.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { ManualUiScheduler } from "../ui-scheduler.ts";
@@ -36,6 +39,22 @@ function serviceFixture(
 ) {
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
+  let keyboardRegistrations = 0;
+  let keyboardRegistrationDisposals = 0;
+  const keyboardServices: KeyboardRegistrationPort = {
+    push: keyboard.push,
+    pushRoute: (name, factory, registrationOptions) => {
+      keyboardRegistrations++;
+      const dispose = keyboard.pushRoute(name, factory, registrationOptions);
+      let disposed = false;
+      return () => {
+        if (disposed) return;
+        disposed = true;
+        keyboardRegistrationDisposals++;
+        dispose();
+      };
+    },
+  };
   const services: Omit<UiEnvironmentServices, "geometry"> = {
     preferences: {
       read: () => {
@@ -52,7 +71,7 @@ function serviceFixture(
       },
     },
     scheduler,
-    keyboard,
+    keyboard: keyboardServices,
     assets: { read: async () => new Uint8Array() },
     fonts: { ready: options.fontReady ?? (async () => {}) },
   };
@@ -60,6 +79,34 @@ function serviceFixture(
     services,
     scheduler,
     keyboard,
+    keyboardRegistrationCount: () => keyboardRegistrations,
+    keyboardRegistrationDisposalCount: () => keyboardRegistrationDisposals,
+  };
+}
+
+function key(
+  kind: "down" | "up",
+  value: string,
+  code: string,
+  options: Partial<Pick<KeyInput, "repeat" | "inText" | "inLocalControl">> = {},
+): KeyInput {
+  return {
+    kind,
+    key: value,
+    code,
+    keyCode: 0,
+    location: 0,
+    repeat: options.repeat ?? false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: options.inText ?? false,
+    inLocalControl: options.inLocalControl,
+    composing: false,
+    preventDefault() {},
+    stopPropagation() {},
+    consume() {},
   };
 }
 
@@ -248,6 +295,100 @@ test("multi-root host composes authored z, preserves mount options, and clears r
     current.host.dispose();
   }
   expect(current.disposed).toEqual(["surface", "text", "services"]);
+});
+
+test("desktop Skia broker owns one semantic route across roots and rejects direct key ingress", async () => {
+  const current = await hostFixture({ width: 240, height: 160 });
+  const firstButton = new Button().w(40).h(24);
+  const secondButton = new Button().w(40).h(24);
+  const firstWindow = new Window({
+    frame: {
+      name: "first-broker-window",
+      width: 100,
+      height: 80,
+      noTitlebar: true,
+      noResize: true,
+    },
+  }).child(firstButton);
+  const secondWindow = new Window({
+    frame: {
+      name: "second-broker-window",
+      width: 100,
+      height: 80,
+      noTitlebar: true,
+      noResize: true,
+    },
+  }).child(secondButton);
+  let firstPresses = 0;
+  let firstShortcuts = 0;
+  let secondShortcuts = 0;
+  firstButton.onPress(() => {
+    firstPresses++;
+  });
+  let disposed = false;
+  try {
+    expect(current.host.renderer.inputConfig.keyboardDelivery).toBe("broker");
+    expect(current.keyboardRegistrationCount()).toBe(0);
+    const firstMount = current.host.environment.mount(firstWindow);
+    const secondMount = current.host.environment.mount(secondWindow);
+    expect(current.keyboardRegistrationCount()).toBe(1);
+    firstWindow.onKey((event) => {
+      if (event.key !== "1") return false;
+      firstShortcuts++;
+      return true;
+    });
+    secondWindow.onKey((event) => {
+      if (event.key !== "2") return false;
+      secondShortcuts++;
+      return true;
+    });
+
+    firstWindow.reveal(false).selectInputLead(true);
+    secondWindow.reveal(false).selectInputLead(false);
+    firstButton.focus();
+    const firstTree = current.host.renderer.tree(firstWindow.frameId());
+    expect(firstTree.focus).toBe(firstButton.id);
+
+    expect(() => current.host.renderer.key(firstTree, " ")).toThrow(
+      "Broker Skia keyboard input must be delivered through UiKeyboard",
+    );
+    expect(() =>
+      current.host.renderer.keySample(firstTree, {
+        kind: "down",
+        key: " ",
+        code: "Space",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      }),
+    ).toThrow("Broker Skia keyboard input must be delivered through UiKeyboard");
+    expect(firstTree.focus).toBe(firstButton.id);
+    expect(firstTree.keyPressed).toBeNull();
+    expect(firstPresses).toBe(0);
+
+    current.keyboard.dispatch(key("down", " ", "Space"));
+    expect(firstTree.keyPressed).toBe(firstButton.id);
+    current.keyboard.dispatch(key("up", " ", "Space"));
+    expect(firstTree.keyPressed).toBeNull();
+    expect(firstPresses).toBe(1);
+
+    firstWindow.selectInputLead(false);
+    secondWindow.selectInputLead(true);
+    current.keyboard.dispatch(key("down", "2", "Digit2"));
+    current.keyboard.dispatch(key("up", "2", "Digit2"));
+    expect(firstShortcuts).toBe(0);
+    expect(secondShortcuts).toBe(1);
+    expect(firstTree.focus).toBe(firstButton.id);
+
+    secondMount.dispose();
+    firstMount.dispose();
+    expect(current.keyboardRegistrationDisposalCount()).toBe(0);
+    current.host.dispose();
+    disposed = true;
+    expect(current.keyboardRegistrationDisposalCount()).toBe(1);
+  } finally {
+    if (!disposed) current.host.dispose();
+  }
 });
 
 test("desktop input roots expose exact reverse paint revisions and cancel while retiring", async () => {

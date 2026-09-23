@@ -459,7 +459,7 @@ export async function createSkiaDesktopEnvironment(
       if (failures.length > 1)
         throw new AggregateError(failures, "Skia desktop root teardown failed");
     }
-  })();
+  })("broker");
 
   const target: SkiaTarget = {
     kit: options.kit,

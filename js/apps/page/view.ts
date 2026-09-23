@@ -97,14 +97,11 @@ export interface PageViewOpts {
   onFancyText: () => void;
   onClipart: () => void;
   onFind: () => void;
-  onPrint: () => void;
   onColor: (value: string) => void;
   /** Fires as the picker opens, so the driver can save the editor selection
    *  that focus moving into the popover would otherwise collapse. */
   onColorOpen: () => void;
   onShareStatusClick: () => void;
-  /** The document's History panel. */
-  onHistory: () => void;
 }
 
 export interface PageStatus {
@@ -197,13 +194,11 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .child(plainButton("link", "Insert / edit link", () => opts.onLink()))
     .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
     .child(plainButton("image", "Insert Clipart", () => opts.onClipart()))
-    .child(new ToolbarSeparator())
-    .child(plainButton("undo", "Undo", () => opts.onCmd("undo")))
-    .child(plainButton("redo", "Redo", () => opts.onCmd("redo")))
+    // Undo/Redo, History and Print are not toolbar buttons (gui-apps.md's
+    // toolbar rule): they live in the titlebar document menu and on
+    // Ctrl/⌘+Z / Ctrl/⌘+Y / Ctrl/⌘+P.
     .child(new Spacer())
-    .child(plainButton("search", "Find & replace (Ctrl/⌘+F)", () => opts.onFind()))
-    .child(plainButton("printer", "Print (Ctrl/⌘+P)", () => opts.onPrint()))
-    .child(plainButton("clock", "History", () => opts.onHistory()));
+    .child(plainButton("search", "Find & replace (Ctrl/⌘+F)", () => opts.onFind()));
 
   const banner = new Label()
     .statusRegion()

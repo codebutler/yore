@@ -5,43 +5,44 @@
 // shows exactly the stored `Value`s; the form model keeps them exclusive.
 
 import { Radio, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
+import { NAME, defineClass, prop } from "../../wren/bindings/define.ts";
+import { t } from "../../wren/bindings/types.ts";
+import { INPUT_EVENTS, VisualControl, made, textProp, wrenchEvent } from "../model/control.ts";
+import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, pressKey } from "./instance.ts";
 import { captionText } from "./mnemonic.ts";
-import {
-  COMMON_PROPS,
-  INPUT_EVENTS,
-  booleanSpec,
-  textSpec,
-  commonDefaults,
-  type ControlType,
-} from "./types.ts";
+import { control } from "./types.ts";
 
-export const radio: ControlType = {
+export const RadioButton = defineClass("RadioButton", {
+  description: "One of a set of exclusive options: the RadioButtons in one container are one set.",
+  extends: VisualControl,
+  constructors: { new: made("radio", "RadioButton") },
+  props: {
+    text: textProp(
+      "Text",
+      "The text beside the button. An & before a letter makes it the access key.",
+      { default: NAME },
+    ),
+    value: prop(
+      t.bool,
+      "Whether this option is the chosen one. Choosing it clears the others in its container.",
+      { design: { label: "Value", default: false, exclusive: "container" } },
+    ),
+  },
+  events: {
+    Click: wrenchEvent(Event, "The user chose this option."),
+    ...INPUT_EVENTS,
+  },
+});
+
+export const radio = control(RadioButton, {
   type: "radio",
-  label: "RadioButton",
   icon: "wrench-radio",
   namePrefix: "Radio",
   defaultSize: { width: 120, height: 24 },
   minSize: { width: 16, height: 16 },
-  props: [
-    ...COMMON_PROPS,
-    textSpec("The text beside the button. An & before a letter makes it the access key."),
-    {
-      ...booleanSpec(
-        "value",
-        "Value",
-        "Whether this option is the chosen one. Choosing it clears the others in its container.",
-      ),
-      exclusive: "container",
-    },
-  ],
   mnemonic: true,
-  events: [
-    { name: "Click", params: [], description: "The user chose this option." },
-    ...INPUT_EVENTS,
-  ],
-  defaultProps: (name) => ({ ...commonDefaults(name), text: name, value: false }),
   build: (mode, props, context) => {
     const widget = new Radio(false)
       .group(
@@ -58,7 +59,7 @@ export const radio: ControlType = {
       background: transparentColor(),
     });
     let enabled = true;
-    return controlInstance(
+    return controlInstance<typeof RadioButton>(
       widget,
       props,
       (values) => {
@@ -71,13 +72,13 @@ export const radio: ControlType = {
       },
       (fire) => {
         widget.onChange((checked) => {
-          if (checked) fire("Click", [], { value: true });
+          if (checked) fire("Click", { value: true });
         });
         const press = () => {
           if (!enabled) return;
           widget.focus();
           widget.checked(true);
-          fire("Click", [], { value: true });
+          fire("Click", { value: true });
         };
         return {
           activate: press,
@@ -88,4 +89,4 @@ export const radio: ControlType = {
       },
     );
   },
-};
+});

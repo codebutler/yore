@@ -14,7 +14,9 @@ import {
   type ThemeColor,
 } from "../../../sdk/gui/toolkit.ts";
 import { HEX_COLOR } from "./appearance.ts";
-import type { MethodSpec, PropValue } from "./types.ts";
+import { method } from "../../wren/bindings/define.ts";
+import { t } from "../../wren/bindings/types.ts";
+import type { PropValue } from "./types.ts";
 
 export type DrawOp =
   | {
@@ -62,56 +64,48 @@ export interface Drawing {
 
 export const EMPTY_DRAWING: Drawing = { ops: [], currentX: 0, currentY: 0 };
 
-/** The graphics methods, as the Wren object and the Object Browser see them. */
-export const DRAWING_METHODS: readonly MethodSpec[] = [
-  {
-    name: "cls",
-    params: [],
-    description: "Clears everything drawn; CurrentX/CurrentY go to 0, 0.",
-  },
-  {
-    name: "line",
-    params: ["x1", "y1", "x2", "y2"],
-    description: "Draws a line in ForeColor, DrawWidth wide.",
-  },
-  {
-    name: "line",
-    params: ["x1", "y1", "x2", "y2", "color"],
-    description: "Draws a line in the colour given (a Color value).",
-  },
-  {
-    name: "box",
-    params: ["x", "y", "width", "height"],
-    description: "Draws a rectangle's outline in ForeColor.",
-  },
-  {
-    name: "fillBox",
-    params: ["x", "y", "width", "height", "color"],
-    description: "Fills a rectangle with the colour given.",
-  },
-  {
-    name: "circle",
-    params: ["x", "y", "radius"],
-    description: "Draws a circle's outline around (x, y) in ForeColor.",
-  },
-  {
-    name: "circle",
-    params: ["x", "y", "radius", "color"],
-    description: "Draws a circle's outline in the colour given.",
-  },
-  {
-    name: "fillCircle",
-    params: ["x", "y", "radius", "color"],
-    description: "Fills a circle with the colour given.",
-  },
-  { name: "pset", params: ["x", "y"], description: "Sets one pixel to ForeColor." },
-  { name: "pset", params: ["x", "y", "color"], description: "Sets one pixel to the colour given." },
-  {
-    name: "print",
-    params: ["text"],
-    description: "Writes text at CurrentX, CurrentY; the next print goes on the line below.",
-  },
-];
+const COLOR = t.optional(t.color);
+
+/** The graphics methods, as a PictureBox's descriptor declares them. A
+ *  colour left out is ForeColor. */
+export const DRAWING_METHODS = {
+  cls: method({}, t.void, "Clears everything drawn; CurrentX/CurrentY go to 0, 0."),
+  line: method(
+    { x1: t.num, y1: t.num, x2: t.num, y2: t.num, color: COLOR },
+    t.void,
+    "Draws a line in ForeColor (or the colour given, a Color value), DrawWidth wide.",
+  ),
+  box: method(
+    { x: t.num, y: t.num, width: t.num, height: t.num },
+    t.void,
+    "Draws a rectangle's outline in ForeColor.",
+  ),
+  fillBox: method(
+    { x: t.num, y: t.num, width: t.num, height: t.num, color: t.color },
+    t.void,
+    "Fills a rectangle with the colour given.",
+  ),
+  circle: method(
+    { x: t.num, y: t.num, radius: t.num, color: COLOR },
+    t.void,
+    "Draws a circle's outline around (x, y) in ForeColor (or the colour given).",
+  ),
+  fillCircle: method(
+    { x: t.num, y: t.num, radius: t.num, color: t.color },
+    t.void,
+    "Fills a circle with the colour given.",
+  ),
+  pset: method(
+    { x: t.num, y: t.num, color: COLOR },
+    t.void,
+    "Sets one pixel to ForeColor (or the colour given).",
+  ),
+  print: method(
+    { text: t.text },
+    t.void,
+    "Writes text at CurrentX, CurrentY; the next print goes on the line below.",
+  ),
+} as const;
 
 /** What a PictureBox's own properties say about the pen. */
 export interface Pen {

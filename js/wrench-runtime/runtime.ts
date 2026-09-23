@@ -104,7 +104,7 @@ import { getProc } from "../app-registry.ts";
 import { mountToolkitWindow } from "../gui-app.ts";
 import { installAuxiliaryTitleMenu } from "../document-window.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
-import { createRunMenus, menuMethod, type RunMenu } from "./run-menus.ts";
+import { createRunMenus, menuHosts, menuMethod, type RunMenu } from "./run-menus.ts";
 import { beep } from "../audio.ts";
 import { storage } from "../app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
@@ -124,18 +124,11 @@ import type {
 import { WATCHDOG_MESSAGE } from "../wren/debug-protocol.ts";
 import { notRespondingSheet } from "../wren/not-responding.ts";
 import type { WrenErrorRecord } from "../wren/diagnostics.ts";
-import {
-  CONTROL_TYPES,
-  FONT_KEYS,
-  controlType,
-  type CallResult,
-  type PropValue,
-} from "./controls/registry.ts";
+import { controlType, type PropValue } from "./controls/registry.ts";
 import { parseMnemonic } from "./controls/mnemonic.ts";
 import { FORM_OBJECT, findClass, handlerName, outline } from "./code-model.ts";
 import {
   FORM_EVENTS,
-  FORM_RUNTIME_PROPS,
   bootClassSource,
   bootSource,
   eventSource,
@@ -150,20 +143,13 @@ import {
   preludeForms,
   type DragArg,
   preludeSource,
-  runtimeProps,
   startSource,
   type BootForm,
-  type RuntimeProp,
 } from "./prelude.ts";
 import {
   accessKeyOf,
   canActivateControl,
-  coerceRuntimeValue,
   errorReports,
-  LIST_OPS,
-  listOp,
-  listStateOf,
-  type ListState,
   genericKeyDefault,
   holdKey,
   keyData,
@@ -171,15 +157,14 @@ import {
   windowKey,
   type ErrorReport,
 } from "./run-bridge.ts";
-import {
-  DEFAULT_PAGE_SETUP,
-  printerDocument,
-  printerFontOf,
-  type PageSetup,
-} from "./print-model.ts";
+import { DEFAULT_PAGE_SETUP, printerDocument, type PageSetup } from "./print-model.ts";
 import { dialogHost } from "../wren/stdlib/dialog.host.ts";
 import { createTimers } from "../wren/stdlib/timer.host.ts";
-import { implement } from "../wren/bindings/define.ts";
+import { implement, type ClassDesc, type Instance } from "../wren/bindings/define.ts";
+import { controlHost } from "./control-host.ts";
+import { Form } from "./model/form.ts";
+import { WRENCH_DESCRIPTORS } from "./model/index.ts";
+import { Program, Screen } from "./model/library.ts";
 import { wrenLiteral } from "../wren/bindings/dispatch.ts";
 import { desktopEnvironment } from "../ui-environment.ts";
 import { Printer } from "./model/printer.ts";
@@ -839,7 +824,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     };
     loose.set(id, {
       spec,
-      instance: kind.build("run", spec.props),
+      instance: kind.build("run", spec.props, { name: kind.label }),
       rect: { x: 0, y: 0, width: spec.width, height: spec.height },
       visible: spec.props.visible !== false,
     });
@@ -880,14 +865,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return null;
   }
 
-  /** `this.group(name)` (name null: `this.controls`): ids in Tab order. */
-  function groupOf(formId: string, name: string | null): string[] {
-    const f = formById(formId);
+  /** `this.group(name)` (name null: `this.controls`): the controls, in Tab order. */
+  function groupOf(f: RunForm, name: string | null): Instance<ClassDesc>[] {
     loadForm(f);
     return [...f.view!.controls.values()]
       .filter((c) => name === null || c.instance.get("group") === name)
       .sort((a, b) => a.spec.tabIndex - b.spec.tabIndex)
-      .map((c) => c.spec.id);
+      .map(hostOfControl);
   }
 
   /** on<Event> {…} on a control or a form (id): a closure now listens
@@ -908,149 +892,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.accessKeys.clear();
     collectAccessKeys(f);
   }
-  function propOf(owner: string, props: readonly RuntimeProp[], key: string): RuntimeProp {
-    const prop = props.find((p) => p.key === key);
-    if (!prop) throw new Error(`${owner} has no property ${key}.`);
-    return prop;
-  }
-
-  function get(id: string, key: string): PropValue | Record<string, PropValue> {
-    const f = forms.get(id);
-    if (f) {
-      switch (key) {
-        case "name":
-          return f.form.name;
-        case "text":
-          return f.form.text;
-        case "width":
-          return f.form.width;
-        case "height":
-          return f.form.height;
-        case "backColor":
-          return f.form.backColor;
-        case "allowDrop":
-          return f.form.allowDrop;
-        default:
-          throw new Error(`${f.form.name} has no property ${key}.`);
-      }
-    }
-    const c = control(id);
-    // A Row/Column places its children; Left/Top/Width/Height are that layout.
-    if (key === "left" || key === "top" || key === "width" || key === "height")
-      formOfControl.get(id)?.view?.syncFlow(id);
-    switch (key) {
-      case "left":
-        return c.rect.x;
-      case "top":
-        return c.rect.y;
-      case "width":
-        return c.rect.width;
-      case "height":
-        return c.rect.height;
-      case "tabIndex":
-        return c.spec.tabIndex;
-      case "visible":
-        return c.visible;
-      case "font":
-        return fontOf(c);
-      default:
-        return c.instance.get(key);
-    }
-  }
-
-  /** A control's Font as the Font value's map (font.wren's fromMap_). */
-  function fontOf(c: RunControl): Record<string, PropValue> {
-    const read = (key: (typeof FONT_KEYS)[number]) => c.instance.get(key);
-    return {
-      name: String(read("fontName") ?? ""),
-      size: Number(read("fontSize") ?? 14),
-      bold: read("fontBold") === true,
-      italic: read("fontItalic") === true,
-      underline: read("fontUnderline") === true,
-    };
-  }
-
-  /** Assign a property. Nothing is raised: events come from the user only
-   *  (M1.2), so code that fills a form never runs a Change handler. */
-  function set(id: string, key: string, raw: unknown): null {
-    const f = forms.get(id);
-    if (f) {
-      const value = coerceRuntimeValue(f.form.name, propOf("Form", FORM_RUNTIME_PROPS, key), raw);
-      if (key === "text") {
-        f.form.text = String(value);
-        f.win?.title(f.form.text);
-      } else if (key === "width" || key === "height") {
-        const n = Math.max(key === "width" ? 100 : 60, Math.round(Number(value)));
-        f.form[key] = n;
-        f.view?.setFormSize(f.form.width, f.form.height);
-      } else if (key === "backColor") {
-        f.form.backColor = value === null ? null : String(value);
-        f.view?.setFormBackColor(f.form.backColor);
-      } else if (key === "allowDrop") {
-        f.form.allowDrop = value === true;
-        f.view?.setFileDrop("", f.form.allowDrop);
-      }
-      return null;
-    }
-    // A control made with new() and not yet added (or removed) is on no
-    // form: its values and rect wait for this.add.
-    const c = control(id);
-    const owner = formOfControl.get(id)?.view?.controls.get(id) ? formOfControl.get(id) : undefined;
-    const kind = controlType(c.spec.type);
-    const props = runtimeProps(kind.props);
-    if (key === "font") {
-      propOf(nameOf(c), props, key);
-      const font = printerFontOf(raw, `${nameOf(c)}.font`);
-      for (const k of FONT_KEYS) c.instance.set(k, font[k]);
-      return null;
-    }
-    const value = coerceRuntimeValue(nameOf(c), propOf(nameOf(c), props, key), raw);
-    if (key === "left" || key === "top" || key === "width" || key === "height") {
-      const n = Math.round(Number(value));
-      const rect = { ...c.rect };
-      if (key === "left") rect.x = n;
-      else if (key === "top") rect.y = n;
-      else if (key === "width") rect.width = Math.max(1, n);
-      else rect.height = Math.max(1, n);
-      if (owner) owner.view!.setRect(id, rect);
-      else c.rect = rect;
-      return null;
-    }
-    if (key === "visible") {
-      if (owner) owner.view!.setVisible(id, value === true);
-      else c.visible = value === true;
-      c.instance.set(key, value);
-      if (owner && value !== true) moveFocusFrom(owner, c);
-      return null;
-    }
-    // Sorted on or off from code: the selection stays on its item.
-    const chosen = kind.list === "items" && key === "sorted" ? listStateOf(c.instance) : null;
-    c.instance.set(key, value);
-    if (chosen && chosen.selectedIndex !== null) {
-      const now = listStateOf(c.instance);
-      applyList(c.instance, {
-        ...now,
-        selectedIndex: now.items.indexOf(chosen.items[chosen.selectedIndex]!),
-      });
-    }
-    if (!owner) return null;
-    if (key === "spacing" || key === "padding" || key === "justify" || key === "align")
-      owner.view?.setFlow(id);
-    if (key === "enabled") owner.view?.setEnabled(id, value !== false);
-    if (key === "allowDrop") owner.view?.setFileDrop(id, value === true);
-    if (key === "enabled" && value === false) moveFocusFrom(owner, c);
-    if (value === true && kind.props.some((p) => p.key === key && p.exclusive))
-      clearOthers(owner, c, key);
-    return null;
-  }
-
   /** One control of a type may hold an exclusive boolean — per form
    *  (Button Default/Cancel) or per container (RadioButton Value): the
    *  others let go without raising anything. */
-  function clearOthers(f: RunForm, c: RunControl, key: string): void {
+  function clearOthers(f: RunForm, c: RunControl, key: string, scope: true | "container"): void {
     const view = f.view;
     if (!view) return;
-    const scope = controlType(c.spec.type).props.find((p) => p.key === key)?.exclusive;
     const home = view.parentOf(c.spec.id);
     for (const other of view.controls.values())
       if (
@@ -1061,114 +908,152 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         other.instance.set(key, false);
   }
 
-  async function call(id: string, name: string, args: readonly unknown[]): Promise<CallResult> {
-    const form = forms.get(id);
-    if (form) {
-      if (name === "printForm") {
-        form.view?.printForm({ title: form.form.text, ...page });
-        return null;
-      }
-      throw new Error(`${form.form.name} has no method ${name}.`);
-    }
-    const owner = formOfControl.get(id);
-    const c = control(id);
+  // ── Host instances (the descriptors' implementations) ─────────────────────
+  // The generated Wren sends each member to the host by the object's id (a
+  // control's, form's or menu item's designer id): `instances` resolves it
+  // on every call, since a form loaded again rebuilds its controls under the
+  // same ids.
+  const hostIds = new WeakMap<object, string>();
+  const controlHosts = new WeakMap<RunControl, Instance<ClassDesc>>();
+  const formHosts = new Map<string, Instance<ClassDesc>>();
+
+  function hostOfControl(c: RunControl): Instance<ClassDesc> {
+    let host = controlHosts.get(c);
+    if (host) return host;
     const kind = controlType(c.spec.type);
-    const i = c.instance;
-    switch (name) {
-      case "setFocus":
+    const id = c.spec.id;
+    /** The form the control is on now (none: made with new() and not added). */
+    const owner = () =>
+      formOfControl.get(id)?.view?.controls.get(id) ? formOfControl.get(id) : undefined;
+    host = controlHost(kind.desc, c.instance, {
+      name: () => nameOf(c),
+      rect: () => {
+        // A Row/Column places its children; Left/Top/Width/Height are that layout.
+        owner()?.view?.syncFlow(id);
+        return c.rect;
+      },
+      setRect: (rect) => {
+        const f = owner();
+        if (f) f.view!.setRect(id, rect);
+        else c.rect = rect;
+      },
+      visible: () => c.visible,
+      setVisible: (visible) => {
+        const f = owner();
+        if (f) f.view!.setVisible(id, visible);
+        else c.visible = visible;
+        if (f && !visible) moveFocusFrom(f, c);
+      },
+      setEnabled: (enabled) => {
+        const f = owner();
+        f?.view?.setEnabled(id, enabled);
+        if (f && !enabled) moveFocusFrom(f, c);
+      },
+      setFileDrop: (on) => owner()?.view?.setFileDrop(id, on),
+      tabIndex: () => c.spec.tabIndex,
+      focus: () => {
         if (!canFocus(c))
           throw new Error(
-            c.visible && i.get("enabled") !== false
+            c.visible && c.instance.get("enabled") !== false
               ? `${c.spec.name} can't take the focus.`
               : `${c.spec.name}.setFocus: the control is hidden or disabled.`,
           );
-        i.focus();
-        return null;
-      case "move": {
-        const [left, top, width, height] = args.map((a) => (a === null ? null : Number(a)));
-        for (const n of [left, top, width, height])
-          if (n !== undefined && n !== null && !Number.isFinite(n))
-            throw new Error(`${nameOf(c)}.move takes numbers.`);
-        const rect = {
-          x: Math.round(left ?? c.rect.x),
-          y: Math.round(top ?? c.rect.y),
-          width: Math.max(1, Math.round(width ?? c.rect.width)),
-          height: Math.max(1, Math.round(height ?? c.rect.height)),
-        };
-        // A control made with new() and not added yet keeps it for its add.
-        if (owner?.view?.controls.get(id)) owner.view.setRect(id, rect);
-        else c.rect = rect;
-        return null;
-      }
-      case "bringToFront":
-        owner?.view?.setZ(id, 0);
-        return null;
-      case "sendToBack":
-        owner?.view?.setZ(id, 1);
-        return null;
-    }
-    // A list's items and selection (M1.10): a FileList answers from its
-    // folder; a ListBox or ComboBox from its live values.
-    if (kind.list && LIST_OPS.has(name)) {
-      if (kind.list === "files") return i.call?.(name, args) ?? null;
-      const before = listStateOf(i);
-      const out = listOp(nameOf(c), before, name, args);
-      if (out.state !== before) applyList(i, out.state);
-      return out.result as CallResult;
-    }
-    if (!kind.methods?.some((m) => m.name === name))
-      throw new Error(`${nameOf(c)} has no method ${name}.`);
-    if (i.call) return i.call(name, args);
-    throw new Error(`${nameOf(c)} has no method ${name}.`);
+        c.instance.focus();
+      },
+      setZ: (position) => owner()?.view?.setZ(id, position),
+      clearOthers: (key, scope) => {
+        const f = owner();
+        if (f) clearOthers(f, c, key, scope);
+      },
+      changed: () => {
+        if (kind.flow) owner()?.view?.setFlow(id);
+      },
+    });
+    controlHosts.set(c, host);
+    hostIds.set(host, id);
+    return host;
   }
 
-  /** A list's new items and selection, written to its live values. */
-  function applyList(i: RunControl["instance"], next: ListState): void {
-    const items = next.items.join("\n");
-    if (i.get("items") !== items) i.set("items", items);
-    if (i.get("selectedIndex") !== next.selectedIndex) i.set("selectedIndex", next.selectedIndex);
+  function hostOfForm(f: RunForm): Instance<ClassDesc> {
+    let host = formHosts.get(f.id);
+    if (host) return host;
+    host = implement(Form, {
+      props: {
+        name: { get: () => f.form.name },
+        text: {
+          get: () => f.form.text,
+          set: (text) => {
+            f.form.text = text;
+            f.win?.title(f.form.text);
+          },
+        },
+        width: {
+          get: () => f.form.width,
+          set: (width) => {
+            f.form.width = Math.max(100, Math.round(width));
+            f.view?.setFormSize(f.form.width, f.form.height);
+          },
+        },
+        height: {
+          get: () => f.form.height,
+          set: (height) => {
+            f.form.height = Math.max(60, Math.round(height));
+            f.view?.setFormSize(f.form.width, f.form.height);
+          },
+        },
+        backColor: {
+          get: () => f.form.backColor,
+          set: (color) => {
+            f.form.backColor = color === "" ? null : color;
+            f.view?.setFormBackColor(f.form.backColor);
+          },
+        },
+        allowDrop: {
+          get: () => f.form.allowDrop,
+          set: (on) => {
+            f.form.allowDrop = on;
+            f.view?.setFileDrop("", on);
+          },
+        },
+        controls: { get: () => groupOf(f, null) },
+      },
+      methods: {
+        group: ({ name }) => groupOf(f, name),
+        printForm: () => f.view?.printForm({ title: f.form.text, ...page }),
+        popup: ({ menu, x, y }) =>
+          popup(
+            f,
+            Array.isArray(menu) ? menu.map(menuIdOf) : runMenus.items(menuIdOf(menu)),
+            x ?? null,
+            y ?? null,
+          ),
+      },
+    }) as unknown as Instance<ClassDesc>;
+    formHosts.set(f.id, host);
+    hostIds.set(host, f.id);
+    return host;
   }
 
-  /** A Menu's property or submenu, Menu.new, or a form's popup. */
-  function menuStep(op: string, args: readonly unknown[]): unknown {
-    const id = String(args[0] ?? "");
-    switch (op) {
-      case "new":
-        return runMenus.create(String(args[0] ?? ""));
-      case "get":
-        return runMenus.get(id, String(args[1]) as Parameters<typeof runMenus.get>[1]);
-      case "set":
-        runMenus.set(id, String(args[1]) as Parameters<typeof runMenus.set>[1], args[2]);
-        return null;
-      case "items":
-        return runMenus.items(id);
-      case "add":
-        runMenus.add(id, String(args[1]), typeof args[2] === "number" ? args[2] : null);
-        return null;
-      case "remove":
-        runMenus.remove(id, String(args[1]));
-        return null;
-      case "clear":
-        runMenus.clear(id);
-        return null;
-      case "popup":
-        popup(formById(id), args[1], args[2], args[3]);
-        return null;
-      default:
-        throw new Error(`Menu has no ${op}.`);
-    }
+  const menuHostOf = menuHosts(runMenus);
+  const menuIdOf = menuHostOf.idOf;
+
+  /** The host instance an id names: a form, a menu item, or a control. */
+  function hostOf(id: string): Instance<ClassDesc> {
+    const f = forms.get(id);
+    if (f) return hostOfForm(f);
+    if (runMenus.item(id)) return menuHostOf.host(id) as unknown as Instance<ClassDesc>;
+    return hostOfControl(control(id));
   }
 
   /** `popup(menu)`: a Menu's items, or a List of Menus, at x/y in the form
    *  (else where the pointer last was over it). It returns at once; a pick
    *  runs as the next event. */
-  function popup(f: RunForm, spec: unknown, x: unknown, y: unknown): void {
+  function popup(f: RunForm, ids: readonly string[], x: number | null, y: number | null): void {
     const view = f.view;
     const win = f.win;
     if (!view || !win) throw new Error(`${f.form.name} is not showing, so it can't pop up a menu.`);
-    const ids = typeof spec === "string" ? runMenus.items(spec) : (spec as string[]);
     const at =
-      typeof x === "number" && typeof y === "number"
+      x !== null && y !== null
         ? { x, y }
         : (f.pointer ?? { x: f.form.width / 2, y: f.form.height / 2 });
     const box = view.form.rect();
@@ -1278,6 +1163,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     },
   );
 
+  const programHost = implement(Program, {
+    props: {
+      title: { get: () => info.title ?? project.forms[0]?.doc.form.name ?? "" },
+      path: { get: () => info.path ?? "" },
+    },
+    // After this host call returns: ending disposes the VM that asked.
+    end: () => void later(0, () => end()),
+    beep: () => beep(),
+  });
+  const screenHost = implement(Screen, {
+    props: { width: { get: () => viewport().width }, height: { get: () => viewport().height } },
+  });
+
   const printerHost = implement(Printer, {
     print: ({ doc, options }) => {
       const printed = printerDocument(doc, options ?? null, page);
@@ -1340,8 +1238,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
-    "wrench.get": json((id: string, key: string) => get(id, key)),
-    "wrench.set": json((id: string, key: string, value: unknown) => set(id, key, value)),
     // A held key's KeyDown handler called preventDefault().
     "wrench.prevent": json((serial: unknown) => {
       if (typeof serial === "number") prevented.add(serial);
@@ -1354,7 +1250,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       step?.();
       return null;
     }),
-    "wrench.call": json((id: string, name: string, args: unknown[]) => call(id, name, args ?? [])),
     "wrench.dragCancel": json((serial: unknown) => dragAnswer(serial, "cancel")),
     "wrench.dragAccept": json((serial: unknown, accepted: unknown) =>
       dragAnswer(serial, "accept", accepted),
@@ -1368,32 +1263,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     "wrench.listen": json((id: string, event: string, handler: unknown) =>
       listen(id, event, handler),
     ),
-    "wrench.group": json((formId: string, name: string | null) => groupOf(formId, name)),
-    "wrench.menu": json((op: string, ...args: unknown[]) => menuStep(op, args)),
+    // Menu.new(text): a new item, placed nowhere.
+    "wrench.makeMenu": json((text: string) => runMenus.create(String(text))),
     // A modal form's message loop asks for its next event.
     "wrench.modalWait": async (arg: string) =>
       JSON.stringify(await modalWait(String(JSON.parse(arg)))),
-    "wrench.program": json((what: string) => {
-      switch (what) {
-        case "title":
-          return info.title ?? project.forms[0]?.doc.form.name ?? "";
-        case "path":
-          return info.path ?? "";
-        case "screenWidth":
-          return viewport().width;
-        case "screenHeight":
-          return viewport().height;
-        case "beep":
-          beep();
-          return null;
-        case "end":
-          // After this host call returns: ending disposes the VM that asked.
-          later(0, () => end());
-          return null;
-        default:
-          throw new Error(`Program has no member ${what}.`);
-      }
-    }),
     // Watches read an expression's value through here.
     "wrench.watch": (arg: string) => {
       captured?.push(String(JSON.parse(arg)));
@@ -2021,7 +1895,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           (swallowClicks === f || drag?.source === c)
         )
           return;
-        if (c.spec.type === "radio" && c.instance.get("value") === true) clearOthers(f, c, "value");
+        // The user chose an exclusive option (a RadioButton): the others let go.
+        for (const spec of controlType(c.spec.type).props)
+          if (spec.exclusive && c.instance.get(spec.key) === true)
+            clearOthers(f, c, spec.key, spec.exclusive);
         const name = event.name;
         fire(
           f,
@@ -2488,13 +2365,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const created = await createVM({
         thread: "worker",
         stdlib: true,
-        library: preludeSource(
-          preludeForms(project.forms),
-          CONTROL_TYPES.map((t) => t.type),
-        ),
+        library: preludeSource(preludeForms(project.forms)),
         methods,
         hosts: {
-          bindings: [runDialogs, userTimers.binding, printerHost],
+          bindings: [runDialogs, userTimers.binding, printerHost, programHost, screenHost],
+          classes: WRENCH_DESCRIPTORS.filter((d) => d.kind === "class"),
+          instances: {
+            resolve: hostOf,
+            idOf: (instance) => {
+              const id = hostIds.get(instance);
+              if (id !== undefined) return id;
+              try {
+                return menuIdOf(instance);
+              } catch {
+                return undefined;
+              }
+            },
+          },
           callbacks: {
             fire: (id, json) => deliverBlock("fire", id, json),
             release: (id) => deliverBlock("release", id, null),

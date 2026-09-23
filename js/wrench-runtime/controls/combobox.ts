@@ -3,39 +3,45 @@
 // style.
 
 import { Select, foregroundColor, inputColor } from "../../../sdk/gui/toolkit.ts";
+import { defineClass } from "../../wren/bindings/define.ts";
+import {
+  INPUT_EVENTS,
+  LIST_METHODS,
+  LIST_PROPS,
+  VisualControl,
+  made,
+  wrenchEvent,
+} from "../model/control.ts";
+import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, listItems } from "./instance.ts";
-import {
-  COMMON_PROPS,
-  INPUT_EVENTS,
-  LIST_SPECS,
-  commonDefaults,
-  type ControlType,
-} from "./types.ts";
+import { listMembers } from "./list-ops.ts";
+import { control } from "./types.ts";
 
-export const combobox: ControlType = {
+export const ComboBox = defineClass("ComboBox", {
+  description: "A drop-down list of items the user picks one from.",
+  extends: VisualControl,
+  constructors: { new: made("combobox", "ComboBox") },
+  props: LIST_PROPS,
+  methods: LIST_METHODS,
+  events: {
+    Change: wrenchEvent(Event, "The user picked an item."),
+    Click: wrenchEvent(Event, "The user picked an item (e.sender.selected is it)."),
+    ...INPUT_EVENTS,
+  },
+});
+
+export const combobox = control(ComboBox, {
   type: "combobox",
-  label: "ComboBox",
   icon: "wrench-combobox",
   namePrefix: "Combo",
   defaultSize: { width: 120, height: 26 },
   minSize: { width: 40, height: 20 },
-  props: [...COMMON_PROPS, ...LIST_SPECS],
-  events: [
-    { name: "Change", params: [], description: "The user picked an item." },
-    {
-      name: "Click",
-      params: [],
-      description: "The user picked an item (e.sender.selected is it).",
-    },
-    ...INPUT_EVENTS,
-  ],
   list: "items",
-  defaultProps: (name) => ({ ...commonDefaults(name), items: "", sorted: false }),
-  build: (_mode, props) => {
+  build: (_mode, props, context) => {
     const widget = new Select([]).fill().minW(0);
     const look = appearance(widget, { foreground: foregroundColor(), background: inputColor() });
-    return controlInstance(
+    return controlInstance<typeof ComboBox>(
       widget,
       props,
       (values) => {
@@ -47,12 +53,14 @@ export const combobox: ControlType = {
           .disabled(values.enabled === false);
         look(values);
       },
-      (fire) =>
+      (fire, store) => {
         widget.onChange((value) => {
           const changes = { selectedIndex: value === "" ? null : Number(value) };
-          fire("Change", [], changes);
+          fire("Change", changes);
           fire("Click");
-        }),
+        });
+        return { members: listMembers(store, () => context?.name || "ComboBox") };
+      },
     );
   },
-};
+});

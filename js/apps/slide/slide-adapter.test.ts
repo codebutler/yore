@@ -372,6 +372,12 @@ describe("author keyboard commands", () => {
     expect(key("y", { ctrl: true })).toEqual({ type: "redo" });
     expect(key("z")).toBeNull();
   });
+  test("Ctrl/⌘+D duplicates the card", () => {
+    expect(key("d", { ctrl: true })).toEqual({ type: "duplicate-card" });
+    expect(key("D", { meta: true })).toEqual({ type: "duplicate-card" });
+    expect(key("d")).toBeNull();
+    expect(key("d", { ctrl: true, inText: true })).toBeNull();
+  });
   test("delete and arrows follow the geometry leaf's nudge rules", () => {
     expect(key("Delete")).toEqual({ type: "delete" });
     expect(key("Backspace")).toEqual({ type: "delete" });

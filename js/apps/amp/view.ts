@@ -84,7 +84,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(stateIcon("stopped", "stop"));
   const timeTot = new Label()
     .bindText(store.timeTot)
-    .mono()
+    .uiFont()
     .size(12)
     .color(fg(0.55))
     .letterSpacing(0.05);

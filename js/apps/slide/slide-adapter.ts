@@ -363,6 +363,7 @@ export function createSlideItemsOf(): (
 export type SlideAuthorKeyCommand =
   | { readonly type: "undo" }
   | { readonly type: "redo" }
+  | { readonly type: "duplicate-card" }
   | { readonly type: "delete" }
   | {
       readonly type: "nudge";
@@ -401,6 +402,7 @@ export function slideAuthorKeyCommand(event: SlideAuthorKey): SlideAuthorKeyComm
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (mod && key === "z") return { type: event.shift ? "redo" : "undo" };
   if (mod && key === "y") return { type: "redo" };
+  if (mod && !event.shift && key === "d") return { type: "duplicate-card" };
   if (event.meta) return null;
   if (!mod && (key === "Delete" || key === "Backspace")) return { type: "delete" };
   const arrow = ARROWS[key];

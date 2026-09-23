@@ -10,6 +10,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // launch (the factory-closure rule).
 
 import { mountToolkitInstanceWindow, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import { installAuxiliaryTitleMenu } from "../../document-window.ts";
 import {
   closeWindow,
   showWindowGroup,
@@ -271,6 +272,7 @@ export function create() {
           minHeight: "content",
           width: 240,
           height: 420,
+          titleMenu: true,
           onClose: () => hide(),
         },
         (window) =>
@@ -282,6 +284,11 @@ export function create() {
       );
       buddyWin = win;
       buddyHandle = value ?? null;
+      // Preferences lives in the titlebar menu, not the footer strip
+      // (gui-apps.md's toolbar rule).
+      installAuxiliaryTitleMenu(win, () => [
+        { label: "Preferences…", action: () => void openPrefsDialog() },
+      ]);
     })();
     return buddyPromise;
   }
@@ -299,7 +306,6 @@ export function create() {
     onOpenIm: (pubkey: string) => void openImWindow(pubkey),
     onOpenRoom: (slug: string) => void openRoomWindow(slug),
     onOpenJoinChat: () => void openJoinDialog(),
-    onOpenPrefs: () => void openPrefsDialog(),
     onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
     onWarn: (pubkey: string) => void warnAction(pubkey, buddyWin),
     onAddBuddy: (pubkey: string, name: string) => void store.addBuddy(pubkey, name),

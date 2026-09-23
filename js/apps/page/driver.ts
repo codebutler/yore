@@ -414,6 +414,9 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     } else if (k.key === "h" || k.key === "H") {
       void openFind(true);
       return { type: "prevent-default" };
+    } else if (k.key === "p" || k.key === "P") {
+      print();
+      return { type: "prevent-default" };
     }
   });
 

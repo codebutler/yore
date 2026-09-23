@@ -10,54 +10,56 @@
 // keystroke would echo into it), so `get` reads the live value.
 
 import type { KeyStrokeSample, Widget } from "../../../sdk/gui/toolkit.ts";
-import type { CallResult, ControlInstance, PropValue } from "./types.ts";
+import type { ClassDesc } from "../../wren/bindings/define.ts";
+import type { ControlInstance, ControlMembers, PropValue } from "./types.ts";
 
 /** What a control's `wire` may hand back: its click action (access keys,
- *  the Default/Cancel buttons) and the widget that takes the focus when it
- *  is not the outer one (TextBox's field inside its host). */
-export interface ControlHooks {
+ *  the Default/Cancel buttons), the widget that takes the focus when it is
+ *  not the outer one (TextBox's field inside its host), and the class's own
+ *  host members. */
+export interface ControlHooks<D extends ClassDesc> {
   activate?(): void;
   press?(): void;
   focusTarget?(): Widget | null;
   /** A held key (M1.7): what the control does with it, and doing it. */
   keyDefault?(sample: KeyStrokeSample): "replay" | "native" | "none";
   applyKey?(sample: KeyStrokeSample): void;
-  /** The type's own methods. `changes` are written to the values (no
-   *  repaint: the method already drew), so `get` reads them. */
-  call?(
-    name: string,
-    args: readonly unknown[],
-    values: Readonly<Record<string, PropValue>>,
-  ): { result?: CallResult; changes?: Record<string, PropValue> };
+  members?: ControlMembers<D>;
 }
 
-export type ControlFire = (
-  event: string,
-  args?: PropValue[],
-  changes?: Record<string, PropValue>,
-) => void;
+export type ControlFire = (event: string, changes?: Record<string, PropValue>) => void;
 
-export function controlInstance(
+/** A control's stored values, as its own members read and write them. */
+export interface ControlStore {
+  get(key: string): PropValue;
+  /** Set and repaint. */
+  set(changes: Record<string, PropValue>): void;
+  /** Record live values the control learned on its own (a FileList's
+   *  selection once its folder has been read) — no event, no repaint. */
+  write(changes: Record<string, PropValue>): void;
+}
+
+export function controlInstance<D extends ClassDesc>(
   widget: Widget,
   props: Readonly<Record<string, PropValue>>,
   paint: (values: Readonly<Record<string, PropValue>>) => void,
-  wire?: (
-    fire: ControlFire,
-    /** Record live values the control learned on its own (a FileList's
-     *  FileName once its folder has been read) — no event, no repaint. */
-    write: (changes: Record<string, PropValue>) => void,
-  ) => ControlHooks | void,
-): ControlInstance {
+  wire?: (fire: ControlFire, store: ControlStore) => ControlHooks<D> | void,
+): ControlInstance<D> {
   const values: Record<string, PropValue> = { ...props };
-  const handlers = new Map<string, (args: PropValue[]) => void>();
+  const handlers = new Map<string, () => void>();
+  const store: ControlStore = {
+    get: (key) => values[key] ?? null,
+    set: (changes) => {
+      Object.assign(values, changes);
+      paint(values);
+    },
+    write: (changes) => Object.assign(values, changes),
+  };
   const hooks =
-    wire?.(
-      (event, args = [], changes) => {
-        if (changes) Object.assign(values, changes);
-        handlers.get(event)?.(args);
-      },
-      (changes) => Object.assign(values, changes),
-    ) ?? {};
+    wire?.((event, changes) => {
+      if (changes) Object.assign(values, changes);
+      handlers.get(event)?.();
+    }, store) ?? {};
   paint(values);
   return {
     widget,
@@ -77,15 +79,7 @@ export function controlInstance(
     press: () => (hooks.press ?? hooks.activate)?.(),
     ...(hooks.keyDefault ? { keyDefault: hooks.keyDefault } : {}),
     ...(hooks.applyKey ? { applyKey: hooks.applyKey } : {}),
-    ...(hooks.call
-      ? {
-          call: (name: string, args: readonly unknown[]) => {
-            const out = hooks.call!(name, args, values);
-            if (out.changes) Object.assign(values, out.changes);
-            return out.result ?? null;
-          },
-        }
-      : {}),
+    ...(hooks.members ? { members: hooks.members } : {}),
     dispose: () => widget.dispose(),
   };
 }

@@ -56,8 +56,6 @@ export interface SheetViewOpts {
   onClipart: () => void;
   onFancyText: () => void;
   onShareStatusClick: () => void;
-  /** The document's History panel. */
-  onHistory: () => void;
 }
 
 export interface SheetViewHandle {
@@ -137,14 +135,8 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
   toolbar
     .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
     .child(plainButton("image", "Insert Clipart", () => opts.onClipart()));
-  // History stays usable on a read-only sheet (its saved versions), so it is
-  // not one of the `buttons` read-only disables.
-  toolbar.child(new ToolbarSeparator()).child(
-    new ToolButton()
-      .icon("clock")
-      .tooltip("History")
-      .onClick(() => opts.onHistory()),
-  );
+  // History is not a toolbar button (gui-apps.md's toolbar rule): the
+  // titlebar document menu opens it, like Undo/Redo.
 
   // Formula bar: an italic `fx` label + a text field. The driver
   // reads/writes only the field's semantic value, key, and read-only API.

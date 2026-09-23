@@ -25,6 +25,7 @@ export function create() {
       minWidth: 300,
       minHeight: 260,
       hideOnClose: true, // tray-resident: × hides so reminders keep firing
+      titleMenu: true, // Print… lives here, not on the toolbar (see view.ts)
     },
     (window) => buildTasksView(window),
     {

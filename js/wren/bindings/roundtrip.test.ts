@@ -14,11 +14,15 @@ import { describe, expect, test } from "bun:test";
 import { createTestVM, tick, type TestVM } from "../test-vm.ts";
 import { STDLIB_SERVICES } from "../stdlib/services.ts";
 import {
+  classRef,
+  constant,
+  ctor,
   defineClass,
   defineService,
   defineValue,
   event,
   implement,
+  instanceOf,
   method,
   prop,
   type ServiceDesc,
@@ -429,7 +433,7 @@ a.move(1, 2, 30, 40)
     vm.reset();
     expect(await vm.interpret(`a.enabled = "yes"\n`)).toBe(2);
     expect(vm.errors().find((e) => e.type === 1)?.message).toBe(
-      "Expected 'Bool' argument for 'value'",
+      "Expected 'Bool' argument for 'enabled'",
     );
     vm.dispose();
     binding.dispose();
@@ -550,5 +554,214 @@ System.print(RtKit.sum([1, 2, 3.5]))
     expect(await vm.interpret(`a.caption\n`)).toBe(2);
     expect(vm.errors().find((e) => e.type === 1)?.message).toContain("no longer exists");
     vm.dispose();
+  });
+});
+
+// ── VM members, constructors, constants, embedder-owned instances ─────────
+
+const RtPoint = defineValue("RtPoint", {
+  description: "A value built in Wren, with VM members.",
+  fields: { x: t.num, y: t.num },
+  constructors: {
+    new: [
+      ctor({ x: t.num, y: t.num }, "A point."),
+      ctor({ x: t.num }, "A point on the x axis.", { wren: 'setMap_({"x": x, "y": 0})' }),
+    ],
+  },
+  props: {
+    length: prop(t.num, "Its distance from the origin.", {
+      readOnly: true,
+      wren: { get: "return (x * x + y * y).sqrt" },
+    }),
+    toString: prop(t.string, "The point as text.", {
+      readOnly: true,
+      wren: { get: 'return "(%(x), %(y))"' },
+    }),
+  },
+  methods: {
+    plus: method({ dx: t.num, dy: t.default(t.num, 0) }, t.any, "A moved copy.", {
+      wren: "return RtPoint.new(x + dx, y + (dy == null ? 0 : dy))",
+    }),
+    "==": method({ other: t.any }, t.bool, "Same place.", {
+      wren: "return other is RtPoint && other.x == x && other.y == y",
+    }),
+  },
+});
+
+const RtStage = defineService("RtStage", {
+  description: "A service with constants, static props and a VM method.",
+  constants: {
+    red: constant("#ff0000", "Red."),
+    none: constant(null, "Nothing."),
+  },
+  props: {
+    title: prop(t.string, "The host's title.", { readOnly: true }),
+    zoom: prop(t.num, "A settable host prop."),
+    twice: prop(t.num, "Twice the zoom, in Wren.", {
+      readOnly: true,
+      wren: { get: "return RtStage.zoom * 2" },
+    }),
+  },
+  methods: {
+    shout: method({ text: t.text }, t.string, "Upper-cases any value's text."),
+    hex: method({ n: t.int }, t.string, "A VM method.", { wren: 'return "#%(n)"' }),
+  },
+});
+
+const RtNode = defineClass("RtNode", {
+  description: "Embedder-owned instances whose events the VM delivers.",
+  listeners: "vm",
+  idGetter: false,
+  props: {
+    label: prop(t.text, "Any value, as text.", {
+      design: { label: "Label", default: "x" },
+    }),
+    peer: prop(
+      t.optional(t.oneOf(t.handle(classRef("RtNode")), t.string)),
+      "Another node, or a note.",
+    ),
+    secret_: prop(t.string, "Plumbing.", { readOnly: true, internal: true }),
+    layout: prop(t.enum(["a", "b"]), "Designer only.", {
+      designOnly: true,
+      design: {
+        label: "Layout",
+        options: [
+          { value: "a", label: "0 - A" },
+          { value: "b", label: "1 - B" },
+        ],
+      },
+    }),
+  },
+  methods: {
+    ping: method({}, t.string, "Answered by the host."),
+  },
+  events: {
+    Click: event({ n: t.int }, "Clicked."),
+    Load: event({}, "Loaded; code cannot subscribe.", { subscribable: false }),
+  },
+  constructors: {
+    make: ctor({ id: t.string }, "Makes one.", { wren: "_id = id\nRefs_.add(id, this)" }),
+  },
+  wren: `
+    id_ {
+      System.print("touch %(_id)")
+      return _id
+    }
+    on_(event, fn) { _on = [event, fn] }
+    fired_ { _on }
+  `,
+});
+
+describe("VM members, constructors, constants and embedder-owned instances", () => {
+  test("a value built in Wren: constructors, VM props and methods, an operator", async () => {
+    const vm = await createTestVM({ stdlib: true, library: emitWren([RtPoint]) });
+    await vm.interpret(`
+var p = RtPoint.new(3, 4)
+System.print([p.length, p, RtPoint.new(2)])
+System.print(p.plus(1) == RtPoint.new(4, 4))
+System.print(p.plus(1, 1) == p)
+System.print([p.toMap_["x"], p.toMap_["y"]])
+`);
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe("[5, (3, 4), (2, 0)]\ntrue\nfalse\n[3, 4]\n");
+    vm.reset();
+    expect(await vm.interpret(`RtPoint.new("a", 1)\n`)).toBe(2);
+    expect(vm.errors().find((e) => e.type === 1)?.message).toBe("Expected 'Num' argument for 'x'");
+    vm.dispose();
+  });
+
+  test("a service's constants, static props (host and VM) and VM methods; text", async () => {
+    let zoom = 2;
+    const binding = bindHost([
+      implement(RtStage, {
+        props: {
+          title: { get: () => "Stage" },
+          zoom: { get: () => zoom, set: (v) => void (zoom = v) },
+        },
+        shout: ({ text }) => text.toUpperCase(),
+      }),
+    ]);
+    const vm = await createTestVM({
+      stdlib: true,
+      library: emitWren([RtStage]),
+      methods: binding.methods,
+    });
+    await vm.interpret(`
+System.print([RtStage.red, RtStage.none, RtStage.title, RtStage.twice])
+RtStage.zoom = 5
+System.print([RtStage.zoom, RtStage.hex(7)])
+System.print([RtStage.shout("hi"), RtStage.shout(1.5), RtStage.shout(null), RtStage.shout(true)])
+`);
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe("[#ff0000, null, Stage, 4]\n[5, #7]\n[HI, 1.5, , TRUE]\n");
+    expect(zoom).toBe(5);
+    vm.dispose();
+    binding.dispose();
+  });
+
+  test("embedder-owned instances resolve by the embedder's id, every call", async () => {
+    const nodes = new Map<string, { label: string; peer: unknown }>();
+    const instances = new Map<string, object>();
+    const make = (id: string) => {
+      const state = { label: id, peer: null as unknown };
+      nodes.set(id, state);
+      const inst = instanceOf(RtNode, {
+        props: {
+          label: { get: () => state.label, set: (v: string) => void (state.label = v) },
+          peer: { get: () => state.peer, set: (v: unknown) => void (state.peer = v) },
+          secret_: { get: () => `secret of ${id}` },
+        },
+        methods: { ping: () => `pong ${id}` },
+      });
+      instances.set(id, inst);
+      return inst;
+    };
+    make("n1");
+    make("n2");
+    const binding = bindHost([], {
+      classes: [RtNode],
+      instances: {
+        resolve: (id) => {
+          const inst = instances.get(id);
+          if (!inst) throw new Error(`no node ${id}`);
+          return inst as never;
+        },
+        idOf: (inst) => [...instances].find(([, i]) => i === inst)?.[0],
+      },
+    });
+    const vm = await createTestVM({
+      stdlib: true,
+      library: emitWren([RtNode]),
+      methods: binding.methods,
+    });
+    await vm.interpret(`
+var a = RtNode.make("n1")
+var b = RtNode.make("n2")
+a.label = 42
+a.peer = b
+System.print([a.label, a.peer == b, a.ping(), a.secret_])
+a.peer = "note"
+System.print(a.peer)
+a.onClick {|e| null }
+System.print(a.fired_[0])
+`);
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe(
+      "touch n1\ntouch n1\ntouch n2\ntouch n1\ntouch n1\ntouch n1\ntouch n1\n[42, true, pong n1, secret of n1]\ntouch n1\ntouch n1\nnote\nClick\n",
+    );
+    expect(nodes.get("n1")!.label).toBe("42");
+    // Rebuilt under the same id: the next call reaches the new one.
+    make("n1");
+    vm.reset();
+    await vm.interpret(`System.print(a.label)\n`);
+    expect(vm.output()).toBe("touch n1\nn1\n");
+    // Not VM members: the design-only prop, the event code cannot subscribe.
+    vm.reset();
+    expect(await vm.interpret(`a.layout\n`)).toBe(2);
+    vm.reset();
+    expect(await vm.interpret(`a.onLoad {|e| null }\n`)).toBe(2);
+    expect(binding.methods["rtnode.onClick"]).toBeUndefined();
+    vm.dispose();
+    binding.dispose();
   });
 });

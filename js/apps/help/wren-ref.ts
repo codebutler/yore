@@ -625,7 +625,7 @@ export const DESKTOP_CLASSES: readonly { readonly name: string; readonly file: s
   { name: "Timer", file: null },
   { name: "TimerHandle", file: null },
   { name: "Date", file: null },
-  { name: "Font", file: "font.wren" },
+  { name: "Font", file: null },
   { name: "Time", file: "time.wren" },
   { name: "App", file: "app.wren" },
   { name: "Win", file: "app.wren" },

@@ -13,7 +13,7 @@
 //                    js/wren/bindings/ and docs/wren/SIGNATURES.md.
 //   Dialog         — alert/confirm/prompt/show, openFile/saveFile,
 //                    pickColor/pickFont (generated: stdlib/dialog.ts)
-//   Font           — an immutable font value (font.wren)
+//   Font           — an immutable font value (generated: stdlib/font.ts)
 //   Timer          — every/after a block (generated: stdlib/timer.ts)
 //   Date           — Date.now(), the local date in one call (stdlib/date.ts)
 //   Time           — now (epoch ms), sleep (suspends the fiber)
@@ -298,6 +298,8 @@ export function stdlibBindings(opts: { vmRef?: VmRefLike; hosts?: VMHosts } = {}
   const bindings = bindHost([...defaults.filter((b) => !replaced.has(b.desc.name)), ...own], {
     ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
     ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
+    ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
+    ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
     onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
   });
   vmRef?.disposers.push(() => {

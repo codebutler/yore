@@ -1174,12 +1174,21 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "ui" } });
   }
 
+  /** The system monospace face, untracked: the desktop's inherited
+   * letter-spacing would break column alignment and makes the browser drop
+   * the font's contextual alternates (Monaspace's texture healing). A
+   * `.letterSpacing()` after this still applies. */
   mono(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, family: "mono" } });
+    return this.paint({
+      typography: { ...this.state.paint.typography, family: "mono", letterSpacing: 0 },
+    });
   }
 
+  /** `mono()` for program text; the same face and tracking. */
   codeFont(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, family: "code" } });
+    return this.paint({
+      typography: { ...this.state.paint.typography, family: "code", letterSpacing: 0 },
+    });
   }
 
   /** Compatibility spelling for fluent callers that previously supplied a
@@ -1187,9 +1196,9 @@ export class Widget extends WidgetNode {
   font(value: string): this {
     const name = value.toLowerCase();
     if (name === "inherit") return this;
-    if (name === "monospace") return this.mono();
-    if (name.includes("geist mono")) return this.codeFont();
-    if (name.includes("vt323")) return this.mono();
+    // VT323 is the UI face, not the monospace one: `.font("'VT323',
+    // monospace")` spells the desktop chrome (titlebars, menus).
+    if (name.includes("vt323")) return this.uiFont();
     if (name.includes("mono")) return this.mono();
     if (name.includes("serif")) return this.serif();
     return this.uiFont();

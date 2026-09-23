@@ -36,6 +36,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "analog-clock.wrench",
     "countdown.wrench",
     "hello.wrench",
+    "minesweeper.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
@@ -317,6 +318,70 @@ describe("Resizable Notes", () => {
     expect(sample.get("History", "list")).toBe("UPPER\nlower");
     await sample.fire("ClearButton", "Click");
     expect(sample.get("History", "list")).toBe("");
+    sample.vm.dispose();
+  });
+});
+
+describe("Minesweeper", () => {
+  test("Form_Load makes a 9 × 9 board with Button.new(); the first click is safe", async () => {
+    const sample = await run(loadProject("minesweeper.wrench"));
+    expect(sample.vm.errors()).toEqual([]);
+    const cells = sample.controls("Minesweeper", "cells");
+    expect(cells).toHaveLength(81);
+    // Laid out 26 px apart, and visible as made.
+    expect([sample.get(cells[10]!, "left"), sample.get(cells[10]!, "top")]).toEqual([36, 106]);
+    expect(sample.get(cells[80]!, "visible")).toBe(true);
+    expect(sample.get("Mines", "caption")).toBe("Mines: 10");
+    await sample.fire(cells[40]!, "Click");
+    expect(sample.get(cells[40]!, "enabled")).toBe(false);
+    expect(sample.get(cells[40]!, "caption")).not.toBe("*");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+
+  test("right-click (or Shift) flags; a flagged square does not open; a mine ends it", async () => {
+    const sample = await run(loadProject("minesweeper.wrench"));
+    const cells = sample.controls("Minesweeper", "cells");
+    await sample.fire(cells[0]!, "Click");
+    const closed = cells.filter((id) => sample.get(id, "enabled") === true);
+    // MouseDown(button, shift bits, x, y): the right button.
+    await sample.fire(closed[0]!, "MouseDown", [2, 0, 3, 3]);
+    expect(sample.get(closed[0]!, "caption")).toBe("F");
+    expect(sample.get("Mines", "caption")).toBe("Mines: 9");
+    // The Click that follows the flagging press is swallowed.
+    await sample.fire(closed[0]!, "Click");
+    expect(sample.get(closed[0]!, "enabled")).toBe(true);
+    // Shift + left button takes the flag back.
+    await sample.fire(closed[0]!, "MouseDown", [1, 1, 3, 3]);
+    await sample.fire(closed[0]!, "Click");
+    expect(sample.get("Mines", "caption")).toBe("Mines: 10");
+    for (const id of closed) {
+      if (sample.get(id, "enabled") !== true) continue;
+      await sample.fire(id, "Click");
+      if (String(sample.get("Status", "caption")).startsWith("Boom")) break;
+    }
+    expect(sample.get("Status", "caption")).toBe("Boom! Click New Game to try again.");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+
+  test("the level buttons share levelClick: a bigger board adds squares, a smaller removes them", async () => {
+    const project = loadProject("minesweeper.wrench");
+    const levels = project.forms[0]!.doc.controls.filter((c) => c.props.group === "levels");
+    expect(levels.map((c) => c.handlers)).toEqual([
+      { Click: "levelClick" },
+      { Click: "levelClick" },
+      { Click: "levelClick" },
+    ]);
+    const sample = await run(project);
+    await sample.fire("Expert", "Click");
+    expect(sample.controls("Minesweeper", "cells")).toHaveLength(225);
+    expect(sample.get("Mines", "caption")).toBe("Mines: 40");
+    expect(sample.get("Expert", "fontBold")).toBe(true);
+    expect(sample.get("Beginner", "fontBold")).toBe(false);
+    await sample.fire("Intermediate", "Click");
+    expect(sample.controls("Minesweeper", "cells")).toHaveLength(144);
+    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });

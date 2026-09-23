@@ -79,4 +79,11 @@ export const SAMPLES: readonly SampleEntry[] = [
       "Resize the window: a Row toolbar stretches, anchored notes grow, a Column keeps to the right edge, and Form_Resize reports the size.",
     icon: "expand",
   },
+  {
+    file: "minesweeper.wrench",
+    title: "Minesweeper",
+    description:
+      "The board is made at run time — Button.new() per square, each with its own onClick closure; three level buttons share one handler and form a Group.",
+    icon: "flag",
+  },
 ];

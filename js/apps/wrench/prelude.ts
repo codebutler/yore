@@ -814,6 +814,21 @@ export function completionSymbols(
       members: memberRows(cls.members),
     })),
     ...handlers,
+    // Button.new() — every control type makes controls at run time.
+    ...CONTROL_TYPES.map((t) => ({
+      name: t.label,
+      kind: "class" as const,
+      detail: t.label,
+      info: `The ${t.label} class: ${t.label}.new() makes one at run time; this.add(it) puts it on the form.`,
+      members: [
+        {
+          name: "new",
+          kind: "method" as const,
+          detail: "new()",
+          info: `A new ${t.label} with its default properties, on no form until added.`,
+        },
+      ],
+    })),
   ];
 }
 

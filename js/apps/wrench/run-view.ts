@@ -11,8 +11,12 @@
 // the designer numbered them, and each host's z-index carries the z-order
 // (the document's control order) — the two no longer fight over DOM order.
 // Components (Timer, CommonDialog) are built for their values but never
-// placed. Input (keys, pointer, focus) is reported as values; what an input
-// MEANS (an event, an access key, the Default button) is runtime.ts's call.
+// placed. A control inside a container (GroupBox, PictureBox) is placed in
+// that container's host, in its frame: it moves, hides and clips with it,
+// and a disabled container makes everything in it inert (VB6). The
+// RadioButtons of one container are one native group. Input (keys,
+// pointer, focus) is reported as values, once, for the innermost control it
+// reached; what an input MEANS (an event, an access key, the Default button) is runtime.ts's call.
 
 import {
   Box,
@@ -27,7 +31,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import { controlType, type ControlInstance } from "./controls/registry.ts";
-import type { ControlSpec, FormDoc, Rect } from "./form-model.ts";
+import { parentMap, type ControlSpec, type FormDoc, type Rect } from "./form-model.ts";
 import type { PrinterDoc } from "./print-model.ts";
 import { printerPages } from "./print-view.ts";
 
@@ -69,6 +73,12 @@ export interface RunView {
   detach(): void;
   setRect(id: string, rect: Rect): void;
   setVisible(id: string, visible: boolean): void;
+  /** Enabled changed: a container's contents follow it (inert when off). */
+  setEnabled(id: string, enabled: boolean): void;
+  /** The container a control sits in (null = the form). */
+  parentOf(id: string): string | null;
+  /** Whether every container around the control is visible and enabled. */
+  reachable(id: string): boolean;
   /** Give the form itself the focus (no control can take it). */
   focusForm(): void;
   /** zOrder: 0 in front of every control, 1 behind them all. */
@@ -118,10 +128,24 @@ export function buildRunView(doc: FormDoc): RunView {
   let front = doc.controls.length;
   let back = -1;
 
+  // Input bubbles from a control out through the containers around it: the
+  // innermost host claims it for the rest of this dispatch, so a GroupBox
+  // does not hear its children's keys, focus and presses as its own.
+  let claimed: string | null = null;
+  function claim(key: string): boolean {
+    if (claimed === key) return false;
+    claimed = key;
+    queueMicrotask(() => {
+      if (claimed === key) claimed = null;
+    });
+    return true;
+  }
+
   function wire(target: Box, id: string, own: (targetId: unknown) => boolean): void {
     target.onPointer((event) => {
       if (event.phase !== "down" && event.phase !== "up" && event.phase !== "move") return;
       if (!own(event.id)) return;
+      if (id && !claim(`p:${event.phase}:${event.pointerId}`)) return;
       const bounds = target.measure();
       emit(id, {
         type: "pointer",
@@ -141,9 +165,14 @@ export function buildRunView(doc: FormDoc): RunView {
   const byTab = doc.controls
     .map((spec, z) => ({ spec, z }))
     .sort((a, b) => a.spec.tabIndex - b.spec.tabIndex || a.z - b.z);
+  const parents = parentMap(doc.controls);
+  const placed: [Box, string | null][] = [];
   for (const { spec, z } of byTab) {
     const kind = controlType(spec.type);
-    const instance = kind.build("run", spec.props);
+    const parent = parents.get(spec.id) ?? null;
+    const instance = kind.build("run", spec.props, {
+      group: `wrench-${doc.form.name}-${parent ?? "form"}`,
+    });
     const visible = spec.props.visible !== false;
     controls.set(spec.id, {
       spec,
@@ -161,12 +190,24 @@ export function buildRunView(doc: FormDoc): RunView {
       .z(z)
       .child(instance.widget);
     host.hidden(!visible);
-    host.onKeyStroke((sample) => void emit(spec.id, { type: "key", sample }));
-    host.onFocusChange((focused) => emit(spec.id, { type: "focus", focused }));
+    host.onKeyStroke((sample) => {
+      if (claim(`k:${sample.kind}:${sample.code}`)) emit(spec.id, { type: "key", sample });
+    });
+    host.onFocusChange((focused) => {
+      if (claim(`f:${focused}`)) emit(spec.id, { type: "focus", focused });
+    });
     wire(host, spec.id, () => true);
+    // A container clips what is drawn into it.
+    if (kind.container) host.overflow("hidden");
     hosts.set(spec.id, host);
-    form.child(host);
+    placed.push([host, parent]);
   }
+  // Every host exists before any goes into its container's.
+  for (const [host, parent] of placed) (parent ? hosts.get(parent)! : form).child(host);
+  const childHosts = (id: string) =>
+    [...hosts].filter(([other]) => parents.get(other) === id).map(([, host]) => host);
+  for (const spec of doc.controls)
+    if (spec.props.enabled === false) for (const host of childHosts(spec.id)) host.inert(true);
   // The form's own Click/DblClick/Mouse* land only on its background: a press
   // on a control bubbles through the form box too, and is the control's.
   const own = (targetId: unknown) => targetId === form.id;
@@ -213,6 +254,19 @@ export function buildRunView(doc: FormDoc): RunView {
       if (!control) return;
       control.visible = visible;
       hosts.get(id)?.hidden(!visible);
+    },
+    setEnabled(id, enabled) {
+      for (const host of childHosts(id)) host.inert(!enabled);
+    },
+    parentOf(id) {
+      return parents.get(id) ?? null;
+    },
+    reachable(id) {
+      for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
+        const c = controls.get(up);
+        if (!c || !c.visible || c.instance.get("enabled") === false) return false;
+      }
+      return true;
     },
     focusForm() {
       form.focus();

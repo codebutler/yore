@@ -656,6 +656,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     const before = c.instance.get(key);
     c.instance.set(key, value);
+    if (key === "enabled") owner.view?.setEnabled(id, value !== false);
     if (key === "enabled" && value === false) moveFocusFrom(owner, c);
     if (value === true && kind.props.some((p) => p.key === key && p.exclusive))
       clearOthers(owner, c, key);
@@ -667,12 +668,20 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     return owner.handlers.has(method) ? method : null;
   }
 
-  /** One control of a type on a form may hold an exclusive boolean
-   *  (RadioButton Value, Button Default/Cancel): the others let go without
-   *  raising anything. */
+  /** One control of a type may hold an exclusive boolean — per form
+   *  (Button Default/Cancel) or per container (RadioButton Value): the
+   *  others let go without raising anything. */
   function clearOthers(f: RunForm, c: RunControl, key: string): void {
-    for (const other of f.view?.controls.values() ?? [])
-      if (other.spec.type === c.spec.type && other.spec.id !== c.spec.id)
+    const view = f.view;
+    if (!view) return;
+    const scope = controlType(c.spec.type).props.find((p) => p.key === key)?.exclusive;
+    const home = view.parentOf(c.spec.id);
+    for (const other of view.controls.values())
+      if (
+        other.spec.type === c.spec.type &&
+        other.spec.id !== c.spec.id &&
+        (scope !== "container" || view.parentOf(other.spec.id) === home)
+      )
         other.instance.set(key, false);
   }
 
@@ -1241,6 +1250,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     return (
       kind.visual &&
       c.visible &&
+      // Inside a hidden or disabled container it cannot be reached either.
+      (formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true) &&
       c.instance.get("enabled") !== false &&
       kind.events.some((e) => e.name === "GotFocus")
     );

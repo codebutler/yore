@@ -81,7 +81,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Tab order | ◐ (TabIndex property only) | F5 (property + click-to-number overlay) |
 | Containers: draw *into* Frame/PictureBox; children move/hide/disable with parent; OptionButtons group per container | ✘ (flattened at every layer) | **F8** |
 | Layout containers (`Row`/`Column`, working names) + edge anchors — beyond VB6 (added 2026-09-22) | ✘ (VB6 has neither) | **F8** (landed: Sizing Fixed/Fill/Grow, WinForms-style Anchor, Form_Resize) |
-| Control arrays (`Index`) | ✘ | **F11** — `Index` property; copy-paste offers "create a control array?"; handlers receive `index` first; `Command1[2]`; run-time `load(Command1, n)` / `unload` create and destroy members |
+| Control arrays (`Index`) | ✘ | **Replaced, not ported (F11)** — shared handlers picked per event in Properties (one `Event` with `e.sender`), a `Group` property (`this.group("digits")` is a List), and controls made in code (`Button.new()`, `this.add`, `remove`, `onClick {|e| … }`) |
 | Context menu: Cut Copy Paste Delete · Bring/Send · View Code · Align to Grid · Properties | ◐ | F3 |
 | Double-click control → default event handler; form → `Load` | ✔ (uses first-declared event, emits no args) | F4 (registry names the default event; stub has its parameters) |
 | Typing with a control selected edits the sticky property (Caption) | ✔ | F2 — cheap and very VB |

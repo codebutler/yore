@@ -161,6 +161,14 @@ selected control — or on the form itself when nothing is selected.
   form, or the GroupBox/PictureBox it sits in).
 - Names start with a capital letter and use letters, digits and underscores,
   and each name must be unique; Wrench says why when it refuses one.
+- **Group** puts the control in a named set that code gets back as a list:
+  `this.group("digits")` (see [Shared handlers and groups](#shared-handlers-and-groups)).
+- Under the properties, **Events** lists the control's events. Each says
+  which method handles it: **(default)** is the control's own
+  `Name_Event` handler, any method of the form can be picked instead, and
+  **New handler…** asks for a name, writes `name(e) { }` and opens it.
+  Select several controls — of any types — and pick once to give them all
+  the same handler.
 
 ## Undo
 
@@ -312,12 +320,13 @@ class Form1 is Form {
   window is readable and writable from code; the Font row is `fontName`,
   `fontSize`, `fontBold`, `fontItalic` and `fontUnderline`. `Me` is the
   running form (`Me.caption = "Hi"`, `Me.close()`).
-- **Setting a property from code raises its event**, as VB6 does:
+- **Setting a property from code raises its default handler**, as VB6 does:
   `Text1.text = "x"` runs `Text1_Change`, `List1.listIndex = 2` runs
   `List1_Click`, `Check1.value = true` runs `Check1_Click`, a slider's
   `value` runs `_Change`, and a Label's `caption` runs `Label1_Change`. The
   handler runs right there, inside the assignment; setting the value it
-  already has raises nothing.
+  already has raises nothing. A shared handler or an `on<Event>` function
+  (below) never runs from code setting a property — only from the user.
 - Methods: `Text1.setFocus()`, `Button1.move(left, top)` (or with width and
   height), `Button1.zOrder()` / `zOrder(1)`, and for lists `addItem(text)`,
   `addItem(text, index)`, `removeItem(index)`, `item(index)`, `clear()`,
@@ -348,6 +357,66 @@ class Form1 is Form {
 - **Bookmarks**: the bookmark buttons above the code toggle one on the
   caret's line, jump to the next or previous (wrapping around), and clear
   them all. They follow the text as you edit.
+
+### Shared handlers and groups
+
+One method can handle the events of many controls — a keypad's buttons, a
+board's squares. Pick it in the **Events** rows of Properties (select the
+controls together and pick once). A shared handler gets **one argument, an
+Event**, instead of the event's own arguments:
+
+```wren
+digitClick(e) {
+  Display.caption = Display.caption + e.sender.caption
+}
+```
+
+- `e.sender` is the control the event happened to; `e.type` is the event's
+  name (`"Click"`, `"KeyDown"` …).
+- Mouse events add `e.x`, `e.y` and `e.button` (`Mouse.left`, `right`,
+  `middle`); key events add `e.key` (`"Enter"`, `"a"`; for KeyPress the
+  character typed) and `e.keyCode`; both add `e.shift`, `e.ctrl` and `e.alt`
+  as true/false. What an event does not carry is `null`.
+- Controls without a pick keep their default `Name_Event` handler, with its
+  own arguments.
+- **Group** (a property) collects controls into a list:
+  `this.group("digits")` is every control on the form whose Group is
+  `digits`, in Tab order — a real Wren List (`for (b in this.group("digits"))
+  b.enabled = false`). `this.controls` lists them all.
+
+### Controls made in code
+
+Every control type makes new controls while the program runs. A new control
+is an ordinary object with its type's default properties, on no form until
+you add it:
+
+```wren
+Form_Load() {
+  for (i in 0...9) {
+    var b = Button.new()
+    b.move(10 + i * 30, 50, 28, 28)
+    b.caption = (i + 1).toString
+    b.group = "keys"
+    b.onClick {|e| Display.caption = Display.caption + e.sender.caption }
+    this.add(b)
+  }
+}
+```
+
+- `this.add(b)` puts it on the form at its Left/Top; a GroupBox, PictureBox,
+  Row or Column has `add` too. `b.remove()` takes it off again (it keeps its
+  properties and handlers, and can be added back).
+- `b.onClick {|e| … }` handles an event with a function that gets the same
+  Event a shared handler does; every event has one (`onKeyDown`,
+  `onMouseMove` …). `b.onClick("digitClick")` hands it to a method of the
+  form instead, and `b.onClick(null)` goes back to the designer's handler.
+  These work on the controls you placed in the designer, too.
+- A control made in code has no name (`b.name` is `null`), so it has no
+  default `Name_Event` handler: give it `on<Event>` handlers, and keep it
+  in a variable, a List or a Group. A function remembers the variables
+  around it, so `var at = i` before `b.onClick {|e| open(at) }` gives each
+  square its own number.
+- Controls made in code go away when their form is closed (unloaded).
 - **Insert File** (the page button) types a file's text in at the caret.
 - Renaming a control renames its handlers (`Button1_Click` becomes
   `Go_Click`); renaming the form renames its class. Other uses of the old
@@ -636,7 +705,10 @@ contact, and the contacts saved in Documents so they are there next run),
 it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
 nine Labels are the cells, a Shape frames the result) and **Resizable
 Notes** (resize the window: a Row toolbar stretches, the anchored notes
-grow, a Column keeps to the right edge, and Form_Resize reports the size).
+grow, a Column keeps to the right edge, and Form_Resize reports the size)
+and **Minesweeper** (the board is Buttons made in code with `Button.new()`,
+each with its own `onClick`; the three level buttons share one handler and
+are a Group).
 
 ## Panels
 
@@ -703,4 +775,4 @@ is saved.
 
 ## Coming next
 
-Menus on your forms, control arrays, and making a project into an app.
+Menus on your forms, and making a project into an app.

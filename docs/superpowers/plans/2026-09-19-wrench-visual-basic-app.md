@@ -136,7 +136,7 @@ is scheduled below and detailed in the parity checklist.
 | Wren off the main thread; loop watchdog | Track **W1** (gates F4 Run; one worker per VM), **W3** |
 | MDI child windows | dropped (Eric, 2026-09-22) — forms are ordinary desktop windows |
 | Multiple projects in a group; References / Components / Add-Ins | **F12** |
-| Control arrays | **F11** |
+| Control arrays | **F11** — replaced (shared handlers, groups, controls made in code), not ported |
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
@@ -654,9 +654,12 @@ mode with no IDE. Wrench's runtime (`prelude`, `run-view`, control registry)
 moves to a shared `js/wrench-runtime/` so the droplet host can import it
 without a cross-app import.
 
-**F11 — Control arrays.** `Index`; array-aware naming, copy/paste prompt,
-handler signature, `load`/`unload` at run time; Properties + Object dropdown
-show `Command1(0)`.
+**F11 — Shared handlers, groups and controls made in code** (replaces VB6
+control arrays — see the F11 decisions). Any controls, of any types, share a
+handler picked in the Properties window's Events rows; it gets one `Event`
+(`e.sender` …). A `Group` property makes `this.group("digits")` a List.
+`Button.new()` / `this.add(b)` / `b.remove()` and `b.onClick {|e| … }` make
+and wire controls at run time.
 
 **F12 — Project groups + References / Components / Add-Ins.** `projects[]`;
 References scopes completion and the Object Browser; Components manages
@@ -723,7 +726,7 @@ features unlock; F5's New From Template gallery lists them.
 | F5 | Stopwatch, Reaction Test, Countdown | Timer, key/mouse events, `InputBox` |
 | F7 | Address Book | list form + detail form, `show`/`hide`, VFS persistence |
 | F8 | Analog Clock, Tic-Tac-Toe, a resizable form using Row/Column + anchors | PictureBox drawing, Shape, Line, layout containers |
-| F11 | Minesweeper | control arrays, shared handlers |
+| F11 | Minesweeper | controls made in code, closures, a shared handler, a Group |
 | any | File Renamer, Quick Note | Wren stdlib into VFS and other apps |
 
 **Shipping:** after F10 (Make App), three or four samples (Stopwatch, Analog
@@ -1496,6 +1499,60 @@ resizable demo.
   History, one real two-peer join (controls and code both ways). Remote
   carets, per-peer code undo, the typing fix across peers and rejoin after
   a host restart are left to the PR preview deploy.
+
+### F11 decisions (2026-09-23, Wrench F11 — the plan was overridden)
+
+- **Principle (Eric, 2026-09-23): don't build something for VB6 nostalgia
+  when there is a clearly better way.** VB6 control arrays were that case:
+  `Index`, `Name(3)` labels, template-cloning `Load`/`Unload` (a hidden copy
+  of the lowest member) and the "create a control array?" paste prompt were
+  built first, then deleted unmerged. What they were for — a keypad, a
+  board — is covered by three plainer things below.
+- **No backwards compatibility (Eric, 2026-09-23).** Wrench is new: no
+  format bump and no migration for F11's fields. The file just gained them.
+- **Shared handlers.** `ControlSpec.handlers` maps an event to a method of
+  the form (written only when set; F19's Y.Doc stores it one key per event,
+  `handlers:Click`, so two peers setting different events merge). The
+  Properties window shows an **Events** category under the properties: one
+  enum row per event the selection shares, offering `(default)` (the
+  control's own `Name_Event`), every instance method of the form, and **New
+  handler…** (a name prompt; writes `name(e) { }` and opens it). Picking with
+  several controls selected — any types — assigns them all in one History
+  step (`Click → digitClick`). Double-click and the Code tab open the
+  assigned method instead of writing a `Name_Event` stub.
+- **One event object (the M-phase shape).** A shared handler and an
+  `on<Event>` closure get ONE argument, an `Event`: `sender`, `type`, and
+  for mouse/key events `x`, `y`, `button`, `key`, `keyCode`, `shift`, `ctrl`,
+  `alt` (booleans read from the Modifiers bits; `key` is the key's name for
+  KeyDown/KeyUp, which the host now passes after `keyCode, shift`). Absent
+  fields are null. Default `Name_Event(args…)` handlers are unchanged (M1
+  migrates them). `preventDefault()` waits for the M-phases: nothing could
+  act on it yet, so it is not shipped dead.
+- **User input only.** A shared handler or closure never runs because code
+  set a property; only the default handler keeps VB6's raise-on-set.
+- **Routing is host-side.** For each event the runtime picks a closure
+  (`on<Event>` with a function), else a method handed the event (designer or
+  `on<Event>("name")`), else `Name_Event`; the prelude's `WrenchHost_.run_`
+  only calls it. The boot class's `raise_` table now lists every instance
+  method of the form (any method can be a handler), not just `Name_Event`s.
+- **Groups are a property**, not a special syntax: `group` (text, stored in
+  `props`) and `this.group(name)` → a Wren List in Tab order;
+  `this.controls` lists all. Controls made in code take part.
+- **Controls made in code are ordinary objects.** `Button.new()` asks the
+  host for a control with its type's defaults, on no form (visible, not
+  hidden like VB6's Load); `this.add(b)` / `Container.add(b)` places it at
+  its rect; `b.remove()` takes it off (it keeps its values and handlers and
+  can be added again). It has no name, so no default handler. Controls made
+  in code go with their form when it unloads. `Tag` needed nothing new:
+  closures carry data (Wren maps cannot key by object, so a closure over an
+  index is the idiom — Minesweeper's squares).
+- **New code uses `this`**, not `Me`, and the Event's `sender` rather than
+  VB6 argument lists; existing APIs (`caption`, `Me`, default handler
+  arguments) are left for M1.
+- **Sample: Minesweeper** — the board is 81/144/225 `Button.new()` squares
+  grown or shrunk per level, each with `onClick`/`onMouseDown` closures
+  (right-click or Shift flags); three designer buttons share `levelClick(e)`
+  and are Group `levels`. A bun fixture and the browser smoke.
 
 2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
 2026-09-23: F17 trimmed to what has a system API (Eric) — drag and drop (kernel drag events) + Filer file drops (kernel `file-drop`); Appearance, RightToLeft, help files, ScaleMode and `Link*` dropped.

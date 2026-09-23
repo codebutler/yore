@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { signal } from "../../../sdk/gui/reactive.ts";
-import type { Slide, SlideTextEdit } from "../../../sdk/gui/toolkit.ts";
+import type { DesignChange, Slide, SlideTextEdit } from "../../../sdk/gui/toolkit.ts";
 import { slideObjectSurfaceId } from "./slide-adapter.ts";
 import { createSlideDriver, type SlideEntry, type SlideWin } from "./slide-window.ts";
 import type { SlideDesignView } from "./slide-design-view.ts";
@@ -97,6 +97,8 @@ function entryFor(stack: SlideStack, author: SlideDesignView): SlideEntry {
     setBgActive() {},
     setCardLabel() {},
     setLayerChip() {},
+    setAuthoringEnabled() {},
+    setBanner() {},
     stageHost: {},
   } as unknown as SlideViewHandle;
   return {
@@ -224,4 +226,124 @@ test("undo keeps the selection when the object is still there", async () => {
   expect(entry.history!.undo()).toBe(true);
   expect(entry.stack.cards[0].objects[0].x).toBe(1);
   expect(author.author.selection.get()).toEqual([kept]);
+});
+
+function recordingAuthor() {
+  const selection = signal<string[]>([]);
+  let onChange: ((change: DesignChange) => void) | null = null;
+  const updates: {
+    tool: { kind: string; token?: string; id?: string };
+    items: { kind?: string; locked?: boolean }[];
+  }[] = [];
+  const surface = {
+    onChange(fn: (change: DesignChange) => void) {
+      onChange = fn;
+      return surface;
+    },
+    onActivate() {
+      return surface;
+    },
+    onDismiss() {
+      return surface;
+    },
+    flush() {},
+    own() {},
+  };
+  const author = {
+    surface,
+    selection,
+    update(value: (typeof updates)[number]) {
+      updates.push(value);
+    },
+    onTextEdit() {},
+    onPaintChange() {},
+  };
+  return {
+    author: author as unknown as SlideDesignView,
+    updates,
+    emit(change: DesignChange) {
+      onChange?.(change);
+    },
+  };
+}
+
+function recordingHost() {
+  const editable: boolean[] = [];
+  const host = chainHost() as unknown as Record<string, (value?: boolean) => unknown>;
+  host.editable = (value?: boolean) => {
+    editable.push(!!value);
+    return host;
+  };
+  return { host: host as unknown as Slide, editable };
+}
+
+test("a peer cannot author until a verified host is connected", async () => {
+  const entry = entryFor(deck(), null as unknown as SlideDesignView);
+  entry.isPeer = true;
+  const author = recordingAuthor();
+  const enabled: boolean[] = [];
+  entry.view = {
+    ...entry.view,
+    author: author.author,
+    setAuthoringEnabled(value: boolean) {
+      enabled.push(value);
+    },
+  } as SlideViewHandle;
+  const driver = createSlideDriver(chainHost(), entry);
+  await driver.ready;
+  // ready installs an empty stack for a peer. Put the deck in after that,
+  // then sync once so the surface sees the object the move tries to drag.
+  entry.stack = deck();
+  driver.gotoCard(0);
+  const locked = author.updates.at(-1)!;
+  expect(locked.tool).toEqual({ kind: "pointer" });
+  expect(locked.items.filter((item) => item.kind === "object").every((item) => item.locked)).toBe(
+    true,
+  );
+  expect(enabled.at(-1)).toBe(false);
+
+  driver.setTool("text");
+  driver.newCard();
+  expect(entry.stack!.cards).toHaveLength(1);
+  expect(author.updates.at(-1)!.tool).toEqual({ kind: "pointer" });
+
+  const objectId = slideObjectSurfaceId("card", 0, "text");
+  author.emit({ type: "move", ids: [objectId], dx: 15, dy: 4 });
+  expect(entry.stack!.cards[0].objects[0].x).toBe(1);
+
+  driver.setAuthorEditable(true);
+  expect(enabled.at(-1)).toBe(true);
+  expect(
+    author.updates
+      .at(-1)!
+      .items.filter((item) => item.kind === "object")
+      .every((item) => item.locked !== true),
+  ).toBe(true);
+  driver.setTool("shape");
+  expect(author.updates.at(-1)!.tool).toEqual({ kind: "create", token: "shape" });
+  author.emit({ type: "move", ids: [objectId], dx: 15, dy: 0 });
+  expect(entry.stack!.cards[0].objects[0].x).toBe(16);
+
+  driver.setAuthorEditable(false);
+  expect(author.updates.at(-1)!.tool).toEqual({ kind: "pointer" });
+  driver.setTool("text");
+  expect(entry.stack!.cards).toHaveLength(1);
+  expect(author.updates.at(-1)!.tool).toEqual({ kind: "pointer" });
+});
+
+test("the opt-out author path locks the slide widget for a peer", async () => {
+  const entry = entryFor(deck(), null as unknown as SlideDesignView);
+  entry.isPeer = true;
+  entry.view = { ...entry.view, author: null } as SlideViewHandle;
+  const { host, editable } = recordingHost();
+  const driver = createSlideDriver(host, entry);
+  await driver.ready;
+  expect(editable.at(-1)).toBe(false);
+  driver.setTool("text");
+  expect(editable.at(-1)).toBe(false);
+  driver.setAuthorEditable(true);
+  expect(editable.at(-1)).toBe(true);
+  driver.setTool("text");
+  driver.setAuthorEditable(false);
+  expect(editable.at(-1)).toBe(false);
 });
